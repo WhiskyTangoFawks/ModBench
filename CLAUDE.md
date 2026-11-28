@@ -19,6 +19,7 @@ npm run lint              # errors fail the build; warnings don't — see eslint
 npm run build             # type-check + bundle extension + webview
 npm run test:unit         # Vitest, no backend
 npm run test:integration  # real VS Code process (~10s), no backend
+npm run tools             # release tools: the memory soak
 npm run generate-api      # regen api.ts from a backend you run on :5172; agents use /regenerate-api
 npm run package           # build alpha .vsix — pinned local @vscode/vsce, no npx
 
