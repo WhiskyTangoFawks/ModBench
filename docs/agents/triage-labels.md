@@ -14,8 +14,8 @@
 | `bug`             | Kind  | Something doesn't work                                             |
 | `mutagen`         | Gate  | Upstream Mutagen bug, on the `Mutagen Bugs` milestone              |
 
-Every open issue carries exactly one state label. A ticket carries no kind label: its parent epic says what it is. When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
+Every open issue carries exactly one state label. An implementation ticket carries no kind label. When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
 
 ## What triage is for here
 
-Work enters the tracker three ways: the developer's pipeline — grill → `/to-spec` (the specification) → `/to-tickets` (an epic and its tickets) — after release, a user's bug or enhancement, and a bug the developer approves an agent filing. It never enters through an agent filing a finding the developer did not approve (`issue-tracker.md`). Triage takes a bug or an enhancement: categorize, verify, and grill its decisions live with the developer. A verdict of "real work, worth doing" ends in the grill pipeline, an immediate in-loop fix, or a `ready-for-agent` bug, not in a labeled parking state.
+Work enters the tracker three ways: the developer's pipeline — grill → `/to-spec` (the specification) → `/to-tickets` (a work plan) — after release, a user's bug or enhancement, and a bug the developer approves an agent filing. It never enters through an agent filing a finding the developer did not approve (`issue-tracker.md`). Triage takes a bug or an enhancement: categorize, verify, and grill its decisions live with the developer. A verdict of "real work, worth doing" ends in the grill pipeline, an immediate in-loop fix, or a `ready-for-agent` bug, not in a labeled parking state.
