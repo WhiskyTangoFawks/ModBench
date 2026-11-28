@@ -1,6 +1,6 @@
 # Scripts
 
-A Modbench script is a program, in any language, that I or my agent write, Modbench's evolution of the xEdit script, to do what an xEdit script does: making a patch plugin, a bulk fix, a pass over the load order. It reads and changes records, and reads the files the game gets. It reaches mEdit and Modbench, and nothing else ([ADR-0031](../adr/0031-each-process-serves-what-it-owns-and-medit-never-asks-the-extension.md)). Python is the default, through the API Modbench ships. xEdit decides what a Modbench script is for; Mutagen names what it reads and writes ([ADR-0018](../adr/0018-xedit-is-the-reference-for-record-editing.md)). Mod management is a task's or the agent's job, never a Modbench script's ([ADR-0021](../adr/0021-agents-reach-modbench-through-one-mcp-server-the-extension-serves.md)).
+A Modbench script is a program, in any language, that I or my agent write, Modbench's evolution of the xEdit script, to do what an xEdit script does: making a patch plugin, a bulk fix, a pass over the load order. It reads and changes records through mEdit's HTTP API, and nothing else. Python is the default, through the API Modbench ships. xEdit decides what a Modbench script is for; Mutagen names what it reads and writes ([ADR-0018](../adr/0018-xedit-is-the-reference-for-record-editing.md)). Mod management is a task's or the agent's job, never a Modbench script's ([ADR-0021](../adr/0021-agents-reach-modbench-through-one-mcp-server-the-extension-serves.md)).
 
 Each story cites what decides it. A story that cites nothing is owned here.
 
@@ -9,7 +9,7 @@ Each story cites what decides it. A story that cites nothing is owned here.
 As a user, I want:
 
 1. `import medit` to work with nothing to install or set up, wherever VS Code's Python tooling runs or reads a Modbench script in my window. Cites: Existing tools; Minimal by default
-2. A Modbench script to reach my window's mEdit and Modbench, so two windows on two instances never cross.
+2. A Modbench script to reach my window's mEdit, so two windows on two instances never cross.
 3. No gesture to run a Modbench script, and no selection handed to one. A Modbench script selects its records by a query or takes them as arguments. Cites: xedit.md, Apply a script over the selection; Minimal by default
 
 ## Reading
@@ -23,7 +23,6 @@ As a user, I want:
 5. Every field named as plugin source and the record index name it. Cites: Mutagen's data
 6. A SELECT to read the records of every plugin the record index holds, each row saying whether its plugin is active, so a Modbench script sees the patch plugin it makes before I enable it. Cites: ADR-0012; Writing, story 4
 7. To read, for many records in one call, each copy's state against its master within a plugin and its masters, as xEdit's cleaning judges it, so a Modbench script finds each copy identical to its master's. Cites: editor-conflicts.md, What takes part, stories 2 to 5 and 7; Default scripts, story 2; xEdit
-8. To read a file by its path in the Data folder: the bytes of the copy the game gets now, and where that copy is, so a Modbench script judges the file the game loads, never a copy it overrides. A path with no copy raises an error naming it. Cites: symbols.md, File; ADR-0003; Never silently wrong; xEdit
 
 ## Writing
 
