@@ -6,8 +6,8 @@
 # read model, and from the kernel into the read model. A box references its band's lib, in its
 # own column, by rule.
 # The pairs below are the rule's own named exceptions, drawn with the zoom-out's ids so the
-# checker matches them by name: a same-band reference, and the wire between the two processes,
-# the one pair that crosses the columns. A reference that needs another one asks the maintainer.
+# checker matches them by name: a same-band reference, and the two wires that cross the columns.
+# A reference that needs another one asks the maintainer.
 ...@styles
 grid-rows: 7
 
@@ -41,9 +41,10 @@ kernel -> readmodel: "watch" {class: signal}
 repositories -> readmodel: "watch" {class: signal}
 kernel -> driving: "push" {class: push}
 
-exceptions: "Pairs the layer rule alone would forbid, named by the zoom-out's own ids: a same-band reference, and the wire between the processes" {
+exceptions: "Pairs the layer rule alone would forbid, named by the zoom-out's own ids: a same-band reference, and the wires that cross the columns" {
   class: band
 }
 medit_kernel.ports -> medit_kernel.loadorder: "same band"
 modbench_drivers.activation -> modbench_drivers.agent: "same band"
 modbench_repositories.client -> medit_driving.http: "the wire" {class: outside}
+medit_drivers.scripts -> modbench_drivers.agent: "the wire" {class: outside}
