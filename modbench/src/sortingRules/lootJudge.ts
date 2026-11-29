@@ -106,7 +106,7 @@ function judgeCleaning(plugin: PluginRef, matching: readonly LootEntry[], facts:
   }
   const dirty = listed.filter((data, at) => data.crc === checksum.value && listed.findIndex((other) => other.crc === data.crc && other.utility === data.utility) === at);
   return dirty.flatMap((data) => guarded(plugin, facts, data, 'cleaning data', 'the cleaning data is not checked', () => [
-    { rule: 'cleaning', level: 'info', plugins: [plugin], source: data.source, reason: cleaningText(data) },
+    { rule: 'cleaning', level: 'warning', plugins: [plugin], source: data.source, reason: cleaningText(data) },
   ]));
 }
 
