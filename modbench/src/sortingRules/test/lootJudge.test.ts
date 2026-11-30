@@ -174,9 +174,9 @@ describe('judgeLoot: LOOT\'s rules held against a plugin order', () => {
     const dirty = (extra: string) => `plugins:\n  - name: A.esp\n    dirty:\n      - {crc: 0x1000, util: 'FO4Edit v4'${extra}}\n`;
     const crcOf = (crc: number) => ({ answers: { 'checksum:A.esp': crc } });
 
-    it('says at Info that a plugin whose checksum is listed dirty is, in LOOT\'s words', () => {
+    it('says at Warning that a plugin whose checksum is listed dirty is, in LOOT\'s words', () => {
       expect(judgedIn(crcOf(0x1000), ['A.esp'], dirty(", itm: 51, udr: 38, nav: 1, detail: 'Clean it.'"))).toEqual([{
-        rule: 'cleaning', level: 'info', plugins: [at('A.esp')], source: { file: 'masterlist', line: 3 },
+        rule: 'cleaning', level: 'warning', plugins: [at('A.esp')], source: { file: 'masterlist', line: 3 },
         reason: 'FO4Edit v4 found 51 ITM records, 38 deleted references and 1 deleted navmesh. Clean it.',
       }]);
     });
