@@ -18,13 +18,10 @@ const FIRST = { name: 'First.esp', origin: 'ModA' };
 const SECOND = { name: 'Second.esp', origin: 'ModA' };
 const MALFORMED = { name: 'Malformed.esp', origin: 'ModA' };
 const SELECTED = { name: 'Selected.esp', origin: 'ModA' };
-
 const beneath = (...plugin: ('None' | 'Modified' | 'Added')[]) => ({ plugin, recordTypes: {}, records: {} });
 const clean = beneath('None');
 const changedSource = beneath('Modified');
-
 type Over = Parameters<typeof pluginsOver>[0];
-
 const decompileCalls = (client: InMemoryMEditClient) => client.calls.filter((c) => c.method === 'decompile').map((c) => c.args);
 
 async function gesturing(answers: readonly (string | undefined)[], over: Over & { holdsRepository?: boolean } = {}) {

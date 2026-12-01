@@ -13,7 +13,6 @@ const USERLIST = '/instance/loot/userlist.yaml';
 const NAMES = ['A.esp', 'B.esp', 'C.esp'];
 const A = { name: 'A.esp', origin: 'ModA' };
 const AFTER = (...names: string[]) => `plugins:\n  - name: 'A.esp'\n    after: [${names.map((name) => `'${name}'`).join(', ')}]\n`;
-
 const moved = (toIndex: number) => [{ verb: 'changePluginOrderOverProvided', profile: 'Default', changes: [{ kind: 'move', plugins: [A.name], toIndex }] }];
 
 async function suggesting(userlist: string | undefined, masterlist?: string) {

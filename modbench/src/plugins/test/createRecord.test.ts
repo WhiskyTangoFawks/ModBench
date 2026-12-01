@@ -2,8 +2,8 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('vscode', () => import('./vscodeHost'));
 
+import { settle, pluginsIndexedOver } from './pluginsOver';
 import { host, TreeItem } from './vscodeHost';
-import { pluginsIndexedOver } from './pluginsOver';
 import { recordSummaryFixture, recordTypeCountFixture } from '../../client/test/fixtures';
 import type { SourceEditing } from '../../textDocuments/sourceEditing';
 import { settled } from '../../test/support/eventually';
@@ -13,15 +13,15 @@ import { isReadFailed } from '../../wire/readFailed';
 const MY_PATCH = { name: 'MyPatch.esp', origin: 'ModA' };
 const NEW = '000900:MyPatch.esp';
 const OTHER = '000800:MyPatch.esp';
+
 const QUEST_HOLDS = [
   { type: 'dlbr', displayName: 'Dialog Branch' }, { type: 'dial', displayName: 'Dialog Topic' }, { type: 'scen', displayName: 'Scene' },
 ];
+
 const CREATABLE = [{ type: 'acti', displayName: 'Activator' }, { type: 'npc_', displayName: 'Non-Player Character' }];
 const NEW_NPC = { formKey: NEW, moves: [], deletions: [], documents: [{ path: '/source/ModA/plugin-source/MyPatch.esp/Npcs/000900_MyPatch.esp.json', text: '{}' }] };
 const OPEN_NEW = ['modbench.record.open', { argument: { kind: 'record', formKey: NEW, plugin: MY_PATCH } }];
 const NEW_RECORD = recordSummaryFixture({ formKey: NEW, plugin: 'MyPatch.esp', editorId: 'NewNpc' });
-
-const settle = () => new Promise((resolve) => setImmediate(resolve));
 const rowsChanged = (keys: string[], origin = 'ModA') => [{ plugin: { name: 'MyPatch.esp', origin }, keys }];
 const pluginChanged = (origin = 'ModA') => [{ plugin: { name: 'MyPatch.esp', origin } }];
 

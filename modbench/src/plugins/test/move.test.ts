@@ -3,13 +3,16 @@ import { describe, it, expect, vi, onTestFinished } from 'vitest';
 vi.mock('vscode', () => import('./vscodeHost'));
 
 import { host } from './vscodeHost';
-import { indexedOver } from './pluginsOver';
+import { indexedOver, pluginsOver, pluginsOf } from './pluginsOver';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { Refusal } from '../../drivingLib/refusal';
 import { RefusedWrite, surfaceManagerRunning } from '../../drivingLib/writingGesture';
 import { pluginMetadataFixture } from '../../client/test/fixtures';
 import { recordingReporter } from '../../test/support/surfacingDoubles';
 import { aWriteInFlight } from '../../test/support/writeInFlight';
+import type { InstanceValue } from '../../instanceLoader/instance';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { present } from '../../ports/present';
 
 const MOVE = 'modbench.plugin.move';
 const A = { name: 'A.esp', origin: 'ModA' };
@@ -27,6 +30,10 @@ async function moving(masters: typeof indexing | typeof mastersOfB = indexing) {
   const own = () => made.reporter('pluginListTree.move').reports;
   return { ...made, own, move: (...args: unknown[]) => host.run(MOVE, ...args), rowsOfA: () => [made.row('A.esp'), [made.row('A.esp')]] };
 }
+
+const FOUND = { kind: 'found', root: '/game', dataFolder: '/game/Data' } as const;
+const found = (...names: string[]): InstanceValue => instanceValueFixture({ plugins: pluginsOf(names, 'SomeMod'), gameFolder: FOUND });
+const picked = () => host.quickPicks.map(({ items }) => items);
 
 describe('modbench.plugin.move, asked while a write is in flight', () => {
   it('tells the user once, as a refusal and no failure', async () => {
@@ -134,5 +141,59 @@ describe('modbench.plugin.move, called by the agent', () => {
     await expect(move(new AgentCall([{ kind: 'mod', name: 'ModA' }], { drop: LOSING_END }))).rejects.toBeInstanceOf(Refusal);
 
     expect(fake.calls).toEqual([]);
+  });
+});
+
+describe('the places a move offers are the drops on its rows', () => {
+  const moved = (plugins: readonly string[], toIndex: number) => [{ verb: 'changePluginOrderOverProvided', profile: 'Default', changes: [{ kind: 'move', plugins, toIndex }] }];
+
+  async function moving() {
+    const made = await indexedOver(['A.esp', 'B.esp', 'C.esp', 'D.esp', 'E.esp'], {
+      commandsClient: { getPlugins: () => Promise.reject(new Error('mEdit is indexing')) },
+      value: { pluginsLoadedWithNoLine: [{ name: 'Fallout4.esm', origin: 'Data/', path: '/game/Data/Fallout4.esm' }] },
+    });
+    const selection = [made.row('B.esp'), made.row('D.esp')];
+    return { ...made, move: async (picked?: string) => { host.picks(() => picked); await host.run('modbench.plugin.move', selection[0], selection); } };
+  }
+
+  it('losing at the top: above each row outside the selection, as shown, then the bottom of the view at the winning end', async () => {
+    const { fake, move } = await moving();
+
+    await move('Bottom of the view');
+
+    expect(host.quickPicks.map(({ items }) => items)).toEqual([['A.esp', 'C.esp', 'E.esp', 'Bottom of the view']]);
+    expect(fake.calls).toEqual(moved(['B.esp', 'D.esp'], 3));
+  });
+
+  it('winning at the top: above each row outside the selection, as shown, then the bottom of the view at the losing end', async () => {
+    const { fake, move } = await moving();
+    await host.run('modbench.plugin.sortWinningAtTop');
+
+    await move('Bottom of the view');
+
+    expect(host.quickPicks.map(({ items }) => items)).toEqual([['E.esp', 'C.esp', 'A.esp', 'Bottom of the view']]);
+    expect(fake.calls).toEqual(moved(['B.esp', 'D.esp'], 0));
+  });
+
+  it('offers a row the name filter hides', async () => {
+    const { move, shown } = await moving();
+    shown.nameFilter.open();
+    present(host.inputBox(), 'the name filter').type('b');
+
+    await move();
+
+    expect(host.quickPicks.map(({ items }) => items)).toEqual([['A.esp', 'C.esp', 'E.esp', 'Bottom of the view']]);
+  });
+});
+
+describe('the Plugins view\'s move from the palette', () => {
+  it('offers above each row outside the selection, then the bottom of the view', async () => {
+    const { rows, view } = pluginsOver({ value: found('A.esp', 'B.esp', 'C.esp') });
+    const [, b] = await rows();
+    view().selectRows([present(b, 'the B.esp row')]);
+
+    await host.run('modbench.plugin.move');
+
+    expect(picked()).toEqual([['A.esp', 'C.esp', 'Bottom of the view']]);
   });
 });
