@@ -4,7 +4,7 @@ vi.mock('vscode', () => import('./vscodeHost'));
 
 import { host } from './vscodeHost';
 import { clientHoldingNothing, pluginsOf, pluginsOver } from './pluginsOver';
-import type { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import type { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { gestureName, phrase } from '../../ports/phrase';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { Refusal } from '../../drivingLib/refusal';

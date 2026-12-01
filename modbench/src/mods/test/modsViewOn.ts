@@ -12,7 +12,7 @@ import { modCommands } from '../../modCommands/modCommands';
 import { entryRenameCommands } from '../../modCommands/renameEntry';
 import { sourceCommands, type SourceCommands } from '../../sourceCommands/sourceCommands';
 import { oneAtATime } from '../../textDocuments/oneAtATime';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { fakeInstanceAdapter, type FakeInstanceAdapter } from '../../test/support/fakeInstanceAdapter';
 import { FakeInstance } from '../../test/support/fakeInstance';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';

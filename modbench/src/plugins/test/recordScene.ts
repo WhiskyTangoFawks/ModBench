@@ -1,10 +1,10 @@
 import type * as vscode from 'vscode';
 import { host, TreeItemCollapsibleState } from './vscodeHost';
 import { type RecordSummary, type CellSummary, type InteriorCellBlock, type PluginAddress } from '../../client';
-import type { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import type { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { browserClient, browserOver, type Browsed, type Browser, type BrowserAnswers, type ContainerChildSummary, recordRow, soleGroup } from './browserRows';
 import { present } from '../../ports/present';
-import { CONTAINER_TYPES, recordTypeCountFixture } from '../../client/test/fixtures';
+import { CONTAINER_TYPES, recordTypeCountFixture } from '../../test/support/fixtures';
 
 export function makeRecord(
   i: number, workingTreeState: RecordSummary['workingTreeState'] = 'None', hasContainerChildren = false,

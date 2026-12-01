@@ -4,7 +4,7 @@ vi.mock('vscode', () => import('./vscodeHost'));
 
 import { settle, pluginsIndexedOver } from './pluginsOver';
 import { host, TreeItem } from './vscodeHost';
-import { recordSummaryFixture, recordTypeCountFixture } from '../../client/test/fixtures';
+import { recordSummaryFixture, recordTypeCountFixture } from '../../test/support/fixtures';
 import type { SourceEditing } from '../../textDocuments/sourceEditing';
 import { settled } from '../../test/support/eventually';
 import { present } from '../../ports/present';

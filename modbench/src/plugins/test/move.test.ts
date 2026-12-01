@@ -7,7 +7,7 @@ import { indexedOver, pluginsOver } from './pluginsOver';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { Refusal } from '../../drivingLib/refusal';
 import { RefusedWrite, surfaceManagerRunning } from '../../drivingLib/writingGesture';
-import { pluginMetadataFixture } from '../../client/test/fixtures';
+import { pluginMetadataFixture } from '../../test/support/fixtures';
 import { recordingReporter } from '../../test/support/surfacingDoubles';
 import { aWriteInFlight } from '../../test/support/writeInFlight';
 import { present } from '../../ports/present';

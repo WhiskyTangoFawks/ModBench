@@ -15,7 +15,7 @@ import { entryRenameCommands } from '../modCommands/renameEntry';
 import { heldTexts } from '../symbolNames/symbolNames';
 import { runWritingGesture } from '../drivingLib/writingGesture';
 import { toldAfter, writesToldTo } from '../repositoriesLib/writesTold';
-import { InMemoryMEditClient } from '../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from './support/InMemoryMEditClient';
 import { fakeWorkspace } from './support/fakeWorkspace';
 import { GAME_FOLDER_SETTING_ID } from './support/gameFolderSetting';
 import { cloneCorpusFixture } from './support/corpusFixture';

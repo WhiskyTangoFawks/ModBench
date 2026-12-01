@@ -4,7 +4,7 @@ vi.mock('vscode', () => import('./vscodeHost'));
 
 import { DataTransfer } from './vscodeHost';
 import { browserClient } from './browserRows';
-import { recordSummaryFixture } from '../../client/test/fixtures';
+import { recordSummaryFixture } from '../../test/support/fixtures';
 import { present } from '../../ports/present';
 import { Line, SOME_MOD, Scene, heldNamed, linesOf, moves, movesOf, scene, valueOf } from './treeScene';
 

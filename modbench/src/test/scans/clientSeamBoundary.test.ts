@@ -42,11 +42,12 @@ describe('the port has exactly two adapters', () => {
   }
 
   const THIS_FILE_QUOTING_THE_PATTERN = join('test', 'scans', 'clientSeamBoundary.test.ts');
+  const SHARED_FAKE = join('test', 'support', 'InMemoryMEditClient.ts');
 
   function classDeclarers(root: string): string[] {
     return tsFiles(root)
       .map((path) => relative(root, path))
-      .filter((relPath) => !isClientFolder(relPath) && relPath !== THIS_FILE_QUOTING_THE_PATTERN)
+      .filter((relPath) => !isClientFolder(relPath) && relPath !== SHARED_FAKE && relPath !== THIS_FILE_QUOTING_THE_PATTERN)
       .filter((relPath) => classesImplementing(readFileSync(join(root, relPath), 'utf8')));
   }
 
@@ -54,12 +55,13 @@ describe('the port has exactly two adapters', () => {
     expect(tsFiles(SRC).length).toBeGreaterThan(150);
   });
 
-  it('nothing outside the client box declares a class implementing MEditClient', () => {
+  it('nothing outside the client box and the shared fake declares a class implementing MEditClient', () => {
     expect(classDeclarers(SRC)).toEqual([]);
   });
 
-  it('the client box itself declares exactly HttpMEditClient and InMemoryMEditClient', () => {
-    const declarers = tsFiles(join(SRC, CLIENT_DIR))
+  it('the client box and the shared fake declare exactly HttpMEditClient and InMemoryMEditClient', () => {
+    const declarers = tsFiles(SRC)
+      .filter((path) => isClientFolder(relative(SRC, path)) || relative(SRC, path) === SHARED_FAKE)
       .filter((path) => classesImplementing(readFileSync(path, 'utf8')))
       .map((path) => relative(SRC, path).split(sep).pop());
     expect(declarers.sort()).toEqual(['HttpMEditClient.ts', 'InMemoryMEditClient.ts']);

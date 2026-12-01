@@ -4,7 +4,7 @@ vi.mock('vscode', () => import('./vscodeHost'));
 
 import { settle, indexedOver, pluginsOver } from './pluginsOver';
 import { host } from './vscodeHost';
-import { holdsLoadOrder } from '../../client/test/says';
+import { holdsLoadOrder } from '../../test/support/says';
 import { settled } from '../../test/support/eventually';
 import { TEST_PLUGIN, pluginReads, rowsChanged } from './viewScene';
 

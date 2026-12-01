@@ -6,7 +6,7 @@ import { manifestIn, writeManifestIn, type Manifest } from '../../manifestAdapte
 import { fakeInstanceAdapter, modFoldersIn, readingFixture, repositoriesOf, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { ORDER_SENT } from '../../test/support/orderSent';
 import { recordingTasks } from '../../test/support/recordingTasks';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { hostWithoutGit } from '../../test/support/hostGitDouble';
 import { answeringFrom, nexusAnswering } from '../../nexus/test/nexusDouble';
 import { instanceRepositoryCommands } from '../instanceRepositoryCommands';

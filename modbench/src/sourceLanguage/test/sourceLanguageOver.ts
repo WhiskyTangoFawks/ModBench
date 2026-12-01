@@ -2,7 +2,7 @@ import { createSourceLanguage } from '..';
 import type { FilesChanged } from '../../instanceLoader/filesChanged';
 import type { InstanceSubscriber, InstanceValue } from '../../instanceLoader/instance';
 import { CHECK_THE_DISK } from '../../instanceAdapter/instanceAdapter';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { problemsAsker } from '../../drivingLib/problemsAsker';
 import { recordingReporter } from '../../test/support/surfacingDoubles';
 import { host } from './vscodeHost';

@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import type { LaunchOutcome, LoadOrderOutcome, LoadOrderSnapshot } from '../../client';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { editingFlow } from '../editing';
 import type { PutLoadOrderResult } from '../loadOrder';
 import type { LoadOrderSource } from '../loadOrder';
-import { holdsLoadOrder } from '../../client/test/says';
+import { holdsLoadOrder } from '../../test/support/says';
 import { settled } from '../../test/support/eventually';
 
 const APPLIED: LoadOrderOutcome = { outcome: 'applied', version: 7 };

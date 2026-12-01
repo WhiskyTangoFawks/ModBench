@@ -6,7 +6,7 @@ import { cloneCorpusFixture } from './support/corpusFixture';
 import { adapterOver } from './support/adapterOver';
 import { Instance } from '../instanceLoader/instance';
 import { writesToldTo } from '../repositoriesLib/writesTold';
-import { InMemoryMEditClient } from '../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from './support/InMemoryMEditClient';
 import { fakeWorkspace } from './support/fakeWorkspace';
 import { GAME_FOLDER_SETTING_ID } from './support/gameFolderSetting';
 

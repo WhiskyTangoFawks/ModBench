@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { join } from 'node:path';
 import { trashSetAsideOn } from '../setAside';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { fakeInstanceAdapter } from '../../test/support/fakeInstanceAdapter';
 import { recordingReporter } from '../../test/support/surfacingDoubles';
 import { settled } from '../../test/support/eventually';

@@ -6,11 +6,11 @@ import { document, host, TreeItem, TreeItemCollapsibleState } from './vscodeHost
 import { symbolsOver } from './symbolsOver';
 import { mEditNames, spelledName } from './mEditNames';
 import { referencedByCopyValue } from '..';
-import { pluginMetadataFixture } from '../../client/test/fixtures';
-import type { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { pluginMetadataFixture } from '../../test/support/fixtures';
+import type { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import type { ReferenceResult } from '../../client';
 import { present } from '../../ports/present';
-import { holdsLoadOrder, changeNamesPlugin } from '../../client/test/says';
+import { holdsLoadOrder, changeNamesPlugin } from '../../test/support/says';
 
 interface Row extends TreeItem {
   id?: string; description?: string; tooltip?: string; iconPath?: unknown; contextValue?: string; argument?: unknown;

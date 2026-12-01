@@ -5,7 +5,7 @@ vi.mock('vscode', () => import('./vscodeHost'));
 import { document, host, Location, Range, TreeItem, Uri, type ShownInput } from './vscodeHost';
 import { symbolsOver } from './symbolsOver';
 import { mEditNames, spelledName } from './mEditNames';
-import type { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import type { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { comparisonOf } from '../../test/support/comparison';
 import { present } from '../../ports/present';
 import { DATA_DIRECTORY_ORIGIN } from '../../wire/pluginAddress';

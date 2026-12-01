@@ -5,9 +5,9 @@ import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { reachMEditFromEnvFile } from '../scriptEnvironmentFile';
-import { holdsLoadOrder, type Holds } from '../../client/test/says';
+import { holdsLoadOrder, type Holds } from '../../test/support/says';
 
 const SCRIPTS = '/ext/scripts';
 const heldElsewhere: Holds = { refusal: { kind: 'heldElsewhere', message: 'other' } };

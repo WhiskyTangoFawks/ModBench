@@ -1,8 +1,8 @@
 import { indexedOver } from './pluginsOver';
 import { host, ThemeColor } from './vscodeHost';
 import type { WorkingTreeStatesBeneath } from '../../client';
-import { recordTypeCountFixture } from '../../client/test/fixtures';
-import type { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { recordTypeCountFixture } from '../../test/support/fixtures';
+import type { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { present } from '../../ports/present';
 import type { components } from '../../wire/generated/api';
 

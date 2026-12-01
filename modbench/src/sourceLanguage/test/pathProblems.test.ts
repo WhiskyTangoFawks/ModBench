@@ -6,9 +6,9 @@ import { document, host } from './vscodeHost';
 import { PATHS_STATUS, pathStandingOf, RETRY_AFTER_MS, sourceLanguageOver, type PathStanding } from './sourceLanguageOver';
 import type { FilesChanged } from '../../instanceLoader/filesChanged';
 import { fileIn } from '../../test/support/fakeInstanceAdapter';
-import type { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import type { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import type { PluginFilePaths } from '../../client';
-import { holdsLoadOrder, changeNamesPlugin } from '../../client/test/says';
+import { holdsLoadOrder, changeNamesPlugin } from '../../test/support/says';
 import { settled as until } from '../../test/support/eventually';
 
 const changedIn = (name: string, relativePath: string): FilesChanged => {

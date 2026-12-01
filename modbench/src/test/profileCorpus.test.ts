@@ -6,7 +6,7 @@ vi.mock('vscode', () => fakeVscodeModule());
 import { rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { heldTexts } from '../symbolNames/symbolNames';
-import { InMemoryMEditClient } from '../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from './support/InMemoryMEditClient';
 import { instanceCommands } from '../instanceCommands/instanceCommands';
 import { assertOnlyChanged, cloneCorpusFixture, snapshotTree } from './support/corpusFixture';
 import { adapterOver, readActiveProfile, readModlistEntries } from './support/adapterOver';

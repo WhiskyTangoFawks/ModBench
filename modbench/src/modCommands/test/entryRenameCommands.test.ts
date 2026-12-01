@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { entryRenameCommands } from '../renameEntry';
 import type { InstanceReading, ModlistEntry } from '../../instanceAdapter/instanceAdapter';
 import { heldTexts, type FileChanges } from '../../symbolNames/symbolNames';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { fakeInstanceAdapter, modFoldersIn, modFoldersOf, readingFixture, refusing, repositoriesOf, type AdapterCall, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 
 const mod = (name: string, enabled = true): ModlistEntry => ({ kind: 'mod', name, enabled });

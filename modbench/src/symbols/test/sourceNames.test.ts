@@ -5,7 +5,7 @@ vi.mock('vscode', () => import('./vscodeHost'));
 import { host } from './vscodeHost';
 import { symbolsOver } from './symbolsOver';
 import { spelledName } from './mEditNames';
-import { cancellableToken } from '../../client/test/fixtures';
+import { cancellableToken } from '../../test/support/fixtures';
 import { localFailure } from '../../wire/readFailed';
 
 const FILE = '/instance/source/Mod/plugin-source/Mod.esp/Npc.json';
