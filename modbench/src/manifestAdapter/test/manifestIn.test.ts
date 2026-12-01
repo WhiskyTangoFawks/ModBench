@@ -1,6 +1,9 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { manifestIn, manifestText, type Manifest, type ManifestRead } from '../manifestAdapter';
 import { modFolderHolding } from './modFolderHolding';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { inModFolder, mod, manifest, holdingTwoManifestsThatDifferInCase } from './manifestFilesScene';
 
 const H1 = 'AAAAAAAAAAA=';
 const H2 = 'BBBBBBBBBBA=';
@@ -191,5 +194,28 @@ describe('a manifest the adapter refuses', () => {
     ['{"version":1,"packages":[{"kind":"submodule","name":"Mod"}]}', 'its manifest cannot be read at its package 1'],
   ])('refuses %j naming where', async (text, where) => {
     expect(await readManifest(text)).toEqual({ refused: expect.stringContaining(where) as unknown });
+  });
+});
+
+describe('manifestIn', () => {
+  inModFolder();
+
+  it('refuses a folder that holds two manifests, naming both', async () => {
+    await holdingTwoManifestsThatDifferInCase(mod.folder);
+
+    expect(await manifestIn(mod.folder)).toEqual({ refused: "its folder holds two manifests, 'MOD.manifest.json' and 'mod.manifest.json'" });
+  });
+
+  it('reads the one manifest a folder renamed outside Modbench holds, under the name it had (source.md, Build, story 4)', async () => {
+    await writeFile(join(mod.folder, 'Old Name.manifest.json'), manifestText(manifest));
+
+    expect(await manifestIn(mod.folder)).toEqual({ manifest });
+  });
+
+  it('refuses a folder that holds manifests of two names, naming both', async () => {
+    await writeFile(join(mod.folder, 'Mod.manifest.json'), '{}');
+    await writeFile(join(mod.folder, 'Old Name.manifest.json'), '{}');
+
+    expect(await manifestIn(mod.folder)).toEqual({ refused: "its folder holds two manifests, 'Mod.manifest.json' and 'Old Name.manifest.json'" });
   });
 });

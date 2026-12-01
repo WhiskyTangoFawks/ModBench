@@ -1,14 +1,14 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
+import { fakeVscodeModule } from './support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
 import { readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { downloadedFileCommands } from '../downloads';
-import { heldTexts } from '../../symbolNames/symbolNames';
-import { assertOnlyChanged, cloneCorpusFixture, snapshotTree } from '../../test/support/corpusFixture';
-import { adapterOver, readDownloadedFile } from '../../test/support/adapterOver';
+import { downloadedFileCommands } from '../downloadedFileCommands/downloads';
+import { heldTexts } from '../symbolNames/symbolNames';
+import { assertOnlyChanged, cloneCorpusFixture, snapshotTree } from './support/corpusFixture';
+import { adapterOver, readDownloadedFile } from './support/adapterOver';
 
 const NAME = 'Unofficial Fallout 4 Patch-4598-2-1-5-1679096028.7z';
 
