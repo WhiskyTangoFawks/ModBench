@@ -1,14 +1,16 @@
 import { describe, it, expect, vi } from 'vitest';
-
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
-
 import { modsViewOn } from './modsViewOn';
 import { answers, seen } from './modsVscode';
 import { modOrigin } from '../../instanceLoader/fileConflictIndex';
 import { currentBoxOf } from '../../drivingLib/test/nameFilterViewHarness';
 import { file, folder, indexedValueOf, mod } from './indexedValue';
+import type { EntryRef } from '../../instanceLoader/instance';
+import { present } from '../../ports/present';
+import { modEntry, Shown, ordered, filtered, flattened, parentOfShown } from './treeScene';
+import { PATH } from './gestureScene';
 
-const PATH = 'textures/a.dds';
+vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+
 const revealOf = (name: string) => ({ label: name, options: { select: true, focus: true } });
 
 async function setup(...names: string[]) {
@@ -99,5 +101,38 @@ describe('the go to mod command', () => {
     await invoke();
 
     expect(view.reveals).toEqual([revealOf('Low')]);
+  });
+});
+
+describe('the row for an origin, which Go to mod reveals', () => {
+  const unfiltered = (shown: Shown) => shown;
+  const modOf = (name: string): EntryRef => ({ kind: 'mod', name });
+
+  it.each<[string, (shown: Shown) => Shown, string, string | undefined]>([
+    ['is a mod whose separator was never rendered, with that separator as its parent', unfiltered, 'Base Patch', 'Early Section'],
+    ['is a root mod with no parent', unfiltered, 'Old Mod', undefined],
+    ['is a root mod when grouping is off', (shown) => flattened(shown, 'old mod'), 'Old Mod', undefined],
+    ['is a mod a matching separator shows whole, though the mod\'s own name does not match', (shown) => filtered(shown, 'early section'), 'Base Patch', 'Early Section'],
+    ['under a grouping filter has the separator its filter shows for it as its parent', (shown) => filtered(shown, 'base'), 'Base Patch', 'Early Section'],
+  ])('reveals a mod\'s row under its parent: %s', async (_case, filter, name, parent) => {
+    expect(await parentOfShown(filter(ordered()), modOf(name))).toBe(parent);
+  });
+
+  it.each<[string, (shown: Shown) => Shown, string]>([
+    ['the filter hides with grouping off', (shown) => flattened(shown, 'old mod'), 'Base Patch'],
+    ['a matching separator does not show', (shown) => filtered(shown, 'early section'), 'Old Mod'],
+    ['a grouping filter hides', (shown) => filtered(shown, 'base'), 'Old Mod'],
+  ])('is nothing for a mod %s', (_case, filter, name) => {
+    expect(filter(ordered()).mods.symbolRows.show(modOf(name))).toBeUndefined();
+  });
+
+  it('is the Overwrite row for the run-time output', async () => {
+    const value = await indexedValueOf([modEntry('A')], { A: { files: [file('A', 'a.esp')] } }, { files: [file('overwrite', 'a.esp')] });
+    const { view, row, run } = modsViewOn({ value });
+    const reveal = vi.spyOn(view, 'reveal');
+
+    await run('modbench.mod.goToMod', await row('a.esp', await row('A')), undefined, { kind: 'runtimeOutput' });
+
+    expect(present(reveal.mock.calls[0], 'a reveal')[0]).toMatchObject({ contextValue: 'runtimeOutput' });
   });
 });
