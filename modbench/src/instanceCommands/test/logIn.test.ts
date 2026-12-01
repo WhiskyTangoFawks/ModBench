@@ -1,13 +1,6 @@
-import { describe, it, expect } from 'vitest';
-import { nexusLogin } from '../nexusLogin';
-import { acceptingGoodKey, GOOD_KEY, nexusAnswering } from '../../nexus/test/nexusDouble';
-
-const live = new AbortController().signal;
-
-function loginOver() {
-  const over = nexusAnswering(acceptingGoodKey);
-  return { ...over, commands: nexusLogin(over.nexus) };
-}
+import { describe, expect, it } from 'vitest';
+import { GOOD_KEY } from '../../nexus/test/nexusDouble';
+import { live, loginOver } from './nexusLoginScene';
 
 describe('logIn', () => {
   it('keeps a key Nexus accepts', async () => {
@@ -47,22 +40,5 @@ describe('logIn', () => {
     secrets.store = () => Promise.reject(new Error('keyring locked'));
 
     expect(await commands.logIn(GOOD_KEY, live)).toEqual({ applied: false, refusal: 'keyring locked' });
-  });
-});
-
-describe('logOut', () => {
-  it('forgets the key', async () => {
-    const { commands, nexus } = loginOver();
-    await commands.logIn(GOOD_KEY, live);
-
-    expect(await commands.logOut()).toEqual({ applied: true, wrote: true });
-    expect(await nexus.loggedIn()).toBe(false);
-  });
-
-  it('refuses rather than throwing when the secret store cannot forget the key', async () => {
-    const { commands, secrets } = loginOver();
-    secrets.delete = () => Promise.reject(new Error('keyring locked'));
-
-    expect(await commands.logOut()).toEqual({ applied: false, refusal: 'keyring locked' });
   });
 });

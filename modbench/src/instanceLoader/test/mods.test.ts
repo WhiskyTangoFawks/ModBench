@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { modOfOrigin } from '../modOfOrigin';
 import { DATA_DIRECTORY_ORIGIN } from '../../wire/pluginAddress';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
