@@ -9,7 +9,7 @@ vi.mock('vscode', async () => {
     TreeItem, TreeItemCollapsibleState, TreeItemCheckboxState, EventEmitter, ThemeIcon, ThemeColor, Uri, FakeDiagnosticCollection, MarkdownString, DataTransferItem,
     DiagnosticSeverity, Diagnostic, Range, Disposable, CodeActionKind, StatusBarAlignment,
   } = await import('./support/vscodeMock');
-  const { FakeInputBox, FakeTreeView } = await import('../drivingLib/test/nameFilterViewHarness');
+  const { FakeInputBox, FakeTreeView } = await import('./support/nameFilterViewHarness');
   const registered = () => ({ dispose: () => undefined });
   return {
     ...fakeVscodeModule(), TreeItem, TreeItemCollapsibleState, TreeItemCheckboxState, EventEmitter, ThemeIcon, ThemeColor, Uri, MarkdownString, DataTransferItem,

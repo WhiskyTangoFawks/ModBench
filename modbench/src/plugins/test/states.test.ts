@@ -14,7 +14,7 @@ import { settled } from '../../test/support/eventually';
 import { present } from '../../ports/present';
 import type * as vscode from 'vscode';
 import { soleChild, soleGroup } from './browserRows';
-import { waitForMessage } from '../../drivingLib/test/nameFilterViewHarness';
+import { waitForMessage } from '../../test/support/nameFilterViewHarness';
 import { FakeInstance } from '../../test/support/fakeInstance';
 import { GAME_FOLDER_NOT_FOUND } from '../../test/support/gameFolderNotFound';
 import type { InstanceValue } from '../../instanceLoader/instance';

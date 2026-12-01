@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { modsViewOn } from './modsViewOn';
 import { answers, seen } from './modsVscode';
 import { modOrigin } from '../../instanceLoader/fileConflictIndex';
-import { currentBoxOf } from '../../drivingLib/test/nameFilterViewHarness';
+import { currentBoxOf } from '../../test/support/nameFilterViewHarness';
 import { file, folder, indexedValueOf, mod } from './indexedValue';
 import type { EntryRef } from '../../instanceLoader/instance';
 import { present } from '../../ports/present';

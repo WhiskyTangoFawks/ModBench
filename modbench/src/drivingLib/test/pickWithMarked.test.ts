@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { fakeQuickPick } from './quickPickDouble';
+import { fakeQuickPick } from '../../test/support/quickPickDouble';
 
 const { createQuickPick } = vi.hoisted(() => ({ createQuickPick: vi.fn() }));
 vi.mock('vscode', () => ({ window: { createQuickPick } }));

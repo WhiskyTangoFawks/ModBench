@@ -12,7 +12,7 @@ import { present } from '../../ports/present';
 import { recordTypeCountFixture } from '../../test/support/fixtures';
 import { indexedOver, pluginsOf, pluginsOver } from './pluginsOver';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
-import { waitForMessage } from '../../drivingLib/test/nameFilterViewHarness';
+import { waitForMessage } from '../../test/support/nameFilterViewHarness';
 import { settled } from '../../test/support/eventually';
 import { PLUGIN0, badgeOf, browsing, containerRowOver, interiorCell, interiorCellRow, makeClient, makeContainerChild, makeRecord, oneSubBlock } from './recordScene';
 import { ADDED, DOT, MODIFIED, NOTHING, PLUGIN, WorkingTreeState, decorationOf, holdingWorldspace, worldspaceRows } from './badgeScene';

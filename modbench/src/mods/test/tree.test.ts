@@ -5,7 +5,7 @@ import type { ModlistEntry } from '../../instanceAdapter/instanceAdapter';
 import { labelOf, modsViewOn } from './modsViewOn';
 import { seen, readFile, changeSetting } from './modsVscode';
 import { modArgumentOf } from '../../drivingLib/argument';
-import { currentBoxOf } from '../../drivingLib/test/nameFilterViewHarness';
+import { currentBoxOf } from '../../test/support/nameFilterViewHarness';
 import { present } from '../../ports/present';
 import { FakeCancellationToken, ThemeColor, TreeItemCheckboxState, TreeItemCollapsibleState, Uri, FakeUri } from '../../test/support/vscodeMock';
 import { expectInstanceOf } from '../../test/support/expectInstanceOf';

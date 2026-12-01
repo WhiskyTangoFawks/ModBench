@@ -4,7 +4,7 @@ vi.mock('vscode', async () => (await import('./toolboxCommandsVscode')).toolboxC
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { progressSteps } from '../../test/support/recordedProgress';
 import { present } from '../../ports/present';
-import { fakeQuickPick } from '../../drivingLib/test/quickPickDouble';
+import { fakeQuickPick } from '../../test/support/quickPickDouble';
 import { settled } from '../../test/support/eventually';
 import { executeCommand, createQuickPick } from './toolboxCommandsVscode';
 import { switchProfile, type ToolboxCommandDeps, register, inToolboxCommandTests } from './toolboxCommandsScene';

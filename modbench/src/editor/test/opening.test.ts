@@ -9,7 +9,7 @@ import { columnKey } from '../../wire/columnKey';
 import { holdsLoadOrder, changeNamesPlugin } from '../../test/support/says';
 import { settled } from '../../test/support/eventually';
 import { AgentCall } from '../../drivingLib/agentGesture';
-import { quickPickChoosing } from '../../drivingLib/test/quickPickDouble';
+import { quickPickChoosing } from '../../test/support/quickPickDouble';
 import { renderedCopy } from '../renderedCopy';
 import { activeA, comparisonsAsked, COPY_PLUGIN, inactiveA, makeEditor, opened, readAnswered, state } from './editorScene';
 

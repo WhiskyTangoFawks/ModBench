@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { createDownloadsView } from '../downloadsView';
 import type { LocatedDownloadedFileRow, InstanceValue } from '../../instanceLoader/instance';
 import { downloadedFileCommands } from '../../downloadedFileCommands/downloads';
-import { commandInvoker, currentBoxOf } from '../../drivingLib/test/nameFilterViewHarness';
+import { commandInvoker, currentBoxOf } from '../../test/support/nameFilterViewHarness';
 import { present } from '../../ports/present';
 import { FakeInstance } from '../../test/support/fakeInstance';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';

@@ -13,7 +13,7 @@ vi.mock('vscode', () => ({
 
 import { nexusRowInFocusedView, selectionInFocusedView } from '../inFocusedView';
 import { createFocusedView } from '../focusedView';
-import { FakeTreeView } from './nameFilterViewHarness';
+import { FakeTreeView } from '../../test/support/nameFilterViewHarness';
 
 const own = () => undefined;
 

@@ -5,7 +5,7 @@ import { createQuickPick } from './downloadsVscode';
 import { command, currentBox, downloadsTree, instanceListing, namesShown, rowsShown, viewOver } from './downloadsViewHarness';
 import type { DownloadedFileRow } from '../../instanceLoader/instance';
 import { present } from '../../ports/present';
-import { quickPickChoosing } from '../../drivingLib/test/quickPickDouble';
+import { quickPickChoosing } from '../../test/support/quickPickDouble';
 import { row, inViewTests } from './downloadsScene';
 
 inViewTests();

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createFocusedView } from '../focusedView';
-import { FakeTreeView } from './nameFilterViewHarness';
+import { FakeTreeView } from '../../test/support/nameFilterViewHarness';
 
 describe('the focused view', () => {
   it('is none until a view is selected in or entered', () => {

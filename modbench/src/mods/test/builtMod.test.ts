@@ -5,7 +5,7 @@ import { pluginRow, PLUGINS_VIEW } from './sourceGestureHarness';
 import { mod } from './indexedValue';
 import { progressSteps } from '../../test/support/recordedProgress';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
-import { FakeTreeView } from '../../drivingLib/test/nameFilterViewHarness';
+import { FakeTreeView } from '../../test/support/nameFilterViewHarness';
 import type { PluginAddress } from '../../client';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import type { SourceCommands } from '../../sourceCommands/sourceCommands';

@@ -6,7 +6,7 @@ import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { DATA_DIRECTORY_ORIGIN } from '../../wire/pluginAddress';
 import { EXTENSION_TO_WEBVIEW, WEBVIEW_TO_EXTENSION } from '../../wire/messages';
 import { recordSummaryFixture } from '../../test/support/fixtures';
-import { fakeQuickPick } from '../../drivingLib/test/quickPickDouble';
+import { fakeQuickPick } from '../../test/support/quickPickDouble';
 import { present } from '../../ports/present';
 import { settled } from '../../test/support/eventually';
 import { editorOver, forgetEditor, reporter } from './editorHarness';
