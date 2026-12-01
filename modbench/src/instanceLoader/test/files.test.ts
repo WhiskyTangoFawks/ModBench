@@ -6,7 +6,8 @@ import { OVERWRITE_ORIGIN } from '../../wire/pluginAddress';
 import { fileIn } from '../../test/support/fakeInstanceAdapter';
 import { present } from '../../ports/present';
 import { reachableObjects } from '../../test/support/reachableObjects';
-import { byPath, indexOver, listing, mod, modPath } from './filesScene';
+import { byPath, indexOver, listing, modPath } from './filesScene';
+import { mod } from './instanceScene';
 
 const SHARED = 'textures/shared/foo.dds';
 

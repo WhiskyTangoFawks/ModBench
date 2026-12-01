@@ -4,6 +4,7 @@ import { pluginPlacesOf } from '../pluginPlacesOf';
 import { pluginOriginName, pluginStanding, type PluginStanding } from '../pluginStanding';
 import type { LoadOrderPlugin, PluginWithNoLine } from '../loadOrderSnapshot';
 import type { Mod } from '../instance';
+import { mod } from './instanceScene';
 
 interface Row { name: string; origin: string; line: number | null; enabled: boolean; winning: boolean }
 const orderRow = (name: string, origin: string, line: number | null, enabled = true, winning = true): Row => ({ name, origin, line, enabled, winning });
@@ -107,7 +108,6 @@ describe('where a new plugin can live', () => {
   });
 });
 
-const mod = (name: string, enabled = true): Mod => ({ kind: 'mod', name, enabled });
 const row = (over: Partial<LoadOrderPlugin>): LoadOrderPlugin =>
   ({ name: 'A.esp', path: '/mods/ModA/A.esp', origin: 'ModA', line: 0, enabled: true, winning: true, ...over });
 const A = { name: 'A.esp', origin: 'ModA' };

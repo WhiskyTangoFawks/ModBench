@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { ModlistEntry, OriginFile, OriginFiles } from '../../instanceAdapter/instanceAdapter';
 import { buildFileConflictIndex, indexReusing, modOrigin, stackReusing, copyStandingOf, FileConflictLookup, type StackedFile, type LoadedArchive } from '../fileConflictIndex';
 import { fileIn } from '../../test/support/fakeInstanceAdapter';
-import { byPath, indexOver, listing, mod, modPath } from './filesScene';
+import { byPath, indexOver, listing, modPath } from './filesScene';
+import { mod } from './instanceScene';
 
 describe('the copies of each file, stacked as the game stacks them', () => {
   const FILE = 'meshes/shared.nif';
