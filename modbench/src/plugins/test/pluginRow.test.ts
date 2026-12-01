@@ -15,13 +15,13 @@ import type { InstanceValue } from '../../instanceLoader/instance';
 import type { LastModStatuses } from '../../pluginCommands/plugins';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { status } from '../../test/support/modStatusFixture';
-import { A, B, Facts, MASTER_FLAG_LINE, RowScene, Tell, held, masterFlagAfterB, over, rowOf } from './statusScene';
-import { Line, SOME_MOD, Scene, nameOf, scene, valueOf } from './treeScene';
-import { NOTHING, WorkingTreeState, worldspaceRows } from './badgeScene';
+import { heldA } from './factsScene';
+import { A, B, FAILED_INDEX, Facts, HELD_ELSEWHERE, INDEXING, MASTER_FLAG_LINE, RECORDS, RowScene, Tell, errorOf, failure, held, inOrder, masterFlagAfterB, missingMaster, over, rowOf } from './rowStatusScene';
+import { Line, SOME_MOD, Scene, heldNamed, linesOf, nameOf, scene, valueOf } from './treeScene';
+import { ADDED, DOT, MODIFIED, NOTHING, WorkingTreeState, decorationOf, worldspaceRows } from './badgeScene';
 
 const UNREACHABLE = { failed: 'unreachable' } as const;
 const REFUSED = { failed: 'refused', refusal: '503' } as const;
-const heldA = (overrides: Partial<PluginMetadata> = {}) => pluginMetadataFixture({ name: 'A.esp', ...overrides });
 const diagnosisReport = (text: string): PluginDiagnosisReport => ({ plugin: 'A.esp', origin: 'SomeMod', text });
 const compiled = async (facts: Facts, address = A) => (await facts.row(address.name, address.origin))?.context.includes('compiledPlugin');
 const factsAsked = (facts: Facts) => facts.client.calls.filter(({ method }) => method === 'getPlugins').map(({ args }) => args);
@@ -46,10 +46,8 @@ async function nextUnhandledRejection(trigger: () => Promise<unknown>): Promise<
   }
 }
 
-const failure = (reason: string, address = A): PluginLoadFailure => ({ ...address, reason });
 const diagnosis = (text: string, address = A): PluginDiagnosisReport => ({ plugin: address.name, origin: address.origin, text });
 const CHANGED_TEXT = 'Changed outside Modbench: its bytes differ from what Modbench last wrote.';
-const missingMaster = (ghost: string) => `"${ghost}" is a master of "A.esp", and is missing or not active.`;
 const LOAD_AFTER_LINE = 'Warning: "A.esp" loads before "B.esp", and should load after it.';
 const A_AFTER_B = "plugins:\n  - name: 'A.esp'\n    after: ['B.esp']\n";
 const nothing: RowScene = [[A], () => Promise.resolve()];
@@ -62,15 +60,6 @@ const sourceUnreadable = reconciledWith({ pluginSourceUnreadable: { reason: 'Its
 const sourceUnreadableForGood = reconciledWith({ pluginSourceUnreadable: { reason: 'Twin folders.', decompileRepairs: false } });
 const changed: RowScene = [[A], (facts) => facts.reconciled([held()], { changedOutside: [A] })];
 const malformed: RowScene = [[A], (facts) => facts.reconciled([held()], { diagnoses: [diagnosis('first'), diagnosis('second')] })];
-const RECORDS = { kind: 'records' } as const;
-const INDEXING = { kind: 'indexing' } as const;
-const errorOf = (message: string) => ({ kind: 'error', message }) as const;
-const linesOf = (...names: string[]): Line[] => names.map((name) => ({ name }));
-const heldNamed = (name: string, overrides: Partial<PluginMetadata> = {}) => pluginMetadataFixture({ name, ...overrides });
-const MODIFIED = new ThemeColor('gitDecoration.modifiedResourceForeground');
-const ADDED = new ThemeColor('gitDecoration.addedResourceForeground');
-const DOT = { badge: '•', tooltip: 'Contains emphasized items' };
-const decorationOf = async (uri: unknown) => (await host.decorate(uri)).find((decoration) => decoration !== undefined);
 
 describe('the facts mEdit answers of each plugin, read at a reconcile', () => {
   it('takes the facts of the plugins it shows, and counts them in the Output', async () => {
@@ -143,18 +132,6 @@ describe('the facts mEdit answers of each plugin, read at a reconcile', () => {
     await settle();
 
     expect([whileTheHandOffReads, handOffs(facts), await compiled(facts)]).toEqual([0, 1, true]);
-  });
-});
-
-describe('a change while mEdit rebuilds the record index, when it opens no plugin', () => {
-  it('leaves a row it does not hold still indexing, never an error', async () => {
-    const facts = factsOver([A]);
-    await facts.reconciled([heldA()]);
-    await facts.indexed();
-
-    await facts.changed([]);
-
-    expect(await facts.expansion('A.esp')).toEqual({ kind: 'indexing' });
   });
 });
 
@@ -442,6 +419,21 @@ describe('a throw that is no failed read', () => {
     await facts.changed([heldA({ isCompiledPlugin: true })]);
 
     expect([afterTheThrow, await compiled(facts)]).toEqual([false, true]);
+  });
+});
+
+describe('the sorting rules are judged once a reconcile completes (plugins.md, A row, Plugin)', () => {
+  it.each<[string, Tell, string | undefined]>([
+    ['while indexing', () => Promise.resolve(), 'Still indexing…'],
+    ['when the snapshot failed', (facts) => facts.refused(FAILED_INDEX), FAILED_INDEX.message],
+    ['when another window holds the record index', (facts) => facts.refused(HELD_ELSEWHERE), HELD_ELSEWHERE.message],
+    ['when mEdit is unreachable', (facts) => facts.unreachable(), 'mEdit is disconnected.'],
+    ['after a reconcile', (facts) => facts.reconciled([held()]), undefined],
+    ['while a later snapshot indexes', inOrder((facts) => facts.reconciled([held()]), (facts) => facts.indexed({ indexed: [A] })), undefined],
+  ])('says why they are not judged %s', async (_label, tell, reason) => {
+    const facts = await over([[A], tell]);
+
+    expect(facts.agent.sortingNotJudged()).toBe(reason);
   });
 });
 

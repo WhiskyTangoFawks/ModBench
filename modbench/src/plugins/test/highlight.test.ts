@@ -4,7 +4,7 @@ vi.mock('vscode', () => import('./vscodeHost'));
 
 import { clientHoldingNothing, pluginsOver, settle, pluginsOf } from './pluginsOver';
 import type { LoadOrderPlugin, PluginWithNoLine } from '../../instanceLoader/loadOrderSnapshot';
-import type { Mod, InstanceValue } from '../../instanceLoader/instance';
+import type { Mod } from '../../instanceLoader/instance';
 import { pluginMetadataFixture } from '../../client/test/fixtures';
 import { holdsLoadOrder, changeNamesPlugin } from '../../client/test/says';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
@@ -12,8 +12,8 @@ import { settled as until, settled } from '../../test/support/eventually';
 import { DATA_DIRECTORY_ORIGIN, OVERWRITE_ORIGIN } from '../../wire/pluginAddress';
 import type { PluginAddress } from '../../client';
 import { present } from '../../ports/present';
-import { FOUND, Line, SOME_MOD, Scene, nameOf, scene, valueOf } from './treeScene';
-import { handedOff, pluginReads } from './handedOff';
+import { FOUND, SOME_MOD, Scene, linesOf, nameOf, scene, valueOf } from './treeScene';
+import { found, handedOff, pluginReads } from './viewScene';
 
 const mod = (name: string): Mod => ({ kind: 'mod', name, enabled: true });
 
@@ -35,9 +35,6 @@ async function relating(plugins: LoadOrderPlugin[], masters: Record<string, stri
     relatedToOtherRows: () => made.shown.relatesRows.related(OTHER_ROWS),
   };
 }
-
-const linesOf = (...names: string[]): Line[] => names.map((name) => ({ name }));
-const found = (...names: string[]): InstanceValue => instanceValueFixture({ plugins: pluginsOf(names, 'SomeMod'), gameFolder: FOUND });
 
 describe('the mods and Overwrite a Plugins selection comes from', () => {
   it.each([

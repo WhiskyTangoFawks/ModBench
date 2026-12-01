@@ -4,10 +4,10 @@ vi.mock('vscode', () => import('./vscodeHost'));
 
 import { settle, clientHoldingNothing, pluginsOver, indexedOver, pluginsOf, factsOver } from './pluginsOver';
 import type { PutLoadOrderResult } from '../../instanceCommands/loadOrder';
-import type { PluginMetadata, PluginLoadFailure } from '../../client';
+import type { PluginMetadata } from '../../client';
 import { holdsLoadOrder, changeNamesPlugin, holdsNoLoadOrder, type Holds } from '../../client/test/says';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
-import { host, Uri } from './vscodeHost';
+import { host } from './vscodeHost';
 import { EMPTY_SNAPSHOT, pluginMetadataFixture, recordTypeCountFixture } from '../../client/test/fixtures';
 import type { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
 import { settled } from '../../test/support/eventually';
@@ -20,10 +20,11 @@ import { GAME_FOLDER_NOT_FOUND } from '../../test/support/gameFolderNotFound';
 import type { InstanceValue } from '../../instanceLoader/instance';
 import type { PluginSyncRun } from '../../pluginCommands/plugins';
 import { ABSENT_SORTING_RULE_FILES } from '../../instanceAdapter/instanceAdapter';
-import { A, B, Tell, held, over } from './statusScene';
-import { PLUGIN0, browsing, interiorCell, interiorCellRow, makeClient } from './recordScene';
-import { handedOff } from './handedOff';
-import { FOUND, Line, SOME_MOD, filtersRecords, scene, valueOf } from './treeScene';
+import { heldA } from './factsScene';
+import { A, B, FAILED_INDEX, HELD_ELSEWHERE, INDEXING, RECORDS, Tell, errorOf, failure, held, inOrder, over } from './rowStatusScene';
+import { PLUGIN0, WORLDSPACE_OF_M, browsing, interiorCell, interiorCellRow, makeClient } from './recordScene';
+import { ARMOR_SQL, documentAt, found, handedOff, rowsChanged } from './viewScene';
+import { NO_PLUGINS_MESSAGE, SOME_MOD, filtersRecords, heldNamed, linesOf, scene, valueOf } from './treeScene';
 
 type Sent = Extract<PutLoadOrderResult, { sent: true }>;
 type Outcome = Sent['outcome'];
@@ -84,21 +85,8 @@ const handedOver = async (made: ReturnType<typeof following>, times: number) => 
   await settled(() => { expect(made.handOffs()).toHaveLength(times); });
 };
 
-const failure = (reason: string, address = A): PluginLoadFailure => ({ ...address, reason });
-const HELD_ELSEWHERE = { kind: 'heldElsewhere', message: 'another window holds this instance' } as const;
-const FAILED_INDEX = { kind: 'failed', message: 'the record index threw' } as const;
-const RECORDS = { kind: 'records' } as const;
-const INDEXING = { kind: 'indexing' } as const;
-const errorOf = (message: string) => ({ kind: 'error', message }) as const;
-const then = (...steps: Tell[]): Tell => async (facts) => { for (const step of steps) await step(facts); };
 const FAILED_TO_LOAD_ROWS = [['error', 'Failed to load: boom']];
-const WORLDSPACE_OF_M = { workingTreeState: 'None' as const, formKey: 'wrld:M.esp', editorId: 'World', hasParseFailure: false, hasChildren: true };
-const ARMOR_SQL = 'SELECT form_key FROM "armo"';
-const TEST_PLUGIN = { name: 'Test.esp', origin: 'ModA' };
-const rowsChanged = (keys: string[] = []) => [{ plugin: TEST_PLUGIN, keys }];
-const found = (...names: string[]): InstanceValue => instanceValueFixture({ plugins: pluginsOf(names, 'SomeMod'), gameFolder: FOUND });
 const notFound = (...names: string[]): InstanceValue => instanceValueFixture({ plugins: pluginsOf(names, 'SomeMod'), gameFolder: GAME_FOLDER_NOT_FOUND });
-const documentAt = (name: string, sql = ARMOR_SQL) => { host.files.set(name, sql); return Uri.file(`/workspace/${name}`); };
 
 function syncRefusing() {
   let refusal: string | undefined;
@@ -112,10 +100,7 @@ function syncRefusing() {
   };
 }
 
-const NO_PLUGINS_MESSAGE = 'No plugins: plugins.txt lists none, and mEdit names none the game loads on its own. Create Plugin…, in the title bar, adds one.';
 const GAME_FOLDER_MESSAGE = "Game folder not found: set modbench.mods.gameFolder. The Toolbox's Game row names each place Modbench looked.";
-const linesOf = (...names: string[]): Line[] => names.map((name) => ({ name }));
-const heldNamed = (name: string, overrides: Partial<PluginMetadata> = {}) => pluginMetadataFixture({ name, ...overrides });
 
 describe('the entry shown', () => {
   it('runs under the progress, with the log revealed and the launch said', async () => {
@@ -522,6 +507,18 @@ describe('a change that names plugins (ADR-0029, Consequences, bullet 5)', () =>
   });
 });
 
+describe('a change while mEdit rebuilds the record index, when it opens no plugin', () => {
+  it('leaves a row it does not hold still indexing, never an error', async () => {
+    const facts = factsOver([A]);
+    await facts.reconciled([heldA()]);
+    await facts.indexed();
+
+    await facts.changed([]);
+
+    expect(await facts.expansion('A.esp')).toEqual({ kind: 'indexing' });
+  });
+});
+
 describe('what a row expands into (plugins.md, States, stories 2-4 and 6)', () => {
   const heldAOnly: Tell = (facts) => facts.indexed({ indexed: [A] });
   const failedB: Tell = (facts) => facts.indexed({ indexed: [A], failures: [failure('Malformed record', B)] });
@@ -531,17 +528,17 @@ describe('what a row expands into (plugins.md, States, stories 2-4 and 6)', () =
     ['a tick holding A', heldAOnly, RECORDS, INDEXING],
     ['a tick holding nothing', (facts) => facts.indexed(), INDEXING, INDEXING],
     ['a tick that failed B', failedB, RECORDS, errorOf('Malformed record')],
-    ['mEdit unreachable', then(heldAOnly, (facts) => facts.unreachable()), RECORDS, errorOf('mEdit is disconnected.')],
-    ['another window holds the record index', then(heldAOnly, (facts) => facts.refused(HELD_ELSEWHERE)), errorOf(HELD_ELSEWHERE.message), errorOf(HELD_ELSEWHERE.message)],
-    ['the snapshot failed', then(heldAOnly, (facts) => facts.refused(FAILED_INDEX)), RECORDS, errorOf(FAILED_INDEX.message)],
-    ['a failure of B over mEdit unreachable', then(failedB, (facts) => facts.unreachable()), RECORDS, errorOf('Malformed record')],
-    ['the other window over mEdit unreachable', then((facts) => facts.refused(HELD_ELSEWHERE), (facts) => facts.unreachable()),
+    ['mEdit unreachable', inOrder(heldAOnly, (facts) => facts.unreachable()), RECORDS, errorOf('mEdit is disconnected.')],
+    ['another window holds the record index', inOrder(heldAOnly, (facts) => facts.refused(HELD_ELSEWHERE)), errorOf(HELD_ELSEWHERE.message), errorOf(HELD_ELSEWHERE.message)],
+    ['the snapshot failed', inOrder(heldAOnly, (facts) => facts.refused(FAILED_INDEX)), RECORDS, errorOf(FAILED_INDEX.message)],
+    ['a failure of B over mEdit unreachable', inOrder(failedB, (facts) => facts.unreachable()), RECORDS, errorOf('Malformed record')],
+    ['the other window over mEdit unreachable', inOrder((facts) => facts.refused(HELD_ELSEWHERE), (facts) => facts.unreachable()),
       errorOf(HELD_ELSEWHERE.message), errorOf(HELD_ELSEWHERE.message)],
-    ['mEdit unreachable, then another window', then((facts) => facts.unreachable(), (facts) => facts.refused(HELD_ELSEWHERE)),
+    ['mEdit unreachable, then another window', inOrder((facts) => facts.unreachable(), (facts) => facts.refused(HELD_ELSEWHERE)),
       errorOf(HELD_ELSEWHERE.message), errorOf(HELD_ELSEWHERE.message)],
-    ['a tick after a refusal', then((facts) => facts.refused(HELD_ELSEWHERE), heldAOnly), RECORDS, INDEXING],
-    ['a tick after mEdit was unreachable', then((facts) => facts.unreachable(), heldAOnly), RECORDS, INDEXING],
-    ['the hand-off after a refusal', then((facts) => facts.refused(FAILED_INDEX), (facts) => facts.reconciled([held()])), RECORDS, INDEXING],
+    ['a tick after a refusal', inOrder((facts) => facts.refused(HELD_ELSEWHERE), heldAOnly), RECORDS, INDEXING],
+    ['a tick after mEdit was unreachable', inOrder((facts) => facts.unreachable(), heldAOnly), RECORDS, INDEXING],
+    ['the hand-off after a refusal', inOrder((facts) => facts.refused(FAILED_INDEX), (facts) => facts.reconciled([held()])), RECORDS, INDEXING],
   ])('%s', async (_label, tell, forA, forB) => {
     const facts = await over([[A, B], tell]);
 
@@ -559,7 +556,7 @@ describe('what a row expands into (plugins.md, States, stories 2-4 and 6)', () =
 });
 
 describe('the record index failure message (plugins.md, States, story 6)', () => {
-  const failedThen = (step: Tell): Tell => then((facts) => facts.refused(FAILED_INDEX), step);
+  const failedThen = (step: Tell): Tell => inOrder((facts) => facts.refused(FAILED_INDEX), step);
 
   it.each<[string, Tell, string | undefined]>([
     ['nothing holds', () => Promise.resolve(), undefined],
@@ -580,7 +577,7 @@ describe('another window holds the record index (ADR-0010)', () => {
     ['nothing holds', () => Promise.resolve(), []],
     ['another window holds it', (facts) => facts.refused(HELD_ELSEWHERE), ['another window holds this instance']],
     ['the snapshot failed, which is not the other window', (facts) => facts.refused(FAILED_INDEX), ['Indexing failed: the record index threw']],
-    ['a tick after', then((facts) => facts.refused(HELD_ELSEWHERE), (facts) => facts.indexed({ indexed: [A] })), []],
+    ['a tick after', inOrder((facts) => facts.refused(HELD_ELSEWHERE), (facts) => facts.indexed({ indexed: [A] })), []],
   ])('%s', async (_label, tell, lines) => {
     const facts = await over([[A], tell]);
 
@@ -714,7 +711,7 @@ describe('a read that failed (common.md, States, stories 2 and 6)', () => {
   });
 
   const reconciledFailing = (rowsFrom: PluginMetadata['rowsFrom']): Tell => (facts) => facts.reconciled([held({ rowsFrom })], { failures: [truncated] });
-  const tickedFailing = (rowsFrom: PluginMetadata['rowsFrom']): Tell => then(
+  const tickedFailing = (rowsFrom: PluginMetadata['rowsFrom']): Tell => inOrder(
     (facts) => facts.indexed({ indexed: [A] }), (facts) => facts.changed([held({ rowsFrom })]), (facts) => facts.indexed({ failures: [truncated] }),
   );
   it.each<[string, Tell, string | undefined, unknown]>([

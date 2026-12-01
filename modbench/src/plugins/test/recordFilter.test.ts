@@ -6,9 +6,8 @@ import { host, Uri } from './vscodeHost';
 import { pluginsOver, settle } from './pluginsOver';
 import type { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
 import { settled } from '../../test/support/eventually';
-import { handedOff, pluginReads } from './handedOff';
+import { ARMOR_SQL, documentAt, handedOff, pickedItems, pluginReads, rowsChanged } from './viewScene';
 
-const ARMOR_SQL = 'SELECT form_key FROM "armo"';
 const APPLY = ['modbench.record.filter', '$(play) Apply as Filter'];
 const CLEAR = ['modbench.record.clearFilter', '$(check) Active — click to clear'];
 
@@ -28,10 +27,6 @@ function lensing() {
 }
 
 const UNTITLED = Uri.parse('untitled:Untitled-1');
-const TEST_PLUGIN = { name: 'Test.esp', origin: 'ModA' };
-const rowsChanged = (keys: string[] = []) => [{ plugin: TEST_PLUGIN, keys }];
-const documentAt = (name: string, sql = ARMOR_SQL) => { host.files.set(name, sql); return Uri.file(`/workspace/${name}`); };
-const picked = () => host.quickPicks.map(({ items }) => items);
 
 let clearedAt = 0;
 
@@ -104,7 +99,7 @@ describe('the record filter, from the commands that set and clear it', () => {
 
       await filter();
 
-      expect(picked()).toEqual([['armor.sql', 'weapons.sql', '$(add) New filter…']]);
+      expect(pickedItems()).toEqual([['armor.sql', 'weapons.sql', '$(add) New filter…']]);
     });
 
     it('applies nothing on Esc', async () => {
@@ -157,7 +152,7 @@ describe('the record filter, from the commands that set and clear it', () => {
 
       await view.filter(documentAt('Untitled-1'));
 
-      expect(picked()).toEqual([]);
+      expect(pickedItems()).toEqual([]);
       expect(view.setCalls()).toEqual([{ method: 'setFilter', args: [{ sql: ARMOR_SQL, source: 'Untitled-1' }] }]);
       expect(view.description()).toBe('records: Untitled-1');
     });

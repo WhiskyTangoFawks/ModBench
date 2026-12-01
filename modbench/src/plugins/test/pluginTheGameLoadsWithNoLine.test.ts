@@ -5,10 +5,7 @@ vi.mock('vscode', () => import('./vscodeHost'));
 import { host, ThemeColor, Uri, ThemeIcon, TreeItemCheckboxState } from './vscodeHost';
 import { pluginsOver, pluginsOf } from './pluginsOver';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
-import type * as vscode from 'vscode';
-import type { PluginMetadata } from '../../client';
-import { pluginMetadataFixture } from '../../client/test/fixtures';
-import { Line, labelOf, nameOf, scene, valueOf } from './treeScene';
+import { heldNamed, kindOf, labelOf, linesOf, nameOf, scene, valueOf } from './treeScene';
 
 const GREY = { color: new ThemeColor('disabledForeground') };
 
@@ -22,9 +19,6 @@ async function greying() {
 }
 
 const LOCKED_TOOLTIP = "This plugin can't be disabled or moved (enforced by the game).";
-const linesOf = (...names: string[]): Line[] => names.map((name) => ({ name }));
-const heldNamed = (name: string, overrides: Partial<PluginMetadata> = {}) => pluginMetadataFixture({ name, ...overrides });
-const kindOf = (item: vscode.TreeItem) => item.contextValue?.split(' ')[0];
 
 describe('the row of a plugin the game loads with no line', () => {
   it('is greyed as MO2 greys a forceLoaded row, with the disabledForeground theme color and no badge', async () => {

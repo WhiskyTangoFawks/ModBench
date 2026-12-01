@@ -6,10 +6,7 @@ import { settle, indexedOver, pluginsOver } from './pluginsOver';
 import { host } from './vscodeHost';
 import { holdsLoadOrder } from '../../client/test/says';
 import { settled } from '../../test/support/eventually';
-import { pluginReads } from './handedOff';
-
-const TEST_PLUGIN = { name: 'Test.esp', origin: 'ModA' };
-const rowsChanged = (keys: string[] = []) => [{ plugin: TEST_PLUGIN, keys }];
+import { TEST_PLUGIN, pluginReads, rowsChanged } from './viewScene';
 
 describe('the Plugins view is a tree whose rows select several at once (common.md, story 6; plugins.md)', () => {
   it('selects several rows and has Collapse All', () => {
@@ -17,23 +14,6 @@ describe('the Plugins view is a tree whose rows select several at once (common.m
 
     const { canSelectMany, showCollapseAll } = view().options;
     expect({ canSelectMany, showCollapseAll }).toEqual({ canSelectMany: true, showCollapseAll: true });
-  });
-});
-
-describe('the Plugins view registers its own gestures', () => {
-  it('runs modbench.plugin.create under its own reporter', async () => {
-    const { reporter } = pluginsOver();
-
-    await host.run('modbench.plugin.create');
-
-    expect(reporter('newPlugin').reports.map((report) => report.message)).toEqual(['Could not look up which extensions a plugin may take.']);
-  });
-
-  it('hears its copy value in the Plugins view\'s key, and defers for any other', () => {
-    const { shown } = pluginsOver();
-    expect(shown.copyValue.reporterTag).toBe('pluginListTree.copyValue');
-    expect(shown.copyValue.text({ view: 'modbench.modList' }, undefined)).toBeUndefined();
-    expect(shown.copyValue.text({ view: 'modbench.pluginListTree' }, undefined)).toBe('');
   });
 });
 

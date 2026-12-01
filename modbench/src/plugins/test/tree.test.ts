@@ -6,8 +6,7 @@ import type * as vscode from 'vscode';
 import { host, ThemeIcon, TreeItemCheckboxState, TreeItemCollapsibleState } from './vscodeHost';
 import { pluginsOver, settle, pluginsOf } from './pluginsOver';
 import { browserClient, childrenOf, soleChild, soleGroup } from './browserRows';
-import type { PluginMetadata } from '../../client';
-import { listsForThePluginAsked, pluginMetadataFixture, recordSummaryFixture } from '../../client/test/fixtures';
+import { listsForThePluginAsked, recordSummaryFixture } from '../../client/test/fixtures';
 import type { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
 import { changeNamesPlugin } from '../../client/test/says';
 import type { InstanceValue } from '../../instanceLoader/instance';
@@ -17,21 +16,13 @@ import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { pluginArgumentOf } from '../../drivingLib/argument';
 import { present } from '../../ports/present';
 import { UNLIMITED_RECORDS, type PluginAddress } from '../../client';
-import { Line, SOME_MOD, Scene, filtersRecords, labelOf, moves, nameOf, scene, valueOf } from './treeScene';
-import { PLUGIN0, browsing, containerRowOver, interiorCell, interiorCellRow, interiorCellsBeneath, makeClient, makeContainerChild, makeRecord, oneSubBlock, rowsBeneath } from './recordScene';
-
-const NO_PLUGINS_MESSAGE = 'No plugins: plugins.txt lists none, and mEdit names none the game loads on its own. Create Plugin…, in the title bar, adds one.';
-const linesOf = (...names: string[]): Line[] => names.map((name) => ({ name }));
-const heldNamed = (name: string, overrides: Partial<PluginMetadata> = {}) => pluginMetadataFixture({ name, ...overrides });
-const kindOf = (item: vscode.TreeItem) => item.contextValue?.split(' ')[0];
-const movesOf = (...names: string[]) => (drop: unknown) => [{ plugins: names.map((name) => ({ name, origin: SOME_MOD })), drop }];
+import { NO_PLUGINS_MESSAGE, SOME_MOD, Scene, filtersRecords, heldNamed, kindOf, labelOf, linesOf, moves, movesOf, nameOf, scene, valueOf } from './treeScene';
+import { PLUGIN0, WORLDSPACE_OF_M, badgeOf, browsing, containerRowOver, interiorCell, interiorCellRow, interiorCellsBeneath, makeClient, makeContainerChild, makeRecord, oneSubBlock, rowsBeneath } from './recordScene';
 
 function openedArguments(row: vscode.TreeItem): unknown {
   return row.command?.arguments;
 }
 
-const badgeOf = async (uri: unknown) => (await host.decorate(uri)).find((decoration) => decoration?.badge !== undefined)?.badge;
-const WORLDSPACE_OF_M = { workingTreeState: 'None' as const, formKey: 'wrld:M.esp', editorId: 'World', hasParseFailure: false, hasChildren: true };
 const valueHolding = (...names: string[]) => instanceValueFixture({ plugins: pluginsOf(names) });
 
 async function selecting(...names: string[]) {

@@ -4,7 +4,6 @@ vi.mock('vscode', () => import('./vscodeHost'));
 
 import { DiagnosticSeverity, host, Uri } from './vscodeHost';
 import { factsOver, pluginsOf, pluginsOver } from './pluginsOver';
-import type { PluginLoadFailure } from '../../client';
 import { pluginMetadataFixture } from '../../client/test/fixtures';
 import { settled, settled as until } from '../../test/support/eventually';
 import { FakeInstance } from '../../test/support/fakeInstance';
@@ -16,11 +15,9 @@ import { ambientWrites, collectingWrites } from '../../instanceLoader/ambientWri
 import { WrittenFiles } from '../../instanceLoader/writtenFiles';
 import { instanceOver } from '../../test/support/instanceOver';
 import { fakeInstanceAdapter, readingFixture } from '../../test/support/fakeInstanceAdapter';
-import { A, B, MASTER_FLAG_LINE, held, masterFlagAfterB, over } from './statusScene';
+import { A, B, MASTER_FLAG_LINE, failure, held, masterFlagAfterB, missingMaster, over } from './rowStatusScene';
+import { TEST_PLUGIN } from './viewScene';
 
-const failure = (reason: string, address = A): PluginLoadFailure => ({ ...address, reason });
-const missingMaster = (ghost: string) => `"${ghost}" is a master of "A.esp", and is missing or not active.`;
-const TEST_PLUGIN = { name: 'Test.esp', origin: 'ModA' };
 type PluginSyncResult = Awaited<ReturnType<PluginSyncRun>>;
 const WROTE: PluginSyncResult = { applied: true, wrote: true, added: [], dropped: [] };
 const UNCHANGED: PluginSyncResult = { applied: true, wrote: false, added: [], dropped: [] };

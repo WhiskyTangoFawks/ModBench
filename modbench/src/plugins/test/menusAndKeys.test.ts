@@ -4,21 +4,20 @@ vi.mock('vscode', () => import('./vscodeHost'));
 
 import { host, TreeItemCheckboxState, TreeItem, Uri } from './vscodeHost';
 import { clientHoldingNothing, pluginsIndexedOver, indexedOver, pluginsOf, pluginsOver } from './pluginsOver';
-import { recordSummaryFixture, recordTypeCountFixture, pluginMetadataFixture } from '../../client/test/fixtures';
+import { recordSummaryFixture, recordTypeCountFixture } from '../../client/test/fixtures';
 import { READ_SORTING_RULE_FILES } from '../../test/support/readSortingRuleFiles';
 import { present } from '../../ports/present';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { Refusal } from '../../drivingLib/refusal';
 import { refusing, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { aWriteInFlight } from '../../test/support/writeInFlight';
-import type { InstanceValue } from '../../instanceLoader/instance';
 import { FakeInstance } from '../../test/support/fakeInstance';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
-import type { PluginMetadata } from '../../client';
 import type { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
 import { pluginArgumentOf } from '../../drivingLib/argument';
 import { createFocusedView } from '../../drivingLib/focusedView';
-import { FOUND, Line, SOME_MOD, Scene, scene, valueOf } from './treeScene';
+import { FOUND, SOME_MOD, Scene, heldNamed, linesOf, scene, valueOf } from './treeScene';
+import { found } from './viewScene';
 import { PLUGIN0, browsing, makeClient, makeRecord, oneSubBlock, rowsBeneath } from './recordScene';
 
 const COMPILED = { isCompiledPlugin: true };
@@ -58,10 +57,6 @@ async function participating(answers: InstanceAnswers = {}) {
   made.view().treeDataProvider.onDidChangeTreeData?.((rows) => { redrawn.push(rows); });
   return { ...made, redrawn, own: (gesture: string) => made.reporter(`pluginListTree.${gesture}`).reports };
 }
-
-const linesOf = (...names: string[]): Line[] => names.map((name) => ({ name }));
-const heldNamed = (name: string, overrides: Partial<PluginMetadata> = {}) => pluginMetadataFixture({ name, ...overrides });
-const found = (...names: string[]): InstanceValue => instanceValueFixture({ plugins: pluginsOf(names, 'SomeMod'), gameFolder: FOUND });
 
 describe('what the Plugins palette entries and keys read off the selection', () => {
   beforeAll(async () => {
@@ -572,6 +567,23 @@ describe('the row states its conditions', () => {
     await made.reconciled([heldNamed('A.esp')]);
 
     expect(await flags(made)).toEqual(['plugin', 'disabled', 'inNonSourceMod', 'nonCompiledPlugin']);
+  });
+});
+
+describe('the Plugins view registers its own gestures', () => {
+  it('runs modbench.plugin.create under its own reporter', async () => {
+    const { reporter } = pluginsOver();
+
+    await host.run('modbench.plugin.create');
+
+    expect(reporter('newPlugin').reports.map((report) => report.message)).toEqual(['Could not look up which extensions a plugin may take.']);
+  });
+
+  it('hears its copy value in the Plugins view\'s key, and defers for any other', () => {
+    const { shown } = pluginsOver();
+    expect(shown.copyValue.reporterTag).toBe('pluginListTree.copyValue');
+    expect(shown.copyValue.text({ view: 'modbench.modList' }, undefined)).toBeUndefined();
+    expect(shown.copyValue.text({ view: 'modbench.pluginListTree' }, undefined)).toBe('');
   });
 });
 

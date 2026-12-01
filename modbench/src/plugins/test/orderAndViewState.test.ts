@@ -6,13 +6,10 @@ import { host, TreeItemCollapsibleState, Uri } from './vscodeHost';
 import { deferred, factsOver, settle } from './pluginsOver';
 import { browserClient } from './browserRows';
 import type { PluginMetadata } from '../../client';
-import { pluginMetadataFixture, recordSummaryFixture } from '../../client/test/fixtures';
+import { recordSummaryFixture } from '../../client/test/fixtures';
 import type { InstanceValue } from '../../instanceLoader/instance';
-import { Line, filtersRecords, nameOf, scene, valueOf } from './treeScene';
-import { A, Facts, held } from './statusScene';
-
-const linesOf = (...names: string[]): Line[] => names.map((name) => ({ name }));
-const heldNamed = (name: string, overrides: Partial<PluginMetadata> = {}) => pluginMetadataFixture({ name, ...overrides });
+import { filtersRecords, heldNamed, linesOf, nameOf, scene, valueOf } from './treeScene';
+import { A, Facts, held } from './rowStatusScene';
 
 describe('the name filter', () => {
   it('narrows rows to plugins whose filename contains the text, case-insensitively', async () => {

@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('vscode', () => import('./vscodeHost'));
 
 import type * as vscode from 'vscode';
-import { host, ThemeIcon, Uri, ThemeColor } from './vscodeHost';
+import { host, ThemeIcon, Uri } from './vscodeHost';
 import { type RecordSummary, type CellSummary, type ChildRecordSummary, type WorldspaceSummary, type PluginAddress } from '../../client';
 import type { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
 import { type ContainerChildSummary, cellRow, childrenOf, placedRow, recordRow, soleChild, soleGroup, worldspaceRow } from './browserRows';
@@ -14,19 +14,13 @@ import { indexedOver, pluginsOf, pluginsOver } from './pluginsOver';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { waitForMessage } from '../../drivingLib/test/nameFilterViewHarness';
 import { settled } from '../../test/support/eventually';
-import { PLUGIN0, browsing, containerRowOver, interiorCell, interiorCellRow, makeClient, makeContainerChild, makeRecord, oneSubBlock } from './recordScene';
-import { NOTHING, PLUGIN, WorkingTreeState, holdingWorldspace, worldspaceRows } from './badgeScene';
+import { PLUGIN0, badgeOf, browsing, containerRowOver, interiorCell, interiorCellRow, makeClient, makeContainerChild, makeRecord, oneSubBlock } from './recordScene';
+import { ADDED, DOT, MODIFIED, NOTHING, PLUGIN, WorkingTreeState, decorationOf, holdingWorldspace, worldspaceRows } from './badgeScene';
+import { rowsChanged } from './viewScene';
 
-const badgeOf = async (uri: unknown) => (await host.decorate(uri)).find((decoration) => decoration?.badge !== undefined)?.badge;
 const ERROR_ICON: unknown = expect.objectContaining({ id: 'error' });
-const MODIFIED = new ThemeColor('gitDecoration.modifiedResourceForeground');
-const ADDED = new ThemeColor('gitDecoration.addedResourceForeground');
-const DOT = { badge: '•', tooltip: 'Contains emphasized items' };
-const decorationOf = async (uri: unknown) => (await host.decorate(uri)).find((decoration) => decoration !== undefined);
 const failing = (message: string | undefined) => message?.endsWith('Failed to load: boom') === true;
 const beneathCalls = (client: InMemoryMEditClient) => client.calls.filter(({ method }) => method === 'getWorkingTreeStatesBeneath');
-const TEST_PLUGIN = { name: 'Test.esp', origin: 'ModA' };
-const rowsChanged = (keys: string[] = []) => [{ plugin: TEST_PLUGIN, keys }];
 
 describe('a record row', () => {
   const rowOf = async (record: RecordSummary, origin = 'Data/', editable = false) => (await recordRow(record, { name: record.plugin, origin, editable })).row;

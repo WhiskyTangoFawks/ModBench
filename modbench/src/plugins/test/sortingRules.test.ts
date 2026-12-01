@@ -14,8 +14,8 @@ import { type OriginFile } from '../../instanceAdapter/instanceAdapter';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { fileIn } from '../../test/support/fakeInstanceAdapter';
 import type { SortingRuleFiles } from '../../sortingRules/lootMetadata';
-import { A, B, Facts, Tell, held, masterFlagAfterB, over, rowOf } from './statusScene';
-import { Line, SOME_MOD, scene, valueOf } from './treeScene';
+import { A, B, Facts, held, masterFlagAfterB, over, rowOf } from './rowStatusScene';
+import { SOME_MOD, heldNamed, linesOf, scene, valueOf } from './treeScene';
 
 const USERLIST = '/instance/userlist.yaml';
 const heldA = (overrides: Partial<PluginMetadata> = {}) => pluginMetadataFixture({ name: 'A.esp', ...overrides });
@@ -55,11 +55,6 @@ function judging(shown: readonly Shown[], { masterlist, userlist, gates }: { mas
   };
 }
 
-const HELD_ELSEWHERE = { kind: 'heldElsewhere', message: 'another window holds this instance' } as const;
-const FAILED_INDEX = { kind: 'failed', message: 'the record index threw' } as const;
-const then = (...steps: Tell[]): Tell => async (facts) => { for (const step of steps) await step(facts); };
-const linesOf = (...names: string[]): Line[] => names.map((name) => ({ name }));
-const heldNamed = (name: string, overrides: Partial<PluginMetadata> = {}) => pluginMetadataFixture({ name, ...overrides });
 type SortingRuleFile = SortingRuleFiles['masterlist'];
 const text = (body: string): SortingRuleFile => ({ path: '/i/f.yaml', kind: 'text', text: body });
 const absent: SortingRuleFile = { path: '/i/f.yaml', kind: 'absent' };
@@ -334,21 +329,6 @@ describe('judging again as the rules change while a judgement is in flight', () 
     await settle();
 
     expect(errors()).toBe(1);
-  });
-});
-
-describe('the sorting rules are judged once a reconcile completes (plugins.md, A row, Plugin)', () => {
-  it.each<[string, Tell, string | undefined]>([
-    ['while indexing', () => Promise.resolve(), 'Still indexing…'],
-    ['when the snapshot failed', (facts) => facts.refused(FAILED_INDEX), FAILED_INDEX.message],
-    ['when another window holds the record index', (facts) => facts.refused(HELD_ELSEWHERE), HELD_ELSEWHERE.message],
-    ['when mEdit is unreachable', (facts) => facts.unreachable(), 'mEdit is disconnected.'],
-    ['after a reconcile', (facts) => facts.reconciled([held()]), undefined],
-    ['while a later snapshot indexes', then((facts) => facts.reconciled([held()]), (facts) => facts.indexed({ indexed: [A] })), undefined],
-  ])('says why they are not judged %s', async (_label, tell, reason) => {
-    const facts = await over([[A], tell]);
-
-    expect(facts.agent.sortingNotJudged()).toBe(reason);
   });
 });
 

@@ -1,5 +1,5 @@
 import type * as vscode from 'vscode';
-import { TreeItemCollapsibleState } from './vscodeHost';
+import { host, TreeItemCollapsibleState } from './vscodeHost';
 import { type RecordSummary, type CellSummary, type InteriorCellBlock, type PluginAddress } from '../../client';
 import type { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
 import { browserClient, browserOver, type Browsed, type Browser, type BrowserAnswers, type ContainerChildSummary, recordRow, soleGroup } from './browserRows';
@@ -28,11 +28,14 @@ export const makeClient = (answers: BrowserAnswers = {}): InMemoryMEditClient =>
 
 export const PLUGIN0: PluginAddress = { name: 'Plugin0.esp', origin: 'Data/' };
 export const browsing = (client: InMemoryMEditClient, ...plugins: Browsed[]) => browserOver(client, plugins.length === 0 ? [PLUGIN0] : plugins);
+export const badgeOf = async (uri: unknown) => (await host.decorate(uri)).find((decoration) => decoration?.badge !== undefined)?.badge;
 
 export async function containerRowOver(record: RecordSummary, client = makeClient(), origin = 'Data/') {
   const { browser, row } = await recordRow(record, { name: record.plugin, origin }, 'qust', client);
   return { browser, repo: client, row };
 }
+
+export const WORLDSPACE_OF_M = { workingTreeState: 'None' as const, formKey: 'wrld:M.esp', editorId: 'World', hasParseFailure: false, hasChildren: true };
 
 export function interiorCell(formKey: string, editorId: string | null, overrides: Partial<CellSummary> = {}): CellSummary {
   return {

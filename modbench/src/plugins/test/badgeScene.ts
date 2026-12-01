@@ -1,4 +1,5 @@
 import { indexedOver } from './pluginsOver';
+import { host, ThemeColor } from './vscodeHost';
 import type { WorkingTreeStatesBeneath } from '../../client';
 import { recordTypeCountFixture } from '../../client/test/fixtures';
 import type { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
@@ -8,6 +9,10 @@ import type { components } from '../../wire/generated/api';
 export type WorkingTreeState = components['schemas']['WorkingTreeState'];
 export const PLUGIN = { name: 'Plugin0.esp', origin: 'Data/' };
 export const NOTHING: WorkingTreeStatesBeneath = { plugin: [], recordTypes: {}, records: {} };
+export const MODIFIED = new ThemeColor('gitDecoration.modifiedResourceForeground');
+export const ADDED = new ThemeColor('gitDecoration.addedResourceForeground');
+export const DOT = { badge: '•', tooltip: 'Contains emphasized items' };
+export const decorationOf = async (uri: unknown) => (await host.decorate(uri)).find((decoration) => decoration !== undefined);
 
 export interface Worldspace { worldspace?: WorkingTreeState; cell?: WorkingTreeState; placed?: WorkingTreeState }
 

@@ -4,14 +4,9 @@ vi.mock('vscode', () => import('./vscodeHost'));
 
 import { DataTransfer } from './vscodeHost';
 import { browserClient } from './browserRows';
-import type { PluginMetadata } from '../../client';
-import { pluginMetadataFixture, recordSummaryFixture } from '../../client/test/fixtures';
+import { recordSummaryFixture } from '../../client/test/fixtures';
 import { present } from '../../ports/present';
-import { Line, SOME_MOD, Scene, moves, scene, valueOf } from './treeScene';
-
-const linesOf = (...names: string[]): Line[] => names.map((name) => ({ name }));
-const heldNamed = (name: string, overrides: Partial<PluginMetadata> = {}) => pluginMetadataFixture({ name, ...overrides });
-const movesOf = (...names: string[]) => (drop: unknown) => [{ plugins: names.map((name) => ({ name, origin: SOME_MOD })), drop }];
+import { Line, SOME_MOD, Scene, heldNamed, linesOf, moves, movesOf, scene, valueOf } from './treeScene';
 
 describe('drag-and-drop reorder (plugins.md, Drag and drop)', () => {
   const ORDER = linesOf('A.esp', 'B.esp', 'C.esp', 'D.esp', 'E.esp');
