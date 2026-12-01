@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { Uri } from '../../test/vscodeMock';
+import { Uri } from '../../test/support/vscodeMock';
 
 const folderUpdates = vi.hoisted(() => [] as [number, number, { uri: ReturnType<typeof Uri.file>; name: string }][]);
 const heldFolders = vi.hoisted(() => [{ uri: { scheme: 'file', query: '' } }]);
@@ -37,7 +37,7 @@ vi.mock('vscode', () => ({
 }));
 
 import { archivedFileUri, registerArchiveFiles, registerArchiveOpen, revealArchivedFile } from '../archiveFiles';
-import { recordingReporter } from '../../test/surfacingDoubles';
+import { recordingReporter } from '../../test/support/surfacingDoubles';
 import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
 
 const address = { gameRelease: 'Fallout4', archive: '/mods/A/A - Main.ba2', file: 'scripts/a.pex' };

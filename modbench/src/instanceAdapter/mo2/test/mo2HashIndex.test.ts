@@ -2,12 +2,12 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fakeVscodeModule } from '../../../test/mo2/fakeVscodeWatcher';
+import { fakeVscodeModule } from '../../../test/support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
 import { installationFileMeta } from '../../test/instanceOnDisk';
-import { adapterOver } from '../../../test/mo2/adapterOver';
+import { adapterOver } from '../../../test/support/adapterOver';
 
 let root: string;
 

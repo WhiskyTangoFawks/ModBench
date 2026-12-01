@@ -2,9 +2,9 @@ import { describe, it, expect, vi } from 'vitest';
 import { join } from 'node:path';
 import { trashSetAsideOn } from '../setAside';
 import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
-import { fakeInstanceAdapter } from '../../test/fakeInstanceAdapter';
-import { recordingReporter } from '../../test/surfacingDoubles';
-import { settled } from '../../test/eventually';
+import { fakeInstanceAdapter } from '../../test/support/fakeInstanceAdapter';
+import { recordingReporter } from '../../test/support/surfacingDoubles';
+import { settled } from '../../test/support/eventually';
 
 describe('trashSetAsideOn — scripts.md, Writing, story 8: a file a make replaced goes to the trash', () => {
   it('trashes each file mEdit names as set aside, where it was set aside', async () => {

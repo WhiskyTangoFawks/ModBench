@@ -1,10 +1,10 @@
-import { ORDER_SENT } from '../../test/orderSent';
+import { ORDER_SENT } from '../../test/support/orderSent';
 import { afterEach, assert, describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
-import { fakeVscodeModule } from '../../test/mo2/fakeVscodeWatcher';
+import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -12,17 +12,17 @@ import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
 import type { ModToVersionInGit } from '../../client';
 import type { BuildMod, BuildOutcome } from '../../client/MEditClient';
 import type { InstallationFileReader } from '../../instanceAdapter/instanceAdapter';
-import { fakeInstallationFileReader } from '../../test/fakeInstallationFileReader';
-import { adapterOver } from '../../test/mo2/adapterOver';
-import { recordingTasks } from '../../test/recordingTasks';
-import { statusNow } from '../../test/statusNow';
+import { fakeInstallationFileReader } from '../../test/support/fakeInstallationFileReader';
+import { adapterOver } from '../../test/support/adapterOver';
+import { recordingTasks } from '../../test/support/recordingTasks';
+import { statusNow } from './statusNow';
 import { buildFileText, manifestIn, sourceModsOf, writeManifestIn, type BuildFile, type BuildStep, type Manifest } from '../../manifestAdapter/manifestAdapter';
 import { BUILD_FILE } from '../../wire/sourceMod';
 import { sourceCommands } from '../sourceCommands';
 import { instanceRepositoryCommands } from '../instanceRepositoryCommands';
-import { hostWithoutGit } from '../../test/hostGitDouble';
-import { onPosix } from '../../test/platform';
-import { fileSystemClockMovedOn } from '../../test/fileSystemClock';
+import { hostWithoutGit } from '../../test/support/hostGitDouble';
+import { onPosix } from '../../test/support/platform';
+import { fileSystemClockMovedOn } from '../../test/support/fileSystemClock';
 
 let root: string;
 

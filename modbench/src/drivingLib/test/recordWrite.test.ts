@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('vscode', async () => {
-  const { recordedWithProgress } = await import('../../test/recordedProgress');
+  const { recordedWithProgress } = await import('../../test/support/recordedProgress');
   return { window: { withProgress: recordedWithProgress } };
 });
 

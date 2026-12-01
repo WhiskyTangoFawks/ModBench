@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fakeVscodeModule } from '../../test/mo2/fakeVscodeWatcher';
+import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
 import { appendFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { cloneCorpusFixture, DEFAULT_MODLIST } from '../../test/mo2/corpusFixture';
-import { readInstanceOf } from '../../test/mo2/adapterOver';
+import { cloneCorpusFixture, DEFAULT_MODLIST } from '../../test/support/corpusFixture';
+import { readInstanceOf } from '../../test/support/adapterOver';
 
 describe('a line the instance repeats', () => {
   let dir: string;

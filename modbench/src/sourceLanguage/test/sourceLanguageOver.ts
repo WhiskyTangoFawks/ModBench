@@ -4,7 +4,7 @@ import type { InstanceSubscriber, InstanceValue } from '../../instanceLoader/ins
 import { CHECK_THE_DISK } from '../../instanceAdapter/instanceAdapter';
 import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
 import { problemsAsker } from '../../drivingLib/problemsAsker';
-import { recordingReporter } from '../../test/surfacingDoubles';
+import { recordingReporter } from '../../test/support/surfacingDoubles';
 import { host } from './vscodeHost';
 
 type Deps = Parameters<typeof createSourceLanguage>[0];

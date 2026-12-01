@@ -2,8 +2,8 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InstanceAdapter } from '../instanceAdapter';
-import { fakeVscodeModule } from '../../test/mo2/fakeVscodeWatcher';
-import { adapterOver } from '../../test/mo2/adapterOver';
+import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
+import { adapterOver } from '../../test/support/adapterOver';
 import { instanceOnDisk } from './instanceOnDisk';
 
 vi.mock('vscode', () => fakeVscodeModule());

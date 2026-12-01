@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fileReadsOver } from '../plugins';
-import { fakeInstanceAdapter } from '../../test/fakeInstanceAdapter';
+import { fakeInstanceAdapter } from '../../test/support/fakeInstanceAdapter';
 
 describe('fileReadsOver: the Instance adapter\'s reads, at the path each is placed at', () => {
   const { adapter } = fakeInstanceAdapter(undefined, {

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { join } from 'node:path';
 import type { ModStatus } from '../../manifestAdapter/manifestAdapter';
-import { status } from '../../test/modStatusFixture';
+import { status } from '../../test/support/modStatusFixture';
 import { statusProblems } from '../statusProblems';
 
 const folder = join('/instance', 'mods', 'Mod');

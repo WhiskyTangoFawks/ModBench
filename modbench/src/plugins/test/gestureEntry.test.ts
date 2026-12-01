@@ -5,7 +5,7 @@ vi.mock('vscode', () => import('./vscodeHost'));
 import { host } from './vscodeHost';
 import { clientHoldingNothing, pluginsIndexedOver } from './pluginsOver';
 import { recordSummaryFixture, recordTypeCountFixture } from '../../client/test/fixtures';
-import { READ_SORTING_RULE_FILES } from '../../test/readSortingRuleFiles';
+import { READ_SORTING_RULE_FILES } from '../../test/support/readSortingRuleFiles';
 import { present } from '../../ports/present';
 
 const COMPILED = { isCompiledPlugin: true };

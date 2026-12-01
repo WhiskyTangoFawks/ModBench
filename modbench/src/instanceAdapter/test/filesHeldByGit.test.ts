@@ -3,8 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fakeVscodeModule } from '../../test/mo2/fakeVscodeWatcher';
-import { adapterOver } from '../../test/mo2/adapterOver';
+import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
+import { adapterOver } from '../../test/support/adapterOver';
 
 vi.mock('vscode', () => fakeVscodeModule());
 

@@ -5,9 +5,9 @@ vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
 import { modsViewOn } from './modsViewOn';
 import { cancelNotification, seen } from './modsVscode';
 import { file, folder, indexedValueOf, mod } from './indexedValue';
-import { TreeItem } from '../../test/vscodeMock';
-import { progressSteps } from '../../test/recordedProgress';
-import { restoredMod } from '../../test/restoredMod';
+import { TreeItem } from '../../test/support/vscodeMock';
+import { progressSteps } from '../../test/support/recordedProgress';
+import { restoredMod } from './restoredMod';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import type { InstanceRepositoryCommands } from '../../sourceCommands/instanceRepositoryCommands';
 

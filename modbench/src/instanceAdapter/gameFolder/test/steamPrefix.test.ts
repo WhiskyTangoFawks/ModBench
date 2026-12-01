@@ -3,9 +3,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InstanceAdapter } from '../../instanceAdapter';
-import { fakeVscodeModule } from '../../../test/mo2/fakeVscodeWatcher';
-import { adapterOver } from '../../../test/mo2/adapterOver';
-import { onPosix } from '../../../test/platform';
+import { fakeVscodeModule } from '../../../test/support/fakeVscodeWatcher';
+import { adapterOver } from '../../../test/support/adapterOver';
+import { onPosix } from '../../../test/support/platform';
 import { instanceOnDisk } from '../../test/instanceOnDisk';
 
 vi.mock('vscode', () => fakeVscodeModule());

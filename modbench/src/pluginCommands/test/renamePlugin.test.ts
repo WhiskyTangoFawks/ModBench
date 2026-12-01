@@ -2,12 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fakeVscodeModule } from '../../test/mo2/fakeVscodeWatcher';
+import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
-import { pluginCommandsWith } from '../../test/pluginCommandsWith';
-import { fakeInstanceAdapter, pluginFilesHeld, readingFixture } from '../../test/fakeInstanceAdapter';
+import { pluginCommandsWith } from '../../test/support/pluginCommandsWith';
+import { fakeInstanceAdapter, pluginFilesHeld, readingFixture } from '../../test/support/fakeInstanceAdapter';
 import { heldTexts, type FileChanges } from '../../symbolNames/symbolNames';
 import { BUILD_FILE } from '../../wire/sourceMod';
 import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';

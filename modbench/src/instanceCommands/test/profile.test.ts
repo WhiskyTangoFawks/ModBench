@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
 import { instanceCommands } from '../instanceCommands';
-import { fakeInstanceAdapter, refusing, readingFixture, type InstanceAnswers } from '../../test/fakeInstanceAdapter';
+import { fakeInstanceAdapter, refusing, readingFixture, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import type { InstanceAdapter } from '../../instanceAdapter/instanceAdapter';
 import { heldTexts } from '../../symbolNames/symbolNames';
 

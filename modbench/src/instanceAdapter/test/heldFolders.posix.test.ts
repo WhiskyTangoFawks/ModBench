@@ -3,10 +3,10 @@ import type { FSWatcher } from 'node:fs';
 import { chmod, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { present } from '../../ports/present';
-import { eventually, writtenAndHeard } from '../../test/eventually';
-import { fakeVscodeModule, watchers } from '../../test/mo2/fakeVscodeWatcher';
-import { cloneCorpusFixture } from '../../test/mo2/corpusFixture';
-import { adapterOver } from '../../test/mo2/adapterOver';
+import { eventually, writtenAndHeard } from '../../test/support/eventually';
+import { fakeVscodeModule, watchers } from '../../test/support/fakeVscodeWatcher';
+import { cloneCorpusFixture } from '../../test/support/corpusFixture';
+import { adapterOver } from '../../test/support/adapterOver';
 import type { InstanceAdapter, Subscription } from '../instanceAdapter';
 
 let unresolvable: string | undefined;

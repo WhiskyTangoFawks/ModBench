@@ -3,13 +3,13 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
 
 import { modsViewOn } from './modsViewOn';
-import { DiagnosticSeverity, Range, Uri, type FakeDiagnosticCollection } from '../../test/vscodeMock';
+import { DiagnosticSeverity, Range, Uri, type FakeDiagnosticCollection } from '../../test/support/vscodeMock';
 import type { FileRead, PublisherConfiguration } from '../../instanceAdapter/instanceAdapter';
 import type { ModStatus } from '../../manifestAdapter/manifestAdapter';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
-import { status } from '../../test/modStatusFixture';
-import { HeldModStatuses } from '../../test/heldModStatuses';
-import { settled } from '../../test/eventually';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { status } from '../../test/support/modStatusFixture';
+import { HeldModStatuses } from './heldModStatuses';
+import { settled } from '../../test/support/eventually';
 
 const SETTINGS = '/instance/compiler_settings.json';
 const FOLDER = '/instance/mods/ModA';

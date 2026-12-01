@@ -14,9 +14,9 @@ const { handlers, registerCommand, executeCommand, collections } = vi.hoisted(()
 });
 
 vi.mock('vscode', async () => {
-  const { recordedWithProgress } = await import('../../test/recordedProgress');
-  const { taskModule } = await import('../../test/taskDouble');
-  const { Diagnostic, Range, DiagnosticSeverity, FakeDiagnosticCollection, uriParse, Uri } = await import('../../test/vscodeMock');
+  const { recordedWithProgress } = await import('../../test/support/recordedProgress');
+  const { taskModule } = await import('../../test/support/taskDouble');
+  const { Diagnostic, Range, DiagnosticSeverity, FakeDiagnosticCollection, uriParse, Uri } = await import('../../test/support/vscodeMock');
   return {
     ...taskModule(), Diagnostic, Range, DiagnosticSeverity, Uri: { ...Uri, parse: uriParse },
     commands: { registerCommand, executeCommand }, window: { withProgress: recordedWithProgress },
@@ -26,19 +26,19 @@ vi.mock('vscode', async () => {
   };
 });
 
-import { progressSteps } from '../../test/recordedProgress';
+import { progressSteps } from '../../test/support/recordedProgress';
 import { ambientWrites } from '../../instanceLoader/ambientWrites';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { registerDeployCommands } from '../deployGesture';
-import { tagRecordingReporterFor } from '../../test/surfacingDoubles';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { tagRecordingReporterFor } from '../../test/support/surfacingDoubles';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { present } from '../../ports/present';
 import type { InstanceSubscriber } from '../../instanceLoader/instance';
-import { fakeInstanceAdapter, readingFixture } from '../../test/fakeInstanceAdapter';
-import { instanceOver } from '../../test/instanceOver';
+import { fakeInstanceAdapter, readingFixture } from '../../test/support/fakeInstanceAdapter';
+import { instanceOver } from '../../test/support/instanceOver';
 import type { DeployCommands, DeployResult, MoveToOverwriteResult, PurgeResult } from '../../instanceCommands/deploy';
-import { settled } from '../../test/eventually';
-import { DiagnosticSeverity, uriParse } from '../../test/vscodeMock';
+import { settled } from '../../test/support/eventually';
+import { DiagnosticSeverity, uriParse } from '../../test/support/vscodeMock';
 
 const value = instanceValueFixture();
 const UNCHANGED = { kind: 'unchanged', renamed: [] } as const;

@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('vscode', async () => {
-  const { taskModule } = await import('../../test/taskDouble');
-  const { FakeDiagnosticCollection } = await import('../../test/vscodeMock');
+  const { taskModule } = await import('../../test/support/taskDouble');
+  const { FakeDiagnosticCollection } = await import('../../test/support/vscodeMock');
   const module = taskModule();
   return {
     ...module,
@@ -11,11 +11,11 @@ vi.mock('vscode', async () => {
   };
 });
 
-import { executeCommand, registered, runRegisteredTask } from '../../test/taskDouble';
-import { recordingReporter } from '../../test/surfacingDoubles';
+import { executeCommand, registered, runRegisteredTask } from '../../test/support/taskDouble';
+import { recordingReporter } from '../../test/support/surfacingDoubles';
 import type { DeployResult } from '../../instanceCommands/deploy';
 import { registerDeployCommands } from '../deployGesture';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 
 const DEFINITION = { type: 'modbench.instance.deploy' };
 const UNCHANGED = { kind: 'unchanged', renamed: [] } as const;

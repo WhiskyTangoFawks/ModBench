@@ -6,7 +6,7 @@ vi.mock('vscode', () => editorVscode);
 import type { PluginAddress, PluginMetadata, RecordAt } from '../../client';
 import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
 import { pluginMetadataFixture } from '../../client/test/fixtures';
-import { recordingReporter, scriptedDialog } from '../../test/surfacingDoubles';
+import { recordingReporter, scriptedDialog } from '../../test/support/surfacingDoubles';
 import { forgetEditor, register } from './editorHarness';
 
 function plugin(name: string, origin: string, loadOrderIndex: number | null, facts: Partial<PluginMetadata> = {}): PluginMetadata {

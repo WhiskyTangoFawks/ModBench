@@ -6,7 +6,7 @@ import { host, TreeItem } from './vscodeHost';
 import { pluginsIndexedOver } from './pluginsOver';
 import { recordSummaryFixture, recordTypeCountFixture } from '../../client/test/fixtures';
 import type { SourceEditing } from '../../textDocuments/sourceEditing';
-import { settled } from '../../test/eventually';
+import { settled } from '../../test/support/eventually';
 import { present } from '../../ports/present';
 import { isReadFailed } from '../../wire/readFailed';
 

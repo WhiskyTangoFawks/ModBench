@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { LaunchOutcome, LoadOrderOutcome, LoadOrderSnapshot } from '..';
 import { DATA_DIRECTORY_ORIGIN } from '../../wire/pluginAddress';
-import { settled } from '../../test/eventually';
+import { settled } from '../../test/support/eventually';
 import { answered } from './healthAnswer';
 import { backendProcesses, fakeMEdit, jsonResponse, noContent } from './fakeMEdit';
 

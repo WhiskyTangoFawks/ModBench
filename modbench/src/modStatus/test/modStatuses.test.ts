@@ -5,10 +5,10 @@ import { basename, join } from 'node:path';
 import type { EntryRef, FileRead, InstanceAdapter, ModFolder } from '../../instanceAdapter/instanceAdapter';
 import type { FlaggedRead, Manifest, ManifestPackage, ModStatus } from '../../manifestAdapter/manifestAdapter';
 import { writeManifestIn } from '../../manifestAdapter/manifestAdapter';
-import { buildFileOf, writeBuildFile } from '../../test/buildFiles';
+import { buildFileOf, writeBuildFile } from '../../test/support/buildFiles';
 import { ModStatuses, type HashEntries, type StatusSource } from '../modStatuses';
-import { settled as until } from '../../test/eventually';
-import { fakeInstanceAdapter, readingFixture, type FakeInstanceAdapter, type InstanceAnswers } from '../../test/fakeInstanceAdapter';
+import { settled as until } from '../../test/support/eventually';
+import { fakeInstanceAdapter, readingFixture, type FakeInstanceAdapter, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 
 type ArchiveEntries = StatusSource['archiveContents'] extends ReadonlyMap<string, infer Entries> ? Entries : never;
 

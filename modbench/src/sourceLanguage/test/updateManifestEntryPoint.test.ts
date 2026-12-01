@@ -4,7 +4,7 @@ vi.mock('vscode', () => import('./vscodeHost'));
 
 import { host, Uri } from './vscodeHost';
 import { instanceHolding, sourceLanguageOver } from './sourceLanguageOver';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 
 const SOURCE_DIRS = new Map([['ModA', '/instance/source/ModA'], ['ModB', '/instance/source/ModB']]);
 const UPDATE = 'modbench.source.updateManifest';

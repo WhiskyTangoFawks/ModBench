@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import * as vscode from 'vscode';
 import { before, describe, it } from 'mocha';
-import { IN_AN_INSTANCE, isRecord, requires } from '../../manifest';
+import { IN_AN_INSTANCE, isRecord, requires } from '../../support/manifest';
 import { waitFor } from '../waitFor';
 
 let ext: vscode.Extension<unknown> | undefined;

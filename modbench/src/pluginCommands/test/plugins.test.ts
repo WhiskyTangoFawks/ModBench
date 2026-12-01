@@ -2,16 +2,16 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { fakeVscodeModule } from '../../test/mo2/fakeVscodeWatcher';
+import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
 import { askedOnceLoadOrderPut, pluginSyncOver, type PluginsDrop } from '../plugins';
-import { pluginCommandsWith } from '../../test/pluginCommandsWith';
-import { fakeInstanceAdapter, fileIn, modFoldersIn, refusing, readingFixture } from '../../test/fakeInstanceAdapter';
+import { pluginCommandsWith } from '../../test/support/pluginCommandsWith';
+import { fakeInstanceAdapter, fileIn, modFoldersIn, refusing, readingFixture } from '../../test/support/fakeInstanceAdapter';
 import type { PluginMetadata } from '../../client';
-import { manifestedIn } from '../../test/modStatusFixture';
-import { renamedPlugin } from '../../test/renamedPlugin';
+import { manifestedIn } from '../../test/support/modStatusFixture';
+import { renamedPlugin } from '../../test/support/renamedPlugin';
 import type { DataFolderPlugins, PluginOrderChange } from '../../instanceAdapter/instanceAdapter';
 
 const PROFILE = 'Default';

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { Range, Uri } from '../../test/vscodeMock';
+import { Range, Uri } from '../../test/support/vscodeMock';
 
 const h = vi.hoisted(() => ({
   applied: [] as unknown[][],

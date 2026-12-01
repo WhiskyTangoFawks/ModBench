@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('vscode', async () => {
   const host = await import('../plugins/test/vscodeHost');
-  const watched = (await import('./mo2/fakeVscodeWatcher')).fakeVscodeModule();
+  const watched = (await import('./support/fakeVscodeWatcher')).fakeVscodeModule();
   return { ...host, RelativePattern: watched.RelativePattern, workspace: { ...host.workspace, createFileSystemWatcher: watched.workspace.createFileSystemWatcher } };
 });
 
@@ -20,8 +20,8 @@ import { recordTypeCountFixture } from '../client/test/fixtures';
 import type { InMemoryMEditClient } from '../client/test/InMemoryMEditClient';
 import type { InstanceAdapter } from '../instanceAdapter/instanceAdapter';
 import type { MoveToTrash } from '../ports/trash';
-import { adapterOver } from './mo2/adapterOver';
-import { watchers } from './mo2/fakeVscodeWatcher';
+import { adapterOver } from './support/adapterOver';
+import { watchers } from './support/fakeVscodeWatcher';
 import { present } from '../ports/present';
 
 const isCollector = (value: unknown): value is () => void => typeof value === 'function';

@@ -5,8 +5,8 @@ vi.mock('vscode', () => import('./vscodeHost'));
 import { CompletionItemKind, host, Location, Range, Uri } from './vscodeHost';
 import { instanceHolding, rowsOf, symbolsOver } from './symbolsOver';
 import type { EntryNames, EntrySymbol, PlaceInFile } from '../../symbolNames/symbolNames';
-import { downloadedFileRowFixture } from '../../test/mo2/downloadedFileRowFixture';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { downloadedFileRowFixture } from '../../test/support/downloadedFileRowFixture';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 
 const MODLIST = '/profiles/Default/modlist.txt';
 const UNREAD = '/profiles/Other/modlist.txt: it does not read';

@@ -1,16 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('vscode', async () => {
-  const { recordedWithProgress } = await import('../../test/recordedProgress');
-  const { EventEmitter } = await import('../../test/vscodeMock');
+  const { recordedWithProgress } = await import('../../test/support/recordedProgress');
+  const { EventEmitter } = await import('../../test/support/vscodeMock');
   return { window: { withProgress: recordedWithProgress }, EventEmitter };
 });
 
-import { progressSteps as steps } from '../../test/recordedProgress';
+import { progressSteps as steps } from '../../test/support/recordedProgress';
 import { pausableProgress } from '../pausableProgress';
 import { runWritingGesture } from '../writingGesture';
 import { RedrawEmitter } from '../heldRedraw';
-import { settled } from '../../test/eventually';
+import { settled } from '../../test/support/eventually';
 
 beforeEach(() => {
   steps.length = 0;

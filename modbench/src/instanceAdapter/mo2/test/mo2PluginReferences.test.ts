@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fakeVscodeModule } from '../../../test/mo2/fakeVscodeWatcher';
+import { fakeVscodeModule } from '../../../test/support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
 import type { InstanceAdapter } from '../../instanceAdapter';
 import { heldTexts } from '../../../symbolNames/symbolNames';
-import { adapterOver } from '../../../test/mo2/adapterOver';
-import { cloneCorpusFixture } from '../../../test/mo2/corpusFixture';
+import { adapterOver } from '../../../test/support/adapterOver';
+import { cloneCorpusFixture } from '../../../test/support/corpusFixture';
 
 const PATCH = { name: 'Patch Mod.esp', origin: 'Patch Mod' };
 

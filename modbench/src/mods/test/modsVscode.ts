@@ -1,13 +1,13 @@
 import type * as vscode from 'vscode';
-import { fakeVscodeModule } from '../../test/mo2/fakeVscodeWatcher';
+import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import {
   TreeItem, TreeItemCollapsibleState, TreeItemCheckboxState, EventEmitter, ThemeIcon, ThemeColor, MarkdownString, DataTransferItem, DataTransfer,
   Diagnostic, DiagnosticSeverity, Range, FakeDiagnosticCollection, Uri, uriParse,
-} from '../../test/vscodeMock';
+} from '../../test/support/vscodeMock';
 import { quickPickChoosing } from '../../drivingLib/test/quickPickDouble';
 import { FakeTreeView, filterBoxCommandsMock, filterBoxWindowMock, type FakeInputBox } from '../../drivingLib/test/nameFilterViewHarness';
-import { recordedWithProgress } from '../../test/recordedProgress';
-import { taskModule } from '../../test/taskDouble';
+import { recordedWithProgress } from '../../test/support/recordedProgress';
+import { taskModule } from '../../test/support/taskDouble';
 
 type Handler = (...args: unknown[]) => unknown;
 type Listener<E> = (event: E) => void;

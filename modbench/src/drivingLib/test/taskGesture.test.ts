@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('vscode', async () => (await import('../../test/taskDouble')).taskModule());
+vi.mock('vscode', async () => (await import('../../test/support/taskDouble')).taskModule());
 
-import { executeCommand, registered, runRegisteredTask } from '../../test/taskDouble';
-import { recordingReporter } from '../../test/surfacingDoubles';
+import { executeCommand, registered, runRegisteredTask } from '../../test/support/taskDouble';
+import { recordingReporter } from '../../test/support/surfacingDoubles';
 import { AgentCall } from '../agentGesture';
 import { Refusal } from '../refusal';
 import { present } from '../../ports/present';

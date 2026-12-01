@@ -4,7 +4,7 @@ vi.mock('vscode', () => import('./vscodeHost'));
 
 import { host, ThemeColor, Uri } from './vscodeHost';
 import { pluginsOver, pluginsOf } from './pluginsOver';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 
 const GREY = { color: new ThemeColor('disabledForeground') };
 

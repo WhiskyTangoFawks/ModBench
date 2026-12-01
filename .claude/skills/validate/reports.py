@@ -1,6 +1,7 @@
 """Reads every test report under a directory: TRX, Vitest JSON, and unittest and mocha logs. A
 result's box is its backend test project, its folder under modbench/src/ or else modbench/, or its log's
-name."""
+name. The composition root's box is `src`, and holds modbench/src/test/ but for its scans/ and support/ folders,
+which are boxes of their own."""
 import json
 import re
 import xml.etree.ElementTree as ET
@@ -19,7 +20,7 @@ MOCHA_PENDING_SUMMARY = re.compile(r'^\s+\d+ pending$', re.MULTILINE)
 MOCHA_PENDING_TEST = re.compile(r'^\s+- (.+)$', re.MULTILINE)
 MOCHA_PASSED = re.compile(r'^\s+[✔√] (.+) \((\d+)ms\)$', re.MULTILINE)
 VITEST_SEPARATOR = ' > '
-FRONTEND_FILE = re.compile(r'.*/modbench/((?:src/([^/]+)/|([^/]+)/).*)')
+FRONTEND_FILE = re.compile(r'.*/modbench/((?:src/test/(scans|support)/|src/(?!test/)([^/]+)/|([^/]+)/).*)')
 
 
 class Result(NamedTuple):
@@ -51,7 +52,7 @@ def frontend_file(path: str) -> tuple[str, str]:
     match = FRONTEND_FILE.match(path)
     if match is None:
         raise ValueError(f'{path} is not under modbench/')
-    return match[1], match[2] or match[3]
+    return match[1], match[2] or match[3] or match[4]
 
 
 def in_vitest(text: str) -> list[Result]:

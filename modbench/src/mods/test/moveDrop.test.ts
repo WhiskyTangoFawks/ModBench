@@ -4,9 +4,9 @@ vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
 
 import { modsViewOn } from './modsViewOn';
 import type { ModlistEntry } from '../../instanceAdapter/instanceAdapter';
-import { fakeInstanceAdapter, modFoldersOf, readingFixture } from '../../test/fakeInstanceAdapter';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
-import { settled } from '../../test/eventually';
+import { fakeInstanceAdapter, modFoldersOf, readingFixture } from '../../test/support/fakeInstanceAdapter';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { settled } from '../../test/support/eventually';
 import { mod } from './indexedValue';
 import type { SortDirection } from '../../drivingLib/sortDirectionToggle';
 

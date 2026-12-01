@@ -8,12 +8,12 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   return { ...actual, realpath: vi.fn(actual.realpath) };
 });
 
-import { fakeVscodeModule } from '../../test/mo2/fakeVscodeWatcher';
+import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
 import type { InstanceAdapter } from '../instanceAdapter';
-import { adapterOver } from '../../test/mo2/adapterOver';
+import { adapterOver } from '../../test/support/adapterOver';
 
 describe('the folders restore refuses', () => {
   let place: string;

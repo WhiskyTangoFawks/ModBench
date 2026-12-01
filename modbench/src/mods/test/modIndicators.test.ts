@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
 
 import type * as vscode from 'vscode';
-import type { FakeInstance } from '../../test/mo2/fakeInstance';
+import type { FakeInstance } from '../../test/support/fakeInstance';
 import { modsViewOn } from './modsViewOn';
 import { answers, changeSetting, seen } from './modsVscode';
 import type { InstanceValue, OriginFile } from '../../instanceLoader/instance';
@@ -12,7 +12,7 @@ import { present } from '../../ports/present';
 import { MOD_INDICATORS } from '../modFileStates';
 import { modOrigin, type LoadedArchive } from '../../instanceLoader/fileConflictIndex';
 import { modArgumentOf, separatorArgumentOf } from '../../drivingLib/argument';
-import { FakeCancellationToken, ThemeColor, ThemeIcon, Uri } from '../../test/vscodeMock';
+import { FakeCancellationToken, ThemeColor, ThemeIcon, Uri } from '../../test/support/vscodeMock';
 import { file, indexedValueOf, indexedValues, mod } from './indexedValue';
 
 type Shown = ReturnType<typeof modsViewOn<FakeInstance>>;

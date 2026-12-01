@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { rm } from 'node:fs/promises';
-import { fakeVscodeModule } from '../../../../test/mo2/fakeVscodeWatcher';
+import { fakeVscodeModule } from '../../../../test/support/fakeVscodeWatcher';
 import type { ModMetadata } from '../../../instanceAdapter';
 import { mo2InstanceHolding, type HeldInstance } from '../../../test/instanceOnDisk';
 

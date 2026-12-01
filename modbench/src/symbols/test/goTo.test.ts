@@ -4,8 +4,8 @@ vi.mock('vscode', () => import('./vscodeHost'));
 
 import { host } from './vscodeHost';
 import { instanceHolding, rowsOf, symbolsOver } from './symbolsOver';
-import { downloadedFileRowFixture } from '../../test/mo2/downloadedFileRowFixture';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { downloadedFileRowFixture } from '../../test/support/downloadedFileRowFixture';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 
 const BASE = { name: 'Base.esm', origin: 'Base Mod' };
 const FOLDER = { kind: 'loose', path: '/mods/Base Mod' } as const;

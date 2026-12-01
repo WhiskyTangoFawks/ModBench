@@ -5,8 +5,8 @@ vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
 import { modsViewOn } from './modsViewOn';
 import { columnHeader, pluginRow, PLUGINS_VIEW } from './sourceGestureHarness';
 import { mod } from './indexedValue';
-import { progressSteps } from '../../test/recordedProgress';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { progressSteps } from '../../test/support/recordedProgress';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 
 type Shown = ReturnType<typeof viewSending>;
 

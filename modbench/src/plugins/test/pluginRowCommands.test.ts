@@ -8,11 +8,11 @@ import type { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient'
 import { gestureName, phrase } from '../../ports/phrase';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { Refusal } from '../../drivingLib/refusal';
-import { scriptedDialog } from '../../test/surfacingDoubles';
-import { fakeInstanceAdapter } from '../../test/fakeInstanceAdapter';
-import { pluginCommandsWith } from '../../test/pluginCommandsWith';
+import { scriptedDialog } from '../../test/support/surfacingDoubles';
+import { fakeInstanceAdapter } from '../../test/support/fakeInstanceAdapter';
+import { pluginCommandsWith } from '../../test/support/pluginCommandsWith';
 import type { PluginAddress, SourceModIn } from '../../client';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 
 const FIRST = { name: 'First.esp', origin: 'ModA' };
 const SECOND = { name: 'Second.esp', origin: 'ModA' };

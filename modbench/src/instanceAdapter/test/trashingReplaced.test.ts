@@ -3,8 +3,8 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import type { InstanceAdapter } from '../instanceAdapter';
-import { fakeVscodeModule } from '../../test/mo2/fakeVscodeWatcher';
-import { adapterOver } from '../../test/mo2/adapterOver';
+import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
+import { adapterOver } from '../../test/support/adapterOver';
 import { instanceOnDisk } from './instanceOnDisk';
 
 vi.mock('vscode', () => fakeVscodeModule());

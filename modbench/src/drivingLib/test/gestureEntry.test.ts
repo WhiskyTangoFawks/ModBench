@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { TreeItem } from '../../test/vscodeMock';
+import { TreeItem } from '../../test/support/vscodeMock';
 import { present } from '../../ports/present';
 
 const { registerCommand } = vi.hoisted(() => ({

@@ -4,14 +4,14 @@ import { existsSync } from 'node:fs';
 import { chmod, link, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { fakeVscodeModule } from '../../../test/mo2/fakeVscodeWatcher';
+import { fakeVscodeModule } from '../../../test/support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
-import { adapterOver } from '../../../test/mo2/adapterOver';
+import { adapterOver } from '../../../test/support/adapterOver';
 import type { GamePlace, InstanceAdapter as Adapter } from '../../instanceAdapter';
 import { BUILD_FILE } from '../../../wire/sourceMod';
-import { onPosix } from '../../../test/platform';
+import { onPosix } from '../../../test/support/platform';
 
 let root: string;
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { TreeItem, TreeItemCollapsibleState, ThemeIcon, EventEmitter } from '../../test/vscodeMock';
+import { TreeItem, TreeItemCollapsibleState, ThemeIcon, EventEmitter } from '../../test/support/vscodeMock';
 
 const h = vi.hoisted(() => ({
   created: [] as { id: string; options: { canSelectMany?: boolean; showCollapseAll?: boolean }; view: { message?: string; dispose: () => void } }[],

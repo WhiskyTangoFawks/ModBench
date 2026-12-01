@@ -17,10 +17,10 @@ vi.mock('vscode', () => ({
 }));
 
 import { registerPutLoadOrder } from '../putLoadOrderCommand';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
-import { FakeInstance } from '../../test/mo2/fakeInstance';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { FakeInstance } from '../../test/support/fakeInstance';
 import type { InstanceSubscriber } from '../../instanceLoader/instance';
-import { settled as until } from '../../test/eventually';
+import { settled as until } from '../../test/support/eventually';
 
 const wired = () => {
   const puts: (string | undefined)[] = [];

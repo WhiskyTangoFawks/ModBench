@@ -8,8 +8,8 @@ import { AgentCall } from '../../drivingLib/agentGesture';
 import { Refusal } from '../../drivingLib/refusal';
 import { oneAtATime } from '../../textDocuments/oneAtATime';
 import type { SourceEditing } from '../../textDocuments/sourceEditing';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
-import { fakeInstanceAdapter, pluginFilesHeld, readingFixture, refusing, type InstanceAnswers } from '../../test/fakeInstanceAdapter';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { fakeInstanceAdapter, pluginFilesHeld, readingFixture, refusing, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 
 const held = (name: string, origin: string) => ({ name, origin: { kind: 'mod', name: origin } }) as const;
 

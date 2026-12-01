@@ -6,8 +6,8 @@ import * as vscode from 'vscode';
 import { modsViewOn } from './modsViewOn';
 import { seen } from './modsVscode';
 import { mod } from './indexedValue';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
-import { FakeCancellationToken } from '../../test/vscodeMock';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { FakeCancellationToken } from '../../test/support/vscodeMock';
 import type { SourceCommands } from '../../sourceCommands/sourceCommands';
 import { present } from '../../ports/present';
 

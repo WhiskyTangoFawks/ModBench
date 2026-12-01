@@ -7,8 +7,8 @@ import { seen } from './modsVscode';
 import type { ModlistEntry } from '../../instanceAdapter/instanceAdapter';
 import type { OriginFile } from '../../instanceLoader/instance';
 import { file, folder, indexedValueOf, mod } from './indexedValue';
-import { HeldModStatuses } from '../../test/heldModStatuses';
-import { status } from '../../test/modStatusFixture';
+import { HeldModStatuses } from './heldModStatuses';
+import { status } from '../../test/support/modStatusFixture';
 
 const separator = (name: string): ModlistEntry => ({ kind: 'separator', name, enabled: true });
 const hiddenUnderFolder = (relativePath: string, markedExcluded: boolean): OriginFile => ({ ...file('On', relativePath, true), markedExcluded });

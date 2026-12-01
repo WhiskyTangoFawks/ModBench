@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { mkdir, readdir, readFile, rm, symlink } from 'node:fs/promises';
 import { join, relative } from 'node:path';
-import { fakeVscodeModule } from '../../../test/mo2/fakeVscodeWatcher';
-import { fakeInstallationFileReader } from '../../../test/fakeInstallationFileReader';
+import { fakeVscodeModule } from '../../../test/support/fakeVscodeWatcher';
+import { fakeInstallationFileReader } from '../../../test/support/fakeInstallationFileReader';
 import { mo2InstanceHolding } from '../../test/instanceOnDisk';
 
 vi.mock('vscode', () => fakeVscodeModule());

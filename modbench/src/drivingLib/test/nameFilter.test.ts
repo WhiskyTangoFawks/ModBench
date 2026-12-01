@@ -24,7 +24,7 @@ vi.mock('vscode', () => ({
 
 import { registerFilterCommands, registerNameFilter } from '../nameFilter';
 import { present } from '../../ports/present';
-import { settled } from '../../test/eventually';
+import { settled } from '../../test/support/eventually';
 
 const OBJECT = 'test.thing';
 const KEY = `${OBJECT}.filterActive`;

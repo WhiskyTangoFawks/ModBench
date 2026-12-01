@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { tellingOnSurface, type Told } from '../tellingOnSurface';
-import { recordingReporter } from '../../test/surfacingDoubles';
+import { recordingReporter } from '../../test/support/surfacingDoubles';
 
 const standing = (key: string, why: string): Told => ({ key, message: `${key} failed.`, why });
 const told = (key: string, why: string) => ({ severity: 'error', message: `${key} failed.`, detail: why });

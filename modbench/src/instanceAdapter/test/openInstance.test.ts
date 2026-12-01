@@ -2,10 +2,10 @@ import { describe, it, expect, afterAll, afterEach, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join, matchesGlob } from 'node:path';
-import { watchers, fakeVscodeModule } from '../../test/mo2/fakeVscodeWatcher';
-import { adapterOver } from '../../test/mo2/adapterOver';
-import { cloneCorpusFixture } from '../../test/mo2/corpusFixture';
-import { expectKind } from '../../test/expectKind';
+import { watchers, fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
+import { adapterOver } from '../../test/support/adapterOver';
+import { cloneCorpusFixture } from '../../test/support/corpusFixture';
+import { expectKind } from '../../test/support/expectKind';
 import { heldTexts } from '../../symbolNames/symbolNames';
 
 vi.mock('vscode', () => fakeVscodeModule());

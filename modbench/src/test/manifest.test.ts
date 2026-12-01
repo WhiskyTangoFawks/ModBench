@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { IN_AN_INSTANCE, holds, requires } from './manifest';
+import { IN_AN_INSTANCE, holds, requires } from './support/manifest';
 
 const GATE = IN_AN_INSTANCE;
 

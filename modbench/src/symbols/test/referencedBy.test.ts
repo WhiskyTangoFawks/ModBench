@@ -7,9 +7,9 @@ import { instanceHolding, rowsOf, symbolsOver } from './symbolsOver';
 import { mEditNames, spelledName } from './mEditNames';
 import type { EntryNames, PlaceInFile, SymbolOwner } from '../../symbolNames/symbolNames';
 import type { OriginFile } from '../../instanceLoader/instance';
-import { downloadedFileRowFixture } from '../../test/mo2/downloadedFileRowFixture';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
-import { settled as until } from '../../test/eventually';
+import { downloadedFileRowFixture } from '../../test/support/downloadedFileRowFixture';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { settled as until } from '../../test/support/eventually';
 import { pluginMetadataFixture } from '../../client/test/fixtures';
 
 const BASE = { name: 'Base.esm', origin: 'Base Mod' };

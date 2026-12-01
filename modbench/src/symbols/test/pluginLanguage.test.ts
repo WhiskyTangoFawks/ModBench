@@ -6,7 +6,7 @@ import { CompletionItemKind, document, host, Location, Range, Uri } from './vsco
 import { instanceHolding, rowsOf, symbolsOver } from './symbolsOver';
 import type { InstanceValue } from '../../instanceLoader/instance';
 import { heldTexts, type HeldTexts, type PlaceInFile, type PlacedCopy, type PluginName, type PluginSymbol, type SymbolOwner, type SymbolReading } from '../../symbolNames/symbolNames';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 
 const BASE = { name: 'Base.esm', origin: 'Base Mod' };
 const PLUGINS_TXT = '/profiles/Default/plugins.txt';

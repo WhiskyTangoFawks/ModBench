@@ -8,7 +8,7 @@ import { answers, seen } from './modsVscode';
 import type { InstanceValue, PublisherTag } from '../../instanceLoader/instance';
 import type { ModlistEntry, PublisherConfiguration } from '../../instanceAdapter/instanceAdapter';
 import { present } from '../../ports/present';
-import { FakeCancellationToken, ThemeColor, Uri } from '../../test/vscodeMock';
+import { FakeCancellationToken, ThemeColor, Uri } from '../../test/support/vscodeMock';
 import { file, folder, indexedValueOf, indexedValues, mod } from './indexedValue';
 
 const tag = (badge: string, marksPaths = true): PublisherTag => ({ name: `${badge} tag`, badge, marksPaths });

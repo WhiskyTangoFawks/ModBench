@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { fakeVscodeModule } from '../../../../test/mo2/fakeVscodeWatcher';
-import { expectKind } from '../../../../test/expectKind';
+import { fakeVscodeModule } from '../../../../test/support/fakeVscodeWatcher';
+import { expectKind } from '../../../../test/support/expectKind';
 import type { DownloadedFileMark } from '../../../instanceAdapter';
 import type { NexusFileInfo } from '../../../../ports/nexusFileInfo';
 import { mo2InstanceHolding, type HeldInstance } from '../../../test/instanceOnDisk';

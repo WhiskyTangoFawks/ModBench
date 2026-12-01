@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { UnsavedDocumentChange, WriteRefused } from '../MEditClient';
-import { settled } from '../../test/eventually';
+import { settled } from '../../test/support/eventually';
 import { answered } from './healthAnswer';
 import { fakeMEdit, jsonResponse, noContent } from './fakeMEdit';
 

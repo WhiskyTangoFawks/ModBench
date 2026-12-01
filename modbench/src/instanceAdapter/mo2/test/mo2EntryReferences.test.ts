@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fakeVscodeModule } from '../../../test/mo2/fakeVscodeWatcher';
+import { fakeVscodeModule } from '../../../test/support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
 import type { InstanceAdapter } from '../../instanceAdapter';
 import { heldTexts, type EntrySymbol } from '../../../symbolNames/symbolNames';
-import { adapterOver } from '../../../test/mo2/adapterOver';
-import { cloneCorpusFixture } from '../../../test/mo2/corpusFixture';
+import { adapterOver } from '../../../test/support/adapterOver';
+import { cloneCorpusFixture } from '../../../test/support/corpusFixture';
 
 const MODLIST = '# comment\r\n+Patch Mod\r\n-Base Mod\r\n+Patch Mod_separator\r\n';
 const IGNORE = '# Mod folders this repository holds whole\n!/mods/Patch Mod/*\n!/mods/Patch\\*Mod/*\n# End of mod folders this repository holds whole\n!/source/Patch Mod\n!/source/Patch Mod/\n!/mods/Patch Mod_separator/*\n';

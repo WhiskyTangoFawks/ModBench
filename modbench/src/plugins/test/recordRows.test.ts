@@ -14,7 +14,7 @@ import {
   browserClient, browserOver, type Browsed, type Browser, type BrowserAnswers, type ContainerChildSummary, cellRow, childrenOf, placedRow, recordRow, soleChild,
   soleGroup, worldspaceRow,
 } from './browserRows';
-import { expectInstanceOf } from '../../test/expectInstanceOf';
+import { expectInstanceOf } from '../../test/support/expectInstanceOf';
 import { present } from '../../ports/present';
 import { CONTAINER_TYPES, recordTypeCountFixture } from '../../client/test/fixtures';
 

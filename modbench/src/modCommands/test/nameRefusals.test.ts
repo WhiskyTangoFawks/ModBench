@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { fakeInstanceAdapter, modFoldersOf, readingFixture } from '../../test/fakeInstanceAdapter';
+import { fakeInstanceAdapter, modFoldersOf, readingFixture } from '../../test/support/fakeInstanceAdapter';
 import { modCommands } from '../modCommands';
 
 const mod = (name: string) => ({ kind: 'mod', name, enabled: true } as const);

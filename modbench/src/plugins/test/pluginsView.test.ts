@@ -10,14 +10,14 @@ import { waitForMessage } from '../../drivingLib/test/nameFilterViewHarness';
 import type { PluginMetadata, RecordSummary } from '../../client';
 import { pluginMetadataFixture, recordTypeCountFixture } from '../../client/test/fixtures';
 import type { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
-import { FakeInstance } from '../../test/mo2/fakeInstance';
-import { GAME_FOLDER_NOT_FOUND } from '../../test/mo2/gameFolderNotFound';
+import { FakeInstance } from '../../test/support/fakeInstance';
+import { GAME_FOLDER_NOT_FOUND } from '../../test/support/gameFolderNotFound';
 import type { InstanceValue } from '../../instanceLoader/instance';
 import type { PluginSyncRun } from '../../pluginCommands/plugins';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { present } from '../../ports/present';
 import { holdsLoadOrder, changeNamesPlugin } from '../../client/test/says';
-import { settled } from '../../test/eventually';
+import { settled } from '../../test/support/eventually';
 
 const FOUND = { kind: 'found', root: '/game', dataFolder: '/game/Data' } as const;
 const ARMOR_SQL = 'SELECT form_key FROM "armo"';

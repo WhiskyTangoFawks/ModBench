@@ -7,8 +7,8 @@ import { indexedOver } from './pluginsOver';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { Refusal } from '../../drivingLib/refusal';
 import { RefusedWrite } from '../../drivingLib/writingGesture';
-import { refusing } from '../../test/fakeInstanceAdapter';
-import { aWriteInFlight } from '../../test/writeInFlight';
+import { refusing } from '../../test/support/fakeInstanceAdapter';
+import { aWriteInFlight } from '../../test/support/writeInFlight';
 
 const LOAD_AFTER = 'modbench.plugin.loadAfter';
 const wrote = (...additions: { plugin: string; after: string[] }[]) => [{ verb: 'changeUserlist', additions }];

@@ -2,13 +2,13 @@ import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fakeVscodeModule } from '../../../../test/mo2/fakeVscodeWatcher';
+import { fakeVscodeModule } from '../../../../test/support/fakeVscodeWatcher';
 import type { InstalledPackage, Mod } from '../../../instanceAdapter';
 import { mo2InstanceHolding, type HeldInstance } from '../../../test/instanceOnDisk';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
-const modsDir = join(__dirname, '..', '..', '..', '..', 'test', 'mo2', 'fixtures', 'mo2-instance', 'mods');
+const modsDir = join(__dirname, '..', '..', '..', '..', 'test', 'support', 'fixtures', 'mo2-instance', 'mods');
 const fixtureMeta = (mod: string) => readFileSync(join(modsDir, mod, 'meta.ini'), 'utf8');
 
 const META = 'mods/M/meta.ini';

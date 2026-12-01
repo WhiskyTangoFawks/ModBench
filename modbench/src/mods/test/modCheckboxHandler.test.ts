@@ -3,11 +3,11 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
 
 import { modsViewOn } from './modsViewOn';
-import { TreeItemCheckboxState } from '../../test/vscodeMock';
+import { TreeItemCheckboxState } from '../../test/support/vscodeMock';
 import type { ModlistEntry } from '../../instanceAdapter/instanceAdapter';
-import { fakeInstanceAdapter, modFoldersOf, readingFixture, refusing } from '../../test/fakeInstanceAdapter';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
-import { settled } from '../../test/eventually';
+import { fakeInstanceAdapter, modFoldersOf, readingFixture, refusing } from '../../test/support/fakeInstanceAdapter';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { settled } from '../../test/support/eventually';
 import { mod } from './indexedValue';
 
 const { Checked, Unchecked } = TreeItemCheckboxState;

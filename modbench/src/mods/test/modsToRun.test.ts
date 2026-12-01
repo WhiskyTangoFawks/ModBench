@@ -4,7 +4,7 @@ vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
 
 import { modsViewOn } from './modsViewOn';
 import { file, folder, indexedValueOf, mod } from './indexedValue';
-import { progressSteps } from '../../test/recordedProgress';
+import { progressSteps } from '../../test/support/recordedProgress';
 import { FakeTreeView } from '../../drivingLib/test/nameFilterViewHarness';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import type { ModlistEntry } from '../../instanceAdapter/instanceAdapter';

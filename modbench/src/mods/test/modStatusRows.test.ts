@@ -4,10 +4,10 @@ vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
 
 import type { ModStatus } from '../../manifestAdapter/manifestAdapter';
 import type { InstanceValue } from '../../instanceLoader/instance';
-import { status } from '../../test/modStatusFixture';
+import { status } from '../../test/support/modStatusFixture';
 import { modsViewOn } from './modsViewOn';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
-import { HeldModStatuses } from '../../test/heldModStatuses';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { HeldModStatuses } from './heldModStatuses';
 import { file, folder, mod as unversioned } from './indexedValue';
 
 const mod = (name: string) => ({ ...unversioned(name), version: '1.0' });

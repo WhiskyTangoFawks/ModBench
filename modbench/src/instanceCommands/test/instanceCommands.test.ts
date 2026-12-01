@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
-import { fakeInstanceAdapter, readingFixture } from '../../test/fakeInstanceAdapter';
+import { fakeInstanceAdapter, readingFixture } from '../../test/support/fakeInstanceAdapter';
 import { instanceCommands } from '../instanceCommands';
 import type { RebuildResult } from '../loadOrder';
 import type { RebuildIndexOutcome } from '../../client/MEditClient';

@@ -6,7 +6,7 @@ import { modsViewOn } from './modsViewOn';
 import { seen } from './modsVscode';
 import type { ModlistEntry } from '../../instanceAdapter/instanceAdapter';
 import type { LoadOrderPlugin } from '../../instanceLoader/loadOrderSnapshot';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { currentBoxOf } from '../../drivingLib/test/nameFilterViewHarness';
 import { file, mod } from './indexedValue';
 

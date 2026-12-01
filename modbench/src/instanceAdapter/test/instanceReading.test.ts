@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fakeVscodeModule } from '../../test/mo2/fakeVscodeWatcher';
+import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 
 const io = vi.hoisted(() => ({
   read: [] as string[],
@@ -32,12 +32,12 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 import { appendFile, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { cloneCorpusFixture, DEFAULT_MODLIST, DEFAULT_PLUGINS } from '../../test/mo2/corpusFixture';
-import { adapterOver } from '../../test/mo2/adapterOver';
+import { cloneCorpusFixture, DEFAULT_MODLIST, DEFAULT_PLUGINS } from '../../test/support/corpusFixture';
+import { adapterOver } from '../../test/support/adapterOver';
 import type { InstanceAdapter, PluginsProvided } from '../instanceAdapter';
-import { settleWaitArmed } from '../../test/eventually';
+import { settleWaitArmed } from '../../test/support/eventually';
 import { downloadsUnresolvable, gameOnDisk } from './instanceOnDisk';
-import { onPosix } from '../../test/platform';
+import { onPosix } from '../../test/support/platform';
 
 const INI = 'ModOrganizer.ini';
 

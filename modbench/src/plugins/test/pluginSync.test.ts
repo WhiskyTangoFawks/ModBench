@@ -8,11 +8,11 @@ import { handingOneChange } from '../../drivingLib/writingGesture';
 import { ambientWrites, collectingWrites } from '../../instanceLoader/ambientWrites';
 import { WrittenFiles } from '../../instanceLoader/writtenFiles';
 import type { PluginSyncRun } from '../../pluginCommands/plugins';
-import { FakeInstance } from '../../test/mo2/fakeInstance';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
-import { instanceOver } from '../../test/instanceOver';
-import { fakeInstanceAdapter, readingFixture } from '../../test/fakeInstanceAdapter';
-import { settled as until } from '../../test/eventually';
+import { FakeInstance } from '../../test/support/fakeInstance';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { instanceOver } from '../../test/support/instanceOver';
+import { fakeInstanceAdapter, readingFixture } from '../../test/support/fakeInstanceAdapter';
+import { settled as until } from '../../test/support/eventually';
 
 type PluginSyncResult = Awaited<ReturnType<PluginSyncRun>>;
 const WROTE: PluginSyncResult = { applied: true, wrote: true, added: [], dropped: [] };

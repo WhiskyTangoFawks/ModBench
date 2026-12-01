@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { join } from 'node:path';
 import type * as vscode from 'vscode';
-import { TreeItemCollapsibleState, ThemeIcon, ThemeColor, Uri, FakeCancellationToken } from '../../test/vscodeMock';
+import { TreeItemCollapsibleState, ThemeIcon, ThemeColor, Uri, FakeCancellationToken } from '../../test/support/vscodeMock';
 
 vi.mock('vscode', async () => (await import('./downloadsVscode')).downloadsVscode());
 
@@ -14,12 +14,12 @@ import type { DownloadedFileRow, InstanceValue, LocatedDownloadedFileRow } from 
 import { ErrorNode } from '../../drivingLib/errorNode';
 import { downloadedFileArgumentOf } from '../../drivingLib/argument';
 import { present } from '../../ports/present';
-import { downloadedFileRowFixture } from '../../test/mo2/downloadedFileRowFixture';
-import { FakeInstance } from '../../test/mo2/fakeInstance';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
-import { tagRecordingReporterFor } from '../../test/surfacingDoubles';
+import { downloadedFileRowFixture } from '../../test/support/downloadedFileRowFixture';
+import { FakeInstance } from '../../test/support/fakeInstance';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { tagRecordingReporterFor } from '../../test/support/surfacingDoubles';
 import { quickPickChoosing } from '../../drivingLib/test/quickPickDouble';
-import { settled } from '../../test/eventually';
+import { settled } from '../../test/support/eventually';
 
 const row = (name: string, over: Partial<DownloadedFileRow> = {}) => downloadedFileRowFixture(name, over);
 const SEQUENCE_NOT_READ_YET = 0;

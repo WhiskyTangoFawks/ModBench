@@ -6,8 +6,8 @@ vi.mock('vscode', () => editorVscode);
 import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
 import { pluginMetadataFixture } from '../../client/test/fixtures';
 import { holdsLoadOrder } from '../../client/test/says';
-import { comparisonOf } from '../../test/comparison';
-import { settled } from '../../test/eventually';
+import { comparisonOf } from '../../test/support/comparison';
+import { settled } from '../../test/support/eventually';
 import { WEBVIEW_TO_EXTENSION } from '../../wire/messages';
 import { editAnswered, editorOver, forgetEditor } from './editorHarness';
 

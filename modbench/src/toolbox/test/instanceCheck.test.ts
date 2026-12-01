@@ -20,7 +20,7 @@ vi.mock('vscode', () => ({
 }));
 
 import { afterTrust, openedFolder } from '../instanceCheck';
-import { FOLDER_KEY } from '../../test/manifest';
+import { FOLDER_KEY } from '../../test/support/manifest';
 
 const writesOfTheKey = () => executeCommand.mock.calls.filter(([command, key]) => command === 'setContext' && key === FOLDER_KEY);
 

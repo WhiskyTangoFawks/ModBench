@@ -6,7 +6,7 @@ vi.mock('vscode', () => editorVscode);
 import type { RecordEditChangesOutcome } from '../../client';
 import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
 import { changeNamesPlugin } from '../../client/test/says';
-import { recordingReporter } from '../../test/surfacingDoubles';
+import { recordingReporter } from '../../test/support/surfacingDoubles';
 import { oneAtATime } from '../../textDocuments/oneAtATime';
 import { WEBVIEW_TO_EXTENSION, type RecordEditEnvelope } from '../../wire/messages';
 import { editAnswered, editorOver, forgetEditor } from './editorHarness';

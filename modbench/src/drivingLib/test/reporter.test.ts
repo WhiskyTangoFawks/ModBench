@@ -8,7 +8,7 @@ const { showErrorMessage, showWarningMessage, showInformationMessage } = vi.hois
 vi.mock('vscode', () => ({ window: { showErrorMessage, showWarningMessage, showInformationMessage } }));
 
 import { makeReporter } from '../reporter';
-import { leveledLog } from '../../test/leveledLog';
+import { leveledLog } from '../../test/support/leveledLog';
 import type { Reporter, Severity } from '../../ports/reporter';
 import type { SelectionOutcome } from '../../ports/selectionOutcome';
 

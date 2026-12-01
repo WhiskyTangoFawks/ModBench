@@ -4,12 +4,12 @@ import { appendFileSync } from 'node:fs';
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, sep } from 'node:path';
-import { fakeVscodeModule } from '../../../test/mo2/fakeVscodeWatcher';
-import { adapterOver } from '../../../test/mo2/adapterOver';
-import { fileProblemsFake } from '../../../test/fileProblemsFake';
+import { fakeVscodeModule } from '../../../test/support/fakeVscodeWatcher';
+import { adapterOver } from '../../../test/support/adapterOver';
+import { fileProblemsFake } from '../../../test/support/fileProblemsFake';
 import type { Machine } from '../../instanceAdapter';
 import { steamGameIn, steamIn } from '../../test/steamOnDisk';
-import { onPosix, onWindows } from '../../../test/platform';
+import { onPosix, onWindows } from '../../../test/support/platform';
 
 vi.mock('vscode', () => fakeVscodeModule());
 const smudge = vi.hoisted(() => ({ beforeRun: vi.fn<() => void>() }));

@@ -45,7 +45,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 });
 import { hardlinkDeployment, overwritePathOf, type FileTheGameGets, type PluginOrder } from '../deployment';
 import type { PluginsTxtPlace } from '../pluginsTxtPlace';
-import { onPosix, onWindows } from '../../test/platform';
+import { onPosix, onWindows } from '../../test/support/platform';
 
 let root: string;
 let mods: string;

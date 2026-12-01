@@ -6,7 +6,7 @@ import { clientHoldingNothing, pluginsOver } from './pluginsOver';
 import type { PutLoadOrderResult } from '../../instanceCommands/loadOrder';
 import type { PluginMetadata } from '../../client';
 import { holdsLoadOrder } from '../../client/test/says';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 
 type Sent = Extract<PutLoadOrderResult, { sent: true }>;
 type Outcome = Sent['outcome'];

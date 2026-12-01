@@ -4,7 +4,7 @@ vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
 
 import type * as vscode from 'vscode';
 import { labelOf, modsViewOn } from './modsViewOn';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 
 const separatorsShown = (...names: string[]) =>
   modsViewOn({ value: instanceValueFixture({ mods: names.map((name) => ({ kind: 'separator' as const, name, enabled: false })).reverse() }) });

@@ -2,15 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { fakeVscodeModule } from '../../../test/mo2/fakeVscodeWatcher';
+import { fakeVscodeModule } from '../../../test/support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
 import type { InstanceAdapter } from '../../instanceAdapter';
-import { adapterOver } from '../../../test/mo2/adapterOver';
-import { cloneCorpusFixture } from '../../../test/mo2/corpusFixture';
+import { adapterOver } from '../../../test/support/adapterOver';
+import { cloneCorpusFixture } from '../../../test/support/corpusFixture';
 import { downloadsUnresolvable } from '../../test/instanceOnDisk';
-import { onPosix } from '../../../test/platform';
+import { onPosix } from '../../../test/support/platform';
 import { OVERWRITE_ORIGIN } from '../../../wire/pluginAddress';
 
 const SEPARATOR_FOLDER = 'mods/Unassigned (Modlist Development)_separator';

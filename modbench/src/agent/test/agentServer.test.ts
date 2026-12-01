@@ -23,7 +23,7 @@ import { createServer, request, type OutgoingHttpHeaders, type Server } from 'no
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { GAME_FOLDER_NOT_FOUND } from '../../test/mo2/gameFolderNotFound';
+import { GAME_FOLDER_NOT_FOUND } from '../../test/support/gameFolderNotFound';
 import { ArchivedCopies } from '../../mods/archivedCopies';
 import { serveAgent, type AgentServer, type AgentServerOptions } from '../agentServer';
 import type { Argument } from '../../wire/argument';
@@ -39,20 +39,20 @@ import {
 } from '../../instanceLoader/fileConflictIndex';
 import type { MEditClient, ReadCancellation } from '../../client/MEditClient';
 import type { ModStatus } from '../../manifestAdapter/manifestAdapter';
-import { status } from '../../test/modStatusFixture';
+import { status } from '../../test/support/modStatusFixture';
 import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
 import { EMPTY_SNAPSHOT } from '../../client/test/fixtures';
-import { comparisonOf } from '../../test/comparison';
-import { FakeInstance } from '../../test/mo2/fakeInstance';
-import { fakeInstanceAdapter, fileIn, readingFixture, type InstanceAnswers } from '../../test/fakeInstanceAdapter';
-import { instanceValueFixture, type ArchiveRead } from '../../test/mo2/instanceValueFixture';
-import { recordingReporter } from '../../test/surfacingDoubles';
+import { comparisonOf } from '../../test/support/comparison';
+import { FakeInstance } from '../../test/support/fakeInstance';
+import { fakeInstanceAdapter, fileIn, readingFixture, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
+import { instanceValueFixture, type ArchiveRead } from '../../test/support/instanceValueFixture';
+import { recordingReporter } from '../../test/support/surfacingDoubles';
 import { SILENT_LOG } from '../../ports/log';
 import { present } from '../../ports/present';
 import { DATA_DIRECTORY_ORIGIN, exactPluginAddressKey, type PluginAddress } from '../../wire/pluginAddress';
 import type { PluginShown, PluginsShown } from '../../drivingLib/pluginsShown';
 import { gestureName, phrase } from '../../ports/phrase';
-import { settled } from '../../test/eventually';
+import { settled } from '../../test/support/eventually';
 
 const PORT_SETTING = 'modbench.agent.port';
 

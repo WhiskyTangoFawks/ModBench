@@ -1,16 +1,16 @@
-import { ORDER_SENT } from '../../test/orderSent';
+import { ORDER_SENT } from '../../test/support/orderSent';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { writeBuildFile } from '../../test/buildFiles';
+import { writeBuildFile } from '../../test/support/buildFiles';
 import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
-import { fakeInstanceAdapter, modFoldersIn, pluginFilesHeld, readingFixture, repositoriesOf } from '../../test/fakeInstanceAdapter';
-import { recordingTasks } from '../../test/recordingTasks';
+import { fakeInstanceAdapter, modFoldersIn, pluginFilesHeld, readingFixture, repositoriesOf } from '../../test/support/fakeInstanceAdapter';
+import { recordingTasks } from '../../test/support/recordingTasks';
 import { sourceCommands } from '../sourceCommands';
 import type { BuildMod } from '../../client/MEditClient';
 import { holdsLoadOrder } from '../../client/test/says';
-import { settled } from '../../test/eventually';
+import { settled } from '../../test/support/eventually';
 
 type LoadOrderSnapshot = Parameters<typeof sourceCommands>[0]['loadOrderSnapshot'];
 

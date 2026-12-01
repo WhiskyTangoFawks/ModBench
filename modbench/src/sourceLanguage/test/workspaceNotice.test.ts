@@ -5,7 +5,7 @@ vi.mock('vscode', () => import('./vscodeHost'));
 import { host } from './vscodeHost';
 import { instanceHolding, sourceLanguageOver } from './sourceLanguageOver';
 import type { GameFolder } from '../../instanceAdapter/instanceAdapter';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 
 const FOUND: GameFolder = { kind: 'found', root: '/games/FO4', dataFolder: '/games/FO4/Data' };
 const NOT_FOUND: GameFolder = { kind: 'notFound', looked: [], setting: 'gameFolder' };

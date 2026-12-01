@@ -8,7 +8,7 @@ import { changeSetting, seen } from './modsVscode';
 import type { InstanceValue } from '../../instanceLoader/instance';
 import { modOrigin } from '../../instanceLoader/fileConflictIndex';
 import { present } from '../../ports/present';
-import { FakeCancellationToken, ThemeColor, Uri } from '../../test/vscodeMock';
+import { FakeCancellationToken, ThemeColor, Uri } from '../../test/support/vscodeMock';
 import { file, folder, indexedValueOf, indexedValues, mod } from './indexedValue';
 
 const GREY_INACTIVE_FILES_SETTING = 'modbench.mods.greyInactiveFiles';

@@ -6,10 +6,10 @@ import { join } from 'node:path';
 import type * as vscode from 'vscode';
 import { modsViewOn } from './modsViewOn';
 import { answers, seen } from './modsVscode';
-import { progressSteps } from '../../test/recordedProgress';
+import { progressSteps } from '../../test/support/recordedProgress';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import type { InstanceValue, PublisherTag } from '../../instanceLoader/instance';
-import { fakeInstanceAdapter, modFoldersOf, readingFixture, refusing, type InstanceAnswers } from '../../test/fakeInstanceAdapter';
+import { fakeInstanceAdapter, modFoldersOf, readingFixture, refusing, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { file, folder, indexedValueOf, mod } from './indexedValue';
 
 type Row = vscode.TreeItem;

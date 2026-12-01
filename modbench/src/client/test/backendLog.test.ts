@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { settled } from '../../test/eventually';
+import { settled } from '../../test/support/eventually';
 import { fakeLogChannel, fakeMEdit, runningMEdit } from './fakeMEdit';
 
 type Channel = ReturnType<typeof fakeLogChannel>;

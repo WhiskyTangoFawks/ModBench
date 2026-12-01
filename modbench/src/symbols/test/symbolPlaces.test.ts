@@ -5,7 +5,7 @@ vi.mock('vscode', () => import('./vscodeHost'));
 import { document, host, Location, Range, Uri } from './vscodeHost';
 import { instanceHolding, symbolsOver } from './symbolsOver';
 import type { EntryNames, PlaceInFile } from '../../symbolNames/symbolNames';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 
 const MODLIST = '/profiles/Default/modlist.txt';
 const placeAt = (line: number): PlaceInFile => ({ file: MODLIST, start: { line, character: 1 }, end: { line, character: 9 } });

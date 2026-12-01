@@ -4,12 +4,12 @@ vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
 
 import { installs, modsViewOn } from './modsViewOn';
 import { answers, seen } from './modsVscode';
-import { progressSteps } from '../../test/recordedProgress';
+import { progressSteps } from '../../test/support/recordedProgress';
 import type { DownloadedFileRow, LocatedDownloadedFileRow, UpgradeCandidate } from '../../instanceLoader/instance';
-import { recordingReporter, type RecordingReporter } from '../../test/surfacingDoubles';
-import { downloadedFileRowFixture } from '../../test/mo2/downloadedFileRowFixture';
-import { downloadedFilesOf, fakeInstanceAdapter, modFoldersOf, readingFixture, refusing, type InstanceAnswers } from '../../test/fakeInstanceAdapter';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { recordingReporter, type RecordingReporter } from '../../test/support/surfacingDoubles';
+import { downloadedFileRowFixture } from '../../test/support/downloadedFileRowFixture';
+import { downloadedFilesOf, fakeInstanceAdapter, modFoldersOf, readingFixture, refusing, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { present } from '../../ports/present';
 
 type View = ReturnType<typeof modsViewOn>;

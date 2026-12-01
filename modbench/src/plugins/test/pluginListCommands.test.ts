@@ -7,8 +7,8 @@ import { clientHoldingNothing, indexedOver, pluginsOf, pluginsOver } from './plu
 import type { InstanceValue } from '../../instanceLoader/instance';
 import type { LoadOrderPlugin } from '../../instanceLoader/loadOrderSnapshot';
 import { recordSummaryFixture, recordTypeCountFixture } from '../../client/test/fixtures';
-import { FakeInstance } from '../../test/mo2/fakeInstance';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { FakeInstance } from '../../test/support/fakeInstance';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { present } from '../../ports/present';
 

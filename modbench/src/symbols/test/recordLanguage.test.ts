@@ -10,7 +10,7 @@ import { localFailure } from '../../wire/readFailed';
 import { cancellableToken, pluginMetadataFixture } from '../../client/test/fixtures';
 import type { CompareResult, MEditClient } from '../../client';
 import type { PlacedReferences } from '../../client/MEditClient';
-import { comparisonOf, type Copy } from '../../test/comparison';
+import { comparisonOf, type Copy } from '../../test/support/comparison';
 import { DATA_DIRECTORY_ORIGIN } from '../../wire/pluginAddress';
 import { copyDocumentUri } from '../../textDocuments/recordDocument';
 

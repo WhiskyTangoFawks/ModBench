@@ -55,14 +55,14 @@ vi.mock('vscode', () => ({
 }));
 
 import { registerNexusCommands } from '../nexusCommands';
-import { LOGGED_IN_KEY, PREMIUM_KEY } from '../../test/manifest';
+import { LOGGED_IN_KEY, PREMIUM_KEY } from '../../test/support/manifest';
 import { nexusLogin } from '../../instanceCommands/nexusLogin';
 import { acceptingGoodKey, GOOD_KEY, json, nexusAnswering } from '../../nexus/test/nexusDouble';
-import { tagRecordingReporterFor } from '../../test/surfacingDoubles';
+import { tagRecordingReporterFor } from '../../test/support/surfacingDoubles';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { present } from '../../ports/present';
-import { aWriteInFlight } from '../../test/writeInFlight';
-import { settled } from '../../test/eventually';
+import { aWriteInFlight } from '../../test/support/writeInFlight';
+import { settled } from '../../test/support/eventually';
 
 function registered(secretsFail?: 'get' | 'delete', account?: Response) {
   const over = nexusAnswering(account === undefined ? acceptingGoodKey : () => account);

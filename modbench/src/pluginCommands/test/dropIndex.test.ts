@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { PluginsDrop } from '../plugins';
-import { fakeInstanceAdapter, readingFixture } from '../../test/fakeInstanceAdapter';
-import { pluginCommandsWith } from '../../test/pluginCommandsWith';
+import { fakeInstanceAdapter, readingFixture } from '../../test/support/fakeInstanceAdapter';
+import { pluginCommandsWith } from '../../test/support/pluginCommandsWith';
 
 const NOT_INDEXED = { getPlugins: () => Promise.reject(new Error('mEdit is indexing')) };
 

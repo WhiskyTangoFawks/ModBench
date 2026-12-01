@@ -7,7 +7,7 @@ import { deferred, factsOver, settle, type Shown } from './pluginsOver';
 import type { PluginMetadata } from '../../client';
 import { pluginMetadataFixture } from '../../client/test/fixtures';
 import type { FileReads } from '../../sortingRules/lootConditions';
-import { READ_SORTING_RULE_FILES } from '../../test/readSortingRuleFiles';
+import { READ_SORTING_RULE_FILES } from '../../test/support/readSortingRuleFiles';
 
 const A = { name: 'A.esp', origin: 'SomeMod' };
 const B = { name: 'B.esp', origin: 'SomeMod' };

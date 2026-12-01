@@ -6,7 +6,7 @@ import { DiagnosticSeverity, host, Uri } from './vscodeHost';
 import { deferred, factsOver, settle, type Shown } from './pluginsOver';
 import type { PluginDiagnosisReport, PluginLoadFailure, PluginMetadata } from '../../client';
 import { pluginMetadataFixture } from '../../client/test/fixtures';
-import { settled } from '../../test/eventually';
+import { settled } from '../../test/support/eventually';
 
 const A = { name: 'A.esp', origin: 'SomeMod' };
 const B = { name: 'B.esp', origin: 'SomeMod' };

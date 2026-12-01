@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FileConflictLookup } from '../fileConflictIndex';
 import { fileAt, filePresence, filesPresent } from '../filePresence';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 
 const files = new FileConflictLookup();
 files.set({ relativePath: 'F4SE/Plugins/x.dll', winner: '/m/x.dll', winnerOrigin: { kind: 'mod', name: 'M' }, providers: [{ kind: 'mod', name: 'M' }] });

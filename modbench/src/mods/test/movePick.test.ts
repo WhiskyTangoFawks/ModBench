@@ -6,9 +6,9 @@ import { modsViewOn } from './modsViewOn';
 import type * as vscode from 'vscode';
 import { answers, seen } from './modsVscode';
 import type { ModlistEntry } from '../../instanceAdapter/instanceAdapter';
-import { fakeInstanceAdapter, modFoldersOf, readingFixture } from '../../test/fakeInstanceAdapter';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
-import { settled } from '../../test/eventually';
+import { fakeInstanceAdapter, modFoldersOf, readingFixture } from '../../test/support/fakeInstanceAdapter';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { settled } from '../../test/support/eventually';
 import { mod } from './indexedValue';
 
 const separator = (name: string): ModlistEntry => ({ kind: 'separator', name, enabled: true });

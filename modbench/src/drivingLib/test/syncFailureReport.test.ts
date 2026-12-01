@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createModSync, createPluginSync, type SyncChannel } from '../syncFailureReport';
 import { present } from '../../ports/present';
-import { leveledLog } from '../../test/leveledLog';
+import { leveledLog } from '../../test/support/leveledLog';
 
 type Outcome =
   | { applied: true; added: readonly string[]; dropped: readonly string[] }

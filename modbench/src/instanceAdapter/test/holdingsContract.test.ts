@@ -1,13 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { rm } from 'node:fs/promises';
 import { dirname, join, normalize } from 'node:path';
-import { fakeVscodeModule } from '../../test/mo2/fakeVscodeWatcher';
+import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
 import type { FileOrigin, InstanceAdapter } from '../instanceAdapter';
 import { implementationsOver, pluginOrderOf, type Subject } from './adapterContract';
-import { renamedPlugin } from '../../test/renamedPlugin';
+import { renamedPlugin } from '../../test/support/renamedPlugin';
 
 const ALPHA: FileOrigin = { kind: 'mod', name: 'Alpha' };
 const BETA: FileOrigin = { kind: 'mod', name: 'Beta' };
