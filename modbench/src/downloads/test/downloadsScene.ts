@@ -13,7 +13,7 @@ export const downloadsFake = (answers: InstanceAnswers = {}) =>
 
 export const listing = (...names: string[]) => instanceListing(...names.map((name) => row(name)));
 
-export const commandsStillRunningWhenTheirTestEnded: Promise<unknown>[] = [];
+const commandsStillRunningWhenTheirTestEnded: Promise<unknown>[] = [];
 
 export function invoke(id: string, ...args: unknown[]): Promise<unknown> {
   const running = Promise.resolve(command(id)(...args));
