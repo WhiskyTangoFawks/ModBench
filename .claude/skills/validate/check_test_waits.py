@@ -80,7 +80,7 @@ ALLOWED = {
         'the second change waits on the lock: nothing announces a change queued behind another',
     (FRONTEND + 'instanceAdapter/test/writePathTokens.test.ts', 'await new Promise((resolve) => setTimeout(resolve, 500));'):
         'the reading waits on the write\'s lock: ' + NO_WAITING_READ,
-    (FRONTEND + 'instanceLoader/test/instance.test.ts', 'await new Promise((resolve) => setTimeout(resolve, READ_MS));'):
+    (FRONTEND + 'instanceLoader/test/refresh.test.ts', 'await new Promise((resolve) => setTimeout(resolve, READ_MS));'):
         'the read takes its time on the fake clock',
     (FRONTEND + 'test/integration/extension.test.ts', 'await new Promise((r) => setTimeout(r, 500));'):
         'no second tab opens on the file: nothing announces a tab VS Code does not open',
