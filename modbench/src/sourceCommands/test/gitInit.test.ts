@@ -6,7 +6,7 @@ import { fakeInstanceAdapter, readingFixture, refusing, type InstanceAnswers } f
 import { instanceRepositoryCommands } from '../instanceRepositoryCommands';
 import type { HostGit } from '../../ports/repository';
 import { hostGitFailingToActivate, hostGitRecordingInits, hostWithoutGit } from '../../test/support/hostGitDouble';
-import { answeringFrom, nexusAnswering } from '../../nexus/test/nexusDouble';
+import { answeringFrom, nexusAnswering } from '../../test/support/nexusDouble';
 
 function commandsOver(answers: InstanceAnswers = {}, hostGit?: HostGit<string>) {
   const adapter = fakeInstanceAdapter(readingFixture(), answers);

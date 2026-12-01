@@ -12,7 +12,7 @@ import type { FileRead, FoundGameFolder, GameFolder, HashedFile, InstallationFil
 import { writeManifestIn, type Manifest, type ManifestPackage } from '../../manifestAdapter/manifestAdapter';
 import { buildFileOf, writeBuildFile } from '../../test/support/buildFiles';
 import type { Nexus } from '../../nexus/nexus';
-import { answeringFrom, FILE_78, nexusAnswering, nexusServing, servingFile78 } from '../../nexus/test/nexusDouble';
+import { answeringFrom, FILE_78, nexusAnswering, nexusServing, servingFile78 } from '../../test/support/nexusDouble';
 import { fakeInstanceAdapter, modFoldersIn, pluginFilesHeld, readingFixture, refusing, repositoriesOf, type AdapterCall, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { GAME_FOLDER_NOT_FOUND } from '../../test/support/gameFolderNotFound';
 import { recordingTasks } from '../../test/support/recordingTasks';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GOOD_KEY } from '../../nexus/test/nexusDouble';
+import { GOOD_KEY } from '../../test/support/nexusDouble';
 import { live, loginOver } from './nexusLoginScene';
 
 describe('logOut', () => {

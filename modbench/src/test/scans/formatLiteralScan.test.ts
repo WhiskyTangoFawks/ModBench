@@ -13,6 +13,7 @@ const ADAPTER_CODECS = join('instanceAdapter', 'mo2', 'codecs');
 const adapterCodec = (name: string, tests: readonly string[]): Codec =>
   ({ file: join(ADAPTER_CODECS, `${name}.ts`), tests: tests.map((test) => join('instanceAdapter', 'test', `${test}.test.ts`)) });
 const LOAD_ORDER_FILE_CODEC = join('loadOrderFileCodec', 'pluginsText.ts');
+const PLUGINS_TEXT_TESTS = ['parsePlugins', 'pluginNamesIn', 'pluginsTextOf', 'setPluginEnabledInText', 'appendPluginInText', 'removePluginFromText', 'renamePluginInText', 'movePluginsInText'];
 
 interface Format {
   readonly codecs: readonly Codec[];
@@ -33,7 +34,7 @@ const MANAGER_FORMATS: Format = {
   ],
 };
 const GAME_FORMAT: Format = {
-  codecs: [{ file: LOAD_ORDER_FILE_CODEC, tests: [join('loadOrderFileCodec', 'test', 'pluginsText.test.ts')] }],
+  codecs: [{ file: LOAD_ORDER_FILE_CODEC, tests: PLUGINS_TEXT_TESTS.map((test) => join('loadOrderFileCodec', 'test', `${test}.test.ts`)) }],
   tokens: ['*'],
 };
 const FORMATS = [MANAGER_FORMATS, GAME_FORMAT];
@@ -142,7 +143,7 @@ describe('format literals, scanned over the extension and webview trees against 
 
   it.each([
     ['a manager codec\'s own test its format\'s tokens', join('src', 'instanceAdapter', 'test', 'modOrder.test.ts'), MANAGER_FORMATS.tokens],
-    ['the game codec\'s own test its format\'s tokens', join('src', 'loadOrderFileCodec', 'test', 'pluginsText.test.ts'), GAME_FORMAT.tokens],
+    ['the game codec\'s own test its format\'s tokens', join('src', 'loadOrderFileCodec', 'test', 'parsePlugins.test.ts'), GAME_FORMAT.tokens],
     ['no token to a test in a codec box that is not a codec\'s', join('src', 'instanceAdapter', 'test', 'repository.test.ts'), []],
     ['no token to a module in a codec box that is not a codec', join('src', 'instanceAdapter', 'mo2', 'mo2Instance.ts'), []],
     ['no token to a test of no codec', 'someOtherComponent.test.ts', []],

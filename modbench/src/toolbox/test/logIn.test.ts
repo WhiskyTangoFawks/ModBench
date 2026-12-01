@@ -1,0 +1,137 @@
+import { describe, expect, it, vi } from 'vitest';
+vi.mock('vscode', async () => (await import('./nexusCommandsVscode')).nexusCommandsVscode());
+
+import { LOGGED_IN_KEY, PREMIUM_KEY } from '../../test/support/manifest';
+import { GOOD_KEY, json } from '../../test/support/nexusDouble';
+import { aWriteInFlight } from '../../test/support/writeInFlight';
+import { settled } from '../../test/support/eventually';
+import { contextKeys } from './nexusCommandsVscode';
+import { registered, openPrompt, inNexusCommandTests } from './nexusCommandsScene';
+
+inNexusCommandTests();
+
+describe('Log in', () => {
+  it('prompts for the key as a password', () => {
+    registered();
+
+    const { box } = openPrompt();
+
+    expect(box.password).toBe(true);
+  });
+
+  it('asks Nexus nothing until the key is accepted, and nothing when Esc closes the prompt', async () => {
+    const { sent, nexus } = registered();
+    const { box, done } = openPrompt();
+    box.value = 'typing';
+
+    box.hide();
+    await done;
+
+    expect(sent).toEqual([]);
+    expect(await nexus.loggedIn()).toBe(false);
+  });
+
+  it('reports under the nexus tag', () => {
+    expect(registered().tags).toEqual(['nexus']);
+  });
+
+  it('keeps the prompt open on a refused key, saying why in the prompt and in the Output', async () => {
+    const { reporter } = registered();
+    const { box } = openPrompt();
+    box.value = 'wrong';
+
+    await box.accept();
+
+    expect(box.hidden).toBe(false);
+    expect(box.validationMessage).toBe('Nexus refused this key.');
+    expect(reporter.shownFailures).toEqual([{ severity: 'error', message: 'Nexus did not take the key.', detail: 'Nexus refused this key.' }]);
+    expect(reporter.reports).toEqual([]);
+  });
+
+  it('keeps nothing and says nothing when Esc closes the prompt while Nexus is checking', async () => {
+    const { nexus, reporter } = registered();
+    const { box, done } = openPrompt();
+    box.value = GOOD_KEY;
+
+    const accepting = box.accept();
+    box.hide();
+    await accepting;
+    await done;
+
+    expect(await nexus.loggedIn()).toBe(false);
+    expect(reporter.shownFailures).toEqual([]);
+  });
+
+  it('validates a key accepted twice while the check is in flight once, and asks once more whether it is Premium', async () => {
+    const { sent } = registered();
+    const { box } = openPrompt();
+    box.value = GOOD_KEY;
+
+    await Promise.all([box.accept(), box.accept()]);
+
+    await settled(() => expect(contextKeys.has(PREMIUM_KEY)).toBe(true));
+    expect(sent).toHaveLength(2);
+  });
+
+  it('validates the key it accepts once, closes the prompt, and marks the user logged in', async () => {
+    const { sent } = registered();
+    const { box, done } = openPrompt();
+    box.value = GOOD_KEY;
+
+    await box.accept();
+    await done;
+
+    await settled(() => expect(contextKeys.get(LOGGED_IN_KEY)).toBe(true));
+    await settled(() => expect(contextKeys.has(PREMIUM_KEY)).toBe(true));
+    expect(sent).toHaveLength(2);
+  });
+});
+
+describe('Log in while a write is in flight', () => {
+  it('tells the user once that the write was refused, keeps the prompt open, and never says Nexus refused the key', async () => {
+    const { told } = aWriteInFlight();
+    const { sent, reporter } = registered();
+    const { box } = openPrompt();
+    box.value = GOOD_KEY;
+
+    await box.accept();
+
+    expect({
+      sent, hidden: box.hidden, validationMessage: box.validationMessage, shownOnSurface: reporter.shownFailures,
+      told: told.reports.map(({ message }) => message),
+    }).toEqual({
+      sent: [], hidden: false, validationMessage: undefined, shownOnSurface: [],
+      told: ['modbench.instance.logIn did not start: modbench.test.held is still writing.'],
+    });
+  });
+});
+
+describe('Premium', () => {
+  it.each([[true], [false]])('marks the user as Premium when Nexus says so: %s', async (premium) => {
+    const { nexus } = registered(undefined, json({ is_premium: premium }));
+    await nexus.keep(GOOD_KEY);
+
+    await settled(() => expect(contextKeys.get(PREMIUM_KEY)).toBe(premium));
+  });
+});
+
+describe('The logged-in context key', () => {
+  it('follows a key kept or forgotten elsewhere, since the secret store tells every window', async () => {
+    const { secrets } = registered();
+    await settled(() => expect(contextKeys.get(LOGGED_IN_KEY)).toBe(false));
+
+    await secrets.store('modbench.nexus.apiKey', GOOD_KEY);
+    await settled(() => expect(contextKeys.get(LOGGED_IN_KEY)).toBe(true));
+
+    await secrets.delete('modbench.nexus.apiKey');
+    await settled(() => expect(contextKeys.get(LOGGED_IN_KEY)).toBe(false));
+  });
+
+  it('is reported, not thrown, when the secret store cannot be read', async () => {
+    const { reporter } = registered('get');
+
+    await settled(() => expect(reporter.reports).toEqual([
+      { severity: 'error', message: 'Could not read whether you are logged in to Nexus.', detail: 'keyring locked' },
+    ]));
+  });
+});
