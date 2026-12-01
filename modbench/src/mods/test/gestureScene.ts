@@ -20,7 +20,7 @@ export interface Over extends Omit<NonNullable<Parameters<typeof modsViewOn>[0]>
   listed?: readonly ModlistEntry[];
 }
 
-export const namedBy = (row: Row): string | undefined => modArgumentOf(row)?.name ?? separatorArgumentOf(row)?.name ?? labelOf(row);
+const namedBy = (row: Row): string | undefined => modArgumentOf(row)?.name ?? separatorArgumentOf(row)?.name ?? labelOf(row);
 
 export function viewOver(entries: readonly ModlistEntry[], { answers: answered = {}, reading = {}, listed = entries, value, ...deps }: Over = {}): ModsView {
   const adapter = fakeInstanceAdapter(readingFixture({ mods: [...listed], modFolders: modFoldersOf(...listed), ...reading }), answered);

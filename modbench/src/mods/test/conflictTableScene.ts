@@ -13,7 +13,7 @@ export const CELL_VALUE_SETTING = 'modbench.mods.conflictTable.cellValue';
 
 export const READY = { type: CONFLICT_TABLE_READY };
 
-export const SECOND_NS = 1_000_000_000n;
+const SECOND_NS = 1_000_000_000n;
 
 export type Held = { readonly size: bigint; readonly modifiedNs: bigint; readonly hash: string } | string;
 

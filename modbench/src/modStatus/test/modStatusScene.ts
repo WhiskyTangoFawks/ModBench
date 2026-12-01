@@ -57,16 +57,13 @@ beforeEach(async () => {
   state.entryHashes = new Map();
   state.hashedEntries = [];
   state.downloads = new Map();
+  state.written = new Map();
+  state.fake = fakeInstanceAdapter(readingFixture(), answers);
 });
 afterEach(async () => {
   await rm(state.root, { recursive: true, force: true });
 });
 
-
-beforeEach(() => {
-  state.written = new Map();
-  state.fake = fakeInstanceAdapter(readingFixture(), answers);
-});
 
 export const EMPTY: Manifest = { packages: [], exclude: [], ignore: [], flags: new Map(), files: new Map() };
 
