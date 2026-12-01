@@ -155,6 +155,10 @@ echo "=== Test waits on real time ==="
 python3 "$ROOT/.claude/skills/validate/check_test_waits.py" "$ROOT" \
   || { echo "--- TEST WAIT GATE FAILED ---"; FAILED=true; }
 
+echo "=== Test files out of place ==="
+python3 "$ROOT/.claude/skills/validate/check_test_locations.py" "$ROOT" \
+  || { echo "--- TEST LOCATION REPORT FAILED ---"; FAILED=true; }
+
 ARCHITECTURE_SCANS=(MEditService.Architecture.Tests)
 
 # A bare dotnet test runs a branch's tests: MEditService/Directory.Build.props holds their filter, and a
