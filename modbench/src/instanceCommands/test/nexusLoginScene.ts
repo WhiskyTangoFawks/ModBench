@@ -1,5 +1,5 @@
 import { nexusLogin } from '../nexusLogin';
-import { acceptingGoodKey, nexusAnswering } from '../../nexus/test/nexusDouble';
+import { acceptingGoodKey, nexusAnswering } from '../../test/support/nexusDouble';
 
 export const live = new AbortController().signal;
 

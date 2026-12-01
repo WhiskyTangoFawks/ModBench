@@ -8,7 +8,7 @@ import { ORDER_SENT } from '../../test/support/orderSent';
 import { recordingTasks } from '../../test/support/recordingTasks';
 import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { hostWithoutGit } from '../../test/support/hostGitDouble';
-import { answeringFrom, nexusAnswering } from '../../nexus/test/nexusDouble';
+import { answeringFrom, nexusAnswering } from '../../test/support/nexusDouble';
 import { instanceRepositoryCommands } from '../instanceRepositoryCommands';
 
 type FileToIgnore = Parameters<ReturnType<typeof instanceRepositoryCommands>['ignoreFiles']>[0][number];
