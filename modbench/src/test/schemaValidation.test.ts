@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'fs';
 import * as path from 'path';
 import { MANIFEST_SUFFIX } from '../repositoriesLib/manifestPath';
 import { BUILD_FILE } from '../wire/sourceMod';
-import { isRecord } from './manifest';
+import { isRecord } from './support/manifest';
 
 interface Validation { fileMatch: string[]; url: string }
 

@@ -3,9 +3,9 @@ import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import type { FomodAnswer, InstallPackage, InstanceAdapter } from '../../instanceAdapter';
-import { fakeVscodeModule } from '../../../test/mo2/fakeVscodeWatcher';
-import { adapterOver } from '../../../test/mo2/adapterOver';
-import { fakeInstallationFileReader } from '../../../test/fakeInstallationFileReader';
+import { fakeVscodeModule } from '../../../test/support/fakeVscodeWatcher';
+import { adapterOver } from '../../../test/support/adapterOver';
+import { fakeInstallationFileReader } from '../../../test/support/fakeInstallationFileReader';
 import { instanceOnDisk } from '../../test/instanceOnDisk';
 
 vi.mock('vscode', () => fakeVscodeModule());

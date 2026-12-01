@@ -1,14 +1,14 @@
-import { ORDER_SENT } from '../../test/orderSent';
+import { ORDER_SENT } from '../../test/support/orderSent';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
-import { fakeInstanceAdapter, modFoldersIn, readingFixture, repositoriesOf, type AdapterCall, type InstanceAnswers } from '../../test/fakeInstanceAdapter';
+import { fakeInstanceAdapter, modFoldersIn, readingFixture, repositoriesOf, type AdapterCall, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { sourceCommands } from '../sourceCommands';
-import { recordingTasks } from '../../test/recordingTasks';
+import { recordingTasks } from '../../test/support/recordingTasks';
 import { manifestIn, manifestText, writeManifestIn, type BuildStep, type Manifest, type TaskStep } from '../../manifestAdapter/manifestAdapter';
-import { buildFileOf, writeBuildFile } from '../../test/buildFiles';
+import { buildFileOf, writeBuildFile } from '../../test/support/buildFiles';
 import { BUILD_FILE } from '../../wire/sourceMod';
 import type { Message } from '../../ports/phrase';
 import { isRefused, type ModToVersionInGit } from '../../client';

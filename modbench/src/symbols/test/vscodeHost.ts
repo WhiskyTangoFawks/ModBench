@@ -3,7 +3,7 @@
 
 import {
   Diagnostic, DiagnosticSeverity, FakeDiagnosticCollection, MarkdownString, ThemeIcon, TreeItem, TreeItemCollapsibleState, Uri as BaseUri, uriParse, type FakeUri,
-} from '../../test/vscodeMock';
+} from '../../test/support/vscodeMock';
 import { fakeQuickPick } from '../../drivingLib/test/quickPickDouble';
 
 export { Diagnostic, DiagnosticSeverity, MarkdownString, ThemeIcon, TreeItem, TreeItemCollapsibleState };

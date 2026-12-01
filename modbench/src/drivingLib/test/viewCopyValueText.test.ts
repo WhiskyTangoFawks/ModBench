@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { TreeItem } from '../../test/vscodeMock';
+import { TreeItem } from '../../test/support/vscodeMock';
 import { copyValueVscode } from './copyValueHarness';
 
 vi.mock('vscode', () => ({ ...copyValueVscode, TreeItem }));

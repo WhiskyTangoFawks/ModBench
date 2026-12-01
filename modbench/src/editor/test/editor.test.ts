@@ -1,4 +1,4 @@
-import { modOfOriginIn } from '../../test/mo2/instanceValueFixture';
+import { modOfOriginIn } from '../../test/support/instanceValueFixture';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   commandHandlers, contextKeys, disk, documentChanges, editorProviderDisposals, editorProviderOptions, editorProviders, editorVscode,
@@ -12,12 +12,12 @@ import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
 import { editorOver, fakeLoadOrder, forgetEditor, NO_MODS, pageGlobal, renderedUri, type ModFacts } from './editorHarness';
 import { WEBVIEW_TO_EXTENSION } from '../../wire/messages';
 import { present } from '../../ports/present';
-import { comparisonOf } from '../../test/comparison';
+import { comparisonOf } from '../../test/support/comparison';
 import { pluginMetadataFixture } from '../../client/test/fixtures';
 import { DATA_DIRECTORY_ORIGIN, samePluginAddress } from '../../wire/pluginAddress';
 import { columnKey } from '../../wire/columnKey';
 import { holdsLoadOrder, changeNamesPlugin } from '../../client/test/says';
-import { settled } from '../../test/eventually';
+import { settled } from '../../test/support/eventually';
 
 const COPY_PLUGIN = { name: 'A.esp', origin: 'ModA' };
 const isShowColumns = (message: unknown) => typeof message === 'object' && message !== null && 'type' in message && message.type === 'showColumns';

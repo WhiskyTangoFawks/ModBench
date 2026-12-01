@@ -8,12 +8,12 @@ import type { FomodMove, FomodState, ReleaseImage } from '../../../wire/fomodPag
 import { SILENT_LOG } from '../../../ports/log';
 import { present } from '../../../ports/present';
 import { programsOf } from '../../../tables/gamePaths';
-import { engineProcessFrom, FOMOD_ENGINE } from '../../../test/fomodEngine';
-import { FOMOD_PAGE, refusingPage } from '../../../test/fomodDialogDouble';
-import { fakeVscodeModule } from '../../../test/mo2/fakeVscodeWatcher';
-import { onPosix } from '../../../test/platform';
+import { engineProcessFrom, FOMOD_ENGINE } from '../../../test/support/fomodEngine';
+import { FOMOD_PAGE, refusingPage } from '../../test/fomodDialogDouble';
+import { fakeVscodeModule } from '../../../test/support/fakeVscodeWatcher';
+import { onPosix } from '../../../test/support/platform';
 import { mo2InstanceHolding } from '../../test/instanceOnDisk';
-import { adapterOver } from '../../../test/mo2/adapterOver';
+import { adapterOver } from '../../../test/support/adapterOver';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -376,7 +376,7 @@ describe('the FOMOD installer', () => {
     beforeEach(() => release(TWO_STEPS, TWO_STEPS_FILES));
 
     it('refuses, naming the step, when the installer will not leave a step its choices answer', async () => {
-      const repeats = { ...FOMOD_ENGINE, process: engineProcessFrom(join(__dirname, '..', '..', '..', 'test', 'fomodEngines', 'repeatsStep.ts')) };
+      const repeats = { ...FOMOD_ENGINE, process: engineProcessFrom(join(__dirname, '..', '..', 'test', 'fomodEngines', 'repeatsStep.ts')) };
 
       await expect(install(choose(['Main', { Pick: ['A'] }]), repeats)).rejects.toThrow(
         'The installer would not leave step "Main" on the choices given.',
@@ -384,7 +384,7 @@ describe('the FOMOD installer', () => {
     });
 
     const crashing = (name: string, extra: Partial<FomodEngine> = {}): FomodEngine =>
-      ({ ...FOMOD_ENGINE, process: engineProcessFrom(join(__dirname, '..', '..', '..', 'test', 'fomodEngines', name)), ...extra });
+      ({ ...FOMOD_ENGINE, process: engineProcessFrom(join(__dirname, '..', '..', 'test', 'fomodEngines', name)), ...extra });
 
     it('refuses as an installer that cannot be read when the engine says nothing, and stops it', async () => {
       await expect(install([], crashing('silent.ts', { silence: 0 }))).rejects.toThrow(

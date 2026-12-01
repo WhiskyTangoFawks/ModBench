@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { AddressInfo } from 'node:net';
 import { readFileSync } from 'node:fs';
-import { MANIFEST } from '../../test/scanSource';
+import { MANIFEST } from '../../test/support/scanSource';
 
 const h = vi.hoisted(() => ({
   providerId: undefined as string | undefined,

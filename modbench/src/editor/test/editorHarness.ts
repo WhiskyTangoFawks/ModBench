@@ -3,7 +3,7 @@ import type { RecordEditChangesOutcome } from '../../client';
 import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
 import { createEditor } from '..';
 import { createFocusedView } from '../../drivingLib/focusedView';
-import { Uri } from '../../test/vscodeMock';
+import { Uri } from '../../test/support/vscodeMock';
 import { commandHandlers, editorProviders, editorVscode, fakePanel, forgetVscode, type FakePanel } from './editorVscode';
 
 type EditorDeps = Parameters<typeof createEditor>[0];

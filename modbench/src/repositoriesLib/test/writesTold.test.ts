@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { toldAfter, toldOnceSettled, writesToldTo } from '../writesTold';
-import { settled as until } from '../../test/eventually';
+import { settled as until } from '../../test/support/eventually';
 
 const told: (readonly string[])[] = [];
 

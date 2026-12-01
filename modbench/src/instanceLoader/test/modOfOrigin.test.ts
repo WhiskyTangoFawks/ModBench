@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { modOfOrigin } from '../modOfOrigin';
 import { DATA_DIRECTORY_ORIGIN } from '../../wire/pluginAddress';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 
 describe('the mod an origin names', () => {
   const mods = [{ kind: 'separator' as const, name: 'Weapons', enabled: true }, { kind: 'mod' as const, name: 'ModA', enabled: true }];

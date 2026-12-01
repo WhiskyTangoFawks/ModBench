@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { leveledLog, type LeveledLog } from '../../test/leveledLog';
+import { leveledLog, type LeveledLog } from '../../test/support/leveledLog';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
 
 import type { createMEditClient, MEditClient } from '..';
 import { answered } from './healthAnswer';
-import { settled } from '../../test/eventually';
+import { settled } from '../../test/support/eventually';
 import { backendProcesses, clientOver, fakeLogChannel, spawnedBackend } from './fakeMEdit';
 
 type Backend = NonNullable<Parameters<typeof createMEditClient>[0]['backend']>;

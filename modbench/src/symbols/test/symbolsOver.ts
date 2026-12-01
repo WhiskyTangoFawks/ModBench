@@ -2,8 +2,8 @@ import { createSymbols, type SymbolRows } from '..';
 import type { Concerns, InstanceSubscriber, InstanceValue, ReadsFile } from '../../instanceLoader/instance';
 import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
 import { problemsAsker } from '../../drivingLib/problemsAsker';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
-import { recordingReporter } from '../../test/surfacingDoubles';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { recordingReporter } from '../../test/support/surfacingDoubles';
 import { host } from './vscodeHost';
 
 type Deps = Parameters<typeof createSymbols>[0];

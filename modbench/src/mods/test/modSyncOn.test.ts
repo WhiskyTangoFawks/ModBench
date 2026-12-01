@@ -5,10 +5,10 @@ vi.mock('vscode', () => ({}));
 import { modSyncOn } from '../modSync';
 import { handingOneChange } from '../../drivingLib/writingGesture';
 import { Instance } from '../../instanceLoader/instance';
-import { fakeInstanceAdapter, readingFixture } from '../../test/fakeInstanceAdapter';
+import { fakeInstanceAdapter, readingFixture } from '../../test/support/fakeInstanceAdapter';
 import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
-import { fakeWorkspace } from '../../test/fakeWorkspace';
-import { GAME_FOLDER_SETTING_ID } from '../../test/gameFolderSetting';
+import { fakeWorkspace } from '../../test/support/fakeWorkspace';
+import { GAME_FOLDER_SETTING_ID } from '../../test/support/gameFolderSetting';
 
 const MODLIST = '/instance/profiles/Default/modlist.txt';
 const instances: Instance[] = [];

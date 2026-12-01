@@ -4,7 +4,7 @@ vi.mock('vscode', () => import('./vscodeHost'));
 
 import { pluginsOver } from './pluginsOver';
 import type { SortingRuleFiles } from '../../sortingRules/lootMetadata';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 
 type SortingRuleFile = SortingRuleFiles['masterlist'];
 const text = (body: string): SortingRuleFile => ({ path: '/i/f.yaml', kind: 'text', text: body });

@@ -6,7 +6,7 @@ import { host } from './vscodeHost';
 import { indexedOver } from './pluginsOver';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { Refusal } from '../../drivingLib/refusal';
-import { READ_SORTING_RULE_FILES } from '../../test/readSortingRuleFiles';
+import { READ_SORTING_RULE_FILES } from '../../test/support/readSortingRuleFiles';
 
 const APPLY = 'modbench.plugin.applySuggestedMove';
 const USERLIST = '/instance/loot/userlist.yaml';

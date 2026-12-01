@@ -4,14 +4,14 @@ vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
 
 import { installs, modsViewOn } from './modsViewOn';
 import { answers, seen } from './modsVscode';
-import { Uri } from '../../test/vscodeMock';
+import { Uri } from '../../test/support/vscodeMock';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { Refusal } from '../../drivingLib/refusal';
-import { downloadedFileRowFixture } from '../../test/mo2/downloadedFileRowFixture';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
-import { downloadedFilesOf, fakeInstanceAdapter, modFoldersOf, readingFixture, refusing, type InstanceAnswers } from '../../test/fakeInstanceAdapter';
+import { downloadedFileRowFixture } from '../../test/support/downloadedFileRowFixture';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { downloadedFilesOf, fakeInstanceAdapter, modFoldersOf, readingFixture, refusing, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { present } from '../../ports/present';
-import { progressSteps } from '../../test/recordedProgress';
+import { progressSteps } from '../../test/support/recordedProgress';
 import { mod } from './indexedValue';
 
 const installing = (answered: InstanceAnswers = {}) => modsViewOn({

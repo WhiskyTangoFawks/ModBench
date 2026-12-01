@@ -1,13 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
-import { TreeItem, TreeItemCollapsibleState, ThemeIcon, EventEmitter } from '../../test/vscodeMock';
+import { TreeItem, TreeItemCollapsibleState, ThemeIcon, EventEmitter } from '../../test/support/vscodeMock';
 
 vi.mock('vscode', () => ({ TreeItem, TreeItemCollapsibleState, ThemeIcon, EventEmitter }));
 
 import { ToolboxProvider } from '../ToolboxProvider';
-import { NO_DEPLOYMENT_FOLDER } from '../../test/noDeploymentFolder';
-import { FakeInstance } from '../../test/mo2/fakeInstance';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
-import { GAME_FOLDER_NOT_FOUND } from '../../test/mo2/gameFolderNotFound';
+import { NO_DEPLOYMENT_FOLDER } from '../../test/support/noDeploymentFolder';
+import { FakeInstance } from '../../test/support/fakeInstance';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { GAME_FOLDER_NOT_FOUND } from '../../test/support/gameFolderNotFound';
 
 const FOUND = instanceValueFixture({ gameFolder: { kind: 'found', root: '/game', dataFolder: '/game/Data' } });
 const NOT_FOUND = instanceValueFixture({ gameFolder: GAME_FOLDER_NOT_FOUND });

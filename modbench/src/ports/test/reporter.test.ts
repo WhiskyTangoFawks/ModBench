@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { reportSelectionOutcome } from '../reporter';
 import type { SelectionOutcome } from '../selectionOutcome';
-import { recordingReporter, type RecordedReport } from '../../test/surfacingDoubles';
+import { recordingReporter, type RecordedReport } from '../../test/support/surfacingDoubles';
 
 describe('the outcome of a gesture over a selection', () => {
   it.each<[string, SelectionOutcome<{ name: string }>, RecordedReport[]]>([

@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import { TreeItem, TreeItemCollapsibleState, Uri } from '../../test/vscodeMock';
+import { TreeItem, TreeItemCollapsibleState, Uri } from '../../test/support/vscodeMock';
 
 vi.mock('vscode', () => ({ Uri, TreeItem, TreeItemCollapsibleState, commands: { executeCommand: () => Promise.resolve() } }));
 
 import { FileConflictLookup, modOrigin, NO_GAME_FOLDER_ARCHIVED, type StackedFile } from '../../instanceLoader/fileConflictIndex';
 import type { FilesChanged } from '../../instanceLoader/filesChanged';
 import type { InstanceValue } from '../../instanceLoader/instance';
-import { FakeInstance } from '../../test/mo2/fakeInstance';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { FakeInstance } from '../../test/support/fakeInstance';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { pathStandingOf } from '../pathStanding';
 import type { GameFolder, OriginFile } from '../../instanceAdapter/instanceAdapter';
 

@@ -8,8 +8,8 @@ import type { PluginMetadata } from '../../client';
 import { EMPTY_SNAPSHOT, pluginMetadataFixture } from '../../client/test/fixtures';
 import type { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
 import { changeNamesPlugin, holdsLoadOrder, holdsNoLoadOrder, type Holds } from '../../client/test/says';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
-import { settled } from '../../test/eventually';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { settled } from '../../test/support/eventually';
 import { present } from '../../ports/present';
 
 const A = { name: 'A.esp', origin: 'ModA' };

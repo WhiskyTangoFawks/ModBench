@@ -8,7 +8,7 @@ import { mEditNames, spelledName } from './mEditNames';
 import type { DocumentName } from '../../client';
 import type { MEditClient } from '../../client/MEditClient';
 import type { SymbolOwner } from '../../symbolNames/symbolNames';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 
 const SOURCE = '/instance/source/Patch Mod/plugin-source/Patch.esp/Npcs/PatchNpc - 000800_Patch.esp.json';
 const TEXT = '{ "FormKey": "000800:Patch.esp", "EditorID": "PatchNpc", "Race": "000801:Base.esm", "Ref": "000802:Gone.esp", "Game": "000803:Fallout4.esm", "Name": "Npc" }';

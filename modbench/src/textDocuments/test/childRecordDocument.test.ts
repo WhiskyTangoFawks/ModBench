@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { EventEmitter, type FakeUri, Uri } from '../../test/vscodeMock';
+import { EventEmitter, type FakeUri, Uri } from '../../test/support/vscodeMock';
 
 interface TestDocument { uri: FakeUri; getText?(): string; isDirty?: boolean }
 interface Replacement { uri: FakeUri; range: { start: number; end: number }; text: string }

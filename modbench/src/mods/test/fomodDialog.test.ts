@@ -5,12 +5,12 @@ vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
 import { modsViewOn } from './modsViewOn';
 import { seen } from './modsVscode';
 import { AgentCall } from '../../drivingLib/agentGesture';
-import { progressSteps } from '../../test/recordedProgress';
-import { scriptedDialog, type ScriptedDialog } from '../../test/surfacingDoubles';
-import { FakeInstance } from '../../test/mo2/fakeInstance';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { progressSteps } from '../../test/support/recordedProgress';
+import { scriptedDialog, type ScriptedDialog } from '../../test/support/surfacingDoubles';
+import { FakeInstance } from '../../test/support/fakeInstance';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { present } from '../../ports/present';
-import { settled } from '../../test/eventually';
+import { settled } from '../../test/support/eventually';
 import type { FomodDialog } from '../../modCommands/modCommands';
 import { FOMOD_MOVE, FOMOD_READY, FOMOD_STATE, type FomodMove, type FomodState, type ReleaseImage } from '../../wire/fomodPage';
 

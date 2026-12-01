@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expectKind } from '../../../test/expectKind';
-import { fakeVscodeModule } from '../../../test/mo2/fakeVscodeWatcher';
+import { expectKind } from '../../../test/support/expectKind';
+import { fakeVscodeModule } from '../../../test/support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -12,8 +12,8 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 });
 
 import { installationFileMeta } from '../../test/instanceOnDisk';
-import { adapterOver } from '../../../test/mo2/adapterOver';
-import { fakeInstallationFileReader } from '../../../test/fakeInstallationFileReader';
+import { adapterOver } from '../../../test/support/adapterOver';
+import { fakeInstallationFileReader } from '../../../test/support/fakeInstallationFileReader';
 
 const INI = '[General]\r\ngameName=Fallout 4\r\n[Settings]\r\n';
 

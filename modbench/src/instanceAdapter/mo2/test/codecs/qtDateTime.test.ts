@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { fakeVscodeModule } from '../../../../test/mo2/fakeVscodeWatcher';
+import { fakeVscodeModule } from '../../../../test/support/fakeVscodeWatcher';
 import { mo2InstanceHolding } from '../../../test/instanceOnDisk';
 
 vi.mock('vscode', () => fakeVscodeModule());

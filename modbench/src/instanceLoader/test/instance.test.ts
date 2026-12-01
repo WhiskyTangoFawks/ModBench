@@ -7,17 +7,17 @@ import type {
   DataFolderArchives, DataFolderPlugins, GameFolder, InstanceReading, Mod,
   OriginFile, OriginFiles, Separator, PublisherTag, ProgramVersions, Reread,
 } from '../../instanceAdapter/instanceAdapter';
-import { downloadedFilesOf, fileIn, modFoldersIn, modFoldersOf, readingFixture, repositoriesOf } from '../../test/fakeInstanceAdapter';
-import { GAME_FOLDER_NOT_FOUND } from '../../test/mo2/gameFolderNotFound';
+import { downloadedFilesOf, fileIn, modFoldersIn, modFoldersOf, readingFixture, repositoriesOf } from '../../test/support/fakeInstanceAdapter';
+import { GAME_FOLDER_NOT_FOUND } from '../../test/support/gameFolderNotFound';
 import { instanceMessages, type Instance, type InstanceValue } from '../instance';
 import { disposeLoaded, loader, type Fixture } from './loader';
 import { factsOf } from '../instanceFacts';
 import { modOrigin } from '../fileConflictIndex';
-import { fakeWorkspace } from '../../test/fakeWorkspace';
+import { fakeWorkspace } from '../../test/support/fakeWorkspace';
 import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
 import { writeManifestIn } from '../../manifestAdapter/manifestAdapter';
 import { holdsLoadOrder } from '../../client/test/says';
-import { settled } from '../../test/eventually';
+import { settled } from '../../test/support/eventually';
 
 afterEach(disposeLoaded);
 

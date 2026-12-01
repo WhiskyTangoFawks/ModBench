@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { downloadOver } from '../download';
-import { fakeInstanceAdapter, readingFixture } from '../../test/fakeInstanceAdapter';
+import { fakeInstanceAdapter, readingFixture } from '../../test/support/fakeInstanceAdapter';
 import { FILE_78, json, nexusServing, servingFile78 } from '../../nexus/test/nexusDouble';
 
 const LIST = 'https://api.nexusmods.com/v1/games/fallout4/mods/7/files.json';

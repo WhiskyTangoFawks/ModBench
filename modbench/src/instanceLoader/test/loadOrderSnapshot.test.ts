@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { join } from 'node:path';
 import type { DataFolderPlugins, FileRead, FileStamp, GameFolder, ModFolders, OriginFile, PluginEntry } from '../../instanceAdapter/instanceAdapter';
-import { GAME_FOLDER_NOT_FOUND } from '../../test/mo2/gameFolderNotFound';
+import { GAME_FOLDER_NOT_FOUND } from '../../test/support/gameFolderNotFound';
 import { buildFileConflictIndex, FileConflictLookup, modOrigin, type FileConflictIndex } from '../fileConflictIndex';
 import {
   buildLoadOrderRows, listedArchivesNothingHolds, loadOrderSnapshotOf, pluginsLoadedWithNoLineOf, sourceFiles, type PluginWithNoLine, snapshotStamper,
@@ -10,9 +10,9 @@ import {
 } from '../loadOrderSnapshot';
 
 type LoadOrderPluginRow = LoadOrderPlugin | LoadOrderPluginLine;
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { present } from '../../ports/present';
-import { fileIn } from '../../test/fakeInstanceAdapter';
+import { fileIn } from '../../test/support/fakeInstanceAdapter';
 
 type Provider = { winner: string; winnerMod: string; providers?: string[] };
 

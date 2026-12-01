@@ -10,8 +10,8 @@ import type { CopyAt } from '../../instanceLoader/fileConflictIndex';
 import type { PluginFilePaths } from '../../client';
 import type { PlacedReferences } from '../../client/MEditClient';
 import type { ReadFailed } from '../../wire/readFailed';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
-import { settled as until } from '../../test/eventually';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { settled as until } from '../../test/support/eventually';
 import { present } from '../../ports/present';
 import { changeNamesPlugin, holdsLoadOrder } from '../../client/test/says';
 

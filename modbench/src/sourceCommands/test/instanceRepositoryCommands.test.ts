@@ -1,11 +1,11 @@
-import { ORDER_SENT } from '../../test/orderSent';
+import { ORDER_SENT } from '../../test/support/orderSent';
 import { describe, it, expect } from 'vitest';
-import { recordingTasks } from '../../test/recordingTasks';
+import { recordingTasks } from '../../test/support/recordingTasks';
 import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
-import { fakeInstanceAdapter, readingFixture, refusing, type InstanceAnswers } from '../../test/fakeInstanceAdapter';
+import { fakeInstanceAdapter, readingFixture, refusing, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { instanceRepositoryCommands } from '../instanceRepositoryCommands';
 import type { HostGit } from '../../ports/repository';
-import { hostGitFailingToActivate, hostGitRecordingInits, hostWithoutGit } from '../../test/hostGitDouble';
+import { hostGitFailingToActivate, hostGitRecordingInits, hostWithoutGit } from '../../test/support/hostGitDouble';
 import { answeringFrom, nexusAnswering } from '../../nexus/test/nexusDouble';
 
 function commandsOver(answers: InstanceAnswers = {}, hostGit?: HostGit<string>) {

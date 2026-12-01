@@ -2,9 +2,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { watchers, fakeVscodeModule } from '../../../test/mo2/fakeVscodeWatcher';
-import { adapterOver } from '../../../test/mo2/adapterOver';
-import { expectKind } from '../../../test/expectKind';
+import { watchers, fakeVscodeModule } from '../../../test/support/fakeVscodeWatcher';
+import { adapterOver } from '../../../test/support/adapterOver';
+import { expectKind } from '../../../test/support/expectKind';
 import type { FileRead, InstanceAdapter, PublisherConfiguration } from '../../instanceAdapter';
 import { heldTexts, type HeldTexts } from '../../../symbolNames/symbolNames';
 

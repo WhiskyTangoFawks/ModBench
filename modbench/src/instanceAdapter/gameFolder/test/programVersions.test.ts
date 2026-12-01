@@ -3,9 +3,9 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ProgramVersion } from '../../instanceAdapter';
-import { versionInfo, windowsProgram } from '../../../test/windowsProgram';
-import { fakeVscodeModule } from '../../../test/mo2/fakeVscodeWatcher';
-import { adapterOver } from '../../../test/mo2/adapterOver';
+import { versionInfo, windowsProgram } from '../../test/windowsProgram';
+import { fakeVscodeModule } from '../../../test/support/fakeVscodeWatcher';
+import { adapterOver } from '../../../test/support/adapterOver';
 import { instanceOnDisk } from '../../test/instanceOnDisk';
 
 vi.mock('vscode', () => fakeVscodeModule());

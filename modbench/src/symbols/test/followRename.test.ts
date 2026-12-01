@@ -8,7 +8,7 @@ import type { RenamedSymbol } from '../../instanceAdapter/instanceAdapter';
 import type { ChangeResult } from '../../ports/changeResult';
 import type { RenameEditing } from '../../modCommands/renameEntry';
 import type { FileChanges } from '../../symbolNames/symbolNames';
-import { recordingReporter } from '../../test/surfacingDoubles';
+import { recordingReporter } from '../../test/support/surfacingDoubles';
 import { ambientWrites } from '../../instanceLoader/ambientWrites';
 
 type FileRename = Parameters<ReturnType<typeof followRenames>>[0][number];

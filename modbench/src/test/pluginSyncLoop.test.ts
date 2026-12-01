@@ -1,31 +1,31 @@
-import { fakeWorkspace } from './fakeWorkspace';
-import { GAME_FOLDER_SETTING_ID } from './gameFolderSetting';
+import { fakeWorkspace } from './support/fakeWorkspace';
+import { GAME_FOLDER_SETTING_ID } from './support/gameFolderSetting';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { watchers } from './mo2/fakeVscodeWatcher';
-import { adapterOver } from './mo2/adapterOver';
-import { fakeInstanceAdapter, fileIn, modFoldersOf, readingFixture } from './fakeInstanceAdapter';
+import { watchers } from './support/fakeVscodeWatcher';
+import { adapterOver } from './support/adapterOver';
+import { fakeInstanceAdapter, fileIn, modFoldersOf, readingFixture } from './support/fakeInstanceAdapter';
 
 vi.mock('vscode', async () => {
   const host = await import('../plugins/test/vscodeHost');
-  const watching = (await import('./mo2/fakeVscodeWatcher')).fakeVscodeModule();
+  const watching = (await import('./support/fakeVscodeWatcher')).fakeVscodeModule();
   return { ...host, RelativePattern: watching.RelativePattern, workspace: { ...host.workspace, createFileSystemWatcher: watching.workspace.createFileSystemWatcher } };
 });
 
 import { Instance, type InstanceValue } from '../instanceLoader/instance';
 import type { InstanceReading, Mod } from '../instanceAdapter/instanceAdapter';
 import { pluginsOver } from '../plugins/test/pluginsOver';
-import { pastSequence, watcherOver } from './mo2/instanceLoop';
+import { pastSequence, watcherOver } from './instanceLoop';
 import { pluginSyncOver, type PluginSyncRun } from '../pluginCommands/plugins';
 import { present } from '../ports/present';
-import { GAME_FOLDER_NOT_FOUND } from './mo2/gameFolderNotFound';
+import { GAME_FOLDER_NOT_FOUND } from './support/gameFolderNotFound';
 import { ToolboxProvider } from '../toolbox/ToolboxProvider';
 import { modSyncOver } from '../modCommands/modCommands';
 import { modSyncOn } from '../mods/modSync';
-import { manifestedIn } from './modStatusFixture';
-import { NO_DEPLOYMENT_FOLDER } from './noDeploymentFolder';
+import { manifestedIn } from './support/modStatusFixture';
+import { NO_DEPLOYMENT_FOLDER } from './support/noDeploymentFolder';
 import { InMemoryMEditClient } from '../client/test/InMemoryMEditClient';
 
 

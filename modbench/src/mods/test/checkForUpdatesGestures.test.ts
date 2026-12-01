@@ -4,10 +4,10 @@ vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
 
 import { modsViewOn } from './modsViewOn';
 import { file, folder, indexedValueOf } from './indexedValue';
-import { progressSteps } from '../../test/recordedProgress';
+import { progressSteps } from '../../test/support/recordedProgress';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { checkForUpdatesOver } from '../../modCommands/checkForUpdates';
-import { fakeInstanceAdapter, type AdapterCall, type InstanceAnswers } from '../../test/fakeInstanceAdapter';
+import { fakeInstanceAdapter, type AdapterCall, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 
 const CHECK = 'modbench.mod.checkForUpdates';
 

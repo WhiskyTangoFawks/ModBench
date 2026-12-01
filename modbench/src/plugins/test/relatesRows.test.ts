@@ -7,8 +7,8 @@ import type { LoadOrderPlugin, PluginWithNoLine } from '../../instanceLoader/loa
 import type { Mod } from '../../instanceLoader/instance';
 import { pluginMetadataFixture } from '../../client/test/fixtures';
 import { holdsLoadOrder } from '../../client/test/says';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
-import { settled as until } from '../../test/eventually';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { settled as until } from '../../test/support/eventually';
 import { DATA_DIRECTORY_ORIGIN, OVERWRITE_ORIGIN } from '../../wire/pluginAddress';
 
 const mod = (name: string): Mod => ({ kind: 'mod', name, enabled: true });

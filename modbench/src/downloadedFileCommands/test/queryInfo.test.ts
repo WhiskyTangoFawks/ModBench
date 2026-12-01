@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { queryInfoOver } from '../queryInfo';
-import { downloadedFilesOf, fakeInstanceAdapter, md5Of, readingFixture, refusing, type InstanceAnswers } from '../../test/fakeInstanceAdapter';
+import { downloadedFilesOf, fakeInstanceAdapter, md5Of, readingFixture, refusing, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { json, nexusServing } from '../../nexus/test/nexusDouble';
 
 const search = (md5: string): string => `https://api.nexusmods.com/v1/games/fallout4/mods/md5_search/${md5}.json`;

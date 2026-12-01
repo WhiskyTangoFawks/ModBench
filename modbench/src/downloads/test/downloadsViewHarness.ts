@@ -4,10 +4,10 @@ import type { LocatedDownloadedFileRow, InstanceValue } from '../../instanceLoad
 import { downloadedFileCommands } from '../../downloadedFileCommands/downloads';
 import { commandInvoker, currentBoxOf } from '../../drivingLib/test/nameFilterViewHarness';
 import { present } from '../../ports/present';
-import { FakeInstance } from '../../test/mo2/fakeInstance';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
-import { fakeInstanceAdapter } from '../../test/fakeInstanceAdapter';
-import { recordingReporter } from '../../test/surfacingDoubles';
+import { FakeInstance } from '../../test/support/fakeInstance';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { fakeInstanceAdapter } from '../../test/support/fakeInstanceAdapter';
+import { recordingReporter } from '../../test/support/surfacingDoubles';
 import { registered, treeViews } from './downloadsVscode';
 
 type DownloadsViewDeps = Parameters<typeof createDownloadsView>[0];

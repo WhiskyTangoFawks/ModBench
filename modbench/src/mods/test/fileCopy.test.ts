@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { TreeItem, TreeItemCollapsibleState, Uri } from '../../test/vscodeMock';
+import { TreeItem, TreeItemCollapsibleState, Uri } from '../../test/support/vscodeMock';
 
 vi.mock('vscode', () => ({ Uri, TreeItem, TreeItemCollapsibleState, commands: { executeCommand: () => Promise.resolve() } }));
 

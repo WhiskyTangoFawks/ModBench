@@ -7,7 +7,7 @@ import { instanceHolding, rowsOf, symbolsOver } from './symbolsOver';
 import { mEditNames } from './mEditNames';
 import type { DocumentName } from '../../client';
 import type { PlacedReferences } from '../../client/MEditClient';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { FileConflictLookup, foldPath, NO_GAME_FOLDER_ARCHIVED, type CopyAt, type StackedFile } from '../../instanceLoader/fileConflictIndex';
 
 const TEXT = '{ "FormKey": "000801:Mod.esp", "Diffuse": "Decals\\\\Stain_d.dds", "EditorID": "Stain" }';

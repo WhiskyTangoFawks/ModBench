@@ -53,7 +53,7 @@ vi.mock('vscode', () => {
 });
 
 import { holdOneTextPerFile } from '../oneTextPerFile';
-import { settled } from '../../test/eventually';
+import { settled } from '../../test/support/eventually';
 
 const CELL = '/source/ModA/plugin-source/A.esp/Cells/Cell.json';
 let made = 0;

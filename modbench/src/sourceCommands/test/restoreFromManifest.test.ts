@@ -1,4 +1,4 @@
-import { ORDER_SENT } from '../../test/orderSent';
+import { ORDER_SENT } from '../../test/support/orderSent';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -6,16 +6,16 @@ import { join } from 'node:path';
 import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
 import type { FileRead, FoundGameFolder, GameFolder, HashedFile, InstallationFile, InstanceReading } from '../../instanceAdapter/instanceAdapter';
 import { writeManifestIn, type Manifest, type ManifestPackage } from '../../manifestAdapter/manifestAdapter';
-import { buildFileOf, writeBuildFile } from '../../test/buildFiles';
+import { buildFileOf, writeBuildFile } from '../../test/support/buildFiles';
 import type { Nexus } from '../../nexus/nexus';
 import { answeringFrom, FILE_78, nexusAnswering, nexusServing, servingFile78 } from '../../nexus/test/nexusDouble';
-import { fakeInstanceAdapter, modFoldersIn, pluginFilesHeld, readingFixture, refusing, repositoriesOf, type AdapterCall, type InstanceAnswers } from '../../test/fakeInstanceAdapter';
-import { GAME_FOLDER_NOT_FOUND } from '../../test/mo2/gameFolderNotFound';
-import { recordingTasks } from '../../test/recordingTasks';
+import { fakeInstanceAdapter, modFoldersIn, pluginFilesHeld, readingFixture, refusing, repositoriesOf, type AdapterCall, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
+import { GAME_FOLDER_NOT_FOUND } from '../../test/support/gameFolderNotFound';
+import { recordingTasks } from '../../test/support/recordingTasks';
 import { instanceRepositoryCommands, type RestoreStatus } from '../instanceRepositoryCommands';
-import { hostWithoutGit } from '../../test/hostGitDouble';
+import { hostWithoutGit } from '../../test/support/hostGitDouble';
 import { holdsLoadOrder } from '../../client/test/says';
-import { settled } from '../../test/eventually';
+import { settled } from '../../test/support/eventually';
 
 const HA = 'AAAAAAAAAAA=';
 const HB = 'BBBBBBBBBBA=';

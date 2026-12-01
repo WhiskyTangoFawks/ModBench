@@ -6,7 +6,7 @@ import { document, host, Location, Range, TreeItem, Uri, type ShownInput } from 
 import { symbolsOver } from './symbolsOver';
 import { mEditNames, spelledName } from './mEditNames';
 import type { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
-import { comparisonOf } from '../../test/comparison';
+import { comparisonOf } from '../../test/support/comparison';
 import { present } from '../../ports/present';
 import { DATA_DIRECTORY_ORIGIN } from '../../wire/pluginAddress';
 

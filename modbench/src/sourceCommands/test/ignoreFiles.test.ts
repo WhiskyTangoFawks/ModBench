@@ -3,11 +3,11 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { manifestIn, writeManifestIn, type Manifest } from '../../manifestAdapter/manifestAdapter';
-import { fakeInstanceAdapter, modFoldersIn, readingFixture, repositoriesOf, type InstanceAnswers } from '../../test/fakeInstanceAdapter';
-import { ORDER_SENT } from '../../test/orderSent';
-import { recordingTasks } from '../../test/recordingTasks';
+import { fakeInstanceAdapter, modFoldersIn, readingFixture, repositoriesOf, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
+import { ORDER_SENT } from '../../test/support/orderSent';
+import { recordingTasks } from '../../test/support/recordingTasks';
 import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
-import { hostWithoutGit } from '../../test/hostGitDouble';
+import { hostWithoutGit } from '../../test/support/hostGitDouble';
 import { answeringFrom, nexusAnswering } from '../../nexus/test/nexusDouble';
 import { instanceRepositoryCommands } from '../instanceRepositoryCommands';
 

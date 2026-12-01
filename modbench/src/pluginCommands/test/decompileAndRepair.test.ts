@@ -1,11 +1,11 @@
 import { gestureName, phrase, type Message } from '../../ports/phrase';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { fakeVscodeModule } from '../../test/mo2/fakeVscodeWatcher';
+import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
-import { pluginCommandsWith } from '../../test/pluginCommandsWith';
-import { fakeInstanceAdapter, readingFixture, repositoriesOf } from '../../test/fakeInstanceAdapter';
+import { pluginCommandsWith } from '../../test/support/pluginCommandsWith';
+import { fakeInstanceAdapter, readingFixture, repositoriesOf } from '../../test/support/fakeInstanceAdapter';
 import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
 import { isRefused, type MEditClient, type PluginAddress, type SourceModIn } from '../../client';
 import type { pluginCommands } from '../plugins';

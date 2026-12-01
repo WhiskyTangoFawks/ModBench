@@ -74,7 +74,7 @@ ALLOWED = {
         'no re-read starts while the rebuild holds the store closed: nothing announces a read that has not started',
     (RECORD_INDEX_TESTS + 'RealSize/RealSizeSoakTests.cs', 'Thread.Sleep(TimeSpan.FromMilliseconds(10));'):
         'a tool (Kind=Tool), not a test: a refused read retries as a user\'s script does',
-    (FRONTEND + 'test/eventually.ts', 'await new Promise((r) => setTimeout(r, 20));'): POLL,
+    (FRONTEND + 'test/support/eventually.ts', 'await new Promise((r) => setTimeout(r, 20));'): POLL,
     (FRONTEND + 'test/integration/waitFor.ts', 'await new Promise((r) => setTimeout(r, 50));'): POLL,
     (FRONTEND + 'instanceAdapter/mo2/test/mo2Instance.test.ts', 'await new Promise((resolve) => setTimeout(resolve, 50));'):
         'the second change waits on the lock: nothing announces a change queued behind another',

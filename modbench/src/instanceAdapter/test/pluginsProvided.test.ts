@@ -3,9 +3,9 @@ import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { filesWinningFirst, type ModlistEntry, type OriginFile, type PluginsProvided } from '../instanceAdapter';
-import { fakeVscodeModule } from '../../test/mo2/fakeVscodeWatcher';
-import { adapterOver } from '../../test/mo2/adapterOver';
-import { onPosix } from '../../test/platform';
+import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
+import { adapterOver } from '../../test/support/adapterOver';
+import { onPosix } from '../../test/support/platform';
 import { instanceOnDisk } from './instanceOnDisk';
 
 vi.mock('vscode', () => fakeVscodeModule());

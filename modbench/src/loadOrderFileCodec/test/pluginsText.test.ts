@@ -6,7 +6,7 @@ import {
 } from '../pluginsText';
 import type { PluginEntry } from '../pluginsText';
 
-const fixtureDir = join(__dirname, '..', '..', 'test', 'mo2', 'fixtures', 'mo2-instance');
+const fixtureDir = join(__dirname, '..', '..', 'test', 'support', 'fixtures', 'mo2-instance');
 const defaultPlugins = () =>
   readFileSync(join(fixtureDir, 'profiles', 'Default', 'plugins.txt'), 'utf8');
 

@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { rm } from 'node:fs/promises';
 import type { Mod, ModGroups, Separator } from '../instanceAdapter';
-import { fakeVscodeModule } from '../../test/mo2/fakeVscodeWatcher';
-import { adapterOver } from '../../test/mo2/adapterOver';
+import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
+import { adapterOver } from '../../test/support/adapterOver';
 import { instanceOnDisk } from './instanceOnDisk';
 
 vi.mock('vscode', () => fakeVscodeModule());

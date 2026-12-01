@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { watch, type PathLike } from 'node:fs';
-import { fakeVscodeModule } from '../../../test/mo2/fakeVscodeWatcher';
+import { fakeVscodeModule } from '../../../test/support/fakeVscodeWatcher';
 import { present } from '../../../ports/present';
 
 vi.mock('vscode', () => fakeVscodeModule());
@@ -18,12 +18,12 @@ import { join, relative, sep } from 'node:path';
 import type { FomodAnswer, FomodDialog, InstallationFileReader, InstanceAdapter, InstallPackage } from '../../instanceAdapter';
 import type { FomodMove } from '../../../wire/fomodPage';
 import { programsOf } from '../../../tables/gamePaths';
-import { versionInfo, windowsProgram } from '../../../test/windowsProgram';
-import { adapterOver } from '../../../test/mo2/adapterOver';
-import { assertOnlyChanged, cloneCorpusFixture, snapshotTree } from '../../../test/mo2/corpusFixture';
-import { fakeInstallationFileReader } from '../../../test/fakeInstallationFileReader';
-import { FOMOD_PAGE } from '../../../test/fomodDialogDouble';
-import { settled } from '../../../test/eventually';
+import { versionInfo, windowsProgram } from '../../test/windowsProgram';
+import { adapterOver } from '../../../test/support/adapterOver';
+import { assertOnlyChanged, cloneCorpusFixture, snapshotTree } from '../../../test/support/corpusFixture';
+import { fakeInstallationFileReader } from '../../../test/support/fakeInstallationFileReader';
+import { FOMOD_PAGE } from '../../test/fomodDialogDouble';
+import { settled } from '../../../test/support/eventually';
 
 const MOD = 'New Mod';
 const UPGRADED = 'Unofficial Fallout 4 Patch';

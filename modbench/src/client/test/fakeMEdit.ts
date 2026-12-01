@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import { PassThrough } from 'node:stream';
 import { createMEditClient } from '..';
 import type { components } from '../../wire/generated/api';
-import { settled } from '../../test/eventually';
+import { settled } from '../../test/support/eventually';
 import { IGNORED_THROWS, notificationEventFixture } from './fixtures';
 import { answered } from './healthAnswer';
 

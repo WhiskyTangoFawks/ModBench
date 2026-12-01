@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { modOfOriginIn } from '../../test/mo2/instanceValueFixture';
+import { modOfOriginIn } from '../../test/support/instanceValueFixture';
 
 const { getExtension, openRepository } = vi.hoisted(() => ({
   getExtension: vi.fn(),
@@ -14,7 +14,7 @@ vi.mock('vscode', () => ({
 import { sourceModRepositoriesOver } from '..';
 import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
 import { pluginMetadataFixture } from '../../client/test/fixtures';
-import { settled } from '../../test/eventually';
+import { settled } from '../../test/support/eventually';
 
 describe('sourceModRepositoriesOver', () => {
   const OTHER_IN_MODB = [{ name: 'Other.esp', origin: 'ModB' }];

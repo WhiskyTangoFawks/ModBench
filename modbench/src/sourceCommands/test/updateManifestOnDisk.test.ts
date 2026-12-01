@@ -2,15 +2,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fakeVscodeModule } from '../../test/mo2/fakeVscodeWatcher';
+import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
-import { adapterOver } from '../../test/mo2/adapterOver';
-import { fakeInstallationFileReader } from '../../test/fakeInstallationFileReader';
+import { adapterOver } from '../../test/support/adapterOver';
+import { fakeInstallationFileReader } from '../../test/support/fakeInstallationFileReader';
 import { manifestIn } from '../../manifestAdapter/manifestAdapter';
 import { updateManifest } from '../updateManifest';
-import { statusNow } from '../../test/statusNow';
+import { statusNow } from './statusNow';
 
 let root: string;
 

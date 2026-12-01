@@ -6,9 +6,9 @@ import {
 } from '../fileConflictIndex';
 import type { FileOrigin, OriginFile, OriginFiles } from '../../instanceAdapter/instanceAdapter';
 import { OVERWRITE_ORIGIN } from '../../wire/pluginAddress';
-import { fileIn } from '../../test/fakeInstanceAdapter';
+import { fileIn } from '../../test/support/fakeInstanceAdapter';
 import { present } from '../../ports/present';
-import { reachableObjects } from '../../test/reachableObjects';
+import { reachableObjects } from '../../test/support/reachableObjects';
 
 const modPath = (name: string, relativePath: string): string => `/mods/${name}/${relativePath}`;
 

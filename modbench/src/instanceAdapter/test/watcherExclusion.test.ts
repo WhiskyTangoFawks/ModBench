@@ -2,13 +2,13 @@ import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
-import { fakeVscodeModule } from '../../test/mo2/fakeVscodeWatcher';
+import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
-import { adapterOver } from '../../test/mo2/adapterOver';
-import { cloneCorpusFixture } from '../../test/mo2/corpusFixture';
-import { watcherExcluding } from '../../test/watcherExclusion';
+import { adapterOver } from '../../test/support/adapterOver';
+import { cloneCorpusFixture } from '../../test/support/corpusFixture';
+import { watcherExcluding } from '../../test/support/watcherExclusion';
 
 const EXCLUDED = 'excluded in files.watcherExclude';
 const FILES = ['mods/Harder VATS/textures/actors/a.dds', 'mods/Harder VATS/Harder VATS.esp', 'mods/Patch Mod/textures/b.dds'];

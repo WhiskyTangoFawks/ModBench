@@ -1,14 +1,14 @@
 import { describe, it, expect, vi } from 'vitest';
-import { TreeItem, TreeItemCollapsibleState, ThemeIcon, EventEmitter } from '../../test/vscodeMock';
+import { TreeItem, TreeItemCollapsibleState, ThemeIcon, EventEmitter } from '../../test/support/vscodeMock';
 
 vi.mock('vscode', () => ({ TreeItem, TreeItemCollapsibleState, ThemeIcon, EventEmitter }));
 
 import type { InstanceValue, ProgramVersion } from '../../instanceLoader/instance';
 import { ToolboxProvider, type PluginsTxtPlaceOf } from '../ToolboxProvider';
 import { present } from '../../ports/present';
-import { FakeInstance } from '../../test/mo2/fakeInstance';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
-import { GAME_FOLDER_NOT_FOUND } from '../../test/mo2/gameFolderNotFound';
+import { FakeInstance } from '../../test/support/fakeInstance';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { GAME_FOLDER_NOT_FOUND } from '../../test/support/gameFolderNotFound';
 
 const GAME_FOLDER = '/games/Fallout 4';
 const VALUE = instanceValueFixture({

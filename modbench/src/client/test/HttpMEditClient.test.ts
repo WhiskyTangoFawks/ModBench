@@ -1,7 +1,7 @@
 import { EMPTY_SNAPSHOT, IGNORED_THROWS, cancellableToken, loadOrderStatusEventFixture } from './fixtures';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-import { leveledLog } from '../../test/leveledLog';
+import { leveledLog } from '../../test/support/leveledLog';
 import { createMEditClient } from '..';
 import type { MEditClient, RecordEditEnvelope } from '../MEditClient';
 import type { PluginAddress } from '../../wire/pluginAddress';
@@ -10,7 +10,7 @@ import { EventEmitter } from 'node:events';
 import { answerOf as read, isReadFailed } from '../../wire/readFailed';
 import { answered } from './healthAnswer';
 import { diskCheckedBy } from '../../repositoriesLib/writesTold';
-import { settled as until } from '../../test/eventually';
+import { settled as until } from '../../test/support/eventually';
 import { fakeLogChannel, jsonResponse, neverFetch, noContent, routedFetch } from './fakeMEdit';
 
 const DEBUG_LEVEL = 2;

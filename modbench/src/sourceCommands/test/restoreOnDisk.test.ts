@@ -1,19 +1,19 @@
-import { ORDER_SENT } from '../../test/orderSent';
+import { ORDER_SENT } from '../../test/support/orderSent';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
-import { fakeVscodeModule } from '../../test/mo2/fakeVscodeWatcher';
+import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
 import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
 import { answeringFrom, nexusAnswering } from '../../nexus/test/nexusDouble';
-import { fakeInstallationFileReader } from '../../test/fakeInstallationFileReader';
-import { adapterOver } from '../../test/mo2/adapterOver';
-import { recordingTasks } from '../../test/recordingTasks';
+import { fakeInstallationFileReader } from '../../test/support/fakeInstallationFileReader';
+import { adapterOver } from '../../test/support/adapterOver';
+import { recordingTasks } from '../../test/support/recordingTasks';
 import { instanceRepositoryCommands } from '../instanceRepositoryCommands';
-import { hostWithoutGit } from '../../test/hostGitDouble';
+import { hostWithoutGit } from '../../test/support/hostGitDouble';
 
 let root: string;
 

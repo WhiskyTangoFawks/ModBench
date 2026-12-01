@@ -3,9 +3,9 @@ import { execFileSync } from 'node:child_process';
 import { chmod, mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { InstanceAdapter } from '../instanceAdapter';
-import { fakeVscodeModule } from '../../test/mo2/fakeVscodeWatcher';
-import { adapterOver } from '../../test/mo2/adapterOver';
-import { onPosix, onWindows } from '../../test/platform';
+import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
+import { adapterOver } from '../../test/support/adapterOver';
+import { onPosix, onWindows } from '../../test/support/platform';
 import { gameOnDisk, instanceOnDisk } from './instanceOnDisk';
 
 vi.mock('vscode', () => fakeVscodeModule());

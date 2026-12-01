@@ -8,7 +8,7 @@ import type { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient'
 import type { PluginProblems, RecordIndexChange } from '../../client';
 import { EMPTY_SNAPSHOT } from '../../client/test/fixtures';
 import { holdsLoadOrder, changeNamesPlugin } from '../../client/test/says';
-import { settled as until } from '../../test/eventually';
+import { settled as until } from '../../test/support/eventually';
 
 const MISSING = '000ABC:Absent.esp';
 const REFERRER = '000800:Refers.esp';

@@ -1,4 +1,4 @@
-import { versionInfo, windowsProgram } from '../../../test/windowsProgram';
+import { versionInfo, windowsProgram } from '../../test/windowsProgram';
 import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from 'vitest';
 import type { MoveToTrash } from '../../../ports/trash';
 import type { NexusFileInfo } from '../../../ports/nexusFileInfo';
@@ -6,10 +6,10 @@ import {
   access, appendFile, chmod, link, mkdir, mkdtemp, readdir, readFile, realpath, rename as fsRename, rm, stat, symlink, utimes, writeFile,
 } from 'node:fs/promises';
 import { appendFileSync, writeFileSync, type PathLike } from 'node:fs';
-import { watchers, fakeVscodeModule, type FakeWatcher } from '../../../test/mo2/fakeVscodeWatcher';
-import { eventually, writtenAndHeard } from '../../../test/eventually';
+import { watchers, fakeVscodeModule, type FakeWatcher } from '../../../test/support/fakeVscodeWatcher';
+import { eventually, writtenAndHeard } from '../../../test/support/eventually';
 import { present } from '../../../ports/present';
-import { expectKind } from '../../../test/expectKind';
+import { expectKind } from '../../../test/support/expectKind';
 import { BUILD_FILE } from '../../../wire/sourceMod';
 
 vi.mock('vscode', () => fakeVscodeModule());
@@ -40,7 +40,7 @@ import { isInstance, thisMachine } from '../../openInstance';
 import {
   CHECK_THE_DISK, type InstanceAdapter, type InstanceReading, type OriginFiles, type Reread,
 } from '../../instanceAdapter';
-import { watcherExcluding } from '../../../test/watcherExclusion';
+import { watcherExcluding } from '../../../test/support/watcherExclusion';
 import { OVERWRITE_ORIGIN } from '../../../wire/pluginAddress';
 import type {
   EntryRef, FileOrigin, Machine, ManagerRunning, ModFolder, ModlistEntry, ModOrderChange, PluginOrderChange, PluginsProvided,
@@ -48,15 +48,15 @@ import type {
 import { downloadsUnresolvable, installationFileMeta } from '../../test/instanceOnDisk';
 import { steamGameIn, steamIn, steamPrefixIn } from '../../test/steamOnDisk';
 import { ownTempPrefix } from '../../../repositoriesLib/wholeWrites';
-import { fakeInstallationFileReader } from '../../../test/fakeInstallationFileReader';
-import { runningProgram } from '../../../test/runningProgram';
-import { fileSystemClockMovedOn } from '../../../test/fileSystemClock';
-import { adapterOver, type AdapterAnswers } from '../../../test/mo2/adapterOver';
-import { INSTALLED_DEPOT, writeAppManifestOfDepot } from '../../../test/steamAppManifestFixture';
+import { fakeInstallationFileReader } from '../../../test/support/fakeInstallationFileReader';
+import { runningProgram } from '../../test/runningProgram';
+import { fileSystemClockMovedOn } from '../../../test/support/fileSystemClock';
+import { adapterOver, type AdapterAnswers } from '../../../test/support/adapterOver';
+import { INSTALLED_DEPOT, writeAppManifestOfDepot } from '../../test/steamAppManifestFixture';
 import {
   assertOnlyChanged, cloneCorpusFixture, DEFAULT_LOAD_ORDER, DEFAULT_MODLIST, DEFAULT_PLUGINS, modFolderNames, snapshotTree,
-} from '../../../test/mo2/corpusFixture';
-import { onPosix } from '../../../test/platform';
+} from '../../../test/support/corpusFixture';
+import { onPosix } from '../../../test/support/platform';
 
 const INI = 'ModOrganizer.ini';
 const TRASH: MoveToTrash = (file) => rm(file);

@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fakeVscodeModule } from '../../../test/mo2/fakeVscodeWatcher';
-import { adapterOver } from '../../../test/mo2/adapterOver';
-import { cloneCorpusFixture } from '../../../test/mo2/corpusFixture';
+import { fakeVscodeModule } from '../../../test/support/fakeVscodeWatcher';
+import { adapterOver } from '../../../test/support/adapterOver';
+import { cloneCorpusFixture } from '../../../test/support/corpusFixture';
 import type { InstalledPackage } from '../../instanceAdapter';
 
 vi.mock('vscode', () => fakeVscodeModule());

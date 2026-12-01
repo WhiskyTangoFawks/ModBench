@@ -2,15 +2,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { mkdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { fakeVscodeModule } from './mo2/fakeVscodeWatcher';
+import { fakeVscodeModule } from './support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
 import { modCommands, modSyncOver } from '../modCommands/modCommands';
 import type { InstanceAdapter } from '../instanceAdapter/instanceAdapter';
-import { adapterOver, readModlistEntries } from './mo2/adapterOver';
-import { cloneCorpusFixture } from './mo2/corpusFixture';
-import { writeBuildFile } from './buildFiles';
+import { adapterOver, readModlistEntries } from './support/adapterOver';
+import { cloneCorpusFixture } from './support/corpusFixture';
+import { writeBuildFile } from './support/buildFiles';
 import { writeManifestIn } from '../manifestAdapter/manifestAdapter';
 
 const MOD = 'Built Mod';

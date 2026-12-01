@@ -5,7 +5,7 @@ import { editingFlow } from '../editing';
 import type { PutLoadOrderResult } from '../loadOrder';
 import type { LoadOrderSource } from '../loadOrder';
 import { holdsLoadOrder } from '../../client/test/says';
-import { settled } from '../../test/eventually';
+import { settled } from '../../test/support/eventually';
 
 const APPLIED: LoadOrderOutcome = { outcome: 'applied', version: 7 };
 

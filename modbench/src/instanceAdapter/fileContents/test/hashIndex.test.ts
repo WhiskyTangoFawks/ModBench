@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { fakeVscodeModule } from '../../../test/mo2/fakeVscodeWatcher';
+import { fakeVscodeModule } from '../../../test/support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -9,12 +9,12 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 import { appendFile, link, mkdir, readdir, readFile, rm, stat, unlink, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { fakeInstallationFileReader } from '../../../test/fakeInstallationFileReader';
-import { fileProblemsFake } from '../../../test/fileProblemsFake';
-import { adapterOver } from '../../../test/mo2/adapterOver';
+import { fakeInstallationFileReader } from '../../../test/support/fakeInstallationFileReader';
+import { fileProblemsFake } from '../../../test/support/fileProblemsFake';
+import { adapterOver } from '../../../test/support/adapterOver';
 import type { GamePlace, InstallationFileReader, InstanceAdapter } from '../../instanceAdapter';
 import type { FileProblems } from '../../../ports/fileProblems';
-import { expectKind } from '../../../test/expectKind';
+import { expectKind } from '../../../test/support/expectKind';
 import { mo2InstanceHolding } from '../../test/instanceOnDisk';
 
 const HASH_OF_AAAA = 'Mr+EvxoNp0I=';

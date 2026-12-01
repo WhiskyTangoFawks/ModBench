@@ -7,13 +7,13 @@ import { commandHandlers as handlers, editorVscode, progressShown, showQuickPick
 
 vi.mock('vscode', () => editorVscode);
 
-import { TreeItem } from '../../test/vscodeMock';
+import { TreeItem } from '../../test/support/vscodeMock';
 import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
 import { pluginMetadataFixture } from '../../client/test/fixtures';
-import { recordingReporter, scriptedDialog } from '../../test/surfacingDoubles';
+import { recordingReporter, scriptedDialog } from '../../test/support/surfacingDoubles';
 import { present } from '../../ports/present';
 import { oneAtATime, type OneAtATime } from '../../textDocuments/oneAtATime';
-import { settled } from '../../test/eventually';
+import { settled } from '../../test/support/eventually';
 import { forgetEditor, register } from './editorHarness';
 
 beforeEach(() => {

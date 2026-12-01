@@ -8,8 +8,8 @@ import { AgentCall } from '../../drivingLib/agentGesture';
 import { Refusal } from '../../drivingLib/refusal';
 import { RefusedWrite, surfaceManagerRunning } from '../../drivingLib/writingGesture';
 import { pluginMetadataFixture } from '../../client/test/fixtures';
-import { recordingReporter } from '../../test/surfacingDoubles';
-import { aWriteInFlight } from '../../test/writeInFlight';
+import { recordingReporter } from '../../test/support/surfacingDoubles';
+import { aWriteInFlight } from '../../test/support/writeInFlight';
 
 const MOVE = 'modbench.plugin.move';
 const A = { name: 'A.esp', origin: 'ModA' };

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { masterlistCommands } from '../masterlist';
-import { fakeInstanceAdapter, readingFixture, refusing } from '../../test/fakeInstanceAdapter';
+import { fakeInstanceAdapter, readingFixture, refusing } from '../../test/support/fakeInstanceAdapter';
 import type { LootMetadata } from '../../lootMetadata/lootMetadata';
 
 function over(lootMetadata: LootMetadata['fetch'], answers: Parameters<typeof fakeInstanceAdapter>[1] = {}) {

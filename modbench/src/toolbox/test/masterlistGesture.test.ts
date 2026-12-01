@@ -12,14 +12,14 @@ const { handlers, registerCommand } = vi.hoisted(() => {
 });
 
 vi.mock('vscode', async () => {
-  const { recordedWithProgress } = await import('../../test/recordedProgress');
+  const { recordedWithProgress } = await import('../../test/support/recordedProgress');
   return { commands: { registerCommand }, window: { withProgress: recordedWithProgress } };
 });
 
 import { AgentCall } from '../../drivingLib/agentGesture';
-import { progressSteps } from '../../test/recordedProgress';
+import { progressSteps } from '../../test/support/recordedProgress';
 import { registerMasterlistCommand } from '../masterlistGesture';
-import { recordingReporter } from '../../test/surfacingDoubles';
+import { recordingReporter } from '../../test/support/surfacingDoubles';
 import { present } from '../../ports/present';
 import type { MasterlistCommands } from '../../instanceCommands/masterlist';
 

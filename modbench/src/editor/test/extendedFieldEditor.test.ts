@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { FakeUri } from '../../test/vscodeMock';
+import type { FakeUri } from '../../test/support/vscodeMock';
 
 interface ChangeEvent { type: number; uri: FakeUri }
 interface Provider {
@@ -15,7 +15,7 @@ vi.mock('vscode', () => editorVscode);
 
 import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
 import { type CompareResult } from '../../client';
-import { recordingReporter, type RecordingReporter } from '../../test/surfacingDoubles';
+import { recordingReporter, type RecordingReporter } from '../../test/support/surfacingDoubles';
 import { editAnswered, editorOver, forgetEditor } from './editorHarness';
 
 type Diff = CompareResult['diffs'][number];

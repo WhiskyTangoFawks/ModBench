@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 import {
   Range, EventEmitter, TreeItem, TreeItemCollapsibleState, ThemeIcon,
-} from '../../test/vscodeMock';
+} from '../../test/support/vscodeMock';
 
 /** The VS Code the Editor runs against, for a test's `vi.mock('vscode', () => editorVscode)`, and the state it keeps.
  *  This module loads nothing that imports `vscode`, so the hoisted mock can read it. */

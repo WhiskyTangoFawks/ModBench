@@ -3,10 +3,10 @@ import { crc32 } from 'node:zlib';
 import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { versionInfo, windowsProgram } from '../../../test/windowsProgram';
+import { versionInfo, windowsProgram } from '../../test/windowsProgram';
 import type { InstanceAdapter } from '../../instanceAdapter';
-import { fakeVscodeModule } from '../../../test/mo2/fakeVscodeWatcher';
-import { adapterOver } from '../../../test/mo2/adapterOver';
+import { fakeVscodeModule } from '../../../test/support/fakeVscodeWatcher';
+import { adapterOver } from '../../../test/support/adapterOver';
 import { instanceOnDisk } from '../../test/instanceOnDisk';
 
 vi.mock('vscode', () => fakeVscodeModule());

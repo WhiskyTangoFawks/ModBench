@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { WriteRefused } from '..';
-import { settled } from '../../test/eventually';
+import { settled } from '../../test/support/eventually';
 import { EMPTY_SNAPSHOT, loadOrderStatusEventFixture } from './fixtures';
 import { jsonResponse, runningMEdit } from './fakeMEdit';
 

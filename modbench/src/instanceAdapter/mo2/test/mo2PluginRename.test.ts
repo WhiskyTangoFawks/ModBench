@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readdir, readFile, rename as fsRename, rm, symlink, wri
 import { tmpdir } from 'node:os';
 import type { PathLike } from 'node:fs';
 import { join } from 'node:path';
-import { fakeVscodeModule } from '../../../test/mo2/fakeVscodeWatcher';
+import { fakeVscodeModule } from '../../../test/support/fakeVscodeWatcher';
 import { present } from '../../../ports/present';
 
 vi.mock('vscode', () => fakeVscodeModule());
@@ -21,9 +21,9 @@ const actualRename = (from: PathLike, to: PathLike): Promise<void> => present(re
 const actualReaddir = present(real.readdir, 'the real readdir');
 
 import type { FileOrigin, InstanceAdapter } from '../../instanceAdapter';
-import { adapterOver } from '../../../test/mo2/adapterOver';
-import { assertOnlyChanged, cloneCorpusFixture, snapshotTree, textsUnder } from '../../../test/mo2/corpusFixture';
-import { renamePlanOf, renamedPlugin } from '../../../test/renamedPlugin';
+import { adapterOver } from '../../../test/support/adapterOver';
+import { assertOnlyChanged, cloneCorpusFixture, snapshotTree, textsUnder } from '../../../test/support/corpusFixture';
+import { renamePlanOf, renamedPlugin } from '../../../test/support/renamedPlugin';
 import { OVERWRITE_ORIGIN } from '../../../wire/pluginAddress';
 
 const MOD = 'mods/Patch Mod';

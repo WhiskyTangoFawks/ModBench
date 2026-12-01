@@ -4,7 +4,7 @@ import { copyValueVscode, invokeCommand, register, setStatusBarMessage, writeTex
 vi.mock('vscode', () => copyValueVscode);
 
 import type { CopyValueAdapter } from '../copyValue';
-import { recordingReporter, type RecordingReporter } from '../../test/surfacingDoubles';
+import { recordingReporter, type RecordingReporter } from '../../test/support/surfacingDoubles';
 
 function reporterForRecording(): { reporterFor: (tag: string) => RecordingReporter; reportersByTag: Map<string, RecordingReporter> } {
   const reportersByTag = new Map<string, RecordingReporter>();

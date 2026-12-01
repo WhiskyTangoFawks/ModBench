@@ -3,7 +3,7 @@ import { copyFile, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/prom
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { downloadedFileReader } from '../../instanceAdapter';
-import { onPosix } from '../../../test/platform';
+import { onPosix } from '../../../test/support/platform';
 
 describe('downloadedFileReader, spawning the binary itself', () => {
   const exe = (name: string): string => (process.platform === 'win32' ? `${name}.exe` : name);

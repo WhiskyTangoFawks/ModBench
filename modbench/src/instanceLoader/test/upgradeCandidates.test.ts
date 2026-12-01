@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import type { DownloadedFile, Mod } from '../../instanceAdapter/instanceAdapter';
-import { repositoriesOf } from '../../test/fakeInstanceAdapter';
+import { repositoriesOf } from '../../test/support/fakeInstanceAdapter';
 import { disposeLoaded, loader } from './loader';
 
 afterEach(disposeLoaded);

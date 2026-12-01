@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { FileOrigin } from '../../instanceLoader/instance';
-import { fakeInstanceAdapter, readingFixture } from '../../test/fakeInstanceAdapter';
+import { fakeInstanceAdapter, readingFixture } from '../../test/support/fakeInstanceAdapter';
 import { sameCopies } from '../sameCopies';
 import type { StackedFile } from '../../instanceLoader/fileConflictIndex';
 import type { FileRead, FileStamp } from '../archivedCopies';

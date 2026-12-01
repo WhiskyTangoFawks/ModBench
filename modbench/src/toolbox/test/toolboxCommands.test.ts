@@ -14,7 +14,7 @@ const { handlers, registerCommand, executeCommand, createQuickPick } = vi.hoiste
 });
 
 vi.mock('vscode', async () => {
-  const { recordedWithProgress } = await import('../../test/recordedProgress');
+  const { recordedWithProgress } = await import('../../test/support/recordedProgress');
   return {
     commands: { registerCommand, executeCommand },
     window: { createQuickPick, withProgress: recordedWithProgress },
@@ -22,18 +22,18 @@ vi.mock('vscode', async () => {
 });
 
 import { AgentCall } from '../../drivingLib/agentGesture';
-import { progressSteps } from '../../test/recordedProgress';
+import { progressSteps } from '../../test/support/recordedProgress';
 
 const switchProfile = vi.fn<InstanceCommands['switchProfile']>();
 
 import { registerRebuildRecordIndexCommand, registerRefreshCommand, registerToolboxCommands } from '../toolboxCommands';
-import { recordingReporter, tagRecordingReporterFor } from '../../test/surfacingDoubles';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { recordingReporter, tagRecordingReporterFor } from '../../test/support/surfacingDoubles';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { present } from '../../ports/present';
 import { fakeQuickPick } from '../../drivingLib/test/quickPickDouble';
 import type { RebuildResult } from '../../instanceCommands/loadOrder';
 import type { InstanceCommands } from '../../instanceCommands/instanceCommands';
-import { settled } from '../../test/eventually';
+import { settled } from '../../test/support/eventually';
 
 const value = instanceValueFixture({ activeProfile: 'Default', profiles: ['Default', 'Modding', 'Survival'] });
 

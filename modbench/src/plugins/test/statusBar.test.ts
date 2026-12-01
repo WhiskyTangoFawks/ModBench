@@ -8,8 +8,8 @@ import { present } from '../../ports/present';
 import { pluginMetadataFixture } from '../../client/test/fixtures';
 import { holdsLoadOrder, holdsNoLoadOrder } from '../../client/test/says';
 import type { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
-import { settled as until } from '../../test/eventually';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { settled as until } from '../../test/support/eventually';
 
 const STOPPED = 'mEdit stopped. Reload the window to start it again.';
 const FILLING = { done: 1, total: 3, version: 1, settled: false };

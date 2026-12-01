@@ -1,6 +1,6 @@
 import { expect } from 'vitest';
 import { present } from '../../ports/present';
-import { settled } from '../../test/eventually';
+import { settled } from '../../test/support/eventually';
 import type * as vscode from 'vscode';
 
 /** The InputBox double every per-view name filter test needs — enough of `vscode.InputBox` for

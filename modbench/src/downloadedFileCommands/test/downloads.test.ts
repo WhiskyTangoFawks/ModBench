@@ -3,9 +3,9 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { downloadedFileCommands } from '../downloads';
-import { downloadedFilesOf, fakeInstanceAdapter, modFoldersIn, refusing, readingFixture, type InstanceAnswers } from '../../test/fakeInstanceAdapter';
+import { downloadedFilesOf, fakeInstanceAdapter, modFoldersIn, refusing, readingFixture, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { heldTexts, type FileChanges } from '../../symbolNames/symbolNames';
-import { assertSelectionOutcome } from '../../test/surfacingDoubles';
+import { assertSelectionOutcome } from '../../test/support/surfacingDoubles';
 import type { MoveToTrash } from '../../ports/trash';
 
 const commandsOver = (answers: InstanceAnswers = {}) => {

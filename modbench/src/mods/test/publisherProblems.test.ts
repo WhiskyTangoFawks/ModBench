@@ -3,9 +3,9 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
 
 import { modsViewOn } from './modsViewOn';
-import { DiagnosticSeverity, Range, Uri } from '../../test/vscodeMock';
+import { DiagnosticSeverity, Range, Uri } from '../../test/support/vscodeMock';
 import type { PublisherConfiguration, PublisherTag } from '../../instanceAdapter/instanceAdapter';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 
 const IGNORE: PublisherTag = { name: 'Ignore', badge: 'IG', marksPaths: true };
 const FILE = '/instance/compiler_settings.json';

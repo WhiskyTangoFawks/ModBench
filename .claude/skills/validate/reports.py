@@ -19,7 +19,8 @@ MOCHA_PENDING_SUMMARY = re.compile(r'^\s+\d+ pending$', re.MULTILINE)
 MOCHA_PENDING_TEST = re.compile(r'^\s+- (.+)$', re.MULTILINE)
 MOCHA_PASSED = re.compile(r'^\s+[✔√] (.+) \((\d+)ms\)$', re.MULTILINE)
 VITEST_SEPARATOR = ' > '
-FRONTEND_FILE = re.compile(r'.*/modbench/((?:src/([^/]+)/|([^/]+)/).*)')
+# The composition root's box is `src`: modbench/src/test/ but for scans/ and support/, boxes of their own.
+FRONTEND_FILE = re.compile(r'.*/modbench/((?:src/test/(scans|support)/|src/(?!test/)([^/]+)/|([^/]+)/).*)')
 
 
 class Result(NamedTuple):
@@ -51,7 +52,7 @@ def frontend_file(path: str) -> tuple[str, str]:
     match = FRONTEND_FILE.match(path)
     if match is None:
         raise ValueError(f'{path} is not under modbench/')
-    return match[1], match[2] or match[3]
+    return match[1], match[2] or match[3] or match[4]
 
 
 def in_vitest(text: str) -> list[Result]:

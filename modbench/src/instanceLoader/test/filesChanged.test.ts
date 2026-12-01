@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { FileConflictLookup, modOrigin, RUNTIME_OUTPUT, type StackedFile } from '../fileConflictIndex';
 import { filesChanged, type FilesChanged } from '../filesChanged';
 import type { InstanceValue } from '../instance';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
-import { fileIn } from '../../test/fakeInstanceAdapter';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { fileIn } from '../../test/support/fakeInstanceAdapter';
 
 const file = (relativePath: string) => fileIn('/mods/Mod', relativePath);
 

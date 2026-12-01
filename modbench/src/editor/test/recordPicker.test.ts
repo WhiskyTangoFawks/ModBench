@@ -11,7 +11,7 @@ import { EXTENSION_TO_WEBVIEW, WEBVIEW_TO_EXTENSION } from '../../wire/messages'
 import { recordSummaryFixture } from '../../client/test/fixtures';
 import { fakeQuickPick } from '../../drivingLib/test/quickPickDouble';
 import { present } from '../../ports/present';
-import { settled } from '../../test/eventually';
+import { settled } from '../../test/support/eventually';
 import { editorOver, forgetEditor, reporter } from './editorHarness';
 
 beforeEach(forgetEditor);

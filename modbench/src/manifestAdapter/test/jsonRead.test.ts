@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, it } from 'vitest';
 import { manifestFileFor } from '../manifestAdapter';
-import { isRecord } from '../../test/manifest';
+import { isRecord } from '../../test/support/manifest';
 import { modFolderHolding } from './modFolderHolding';
 
 const schemaPath = (): RegExp => {

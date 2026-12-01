@@ -5,7 +5,7 @@ vi.mock('vscode', async () => (await import('./downloadsVscode')).downloadsVscod
 
 import { clearRegistered, openExternal, registered, showTextDocument } from './downloadsVscode';
 import { command, downloadsTree, everyRow, instanceListing, namesShown, rowNamed, valueListing } from './downloadsViewHarness';
-import { FakeInstance } from '../../test/mo2/fakeInstance';
+import { FakeInstance } from '../../test/support/fakeInstance';
 import { downloadedFileCommands } from '../../downloadedFileCommands/downloads';
 import type { QueryInfo } from '../../downloadedFileCommands/queryInfo';
 import { AgentCall } from '../../drivingLib/agentGesture';
@@ -13,12 +13,12 @@ import { surfaceManagerRunning } from '../../drivingLib/writingGesture';
 import { Refusal } from '../../drivingLib/refusal';
 import { present } from '../../ports/present';
 import type { DownloadedFileRow } from '../../instanceLoader/instance';
-import { recordingReporter, assertSelectionOutcome } from '../../test/surfacingDoubles';
-import { downloadedFileRowFixture } from '../../test/mo2/downloadedFileRowFixture';
-import { downloadedFilesOf, fakeInstanceAdapter, readingFixture, type InstanceAnswers } from '../../test/fakeInstanceAdapter';
+import { recordingReporter, assertSelectionOutcome } from '../../test/support/surfacingDoubles';
+import { downloadedFileRowFixture } from '../../test/support/downloadedFileRowFixture';
+import { downloadedFilesOf, fakeInstanceAdapter, readingFixture, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import type { InstanceAdapter } from '../../instanceAdapter/instanceAdapter';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
-import { progressSteps } from '../../test/recordedProgress';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { progressSteps } from '../../test/support/recordedProgress';
 
 const downloadsFake = (answers: InstanceAnswers = {}) =>
   fakeInstanceAdapter(readingFixture({ downloadedFiles: downloadedFilesOf('a.7z', 'b.7z', 'foo.7z', 'locked.7z') }), answers);

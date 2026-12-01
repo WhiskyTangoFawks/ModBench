@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { FakeInstance } from '../../test/mo2/fakeInstance';
+import { FakeInstance } from '../../test/support/fakeInstance';
 
 const { executeCommand } = vi.hoisted(() => ({ executeCommand: vi.fn() }));
 vi.mock('vscode', () => ({ commands: { executeCommand } }));
 
 import { firstReadOf, markFirstReadLanded } from '../instanceFirstRead';
-import { INSTANCE_READ_KEY } from '../../test/manifest';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { INSTANCE_READ_KEY } from '../../test/support/manifest';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 
 describe('a tree\'s first-render gate', () => {
   it('settles at once, with the failure, when the first read failed before the tree subscribed', async () => {

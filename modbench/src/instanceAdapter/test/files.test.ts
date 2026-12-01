@@ -5,10 +5,10 @@ import {
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { InstanceAdapter, InstallPackage } from '../instanceAdapter';
-import { fakeVscodeModule } from '../../test/mo2/fakeVscodeWatcher';
-import { adapterOver } from '../../test/mo2/adapterOver';
-import { fakeInstallationFileReader } from '../../test/fakeInstallationFileReader';
-import { onPosix } from '../../test/platform';
+import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
+import { adapterOver } from '../../test/support/adapterOver';
+import { fakeInstallationFileReader } from '../../test/support/fakeInstallationFileReader';
+import { onPosix } from '../../test/support/platform';
 import { instanceOnDisk } from './instanceOnDisk';
 
 const crash = vi.hoisted(() => ({ beforeTheNextRenameLands: false, anotherToolMakes: undefined as string | undefined }));

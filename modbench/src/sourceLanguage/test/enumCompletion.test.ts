@@ -4,7 +4,7 @@ vi.mock('vscode', () => import('./vscodeHost'));
 
 import { host } from './vscodeHost';
 import { sourceLanguageOver } from './sourceLanguageOver';
-import { comparisonOf, fieldOf, type Field } from '../../test/comparison';
+import { comparisonOf, fieldOf, type Field } from '../../test/support/comparison';
 import { DATA_DIRECTORY_ORIGIN } from '../../wire/pluginAddress';
 
 const OWNER = '000801:Mod.esp';

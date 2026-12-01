@@ -2,13 +2,13 @@ import { describe, it, expect, afterEach, beforeEach, onTestFinished, vi } from 
 import { appendFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { onPosix } from '../../../test/platform';
-import { fakeVscodeModule } from '../../../test/mo2/fakeVscodeWatcher';
-import { cloneCorpusFixture } from '../../../test/mo2/corpusFixture';
+import { onPosix } from '../../../test/support/platform';
+import { fakeVscodeModule } from '../../../test/support/fakeVscodeWatcher';
+import { cloneCorpusFixture } from '../../../test/support/corpusFixture';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
-import { adapterOver, type AdapterAnswers } from '../../../test/mo2/adapterOver';
+import { adapterOver, type AdapterAnswers } from '../../../test/support/adapterOver';
 import type { DownloadedFiles } from '../../instanceAdapter';
 import { qSettingsPath } from '../../test/instanceOnDisk';
 import { steamIn, steamPrefixIn } from '../../test/steamOnDisk';

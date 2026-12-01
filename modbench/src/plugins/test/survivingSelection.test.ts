@@ -4,8 +4,8 @@ vi.mock('vscode', () => import('./vscodeHost'));
 
 import { host } from './vscodeHost';
 import { pluginsOf, pluginsOver } from './pluginsOver';
-import { FakeInstance } from '../../test/mo2/fakeInstance';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { FakeInstance } from '../../test/support/fakeInstance';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { present } from '../../ports/present';
 
 const valueOf = (...names: string[]) => instanceValueFixture({ plugins: pluginsOf(names) });

@@ -9,8 +9,8 @@ vi.mock('vscode', () => ({
 }));
 
 import { publishRepository } from '../repositoryContext';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
-import { FakeInstance } from '../../test/mo2/fakeInstance';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { FakeInstance } from '../../test/support/fakeInstance';
 
 beforeEach(() => { vi.clearAllMocks(); });
 

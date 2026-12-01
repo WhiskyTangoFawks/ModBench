@@ -7,8 +7,8 @@ import { indexedOver } from './pluginsOver';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { Refusal } from '../../drivingLib/refusal';
 import { recordTypeCountFixture } from '../../client/test/fixtures';
-import { refusing, type InstanceAnswers } from '../../test/fakeInstanceAdapter';
-import { aWriteInFlight } from '../../test/writeInFlight';
+import { refusing, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
+import { aWriteInFlight } from '../../test/support/writeInFlight';
 
 const REFUSED: InstanceAnswers = { refusals: refusing('changePluginOrder', 'ENOENT: no plugins.txt') };
 const ENDS_ON_THE_READ = ['opens on modbench.pluginListTree', 'closes'];

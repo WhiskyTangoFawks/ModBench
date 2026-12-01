@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { ThemeIcon, TreeItem, TreeItemCollapsibleState } from '../../test/vscodeMock';
+import { ThemeIcon, TreeItem, TreeItemCollapsibleState } from '../../test/support/vscodeMock';
 
 vi.mock('vscode', () => ({ ThemeIcon, TreeItem, TreeItemCollapsibleState }));
 

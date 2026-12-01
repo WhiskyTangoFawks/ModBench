@@ -2,12 +2,12 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mkdtemp, mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { fakeVscodeModule } from '../../../test/mo2/fakeVscodeWatcher';
-import { adapterOver } from '../../../test/mo2/adapterOver';
+import { fakeVscodeModule } from '../../../test/support/fakeVscodeWatcher';
+import { adapterOver } from '../../../test/support/adapterOver';
 import type { Machine } from '../../instanceAdapter';
-import { INSTALLED_DEPOT, writeAppManifestOfDepot } from '../../../test/steamAppManifestFixture';
-import { GAME_FOLDER_SETTING_ID } from '../../../test/gameFolderSetting';
-import { onPosix, onWindows } from '../../../test/platform';
+import { INSTALLED_DEPOT, writeAppManifestOfDepot } from '../../test/steamAppManifestFixture';
+import { GAME_FOLDER_SETTING_ID } from '../../../test/support/gameFolderSetting';
+import { onPosix, onWindows } from '../../../test/support/platform';
 import { instanceOnDisk, qSettingsPath, settingsNaming } from '../../test/instanceOnDisk';
 import { steamGameIn, steamIn, steamPrefixIn } from '../../test/steamOnDisk';
 

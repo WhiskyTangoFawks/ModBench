@@ -5,7 +5,7 @@ vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
 import { modsViewOn } from './modsViewOn';
 import { mod } from './indexedValue';
 import { AgentCall } from '../../drivingLib/agentGesture';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import type { InitProgress } from '../../sourceCommands/sourceCommands';
 
 describe('the version in git phase line', () => {

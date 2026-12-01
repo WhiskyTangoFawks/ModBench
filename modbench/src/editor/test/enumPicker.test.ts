@@ -5,7 +5,7 @@ vi.mock('vscode', () => editorVscode);
 
 import { fakeQuickPick } from '../../drivingLib/test/quickPickDouble';
 import { EXTENSION_TO_WEBVIEW, WEBVIEW_TO_EXTENSION } from '../../wire/messages';
-import { settled } from '../../test/eventually';
+import { settled } from '../../test/support/eventually';
 import { editorOver, forgetEditor } from './editorHarness';
 
 beforeEach(forgetEditor);
