@@ -72,6 +72,10 @@ class GateRepo(unittest.TestCase):
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(text)
 
+    def switch_on(self, script: str) -> None:
+        switched = self.validate / script
+        switched.write_text(switched.read_text().replace("\nFAILS_THE_RUN = False", "\nFAILS_THE_RUN = True"))
+
     def gates(self, *flags, **env):
         clean = {k: v for k, v in os.environ.items() if k != "BUILD_SLOT_HELD"}
         return subprocess.run(["bash", str(self.validate / "run-gates.sh"), *flags],
@@ -173,6 +177,27 @@ class DeletedTests(GateRepo):
         self.assertIn("test_a => test_b: no test at the tip", self.gates("--comments").stdout)
 
 
+class TestLocations(GateRepo):
+    def setUp(self) -> None:
+        super().setUp()
+        shutil.copy(SCRIPT.parent / "check_test_locations.py", self.validate)
+
+    def run_with_a_test_file_out_of_place(self) -> str:
+        self.write("modbench/src/a.test.ts", "x")
+        git(self.repo, "add", ".")
+        git(self.repo, "commit", "-q", "-m", "test")
+        return self.gates("--comments").stdout
+
+    def test_a_test_file_out_of_place_is_named_and_fails_nothing(self) -> None:
+        stdout = self.run_with_a_test_file_out_of_place()
+        self.assertIn("=== Test files out of place ===\nmodbench/src/a.test.ts\n--- 1 TEST FILES OUT OF PLACE ---\n", stdout)
+        self.assertNotIn("--- TEST LOCATION REPORT FAILED ---", stdout)
+
+    def test_the_switch_of_the_test_location_report_fails_the_run(self) -> None:
+        self.switch_on("check_test_locations.py")
+        self.assertIn("--- TEST LOCATION REPORT FAILED ---", self.run_with_a_test_file_out_of_place())
+
+
 class FakeDotnet(GateRepo):
     DOTNET_RECORDING_ITS_ARGUMENTS = """#!/bin/sh
 echo "$*" >> {calls}
@@ -235,10 +260,6 @@ fi
         git(self.repo, "commit", "-q", "-m", "edit")
         run = self.gates(*flags, BUILD_SLOT_HELD="1", PATH=f"{self.bin}:{os.environ['PATH']}", **env)
         return run, self.calls.read_text().splitlines() if self.calls.exists() else []
-
-    def switch_on(self, script: str) -> None:
-        switched = self.validate / script
-        switched.write_text(switched.read_text().replace("\nFAILS_THE_RUN = False", "\nFAILS_THE_RUN = True"))
 
 
 class BranchTests(FakeDotnet):

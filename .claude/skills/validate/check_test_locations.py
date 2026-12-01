@@ -39,13 +39,18 @@ def boxes(tracked: list[str]) -> list[Box]:
     return found
 
 
+def folders_below(prefix: str, path: str) -> list[str]:
+    """Casefolded, as Windows reads a path."""
+    return [folder.casefold() for folder in path[len(prefix):].split('/')[:-1]]
+
+
 def parts(box: Box, sources: list[str], tracked: list[str]) -> set[str]:
     """The box's name and each folder of its source, outside its test folders and the boxes inside it."""
     inner = tuple(source for source in sources if source != box.source and source.startswith(box.source))
-    names = {box.name}
+    names = {box.name.casefold()}
     for path in tracked:
         if path.startswith(box.source) and not path.startswith(inner):
-            names.update(itertools.takewhile(lambda folder: folder != TEST_FOLDER, path[len(box.source):].split('/')[:-1]))
+            names.update(itertools.takewhile(lambda folder: folder != TEST_FOLDER, folders_below(box.source, path)))
     return names
 
 
@@ -56,7 +61,7 @@ def out_of_place(tracked: list[str]) -> list[str]:
     def placed(path: str) -> bool:
         tests = next((tests for tests in parts_by_tests if path.startswith(tests)), None)
         return path.startswith(SCANS_AND_SHARED) or (
-            tests is not None and not parts_by_tests[tests].intersection(path[len(tests):].split('/')[:-1]))
+            tests is not None and not parts_by_tests[tests].intersection(folders_below(tests, path)))
 
     return [path for path in tracked if (FRONTEND_TEST.match(path) or BACKEND_TEST.match(path)) and not placed(path)]
 
