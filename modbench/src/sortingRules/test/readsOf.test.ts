@@ -20,5 +20,4 @@ describe('readsOf: the file reads a condition needs', () => {
   it('names no file read for what mEdit or the instance value answers', () => {
     expect(readsOf('active("a.esp") and file("b.nif") and is_master("c.esm") and version("d.esp", >=, "1") and many("e.*")')).toEqual([]);
   });
-
 });

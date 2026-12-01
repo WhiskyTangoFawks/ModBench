@@ -352,7 +352,6 @@ describe('RecordPanel — a struct member that is itself an array of structs', (
     expect(screen.getByText('Weight')).toBeInTheDocument();
     expect(screen.getByText('Id')).toBeInTheDocument();
   });
-
 });
 
 describe('RecordPanel — a value edit posts one set envelope addressing the leaf', () => {

@@ -99,5 +99,4 @@ describe('asking for a mod\'s newest version', () => {
 
     expect(result).toEqual({ found: false, reason });
   });
-
 });

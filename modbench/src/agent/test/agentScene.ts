@@ -44,10 +44,10 @@ export const VALUE = instanceValueFixture({
 });
 
 export const running: AgentServer[] = [];
-export const blockers: Server[] = [];
+const blockers: Server[] = [];
 export const clients: Client[] = [];
 
-export const NO_ENVIRONMENT = { forEach: () => undefined };
+const NO_ENVIRONMENT = { forEach: () => undefined };
 export const TOO_LARGE = 'The reply passes the 50000 characters that one reply holds.';
 export const NO_TOOLBOX = {
   game: { name: 'Fallout 4', folder: GAME_FOLDER_NOT_FOUND, versions: { kind: 'unresolved' } },
@@ -81,7 +81,7 @@ export const symbolReads = {
   definition: { file: '/mods/Mod' } as Awaited<ReturnType<SymbolIndex['definitionOf']>>,
   references: { references: [], leftOut: [] } as Awaited<ReturnType<SymbolIndex['referencesTo']>>,
 };
-export const symbols: SymbolIndex = {
+const symbols: SymbolIndex = {
   definitionOf: (symbol) => { symbolReads.asked.push(symbol); return Promise.resolve(symbolReads.definition); },
   referencesTo: (symbol) => { symbolReads.asked.push(symbol); return Promise.resolve(symbolReads.references); },
 };
@@ -140,7 +140,7 @@ export const asLookup = (...entries: ConflictEntry[]) => {
   entries.forEach((entry) => { files.set(entry); });
   return files;
 };
-export const CONFLICTED_MODS: ModlistEntry[] = [
+const CONFLICTED_MODS: ModlistEntry[] = [
   { kind: 'mod', name: 'A', enabled: true },
   { kind: 'separator', name: 'Textures', enabled: true },
   { kind: 'mod', name: 'Textures', enabled: true },
@@ -148,7 +148,7 @@ export const CONFLICTED_MODS: ModlistEntry[] = [
   { kind: 'mod', name: 'C', enabled: true },
   { kind: 'mod', name: 'D', enabled: false },
 ];
-export const CONFLICTED_OVERWRITE = [fileIn('/o', 'F.esp')];
+const CONFLICTED_OVERWRITE = [fileIn('/o', 'F.esp')];
 export const CONFLICTED_INDEX = buildFileConflictIndex(CONFLICTED_MODS, CONFLICTED_OVERWRITE, new Map(Object.entries({
   A: ['textures/rock.dds'], Textures: [], B: ['Textures/Rock.DDS', 'meshes/x.nif'], C: ['MESHES/x.nif', 'F.esp', 'readme.txt'],
   D: ['textures/rock.dds', 'Docs/a.txt', 'docs/A.TXT'],

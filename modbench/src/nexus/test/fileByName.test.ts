@@ -48,5 +48,4 @@ describe('asking which file of a mod bears a name', () => {
     expect(result).toMatchObject({ found: true, info: { modName: 'Sleep & Save', author: 'Someone' }, notice });
     expect(result.found && result.info.fileID).toBeUndefined();
   });
-
 });

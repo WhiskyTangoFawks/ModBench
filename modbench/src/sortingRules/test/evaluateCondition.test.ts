@@ -33,7 +33,6 @@ const value = (condition: string, world: World = {}) => {
   return result.kind === 'value' ? result.value : result;
 };
 
-
 describe('evaluateCondition: the grammar', () => {
   it('reads and, or and not with C-style precedence and parentheses', () => {
     const world = { active: ['a.esp'] };
@@ -168,7 +167,6 @@ describe('evaluateCondition: the functions', () => {
       .toEqual({ kind: 'unevaluable', reason: 'permission denied' });
   });
 });
-
 
 describe('version(): LOOT\'s version order', () => {
   it.each([

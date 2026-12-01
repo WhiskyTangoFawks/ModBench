@@ -57,7 +57,6 @@ describe('RecordPanel — struct sub-rows', () => {
 
     expect(screen.getByText('X')).toBeInTheDocument();
   });
-
 });
 
 describe('RecordPanel — Collapse No Conflict', () => {

@@ -444,7 +444,6 @@ describe('a governing member posts its own value and nothing else, the cascade b
 
     await waitFor(() => expect(postedEnvelopes()).toEqual([{ op: 'set', path: dataMember('Function'), value: 'HasKeyword' }]));
   });
-
 });
 
 describe('a type-varying member takes its cell from each column\'s own leaf: ComparisonValue is a float under ConditionFloat, a GLOB link under ConditionGlobal', () => {

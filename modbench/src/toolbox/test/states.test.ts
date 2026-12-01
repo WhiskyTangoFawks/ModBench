@@ -146,7 +146,6 @@ function logged(instance: FakeInstance): string[] {
   return lines;
 }
 
-
 describe('the game folder not found, in the Output', () => {
   it('is one line naming each place Modbench looked and the setting that fixes it', () => {
     const instance = new FakeInstance(FOUND);

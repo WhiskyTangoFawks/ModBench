@@ -10,7 +10,7 @@ export const VALUE = instanceValueFixture({
   programVersions: { kind: 'found', game: { kind: 'read', version: '1.10.163.0' }, extender: { kind: 'read', version: '0.0.6.23' } },
 });
 
-export const SILENT = { warn: () => undefined };
+const SILENT = { warn: () => undefined };
 
 export class FakeDeploymentFolder {
   private readonly listeners: (() => void)[] = [];

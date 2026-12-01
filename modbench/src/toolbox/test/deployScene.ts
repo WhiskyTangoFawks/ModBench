@@ -17,7 +17,7 @@ export const subscribers: InstanceSubscriber[] = [];
 
 export const inDeployed = (path: string) => ({ path, file: `/deployed/${path}` });
 
-export const NOT_MOVED: Extract<MoveToOverwriteResult, { applied: true }> = { applied: true, wrote: false, landed: [], refused: [], left: [] };
+const NOT_MOVED: Extract<MoveToOverwriteResult, { applied: true }> = { applied: true, wrote: false, landed: [], refused: [], left: [] };
 
 export const NOT_PURGED: Extract<PurgeResult, { applied: true }> = { applied: true, wrote: false, restored: undefined, leftRenamed: [], unmanaged: [], unfinished: [] };
 
@@ -47,4 +47,3 @@ export function inDeployTests(): void {
     progressSteps.length = 0;
   });
 }
-

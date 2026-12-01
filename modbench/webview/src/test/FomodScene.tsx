@@ -13,7 +13,7 @@ export const group = (id: number, name: string, type: FomodGroup['type'], ...opt
 export const step = (id: number, name: string, visible: boolean, ...groups: FomodGroup[]): FomodStep =>
   ({ id, name, visible, optionalFileGroups: { group: groups } });
 
-export const HEADER = { module: 'My Module', author: '', version: '', website: '', image: '' };
+const HEADER = { module: 'My Module', author: '', version: '', website: '', image: '' };
 
 export const show = (steps: FomodStep[], current = 0, header: Partial<FomodState> = {}): void => {
   const state: FomodState = { ...HEADER, ...header, steps, current };

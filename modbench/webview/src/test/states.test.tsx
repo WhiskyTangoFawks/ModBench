@@ -177,7 +177,6 @@ describe('RecordPanel — LOAD_RECORD state management', () => {
     expect(screen.getByText('Failed to load: Gun.json declares no FormKey.')).toBeInTheDocument();
     expect(client.load).not.toHaveBeenCalled();
   });
-
 });
 
 describe('RecordPanel — states', () => {

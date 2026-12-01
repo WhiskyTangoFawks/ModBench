@@ -369,5 +369,4 @@ describe('Add Script is the generic array gesture', () => {
       value: 'Ambush',
     });
   });
-
 });

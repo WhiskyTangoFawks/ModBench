@@ -452,7 +452,6 @@ describe('the agent server, reading file order conflicts', () => {
       expect(isError).toBe(true);
       expect(JSON.parse(text)).toEqual({ tooLarge: TOO_LARGE, ...correction });
     });
-
   });
 
   it.each([

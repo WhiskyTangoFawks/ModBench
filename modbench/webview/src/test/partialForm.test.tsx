@@ -35,7 +35,6 @@ describe('RecordPanel — a Partial Form column', () => {
     expect(cells[2]).toHaveStyle({ opacity: String(DIMMED_OPACITY) });
     expect(cells[1]).not.toHaveStyle({ opacity: String(DIMMED_OPACITY) });
   });
-
 });
 
 describe('a Partial Form column\'s own fields', () => {

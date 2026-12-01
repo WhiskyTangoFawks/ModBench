@@ -65,12 +65,12 @@ export const immutableWinnerCompareResult: CompareResult = compareResultFixture(
   ],
 });
 
-export const intMeta: FieldMetadata = fieldMeta({ name: 'Level', type: 'int' });
+const intMeta: FieldMetadata = fieldMeta({ name: 'Level', type: 'int' });
 
 export const fkMeta: FieldMetadata = fieldMeta({
   name: 'Race', type: 'formKey', validFormKeyTypes: ['race']});
 
-export const RESOLVED_SO_THE_FORMKEY_AFFORDANCE_IS_EXERCISED = { state: 'ResolvedValidType', recordType: 'race', editorId: 'HumanRace' } as const;
+const RESOLVED_SO_THE_FORMKEY_AFFORDANCE_IS_EXERCISED = { state: 'ResolvedValidType', recordType: 'race', editorId: 'HumanRace' } as const;
 
 export const fkCompareResult: CompareResult = compareResultFixture({
   conflictAll: 'OnlyOne',
@@ -141,7 +141,7 @@ export const partialFormCompareResult: CompareResult = compareResultFixture({
   ],
 });
 
-export const flagsFieldMeta: FieldMetadata = fieldMeta({
+const flagsFieldMeta: FieldMetadata = fieldMeta({
   name: 'Flags', type: 'flags',
   enumMembers: [{ value: 'A', bitValue: '1' }, { value: 'B', bitValue: '2' }]});
 
@@ -183,7 +183,7 @@ export const flagsCompareResult: CompareResult = compareResultFixture({
   ],
 });
 
-export const structFieldMeta: FieldMetadata = fieldMeta({
+const structFieldMeta: FieldMetadata = fieldMeta({
   name: 'Bounds',
   type: 'struct',
   fields: [
@@ -255,10 +255,10 @@ export function deferred<T>() {
 export const toldPlaces = () => vi.mocked(vscode.postMessage).mock.calls.map(([message]) => message)
   .filter(message => message.type === WEBVIEW_TO_EXTENSION.VIEW_STATE);
 
-export const intSubMeta = (name: string): FieldMetadata =>
+const intSubMeta = (name: string): FieldMetadata =>
   (fieldMeta({ name, type: 'int' }));
 
-export const aliasSubMeta = (name: string, leaf: string): FieldMetadata => fieldMeta({
+const aliasSubMeta = (name: string, leaf: string): FieldMetadata => fieldMeta({
   name, type: 'struct', fields: [intSubMeta('alias_id')],
   variants: { [leaf]: fieldMeta({ name, type: 'struct', fields: [intSubMeta('alias_id')] }) }});
 
@@ -273,9 +273,9 @@ export const aliasesMeta: FieldMetadata = fieldMeta({
       aliasSubMeta('external', 'LocAlias'),
     ]})});
 
-export const masterAlias = { Kind: 'RefAlias', name: 'AnAlias', location: { alias_id: 5 }, external: null };
+const masterAlias = { Kind: 'RefAlias', name: 'AnAlias', location: { alias_id: 5 }, external: null };
 
-export const overrideAlias = { Kind: 'LocAlias', name: 'AnAlias', location: null, external: { alias_id: 7 } };
+const overrideAlias = { Kind: 'LocAlias', name: 'AnAlias', location: null, external: { alias_id: 7 } };
 
 export const mixedLeafAliasResult: CompareResult = compareResultFixture({
   conflictAll: 'Conflict',
@@ -331,7 +331,7 @@ export const cellsOf = (label: string) => required(gridBodyRowsNotHeaderLoadInde
 
 export const cellAt = (label: string, index: number) => required(cellsOf(label)[index], `the '${label}' row's cell ${index}`);
 
-export const unionFieldMeta: FieldMetadata = fieldMeta({
+const unionFieldMeta: FieldMetadata = fieldMeta({
   name: 'Level',
   type: 'struct',
   fields: [
@@ -343,7 +343,7 @@ export const unionFieldMeta: FieldMetadata = fieldMeta({
       displayLabel: 'Kind'}),
   ]});
 
-export const unionValue = { level: 5, MutagenObjectType: 'NpcLevel' };
+const unionValue = { level: 5, MutagenObjectType: 'NpcLevel' };
 
 export const unionCompareResult: CompareResult = compareResultFixture({
   conflictAll: 'OnlyOne',

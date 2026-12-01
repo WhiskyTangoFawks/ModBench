@@ -37,4 +37,3 @@ export function inToolboxCommandTests(): void {
     switchProfile.mockResolvedValue({ applied: true, wrote: true });
   });
 }
-

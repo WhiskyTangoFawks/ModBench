@@ -14,7 +14,7 @@ export const MASTER = 'Fallout4.esm';
 
 export const MOD = 'MyMod.esp';
 
-export const MASTER_AND_EDITABLE_MOD: FixturePlugin[] = [
+const MASTER_AND_EDITABLE_MOD: FixturePlugin[] = [
   { name: MASTER, isImmutable: true },
   { name: MOD, isCompiledPlugin: true },
 ];
@@ -49,7 +49,7 @@ export const intMetaCells = fieldMeta({ name: 'Level', type: 'int' });
 
 export const rowOf = (label: string) => required(screen.getByText(label).closest('tr'), `the ${label} row`);
 
-export const cellsOfCells = (label: string) => Array.from(rowOf(label).querySelectorAll('td'));
+const cellsOfCells = (label: string) => Array.from(rowOf(label).querySelectorAll('td'));
 
 export const cellAtCells = (label: string, index: number) => required(cellsOfCells(label)[index], `the ${label} row's cell ${index}`);
 

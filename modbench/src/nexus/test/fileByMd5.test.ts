@@ -114,5 +114,4 @@ describe('asking which file has an MD5', () => {
 
     expect(result).toEqual({ found: false, reason });
   });
-
 });

@@ -712,7 +712,6 @@ describe('the agent server, running a gesture', () => {
       expect(answer.text).toContain('place');
       expect(fired.calls).toEqual([]);
     });
-
   });
 
   describe('the downloaded file gestures and install', () => {

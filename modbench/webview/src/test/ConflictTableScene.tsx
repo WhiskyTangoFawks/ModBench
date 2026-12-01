@@ -27,7 +27,7 @@ export const tree: ConflictRow[] = [
   copyFile('c.ini'),
 ];
 
-export const nameOf = (cell: Element | null): string => {
+const nameOf = (cell: Element | null): string => {
   const arrow = cell?.querySelector('button');
   const state = arrow ? (arrow.getAttribute('aria-expanded') === 'true' ? '▼' : '▶') : '';
   return state + (cell?.textContent ?? '');

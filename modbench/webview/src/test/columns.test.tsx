@@ -393,7 +393,6 @@ describe('RecordPanel — a column whose record failed to parse stays in the gri
     expect(label).toHaveStyle({ userSelect: 'none' });
     expect(container.querySelectorAll('[data-focused-cell]')).toHaveLength(1);
   });
-
 });
 
 describe('RecordPanel — several records side by side', () => {

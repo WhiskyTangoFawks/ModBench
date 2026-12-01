@@ -42,5 +42,4 @@ describe('RecordPanel', () => {
     const winner = screen.getByText('Override Name');
     expect(master.compareDocumentPosition(winner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
-
 });
