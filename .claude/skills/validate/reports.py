@@ -1,7 +1,6 @@
 """Reads every test report under a directory: TRX, Vitest JSON, and unittest and mocha logs. A
 result's box is its backend test project, its folder under modbench/src/ or else modbench/, or its log's
-name. The composition root's box is `src`, and holds modbench/src/test/ but for its scans/ and support/ folders,
-which are boxes of their own."""
+name."""
 import json
 import re
 import xml.etree.ElementTree as ET
@@ -20,6 +19,7 @@ MOCHA_PENDING_SUMMARY = re.compile(r'^\s+\d+ pending$', re.MULTILINE)
 MOCHA_PENDING_TEST = re.compile(r'^\s+- (.+)$', re.MULTILINE)
 MOCHA_PASSED = re.compile(r'^\s+[✔√] (.+) \((\d+)ms\)$', re.MULTILINE)
 VITEST_SEPARATOR = ' > '
+# The composition root's box is `src`: modbench/src/test/ but for scans/ and support/, boxes of their own.
 FRONTEND_FILE = re.compile(r'.*/modbench/((?:src/test/(scans|support)/|src/(?!test/)([^/]+)/|([^/]+)/).*)')
 
 
