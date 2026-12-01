@@ -6,13 +6,12 @@ import { escapeRegex, isAgentText, pathSegments, plantedTree, productionFiles, s
 
 interface Codec {
   file: string;
-  test: string;
+  tests: readonly string[];
 }
 
-const codecsIn = (dir: string, testDir: string, names: readonly string[]): Codec[] =>
-  names.map((name) => ({ file: join(dir, `${name}.ts`), test: join(testDir, `${name}.test.ts`) }));
-
 const ADAPTER_CODECS = join('instanceAdapter', 'mo2', 'codecs');
+const adapterCodec = (name: string, tests: readonly string[]): Codec =>
+  ({ file: join(ADAPTER_CODECS, `${name}.ts`), tests: tests.map((test) => join('instanceAdapter', 'test', `${test}.test.ts`)) });
 const LOAD_ORDER_FILE_CODEC = join('loadOrderFileCodec', 'pluginsText.ts');
 
 interface Format {
@@ -21,14 +20,20 @@ interface Format {
 }
 
 const MANAGER_FORMATS: Format = {
-  codecs: codecsIn(ADAPTER_CODECS, join('instanceAdapter', 'mo2', 'test', 'codecs'), ['modlistText', 'metaIni', 'modOrganizerIni', 'downloads', 'bbcode']),
+  codecs: [
+    adapterCodec('modlistText', ['modOrder']),
+    adapterCodec('metaIni', ['modMetadata']),
+    adapterCodec('modOrganizerIni', ['profiles', 'gameFolder', 'downloadedFiles']),
+    adapterCodec('downloads', ['downloadedFiles']),
+    adapterCodec('bbcode', ['downloadedFiles']),
+  ],
   tokens: [
     '+', '-', '*', '_separator', '[General]', 'selected_profile', 'gameName', 'gamePath',
     'download_directory', 'installed', 'uninstalled', 'removed',
   ],
 };
 const GAME_FORMAT: Format = {
-  codecs: codecsIn('loadOrderFileCodec', join('loadOrderFileCodec', 'test'), ['pluginsText']),
+  codecs: [{ file: LOAD_ORDER_FILE_CODEC, tests: [join('loadOrderFileCodec', 'test', 'pluginsText.test.ts')] }],
   tokens: ['*'],
 };
 const FORMATS = [MANAGER_FORMATS, GAME_FORMAT];
@@ -79,7 +84,7 @@ function tokenLeaks(sourceText: string, fileName: string): string[] {
   return TOKENS.filter((tok) => literals.has(tok));
 }
 
-const isCodecOrItsTest = (path: string, { file, test }: Codec): boolean => path.endsWith(sep + file) || path.endsWith(sep + test);
+const isCodecOrItsTest = (path: string, { file, tests }: Codec): boolean => [file, ...tests].some((one) => path.endsWith(sep + one));
 
 function allowedTokens(path: string): ReadonlySet<string> {
   if (basename(path) === THIS_FILE_HOLDING_EVERY_TOKEN_AS_DATA_NOT_READING_ANY_INSTANCE_FILE) return new Set(TOKENS);
@@ -136,9 +141,9 @@ describe('format literals, scanned over the extension and webview trees against 
   });
 
   it.each([
-    ['a manager codec\'s own test its format\'s tokens', join('src', 'instanceAdapter', 'mo2', 'test', 'codecs', 'modlistText.test.ts'), MANAGER_FORMATS.tokens],
+    ['a manager codec\'s own test its format\'s tokens', join('src', 'instanceAdapter', 'test', 'modOrder.test.ts'), MANAGER_FORMATS.tokens],
     ['the game codec\'s own test its format\'s tokens', join('src', 'loadOrderFileCodec', 'test', 'pluginsText.test.ts'), GAME_FORMAT.tokens],
-    ['no token to a test in a codec box that is not a codec\'s', join('src', 'instanceAdapter', 'mo2', 'test', 'layout.test.ts'), []],
+    ['no token to a test in a codec box that is not a codec\'s', join('src', 'instanceAdapter', 'test', 'repository.test.ts'), []],
     ['no token to a module in a codec box that is not a codec', join('src', 'instanceAdapter', 'mo2', 'mo2Instance.ts'), []],
     ['no token to a test of no codec', 'someOtherComponent.test.ts', []],
     ['no token to a plugins.txt codec inside the Instance adapter, which would put the game\'s format inside one mod manager\'s implementation',

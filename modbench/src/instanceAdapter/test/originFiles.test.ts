@@ -14,6 +14,7 @@ import { fileSystemClockMovedOn } from '../../test/support/fileSystemClock';
 import { adapterOver } from '../../test/support/adapterOver';
 import { assertOnlyChanged, cloneCorpusFixture, DEFAULT_MODLIST, snapshotTree } from '../../test/support/corpusFixture';
 import { onPosix } from '../../test/support/platform';
+import { implementationsOver, type Subject } from './adapterContract';
 
 vi.mock('vscode', () => fakeVscodeModule());
 const real = vi.hoisted(() => ({
@@ -756,6 +757,84 @@ describe('the MO2 Instance adapter', () => {
       })).rejects.toThrow(/Not a file or folder of/);
 
       expect(trashed).toEqual([]);
+    });
+  });
+});
+
+const ALPHA: FileOrigin = { kind: 'mod', name: 'Alpha' };
+const BETA: FileOrigin = { kind: 'mod', name: 'Beta' };
+const GAMMA: FileOrigin = { kind: 'mod', name: 'Gamma' };
+const trash = (path: string): Promise<void> => rm(path, { recursive: true, force: true });
+
+describe.each(implementationsOver('holdings-instance'))('$name holds the contract of what the instance holds', (implementation) => {
+  let subject: Subject;
+  let adapter: InstanceAdapter;
+  beforeEach(async () => {
+    subject = await implementation.subject();
+    adapter = subject.adapter;
+  });
+  afterEach(() => subject.dispose());
+  const filesOf = async (origin: FileOrigin): Promise<string[]> => {
+    const { modFiles } = await adapter.reading();
+    return (origin.kind === 'mod' ? modFiles.get(origin.name)?.files ?? [] : []).map((file) => file.relativePath).sort();
+  };
+
+  describe('origin files', () => {
+    it('answers the file an origin holds, and none for a file it does not', async () => {
+      expect((await adapter.originFile(ALPHA, 'textures/a.dds'))?.relativePath).toBe('textures/a.dds');
+      expect(await adapter.originFile(ALPHA, 'textures/none.dds')).toBeUndefined();
+      expect(await adapter.originFile(BETA, 'textures/a.dds')).toBeUndefined();
+    });
+
+    it('gives an origin file that is gone no mark', async () => {
+      expect(await adapter.markOriginFile(ALPHA, 'textures/none.dds', 'Excluded')).toEqual({ gone: true });
+    });
+
+    it('marks an origin file that is there with the mark it names', async () => {
+      const marked = `textures/a.dds${adapter.exclusionMark}`;
+      expect(await adapter.markOriginFile(ALPHA, 'textures/a.dds', 'Excluded')).toEqual({ gone: false, wrote: true, relativePath: marked });
+      expect(await filesOf(ALPHA)).toEqual(['Other.esp', 'Patch.esp', marked]);
+      expect((await adapter.originFile(ALPHA, marked))?.excluded).toBe(true);
+      expect(await adapter.markOriginFile(ALPHA, marked, 'Excluded')).toEqual({ gone: false, wrote: false, relativePath: marked });
+      expect(await adapter.markOriginFile(ALPHA, marked, 'Included')).toEqual({ gone: false, wrote: true, relativePath: 'textures/a.dds' });
+      expect(await filesOf(ALPHA)).toEqual(['Other.esp', 'Patch.esp', 'textures/a.dds']);
+    });
+
+    it('refuses to include a file whose folder excludes it, which has no suffix of its own', async () => {
+      const path = `meshes${adapter.exclusionMark}/b.nif`;
+      expect(await adapter.markOriginFile(GAMMA, path, 'Included'))
+        .toEqual({ gone: false, refusal: `"${path}" has no suffix of its own to remove, and its folder excludes it.` });
+    });
+
+    it('takes a file\'s own mark, in any case, as its mark, and a folder\'s mark above it as none of its own', async () => {
+      const marksOf = async (relativePath: string) => {
+        const file = await adapter.originFile(GAMMA, relativePath);
+        return { excluded: file?.excluded, markedExcluded: file?.markedExcluded, includedPath: file?.includedPath };
+      };
+
+      await adapter.markOriginFile(GAMMA, 'y.dds', 'Excluded');
+
+      expect({
+        underAMarkedFolder: await marksOf(`meshes${adapter.exclusionMark}/b.nif`),
+        markedInAnotherCase: await marksOf(`z.dds${adapter.exclusionMark.toUpperCase()}`),
+      }).toEqual({
+        underAMarkedFolder: { excluded: true, markedExcluded: false, includedPath: 'meshes/b.nif' },
+        markedInAnotherCase: { excluded: true, markedExcluded: true, includedPath: 'z.dds' },
+      });
+    });
+
+    it('refuses to mark a file onto a name that is there', async () => {
+      const marked = `x.dds${adapter.exclusionMark}`;
+      expect(await adapter.markOriginFile(GAMMA, 'x.dds', 'Excluded')).toEqual({ gone: false, refusal: `"${marked}" is already there.` });
+      expect(await adapter.markOriginFile(GAMMA, marked, 'Included')).toEqual({ gone: false, refusal: '"x.dds" is already there.' });
+    });
+
+    it('refuses a path that reaches outside the origin', async () => {
+      const notAFile = 'Not a file of mod "Alpha": "../Beta/Taken.esp"';
+      await expect(adapter.originFile(ALPHA, '../Beta/Taken.esp')).rejects.toThrow(notAFile);
+      await expect(adapter.markOriginFile(ALPHA, '../Beta/Taken.esp', 'Excluded')).rejects.toThrow(notAFile);
+      const alpha = await adapter.modFolderPath('Alpha') ?? '';
+      await expect(adapter.trashFileIn(alpha, '../Beta/Taken.esp', trash)).rejects.toThrow(`Not a file or folder of "${alpha}": "../Beta/Taken.esp"`);
     });
   });
 });

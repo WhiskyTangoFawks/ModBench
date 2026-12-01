@@ -2,8 +2,8 @@
 import { describe, it, expect, beforeEach, afterEach, onTestFinished, vi } from 'vitest';
 import type { MoveToTrash } from '../../ports/trash';
 import type { NexusFileInfo } from '../../ports/nexusFileInfo';
-import { access, appendFile, mkdir, mkdtemp, readdir, readFile, rename as fsRename, rm, stat, utimes, writeFile } from 'node:fs/promises';
-import { type PathLike } from 'node:fs';
+import { access, appendFile, mkdir, mkdtemp, readdir, readFile, rename as fsRename, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
+import { writeFileSync, type PathLike } from 'node:fs';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { present } from '../../ports/present';
 import { expectKind } from '../../test/support/expectKind';
@@ -11,12 +11,13 @@ import { tmpdir } from 'node:os';
 import { Readable } from 'node:stream';
 import { join } from 'node:path';
 import { type InstanceAdapter, type DownloadedFileMark, type DownloadedFiles } from '../instanceAdapter';
-import { mo2InstanceHolding, type HeldInstance, qSettingsPath } from './instanceOnDisk';
+import { downloadsUnresolvable, mo2InstanceHolding, type HeldInstance, qSettingsPath } from './instanceOnDisk';
 import { steamIn, steamPrefixIn } from './steamOnDisk';
 import { fakeInstallationFileReader } from '../../test/support/fakeInstallationFileReader';
 import { adapterOver, type AdapterAnswers } from '../../test/support/adapterOver';
 import { assertOnlyChanged, cloneCorpusFixture, snapshotTree } from '../../test/support/corpusFixture';
 import { onPosix } from '../../test/support/platform';
+import { implementationsOver, type Subject } from './adapterContract';
 
 vi.mock('vscode', () => fakeVscodeModule());
 const real = vi.hoisted(() => ({
@@ -67,6 +68,131 @@ describe('the MO2 Instance adapter', () => {
     vi.mocked(readdir).mockImplementation(actualReaddir);
     vi.mocked(readFile).mockImplementation(actualReadFile);
     await rm(root, { recursive: true, force: true });
+  });
+
+  describe('parsed reads', () => {
+    describe('the reads beside the reading', () => {
+      describe('the downloaded file a path names', () => {
+        const listed = join('downloads', DOWNLOADED_FILE);
+        const nameAt = async (path: string, over: InstanceAdapter = adapter): Promise<string | undefined> => {
+          const at = await over.downloadedFileAt(path);
+          return expectKind(at, 'read').answer?.name;
+        };
+
+        it('answers the file for the path it is listed at', async () => {
+          expect(await nameAt(join(root, listed))).toBe(DOWNLOADED_FILE);
+        });
+
+        it('answers the file for a path that reaches it through a folder link', async () => {
+          await symlink(join(root, 'downloads'), join(root, 'dl'));
+
+          expect(await nameAt(join(root, 'dl', DOWNLOADED_FILE))).toBe(DOWNLOADED_FILE);
+        });
+
+        it('answers nothing for a file that is not listed', async () => {
+          await writeFile(join(root, 'Other.7z'), 'other');
+
+          expect(await nameAt(join(root, 'Other.7z'))).toBeUndefined();
+        });
+
+        it('answers nothing for a path where nothing is', async () => {
+          expect(await nameAt(join(root, 'nowhere.7z'))).toBeUndefined();
+        });
+
+        it('answers nothing for a file whose file system reports no inode, rather than the first listed file', async () => {
+          await writeFile(join(root, 'Other.7z'), 'other');
+          vi.mocked(stat).mockImplementation(async (path, ...rest) => {
+            const facts = await actualStat(path, ...rest);
+            return Object.assign(facts, { ino: 0n });
+          });
+
+          expect(await nameAt(join(root, 'Other.7z'))).toBeUndefined();
+        });
+
+        onPosix.it('answers why the downloaded files could not be read when the downloads folder is unresolved', async () => {
+          await downloadsUnresolvable(root);
+          const unresolved = adapterOver(root);
+
+          expect(await unresolved.downloadedFileAt(join(root, listed))).toEqual({ kind: 'unreadable', reason: expect.stringMatching(/^download_directory "D:\\downloads" could not be resolved/) as unknown });
+        });
+      });
+    });
+
+    it('lists only the files install can take, with their metadata parsed: no folder, no partial downloaded file, no lone metadata', async () => {
+      await writeFile(join(root, 'downloads', 'manual.zip'), 'zip');
+      await mkdir(join(root, 'downloads', 'a folder'));
+      await mkdir(join(root, 'downloads', 'a folder.zip'));
+      await writeFile(join(root, 'downloads', 'readme.txt'), 'text');
+      await writeFile(join(root, 'downloads', 'big.rar.unfinished'), 'half');
+      await writeFile(join(root, 'downloads', 'gone.zip.meta'), '[General]\r\n');
+
+      const downloadedFiles = (await adapter.reading()).downloadedFiles;
+
+      const { downloadsDir, files } = expectKind(downloadedFiles, 'listed');
+      expect(downloadsDir).toBe(join(root, 'downloads'));
+      const byName = new Map((files ?? []).map((file) => [file.name, file]));
+      expect([...byName.keys()].sort()).toEqual([DOWNLOADED_FILE, 'manual.zip']);
+      expect(byName.get(DOWNLOADED_FILE)?.meta).toMatchObject({ status: 'Installed', modID: '4598' });
+      expect(byName.get(DOWNLOADED_FILE)?.excluded).toBe(false);
+      expect(byName.get('manual.zip')?.meta).toBeUndefined();
+      expect(byName.get('manual.zip')?.size).toBe(3);
+      expect(byName.get('manual.zip')?.path).toBe(join(root, 'downloads', 'manual.zip'));
+      expect(byName.get('manual.zip')?.metadataPath).toBe(join(root, 'downloads', 'manual.zip.meta'));
+    });
+
+    it('gives each file the Nexus mod ID install gives its mod, beside the metadata\'s own', async () => {
+      await writeFile(join(root, 'downloads', 'Named Mod-4321-1-0-1700000000.7z'), '7z');
+      await writeFile(join(root, 'downloads', 'manual.zip'), 'zip');
+
+      const downloadedFiles = (await adapter.reading()).downloadedFiles;
+
+      const idsByName = new Map((expectKind(downloadedFiles, 'listed').files ?? []).map((file) => [file.name, file.modID]));
+      expect(idsByName.get('Named Mod-4321-1-0-1700000000.7z')).toBe('4321');
+      expect(idsByName.get('manual.zip')).toBeUndefined();
+    });
+
+    it('answers metadata that is there but empty as metadata, so a file whose metadata is there to open does not show none', async () => {
+      await writeFile(join(root, 'downloads', 'manual.zip'), 'zip');
+      await writeFile(join(root, 'downloads', 'manual.zip.meta'), '');
+
+      const downloadedFiles = (await adapter.reading()).downloadedFiles;
+
+      expect(expectKind(downloadedFiles, 'listed').files?.find((file) => file.name === 'manual.zip')?.meta).toMatchObject({ status: 'Downloaded' });
+    });
+
+    it('answers no files, rather than none, when the downloads folder is not there', async () => {
+      await rm(join(root, 'downloads'), { recursive: true });
+
+      expect((await adapter.reading()).downloadedFiles)
+        .toEqual({ kind: 'listed', downloadsDir: join(root, 'downloads'), files: undefined });
+    });
+
+    it('answers where the downloads are from the same read the profile came from, so a rewrite between two answers does not land two generations in one value', async () => {
+      const rewrite = vi.fn(() => {
+        writeFileSync(join(root, INI), '[General]\r\ngameName=Fallout 4\r\nselected_profile=@ByteArray(Secondary)\r\n[Settings]\r\ndownload_directory=@ByteArray(elsewhere)\r\n');
+      });
+      vi.mocked(readFile).mockImplementation(async (...args: Parameters<typeof actualReadFile>) => {
+        const read = await actualReadFile(...args);
+        if (args[0] === join(root, INI) && rewrite.mock.calls.length === 0) rewrite();
+        return read;
+      });
+
+      const { profile, downloadedFiles } = await adapter.reading();
+
+      expect(rewrite).toHaveBeenCalledOnce();
+      expect([['Default', join(root, 'downloads')], ['Secondary', join(root, 'elsewhere')]]).toContainEqual([profile, expectKind(downloadedFiles, 'listed').downloadsDir]);
+    });
+
+    it('answers a downloaded file that is a link to a file, and hands over one that links to nothing', async () => {
+      await writeFile(join(root, 'elsewhere.7z'), '');
+      await symlink(join(root, 'elsewhere.7z'), join(root, 'downloads', 'Linked-1-0.7z'));
+      await symlink(join(root, 'nowhere.7z'), join(root, 'downloads', 'Broken-1-0.7z'));
+
+      const { downloadedFiles, linkNotes } = await adapter.reading();
+
+      expect(expectKind(downloadedFiles, 'listed').files?.map(({ name }) => name)).toContain('Linked-1-0.7z');
+      expect(linkNotes).toEqual([expect.stringContaining(join(root, 'downloads', 'Broken-1-0.7z'))]);
+    });
   });
 
   describe('get in mods/', () => {
@@ -816,5 +942,44 @@ describe('the download directory ModOrganizer.ini names', () => {
   ])('%s', async (_, settings, below) => {
     const { root, downloadsDir } = await downloadsDirOf(settings);
     expect(downloadsDir).toBe(join(root, ...below));
+  });
+});
+const trash = (path: string): Promise<void> => rm(path, { recursive: true, force: true });
+
+describe.each(implementationsOver('holdings-instance'))('$name holds the contract of what the instance holds', (implementation) => {
+  let subject: Subject;
+  let adapter: InstanceAdapter;
+  beforeEach(async () => {
+    subject = await implementation.subject();
+    adapter = subject.adapter;
+  });
+  afterEach(() => subject.dispose());
+  const downloadedNames = async (): Promise<string[]> => {
+    const { downloadedFiles } = await adapter.reading();
+    return downloadedFiles.kind === 'listed' ? (downloadedFiles.files ?? []).map((file) => file.name) : [];
+  };
+  const downloadedFile = async (name: string) => {
+    const { downloadedFiles } = await adapter.reading();
+    return downloadedFiles.kind === 'listed' ? downloadedFiles.files?.find((file) => file.name === name) : undefined;
+  };
+
+  describe('downloaded files', () => {
+    it('gives a downloaded file that is gone no mark', async () => {
+      expect(await adapter.markDownloadedFile('Gone.7z', 'Excluded')).toEqual({ gone: true });
+    });
+
+    it('trashes a downloaded file that is there, then it is gone', async () => {
+      expect(await adapter.trashDownloadedFile('Fresh.7z', trash)).toEqual({ gone: false });
+      expect(await downloadedNames()).toEqual([]);
+      expect(await adapter.trashDownloadedFile('Fresh.7z', trash)).toEqual({ gone: true });
+    });
+
+    it('writes a mark once, and shows it to the next read', async () => {
+      expect(await adapter.markDownloadedFile('Fresh.7z', 'Excluded')).toEqual({ gone: false, wrote: true });
+      expect((await downloadedFile('Fresh.7z'))?.excluded).toBe(true);
+      expect(await adapter.markDownloadedFile('Fresh.7z', 'Excluded')).toEqual({ gone: false, wrote: false });
+      expect(await adapter.markDownloadedFile('Fresh.7z', 'Included')).toEqual({ gone: false, wrote: true });
+      expect((await downloadedFile('Fresh.7z'))?.excluded).toBe(false);
+    });
   });
 });

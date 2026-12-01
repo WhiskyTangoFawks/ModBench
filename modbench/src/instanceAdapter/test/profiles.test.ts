@@ -1,12 +1,13 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { join } from 'node:path';
 import { type InstanceAdapter } from '../instanceAdapter';
 import { mo2InstanceHolding, type HeldInstance } from './instanceOnDisk';
 import { adapterOver } from '../../test/support/adapterOver';
 import { assertOnlyChanged, cloneCorpusFixture, snapshotTree } from '../../test/support/corpusFixture';
+import { implementations, type Subject } from './adapterContract';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -24,6 +25,42 @@ describe('the MO2 Instance adapter', () => {
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
+  });
+
+  describe('parsed reads', () => {
+    describe('the reads beside the reading', () => {
+      it('answers the profile the settings select now, not the one a read before did', async () => {
+        const before = await adapter.activeProfile();
+        await writeFile(join(root, INI), (await text(root, INI)).replace('selected_profile=@ByteArray(Default)', 'selected_profile=@ByteArray(Other)'));
+
+        expect([before, await adapter.activeProfile()]).toEqual(['Default', 'Other']);
+      });
+    });
+
+    it('answers every profile, and no stray file beside them', async () => {
+      await writeFile(join(root, 'profiles', 'stray.txt'), '');
+
+      expect((await adapter.reading()).profiles).toEqual(['Default', 'Secondary']);
+    });
+
+    it('answers a profile folder that is a link to a folder, and no link to a file or to nothing', async () => {
+      await mkdir(join(root, 'elsewhere', 'Linked'), { recursive: true });
+      await symlink(join(root, 'elsewhere', 'Linked'), join(root, 'profiles', 'Linked'));
+      await writeFile(join(root, 'elsewhere', 'file'), '');
+      await symlink(join(root, 'elsewhere', 'file'), join(root, 'profiles', 'FileLink'));
+      await symlink(join(root, 'nowhere'), join(root, 'profiles', 'Broken'));
+
+      const { profiles, linkNotes } = await adapter.reading();
+
+      expect([...profiles].sort()).toEqual(['Default', 'Linked', 'Secondary']);
+      expect(linkNotes).toEqual([expect.stringContaining(join(root, 'profiles', 'Broken'))]);
+    });
+
+    it('answers no profiles when the instance has none', async () => {
+      await rm(join(root, 'profiles'), { recursive: true });
+
+      expect(await adapter.profiles()).toEqual([]);
+    });
   });
 
   describe('the selected profile', () => {
@@ -113,5 +150,23 @@ describe('the selected profile written to ModOrganizer.ini, every other byte kep
 
   it('throws a message naming the missing key when selected_profile is absent', async () => {
     await expect(withSettings('[General]\r\ngameName=Fallout 4\r\n').adapter.selectProfile('X')).rejects.toThrow(/missing selected_profile/);
+  });
+});
+
+describe.each(implementations)('$name holds the order changes\' contract', (implementation) => {
+  let subject: Subject;
+  let adapter: InstanceAdapter;
+  beforeEach(async () => {
+    subject = await implementation.subject();
+    adapter = subject.adapter;
+  });
+  afterEach(() => subject.dispose());
+
+  describe('profile', () => {
+    it('shows the profile it selected to the next read, and writes nothing for the one selected', async () => {
+      expect(await adapter.selectProfile('Default')).toEqual({ wrote: false });
+      expect(await adapter.selectProfile('Other')).toEqual({ wrote: true });
+      expect((await adapter.reading()).profile).toBe('Other');
+    });
   });
 });

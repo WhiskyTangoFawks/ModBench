@@ -25,6 +25,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   real.rename = actual.rename;
   return { ...actual, rename: vi.fn(actual.rename) };
 });
+
 const actualRename = (from: PathLike, to: PathLike): Promise<void> => present(real.rename, 'the real rename')(from, to);
 
 const MOD = 'New Mod';

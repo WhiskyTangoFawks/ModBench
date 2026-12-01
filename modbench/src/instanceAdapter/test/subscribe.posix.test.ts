@@ -9,16 +9,7 @@ import { cloneCorpusFixture } from '../../test/support/corpusFixture';
 import { adapterOver } from '../../test/support/adapterOver';
 import type { InstanceAdapter, Subscription } from '../instanceAdapter';
 
-let unresolvable: string | undefined;
 const opened = vi.hoisted((): { watchers: FSWatcher[] } => ({ watchers: [] }));
-const realpaths = { inFlight: 0, resolved: new Set<string>(), heldBack: [] as (() => void)[] };
-let resolvesLast: { path: string; after: string } | undefined;
-
-const releaseWhenOthersResolved = (): void => {
-  if (resolvesLast === undefined || !realpaths.resolved.has(resolvesLast.after) || realpaths.inFlight > 0) return;
-  for (const release of realpaths.heldBack.splice(0)) release();
-};
-
 vi.mock('vscode', () => fakeVscodeModule());
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
@@ -51,6 +42,15 @@ vi.mock('node:fs', async (importOriginal) => {
     },
   };
 });
+
+let unresolvable: string | undefined;
+const realpaths = { inFlight: 0, resolved: new Set<string>(), heldBack: [] as (() => void)[] };
+let resolvesLast: { path: string; after: string } | undefined;
+
+const releaseWhenOthersResolved = (): void => {
+  if (resolvesLast === undefined || !realpaths.resolved.has(resolvesLast.after) || realpaths.inFlight > 0) return;
+  for (const release of realpaths.heldBack.splice(0)) release();
+};
 
 describe('(VS Code\'s recursive watcher misses them only on Linux) the watch of the folders a folder created in the mods already held', () => {
   let root: string;

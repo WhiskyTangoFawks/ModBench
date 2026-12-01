@@ -1,7 +1,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { MoveToTrash } from '../../ports/trash';
-import { access, mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { access, appendFile, mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { present } from '../../ports/present';
@@ -12,9 +12,13 @@ import { type InstanceAdapter, type InstalledPackage, type Mod, type ModMetadata
 import { installationFileMeta, mo2InstanceHolding, type HeldInstance } from './instanceOnDisk';
 import { fakeInstallationFileReader } from '../../test/support/fakeInstallationFileReader';
 import { adapterOver } from '../../test/support/adapterOver';
-import { cloneCorpusFixture } from '../../test/support/corpusFixture';
+import { cloneCorpusFixture, DEFAULT_MODLIST } from '../../test/support/corpusFixture';
 
 vi.mock('vscode', () => fakeVscodeModule());
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  return { ...actual, readdir: vi.fn(actual.readdir), readFile: vi.fn(actual.readFile) };
+});
 
 const INI = 'ModOrganizer.ini';
 const TRASH: MoveToTrash = (file) => rm(file);
@@ -30,6 +34,46 @@ describe('the MO2 Instance adapter', () => {
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
+  });
+
+  describe('parsed reads', () => {
+    describe('the reading', () => {
+      it('answers the meta of a mod folder the mod order does not list, beside the listed ones', async () => {
+        const { folderMeta } = await adapter.reading();
+
+        expect([...folderMeta.keys()]).toContain('DragIn Manual Extract');
+        expect(folderMeta.get('Unofficial Fallout 4 Patch')).toEqual({
+          version: '2.1.5.0', nexusId: '4598', installationFileName: 'Unofficial Fallout 4 Patch-4598-2-1-5-1679096028.7z',
+        });
+      });
+
+    });
+
+    it('answers the meta and the files of a mod whose folder differs from its name only in case', async () => {
+      await mkdir(join(root, 'mods', 'FOO'));
+      await writeFile(join(root, 'mods', 'FOO', 'meta.ini'), '[General]\r\nversion=3.0\r\n');
+      await writeFile(join(root, 'mods', 'FOO', 'Foo.esp'), '');
+      await appendFile(join(root, DEFAULT_MODLIST), '+foo\n');
+
+      const { mods, modFiles } = await adapter.reading();
+
+      expect(mods.find((entry) => entry.name === 'foo')).toMatchObject({ version: '3.0' });
+      expect(modFiles.get('foo')?.files.map((f) => f.relativePath)).toEqual(['Foo.esp']);
+    });
+
+    it('answers an empty meta for a mod with none', async () => {
+      await appendFile(join(root, DEFAULT_MODLIST), '+DragIn Manual Extract\n');
+
+      expect((await adapter.reading()).mods.find((entry) => entry.name === 'DragIn Manual Extract'))
+        .toEqual({ kind: 'mod', name: 'DragIn Manual Extract', enabled: true, updateAvailable: false });
+    });
+
+    it('rejects a meta that is there but cannot be read, not publishing an unreadable meta as an empty one', async () => {
+      await rm(join(root, 'mods', 'Harder VATS', 'meta.ini'));
+      await mkdir(join(root, 'mods', 'Harder VATS', 'meta.ini'));
+
+      await expect(adapter.reading()).rejects.toThrow(/EISDIR/);
+    });
   });
 
   describe('get in mods/', () => {
@@ -404,11 +448,6 @@ describe('the MO2 Instance adapter', () => {
       });
     });
   });
-});
-
-vi.mock('node:fs/promises', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('node:fs/promises')>();
-  return { ...actual, readdir: vi.fn(actual.readdir), readFile: vi.fn(actual.readFile) };
 });
 
 const SETTINGS = '[General]\r\ngameName=Fallout 4\r\n[Settings]\r\n';

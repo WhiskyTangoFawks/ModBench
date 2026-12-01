@@ -11,6 +11,7 @@ import { assertOnlyChanged, cloneCorpusFixture, snapshotTree, textsUnder } from 
 import { renamePlanOf, renamedPlugin } from '../../test/support/renamedPlugin';
 import { OVERWRITE_ORIGIN } from '../../wire/pluginAddress';
 import { heldTexts } from '../../symbolNames/symbolNames';
+import { implementationsOver, pluginOrderOf, type Subject } from './adapterContract';
 
 vi.mock('vscode', () => fakeVscodeModule());
 const real = vi.hoisted(() => ({
@@ -23,6 +24,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   real.readdir = actual.readdir;
   return { ...actual, rename: vi.fn(actual.rename), readdir: vi.fn(actual.readdir) };
 });
+
 const actualRename = (from: PathLike, to: PathLike): Promise<void> => present(real.rename, 'the real rename')(from, to);
 const actualReaddir = present(real.readdir, 'the real readdir');
 
@@ -434,5 +436,52 @@ describe('the MO2 Instance adapter saying where its files name a plugin (ADR-002
     expect(references).toContainEqual(
       { place: { file: join(root, 'userlist.yaml'), start: { line: 2, character: 14 }, end: { line: 2, character: 27 } }, names: { name: 'Patch Mod.esp' } });
     expect(leftOut).toEqual([expect.stringContaining(join(root, 'masterlist.yaml')) as unknown]);
+  });
+});
+
+const ALPHA: FileOrigin = { kind: 'mod', name: 'Alpha' };
+const BETA: FileOrigin = { kind: 'mod', name: 'Beta' };
+
+describe.each(implementationsOver('holdings-instance'))('$name holds the contract of what the instance holds', (implementation) => {
+  let subject: Subject;
+  let adapter: InstanceAdapter;
+  beforeEach(async () => {
+    subject = await implementation.subject();
+    adapter = subject.adapter;
+  });
+  afterEach(() => subject.dispose());
+  const filesOf = async (origin: FileOrigin): Promise<string[]> => {
+    const { modFiles } = await adapter.reading();
+    return (origin.kind === 'mod' ? modFiles.get(origin.name)?.files ?? [] : []).map((file) => file.relativePath).sort();
+  };
+
+  describe('plugins', () => {
+    it('holds a plugin its origin holds at its root, named in any case', async () => {
+      expect(await adapter.originHoldsFile(ALPHA, 'patch.ESP')).toBe(true);
+      expect(await adapter.originHoldsFile(BETA, 'Patch.esp')).toBe(false);
+      expect(await adapter.originHoldsFile(ALPHA, 'a.dds')).toBe(false);
+    });
+
+    it('refuses to rename a plugin its origin does not hold', async () => {
+      await expect(renamedPlugin(adapter, { name: 'Ghost.esp', origin: 'Alpha' }, 'Real.esp')).rejects.toThrow('Not a file of mod "Alpha": "Ghost.esp"');
+    });
+
+    it('refuses to rename a plugin to a name its origin holds', async () => {
+      await expect(renamedPlugin(adapter, { name: 'Patch.esp', origin: 'Alpha' }, 'other.ESP')).rejects.toThrow(/is in the way/);
+      expect(await filesOf(ALPHA)).toEqual(['Other.esp', 'Patch.esp', 'textures/a.dds']);
+    });
+
+    it('refuses to rename a plugin to a name the plugin order lists, and changes nothing', async () => {
+      await expect(renamedPlugin(adapter, { name: 'Patch.esp', origin: 'Alpha' }, 'taken.esp')).rejects.toThrow('Plugin already in plugins.txt: Taken.esp');
+      expect(await pluginOrderOf(adapter)).toEqual(['Patch.esp', 'Taken.esp']);
+      expect(await filesOf(ALPHA)).toEqual(['Other.esp', 'Patch.esp', 'textures/a.dds']);
+    });
+
+    it('shows a plugin it renamed to the next read, in its origin and the plugin order', async () => {
+      await renamedPlugin(adapter, { name: 'patch.esp', origin: 'Alpha' }, 'Renamed.esp');
+      expect(await adapter.originHoldsFile(ALPHA, 'Renamed.esp')).toBe(true);
+      expect(await adapter.originHoldsFile(ALPHA, 'Patch.esp')).toBe(false);
+      expect(await pluginOrderOf(adapter)).toEqual(['Renamed.esp', 'Taken.esp']);
+    });
   });
 });

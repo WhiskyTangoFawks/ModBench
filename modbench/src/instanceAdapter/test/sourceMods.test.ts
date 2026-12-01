@@ -7,6 +7,8 @@ import { BUILD_FILE } from '../../wire/sourceMod';
 import { adapterOver } from '../../test/support/adapterOver';
 import { cloneCorpusFixture } from '../../test/support/corpusFixture';
 
+vi.mock('vscode', () => fakeVscodeModule());
+
 describe('plugin source', () => {
   it.each([
     ['/mo2/source/Mod A/plugin-source/A.esp/Npcs/Npc.json', true],
@@ -19,8 +21,6 @@ describe('plugin source', () => {
     expect(matchesGlob(path.replaceAll('\\', '/'), PLUGIN_SOURCE_GLOB)).toBe(held);
   });
 });
-
-vi.mock('vscode', () => fakeVscodeModule());
 
 describe('the MO2 Instance adapter', () => {
   let root: string;
@@ -36,7 +36,6 @@ describe('the MO2 Instance adapter', () => {
 
   describe('get in mods/', () => {
     describe('a mod\'s repository', () => {
-
       it('answers a mod\'s source folder beside mods/, whether or not it is there, and none for a name that reaches outside it', () => {
         expect(adapter.sourceFolder('Harder VATS')).toBe(join(root, 'source', 'Harder VATS'));
         expect(adapter.sourceFolder('No Such Mod')).toBe(join(root, 'source', 'No Such Mod'));

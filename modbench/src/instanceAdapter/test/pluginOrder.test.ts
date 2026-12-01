@@ -1,7 +1,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { chmod, mkdir, mkdtemp, readdir, readFile, rename as fsRename, rm, stat, symlink, writeFile } from 'node:fs/promises';
-import { appendFileSync, type PathLike } from 'node:fs';
+import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { appendFileSync } from 'node:fs';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { present } from '../../ports/present';
 import { expectKind } from '../../test/support/expectKind';
@@ -12,27 +12,9 @@ import { instanceOnDisk } from './instanceOnDisk';
 import { adapterOver } from '../../test/support/adapterOver';
 import { assertOnlyChanged, cloneCorpusFixture, DEFAULT_LOAD_ORDER, DEFAULT_PLUGINS, snapshotTree } from '../../test/support/corpusFixture';
 import { onPosix } from '../../test/support/platform';
+import { implementations, pluginOrderOf, PROFILE, type Subject } from './adapterContract';
 
 vi.mock('vscode', () => fakeVscodeModule());
-const real = vi.hoisted(() => ({
-  rename: undefined as typeof import('node:fs/promises').rename | undefined,
-  stat: undefined as typeof import('node:fs/promises').stat | undefined,
-  readdir: undefined as typeof import('node:fs/promises').readdir | undefined,
-  readFile: undefined as typeof import('node:fs/promises').readFile | undefined,
-}));
-vi.mock('node:fs/promises', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('node:fs/promises')>();
-  real.rename = actual.rename;
-  real.stat = actual.stat;
-  real.readdir = actual.readdir;
-  real.readFile = actual.readFile;
-  return { ...actual, rename: vi.fn(actual.rename), stat: vi.fn(actual.stat), readdir: vi.fn(actual.readdir), readFile: vi.fn(actual.readFile) };
-});
-
-const actualRename = (from: PathLike, to: PathLike): Promise<void> => present(real.rename, 'the real rename')(from, to);
-const actualStat = present(real.stat, 'the real stat');
-const actualReaddir = present(real.readdir, 'the real readdir');
-const actualReadFile = present(real.readFile, 'the real readFile');
 
 const text = (root: string, relative: string): Promise<string> => readFile(join(root, relative), 'utf8');
 
@@ -45,10 +27,6 @@ describe('the MO2 Instance adapter', () => {
     adapter = adapterOver(root);
   });
   afterEach(async () => {
-    vi.mocked(fsRename).mockImplementation(actualRename);
-    vi.mocked(stat).mockImplementation(actualStat);
-    vi.mocked(readdir).mockImplementation(actualReaddir);
-    vi.mocked(readFile).mockImplementation(actualReadFile);
     await rm(root, { recursive: true, force: true });
   });
 
@@ -116,6 +94,10 @@ describe('the MO2 Instance adapter', () => {
 
         expect(['root.esp', 'nested.esp'].map((key) => plugins.has(key))).toEqual([true, false]);
       });
+    });
+
+    it('rejects a profile with no plugin order to read', async () => {
+      await expect(adapter.changePluginOrder('No Such Profile', () => [])).rejects.toThrow(/ENOENT/);
     });
   });
 
@@ -280,6 +262,53 @@ describe('the plugins each origin provides', () => {
       loadedWithNoLine: [
         'Fallout4.esm', 'DLCRobot.esm', 'DLCworkshop01.esm', 'DLCCoast.esm', 'DLCworkshop02.esm', 'DLCworkshop03.esm', 'DLCNukaWorld.esm', 'ccBGSFO4001-PipBoy(Black).esl',
       ],
+    });
+  });
+});
+const PLUGINS_AS_LISTED = ['A.esp', 'B.esp (off)', 'C.esp'];
+
+describe.each(implementations)('$name holds the order changes\' contract', (implementation) => {
+  let subject: Subject;
+  let adapter: InstanceAdapter;
+  beforeEach(async () => {
+    subject = await implementation.subject();
+    adapter = subject.adapter;
+  });
+  afterEach(() => subject.dispose());
+  const changePlugins = (...changes: PluginOrderChange[]) => adapter.changePluginOrder(PROFILE, () => changes);
+
+  describe('plugin order', () => {
+    it('refuses a plugin that is not listed, and writes nothing of the batch it was in', async () => {
+      await expect(changePlugins({ kind: 'enable', plugin: 'B.esp', enabled: true }, { kind: 'drop', plugin: 'Nope.esp' }))
+        .rejects.toThrow('Plugin not found in plugins.txt: Nope.esp');
+      expect(await pluginOrderOf(adapter)).toEqual(PLUGINS_AS_LISTED);
+    });
+
+    it.each<[string, PluginOrderChange]>([
+      ['enabling', { kind: 'enable', plugin: 'Nope.esp', enabled: true }],
+      ['moving', { kind: 'move', plugins: ['Nope.esp'], toIndex: 0 }],
+    ])('refuses %s a plugin that is not listed', async (_, change) => {
+      await expect(changePlugins(change)).rejects.toThrow('Plugin not found in plugins.txt: Nope.esp');
+    });
+
+    it.each<[string, PluginOrderChange]>([
+      ['a plugin added that is listed', { kind: 'add', plugin: 'a.ESP' }],
+      ['a plugin enabled as it is', { kind: 'enable', plugin: 'A.esp', enabled: true }],
+      ['a plugin moved where it already is', { kind: 'move', plugins: ['A.esp'], toIndex: 0 }],
+    ])('does nothing for %s', async (_, change) => {
+      expect((await changePlugins(change)).wrote).toBe(false);
+      expect(await pluginOrderOf(adapter)).toEqual(PLUGINS_AS_LISTED);
+    });
+
+    it.each<[string, PluginOrderChange, string[]]>([
+      ['enabling, a plugin named in another case', { kind: 'enable', plugin: 'b.ESP', enabled: true }, ['A.esp', 'B.esp', 'C.esp']],
+      ['moving', { kind: 'move', plugins: ['C.esp', 'A.esp'], toIndex: 1 }, ['B.esp (off)', 'A.esp', 'C.esp']],
+      ['moving, a plugin named in another case', { kind: 'move', plugins: ['c.ESP'], toIndex: 0 }, ['C.esp', 'A.esp', 'B.esp (off)']],
+      ['adding', { kind: 'add', plugin: 'New.esp' }, [...PLUGINS_AS_LISTED, 'New.esp (off)']],
+      ['dropping', { kind: 'drop', plugin: 'b.esp' }, ['A.esp', 'C.esp']],
+    ])('shows %s to the next read of the order', async (_, change, order) => {
+      expect((await changePlugins(change)).wrote).toBe(true);
+      expect(await pluginOrderOf(adapter)).toEqual(order);
     });
   });
 });

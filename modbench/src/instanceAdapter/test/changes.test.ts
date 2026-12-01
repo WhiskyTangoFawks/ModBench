@@ -14,7 +14,6 @@ import { writesToldTo } from '../../repositoriesLib/writesTold';
 import { PROFILE } from './adapterContract';
 
 const crash = vi.hoisted(() => ({ beforeTheNextRenameLands: false, anotherToolMakes: undefined as string | undefined }));
-
 vi.mock('vscode', () => fakeVscodeModule());
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();

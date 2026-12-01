@@ -9,6 +9,7 @@ import { type InstanceAdapter, type EntryRef, type ModFolder, type ModlistEntry,
 import { mo2InstanceHolding, type HeldInstance, instanceOnDisk } from './instanceOnDisk';
 import { adapterOver } from '../../test/support/adapterOver';
 import { assertOnlyChanged, cloneCorpusFixture, DEFAULT_MODLIST, snapshotTree } from '../../test/support/corpusFixture';
+import { implementations, modOrderOf, PROFILE, type Subject } from './adapterContract';
 
 vi.mock('vscode', () => fakeVscodeModule());
 const real = vi.hoisted(() => ({
@@ -31,11 +32,13 @@ const actualStat = present(real.stat, 'the real stat');
 const actualReaddir = present(real.readdir, 'the real readdir');
 const actualReadFile = present(real.readFile, 'the real readFile');
 
+const INI = 'ModOrganizer.ini';
+
 const text = (root: string, relative: string): Promise<string> => readFile(join(root, relative), 'utf8');
 
 const modNames = (order: readonly ModlistEntry[]): string[] => order.map((e) => `${e.kind}:${e.name}:${e.enabled}`);
 
-async function modOrderOf(adapter: InstanceAdapter, profile: string): Promise<readonly ModlistEntry[]> {
+async function modOrderOfProfile(adapter: InstanceAdapter, profile: string): Promise<readonly ModlistEntry[]> {
   let order: readonly ModlistEntry[] = [];
   await adapter.changeModOrder(profile, (stands) => {
     order = stands;
@@ -67,6 +70,61 @@ describe('the MO2 Instance adapter', () => {
     vi.mocked(readdir).mockImplementation(actualReaddir);
     vi.mocked(readFile).mockImplementation(actualReadFile);
     await rm(root, { recursive: true, force: true });
+  });
+
+  describe('parsed reads', () => {
+    describe('the reads beside the reading', () => {
+      it('answers the active profile\'s mod order, and the folders the mods are in with the separators\'', async () => {
+        const { mods, modFolders } = await adapter.modOrder();
+
+        expect(mods).toContainEqual({ kind: 'separator', name: 'Unassigned (Modlist Development)', enabled: false });
+        expect(mods).toContainEqual(expect.objectContaining({ kind: 'mod', name: 'Harder VATS', enabled: false }));
+        expect(mods).toHaveLength(10);
+        expect(modFolders?.map(({ kind, name }) => `${kind}:${name}`).sort()).toEqual([
+          'mod:Cracked and Smudged Pip-Boy Screen', 'mod:DragIn Manual Extract', 'mod:ENBoost - 12k', 'mod:Harder VATS', 'mod:Patch Mod',
+          'mod:SKK Fast Start new game (Fallout 4)', 'mod:Unofficial Fallout 4 Patch', 'mod:Ñoño\'s Retexture',
+          'separator:Unassigned (Modlist Development)',
+        ].sort());
+      });
+
+      it('answers the mod order of the profile the settings select now', async () => {
+        await writeFile(join(root, INI), (await text(root, INI)).replace('selected_profile=@ByteArray(Default)', 'selected_profile=@ByteArray(Secondary)'));
+        await writeFile(join(root, 'profiles', 'Secondary', 'modlist.txt'), '+Only Here\n');
+
+        expect((await adapter.modOrder()).mods).toEqual([{ kind: 'mod', name: 'Only Here', enabled: true }]);
+      });
+    });
+
+    describe('the reading', () => {
+      it('answers the mod order with each mod\'s meta folded into its entry', async () => {
+        const { mods } = await adapter.reading();
+
+        expect(mods).toHaveLength(10);
+        expect(mods.map((entry) => `${entry.kind}:${entry.name}`).slice(0, 4)).toEqual([
+          'mod:Ñoño\'s Retexture', 'mod:Patch Mod', 'mod:SKK Fast Start new game (Fallout 4)', 'separator:Unassigned (Modlist Development)',
+        ]);
+        expect(mods[0]).toMatchObject({ version: '1.0.0', nexusId: '99001' });
+        expect(mods[2]).toMatchObject({
+          version: '21.0.0.0', nexusId: '29227', installationFileName: 'SKKFastStartNewGame_021-29227-021-1745492845.zip',
+        });
+      });
+
+      it('never carries meta fields on a separator entry, even when a same-named mod folder exists', async () => {
+        const folder = join(root, 'mods', 'Unassigned (Modlist Development)');
+        await mkdir(folder, { recursive: true });
+        await writeFile(join(folder, 'meta.ini'), '[General]\r\nmodid=555\r\nversion=9.9.9\r\n');
+
+        const { mods } = await adapter.reading();
+
+        expect(mods.find((entry) => entry.name === 'Unassigned (Modlist Development)'))
+          .toEqual({ kind: 'separator', name: 'Unassigned (Modlist Development)', enabled: false });
+      });
+
+    });
+
+    it('rejects a profile with no mod order to read', async () => {
+      await expect(adapter.changeModOrder('No Such Profile', () => [])).rejects.toThrow(/ENOENT/);
+    });
   });
 
   describe('changes to mod order', () => {
@@ -172,7 +230,7 @@ describe('the MO2 Instance adapter', () => {
 
       await adapter.changeModOrder('Secondary', () => [{ kind: 'renameSeparator', from: 'Unassigned (Modlist Development)', to: 'Core Mods' }]);
 
-      expect(modNames(await modOrderOf(adapter, 'Secondary'))).toContain('separator:Core Mods:false');
+      expect(modNames(await modOrderOfProfile(adapter, 'Secondary'))).toContain('separator:Core Mods:false');
       expect(await isThere(separatorFolder('Core Mods'))).toBe(true);
     });
 
@@ -690,6 +748,7 @@ describe('a mod added disabled at the winning end, as the first entry', () => {
 
 describe('a separator\'s group in the mod order', () => {
   const mod = (name: string): Mod => ({ kind: 'mod', name, enabled: true, updateAvailable: false });
+
   const sep = (name: string): Separator => ({ kind: 'separator', name, enabled: false });
 
   let instance: string;
@@ -731,5 +790,100 @@ describe('a separator\'s group in the mod order', () => {
     instance = await instanceOnDisk({ 'profiles/Default/modlist.txt': modlist });
 
     expect((await adapterOver(instance).reading()).modGroups).toEqual(grouped);
+  });
+});
+
+const MODS_AS_LISTED = ['Alpha', 'Beta (off)', '[Upper]', 'Gamma', '[Lower]', 'Delta'];
+
+describe.each(implementations)('$name holds the order changes\' contract', (implementation) => {
+  let subject: Subject;
+  let adapter: InstanceAdapter;
+  beforeEach(async () => {
+    subject = await implementation.subject();
+    adapter = subject.adapter;
+  });
+  afterEach(() => subject.dispose());
+
+  const changeMods = (...changes: ModOrderChange[]) => adapter.changeModOrder(PROFILE, () => changes);
+
+  describe('mod order', () => {
+    it('refuses an entry that is not listed, and writes nothing of the batch it was in', async () => {
+      await expect(changeMods({ kind: 'enable', mod: 'Beta', enabled: true }, { kind: 'enable', mod: 'Nope', enabled: true }))
+        .rejects.toThrow('Mod not found in modlist: Nope');
+      expect(await modOrderOf(adapter)).toEqual(MODS_AS_LISTED);
+    });
+
+    it.each<[string, ModOrderChange, string]>([
+      ['a mod moved that is not listed', { kind: 'moveMods', mods: ['Nope'], place: { kind: 'modOrder' }, end: 'winning' }, 'Mod not found in modlist: Nope'],
+      ['a separator moved that is not listed', { kind: 'moveSeparators', separators: ['Nope'], place: { kind: 'modOrder' }, end: 'winning' }, 'Separator not found in modlist: Nope'],
+      ['a move to a separator that is not listed', { kind: 'moveMods', mods: ['Alpha'], place: { kind: 'separator', name: 'Nope' }, end: 'losing' }, 'Separator not found in modlist: Nope'],
+      ['a separator renamed that is not listed', { kind: 'renameSeparator', from: 'Nope', to: 'Other' }, 'Separator not found in modlist: Nope'],
+      ['a separator added beside a mod that is not listed', { kind: 'addSeparator', separator: 'New', anchor: { kind: 'mod', name: 'Nope' } }, 'Mod not found in modlist: Nope'],
+    ])('refuses %s', async (_, change, message) => {
+      await expect(changeMods(change)).rejects.toThrow(message);
+    });
+
+    it('refuses a separator that is already listed, in any case', async () => {
+      await expect(changeMods({ kind: 'addSeparator', separator: 'UPPER', anchor: { kind: 'mod', name: 'Alpha' } }))
+        .rejects.toThrow('Separator already in modlist: UPPER');
+      await expect(changeMods({ kind: 'renameSeparator', from: 'Upper', to: 'lower' })).rejects.toThrow('Separator already in modlist: lower');
+      expect(await modOrderOf(adapter)).toEqual(MODS_AS_LISTED);
+    });
+
+    it('refuses a mod renamed to a mod that is listed', async () => {
+      await expect(changeMods({ kind: 'renameMod', from: 'Alpha', to: 'gamma' })).rejects.toThrow('Mod already in modlist: gamma');
+    });
+
+    const MOVED_WHERE_IT_IS: ModOrderChange = { kind: 'moveMods', mods: ['Alpha'], place: { kind: 'modOrder' }, end: 'winning' };
+    it.each<[string, ModOrderChange, ModOrderChange[]]>([
+      ['an entry added that is listed', { kind: 'addAtWinningEnd', entry: { kind: 'mod', name: 'alpha' } }, []],
+      ['a mod dropped that is not listed', { kind: 'dropMod', mod: 'Nope' }, []],
+      ['a separator dropped that is not listed', { kind: 'dropSeparator', separator: 'Nope' }, []],
+      ['a mod enabled as it is', { kind: 'enable', mod: 'Alpha', enabled: true }, [{ kind: 'enable', mod: 'Alpha', enabled: true }]],
+      ['a mod moved where it already is', MOVED_WHERE_IT_IS, [MOVED_WHERE_IT_IS]],
+    ])('does nothing for %s, and lands only what the order lists', async (_, change, landed) => {
+      const written = await changeMods(change);
+      expect(written).toEqual({ wrote: false, landed });
+      expect(await modOrderOf(adapter)).toEqual(MODS_AS_LISTED);
+    });
+
+    it('names each entry as listed, not as given', async () => {
+      const written = await changeMods(
+        { kind: 'enable', mod: 'bETA', enabled: true },
+        { kind: 'moveMods', mods: ['gamma'], place: { kind: 'separator', name: 'UPPER' }, end: 'winning' },
+        { kind: 'dropMod', mod: 'DELTA' },
+      );
+      expect(written).toEqual({
+        wrote: true,
+        landed: [
+          { kind: 'enable', mod: 'Beta', enabled: true },
+          { kind: 'moveMods', mods: ['Gamma'], place: { kind: 'separator', name: 'Upper' }, end: 'winning' },
+          { kind: 'dropMod', mod: 'Delta' },
+        ],
+      });
+    });
+
+    it('omits from what landed a change that was already done', async () => {
+      const written = await changeMods({ kind: 'dropMod', mod: 'Nope' }, { kind: 'enable', mod: 'Beta', enabled: true });
+      expect(written).toEqual({ wrote: true, landed: [{ kind: 'enable', mod: 'Beta', enabled: true }] });
+    });
+
+    it.each<[string, ModOrderChange, string[]]>([
+      ['enabling', { kind: 'enable', mod: 'Beta', enabled: true }, ['Alpha', 'Beta', '[Upper]', 'Gamma', '[Lower]', 'Delta']],
+      ['moving mods to the losing end of a separator', { kind: 'moveMods', mods: ['Alpha'], place: { kind: 'separator', name: 'Lower' }, end: 'losing' }, ['Beta (off)', '[Upper]', 'Gamma', 'Alpha', '[Lower]', 'Delta']],
+      ['moving mods to the winning end of the ungrouped mods', { kind: 'moveMods', mods: ['Gamma'], place: { kind: 'ungrouped' }, end: 'winning' }, ['Alpha', 'Beta (off)', '[Upper]', '[Lower]', 'Gamma', 'Delta']],
+      ['moving mods beside a mod', { kind: 'moveMods', mods: ['Delta', 'Alpha'], place: { kind: 'mod', name: 'Gamma' }, end: 'losing' }, ['Beta (off)', '[Upper]', 'Gamma', 'Alpha', 'Delta', '[Lower]']],
+      ['moving a separator and its mods to the losing end', { kind: 'moveSeparators', separators: ['Upper'], place: { kind: 'modOrder' }, end: 'losing' }, ['Gamma', '[Lower]', 'Alpha', 'Beta (off)', '[Upper]', 'Delta']],
+      ['adding an entry at the winning end', { kind: 'addAtWinningEnd', entry: { kind: 'mod', name: 'New' } }, ['New (off)', ...MODS_AS_LISTED]],
+      ['adding a separator after a mod', { kind: 'addSeparator', separator: 'Fresh', anchor: { kind: 'mod', name: 'Gamma' } }, ['Alpha', 'Beta (off)', '[Upper]', 'Gamma', '[Fresh]', '[Lower]', 'Delta']],
+      ['renaming a mod', { kind: 'renameMod', from: 'Delta', to: 'Omega' }, ['Alpha', 'Beta (off)', '[Upper]', 'Gamma', '[Lower]', 'Omega']],
+      ['renaming a separator', { kind: 'renameSeparator', from: 'Lower', to: 'Bottom' }, ['Alpha', 'Beta (off)', '[Upper]', 'Gamma', '[Bottom]', 'Delta']],
+      ['dropping a mod', { kind: 'dropMod', mod: 'Gamma' }, ['Alpha', 'Beta (off)', '[Upper]', '[Lower]', 'Delta']],
+      ['dropping a separator', { kind: 'dropSeparator', separator: 'Upper' }, ['Alpha', 'Beta (off)', 'Gamma', '[Lower]', 'Delta']],
+    ])('shows %s to the next read of the order', async (_, change, order) => {
+      const written = await changeMods(change);
+      expect(written.wrote).toBe(true);
+      expect(await modOrderOf(adapter)).toEqual(order);
+    });
   });
 });

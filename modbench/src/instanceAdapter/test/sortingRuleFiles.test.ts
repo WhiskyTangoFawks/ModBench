@@ -8,6 +8,7 @@ import { basename, join } from 'node:path';
 import { type InstanceAdapter } from '../instanceAdapter';
 import { adapterOver } from '../../test/support/adapterOver';
 import { cloneCorpusFixture } from '../../test/support/corpusFixture';
+import { implementations, type Subject } from './adapterContract';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -125,6 +126,38 @@ describe('the MO2 Instance adapter', () => {
       await expect(adapter.changeMasterlist({ masterlist: 'new masterlist', prelude: 'new prelude' }, trashing([]))).rejects.toThrow(/EISDIR/);
 
       await expect(readFile(join(root, 'masterlist.yaml'), 'utf8')).rejects.toThrow(/ENOENT/);
+    });
+  });
+});
+
+describe.each(implementations)('$name holds the order changes\' contract', (implementation) => {
+  let subject: Subject;
+  let adapter: InstanceAdapter;
+  beforeEach(async () => {
+    subject = await implementation.subject();
+    adapter = subject.adapter;
+  });
+  afterEach(() => subject.dispose());
+
+  describe('userlist', () => {
+    const userlistOf = async () => (await adapter.reading()).sortingRuleFiles.userlist;
+
+    it('makes the userlist when it is absent, and shows it to the next read', async () => {
+      expect(await adapter.changeUserlist([{ plugin: 'B.esp', after: ['A.esp'] }])).toEqual({ wrote: true });
+      expect(await userlistOf()).toMatchObject({ kind: 'text', text: 'plugins:\n  - name: B.esp\n    after:\n      - A.esp\n' });
+    });
+
+    it('writes nothing for a rule the userlist holds', async () => {
+      await adapter.changeUserlist([{ plugin: 'B.esp', after: ['A.esp'] }]);
+      const held = await userlistOf();
+
+      expect(await adapter.changeUserlist([{ plugin: 'B.esp', after: ['A.esp'] }])).toEqual({ wrote: false });
+      expect(await userlistOf()).toEqual(held);
+    });
+
+    it('makes no userlist for no rule', async () => {
+      expect(await adapter.changeUserlist([])).toEqual({ wrote: false });
+      expect(await userlistOf()).toMatchObject({ kind: 'absent' });
     });
   });
 });

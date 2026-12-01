@@ -12,7 +12,6 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
   return { ...actual, realpath: vi.fn(actual.realpath) };
 });
-
 vi.mock('vscode', () => fakeVscodeModule());
 
 describe('the folders restore refuses', () => {

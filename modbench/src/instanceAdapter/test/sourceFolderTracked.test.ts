@@ -8,7 +8,6 @@ import { adapterOver } from '../../test/support/adapterOver';
 import { instanceOnDisk } from './instanceOnDisk';
 
 const listings = vi.hoisted(() => ({ asked: [] as string[], failNext: false }));
-
 vi.mock('vscode', () => fakeVscodeModule());
 vi.mock('node:child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:child_process')>();

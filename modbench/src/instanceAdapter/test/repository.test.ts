@@ -16,6 +16,17 @@ import { hostGitDisabled, hostGitHolding, hostGitHoldingNone, hostWithoutGit, ty
 import type { HostGit } from '../../ports/repository';
 
 vi.mock('vscode', () => fakeVscodeModule());
+const spawns = vi.hoisted(() => vi.fn<(file: string, args: string[], options: unknown) => Promise<unknown>>());
+vi.mock('node:child_process', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:child_process')>();
+  const { promisify } = await import('node:util');
+  spawns.mockImplementation(promisify(actual.execFile));
+  return { ...actual, execFile: Object.assign(vi.fn(actual.execFile), { [promisify.custom]: spawns }) };
+});
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  return { ...actual, readdir: vi.fn(actual.readdir) };
+});
 
 let root: string;
 
@@ -1334,6 +1345,13 @@ describe('the MO2 adapter\'s submodules', () => {
 });
 
 describe('a mod folder committed', () => {
+  let root: string;
+
+  afterEach(async () => {
+    diskCheckedBy({ name: () => undefined, leaveUnnamed: () => undefined, settling: () => undefined });
+    await rm(root, { recursive: true, force: true });
+  });
+
   const git = (...args: string[]): string => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
 
   async function put(file: string, text = 'x'): Promise<void> {
@@ -1356,11 +1374,6 @@ describe('a mod folder committed', () => {
   }
 
   const HELD_WHOLE = '# Mod folders this repository holds whole\n!/mods/ModA/*\n/mods/ModA/meta.ini\n# End of mod folders this repository holds whole';
-
-  afterEach(async () => {
-    diskCheckedBy({ name: () => undefined, leaveUnnamed: () => undefined, settling: () => undefined });
-    await rm(root, { recursive: true, force: true });
-  });
 
   it('commits the files of the folder alone, whatever else is staged or changed', async () => {
     const adapter = await repository();
@@ -1411,6 +1424,12 @@ describe('a mod folder committed', () => {
 describe('the folders git holds whole', () => {
   const foldersHeldWhole = (instanceRoot: string, folders: readonly string[]): Promise<ReadonlySet<string>> => adapterOver(instanceRoot).foldersHeldWhole(folders);
 
+  let root: string;
+
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
   async function instanceIgnoring(ignoreList: string, files: readonly string[]): Promise<void> {
     root = await mkdtemp(join(tmpdir(), 'modbench-held-whole-'));
     execFileSync('git', ['init', '-q'], { cwd: root });
@@ -1422,12 +1441,10 @@ describe('the folders git holds whole', () => {
   }
 
   const WHITELIST = '/*\n!/.gitignore\n!/mods/\n/mods/*\n!/mods/*/\n/mods/*/*\n!/mods/*/*.manifest.json\n';
-  const FILES = ['mods/Cloned/Cloned.manifest.json', 'mods/Held/a.esp', 'mods/Held/meta.ini', 'mods/Held/textures/b.dds', 'mods/Kept/a.esp', 'mods/Kept/meta.ini'];
-  const LETS_IN_HELD = '!/mods/Held/**\n';
 
-  afterEach(async () => {
-    await rm(root, { recursive: true, force: true });
-  });
+  const FILES = ['mods/Cloned/Cloned.manifest.json', 'mods/Held/a.esp', 'mods/Held/meta.ini', 'mods/Held/textures/b.dds', 'mods/Kept/a.esp', 'mods/Kept/meta.ini'];
+
+  const LETS_IN_HELD = '!/mods/Held/**\n';
 
   it.each([
     ['a folder the ignore list lets in with one line for the folder', true, LETS_IN_HELD, [], 'mods/Held'],
@@ -1487,7 +1504,13 @@ describe('the folders git holds whole', () => {
 });
 
 describe('the files git holds in a folder', () => {
+  let root: string;
+
   const made: string[] = [];
+
+  afterEach(async () => {
+    await Promise.all([root, ...made.splice(0)].map((folder) => rm(folder, { recursive: true, force: true })));
+  });
 
   async function folder(name: string): Promise<string> {
     const path = await mkdtemp(join(tmpdir(), `modbench-files-held-${name}-`));
@@ -1514,10 +1537,6 @@ describe('the files git holds in a folder', () => {
     const held = await adapterOver(root).filesHeldByGit(folders);
     return folders.map((one) => [...held.get(one) ?? ['not answered']].sort());
   };
-
-  afterEach(async () => {
-    await Promise.all([root, ...made.splice(0)].map((folder) => rm(folder, { recursive: true, force: true })));
-  });
 
   it('is each file a mod folder\'s ignore list lets in, tracked or new, by its path in the folder', async () => {
     await instance({
@@ -1651,18 +1670,6 @@ describe('the git a gesture runs names each file it writes, and nothing it only 
 
     expect({ named: [...new Set(named)], unnamed }).toEqual({ named: [join(root, '.gitmodules')], unnamed: 0 });
   });
-});
-
-const spawns = vi.hoisted(() => vi.fn<(file: string, args: string[], options: unknown) => Promise<unknown>>());
-vi.mock('node:child_process', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('node:child_process')>();
-  const { promisify } = await import('node:util');
-  spawns.mockImplementation(promisify(actual.execFile));
-  return { ...actual, execFile: Object.assign(vi.fn(actual.execFile), { [promisify.custom]: spawns }) };
-});
-vi.mock('node:fs/promises', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('node:fs/promises')>();
-  return { ...actual, readdir: vi.fn(actual.readdir) };
 });
 
 const HOUR_MS = 3_600_000;

@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, vi, beforeEach, afterAll, beforeAll } from 'vitest';
+import { describe, it, expect, afterEach, vi, beforeEach, afterAll, beforeAll, onTestFinished } from 'vitest';
 import { mkdtemp, mkdir, rm, writeFile, symlink, rename, chmod, link } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
@@ -299,16 +299,18 @@ describe('the game folder Steam names', () => {
   });
 });
 
-let root: string;
-let instance: string;
-
 describe('the game folder a folder overlaps', () => {
+  let root: string;
+
+  let instance: string;
+
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), 'within-'));
     await mkdir(join(root, 'Fallout4', 'Data'), { recursive: true });
     await mkdir(join(root, 'Fallout4 deployed'));
     instance = await instanceOnDisk();
   });
+
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
     await rm(instance, { recursive: true, force: true });
@@ -777,11 +779,15 @@ describe('the versions of the game\'s and its script extender\'s programs, as MO
   });
 });
 
+const INI = 'ModOrganizer.ini';
+
 describe('the MO2 Instance adapter', () => {
   let root: string;
+  let adapter: InstanceAdapter;
 
   beforeEach(() => {
     root = cloneCorpusFixture();
+    adapter = adapterOver(root);
   });
   afterEach(async () => {
     await rm(root, { recursive: true, force: true });
@@ -795,6 +801,100 @@ describe('the MO2 Instance adapter', () => {
   };
 
   describe('parsed reads', () => {
+    describe('the reads beside the reading', () => {
+      it('answers the release of the game the settings name', async () => {
+        expect(await adapter.gameRelease()).toBe('Fallout4');
+      });
+
+      it('answers the game folder the game folder setting names, with its Data folder', async () => {
+        const game = await mkdtemp(join(tmpdir(), 'mo2-instance-gamefolder-'));
+        try {
+          await mkdir(join(game, 'Data'));
+
+          expect(await adapterOver(root, { gameFolderSettingValue: game }).gameFolder()).toEqual({ kind: 'found', root: game, dataFolder: join(game, 'Data') });
+        } finally {
+          await rm(game, { recursive: true, force: true });
+        }
+      });
+
+      it('answers the game folder with no depots when Steam holds no such game', async () => {
+        const game = await mkdtemp(join(tmpdir(), 'mo2-instance-gamefolder-'));
+        try {
+          await mkdir(join(game, 'Data'));
+
+          expect(await adapterOver(root, { gameFolderSettingValue: game }).gamePlace()).toEqual({ root: game, depots: [], depotProblems: [] });
+        } finally {
+          await rm(game, { recursive: true, force: true });
+        }
+      });
+
+      it.each<[string, (base: string, steam: string) => Promise<{ game: string; expected: object }>]>([
+        ['a Steam install that is not the game folder, beside it', async (base, steam) => {
+          const game = join(base, 'stock');
+          await mkdir(join(game, 'Data'), { recursive: true });
+          return { game, expected: { root: game, steamRoot: steam } };
+        }],
+        ['a Steam install the game folder reaches through a link, as the game folder', async (base) => {
+          const linked = join(base, 'link');
+          await symlink(join(base, 'library'), linked);
+          return { game: join(linked, 'steamapps', 'common', 'Fallout 4'), expected: { root: join(linked, 'steamapps', 'common', 'Fallout 4') } };
+        }],
+      ])('answers %s, with its depots', async (_case, arrange) => {
+        const base = await mkdtemp(join(tmpdir(), 'mo2-instance-steamlib-'));
+        onTestFinished(() => rm(base, { recursive: true, force: true }));
+        const machine = await steamIn(base);
+        await writeAppManifestOfDepot(join(base, 'library'));
+        const { game, expected } = await arrange(base, steamGameIn(base));
+
+        expect(await adapterOver(root, { gameFolderSettingValue: game, machine }).gamePlace()).toEqual({
+          ...expected, steamApp: 377160, depots: [INSTALLED_DEPOT], depotProblems: [],
+        });
+      });
+
+      it('answers none when the game folder is not found', async () => {
+        expect(await adapterOver(root, {}).gamePlace()).toBeUndefined();
+      });
+    });
+
+    describe('the reading', () => {
+      it('answers the versions of the game\'s program and its script extender\'s loader, read from the game folder', async () => {
+        const game = await mkdtemp(join(tmpdir(), 'mo2-instance-versions-'));
+        try {
+          await mkdir(join(game, 'Data'));
+          await writeFile(join(game, 'Fallout4.exe'), windowsProgram({ version: versionInfo([1, 10, 163, 0]) }));
+
+          const { programVersions } = await adapterOver(root, { gameFolderSettingValue: game }).reading();
+
+          expect(programVersions).toEqual({
+            kind: 'found', game: { kind: 'read', version: '1.10.163.0' }, extender: { kind: 'notFound', program: 'f4se_loader.exe' },
+          });
+        } finally {
+          await rm(game, { recursive: true, force: true });
+        }
+      });
+
+      it('answers the game folder as not found, with its Data folder unresolved, when no game folder is found', async () => {
+        const reading = await adapter.reading();
+
+        expect(reading.gameFolder.kind).toBe('notFound');
+        expect(reading.programVersions).toEqual({ kind: 'unresolved' });
+        expect([reading.dataFolderPlugins, reading.dataFolderFiles, reading.dataFolderArchives]).toEqual([{ kind: 'unresolved' }, { kind: 'unresolved' }, { kind: 'unresolved' }]);
+        expect([reading.creationClubList, reading.archiveList]).toEqual([[], []]);
+      });
+
+    });
+
+    it("answers the settings' own gamePath as a place it looked, not set, when the settings hold none", async () => {
+      await writeFile(join(root, INI), '[General]\r\ngameName=Fallout 4\r\nselected_profile=@ByteArray(Default)\r\n');
+
+      const folder = await adapter.gameFolder();
+
+      expect(folder).toMatchObject({
+        kind: 'notFound',
+        looked: expect.arrayContaining([{ place: "ModOrganizer.ini's gamePath", answer: 'not set' }]) as unknown,
+      });
+    });
+
     describe('the game folder\'s facts', () => {
       let game: string;
 

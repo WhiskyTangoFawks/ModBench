@@ -12,6 +12,10 @@ import type { FileProblems } from '../../ports/fileProblems';
 import { tmpdir } from 'node:os';
 
 vi.mock('vscode', () => fakeVscodeModule());
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  return { ...actual, stat: vi.fn(actual.stat) };
+});
 
 describe('a file\'s hash, as mEdit\'s manifest carries it', () => {
   it.each([
@@ -43,11 +47,6 @@ describe('a file\'s MD5', () => {
     const { adapter } = mo2InstanceHolding({ 'downloads/a.7z': body });
     expect(expectKind(await adapter.downloadedFileQuery('a.7z'), 'read').answer?.md5).toBe(md5);
   });
-});
-
-vi.mock('node:fs/promises', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('node:fs/promises')>();
-  return { ...actual, stat: vi.fn(actual.stat) };
 });
 
 const HASH_OF_AAAA = 'Mr+EvxoNp0I=';

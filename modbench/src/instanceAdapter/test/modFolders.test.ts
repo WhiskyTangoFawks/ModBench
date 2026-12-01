@@ -1,35 +1,17 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { MoveToTrash } from '../../ports/trash';
-import { access, mkdir, readdir, readFile, rename as fsRename, rm, stat, writeFile } from 'node:fs/promises';
-import { type PathLike } from 'node:fs';
+import { access, mkdir, readdir, readFile, rename as fsRename, rm, symlink, writeFile } from 'node:fs/promises';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { present } from '../../ports/present';
-import { join } from 'node:path';
+import { dirname, join, normalize } from 'node:path';
 import { type InstanceAdapter } from '../instanceAdapter';
 import { adapterOver } from '../../test/support/adapterOver';
 import { assertOnlyChanged, cloneCorpusFixture, modFolderNames, snapshotTree } from '../../test/support/corpusFixture';
+import { onPosix } from '../../test/support/platform';
+import { implementationsOver, type Subject } from './adapterContract';
 
 vi.mock('vscode', () => fakeVscodeModule());
-const real = vi.hoisted(() => ({
-  rename: undefined as typeof import('node:fs/promises').rename | undefined,
-  stat: undefined as typeof import('node:fs/promises').stat | undefined,
-  readdir: undefined as typeof import('node:fs/promises').readdir | undefined,
-  readFile: undefined as typeof import('node:fs/promises').readFile | undefined,
-}));
-vi.mock('node:fs/promises', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('node:fs/promises')>();
-  real.rename = actual.rename;
-  real.stat = actual.stat;
-  real.readdir = actual.readdir;
-  real.readFile = actual.readFile;
-  return { ...actual, rename: vi.fn(actual.rename), stat: vi.fn(actual.stat), readdir: vi.fn(actual.readdir), readFile: vi.fn(actual.readFile) };
-});
-
-const actualRename = (from: PathLike, to: PathLike): Promise<void> => present(real.rename, 'the real rename')(from, to);
-const actualStat = present(real.stat, 'the real stat');
-const actualReaddir = present(real.readdir, 'the real readdir');
-const actualReadFile = present(real.readFile, 'the real readFile');
 const TRASH: MoveToTrash = (file) => rm(file);
 
 async function isThere(path: string): Promise<boolean> {
@@ -50,11 +32,70 @@ describe('the MO2 Instance adapter', () => {
     adapter = adapterOver(root);
   });
   afterEach(async () => {
-    vi.mocked(fsRename).mockImplementation(actualRename);
-    vi.mocked(stat).mockImplementation(actualStat);
-    vi.mocked(readdir).mockImplementation(actualReaddir);
-    vi.mocked(readFile).mockImplementation(actualReadFile);
     await rm(root, { recursive: true, force: true });
+  });
+
+  describe('parsed reads', () => {
+    it('answers every mod folder as the entry it holds, with its path and the name MO2 knows its mod by', async () => {
+      const folders = (await adapter.reading()).modFolders?.all;
+
+      expect(folders).toContainEqual({
+        kind: 'mod', name: 'Unofficial Fallout 4 Patch', path: join(root, 'mods', 'Unofficial Fallout 4 Patch'), modName: 'Unofficial Fallout 4 Patch',
+      });
+      expect(folders).toContainEqual({
+        kind: 'separator',
+        name: 'Unassigned (Modlist Development)',
+        path: join(root, 'mods', 'Unassigned (Modlist Development)_separator'),
+        modName: 'Unassigned (Modlist Development)_separator',
+      });
+    });
+
+    it('answers no entry for a folder named as the reserved overwrite folder, which mod sync would otherwise list as a mod', async () => {
+      await mkdir(join(root, 'mods', 'Overwrite'));
+
+      expect((await adapter.reading()).modFolders?.all.map((f) => f.name)).not.toContain('Overwrite');
+    });
+
+    describe('a folder an install is extracting into', () => {
+      const listed = async (): Promise<string[]> => present((await adapter.reading()).modFolders, 'the mod folders').all.map((f) => f.name);
+
+      it('is listed when an interrupted install left only its extraction', async () => {
+        await mkdir(join(root, 'mods', 'Left Over', '.medit_tmp_2147483646_new-abc123'), { recursive: true });
+
+        expect(await listed()).toContain('Left Over');
+      });
+    });
+
+    onPosix.it('(Windows cannot hold two names that differ only in case) answers each of two folders whose names differ only in case for the entry spelled as its own', async () => {
+      await mkdir(join(root, 'mods', 'ModA'));
+      await mkdir(join(root, 'mods', 'moda'));
+      const folders = present((await adapter.reading()).modFolders, 'the mod folders');
+
+      expect(folders.holding({ kind: 'mod', name: 'moda' })?.path).toBe(join(root, 'mods', 'moda'));
+      expect(folders.holding({ kind: 'mod', name: 'ModA' })?.path).toBe(join(root, 'mods', 'ModA'));
+    });
+
+    it('hands over a link it cannot follow rather than answering it as a folder', async () => {
+      await symlink(join(root, 'mods', 'Loop'), join(root, 'mods', 'Loop'));
+
+      const { modFolders, linkNotes } = await adapter.reading();
+
+      expect(modFolders?.all.map((f) => f.name)).not.toContain('Loop');
+      expect(linkNotes).toEqual([expect.stringContaining(join(root, 'mods', 'Loop'))]);
+    });
+
+    it('answers undefined when there is no folder for mods at all', async () => {
+      await rm(join(root, 'mods'), { recursive: true });
+
+      expect((await adapter.reading()).modFolders).toBeUndefined();
+    });
+
+    it('rejects when mods/ is there but cannot be listed, only its absence meaning there is no folder for mods', async () => {
+      await rm(join(root, 'mods'), { recursive: true });
+      await writeFile(join(root, 'mods'), 'not a directory');
+
+      await expect(adapter.reading()).rejects.toThrow(/ENOTDIR/);
+    });
   });
 
   describe('get in mods/', () => {
@@ -154,7 +195,7 @@ describe('the MO2 Instance adapter', () => {
     });
 
     it('counts a folder another program moved to the new name as renamed, and moves nothing', async () => {
-      await actualRename(join(root, 'mods', 'Harder VATS'), join(root, 'mods', 'Harder VATS 2'));
+      await fsRename(join(root, 'mods', 'Harder VATS'), join(root, 'mods', 'Harder VATS 2'));
       const moved = await snapshotTree(root);
 
       await adapter.renameModFolder('Harder VATS', 'Harder VATS 2');
@@ -189,6 +230,72 @@ describe('the MO2 Instance adapter', () => {
       })).toBe(false);
 
       expect(trashed).toEqual([]);
+    });
+  });
+});
+
+const trash = (path: string): Promise<void> => rm(path, { recursive: true, force: true });
+
+describe.each(implementationsOver('holdings-instance'))('$name holds the contract of what the instance holds', (implementation) => {
+  let subject: Subject;
+  let adapter: InstanceAdapter;
+  beforeEach(async () => {
+    subject = await implementation.subject();
+    adapter = subject.adapter;
+  });
+  afterEach(() => subject.dispose());
+
+  const folderNames = async (): Promise<string[]> => ((await adapter.reading()).modFolders?.all ?? []).map((folder) => folder.name).sort();
+
+  describe('mod folders', () => {
+    it('gives no folder to a name that reaches outside the mods folder', async () => {
+      expect(await adapter.modFolderPath('Vanished/Mod')).toBeUndefined();
+      const held = await adapter.modFolderPath('Alpha');
+      expect(normalize(await adapter.modFolderPath('Nope') ?? '')).toBe(join(dirname(held ?? ''), 'Nope'));
+    });
+
+    it('refuses to create a folder that is there, in any case', async () => {
+      await expect(adapter.createModFolder('alpha')).rejects.toThrow(/is in the way/);
+      expect(await folderNames()).toEqual(['Alpha', 'Beta', 'Gamma']);
+    });
+
+    it('refuses to create a folder for a name that reaches outside the mods folder', async () => {
+      await expect(adapter.createModFolder('../escape')).rejects.toThrow('Not a valid mod name: "../escape"');
+      expect(await folderNames()).toEqual(['Alpha', 'Beta', 'Gamma']);
+    });
+
+    it('shows a folder it created to the next read', async () => {
+      await adapter.createModFolder('Fresh');
+      expect(await folderNames()).toEqual(['Alpha', 'Beta', 'Fresh', 'Gamma']);
+    });
+
+    it('refuses to rename a folder that is not there', async () => {
+      await expect(adapter.renameModFolder('Nope', 'Other')).rejects.toThrow('Mod not found in modlist: Nope');
+    });
+
+    it('refuses to rename a folder to the name of one that is there, in any case', async () => {
+      await expect(adapter.renameModFolder('Alpha', 'gamma')).rejects.toThrow(/is in the way/);
+      expect(await folderNames()).toEqual(['Alpha', 'Beta', 'Gamma']);
+    });
+
+    it('shows a folder it renamed to the next read', async () => {
+      await adapter.renameModFolder('alpha', 'Omega');
+      expect(await folderNames()).toEqual(['Beta', 'Gamma', 'Omega']);
+    });
+
+    it('trashes the folder that holds an entry, then holds none', async () => {
+      expect(await adapter.trashEntryFolder({ kind: 'mod', name: 'ALPHA' }, trash)).toBe(true);
+      expect(await folderNames()).toEqual(['Beta', 'Gamma']);
+      expect(await adapter.trashEntryFolder({ kind: 'mod', name: 'Alpha' }, trash)).toBe(false);
+    });
+
+    it('hands the trash the folder that holds an entry, and keeps the folder when the trash refuses it', async () => {
+      const handed: string[] = [];
+      const refusing = (path: string): Promise<void> => { handed.push(path); return Promise.reject(new Error('the trash is full')); };
+
+      await expect(adapter.trashEntryFolder({ kind: 'mod', name: 'Alpha' }, refusing)).rejects.toThrow('the trash is full');
+
+      expect({ handed, folders: await folderNames() }).toEqual({ handed: [await adapter.modFolderPath('Alpha')], folders: ['Alpha', 'Beta', 'Gamma'] });
     });
   });
 });
