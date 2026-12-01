@@ -6,7 +6,7 @@ vi.mock('vscode', () => fakeVscodeModule());
 
 import { pluginCommandsWith } from '../../test/support/pluginCommandsWith';
 import { fakeInstanceAdapter, readingFixture, repositoriesOf } from '../../test/support/fakeInstanceAdapter';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { isRefused, type MEditClient, type PluginAddress, type SourceModIn } from '../../client';
 import type { pluginCommands } from '../plugins';
 

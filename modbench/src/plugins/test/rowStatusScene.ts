@@ -1,6 +1,6 @@
 import { factsOver, type Shown } from './pluginsOver';
 import type { PluginLoadFailure, PluginMetadata } from '../../client';
-import { pluginMetadataFixture } from '../../client/test/fixtures';
+import { pluginMetadataFixture } from '../../test/support/fixtures';
 
 export const A = { name: 'A.esp', origin: 'SomeMod' };
 export const B = { name: 'B.esp', origin: 'SomeMod' };

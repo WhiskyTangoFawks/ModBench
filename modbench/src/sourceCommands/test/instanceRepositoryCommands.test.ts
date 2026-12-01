@@ -1,7 +1,7 @@
 import { ORDER_SENT } from '../../test/support/orderSent';
 import { describe, it, expect } from 'vitest';
 import { recordingTasks } from '../../test/support/recordingTasks';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { fakeInstanceAdapter, readingFixture, refusing, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { instanceRepositoryCommands } from '../instanceRepositoryCommands';
 import type { HostGit } from '../../ports/repository';

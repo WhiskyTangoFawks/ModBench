@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { editorVscode, executeCommand } from './editorVscode';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { forgetEditor } from './editorHarness';
 import { comparisonOf } from '../../test/support/comparison';
 import { settled } from '../../test/support/eventually';

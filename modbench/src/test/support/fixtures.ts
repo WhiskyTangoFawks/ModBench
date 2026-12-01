@@ -1,8 +1,8 @@
 import { vi } from 'vitest';
-import type { createMEditClient, PluginAddress, PluginMetadata, PluginRecordTypeCount, RecordSummary } from '..';
+import type { createMEditClient, PluginAddress, PluginMetadata, PluginRecordTypeCount, RecordSummary } from '../../client';
 import type { components } from '../../wire/generated/api';
 import type { InMemoryMEditClient } from './InMemoryMEditClient';
-import type { LoadOrderSnapshot, ReadCancellation } from '../MEditClient';
+import type { LoadOrderSnapshot, ReadCancellation } from '../../client/MEditClient';
 import { isReadFailed } from '../../wire/readFailed';
 
 type CompiledPlugin = components['schemas']['CompiledPlugin'];

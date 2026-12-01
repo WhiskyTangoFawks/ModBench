@@ -1,4 +1,4 @@
-import { EMPTY_SNAPSHOT, loadOrderStatusEventFixture } from './fixtures';
+import { EMPTY_SNAPSHOT, loadOrderStatusEventFixture } from '../../test/support/fixtures';
 import { describe, it, expect } from 'vitest';
 import type { MEditClient } from '../MEditClient';
 import { settled as until } from '../../test/support/eventually';

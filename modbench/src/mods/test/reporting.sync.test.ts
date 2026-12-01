@@ -4,7 +4,7 @@ import { registerModSyncCommand, modSyncOn } from '../modSync';
 import { handingOneChange } from '../../drivingLib/writingGesture';
 import { Instance } from '../../instanceLoader/instance';
 import { fakeInstanceAdapter, readingFixture } from '../../test/support/fakeInstanceAdapter';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { fakeWorkspace } from '../../test/support/fakeWorkspace';
 import { GAME_FOLDER_SETTING_ID } from '../../test/support/gameFolderSetting';
 

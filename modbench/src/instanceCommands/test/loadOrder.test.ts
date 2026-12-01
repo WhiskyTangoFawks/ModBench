@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { LoadOrderOutcome } from '../../client';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { putLoadOrder, type ViewOrder, type LoadOrderSource } from '../loadOrder';
 
 const APPLIED: LoadOrderOutcome = { outcome: 'applied', version: 7 };

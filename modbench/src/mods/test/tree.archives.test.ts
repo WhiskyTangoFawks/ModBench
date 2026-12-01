@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { Uri } from '../../test/support/vscodeMock';
 import { archivedFileUri, registerArchiveFiles, registerArchiveOpen, revealArchivedFile } from '../archiveFiles';
 import { recordingReporter } from '../../test/support/surfacingDoubles';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 
 vi.mock('vscode', () => ({
   window: { showOpenDialog: () => Promise.resolve([{ fsPath: '/games/Fallout4/Data/Chosen.ba2' }]) },

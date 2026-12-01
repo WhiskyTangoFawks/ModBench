@@ -1,5 +1,5 @@
 import type { RecordEditChangesOutcome } from '../../client';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { WEBVIEW_TO_EXTENSION, type ArrayParentContext, type StringValueContext } from '../../wire/messages';
 import { editAnswered, editorOver } from './editorHarness';
 

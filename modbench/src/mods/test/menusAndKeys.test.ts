@@ -26,7 +26,7 @@ import { FakeTreeView } from '../../drivingLib/test/nameFilterViewHarness';
 import type { VersionInGitOutcome, PluginAddress, WriteRefused } from '../../client';
 import { gestureName, phrase } from '../../ports/phrase';
 import { sourceCommands, type SourceCommands, type InitProgress } from '../../sourceCommands/sourceCommands';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { recordingTasks } from '../../test/support/recordingTasks';
 import type { Argument, ArgumentOf } from '../../wire/argument';
 import { Refusal } from '../../drivingLib/refusal';

@@ -8,7 +8,7 @@ import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import type { ModToVersionInGit } from '../../client';
 import type { BuildMod, BuildOutcome } from '../../client/MEditClient';
 import type { InstallationFileReader } from '../../instanceAdapter/instanceAdapter';

@@ -1,12 +1,12 @@
 import { modOfOriginIn } from '../../test/support/instanceValueFixture';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { documentChanges, editorProviderDisposals, editorProviders, editorVscode, fakePanel, fileSystems, type FakePanel, textDocuments } from './editorVscode';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { editorOver, forgetEditor, NO_MODS, pageGlobal, renderedUri, type ModFacts } from './editorHarness';
 import { WEBVIEW_TO_EXTENSION } from '../../wire/messages';
 import { comparisonOf } from '../../test/support/comparison';
 import { DATA_DIRECTORY_ORIGIN, samePluginAddress } from '../../wire/pluginAddress';
-import { holdsLoadOrder, changeNamesPlugin } from '../../client/test/says';
+import { holdsLoadOrder, changeNamesPlugin } from '../../test/support/says';
 import { settled } from '../../test/support/eventually';
 import { loadOrderComing } from '..';
 import type { RecordIndexProgress } from '../../client';

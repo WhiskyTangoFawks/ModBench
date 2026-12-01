@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { commandHandlers, editorVscode, type FakePanel } from './editorVscode';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { editorOver, forgetEditor, editAnswered } from './editorHarness';
 import { WEBVIEW_TO_EXTENSION } from '../../wire/messages';
 import { comparisonOf } from '../../test/support/comparison';
-import { pluginMetadataFixture } from '../../client/test/fixtures';
-import { holdsLoadOrder, changeNamesPlugin } from '../../client/test/says';
+import { pluginMetadataFixture } from '../../test/support/fixtures';
+import { holdsLoadOrder, changeNamesPlugin } from '../../test/support/says';
 import { settled } from '../../test/support/eventually';
 import { COPY_PLUGIN, makeEditor } from './editorScene';
 import { applied, FILE, height, makeDeps, plugin } from './applyRecordEditScene';

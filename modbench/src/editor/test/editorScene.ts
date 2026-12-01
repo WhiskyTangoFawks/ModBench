@@ -1,8 +1,8 @@
 import { beforeEach, expect } from 'vitest';
 import { executed, type FakePanel } from './editorVscode';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { editorOver, fakeLoadOrder, NO_MODS } from './editorHarness';
-import { pluginMetadataFixture } from '../../client/test/fixtures';
+import { pluginMetadataFixture } from '../../test/support/fixtures';
 import { settled } from '../../test/support/eventually';
 
 export const COPY_PLUGIN = { name: 'A.esp', origin: 'ModA' };

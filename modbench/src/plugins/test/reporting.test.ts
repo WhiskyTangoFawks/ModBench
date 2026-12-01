@@ -4,12 +4,12 @@ vi.mock('vscode', () => import('./vscodeHost'));
 
 import { DiagnosticSeverity, host, Uri } from './vscodeHost';
 import { factsOver, pluginsOf, pluginsOver } from './pluginsOver';
-import { pluginMetadataFixture } from '../../client/test/fixtures';
+import { pluginMetadataFixture } from '../../test/support/fixtures';
 import { settled, settled as until } from '../../test/support/eventually';
 import { FakeInstance } from '../../test/support/fakeInstance';
 import type { PluginSyncRun } from '../../pluginCommands/plugins';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
-import { holdsLoadOrder } from '../../client/test/says';
+import { holdsLoadOrder } from '../../test/support/says';
 import { handingOneChange } from '../../drivingLib/writingGesture';
 import { ambientWrites, collectingWrites } from '../../instanceLoader/ambientWrites';
 import { WrittenFiles } from '../../instanceLoader/writtenFiles';

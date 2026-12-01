@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import { modOfOriginIn } from '../../test/support/instanceValueFixture';
 import { sourceModRepositoriesOver } from '..';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
-import { pluginMetadataFixture } from '../../client/test/fixtures';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
+import { pluginMetadataFixture } from '../../test/support/fixtures';
 import { settled } from '../../test/support/eventually';
 
 vi.mock('vscode', () => ({

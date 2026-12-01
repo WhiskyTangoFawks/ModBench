@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { MEditClient, RecordIndexChange } from '..';
-import { loadOrderStatusEventFixture } from './fixtures';
+import { loadOrderStatusEventFixture } from '../../test/support/fixtures';
 import { fakeMEdit, runningMEdit, jsonResponse, noContent, routedFetch } from './fakeMEdit';
 import { answered } from './healthAnswer';
 import { settled as until } from '../../test/support/eventually';

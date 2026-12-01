@@ -9,7 +9,7 @@ import type { DocumentName } from '../../client';
 import type { EntryNames, SymbolOwner } from '../../symbolNames/symbolNames';
 import { FileConflictLookup, type CopyAt, type StackedFile } from '../../instanceLoader/fileConflictIndex';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
-import { pluginMetadataFixture } from '../../client/test/fixtures';
+import { pluginMetadataFixture } from '../../test/support/fixtures';
 
 const FILE = '/instance/source/Mod/plugin-source/Mod.esp/Npc.json';
 const TEXT = '{ "Model": "Actors\\\\Npc.nif" }';

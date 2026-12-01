@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { commandHandlers, editorVscode, executed, showQuickPick, commandHandlers as handlers, progressShown, documentCloses, fileSystemOptions, fileSystems, showTextDocument, type QuickPickItemLike } from './editorVscode';
 import { forgetEditor, register, editAnswered, editorOver } from './editorHarness';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import type { CopyItem, RecordAt, CompareResult, PluginAddress, PluginMetadata } from '../../client';
 import type { ItemRefusal } from '../../ports/selectionOutcome';
 import type { SourceEditing } from '../../textDocuments/sourceEditing';
 import { TreeItem, type FakeUri } from '../../test/support/vscodeMock';
-import { pluginMetadataFixture } from '../../client/test/fixtures';
+import { pluginMetadataFixture } from '../../test/support/fixtures';
 import { recordingReporter, scriptedDialog, type RecordingReporter } from '../../test/support/surfacingDoubles';
 import { present } from '../../ports/present';
 import { oneAtATime, type OneAtATime } from '../../textDocuments/oneAtATime';

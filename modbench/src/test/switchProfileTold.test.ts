@@ -7,7 +7,7 @@ import { rm } from 'node:fs/promises';
 import { Instance } from '../instanceLoader/instance';
 import { writesToldTo } from '../repositoriesLib/writesTold';
 import { instanceCommands } from '../instanceCommands/instanceCommands';
-import { InMemoryMEditClient } from '../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from './support/InMemoryMEditClient';
 import { fakeWorkspace } from './support/fakeWorkspace';
 import { GAME_FOLDER_SETTING_ID } from './support/gameFolderSetting';
 import { cloneCorpusFixture } from './support/corpusFixture';

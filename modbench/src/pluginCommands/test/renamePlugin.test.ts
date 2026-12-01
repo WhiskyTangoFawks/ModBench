@@ -10,7 +10,7 @@ import { pluginCommandsWith } from '../../test/support/pluginCommandsWith';
 import { fakeInstanceAdapter, pluginFilesHeld, readingFixture } from '../../test/support/fakeInstanceAdapter';
 import { heldTexts, type FileChanges } from '../../symbolNames/symbolNames';
 import { BUILD_FILE } from '../../wire/sourceMod';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 
 const PLUGIN = { name: 'Patch Mod.esp', origin: 'Patch Mod' };
 

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import type { MEditClient } from '..';
-import { EMPTY_SNAPSHOT, notificationEventFixture, recordedThrows } from './fixtures';
+import { EMPTY_SNAPSHOT, notificationEventFixture, recordedThrows } from '../../test/support/fixtures';
 import { leveledLog } from '../../test/support/leveledLog';
 import { settled, settled as until } from '../../test/support/eventually';
 import { fakeMEdit, isMark, noContent, runningMEdit, routedFetch } from './fakeMEdit';

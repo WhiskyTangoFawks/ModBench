@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 import { applyEdit, commandHandlers } from './editorVscode';
 import type { RecordEditChangesOutcome } from '../../client';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { recordingReporter } from '../../test/support/surfacingDoubles';
 import { oneAtATime } from '../../textDocuments/oneAtATime';
 import { WEBVIEW_TO_EXTENSION, type RecordEditEnvelope } from '../../wire/messages';

@@ -3,7 +3,7 @@ import { DataTransfer, host, Uri } from './vscodeHost';
 import { factsOver, settle } from './pluginsOver';
 import { browserClient } from './browserRows';
 import type { PluginAddress, PluginMetadata } from '../../client';
-import { pluginMetadataFixture } from '../../client/test/fixtures';
+import { pluginMetadataFixture } from '../../test/support/fixtures';
 import type { InstanceValue } from '../../instanceLoader/instance';
 import type { LoadOrderPlugin, LoadOrderPluginLine } from '../../instanceLoader/loadOrderSnapshot';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';

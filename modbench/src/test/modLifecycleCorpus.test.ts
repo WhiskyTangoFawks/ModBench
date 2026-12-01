@@ -7,7 +7,7 @@ import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { modCommands } from '../modCommands/modCommands';
 import { entryRenameCommands } from '../modCommands/renameEntry';
-import { InMemoryMEditClient } from '../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from './support/InMemoryMEditClient';
 import { onDisk } from './onDisk';
 import {
   assertOnlyChanged, cloneCorpusFixture, DEFAULT_MODLIST as MODLIST, snapshotTree, textsUnder,

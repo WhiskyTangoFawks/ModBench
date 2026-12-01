@@ -4,7 +4,7 @@ import { fakeInstanceAdapter, readingFixture } from '../../test/support/fakeInst
 import { leveledLog } from '../../test/support/leveledLog';
 import { Instance } from '../instance';
 import { fakeWorkspace } from '../../test/support/fakeWorkspace';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 
 export type Fixture = Partial<InstanceReading> & Partial<Pick<InstanceAdapter, 'fileStamp'>>;
 

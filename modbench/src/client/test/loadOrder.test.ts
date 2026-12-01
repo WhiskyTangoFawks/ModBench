@@ -3,7 +3,7 @@ import { type LoadOrderOutcome, createMEditClient } from '..';
 import { settled, settled as until } from '../../test/support/eventually';
 import { answered } from './healthAnswer';
 import { jsonResponse, runningMEdit, fakeLogChannel, routedFetch } from './fakeMEdit';
-import { EMPTY_SNAPSHOT, loadOrderStatusEventFixture, IGNORED_THROWS } from './fixtures';
+import { EMPTY_SNAPSHOT, loadOrderStatusEventFixture, IGNORED_THROWS } from '../../test/support/fixtures';
 import { PassThrough } from 'node:stream';
 import { EventEmitter } from 'node:events';
 import { ABANDONED, BACKEND_FAILED, heldLaunch, loadOrderMEdit, pending, running, snapshot } from './loadOrderSenderScene';

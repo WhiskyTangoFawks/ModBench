@@ -17,7 +17,7 @@ import type { InstanceReading, Mod } from '../instanceAdapter/instanceAdapter';
 import { fakeInstanceAdapter, modFoldersOf, readingFixture } from './support/fakeInstanceAdapter';
 import { cloneCorpusFixture, DEFAULT_MODLIST } from './support/corpusFixture';
 import { adapterOver } from './support/adapterOver';
-import { InMemoryMEditClient } from '../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from './support/InMemoryMEditClient';
 
 const MOD = 'Freshly Installed Mod';
 

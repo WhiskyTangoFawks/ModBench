@@ -7,9 +7,9 @@ import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Instance, type InstanceSubscriber } from '../instanceLoader/instance';
-import { InMemoryMEditClient } from '../client/test/InMemoryMEditClient';
-import { pluginMetadataFixture, recordTypeCountFixture } from '../client/test/fixtures';
-import { changeNamesPlugin, holdsLoadOrder } from '../client/test/says';
+import { InMemoryMEditClient } from './support/InMemoryMEditClient';
+import { pluginMetadataFixture, recordTypeCountFixture } from './support/fixtures';
+import { changeNamesPlugin, holdsLoadOrder } from './support/says';
 import { ModListProvider } from '../mods/ModListProvider';
 import { OpenRows } from '../mods/openRows';
 import { registerModDecorations } from '../mods/modDecorations';

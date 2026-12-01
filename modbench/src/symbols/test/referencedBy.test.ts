@@ -10,7 +10,7 @@ import type { OriginFile } from '../../instanceLoader/instance';
 import { downloadedFileRowFixture } from '../../test/support/downloadedFileRowFixture';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { settled as until } from '../../test/support/eventually';
-import { pluginMetadataFixture } from '../../client/test/fixtures';
+import { pluginMetadataFixture } from '../../test/support/fixtures';
 
 const BASE = { name: 'Base.esm', origin: 'Base Mod' };
 const GUN = '000801:Base.esm';

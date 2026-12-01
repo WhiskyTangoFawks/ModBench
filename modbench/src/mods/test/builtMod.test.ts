@@ -9,7 +9,7 @@ import { FakeTreeView } from '../../drivingLib/test/nameFilterViewHarness';
 import type { PluginAddress } from '../../client';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import type { SourceCommands } from '../../sourceCommands/sourceCommands';
-import { compiledPluginFixture } from '../../client/test/fixtures';
+import { compiledPluginFixture } from '../../test/support/fixtures';
 import * as vscode from 'vscode';
 import { FakeCancellationToken } from '../../test/support/vscodeMock';
 import { present } from '../../ports/present';

@@ -2,10 +2,10 @@ import { expect } from 'vitest';
 import { settle, pluginsOf } from './pluginsOver';
 import { host, Uri } from './vscodeHost';
 import { FOUND } from './treeScene';
-import type { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import type { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import type { InstanceValue } from '../../instanceLoader/instance';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
-import { holdsLoadOrder } from '../../client/test/says';
+import { holdsLoadOrder } from '../../test/support/says';
 import { settled } from '../../test/support/eventually';
 
 export const ARMOR_SQL = 'SELECT form_key FROM "armo"';

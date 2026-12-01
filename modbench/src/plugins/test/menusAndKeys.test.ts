@@ -4,7 +4,7 @@ vi.mock('vscode', () => import('./vscodeHost'));
 
 import { host, TreeItemCheckboxState, TreeItem, Uri } from './vscodeHost';
 import { clientHoldingNothing, pluginsIndexedOver, indexedOver, pluginsOf, pluginsOver } from './pluginsOver';
-import { recordSummaryFixture, recordTypeCountFixture } from '../../client/test/fixtures';
+import { recordSummaryFixture, recordTypeCountFixture } from '../../test/support/fixtures';
 import { READ_SORTING_RULE_FILES } from '../../test/support/readSortingRuleFiles';
 import { present } from '../../ports/present';
 import { AgentCall } from '../../drivingLib/agentGesture';
@@ -13,7 +13,7 @@ import { refusing, type InstanceAnswers } from '../../test/support/fakeInstanceA
 import { aWriteInFlight } from '../../test/support/writeInFlight';
 import { FakeInstance } from '../../test/support/fakeInstance';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
-import type { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import type { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { pluginArgumentOf } from '../../drivingLib/argument';
 import { createFocusedView } from '../../drivingLib/focusedView';
 import { FOUND, SOME_MOD, Scene, heldNamed, linesOf, scene, valueOf } from './treeScene';

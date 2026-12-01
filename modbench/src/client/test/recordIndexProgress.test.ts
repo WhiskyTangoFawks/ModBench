@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { PluginLoadFailure, RecordIndexProgress } from '..';
-import { loadOrderStatusEventFixture } from './fixtures';
+import { loadOrderStatusEventFixture } from '../../test/support/fixtures';
 import { runningMEdit, routedFetch } from './fakeMEdit';
 import { settled as until } from '../../test/support/eventually';
 import { loadOrderStatusTick, makeClient, pushableStreamResponse, readyTickThatSettlesPutLoadOrder, reopeningStreams } from './httpClientScene';

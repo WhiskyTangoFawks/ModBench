@@ -1,4 +1,4 @@
-import type { LoadOrderRefusal, PluginAddress, PluginLoadFailure } from '../MEditClient';
+import type { LoadOrderRefusal, PluginAddress, PluginLoadFailure } from '../../client/MEditClient';
 import type { InMemoryMEditClient } from './InMemoryMEditClient';
 
 export interface Holds {

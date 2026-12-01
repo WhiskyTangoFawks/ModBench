@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FileRead, FoundGameFolder, GameFileTaken, GamePlace, InstallationFile, InstanceAdapter } from '../../instanceAdapter/instanceAdapter';
 import { manifestIn, writeManifestIn, type Manifest } from '../../manifestAdapter/manifestAdapter';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { fakeInstanceAdapter, modFoldersIn, readingFixture, refusing, repositoriesOf, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { GAME_FOLDER_NOT_FOUND } from '../../test/support/gameFolderNotFound';
 import { updateManifest, type UpdateManifestStatus } from '../updateManifest';

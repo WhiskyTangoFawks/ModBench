@@ -4,7 +4,7 @@ vi.mock('vscode', () => import('./vscodeHost'));
 
 import { host, Uri } from './vscodeHost';
 import { pluginsOver, settle } from './pluginsOver';
-import type { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import type { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { settled } from '../../test/support/eventually';
 import { ARMOR_SQL, documentAt, handedOff, pickedItems, pluginReads, rowsChanged } from './viewScene';
 

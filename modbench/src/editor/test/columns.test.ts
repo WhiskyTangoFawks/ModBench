@@ -3,7 +3,7 @@ import { columnStatuses, copyStatusMessage, type Standing } from '../columnStatu
 import { forAgent } from '../../ports/phrase';
 import { fileStanding } from '../fileStanding';
 import { editorVscode, executed } from './editorVscode';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { forgetEditor, NO_MODS, renderedUri, type ModFacts } from './editorHarness';
 import { comparisonOf } from '../../test/support/comparison';
 import { activeA, COPY_PLUGIN, inactiveA, makeEditor, readAnswered } from './editorScene';

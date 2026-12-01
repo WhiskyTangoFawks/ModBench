@@ -1,4 +1,4 @@
-import { IGNORED_THROWS, loadOrderStatusEventFixture } from './fixtures';
+import { IGNORED_THROWS, loadOrderStatusEventFixture } from '../../test/support/fixtures';
 import { vi } from 'vitest';
 import { leveledLog } from '../../test/support/leveledLog';
 import { createMEditClient } from '..';

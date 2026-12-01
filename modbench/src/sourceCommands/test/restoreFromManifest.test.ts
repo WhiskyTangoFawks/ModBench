@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import type { FileRead, FoundGameFolder, GameFolder, HashedFile, InstallationFile, InstanceReading } from '../../instanceAdapter/instanceAdapter';
 import { writeManifestIn, type Manifest, type ManifestPackage } from '../../manifestAdapter/manifestAdapter';
 import { buildFileOf, writeBuildFile } from '../../test/support/buildFiles';
@@ -14,7 +14,7 @@ import { GAME_FOLDER_NOT_FOUND } from '../../test/support/gameFolderNotFound';
 import { recordingTasks } from '../../test/support/recordingTasks';
 import { instanceRepositoryCommands, type RestoreStatus } from '../instanceRepositoryCommands';
 import { hostWithoutGit } from '../../test/support/hostGitDouble';
-import { holdsLoadOrder } from '../../client/test/says';
+import { holdsLoadOrder } from '../../test/support/says';
 import { settled } from '../../test/support/eventually';
 
 const HA = 'AAAAAAAAAAA=';

@@ -13,7 +13,7 @@ import type { ReadFailed } from '../../wire/readFailed';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { settled as until } from '../../test/support/eventually';
 import { present } from '../../ports/present';
-import { changeNamesPlugin, holdsLoadOrder } from '../../client/test/says';
+import { changeNamesPlugin, holdsLoadOrder } from '../../test/support/says';
 
 const QUEST = '000801:Mod.esp';
 const SOURCE = '/instance/source/Mod/plugin-source/Mod.esp/Quest.json';

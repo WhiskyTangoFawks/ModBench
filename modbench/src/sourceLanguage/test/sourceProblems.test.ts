@@ -4,10 +4,10 @@ vi.mock('vscode', () => import('./vscodeHost'));
 
 import { host } from './vscodeHost';
 import { LINKS_STATUS, RETRY_AFTER_MS, sourceFolders, sourceLanguageOver } from './sourceLanguageOver';
-import type { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import type { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import type { PluginProblems, RecordIndexChange } from '../../client';
-import { EMPTY_SNAPSHOT } from '../../client/test/fixtures';
-import { holdsLoadOrder, changeNamesPlugin } from '../../client/test/says';
+import { EMPTY_SNAPSHOT } from '../../test/support/fixtures';
+import { holdsLoadOrder, changeNamesPlugin } from '../../test/support/says';
 import { settled as until } from '../../test/support/eventually';
 
 const MISSING = '000ABC:Absent.esp';

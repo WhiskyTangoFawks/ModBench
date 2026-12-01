@@ -14,9 +14,9 @@ import { disposeLoaded, loader, type Fixture } from './loader';
 import { factsOf } from '../instanceFacts';
 import { modOrigin } from '../fileConflictIndex';
 import { fakeWorkspace } from '../../test/support/fakeWorkspace';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { writeManifestIn } from '../../manifestAdapter/manifestAdapter';
-import { holdsLoadOrder } from '../../client/test/says';
+import { holdsLoadOrder } from '../../test/support/says';
 import { settled } from '../../test/support/eventually';
 
 afterEach(disposeLoaded);

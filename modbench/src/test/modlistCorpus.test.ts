@@ -11,7 +11,7 @@ import {
 } from './support/corpusFixture';
 import { adapterOver, readModlistEntries } from './support/adapterOver';
 import { entryRenameCommands } from '../modCommands/renameEntry';
-import { InMemoryMEditClient } from '../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from './support/InMemoryMEditClient';
 import { onDisk } from './onDisk';
 
 const renamesOver = (dir: string) => entryRenameCommands({ adapter: adapterOver(dir), client: new InMemoryMEditClient() });

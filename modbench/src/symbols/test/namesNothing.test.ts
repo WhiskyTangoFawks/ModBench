@@ -11,7 +11,7 @@ import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { settled as until } from '../../test/support/eventually';
 import { REQUESTS_AT_ONCE } from '../../ports/bounded';
 import { localFailure, type ReadFailed } from '../../wire/readFailed';
-import { changeNamesPlugin } from '../../client/test/says';
+import { changeNamesPlugin } from '../../test/support/says';
 
 const MOD = { name: 'Mod.esp', origin: 'Mod' };
 const OTHER = { name: 'Other.esp', origin: 'Other' };

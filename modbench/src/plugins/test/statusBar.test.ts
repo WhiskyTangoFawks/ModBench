@@ -5,9 +5,9 @@ vi.mock('vscode', () => import('./vscodeHost'));
 import { host } from './vscodeHost';
 import { clientHoldingNothing, pluginsOf, pluginsOver } from './pluginsOver';
 import { present } from '../../ports/present';
-import { pluginMetadataFixture } from '../../client/test/fixtures';
-import { holdsLoadOrder, holdsNoLoadOrder } from '../../client/test/says';
-import type { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { pluginMetadataFixture } from '../../test/support/fixtures';
+import { holdsLoadOrder, holdsNoLoadOrder } from '../../test/support/says';
+import type { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { settled as until } from '../../test/support/eventually';
 

@@ -40,8 +40,8 @@ import {
 import type { MEditClient, ReadCancellation } from '../../client/MEditClient';
 import type { ModStatus } from '../../manifestAdapter/manifestAdapter';
 import { status } from '../../test/support/modStatusFixture';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
-import { EMPTY_SNAPSHOT } from '../../client/test/fixtures';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
+import { EMPTY_SNAPSHOT } from '../../test/support/fixtures';
 import { comparisonOf } from '../../test/support/comparison';
 import { FakeInstance } from '../../test/support/fakeInstance';
 import { fakeInstanceAdapter, fileIn, readingFixture, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';

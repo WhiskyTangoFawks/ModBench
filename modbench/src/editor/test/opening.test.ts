@@ -1,12 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { commandHandlers, contextKeys, disk, documentChanges, editorProviderOptions, editorProviders, editorVscode, executeCommand, executed, fakePanel, fileSystems, openedDocuments, type FakePanel, createQuickPick, showQuickPick, applyEdit, tabGroups, contentProviders, textDocuments } from './editorVscode';
 import * as vscode from 'vscode';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { editorOver, forgetEditor, pageGlobal, renderedUri, register, reporter } from './editorHarness';
 import { present } from '../../ports/present';
 import { comparisonOf } from '../../test/support/comparison';
 import { columnKey } from '../../wire/columnKey';
-import { holdsLoadOrder, changeNamesPlugin } from '../../client/test/says';
+import { holdsLoadOrder, changeNamesPlugin } from '../../test/support/says';
 import { settled } from '../../test/support/eventually';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { quickPickChoosing } from '../../drivingLib/test/quickPickDouble';

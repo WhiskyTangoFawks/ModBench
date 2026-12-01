@@ -3,7 +3,7 @@ import type { UnsavedDocumentChange, WriteRefused, MEditClient, RecordEditEnvelo
 import { settled, settled as until } from '../../test/support/eventually';
 import { answered } from './healthAnswer';
 import { fakeMEdit, jsonResponse, noContent, runningMEdit, routedFetch } from './fakeMEdit';
-import { EMPTY_SNAPSHOT } from './fixtures';
+import { EMPTY_SNAPSHOT } from '../../test/support/fixtures';
 import { makeClient, microtasksDrained, openStreamResponse } from './httpClientScene';
 
 const GUN = '/mod/plugin-source/A.esp/Gun.json';

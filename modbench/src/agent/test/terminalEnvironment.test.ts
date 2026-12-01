@@ -16,7 +16,7 @@ vi.mock('vscode', () => ({
 }));
 
 import { reachMEditFromTerminals } from '../terminalEnvironment';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 
 function fakeCollection() {
   const entries = new Map<string, { how: 'replace'; value: string }>();

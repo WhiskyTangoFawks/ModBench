@@ -6,7 +6,7 @@ import { host, TreeItemCollapsibleState, Uri } from './vscodeHost';
 import { deferred, factsOver, settle } from './pluginsOver';
 import { browserClient } from './browserRows';
 import type { PluginMetadata } from '../../client';
-import { recordSummaryFixture } from '../../client/test/fixtures';
+import { recordSummaryFixture } from '../../test/support/fixtures';
 import type { InstanceValue } from '../../instanceLoader/instance';
 import { filtersRecords, heldNamed, linesOf, nameOf, scene, valueOf } from './treeScene';
 import { A, Facts, held } from './rowStatusScene';

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { pluginSourceNames } from '..';
 import type { DocumentName } from '../MEditClient';
-import { InMemoryMEditClient } from './InMemoryMEditClient';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { localFailure } from '../../wire/readFailed';
 
 const SOURCE = '/instance/source/Mod/plugin-source/Mod.esp/Npc.json';

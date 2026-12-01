@@ -6,7 +6,7 @@ import { createMEditClient, type MEditClient, type LaunchOutcome } from '..';
 import { answered } from './healthAnswer';
 import { settled, settled as until } from '../../test/support/eventually';
 import { backendProcesses, clientOver, fakeLogChannel, spawnedBackend, fakeMEdit, runningMEdit, neverFetch } from './fakeMEdit';
-import { IGNORED_THROWS } from './fixtures';
+import { IGNORED_THROWS } from '../../test/support/fixtures';
 import { PassThrough, Readable } from 'node:stream';
 import { ABANDONED, BACKEND_FAILED, heldLaunch, loadOrderMEdit, running, snapshot } from './loadOrderSenderScene';
 import { makeClient } from './httpClientScene';
