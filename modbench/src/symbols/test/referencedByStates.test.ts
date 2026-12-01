@@ -2,8 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('vscode', () => import('./vscodeHost'));
 
-import { changeNamesPlugin } from '../../test/support/says';
-import { TARGET, reference, indexed, listOf } from './referrerListScene';
+import { reference, indexed, listOf } from './referrerListScene';
 
 describe('the Referenced By list — states', () => {
   it('says none was found, and has no rows, when nothing references the record', async () => {
@@ -46,13 +45,5 @@ describe('the Referenced By list — states', () => {
     expect(rest).toEqual([]);
     expect(error?.label).toBe('Failed to load: boom');
     expect(error?.tooltip).toBe('boom');
-  });
-
-  it('is a snapshot of the references in the active and compiled plugins: mEdit is asked once, however often the view asks for rows and whatever changes after', async () => {
-    const { client, children } = await listOf(indexed([reference({ formKey: '000002:Fallout4.esm' })]));
-    changeNamesPlugin(client, { name: '', origin: '' });
-    children();
-    children();
-    expect(client.calls.filter((c) => c.method.startsWith('getReferences'))).toEqual([{ method: 'getReferencesInActiveOrCompiledPlugins', args: [TARGET] }]);
   });
 });

@@ -9,6 +9,8 @@ import type { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient
 import { comparisonOf } from '../../test/support/comparison';
 import { present } from '../../ports/present';
 import { DATA_DIRECTORY_ORIGIN } from '../../wire/pluginAddress';
+import { changeNamesPlugin } from '../../test/support/says';
+import { TARGET, reference, indexed, listOf } from './referrerListScene';
 
 const ASKING_GUN = '000801:A.esp';
 const ASKING_GUN_FILE = '/source/ModA/plugin-source/A.esp/Gun.json';
@@ -82,5 +84,15 @@ describe('Referenced By on a record, answered in VS Code\'s References view (edi
 
     expect(await ask()).toBeUndefined();
     expect(reporter.reports).toEqual([{ severity: 'error', message: `Could not list what references ${ASKING_GUN}.`, detail: 'A.esp (ModA) holds no 000801:A.esp.' }]);
+  });
+});
+
+describe('the Referenced By list — states', () => {
+  it('is a snapshot of the references in the active and compiled plugins: mEdit is asked once, however often the view asks for rows and whatever changes after', async () => {
+    const { client, children } = await listOf(indexed([reference({ formKey: '000002:Fallout4.esm' })]));
+    changeNamesPlugin(client, { name: '', origin: '' });
+    children();
+    children();
+    expect(client.calls.filter((c) => c.method.startsWith('getReferences'))).toEqual([{ method: 'getReferencesInActiveOrCompiledPlugins', args: [TARGET] }]);
   });
 });

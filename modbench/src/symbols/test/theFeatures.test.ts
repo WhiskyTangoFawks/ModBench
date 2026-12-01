@@ -55,8 +55,8 @@ describe('each language feature asks the symbol under the place, of whatever kin
 });
 
 describe('Find All References lists the places the symbol\'s kind answers (symbols.md, The features, story 2)', () => {
-  const PLACED = { start: { line: 0, character: 12 }, end: { line: 0, character: 26 } };
-  const listing = (leftOut: string[], copies = [{ formKey: '000801:Mod.esp', plugin: { name: 'Mod.esp', origin: 'Mod' }, document: { kind: 'OwnFile' as const, location: FEATURE_FILE }, ranges: [PLACED] }]) =>
+  const FOUND_RANGE = { start: { line: 0, character: 12 }, end: { line: 0, character: 26 } };
+  const listing = (leftOut: string[], copies = [{ formKey: '000801:Mod.esp', plugin: { name: 'Mod.esp', origin: 'Mod' }, document: { kind: 'OwnFile' as const, location: FEATURE_FILE }, ranges: [FOUND_RANGE] }]) =>
     naming([NAMED_FILE], { arrange: (client) => { client.setQueryAnswer('getPlacedFileReferences', { copies, leftOut }); } });
 
   it('writes a line in the Output for each file it could not read, and no notification, a VS Code feature that answers in part (common.md, Reporting)', async () => {
@@ -406,29 +406,29 @@ describe('referenced by on a file (commands.md, `referenced by` under Symbol)', 
 });
 
 describe('Rename Symbol on a plugin\'s name is the plugin\'s rename (symbols.md, The features, story 6)', () => {
-  const MARKED = '*Mid.esp\r\n*bas|e.ESM\r\n';
-  const naming = (name?: string) => pluginLanguage({ owner: { ...ownerThatCannotReadAFile, nameAt: () => Promise.resolve(name === undefined ? undefined : { name }) } });
+  const PLUGINS_MARKED = '*Mid.esp\r\n*bas|e.ESM\r\n';
+  const pluginNaming = (name?: string) => pluginLanguage({ owner: { ...ownerThatCannotReadAFile, nameAt: () => Promise.resolve(name === undefined ? undefined : { name }) } });
 
   it('renames the plugin mod order resolves the name to, with the name VS Code asked for', async () => {
-    naming('base.ESM');
+    pluginNaming('base.ESM');
 
-    await host.rename(PLUGINS_TXT, MARKED, 'New.esm');
+    await host.rename(PLUGINS_TXT, PLUGINS_MARKED, 'New.esm');
 
     expect(pluginRenamed()).toEqual([['modbench.plugin.rename', undefined, undefined, { plugin: PLUGIN_BASE, name: 'New.esm' }]]);
   });
 
   it('offers the name under the place, as the file spells it', async () => {
-    naming('Base.esm');
+    pluginNaming('Base.esm');
 
-    expect(await host.prepareRename(PLUGINS_TXT, MARKED)).toEqual({ spans: 'base.ESM', placeholder: 'base.ESM' });
+    expect(await host.prepareRename(PLUGINS_TXT, PLUGINS_MARKED)).toEqual({ spans: 'base.ESM', placeholder: 'base.ESM' });
   });
 
   it('offers nothing where no plugin\'s name is, and renames nothing a name resolves to no plugin', async () => {
-    naming();
+    pluginNaming();
     await expect(host.prepareRename(PLUGINS_TXT, '*Go|ne.esp\r\n')).rejects.toThrow('Rename Symbol renames a plugin, a mod or a separator, or changes a record\'s FormKey or EditorID, and none is here.');
     await host.rename(PLUGINS_TXT, '*Go|ne.esp\r\n', 'New.esp');
     expect(pluginRenamed()).toEqual([]);
-    naming('Gone.esp');
+    pluginNaming('Gone.esp');
 
     await expect(host.rename(PLUGINS_TXT, '*Go|ne.esp\r\n', 'New.esp')).rejects.toThrow('Mod order resolves Gone.esp to no plugin.');
     expect(pluginRenamed()).toEqual([]);
@@ -461,31 +461,31 @@ describe('referenced by on a plugin (commands.md, `referenced by` under Symbol)'
 describe('a plugin\'s name, hover, completion and Go to Symbol (symbols.md, The features)', () => {
   const MID = { name: 'Mid.esp', origin: 'Mid Mod' };
   const rows = [PLUGIN_BASE, { name: 'Base.esm', origin: 'Other Mod' }, MID].map((row, line) => ({ ...row, path: `/data/${row.name}`, line, enabled: true, winning: row.origin !== 'Other Mod' }));
-  const naming = (name?: string, plugins: InstanceValue['plugins'] = rows) => pluginLanguage({
+  const pluginNaming = (name?: string, plugins: InstanceValue['plugins'] = rows) => pluginLanguage({
     plugins, owner: { ...ownerThatCannotReadAFile, nameAt: () => Promise.resolve(name === undefined ? undefined : { name }) },
     tooltip: ({ name: file, origin }) => [file, origin, 'read-only'],
   });
 
   it('has the tooltip of the row of the plugin mod order resolves the name to', async () => {
-    naming('base.ESM');
+    pluginNaming('base.ESM');
 
     expect(await host.hover(PLUGINS_TXT, '*Mid.esp\r\n*bas|e.ESM\r\n')).toEqual({ text: 'Base.esm\n\nBase Mod\n\nread-only', spans: 'base.ESM' });
   });
 
   it('is none where no plugin is named, so another kind may claim the place', async () => {
-    naming();
+    pluginNaming();
 
     expect([await host.hover(PLUGINS_TXT, '*M|id.esp\r\n'), await host.complete(PLUGINS_TXT, '*M|id.esp\r\n')]).toEqual([undefined, undefined]);
   });
 
   it('has no tooltip when mod order resolves the name to no plugin', async () => {
-    naming('Gone.esp');
+    pluginNaming('Gone.esp');
 
     expect(await host.hover(PLUGINS_TXT, '*Go|ne.esp\r\n')).toEqual({ text: 'Gone.esp', spans: 'Gone.esp' });
   });
 
   it('completes where a file names a plugin with every plugin, over the name typed so far', async () => {
-    naming('Ba');
+    pluginNaming('Ba');
 
     expect(await host.complete(PLUGINS_TXT, '*Ba|')).toEqual({
       isIncomplete: false,
@@ -499,7 +499,7 @@ describe('a plugin\'s name, hover, completion and Go to Symbol (symbols.md, The 
   const located = async (query: string) => (await host.workspaceSymbols(query)).map(({ name, containerName, location }) => [name, containerName, location]);
 
   it('lists each plugin copy whose name holds the query, whatever the case, at its file', async () => {
-    naming();
+    pluginNaming();
 
     expect(await located('BASE')).toEqual([
       ['Base.esm', 'Base Mod', new Location(Uri.file('/data/Base.esm'), new Range(0, 0, 0, 0))],
@@ -508,13 +508,13 @@ describe('a plugin\'s name, hover, completion and Go to Symbol (symbols.md, The 
   });
 
   it('places a line that names no file at a place a file names it', async () => {
-    naming(undefined, [{ ...PLUGIN_BASE, path: undefined, line: 0, enabled: true, winning: true }]);
+    pluginNaming(undefined, [{ ...PLUGIN_BASE, path: undefined, line: 0, enabled: true, winning: true }]);
 
     expect(await located('base')).toEqual([['Base.esm', 'Base Mod', new Location(Uri.file(PLUGINS_TXT), new Range(0, 1, 0, 9))]]);
   });
 
   it('lists no plugin that has no file and that no file names', async () => {
-    naming(undefined, [{ ...MID, path: undefined, line: 0, enabled: true, winning: true }]);
+    pluginNaming(undefined, [{ ...MID, path: undefined, line: 0, enabled: true, winning: true }]);
 
     expect(await located('mid')).toEqual([]);
   });
@@ -524,7 +524,7 @@ describe('Find All References on a plugin (symbols.md, The features, story 2)', 
   const BASE_LOSING = { name: 'Base.esm', origin: 'Old Base Mod' };
   const CHILD = { name: 'Child.esp', origin: 'Child Mod' };
   const PLUGINS = [{ ...PLUGIN_BASE, winning: true }, { ...BASE_LOSING, winning: false }, { ...CHILD, winning: true }].map((row, line) => ({ ...row, path: `/data/${row.name}`, line, enabled: true }));
-  const place = (file: string, line: number): PlaceInFile => ({ file, start: { line, character: 1 }, end: { line, character: 9 } });
+  const placeAt = (file: string, line: number): PlaceInFile => ({ file, start: { line, character: 1 }, end: { line, character: 9 } });
   const locationOfPlace = ({ file, start, end }: PlaceInFile) => new Location(Uri.file(file), new Range(start.line, start.character, end.line, end.character));
   const range = (line: number, character: number) => ({ start: { line, character }, end: { line, character: character + 9 } });
 
@@ -538,22 +538,22 @@ describe('Find All References on a plugin (symbols.md, The features, story 2)', 
   };
 
   it('lists each place an owner reports that names the plugin, handing each owner the unsaved text', async () => {
-    const owner = owning({ references: [{ place: place(PLUGINS_TXT, 1), names: { name: 'Base.esm' } }], leftOut: [] });
+    const owner = owning({ references: [{ place: placeAt(PLUGINS_TXT, 1), names: { name: 'Base.esm' } }], leftOut: [] });
     const unsaved = document('/source/Child Mod/build.json', '{}', { isDirty: true });
     const { found } = referencesTo([owner]);
     host.holds([unsaved]);
 
-    expect(await found).toEqual([locationOfPlace(place(PLUGINS_TXT, 1))]);
+    expect(await found).toEqual([locationOfPlace(placeAt(PLUGINS_TXT, 1))]);
     expect(owner.asked.map(([{ name, origin }, held]) => [{ name, origin }, held])).toEqual([[PLUGIN_BASE, heldTexts([['/source/Child Mod/build.json', '{}']])]]);
   });
 
   it('leaves out a name that names another copy: a file name alone names the copy mod order resolves it to', async () => {
     const owner = owning({ references: [
-      { place: place(PLUGINS_TXT, 1), names: { name: 'Base.esm' } },
-      { place: place('/source/Old Base Mod/build.json', 2), names: { name: 'Base.esm', origin: 'Old Base Mod' } },
+      { place: placeAt(PLUGINS_TXT, 1), names: { name: 'Base.esm' } },
+      { place: placeAt('/source/Old Base Mod/build.json', 2), names: { name: 'Base.esm', origin: 'Old Base Mod' } },
     ], leftOut: [] }, BASE_LOSING);
 
-    expect(await referencesTo([owner]).found).toEqual([locationOfPlace(place('/source/Old Base Mod/build.json', 2))]);
+    expect(await referencesTo([owner]).found).toEqual([locationOfPlace(placeAt('/source/Old Base Mod/build.json', 2))]);
   });
 
   it('lists a copy at each range mEdit placed it, in its own file or its rendered document, and a master at its plugin\'s header (story 10)', async () => {
@@ -595,6 +595,17 @@ describe('Find All References on a plugin (symbols.md, The features, story 2)', 
       ['Find All References on Base.esm could not read a file that may name it.', '/userlist.yaml: it does not read'],
       ['Find All References on Base.esm could not read a file that may name it.', 'The disk is gone.'],
     ]);
+  });
+});
+
+describe('the plugins of the instance (ADR-0013)', () => {
+  it('hold the plugins the game loads with no line beside the plugins with a line', async () => {
+    symbolsOver({ instance: instanceHolding(instanceValueFixture({
+      plugins: [{ name: 'Mod.esp', origin: 'Mod', path: '/Mod/Mod.esp', line: 0, enabled: true, winning: true }],
+      pluginsLoadedWithNoLine: [{ name: 'Fallout4.esm', origin: 'Data/', path: '/game/Data/Fallout4.esm' }],
+    })) });
+
+    expect((await host.workspaceSymbols('.es')).map(({ name, containerName }) => [name, containerName])).toEqual([['Fallout4.esm', 'Data/'], ['Mod.esp', 'Mod']]);
   });
 });
 
@@ -672,7 +683,7 @@ describe('Find All References on a FormKey (symbols.md, The features, story 2)',
   const on = (line: number, character: number) => ({ start: { line, character }, end: { line, character: character + 16 } });
   const OWN_FILE = { kind: 'OwnFile', location: '/source/ModA/plugin-source/A.esp/Stand.json' } as const;
   const RENDERED = { kind: 'Rendered', location: 'Stand - 000700_A.esp.json' } as const;
-  const PLACED: PlacedReferences = {
+  const PLACED_ANSWER: PlacedReferences = {
     copies: [
       { formKey: STAND, plugin: recordModA, document: OWN_FILE, ranges: [on(2, 11), on(3, 15)] },
       { formKey: STAND, plugin: modB, document: RENDERED, ranges: [on(2, 11)] },
@@ -680,7 +691,7 @@ describe('Find All References on a FormKey (symbols.md, The features, story 2)',
     leftOut: [],
   };
   const AT_GUN = RECORD_GUN_TEXT.replace(`"${RECORD_GUN}"`, '"0008|01:A.esp"');
-  const referencing = () => kind({ arrange: (client) => { client.setQueryAnswer('getPlacedReferences', PLACED); } });
+  const referencing = () => kind({ arrange: (client) => { client.setQueryAnswer('getPlacedReferences', PLACED_ANSWER); } });
   const asked = (client: InMemoryMEditClient) => client.calls.filter(({ method }) => method === 'getPlacedReferences');
 
   it('asks mEdit with the token of the request it answers', async () => {
@@ -1001,18 +1012,18 @@ describe('a search for the records of some types, each once (symbols.md, The fea
 
 describe('Go to Symbol in Workspace opens the copy the user picks (symbols.md, The features, story 4)', () => {
   it('at its own record\'s FormKey member, a child record\'s in its owner\'s file', async () => {
-    const PLACED = '000901:A.esp';
-    const cell = `{ "FormKey": "${WORKSPACE_GUN}", "Placed": [{ "FormKey": "${PLACED}" }] }`;
+    const PLACED_RECORD = '000901:A.esp';
+    const cell = `{ "FormKey": "${WORKSPACE_GUN}", "Placed": [{ "FormKey": "${PLACED_RECORD}" }] }`;
     const { listedFor } = symbols(
-      [workspacePlugin(workspaceModA)], [summary(PLACED, workspaceModA, 'PlacedGun')],
-      { [key(WORKSPACE_GUN, workspaceModA)]: { file: WORKSPACE_GUN_FILE, text: cell }, [key(PLACED, workspaceModA)]: { file: WORKSPACE_GUN_FILE, text: cell } },
+      [workspacePlugin(workspaceModA)], [summary(PLACED_RECORD, workspaceModA, 'PlacedGun')],
+      { [key(WORKSPACE_GUN, workspaceModA)]: { file: WORKSPACE_GUN_FILE, text: cell }, [key(PLACED_RECORD, workspaceModA)]: { file: WORKSPACE_GUN_FILE, text: cell } },
     );
     const [placed] = await listedFor('Placed');
 
     const found = placed && (await host.resolveWorkspaceSymbol(placed)).location;
 
     expect(found && [`${found.uri.scheme}:${found.uri.path}`, cell.slice(found.range.start.character, found.range.end.character)])
-      .toEqual([`modbench-child-record:${WORKSPACE_GUN_FILE}`, `"FormKey": "${PLACED}"`]);
+      .toEqual([`modbench-child-record:${WORKSPACE_GUN_FILE}`, `"FormKey": "${PLACED_RECORD}"`]);
   });
 
   it.each([

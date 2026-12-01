@@ -6,7 +6,26 @@ import { referencedByCopyValue } from '..';
 import { pluginMetadataFixture } from '../../test/support/fixtures';
 import type { ReferenceResult } from '../../client';
 import { present } from '../../ports/present';
-import { reference, indexed, listOf, referrersOver } from './referrerListScene';
+import { reference, indexed, listOf, referrersOver, holdersOver } from './referrerListScene';
+
+describe('the Referenced By list — a referrer', () => {
+  it('opens its winning copy on a click, carrying its record with no plugin as its Argument', async () => {
+    const [referrer] = await referrersOver([reference({ formKey: '000002:Fallout4.esm', editorId: 'TestNPC' })]);
+    const { command } = present(referrer, 'the referrer');
+    expect(command?.command).toBe('modbench.record.open');
+    expect(command?.arguments).toEqual([{ argument: { kind: 'record', formKey: '000002:Fallout4.esm' } }]);
+  });
+});
+
+describe('the Referenced By list — where a referrer is held', () => {
+  it('opens its plugin copy on a click', async () => {
+    const [holder] = await holdersOver([
+      reference({ formKey: '000002:Fallout4.esm', plugin: 'MyMod.esp', origin: 'MyMod' }),
+    ]);
+    expect(holder?.command?.command).toBe('modbench.record.open');
+    expect(holder?.command?.arguments).toEqual([{ argument: holder?.argument }]);
+  });
+});
 
 describe('the Referenced By list — what a plugin copy offers', () => {
   const EDITABLE_MOD = 'EditableMod';

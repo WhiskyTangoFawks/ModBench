@@ -158,17 +158,6 @@ describe('where a plugin is defined, and the places files name it (symbols.md, T
   });
 });
 
-describe('the plugins of the instance (ADR-0013)', () => {
-  it('hold the plugins the game loads with no line beside the plugins with a line', async () => {
-    symbolsOver({ instance: instanceHolding(instanceValueFixture({
-      plugins: [{ name: 'Mod.esp', origin: 'Mod', path: '/Mod/Mod.esp', line: 0, enabled: true, winning: true }],
-      pluginsLoadedWithNoLine: [{ name: 'Fallout4.esm', origin: 'Data/', path: '/game/Data/Fallout4.esm' }],
-    })) });
-
-    expect((await host.workspaceSymbols('.es')).map(({ name, containerName }) => [name, containerName])).toEqual([['Fallout4.esm', 'Data/'], ['Mod.esp', 'Mod']]);
-  });
-});
-
 describe('where a record is defined (symbols.md, The symbols, Record)', () => {
   it('is the winning copy\'s file at the record\'s own FormKey member', async () => {
     expect(await kind().symbols.definitionOf(RECORD)).toEqual({ place: { file: RECORD_GUN_FILE, ...AT_MEMBER } });

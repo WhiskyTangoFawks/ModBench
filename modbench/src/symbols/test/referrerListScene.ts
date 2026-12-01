@@ -11,7 +11,7 @@ interface Row extends TreeItem {
   command?: { command: string; arguments?: unknown[] }; plugin?: { name: string; origin: string };
 }
 const rowsIn = (nodes: unknown): Row[] => (Array.isArray(nodes) ? nodes.filter((node): node is Row => node instanceof TreeItem) : []);
-export const isHolder = (node: Row): node is Row & { plugin: { name: string; origin: string } } => node.plugin !== undefined;
+const isHolder = (node: Row): node is Row & { plugin: { name: string; origin: string } } => node.plugin !== undefined;
 
 export const TARGET = '000001:Fallout4.esm';
 const TARGET_FILE = '/source/Fallout4.esm/plugin-source/Fallout4.esm/Target.json';
@@ -51,3 +51,8 @@ export async function listOf(arrange: (client: InMemoryMEditClient) => void) {
 }
 
 export const referrersOver = async (references: ReferenceResult[]) => (await listOf(indexed(references))).referrers;
+
+export async function holdersOver(references: ReferenceResult[]) {
+  const { children, referrers: [referrer] } = await listOf(indexed(references));
+  return children(present(referrer, 'the referrer')).filter(isHolder);
+}

@@ -1,10 +1,8 @@
-import { afterEach } from 'vitest';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import { assert } from 'vitest';
+import { afterEach, assert } from 'vitest';
 import { manifestIn, type Manifest } from '../../manifestAdapter/manifestAdapter';
 
-/** The instance folder on disk that the test which runs made. */
 export const onDisk = { root: '' };
 
 afterEach(() => rm(onDisk.root, { recursive: true, force: true }));
