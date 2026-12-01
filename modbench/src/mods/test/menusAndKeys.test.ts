@@ -22,7 +22,7 @@ import type { InstanceRepositoryCommands } from '../../sourceCommands/instanceRe
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { pluginRow, PLUGINS_VIEW, columnHeader } from './sourceGestureHarness';
 import { ORDER_SENT } from '../../test/support/orderSent';
-import { FakeTreeView } from '../../drivingLib/test/nameFilterViewHarness';
+import { FakeTreeView } from '../../test/support/nameFilterViewHarness';
 import type { VersionInGitOutcome, PluginAddress, WriteRefused } from '../../client';
 import { gestureName, phrase } from '../../ports/phrase';
 import { sourceCommands, type SourceCommands, type InitProgress } from '../../sourceCommands/sourceCommands';

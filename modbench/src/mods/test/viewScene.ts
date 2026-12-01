@@ -1,6 +1,6 @@
 import { modsViewOn } from './modsViewOn';
 import { seen } from './modsVscode';
-import { currentBoxOf } from '../../drivingLib/test/nameFilterViewHarness';
+import { currentBoxOf } from '../../test/support/nameFilterViewHarness';
 import type { ModlistEntry } from '../../instanceAdapter/instanceAdapter';
 import { mod } from './indexedValue';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';

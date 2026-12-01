@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   filterBoxCommandsMock, filterBoxWindowMock, currentBoxOf, type FilterBoxState,
-} from './nameFilterViewHarness';
+} from '../../test/support/nameFilterViewHarness';
 
 const h = vi.hoisted(() => {
   const state: FilterBoxState & { contextKeys: Map<string, unknown> } = {

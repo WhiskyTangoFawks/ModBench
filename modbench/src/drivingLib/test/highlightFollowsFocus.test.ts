@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createFocusedView } from '../focusedView';
 import { highlightFollowingFocus, type DrawsHighlight } from '../highlightFollowsFocus';
-import { FakeTreeView } from './nameFilterViewHarness';
+import { FakeTreeView } from '../../test/support/nameFilterViewHarness';
 
 type RelatedRows = Parameters<DrawsHighlight['highlight']>[0];
 const HELD: RelatedRows = { plugins: [{ name: 'A.esp', origin: 'A' }], origins: [{ kind: 'mod', name: 'A' }] };

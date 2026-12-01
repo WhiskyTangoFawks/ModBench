@@ -28,7 +28,7 @@ import { recordingReporter, scriptedDialog } from './support/surfacingDoubles';
 import { fileSystemCalls } from './fileSystemCalls';
 import { reachableObjects } from './support/reachableObjects';
 import { FakeCancellationToken } from './support/vscodeMock';
-import { FakeInputBox } from '../drivingLib/test/nameFilterViewHarness';
+import { FakeInputBox } from './support/nameFilterViewHarness';
 import { present } from '../ports/present';
 import { insertModAtWinningEnd, setEnabledInText } from '../instanceAdapter/mo2/codecs/modlistText';
 import { pluginsTextOf } from '../loadOrderFileCodec/pluginsText';

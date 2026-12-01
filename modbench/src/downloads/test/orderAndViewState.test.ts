@@ -5,7 +5,7 @@ import { createQuickPick, registered } from './downloadsVscode';
 import { command, currentBox, downloadsTree, everyRow, instanceListing, namesShown, valueListing, viewOver } from './downloadsViewHarness';
 import type { LocatedDownloadedFileRow } from '../../instanceLoader/instance';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
-import { quickPickChoosing } from '../../drivingLib/test/quickPickDouble';
+import { quickPickChoosing } from '../../test/support/quickPickDouble';
 import { settled } from '../../test/support/eventually';
 import { invoke, row, inGestureTests, inViewTests } from './downloadsScene';
 

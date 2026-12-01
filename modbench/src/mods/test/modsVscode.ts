@@ -4,8 +4,8 @@ import {
   TreeItem, TreeItemCollapsibleState, TreeItemCheckboxState, EventEmitter, ThemeIcon, ThemeColor, MarkdownString, DataTransferItem, DataTransfer,
   Diagnostic, DiagnosticSeverity, Range, FakeDiagnosticCollection, Uri, uriParse,
 } from '../../test/support/vscodeMock';
-import { quickPickChoosing } from '../../drivingLib/test/quickPickDouble';
-import { FakeTreeView, filterBoxCommandsMock, filterBoxWindowMock, type FakeInputBox } from '../../drivingLib/test/nameFilterViewHarness';
+import { quickPickChoosing } from '../../test/support/quickPickDouble';
+import { FakeTreeView, filterBoxCommandsMock, filterBoxWindowMock, type FakeInputBox } from '../../test/support/nameFilterViewHarness';
 import { recordedWithProgress } from '../../test/support/recordedProgress';
 import { taskModule } from '../../test/support/taskDouble';
 

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createQuickPick, editorVscode, type FakePanel } from './editorVscode';
-import { fakeQuickPick } from '../../drivingLib/test/quickPickDouble';
+import { fakeQuickPick } from '../../test/support/quickPickDouble';
 import { EXTENSION_TO_WEBVIEW, WEBVIEW_TO_EXTENSION } from '../../wire/messages';
 import { settled } from '../../test/support/eventually';
 import { editorOver, forgetEditor } from './editorHarness';
