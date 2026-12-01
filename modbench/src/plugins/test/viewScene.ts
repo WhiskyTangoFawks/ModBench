@@ -1,13 +1,13 @@
 import { expect } from 'vitest';
 import { settle, pluginsOf } from './pluginsOver';
 import { host, Uri } from './vscodeHost';
+import { FOUND } from './treeScene';
 import type { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
 import type { InstanceValue } from '../../instanceLoader/instance';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { holdsLoadOrder } from '../../client/test/says';
 import { settled } from '../../test/support/eventually';
 
-export const FOUND = { kind: 'found', root: '/game', dataFolder: '/game/Data' } as const;
 export const ARMOR_SQL = 'SELECT form_key FROM "armo"';
 export const TEST_PLUGIN = { name: 'Test.esp', origin: 'ModA' };
 export const rowsChanged = (keys: string[] = []) => [{ plugin: TEST_PLUGIN, keys }];

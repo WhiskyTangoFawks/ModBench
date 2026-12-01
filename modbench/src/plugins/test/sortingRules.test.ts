@@ -4,8 +4,6 @@ vi.mock('vscode', () => import('./vscodeHost'));
 
 import { DiagnosticSeverity, host } from './vscodeHost';
 import { deferred, factsOver, settle, type Shown, pluginsOver } from './pluginsOver';
-import type { PluginMetadata } from '../../client';
-import { pluginMetadataFixture } from '../../client/test/fixtures';
 import type { FileReads } from '../../sortingRules/lootConditions';
 import { READ_SORTING_RULE_FILES } from '../../test/support/readSortingRuleFiles';
 import type { InstanceValue } from '../../instanceLoader/instance';
@@ -16,9 +14,9 @@ import { fileIn } from '../../test/support/fakeInstanceAdapter';
 import type { SortingRuleFiles } from '../../sortingRules/lootMetadata';
 import { A, B, Facts, held, masterFlagAfterB, over, rowOf } from './rowStatusScene';
 import { SOME_MOD, heldNamed, linesOf, scene, valueOf } from './treeScene';
+import { heldA } from './factsScene';
 
 const USERLIST = '/instance/userlist.yaml';
-const heldA = (overrides: Partial<PluginMetadata> = {}) => pluginMetadataFixture({ name: 'A.esp', ...overrides });
 const texts = (collection: string) => host.problems(collection).flatMap(([, shown]) => shown.map(({ message }) => message));
 
 function recordedReads(gates: Promise<void>[] = []) {
