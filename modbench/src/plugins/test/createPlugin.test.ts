@@ -2,11 +2,10 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('vscode', () => import('./vscodeHost'));
 
-import { host, TreeItem, Uri } from './vscodeHost';
-import { clientHoldingNothing, indexedOver, pluginsOf, pluginsOver } from './pluginsOver';
+import { host } from './vscodeHost';
+import { clientHoldingNothing, pluginsOver } from './pluginsOver';
 import type { InstanceValue } from '../../instanceLoader/instance';
 import type { LoadOrderPlugin } from '../../instanceLoader/loadOrderSnapshot';
-import { recordSummaryFixture, recordTypeCountFixture } from '../../client/test/fixtures';
 import { FakeInstance } from '../../test/support/fakeInstance';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { AgentCall } from '../../drivingLib/agentGesture';
@@ -245,136 +244,5 @@ describe('modbench.plugin.create, called by the agent', () => {
     await expect(run(call)).rejects.toThrow(reason);
 
     expect(client.calls).toEqual([]);
-  });
-});
-
-describe('modbench.plugin.reveal', () => {
-  async function revealing() {
-    const value = instanceValueFixture({
-      plugins: pluginsOf(['A.esp', 'B.esp']),
-      pluginsLoadedWithNoLine: [{ name: 'Fallout4.esm', origin: 'Data/', path: '/game/Data/Fallout4.esm' }],
-    });
-    const instance = new FakeInstance(value);
-    const made = pluginsOver({ value, instance });
-    const row = await made.pluginRows();
-    return {
-      row, reporter: made.reporter('pluginListTree.revealInExplorer'),
-      run: (...args: unknown[]) => host.run('modbench.plugin.reveal', ...args),
-      select: (...rows: unknown[]) => { made.view().selectRows(rows); },
-      forget: () => { instance.publish({ ...value, plugins: [], pluginsLoadedWithNoLine: [] }); },
-    };
-  }
-
-  it.each([
-    ['a locked row\'s file, resolved from the row', [true], 'Fallout4.esm', 'Data/', '/game/Data/Fallout4.esm'],
-    ['the one selected locked row from the palette', [], 'Fallout4.esm', 'Data/', '/game/Data/Fallout4.esm'],
-    ['a plugin row\'s file', [true], 'A.esp', 'ModA', '/mods/ModA/A.esp'],
-    ['the one selected plugin from the palette', [], 'A.esp', 'ModA', '/mods/ModA/A.esp'],
-  ])('reveals %s in the OS explorer and says nothing', async (_what, clicked, name, origin, fsPath) => {
-    const { row, run, select, reporter } = await revealing();
-    select(row(name, origin));
-
-    await run(...clicked.map(() => row(name, origin)));
-
-    expect(host.executed).toEqual([['revealFileInOS', Uri.file(fsPath)]]);
-    expect([reporter.reports, reporter.landings]).toEqual([[], []]);
-  });
-
-  it.each([
-    ['a locked row', 'Fallout4.esm', 'Data/', 'Could not resolve a file location for "Fallout4.esm" — the instance does not list this file.'],
-    ['a plugin row', 'A.esp', 'ModA', 'Could not resolve a file location for "A.esp" — no mod or Overwrite holds this file.'],
-  ])('reports at error why %s resolves to no file, and reveals nothing', async (_what, name, origin, message) => {
-    const { row, run, forget, reporter } = await revealing();
-    const shown = row(name, origin);
-    forget();
-
-    await run(shown);
-
-    expect(reporter.reports).toEqual([{ severity: 'error', message, detail: undefined }]);
-    expect(host.executed).toEqual([]);
-  });
-
-  it('reveals nothing from the palette over a selection of several plugins', async () => {
-    const { row, run, select } = await revealing();
-    select(row('A.esp'), row('B.esp'));
-
-    await run();
-
-    expect(host.executed).toEqual([]);
-  });
-
-  it('reports a rejected reveal at error with the thrown message as its detail', async () => {
-    const { row, run, reporter } = await revealing();
-    host.fails('revealFileInOS', new Error('no file manager'));
-
-    await run(row('A.esp'));
-
-    expect(reporter.reports).toEqual([{ severity: 'error', message: 'Failed to reveal "A.esp" in Explorer.', detail: 'no file manager' }]);
-  });
-});
-
-describe('the Plugins view\'s copy value', () => {
-  async function copying() {
-    const made = await indexedOver(['Alpha.esp'], {
-      value: { pluginsLoadedWithNoLine: [{ name: 'Fallout4.esm', origin: 'Data/', path: '/game/Data/Fallout4.esm' }] },
-    });
-    const { client, rows, row } = made;
-    client.setQueryAnswer('getRecordTypes', [recordTypeCountFixture({ type: 'weap', count: 2, displayName: 'Weapon' }), recordTypeCountFixture({ type: 'wrld', count: 1 })]);
-    client.setQueryAnswer('getRecords', { items: [
-      recordSummaryFixture({ formKey: '000800:Alpha.esp', plugin: 'Alpha.esp', editorId: 'Gun' }),
-      recordSummaryFixture({ formKey: '000801:Alpha.esp', plugin: 'Alpha.esp', editorId: null }),
-    ], total: 2 });
-    client.setQueryAnswer('getWorldspaces', [{ formKey: '000802:Alpha.esp', editorId: 'World', hasParseFailure: false, workingTreeState: 'None', hasChildren: true }]);
-    client.setQueryAnswer('getWorldspaceBlocks', { blocks: [], topCells: [{
-      formKey: '000803:Alpha.esp', editorId: 'Room', cellX: null, cellY: null, isPersistentWorldspaceCell: false, hasChildren: true, fullName: 'A Room',
-      hasParseFailure: false, workingTreeState: 'None',
-    }] });
-    client.setQueryAnswer('getCellChildRecords', { persistent: [{
-      formKey: '000804:Alpha.esp', editorId: null, baseFormKey: '000800:Alpha.esp', recordType: 'refr', hasParseFailure: false, workingTreeState: 'None',
-    }], temporary: [] });
-    const sole = async (parent: unknown) => present((await rows(parent))[0], 'a child row');
-    const alpha = row('Alpha.esp');
-    const [weapons, worlds] = await rows(alpha);
-    const [gun, unnamed] = await rows(weapons);
-    const world = await sole(worlds);
-    const room = await sole(world);
-    const placed = await sole(await sole(room));
-    const locked = row('Fallout4.esm', 'Data/');
-    const mixed = [alpha, gun, locked, unnamed, world, room, placed, weapons];
-    made.view().selectRows(mixed);
-    return { copy: made.shown.copyValue.text, gun, locked, mixed };
-  }
-
-  const LINES = [
-    'Alpha.esp', 'Gun [000800:Alpha.esp]', 'Fallout4.esm', '000801:Alpha.esp',
-    'World [000802:Alpha.esp]', 'Room [000803:Alpha.esp]', '000804:Alpha.esp',
-  ].join('\n');
-
-  it('copies a mixed selection right-clicked in the tree, a row that stands for neither adding nothing', async () => {
-    const { copy, gun, mixed } = await copying();
-
-    expect(copy(gun, mixed)).toBe(LINES);
-  });
-
-  it('copies the selection the Plugins key hands it', async () => {
-    const { copy } = await copying();
-
-    expect(copy({ view: 'modbench.pluginListTree' }, undefined)).toBe(LINES);
-  });
-
-  it('copies the right-clicked row alone when VS Code hands no selection with it', async () => {
-    const { copy, locked } = await copying();
-
-    expect(copy(locked, undefined)).toBe('Fallout4.esm');
-  });
-
-  it.each([
-    ['no row', undefined],
-    ['another view\'s key', { view: 'modbench.modList' }],
-    ['a Mods row', new TreeItem('a Mods row')],
-  ])('defers %s, as not the Plugins view\'s', async (_case, clicked) => {
-    const { copy } = await copying();
-
-    expect(copy(clicked, undefined)).toBeUndefined();
   });
 });

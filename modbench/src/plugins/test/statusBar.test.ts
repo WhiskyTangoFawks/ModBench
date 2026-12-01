@@ -15,7 +15,6 @@ const STOPPED = 'mEdit stopped. Reload the window to start it again.';
 const FILLING = { done: 1, total: 3, version: 1, settled: false };
 const PLUGINS = ['A.esp', 'B.esp', 'Disabled.esp'].map((name) => ({ name, origin: 'ModA' }));
 const READY = '$(check) mEdit: Ready (2 plugins)';
-
 const theItem = () => present(host.statusBarItems[0], 'the one status bar item');
 const reportsOf = (reporters: ReadonlyMap<string, { reports: readonly object[] }>) => [...reporters].flatMap(([tag, { reports }]) => reports.map((report) => ({ tag, ...report })));
 
