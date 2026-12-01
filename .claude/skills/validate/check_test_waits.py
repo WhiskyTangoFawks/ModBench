@@ -76,9 +76,9 @@ ALLOWED = {
         'a tool (Kind=Tool), not a test: a refused read retries as a user\'s script does',
     (FRONTEND + 'test/support/eventually.ts', 'await new Promise((r) => setTimeout(r, 20));'): POLL,
     (FRONTEND + 'test/integration/waitFor.ts', 'await new Promise((r) => setTimeout(r, 50));'): POLL,
-    (FRONTEND + 'instanceAdapter/mo2/test/mo2Instance.test.ts', 'await new Promise((resolve) => setTimeout(resolve, 50));'):
+    (FRONTEND + 'instanceAdapter/test/modOrder.test.ts', 'await new Promise((resolve) => setTimeout(resolve, 50));'):
         'the second change waits on the lock: nothing announces a change queued behind another',
-    (FRONTEND + 'instanceAdapter/mo2/test/mo2PathTokens.test.ts', 'await new Promise((resolve) => setTimeout(resolve, 500));'):
+    (FRONTEND + 'instanceAdapter/test/writePathTokens.test.ts', 'await new Promise((resolve) => setTimeout(resolve, 500));'):
         'the reading waits on the write\'s lock: ' + NO_WAITING_READ,
     (FRONTEND + 'instanceLoader/test/instance.test.ts', 'await new Promise((resolve) => setTimeout(resolve, READ_MS));'):
         'the read takes its time on the fake clock',
