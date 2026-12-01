@@ -3,8 +3,9 @@ import { join } from 'node:path';
 import { answered } from './healthAnswer';
 import { backendProcesses, clientOver } from './fakeMEdit';
 
-const spawn = vi.hoisted(() => vi.fn());
 vi.mock('node:child_process', async (importOriginal) => ({ ...await importOriginal<typeof import('node:child_process')>(), spawn }));
+
+const spawn = vi.hoisted(() => vi.fn());
 
 const processes = backendProcesses();
 

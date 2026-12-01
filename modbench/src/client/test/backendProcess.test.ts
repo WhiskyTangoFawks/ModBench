@@ -2,13 +2,17 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { leveledLog, type LeveledLog } from '../../test/support/leveledLog';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
-
-import type { createMEditClient, MEditClient } from '..';
+import { createMEditClient, type MEditClient, type LaunchOutcome } from '..';
 import { answered } from './healthAnswer';
-import { settled } from '../../test/support/eventually';
-import { backendProcesses, clientOver, fakeLogChannel, spawnedBackend } from './fakeMEdit';
+import { settled, settled as until } from '../../test/support/eventually';
+import { backendProcesses, clientOver, fakeLogChannel, spawnedBackend, fakeMEdit, runningMEdit, neverFetch } from './fakeMEdit';
+import { IGNORED_THROWS } from './fixtures';
+import { PassThrough, Readable } from 'node:stream';
+import { ABANDONED, BACKEND_FAILED, heldLaunch, loadOrderMEdit, running, snapshot } from './loadOrderSenderScene';
+import { makeClient } from './httpClientScene';
 
 type Backend = NonNullable<Parameters<typeof createMEditClient>[0]['backend']>;
+
 type HealthAnswer = Awaited<ReturnType<NonNullable<Backend['checkHealth']>>>;
 
 function addressInfo(address: ReturnType<Server['address']>): AddressInfo {
@@ -34,6 +38,25 @@ function portsHeard(client: MEditClient): number[] {
   client.onPort((port) => heard.push(port));
   return heard;
 }
+
+type Channel = ReturnType<typeof fakeLogChannel>;
+
+const LEVELS = ['debug', 'info', 'warn', 'error'] as const;
+
+const forwardedCount = (channel: Channel): number => LEVELS.reduce((count, level) => count + channel[level].mock.calls.length, 0);
+
+async function forwarding() {
+  const channel = fakeLogChannel();
+  const { spawned } = await runningMEdit({ backendLog: channel });
+  const [backend] = spawned;
+  return {
+    channel,
+    write: (source: 'stdout' | 'stderr', line: string) => { backend?.[source].write(`${line}\n`); },
+    forwarded: (count: number) => settled(() => { expect(forwardedCount(channel)).toBe(count); }),
+  };
+}
+
+const DEBUG_LEVEL = 2;
 
 describe('attaching to a backend', () => {
   afterEach(() => { vi.useRealTimers(); });
@@ -412,5 +435,262 @@ describe('a backend\'s health asked of a real local server over GET /health, whe
     await client.start();
 
     expect(client.status).toBe('running');
+  });
+});
+
+describe('the spawned backend\'s output, filed in the log channel', () => {
+  it.each([
+    ['DBG', 'debug'],
+    ['INF', 'info'],
+    ['WRN', 'warn'],
+    ['ERR', 'error'],
+    ['VRB', 'debug'],
+    ['FTL', 'error'],
+  ] as const)('routes a %s line to %s, stripping the tag', async (tag, level) => {
+    const { channel, write, forwarded } = await forwarding();
+
+    write('stdout', `[08:30:45 ${tag}] Indexed 500 records for Fallout4.esm`);
+    await forwarded(1);
+
+    expect(channel[level].mock.calls).toEqual([['[backend] Indexed 500 records for Fallout4.esm']]);
+  });
+
+  it('forwards an untagged first line at info, unchanged apart from the prefix', async () => {
+    const { channel, write, forwarded } = await forwarding();
+
+    write('stdout', 'Now listening on: http://localhost:5172');
+    await forwarded(1);
+
+    expect(channel.info).toHaveBeenCalledWith('[backend] Now listening on: http://localhost:5172');
+  });
+
+  it('keeps an untagged exception continuation at the level of the line it follows', async () => {
+    const { channel, write, forwarded } = await forwarding();
+
+    write('stdout', '[08:30:47 ERR] Reconcile failed');
+    write('stdout', 'System.IO.FileNotFoundException: Could not find Broken.esp');
+    write('stdout', '   at MEditService.RecordIndex.IndexProjector.Reconcile()');
+    await forwarded(3);
+
+    expect(channel.error).toHaveBeenCalledTimes(3);
+    expect(channel.error).toHaveBeenLastCalledWith('[backend]    at MEditService.RecordIndex.IndexProjector.Reconcile()');
+  });
+
+  it('forwards an untagged stderr line at error — a .NET crash dump is not routine chatter', async () => {
+    const { channel, write, forwarded } = await forwarding();
+
+    write('stdout', '[08:30:45 INF] Now listening on: http://localhost:5172');
+    write('stderr', 'Unhandled exception. System.InvalidOperationException: boom');
+    await forwarded(2);
+
+    expect(channel.error).toHaveBeenCalledWith('[backend] Unhandled exception. System.InvalidOperationException: boom');
+  });
+
+  it('tracks the carried level per stream, so a stdout continuation does not pick up stderr\'s error and a stderr continuation stays at error', async () => {
+    const { channel, write, forwarded } = await forwarding();
+
+    write('stdout', '[08:30:45 INF] Indexing');
+    write('stderr', 'Unhandled exception. boom');
+    write('stdout', 'continues the INF line');
+    write('stderr', '   at Program.<Main>()');
+    await forwarded(4);
+
+    expect(channel.info).toHaveBeenLastCalledWith('[backend] continues the INF line');
+    expect(channel.error).toHaveBeenLastCalledWith('[backend]    at Program.<Main>()');
+  });
+
+  it('drops whitespace-only lines', async () => {
+    const { channel, write, forwarded } = await forwarding();
+
+    write('stdout', '');
+    write('stderr', '   ');
+    write('stderr', 'the line after them');
+    await forwarded(1);
+
+    expect(channel.error.mock.calls).toEqual([['[backend] the line after them']]);
+  });
+});
+
+describe('the level the backend is spawned at, the Output channel\'s vscode.LogLevel ordinal (Off=0, Trace=1, Debug=2, Info=3, Warning=4, Error=5) mapped to a Serilog minimum-level override for the spawn argv', () => {
+  it.each([
+    [0, []],
+    [1, ['--Serilog:MinimumLevel:Default', 'Verbose']],
+    [2, ['--Serilog:MinimumLevel:Default', 'Debug']],
+    [3, ['--Serilog:MinimumLevel:Default', 'Information']],
+    [4, ['--Serilog:MinimumLevel:Default', 'Warning']],
+    [5, ['--Serilog:MinimumLevel:Default', 'Error']],
+    [99, []],
+  ])('maps channel level %i to %j', async (level, args) => {
+    const mEdit = fakeMEdit({ backendLog: fakeLogChannel(level) });
+
+    await mEdit.start();
+
+    expect(mEdit.spawned[0]?.args).toEqual(['--urls', 'http://localhost:5172', ...args]);
+  });
+});
+
+describe('each launch, announced as it begins', () => {
+  const launchesOf = (mEdit: ReturnType<typeof loadOrderMEdit>) => {
+    const launches: Promise<LaunchOutcome>[] = [];
+    mEdit.client.onLaunch((launched) => { launches.push(launched); });
+    return launches;
+  };
+
+  it('announces the launch with the extension, and a send during it launches nothing more', async () => {
+    const mEdit = loadOrderMEdit();
+    const launches = launchesOf(mEdit);
+
+    void mEdit.client.start();
+    await mEdit.client.sendLoadOrder(snapshot('A.esp'));
+
+    expect(launches).toHaveLength(1);
+  });
+
+  const notUp = { health: () => Promise.resolve(false), pollTimeoutMs: 0 };
+
+  it.each([
+    ['the launch threw', { freePort: () => Promise.reject(new Error('no port')) }, { outcome: 'failed', error: 'no port' }],
+    ['mEdit did not come up', notUp, { outcome: 'failed' }],
+    ['taking the half-started mEdit down threw', { ...notUp, stopThrows: 'would not die' }, { outcome: 'failed', error: 'would not die' }],
+    ['the launch and taking it down both threw', { startThrows: 'no port', stopThrows: 'would not die' }, { outcome: 'failed', error: 'no port; would not die' }],
+  ] as const)('comes to failed carrying what went wrong when %s', async (_name, options, expected) => {
+    const mEdit = loadOrderMEdit(options);
+    const launches = launchesOf(mEdit);
+
+    await mEdit.client.start();
+
+    await expect(launches[0]).resolves.toEqual(expected);
+  });
+
+  it('comes to stopped when a stop cut it short', async () => {
+    const launch = heldLaunch();
+    const mEdit = loadOrderMEdit({ health: launch.health });
+    const launches = launchesOf(mEdit);
+    void mEdit.client.start();
+    await settled(() => { expect(mEdit.history).toContain('start'); });
+
+    await mEdit.client.stop();
+    launch.comeUp();
+
+    await expect(launches[0]).resolves.toEqual({ outcome: 'stopped' });
+  });
+
+  it('announces no reconnect, the process having kept running', async () => {
+    const mEdit = await running();
+    await mEdit.client.sendLoadOrder(snapshot('A.esp'));
+    const launches = launchesOf(mEdit);
+
+    await mEdit.reopen();
+    await mEdit.client.latestLoadOrder();
+
+    expect(launches).toHaveLength(0);
+  });
+});
+
+describe('after a launch that failed', () => {
+  it('answers every snapshot backendFailed and launches nothing again', async () => {
+    const mEdit = loadOrderMEdit({ health: () => Promise.resolve(false), pollTimeoutMs: 0 });
+    await mEdit.client.start();
+    const launches: unknown[] = [];
+    mEdit.client.onLaunch((launched) => launches.push(launched));
+
+    await expect(mEdit.client.sendLoadOrder(snapshot('A.esp'))).resolves.toEqual(BACKEND_FAILED);
+    await expect(mEdit.client.sendLoadOrder(snapshot('B.esp'))).resolves.toEqual(BACKEND_FAILED);
+
+    expect(launches).toEqual([]);
+    expect(mEdit.history).toEqual(['start', 'stop']);
+  });
+});
+
+describe('mEdit exiting', () => {
+  const exitsOf = (mEdit: ReturnType<typeof loadOrderMEdit>) => {
+    const exits: string[] = [];
+    mEdit.client.onExit(() => exits.push('exit'));
+    return exits;
+  };
+
+  it('abandons the put in flight, and answers the snapshot waiting behind it backendFailed', async () => {
+    const mEdit = await running();
+    mEdit.holdPuts();
+    const first = mEdit.client.sendLoadOrder(snapshot('A.esp'));
+    await settled(() => { expect(mEdit.puts).toHaveLength(1); });
+    const second = mEdit.client.sendLoadOrder(snapshot('B.esp'));
+
+    await mEdit.exit();
+
+    expect(await first).toEqual(ABANDONED);
+    expect(await second).toEqual(BACKEND_FAILED);
+  });
+
+  it('is not heard for a launch that failed, the launch telling it', async () => {
+    const mEdit = loadOrderMEdit({ health: () => Promise.resolve(false), pollTimeoutMs: 0 });
+    const exits = exitsOf(mEdit);
+
+    await mEdit.client.start();
+
+    expect(exits).toEqual([]);
+  });
+
+  it('is not heard for a stop', async () => {
+    const mEdit = await running();
+    const exits = exitsOf(mEdit);
+
+    await mEdit.client.stop();
+
+    expect(exits).toEqual([]);
+  });
+});
+
+describe('a stop', () => {
+  it('is the end: a snapshot or a start after it launches nothing, and announces none', async () => {
+    const mEdit = await running();
+    await mEdit.client.stop();
+    const launches: unknown[] = [];
+    mEdit.client.onLaunch((launched) => launches.push(launched));
+
+    await expect(mEdit.client.sendLoadOrder(snapshot('A.esp'))).resolves.toEqual(ABANDONED);
+    await mEdit.client.start();
+
+    expect(mEdit.history).toEqual(['start', 'stop']);
+    expect(launches).toEqual([]);
+  });
+});
+
+describe('HttpMEditClient — the process is the client\'s own', () => {
+  it('reports the backend\'s status changes to its listeners, until one unsubscribes', async () => {
+    const client = makeClient(neverFetch());
+    const kept: string[] = [];
+    const dropped: string[] = [];
+    client.onStatusChanged((s) => kept.push(s));
+    client.onStatusChanged((s) => dropped.push(s))();
+
+    await client.start();
+    await client.stop();
+
+    expect({ kept, dropped }).toEqual({ kept: ['running', 'stopped'], dropped: [] });
+  });
+});
+
+describe('HttpMEditClient, the backend process it hides', () => {
+  it('files the spawned backend\'s output in the log channel at its own level, and spawns it at the channel\'s level', async () => {
+    const channel = { ...fakeLogChannel(), logLevel: DEBUG_LEVEL };
+    const state = { healthy: false };
+    const spawn = vi.fn(() => {
+      state.healthy = true;
+      return { kill: vi.fn(), on: vi.fn(), stdin: new PassThrough(), stdout: Readable.from(['[10:00:00 WRN] slow\n']), stderr: null };
+    });
+    const client = createMEditClient({ listenerThrows: IGNORED_THROWS,
+      backend: {
+        freePort: () => Promise.resolve(5172), pollIntervalMs: 5, spawn, executablePath: '/x/backend',
+        checkHealth: () => Promise.resolve(answered(state.healthy)),
+      },
+      backendLog: channel,
+      fetch: neverFetch(),
+    });
+
+    await client.start();
+
+    expect(spawn).toHaveBeenCalledWith('/x/backend', ['--urls', 'http://localhost:5172', '--Serilog:MinimumLevel:Default', 'Debug']);
+    await until(() => expect(channel.warn).toHaveBeenCalledWith('[backend] slow'));
   });
 });

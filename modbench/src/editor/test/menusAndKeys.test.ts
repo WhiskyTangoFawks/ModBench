@@ -1,33 +1,30 @@
-import { afterEach, describe, it, expect, vi, beforeEach } from 'vitest';
-import type { CopyItem, RecordAt } from '../../client';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { commandHandlers, editorVscode, executed, showQuickPick, commandHandlers as handlers, progressShown, documentCloses, fileSystemOptions, fileSystems, showTextDocument, type QuickPickItemLike } from './editorVscode';
+import { forgetEditor, register, editAnswered, editorOver } from './editorHarness';
+import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import type { CopyItem, RecordAt, CompareResult, PluginAddress, PluginMetadata } from '../../client';
 import type { ItemRefusal } from '../../ports/selectionOutcome';
 import type { SourceEditing } from '../../textDocuments/sourceEditing';
-
-import { commandHandlers as handlers, editorVscode, progressShown, showQuickPick } from './editorVscode';
-
-vi.mock('vscode', () => editorVscode);
-
-import { TreeItem } from '../../test/support/vscodeMock';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { TreeItem, type FakeUri } from '../../test/support/vscodeMock';
 import { pluginMetadataFixture } from '../../client/test/fixtures';
-import { recordingReporter, scriptedDialog } from '../../test/support/surfacingDoubles';
+import { recordingReporter, scriptedDialog, type RecordingReporter } from '../../test/support/surfacingDoubles';
 import { present } from '../../ports/present';
 import { oneAtATime, type OneAtATime } from '../../textDocuments/oneAtATime';
 import { settled } from '../../test/support/eventually';
-import { forgetEditor, register } from './editorHarness';
+import type { ArrayElementContext } from '../../wire/messages';
+import { ADDRESS, editsAsked, editsOf, envelopesOf, focusedOn, IDENTITY, parentContext, stringContext } from './recordPanelContextCommandsScene';
 
-beforeEach(() => {
-  forgetEditor();
-  vi.clearAllMocks();
-});
+vi.mock('vscode', () => editorVscode);
 
 const carrying = ({ formKey, plugin }: RecordAt, label?: string) =>
   ({ label, argument: { kind: 'record', plugin, formKey } });
 
 let viewSelection: readonly unknown[] = [];
+
 const selectionsOfViews = new Map<string, readonly unknown[]>();
 
 const RECORD_IDENTITY = { formKey: '000801:MyPatch.esp', plugin: { name: 'MyPatch.esp', origin: 'ModA' } };
+
 const RECORD_NODE = carrying(RECORD_IDENTITY);
 
 const changes = (record: RecordAt) => ({ record, moves: [], deletions: [], documents: [] });
@@ -52,8 +49,156 @@ function editInFlight(source: { oneAtATime: OneAtATime }): () => void {
   return () => { settle(); };
 }
 
+interface ChangeEvent { type: number; uri: FakeUri }
+
+interface Provider {
+  stat(uri: FakeUri): Promise<{ mtime: number; size: number }>;
+  readFile(uri: FakeUri): Promise<Uint8Array>;
+  writeFile(uri: FakeUri, content: Uint8Array): Promise<void>;
+  onDidChangeFile(listener: (events: ChangeEvent[]) => void): unknown;
+}
+
+type Diff = CompareResult['diffs'][number];
+
+const diff = (fieldName: string, values: Record<string, unknown>, children?: Diff[]): Diff =>
+  ({ fieldName, values, winnerColumn: '', cellStates: {}, conflictAll: 'NoConflict', noWinner: false, children });
+
+const holder = (plugin: string, origin: string): CompareResult['overrides'][number] => ({
+  formKey: '000123:Fallout4.esm', plugin, origin, isWinner: true, fields: [], recordType: 'Npc', isPartialForm: false,
+  loadIndex: '00', isInOverwrite: false,
+});
+
+const comparison = (diffs: Diff[], holders: Array<[string, string]> = [['Fallout4.esm', 'Data/']]): CompareResult => ({
+  overrides: holders.map(([plugin, origin]) => holder(plugin, origin)), diffs, conflictAll: 'NoConflict', recordTypeName: 'Npc', stringsLanguage: 'English',
+});
+
+const descriptionOf = (value: string) => comparison([diff('Description', { 'Fallout4.esm': value })]);
+
+interface FieldParams {
+  formKey: string; plugin: string; origin: string; path: { kind: string; name?: string; index?: number }[];
+  recordLabel: string; fieldName: string; readOnly: boolean;
+}
+
+const deacon: FieldParams = {
+  formKey: '000123:Fallout4.esm', plugin: 'Fallout4.esm', origin: 'Data/', path: [{ kind: 'member', name: 'Description' }],
+  recordLabel: 'Deacon [000123:Fallout4.esm]', fieldName: 'Description', readOnly: false,
+};
+
+const rowsChanged = (keys: string[]) => [{ plugin: { name: 'Fallout4.esm', origin: 'Data/' }, keys }];
+
+const pluginChanged = (plugin: string, origin: string) => [{ plugin: { name: plugin, origin } }];
+
+let client: InMemoryMEditClient;
+
+let reporter: RecordingReporter;
+
+function makeDocuments() {
+  const { editor, open: openTab } = editorOver({ meditClient: client, reporterOf: reporter });
+  const open = async (params: FieldParams): Promise<void> => {
+    await commandHandlers.get('modbench.record.openFieldValue')?.({
+      webviewSection: 'stringValue', value: '', preventDefaultContextMenuItems: true, ...params,
+    });
+  };
+  return { open, openTab, dispose: () => { editor.dispose(); } };
+}
+
+const commits = () => client.calls.filter(({ method }) => method === 'getEditChanges').map(({ args }) => args);
+
+const isUri = (value: unknown): value is FakeUri => typeof value === 'object' && value !== null && 'path' in value && 'scheme' in value;
+
+const shownUri = (call = -1): FakeUri => {
+  const shown = showTextDocument.mock.calls.at(call)?.[0].uri;
+  if (!isUri(shown)) throw new Error('nothing was shown');
+  return shown;
+};
+
+const isProvider = (value: unknown): value is Provider => typeof value === 'object' && value !== null && 'readFile' in value;
+
+const provider = (scheme = 'modbench-field'): Provider => {
+  const registered = fileSystems.get(scheme);
+  if (!isProvider(registered)) throw new Error(`no provider for ${scheme}`);
+  return registered;
+};
+
+const textOf = async (uri: FakeUri, scheme = 'modbench-field'): Promise<string> =>
+  new TextDecoder().decode(await provider(scheme).readFile(uri));
+
+const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
+
+const closeTab = (uri: FakeUri): void => { documentCloses.forEach(listener => { listener({ uri }); }); };
+
+function recordChanges(scheme = 'modbench-field'): ChangeEvent[][] {
+  const seen: ChangeEvent[][] = [];
+  provider(scheme).onDidChangeFile(events => seen.push(events));
+  return seen;
+}
+
+let documents: ReturnType<typeof makeDocuments>;
+
+function elementContext(path: ArrayElementContext['path']): ArrayElementContext {
+  return {
+    webviewSection: 'arrayElement', ...IDENTITY, path,
+    canMoveUp: true, canMoveDown: true, preventDefaultContextMenuItems: true,
+  };
+}
+
+function plugin(name: string, origin: string, loadOrderIndex: number | null, facts: Partial<PluginMetadata> = {}): PluginMetadata {
+  return pluginMetadataFixture({ name, origin, loadOrderIndex, isCompiledPlugin: true, isImmutable: false, ...facts });
+}
+
+const npc: RecordAt = { formKey: '000801:Source.esp', plugin: { name: 'Source.esp', origin: 'SourceMod' } };
+
+const faction: RecordAt = { formKey: '000802:Source.esp', plugin: { name: 'Source.esp', origin: 'SourceMod' } };
+
+const elsewhere: RecordAt = { formKey: '000803:Other.esp', plugin: { name: 'Other.esp', origin: 'OtherMod' } };
+
+const rowOf = ({ formKey, plugin: of }: RecordAt) => ({ argument: { kind: 'record', plugin: of, formKey } });
+
+const hasMode = (mode: string) => (item: QuickPickItemLike) => item.mode === mode;
+
+function copying(client: InMemoryMEditClient, ...answers: (string | undefined)[]) {
+  const reporter = recordingReporter();
+  const ask = scriptedDialog(...answers);
+  register({ meditClient: client, reporterOf: reporter, ask });
+  const copy = async (records: readonly RecordAt[]) => {
+    await commandHandlers.get('modbench.record.copy')?.(rowOf(records[0] ?? npc), records.map(rowOf));
+  };
+  return { copy, reporter, ask };
+}
+
+async function offered(plugins: readonly PluginMetadata[], mode: string, records: readonly RecordAt[]): Promise<readonly QuickPickItemLike[]> {
+  const client = new InMemoryMEditClient();
+  client.setQueryAnswer('getPlugins', [...plugins]);
+  let items: readonly QuickPickItemLike[] = [];
+  showQuickPick.mockImplementationOnce((modes) => Promise.resolve(modes.find(hasMode(mode))));
+  showQuickPick.mockImplementationOnce((destinations) => { items = destinations; return Promise.resolve(undefined); });
+  await copying(client).copy(records);
+  return items;
+}
+
+const shown = (items: readonly QuickPickItemLike[]) => items.map(({ label, description }) => ({ label, description }));
+
+beforeEach(forgetEditor);
+
+describe('modbench.record.delete, registered with the Editor', () => {
+  it('deletes the records selected in the focused view, so its arguments reach the right parameters', async () => {
+    const plugin = { name: 'A.esp', origin: 'ModA' };
+    const meditClient = new InMemoryMEditClient();
+    meditClient.setCommandResult('getDeleteChanges', { applied: [], refused: [] });
+    register({ selection: () => [{ argument: { kind: 'record', plugin, formKey: '000801:A.esp' } }], meditClient });
+
+    await commandHandlers.get('modbench.record.delete')?.();
+
+    expect(meditClient.calls.filter((c) => c.method === 'getDeleteChanges').map((c) => c.args[0])).toEqual([[{ formKey: '000801:A.esp', plugin }]]);
+  });
+});
 
 describe('deleting records', () => {
+  beforeEach(() => {
+    forgetEditor();
+    vi.clearAllMocks();
+  });
+
 
   describe('a view\'s Delete key, which passes its view as args', () => {
     afterEach(() => { selectionsOfViews.clear(); });
@@ -282,6 +427,11 @@ describe('deleting records', () => {
 });
 
 describe('modbench.record.copy, one command over the selection: the mode picked, then the destinations', () => {
+  beforeEach(() => {
+    forgetEditor();
+    vi.clearAllMocks();
+  });
+
   const SOURCE = { formKey: '000801:MyPatch.esp', plugin: { name: 'MyPatch.esp', origin: 'ModA' } };
   const SECOND = { formKey: '000802:MyPatch.esp', plugin: { name: 'MyPatch.esp', origin: 'ModA' } };
   const SECOND_NODE = carrying(SECOND, 'Second');
@@ -649,5 +799,449 @@ describe('modbench.record.copy, one command over the selection: the mode picked,
       expect(reporter.reports.map((r) => r.message)).toEqual(['Could not copy the records.', 'Could not make 1 of 2 copies.']);
       expect(source.refreshSourceControlFor).toHaveBeenCalledWith(PATCH);
     });
+  });
+});
+
+describe('the extended-field documents', () => {
+  beforeEach(() => {
+    forgetEditor();
+    client = new InMemoryMEditClient();
+    client.setQueryAnswer('getComparison', descriptionOf('a long description'));
+    client.setQueryAnswer('getCopyDocument', { kind: 'OwnFile', location: '/source/Data/plugin-source/Fallout4.esm/Deacon.json' });
+    client.setQueryAnswer('getEditChanges', editAnswered());
+    reporter = recordingReporter();
+    documents = makeDocuments();
+  });
+
+  it('opens beside the panel as a non-preview tab titled <field> [<file name>], showing the value mEdit holds', async () => {
+    await documents.open(deacon);
+
+    expect(showTextDocument).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ viewColumn: -2, preview: false }));
+    expect(shownUri().path.split('/').at(-1)).toBe('Description [Fallout4.esm]');
+    expect(await textOf(shownUri())).toBe('a long description');
+  });
+
+  it('a tab restored with no open before it reads the field\'s current value', async () => {
+    await documents.open(deacon);
+    const restored = shownUri();
+    documents.dispose();
+    documents = makeDocuments();
+    client.setQueryAnswer('getComparison', descriptionOf('what mEdit holds now'));
+
+    expect(await textOf(restored)).toBe('what mEdit holds now');
+  });
+
+  it('after mEdit reports the record changed, the document reads the new value and tells VS Code it changed', async () => {
+    await documents.open(deacon);
+    const uri = shownUri();
+    await textOf(uri);
+    const changes = recordChanges();
+    client.setQueryAnswer('getComparison', descriptionOf('changed elsewhere'));
+
+    client.change(rowsChanged(['000123:Fallout4.esm']));
+
+    expect(changes).toEqual([[{ type: 1, uri }]]);
+    expect(await textOf(uri)).toBe('changed elsewhere');
+  });
+
+  it('tells VS Code the document changed with a newer version, so a clean tab reloads', async () => {
+    await documents.open(deacon);
+    const before = await provider().stat(shownUri());
+
+    client.change(rowsChanged(['000123:Fallout4.esm']));
+
+    expect((await provider().stat(shownUri())).mtime).toBeGreaterThan(before.mtime);
+  });
+
+  it('a change to another record leaves the document alone', async () => {
+    await documents.open(deacon);
+    await textOf(shownUri());
+    const changes = recordChanges();
+
+    client.change(rowsChanged(['000999:Fallout4.esm']));
+
+    expect(changes).toEqual([]);
+  });
+
+  it('a change to the plugin copy it shows tells VS Code, and to another plugin does not', async () => {
+    await documents.open(deacon);
+    await textOf(shownUri());
+    const changes = recordChanges();
+
+    client.change(pluginChanged('Other.esp', 'Data/'));
+    client.change(pluginChanged('Fallout4.esm', 'Data/'));
+
+    expect(changes).toHaveLength(1);
+  });
+
+  it('a closed tab is told of nothing', async () => {
+    await documents.open(deacon);
+    await textOf(shownUri());
+    const changes = recordChanges();
+    closeTab(shownUri());
+
+    client.change(rowsChanged(['000123:Fallout4.esm']));
+
+    expect(changes).toEqual([]);
+  });
+
+  it.each([
+    ['a record mEdit does not hold, naming it', deacon, null, 'FileNotFound The record 000123:Fallout4.esm is gone.'],
+    ['a field the record lacks, naming the record and plugin', deacon, comparison([diff('Name', { 'Fallout4.esm': 'x' })]),
+      'FileNotFound The record 000123:Fallout4.esm has no such field in Fallout4.esm.'],
+    ['a plugin copy the record lacks', deacon, comparison([diff('Description', { 'Other.esp': 'x' })], [['Other.esp', 'Data/']]),
+      'FileNotFound The record 000123:Fallout4.esm has no such field in Fallout4.esm.'],
+    ['a plugin copy held only by a plugin of the same filename from another origin', { ...deacon, plugin: 'Shared.esp', origin: 'ModB' },
+      comparison([diff('Description', { 'Shared.esp|ModA': 'x' })], [['Shared.esp', 'ModA']]),
+      'FileNotFound The record 000123:Fallout4.esm has no such field in Shared.esp.'],
+  ])('reads as gone %s', async (_, params, answer, message) => {
+    await documents.open(params);
+    client.setQueryAnswer('getComparison', answer);
+
+    await expect(textOf(shownUri())).rejects.toThrow(message);
+  });
+
+  it('reads a nested leaf at its own index in the column', async () => {
+    const leaf = diff('Name', { 'Fallout4.esm': 'second' });
+    client.setQueryAnswer('getComparison', comparison([
+      diff('Items', {}, [
+        { ...diff('[0]', {}, [diff('Name', { 'Fallout4.esm': 'first' })]), indexes: { 'Fallout4.esm': 0 } },
+        { ...diff('[1]', {}, [leaf]), indexes: { 'Fallout4.esm': 1 } },
+      ]),
+    ]));
+
+    await documents.open({
+      ...deacon, fieldName: 'Name',
+      path: [{ kind: 'member', name: 'Items' }, { kind: 'index', index: 1 }, { kind: 'member', name: 'Name' }],
+    });
+
+    expect(await textOf(shownUri())).toBe('second');
+  });
+
+  it('each save commits the saved text at the cell\'s address, every time', async () => {
+    await documents.open(deacon);
+
+    await provider().writeFile(shownUri(), encode('first'));
+    await provider().writeFile(shownUri(), encode('second'));
+
+    const plugin = { name: 'Fallout4.esm', origin: 'Data/' };
+    expect(commits()).toEqual([
+      [deacon.formKey, plugin, { op: 'set', path: deacon.path, value: 'first' }],
+      [deacon.formKey, plugin, { op: 'set', path: deacon.path, value: 'second' }],
+    ]);
+  });
+
+  it('a save after an edit of the FormID moved the record lands at the FormKey the record is at now', async () => {
+    const moved = { ...deacon, formKey: '000800:A.esp', plugin: 'A.esp', origin: 'ModA' };
+    documents.openTab(moved.formKey);
+    client.setQueryAnswerOnce('getEditChanges', editAnswered({ newFormKey: '000900:A.esp' }));
+    await commandHandlers.get('modbench.record.editField')?.(
+      { formKey: moved.formKey, plugin: moved.plugin, origin: moved.origin }, { op: 'set', path: [{ kind: 'member', name: 'FormID' }], value: '000900' });
+    await documents.open(moved);
+
+    await provider().writeFile(shownUri(), encode('saved'));
+
+    expect(commits().map(([formKey]) => formKey)).toEqual(['000800:A.esp', '000900:A.esp']);
+  });
+
+  it('closing without saving commits nothing', async () => {
+    await documents.open(deacon);
+    await textOf(shownUri());
+
+    closeTab(shownUri());
+
+    expect(commits()).toEqual([]);
+  });
+
+  it('a multi-line value reads back byte for byte', async () => {
+    const multiline = 'First line.\nSecond line.\n\nFourth line.';
+    client.setQueryAnswer('getComparison', descriptionOf(multiline));
+    await documents.open(deacon);
+
+    expect(await textOf(shownUri())).toBe(multiline);
+  });
+
+  it('opening the same cell again shows the same document', async () => {
+    await documents.open(deacon);
+    await documents.open(deacon);
+
+    expect(shownUri(0).toString()).toBe(shownUri(1).toString());
+  });
+
+  it('two columns sharing a filename but differing in origin are two documents, each reading its own column', async () => {
+    client.setQueryAnswer('getComparison', comparison(
+      [diff('Description', { 'Shared.esp|ModA': 'from ModA', 'Shared.esp|ModB': 'from ModB' })],
+      [['Shared.esp', 'ModA'], ['Shared.esp', 'ModB']],
+    ));
+    await documents.open({ ...deacon, plugin: 'Shared.esp', origin: 'ModA' });
+    await documents.open({ ...deacon, plugin: 'Shared.esp', origin: 'ModB' });
+
+    expect(shownUri(0).toString()).not.toBe(shownUri(1).toString());
+    expect(await textOf(shownUri(0))).toBe('from ModA');
+    expect(await textOf(shownUri(1))).toBe('from ModB');
+  });
+
+  it('a slash in a label cannot change which segment is the tab\'s title', async () => {
+    await documents.open({ ...deacon, fieldName: 'A/B' });
+
+    expect(shownUri().path.split('/').at(-1)).toBe('A_B [Fallout4.esm]');
+  });
+
+  it('reports an error when opening fails', async () => {
+    showTextDocument.mockRejectedValueOnce(new Error('no window'));
+
+    await documents.open(deacon);
+
+    expect(reporter.reports).toEqual([{ severity: 'error', message: 'Could not open the extended editor.', detail: 'no window' }]);
+  });
+
+  it.each([
+    ['can be edited', false, 'modbench-field'],
+    ['cannot be edited', true, 'modbench-field-readonly'],
+  ])('opens a field of a column that %s under its scheme', async (_, readOnly, scheme) => {
+    await documents.open({ ...deacon, readOnly });
+
+    expect(shownUri().scheme).toBe(scheme);
+  });
+
+  describe('in a column that cannot be edited', () => {
+    it('registers the read-only scheme read-only, and the editable one not', async () => {
+      await documents.open({ ...deacon, readOnly: true });
+
+      expect(fileSystemOptions.get('modbench-field-readonly')).toEqual({ isReadonly: true });
+      expect(fileSystemOptions.get('modbench-field')).toBeUndefined();
+    });
+
+    it('shows the value, refuses a write and commits nothing', async () => {
+      await documents.open({ ...deacon, readOnly: true });
+
+      expect(await textOf(shownUri(), 'modbench-field-readonly')).toBe('a long description');
+      await expect(provider('modbench-field-readonly').writeFile(shownUri(), encode('x'))).rejects.toThrow('NoPermissions');
+      expect(commits()).toEqual([]);
+    });
+  });
+
+  it('disposing unregisters both schemes', () => {
+    documents.dispose();
+
+    expect([fileSystems.has('modbench-field'), fileSystems.has('modbench-field-readonly')]).toEqual([false, false]);
+  });
+});
+
+describe('right-click array ops write one envelope from the host', () => {
+  const CONTAINER_ENTRIES = [{ kind: 'member', name: 'Container' }, { kind: 'member', name: 'Entries' }] as const;
+  const THIRD_ENTRY = [...CONTAINER_ENTRIES, { kind: 'index', index: 2 }] as const;
+  const FIRST_VALUE = [{ kind: 'member', name: 'Values' }, { kind: 'index', index: 0 }] as const;
+  const SECOND_SCRIPT = [{ kind: 'member', name: 'Scripts' }, { kind: 'index', index: 1 }] as const;
+
+  it.each([
+    ['Add lands an add envelope at a nested array\'s own path', 'addElement', parentContext([...CONTAINER_ENTRIES]),
+      { op: 'add', path: CONTAINER_ENTRIES }],
+    ['Remove lands a remove envelope at the element\'s own path', 'removeElement', elementContext([...SECOND_SCRIPT]),
+      { op: 'remove', path: SECOND_SCRIPT }],
+    ['Move Up lands a move envelope to the position before it', 'moveElementUp', elementContext([...THIRD_ENTRY]),
+      { op: 'move', path: THIRD_ENTRY, value: 1 }],
+    ['Move Down lands a move envelope to the position after it', 'moveElementDown', elementContext([...THIRD_ENTRY]),
+      { op: 'move', path: THIRD_ENTRY, value: 3 }],
+    ['Move Up on the first element still lands the move, to the position before it, since the webview posts what the user asked for',
+      'moveElementUp', elementContext([...FIRST_VALUE]), { op: 'move', path: FIRST_VALUE, value: -1 }],
+  ])('%s', async (_, command, context, envelope) => {
+    const { client } = focusedOn();
+
+    await present(handlers.get(`modbench.record.${command}`), command)(context);
+
+    expect(editsOf(client)).toEqual([[ADDRESS, envelope]]);
+  });
+
+  it('Add lands the value a drop supplies in its add envelope', async () => {
+    const { client } = focusedOn();
+
+    await present(handlers.get('modbench.record.addElement'), 'the addElement handler')(
+      parentContext([{ kind: 'member', name: 'Values' }]), 6);
+
+    expect(envelopesOf(client)).toEqual([{ op: 'add', path: [{ kind: 'member', name: 'Values' }], value: 6 }]);
+  });
+
+  it('does nothing when a command fires with no context', async () => {
+    const { client } = focusedOn();
+
+    await present(handlers.get('modbench.record.addElement'), "the handler registered for 'modbench.record.addElement'")(undefined);
+
+    expect(editsAsked(client)).toEqual([]);
+  });
+});
+
+describe('the extended editor opens from the host, from the context it is handed rather than asking the panel for anything', () => {
+  it('opens the tab with the record label and the row\'s own label from the context', async () => {
+    focusedOn();
+
+    await present(handlers.get('modbench.record.openFieldValue'), "the handler registered for 'modbench.record.openFieldValue'")(stringContext({
+      recordLabel: 'Deacon [000123:Fallout4.esm]', fieldName: 'Id', readOnly: true,
+    }));
+
+    expect(showTextDocument.mock.calls.map(([document]) => String(document.uri))).toEqual([
+      `modbench-field-readonly:/Deacon [000123:Fallout4.esm]/Id [MyMod.esp]?${JSON.stringify({ formKey: IDENTITY.formKey, plugin: ADDRESS.plugin, path: [{ kind: 'member', name: 'Description' }] })}`,
+    ]);
+  });
+});
+
+describe('a field gesture from the palette, which hands it no cell', () => {
+  it('acts on the focused cell of the record tab in focus', async () => {
+    const path: ArrayElementContext['path'] = [{ kind: 'member', name: 'Keywords' }, { kind: 'index', index: 1 }];
+    const { client } = focusedOn({ focusedCell: elementContext(path) });
+
+    await present(handlers.get('modbench.record.removeElement'), 'the remove element handler')();
+
+    expect(envelopesOf(client)).toEqual([{ op: 'remove', path }]);
+  });
+
+  it('removes the element a caller addresses by its copy and path, with no panel context', async () => {
+    const path: ArrayElementContext['path'] = [{ kind: 'member', name: 'Items' }, { kind: 'index', index: 1 }];
+    const { client } = focusedOn();
+
+    await present(handlers.get('modbench.record.removeElement'), 'the remove element handler')({ ...IDENTITY, path });
+
+    expect(editsOf(client)).toEqual([[ADDRESS, { op: 'remove', path }]]);
+  });
+
+  it('does nothing with no focused cell', async () => {
+    const { client } = focusedOn();
+
+    await present(handlers.get('modbench.record.removeElement'), 'the remove element handler')();
+
+    expect(editsAsked(client)).toEqual([]);
+  });
+
+  it('acts on a cell whose context carries its section beside another, as a string element of an array does', async () => {
+    const path: ArrayElementContext['path'] = [{ kind: 'member', name: 'Names' }, { kind: 'index', index: 0 }];
+    const { client } = focusedOn({
+      focusedCell: { ...elementContext(path), webviewSection: 'arrayElement stringValue' },
+    });
+
+    await present(handlers.get('modbench.record.removeElement'), 'the remove element handler')();
+
+    expect(envelopesOf(client)).toEqual([{ op: 'remove', path }]);
+  });
+});
+
+describe('modbench.record.openReference', () => {
+  function reference() {
+    focusedOn();
+    handlers.set('modbench.record.open', () => undefined);
+    return present(handlers.get('modbench.record.openReference'), "the handler registered for 'modbench.record.openReference'");
+  }
+
+  it('opens the record the clicked reference points to, not the record the panel shows', async () => {
+    await reference()({ webviewSection: 'cell reference', ...IDENTITY, referenceTarget: '000F:Fallout4.esm' });
+    expect(executed()).toContainEqual(['modbench.record.open', { argument: { kind: 'record', formKey: '000F:Fallout4.esm' } }]);
+  });
+
+  it('opens nothing from a cell that holds no reference', async () => {
+    await reference()({ webviewSection: 'cell', ...IDENTITY });
+    expect(executed()).toEqual([]);
+  });
+});
+
+describe('the mode pick', () => {
+  it('offers override and new, override first as xEdit\'s navigator does', async () => {
+    let modes: readonly QuickPickItemLike[] = [];
+    showQuickPick.mockImplementationOnce((items) => { modes = items; return Promise.resolve(undefined); });
+
+    await copying(new InMemoryMEditClient()).copy([npc]);
+
+    expect(modes.map((item) => item.mode)).toEqual(['Override', 'New']);
+  });
+});
+
+describe('the destination pick', () => {
+  const plugins = [
+    plugin('Source.esp', 'SourceMod', 3),
+    plugin('Patch.esp', 'PatchMod', 5),
+    plugin('NonCompiledPlugin.esp', 'NonSourceMod', 6, { isCompiledPlugin: false }),
+    plugin('ReadOnly.esp', 'ReadOnlyMod', 7, { isImmutable: true }),
+    plugin('Unreadable.esp', 'UnreadableMod', 8, { pluginSourceUnreadable: { reason: 'Its folder is gone.', decompileRepairs: true } }),
+    plugin('Other.esp', 'OtherMod', 9),
+  ];
+  const labels = async (asked: Promise<readonly QuickPickItemLike[]>) => (await asked).map(({ label }) => label);
+
+  it('offers the editable plugins, each with its load position, and not one with no plugin source or one whose plugin source is unreadable', async () => {
+    expect(shown(await offered(plugins, 'New', [npc]))).toEqual([
+      { label: 'Source.esp', description: '[3]' }, { label: 'Patch.esp', description: '[5]' }, { label: 'Other.esp', description: '[9]' },
+    ]);
+  });
+
+  it('offers a plugin that is not active, described as `(not active)` in place of a load position', async () => {
+    const disabled = plugin('Disabled.esp', 'DisabledMod', null, { inLoadOrder: false });
+
+    expect(shown(await offered([disabled], 'New', [npc]))).toEqual([{ label: 'Disabled.esp', description: '(not active)' }]);
+  });
+
+  it('names each plugin\'s origin in its detail, so two plugins that share a file name are two rows apart', async () => {
+    const winning = plugin('Shared.esp', 'WinningMod', 4);
+    const overridden = plugin('Shared.esp', 'OverriddenMod', null, { inLoadOrder: false });
+
+    expect((await offered([winning, overridden], 'New', [npc])).map(({ label, description, detail }) => ({ label, description, detail }))).toEqual([
+      { label: 'Shared.esp', description: '[4]', detail: 'WinningMod' }, { label: 'Shared.esp', description: '(not active)', detail: 'OverriddenMod' },
+    ]);
+  });
+
+  it('carries each plugin as (name, origin)', async () => {
+    expect((await offered(plugins, 'New', [npc])).map((item) => item.plugin)).toContainEqual({ name: 'Patch.esp', origin: 'PatchMod' });
+  });
+
+  it('does not offer an override the plugin every record already lives in', async () => {
+    expect(await labels(offered(plugins, 'Override', [npc, faction]))).toEqual(['Patch.esp', 'Other.esp']);
+  });
+
+  it('knows the plugin every record lives in whatever the case of its origin', async () => {
+    const shouted = { ...npc, plugin: { name: 'Source.esp', origin: 'SOURCEMOD' } };
+
+    expect(await labels(offered(plugins, 'Override', [shouted]))).toEqual(['Patch.esp', 'Other.esp']);
+  });
+
+  it('offers every editable plugin to an override of records from several plugins', async () => {
+    expect(await labels(offered(plugins, 'Override', [npc, elsewhere]))).toEqual(['Source.esp', 'Patch.esp', 'Other.esp']);
+  });
+});
+
+describe('the copies an override would replace', () => {
+  const own = { name: 'Source.esp', origin: 'SourceMod' };
+  const patch = { name: 'Patch.esp', origin: 'PatchMod' };
+
+  async function replaceAsked(holders: readonly PluginAddress[]): Promise<unknown> {
+    const client = new InMemoryMEditClient();
+    client.setQueryAnswer('getPlugins', [plugin('Source.esp', 'SourceMod', 3), plugin('Patch.esp', 'PatchMod', 5)]);
+    client.setQueryAnswer('getRecordHolders', [...holders]);
+    client.setCommandResult('getCopyChanges', { applied: [], refused: [] });
+    showQuickPick.mockImplementationOnce((modes) => Promise.resolve(modes.find(hasMode('Override'))));
+    showQuickPick.mockImplementationOnce((destinations) => Promise.resolve(destinations));
+    const { copy, ask } = copying(client, 'Replace');
+    await copy([npc]);
+    return ask.asked.map(({ detail }) => detail);
+  }
+
+  it.each([
+    ['matches a destination by its origin as well as its name, since a plugin of the same name in another mod is another plugin',
+      [{ name: 'Patch.esp', origin: 'SomeOtherMod' }], []],
+    ['matches a destination by name and origin whatever their case, as mEdit compares them',
+      [own, { name: 'PATCH.ESP', origin: 'patchmod' }], ['000801:Source.esp in Patch.esp (PatchMod)']],
+    ['leaves out a record\'s own plugin, which holds no copy to replace', [own, patch], ['000801:Source.esp in Patch.esp (PatchMod)']],
+  ])('%s, in the replace question', async (_, holders, asked) => {
+    expect(await replaceAsked(holders)).toEqual(asked);
+  });
+});
+
+describe('the copies said to be made, leaving out a copy that would write nothing', () => {
+  it('keeps a copy as new into the record\'s own plugin, which is a duplicate beside it', async () => {
+    const client = new InMemoryMEditClient();
+    client.setQueryAnswer('getPlugins', [plugin('Source.esp', 'SourceMod', 3)]);
+    client.setCommandResult('getCopyChanges', { applied: [{ record: npc, destination: npc.plugin, moves: [], deletions: [], documents: [] }], refused: [] });
+    showQuickPick.mockImplementationOnce((modes) => Promise.resolve(modes.find(hasMode('New'))));
+    showQuickPick.mockImplementationOnce((destinations) => Promise.resolve(destinations));
+    const { copy, reporter } = copying(client);
+
+    await copy([npc]);
+
+    expect(reporter.landings).toEqual(['Copied 000801:Source.esp into Source.esp.']);
   });
 });

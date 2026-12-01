@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import type { MEditClient, RecordIndexChange } from '..';
 import { loadOrderStatusEventFixture } from './fixtures';
-import { fakeMEdit, runningMEdit } from './fakeMEdit';
+import { fakeMEdit, runningMEdit, jsonResponse, noContent, routedFetch } from './fakeMEdit';
 import { answered } from './healthAnswer';
+import { settled as until } from '../../test/support/eventually';
+import { makeClient, reopeningStreams } from './httpClientScene';
 
 function heard(client: MEditClient): RecordIndexChange[] {
   const changes: RecordIndexChange[] = [];
@@ -90,5 +92,46 @@ describe('the client\'s one change event', () => {
     await fire(rows);
 
     expect(changes).toEqual([]);
+  });
+});
+
+describe('HttpMEditClient — the change event', () => {
+  it('says everything changed once the stream reopens, since views read again on a change and never on a reconnect', async () => {
+    const { streams, open } = reopeningStreams();
+    const fetch = routedFetch([
+      ['/notifications/stream', open],
+      ['/load-order/status', () => Promise.resolve(jsonResponse(200, {
+        state: 'Ready', totalPlugins: 1, indexedPlugins: [], conflictsComputed: true, failures: [], version: 1,
+      }))],
+    ]);
+    const client = makeClient(fetch, { reconnectDelayMs: 0 });
+    await client.start();
+    const heard: unknown[] = [];
+    client.onDidChange((change) => heard.push(change));
+
+    streams[0]?.end();
+
+    await until(() => expect(heard).toEqual([undefined]));
+  });
+});
+
+describe('HttpMEditClient — what a frame names', () => {
+  it('names the plugin a frame the stream carries on the change event', async () => {
+    const frame = { kind: 'plugin-changed', plugin: 'A.esp', origin: 'ModA', keys: [], sequence: 1 };
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(`event: plugin-changed\ndata: ${JSON.stringify(frame)}\n\n`));
+      },
+    });
+    const client = makeClient(routedFetch([
+      ['/notifications/stream', () => Promise.resolve(new Response(body, { status: 200 }))], ['/unsaved-document', noContent],
+    ]));
+    const heard: unknown[] = [];
+    client.onDidChange((change) => heard.push(change));
+
+    await client.start();
+
+    await until(() => expect(heard).toContainEqual([{ plugin: { name: 'A.esp', origin: 'ModA' } }]));
+    await client.stop();
   });
 });

@@ -7,9 +7,11 @@ type FieldDiff = CompareResult['diffs'][number];
 const copy = (plugin: string) => ({
   formKey: '000800:A.esp', plugin, origin: 'Data/', isWinner: false, fields: [], recordType: 'NPC_', isPartialForm: false, isInOverwrite: false, loadIndex: '00',
 });
+
 const diff = (d: Partial<FieldDiff> & Pick<FieldDiff, 'fieldName'>): FieldDiff => ({
   values: {}, winnerColumn: '', cellStates: {}, conflictAll: 'NoConflict', noWinner: false, ...d,
 });
+
 const compare = (plugins: string[], diffs: FieldDiff[]): CompareResult => ({
   overrides: plugins.map(copy), diffs, conflictAll: 'NoConflict', recordTypeName: 'NPC', stringsLanguage: 'English',
 });

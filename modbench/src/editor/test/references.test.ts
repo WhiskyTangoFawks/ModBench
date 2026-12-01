@@ -1,9 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createQuickPick, editorVscode } from './editorVscode';
-
-vi.mock('vscode', () => editorVscode);
-
-import type * as vscode from 'vscode';
+import * as vscode from 'vscode';
 import type { RecordSummary } from '../../client';
 import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
 import { DATA_DIRECTORY_ORIGIN } from '../../wire/pluginAddress';
@@ -13,8 +10,10 @@ import { fakeQuickPick } from '../../drivingLib/test/quickPickDouble';
 import { present } from '../../ports/present';
 import { settled } from '../../test/support/eventually';
 import { editorOver, forgetEditor, reporter } from './editorHarness';
+import { comparisonOf } from '../../test/support/comparison';
+import { activeA, COPY_PLUGIN, makeEditor } from './editorScene';
 
-beforeEach(forgetEditor);
+vi.mock('vscode', () => editorVscode);
 
 const picked = (formKey: string | null) => ({ type: EXTENSION_TO_WEBVIEW.FORM_KEY_PICKED, requestId: 'p1', formKey });
 
@@ -31,6 +30,8 @@ const makeRecord = (i: number, editorId: string | null = `Record${i}`): RecordSu
   recordSummaryFixture({ formKey: `${String(i).padStart(6, '0')}:Fallout4.esm`, plugin: 'Fallout4.esm', origin: DATA_DIRECTORY_ORIGIN, editorId });
 
 const makeFakeQuickPick = () => fakeQuickPick<vscode.QuickPickItem & { formKey?: string }>();
+
+beforeEach(forgetEditor);
 
 describe('the record picker a tab opens for a reference field', () => {
   function fakeDeps(searchRecords = vi.fn().mockResolvedValue({ items: [], total: 0 })) {
@@ -342,5 +343,32 @@ describe('the record picker a tab opens for a reference field', () => {
 
     qp.hide();
     await result;
+  });
+});
+
+describe('what a record tab\'s webview posts', () => {
+  const GUN = '000801:A.esp';
+
+  const compare = comparisonOf(GUN, [{ plugin: 'A.esp', origin: COPY_PLUGIN.origin, isWinner: true, editorId: 'Gun' }]);
+
+  function client(): InMemoryMEditClient {
+    const client = new InMemoryMEditClient();
+    client.setQueryAnswer('getComparison', compare);
+    client.setQueryAnswer('getPlugins', activeA);
+    return client;
+  }
+
+  it.each([
+    ['a FormKey the picker', { type: WEBVIEW_TO_EXTENSION.OPEN_FORM_KEY_PICKER, requestId: 'r1', seed: '', validTypes: [] },
+      { type: 'formKeyPicked', requestId: 'r1', formKey: null }],
+    ['an enum value the pick', { type: WEBVIEW_TO_EXTENSION.OPEN_ENUM_PICKER, requestId: 'r1', choices: [{ value: 'A', label: 'A' }], current: 'A' },
+      { type: 'enumPicked', requestId: 'r1', value: null }],
+  ])('answers a request for %s was dismissed on with null, correlated by requestId', async (_, request, answer) => {
+    const { open } = makeEditor(client());
+    const tab = open(GUN);
+
+    tab.receive(request);
+
+    await settled(() => expect(tab.webview.postMessage).toHaveBeenCalledWith(answer));
   });
 });

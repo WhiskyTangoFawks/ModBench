@@ -1,14 +1,17 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import type { MEditClient } from '..';
 import { EMPTY_SNAPSHOT, notificationEventFixture, recordedThrows } from './fixtures';
 import { leveledLog } from '../../test/support/leveledLog';
-import { settled } from '../../test/support/eventually';
-import { fakeMEdit, isMark, noContent, runningMEdit } from './fakeMEdit';
+import { settled, settled as until } from '../../test/support/eventually';
+import { fakeMEdit, isMark, noContent, runningMEdit, routedFetch } from './fakeMEdit';
+import { makeClient } from './httpClientScene';
 
 type NotificationEvent = ReturnType<typeof notificationEventFixture>;
 
 const encoder = new TextEncoder();
+
 const malformed = encoder.encode('event: rows-changed\ndata: {"kind":"rows-changed"}\n\n');
+
 const setAside = (folder: string, paths: string[] = ['.medit_tmp_aside_x/Patch.esp']): NotificationEvent =>
   notificationEventFixture({ kind: 'files-set-aside', folder, setAside: paths });
 
@@ -24,8 +27,10 @@ const foldersHeard = (client: MEditClient): { readonly folders: readonly string[
 };
 
 const npc = { path: '/m/plugin-source/A.esp/Npc.json', text: '{}', version: 1 };
+
 const handedOver = (mEdit: ReturnType<typeof fakeMEdit>) =>
   mEdit.fetch.mock.calls.filter(([request]) => request.url.includes('/unsaved-document')).length;
+
 const unsavedTaken = ['/unsaved-document', noContent] as const;
 
 describe('mEdit\'s notification stream', () => {
@@ -243,5 +248,44 @@ describe('what each kind of notification tells', () => {
     await fire(setAside('/mods/ModB'));
 
     expect(typed).not.toContain('/mods/ModB');
+  });
+});
+
+describe('HttpMEditClient — the notification stream follows the status', () => {
+  beforeEach(() => { vi.resetAllMocks(); });
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it('opens the stream when the backend attaches', async () => {
+    const stream = vi.fn(() => Promise.resolve(new Response(new ReadableStream({ start: () => {} }), { status: 200 })));
+    const client = makeClient(routedFetch([['/notifications/stream', stream], ['/unsaved-document', noContent]]));
+
+    await client.start();
+
+    await until(() => expect(stream).toHaveBeenCalledTimes(1));
+  });
+
+  it('closes the stream when the backend stops', async () => {
+    let sawSignal: AbortSignal | undefined;
+    const stream = vi.fn((req: Request) => {
+      sawSignal = req.signal;
+      return new Promise<Response>(() => {});
+    });
+    const client = makeClient(routedFetch([['/notifications/stream', stream], ['/unsaved-document', noContent]]));
+    await client.start();
+    await until(() => expect(stream).toHaveBeenCalledTimes(1));
+
+    await client.stop();
+
+    expect(sawSignal?.aborted).toBe(true);
+  });
+
+  it('closes the stream when the backend does not come up', async () => {
+    const fetch = vi.fn(() => Promise.resolve(new Response(new ReadableStream({ start: () => {} }), { status: 200 })));
+    const client = makeClient(fetch, { health: 'down' });
+
+    await client.start();
+
+    expect(client.status).toBe('stopped');
+    expect(fetch).not.toHaveBeenCalled();
   });
 });

@@ -1,22 +1,27 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { commandHandlers, editorVscode, type FakePanel } from './editorVscode';
+import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { editorOver, forgetEditor, editAnswered } from './editorHarness';
+import { WEBVIEW_TO_EXTENSION } from '../../wire/messages';
+import { comparisonOf } from '../../test/support/comparison';
+import { pluginMetadataFixture } from '../../client/test/fixtures';
+import { holdsLoadOrder, changeNamesPlugin } from '../../client/test/says';
+import { settled } from '../../test/support/eventually';
+import { COPY_PLUGIN, makeEditor } from './editorScene';
+import { applied, FILE, height, makeDeps, plugin } from './applyRecordEditScene';
 
 vi.mock('vscode', () => editorVscode);
 
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
-import { pluginMetadataFixture } from '../../client/test/fixtures';
-import { holdsLoadOrder } from '../../client/test/says';
-import { comparisonOf } from '../../test/support/comparison';
-import { settled } from '../../test/support/eventually';
-import { WEBVIEW_TO_EXTENSION } from '../../wire/messages';
-import { editAnswered, editorOver, forgetEditor } from './editorHarness';
-
 const [OLD, NEW, ELSEWHERE] = ['000800:A.esp', '000900:A.esp', '000801:A.esp'];
+
 const MOD = { name: 'A.esp', origin: 'ModA' };
+
 const EDITED = { formKey: OLD, plugin: MOD.name, origin: MOD.origin };
+
 const LEVEL = { op: 'set', path: [{ kind: 'member', name: 'Level' }], value: 1 };
 
 const rowsChanged = (keys: string[]) => [{ plugin: MOD, keys }];
+
 const PLUGIN_CHANGED = [{ plugin: MOD }];
 
 const settles = (client: InMemoryMEditClient) => {
@@ -26,13 +31,11 @@ const settles = (client: InMemoryMEditClient) => {
 const loadsOf = (panel: FakePanel) => panel.webview.postMessage.mock.calls.map(([m]: unknown[]) => m)
   .filter((message) => typeof message === 'object' && message !== null && 'type' in message && message.type === 'loadRecord');
 
-const applied = (newFormKey?: string) => editAnswered({ newFormKey, plugins: [MOD] });
-
-beforeEach(forgetEditor);
+const appliedAt = (newFormKey?: string) => editAnswered({ newFormKey, plugins: [MOD] });
 
 function tabsOver() {
   const client = new InMemoryMEditClient();
-  client.setQueryAnswer('getEditChanges', applied());
+  client.setQueryAnswer('getEditChanges', appliedAt());
   client.setQueryAnswer('getCopyDocument', { kind: 'OwnFile', location: '/source/ModB/plugin-source/Other.esp/Npc.json' });
   client.setQueryAnswer('getPlugins', [pluginMetadataFixture({ ...MOD, inLoadOrder: true })]);
   const { open, askedFromThePalette } = editorOver({ meditClient: client });
@@ -42,10 +45,10 @@ function tabsOver() {
     showing: (formKey: string) => open(formKey),
     formKeyOf: (panel: FakePanel) => { panel.focus(); return askedFromThePalette(); },
     edit,
-    moved: (newFormKey: string) => { client.setQueryAnswerOnce('getEditChanges', applied(newFormKey)); return edit(); },
+    moved: (newFormKey: string) => { client.setQueryAnswerOnce('getEditChanges', appliedAt(newFormKey)); return edit(); },
     held: (address = EDITED) => {
       let answer!: (newFormKey: string | undefined) => void;
-      client.setQueryAnswerOnce('getEditChanges', new Promise((resolve) => { answer = (newFormKey) => { resolve(applied(newFormKey)); }; }));
+      client.setQueryAnswerOnce('getEditChanges', new Promise((resolve) => { answer = (newFormKey) => { resolve(appliedAt(newFormKey)); }; }));
       return { editing: edit(address), answer };
     },
     sentTo: () => client.calls.filter(({ method }) => method === 'getEditChanges').map(({ args: [formKey] }) => formKey),
@@ -63,6 +66,58 @@ function openOn(formKey: string) {
   const tabs = tabsOver();
   return { ...tabs, panel: tabs.showing(formKey) };
 }
+
+beforeEach(forgetEditor);
+
+describe('an edit of a FormID, fired with no panel', () => {
+  const [OLD, MOVED] = ['000800:A.esp', '000900:A.esp'];
+
+  it('moves the tab showing the record to its new FormKey', async () => {
+    const client = new InMemoryMEditClient();
+    client.setQueryAnswer('getComparison', null);
+    client.setQueryAnswer('getRecordsComparison', { compare: null, missing: [{ formKey: OLD, plugin: COPY_PLUGIN, reason: 'RecordGone', message: 'gone' }] });
+    client.setQueryAnswer('getCopyDocument', { kind: 'OwnFile', location: '/source/ModA/plugin-source/A.esp/Npcs/Npc.json' });
+    client.setQueryAnswer('getRecordOfFile', { formKey: OLD, plugin: COPY_PLUGIN });
+    client.setQueryAnswer('getEditChanges', { applied: true, newFormKey: MOVED, plugins: [], leftBehind: [], copiesLeftBehind: [], copiesUnread: null, moves: [], deletions: [], documents: [] });
+    const { open } = makeEditor(client);
+    const tab = open(OLD);
+
+    await commandHandlers.get('modbench.record.editField')?.(
+      { formKey: OLD, plugin: COPY_PLUGIN.name, origin: COPY_PLUGIN.origin }, { op: 'set', path: [{ kind: 'member', name: 'FormID' }], value: 'x' });
+    changeNamesPlugin(client, { name: 'A.esp', origin: 'ModA' }, [OLD, MOVED]);
+
+    expect(tab.webview.postMessage.mock.calls).toEqual([[{ type: 'loadRecord', formKey: MOVED }]]);
+  });
+});
+
+describe('a change of the FormKey', () => {
+  const rekeyed = { newFormKey: '000900:A.esp', documents: [{ path: FILE, text: 'rekeyed' }] };
+  const inSource = { name: 'B.esp', origin: 'ModB' };
+
+  it('refreshes Source Control for each plugin mEdit says it changed, and warns naming each reference left behind', async () => {
+    const { reporter, refreshSourceControlFor, edit } = makeDeps(applied({
+      ...rekeyed, plugins: [plugin, inSource],
+      leftBehind: [{ plugin: { name: 'D.esp', origin: 'ModD' }, reason: 'unreadable' }],
+      copiesLeftBehind: [{ formKey: '000802:C.esp', plugin: { name: 'C.esp', origin: 'ModC' } }], copiesUnread: 'The record index is not ready.',
+    }));
+
+    await edit(height);
+
+    expect(refreshSourceControlFor.mock.calls).toEqual([[plugin], [inSource]]);
+    expect(reporter.reports).toEqual([{
+      severity: 'warning', message: 'Renamed 000800:A.esp to "000900:A.esp". 3 references to it could not follow.',
+      detail: '000802:C.esp in C.esp (ModC)\nD.esp (ModD): unreadable\nthe plugins mEdit reads: The record index is not ready.',
+    }]);
+  });
+
+  it('says nothing when every reference followed', async () => {
+    const { reporter, edit } = makeDeps(applied(rekeyed));
+
+    await edit(height);
+
+    expect(reporter.reports).toEqual([]);
+  });
+});
 
 describe('a record tab going with the record to its new FormKey and reading it there when mEdit reports the change and not before, keeping what it shows until then', () => {
   it('reads the new FormKey once mEdit reports it, when the answer lands first, and posts nothing before', async () => {

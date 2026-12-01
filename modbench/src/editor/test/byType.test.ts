@@ -1,14 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createQuickPick, editorVscode, type FakePanel } from './editorVscode';
-
-vi.mock('vscode', () => editorVscode);
-
 import { fakeQuickPick } from '../../drivingLib/test/quickPickDouble';
 import { EXTENSION_TO_WEBVIEW, WEBVIEW_TO_EXTENSION } from '../../wire/messages';
 import { settled } from '../../test/support/eventually';
 import { editorOver, forgetEditor } from './editorHarness';
 
-beforeEach(forgetEditor);
+vi.mock('vscode', () => editorVscode);
 
 const choices = [{ value: 'A', label: 'Alpha' }, { value: 'B', label: 'Beta' }];
 
@@ -23,6 +20,8 @@ function open(current: string) {
 const picked = (tab: FakePanel, value: string | null) => settled(() => {
   expect(tab.webview.postMessage).toHaveBeenCalledWith({ type: EXTENSION_TO_WEBVIEW.ENUM_PICKED, requestId: 'e1', value });
 });
+
+beforeEach(forgetEditor);
 
 describe('the enum pick', () => {
   it('lists the names and opens on the current one', async () => {

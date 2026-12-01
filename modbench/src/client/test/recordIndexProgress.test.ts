@@ -1,7 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { PluginLoadFailure, RecordIndexProgress } from '..';
 import { loadOrderStatusEventFixture } from './fixtures';
-import { runningMEdit } from './fakeMEdit';
+import { runningMEdit, routedFetch } from './fakeMEdit';
+import { settled as until } from '../../test/support/eventually';
+import { loadOrderStatusTick, makeClient, pushableStreamResponse, readyTickThatSettlesPutLoadOrder, reopeningStreams } from './httpClientScene';
 
 const tick = (conflictsComputed: boolean, failures: PluginLoadFailure[] = [], version = 1) =>
   loadOrderStatusEventFixture({ conflictsComputed, failures, version });
@@ -203,5 +205,87 @@ describe('the progress told to a listener', () => {
     await fire(halfway, halfway);
 
     expect(told).toEqual([{ done: 1, total: 2, version: 1, settled: false }]);
+  });
+});
+
+describe('the record index progress a load order status gives', () => {
+  it('keeps each indexed plugin as (origin, filename), so two of one filename stay two, and carries conflictsComputed false through a Ready wire state, as the whole-set conflict sweep leaves a Ready load order with stale winners', async () => {
+    const { client, fire } = await runningMEdit();
+
+    await fire(loadOrderStatusEventFixture({
+      state: 'Ready', totalPlugins: 3,
+      indexedPlugins: [{ name: 'Shared.esp', origin: 'ModA' }, { name: 'Shared.esp', origin: 'ModB' }],
+      conflictsComputed: false,
+      failures: [{ name: 'Bad.esp', origin: 'SomeMod', reason: 'RACE parse' }],
+    }));
+
+    expect(client.recordIndexProgress).toEqual({ done: 3, total: 3, version: 1, settled: false });
+  });
+
+  it.each([
+    ['None', undefined],
+    ['Reconciling', { done: 0, total: 0, version: 1, settled: false }],
+  ] as const)('says whether the record index holds none for the %s state, as a rebuild drops the record index before it refills and no other field tells it from a reconcile that has indexed nothing yet', async (state, progress) => {
+    const { client, fire } = await runningMEdit();
+
+    await fire(loadOrderStatusEventFixture({ state, conflictsComputed: false }));
+
+    expect(client.recordIndexProgress).toEqual(progress);
+  });
+
+  it.each([
+    ['HeldElsewhere', 'This instance\'s index is open in another Modbench window.',
+      { kind: 'heldElsewhere', message: 'This instance\'s index is open in another Modbench window.' }],
+    ['Failed', 'the reconcile threw something unexpected', { kind: 'failed', message: 'the reconcile threw something unexpected' }],
+    ['HeldElsewhere', null, undefined],
+  ] as const)('carries the %s state with the message %j as the refusal %j', async (state, message, refusal) => {
+    const { client, fire } = await runningMEdit();
+
+    await fire(loadOrderStatusEventFixture({ state, message, conflictsComputed: false }));
+
+    expect(client.recordIndexProgress?.refusal).toEqual(refusal);
+  });
+});
+
+describe('HttpMEditClient — the record index standing', () => {
+  it('is the latest tick the stream carried, and is gone once mEdit is stopped', async () => {
+    const { response, push } = pushableStreamResponse();
+    const client = makeClient(routedFetch([['/notifications/stream', () => Promise.resolve(response)]]));
+    await client.start();
+
+    push(readyTickThatSettlesPutLoadOrder());
+    await until(() => expect(client.recordIndexProgress?.settled).toBe(true));
+    await client.stop();
+
+    expect(client.recordIndexProgress).toBeUndefined();
+  });
+
+  it('is late while the record index is not settled, or refuses the load order, and carries the reason', async () => {
+    const { response, push } = pushableStreamResponse();
+    const client = makeClient(routedFetch([['/notifications/stream', () => Promise.resolve(response)]]));
+    await client.start();
+
+    push(loadOrderStatusTick({ conflictsComputed: false, version: 1 }));
+    await until(() => expect(client.recordIndexMayBeLate).toBe(true));
+    push(loadOrderStatusTick({ state: 'HeldElsewhere', message: 'another window holds the record index', conflictsComputed: false, version: 1 }));
+    await until(() => expect(client.recordIndexProgress?.refusal).toEqual({ kind: 'heldElsewhere', message: 'another window holds the record index' }));
+    expect(client.recordIndexMayBeLate).toBe(true);
+    push(loadOrderStatusTick({ conflictsComputed: true, version: 2 }));
+
+    await until(() => expect(client.recordIndexMayBeLate).toBe(false));
+  });
+
+  it('is gone once the stream reopens, as it may have reattached to another process', async () => {
+    const { streams, open } = reopeningStreams();
+    const client = makeClient(routedFetch([['/notifications/stream', open]]), { reconnectDelayMs: 0 });
+    await client.start();
+    await until(() => expect(streams).toHaveLength(1));
+    streams[0]?.push(readyTickThatSettlesPutLoadOrder());
+    await until(() => expect(client.recordIndexProgress?.settled).toBe(true));
+
+    streams[0]?.end();
+
+    await until(() => expect(client.recordIndexProgress).toBeUndefined());
+    expect(streams).toHaveLength(2);
   });
 });

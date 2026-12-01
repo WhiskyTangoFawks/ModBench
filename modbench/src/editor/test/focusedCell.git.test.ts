@@ -1,20 +1,19 @@
 import { describe, it, expect, vi } from 'vitest';
 import { modOfOriginIn } from '../../test/support/instanceValueFixture';
-
-const { getExtension, openRepository } = vi.hoisted(() => ({
-  getExtension: vi.fn(),
-  openRepository: vi.fn(),
-}));
+import { sourceModRepositoriesOver } from '..';
+import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { pluginMetadataFixture } from '../../client/test/fixtures';
+import { settled } from '../../test/support/eventually';
 
 vi.mock('vscode', () => ({
   extensions: { getExtension },
   Uri: { file: (fsPath: string) => ({ fsPath }) },
 }));
 
-import { sourceModRepositoriesOver } from '..';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
-import { pluginMetadataFixture } from '../../client/test/fixtures';
-import { settled } from '../../test/support/eventually';
+const { getExtension, openRepository } = vi.hoisted(() => ({
+  getExtension: vi.fn(),
+  openRepository: vi.fn(),
+}));
 
 describe('sourceModRepositoriesOver', () => {
   const OTHER_IN_MODB = [{ name: 'Other.esp', origin: 'ModB' }];
