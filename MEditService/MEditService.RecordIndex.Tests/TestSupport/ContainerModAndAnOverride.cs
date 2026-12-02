@@ -15,7 +15,7 @@ public abstract class ContainerModAndAnOverride : IDisposable
     private protected readonly FormKey _npc;
     private protected readonly FormKey _quest;
     private protected readonly FormKey _topic;
-    private protected readonly ScratchDirectory _instances = new("medit-write-naming-its-files-");
+    private readonly ScratchDirectory _instances = new("medit-write-naming-its-files-");
     private protected readonly CountingTreeSource _source = new(TestAdapters.Source());
     private protected readonly LoadOrderHolder _holder = new();
     private protected readonly OpenedIndex _index;
