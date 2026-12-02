@@ -1,7 +1,7 @@
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Installs;
 
-namespace MEditService.ModFolderAdapter.Tests.RealData;
+namespace MEditService.ModFolderAdapter.Tests.TestSupport;
 
 /// <summary>A theory that skips, rather than finds no data, on a machine with none of the given releases installed.</summary>
 public sealed class InstalledGameTheoryAttribute : TheoryAttribute

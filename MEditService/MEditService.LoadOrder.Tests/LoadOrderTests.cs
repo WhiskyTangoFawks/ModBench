@@ -1,7 +1,7 @@
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Strings;
 
-namespace MEditService.LoadOrder.Tests.Plugins;
+namespace MEditService.LoadOrder.Tests;
 
 public sealed class LoadOrderTests
 {
