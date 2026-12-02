@@ -259,3 +259,16 @@ public sealed class RecordIndexRegistrationTests
         Assert.Equal(LoadOrderState.Ready, records.GetStatus().State);
     }
 }
+
+public sealed partial class StreamedSelectTests
+{
+    [Theory]
+    [InlineData(100_000_000, "1")]
+    [InlineData(500_000_000, "2")]
+    public void TheRecordIndex_RunsADuckDbThreadPer250MbOfItsMemoryLimit_AndAtLeastOne(long memoryLimit, string threads)
+    {
+        using var index = Indexes.Reconciled(_fixture, _fixture.InstanceRoot, memoryLimit: memoryLimit);
+
+        Assert.Equal(threads, index.Queries.Selected("SELECT current_setting('threads')::VARCHAR AS n").Single().GetProperty("n").GetString());
+    }
+}

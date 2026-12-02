@@ -7,7 +7,7 @@ using Mutagen.Bethesda.Plugins;
 using Mutagen.Bethesda.Plugins.Binary.Parameters;
 using Mutagen.Bethesda.Plugins.Records;
 
-namespace MEditService.RecordIndex.Tests.Query;
+namespace MEditService.RecordIndex.Tests;
 
 public sealed class DependantsTests
 {
@@ -88,5 +88,4 @@ public sealed class DependantsTests
         Assert.Equal([unread.Key], answer.Unreadable);
         Assert.Empty(answer.Dependants);
     }
-
 }

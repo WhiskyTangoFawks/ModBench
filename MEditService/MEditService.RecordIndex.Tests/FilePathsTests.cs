@@ -9,6 +9,21 @@ using Mutagen.Bethesda.Plugins;
 
 namespace MEditService.RecordIndex.Tests;
 
+public sealed partial class AbandonedPanelTests
+{
+    [Fact]
+    public void AFilePathsReadWhoseCallerLeftWhileReadingOnePlugin_Stops()
+    {
+        Build((mod, _) => mod.Npcs.AddNew("Referrer"), "First.esp", "Second.esp");
+        using var left = new CancellationTokenSource();
+        var source = new LeavesAtItsFirstRead(TestAdapters.Source(), left, atOver: true);
+        using var index = Indexes.Reconciled(Fixture, source: source);
+        source.Armed = true;
+
+        Assert.Throws<OperationCanceledException>(() => index.Queries.GetFilePaths(null, null, left.Token));
+    }
+}
+
 public sealed class PluginFilePathsTests : IDisposable
 {
     private static readonly PluginAddress Compiled = new("Holding.esp", "ModA");

@@ -4,7 +4,7 @@ using MEditService.RecordIndex.Tests.TestSupport;
 using MEditService.TestSupport;
 using Mutagen.Bethesda;
 
-namespace MEditService.RecordIndex.Tests.Query;
+namespace MEditService.RecordIndex.Tests;
 
 public sealed class ResolveNamesTests(SqlDoorFixture door) : IClassFixture<SqlDoorFixture>
 {

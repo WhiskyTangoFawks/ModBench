@@ -8,6 +8,7 @@ using Mutagen.Bethesda;
 using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
 using Mutagen.Bethesda.Plugins.Records;
+using Mutagen.Bethesda.Strings;
 
 namespace MEditService.RecordIndex.Tests;
 
@@ -27,6 +28,43 @@ public sealed partial class LoadOrderIndexingTests
         indexer.NextCheckUntil(() => indexer.Sequence > before, "the sequence moving");
 
         Assert.Equal(before + 1, indexer.Sequence);
+    }
+}
+
+public sealed partial class LoadOrderLocalizedTests
+{
+    [Fact]
+    public void AChangeOfTheStringsLanguage_NeverShowsReadyOnceTheSequenceHasMovedAndTheReconcileHasNotCaughtUp()
+    {
+        using var data = LocalizedDoor("load-order-language-status", out _);
+        var holder = new LoadOrderHolder();
+        var watching = new StatusWatchingAdapter();
+        using var index = Indexes.Open(holder, watching);
+        watching.Index = index;
+        index.Receive(holder, SnapshotOf(data, data.Plugins, gameReads: []));
+        var settled = watching.Settled = index.Sequence;
+        watching.Seen.Clear();
+
+        index.Receive(holder, SnapshotOf(data, data.Plugins, gameReads: [], language: Language.German));
+        Waits.Reached(() => index.Sequence > settled && index.Status.State == LoadOrderState.Ready, "the reconcile");
+
+        Assert.DoesNotContain((true, LoadOrderState.Ready), watching.Seen.Select(seen => (seen.SequenceMoved, seen.State)));
+        Assert.Contains(watching.Seen, seen => seen.SequenceMoved);
+    }
+
+    [Fact]
+    public void AChangeOfTheStringsLanguage_AdvancesTheSequenceEvenWhereNoPluginIsReadAgain()
+    {
+        using var fx = new PluginFixtureBuilder("load-order-language-sequence")
+            .WithPlugin("Fixture.esp", mod => mod.Doors.AddNew("MainDoor"))
+            .BuildScattered();
+        using var index = Indexes.Reconciled(fx);
+        index.Settled();
+        var before = index.Sequence;
+
+        index.Receive(index.Holder, SnapshotPlugins.Snapshot(fx.DataFolder, null, GameRelease.Fallout4, fx.Plugins, stringsLanguage: Language.German));
+
+        Waits.Reached(() => index.Sequence > before, "the sequence moving");
     }
 }
 
@@ -105,6 +143,18 @@ public sealed class ProjectionSequenceTests : IDisposable
         Assert.Equal(before + 1, _index.Sequence);
         Assert.Equal("FirstEdited", _index.DocumentOf(formKey1, _baseKey).EditorId);
         Assert.Equal("SecondEdited", _index.DocumentOf(formKey2, _baseKey).EditorId);
+    }
+}
+
+public sealed partial class RecordQueriesTests
+{
+    [Fact]
+    public async Task AwaitingASequenceReached_AnswersTheSequenceObserved_NotTheBound()
+    {
+        var observed = _svc.GetSequence();
+        Assert.True(observed > 0, "the reconcile advanced the sequence");
+
+        Assert.Equal(new SequenceAwaitResponse(true, observed), await _svc.AwaitSequence(observed - 1, TimeSpan.FromSeconds(1)));
     }
 }
 

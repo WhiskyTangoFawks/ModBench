@@ -8,8 +8,22 @@ using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
 using Mutagen.Bethesda.Plugins.Records;
 using Noggog;
+using static MEditService.RecordIndex.Tests.TestSupport.Announcements;
 
 namespace MEditService.RecordIndex.Tests;
+
+public sealed partial class CompiledHeaderFollowsFileTests
+{
+    [Fact]
+    public void AHeaderThatReadsTheSame_AnnouncesNothingOfItsPlugin()
+    {
+        WriteBuilt(referencingMaster: false);
+
+        var announced = SignalNamingBuiltAndTheBystanderUntilTheBystanderIsRead();
+
+        Assert.DoesNotContain(announced, n => PluginChanged(_built)(n));
+    }
+}
 
 public sealed class CompiledPluginProjectionTests
 {
