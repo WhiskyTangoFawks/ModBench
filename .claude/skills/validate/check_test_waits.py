@@ -52,7 +52,7 @@ ALLOWED = {
     (WAITS, 'await Task.Delay(PollInterval);'): POLL,
     ('MEditService/MEditService.Http.Tests/Api/SpawnedBackendTests.cs', 'await Task.Delay(StillRunningWindow);'):
         'the backend keeps running: nothing announces a process that does not exit',
-    (RECORD_INDEX_TESTS + 'Indexing/PluginReadInterruptionTests.cs', 'await Task.Delay(TimeSpan.FromMilliseconds(300));'):
+    (RECORD_INDEX_TESTS + 'AddRecordIndexTests.cs', 'await Task.Delay(TimeSpan.FromMilliseconds(300));'):
         'the close waits for the read until its limit: nothing announces a waiting close',
     (RECORD_INDEX_TESTS + 'Plugins/ReconcileDoorTests.cs', 'await Task.Delay(TimeSpan.FromMilliseconds(300));'):
         'the status read waits for the publish in flight: ' + NO_WAITING_READ,
@@ -62,15 +62,15 @@ ALLOWED = {
         'no checkpoint of the first load follows: nothing announces that none is still owed',
     (RECORD_INDEX_TESTS + 'Query/WholeSetRefusalTests.cs', 'Thread.Sleep(TimeSpan.FromMilliseconds(200));'):
         'the owners read waits for the parked re-derivation: ' + NO_WAITING_READ,
-    (RECORD_INDEX_TESTS + 'Records/IndexWriteOrderTests.cs',
+    (RECORD_INDEX_TESTS + 'FilterTests.cs',
      'Assert.NotSame(filter, await Task.WhenAny(filter, Task.Delay(TimeSpan.FromMilliseconds(100))));'):
         'the filter waits for the parked re-derivation: nothing announces a waiting write',
-    (RECORD_INDEX_TESTS + 'Records/RecordTypeViewsTests.cs',
+    (RECORD_INDEX_TESTS + 'ViewsTests.cs',
      'await Task.Delay(TimeSpan.FromMilliseconds(100), CancellationToken.None);'):
         'the second SELECT waits while the views are created: ' + NO_WAITING_READ,
-    (RECORD_INDEX_TESTS + 'Records/SequenceTrailsAnnouncementTests.cs', 'await Task.Delay(TimeSpan.FromMilliseconds(300));'):
+    (RECORD_INDEX_TESTS + 'SequenceTests.cs', 'await Task.Delay(TimeSpan.FromMilliseconds(300));'):
         'the sequence read waits for the held announcement: ' + NO_WAITING_READ,
-    (RECORD_INDEX_TESTS + 'Records/StoreRebuildTests.cs', 'Thread.Sleep(TimeSpan.FromMilliseconds(200));'):
+    (RECORD_INDEX_TESTS + 'RebuildStoreTests.cs', 'Thread.Sleep(TimeSpan.FromMilliseconds(200));'):
         'no re-read starts while the rebuild holds the store closed: nothing announces a read that has not started',
     (RECORD_INDEX_TESTS + 'RealSize/RealSizeSoakTests.cs', 'Thread.Sleep(TimeSpan.FromMilliseconds(10));'):
         'a tool (Kind=Tool), not a test: a refused read retries as a user\'s script does',
