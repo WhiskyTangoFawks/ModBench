@@ -3,6 +3,8 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('vscode', () => import('./vscodeHost'));
 
 import { reference, indexed, listOf } from './referrerListScene';
+import { referencedBy, reading, placesListed, PLACES_UNREAD } from './referencedByScene';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 
 describe('the Referenced By list — states', () => {
   it('says none was found, and has no rows, when nothing references the record', async () => {
@@ -45,5 +47,25 @@ describe('the Referenced By list — states', () => {
     expect(rest).toEqual([]);
     expect(error?.label).toBe('Failed to load: boom');
     expect(error?.tooltip).toBe('boom');
+  });
+});
+
+describe('the line above the list, read again (common.md, States, story 3)', () => {
+  it.each([
+    { found: [], unread: [], message: 'No references found.' },
+    { found: [], unread: [PLACES_UNREAD], message: 'No references found in the files that could be read.' },
+    { found: [0, 1], unread: [PLACES_UNREAD], message: undefined },
+  ])('is $message where $found.length places are found and $unread.length files are unread', async ({ found, unread, message }) => {
+    await referencedBy([reading([0]), reading(found, unread)]).shown;
+
+    expect((await placesListed())?.message).toBe(message);
+  });
+
+  it('says why, and lists nothing, where the symbol names nothing on the read again', async () => {
+    const { instance, reporter, shown } = referencedBy([reading([0])]);
+    await shown;
+    instance.land(instanceValueFixture({ mods: [] }));
+
+    expect([(await placesListed())?.message, reporter.reports.map(({ detail }) => detail)]).toEqual(['No references found in the files that could be read.', ['Mods lists no mod named Base Mod.']]);
   });
 });

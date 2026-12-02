@@ -1,5 +1,5 @@
 import { expect } from 'vitest';
-import { document, host } from './vscodeHost';
+import { document, host, Location, Range, Uri } from './vscodeHost';
 import { instanceHolding, rowsOf, symbolsOver } from './symbolsOver';
 import { mEditNames, spelledName } from './mEditNames';
 import type { EntryNames, PlaceInFile, SymbolOwner } from '../../symbolNames/symbolNames';
@@ -60,4 +60,24 @@ export const pickedIn = async (typed: string, label: string) => {
   await until(() => { expect(pick?.qp.items.map((item) => item.label)).toContain(label); });
   const item = pick?.qp.items.find((each) => each.label === label);
   if (item) pick?.accept(item);
+};
+
+const PLACES_MODLIST = '/profiles/Default/modlist.txt';
+const placeAt = (line: number): PlaceInFile => ({ file: PLACES_MODLIST, start: { line, character: 1 }, end: { line, character: 9 } });
+export const placesAt = (line: number) => new Location(Uri.file(PLACES_MODLIST), new Range(line, 1, line, 9));
+export const PLACES_UNREAD = '/userlist.yaml: it does not read';
+export const reading = (lines: number[], leftOut: string[] = []) => ({ references: lines.map(placeAt), leftOut });
+
+export function referencedBy(readings: ReturnType<typeof reading>[], name = 'Base Mod') {
+  const owner: EntryNames = { listed: () => Promise.resolve([]), read: () => Promise.resolve(readings.shift() ?? reading([])), nameAt: () => Promise.resolve(undefined) };
+  const instance = instanceHolding(instanceValueFixture({ mods: [{ kind: 'mod', name: 'Base Mod', enabled: true }] }));
+  const made = symbolsOver({ instance, entryOwners: [owner] });
+  host.holds([document(PLACES_MODLIST, '+Base Mod\n'.repeat(8))]);
+  return { ...made, instance, shown: host.run('modbench.symbol.referencedBy', { argument: { kind: 'mod', name } }) };
+}
+
+export const placesListed = async () => {
+  const [input] = host.referencesShown;
+  await input?.resolve();
+  return input?.resolve();
 };

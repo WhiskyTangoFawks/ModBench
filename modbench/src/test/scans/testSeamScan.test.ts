@@ -30,9 +30,9 @@ const NEEDS_AN_INTERNAL: Readonly<Record<string, { readonly why: string; readonl
     why: 'a fake Instance tells a subscriber what changed as the Instance does',
     imports: ['instanceLoader/told.ts'],
   },
-  'test/packageJson.test.ts': {
-    why: 'reads the manifest against what the views hold: the setting keys they read, their rows\' contexts and their empty-list messages',
-    imports: ['mods/ModListProvider.ts', 'mods/conflictTableEditor.ts', 'mods/inactiveFiles.ts', 'mods/modIndicators.ts', 'mods/openRows.ts', 'plugins/PluginsTreeProvider.ts'],
+  'test/scans/packageJson.test.ts': {
+    why: 'reads the manifest against what the views hold: the setting keys they read and the Plugins view\'s empty-list message',
+    imports: ['mods/conflictTableEditor.ts', 'mods/inactiveFiles.ts', 'mods/modIndicators.ts', 'plugins/PluginsTreeProvider.ts'],
   },
   'test/scaleGate.ts': {
     why: 'the scale gate counts the work at each layer: the Mods view\'s tree, decorations and conflict table, and each change Symbols hears; it writes its modlist through MO2\'s codec, as no test spells a format',
