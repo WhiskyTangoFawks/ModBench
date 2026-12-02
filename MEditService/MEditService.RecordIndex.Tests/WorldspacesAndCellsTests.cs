@@ -1,0 +1,795 @@
+using System.Text.Json.Nodes;
+using MEditService.Codec.Schema;
+using MEditService.Codec.Serialization;
+using MEditService.LoadOrder;
+using MEditService.PluginAdapter;
+using MEditService.RecordIndex.Queries;
+using MEditService.RecordIndex.Tests.TestSupport;
+using MEditService.RepositoriesLib;
+using MEditService.SourceAdapter;
+using MEditService.TestSupport;
+using Mutagen.Bethesda;
+using Mutagen.Bethesda.Fallout4;
+using Mutagen.Bethesda.Plugins;
+using Noggog;
+
+namespace MEditService.RecordIndex.Tests;
+
+public sealed class CellLandscapeAndNavmeshChildrenTests : IDisposable
+{
+    private static readonly PluginAddress Key = new("Land.esp", PluginOrigin.DataDirectory);
+
+    private readonly PluginFixtureData _fixture;
+    private readonly OpenedIndex _index;
+    private readonly string _landed;
+    private readonly string _landOnly;
+    private readonly string _bare;
+    private readonly string _landscape;
+    private readonly string _navmesh;
+    private readonly string _raider;
+
+    public CellLandscapeAndNavmeshChildrenTests()
+    {
+        FormKey landed = default, landOnly = default, bare = default, landscape = default, navmesh = default, raider = default;
+        _fixture = new PluginFixtureBuilder("cell-land-navm")
+            .WithPlugin(Key.Name, mod =>
+            {
+                var landedCell = new Cell(mod) { EditorID = "LandedCell" };
+                var land = new Landscape(mod);
+                var nav = new NavigationMesh(mod);
+                var placed = new PlacedObject(mod) { EditorID = "raiderRef" };
+                landedCell.Landscape = land;
+                landedCell.NavigationMeshes.Add(nav);
+                landedCell.Temporary.Add(placed);
+
+                var landOnlyCell = new Cell(mod) { EditorID = "LandOnlyCell", Landscape = new Landscape(mod) };
+                var bareCell = new Cell(mod) { EditorID = "BareCell" };
+                var sub = new CellSubBlock { BlockNumber = 0 };
+                sub.Cells.Add(landedCell);
+                sub.Cells.Add(landOnlyCell);
+                sub.Cells.Add(bareCell);
+                var block = new CellBlock { BlockNumber = 0 };
+                block.SubBlocks.Add(sub);
+                mod.Cells.Records.Add(block);
+                (landed, landOnly, bare, landscape, navmesh, raider) =
+                    (landedCell.FormKey, landOnlyCell.FormKey, bareCell.FormKey, land.FormKey, nav.FormKey, placed.FormKey);
+            })
+            .Build();
+        _index = Indexes.Reconciled(_fixture);
+        (_landed, _landOnly, _bare, _landscape, _navmesh, _raider) =
+            (landed.ToString(), landOnly.ToString(), bare.ToString(), landscape.ToString(), navmesh.ToString(), raider.ToString());
+    }
+
+    public void Dispose()
+    {
+        _index.Dispose();
+        _fixture.Dispose();
+    }
+
+    [Fact]
+    public void ACellsTemporaryChildrenHoldItsLandscapeAndNavmeshesWithItsPlacedObjects()
+    {
+        var references = _index.Queries.GetCellChildRecords(Key, _landed).Value();
+
+        Assert.Empty(references.Persistent);
+        Assert.Equal(
+            new[] { (_landscape, "land"), (_navmesh, "navm"), (_raider, "refr") }.OrderBy(c => c.Item1, StringComparer.Ordinal),
+            references.Temporary.Select(t => (t.FormKey, t.RecordType)));
+    }
+
+    [Fact]
+    public void ACellHoldingOnlyALandscapeHasChildren()
+    {
+        var cells = _index.Queries.GetInteriorCells(Key).Value().SelectMany(block => block.SubBlocks).SelectMany(sub => sub.Cells).ToList();
+
+        Assert.True(cells.Single(c => c.FormKey == _landOnly).HasChildren);
+        Assert.False(cells.Single(c => c.FormKey == _bare).HasChildren);
+    }
+
+    [Fact]
+    public void TwoPluginsSharingAFilenameEachListOnlyTheirOwnLandscapeAndNavmeshes()
+    {
+        var first = new PluginAddress("Twin.esp", "ModA");
+        var second = new PluginAddress("Twin.esp", "ModB");
+        string cellKey = "";
+        using var plugins = new PluginFixtureBuilder("cell-land-origin")
+            .WithPlugin(first.Name, mod => cellKey = TwinCell(mod, withNavmesh: false), origin: first.Origin)
+            .WithPlugin(second.Name, mod => TwinCell(mod, withNavmesh: true), origin: second.Origin)
+            .BuildScattered();
+        var holder = new LoadOrderHolder();
+        using var index = Indexes.Open(holder);
+
+        Assert.Equal(
+            ["land"],
+            index.WithWinner(holder, plugins.DataFolder, plugins.Plugins, first.Origin)
+                .Queries.GetCellChildRecords(first, cellKey).Value().Temporary.Select(t => t.RecordType));
+        Assert.Equal(
+            ["land", "navm"],
+            index.WithWinner(holder, plugins.DataFolder, plugins.Plugins, second.Origin)
+                .Queries.GetCellChildRecords(second, cellKey).Value().Temporary.Select(t => t.RecordType));
+    }
+
+    private static string TwinCell(Fallout4Mod mod, bool withNavmesh)
+    {
+        var cell = new Cell(mod) { EditorID = "TwinCell", Landscape = new Landscape(mod) };
+        if (withNavmesh) cell.NavigationMeshes.Add(new NavigationMesh(mod));
+        var sub = new CellSubBlock { BlockNumber = 0 };
+        sub.Cells.Add(cell);
+        var block = new CellBlock { BlockNumber = 0 };
+        block.SubBlocks.Add(sub);
+        mod.Cells.Records.Add(block);
+        return cell.FormKey.ToString();
+    }
+}
+
+public partial class CompoundPluginIdentityTests
+{
+    [Fact]
+    public void TwoOrigins_SameFilenameSameFormKeys_PlacementCellLocationAndFormReferencesPersist_EachNamingItsOrigin_ThroughModAThenModBOnOneIndex()
+    {
+        using var fixture = StructuralFixture("identity-structural", out var worldspaceKey, out var cellKey, out var placedKey, out var raceKey);
+        using var index = Indexes.Open(_holder);
+        var (worldspace, cell, placed) = (worldspaceKey.ToString(), cellKey.ToString(), placedKey.ToString());
+
+        bool CellIsLocatedIn(PluginAddress plugin) => index.Queries.GetWorldspaceBlocks(plugin, worldspace).Value().Blocks
+            .SelectMany(b => b.SubBlocks).SelectMany(s => s.Cells).Any(c => c.FormKey == cell);
+
+        void AssertOnlyTheWinningOriginHoldsTheRows(PluginAddress winner, PluginAddress other)
+        {
+            WithWinner(index, fixture, winner);
+            Assert.True(CellIsLocatedIn(winner));
+            Assert.NotNull(index.PlacementGroupIn(winner, cell, placed));
+            Assert.False(CellIsLocatedIn(other));
+            Assert.Null(index.PlacementGroupIn(other, cell, placed));
+            Assert.False(CellIsLocatedIn(ModC));
+            Assert.Null(index.PlacementGroupIn(ModC, cell, placed));
+            var reference = Assert.Single(index.Queries.GetReferencesInActiveOrCompiledPlugins(raceKey.ToString()).Value());
+            Assert.Equal(("Race", winner.Origin), (reference.FieldPath, reference.Origin));
+        }
+
+        AssertOnlyTheWinningOriginHoldsTheRows(winner: ModA, other: ModB);
+        AssertOnlyTheWinningOriginHoldsTheRows(winner: ModB, other: ModA);
+    }
+}
+
+public sealed partial class ContainerOwnDocumentTests
+{
+    [Fact]
+    public void AWorldspaceRereadFromItsTree_StillHoldsTheExteriorCellsItsDocumentDoesNot()
+    {
+        using var fixture = new Fixture(compiledPlugin: true);
+        var file = fixture.Entry.SourceFileOf(fixture.Index.DocumentOf(fixture.ExteriorWorld, Plugin));
+        var reread = File.ReadAllText(file).Replace($"\"{SpatialPlugin.WorldspaceEditorId}\"", $"\"{SpatialPlugin.WorldspaceEditorId}\",\n  \"NoSuchMember\": 1", StringComparison.Ordinal);
+
+        fixture.Index.TypeUnsaved(new DocumentChange(file, reread));
+
+        var block = Assert.Single(fixture.Index.Queries.GetWorldspaceBlocks(Plugin, fixture.ExteriorWorld).Value().Blocks);
+        Assert.Equal([fixture.ExteriorCell], block.SubBlocks.SelectMany(subBlock => subBlock.Cells).Select(cell => cell.FormKey));
+    }
+}
+
+public sealed partial class DiagnosedContainerTests : IDisposable
+{
+    private const string Plugin = "Diagnosed.esp";
+    private const string Worldspace = "000900:Diagnosed.esp";
+    private const string CellFormKey = "000800:Diagnosed.esp";
+    private const string PersistentRef = "000801:Diagnosed.esp";
+    private const string TemporaryRef = "000802:Diagnosed.esp";
+    private const string Landscape = "000803:Diagnosed.esp";
+    private const string Navmesh = "000804:Diagnosed.esp";
+    private const string NavmeshDiagnosis = "the codec refused this navmesh";
+    private const string Quest = "000805:Diagnosed.esp";
+    private const string Topic = "000806:Diagnosed.esp";
+    private static readonly PluginAddress Key = new(Plugin, PluginOrigin.DataDirectory);
+
+    private readonly PluginFixtureData _fixture = new PluginFixtureBuilder("diagnosed-cell").WithPlugin(Plugin).Build();
+
+    public void Dispose() => _fixture.Dispose();
+
+    private OpenedIndex Indexed(string? cellDiagnosis) =>
+        Indexes.Reconciled(_fixture, adapter: new StubbedDocumentsAdapter(cellDiagnosis));
+
+    private static (WorldspaceBlockDto Block, WorldspaceSubBlockDto SubBlock, CellSummary Cell) TheCellOf(OpenedIndex index)
+    {
+        var block = Assert.Single(index.Queries.GetWorldspaceBlocks(Key, Worldspace).Value().Blocks);
+        var subBlock = Assert.Single(block.SubBlocks);
+        return (block, subBlock, Assert.Single(subBlock.Cells, c => c.FormKey == CellFormKey));
+    }
+
+    [Fact]
+    public void ACellTheCodecRefuses_StillLandsItsLocation_WithItsGridUnknown()
+    {
+        using var index = Indexed(cellDiagnosis: "the codec refused this cell");
+
+        var (block, subBlock, cell) = TheCellOf(index);
+
+        Assert.Equal((3, 4, 1, 2), (block.X, block.Y, subBlock.X, subBlock.Y));
+        Assert.Null(cell.CellX);
+        Assert.Empty(index.Queries.GetInteriorCells(Key).Value());
+    }
+
+    [Fact]
+    public void ACellTheCodecRefuses_StillListsEachRefItHolds_InItsPlacementGroup()
+    {
+        using var index = Indexed(cellDiagnosis: "the codec refused this cell");
+
+        Assert.Equal("persistent", index.PlacementGroupIn(Key, CellFormKey, PersistentRef));
+        Assert.Equal("temporary", index.PlacementGroupIn(Key, CellFormKey, TemporaryRef));
+    }
+
+    [Fact]
+    public void ACellTheCodecRefuses_StillListsItsLandscapeAndNavmeshesAmongItsTemporaryChildRecords_EachWithItsOwnDiagnosis()
+    {
+        using var index = Indexed(cellDiagnosis: "the codec refused this cell");
+
+        var temporary = index.Queries.GetCellChildRecords(Key, CellFormKey).Value().Temporary;
+
+        Assert.Equal(
+            [(TemporaryRef, "refr", null), (Landscape, "land", null), (Navmesh, "navm", NavmeshDiagnosis)],
+            temporary.Select(t => (t.FormKey, t.RecordType, t.ParseDiagnosis)));
+    }
+
+    private RecordSummary SearchedInAPluginThatIsNotActive(string formKey)
+    {
+        var inactive = _fixture.Plugins.Select(p => p with { Enabled = false }).ToList();
+        using var index = Indexes.Reconciled(_fixture.DataFolder, inactive, adapter: new StubbedDocumentsAdapter(null));
+        return Assert.Single(index.Queries.GetRecords(types: null, Key, search: formKey, limit: 50, offset: 0).Value().Items);
+    }
+
+    [Fact]
+    public void ARefusedNavmesh_MarksTheReadableCellAboveIt_WhichCarriesNoDiagnosisOfItsOwn()
+    {
+        using var index = Indexed(cellDiagnosis: null);
+
+        var (_, _, cell) = TheCellOf(index);
+
+        Assert.True(cell.HasParseFailure);
+        Assert.Null(cell.ParseDiagnosis);
+    }
+
+    [Fact]
+    public void TheSameCellReadable_LandsItsGrid()
+    {
+        using var index = Indexed(cellDiagnosis: null);
+
+        var (_, _, cell) = TheCellOf(index);
+
+        Assert.Equal<(int?, int?)>((12, -5), (cell.CellX, cell.CellY));
+    }
+
+    private sealed class StubbedDocumentsAdapter(string? cellDiagnosis) : DelegatingPluginAdapter(TestAdapters.Mutagen())
+    {
+        public override Answer<IPluginDocuments, PluginFailure> OpenDocuments(
+            ModPath modPath, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas,
+            PluginStrings strings) =>
+            RequireExtensions.AnswerOf<IPluginDocuments>(() => new StubDocuments(cellDiagnosis));
+    }
+
+    private sealed class StubDocuments(string? cellDiagnosis) : IPluginDocuments
+    {
+        private const string ReadableCell = """
+            {
+              "FormKey": "000800:Diagnosed.esp",
+              "EditorID": "DiagnosedCell",
+              "Grid": {
+                "Point": "12, -5"
+              },
+              "Persistent": [
+                {
+                  "MutagenObjectType": "PlacedObject",
+                  "FormKey": "000801:Diagnosed.esp",
+                  "Position": "10, 20, 30"
+                }
+              ],
+              "Temporary": [
+                {
+                  "MutagenObjectType": "PlacedObject",
+                  "FormKey": "000802:Diagnosed.esp"
+                }
+              ],
+              "Landscape": {
+                "FormKey": "000803:Diagnosed.esp"
+              },
+              "NavigationMeshes": [
+                {
+                  "FormKey": "000804:Diagnosed.esp"
+                }
+              ]
+            }
+            """;
+
+        private const string RefusedCell = """{"FormKey": "000800:Diagnosed.esp"}""";
+
+        public PluginDocument Header => new("header", $"000000:{Plugin}", "{}");
+
+        public IReadOnlyList<RecordTypeFailure> Failures => [];
+
+        public IEnumerable<PluginDocument> Records =>
+        [
+            new PluginDocument(
+                "cell", CellFormKey,
+                cellDiagnosis is null ? ReadableCell : RefusedCell,
+                cellDiagnosis,
+                new CellStructure(Worldspace, 3, 4, 1, 2, IsInterior: false),
+                [
+                    new ChildRecord(PersistentRef, "Persistent", 0), new ChildRecord(TemporaryRef, "Temporary", 0),
+                    new ChildRecord(Landscape, "Landscape", 0), new ChildRecord(Navmesh, "NavigationMeshes", 0),
+                ]),
+            new PluginDocument("refr", PersistentRef, $$"""{"FormKey": "{{PersistentRef}}"}"""),
+            new PluginDocument("refr", TemporaryRef, $$"""{"FormKey": "{{TemporaryRef}}"}"""),
+            new PluginDocument("land", Landscape, $$"""{"FormKey": "{{Landscape}}"}"""),
+            new PluginDocument("navm", Navmesh, $$"""{"FormKey": "{{Navmesh}}"}""", NavmeshDiagnosis),
+            new PluginDocument(
+                "qust", Quest, $$"""{"FormKey": "{{Quest}}"}""", "the codec refused this quest",
+                Contents: [new ChildRecord(Topic, "DialogTopics", 0)]),
+            new PluginDocument("dial", Topic, $$"""{"FormKey": "{{Topic}}"}"""),
+        ];
+
+        public void Dispose()
+        {
+        }
+    }
+}
+
+public sealed class FormIdChangeRederivationTests : IDisposable
+{
+    private readonly IndexedContainerMod _mod = new();
+    private OpenedIndex Index => _mod.Index;
+
+    public void Dispose() => _mod.Dispose();
+
+    private IEnumerable<ChildRecordSummary> ChildrenOf(string cellKey)
+    {
+        var children = Index.Queries.GetCellChildRecords(_mod.Plugin, cellKey).Value();
+        return children.Persistent.Concat(children.Temporary);
+    }
+
+    private string EmbeddedNavmeshKeyReadFromTheLiveChildRows =>
+        ChildrenOf(_mod.EmbedCell).Single(c => c.RecordType == "navm").FormKey;
+
+    private bool HoldsNavmesh(string cellKey, string navmeshKey) =>
+        Index.Queries.GetCellChildRecords(_mod.Plugin, cellKey).Value().Temporary
+            .Any(c => c.FormKey == navmeshKey && c.RecordType == "navm");
+
+    private void ChangeFormIdWithATwoSidedPutAndRemoveThenNextCheck(string oldFormKey, string newFormKey, string newBody)
+    {
+        var repository = SourceMods.RepositoryOf(_mod.Entry);
+        var current = Index.DocumentOf(oldFormKey, _mod.Plugin);
+        repository.Put(_mod.Plugin, new SourceDocument(newFormKey, current.RecordType, current.EditorId, newBody)).Wrote();
+        repository.Remove(_mod.Plugin, new RecordIdentity(oldFormKey, current.RecordType, current.EditorId)).Wrote();
+        _mod.Index.NextCheck();
+    }
+
+    [Fact]
+    public void ChangingTheFormIdOfAContainersOwnRecord_RepointsItsChildrensRows_AndTheOldKeyAnswersNothing()
+    {
+        var oldCellKey = _mod.EmbedCell;
+        var navmesh = EmbeddedNavmeshKeyReadFromTheLiveChildRows;
+        const string newCellKey = "F00010:ContainerFixture.esp";
+        var before = _mod.Entry.SourceTextOf(Index.DocumentOf(oldCellKey, _mod.Plugin));
+        var newBody = before.Replace(oldCellKey, newCellKey, StringComparison.Ordinal);
+        Assert.NotEqual(before, newBody);
+
+        ChangeFormIdWithATwoSidedPutAndRemoveThenNextCheck(oldCellKey, newCellKey, newBody);
+
+        Assert.True(HoldsNavmesh(newCellKey, navmesh));
+        Assert.Equal("temporary", Index.PlacementGroupIn(_mod.Plugin, newCellKey, _mod.TemporaryRef));
+
+        Assert.Null(Index.CopyIn(oldCellKey, _mod.Plugin));
+        Assert.Empty(ChildrenOf(oldCellKey));
+    }
+
+    [Fact]
+    public void ChangingTheFormIdOfAnEmbeddedNavigationMesh_MovesItsChildRow_InFormIdOrderAmongItsCellsTemporaryChildren()
+    {
+        var cellKey = _mod.EmbedCell;
+        var oldNavmeshKey = EmbeddedNavmeshKeyReadFromTheLiveChildRows;
+        const string lowerNavmeshKey = "000001:ContainerFixture.esp";
+        var document = Index.DocumentOf(cellKey, _mod.Plugin);
+
+        Index.Edit(_mod.Entry, document, _mod.Entry.SourceTextOf(document).Replace(oldNavmeshKey, lowerNavmeshKey, StringComparison.Ordinal));
+
+        Assert.Equal(lowerNavmeshKey, Index.Queries.GetCellChildRecords(_mod.Plugin, cellKey).Value().Temporary[0].FormKey);
+        Assert.False(HoldsNavmesh(cellKey, oldNavmeshKey));
+    }
+
+    private static void RekeyTheWorldspace(OneExteriorCellWorldspaceFixture fixture, string newWorldspaceKey)
+    {
+        var current = fixture.Index.DocumentOf(fixture.Worldspace, fixture.Plugin);
+        var repository = SourceMods.RepositoryOf(fixture.Entry);
+        var identity = new RecordIdentity(fixture.Worldspace, current.RecordType, current.EditorId);
+        repository.SaveChanges(repository.ChangesToRekey(fixture.Plugin, identity, newWorldspaceKey)).Wrote();
+    }
+
+    private static void RederiveTheWholePluginBecauseParentWorldspaceIsDerivedByWalkingTheWholeBlockTree(OneExteriorCellWorldspaceFixture fixture)
+    {
+        PluginBinaries.Touch(fixture.Entry.Path);
+        fixture.Index.NextCheck();
+    }
+
+    [Fact]
+    public void ChangingTheFormIdOfAWorldspace_MovesItsExteriorCell_AndTheOldKeyAnswersNothing()
+    {
+        using var fixture = new OneExteriorCellWorldspaceFixture();
+        Assert.Equal([fixture.ExteriorCell], fixture.CellsOf(fixture.Worldspace));
+        const string newWorldspaceKey = "F00020:WorldspaceFormId.esp";
+
+        RekeyTheWorldspace(fixture, newWorldspaceKey);
+        RederiveTheWholePluginBecauseParentWorldspaceIsDerivedByWalkingTheWholeBlockTree(fixture);
+
+        Assert.Equal([fixture.ExteriorCell], fixture.CellsOf(newWorldspaceKey));
+        Assert.Empty(fixture.CellsOf(fixture.Worldspace));
+    }
+
+    private sealed class OneExteriorCellWorldspaceFixture : IDisposable
+    {
+        private const string PluginName = "WorldspaceFormId.esp";
+        private const string OriginNamingItsOwnModFolderBecauseInitAppliesToNothingElse = "WorldspaceFormIdMod";
+        private readonly ScatteredFixtureData _fixture;
+
+        public LoadOrderEntry Entry { get; }
+        public PluginAddress Plugin => Entry.Key;
+        public OpenedIndex Index { get; }
+        public string Worldspace { get; }
+        public string ExteriorCell { get; }
+
+        public OneExteriorCellWorldspaceFixture()
+        {
+            FormKey worldspace = default, exteriorCell = default;
+            _fixture = new PluginFixtureBuilder("worldspace-formid")
+                .WithPlugin(PluginName, mod =>
+                {
+                    var world = new Worldspace(mod) { EditorID = "TestWorld" };
+                    var ext = new Cell(mod) { EditorID = "ExtCell", Grid = new CellGrid { Point = new P2Int(3, 4) } };
+                    var subBlock = new WorldspaceSubBlock { BlockNumberX = 0, BlockNumberY = 0 };
+                    subBlock.Items.Add(ext);
+                    var block = new WorldspaceBlock { BlockNumberX = 0, BlockNumberY = 0 };
+                    block.Items.Add(subBlock);
+                    world.SubCells.Add(block);
+                    mod.Worldspaces.Add(world);
+                    (worldspace, exteriorCell) = (world.FormKey, ext.FormKey);
+                }, origin: OriginNamingItsOwnModFolderBecauseInitAppliesToNothingElse)
+                .BuildScattered()
+                .CompiledPlugin();
+            Entry = _fixture.Plugins.Single();
+            (Worldspace, ExteriorCell) = (worldspace.ToString(), exteriorCell.ToString());
+            Index = Indexes.Reconciled(_fixture);
+        }
+
+        public IEnumerable<string> CellsOf(string worldspace) =>
+            Index.Queries.GetWorldspaceBlocks(Plugin, worldspace).Value().Blocks
+                .SelectMany(b => b.SubBlocks).SelectMany(s => s.Cells).Select(c => c.FormKey);
+
+        public void Dispose()
+        {
+            Index.Dispose();
+            _fixture.Dispose();
+        }
+    }
+}
+
+public sealed class PlacedVariantIndexingTests(PlacedVariantIndexingTests.Built built) : IClassFixture<PlacedVariantIndexingTests.Built>
+{
+    private static readonly string[] VariantTables = ["parw", "pbar", "pbea", "pcon", "pfla", "pgre", "phzd", "pmis"];
+
+    public static TheoryData<string> Variants { get; } = [.. VariantTables];
+
+    private static readonly PluginAddress Key = new("PlacedVariants.esp", PluginOrigin.DataDirectory);
+
+    internal sealed record Placed(FormKey FormKey, string EditorId, FormKey Base, string Group, float X);
+
+    public sealed class Built : IDisposable
+    {
+        private readonly PluginFixtureData _fixture;
+
+        public Built()
+        {
+            var placed = new Dictionary<string, Placed>(StringComparer.Ordinal);
+            FormKey cell = default, linker = default;
+            _fixture = new PluginFixtureBuilder("placed-variants")
+                .WithPlugin(Key.Name, mod =>
+                {
+                    var projectile = mod.Projectiles.AddNew("VariantProjectile");
+                    var hazard = mod.Hazards.AddNew("VariantHazard");
+                    linker = mod.Npcs.AddNew("Linker").FormKey;
+                    var interior = new Cell(mod) { EditorID = "VariantCell" };
+                    foreach (var (table, index) in VariantTables.Select((table, index) => (table, index)))
+                    {
+                        var (record, baseRecord) = Variant(mod, table, projectile, hazard);
+                        record.EditorID = $"{table}Ref";
+                        ((IPositionRotation)record).Position = new P3Float(index + 1, 0, 0);
+                        var persistent = index % 2 == 0;
+                        (persistent ? interior.Persistent : interior.Temporary).Add(record);
+                        placed[table] = new Placed(
+                            record.FormKey, $"{table}Ref", baseRecord, persistent ? "persistent" : "temporary", index + 1);
+                    }
+                    var sub = new CellSubBlock { BlockNumber = 0 };
+                    sub.Cells.Add(interior);
+                    var block = new CellBlock { BlockNumber = 0 };
+                    block.SubBlocks.Add(sub);
+                    mod.Cells.Records.Add(block);
+                    cell = interior.FormKey;
+                })
+                .Build();
+            Index = Indexes.Reconciled(_fixture);
+            (Cell, Linker, PlacedByTable) = (cell, linker.ToString(), placed);
+        }
+
+        public FormKey Cell { get; }
+        public string Linker { get; }
+        internal IReadOnlyDictionary<string, Placed> PlacedByTable { get; }
+        internal OpenedIndex Index { get; }
+
+        public void Dispose()
+        {
+            Index.Dispose();
+            _fixture.Dispose();
+        }
+
+        private static (APlacedTrap Record, FormKey Base) Variant(Fallout4Mod mod, string table, Projectile projectile, Hazard hazard)
+        {
+            if (table == "phzd")
+            {
+                var placedHazard = new PlacedHazard(mod);
+                placedHazard.Hazard.SetTo(hazard);
+                return (placedHazard, hazard.FormKey);
+            }
+
+            APlacedTrap record = table switch
+            {
+                "parw" => new PlacedArrow(mod) { Projectile = projectile.ToLink() },
+                "pbar" => new PlacedBarrier(mod) { Projectile = projectile.ToLink() },
+                "pbea" => new PlacedBeam(mod) { Projectile = projectile.ToLink() },
+                "pcon" => new PlacedCone(mod) { Projectile = projectile.ToLink() },
+                "pfla" => new PlacedFlame(mod) { Projectile = projectile.ToLink() },
+                "pgre" => new PlacedTrap(mod) { Projectile = projectile.ToLink() },
+                "pmis" => new PlacedMissile(mod) { Projectile = projectile.ToLink() },
+                _ => throw new ArgumentOutOfRangeException(nameof(table), table, "no placed variant"),
+            };
+            return (record, projectile.FormKey);
+        }
+    }
+
+    private Placed Of(string table) => built.PlacedByTable[table];
+
+    [Theory]
+    [MemberData(nameof(Variants))]
+    public void AVariant_IsIndexedUnderItsOwnSignature_AsAChildOfItsCell_ReferencingTheRecordItPlaces(string table)
+    {
+        var formKey = Of(table).FormKey.ToString();
+        var resolution = built.Index.ResolutionOf(built.Linker, Key, formKey);
+        var children = built.Index.Queries.GetCellChildRecords(Key, built.Cell.ToString()).Value();
+
+        Assert.Equal((table, Of(table).EditorId), (resolution.RecordType, resolution.EditorId));
+        Assert.Equal(Of(table).Group, built.Index.PlacementGroupIn(Key, built.Cell.ToString(), formKey));
+        Assert.Equal(table, children.Persistent.Concat(children.Temporary).Single(c => c.FormKey == formKey).RecordType);
+        Assert.Contains(
+            built.Index.Queries.GetReferencesInActiveOrCompiledPlugins(Of(table).Base.ToString()).Value(),
+            r => r.FormKey == formKey && r.RecordType == table);
+    }
+}
+
+public sealed partial class SpatialParseFailurePrefixTests
+{
+    [Fact]
+    public void AnUnreadablePlacedReference_MarksItself_ItsCell_AndItsWorldspace()
+    {
+        using var world = new SpatialWorld();
+        world.MarkUnreadable(world.PlacedFormKey);
+
+        var placed = world.Index.Queries.GetCellChildRecords(SpatialWorld.Plugin, world.CellFormKey).Value();
+        var cells = world.ExteriorCells();
+
+        Assert.True(placed.Persistent.Single().HasParseFailure);
+        Assert.True(cells.Single().HasParseFailure);
+        Assert.True(world.Row("wrld").HasParseFailure);
+    }
+
+    [Fact]
+    public void AnUnreadablePlacedReference_CarriesItsReason_AndItsCellCarriesNone()
+    {
+        using var world = new SpatialWorld();
+        world.MarkUnreadable(world.PlacedFormKey);
+
+        var placed = world.Index.Queries.GetCellChildRecords(SpatialWorld.Plugin, world.CellFormKey).Value();
+        var cells = world.ExteriorCells();
+
+        Assert.Equal("could not be read", placed.Persistent.Single().ParseDiagnosis);
+        Assert.Null(cells.Single().ParseDiagnosis);
+    }
+
+    [Fact]
+    public void AnUnreadableExteriorCell_CarriesItsReason()
+    {
+        using var world = new SpatialWorld();
+        world.MarkUnreadable(world.CellFormKey);
+
+        var cells = world.ExteriorCells();
+
+        Assert.Equal("could not be read", cells.Single().ParseDiagnosis);
+    }
+
+    [Fact]
+    public void AReadableWorldspace_CarriesNoPrefixAnywhere()
+    {
+        using var world = new SpatialWorld();
+
+        var placed = world.Index.Queries.GetCellChildRecords(SpatialWorld.Plugin, world.CellFormKey).Value();
+        var cells = world.ExteriorCells();
+
+        Assert.False(placed.Persistent.Single().HasParseFailure);
+        Assert.False(cells.Single().HasParseFailure);
+        Assert.False(world.Row("wrld").HasParseFailure);
+        Assert.False(world.Row("qust").HasParseFailure);
+    }
+
+    [Fact]
+    public void AnUnreadableInteriorCell_MarksItsRowInTheInteriorListing()
+    {
+        using var world = new SpatialWorld();
+        world.MarkUnreadable(world.InteriorCellFormKey);
+
+        var interior = world.Index.Queries.GetInteriorCells(SpatialWorld.Plugin).Value()
+            .SelectMany(block => block.SubBlocks).SelectMany(subBlock => subBlock.Cells)
+            .Single(c => c.FormKey == world.InteriorCellFormKey);
+        Assert.True(interior.HasParseFailure);
+        Assert.Equal("could not be read", interior.ParseDiagnosis);
+    }
+
+    private sealed class SpatialWorld : IDisposable
+    {
+        internal const string PluginName = "SpatialPrefix.esp";
+        internal const string Origin = PluginOrigin.DataDirectory;
+
+        internal static readonly PluginAddress Plugin = new(PluginName, Origin);
+
+        private readonly ScratchDirectory _dataFolder = new("medit-spatial-");
+        private readonly string _path;
+        private readonly DiagnosingAdapter _adapter = new();
+
+        internal string WorldspaceFormKey { get; }
+        internal string CellFormKey { get; }
+        internal string PlacedFormKey { get; }
+        internal string InteriorCellFormKey { get; }
+        internal string ResponseFormKey { get; }
+        internal string QuestFormKey { get; }
+        internal OpenedIndex Index { get; }
+
+        internal RecordSummary Row(string recordType) =>
+            Assert.Single(Index.Queries.GetRecords([recordType], Plugin, search: null, limit: 100, offset: 0).Value().Items);
+
+        internal IReadOnlyList<CellSummary> ExteriorCells() =>
+            [.. Index.Queries.GetWorldspaceBlocks(Plugin, WorldspaceFormKey).Value().Blocks
+                .SelectMany(block => block.SubBlocks).SelectMany(subBlock => subBlock.Cells)];
+
+        internal SpatialWorld()
+        {
+            var mod = new Fallout4Mod(ModKey.FromFileName(PluginName), Fallout4Release.Fallout4);
+            var wrld = mod.Worldspaces.AddNew("PrefixWorld");
+            var cell = new Cell(mod) { EditorID = "PrefixCell", Grid = new CellGrid { Point = new P2Int(1, 1) } };
+            var placed = new PlacedObject(mod) { EditorID = "PrefixRef" };
+            cell.Persistent.Add(placed);
+            var subBlock = new WorldspaceSubBlock { BlockNumberX = 0, BlockNumberY = 0 };
+            subBlock.Items.Add(cell);
+            var block = new WorldspaceBlock { BlockNumberX = 0, BlockNumberY = 0 };
+            block.Items.Add(subBlock);
+            wrld.SubCells.Add(block);
+
+            var interior = new Cell(mod) { EditorID = "PrefixInterior" };
+            var intSub = new CellSubBlock { BlockNumber = 0 };
+            intSub.Cells.Add(interior);
+            var intBlock = new CellBlock { BlockNumber = 0 };
+            intBlock.SubBlocks.Add(intSub);
+            mod.Cells.Records.Add(intBlock);
+
+            var response = new DialogResponses(mod) { EditorID = "PrefixResponse" };
+            var topic = new DialogTopic(mod) { EditorID = "PrefixTopic" };
+            topic.Responses.Add(response);
+            var quest = new Quest(mod) { EditorID = "PrefixQuest" };
+            quest.DialogTopics.Add(topic);
+            mod.Quests.Add(quest);
+
+            WorldspaceFormKey = wrld.FormKey.ToString();
+            ResponseFormKey = response.FormKey.ToString();
+            QuestFormKey = quest.FormKey.ToString();
+            CellFormKey = cell.FormKey.ToString();
+            PlacedFormKey = placed.FormKey.ToString();
+            InteriorCellFormKey = interior.FormKey.ToString();
+
+            _path = Path.Combine(_dataFolder, PluginName);
+            mod.WriteToBinary(_path);
+
+            Index = Indexes.Reconciled(
+                _dataFolder,
+                [new LoadOrderEntry(PluginName, _path, Origin, Line: 0, Enabled: true, Winning: true)],
+                adapter: _adapter);
+        }
+
+        internal void MarkUnreadable(string formKey)
+        {
+            _adapter.Unreadable = formKey;
+            PluginBinaries.Touch(_path);
+            Index.NextCheck();
+        }
+
+        public void Dispose()
+        {
+            Index.Dispose();
+            _dataFolder.Dispose();
+        }
+    }
+}
+
+public sealed partial class WorkingTreeEmbeddedChildTests
+{
+    [Fact]
+    public void AChildMovedFromOneContainersDocumentToAnothers_IsHeldByTheOther()
+    {
+        var moved = _fixture.TemporaryRef;
+        JsonNode placed = new JsonObject();
+        var leftBody = CellBodyAfterCodecRoundTripThrough(temporary =>
+        {
+            placed = temporary.Single(p => p?["FormKey"]?.GetValue<string>() == moved).Require();
+            Assert.True(temporary.Remove(placed));
+        });
+        var receiving = JsonNode.Parse(_fixture.Entry.SourceTextOf(_fixture.Index.DocumentOf(_fixture.Cell, _fixture.Plugin))).Require().AsObject();
+        receiving["Temporary"] = new JsonArray(placed);
+        var receivingBody = RecordTextCodec.RoundTrip(receiving.ToJsonString(), GameRelease.Fallout4, "cell");
+
+        _fixture.Index.Project(_fixture.Entry, [(_fixture.EmbedCell, leftBody), (_fixture.Cell, receivingBody)]);
+
+        Assert.NotNull(_fixture.Index.CopyIn(moved, _fixture.Plugin));
+        Assert.Equal("temporary", _fixture.Index.PlacementGroupIn(_fixture.Plugin, _fixture.Cell, moved));
+        Assert.Null(_fixture.Index.PlacementGroupIn(_fixture.Plugin, _fixture.EmbedCell, moved));
+    }
+}
+
+public sealed class WorkingTreeRenamedCellReadsTests : IDisposable
+{
+    private readonly IndexedContainerMod _fixture = new();
+
+    public void Dispose() => _fixture.Dispose();
+
+    private void RenameRatherThanDeleteBecauseADeleteTearsDownPlacementAndCellLocationRows(string formKey, string from, string to)
+    {
+        var before = _fixture.Index.BodyOf(formKey, _fixture.Plugin);
+        _fixture.Index.Project(_fixture.Entry, [(formKey, before.Replace(from, to, StringComparison.Ordinal))]);
+    }
+
+    [Fact]
+    public void AWorldspaceCellRenamedInTheWorkingTree_ListsUnderTheNewEditorId()
+    {
+        var topCell = _fixture.TopCell;
+        RenameRatherThanDeleteBecauseADeleteTearsDownPlacementAndCellLocationRows(topCell, ContainerModPlugin.TopCellEditorId, "RenamedTopCell");
+
+        var effective = _fixture.Index.Queries.GetWorldspaceBlocks(_fixture.Plugin, _fixture.Worldspace).Value()
+            .TopCells.Single(c => c.FormKey == topCell);
+
+        Assert.Equal("RenamedTopCell", effective.EditorId);
+    }
+
+    [Fact]
+    public void AnInteriorCellRenamedInTheWorkingTree_ListsUnderTheNewEditorId()
+    {
+        var cell = _fixture.Cell;
+        RenameRatherThanDeleteBecauseADeleteTearsDownPlacementAndCellLocationRows(cell, ContainerModPlugin.CellEditorId, "RenamedCell");
+
+        var effective = _fixture.Index.Queries.GetInteriorCells(_fixture.Plugin).Value()
+            .SelectMany(block => block.SubBlocks).SelectMany(subBlock => subBlock.Cells)
+            .Single(c => c.FormKey == cell);
+
+        Assert.Equal("RenamedCell", effective.EditorId);
+    }
+
+    [Fact]
+    public void APlacedReferenceRenamedInTheWorkingTree_ListsUnderTheNewEditorId()
+    {
+        var temporaryRef = _fixture.TemporaryRef;
+        RenameRatherThanDeleteBecauseADeleteTearsDownPlacementAndCellLocationRows(temporaryRef, ContainerModPlugin.TemporaryRefEditorId, "RenamedTempRef");
+
+        var effective = _fixture.Index.Queries.GetCellChildRecords(_fixture.Plugin, _fixture.EmbedCell).Value()
+            .Temporary.Single(p => p.FormKey == temporaryRef);
+
+        Assert.Equal("RenamedTempRef", effective.EditorId);
+    }
+}
