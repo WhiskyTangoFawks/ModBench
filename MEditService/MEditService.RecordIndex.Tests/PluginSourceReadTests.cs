@@ -25,6 +25,39 @@ using DocumentsByFormKey = System.Collections.Generic.Dictionary<string, (string
 
 namespace MEditService.RecordIndex.Tests;
 
+public sealed class EditedRecordMarkingTests : KeptNpcInABaseAndItsWinner
+{
+    [Fact]
+    public void AWorkingTreeChange_MarksOnlyTheEditedRecord()
+    {
+        using var index = Indexes.Reconciled(_fixture);
+        var before = index.DocumentOf(_keptNpc, _baseKey);
+        index.Edit(_base, before, index.BodyOf(_keptNpc, _baseKey).Replace("KeepMe", "RenamedInWorkingTree", StringComparison.Ordinal));
+
+        Assert.Equal(WorkingTreeState.Modified, index.RowOf(_keptNpc, _baseKey)?.WorkingTreeState);
+        Assert.Equal(WorkingTreeState.None, index.RowOf(_keptNpc, _winnerKey)?.WorkingTreeState);
+        Assert.Equal(WorkingTreeState.None, index.RowOf(_soleSourcedNpcWhoseOneEntryIsItsOwnWinner, _baseKey)?.WorkingTreeState);
+    }
+
+    [Fact]
+    public void ATreeDocumentDelimitingItsFormKeyWithAnUnderscore_IsTheRecordTheCanonicalKeyNames()
+    {
+        using var index = Indexes.Reconciled(_fixture);
+        var document = Directory.EnumerateFiles(_base.ModFolderOf(), "*.json", SearchOption.AllDirectories)
+            .Single(file => File.ReadAllText(file).Contains("\"KeepMe\"", StringComparison.Ordinal));
+        File.WriteAllText(
+            document,
+            File.ReadAllText(document)
+                .Replace(_keptNpc, _keptNpc.Replace(':', '_'), StringComparison.Ordinal)
+                .Replace("KeepMe", "EditedInTree", StringComparison.Ordinal));
+
+        index.NextCheckUntil(() => index.RowOf(_keptNpc, _baseKey)?.EditorId == "EditedInTree", "the edit read from the tree");
+
+        Assert.Equal(WorkingTreeState.Modified, index.RowOf(_keptNpc, _baseKey)?.WorkingTreeState);
+        Assert.Single(index.ListedIn(_baseKey), row => row.EditorId == "EditedInTree");
+    }
+}
+
 public sealed class FailedReadStateTests : IDisposable
 {
     private const string PluginName = "Plain.esp";
@@ -448,6 +481,143 @@ public sealed class FailedReadStateTests : IDisposable
     }
 }
 
+public sealed class FormIdChangeRederivationTests : IDisposable
+{
+    private readonly IndexedContainerMod _mod = new();
+    private OpenedIndex Index => _mod.Index;
+
+    public void Dispose() => _mod.Dispose();
+
+    private IEnumerable<ChildRecordSummary> ChildrenOf(string cellKey)
+    {
+        var children = Index.Queries.GetCellChildRecords(_mod.Plugin, cellKey).Value();
+        return children.Persistent.Concat(children.Temporary);
+    }
+
+    private string EmbeddedNavmeshKeyReadFromTheLiveChildRows =>
+        ChildrenOf(_mod.EmbedCell).Single(c => c.RecordType == "navm").FormKey;
+
+    private bool HoldsNavmesh(string cellKey, string navmeshKey) =>
+        Index.Queries.GetCellChildRecords(_mod.Plugin, cellKey).Value().Temporary
+            .Any(c => c.FormKey == navmeshKey && c.RecordType == "navm");
+
+    private void ChangeFormIdWithATwoSidedPutAndRemoveThenNextCheck(string oldFormKey, string newFormKey, string newBody)
+    {
+        var repository = SourceMods.RepositoryOf(_mod.Entry);
+        var current = Index.DocumentOf(oldFormKey, _mod.Plugin);
+        repository.Put(_mod.Plugin, new SourceDocument(newFormKey, current.RecordType, current.EditorId, newBody)).Wrote();
+        repository.Remove(_mod.Plugin, new RecordIdentity(oldFormKey, current.RecordType, current.EditorId)).Wrote();
+        _mod.Index.NextCheck();
+    }
+
+    [Fact]
+    public void ChangingTheFormIdOfAContainersOwnRecord_RepointsItsChildrensRows_AndTheOldKeyAnswersNothing()
+    {
+        var oldCellKey = _mod.EmbedCell;
+        var navmesh = EmbeddedNavmeshKeyReadFromTheLiveChildRows;
+        const string newCellKey = "F00010:ContainerFixture.esp";
+        var before = _mod.Entry.SourceTextOf(Index.DocumentOf(oldCellKey, _mod.Plugin));
+        var newBody = before.Replace(oldCellKey, newCellKey, StringComparison.Ordinal);
+        Assert.NotEqual(before, newBody);
+
+        ChangeFormIdWithATwoSidedPutAndRemoveThenNextCheck(oldCellKey, newCellKey, newBody);
+
+        Assert.True(HoldsNavmesh(newCellKey, navmesh));
+        Assert.Equal("temporary", Index.PlacementGroupIn(_mod.Plugin, newCellKey, _mod.TemporaryRef));
+
+        Assert.Null(Index.CopyIn(oldCellKey, _mod.Plugin));
+        Assert.Empty(ChildrenOf(oldCellKey));
+    }
+
+    [Fact]
+    public void ChangingTheFormIdOfAnEmbeddedNavigationMesh_MovesItsChildRow_InFormIdOrderAmongItsCellsTemporaryChildren()
+    {
+        var cellKey = _mod.EmbedCell;
+        var oldNavmeshKey = EmbeddedNavmeshKeyReadFromTheLiveChildRows;
+        const string lowerNavmeshKey = "000001:ContainerFixture.esp";
+        var document = Index.DocumentOf(cellKey, _mod.Plugin);
+
+        Index.Edit(_mod.Entry, document, _mod.Entry.SourceTextOf(document).Replace(oldNavmeshKey, lowerNavmeshKey, StringComparison.Ordinal));
+
+        Assert.Equal(lowerNavmeshKey, Index.Queries.GetCellChildRecords(_mod.Plugin, cellKey).Value().Temporary[0].FormKey);
+        Assert.False(HoldsNavmesh(cellKey, oldNavmeshKey));
+    }
+
+    private static void RekeyTheWorldspace(OneExteriorCellWorldspaceFixture fixture, string newWorldspaceKey)
+    {
+        var current = fixture.Index.DocumentOf(fixture.Worldspace, fixture.Plugin);
+        var repository = SourceMods.RepositoryOf(fixture.Entry);
+        var identity = new RecordIdentity(fixture.Worldspace, current.RecordType, current.EditorId);
+        repository.SaveChanges(repository.ChangesToRekey(fixture.Plugin, identity, newWorldspaceKey)).Wrote();
+    }
+
+    private static void RederiveTheWholePluginBecauseParentWorldspaceIsDerivedByWalkingTheWholeBlockTree(OneExteriorCellWorldspaceFixture fixture)
+    {
+        PluginBinaries.Touch(fixture.Entry.Path);
+        fixture.Index.NextCheck();
+    }
+
+    [Fact]
+    public void ChangingTheFormIdOfAWorldspace_MovesItsExteriorCell_AndTheOldKeyAnswersNothing()
+    {
+        using var fixture = new OneExteriorCellWorldspaceFixture();
+        Assert.Equal([fixture.ExteriorCell], fixture.CellsOf(fixture.Worldspace));
+        const string newWorldspaceKey = "F00020:WorldspaceFormId.esp";
+
+        RekeyTheWorldspace(fixture, newWorldspaceKey);
+        RederiveTheWholePluginBecauseParentWorldspaceIsDerivedByWalkingTheWholeBlockTree(fixture);
+
+        Assert.Equal([fixture.ExteriorCell], fixture.CellsOf(newWorldspaceKey));
+        Assert.Empty(fixture.CellsOf(fixture.Worldspace));
+    }
+
+    private sealed class OneExteriorCellWorldspaceFixture : IDisposable
+    {
+        private const string PluginName = "WorldspaceFormId.esp";
+        private const string OriginNamingItsOwnModFolderBecauseInitAppliesToNothingElse = "WorldspaceFormIdMod";
+        private readonly ScatteredFixtureData _fixture;
+
+        public LoadOrderEntry Entry { get; }
+        public PluginAddress Plugin => Entry.Key;
+        public OpenedIndex Index { get; }
+        public string Worldspace { get; }
+        public string ExteriorCell { get; }
+
+        public OneExteriorCellWorldspaceFixture()
+        {
+            FormKey worldspace = default, exteriorCell = default;
+            _fixture = new PluginFixtureBuilder("worldspace-formid")
+                .WithPlugin(PluginName, mod =>
+                {
+                    var world = new Worldspace(mod) { EditorID = "TestWorld" };
+                    var ext = new Cell(mod) { EditorID = "ExtCell", Grid = new CellGrid { Point = new P2Int(3, 4) } };
+                    var subBlock = new WorldspaceSubBlock { BlockNumberX = 0, BlockNumberY = 0 };
+                    subBlock.Items.Add(ext);
+                    var block = new WorldspaceBlock { BlockNumberX = 0, BlockNumberY = 0 };
+                    block.Items.Add(subBlock);
+                    world.SubCells.Add(block);
+                    mod.Worldspaces.Add(world);
+                    (worldspace, exteriorCell) = (world.FormKey, ext.FormKey);
+                }, origin: OriginNamingItsOwnModFolderBecauseInitAppliesToNothingElse)
+                .BuildScattered()
+                .CompiledPlugin();
+            Entry = _fixture.Plugins.Single();
+            (Worldspace, ExteriorCell) = (worldspace.ToString(), exteriorCell.ToString());
+            Index = Indexes.Reconciled(_fixture);
+        }
+
+        public IEnumerable<string> CellsOf(string worldspace) =>
+            Index.Queries.GetWorldspaceBlocks(Plugin, worldspace).Value().Blocks
+                .SelectMany(b => b.SubBlocks).SelectMany(s => s.Cells).Select(c => c.FormKey);
+
+        public void Dispose()
+        {
+            Index.Dispose();
+            _fixture.Dispose();
+        }
+    }
+}
+
 public sealed class HandEditsReachTheNextCheckTests : IDisposable
 {
     private readonly ScatteredFixtureData _fixture;
@@ -502,6 +672,145 @@ public sealed class HandEditsReachTheNextCheckTests : IDisposable
         Assert.Equal("HandCreated", _index.CopyIn(formKey, _mod.Key)?.EditorId);
         var listing = _index.Queries.GetRecords(["npc_"], _mod.Key, search: null, limit: 50, offset: 0).Value();
         Assert.Equal(WorkingTreeState.Added, listing.Items.Single(i => i.FormKey == formKey).WorkingTreeState);
+    }
+}
+
+public sealed class PluginSourceUnreadableTests : IDisposable
+{
+    private const string PluginName = "Fixture.esp";
+    private const string NpcEditorId = "FixtureNpc";
+
+    private readonly ScatteredFixtureData _fixture;
+    private readonly LoadOrderEntry _entry;
+    private readonly string _npc;
+
+    public PluginSourceUnreadableTests()
+    {
+        FormKey npc = default;
+        _fixture = new PluginFixtureBuilder("plugin-source-unreadable")
+            .WithPlugin(PluginName, mod => npc = mod.Npcs.AddNew(NpcEditorId).FormKey, origin: "FixtureMod")
+            .BuildScattered()
+            .CompiledPlugin();
+        _entry = _fixture.Plugins.Single();
+        _npc = npc.ToString();
+    }
+
+    public void Dispose() => _fixture.Dispose();
+
+    private PluginAddress Plugin => _entry.Key;
+
+    private string SourceRoot => PluginSourceRoot.In(_entry.ModFolderOf(), PluginName);
+
+    private string NpcDocument => Directory.EnumerateFiles(SourceRoot, "*.json", SearchOption.AllDirectories)
+        .Single(file => File.ReadAllText(file).Contains($"\"{_npc}\"", StringComparison.Ordinal));
+
+    private string BackupOfTheNpcDocumentClaimingItsFormKeyAgain()
+    {
+        var document = NpcDocument;
+        var folder = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(document).Require(), "Backup")).FullName;
+        var backup = Path.Combine(folder, Path.GetFileName(document));
+        File.Copy(document, backup);
+        return backup;
+    }
+
+    private OpenedIndex Reconciled() => Indexes.Reconciled(_fixture, _fixture.InstanceRoot);
+
+    [Fact]
+    public void APluginInASourceModWithNoPluginSource_ReadsItsPluginFile_MarkedAsSuch()
+    {
+        Directory.Delete(SourceRoot, recursive: true);
+
+        using var index = Reconciled();
+
+        Assert.Equal(NpcEditorId, index.DocumentOf(_npc, Plugin).EditorId);
+        Assert.True(index.ReadFromItsPluginFileForItsUnreadableSource(Plugin));
+        Assert.Empty(index.Status.Failures);
+    }
+
+    [Fact, Kind(Kinds.Posix)]
+    public async Task APluginSourceWithTwinFoldersNeitherSpelledAsTheLoadOrderNamesIt_NamesBothFolders_AndSoDoesItsReadBack()
+    {
+        var sources = Path.GetDirectoryName(SourceRoot).Require();
+        Directory.Move(SourceRoot, Path.Combine(sources, PluginName.ToUpperInvariant()));
+        Directory.CreateDirectory(Path.Combine(sources, PluginName.ToLowerInvariant()));
+
+        using var index = Reconciled();
+
+        var unreadable = index.PluginResponseOf(Plugin)?.PluginSourceUnreadable.Require();
+        Assert.Contains(PluginName.ToUpperInvariant(), unreadable?.Reason, StringComparison.Ordinal);
+        Assert.Contains(PluginName.ToLowerInvariant(), unreadable?.Reason, StringComparison.Ordinal);
+        Assert.False(unreadable?.DecompileRepairs);
+        var unread = await index.Queries.Hold([HandedPlugin.ReadBackSource(Plugin)], CancellationToken.None);
+        Assert.Contains(PluginName.ToUpperInvariant(), unread, StringComparison.Ordinal);
+        Assert.Contains(PluginName.ToLowerInvariant(), unread, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void APluginSourceThatFailsItsRead_SaysWhichFileStoppedIt()
+    {
+        var backup = BackupOfTheNpcDocumentClaimingItsFormKeyAgain();
+
+        using var index = Reconciled();
+
+        Assert.Contains(Path.GetFileName(backup), index.PluginResponseOf(Plugin)?.PluginSourceUnreadable?.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACopyInAPluginThatIsNotActiveAndWhoseSourceIsUnreadable_IsRenderedFromItsPluginFile()
+    {
+        Directory.Delete(SourceRoot, recursive: true);
+        using var index = Indexes.Reconciled(_fixture.DataFolder, [_entry with { Enabled = false }], _fixture.InstanceRoot);
+
+        var rendered = index.Queries.GetRenderedDocument(Plugin, _npc).Value();
+
+        Assert.Contains(NpcEditorId, rendered?.Text);
+    }
+
+    [Fact]
+    public void APluginSourceThatFailsOnceRead_ReadsItsPluginFile_NotTheTreesLastRows_AndOnceMendedItsTreeAgain()
+    {
+        using var index = Reconciled();
+        var npc = index.DocumentOf(_npc, Plugin);
+        index.Edit(_entry, npc, index.BodyOf(_npc, Plugin).Replace(NpcEditorId, "EditedInTheTree", StringComparison.Ordinal));
+        Assert.Equal("EditedInTheTree", index.DocumentOf(_npc, Plugin).EditorId);
+        var backup = BackupOfTheNpcDocumentClaimingItsFormKeyAgain();
+        index.NextCheckUntil(
+            () => index.ReadFromItsPluginFileForItsUnreadableSource(Plugin), "the plugin file read in its place");
+        Assert.Equal(NpcEditorId, index.DocumentOf(_npc, Plugin).EditorId);
+        Assert.Empty(index.Status.Failures);
+
+        File.Delete(backup);
+        index.NextCheckUntil(() => index.ReadFromItsPluginSource(Plugin), "the tree read again");
+
+        Assert.Equal("EditedInTheTree", index.DocumentOf(_npc, Plugin).EditorId);
+        Assert.Contains("belongs at", Assert.Single(index.SourceProblems()).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void APluginSourceWrittenWhereThereWasNone_IsReadFromItsTree_AtTheNextCheck()
+    {
+        var aside = Path.Combine(_fixture.InstanceRoot, "aside");
+        Directory.Move(SourceRoot, aside);
+        using var index = Reconciled();
+        Assert.True(index.ReadFromItsPluginFileForItsUnreadableSource(Plugin));
+
+        Directory.Move(aside, SourceRoot);
+
+        index.NextCheckUntil(() => index.ReadFromItsPluginSource(Plugin), "the tree read");
+    }
+
+    [Fact]
+    public void APluginSourceRenamedAwayFromItsPluginFile_ReadsThePluginFile_MarkedAsSuch()
+    {
+        using var index = Reconciled();
+        var npc = index.DocumentOf(_npc, Plugin);
+        index.Edit(_entry, npc, index.BodyOf(_npc, Plugin).Replace(NpcEditorId, "EditedInTheTree", StringComparison.Ordinal));
+
+        Directory.Move(SourceRoot, PluginSourceRoot.In(_entry.ModFolderOf(), "Renamed.esp"));
+
+        index.NextCheckUntil(
+            () => index.ReadFromItsPluginFileForItsUnreadableSource(Plugin), "the plugin file read in its place");
+        Assert.Equal(NpcEditorId, index.DocumentOf(_npc, Plugin).EditorId);
     }
 }
 
@@ -1217,6 +1526,221 @@ public sealed class UnchangedSourceTreeTests : IDisposable
     }
 }
 
+public sealed class UnsavedDocumentTests : IDisposable
+{
+    private const string CompiledPlugin = "CompiledPlugin.esp";
+    private const string Absent = "000ABC:Absent.esp";
+
+    private readonly ScatteredFixtureData _fixture;
+    private readonly LoadOrderEntry _compiledPlugin;
+    private readonly string _npc;
+    private readonly string _race;
+    private readonly InMemoryNotificationPublisher _notifications = new();
+    private readonly List<LogEntry> _log = [];
+    private readonly ILoggerFactory _loggers;
+    private readonly OpenedIndex _index;
+    private readonly string _file;
+
+    public UnsavedDocumentTests()
+    {
+        (FormKey npc, FormKey race) = (default, default);
+        _fixture = new PluginFixtureBuilder("unsaved-document")
+            .WithPlugin(CompiledPlugin, mod =>
+            {
+                race = mod.Races.AddNew("PresentRace").FormKey;
+                var added = mod.Npcs.AddNew("CompiledPluginNpc");
+                added.Race.SetTo(race);
+                npc = added.FormKey;
+            }, origin: "SourceMod")
+            .BuildScattered();
+        _compiledPlugin = _fixture.Plugins.Single(p => p.Name == CompiledPlugin);
+        (_npc, _race) = (npc.ToString(), race.ToString());
+        SourceMods.Init(_compiledPlugin);
+        _loggers = LoggerFactory.Create(b => b.AddProvider(new CollectingLoggerProvider(_log)));
+        _index = Indexes.Reconciled(_fixture, _fixture.InstanceRoot, loggerFactory: _loggers, notifications: _notifications);
+        _file = _compiledPlugin.SourceFileOf(_index.DocumentOf(_npc, _compiledPlugin.Key));
+    }
+
+    public void Dispose()
+    {
+        _index.Dispose();
+        _loggers.Dispose();
+        _fixture.Dispose();
+    }
+
+    private string Typed(string from, string to) => File.ReadAllText(_file).Replace(from, to, StringComparison.Ordinal);
+
+    private void Hand(params DocumentChange[] documents) => HandUntil(RowsChanged(_npc), documents);
+
+    private void HandUntil(Predicate<INotification> announced, params DocumentChange[] documents)
+    {
+        var before = _notifications.Notifications.Count;
+        if (documents.Length == 0) _index.CloseUnsaved(_file);
+        foreach (var document in documents) _index.TypeUnsaved(document);
+        Waits.Reached(() => _notifications.Since(before).Any(n => announced(n)), "the hand-over's announcement");
+    }
+
+    private string Relative(string path) => Path.GetRelativePath(_compiledPlugin.ModFolderOf(), path);
+
+    private PluginProblems ProblemsOfCompiledPlugin() => _index.Queries.GetProblems().Value().Single(p => p.Plugin.Name == CompiledPlugin);
+
+    private IReadOnlyList<SourceProblem>? LaterReadFailureOfCompiledPlugin() => LaterReadFailureOf(_index);
+
+    private IReadOnlyList<SourceProblem>? LaterReadFailureOf(OpenedIndex index) =>
+        (index.PluginResponseOf(_compiledPlugin.Key) ?? throw new InvalidOperationException($"Expected a row for {CompiledPlugin}.")).LaterReadFailure;
+
+    [Fact]
+    public void AHandedDocumentsLinkToAMissingRecord_IsAProblemOnItsFile_AtItsRangeInTheHandedText()
+    {
+        var handed = "\n\n" + Typed(_race, Absent);
+
+        Hand(new DocumentChange(_file, handed));
+
+        var problem = Assert.Single(ProblemsOfCompiledPlugin().Problems, p => p.TargetFormKey == Absent);
+        Assert.Equal(Relative(_file), problem.SourceRelativePath);
+        var line = handed.Split('\n').ToList().FindIndex(l => l.Contains(Absent, StringComparison.Ordinal));
+        Assert.Equal(line, problem.Range?.Start.Line);
+        Assert.NotEqual(0, line);
+    }
+
+    [Fact]
+    public void AHandedDocumentThatDoesNotParse_IsAnsweredAsItsParseError_OnTheFirstLine_AndNoLink()
+    {
+        var good = "\n\n" + Typed(_race, Absent);
+        Hand(new DocumentChange(_file, good));
+        Assert.Contains(ProblemsOfCompiledPlugin().Problems, p => p.TargetFormKey == Absent);
+
+        HandUntil(PluginChanged(_compiledPlugin), new DocumentChange(_file, good + ",,"));
+
+        var problems = ProblemsOfCompiledPlugin();
+        var stop = Assert.Single(problems.Problems);
+        Assert.Null(stop.TargetFormKey);
+        Assert.Equal(Ranges.FirstLine, stop.Range);
+        Assert.Equal(ProblemsFailureKind.LaterRead, problems.FailureKind);
+    }
+
+    [Fact]
+    public void ADroppedDocument_OfAFileSettledLongAgo_IsReadFromItsFileAgain()
+    {
+        File.SetLastWriteTimeUtc(_file, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        _index.SignalChange([new PluginChange(_compiledPlugin.Key, [_file])]);
+        Hand(new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"TypedUnsaved\"")));
+
+        Hand();
+
+        Assert.Equal("CompiledPluginNpc", _index.DocumentOf(_npc, _compiledPlugin.Key).EditorId);
+    }
+
+    [Fact]
+    public void AHandedDocumentThatDoesNotRead_LeavesTheLastGoodRows_AndSaysWhy()
+    {
+        Hand(new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"TypedUnsaved\"")));
+
+        HandUntil(PluginChanged(_compiledPlugin), new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"TypedUnsaved")));
+
+        Assert.Equal("TypedUnsaved", _index.DocumentOf(_npc, _compiledPlugin.Key).EditorId);
+        Assert.True(_index.ReadFromItsPluginSource(_compiledPlugin.Key));
+        var stop = Assert.Single(LaterReadFailureOfCompiledPlugin() ?? []);
+        Assert.Equal(Relative(_file), stop.SourceRelativePath);
+        Assert.Contains("is no record document", stop.Message, StringComparison.Ordinal);
+        var problems = ProblemsOfCompiledPlugin();
+        Assert.Contains(stop.Message, problems.Failure, StringComparison.Ordinal);
+        Assert.Equal(ProblemsFailureKind.LaterRead, problems.FailureKind);
+        Assert.Contains(problems.Problems, problem => problem.SourceRelativePath == stop.SourceRelativePath && problem.Message == stop.Message);
+    }
+
+    [Fact]
+    public void AFailedReadWhoseReasonChangesAsITypeOn_IsOneLineInTheLog()
+    {
+        HandUntil(PluginChanged(_compiledPlugin), new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"TypedUnsaved")));
+        HandUntil(PluginChanged(_compiledPlugin), new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"CompiledPluginNpc\",,")));
+
+        lock (_log) Assert.Single(_log, entry => entry.Level == LogLevel.Warning && entry.Message.Contains(Relative(_file), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AHandedDocumentThatReadsAgain_ClearsTheFailure_AndRefreshesItsRecord()
+    {
+        HandUntil(PluginChanged(_compiledPlugin), new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"TypedUnsaved")));
+
+        Hand(new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"TypedAgain\"")));
+
+        Assert.Equal("TypedAgain", _index.DocumentOf(_npc, _compiledPlugin.Key).EditorId);
+        Assert.Null(ProblemsOfCompiledPlugin().Failure);
+        Assert.Null(LaterReadFailureOfCompiledPlugin());
+    }
+
+    [Fact]
+    public void AHandedDocumentThatDoesNotRead_WhenTheIndexOpens_LeavesTheRowsItHeld()
+    {
+        _index.Dispose();
+        var holder = new LoadOrderHolder();
+        using var reopened = Indexes.Open(holder);
+        reopened.Unsaved.Typed(new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"TypedUnsaved")));
+
+        reopened.Reconcile(holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
+
+        Assert.True(reopened.ReadFromItsPluginSource(_compiledPlugin.Key));
+        Assert.Equal(Relative(_file), Assert.Single(LaterReadFailureOf(reopened) ?? []).SourceRelativePath);
+    }
+
+    [Fact]
+    public void TheSameTextOnDisk_ReadsItsPluginFile()
+    {
+        File.WriteAllText(_file, Typed("\"CompiledPluginNpc\"", "\"TypedUnsaved"));
+
+        _index.NextCheckUntil(() => _index.ReadFromItsPluginFileForItsUnreadableSource(_compiledPlugin.Key), "the binary read in the tree's place");
+
+        Assert.Null(LaterReadFailureOfCompiledPlugin());
+    }
+
+    [Fact]
+    public void AHandedDocumentClaimingAnotherRecordsFormKey_LeavesTheLastGoodRows_AndSaysWhy()
+    {
+        Hand(new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"TypedUnsaved\"")));
+
+        HandUntil(PluginChanged(_compiledPlugin), new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"TypedUnsaved\"").Replace(_npc, _race, StringComparison.Ordinal)));
+
+        Assert.Equal("TypedUnsaved", _index.DocumentOf(_npc, _compiledPlugin.Key).EditorId);
+        Assert.True(_index.ReadFromItsPluginSource(_compiledPlugin.Key));
+        Assert.Contains(LaterReadFailureOfCompiledPlugin() ?? [], stop => stop.SourceRelativePath == Relative(_file) && stop.FormKey == _race);
+    }
+
+    [Fact]
+    public async Task ADisposalDuringAHandOver_IsNotLoggedAsAFailure()
+    {
+        var disposed = false;
+        _notifications.OnPublish = notification =>
+        {
+            if (notification is not RowsChangedNotification || disposed) return;
+            disposed = true;
+            _index.Dispose();
+            throw new OperationCanceledException();
+        };
+
+        _index.Unsaved.Typed(new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"TypedUnsaved\"")));
+        var holding = _index.Queries.Hold([new HandedPlugin(_compiledPlugin.Key, [_file], [])], CancellationToken.None);
+        Waits.Reached(() => disposed, "the disposal");
+        await holding.WaitAsync(Waits.Patience);
+
+        lock (_log) Assert.DoesNotContain(_log, entry => entry.Message.Contains("failed unexpectedly", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AHandOverThatValidatesCleanly_LeavesAFailureTheCheckSet()
+    {
+        _notifications.FaultsOn = notification => notification is RowsChangedNotification;
+        _compiledPlugin.HandEdit(_index.DocumentOf(_npc, _compiledPlugin.Key), "\"CompiledPluginNpc\"", "\"EditedOnDisk\"");
+        _index.SignalChange();
+        Waits.Reached(() => _index.Status.State == LoadOrderState.Failed, "the check's failed status");
+
+        _notifications.FaultsOn = null;
+        Hand(new DocumentChange(_file, Typed("\"EditedOnDisk\"", "\"TypedUnsaved\"")));
+
+        Assert.Equal(LoadOrderState.Failed, _index.Status.State);
+    }
+}
+
 public sealed class ValidateByStampsTests : IDisposable
 {
     private readonly FakeTimeProvider _clock = new(TimeProvider.System.GetUtcNow());
@@ -1817,5 +2341,55 @@ public sealed class WorkingTreeEmbeddedChildTests : IDisposable
         Assert.NotNull(_fixture.Index.CopyIn(moved, _fixture.Plugin));
         Assert.Equal("temporary", _fixture.Index.PlacementGroupIn(_fixture.Plugin, _fixture.Cell, moved));
         Assert.Null(_fixture.Index.PlacementGroupIn(_fixture.Plugin, _fixture.EmbedCell, moved));
+    }
+}
+
+public sealed class WorkingTreeRenamedCellReadsTests : IDisposable
+{
+    private readonly IndexedContainerMod _fixture = new();
+
+    public void Dispose() => _fixture.Dispose();
+
+    private void RenameRatherThanDeleteBecauseADeleteTearsDownPlacementAndCellLocationRows(string formKey, string from, string to)
+    {
+        var before = _fixture.Index.BodyOf(formKey, _fixture.Plugin);
+        _fixture.Index.Project(_fixture.Entry, [(formKey, before.Replace(from, to, StringComparison.Ordinal))]);
+    }
+
+    [Fact]
+    public void AWorldspaceCellRenamedInTheWorkingTree_ListsUnderTheNewEditorId()
+    {
+        var topCell = _fixture.TopCell;
+        RenameRatherThanDeleteBecauseADeleteTearsDownPlacementAndCellLocationRows(topCell, ContainerModPlugin.TopCellEditorId, "RenamedTopCell");
+
+        var effective = _fixture.Index.Queries.GetWorldspaceBlocks(_fixture.Plugin, _fixture.Worldspace).Value()
+            .TopCells.Single(c => c.FormKey == topCell);
+
+        Assert.Equal("RenamedTopCell", effective.EditorId);
+    }
+
+    [Fact]
+    public void AnInteriorCellRenamedInTheWorkingTree_ListsUnderTheNewEditorId()
+    {
+        var cell = _fixture.Cell;
+        RenameRatherThanDeleteBecauseADeleteTearsDownPlacementAndCellLocationRows(cell, ContainerModPlugin.CellEditorId, "RenamedCell");
+
+        var effective = _fixture.Index.Queries.GetInteriorCells(_fixture.Plugin).Value()
+            .SelectMany(block => block.SubBlocks).SelectMany(subBlock => subBlock.Cells)
+            .Single(c => c.FormKey == cell);
+
+        Assert.Equal("RenamedCell", effective.EditorId);
+    }
+
+    [Fact]
+    public void APlacedReferenceRenamedInTheWorkingTree_ListsUnderTheNewEditorId()
+    {
+        var temporaryRef = _fixture.TemporaryRef;
+        RenameRatherThanDeleteBecauseADeleteTearsDownPlacementAndCellLocationRows(temporaryRef, ContainerModPlugin.TemporaryRefEditorId, "RenamedTempRef");
+
+        var effective = _fixture.Index.Queries.GetCellChildRecords(_fixture.Plugin, _fixture.EmbedCell).Value()
+            .Temporary.Single(p => p.FormKey == temporaryRef);
+
+        Assert.Equal("RenamedTempRef", effective.EditorId);
     }
 }

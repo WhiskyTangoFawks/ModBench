@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using MEditService.Codec.Schema;
 using MEditService.Codec.Serialization;
@@ -8,6 +9,7 @@ using MEditService.RecordIndex.Queries;
 using MEditService.RecordIndex.Tests.TestSupport;
 using MEditService.RepositoriesLib;
 using MEditService.TestSupport;
+using Microsoft.Extensions.Time.Testing;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
@@ -205,6 +207,220 @@ public sealed class DuplicateFormKeyTests : IDisposable
         using var index = Indexes.Reconciled(_fixture);
 
         Assert.Null(Assert.Single(index.Status.Failures, failure => failure.Name == PluginName).Diagnosis);
+    }
+}
+
+public sealed class EveryCheckValidatesTests : IDisposable
+{
+    private const string NonCompiledPlugin = "NonCompiledPlugin.esp";
+    private const string CompiledPlugin = "CompiledPlugin.esp";
+
+    private readonly ScatteredFixtureData _fixture;
+    private readonly LoadOrderEntry _nonCompiledPlugin;
+    private readonly LoadOrderEntry _compiledPlugin;
+    private readonly string _compiledPluginNpc;
+    private readonly LoadOrderHolder _holder = new();
+    private readonly InMemoryNotificationPublisher _notifications = new();
+    private readonly MutagenPluginAdapter _adapter;
+    private readonly OpenedIndex _index;
+
+    public EveryCheckValidatesTests()
+    {
+        FormKey npc = default;
+        _fixture = new PluginFixtureBuilder("every-check-validates")
+            .WithPlugin(NonCompiledPlugin, mod => mod.Npcs.AddNew("NonCompiledPluginNpc"), origin: "NonSourceMod")
+            .WithPlugin(CompiledPlugin, mod => npc = mod.Npcs.AddNew("CompiledPluginNpc").FormKey, origin: "SourceMod")
+            .BuildScattered();
+        _nonCompiledPlugin = _fixture.Plugins.Single(p => p.Name == NonCompiledPlugin);
+        _compiledPlugin = _fixture.Plugins.Single(p => p.Name == CompiledPlugin);
+        _compiledPluginNpc = npc.ToString();
+        SourceMods.Init(_compiledPlugin);
+        var clock = new FakeTimeProvider(TimeProvider.System.GetUtcNow() + TimeSpan.FromHours(1));
+        _adapter = new MutagenPluginAdapter(clock);
+        _index = Indexes.Open(_holder, _adapter, notifications: _notifications, timeProvider: clock);
+        Reconcile();
+    }
+
+    public void Dispose()
+    {
+        _index.Dispose();
+        _fixture.Dispose();
+    }
+
+    private void Reconcile() =>
+        _index.Reconcile(_holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
+
+    private void CheckAnnouncing(Predicate<INotification> announced) => CheckAnnouncing(announced, Indexes.NextCheckUntil);
+
+    private void CheckThatMayFailAnnouncing(Predicate<INotification> announced) => CheckAnnouncing(announced, Indexes.NextCheckThatMayFailUntil);
+
+    private void CheckAnnouncing(Predicate<INotification> announced, Action<OpenedIndex, Func<bool>, string> nextCheck)
+    {
+        var before = _notifications.Notifications.Count;
+        nextCheck(_index, () => _notifications.Since(before).Any(n => announced(n)), "the check's announcement");
+    }
+
+    private void HandEditCompiledPlugin(string editorId = "EditedByHand")
+    {
+        var document = _index.DocumentOf(_compiledPluginNpc, _compiledPlugin.Key);
+        _compiledPlugin.HandEdit(document, document.EditorId ?? "", editorId);
+    }
+
+    private void RewriteNonCompiledPlugin(string editorId)
+    {
+        var mod = new Fallout4Mod(ModKey.FromFileName(NonCompiledPlugin), Fallout4Release.Fallout4);
+        mod.Npcs.AddNew(editorId);
+        mod.WriteToBinary(_nonCompiledPlugin.Path);
+    }
+
+    [Fact]
+    public void AReconcile_KeepsNoHashOfAFileTheLoadOrderNoLongerNames()
+    {
+        using (new FileStream(_nonCompiledPlugin.Path, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.NotNull(_adapter.HashOf(_nonCompiledPlugin.Path));
+
+        _index.Reconcile(_holder, _fixture.DataFolder, [_compiledPlugin], GameRelease.Fallout4, _fixture.InstanceRoot);
+
+        using var held = new FileStream(_nonCompiledPlugin.Path, FileMode.Open, FileAccess.Read, FileShare.None);
+        Assert.Null(_adapter.HashOf(_nonCompiledPlugin.Path));
+    }
+
+    [Fact]
+    public void ALoadOrderThatArrives_LeavesAPluginItKeepsAsLastRead_UntilACheck()
+    {
+        RewriteNonCompiledPlugin("WrittenByAnotherTool");
+
+        _index.Reconcile(_holder, _fixture.DataFolder, [_nonCompiledPlugin], GameRelease.Fallout4, _fixture.InstanceRoot);
+        Assert.Contains(_index.ListedIn(_nonCompiledPlugin.Key), row => row.EditorId == "NonCompiledPluginNpc");
+
+        CheckAnnouncing(PluginChanged(_nonCompiledPlugin));
+        Assert.Contains(_index.ListedIn(_nonCompiledPlugin.Key), row => row.EditorId == "WrittenByAnotherTool");
+    }
+
+    [Fact]
+    public void ACheck_TakesEveryRowOfAPluginWhoseRepositoryAndBinaryWent()
+    {
+        HandEditCompiledPlugin();
+        CheckAnnouncing(RowsChanged(_compiledPluginNpc));
+
+        AnotherTool.Delete(Path.Combine(_compiledPlugin.ModFolderOf(), ".git"));
+        File.Delete(_compiledPlugin.Path);
+        CheckThatMayFailAnnouncing(PluginChanged(_compiledPlugin));
+
+        Assert.Single(_index.Status.Failures, f => f.Name == _compiledPlugin.Name && f.Origin == _compiledPlugin.Origin);
+        Assert.Empty(_index.ListedIn(_compiledPlugin.Key));
+        Assert.Null(_index.PluginResponseOf(_compiledPlugin.Key).Require().RowsFrom);
+    }
+
+    [Fact]
+    public void ACheck_ReindexesANonCompiledPluginBinaryThatCameBack()
+    {
+        var bytes = File.ReadAllBytes(_nonCompiledPlugin.Path);
+        File.Delete(_nonCompiledPlugin.Path);
+        CheckAnnouncing(PluginChanged(_nonCompiledPlugin));
+        Assert.Empty(_index.ListedIn(_nonCompiledPlugin.Key));
+
+        File.WriteAllBytes(_nonCompiledPlugin.Path, bytes);
+        CheckAnnouncing(PluginChanged(_nonCompiledPlugin));
+
+        Assert.Contains(_index.ListedIn(_nonCompiledPlugin.Key), row => row.EditorId == "NonCompiledPluginNpc");
+    }
+
+    [Fact]
+    public void ACheck_OfABinaryWhoseStampHolds_ReadsNothing()
+    {
+        using var held = new FileStream(_nonCompiledPlugin.Path, FileMode.Open, FileAccess.Read, FileShare.None);
+        Assert.IsType<PluginFailure.Inaccessible>(_adapter.ClaimOf(_nonCompiledPlugin.Path, GameRelease.Fallout4).Failure());
+
+        var announced = _index.AnnouncedByChecks(_notifications, () => _compiledPlugin.RenamedByHand(_index));
+
+        Assert.All(announced, n => Assert.IsType<RowsChangedNotification>(n));
+        Assert.Empty(_index.Status.Failures);
+    }
+
+    [Fact]
+    public void ACheck_OfAPluginHeldWithAFailure_PublishesNothingWhileItsBytesStayTheSame()
+    {
+        File.WriteAllText(_nonCompiledPlugin.Path, "not a plugin");
+        CheckThatMayFailAnnouncing(FailureNamed(NonCompiledPlugin));
+
+        var announced = _index.AnnouncedByChecksWhileAFailureStands(_notifications, () => _compiledPlugin.RenamedByHand(_index));
+
+        Assert.All(announced, n => Assert.IsType<RowsChangedNotification>(n));
+    }
+
+    [Fact]
+    public void ACheck_OfAPluginWithNoTreeInASourceMod_PublishesNothing()
+    {
+        var loosePath = Path.Combine(_compiledPlugin.ModFolderOf(), "Loose.esp");
+        var loose = new Fallout4Mod(ModKey.FromFileName("Loose.esp"), Fallout4Release.Fallout4);
+        loose.Npcs.AddNew("LooseNpc");
+        loose.WriteToBinary(loosePath);
+        LoadOrderEntry[] plugins = [.. _fixture.Plugins, new("Loose.esp", loosePath, _compiledPlugin.Origin, 2, Enabled: true, Winning: true)];
+        _index.Reconcile(_holder, _fixture.DataFolder, plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
+        Assert.Contains(
+            _index.ListedIn(new PluginAddress("Loose.esp", _compiledPlugin.Origin)), row => row.EditorId == "LooseNpc");
+
+        var announced = _index.AnnouncedByChecks(_notifications, () => _compiledPlugin.RenamedByHand(_index));
+
+        Assert.All(announced, n => Assert.IsType<RowsChangedNotification>(n));
+    }
+
+    [Fact]
+    public void ACheck_OfATreeThatFailedToRead_AndStandsUnchanged_ReadsNothingOfIt()
+    {
+        var document = _compiledPlugin.SourceFileOf(_index.DocumentOf(_compiledPluginNpc, _compiledPlugin.Key));
+        File.Copy(document, Path.Combine(Path.GetDirectoryName(document).Require(), "Backup.json"));
+        CheckAnnouncing(PluginChanged(_compiledPlugin));
+        Assert.True(_index.ReadFromItsPluginFileForItsUnreadableSource(_compiledPlugin.Key));
+
+        var announced = _index.AnnouncedByChecks(_notifications, () => Touched(_nonCompiledPlugin));
+
+        Assert.All(announced, n => Assert.IsType<PluginChangedNotification>(n));
+        Assert.DoesNotContain(announced, PluginChanged(_compiledPlugin));
+        Assert.True(_index.ReadFromItsPluginFileForItsUnreadableSource(_compiledPlugin.Key));
+    }
+
+    [Fact]
+    public void ACheck_ReadsABinaryThatFailedAgain_OnceItsBytesChange()
+    {
+        File.WriteAllText(_nonCompiledPlugin.Path, "not a plugin");
+        CheckThatMayFailAnnouncing(FailureNamed(NonCompiledPlugin));
+
+        RewriteNonCompiledPlugin("FixedByAnotherTool");
+        CheckAnnouncing(PluginChanged(_nonCompiledPlugin));
+
+        Assert.Contains(_index.ListedIn(_nonCompiledPlugin.Key), row => row.EditorId == "FixedByAnotherTool");
+        Assert.DoesNotContain(_index.Status.Failures, f => f.Name == NonCompiledPlugin);
+    }
+
+    [Fact]
+    public void ACheck_ReadsAPluginWhoseModGainedARepository_FromItsTree()
+    {
+        SourceMods.Init(_nonCompiledPlugin);
+
+        _index.NextCheckUntil(
+            () => _index.ReadFromItsPluginSource(_nonCompiledPlugin.Key), "the check's re-derivation of the plugin from its tree");
+    }
+
+    [Fact]
+    public void ASnapshotThatFirstNamesAPluginsSourceFolder_ReadsThePluginFromItsTree()
+    {
+        var folder = _nonCompiledPlugin.ModFolderOf();
+        IReadOnlyList<LoadOrderEntry> NamingSourceFolder(string? sourceFolder) =>
+        [
+            .. _fixture.Plugins.Select(p => p == _nonCompiledPlugin
+                ? p with { NamedProvider = new PluginProvider.FromMod(p.Origin, folder, sourceFolder) }
+                : p),
+        ];
+        var holder = new LoadOrderHolder();
+        using var index = Indexes.Open(holder);
+        index.Reconcile(holder, _fixture.DataFolder, NamingSourceFolder(null), GameRelease.Fallout4);
+        SourceMods.Init(_nonCompiledPlugin);
+
+        index.Reconcile(holder, _fixture.DataFolder, NamingSourceFolder(folder), GameRelease.Fallout4);
+
+        Assert.True(index.ReadFromItsPluginSource(_nonCompiledPlugin.Key));
     }
 }
 
@@ -492,6 +708,106 @@ public sealed class IndexVisibilityTests
     }
 }
 
+public sealed class IngestRetentionTests : IDisposable
+{
+    private const string Plugin = "Streamed.esp";
+    private const string Target = "000800:Streamed.esp";
+    private const int MegabyteRecordCount = 160;
+    private const int MegabyteEditorId = 1 << 20;
+    private const int ReferringRecordCount = 6_000;
+    private const string MemoryTheIngestsRowsOutgrow = "5MB";
+
+    private readonly PluginFixtureData _fixture = new PluginFixtureBuilder("streamed-ingest").WithPlugin(Plugin).Build();
+
+    public void Dispose() => _fixture.Dispose();
+
+    [Fact]
+    public void APluginsIngest_LetsGoOfARecordItHasWritten_BeforeItReadsThePluginsLast()
+    {
+        using var documents = new MegabyteRecords();
+
+        using var index = Indexes.Reconciled(_fixture, adapter: new StreamedAdapter(documents));
+
+        Assert.Equal(MegabyteRecordCount, index.Queries.GetReferencesInActiveOrCompiledPlugins(Target).Value().Count);
+        Assert.False(documents.FirstHeldAtTheLast);
+    }
+
+    [Fact]
+    public void AfterAPluginsIngest_AReadAnswersInAMemoryLimitTheIngestsRowsOutgrow()
+    {
+        using var index = Indexes.Reconciled(_fixture, _fixture.InstanceRoot, new MadeUpAdapter((Plugin, ReferringRecords)));
+        Waits.Reached(() => index.Status is { State: LoadOrderState.Ready, Validating: false }, "the index at rest");
+        IndexFiles.Execute(_fixture.InstanceRoot, $"SET GLOBAL memory_limit = '{MemoryTheIngestsRowsOutgrow}'");
+
+        IReadOnlyList<ReferenceResult>? references = null;
+        Waits.Reached(() => index.Queries.GetReferencesInActiveOrCompiledPlugins(Target).Holds(out references, out _), "a read in the memory limit");
+
+        Assert.Equal(ReferringRecordCount, references?.Count);
+    }
+
+    private static IEnumerable<PluginDocument> ReferringRecords()
+    {
+        for (var i = 1; i <= ReferringRecordCount; i++)
+        {
+            var formKey = $"{0x800 + i:X6}:{Plugin}";
+            yield return new PluginDocument("npc_", formKey, $$"""{"FormKey": "{{formKey}}", "Keywords": ["{{Target}}"]}""");
+        }
+    }
+
+    private sealed class StreamedAdapter(IPluginDocuments documents) : DelegatingPluginAdapter(TestAdapters.Mutagen())
+    {
+        public override Answer<IPluginDocuments, PluginFailure> OpenDocuments(
+            ModPath modPath, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas,
+            PluginStrings strings) =>
+            RequireExtensions.AnswerOf(() => documents);
+    }
+
+    private sealed class MegabyteRecords : IPluginDocuments
+    {
+        public bool? FirstHeldAtTheLast { get; private set; }
+
+        public PluginDocument Header => new("header", $"000000:{Plugin}", "{}");
+
+        public IReadOnlyList<RecordTypeFailure> Failures => [];
+
+        public IEnumerable<PluginDocument> Records
+        {
+            get
+            {
+                var first = new WeakReference(null);
+                for (var i = 0; i < MegabyteRecordCount; i++)
+                {
+                    if (i == MegabyteRecordCount - 1) FirstHeldAtTheLast = IsHeld(first);
+                    var document = ReferringUnderAFormKeyBuiltAtRunTime(i);
+                    if (i == 0) first.Target = document.FormKey;
+                    yield return document;
+                }
+            }
+        }
+
+        private static PluginDocument ReferringUnderAFormKeyBuiltAtRunTime(int i)
+        {
+            var formKey = $"{0x900 + i:X6}:{Plugin}";
+            return new PluginDocument(
+                "npc_", formKey,
+                $$"""{"FormKey": "{{formKey}}", "EditorID": "{{new string('E', MegabyteEditorId)}}", "Keywords": ["{{Target}}"]}""");
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool IsHeld(WeakReference weak)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            return weak.IsAlive;
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+}
+
 public sealed class LandingFaultTests : IDisposable
 {
     private const string Kept = "Kept.esp";
@@ -550,6 +866,39 @@ public sealed class LandingFaultTests : IDisposable
         public void Dispose()
         {
         }
+    }
+}
+
+public class ParallelPrepareParityTests
+{
+    [Fact]
+    public void IndexedDocuments_AreByteIdenticalToSequentialCodecOutput()
+    {
+        using var fixture = new PluginFixtureBuilder("parity")
+            .WithPlugin("Parity.esp", mod =>
+            {
+                var race = mod.Races.AddNew("ParityRace");
+                for (var i = 0; i < 300; i++)
+                {
+                    var npc = mod.Npcs.AddNew($"ParityNpc{i:D3}");
+                    npc.Race.SetTo(race.FormKey);
+                }
+                for (var i = 0; i < 300; i++) mod.Keywords.AddNew($"ParityKeyword{i:D3}");
+            }, origin: "ModA")
+            .BuildScattered();
+        var entry = fixture.Plugins.Single();
+        using var index = Indexes.Reconciled(fixture);
+        using var mod = Fallout4Mod.CreateFromBinaryOverlay(entry.Path, Fallout4Release.Fallout4);
+
+        var stored = index.Queries.Selected($"SELECT form_key, body FROM records WHERE record_type <> '{PluginHeader.RecordType}'")
+            .ToDictionary(row => row.GetProperty("form_key").GetString().Require(), row => row.GetProperty("body").GetString());
+        var expected = mod.EnumerateMajorRecords().ToDictionary(
+            record => record.FormKey.ToString(),
+            record => RecordTextCodec.SerializeToText(record, GameRelease.Fallout4));
+
+        Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), stored.Keys.Order(StringComparer.Ordinal));
+        var recordsWhoseStoredBodyDiffers = expected.Where(record => stored[record.Key] != record.Value).Select(record => record.Key).ToList();
+        Assert.Empty(recordsWhoseStoredBodyDiffers);
     }
 }
 
@@ -748,6 +1097,90 @@ public sealed class InterruptedPluginReadTests : LongPluginRead
     }
 }
 
+public sealed class PluginReadAgainTests
+{
+    [Fact]
+    public void ReindexingAPlugin_ReplacesEachOfItsRowsRatherThanDuplicating()
+    {
+        FormKey npc = default, race = default, world = default, cell = default, placed = default;
+        using var fixture = new PluginFixtureBuilder("reindex")
+            .WithPlugin("Reindex.esp", mod =>
+            {
+                race = mod.Races.AddNew("TestRace01").FormKey;
+                var n = mod.Npcs.AddNew("TestNPC01");
+                n.Race.SetTo(race);
+                var w = mod.Worldspaces.AddNew("World");
+                var c = new Cell(mod) { EditorID = "Cell", Grid = new CellGrid { Point = new P2Int(3, 4) } };
+                var p = new PlacedObject(mod) { EditorID = "Placed" };
+                c.Persistent.Add(p);
+                var sub = new WorldspaceSubBlock { BlockNumberX = 0, BlockNumberY = 0 };
+                sub.Items.Add(c);
+                var block = new WorldspaceBlock { BlockNumberX = 0, BlockNumberY = 0 };
+                block.Items.Add(sub);
+                w.SubCells.Add(block);
+                (npc, world, cell, placed) = (n.FormKey, w.FormKey, c.FormKey, p.FormKey);
+            })
+            .Build();
+        using var index = Indexes.Reconciled(fixture);
+        var key = new PluginAddress("Reindex.esp", PluginOrigin.DataDirectory);
+        var listed = index.ListedIn(key).Count;
+
+        PluginBinaries.Touch(fixture.Plugins.Single().Path);
+        index.NextCheck();
+
+        Assert.Equal(listed, index.ListedIn(key).Count);
+        Assert.Single(index.StackOf(PluginHeader.FormKeyFor(ModKey.FromFileName(key.Name))));
+        var resolution = index.ResolutionOf(npc.ToString(), key, npc.ToString());
+        Assert.Equal(("npc_", "TestNPC01"), (resolution.RecordType, resolution.EditorId));
+        Assert.Single(index.Queries.GetReferencesInActiveOrCompiledPlugins(race.ToString()).Value());
+        var blocks = index.Queries.GetWorldspaceBlocks(key, world.ToString()).Value();
+        Assert.Single(blocks.Blocks.SelectMany(b => b.SubBlocks).SelectMany(s => s.Cells), c => c.FormKey == cell.ToString());
+        Assert.Single(index.Queries.GetCellChildRecords(key, cell.ToString()).Value().Persistent, p => p.FormKey == placed.ToString());
+    }
+}
+
+public sealed class ReReadMemoryTests : IDisposable
+{
+    private const string Plugin = "Referring.esp";
+    private const int RecordCount = 12_000;
+    private const int ReferencesPerRecord = 50;
+    private const long MemoryLimit = 32_000_000;
+
+    private readonly PluginFixtureData _fixture = new PluginFixtureBuilder("re-read-memory").WithPlugin(Plugin).Build();
+    private readonly LoadOrderHolder _holder = new();
+
+    public void Dispose() => _fixture.Dispose();
+
+    [Fact]
+    public void APluginWhoseReferencesOutgrowDuckDbsMemoryLimit_IsReadAndReadAgainWhole()
+    {
+        var notifications = new InMemoryNotificationPublisher();
+        using var index = Indexes.Open(_holder, new LinkingAdapter(Plugin, Records), notifications: notifications, memoryLimit: MemoryLimit);
+        index.Reconcile(_holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
+        Assert.Equal((LoadOrderState.Ready, null, ""), Answer(index));
+
+        var before = notifications.Notifications.Count;
+        var readAgain = Touched(_fixture.Plugins.Single());
+        index.NextCheckUntil(
+            () => notifications.Since(before).Any(n => readAgain(n) || FailureNamed(Plugin)(n) || StatusFailed(n)),
+            "the plugin read again");
+
+        Assert.Equal((LoadOrderState.Ready, null, ""), Answer(index));
+        Assert.Equal(ReferencesPerRecord, index.Queries.GetReferencesInActiveOrCompiledPlugins(Target(0)).Value().Count);
+    }
+
+    private static (LoadOrderState, string?, string) Answer(OpenedIndex index) =>
+        (index.Status.State, index.Status.Message, string.Join("; ", index.Status.Failures.Select(f => f.Reason)));
+
+    private static string Target(int i) => $"{0x800 + i:X6}:{Plugin}";
+
+    private IEnumerable<(string, IEnumerable<string>)> Records()
+    {
+        for (var i = 0; i < RecordCount; i++)
+            yield return ($"{0x800 + RecordCount + i:X6}:{Plugin}", Enumerable.Range(0, ReferencesPerRecord).Select(j => Target((i + j * 7919) % RecordCount)));
+    }
+}
+
 [Collection(CutDownPluginCollection.Name)]
 public sealed class RealDataReadGoldenTests(CutDownPluginFixture fixture)
 {
@@ -865,6 +1298,31 @@ public sealed class RealDataReadGoldenTests(CutDownPluginFixture fixture)
         };
 
         Golden.Verify("realdata-spatial", captured);
+    }
+}
+
+[Collection(CutDownPluginCollection.Name)]
+public sealed class RecordsDocumentTableTests(CutDownPluginFixture fixture)
+{
+    private static IModDisposeGetter OpenPlugin() => ModFactory.ImportGetter(
+        new ModPath(ModKey.FromFileName(RealDataPlugin.PluginFileName), RealDataPlugin.PluginPath),
+        GameRelease.Fallout4);
+
+    private int DocumentsOf(string where) =>
+        fixture.Index.Queries.Selected($"SELECT form_key FROM records WHERE {where}").Length;
+
+    [Fact]
+    public void EveryIndexedRecordHasOneDocument()
+    {
+        using var overlay = OpenPlugin();
+        const int theHeaderDocumentAddedBackBecauseAModHeaderIsNotAMajorRecordGetter = 1;
+        var expectedMeasuredFromTheBinaryBecauseTheCuratedSliceIsRegenerable = overlay.EnumerateMajorRecords().Count()
+            + theHeaderDocumentAddedBackBecauseAModHeaderIsNotAMajorRecordGetter;
+
+        var actual = DocumentsOf("TRUE");
+
+        Assert.True(expectedMeasuredFromTheBinaryBecauseTheCuratedSliceIsRegenerable > 0, "The cut-down plugin should contain records of indexed types.");
+        Assert.Equal(expectedMeasuredFromTheBinaryBecauseTheCuratedSliceIsRegenerable, actual);
     }
 }
 

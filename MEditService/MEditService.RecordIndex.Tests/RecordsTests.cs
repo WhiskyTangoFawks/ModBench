@@ -723,39 +723,6 @@ public sealed class UnreadableRecordGroupTests : SpatialWorldPlugin
     }
 }
 
-public sealed class EditedRecordMarkingTests : KeptNpcInABaseAndItsWinner
-{
-    [Fact]
-    public void AWorkingTreeChange_MarksOnlyTheEditedRecord()
-    {
-        using var index = Indexes.Reconciled(_fixture);
-        var before = index.DocumentOf(_keptNpc, _baseKey);
-        index.Edit(_base, before, index.BodyOf(_keptNpc, _baseKey).Replace("KeepMe", "RenamedInWorkingTree", StringComparison.Ordinal));
-
-        Assert.Equal(WorkingTreeState.Modified, index.RowOf(_keptNpc, _baseKey)?.WorkingTreeState);
-        Assert.Equal(WorkingTreeState.None, index.RowOf(_keptNpc, _winnerKey)?.WorkingTreeState);
-        Assert.Equal(WorkingTreeState.None, index.RowOf(_soleSourcedNpcWhoseOneEntryIsItsOwnWinner, _baseKey)?.WorkingTreeState);
-    }
-
-    [Fact]
-    public void ATreeDocumentDelimitingItsFormKeyWithAnUnderscore_IsTheRecordTheCanonicalKeyNames()
-    {
-        using var index = Indexes.Reconciled(_fixture);
-        var document = Directory.EnumerateFiles(_base.ModFolderOf(), "*.json", SearchOption.AllDirectories)
-            .Single(file => File.ReadAllText(file).Contains("\"KeepMe\"", StringComparison.Ordinal));
-        File.WriteAllText(
-            document,
-            File.ReadAllText(document)
-                .Replace(_keptNpc, _keptNpc.Replace(':', '_'), StringComparison.Ordinal)
-                .Replace("KeepMe", "EditedInTree", StringComparison.Ordinal));
-
-        index.NextCheckUntil(() => index.RowOf(_keptNpc, _baseKey)?.EditorId == "EditedInTree", "the edit read from the tree");
-
-        Assert.Equal(WorkingTreeState.Modified, index.RowOf(_keptNpc, _baseKey)?.WorkingTreeState);
-        Assert.Single(index.ListedIn(_baseKey), row => row.EditorId == "EditedInTree");
-    }
-}
-
 public sealed class WorkingTreeStatesBeneathTests : IDisposable
 {
     private readonly IndexedContainerMod _fixture = new();
