@@ -270,3 +270,21 @@ public sealed partial class RepositoryInALinkedWorktreeTests
         Assert.NotEqual(before, _repository.RepositoryStamp());
     }
 }
+
+public sealed partial class UnsavedTextTests
+{
+    [Fact]
+    public void ASettledFile_IsStampedAsTheTextHeldInItsPlace_AndAsItsBytesOnceDropped()
+    {
+        _clock.SetUtcNow(TimeProvider.System.GetUtcNow().AddSeconds(3));
+        Reads.StampsOf(Plugin);
+
+        _unsaved.Typed(new DocumentChange(FileOf(Npc, "npc_"), NpcBody("TypedNpc")));
+        var held = Reads.StampsOf(Plugin).ByFormKey[Npc];
+        _unsaved.Closed(FileOf(Npc, "npc_"));
+        var dropped = Reads.StampsOf(Plugin).ByFormKey[Npc];
+
+        Assert.Equal(TestAdapters.Source().ContentStamp(NpcBody("TypedNpc")), held);
+        Assert.Equal(TestAdapters.Source().ContentStamp(NpcBody("VendorNpc")), dropped);
+    }
+}

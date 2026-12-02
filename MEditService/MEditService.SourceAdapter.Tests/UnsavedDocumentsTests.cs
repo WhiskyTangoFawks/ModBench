@@ -92,7 +92,7 @@ public sealed class UnsavedDocumentsTests
     }
 }
 
-public sealed class UnsavedTextTests : IDisposable
+public sealed partial class UnsavedTextTests : IDisposable
 {
     private const GameRelease Release = GameRelease.Fallout4;
     private const string PluginName = "Vendor.esp";
@@ -131,21 +131,6 @@ public sealed class UnsavedTextTests : IDisposable
         ?? throw new InvalidOperationException($"Expected a file to hold {formKey}.");
 
     [Fact]
-    public void ASettledFile_IsStampedAsTheTextHeldInItsPlace_AndAsItsBytesOnceDropped()
-    {
-        _clock.SetUtcNow(TimeProvider.System.GetUtcNow().AddSeconds(3));
-        Reads.StampsOf(Plugin);
-
-        _unsaved.Typed(new DocumentChange(FileOf(Npc, "npc_"), NpcBody("TypedNpc")));
-        var held = Reads.StampsOf(Plugin).ByFormKey[Npc];
-        _unsaved.Closed(FileOf(Npc, "npc_"));
-        var dropped = Reads.StampsOf(Plugin).ByFormKey[Npc];
-
-        Assert.Equal(TestAdapters.Source().ContentStamp(NpcBody("TypedNpc")), held);
-        Assert.Equal(TestAdapters.Source().ContentStamp(NpcBody("VendorNpc")), dropped);
-    }
-
-    [Fact]
     public void ThePluginSourceFileText_IsTheUnsavedDocumentHandedInItsPlace_AndTheFilesOnceDropped()
     {
         var path = FileOf(Npc, "npc_");
@@ -158,16 +143,5 @@ public sealed class UnsavedTextTests : IDisposable
 
         Assert.Equal(NpcBody("TypedNpc"), held);
         Assert.Contains("VendorNpc", dropped, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void TheCellAtAGrid_InASession_IsTheOneWhoseUnsavedTextNamesTheGrid()
-    {
-        Repository.Put(Plugin, new SourceDocument(Worldspace, "wrld", null, $"{{\n  \"FormKey\": \"{Worldspace}\"\n}}")).Wrote();
-        Repository.PutInWorldspace(Plugin, new SourceDocument(Cell, "cell", null, CellBody("9, -9")), Worldspace);
-
-        var session = TestAdapters.Source().WriteSessionOver(TestMod.In(_modFolder), Release, [new DocumentChange(FileOf(Cell, "cell"), CellBody("10, -9"))]);
-
-        Assert.Equal(Cell, session.Repository.GetCellAt(Plugin, Worldspace, 10, -9).Value()?.FormKey);
     }
 }

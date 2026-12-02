@@ -125,3 +125,17 @@ public sealed partial class SourceRepositoryWorldspaceTests : IDisposable
         Assert.Contains(InteriorCell, refused.Reason, StringComparison.Ordinal);
     }
 }
+
+public sealed partial class UnsavedTextTests
+{
+    [Fact]
+    public void TheCellAtAGrid_InASession_IsTheOneWhoseUnsavedTextNamesTheGrid()
+    {
+        Repository.Put(Plugin, new SourceDocument(Worldspace, "wrld", null, $"{{\n  \"FormKey\": \"{Worldspace}\"\n}}")).Wrote();
+        Repository.PutInWorldspace(Plugin, new SourceDocument(Cell, "cell", null, CellBody("9, -9")), Worldspace);
+
+        var session = TestAdapters.Source().WriteSessionOver(TestMod.In(_modFolder), Release, [new DocumentChange(FileOf(Cell, "cell"), CellBody("10, -9"))]);
+
+        Assert.Equal(Cell, session.Repository.GetCellAt(Plugin, Worldspace, 10, -9).Value()?.FormKey);
+    }
+}
