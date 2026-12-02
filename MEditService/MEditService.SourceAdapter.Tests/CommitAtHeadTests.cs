@@ -26,27 +26,8 @@ public sealed class SourceCloneUnderUserGitConfigTests : IDisposable
 }
 
 [Collection(ProcessEnvironmentCollection.Name)]
-public sealed partial class SourceCommitAtHeadTests : IDisposable
+public sealed class CommitAtHeadOfASubmoduleTests : PinnedSourceSubmodule
 {
-    private readonly ScratchDirectory _root = new("medit-source-commit-at-head-");
-    private readonly PinnedSubmodule _submodule;
-    private readonly Dictionary<string, string> _commits = [];
-
-    public SourceCommitAtHeadTests()
-    {
-        _submodule = new PinnedSubmodule(_root);
-        _commits["first"] = _submodule.Commit(("readme.txt", "first"), ("build.json", "{}"));
-        _commits["second"] = _submodule.Commit(("readme.txt", "second"), ("build.json", "{}"));
-    }
-
-    public void Dispose()
-    {
-        _submodule.Dispose();
-        _root.Dispose();
-    }
-
-    private string SourceFolder => _submodule.Folder;
-
     [Fact]
     public void AFolderHoldingARepositoryWithNoCommit_IsUnreadable_NamingIt()
     {
@@ -362,12 +343,4 @@ public sealed partial class SourceCommitAtHeadTests : IDisposable
             (new SubmoduleHead(_commits["second"], $"its branch 'dev' is at {_commits["first"]}, not at the pin, so it is left detached at the pin"), "HEAD"),
             (head, Branch()));
     }
-
-    private RepositoriesLib.Answer<SubmoduleHead, SourceFailure> CommitAtHead(string pin, CancellationToken cancel = default)
-    {
-        _submodule.Pin(pin);
-        return TestAdapters.Source().CommitAtHead(new Submodule(SourceFolder, pin, _submodule.Branch), cancel);
-    }
-
-    private static string Git(string folder, params string[] args) => PinnedSubmodule.Git(folder, args);
 }

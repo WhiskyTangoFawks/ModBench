@@ -1,4 +1,3 @@
-using System.Text;
 using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
 using MEditService.SourceAdapter.Tests.TestSupport;
@@ -98,22 +97,8 @@ public sealed class SourceRepositoryCommitRepairTests : IDisposable
     private string Git(params string[] args) => GitProbe.Run(Path.Combine(_modFolder, ".git"), _modFolder, args);
 }
 
-public sealed partial class SourceRepositoryUncommittedInitTests : IDisposable
+public sealed class CommitRepairAfterAnUncommittedInitTests : SourceModWithAnUncommittedInit
 {
-    private const string Plugin = "A.esp";
-    private const string Sha = "ABCDEF0123";
-    private const string Compiled = "0123456789";
-    private const string Was = "plugin-source/A.esp/npc_/A.esp/000001.json";
-    private static readonly PluginAddress Address = new(Plugin, "TestMod");
-    private readonly ScratchDirectory _modFolder = new("medit-uncommitted-init-");
-
-    public SourceRepositoryUncommittedInitTests() =>
-        Assert.Null(TestAdapters.Source().Init(
-            _modFolder, SourceInits.BuildFile, [([File("npc_/A.esp/000001.json", "{\"was\":1}")], PluginBaselines.Decompiled(Plugin, Sha))],
-            [new FileToCopy("textures/a.dds", () => new MemoryStream(Encoding.UTF8.GetBytes("texture")))], commit: false));
-
-    public void Dispose() => _modFolder.Dispose();
-
     [Fact]
     public void ARepair_MakesTheRootCommitOfThePluginsSourceAlone_LeavingTheRestStaged()
     {
@@ -143,15 +128,9 @@ public sealed partial class SourceRepositoryUncommittedInitTests : IDisposable
             [".gitattributes", ".gitignore", "build.json", Was, "textures/a.dds"],
             Git("ls-files").Split('\n', StringSplitOptions.RemoveEmptyEntries));
     }
-
-    private ISourceRepository Repository => TestAdapters.OpenSourceMod(_modFolder, GameRelease.Fallout4);
-
-    private static TreeFile File(string underRoot, string text) => new(underRoot, Encoding.UTF8.GetBytes(text));
-
-    private string Git(params string[] args) => GitProbe.Run(Path.Combine(_modFolder, ".git"), _modFolder, args);
 }
 
-public sealed partial class SourceModInTheInstanceRepositoryTests
+public sealed class CommitRepairInTheInstanceRepositoryTests : SourceModInTheInstanceRepository
 {
     [Fact]
     public void ARepair_CommitsThePluginsSourceAlone_AndWhatElseIsStagedStaysStaged()

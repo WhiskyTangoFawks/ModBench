@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json;
 using MEditService.Codec.Schema;
 using MEditService.Codec.Serialization;
@@ -86,67 +85,8 @@ public sealed class BlockLevelNameParityTests
     }
 }
 
-public sealed partial class EmbeddedChildEditTests : IDisposable
+public sealed class EmbeddedChildChangesTheCodecReadsTests : CellOwningEmbeddedChildren
 {
-    private const string PluginName = "Splice.esp";
-    private const string DroppedByTheCodec = "\"NoSuchMember\": 5";
-    private static readonly PluginAddress Plugin = new(PluginName, TestMod.Name);
-    private static readonly GameRelease Release = GameRelease.Fallout4;
-
-    private readonly ScratchDirectory _modFolder = new("medit-splice-");
-    private readonly Fallout4Mod _mod = new(ModKey.FromFileName(PluginName), Fallout4Release.Fallout4);
-
-    private readonly Cell _cell;
-    private readonly Landscape _landscape;
-    private readonly PlacedObject _persistentRef;
-    private readonly PlacedObject _temporaryRef;
-
-    public EmbeddedChildEditTests()
-    {
-        _persistentRef = new PlacedObject(_mod) { EditorID = "PersistRef", Position = new P3Float(1f, 2f, 3f), Scale = 4f };
-        _temporaryRef = new PlacedObject(_mod) { EditorID = "TempRef", Position = new P3Float(11f, 22f, 33f), Scale = 1f };
-        _landscape = new Landscape(_mod) { EditorID = "CellLandscape" };
-        _cell = new Cell(_mod) { EditorID = "InteriorCell", WaterHeight = 100f, Landscape = _landscape };
-        _cell.Persistent.Add(_persistentRef);
-        _cell.Temporary.Add(_temporaryRef);
-        _cell.Temporary.Add(new PlacedObject(_mod) { EditorID = "TempRef2", Position = new P3Float(5f, 6f, 7f), Scale = 1f });
-
-        PluginBaselines.Init(
-            _modFolder, PristineFiles());
-    }
-
-    public void Dispose() => _modFolder.Dispose();
-
-    private TreeFile[] PristineFiles() =>
-    [
-        new(CellPath, Serialize(_cell)),
-    ];
-
-    private static string Root => PluginSourceRoot.For(PluginName);
-
-    private string CellPath => PluginSourceRoot.ContainerDocument(Path.Combine(Root, "Cells", "0", "0", PluginSourceRoot.Leaf(_cell)));
-
-    private static byte[] Serialize(IMajorRecordGetter record) =>
-        Encoding.UTF8.GetBytes(RecordTextCodec.SerializeToText(record, Release));
-
-    private ISourceRepository Repository =>
-        TestAdapters.OpenSourceMod(_modFolder, Release);
-
-    private static RecordIdentity Identity(IMajorRecordGetter record, string recordType) =>
-        new(record.FormKey.ToString(), recordType, record.EditorID);
-
-    private string FullPath(string relativePath) => Path.Combine(_modFolder, relativePath);
-
-    private void HandEditDroppedMemberBeside(string relativePath, string anchor)
-    {
-        var text = File.ReadAllText(FullPath(relativePath));
-        var line = text.Split('\n').First(l => l.Contains(anchor, StringComparison.Ordinal));
-        var indent = new string(' ', line.Length - line.TrimStart().Length);
-        File.WriteAllText(
-            FullPath(relativePath),
-            text.Replace(line, $"{indent}{DroppedByTheCodec},\n{line}", StringComparison.Ordinal));
-    }
-
     [Fact]
     public void PuttingAnEmbeddedChild_KeepsAMemberOfTheOwnerTheCodecWouldDrop()
     {
@@ -278,53 +218,10 @@ public sealed partial class EmbeddedChildEditTests : IDisposable
         var text = File.ReadAllText(FullPath(relativePath));
         Assert.Equal(RecordTextCodec.RoundTrip(text, Release, recordType), text);
     }
-
-    private static string? RootFormKeyOf(string body)
-    {
-        using var document = JsonDocument.Parse(body);
-        return document.RootElement.TryGetProperty("FormKey", out var formKey) ? formKey.GetString() : null;
-    }
 }
 
-public sealed partial class SourceRepositoryDocumentTests : IDisposable
+public sealed class FlatRecordChangesTests : SourceModOfAFlatRecord
 {
-    private const string PluginName = "Fixture.esp";
-    private const string NpcFormKey = "000800:Fixture.esp";
-    private const string NpcEditorId = "FixtureNpc";
-    private const string NpcBody = "{\n  \"FormKey\": \"000800:Fixture.esp\",\n  \"EditorID\": \"FixtureNpc\"\n}";
-
-    private static readonly PluginAddress Plugin = new(PluginName, TestMod.Name);
-    private static readonly RecordIdentity Npc = new(NpcFormKey, "npc_", NpcEditorId);
-
-    private readonly ScratchDirectory _modFolder = new("medit-repository-");
-
-    public void Dispose() => _modFolder.Dispose();
-
-    private ISourceRepository RequireOpened() =>
-        TestAdapters.OpenSourceMod(_modFolder, GameRelease.Fallout4);
-
-    private void Init(params TreeFile[] files) =>
-        PluginBaselines.Init(
-            _modFolder, files);
-
-    private string NpcGroupFolder
-    {
-        get
-        {
-            var documentPath = SourceDocumentPath.Of(_modFolder, PluginName, "npc_", NpcFormKey, NpcEditorId, GameRelease.Fallout4);
-            return Path.GetDirectoryName(documentPath)
-                ?? throw new InvalidOperationException($"Expected '{documentPath}' to have a parent directory.");
-        }
-    }
-
-    private ISourceRepository Opened()
-    {
-        PluginBaselines.InitWithNoRecords(_modFolder);
-        var repository = RequireOpened();
-        repository.Put(Plugin, new SourceDocument(NpcFormKey, "npc_", NpcEditorId, NpcBody)).Wrote();
-        return repository;
-    }
-
     [Fact, Kind(Kinds.Posix)]
     public async Task PuttingARecordNoDocumentHolds_ReadsNoOtherDocument()
     {
@@ -595,30 +492,6 @@ public sealed partial class SourceRepositoryDocumentTests : IDisposable
 
         Assert.Equal([$"{NpcEditorId} - 000800_{PluginName}.json"], NpcFileNames());
     }
-
-    private static readonly PluginAddress TheSameNameFromAnotherMod = Plugin with { Origin = "OtherMod" };
-
-    public enum Verb
-    {
-        RecordByFormKey,
-        Put,
-        Remove,
-        WriteBinary,
-        LastWrittenBinarySha256s,
-        ReplaceSourceFrom,
-    }
-
-    private static Action OnTheOtherModsPlugin(ISourceRepository repository, Verb verb) =>
-        verb switch
-        {
-            Verb.RecordByFormKey => () => repository.RecordByFormKey(TheSameNameFromAnotherMod, NpcFormKey),
-            Verb.Put => () => repository.Put(TheSameNameFromAnotherMod, new SourceDocument(NpcFormKey, "npc_", "Theirs", NpcBody)),
-            Verb.Remove => () => repository.Remove(TheSameNameFromAnotherMod, Npc),
-            Verb.WriteBinary => () => repository.WriteBinary(TheSameNameFromAnotherMod, "ABC", () => { }),
-            Verb.LastWrittenBinarySha256s => () => repository.LastWrittenBinarySha256s(TheSameNameFromAnotherMod),
-            Verb.ReplaceSourceFrom => () => repository.ReplaceSourceFrom(TheSameNameFromAnotherMod, [], "ABC"),
-            _ => throw new ArgumentOutOfRangeException(nameof(verb), verb, null),
-        };
 }
 
 public sealed class SourceRepositoryPlacementTests : IDisposable
@@ -848,7 +721,7 @@ public sealed class SourceRepositoryPlacementTests : IDisposable
     }
 }
 
-public sealed partial class SourceRepositoryEmbeddedTests
+public sealed class EmbeddedRecordChangesTests : SourceModOfEmbeddedRecords
 {
     [Fact]
     public void RekeyingAnEmbeddedChild_RewritesOnlyTheOwnersDocument()
@@ -1056,9 +929,31 @@ public sealed partial class SourceRepositoryEmbeddedTests
 
         Assert.StartsWith($"{QuestPath} was found holding 00A001:Embedded.esp, but its own text does not carry it.", refused.Reason, StringComparison.Ordinal);
     }
+
+    private void Rekey(RecordIdentity identity) =>
+        Repository.SaveChanges(Repository.ChangesToRekey(Plugin, identity, FreeFormKey)).Wrote();
+
+    private static void AssertRefusedAsAChildItsOwnersTextDoesNotCarry(SourceFailure.NotCarried refused)
+    {
+        Assert.Contains("its own text does not carry it", refused.Reason, StringComparison.Ordinal);
+        Assert.EndsWith(
+            "If nothing outside Modbench changed that file, this is a defect — please report it; otherwise relaunch mEdit so the record index re-reads the tree.",
+            refused.Reason, StringComparison.Ordinal);
+    }
+
+    private static SourceDocument ANewChild(IMajorRecordGetter record, string recordType) =>
+        new(record.FormKey.ToString(), recordType, record.EditorID, RecordTextCodec.SerializeToText(record, Release));
+
+    public static TheoryData<string, Func<ISourceRepository, SourceDocument, RepositoriesLib.Answer<SourceChanges, SourceFailure>>> ChangesToAChildNoTypeHolds => new()
+    {
+        { "a rewrite", (repository, child) => repository.ChangesToRewrite(Plugin, child) },
+        { "a rekey", (repository, child) => repository.ChangesToRekey(Plugin, child.Identity, FreeFormKey) },
+    };
+
+    private const string FreeFormKey = "000F00:Embedded.esp";
 }
 
-public sealed partial class SourceRepositoryFileOfARecordTests
+public sealed class HeaderRemovalTests : SourceModOfFiledRecords
 {
     [Fact]
     public void RemovingTheHeader_TakesItsDocumentAlone()
@@ -1071,7 +966,7 @@ public sealed partial class SourceRepositoryFileOfARecordTests
     }
 }
 
-public sealed partial class SourceRepositoryPluginNamedInAnotherCaseTests
+public sealed class ChangesToAPluginNamedInAnotherCaseTests : TreeOfAPluginNamedInAnotherCase
 {
     [Fact]
     public void APutForThePluginNamedInAnotherCase_WritesIntoItsTree()
@@ -1084,7 +979,7 @@ public sealed partial class SourceRepositoryPluginNamedInAnotherCaseTests
     }
 }
 
-public sealed partial class SourceRepositoryWorldspaceTests
+public sealed class CellChangesInAWorldspaceTests : SourceModOfAWorldspace
 {
     [Fact]
     public void ACellWithNoGrid_HasNoPlaceInAWorldspace_AndInventsNoFile()
@@ -1098,4 +993,11 @@ public sealed partial class SourceRepositoryWorldspaceTests
         Assert.Contains(ExteriorCell, refused.Message, StringComparison.Ordinal);
         Assert.Equal(before, Documents());
     }
+
+    private IReadOnlyList<string> Documents() =>
+        Directory.EnumerateFiles(_modFolder, "*.json", SearchOption.AllDirectories)
+            .Where(file => !file.EndsWith("GroupRecordData.json", StringComparison.Ordinal))
+            .Select(file => Path.GetRelativePath(_modFolder, file))
+            .Order(StringComparer.Ordinal)
+            .ToList();
 }

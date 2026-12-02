@@ -1,8 +1,5 @@
-using MEditService.Codec.Serialization;
-using MEditService.LoadOrder;
 using MEditService.SourceAdapter.Tests.TestSupport;
 using MEditService.TestSupport;
-using Microsoft.Extensions.Time.Testing;
 using Mutagen.Bethesda;
 
 namespace MEditService.SourceAdapter.Tests;
@@ -92,44 +89,8 @@ public sealed class UnsavedDocumentsTests
     }
 }
 
-public sealed partial class UnsavedTextTests : IDisposable
+public sealed class UnsavedFileTextTests : SourceModWithUnsavedText
 {
-    private const GameRelease Release = GameRelease.Fallout4;
-    private const string PluginName = "Vendor.esp";
-    private const string Npc = "000800:Vendor.esp";
-    private const string Worldspace = "000801:Vendor.esp";
-    private const string Cell = "000802:Vendor.esp";
-
-    private static readonly PluginAddress Plugin = new(PluginName, TestMod.Name);
-
-    private readonly ScratchDirectory _modFolder = new("medit-unsaved-");
-    private readonly UnsavedDocuments _unsaved = new();
-    private readonly FakeTimeProvider _clock = new(TimeProvider.System.GetUtcNow());
-    private readonly GitSourceAdapter _adapter;
-
-    public UnsavedTextTests()
-    {
-        _adapter = new GitSourceAdapter(_unsaved, _clock);
-        PluginBaselines.InitWithNoRecords(_modFolder);
-        Repository.Put(Plugin, new SourceDocument(Npc, "npc_", "VendorNpc", NpcBody("VendorNpc"))).Wrote();
-    }
-
-    public void Dispose() => _modFolder.Dispose();
-
-    private ISourceRepository Repository => TestAdapters.Source().OverFolder(TestMod.In(_modFolder), Release);
-
-    private ISourceRepositoryReads Reads =>
-        _adapter.Over(new RegisteredPlugin(PluginName, TestMod.Name, Path.Combine(_modFolder, PluginName), TestMod.In(_modFolder), Line: null, PluginStrings.None), Release)
-            .Require();
-
-    private static string NpcBody(string editorId) => $"{{\n  \"FormKey\": \"{Npc}\",\n  \"EditorID\": \"{editorId}\"\n}}";
-
-    private static string CellBody(string grid) => $"{{\n  \"FormKey\": \"{Cell}\",\n  \"Grid\": {{\n    \"Point\": \"{grid}\"\n  }}\n}}";
-
-    private string FileOf(string formKey, string recordType) =>
-        Repository.DocumentOf(Plugin, new RecordIdentity(formKey, recordType, null)).Value()?.Path
-        ?? throw new InvalidOperationException($"Expected a file to hold {formKey}.");
-
     [Fact]
     public void ThePluginSourceFileText_IsTheUnsavedDocumentHandedInItsPlace_AndTheFilesOnceDropped()
     {

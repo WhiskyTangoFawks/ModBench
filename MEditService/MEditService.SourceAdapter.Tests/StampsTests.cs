@@ -257,7 +257,7 @@ public sealed class SourceRepositoryStampsTests : IDisposable
     }
 }
 
-public sealed partial class RepositoryInALinkedWorktreeTests
+public sealed class StampsInALinkedWorktreeTests : SourceModInALinkedWorktree
 {
     [Fact]
     public void TheRepositoryStamp_MovesWithARefMovedAloneInTheRepositoryTheWorktreeIsLinkedTo()
@@ -271,7 +271,7 @@ public sealed partial class RepositoryInALinkedWorktreeTests
     }
 }
 
-public sealed partial class UnsavedTextTests
+public sealed class StampsOfUnsavedTextTests : SourceModWithUnsavedText
 {
     [Fact]
     public void ASettledFile_IsStampedAsTheTextHeldInItsPlace_AndAsItsBytesOnceDropped()
@@ -287,4 +287,8 @@ public sealed partial class UnsavedTextTests
         Assert.Equal(TestAdapters.Source().ContentStamp(NpcBody("TypedNpc")), held);
         Assert.Equal(TestAdapters.Source().ContentStamp(NpcBody("VendorNpc")), dropped);
     }
+
+    private ISourceRepositoryReads Reads =>
+        _adapter.Over(new RegisteredPlugin(PluginName, TestMod.Name, Path.Combine(_modFolder, PluginName), TestMod.In(_modFolder), Line: null, PluginStrings.None), Release)
+            .Require();
 }

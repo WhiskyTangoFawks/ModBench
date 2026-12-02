@@ -1,11 +1,13 @@
 using MEditService.LoadOrder;
 using MEditService.RepositoriesLib;
+using MEditService.SourceAdapter.Tests.TestSupport;
 using MEditService.TestSupport;
 using Mutagen.Bethesda;
 
 namespace MEditService.SourceAdapter.Tests;
 
-public sealed partial class SourceCommitAtHeadTests
+[Collection(ProcessEnvironmentCollection.Name)]
+public sealed class SubmoduleFolderMoveTests : PinnedSourceSubmodule
 {
     [Fact]
     public void AMovedSubmodule_IsPinnedAtItsNewPath_AndItsGitDirectoryNamesItsNewFolder()
@@ -22,7 +24,7 @@ public sealed partial class SourceCommitAtHeadTests
     }
 }
 
-public sealed partial class SourceModInTheInstanceRepositoryTests
+public sealed class SourceFolderMoveInTheInstanceRepositoryTests : SourceModInTheInstanceRepository
 {
     [Fact]
     public void AMoveOfASourceFolder_MovesTheFolder_ThenEachOfTheFilesItHoldsThatTheMoveNames()
@@ -156,4 +158,10 @@ public sealed partial class SourceModInTheInstanceRepositoryTests
         var moved = TestAdapters.Source().OverFolder(new PluginProvider.FromMod("Renamed", renamed, renamed), GameRelease.Fallout4);
         Assert.Equal(["WRITTEN"], moved.LastWrittenBinarySha256s(A with { Origin = "Renamed" }).Value());
     }
+
+    public static TheoryData<string, Action<string>> WithoutTheManifestsLine => new()
+    {
+        { "no ignore list", _ => { } },
+        { "an ignore list without the line", folder => File.WriteAllText(Path.Combine(folder, ".gitignore"), "*\n!/build.json\n") },
+    };
 }
