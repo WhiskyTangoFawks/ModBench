@@ -1,10 +1,32 @@
 using MEditService.SourceAdapter.Tests.TestSupport;
 using MEditService.TestSupport;
 
-namespace MEditService.SourceAdapter.Tests.Source;
+namespace MEditService.SourceAdapter.Tests;
 
 [Collection(ProcessEnvironmentCollection.Name)]
-public sealed class SourceCommitAtHeadTests : IDisposable
+public sealed class SourceCloneUnderUserGitConfigTests : IDisposable
+{
+    private readonly ScratchDirectory _root = new("medit-clone-user-config-");
+
+    public void Dispose() => _root.Dispose();
+
+    [Fact]
+    public void AClone_UnderAUserConfigThatNamesAnotherDefaultRemote_StillTakesTheRemotesMain()
+    {
+        using var submodule = new PinnedSubmodule(_root);
+        var release = submodule.Commit(("readme.txt", "release"));
+        PinnedSubmodule.Git(submodule.Remote, "checkout", "-q", "-b", "edit");
+        submodule.Pin(release);
+
+        UserGitConfig.With("clone.defaultRemoteName", "upstream", () =>
+            TestAdapters.Source().CommitAtHead(new Submodule(submodule.Folder, release, null), CancellationToken.None).Value());
+
+        Assert.Equal(release, PinnedSubmodule.Git(submodule.Folder, "rev-parse", "main").Trim());
+    }
+}
+
+[Collection(ProcessEnvironmentCollection.Name)]
+public sealed partial class SourceCommitAtHeadTests : IDisposable
 {
     private readonly ScratchDirectory _root = new("medit-source-commit-at-head-");
     private readonly PinnedSubmodule _submodule;
@@ -324,20 +346,6 @@ public sealed class SourceCommitAtHeadTests : IDisposable
         var failure = CommitAtHead(_commits["first"]).Stopped();
 
         Assert.Equal($"'{SourceFolder}' holds no repository.", Assert.IsType<SourceFailure.Unreadable>(failure).Reason);
-    }
-
-    [Fact]
-    public void AMovedSubmodule_IsPinnedAtItsNewPath_AndItsGitDirectoryNamesItsNewFolder()
-    {
-        CommitAtHead(_commits["second"]).Value();
-        var moved = Path.Combine(_submodule.Instance, "source", "Renamed");
-        Directory.Move(SourceFolder, moved);
-
-        Assert.Null(TestAdapters.Source().FollowSourceFolderMove(SourceFolder, moved));
-
-        Assert.Equal($"160000 {_commits["second"]} 0\tsource/Renamed\n", Git(_submodule.Instance, "ls-files", "-s", "--", "source"));
-        var gitDir = Path.Combine(_submodule.Instance, ".git", "modules", _submodule.Name);
-        Assert.Equal(moved, Path.GetFullPath(GitProbe.Run(gitDir, moved, "config", "core.worktree").Trim(), gitDir));
     }
 
     [Fact]

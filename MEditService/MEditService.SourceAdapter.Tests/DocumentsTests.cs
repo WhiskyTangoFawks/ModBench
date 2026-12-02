@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using MEditService.Codec.Schema;
 using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
 using MEditService.SourceAdapter.Tests.TestSupport;
@@ -10,9 +11,9 @@ using Mutagen.Bethesda.Plugins;
 using Mutagen.Bethesda.Plugins.Records;
 using Noggog;
 
-namespace MEditService.SourceAdapter.Tests.Source;
+namespace MEditService.SourceAdapter.Tests;
 
-public sealed class SourceRepositoryEmbeddedTests : IDisposable
+public sealed partial class SourceRepositoryEmbeddedTests : IDisposable
 {
     private const string PluginName = "Embedded.esp";
     private static readonly PluginAddress Plugin = new(PluginName, TestMod.Name);
@@ -246,17 +247,6 @@ public sealed class SourceRepositoryEmbeddedTests : IDisposable
         Assert.Contains($"its 'Temporary' names '{_temporaryRef.FormKey}', whose 'EditorID' is not a string", refused.Reason, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void TheEditorIdsHeld_WhenAnEmbeddedChildsEditorIdIsNoString_AreRefusedNamingItsOwnersFileAndTheField()
-    {
-        GiveANumberForTheEditorId(InteriorCellPath, "TempRef");
-
-        var refused = Assert.IsType<SourceFailure.Unreadable>(Repository.EditorIdsHeld(Plugin).Stopped());
-
-        Assert.Equal(InteriorCellPath, refused.File?.SourceRelativePath);
-        Assert.Contains("a child it embeds has an 'EditorID' that is not a string", refused.Reason, StringComparison.Ordinal);
-    }
-
     private void TypeTheInteriorCellsRefsAs(string type) =>
         File.WriteAllText(
             FullPath(InteriorCellPath),
@@ -423,92 +413,11 @@ public sealed class SourceRepositoryEmbeddedTests : IDisposable
     private void Rekey(RecordIdentity identity) =>
         Repository.SaveChanges(Repository.ChangesToRekey(Plugin, identity, FreeFormKey)).Wrote();
 
-    [Fact]
-    public void RekeyingAnEmbeddedChild_RewritesOnlyTheOwnersDocument()
-    {
-        var before = TreeSnapshot.Of(_modFolder);
-
-        Rekey(Identity(_temporaryRef, "refr"));
-
-        var (gone, appeared) = Difference(before, TreeSnapshot.Of(_modFolder));
-        Assert.Single(gone);
-        Assert.Single(appeared);
-        Assert.StartsWith($"file {InteriorCellPath.Replace('\\', '/')} ", gone[0], StringComparison.Ordinal);
-        Assert.StartsWith($"file {InteriorCellPath.Replace('\\', '/')} ", appeared[0], StringComparison.Ordinal);
-        Assert.NotNull(Repository.RecordByFormKey(Plugin, FreeFormKey).Value());
-        Assert.Null(Repository.RecordByFormKey(Plugin, _temporaryRef.FormKey.ToString()).Value());
-    }
-
-    [Fact]
-    public void RekeyingAContainer_MovesItsChildRecordsFilesUnderTheNewKey()
-    {
-        Rekey(Identity(_worldspace, "wrld"));
-
-        var child = Repository.RelativePathOf(Plugin, Identity(_exteriorCell, "cell")).Value();
-        Assert.Contains("000F00_Embedded.esp", child, StringComparison.Ordinal);
-        Assert.Null(Repository.RelativePathOf(Plugin, Identity(_worldspace, "wrld")).Value());
-    }
-
-    [Fact]
-    public void RekeyingAContainerOntoADirectoryThatIsThere_IsRefusedAsHavingNowhereToMoveTo()
-    {
-        var directory = Path.GetDirectoryName(FullPath(Repository.RelativePathOf(Plugin, Identity(_worldspace, "wrld")).Value().Require())).Require();
-        Directory.CreateDirectory(directory.Replace(_worldspace.FormKey.ToString().Replace(':', '_'), FreeFormKey.Replace(':', '_'), StringComparison.Ordinal));
-
-        var refused = Assert.IsType<SourceFailure.Inaccessible>(Repository.ChangesToRekey(Plugin, Identity(_worldspace, "wrld"), FreeFormKey).Stopped());
-
-        Assert.Contains("nowhere to move to", refused.Reason, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void RekeyingARecordWithAFileOfItsOwnInItsContainersDirectory_ReplacesThatFileThereUnderTheNewKey()
-    {
-        var before = TreeSnapshot.Of(_modFolder);
-
-        Rekey(Identity(_response, "info"));
-
-        var (gone, appeared) = Difference(before, TreeSnapshot.Of(_modFolder));
-        var responses = Path.Combine(TopicDirectory, "Responses").Replace('\\', '/');
-        Assert.StartsWith($"file {ResponsePath(_response).Replace('\\', '/')} ", Assert.Single(gone), StringComparison.Ordinal);
-        Assert.StartsWith($"file {responses}/Response - 000F00_Embedded.esp.json ", Assert.Single(appeared), StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void RekeyingARecordWithNoGroupFolder_FiledByHandWhereNoContainerHoldsIt_HasNoPlaceInTheTree()
-    {
-        var stray = new PlacedObject(_mod) { EditorID = "Stray" };
-        File.WriteAllBytes(FullPath(Path.Combine(Root, "Worldspaces", PluginSourceRoot.Leaf(stray) + ".json")), Serialize(stray));
-
-        var thrown = Assert.Throws<InvalidOperationException>(() => Repository.ChangesToRekey(Plugin, Identity(stray, "refr"), FreeFormKey));
-
-        Assert.Contains("nowhere to write it", thrown.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void ChangingTheFormKeyOfARecordNoDocumentCarries_IsRefusedNamingIt()
-    {
-        var absent = new SourceDocument("00FFFF:Embedded.esp", "refr", "Absent", "{}");
-
-        var refused = Assert.IsType<SourceFailure.NotCarried>(Repository.ChangesToRekey(Plugin, absent.Identity, FreeFormKey).Stopped());
-
-        Assert.Contains("00FFFF:Embedded.esp", refused.Reason, StringComparison.Ordinal);
-    }
-
     public static TheoryData<string, Func<ISourceRepository, SourceDocument, RepositoriesLib.Answer<SourceChanges, SourceFailure>>> ChangesToAChildNoTypeHolds => new()
     {
         { "a rewrite", (repository, child) => repository.ChangesToRewrite(Plugin, child) },
         { "a rekey", (repository, child) => repository.ChangesToRekey(Plugin, child.Identity, FreeFormKey) },
     };
-
-    [Theory]
-    [MemberData(nameof(ChangesToAChildNoTypeHolds))]
-    public void AChildItsOwnersTextNamesWhereItsTypeHoldsNone_IsRefusedAsNoDocumentHoldingIt(
-        string _, Func<ISourceRepository, SourceDocument, RepositoriesLib.Answer<SourceChanges, SourceFailure>> changesTo)
-    {
-        var child = WriteAChildInASlotItsOwnerTypeHoldsNone();
-
-        AssertRefusedAsAChildItsOwnersTextDoesNotCarry(Assert.IsType<SourceFailure.NotCarried>(changesTo(Repository, child).Stopped()));
-    }
 
     private SourceDocument WriteAChildInASlotItsOwnerTypeHoldsNone()
     {
@@ -580,122 +489,10 @@ public sealed class SourceRepositoryEmbeddedTests : IDisposable
             Repository.RelativePathOf(Plugin, child.Identity).Value());
     }
 
-    [Fact]
-    public void RemovingAnEmbeddedChild_RewritesItsOwnersDocument_AndWritesNothing()
-    {
-        var before = File.ReadAllText(FullPath(InteriorCellPath));
-
-        var changes = Repository.ChangesToRemove(Plugin, Identity(_temporaryRef, "refr")).Value();
-
-        var owner = Assert.Single(changes.Documents);
-        Assert.Equal(FullPath(InteriorCellPath), Path.Combine(_modFolder, owner.Path));
-        Assert.DoesNotContain("\"TempRef\"", owner.Text, StringComparison.Ordinal);
-        Assert.Contains("\"PersistRef\"", owner.Text, StringComparison.Ordinal);
-        Assert.Empty(changes.Deletions);
-        Assert.Equal(before, File.ReadAllText(FullPath(InteriorCellPath)));
-    }
-
-    [Theory]
-    [InlineData(FiledChild.Topic)]
-    [InlineData(FiledChild.Response)]
-    public void RemovingAChildWithAFileOfItsOwn_DeletesItsFileOrItsDirectoryAlone(FiledChild child)
-    {
-        var (record, recordType, _, removed) = Filed(child);
-
-        var changes = Repository.ChangesToRemove(Plugin, Identity(record, recordType)).Value();
-
-        Assert.Equal([removed], changes.Deletions);
-        Assert.Empty(changes.Documents);
-    }
-
     private static SourceDocument ANewChild(IMajorRecordGetter record, string recordType) =>
         new(record.FormKey.ToString(), recordType, record.EditorID, RecordTextCodec.SerializeToText(record, Release));
 
-    [Fact]
-    public void PuttingAChildIntoAnEmbeddedContainersSlot_AppendsToItInItsOwnersDocument_AndWritesNothing()
-    {
-        var before = File.ReadAllText(FullPath(WorldspacePath));
-
-        var changes = Repository.ChangesToPutChild(Plugin, Identity(_worldspace.TopCell.Require(), "cell"), "Temporary", ANewChild(AddedRef(), "refr")).Value();
-
-        var owner = Assert.Single(changes.Documents);
-        Assert.Equal(FullPath(WorldspacePath), Path.Combine(_modFolder, owner.Path));
-        Assert.Contains("\"AddedRef\"", owner.Text, StringComparison.Ordinal);
-        Assert.Empty(changes.Deletions);
-        Assert.Equal(before, File.ReadAllText(FullPath(WorldspacePath)));
-    }
-
     private PlacedObject AddedRef() => new(_mod) { EditorID = "AddedRef", Position = new P3Float(1f, 1f, 1f), Scale = 1f };
-
-    [Fact]
-    public void PuttingAChildIntoAnEmbeddedContainerWhoseOwnersDocumentAnotherToolRenamed_AppendsToTheRenamedDocument()
-    {
-        var renamed = Path.Combine(Path.GetDirectoryName(WorldspacePath).Require(), "Renamed by hand.json");
-        File.Move(FullPath(WorldspacePath), FullPath(renamed));
-
-        var changes = Repository.ChangesToPutChild(Plugin, Identity(_worldspace.TopCell.Require(), "cell"), "Temporary", ANewChild(AddedRef(), "refr")).Value();
-
-        var owner = Assert.Single(changes.Documents);
-        Assert.Equal(renamed, owner.Path);
-        Assert.Contains("\"AddedRef\"", owner.Text, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void PuttingAResponseIntoATopic_WritesItsOwnFileInTheTopicsResponsesFolder_AndNoOtherDocument()
-    {
-        var added = new DialogResponses(_mod) { EditorID = "Response3" };
-
-        var changes = Repository.ChangesToPutChild(Plugin, Identity(_topic, "dial"), "Responses", ANewChild(added, "info")).Value();
-
-        var document = Assert.Single(changes.Documents);
-        Assert.Equal((ResponsePath(added), RecordTextCodec.SerializeToText(added, Release)), (document.Path, document.Text));
-        Assert.Empty(changes.Deletions);
-    }
-
-    [Fact]
-    public void PuttingATopicIntoAQuest_WritesItsDocumentInADirectoryOfItsOwnInTheQuestsTopicsFolder()
-    {
-        var added = new DialogTopic(_mod) { EditorID = "Topic2" };
-
-        var changes = Repository.ChangesToPutChild(Plugin, Identity(_quest, "qust"), "DialogTopics", ANewChild(added, "dial")).Value();
-
-        Assert.Equal(
-            PluginSourceRoot.ContainerDocument(Path.Combine(QuestDirectory, "DialogTopics", PluginSourceRoot.Leaf(added))),
-            Assert.Single(changes.Documents).Path);
-    }
-
-    [Fact]
-    public void PuttingAChildIntoASingleSlotThatHoldsARecord_IsRefusedAsTheSlotHeld()
-    {
-        var other = new Cell(_mod) { EditorID = "OtherTopCell" };
-
-        var stopped = Repository.ChangesToPutChild(Plugin, Identity(_worldspace, "wrld"), "TopCell", ANewChild(other, "cell")).Stopped();
-
-        Assert.IsType<SourceFailure.SlotHeld>(stopped);
-    }
-
-    [Fact]
-    public void PuttingAChildIntoASlotItsContainersTextNamesTwice_IsUnreadable()
-    {
-        var text = File.ReadAllText(FullPath(InteriorCellPath));
-        File.WriteAllText(FullPath(InteriorCellPath), text.Replace("\"Temporary\": [", "\"Temporary\": [],\n  \"Temporary\": [", StringComparison.Ordinal));
-        var added = new PlacedObject(_mod) { EditorID = "AddedRef", Position = new P3Float(1f, 1f, 1f), Scale = 1f };
-
-        var stopped = Repository.ChangesToPutChild(Plugin, Identity(_interiorCell, "cell"), "Temporary", ANewChild(added, "refr")).Stopped();
-
-        Assert.IsType<SourceFailure.Unreadable>(stopped);
-    }
-
-    [Fact]
-    public void PuttingAChildIntoAContainerNoDocumentHolds_IsNotCarried()
-    {
-        var added = new DialogResponses(_mod) { EditorID = "Response3" };
-
-        var stopped = Repository.ChangesToPutChild(
-            Plugin, new RecordIdentity("00FFFF:Embedded.esp", "dial", "Absent"), "Responses", ANewChild(added, "info")).Stopped();
-
-        Assert.IsType<SourceFailure.NotCarried>(stopped);
-    }
 
     [Fact]
     public void AKeyADocumentNamesOutsideEveryEmbedSlot_HasNoOwner_ForAFormKeyAnywhereElseIsAReferenceNotAChild()
@@ -710,34 +507,6 @@ public sealed class SourceRepositoryEmbeddedTests : IDisposable
         Assert.Null(Repository.RelativePathOf(Plugin, identity).Value());
         Assert.StartsWith(
             "No document in Embedded.esp's tree holds 00A001:Embedded.esp, so there is none to remove.", Repository.Remove(Plugin, identity).Failed().Reason, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void RemovingAKeyASlotNamesButTheRecordDoesNotCarry_SaysTheOwnersTextLacksIt_ForOnlyTheCodecsObjectModelCanSayTheRecordHasNoSuchMember()
-    {
-        var quest = File.ReadAllText(FullPath(QuestPath));
-        File.WriteAllText(
-            FullPath(QuestPath),
-            quest.TrimEnd().TrimEnd('}') + ",\n  \"Persistent\": [ { \"FormKey\": \"00A001:Embedded.esp\" } ]\n}");
-
-        var refused = Assert.IsType<SourceFailure.NotCarried>(
-            Repository.Remove(Plugin, new RecordIdentity("00A001:Embedded.esp", "refr", "Absent")).Failed());
-
-        Assert.StartsWith($"{QuestPath} was found holding 00A001:Embedded.esp, but its own text does not carry it.", refused.Reason, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void TheFormKeysUsed_IncludeEveryChildsFormKey_EmbeddedOrInAFileOfItsOwn()
-    {
-        var held = Repository.FormKeysUsed(Plugin).Value();
-
-        Assert.Contains(_persistentRef.FormKey.ToString(), held);
-        Assert.Contains(_temporaryRef.FormKey.ToString(), held);
-        Assert.Contains(_topCellRef.FormKey.ToString(), held);
-        Assert.Contains(_exteriorRef.FormKey.ToString(), held);
-        Assert.Contains(_topic.FormKey.ToString(), held);
-        Assert.Contains(_response.FormKey.ToString(), held);
-        Assert.Contains(_response2.FormKey.ToString(), held);
     }
 
     [Fact]
@@ -862,5 +631,480 @@ public sealed class SourceRepositoryEmbeddedTests : IDisposable
 
         Assert.Equal((untyped, "000ABC:Embedded.esp"), (refused.File?.SourceRelativePath, refused.File?.FormKey));
         Assert.Contains("names a record type", refused.Reason, StringComparison.Ordinal);
+    }
+}
+
+public sealed partial class SourceRepositoryTreeDocumentsTests : IDisposable
+{
+    private const string PluginName = "Fixture.esp";
+    private const string NpcFormKey = "000800:Fixture.esp";
+    private const string NpcEditorId = "FixtureNpc";
+    private const string NpcBody = "{\n  \"FormKey\": \"000800:Fixture.esp\",\n  \"EditorID\": \"FixtureNpc\"\n}";
+
+    private const string EditedBody = "{\n  \"FormKey\": \"000800:Fixture.esp\",\n  \"EditorID\": \"EditedSinceCompile\"\n}";
+    private const string LaterBody = "{\n  \"FormKey\": \"000900:Fixture.esp\",\n  \"EditorID\": \"Later\"\n}";
+
+    private static readonly PluginAddress Plugin = new(PluginName, TestMod.Name);
+    private static readonly GameRelease Release = GameRelease.Fallout4;
+
+    private readonly ScratchDirectory _modFolder = new("medit-tree-documents-");
+
+    public void Dispose() => _modFolder.Dispose();
+
+    private static readonly string NpcRelativePathSpelledBeforeAnyRepositoryExistsToAsk =
+        Path.Combine("plugin-source", PluginName, "Npcs", $"{NpcEditorId} - 000800_{PluginName}.json");
+
+    private ISourceRepository SourceMod()
+    {
+        PluginBaselines.Init(
+            _modFolder,
+            [new TreeFile(NpcRelativePathSpelledBeforeAnyRepositoryExistsToAsk, Encoding.UTF8.GetBytes(NpcBody))]);
+        return TestAdapters.OpenSourceMod(_modFolder, Release);
+    }
+
+    private static (string, string, string?, string) Tuple(SourceDocument document) =>
+        (document.FormKey, document.RecordType, document.EditorId, document.Body);
+
+    private static readonly string HeaderRelativePath =
+        PluginSourceRoot.HeaderDocument(PluginName);
+
+    private const string HeaderBody = "{\n  \"ModKey\": \"Fixture.esp\",\n  \"MutagenObjectType\": \"Fallout4Mod\"\n}";
+
+    private static string HeaderFormKey => PluginHeader.FormKeyFor(ModKey.FromFileName(PluginName));
+
+    private ISourceRepository SourceModWithHeader()
+    {
+        PluginBaselines.Init(
+            _modFolder,
+            [new TreeFile(HeaderRelativePath, Encoding.UTF8.GetBytes(HeaderBody)),
+             new TreeFile(NpcRelativePathSpelledBeforeAnyRepositoryExistsToAsk, Encoding.UTF8.GetBytes(NpcBody))]);
+        return TestAdapters.OpenSourceMod(_modFolder, Release);
+    }
+
+    [Fact]
+    public void TheTreesDocuments_HoldThePluginHeaderUnderTheFormKeyPluginHeaderComputes()
+    {
+        var header = TreeDocuments.Of(SourceModWithHeader(), Plugin).SingleOrDefault(d => d.FormKey == HeaderFormKey);
+
+        Assert.NotNull(header);
+        Assert.Equal(PluginHeader.RecordType, header.RecordType);
+        Assert.Equal(HeaderBody, header.Body);
+    }
+
+    [Fact]
+    public void TheTreesDocuments_AreEveryDocumentPut()
+    {
+        var repository = SourceMod();
+        var weapon = new SourceDocument("000900:Fixture.esp", "weap", "FixtureWeapon",
+            "{\n  \"FormKey\": \"000900:Fixture.esp\",\n  \"EditorID\": \"FixtureWeapon\"\n}");
+        var race = new SourceDocument("000A00:Fixture.esp", "race", null,
+            "{\n  \"FormKey\": \"000A00:Fixture.esp\"\n}");
+        repository.Put(Plugin, weapon).Wrote();
+        repository.Put(Plugin, race).Wrote();
+
+        var read = TreeDocuments.Of(repository, Plugin);
+
+        Assert.Equal(
+            [(NpcFormKey, "npc_", NpcEditorId, NpcBody), Tuple(weapon), Tuple(race)],
+            read.Select(Tuple).OrderBy(t => t.Item1, StringComparer.Ordinal).ToList());
+    }
+
+    [Fact]
+    public void TheTreesDocuments_DropARecordRemoved()
+    {
+        var repository = SourceMod();
+
+        repository.Remove(Plugin, new RecordIdentity(NpcFormKey, "npc_", NpcEditorId)).Wrote();
+
+        Assert.Empty(TreeDocuments.Of(repository, Plugin));
+    }
+
+    private ISourceRepository SourceModWithNpcDeclaring(string declared)
+    {
+        var repository = SourceMod();
+        var path = Path.Combine(PluginSourceRoot.In(_modFolder, PluginName), "Npcs", Path.GetFileName(NpcRelativePathSpelledBeforeAnyRepositoryExistsToAsk));
+        File.WriteAllText(path, NpcBody.Replace(NpcFormKey, declared));
+        return repository;
+    }
+
+    [Fact]
+    public void TheTreesDocuments_NameARecordByMutagensSpellingOfItsFormKey_ThoughTheTextDelimitsItWithAnUnderscore()
+    {
+        var repository = SourceModWithNpcDeclaring("000800_Fixture.esp");
+
+        Assert.Equal([NpcFormKey], TreeDocuments.Of(repository, Plugin).Select(d => d.FormKey).ToList());
+        Assert.Equal([NpcFormKey], repository.FormKeysUsed(Plugin).Value().ToList());
+    }
+
+    [Fact]
+    public void TheTreesDocuments_RefuseADocumentWhoseFormKeyMutagenCannotParse_NamingItAndWhatItDeclares()
+    {
+        var repository = SourceModWithNpcDeclaring("not-a-formkey");
+
+        var refused = Assert.IsType<SourceFailure.Unreadable>(
+            repository.ReadDocuments(Plugin, documents => documents.Records.ToList()).Stopped());
+
+        Assert.Equal(NpcRelativePathSpelledBeforeAnyRepositoryExistsToAsk, refused.File?.SourceRelativePath);
+        Assert.Contains("declares not-a-formkey, which is no FormKey", refused.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ARecordsDocument_SpellingThePluginInAnotherCase_IsTheRecordTheKeyNames()
+    {
+        var repository = SourceModWithNpcDeclaring("000800:fixture.esp");
+
+        AssertIsTheNpc(repository.RecordByFormKey(Plugin, NpcFormKey).Value());
+    }
+
+    private static void AssertIsTheNpc(SourceDocument? found)
+    {
+        Assert.Equal(NpcFormKey, found?.FormKey, ignoreCase: true);
+        Assert.Equal(("npc_", NpcEditorId), (found?.RecordType, found?.EditorId));
+    }
+
+    [Fact]
+    public void TheTextGivenForARecord_SpellingThePluginInAnotherCase_IsTheRecordTheKeyNames()
+    {
+        var repository = SourceMod();
+
+        var found = repository.RecordFromText(Plugin, NpcFormKey, NpcBody.Replace(NpcFormKey, "000800:fixture.esp")).Value();
+
+        AssertIsTheNpc(found);
+    }
+
+    [Fact]
+    public void TwoDocumentsDeclaringOneFormKey_WithThePluginInDifferentCase_AreRefusedAsAClaimOfBoth()
+    {
+        var repository = SourceMod();
+        var npcsFolder = Path.Combine(PluginSourceRoot.In(_modFolder, PluginName), "Npcs");
+        File.WriteAllText(Path.Combine(npcsFolder, "Twin.json"), NpcBody.Replace(NpcFormKey, "000800:fixture.esp"));
+
+        var refused = Assert.IsType<SourceFailure.Ambiguous>(
+            repository.ReadDocuments(Plugin, documents => documents.Records.ToList()).Stopped());
+
+        Assert.Equal(2, refused.Claim?.Documents.Count);
+        Assert.StartsWith("More than one document in this plugin's source tree holds", refused.Reason, StringComparison.Ordinal);
+    }
+}
+
+public sealed class SourceRepositoryUnreadableReadsTests : IDisposable
+{
+    private const string PluginName = "Unreadable.esp";
+    private static readonly PluginAddress Plugin = new(PluginName, TestMod.Name);
+    private static readonly GameRelease Release = GameRelease.Fallout4;
+
+    private readonly ScratchDirectory _modFolder = new("medit-unreadable-reads-");
+    private readonly Fallout4Mod _mod = new(ModKey.FromFileName(PluginName), Fallout4Release.Fallout4);
+
+    public void Dispose() => _modFolder.Dispose();
+
+    private static string Root => PluginSourceRoot.For(PluginName);
+
+    private ISourceRepository SourceMod(params TreeFile[] files)
+    {
+        PluginBaselines.Init(_modFolder, files);
+        return TestAdapters.OpenSourceMod(_modFolder, Release);
+    }
+
+    private string Unreadable(string relativePath)
+    {
+        FileModes.Set(Path.Combine(_modFolder, relativePath), "000");
+        return relativePath;
+    }
+
+    private (string Path, byte[] Text) CellWithAReference(out PlacedObject reference)
+    {
+        reference = new PlacedObject(_mod) { EditorID = "Ref" };
+        var cell = new Cell(_mod) { EditorID = "Room" };
+        cell.Temporary.Add(reference);
+        return (
+            PluginSourceRoot.ContainerDocument(Path.Combine(Root, "Cells", "0", "0", PluginSourceRoot.Leaf(cell))),
+            Encoding.UTF8.GetBytes(RecordTextCodec.SerializeToText(cell, Release)));
+    }
+
+    private static byte[] NpcText(string editorId) =>
+        Encoding.UTF8.GetBytes($"{{\"FormKey\": \"000850:{PluginName}\", \"EditorID\": \"{editorId}\"}}");
+
+    private static void AssertStoppedNaming(string relativePath, SourceFailure stopped) =>
+        Assert.Contains(relativePath, Assert.IsType<SourceFailure.Inaccessible>(stopped).Reason);
+
+    [Theory, Kind(Kinds.Posix)]
+    [InlineData("Hidden - 000850_Unreadable.esp.json")]
+    [InlineData("RenamedByHand.json")]
+    public void ARecordByFormKey_WhoseDocumentIsUnreadable_NamedForItOrNot_StopsNamingIt(string leaf)
+    {
+        var npc = Path.Combine(Root, "Npcs", leaf);
+        var repository = SourceMod(new TreeFile(npc, NpcText("Hidden")));
+
+        AssertStoppedNaming(Unreadable(npc), repository.RecordByFormKey(Plugin, $"000850:{PluginName}").Stopped());
+    }
+
+    [Fact, Kind(Kinds.Posix)]
+    public void AnEmbeddedChildByFormKey_WhoseOwnerIsUnreadable_StopsNamingTheOwner()
+    {
+        var (cellPath, cell) = CellWithAReference(out var reference);
+        var repository = SourceMod(new TreeFile(cellPath, cell));
+
+        AssertStoppedNaming(Unreadable(cellPath), repository.RecordByFormKey(Plugin, reference.FormKey.ToString()).Stopped());
+    }
+
+    [Fact, Kind(Kinds.Posix)]
+    public void AnEmbeddedChildByFormKey_WhoseOwnerTurnsUnreadableAfterTheScan_StopsNamingTheOwner()
+    {
+        var (cellPath, cell) = CellWithAReference(out var reference);
+        var repository = SourceMod(new TreeFile(cellPath, cell));
+        Assert.NotNull(repository.RecordByFormKey(Plugin, reference.FormKey.ToString()).Value());
+
+        AssertStoppedNaming(Unreadable(cellPath), repository.RecordByFormKey(Plugin, reference.FormKey.ToString()).Stopped());
+    }
+}
+
+public sealed class SourceTreeDocumentsTests : IDisposable
+{
+    private const string PluginName = "TreeDocuments.esp";
+    private static readonly PluginAddress Plugin = new(PluginName, TestMod.Name);
+    private static readonly GameRelease Release = GameRelease.Fallout4;
+
+    private readonly ScratchDirectory _modFolder = new("medit-treedocuments-");
+
+    private readonly Fallout4Mod _mod = new(ModKey.FromFileName(PluginName), Fallout4Release.Fallout4);
+
+    private readonly Cell _interiorCell;
+    private readonly PlacedObject _persistentRef;
+    private readonly PlacedObject _temporaryRef;
+    private readonly Landscape _landscape;
+    private readonly Worldspace _worldspace;
+    private readonly Cell _topCell;
+    private readonly PlacedObject _topCellRef;
+    private readonly Quest _quest;
+    private readonly DialogTopic _topic;
+    private readonly DialogResponses _response;
+
+    private readonly string _interiorCellPath;
+    private readonly string _worldspacePath;
+
+    public SourceTreeDocumentsTests()
+    {
+        _persistentRef = new PlacedObject(_mod) { EditorID = "PersistRef", Position = new P3Float(1f, 2f, 3f), Scale = 4f };
+        _temporaryRef = new PlacedObject(_mod) { EditorID = "TempRef", Position = new P3Float(11f, 22f, 33f), Scale = 1f };
+        _landscape = new Landscape(_mod) { EditorID = "CellLandscape" };
+        _interiorCell = new Cell(_mod) { EditorID = "InteriorCell", WaterHeight = 100f, Landscape = _landscape };
+        _interiorCell.Persistent.Add(_persistentRef);
+        _interiorCell.Temporary.Add(_temporaryRef);
+
+        _topCellRef = new PlacedObject(_mod) { EditorID = "TopCellRef", Position = new P3Float(7f, 8f, 9f), Scale = 6f };
+        _topCell = new Cell(_mod) { EditorID = "TopCell", WaterHeight = 5f };
+        _topCell.Temporary.Add(_topCellRef);
+        _worldspace = new Worldspace(_mod) { EditorID = "World", TopCell = _topCell };
+
+        _response = new DialogResponses(_mod) { EditorID = "Response" };
+        _topic = new DialogTopic(_mod) { EditorID = "Topic" };
+        _topic.Responses.Add(_response);
+        _quest = new Quest(_mod) { EditorID = "Quest" };
+        _quest.DialogTopics.Add(_topic);
+
+        _interiorCellPath = PluginSourceRoot.ContainerDocument(Path.Combine(Root, "Cells", "0", "0", PluginSourceRoot.Leaf(_interiorCell)));
+        _worldspacePath = PluginSourceRoot.ContainerDocument(Path.Combine(Root, "Worldspaces", PluginSourceRoot.Leaf(_worldspace)));
+
+        PluginBaselines.Init(
+            _modFolder,
+            [
+                new TreeFile(_interiorCellPath, Serialize(_interiorCell)),
+                new TreeFile(_worldspacePath, Serialize(_worldspace)),
+                new TreeFile(PluginSourceRoot.ContainerDocument(QuestDirectory), Serialize(_quest)),
+                new TreeFile(PluginSourceRoot.ContainerDocument(TopicDirectory), Serialize(_topic)),
+                new TreeFile(Path.Combine(TopicDirectory, "Responses", PluginSourceRoot.Leaf(_response) + ".json"), Serialize(_response)),
+            ]);
+    }
+
+    public void Dispose() => _modFolder.Dispose();
+
+    private static string Root => PluginSourceRoot.For(PluginName);
+
+    private string QuestDirectory => Path.Combine(Root, "Quests", PluginSourceRoot.Leaf(_quest));
+
+    private string TopicDirectory => Path.Combine(QuestDirectory, "DialogTopics", PluginSourceRoot.Leaf(_topic));
+
+    private static byte[] Serialize(IMajorRecordGetter record) =>
+        Encoding.UTF8.GetBytes(RecordTextCodec.SerializeToText(record, Release));
+
+    private ISourceRepository Repository =>
+        TestAdapters.OpenSourceMod(_modFolder, Release);
+
+    private Dictionary<string, PluginDocument> Documents() =>
+        Repository.ReadDocuments(
+                Plugin, tree => tree.Records.ToDictionary(document => document.FormKey, document => document, StringComparer.Ordinal))
+            .Value();
+
+    private List<IMajorRecordGetter> EveryEmbeddedChild() =>
+        [_persistentRef, _temporaryRef, _landscape, _topCell, _topCellRef];
+
+    [Fact]
+    public void AHeaderThatIsNoJsonDocument_IsAnUnreadableFile_ThatDecompileRepairs()
+    {
+        File.WriteAllText(Path.Combine(_modFolder, PluginSourceRoot.HeaderDocument(PluginName)), "{not json");
+
+        var failure = Assert.IsType<SourceFailure.Unreadable>(Repository.ReadDocuments(Plugin, tree => tree.Header).Stopped());
+
+        Assert.True(failure.DecompileRepairs);
+    }
+
+    [Fact]
+    public void AnUnreadableFile_EndsItsMessageInOneSentenceEndingPeriod()
+    {
+        File.WriteAllText(Path.Combine(_modFolder, PluginSourceRoot.HeaderDocument(PluginName)), "{not json");
+
+        var failure = Assert.IsType<SourceFailure.Unreadable>(Repository.ReadDocuments(Plugin, tree => tree.Header).Stopped());
+
+        Assert.Matches(@"[^.]\.\z", failure.Reason);
+    }
+
+    [Fact]
+    public void EveryRecordTheFixtureEmbedsInAnother_ReadsBackAsItsOwnDocument()
+    {
+        var documents = Documents();
+
+        Assert.Equal(
+            EveryEmbeddedChild().Select(child => child.EditorID),
+            EveryEmbeddedChild()
+                .Where(child => documents.ContainsKey(child.FormKey.ToString()))
+                .Select(child => child.EditorID));
+    }
+
+    [Fact]
+    public void AQuestsTopicAndTheTopicsResponse_ReadBackFromTheirOwnFiles_EachHeldByItsContainer()
+    {
+        var documents = Documents();
+
+        Assert.Equal(
+            [new ChildRecord(_topic.FormKey.ToString(), "DialogTopics", 0)],
+            documents[_quest.FormKey.ToString()].Contents);
+        Assert.Equal(
+            [new ChildRecord(_response.FormKey.ToString(), "Responses", 0)],
+            documents[_topic.FormKey.ToString()].Contents);
+        Assert.Equal(("dial", "info"), (documents[_topic.FormKey.ToString()].RecordType, documents[_response.FormKey.ToString()].RecordType));
+    }
+
+    [Fact]
+    public void AWorldspace_ListsTheTopCellItsDocumentEmbeds_AsItsContents()
+    {
+        Assert.Equal(
+            [new ChildRecord(_topCell.FormKey.ToString(), "TopCell", 0)],
+            Documents()[_worldspace.FormKey.ToString()].Contents);
+    }
+
+    [Fact]
+    public void AChildInASingleValueSlot_IsTheSameBytesTheRepositorysGetAnswers()
+    {
+        var landscape = _landscape.FormKey.ToString();
+        var document = Repository.RecordOf(Plugin, new RecordIdentity(landscape, "land", _landscape.EditorID)).Value()
+            ?? throw new InvalidOperationException("Expected the landscape to have a source document.");
+
+        Assert.Equal(document.Body, Documents()[landscape].Text);
+    }
+
+    [Fact]
+    public void AnInteriorCell_SitsInTheBlockAndSubBlockItsDirectoriesAreNumbered()
+    {
+        var room = new Cell(_mod) { EditorID = "NumberedRoom" };
+        var directory = Path.Combine(_modFolder, Root, "Cells", "3", "7", PluginSourceRoot.Leaf(room));
+        Directory.CreateDirectory(directory);
+        File.WriteAllBytes(PluginSourceRoot.ContainerDocument(directory), Serialize(room));
+
+        Assert.Equal(CellStructure.Interior(3, 7), Documents()[room.FormKey.ToString()].Cell);
+    }
+
+    [Fact]
+    public void AMemberNoRecordTypeDeclares_SurvivesAHandEditIntoAnEmbeddedChild()
+    {
+        var file = Path.Combine(_modFolder, _interiorCellPath);
+        File.WriteAllText(
+            file,
+            File.ReadAllText(file).Replace(
+                "\"EditorID\": \"TempRef\"",
+                "\"EditorID\": \"TempRef\",\n      \"NoSuchMember\": 5",
+                StringComparison.Ordinal));
+
+        Assert.Contains(
+            "\"NoSuchMember\": 5",
+            Documents()[_temporaryRef.FormKey.ToString()].Text,
+            StringComparison.Ordinal);
+    }
+}
+
+public sealed partial class EmbeddedChildEditTests
+{
+    [Fact]
+    public void AnEmbeddedChildsText_CarriesAMemberOfTheChildTheCodecWouldDrop()
+    {
+        HandEditDroppedMemberBeside(CellPath, "\"PersistRef\"");
+
+        var body = Repository.RecordOf(Plugin, Identity(_persistentRef, "refr")).Value()?.Body;
+
+        Assert.NotNull(body);
+        Assert.Equal(_persistentRef.FormKey.ToString(), RootFormKeyOf(body));
+        Assert.Contains(DroppedByTheCodec, body, StringComparison.Ordinal);
+    }
+}
+
+public sealed partial class SourceRepositoryDocumentTests
+{
+    [Fact]
+    public void AFlatRecordTheTreeHolds_IsItsOwnText()
+    {
+        var document = Opened().RecordOf(Plugin, Npc).Value();
+
+        Assert.NotNull(document);
+        Assert.Equal(NpcBody, document.Body);
+        Assert.Equal(NpcFormKey, document.FormKey);
+        Assert.Equal("npc_", document.RecordType);
+    }
+
+    [Fact]
+    public void ARecordNoFileHolds_HasNoText()
+    {
+        Assert.Null(Opened().RecordOf(Plugin, new RecordIdentity("000801:Fixture.esp", "npc_", "Absent")).Value());
+    }
+
+    [Fact]
+    public void ARecordTwoFilesInItsGroupFolderClaim_IsRefused_ForAFormKeyIsUniqueInAModSoEitherAnswerIsAGuess()
+    {
+        var repository = Opened();
+        File.WriteAllText(Path.Combine(NpcGroupFolder, $"AnImpostor - 000800_{PluginName}.json"), NpcBody);
+
+        var refusal = Assert.IsType<SourceFailure.Ambiguous>(repository.RecordOf(Plugin, new RecordIdentity(NpcFormKey, "npc_", "NeitherName")).Stopped());
+
+        Assert.Contains(NpcFormKey, refusal.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheHeadersText_IsTheRootRecordDocument()
+    {
+        Init(
+            new TreeFile(
+                PluginSourceRoot.HeaderDocument(PluginName),
+                System.Text.Encoding.UTF8.GetBytes("{\"MasterReferences\": []}")));
+        var repository = RequireOpened();
+
+        var header = new RecordIdentity($"000000:{PluginName}", "header", null);
+
+        Assert.Equal("{\"MasterReferences\": []}", repository.RecordOf(Plugin, header).Value()?.Body);
+    }
+
+    [Theory]
+    [InlineData("this is not a document", $"The source of {NpcFormKey} in {PluginName} ({TestMod.Name}) is not a readable document.")]
+    [InlineData(NpcBody, null)]
+    public void WhyARecordsTextIsUnreadable_IsThatItIsNoDocument(string text, string? reason)
+    {
+        Assert.Equal(reason, Opened().WhyUnreadable(Plugin, Npc, text)?.Reason);
+    }
+}
+
+public sealed partial class SourceRepositoryPluginNamedInAnotherCaseTests
+{
+    [Fact]
+    public void EachDocumentOfTheTree_IsReadForThePluginNamedInAnotherCase()
+    {
+        Assert.Equal([HeaderBody, NpcBody], TreeDocuments.Of(Repository, Recased).Select(document => document.Body));
     }
 }

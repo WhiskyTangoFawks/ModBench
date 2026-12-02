@@ -7,7 +7,7 @@ using Mutagen.Bethesda;
 using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
 
-namespace MEditService.SourceAdapter.Tests.Source;
+namespace MEditService.SourceAdapter.Tests;
 
 public sealed class SourceRepositoryStampsTests : IDisposable
 {
@@ -254,5 +254,19 @@ public sealed class SourceRepositoryStampsTests : IDisposable
         Assert.Empty(stamps.ByFormKey);
         Assert.Empty(stamps.Unreadable);
         Assert.Empty(stamps.Claimed);
+    }
+}
+
+public sealed partial class RepositoryInALinkedWorktreeTests
+{
+    [Fact]
+    public void TheRepositoryStamp_MovesWithARefMovedAloneInTheRepositoryTheWorktreeIsLinkedTo()
+    {
+        Git("commit", "--allow-empty", "-q", "-m", "second");
+        var before = _repository.RepositoryStamp();
+
+        Git("update-ref", "refs/heads/linked", "main");
+
+        Assert.NotEqual(before, _repository.RepositoryStamp());
     }
 }

@@ -3,9 +3,9 @@ using MEditService.SourceAdapter.Tests.TestSupport;
 using MEditService.TestSupport;
 using Mutagen.Bethesda;
 
-namespace MEditService.SourceAdapter.Tests.Source;
+namespace MEditService.SourceAdapter.Tests;
 
-public sealed class SourceRepositoryWorldspaceTests : IDisposable
+public sealed partial class SourceRepositoryWorldspaceTests : IDisposable
 {
     private const GameRelease Release = GameRelease.Fallout4;
     private const string PluginName = "Vendor.esp";
@@ -42,19 +42,6 @@ public sealed class SourceRepositoryWorldspaceTests : IDisposable
             .Select(file => Path.GetRelativePath(_modFolder, file))
             .Order(StringComparer.Ordinal)
             .ToList();
-
-    [Fact]
-    public void ACellWithNoGrid_HasNoPlaceInAWorldspace_AndInventsNoFile()
-    {
-        InTheTree(Worldspace, "wrld");
-        var before = Documents();
-
-        var refused = Assert.Throws<InvalidOperationException>(
-            () => Repository.PutInWorldspace(Plugin, new SourceDocument(ExteriorCell, "cell", null, Body(ExteriorCell)), Worldspace));
-
-        Assert.Contains(ExteriorCell, refused.Message, StringComparison.Ordinal);
-        Assert.Equal(before, Documents());
-    }
 
     [Fact]
     public void TheCellAtAGridACellHolds_IsThatCellsDocument()
