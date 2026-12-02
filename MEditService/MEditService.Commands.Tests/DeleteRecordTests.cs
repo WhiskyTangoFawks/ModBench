@@ -121,8 +121,11 @@ public sealed class DeleteRecordChangesHandlerTests
     }
 }
 
-public sealed partial class ScriptRecordWriteTests
+public sealed class ScriptRecordDeleteTests
 {
+    private static RecordEditResult Delete(SourceEditFixture mod, string formKey) =>
+        mod.ScriptDeleteHandler.Delete(new RecordAt(mod.Plugin, formKey), CancellationToken.None).GetAwaiter().GetResult();
+
     [Fact]
     public void ADelete_HandsTheRecordIndexItsPlugin_NamingTheFileItDeleted()
     {

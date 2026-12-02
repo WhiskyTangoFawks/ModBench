@@ -19,6 +19,7 @@ using Mutagen.Bethesda.Plugins;
 using Mutagen.Bethesda.Plugins.Records;
 using Mutagen.Bethesda.Strings;
 using Noggog;
+using static MEditService.Commands.Tests.RecordBits;
 using static MEditService.Commands.Tests.TestSupport.Envelopes;
 using static MEditService.Commands.Tests.TestSupport.LoadOrderOfPlugins;
 using Skyrim = Mutagen.Bethesda.Skyrim;
@@ -27,8 +28,6 @@ namespace MEditService.Commands.Tests;
 
 public sealed class DeletedAndPartialFormFlagEditTests : IDisposable
 {
-    private const int Deleted = 0x0020, Persistent = 0x0400, PartialForm = 0x4000, Compressed = 0x40000;
-
     private static readonly ModKey Fallout4Esm = ModKey.FromFileName("Fallout4.esm");
 
     private readonly DocumentEditFixture _fixture = new();
@@ -237,12 +236,8 @@ public sealed class DeletedAndPartialFormFlagEditTests : IDisposable
     }
 }
 
-public sealed class EditRecordChangesTests : IDisposable
+public sealed class EditAnsweredAsChangesTests : IDisposable
 {
-    private const int Persistent = 0x0400;
-    private const int PartialForm = 0x4000;
-    private const float CellWidth = 4096f;
-
     private readonly SourceEditFixture _mod = SourceEditFixture.CompiledPlugin();
 
     public void Dispose() => _mod.Dispose();
@@ -447,7 +442,7 @@ public sealed class EditRecordChangesTests : IDisposable
     }
 }
 
-public sealed class EditRecordTests : IDisposable
+public sealed class FieldEditWrittenToItsFileTests : IDisposable
 {
     private readonly SourceEditFixture _mod = SourceEditFixture.CompiledPlugin();
 
@@ -833,18 +828,8 @@ public sealed class FormIdEditTests
     }
 }
 
-public sealed partial class HeaderFlagEditTests : IDisposable
+public sealed class HeaderFlagEditTests : CompiledPluginHeader
 {
-    private readonly SourceEditFixture _fixture = SourceEditFixture.CompiledPlugin();
-
-    public void Dispose() => _fixture.Dispose();
-
-    private TestEditor Service() => _fixture.EditHandler;
-
-    private static string HeaderFormKey => FormKey.Factory($"000000:{SourceEditFixture.PluginName}").ToString();
-
-    private static JsonElement Json(bool value) => JsonDocument.Parse(value ? "true" : "false").RootElement;
-
     [Theory]
     [InlineData(false, """["Small"]""", RecordEditRefusal.SyntheticMemberIndirectWrite, true)]
     [InlineData(true, """["Small", "Master"]""", RecordEditRefusal.None, false)]
@@ -889,9 +874,8 @@ public sealed class KnownDefectTests : IDisposable
     }
 }
 
-public sealed partial class LoadOrderReloadedMidWalkTests : IDisposable
+public sealed class LoadOrderReloadedMidWalkTests : IDisposable
 {
-    private const int Deleted = 0x0020;
     private static readonly FormKey TheNpc = new(Fallout4Esm, 0x900);
 
     private readonly LoadOrderOfPlugins _plugins = new();
@@ -926,8 +910,6 @@ public sealed partial class LoadOrderReloadedMidWalkTests : IDisposable
 
 public sealed class NearestCopyToTheLeftTests : IDisposable
 {
-    private const int Bit9 = 0x0200, Deleted = 0x0020, Persistent = 0x0400, InitiallyDisabled = 0x0800, PartialForm = 0x4000, OffLimits = 0x20000, Compressed = 0x40000;
-
     private static readonly FormKey TheNpc = new(Fallout4Esm, 0x900);
     private static readonly FormKey TheCell = new(Fallout4Esm, 0x800);
     private static readonly FormKey TheRef = new(Fallout4Esm, 0x901);
@@ -1275,8 +1257,29 @@ public sealed class NonCompiledPluginReadOnlyTests
     }
 }
 
-public sealed partial class NotActivePluginEditTests
+public sealed class NotActivePluginEditTests
 {
+    private static (PluginAddress Plugin, string Npc) Overridden(OverriddenAndUnlistedFixture mod) =>
+        (mod.OverriddenPlugin, mod.OverriddenNpc.ToString());
+
+    private static (PluginAddress Plugin, string Npc) Unlisted(OverriddenAndUnlistedFixture mod) =>
+        (mod.UnlistedPlugin, mod.UnlistedNpc.ToString());
+
+    private static (PluginAddress Plugin, string Npc) DisablingTheWinner(OverriddenAndUnlistedFixture mod)
+    {
+        mod.Relist(mod.WinningPlugin, entry => entry with { Enabled = false });
+        return (mod.WinningPlugin, mod.WinningNpc.ToString());
+    }
+
+    private static readonly Dictionary<string, Func<OverriddenAndUnlistedFixture, (PluginAddress Plugin, string Npc)>> NotActivePlugin = new()
+    {
+        ["overridden"] = Overridden,
+        ["unlisted"] = Unlisted,
+        ["disabled"] = DisablingTheWinner,
+    };
+
+    public static TheoryData<string> NotActive => [.. NotActivePlugin.Keys];
+
     [Theory]
     [MemberData(nameof(NotActive))]
     public void EditingAFieldOfAPluginThatIsNotActive_Lands(string which)
@@ -1293,9 +1296,6 @@ public sealed partial class NotActivePluginEditTests
 
 public sealed class PersistentAcrossCellsTests : IDisposable
 {
-    private const int Persistent = 0x0400;
-    private const float CellWidth = 4096f;
-
     private static readonly FormKey World = new(Fallout4Esm, 0x900);
     private static readonly FormKey MasterPersistentCell = new(Fallout4Esm, 0x901);
     private static readonly FormKey MasterGridCell = new(Fallout4Esm, 0x902);
@@ -1539,9 +1539,6 @@ public sealed class PersistentAcrossCellsTests : IDisposable
 
 public sealed class PersistentFlagEditTests : IDisposable
 {
-    private const int Deleted = 0x0020, Persistent = 0x0400, InitiallyDisabled = 0x0800;
-    private const float CellWidth = 4096f;
-
     private readonly SourceModFixture _mod;
     private readonly Dictionary<string, FormKey> _keys = [];
 
@@ -1692,7 +1689,6 @@ public sealed class PersistentFlagEditTests : IDisposable
 
 public sealed class PersistentFlagPartialFormCellTests : TestInstance
 {
-    private const int Persistent = 0x0400, PartialForm = 0x4000;
     private const string OverrideOrigin = "OverrideMod";
 
     private readonly PluginAddress _override;
@@ -1739,7 +1735,7 @@ public sealed class PersistentFlagPartialFormCellTests : TestInstance
     }
 }
 
-public sealed class RecordDocumentEditTests : IDisposable
+public sealed class RulesOfAnEditTests : IDisposable
 {
     private readonly DocumentEditFixture _fixture = new();
 
@@ -1753,7 +1749,7 @@ public sealed class RecordDocumentEditTests : IDisposable
     private readonly ConstructibleObject _cobj;
     private readonly Quest _quest;
 
-    public RecordDocumentEditTests()
+    public RulesOfAnEditTests()
     {
         _keyword = _mod.Keywords.AddNew("Kw");
         _race = _mod.Races.AddNew("Rc");
@@ -1812,7 +1808,7 @@ public sealed class RecordDocumentEditTests : IDisposable
         Assert.Equal(RecordEditRefusal.InvalidEnvelope, result.Refusal);
     }
 
-    public static TheoryData<string, Func<RecordDocumentEditTests, string>, RecordEditEnvelope, RecordEditRefusal, string, string> Refusals => new()
+    public static TheoryData<string, Func<RulesOfAnEditTests, string>, RecordEditEnvelope, RecordEditRefusal, string, string> Refusals => new()
     {
         {
             "a move to the position the element holds", t => t.SeedCobj(), MoveTo(0, Member("Conditions"), At(0)),
@@ -1869,7 +1865,7 @@ public sealed class RecordDocumentEditTests : IDisposable
     [Theory]
     [MemberData(nameof(Refusals))]
     public void AWriteTheRulesOfAnEditRefuse_IsRefusedSayingWhy_AndChangesNothing(
-        string _, Func<RecordDocumentEditTests, string> seed, RecordEditEnvelope envelope, RecordEditRefusal refusal, string path, string why)
+        string _, Func<RulesOfAnEditTests, string> seed, RecordEditEnvelope envelope, RecordEditRefusal refusal, string path, string why)
     {
         var formKey = seed(this);
         var before = _fixture.Document(formKey);
@@ -1941,7 +1937,7 @@ public sealed class RecordDocumentEditTests : IDisposable
     }
 }
 
-public sealed class RecordEditTests : IDisposable
+public sealed class EditFieldRefusalTests : IDisposable
 {
     private readonly SourceEditFixture _mod = SourceEditFixture.CompiledPlugin();
 
@@ -2016,7 +2012,6 @@ public sealed class RecordEditTests : IDisposable
 
 public sealed class RecordRemovedMidEditTests : IDisposable
 {
-    private const int Deleted = 0x0020;
     private static readonly FormKey Npc = new(Fallout4Esm, 0x800);
 
     private readonly LoadOrderOfPlugins _plugins = new();
@@ -2065,7 +2060,7 @@ public sealed class RecordRemovedMidEditTests : IDisposable
     }
 }
 
-public sealed partial class SameNamedPluginChangeTests : IDisposable
+public sealed class SameNamedPluginEditTests : IDisposable
 {
     private readonly SameNamedTargetFixture _fx = new();
 
@@ -2098,30 +2093,8 @@ public sealed partial class SameNamedPluginChangeTests : IDisposable
     }
 }
 
-public sealed partial class SkyrimGestureTests : TestInstance
+public sealed class SkyrimTemplatedFieldEditTests() : TestInstance(GameRelease.SkyrimSE)
 {
-    private const string MasterName = "Master.esm";
-    private const string CompiledPluginName = "CompiledPlugin.esp";
-
-    private readonly FormKey _masterInteriorCell;
-    private readonly FormKey _masterPlaced;
-    private readonly PluginAddress _compiledPlugin;
-
-    public SkyrimGestureTests()
-        : base(GameRelease.SkyrimSE)
-    {
-        var master = new Skyrim.SkyrimMod(ModKey.FromFileName(MasterName), Skyrim.SkyrimRelease.SkyrimSE);
-        var interior = new Skyrim.Cell(master) { EditorID = "MasterInterior", WaterHeight = 5f };
-        var placed = new Skyrim.PlacedObject(master) { EditorID = "MasterPlaced", Placement = new Skyrim.Placement { Position = new P3Float(1, 2, 3) } };
-        interior.Persistent.Add(placed);
-        master.Cells.Records.Add(Interior(interior));
-        (_masterInteriorCell, _masterPlaced) = (interior.FormKey, placed.FormKey);
-        Add(master, "MasterMod", compiledPlugin: false);
-
-        var compiledPlugin = new Skyrim.SkyrimMod(ModKey.FromFileName(CompiledPluginName), Skyrim.SkyrimRelease.SkyrimSE);
-        _compiledPlugin = Add(compiledPlugin, "SourceMod");
-    }
-
     [Fact]
     public void AWriteThatChangesATemplatedBit_ThroughItsMemberOrItsStruct_IsRefusedNamingTheBit()
     {
@@ -2143,15 +2116,6 @@ public sealed partial class SkyrimGestureTests : TestInstance
             Assert.Equal(RecordEditRefusal.TemplatedFieldReadOnly, result.Refusal);
             Assert.Contains("Configuration.Flags.Essential", result.Message);
         });
-    }
-
-    private static Skyrim.CellBlock Interior(Skyrim.Cell cell)
-    {
-        var subBlock = new Skyrim.CellSubBlock { BlockNumber = 0, GroupType = Skyrim.GroupTypeEnum.InteriorCellSubBlock };
-        subBlock.Cells.Add(cell);
-        var block = new Skyrim.CellBlock { BlockNumber = 0, GroupType = Skyrim.GroupTypeEnum.InteriorCellBlock };
-        block.SubBlocks.Add(subBlock);
-        return block;
     }
 }
 
@@ -2177,23 +2141,13 @@ public sealed class TranslatedTextEditTests : IDisposable
     }
 }
 
-public sealed partial class WriteGatesOverAFakeSourceTests
+public sealed class EditGatesOverAFakeSourceTests : PluginOverAFakeSource
 {
-    private static readonly string ModFolder = Path.GetFullPath("/fake/mods/FixtureMod");
-    private static readonly PluginAddress Plugin = new("Fixture.esp", "FixtureMod");
     private static readonly string Npc = $"000800:{Plugin.Name}";
 
     private static SourceDocument NpcDocument() =>
         new(Npc, "npc_", "FixtureNpc",
             RecordMint.BareDocument(SharedSchemaReflector.Instance.GetSchemas(GameRelease.Fallout4)["npc_"], GameRelease.Fallout4, Npc, "FixtureNpc"));
-
-    private static IServiceProvider Over(FakeSourceAdapter source)
-    {
-        var entry = new LoadOrderEntry(Plugin.Name, Path.Combine(ModFolder, Plugin.Name), Plugin.Origin, 0, Enabled: true, Winning: true);
-        var holder = new LoadOrderHolder();
-        holder.Apply(SnapshotPlugins.Snapshot("/fake/game", null, GameRelease.Fallout4, [entry]));
-        return TestEditService.Over(holder, source: source);
-    }
 
     private static (RecordEditResult Outcome, EditRecordChanges? Changes) SetHeight(IServiceProvider services, string formKey) =>
         services.GetRequiredService<EditRecordChangesHandler>()
@@ -2243,4 +2197,11 @@ public sealed partial class WriteGatesOverAFakeSourceTests
         Assert.StartsWith(ModFolder, written.Path, StringComparison.Ordinal);
         Assert.Contains("0.75", written.Text, StringComparison.Ordinal);
     }
+}
+
+/// <summary>The bits of a record's raw flags the tests here set, and the width of an exterior cell.</summary>
+file static class RecordBits
+{
+    internal const int Bit9 = 0x0200, Deleted = 0x0020, Persistent = 0x0400, InitiallyDisabled = 0x0800, PartialForm = 0x4000, OffLimits = 0x20000, Compressed = 0x40000;
+    internal const float CellWidth = 4096f;
 }
