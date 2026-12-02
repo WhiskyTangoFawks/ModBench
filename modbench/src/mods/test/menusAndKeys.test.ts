@@ -18,7 +18,7 @@ import { separator, LISTED_MODS, listing, listed } from './viewScene';
 import { viewHolding } from './statusRowScene';
 import { modEntry, sep, overwriteHolding, Shown, Row, over } from './treeScene';
 import { anOriginFile, filesView } from './filesScene';
-import { ModsView, viewOver, modOrderChange, viewOfM, modsOf } from './gestureScene';
+import { ModsView, viewOver, modOrderChange, viewOfM } from './gestureScene';
 import { ALWAYS_ENABLED, tagging, type Find, modM, modN, fileA, fileB, folderTextures, inOverwrite, rowsOf } from './publisherTagScene';
 
 vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
@@ -161,7 +161,7 @@ describe('the Mods view tells its keys, which are handed no row, what the select
   });
 });
 
-describe('the Mods view names its own tags and palette context keys', () => {
+describe('the Mods view names its own palette context keys', () => {
   it('sets modbench.mod.sourceGestureRowsIn to the focused view while it is the Mods or Plugins view, and clears it otherwise', () => {
     const { focusedView } = listed();
     const held = () => seen.contextKeys.get('modbench.mod.sourceGestureRowsIn');
@@ -401,7 +401,7 @@ describe('what the Mods keys read off the selection', () => {
 
 describe('a checkbox click in Mods', () => {
   it('fires enable once over every mod the click checked', async () => {
-    const { view, row, adapter } = modsOf([mod('A', false), mod('B', false)]);
+    const { view, row, adapter } = viewOver([mod('A', false), mod('B', false)]);
 
     view.check([[await row('A'), Checked], [await row('B'), Checked]]);
 
@@ -409,7 +409,7 @@ describe('a checkbox click in Mods', () => {
   });
 
   it('fires disable for the mods it unchecked and enable for the ones it checked, each once', async () => {
-    const { view, row, adapter } = modsOf([mod('On', false), mod('Off')]);
+    const { view, row, adapter } = viewOver([mod('On', false), mod('Off')]);
 
     view.check([[await row('Off'), Unchecked], [await row('On'), Checked]]);
 
@@ -417,7 +417,7 @@ describe('a checkbox click in Mods', () => {
   });
 
   it('ignores a non-mod row (the pinned Overwrite row sharing the tree)', async () => {
-    const { view, row, adapter } = modsOf([mod('A', false)]);
+    const { view, row, adapter } = viewOver([mod('A', false)]);
 
     view.check([[await row('Overwrite'), Checked], [await row('A'), Checked]]);
 

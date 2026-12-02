@@ -172,7 +172,7 @@ function withProgress(
 
 const { Task, CustomExecution, TaskScope } = taskModule();
 
-/** The `vscode` module the Mods view runs against: `vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule)`. */
+/** The `vscode` module the Mods view runs against. */
 export const vscodeModule = {
   ...fakeVscodeModule(),
   TreeItem, TreeItemCollapsibleState, TreeItemCheckboxState, EventEmitter, ThemeIcon, ThemeColor, MarkdownString,

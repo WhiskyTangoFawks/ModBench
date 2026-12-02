@@ -3,7 +3,7 @@ import { file, indexedValueOf, mod } from '../../test/support/indexedValue';
 import { refusing, repositoriesOf, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { progressSteps } from '../../test/support/recordedProgress';
 import { separator } from './viewScene';
-import { ModsView, viewOver, confirming, typing, modsOf } from './gestureScene';
+import { ModsView, viewOver, confirming, typing } from './gestureScene';
 import { TreeItemCheckboxState } from '../../test/support/vscodeMock';
 import { settled } from '../../test/support/eventually';
 
@@ -55,7 +55,7 @@ describe('a checkbox click in Mods', () => {
   const { Checked, Unchecked } = TreeItemCheckboxState;
 
   it('restores every mod row it clicked once the commands end, though one failed (common.md, A gesture that writes, story 2)', async () => {
-    const { view, row, reporter } = modsOf([mod('A'), mod('B', false)], refusing('changeModOrder', 'refused'));
+    const { view, row, reporter } = viewOver([mod('A'), mod('B', false)], { answers: { refusals: refusing('changeModOrder', 'refused') } });
     const [a, b] = [await row('A'), await row('B')];
     const redrawn: unknown[] = [];
     view.treeDataProvider.onDidChangeTreeData?.((rows) => { redrawn.push(rows); });
