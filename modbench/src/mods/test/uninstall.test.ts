@@ -7,7 +7,7 @@ import { mod } from '../../test/support/indexedValue';
 import { separator } from './viewScene';
 import { viewOver, confirming, modOrderChange, trashed } from './gestureScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 describe('uninstall over the selection', () => {
   const mods = [mod('Mod A'), mod('Mod B')];

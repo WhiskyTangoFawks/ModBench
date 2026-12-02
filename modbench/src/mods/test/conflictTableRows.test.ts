@@ -3,7 +3,7 @@ import { file, indexedValueOf, mod } from '../../test/support/indexedValue';
 import { modOrigin } from '../../instanceLoader/fileConflictIndex';
 import { tableOf, shape, winningCells } from './conflictTableScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 describe('the conflict table\'s rows', () => {
   it('has a row for each file the mod shares, as a folder tree, folders first and then files, each by name', async () => {

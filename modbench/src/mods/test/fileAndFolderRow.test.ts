@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { InstanceValue, OriginFile } from '../../instanceLoader/instance';
 import { FakeUri } from '../../test/support/vscodeMock';
-import { labelOf, modsViewOn } from './modsViewOn';
-import { seen } from './modsVscode';
+import { labelOf, modsViewOn } from '../../test/support/modsViewOn';
+import { seen } from '../../test/support/modsVscode';
 import { FileConflictLookup, modOrigin, NO_GAME_FOLDER_ARCHIVED, type CopyAt, type GameFolderArchived, type StackedFile } from '../../instanceLoader/fileConflictIndex';
 import { instanceValueFixture, type ArchiveRead } from '../../test/support/instanceValueFixture';
 import { expectInstanceOf } from '../../test/support/expectInstanceOf';
@@ -17,7 +17,7 @@ import { gameFolderFile } from '../modFileStates';
 import { viewHolding } from './statusRowScene';
 import { anOriginFile, foldersHoldingFiles, filesView } from './filesScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 const PATH = 'textures/decals/stain_d.dds';
 

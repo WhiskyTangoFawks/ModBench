@@ -1,7 +1,7 @@
 import type * as vscode from 'vscode';
 import type { FakeInstance } from '../../test/support/fakeInstance';
-import { modsViewOn } from './modsViewOn';
-import { answers } from './modsVscode';
+import { modsViewOn } from '../../test/support/modsViewOn';
+import { answers } from '../../test/support/modsVscode';
 import type { InstanceValue } from '../../instanceLoader/instance';
 import { present } from '../../ports/present';
 import { MOD_INDICATORS } from '../modFileStates';

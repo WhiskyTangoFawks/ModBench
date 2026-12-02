@@ -3,7 +3,7 @@ import { scriptedDialog } from '../../test/support/surfacingDoubles';
 import { installing, answering } from './installScene';
 import { handedPage } from './fomodScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 describe('the FOMOD installer\'s page, in a tab', () => {
   it('names the missing files in a modal confirmation, and installs without them only on Install anyway', async () => {

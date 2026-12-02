@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
-import { modsViewOn } from './modsViewOn';
+import { modsViewOn } from '../../test/support/modsViewOn';
+import { pkg } from '../../test/support/packageManifest';
+import { requires } from '../../test/support/manifest';
 import { MODS_KEY_ARGS } from '../gestureEntry';
 import { holdRedraws, releaseRedraws } from '../../drivingLib/heldRedraw';
 import { present } from '../../ports/present';
@@ -13,7 +15,7 @@ import type { ModSyncRun } from '../../modCommands/modCommands';
 import { currentBox, listing, SEQUENCE_NOT_READ_YET } from './viewScene';
 import { modEntry, sep, valueOf, over, redraws } from './treeScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 const silentChannel = { error: () => undefined, info: () => undefined };
 
@@ -124,5 +126,17 @@ describe('the Mods view says when the list is empty', () => {
     await settled(() => { expect(view.message).toBe(`${NO_MODS} modlist.txt is not synced: /instance/mods does not exist.`); });
 
     expect(mods.standingLines()).toEqual(['modlist.txt is not synced: /instance/mods does not exist.']);
+  });
+
+  it('the empty list\'s message names the overflow\'s titles of install and create empty mod', async () => {
+    const overflowTitles = present(pkg.contributes.menus['view/title'], "contributes.menus['view/title']")
+      .filter((e) => requires(e.when, 'view == modbench.modList') && e.group?.split('@')[0] === '3_create')
+      .map((e) => present(pkg.contributes.commands.find((c) => c.command === e.command), e.command).title);
+    expect(overflowTitles.length).toBeGreaterThan(0);
+    const { view } = modsViewOn({ value: listing([]) });
+    await settled(() => { expect(view.message).toBeDefined(); });
+    const shown = present(view.message, 'the empty list\'s message');
+    expect(overflowTitles.filter((title) => !shown.includes(title))).toEqual([]);
+    expect(shown).toContain('overflow');
   });
 });

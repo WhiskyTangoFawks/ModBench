@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { modsViewOn } from './modsViewOn';
+import { modsViewOn } from '../../test/support/modsViewOn';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { oneAtATime } from '../../textDocuments/oneAtATime';
 import type { SourceEditing } from '../../textDocuments/sourceEditing';

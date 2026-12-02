@@ -1,5 +1,5 @@
-import { modsViewOn } from './modsViewOn';
-import { seen } from './modsVscode';
+import { modsViewOn } from '../../test/support/modsViewOn';
+import { seen } from '../../test/support/modsVscode';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { scriptedDialog, type ScriptedDialog } from '../../test/support/surfacingDoubles';
 import { present } from '../../ports/present';

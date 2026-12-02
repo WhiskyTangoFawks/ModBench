@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { seen } from './modsVscode';
+import { seen } from '../../test/support/modsVscode';
 import { progressSteps } from '../../test/support/recordedProgress';
 import { MODS_KEY_ARGS } from '../gestureEntry';
 import { Refusal } from '../../drivingLib/refusal';
@@ -9,7 +9,7 @@ import { separator } from './viewScene';
 import { validatorOfThePrompt, typing } from './gestureScene';
 import { renamesOver, renamed } from './renameScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 describe('rename separator', () => {
   const entries = [separator('Group A'), mod('Mod A'), separator('Group B'), separator('Taken Meanwhile')];

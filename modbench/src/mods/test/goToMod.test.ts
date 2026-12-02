@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { modsViewOn } from './modsViewOn';
-import { answers, seen } from './modsVscode';
+import { modsViewOn } from '../../test/support/modsViewOn';
+import { answers, seen } from '../../test/support/modsVscode';
 import { modOrigin } from '../../instanceLoader/fileConflictIndex';
 import { currentBoxOf } from '../../test/support/nameFilterViewHarness';
 import { file, folder, indexedValueOf, mod } from '../../test/support/indexedValue';
@@ -9,7 +9,7 @@ import { present } from '../../ports/present';
 import { modEntry, Shown, ordered, filtered, flattened, parentOfShown } from './treeScene';
 import { PATH } from './gestureScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 const revealOf = (name: string) => ({ label: name, options: { select: true, focus: true } });
 
