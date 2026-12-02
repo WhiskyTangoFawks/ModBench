@@ -2,7 +2,7 @@ import { vi } from 'vitest';
 import type * as vscode from 'vscode';
 import type { Mod, Separator, InstanceValue, EntryRef } from '../../instanceLoader/instance';
 import type { ModlistEntry } from '../../instanceAdapter/instanceAdapter';
-import { modsViewOn } from './modsViewOn';
+import { modsViewOn } from '../../test/support/modsViewOn';
 import { modArgumentOf, separatorArgumentOf } from '../../drivingLib/argument';
 import { present } from '../../ports/present';
 import { TreeItem } from '../../test/support/vscodeMock';

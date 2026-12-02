@@ -1,12 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
-import { existsSync, readFileSync } from 'fs';
+import { existsSync } from 'fs';
 import * as path from 'path';
-import { present } from '../ports/present';
+import { present } from '../../ports/present';
 import {
   TreeItem, TreeItemCollapsibleState, TreeItemCheckboxState, ThemeIcon, ThemeColor, MarkdownString, EventEmitter, Uri,
-} from './support/vscodeMock';
-import { ANY_SOURCE_MOD_KEY, FOLDER_KEY, LOGGED_IN_KEY, PREMIUM_KEY, HAS_REPOSITORY_KEY, INSTANCE_READ_KEY, REPOSITORY_SET_UP_KEY, IN_AN_INSTANCE, holds, isRecord, requires } from './support/manifest';
-import { catalogCommandIds, COMMANDS_MARKDOWN, GESTURES_MARKDOWN, SYSTEM_COMMANDS_MARKDOWN, SPECIFIED_AHEAD_OF_CODE, RETIRED_AHEAD_OF_CODE } from './support/commandsCatalog';
+} from '../support/vscodeMock';
+import { ANY_SOURCE_MOD_KEY, FOLDER_KEY, LOGGED_IN_KEY, PREMIUM_KEY, HAS_REPOSITORY_KEY, INSTANCE_READ_KEY, REPOSITORY_SET_UP_KEY, IN_AN_INSTANCE, holds, requires } from '../support/manifest';
+import { catalogCommandIds, COMMANDS_MARKDOWN, GESTURES_MARKDOWN, SYSTEM_COMMANDS_MARKDOWN, SPECIFIED_AHEAD_OF_CODE, RETIRED_AHEAD_OF_CODE } from '../support/commandsCatalog';
 
 const groupOf = (entry: MenuEntry): string => (entry.group ?? '').split('@')[0] ?? '';
 const orderOf = (entry: MenuEntry): number => Number((entry.group ?? '').split('@')[1] ?? Number.NaN);
@@ -21,149 +21,16 @@ vi.mock('vscode', () => ({
   Uri,
 }));
 
-import { OpenRows } from '../mods/openRows';
-import { ModListProvider, ModNode, OverwriteNode, SeparatorNode } from '../mods/ModListProvider';
-import { MANIFEST } from './support/scanSource';
-import { NO_MOD_STATUSES } from './support/noModStatuses';
-import { FakeInstance } from './support/fakeInstance';
-import { instanceValueFixture } from './support/instanceValueFixture';
-import { CELL_VALUE_SETTING } from '../mods/conflictTableEditor';
-import { CONFLICT_CELL_VALUES } from '../wire/conflictTable';
-import { NO_PLUGINS_MESSAGE } from '../plugins/PluginsTreeProvider';
-import { GREY_INACTIVE_FILES_SETTING } from '../mods/inactiveFiles';
-import { MOD_INDICATORS } from '../mods/modFileStates';
-import { indicatorSetting, PUBLISHER_TAG_INDICATOR } from '../mods/modIndicators';
-import { recordingReporter } from './support/surfacingDoubles';
-
-interface ViewsWelcomeEntry { view: string; contents: string; when?: string; }
-interface ViewEntry { id: string; name: string; when?: string; }
-interface MenuEntry { command: string; when: string; group?: string; icon?: string; }
-interface CommandEntry { command: string; title: string; category: string; icon?: string; }
-interface KeybindingEntry { command: string; key: string; when: string; mac?: string; args?: unknown; }
-interface SettingEntry { description?: string; type?: unknown; default?: unknown; enum?: unknown; scope?: unknown; }
-interface ColorEntry { id: string; }
-interface CustomEditorEntry { viewType: string; }
-interface WalkthroughStep { id: string; title: string; description: string; media: { markdown: string }; completionEvents: string[]; }
-interface WalkthroughEntry { id: string; steps: WalkthroughStep[]; }
-interface UntrustedWorkspaces { supported: unknown; description?: string; }
-
-interface PackageManifest {
-  activationEvents: string[];
-  extensionDependencies: unknown;
-  capabilities: { untrustedWorkspaces: UntrustedWorkspaces };
-  contributes: {
-    viewsWelcome: ViewsWelcomeEntry[];
-    views: Record<string, ViewEntry[]>;
-    menus: Record<string, MenuEntry[]>;
-    commands: CommandEntry[];
-    keybindings: KeybindingEntry[];
-    configuration: { properties: Record<string, SettingEntry> };
-    colors: ColorEntry[];
-    customEditors: CustomEditorEntry[];
-    walkthroughs: WalkthroughEntry[];
-  };
-}
-
-function isString(value: unknown): value is string {
-  return typeof value === 'string';
-}
-function isOptionalString(value: unknown): value is string | undefined {
-  return value === undefined || typeof value === 'string';
-}
-function isArrayOf<T>(value: unknown, isElement: (v: unknown) => v is T): value is T[] {
-  return Array.isArray(value) && value.every(isElement);
-}
-function isRecordOf<T>(value: unknown, isElement: (v: unknown) => v is T): value is Record<string, T> {
-  return isRecord(value) && Object.values(value).every(isElement);
-}
-function isRecordOfArrays<T>(value: unknown, isElement: (v: unknown) => v is T): value is Record<string, T[]> {
-  return isRecord(value) && Object.values(value).every((v) => isArrayOf(v, isElement));
-}
-
-function isViewsWelcomeEntry(v: unknown): v is ViewsWelcomeEntry {
-  return isRecord(v) && isString(v.view) && isString(v.contents) && isOptionalString(v.when);
-}
-function isViewEntry(v: unknown): v is ViewEntry {
-  return isRecord(v) && isString(v.id) && isString(v.name) && isOptionalString(v.when);
-}
-function isMenuEntry(v: unknown): v is MenuEntry {
-  return isRecord(v) && isString(v.command) && isString(v.when) && isOptionalString(v.group) && isOptionalString(v.icon);
-}
-function isCommandEntry(v: unknown): v is CommandEntry {
-  return isRecord(v) && isString(v.command) && isString(v.title) && isString(v.category) && isOptionalString(v.icon);
-}
-function isKeybindingEntry(v: unknown): v is KeybindingEntry {
-  return isRecord(v) && isString(v.command) && isString(v.key) && isString(v.when) && isOptionalString(v.mac);
-}
-function isSettingEntry(v: unknown): v is SettingEntry {
-  return isRecord(v) && isOptionalString(v.description);
-}
-function isColorEntry(v: unknown): v is ColorEntry {
-  return isRecord(v) && isString(v.id);
-}
-function isCustomEditorEntry(v: unknown): v is CustomEditorEntry {
-  return isRecord(v) && isString(v.viewType);
-}
-function isWalkthroughStep(v: unknown): v is WalkthroughStep {
-  return isRecord(v) && isString(v.id) && isString(v.title) && isString(v.description) && isRecord(v.media) && isString(v.media.markdown)
-    && isArrayOf(v.completionEvents, isString);
-}
-function isWalkthroughEntry(v: unknown): v is WalkthroughEntry {
-  return isRecord(v) && isString(v.id) && isArrayOf(v.steps, isWalkthroughStep);
-}
-function capabilitiesOf(raw: unknown): PackageManifest['capabilities'] {
-  if (!isRecord(raw) || !isRecord(raw.untrustedWorkspaces) || !isOptionalString(raw.untrustedWorkspaces.description)) {
-    throw new Error('Expected package.json capabilities.untrustedWorkspaces to be { supported, description? }.');
-  }
-  return { untrustedWorkspaces: { supported: raw.untrustedWorkspaces.supported, description: raw.untrustedWorkspaces.description } };
-}
-
-function parsePackageManifest(raw: unknown): PackageManifest {
-  if (!isRecord(raw) || !isArrayOf(raw.activationEvents, isString)) {
-    throw new Error('Expected package.json to have a string[] activationEvents.');
-  }
-  const { contributes } = raw;
-  if (!isRecord(contributes)) throw new Error('Expected package.json to have a contributes object.');
-  const { viewsWelcome, views, menus, commands, keybindings, configuration, colors, customEditors, walkthroughs } = contributes;
-  if (!isArrayOf(viewsWelcome, isViewsWelcomeEntry)) {
-    throw new Error('Expected contributes.viewsWelcome to be an array of { view, contents, when? }.');
-  }
-  if (!isRecordOfArrays(views, isViewEntry)) {
-    throw new Error('Expected contributes.views to be a map of { id, name, when? } arrays.');
-  }
-  if (!isRecordOfArrays(menus, isMenuEntry)) {
-    throw new Error('Expected contributes.menus to be a map of { command, when, group?, icon? } arrays.');
-  }
-  if (!isArrayOf(commands, isCommandEntry)) {
-    throw new Error('Expected contributes.commands to be an array of { command, title, category, icon? }.');
-  }
-  if (!isArrayOf(keybindings, isKeybindingEntry)) {
-    throw new Error('Expected contributes.keybindings to be an array of { command, key, when }.');
-  }
-  if (!isRecord(configuration) || !isRecordOf(configuration.properties, isSettingEntry)) {
-    throw new Error('Expected contributes.configuration.properties to be a map of { description? }.');
-  }
-  if (!isArrayOf(colors, isColorEntry)) throw new Error('Expected contributes.colors to be an array of { id }.');
-  if (!isArrayOf(customEditors, isCustomEditorEntry)) throw new Error('Expected contributes.customEditors to be an array of { viewType }.');
-  if (!isArrayOf(walkthroughs, isWalkthroughEntry)) {
-    throw new Error('Expected contributes.walkthroughs to be an array of { id, steps: { id, title, media: { markdown }, completionEvents }[] }.');
-  }
-  const { properties } = configuration;
-  return {
-    activationEvents: raw.activationEvents,
-    extensionDependencies: raw.extensionDependencies,
-    capabilities: capabilitiesOf(raw.capabilities),
-    contributes: {
-      viewsWelcome, views, menus, commands, keybindings,
-      configuration: { properties }, colors, customEditors, walkthroughs,
-    },
-  };
-}
+import { CELL_VALUE_SETTING } from '../../mods/conflictTableEditor';
+import { CONFLICT_CELL_VALUES } from '../../wire/conflictTable';
+import { NO_PLUGINS_MESSAGE } from '../../plugins/PluginsTreeProvider';
+import { GREY_INACTIVE_FILES_SETTING } from '../../mods/inactiveFiles';
+import { MOD_INDICATORS } from '../../mods/modFileStates';
+import { indicatorSetting, PUBLISHER_TAG_INDICATOR } from '../../mods/modIndicators';
+import { MANIFEST } from '../support/scanSource';
+import { pkg, type ViewEntry, type MenuEntry, type CommandEntry } from '../support/packageManifest';
 
 const REPOSITORY = 'https://github.com/WhiskyTangoFawks/ModBench';
-const pkg = parsePackageManifest(
-  JSON.parse(readFileSync(MANIFEST, 'utf8')),
-);
 
 type Context = Parameters<typeof holds>[1];
 const inInstance: Context = { [FOLDER_KEY]: 'instance' };
@@ -182,7 +49,6 @@ const expectKeysFiring = (context: Context, expected: readonly Key[]): void => {
 };
 const offeredIn = (entries: readonly MenuEntry[], context: Context): string[] =>
   placed(entries.filter((e) => holds(e.when, context))).map(([command]) => command);
-const contextOf = (node: { contextValue?: string }): string => present(node.contextValue, 'the row\'s own contextValue');
 const without = (facts: Context, fact: string): Context => Object.fromEntries(Object.entries(facts).filter(([key]) => key !== fact));
 const eachMissingFact = (rows: readonly (readonly [string, Context])[]) =>
   rows.flatMap(([command, facts]) => Object.keys(facts).map((fact) => [command, fact, facts] as const));
@@ -250,7 +116,7 @@ describe('package.json getting started (user-docs.md, The walkthrough)', () => {
   });
 
   it('shows each step a markdown file the extension ships', () => {
-    expect(steps.filter(({ media }) => !existsSync(path.join(__dirname, '..', '..', media.markdown))).map(({ id }) => id)).toEqual([]);
+    expect(steps.filter(({ media }) => !existsSync(path.join(path.dirname(MANIFEST), media.markdown))).map(({ id }) => id)).toEqual([]);
   });
 });
 
@@ -1248,15 +1114,14 @@ describe('package.json Mods title bar, menus, keys and palette follow mods.md', 
   const modCreation = [ADD_SEPARATOR_ENTRY, CREATE_EMPTY_ENTRY, INSTALL_ENTRY];
 
   const menus: [contextValue: string, entries: [string, string][]][] = [
-    [contextOf(new ModNode({ kind: 'mod', name: 'X', enabled: true })), [OPEN_FOLDER_ENTRY, OPEN_CONFLICTS_ENTRY, DISABLE_ENTRY, MOVE_ENTRY, RENAME_ENTRY, ...modCreation, COPY_VALUE_ENTRY, UNINSTALL_ROW_ENTRY]],
-    [contextOf(new ModNode({ kind: 'mod', name: 'X', enabled: false, nexusId: '1' })), [OPEN_FOLDER_ENTRY, OPEN_CONFLICTS_ENTRY, VIEW_ON_NEXUS_ENTRY, ENABLE_ENTRY, MOVE_ENTRY, RENAME_ENTRY, ...modCreation, COPY_VALUE_ENTRY, UNINSTALL_ROW_ENTRY]],
+    ['mod hasNexus enabled nonSourceMod', [OPEN_FOLDER_ENTRY, OPEN_CONFLICTS_ENTRY, VIEW_ON_NEXUS_ENTRY, DISABLE_ENTRY, MOVE_ENTRY, RENAME_ENTRY, ...modCreation, VERSION_IN_GIT_ENTRY, COPY_VALUE_ENTRY, UNINSTALL_ROW_ENTRY]],
+    ['mod disabled nonSourceMod', [OPEN_FOLDER_ENTRY, OPEN_CONFLICTS_ENTRY, ENABLE_ENTRY, MOVE_ENTRY, RENAME_ENTRY, ...modCreation, VERSION_IN_GIT_ENTRY, COPY_VALUE_ENTRY, UNINSTALL_ROW_ENTRY]],
     ['mod enabled holdsPlugin nonSourceMod', [OPEN_FOLDER_ENTRY, OPEN_CONFLICTS_ENTRY, DISABLE_ENTRY, MOVE_ENTRY, RENAME_ENTRY, ...modCreation, VERSION_IN_GIT_ENTRY, COPY_VALUE_ENTRY, UNINSTALL_ROW_ENTRY]],
     ['mod enabled holdsPlugin sourceMod', [OPEN_FOLDER_ENTRY, OPEN_SOURCE_ENTRY, OPEN_CONFLICTS_ENTRY, DISABLE_ENTRY, MOVE_ENTRY, RENAME_ENTRY, ...modCreation, COPY_VALUE_ENTRY, UNINSTALL_ROW_ENTRY]],
     ['mod disabled sourceMod', [OPEN_FOLDER_ENTRY, OPEN_SOURCE_ENTRY, OPEN_CONFLICTS_ENTRY, ENABLE_ENTRY, MOVE_ENTRY, RENAME_ENTRY, ...modCreation, COPY_VALUE_ENTRY, UNINSTALL_ROW_ENTRY]],
-    ['mod enabled holdsPlugin', [OPEN_FOLDER_ENTRY, OPEN_CONFLICTS_ENTRY, DISABLE_ENTRY, MOVE_ENTRY, RENAME_ENTRY, ...modCreation, COPY_VALUE_ENTRY, UNINSTALL_ROW_ENTRY]],
     ['mod enabled nonSourceMod', [OPEN_FOLDER_ENTRY, OPEN_CONFLICTS_ENTRY, DISABLE_ENTRY, MOVE_ENTRY, RENAME_ENTRY, ...modCreation, VERSION_IN_GIT_ENTRY, COPY_VALUE_ENTRY, UNINSTALL_ROW_ENTRY]],
-    [contextOf(new SeparatorNode({ kind: 'separator', name: 'S', enabled: true }, [])), [MOVE_ENTRY, ADD_SEPARATOR_ENTRY, ['modbench.separator.rename', '3_create'], COPY_VALUE_ENTRY, ['modbench.separator.delete', '6_destroy']]],
-    [contextOf(new OverwriteNode([], 'MO2')), [OPEN_FOLDER_ENTRY]],
+    ['separator', [MOVE_ENTRY, ADD_SEPARATOR_ENTRY, ['modbench.separator.rename', '3_create'], COPY_VALUE_ENTRY, ['modbench.separator.delete', '6_destroy']]],
+    ['runtimeOutput', [OPEN_FOLDER_ENTRY]],
     ['file', [OPEN_FOLDER_ENTRY, COPY_VALUE_ENTRY]],
     ['file conflict', [OPEN_FOLDER_ENTRY, GO_TO_MOD_ENTRY, COPY_VALUE_ENTRY]],
     ['file conflict losing', [OPEN_FOLDER_ENTRY, COMPARE_FILE_ENTRY, GO_TO_MOD_ENTRY, COPY_VALUE_ENTRY]],
@@ -1382,16 +1247,6 @@ describe('package.json Mods title bar, menus, keys and palette follow mods.md', 
     const mods = { focusedView: 'modbench.modList', ...inInstance };
     expect(paletteOffers('modbench.mod.viewOnNexus', { ...mods, 'modbench.mod.nexusRowIn': 'modbench.modList' })).toBe(true);
     expect(paletteOffers('modbench.mod.viewOnNexus', { ...mods, 'modbench.mod.nexusRowIn': 'modbench.downloads' })).toBe(false);
-  });
-
-  it('the empty list\'s message names the overflow\'s titles of install and create empty mod', () => {
-    const overflowTitles = inModsView('view/title').filter((e) => groupOf(e) === '3_create')
-      .map((e) => present(pkg.contributes.commands.find((c) => c.command === e.command), e.command).title);
-    expect(overflowTitles.length).toBeGreaterThan(0);
-    const instance = new FakeInstance(instanceValueFixture({ mods: [] }));
-    const shown = present(new ModListProvider({ reporter: recordingReporter(), statuses: NO_MOD_STATUSES, instance, open: new OpenRows(instance) }).viewMessage(), 'the empty list\'s message');
-    expect(overflowTitles.filter((title) => !shown.includes(title))).toEqual([]);
-    expect(shown).toContain('overflow');
   });
 });
 

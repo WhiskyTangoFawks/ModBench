@@ -1,6 +1,6 @@
 import { afterEach, describe, it, expect, vi, onTestFinished } from 'vitest';
-import { everyChainedPromiseSettled, modsViewOn } from './modsViewOn';
-import type { FakeWebviewPanel } from './modsVscode';
+import { everyChainedPromiseSettled, modsViewOn } from '../../test/support/modsViewOn';
+import type { FakeWebviewPanel } from '../../test/support/modsVscode';
 import { file, indexedValueOf, mod } from '../../test/support/indexedValue';
 import type { InstanceValue } from '../../instanceLoader/instance';
 import { CONFLICT_TABLE_SHOWN } from '../../wire/conflictTable';
@@ -12,7 +12,7 @@ import { present } from '../../ports/present';
 import { settled } from '../../test/support/eventually';
 import { READY, Held, stamped, copiesOf, copiesAnswering, openedOn, tableOf, shownOn, tablesOf, shared } from './conflictTableScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 function shut(): { readonly gate: Promise<void>; readonly open: () => void } {
   let open = (): void => undefined;

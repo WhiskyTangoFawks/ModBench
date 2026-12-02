@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import type * as vscode from 'vscode';
-import { modsViewOn } from './modsViewOn';
-import { answers, changeSetting, seen } from './modsVscode';
+import { modsViewOn } from '../../test/support/modsViewOn';
+import { answers, changeSetting, seen } from '../../test/support/modsVscode';
 import type { InstanceValue, OriginFile, PublisherTag } from '../../instanceLoader/instance';
 import type { ModlistEntry, PublisherConfiguration } from '../../instanceAdapter/instanceAdapter';
 import { present } from '../../ports/present';
@@ -14,7 +14,7 @@ import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { separator } from './viewScene';
 import { Shown, indicatorSetting, shownWith, uriOf, OVERWRITES, groupedMiddleOfThree } from './indicatorScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 const listenToEachDecorationProvider = () => {
   const listeners = seen.decorationProviders.map((provider) => {

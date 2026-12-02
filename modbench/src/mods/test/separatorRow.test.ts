@@ -5,7 +5,7 @@ import { status } from '../../test/support/modStatusFixture';
 import { versionedMod, viewHolding } from './statusRowScene';
 import { shownWith, uriOf, OVERWRITES, groupedMiddleOfThree } from './indicatorScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 describe('a separator row (mods.md, A row, Separator)', () => {
   it('has the URI its indicators are drawn on, and no icon from the file icon theme', async () => {

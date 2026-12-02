@@ -1,6 +1,6 @@
 import type { ModStatus } from '../../manifestAdapter/manifestAdapter';
 import type { InstanceValue } from '../../instanceLoader/instance';
-import { modsViewOn } from './modsViewOn';
+import { modsViewOn } from '../../test/support/modsViewOn';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { HeldModStatuses } from './heldModStatuses';
 import { file, folder, mod as unversioned } from '../../test/support/indexedValue';

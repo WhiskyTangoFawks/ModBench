@@ -1,6 +1,6 @@
 import { expect } from 'vitest';
-import { modsViewOn } from './modsViewOn';
-import { answers } from './modsVscode';
+import { modsViewOn } from '../../test/support/modsViewOn';
+import { answers } from '../../test/support/modsVscode';
 import { Uri } from '../../test/support/vscodeMock';
 import { downloadedFileRowFixture } from '../../test/support/downloadedFileRowFixture';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';

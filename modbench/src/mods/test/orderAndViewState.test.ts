@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { ModlistEntry } from '../../instanceAdapter/instanceAdapter';
-import { modsViewOn, everyChainedPromiseSettled } from './modsViewOn';
+import { modsViewOn, everyChainedPromiseSettled } from '../../test/support/modsViewOn';
 import { ThemeColor, ThemeIcon } from '../../test/support/vscodeMock';
 import { instanceValueFixture, type ArchiveRead } from '../../test/support/instanceValueFixture';
 import { settled } from '../../test/support/eventually';
@@ -10,7 +10,7 @@ import { currentBox, separator, LISTED_MODS, listing, listed } from './viewScene
 import { modEntry, sep, Shown, over, filtered, flattened, winningAtTop } from './treeScene';
 import { anOriginFile, filesView, shown, Collapsed, Expanded, None } from './filesScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 type ShownView = ReturnType<typeof modsViewOn>['view'];
 

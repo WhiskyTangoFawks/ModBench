@@ -1,17 +1,17 @@
 import { describe, it, expect, vi } from 'vitest';
-import { answers, seen } from './modsVscode';
+import { answers, seen } from '../../test/support/modsVscode';
 import { Refusal } from '../../drivingLib/refusal';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { present } from '../../ports/present';
 import { modCommands } from '../../modCommands/modCommands';
 import { fakeInstanceAdapter, modFoldersOf, readingFixture, refusing, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { mod } from '../../test/support/indexedValue';
-import { installs } from './modsViewOn';
+import { installs } from '../../test/support/modsViewOn';
 import { separator } from './viewScene';
 import { viewOver, modOrderChange, validatorOfThePrompt, typing, nothingOpened } from './gestureScene';
 import { installing, PICKED, answering, ON_THE_PAGE } from './installScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 const NEW_MOD = { kind: 'new', name: 'New Mod' } as const;
 

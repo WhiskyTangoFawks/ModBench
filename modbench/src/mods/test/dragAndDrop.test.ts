@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { modsViewOn } from './modsViewOn';
-import { seen } from './modsVscode';
+import { modsViewOn } from '../../test/support/modsViewOn';
+import { seen } from '../../test/support/modsVscode';
 import { present } from '../../ports/present';
 import { DataTransfer, DataTransferItem, FakeCancellationToken } from '../../test/support/vscodeMock';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
@@ -13,7 +13,7 @@ import { modEntry, sep, Row, over, winningAtTop, redraws, nameOf } from './treeS
 import { anOriginFile, filesView } from './filesScene';
 import { SORT, moved } from './gestureScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 const MODLIST_MIME = 'application/vnd.medit.modlist-node';
 

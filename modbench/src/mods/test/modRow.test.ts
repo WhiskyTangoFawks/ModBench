@@ -1,12 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
-import { modsViewOn } from './modsViewOn';
+import { modsViewOn } from '../../test/support/modsViewOn';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { status } from '../../test/support/modStatusFixture';
 import { file, indexedValueOf } from '../../test/support/indexedValue';
 import { viewHolding } from './statusRowScene';
 import { modEntry, over, ordered, filtered, winningAtTop } from './treeScene';
+import { listed } from './viewScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 describe('a mod\'s label leads with its position in mod order (mods.md, A row, Mod)', () => {
   it('counts from the losing end at 0, a separator taking a place as MO2 gives it a priority', async () => {
@@ -92,5 +93,15 @@ describe('a mod row says its status against its manifest after its version (mods
     statuses.answer([status('ModA', { noManifest: true })]);
 
     expect([fired.mock.calls.length, (await row('ModA')).description]).toEqual([1, '1.0 · no manifest']);
+  });
+});
+
+describe('a mod row\'s tooltip (mods.md, A row, Mod)', () => {
+  it('says the tooltip of a mod\'s row, and none for a separator or a mod it lists no row for', () => {
+    const { mods } = listed();
+
+    expect([
+      mods.tooltipOf({ kind: 'mod', name: 'Harder VATS' }), mods.tooltipOf({ kind: 'separator', name: 'Unassigned (Modlist Development)' }), mods.tooltipOf({ kind: 'mod', name: 'Gone' }),
+    ]).toEqual(['Harder VATS', undefined, undefined]);
   });
 });

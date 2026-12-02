@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import type * as vscode from 'vscode';
-import { modsViewOn } from './modsViewOn';
-import { readFile, seen } from './modsVscode';
+import { modsViewOn } from '../../test/support/modsViewOn';
+import { readFile, seen } from '../../test/support/modsVscode';
 import { modOrigin } from '../../instanceLoader/fileConflictIndex';
 import { FakeUri } from '../../test/support/vscodeMock';
 import { expectInstanceOf } from '../../test/support/expectInstanceOf';
@@ -10,7 +10,7 @@ import { file, folder, indexedValueOf, mod } from '../../test/support/indexedVal
 import { registerArchiveFiles } from '../archiveFiles';
 import { PATH } from './gestureScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 const ARCHIVE = '/instance/Alone/Alone.ba2';
 

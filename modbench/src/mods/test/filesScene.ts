@@ -1,7 +1,7 @@
 import type { InstanceValue, OriginFile, OriginFolder } from '../../instanceLoader/instance';
 import type { ModlistEntry } from '../../instanceAdapter/instanceAdapter';
 import { TreeItemCollapsibleState } from '../../test/support/vscodeMock';
-import { labelOf, modsViewOn } from './modsViewOn';
+import { labelOf, modsViewOn } from '../../test/support/modsViewOn';
 import { modArgumentOf } from '../../drivingLib/argument';
 import { instanceValueFixture, type ArchiveRead } from '../../test/support/instanceValueFixture';
 import { Shown, Row } from './treeScene';

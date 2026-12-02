@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, onTestFinished } from 'vitest';
-import { modsViewOn } from './modsViewOn';
+import { modsViewOn } from '../../test/support/modsViewOn';
 import { file, indexedValueOf, mod } from '../../test/support/indexedValue';
 import { ModStatuses } from '../../modStatus/modStatuses';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -14,7 +14,7 @@ import { currentBox, LISTED_MODS, listing, listed } from './viewScene';
 import { viewHolding } from './statusRowScene';
 import { modEntry, filtered, redraws, nameOf } from './treeScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 describe('the Mods view is a tree whose rows select several at once (common.md, story 6; mods.md)', () => {
   it('selects several rows and has Collapse All', () => {

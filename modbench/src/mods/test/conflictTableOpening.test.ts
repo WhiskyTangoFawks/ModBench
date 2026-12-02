@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { modsViewOn } from './modsViewOn';
-import { seen, vscodeModule } from './modsVscode';
+import { modsViewOn } from '../../test/support/modsViewOn';
+import { seen, vscodeModule } from '../../test/support/modsVscode';
 import { mod } from '../../test/support/indexedValue';
 import { FakeInstance } from '../../test/support/fakeInstance';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
@@ -8,7 +8,7 @@ import { fakeInstanceAdapter, readingFixture, type InstanceAnswers } from '../..
 import { Uri } from '../../test/support/vscodeMock';
 import { Held, copiesAnswering, column, openedOn, shared } from './conflictTableScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 describe('open conflicts', () => {
   const conflictTableUri = (name: string) => Uri.from({ scheme: 'modbench-conflicts', path: `/${name}.modbench-conflicts` });
