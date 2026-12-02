@@ -260,8 +260,7 @@ public sealed partial class WholeSetRefusalTests
 
     private static long Held(LoadOrderHolder holder) => holder.Held.Require().Version;
 
-    private static string FirstNpc(OpenedIndex index) =>
-        Assert.Single(index.Queries.Selected("SELECT form_key FROM npc_")).GetProperty("form_key").GetString().Require();
+    private static string FirstNpc(OpenedIndex index) => Assert.Single(index.ListedIn(FirstPlugin)).FormKey;
 
     private static ScatteredFixtureData Fixture() =>
         new PluginFixtureBuilder("whole-set-refusal")
