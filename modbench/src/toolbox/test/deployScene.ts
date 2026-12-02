@@ -7,7 +7,7 @@ import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { present } from '../../ports/present';
 import type { InstanceSubscriber } from '../../instanceLoader/instance';
 import type { DeployCommands, DeployResult, MoveToOverwriteResult, PurgeResult } from '../../instanceCommands/deploy';
-import { handlers, executeCommand, collections } from './deployVscode';
+import { handlers, executeCommand, collections } from './toolboxCommandsVscode';
 
 export const value = instanceValueFixture();
 export const UNCHANGED = { kind: 'unchanged', renamed: [] } as const;

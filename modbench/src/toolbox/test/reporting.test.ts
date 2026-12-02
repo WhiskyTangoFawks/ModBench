@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-vi.mock('vscode', async () => (await import('./deployVscode')).deployVscode());
+vi.mock('vscode', async () => (await import('./toolboxCommandsVscode')).toolboxCommandsVscode());
 
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { registerDeployCommands } from '../deployGesture';
@@ -10,7 +10,7 @@ import { instanceOver } from '../../test/support/instanceOver';
 import type { DeployCommands } from '../../instanceCommands/deploy';
 import { settled } from '../../test/support/eventually';
 import { DiagnosticSeverity, uriParse } from '../../test/support/vscodeMock';
-import { collections } from './deployVscode';
+import { collections } from './toolboxCommandsVscode';
 import { value, NOTHING_DEPLOYED, subscribers, inDeployed, deployAnswering, inDeployTests } from './deployScene';
 
 inDeployTests();
