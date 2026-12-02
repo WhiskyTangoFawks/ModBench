@@ -1,13 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('vscode', () => import('./vscodeHost'));
+vi.mock('vscode', () => import('../../test/support/vscodeHost'));
 
-import { settle, clientHoldingNothing, pluginsOver, indexedOver, pluginsOf, factsOver } from './pluginsOver';
+import { settle, clientHoldingNothing, pluginsOver, indexedOver, pluginsOf, factsOver } from '../../test/support/pluginsOver';
 import type { PutLoadOrderResult } from '../../instanceCommands/loadOrder';
 import type { PluginMetadata } from '../../client';
 import { holdsLoadOrder, changeNamesPlugin, holdsNoLoadOrder, type Holds } from '../../test/support/says';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
-import { host } from './vscodeHost';
+import { host } from '../../test/support/vscodeHost';
 import { EMPTY_SNAPSHOT, pluginMetadataFixture, recordTypeCountFixture } from '../../test/support/fixtures';
 import type { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { settled } from '../../test/support/eventually';

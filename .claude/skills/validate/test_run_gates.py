@@ -72,10 +72,6 @@ class GateRepo(unittest.TestCase):
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(text)
 
-    def switch_on(self, script: str) -> None:
-        switched = self.validate / script
-        switched.write_text(switched.read_text().replace("\nFAILS_THE_RUN = False", "\nFAILS_THE_RUN = True"))
-
     def gates(self, *flags, **env):
         clean = {k: v for k, v in os.environ.items() if k != "BUILD_SLOT_HELD"}
         return subprocess.run(["bash", str(self.validate / "run-gates.sh"), *flags],
@@ -182,14 +178,11 @@ class TestLocations(GateRepo):
         super().setUp()
         shutil.copy(SCRIPT.parent / "check_test_locations.py", self.validate)
 
-    def run_with_a_test_file_out_of_place(self) -> str:
+    def test_a_test_file_out_of_place_is_named_and_fails_the_run(self) -> None:
         self.write("modbench/src/a.test.ts", "x")
         git(self.repo, "add", ".")
         git(self.repo, "commit", "-q", "-m", "test")
-        return self.gates("--comments").stdout
-
-    def test_a_test_file_out_of_place_is_named_and_fails_the_run(self) -> None:
-        stdout = self.run_with_a_test_file_out_of_place()
+        stdout = self.gates("--comments").stdout
         self.assertIn("=== Test files out of place ===\nmodbench/src/a.test.ts\n--- 1 TEST FILES OUT OF PLACE ---\n", stdout)
         self.assertIn("--- TEST LOCATION GATE FAILED ---", stdout)
 
@@ -232,6 +225,10 @@ fi
         git(self.repo, "add", ".")
         git(self.repo, "commit", "-q", "-m", "projects")
         git(self.repo, "checkout", "-q", "-b", "feature")
+
+    def switch_on(self, script: str) -> None:
+        switched = self.validate / script
+        switched.write_text(switched.read_text().replace("\nFAILS_THE_RUN = False", "\nFAILS_THE_RUN = True"))
 
     def project(self, name, *references):
         test_sdk = '<PackageReference Include="Microsoft.NET.Test.Sdk" />' if name.endswith(".Tests") else ""

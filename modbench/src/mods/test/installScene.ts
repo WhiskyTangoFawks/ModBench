@@ -5,7 +5,7 @@ import { Uri } from '../../test/support/vscodeMock';
 import { downloadedFileRowFixture } from '../../test/support/downloadedFileRowFixture';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { downloadedFilesOf, fakeInstanceAdapter, modFoldersOf, readingFixture, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
-import { mod } from './indexedValue';
+import { mod } from '../../test/support/indexedValue';
 
 export const installing = (answered: InstanceAnswers = {}) => modsViewOn({
   value: instanceValueFixture({ mods: [mod('Harder VATS')], downloadedFiles: { kind: 'listed', rows: [downloadedFileRowFixture('foo.7z')] } }),

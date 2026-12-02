@@ -1,4 +1,4 @@
-import { factsOver, type Shown } from './pluginsOver';
+import { factsOver, type Shown } from '../../test/support/pluginsOver';
 import type { PluginLoadFailure, PluginMetadata } from '../../client';
 import { pluginMetadataFixture } from '../../test/support/fixtures';
 

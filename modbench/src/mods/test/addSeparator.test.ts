@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { seen } from './modsVscode';
 import { Refusal } from '../../drivingLib/refusal';
 import { AgentCall } from '../../drivingLib/agentGesture';
-import { mod } from './indexedValue';
+import { mod } from '../../test/support/indexedValue';
 import { separator } from './viewScene';
 import { viewOver, modOrderChange, validatorOfThePrompt, typing } from './gestureScene';
 

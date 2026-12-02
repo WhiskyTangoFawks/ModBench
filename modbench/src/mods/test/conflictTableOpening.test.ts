@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { modsViewOn } from './modsViewOn';
 import { seen, vscodeModule } from './modsVscode';
-import { mod } from './indexedValue';
+import { mod } from '../../test/support/indexedValue';
 import { FakeInstance } from '../../test/support/fakeInstance';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { fakeInstanceAdapter, readingFixture, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';

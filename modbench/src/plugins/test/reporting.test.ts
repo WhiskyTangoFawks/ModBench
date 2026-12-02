@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('vscode', () => import('./vscodeHost'));
+vi.mock('vscode', () => import('../../test/support/vscodeHost'));
 
-import { DiagnosticSeverity, host, Uri } from './vscodeHost';
-import { factsOver, pluginsOf, pluginsOver } from './pluginsOver';
+import { DiagnosticSeverity, host, Uri } from '../../test/support/vscodeHost';
+import { factsOver, pluginsOf, pluginsOver } from '../../test/support/pluginsOver';
 import { pluginMetadataFixture } from '../../test/support/fixtures';
 import { settled, settled as until } from '../../test/support/eventually';
 import { FakeInstance } from '../../test/support/fakeInstance';

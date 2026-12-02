@@ -14,7 +14,7 @@ import { assertOnlyChanged, cloneCorpusFixture, snapshotTree } from '../../test/
 import { fakeInstallationFileReader } from '../../test/support/fakeInstallationFileReader';
 import { FOMOD_PAGE } from './fomodDialogDouble';
 import { settled } from '../../test/support/eventually';
-import { instanceOnDisk, mo2InstanceHolding } from './instanceOnDisk';
+import { instanceOnDisk, mo2InstanceHolding } from '../../test/support/instanceOnDisk';
 import { expectKind } from '../../test/support/expectKind';
 import { onPosix } from '../../test/support/platform';
 

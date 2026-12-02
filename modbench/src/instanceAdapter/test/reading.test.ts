@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { thisMachine } from '../openInstance';
 import { CHECK_THE_DISK, type InstanceAdapter, type Reread, type Machine, type ManagerRunning, type PluginsProvided } from '../instanceAdapter';
-import { downloadsUnresolvable, gameOnDisk } from './instanceOnDisk';
+import { downloadsUnresolvable, gameOnDisk } from '../../test/support/instanceOnDisk';
 import { runningProgram } from './runningProgram';
 import { adapterOver, readInstanceOf } from '../../test/support/adapterOver';
 import { cloneCorpusFixture, DEFAULT_MODLIST, DEFAULT_PLUGINS } from '../../test/support/corpusFixture';

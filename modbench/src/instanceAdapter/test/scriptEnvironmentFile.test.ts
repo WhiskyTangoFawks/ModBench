@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InstanceAdapter } from '../instanceAdapter';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { adapterOver } from '../../test/support/adapterOver';
-import { instanceOnDisk } from './instanceOnDisk';
+import { instanceOnDisk } from '../../test/support/instanceOnDisk';
 
 vi.mock('vscode', () => fakeVscodeModule());
 

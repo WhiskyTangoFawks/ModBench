@@ -6,7 +6,7 @@ import type { InstanceValue } from '../../instanceLoader/instance';
 import { present } from '../../ports/present';
 import { MOD_INDICATORS } from '../modFileStates';
 import { ThemeColor } from '../../test/support/vscodeMock';
-import { file, indexedValueOf, mod } from './indexedValue';
+import { file, indexedValueOf, mod } from '../../test/support/indexedValue';
 import { separator } from './viewScene';
 
 export type Shown = ReturnType<typeof modsViewOn<FakeInstance>>;

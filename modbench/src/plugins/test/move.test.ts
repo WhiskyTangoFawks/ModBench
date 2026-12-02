@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, onTestFinished } from 'vitest';
 
-vi.mock('vscode', () => import('./vscodeHost'));
+vi.mock('vscode', () => import('../../test/support/vscodeHost'));
 
-import { host } from './vscodeHost';
-import { indexedOver, pluginsOver } from './pluginsOver';
+import { host } from '../../test/support/vscodeHost';
+import { indexedOver, pluginsOver } from '../../test/support/pluginsOver';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { Refusal } from '../../drivingLib/refusal';
 import { RefusedWrite, surfaceManagerRunning } from '../../drivingLib/writingGesture';

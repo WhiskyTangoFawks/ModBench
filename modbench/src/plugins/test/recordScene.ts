@@ -1,5 +1,5 @@
 import type * as vscode from 'vscode';
-import { host, TreeItemCollapsibleState } from './vscodeHost';
+import { host, TreeItemCollapsibleState } from '../../test/support/vscodeHost';
 import { type RecordSummary, type CellSummary, type InteriorCellBlock, type PluginAddress } from '../../client';
 import type { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { browserClient, browserOver, type Browsed, type Browser, type BrowserAnswers, type ContainerChildSummary, recordRow, soleGroup } from './browserRows';

@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('vscode', () => import('./vscodeHost'));
+vi.mock('vscode', () => import('../../test/support/vscodeHost'));
 
-import { host } from './vscodeHost';
-import { clientHoldingNothing, pluginsOver } from './pluginsOver';
+import { host } from '../../test/support/vscodeHost';
+import { clientHoldingNothing, pluginsOver } from '../../test/support/pluginsOver';
 import type { InstanceValue } from '../../instanceLoader/instance';
 import type { LoadOrderPlugin } from '../../instanceLoader/loadOrderSnapshot';
 import { FakeInstance } from '../../test/support/fakeInstance';

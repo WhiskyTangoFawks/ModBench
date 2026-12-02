@@ -8,7 +8,7 @@ import { type Machine, type Depot, type InstanceAdapter, dataFolderFile, type Ga
 import { INSTALLED_DEPOT, writeAppManifestOfDepot } from './steamAppManifestFixture';
 import { GAME_FOLDER_SETTING_ID } from '../../test/support/gameFolderSetting';
 import { onPosix, onWindows } from '../../test/support/platform';
-import { instanceOnDisk, qSettingsPath, settingsNaming, mo2InstanceHolding, type HeldInstance, gameOnDisk } from './instanceOnDisk';
+import { instanceOnDisk, qSettingsPath, settingsNaming, mo2InstanceHolding, type HeldInstance, gameOnDisk } from '../../test/support/instanceOnDisk';
 import { steamGameIn, steamIn, steamPrefixIn, FO4_APP_ID, libraryFolders } from './steamOnDisk';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { versionInfo, windowsProgram } from './windowsProgram';

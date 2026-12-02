@@ -3,7 +3,7 @@ import { AgentCall } from '../../drivingLib/agentGesture';
 import { scriptedDialog } from '../../test/support/surfacingDoubles';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { refusing, repositoriesOf, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
-import { mod } from './indexedValue';
+import { mod } from '../../test/support/indexedValue';
 import { separator } from './viewScene';
 import { viewOver, confirming, modOrderChange, trashed } from './gestureScene';
 

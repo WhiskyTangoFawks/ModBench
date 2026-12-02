@@ -1,6 +1,6 @@
 import { expect } from 'vitest';
-import { settle, pluginsOf } from './pluginsOver';
-import { host, Uri } from './vscodeHost';
+import { settle, pluginsOf } from '../../test/support/pluginsOver';
+import { host, Uri } from '../../test/support/vscodeHost';
 import { FOUND } from './treeScene';
 import type { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import type { InstanceValue } from '../../instanceLoader/instance';

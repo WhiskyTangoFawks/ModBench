@@ -8,7 +8,7 @@ import { present } from '../../ports/present';
 import { TreeItem } from '../../test/support/vscodeMock';
 import { expectInstanceOf } from '../../test/support/expectInstanceOf';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
-import { file } from './indexedValue';
+import { file } from '../../test/support/indexedValue';
 import { currentBox } from './viewScene';
 
 export const modEntry = (name: string, enabled = true, extra: Partial<Mod> = {}): Mod => ({ kind: 'mod', name, enabled, ...extra });

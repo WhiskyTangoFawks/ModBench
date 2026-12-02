@@ -1,7 +1,7 @@
 import { afterEach, describe, it, expect, vi, onTestFinished } from 'vitest';
 import { everyChainedPromiseSettled, modsViewOn } from './modsViewOn';
 import type { FakeWebviewPanel } from './modsVscode';
-import { file, indexedValueOf, mod } from './indexedValue';
+import { file, indexedValueOf, mod } from '../../test/support/indexedValue';
 import type { InstanceValue } from '../../instanceLoader/instance';
 import { CONFLICT_TABLE_SHOWN } from '../../wire/conflictTable';
 import { FakeInstance } from '../../test/support/fakeInstance';

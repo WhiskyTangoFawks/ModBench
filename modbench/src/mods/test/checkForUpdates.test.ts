@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { modsViewOn } from './modsViewOn';
-import { file, folder, indexedValueOf } from './indexedValue';
+import { file, folder, indexedValueOf } from '../../test/support/indexedValue';
 import { progressSteps } from '../../test/support/recordedProgress';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { checkForUpdatesOver } from '../../modCommands/checkForUpdates';

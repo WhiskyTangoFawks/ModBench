@@ -10,7 +10,7 @@ import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { HeldModStatuses } from './heldModStatuses';
 import { status } from '../../test/support/modStatusFixture';
 import { settled } from '../../test/support/eventually';
-import { file, folder, indexedValueOf, mod } from './indexedValue';
+import { file, folder, indexedValueOf, mod } from '../../test/support/indexedValue';
 import { modOrigin, FileConflictLookup, RUNTIME_OUTPUT } from '../../instanceLoader/fileConflictIndex';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

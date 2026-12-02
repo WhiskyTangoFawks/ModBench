@@ -25,7 +25,7 @@ SCANS_AND_SHARED = ('MEditService/MEditService.Architecture.Tests/', 'MEditServi
 class Box(NamedTuple):
     name: str
     source: str
-    tests: str
+    test_folder: str
 
 
 def boxes(tracked: list[str]) -> list[Box]:
@@ -43,7 +43,7 @@ def folders_below(prefix: str, path: str) -> list[str]:
     return [folder.casefold() for folder in path[len(prefix):].split('/')[:-1]]
 
 
-def parts(box: Box, sources: list[str], tracked: list[str]) -> set[str]:
+def part_names(box: Box, sources: list[str], tracked: list[str]) -> set[str]:
     """The box's name and each folder of its source, outside its test folders and the boxes inside it."""
     inner = tuple(source for source in sources if source != box.source and source.startswith(box.source))
     names = {box.name.casefold()}
@@ -55,12 +55,12 @@ def parts(box: Box, sources: list[str], tracked: list[str]) -> set[str]:
 
 def out_of_place(tracked: list[str]) -> list[str]:
     found = boxes(tracked)
-    parts_by_tests = {box.tests: parts(box, [box.source for box in found], tracked) for box in found}
+    parts_by_test_folder = {box.test_folder: part_names(box, [box.source for box in found], tracked) for box in found}
 
     def placed(path: str) -> bool:
-        tests = next((tests for tests in parts_by_tests if path.startswith(tests)), None)
+        test_folder = next((folder for folder in parts_by_test_folder if path.startswith(folder)), None)
         return path.startswith(SCANS_AND_SHARED) or (
-            tests is not None and not parts_by_tests[tests].intersection(folders_below(tests, path)))
+            test_folder is not None and not parts_by_test_folder[test_folder].intersection(folders_below(test_folder, path)))
 
     return [path for path in tracked if (FRONTEND_TEST.match(path) or BACKEND_TEST.match(path)) and not placed(path)]
 

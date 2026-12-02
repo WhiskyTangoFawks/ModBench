@@ -1,7 +1,7 @@
 import type { InstanceValue, Mod, OriginFile, OriginFolder } from '../../instanceLoader/instance';
 import type { ModlistEntry } from '../../instanceAdapter/instanceAdapter';
 import { buildFileConflictIndex, indexReusing, stackReusing, type LoadedArchive } from '../../instanceLoader/fileConflictIndex';
-import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { instanceValueFixture } from './instanceValueFixture';
 
 export const mod = (name: string, enabled = true): Mod => ({ kind: 'mod', name, enabled });
 

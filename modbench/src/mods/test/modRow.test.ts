@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { modsViewOn } from './modsViewOn';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { status } from '../../test/support/modStatusFixture';
-import { file, indexedValueOf } from './indexedValue';
+import { file, indexedValueOf } from '../../test/support/indexedValue';
 import { viewHolding } from './statusRowScene';
 import { modEntry, over, ordered, filtered, winningAtTop } from './treeScene';
 

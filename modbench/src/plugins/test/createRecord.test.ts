@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('vscode', () => import('./vscodeHost'));
+vi.mock('vscode', () => import('../../test/support/vscodeHost'));
 
-import { settle, pluginsIndexedOver } from './pluginsOver';
-import { host, TreeItem } from './vscodeHost';
+import { settle, pluginsIndexedOver } from '../../test/support/pluginsOver';
+import { host, TreeItem } from '../../test/support/vscodeHost';
 import { recordSummaryFixture, recordTypeCountFixture } from '../../test/support/fixtures';
 import type { SourceEditing } from '../../textDocuments/sourceEditing';
 import { settled } from '../../test/support/eventually';

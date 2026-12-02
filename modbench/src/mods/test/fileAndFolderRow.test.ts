@@ -6,7 +6,7 @@ import { seen } from './modsVscode';
 import { FileConflictLookup, modOrigin, NO_GAME_FOLDER_ARCHIVED, type CopyAt, type GameFolderArchived, type StackedFile } from '../../instanceLoader/fileConflictIndex';
 import { instanceValueFixture, type ArchiveRead } from '../../test/support/instanceValueFixture';
 import { expectInstanceOf } from '../../test/support/expectInstanceOf';
-import { mod, indexedValueOf } from './indexedValue';
+import { mod, indexedValueOf } from '../../test/support/indexedValue';
 import { status } from '../../test/support/modStatusFixture';
 import { copyTheGameGets } from '../fileCopy';
 import type { FilesChanged } from '../../instanceLoader/filesChanged';

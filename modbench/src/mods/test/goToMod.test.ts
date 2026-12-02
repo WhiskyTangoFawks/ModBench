@@ -3,7 +3,7 @@ import { modsViewOn } from './modsViewOn';
 import { answers, seen } from './modsVscode';
 import { modOrigin } from '../../instanceLoader/fileConflictIndex';
 import { currentBoxOf } from '../../test/support/nameFilterViewHarness';
-import { file, folder, indexedValueOf, mod } from './indexedValue';
+import { file, folder, indexedValueOf, mod } from '../../test/support/indexedValue';
 import type { EntryRef } from '../../instanceLoader/instance';
 import { present } from '../../ports/present';
 import { modEntry, Shown, ordered, filtered, flattened, parentOfShown } from './treeScene';

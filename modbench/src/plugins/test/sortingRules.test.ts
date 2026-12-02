@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('vscode', () => import('./vscodeHost'));
+vi.mock('vscode', () => import('../../test/support/vscodeHost'));
 
-import { DiagnosticSeverity, host } from './vscodeHost';
-import { deferred, factsOver, settle, type Shown, pluginsOver } from './pluginsOver';
+import { DiagnosticSeverity, host } from '../../test/support/vscodeHost';
+import { deferred, factsOver, settle, type Shown, pluginsOver } from '../../test/support/pluginsOver';
 import type { FileReads } from '../../sortingRules/lootConditions';
 import { READ_SORTING_RULE_FILES } from '../../test/support/readSortingRuleFiles';
 import type { InstanceValue } from '../../instanceLoader/instance';

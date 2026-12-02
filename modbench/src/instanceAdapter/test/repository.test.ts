@@ -10,7 +10,7 @@ import { type InstanceAdapter as Adapter, type InstanceAdapter, CHECK_THE_DISK, 
 import { BUILD_FILE } from '../../wire/sourceMod';
 import { onPosix } from '../../test/support/platform';
 import { diskCheckedBy } from '../../repositoriesLib/writesTold';
-import { settingsNaming } from './instanceOnDisk';
+import { settingsNaming } from '../../test/support/instanceOnDisk';
 import { cloneCorpusFixture } from '../../test/support/corpusFixture';
 import { hostGitDisabled, hostGitHolding, hostGitHoldingNone, hostWithoutGit, type HeldRepository } from '../../test/support/hostGitDouble';
 import type { HostGit } from '../../ports/repository';

@@ -1,12 +1,29 @@
 import { describe, expect, it, vi } from 'vitest';
-vi.mock('vscode', async () => (await import('./toolboxVscode')).toolboxVscode());
+type ConfigListener = (change: { affectsConfiguration(section: string): boolean }) => void;
+let inspected: { workspaceValue?: string } | undefined;
+let configListener: ConfigListener | undefined;
+
+vi.mock('vscode', async () => ({
+  ...(await import('./toolboxVscode')).toolboxVscode(),
+  Uri: { file: (path: string) => ({ path }) },
+  workspace: {
+    getConfiguration: () => ({ inspect: () => inspected }),
+    onDidChangeConfiguration: (listener: ConfigListener) => {
+      configListener = listener;
+      return { dispose: () => { configListener = undefined; } };
+    },
+  },
+}));
 
 import { ThemeIcon } from '../../test/support/vscodeMock';
 import type { InstanceValue, ProgramVersion } from '../../instanceLoader/instance';
 import { present } from '../../ports/present';
 import { FakeInstance } from '../../test/support/fakeInstance';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { deploymentFolderSetting, gameFolderSetting } from '../workspaceSettings';
 import { GAME_FOLDER, VALUE, FakeDeploymentFolder, providerOf, rowsOf, row } from './toolboxScene';
+
+const changeTo = (key: string): void => configListener?.({ affectsConfiguration: (section) => section === key });
 
 describe('the Toolbox view, given an instance value', () => {
   it('shows a Game row, then Profile, Modlist and Deployment rows, and nothing else', () => {
@@ -132,5 +149,28 @@ describe('the Toolbox view, given an instance value', () => {
 
     expect(fired).toEqual([undefined]);
     expect(provider.getChildren().find((r) => r.label === 'Profile')?.description).toBe('Modding');
+  });
+});
+
+describe('a setting change signals the listener of that setting', () => {
+  it('the game folder, on a change to modbench.mods.gameFolder', () => {
+    const listener = vi.fn();
+    gameFolderSetting.changed(listener);
+
+    changeTo('modbench.mods.gameFolder');
+
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the deployment folder setting', () => {
+  it('holds what VS Code holds of it, so a user-level value is not the workspace value', () => {
+    inspected = { workspaceValue: undefined };
+
+    expect(deploymentFolderSetting.inspect()).toEqual({ workspaceValue: undefined });
+  });
+
+  it('names a folder by its last part, whatever follows it', () => {
+    expect(deploymentFolderSetting.nameOf('/games/deploy/')).toBe('deploy');
   });
 });

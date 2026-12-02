@@ -3,7 +3,7 @@ vi.mock('vscode', async () => (await import('./agentVscode')).agentVscode());
 
 import type { ModlistEntry } from '../../instanceAdapter/instanceAdapter';
 import { AgentCall } from '../../drivingLib/agentGesture';
-import { file as indexedFile, indexedValueOf, mod as indexedMod } from '../../mods/test/indexedValue';
+import { file as indexedFile, indexedValueOf, mod as indexedMod } from '../../test/support/indexedValue';
 import { buildFileConflictIndex, modOrigin, stackReusing } from '../../instanceLoader/fileConflictIndex';
 import type { ModStatus } from '../../manifestAdapter/manifestAdapter';
 import { status } from '../../test/support/modStatusFixture';

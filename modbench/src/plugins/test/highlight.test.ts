@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('vscode', () => import('./vscodeHost'));
+vi.mock('vscode', () => import('../../test/support/vscodeHost'));
 
-import { clientHoldingNothing, pluginsOver, settle, pluginsOf } from './pluginsOver';
+import { clientHoldingNothing, pluginsOver, settle, pluginsOf } from '../../test/support/pluginsOver';
 import type { LoadOrderPlugin, PluginWithNoLine } from '../../instanceLoader/loadOrderSnapshot';
 import type { Mod } from '../../instanceLoader/instance';
 import { pluginMetadataFixture } from '../../test/support/fixtures';

@@ -6,7 +6,7 @@ import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { present } from '../../ports/present';
 import { join } from 'node:path';
 import { type InstanceAdapter, type EntryRef, type ModFolder, type ModlistEntry, type ModOrderChange, type Mod, type MovePlace, type SeparatorsPlace, type Separator, type ModGroups } from '../instanceAdapter';
-import { mo2InstanceHolding, type HeldInstance, instanceOnDisk } from './instanceOnDisk';
+import { mo2InstanceHolding, type HeldInstance, instanceOnDisk } from '../../test/support/instanceOnDisk';
 import { adapterOver } from '../../test/support/adapterOver';
 import { assertOnlyChanged, cloneCorpusFixture, DEFAULT_MODLIST, snapshotTree } from '../../test/support/corpusFixture';
 import { implementations, modOrderOf, PROFILE, type Subject } from './adapterContract';

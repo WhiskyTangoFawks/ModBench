@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('vscode', () => import('./vscodeHost'));
+vi.mock('vscode', () => import('../../test/support/vscodeHost'));
 
-import { host, TreeItemCollapsibleState, Uri } from './vscodeHost';
-import { deferred, factsOver, settle } from './pluginsOver';
+import { host, TreeItemCollapsibleState, Uri } from '../../test/support/vscodeHost';
+import { deferred, factsOver, settle } from '../../test/support/pluginsOver';
 import { browserClient } from './browserRows';
 import type { PluginMetadata } from '../../client';
 import { recordSummaryFixture } from '../../test/support/fixtures';

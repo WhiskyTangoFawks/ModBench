@@ -1,7 +1,7 @@
 import { expect } from 'vitest';
 import { modsViewOn } from './modsViewOn';
 import { answers, seen, type FakeWebviewPanel } from './modsVscode';
-import { file, indexedValueOf, mod } from './indexedValue';
+import { file, indexedValueOf, mod } from '../../test/support/indexedValue';
 import type { InstanceValue } from '../../instanceLoader/instance';
 import { CONFLICT_TABLE_READY, parseConflictTableShown, type ConflictRow, type ConflictTable } from '../../wire/conflictTable';
 import { fakeInstanceAdapter, readingFixture, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';

@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeAll } from 'vitest';
 
-vi.mock('vscode', () => import('./vscodeHost'));
+vi.mock('vscode', () => import('../../test/support/vscodeHost'));
 
-import { host, TreeItemCheckboxState, TreeItem, Uri } from './vscodeHost';
-import { clientHoldingNothing, pluginsIndexedOver, indexedOver, pluginsOf, pluginsOver } from './pluginsOver';
+import { host, TreeItemCheckboxState, TreeItem, Uri } from '../../test/support/vscodeHost';
+import { clientHoldingNothing, pluginsIndexedOver, indexedOver, pluginsOf, pluginsOver } from '../../test/support/pluginsOver';
 import { recordSummaryFixture, recordTypeCountFixture } from '../../test/support/fixtures';
 import { READ_SORTING_RULE_FILES } from '../../test/support/readSortingRuleFiles';
 import { present } from '../../ports/present';

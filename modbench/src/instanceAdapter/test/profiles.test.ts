@@ -4,7 +4,7 @@ import { mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { join } from 'node:path';
 import { type InstanceAdapter } from '../instanceAdapter';
-import { mo2InstanceHolding, type HeldInstance } from './instanceOnDisk';
+import { mo2InstanceHolding, type HeldInstance } from '../../test/support/instanceOnDisk';
 import { adapterOver } from '../../test/support/adapterOver';
 import { assertOnlyChanged, cloneCorpusFixture, snapshotTree } from '../../test/support/corpusFixture';
 import { implementations, type Subject } from './adapterContract';

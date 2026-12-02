@@ -2,7 +2,7 @@ import { modsViewOn } from './modsViewOn';
 import { seen } from './modsVscode';
 import { currentBoxOf } from '../../test/support/nameFilterViewHarness';
 import type { ModlistEntry } from '../../instanceAdapter/instanceAdapter';
-import { mod } from './indexedValue';
+import { mod } from '../../test/support/indexedValue';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 
 export const currentBox = currentBoxOf(seen);

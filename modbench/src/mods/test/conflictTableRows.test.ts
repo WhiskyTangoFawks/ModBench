@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { file, indexedValueOf, mod } from './indexedValue';
+import { file, indexedValueOf, mod } from '../../test/support/indexedValue';
 import { modOrigin } from '../../instanceLoader/fileConflictIndex';
 import { tableOf, shape, winningCells } from './conflictTableScene';
 

@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('vscode', () => import('./vscodeHost'));
+vi.mock('vscode', () => import('../../test/support/vscodeHost'));
 
-import { settle, indexedOver, pluginsOver } from './pluginsOver';
-import { host } from './vscodeHost';
+import { settle, indexedOver, pluginsOver } from '../../test/support/pluginsOver';
+import { host } from '../../test/support/vscodeHost';
 import { holdsLoadOrder } from '../../test/support/says';
 import { settled } from '../../test/support/eventually';
 import { TEST_PLUGIN, pluginReads, rowsChanged } from './viewScene';

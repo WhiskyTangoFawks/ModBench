@@ -5,15 +5,17 @@ import { type Box, boxesIn } from './boxes';
 import { importSpecifiers, plantedTree, SRC } from '../support/scanSource';
 import { tsFiles } from '../support/tsFiles';
 
-const SHARED_TEST_SUPPORT = 'test';
+const SHARED_TEST_SUPPORT = 'test/support';
+const SCANS = 'test/scans';
 
 const ROOT_BOX = '(composition root)';
 
 function ownerOf(src: string, path: string, boxes: readonly Box[]): string | undefined {
   const rel = relative(src, path);
   if (rel.startsWith('..')) return undefined;
-  const [top] = rel.split(sep);
-  if (top === SHARED_TEST_SUPPORT) return SHARED_TEST_SUPPORT;
+  const [top, second] = rel.split(sep);
+  if (top === 'test' && second === 'support') return SHARED_TEST_SUPPORT;
+  if (top === 'test' && second === 'scans') return SCANS;
   return boxes.some((box) => box.name === top) ? top : ROOT_BOX;
 }
 
@@ -46,7 +48,7 @@ function assertEveryFileStaysInItsBox(offenders: readonly string[]): void {
     'A file imports a box its own box\'s tsconfig does not reference. tsc also accepts a box reached '
     + 'only through another box\'s references, so the direct list is held here. A production file adds '
     + 'the reference only when layers.d2 draws it. A test drives its own box through the seams it owns: '
-    + 'the boxes its tsconfig references, and the shared doubles in src/test. Answer another box\'s part '
+    + 'the boxes its tsconfig references, and the shared doubles in src/test/support. Answer another box\'s part '
     + 'with a fake at your box\'s seam, or move a test of two boxes composed to the composition root '
     + 'that composes them. Never add a reference to make a test compile.',
   ).toEqual([]);
@@ -58,7 +60,7 @@ describe('a file reaches only its own box and the boxes that box references', ()
     expect(boxesIn(SRC).map((box) => box.name)).toContain('loadOrderFileCodec');
   });
 
-  it('every file imports only its own box, the boxes its tsconfig references and src/test', () => {
+  it('every file imports only its own box, the boxes its tsconfig references and src/test/support', () => {
     assertEveryFileStaysInItsBox(unreferencedImports(SRC));
   });
 
@@ -71,10 +73,12 @@ describe('a file reaches only its own box and the boxes that box references', ()
       'core/command.ts': 'export const y = 1;\n',
       'wiring.ts': 'export const z = 1;\n',
       'view/production.ts': "import { x } from '../kernel/codec';\nimport { y } from '../core/command';\nexport { x };\nexport { y };\n",
-      'test/double.ts': 'export const d = 1;\n',
+      'test/support/double.ts': 'export const d = 1;\n',
+      'test/rootOnly.ts': 'export const r = 1;\n',
       'view/test/view.test.ts': [
         "import { y } from '../../core/command';",
-        "import { d } from '../../test/double';",
+        "import { d } from '../../test/support/double';",
+        "import { r } from '../../test/rootOnly';",
         "import { x } from '../../kernel/codec';",
         "import type { z } from '../../wiring';",
         "vi.mock('../../kernel/codec', () => ({}));",
@@ -89,6 +93,7 @@ describe('a file reaches only its own box and the boxes that box references', ()
       'view/test/view.test.ts: ../../kernel/codec (kernel)',
       'view/test/view.test.ts: ../../kernel/codec (kernel)',
       'view/test/view.test.ts: ../../kernel/codec (kernel)',
+      `view/test/view.test.ts: ../../test/rootOnly (${ROOT_BOX})`,
       `view/test/view.test.ts: ../../wiring (${ROOT_BOX})`,
     ]);
     expect(() => assertEveryFileStaysInItsBox(unreferencedImports(src))).toThrow(/never add a reference/i);

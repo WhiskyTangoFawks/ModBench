@@ -6,7 +6,7 @@ import { modOrigin } from '../../instanceLoader/fileConflictIndex';
 import { FakeUri } from '../../test/support/vscodeMock';
 import { expectInstanceOf } from '../../test/support/expectInstanceOf';
 import { present } from '../../ports/present';
-import { file, folder, indexedValueOf, mod } from './indexedValue';
+import { file, folder, indexedValueOf, mod } from '../../test/support/indexedValue';
 import { registerArchiveFiles } from '../archiveFiles';
 import { PATH } from './gestureScene';
 

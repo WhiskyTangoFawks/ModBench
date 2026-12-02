@@ -7,7 +7,7 @@ import type { ReadFailed } from '../../wire/readFailed';
 import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { pluginMetadataFixture, recordTypeCountFixture } from '../../test/support/fixtures';
 import { present } from '../../ports/present';
-import { factsOver } from './pluginsOver';
+import { factsOver } from '../../test/support/pluginsOver';
 
 type Answered<T> = Exclude<Awaited<T>, ReadFailed>;
 type CellChildRecords = Answered<ReturnType<MEditClient['getCellChildRecords']>>;

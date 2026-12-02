@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { modsViewOn } from './modsViewOn';
 import { answers, seen } from './modsVscode';
 import { pluginRow, PLUGINS_VIEW } from './sourceGestureHarness';
-import { mod } from './indexedValue';
+import { mod } from '../../test/support/indexedValue';
 import { progressSteps } from '../../test/support/recordedProgress';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { FakeTreeView } from '../../test/support/nameFilterViewHarness';

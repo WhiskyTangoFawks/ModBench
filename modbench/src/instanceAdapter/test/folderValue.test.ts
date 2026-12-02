@@ -6,7 +6,7 @@ import type { InstanceAdapter } from '../instanceAdapter';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { adapterOver } from '../../test/support/adapterOver';
 import { onPosix, onWindows } from '../../test/support/platform';
-import { gameOnDisk, instanceOnDisk } from './instanceOnDisk';
+import { gameOnDisk, instanceOnDisk } from '../../test/support/instanceOnDisk';
 import { tmpdir } from 'node:os';
 
 vi.mock('vscode', () => fakeVscodeModule());

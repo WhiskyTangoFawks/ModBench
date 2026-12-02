@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('vscode', () => import('./vscodeHost'));
+vi.mock('vscode', () => import('../../test/support/vscodeHost'));
 
-import { host, ThemeColor, Uri, ThemeIcon, TreeItemCheckboxState } from './vscodeHost';
-import { pluginsOver, pluginsOf } from './pluginsOver';
+import { host, ThemeColor, Uri, ThemeIcon, TreeItemCheckboxState } from '../../test/support/vscodeHost';
+import { pluginsOver, pluginsOf } from '../../test/support/pluginsOver';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { heldNamed, kindOf, labelOf, linesOf, nameOf, scene, valueOf } from './treeScene';
 
