@@ -284,6 +284,35 @@ public sealed class LandscapeAndNavmeshReferenceTests : IDisposable
     }
 }
 
+public sealed partial class RealDataReadGoldenTests
+{
+    [Fact]
+    public void ReferencesAndResolution_MatchGolden()
+    {
+        var allFormKeys = Types.SelectMany(LowestFormKeysOfTheRelationHoldingHeldRecordsToo)
+            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        var linkingNpc = LowestFormKeysOfTheRelationHoldingHeldRecordsToo("npc_")[0];
+        var captured = new
+        {
+            ReferencedBy = allFormKeys
+                .Select(fk => (FormKey: fk, Refs: _index.Queries.GetReferencesInActiveOrCompiledPlugins(fk).Value()))
+                .Where(r => r.Refs.Count > 0)
+                .ToDictionary(r => r.FormKey, r => new
+                {
+                    Count = r.Refs.Count,
+                    Sample = r.Refs
+                        .OrderBy(x => x.FormKey, StringComparer.Ordinal)
+                        .ThenBy(x => x.FieldPath, StringComparer.Ordinal)
+                        .Take(5).ToList(),
+                }),
+            Resolved = allFormKeys.ToDictionary(fk => fk, fk => _index.ResolutionOf(linkingNpc, CutDownPluginFixture.Plugin, fk)),
+        };
+
+        Assert.NotEmpty(captured.ReferencedBy);
+        Golden.Verify("realdata-references", captured);
+    }
+}
+
 public partial class RegistrationScopingTests
 {
     private static readonly PluginAddress AlphaKey = new("Alpha.esp", "ModA");

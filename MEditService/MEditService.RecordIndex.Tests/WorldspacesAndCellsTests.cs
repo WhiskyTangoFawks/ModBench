@@ -569,6 +569,32 @@ public sealed class PlacedVariantIndexingTests(PlacedVariantIndexingTests.Built 
     }
 }
 
+public sealed partial class RealDataReadGoldenTests
+{
+    [Fact]
+    public void SpatialReads_MatchGolden()
+    {
+        var captured = new
+        {
+            WorldspaceBlocks = LowestFormKeysOfTheRelationHoldingHeldRecordsToo("wrld").ToDictionary(
+                fk => fk, fk => _index.Queries.GetWorldspaceBlocks(CutDownPluginFixture.Plugin, fk).Value()),
+            InteriorCells = _index.Queries.GetInteriorCells(CutDownPluginFixture.Plugin).Value(),
+            CellChildRecords = LowestFormKeysOfTheRelationHoldingHeldRecordsToo("cell").ToDictionary(
+                fk => fk, fk =>
+                {
+                    var refs = _index.Queries.GetCellChildRecords(CutDownPluginFixture.Plugin, fk).Value();
+                    return new
+                    {
+                        Persistent = refs.Persistent.OrderBy(r => r.FormKey, StringComparer.Ordinal).ToList(),
+                        Temporary = refs.Temporary.OrderBy(r => r.FormKey, StringComparer.Ordinal).ToList(),
+                    };
+                }),
+        };
+
+        Golden.Verify("realdata-spatial", captured);
+    }
+}
+
 public sealed partial class SpatialParseFailurePrefixTests
 {
     [Fact]

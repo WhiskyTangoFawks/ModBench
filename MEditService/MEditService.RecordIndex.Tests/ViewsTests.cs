@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using MEditService.Codec.Schema;
 using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
@@ -12,6 +13,7 @@ using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
 using Mutagen.Bethesda.Plugins.Records;
 using Noggog;
+using DocumentsByFormKey = System.Collections.Generic.Dictionary<string, (string RecordType, string Body)>;
 
 namespace MEditService.RecordIndex.Tests;
 
@@ -296,6 +298,95 @@ public partial class RegistrationScopingTests
 
         Assert.Equal(0, fx.Index.Matching($"SELECT form_key FROM records WHERE plugin = '{BetaKey.Name}'"));
     }
+}
+
+public sealed partial class SourceIngestParityTests(SourceParityFixture fixture) : IClassFixture<SourceParityFixture>
+{
+    [Fact]
+    public void TheSameRecordsExist_CompiledPluginAndNonCompiledPlugin()
+    {
+        var binary = AllFormKeysInOneUnpagedQuery(fixture.BinaryInstanceRoot).ToHashSet(StringComparer.Ordinal);
+        var source = AllFormKeysInOneUnpagedQuery(fixture.SourceInstanceRoot).ToHashSet(StringComparer.Ordinal);
+
+        Assert.True(binary.Count > 2000, $"fixture looks wrong: only {binary.Count} records");
+        Assert.True(
+            IndexFiles.Rows(fixture.BinaryInstanceRoot, "SELECT form_key FROM records WHERE record_type = 'refr'").Count > 0,
+            "fixture holds no placed references, which the tree embeds in their cells");
+        Assert.Equal(binary.Count, source.Count);
+        Assert.Empty(binary.Except(source, StringComparer.Ordinal));
+        Assert.Empty(source.Except(binary, StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void EveryRecordsDocument_IsByteIdentical_ExceptOnePinnedOverlayVsDeepParseCellDivergence()
+    {
+        var binaryDocuments = DocumentsIn(fixture.BinaryInstanceRoot);
+        var sourceDocuments = DocumentsIn(fixture.SourceInstanceRoot);
+
+        var mismatched = MismatchedFormKeys(binaryDocuments, sourceDocuments);
+
+        Assert.Equal("cell=1", CountsByRecordType(mismatched, binaryDocuments));
+
+        var binaryBody = binaryDocuments[mismatched[0]].Body;
+        var sourceBody = sourceDocuments[mismatched[0]].Body;
+        Assert.Contains("\"Break2\"", binaryBody, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"Break2\"", sourceBody, StringComparison.Ordinal);
+        Assert.Equal(StripVersioningBlock(binaryBody), StripVersioningBlock(sourceBody));
+    }
+
+    [Theory]
+    [InlineData("holdings")]
+    [InlineData("cell_location")]
+    [InlineData("form_references")]
+    [InlineData("document_names")]
+    public void ASideTablesRows_AreIdentical_CompiledPluginAndNonCompiledPlugin(string relation)
+    {
+        var binary = RowsOf(fixture.BinaryInstanceRoot, relation);
+        var source = RowsOf(fixture.SourceInstanceRoot, relation);
+
+        Assert.True(binary.Count > 0, $"the fixture produced no {relation} rows");
+        var onlyBinary = binary.Except(source, StringComparer.Ordinal).ToList();
+        var onlySource = source.Except(binary, StringComparer.Ordinal).ToList();
+        Assert.True(
+            binary.SequenceEqual(source, StringComparer.Ordinal),
+            $"{relation}: {binary.Count} rows from the plugin file, {source.Count} from plugin source." +
+            $"\nOnly plugin file:\n{string.Join('\n', onlyBinary.Take(20))}\nOnly plugin source:\n{string.Join('\n', onlySource.Take(20))}");
+    }
+
+    private static IEnumerable<string> AllFormKeysInOneUnpagedQuery(string instanceRoot) =>
+        IndexFiles.Rows(instanceRoot, "SELECT form_key FROM records").Select(row => row[0]);
+
+    private static DocumentsByFormKey DocumentsIn(string instanceRoot) =>
+        IndexFiles.Rows(instanceRoot, "SELECT form_key, record_type, body FROM records")
+            .ToDictionary(row => row[0], row => (row[1], row[2]), StringComparer.Ordinal);
+
+    private static List<string> MismatchedFormKeys(
+        DocumentsByFormKey binaryDocuments,
+        DocumentsByFormKey sourceDocuments) =>
+        [.. binaryDocuments
+            .Where(binary => !sourceDocuments.TryGetValue(binary.Key, out var source) || binary.Value.Body != source.Body)
+            .Select(binary => binary.Key)];
+
+    private static string CountsByRecordType(
+        List<string> formKeys, DocumentsByFormKey documents) =>
+        string.Join(", ", formKeys
+            .GroupBy(formKey => documents[formKey].RecordType, StringComparer.Ordinal)
+            .OrderByDescending(group => group.Count())
+            .Select(group => $"{group.Key}={group.Count()}"));
+
+    private static string StripVersioningBlock(string body) =>
+        Regex.Replace(body, "\"Versioning\": \\[[^\\]]*\\]", "\"Versioning\": []");
+
+    private static List<string> RowsOf(string instanceRoot, string relation) =>
+        [.. IndexFiles.Rows(instanceRoot, relation == "holdings" ? HoldingsWithNoOrderForChildrenFiledByName : $"SELECT * FROM {relation}").Select(row => string.Join(" | ", row))];
+
+    private static readonly string HoldingsWithNoOrderForChildrenFiledByName = $"""
+        SELECT plugin, origin, parent, child, slot, CASE WHEN slot IN ({FiledSlots}) THEN NULL ELSE slot_index END
+        FROM holdings ORDER BY ALL
+        """;
+
+    private static string FiledSlots =>
+        string.Join(", ", new[] { "qust", "dial" }.SelectMany(RecordTypes.For(GameRelease.Fallout4).FileSlotsOf).Select(slot => $"'{slot}'"));
 }
 
 public sealed class SqlDoorSchemaTests(SqlDoorSchemaTests.TwoCopies copies) : IClassFixture<SqlDoorSchemaTests.TwoCopies>

@@ -442,6 +442,32 @@ public sealed class RowsChangedNotificationTests
     }
 }
 
+public sealed partial class SourceIngestParityTests
+{
+    [Fact]
+    public void AFreshlyIngestedRealPlugin_ValidatesClean_AndAnnouncesNothingOfIt()
+    {
+        using var scratch = new ScratchDirectory("medit-source-parity-validates-");
+        var partnerPath = Path.Combine(scratch, "Partner.esp");
+        PluginBinaries.Rewrite(partnerPath, mod => mod.Npcs.AddNew("PartnerNpc"));
+        var partner = new LoadOrderEntry("Partner.esp", partnerPath, "PartnerMod", 1, Enabled: true, Winning: true);
+        var notifications = new InMemoryNotificationPublisher();
+        using var index = Indexes.Reconciled(
+            scratch,
+            [
+                new LoadOrderEntry(RealDataPlugin.PluginFileName, Path.Combine(fixture.ModFolder, RealDataPlugin.PluginFileName), SourceParityFixture.Origin, 0, Enabled: true, Winning: true),
+                partner,
+            ],
+            Directory.CreateDirectory(Path.Combine(scratch, "instance")).FullName,
+            notifications: notifications);
+
+        var announced = index.AnnouncedByChecks(notifications, () => Announcements.Touched(partner));
+
+        Assert.All(announced, n => Assert.True(Announcements.PluginChanged(partner)(n)));
+        Assert.Empty(index.Status.Failures);
+    }
+}
+
 public sealed partial class ValidateByStampsTests
 {
     [Fact]

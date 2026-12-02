@@ -148,6 +148,15 @@ public sealed partial class SourceIngestContainerTests
     }
 }
 
+public sealed partial class SourceIngestParityTests
+{
+    [Fact]
+    public void TheCompiledPluginsRow_SaysItReadsFromItsPluginSource()
+    {
+        Assert.True(fixture.FromSource.ReadFromItsPluginSource(fixture.Plugin));
+    }
+}
+
 public sealed partial class SourceIngestTests
 {
     [Fact]

@@ -71,6 +71,54 @@ public sealed partial class InactivePluginProjectionTests
     }
 }
 
+public sealed class IndexVisibilityTests
+{
+    private const int RecordsPerIngestBatch = 2048;
+    private const int NpcCount = RecordsPerIngestBatch + 1;
+    private static readonly TimeSpan ReadBound = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan PauseBound = TimeSpan.FromSeconds(30);
+
+    [Fact]
+    public async Task AReadDuringIndexing_IsServed_AndNeverSeesAPartiallyIndexedPlugin()
+    {
+        using var fixture = new PluginFixtureBuilder("idx-vis")
+            .WithPlugin("Big.esp", mod =>
+            {
+                for (int i = 0; i < NpcCount; i++) mod.Npcs.AddNew($"Npc{i:D4}");
+            })
+            .Build();
+        var key = new PluginAddress("Big.esp", PluginOrigin.DataDirectory);
+        var holder = new LoadOrderHolder();
+        using var ingestPaused = new SemaphoreSlim(0, 1);
+        using var ingestResumed = new SemaphoreSlim(0, 1);
+        using var index = Indexes.Open(holder, new PartwayAdapter(afterRecords: RecordsPerIngestBatch, () =>
+        {
+            ingestPaused.Release();
+            Waits.Signalled(ingestResumed.Wait, "the ingest's resumption", PauseBound);
+        }));
+
+        var reconcile = Task.Run(() => index.Reconcile(holder, fixture.DataFolder, fixture.Plugins, GameRelease.Fallout4));
+        Assert.True(await ingestPaused.WaitAsync(PauseBound), "the ingest never reached the plugin's last record");
+        var readMidIngest = Task.Run(() => (Npcs: index.CountOf(key, "npc_"), index.Sequence));
+        try
+        {
+            await readMidIngest.WaitAsync(ReadBound);
+        }
+        finally
+        {
+            ingestResumed.Release();
+        }
+        await reconcile;
+
+        var (npcsMidIngest, sequenceMidIngest) = await readMidIngest;
+        Assert.True(npcsMidIngest == 0,
+            $"a read made while the plugin was being indexed saw {npcsMidIngest} of its {NpcCount} NPCs");
+        Assert.Equal(NpcCount, index.CountOf(key, "npc_"));
+        Assert.True(sequenceMidIngest == 0,
+            $"a read made while the plugin was being indexed saw sequence {sequenceMidIngest}, though nothing had landed");
+    }
+}
+
 public sealed partial class ParseFailedRecordTests
 {
     [Fact]
@@ -143,6 +191,23 @@ public class PluginDocumentsTests
 
         Assert.Equal("ModA", fromA.HeaderOrigin);
         Assert.Equal("ModB", fromB.HeaderOrigin);
+    }
+}
+
+public sealed partial class RealDataReadGoldenTests
+{
+    [Fact]
+    public void Listings_AndCounts_MatchGolden()
+    {
+        var captured = new
+        {
+            Counts = Types.ToDictionary(t => t, t => _index.CountOf(CutDownPluginFixture.Plugin, t)),
+            Listings = Types.ToDictionary(t => t, WholeListing),
+            SearchAllTypesTotal = Listing(Types, search: null).Total,
+            SearchByEditorId = Listing(Types, "Workshop").Items.OrderBy(r => r.FormKey, StringComparer.Ordinal).Take(20).ToList(),
+        };
+
+        Golden.Verify("realdata-listings", captured);
     }
 }
 

@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using MEditService.Codec.Schema;
@@ -981,6 +982,63 @@ public class PluginParticipationTests
     }
 }
 
+[Collection(CutDownPluginCollection.Name)]
+public sealed partial class RealDataReadGoldenTests(CutDownPluginFixture fixture)
+{
+    private readonly OpenedIndex _index = fixture.Index;
+    private const int PerType = 3;
+    private const int WholeType = 5000;
+
+    private static readonly string[] Types =
+        ["achr", "acti", "armo", "cell", "dial", "dlbr", "fact", "glob", "info", "kywd", "misc", "npc_", "qust", "race", "refr", "scen", "weap", "wrld"];
+
+    private static object Project(RecordDetail d) => new
+    {
+        d.FormKey,
+        d.Plugin,
+        d.Origin,
+        d.LoadOrderIndex,
+        d.IsWinner,
+        d.EditorId,
+        d.RecordType,
+        Fields = d.Fields.ToDictionary(f => f.Metadata.Name, f => f.Value),
+        CheckErrors = d.Fields.Where(f => f.CheckError != null).ToDictionary(f => f.Metadata.Name, f => f.CheckError),
+    };
+
+    private IReadOnlyList<string> LowestFormKeysOfTheRelationHoldingHeldRecordsToo(string type) =>
+        [.. IndexFiles.Rows(fixture.InstanceRoot, $"SELECT form_key FROM records WHERE record_type = '{type}'")
+            .Select(row => row[0]).Order(StringComparer.Ordinal).Take(PerType)];
+
+    private PagedResult<RecordSummary> Listing(IReadOnlyList<string> types, string? search)
+    {
+        var page = _index.Queries.GetRecords(types, CutDownPluginFixture.Plugin, search, WholeType, offset: 0).Value();
+        Assert.True(page.Total <= WholeType, $"'{string.Join(", ", types)}' has {page.Total} records, more than the {WholeType} one page lists.");
+        return page;
+    }
+
+    private object WholeListing(string type)
+    {
+        var page = Listing([type], search: null);
+        return new
+        {
+            page.Total,
+            Sample = page.Items.OrderBy(r => r.FormKey, StringComparer.Ordinal).Take(10).ToList(),
+        };
+    }
+
+    [Fact]
+    public void RecordDetail_ForEveryRecordType_MatchesGolden()
+    {
+        var captured = Types.ToDictionary(
+            type => type,
+            type => LowestFormKeysOfTheRelationHoldingHeldRecordsToo(type)
+                .SelectMany(fk => _index.CopyIn(fk, CutDownPluginFixture.Plugin) is not { } document ? [] : new[] { Project(document) })
+                .ToList());
+
+        Golden.Verify("realdata-record-detail", captured);
+    }
+}
+
 public partial class RegistrationScopingTests
 {
     [Theory]
@@ -1179,6 +1237,28 @@ public sealed partial class SourceIngestContainerTests : IDisposable
             else if (document[i] == '}' && --depth == 0) return document[start..(i + 1)];
         }
         throw new InvalidOperationException($"The child named '{editorId}' has no closing brace.");
+    }
+}
+
+public sealed partial class SourceIngestParityTests
+{
+    [Fact]
+    public void TheHeaderRow_IsByteIdentical_CompiledPluginAndNonCompiledPlugin_AndToTheTreesOwnFile()
+    {
+        var headerFormKey = PluginHeader.FormKeyFor(ModKey.FromFileName(RealDataPlugin.PluginFileName));
+
+        Assert.Equal(PluginHeader.RecordType, fixture.FromBinary.DocumentOf(headerFormKey, fixture.Plugin).RecordType);
+        Assert.Equal(PluginHeader.RecordType, fixture.FromSource.DocumentOf(headerFormKey, fixture.Plugin).RecordType);
+
+        var binaryBody = fixture.FromBinary.BodyOf(headerFormKey, fixture.Plugin);
+        var sourceBody = fixture.FromSource.BodyOf(headerFormKey, fixture.Plugin);
+        Assert.Contains("\"ModHeader\"", binaryBody, StringComparison.Ordinal);
+
+        Assert.Equal(binaryBody, sourceBody);
+
+        var headerFile = Path.Combine(fixture.ModFolder, PluginSourceRoot.HeaderDocument(RealDataPlugin.PluginFileName));
+        Assert.True(File.Exists(headerFile), $"expected the compiled plugin tree to hold {headerFile}");
+        Assert.Equal(File.ReadAllBytes(headerFile), Encoding.UTF8.GetBytes(sourceBody));
     }
 }
 
