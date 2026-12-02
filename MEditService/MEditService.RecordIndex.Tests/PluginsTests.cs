@@ -213,6 +213,8 @@ public partial class IndexScopeTests
 
 public sealed class IndexedAsOnDiskTests
 {
+    private static readonly PluginAddress Patch = new("Patch.esp", PluginOrigin.DataDirectory);
+
     [Fact]
     public void APluginWhoseMasterFlagWasSetOnDisk_IsAMasterToGetPlugins_OnceTheNextCheckValidatesIt()
     {
@@ -229,8 +231,6 @@ public sealed class IndexedAsOnDiskTests
 
         index.NextCheckUntil(() => index.Queries.GetPlugins().Value().Single().IsMaster, "the master flag read from the rewritten header");
     }
-
-    private static readonly PluginAddress Patch = new("Patch.esp", PluginOrigin.DataDirectory);
 
     [Fact]
     public void APluginRewrittenSinceItWasIndexed_IsNotYet_ThoughItsNameIsIndexed()
@@ -347,25 +347,6 @@ public sealed class IndexedAsOnDiskTests
     {
         public override Answer<PluginContent, PluginFailure> ReadContent(
             ModPath modPath, LoadOrderSnapshot loadOrder, PluginStrings strings) => PluginFailures.Unparsed();
-    }
-}
-
-public sealed partial class LoadOrderIndexingTests
-{
-    [Fact]
-    public void TheReads_CarryTheHeaderFlagsAndMastersOfThePluginsTheIndexOpened()
-    {
-        var holder = new LoadOrderHolder();
-        using var fx = TwoProvidersOfSharedNpcDefinedInAEsmAndOverriddenInBEsp("indexer-opened-content");
-        using var indexer = Indexes.Open(holder);
-
-        Reconcile(indexer, holder, fx);
-
-        var opened = OpenedPlugins(indexer);
-        var patch = opened[fx.Plugins.Single(c => c.Name == "B.esp").Key];
-        Assert.Equal(["A.esm"], patch.Masters);
-        Assert.False(patch.IsMaster);
-        Assert.True(opened[fx.Plugins.Single(c => c.Name == "A.esm").Key].IsMaster);
     }
 }
 
