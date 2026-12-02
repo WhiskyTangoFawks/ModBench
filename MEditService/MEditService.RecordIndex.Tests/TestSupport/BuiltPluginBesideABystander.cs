@@ -23,7 +23,7 @@ public abstract class BuiltPluginBesideABystander : IDisposable
 
     protected BuiltPluginBesideABystander()
     {
-        _fixture = new PluginFixtureBuilder("compiled-header-follows-file")
+        _fixture = new PluginFixtureBuilder("built-plugin-beside-a-bystander")
             .WithPlugin(Master, mod => mod.Npcs.AddNew("BaseNpc"), origin: "BaseMod")
             .WithPlugin(Built, mod => mod.Npcs.AddNew("BuiltNpc"), origin: "SourceMod")
             .WithPlugin(Bystander, mod => mod.Npcs.AddNew("BystanderNpc"), origin: "BystanderMod")

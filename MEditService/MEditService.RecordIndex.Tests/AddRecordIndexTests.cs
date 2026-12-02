@@ -8,6 +8,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using Mutagen.Bethesda;
+using static MEditService.RecordIndex.Tests.TestSupport.LongPluginRead;
 
 namespace MEditService.RecordIndex.Tests;
 
@@ -25,7 +26,7 @@ public sealed class IndexFileMemoryLimitTests : InstanceOfModPlugins
     }
 }
 
-public sealed class IndexDisposalDuringAReadTests : LongPluginRead
+public sealed class IndexDisposalDuringAReadTests
 {
     [Fact]
     public async Task DisposingTheIndexWhileItReadsAPlugin_StopsTheReadPartway()

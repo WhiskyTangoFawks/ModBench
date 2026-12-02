@@ -575,21 +575,18 @@ public sealed class WriteSessionTests : IDisposable
     }
 }
 
-public sealed class CellAtAGridInAWriteSessionTests : SourceModWithUnsavedText
+public sealed class CellAtAGridInAWriteSessionTests : SourceModOfAWorldspace
 {
-    private const string Worldspace = "000801:Vendor.esp";
-    private const string Cell = "000802:Vendor.esp";
-
     [Fact]
     public void TheCellAtAGrid_InASession_IsTheOneWhoseUnsavedTextNamesTheGrid()
     {
-        Repository.Put(Plugin, new SourceDocument(Worldspace, "wrld", null, $"{{\n  \"FormKey\": \"{Worldspace}\"\n}}")).Wrote();
-        Repository.PutInWorldspace(Plugin, new SourceDocument(Cell, "cell", null, CellBody("9, -9")), Worldspace);
+        InTheTree(Worldspace, "wrld");
+        Repository.PutInWorldspace(Plugin, new SourceDocument(ExteriorCell, "cell", null, Body(ExteriorCell, "9, -9")), Worldspace);
+        var file = Repository.DocumentOf(Plugin, new RecordIdentity(ExteriorCell, "cell", null)).Value().Require().Path;
 
-        var session = TestAdapters.Source().WriteSessionOver(TestMod.In(_modFolder), Release, [new DocumentChange(FileOf(Cell, "cell"), CellBody("10, -9"))]);
+        var session = TestAdapters.Source().WriteSessionOver(
+            TestMod.In(_modFolder), GameRelease.Fallout4, [new DocumentChange(file, Body(ExteriorCell, "10, -9"))]);
 
-        Assert.Equal(Cell, session.Repository.GetCellAt(Plugin, Worldspace, 10, -9).Value()?.FormKey);
+        Assert.Equal(ExteriorCell, session.Repository.GetCellAt(Plugin, Worldspace, 10, -9).Value()?.FormKey);
     }
-
-    private static string CellBody(string grid) => $"{{\n  \"FormKey\": \"{Cell}\",\n  \"Grid\": {{\n    \"Point\": \"{grid}\"\n  }}\n}}";
 }

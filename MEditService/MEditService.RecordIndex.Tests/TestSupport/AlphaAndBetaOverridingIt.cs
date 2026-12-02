@@ -9,12 +9,12 @@ using Noggog;
 
 namespace MEditService.RecordIndex.Tests.TestSupport;
 
-public abstract class AlphaAndBetaOverridingIt
+internal static class AlphaAndBetaOverridingIt
 {
-    private protected static readonly PluginAddress AlphaKey = new("Alpha.esp", "ModA");
-    private protected static readonly PluginAddress BetaKey = new("Beta.esp", "ModB");
+    internal static readonly PluginAddress AlphaKey = new("Alpha.esp", "ModA");
+    internal static readonly PluginAddress BetaKey = new("Beta.esp", "ModB");
 
-    private protected sealed class FixtureWithEveryKindOfExtractedRowAndBetaOverridingAlphasNpc : IDisposable
+    internal sealed class FixtureWithEveryKindOfExtractedRowAndBetaOverridingAlphasNpc : IDisposable
     {
         public FixtureWithEveryKindOfExtractedRowAndBetaOverridingAlphasNpc(string prefix)
         {
@@ -120,8 +120,8 @@ public abstract class AlphaAndBetaOverridingIt
             placed.FormKey.ToString(), quest.FormKey.ToString(), topic.FormKey.ToString());
     }
 
-    protected const string BetaDisabled = "Beta disabled";
-    protected const string BetaAbsent = "Beta absent";
+    internal const string BetaDisabled = "Beta disabled";
+    internal const string BetaAbsent = "Beta absent";
 
-    private protected static FixtureWithEveryKindOfExtractedRowAndBetaOverridingAlphasNpc Build(string prefix) => new(prefix);
+    internal static FixtureWithEveryKindOfExtractedRowAndBetaOverridingAlphasNpc Build(string prefix) => new(prefix);
 }

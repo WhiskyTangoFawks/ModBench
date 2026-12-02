@@ -7,13 +7,13 @@ using Mutagen.Bethesda.Plugins;
 
 namespace MEditService.RecordIndex.Tests.TestSupport;
 
-public abstract class ContainersPlugin
+internal static class ContainersPlugin
 {
     private const string PluginName = "Containers.esp";
     private const string Origin = "ContainersMod";
-    private protected static readonly PluginAddress Plugin = new(PluginName, Origin);
+    internal static readonly PluginAddress Plugin = new(PluginName, Origin);
 
-    private protected sealed class Fixture : IDisposable
+    internal sealed class Fixture : IDisposable
     {
         private readonly ScatteredFixtureData _data;
 

@@ -9,6 +9,7 @@ using Mutagen.Bethesda;
 using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
 using Noggog;
+using static MEditService.RecordIndex.Tests.TestSupport.SpatialWorldPlugin;
 
 namespace MEditService.RecordIndex.Tests;
 
@@ -708,7 +709,7 @@ public sealed class RecordSummaryContainerChildrenTests
     }
 }
 
-public sealed class UnreadableRecordGroupTests : SpatialWorldPlugin
+public sealed class UnreadableRecordGroupTests
 {
     [Fact]
     public void AnUnreadablePlacedReference_MarksTheGroupOfTheRecordItSitsBeneath_AndNoOther()

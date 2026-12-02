@@ -13,6 +13,7 @@ using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
 using Mutagen.Bethesda.Plugins.Records;
 using Noggog;
+using static MEditService.RecordIndex.Tests.TestSupport.AlphaAndBetaOverridingIt;
 
 namespace MEditService.RecordIndex.Tests;
 
@@ -407,7 +408,7 @@ public sealed class RecordTypeViewsTests
     }
 }
 
-public sealed class InactivePluginSqlDoorTests : AlphaAndBetaOverridingIt
+public sealed class InactivePluginSqlDoorTests
 {
     private static readonly string[] HoldingBetaInEachRelationAndARecordTypesView =
     [

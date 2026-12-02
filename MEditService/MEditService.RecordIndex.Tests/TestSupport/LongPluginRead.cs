@@ -3,11 +3,11 @@ using Mutagen.Bethesda;
 
 namespace MEditService.RecordIndex.Tests.TestSupport;
 
-public abstract class LongPluginRead
+internal static class LongPluginRead
 {
-    protected const int LongPluginRecords = 400;
+    internal const int LongPluginRecords = 400;
 
-    private protected static PluginFixtureData LongPlugin(string name) =>
+    internal static PluginFixtureData LongPlugin(string name) =>
         new PluginFixtureBuilder(name)
             .WithPlugin("Long.esp", mod =>
             {

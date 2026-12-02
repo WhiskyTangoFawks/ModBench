@@ -17,6 +17,7 @@ using Mutagen.Bethesda.Plugins.Binary.Parameters;
 using Mutagen.Bethesda.Plugins.Records;
 using Mutagen.Bethesda.Strings;
 using Noggog;
+using static MEditService.RecordIndex.Tests.TestSupport.ContainersPlugin;
 using static Mutagen.Bethesda.Skyrim.NpcMixIn;
 using static Mutagen.Bethesda.Starfield.StarfieldModBinaryTranslationMixIn;
 using Fallout4 = Mutagen.Bethesda.Fallout4;
@@ -1476,7 +1477,7 @@ public class ConflictByCompareTests
     }
 }
 
-public sealed class ContainerStoredDocumentTests : ContainersPlugin
+public sealed class ContainerStoredDocumentTests
 {
     private static List<string> MembersOf(JsonElement document) => [.. document.EnumerateObject().Select(p => p.Name)];
 

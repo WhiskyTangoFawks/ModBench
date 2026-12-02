@@ -8,6 +8,8 @@ using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
 using Mutagen.Bethesda.Plugins.Records;
 using Noggog;
+using static MEditService.RecordIndex.Tests.TestSupport.ContainersPlugin;
+using static MEditService.RecordIndex.Tests.TestSupport.SpatialWorldPlugin;
 
 namespace MEditService.RecordIndex.Tests;
 
@@ -188,7 +190,7 @@ public sealed class SameFilenamePlacementTests : SharedFilenameInTwoOrigins
     }
 }
 
-public sealed class WorldspaceOwnDocumentTests : ContainersPlugin
+public sealed class WorldspaceOwnDocumentTests
 {
     [Fact]
     public void AWorldspaceRereadFromItsTree_StillHoldsTheExteriorCellsItsDocumentDoesNot()
@@ -550,7 +552,7 @@ public sealed class WorldspaceAndCellNamesTests(OneOfEveryKindPlugins.TwoPlugins
     }
 }
 
-public sealed class UnreadableSpatialRecordTests : SpatialWorldPlugin
+public sealed class UnreadableSpatialRecordTests
 {
     [Fact]
     public void AnUnreadablePlacedReference_MarksItself_ItsCell_AndItsWorldspace()

@@ -7,6 +7,7 @@ using Mutagen.Bethesda;
 using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
 using Mutagen.Bethesda.Plugins.Records;
+using static MEditService.RecordIndex.Tests.TestSupport.FirstAndLaterPlugins;
 
 namespace MEditService.RecordIndex.Tests;
 
@@ -87,7 +88,7 @@ public sealed class RecordOwnersTests
     }
 }
 
-public sealed class OwnersForAWriteReadinessTests : FirstAndLaterPlugins
+public sealed class OwnersForAWriteReadinessTests
 {
     [Fact]
     public async Task WhileTheFirstReadFills_TheOwnersForAWrite_AreNotReady_ForNoCopyHasYetBeenDecidedTheWinner()

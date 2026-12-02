@@ -6,7 +6,7 @@ namespace MEditService.RecordIndex.Tests.TestSupport;
 
 public abstract class GatedUnofficialPatch : IDisposable
 {
-    private protected readonly ScatteredFixtureData _fixture = new PluginFixtureBuilder("store-rebuild")
+    private protected readonly ScatteredFixtureData _fixture = new PluginFixtureBuilder("gated-unofficial-patch")
         .WithPlugin("UFO4P.esp", mod => mod.Npcs.AddNew("NpcBeforeRebuild"), origin: "Unofficial Patch")
         .BuildScattered();
 

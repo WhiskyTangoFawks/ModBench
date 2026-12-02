@@ -18,7 +18,7 @@ public abstract class DrainedPluginOnALeapingClock : IDisposable
     protected const string NotReopened =
         "mEdit's record index was not reopened: a read of it was still open after 120s. It is retried at the next check of the disk.";
 
-    private protected readonly PluginFixtureData _fixture = new PluginFixtureBuilder("read-outlives-drain")
+    private protected readonly PluginFixtureData _fixture = new PluginFixtureBuilder("drained-plugin-on-a-leaping-clock")
         .WithPlugin(Plugin, mod => mod.Npcs.AddNew("DrainedNpc"))
         .Build();
 

@@ -9,7 +9,7 @@ public abstract class MadeUpMasterAndLater : IDisposable
     protected const string Later = "Later.esp";
     protected const int Records = 100;
 
-    private protected readonly PluginFixtureData _fixture = new PluginFixtureBuilder("streamed-select")
+    private protected readonly PluginFixtureData _fixture = new PluginFixtureBuilder("made-up-master-and-later")
         .WithPlugin(Master).WithPlugin(Later).Build();
 
     public void Dispose() => _fixture.Dispose();

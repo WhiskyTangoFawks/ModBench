@@ -14,10 +14,12 @@ using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
 using Mutagen.Bethesda.Plugins.Records;
 using Mutagen.Bethesda.Strings;
+using static MEditService.RecordIndex.Tests.TestSupport.LocalizedDoorPlugin;
+using static MEditService.RecordIndex.Tests.TestSupport.TwoProvidersOfASharedNpc;
 
 namespace MEditService.RecordIndex.Tests;
 
-public sealed class ReDerivationSequenceTests : TwoProvidersOfASharedNpc
+public sealed class ReDerivationSequenceTests
 {
     [Fact]
     public void AValidationThatReDerivesTwoPlugins_AdvancesTheSequenceExactlyOnce()
@@ -36,7 +38,7 @@ public sealed class ReDerivationSequenceTests : TwoProvidersOfASharedNpc
     }
 }
 
-public sealed class StringsLanguageSequenceTests : LocalizedDoorPlugin
+public sealed class StringsLanguageSequenceTests
 {
     private sealed class StatusWatchingAdapter : DelegatingPluginAdapter
     {

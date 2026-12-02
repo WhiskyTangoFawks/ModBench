@@ -18,6 +18,7 @@ using Mutagen.Bethesda.Plugins.Records;
 using Mutagen.Bethesda.Strings;
 using Noggog;
 using static MEditService.RecordIndex.Tests.TestSupport.Announcements;
+using static MEditService.RecordIndex.Tests.TestSupport.LongPluginRead;
 using static Mutagen.Bethesda.Starfield.StarfieldModBinaryTranslationMixIn;
 using Skyrim = Mutagen.Bethesda.Skyrim;
 
@@ -1047,7 +1048,7 @@ public sealed class ParseFailedRecordTests
     }
 }
 
-public sealed class InterruptedPluginReadTests : LongPluginRead
+public sealed class InterruptedPluginReadTests
 {
     [Fact]
     public void ANewerSnapshotWhileItReadsAPlugin_LetsThatReadFinish()
