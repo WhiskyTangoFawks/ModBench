@@ -19,9 +19,9 @@ using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
 using Mutagen.Bethesda.Plugins.Records;
 using Noggog;
-using DocumentsByFormKey = System.Collections.Generic.Dictionary<string, (string RecordType, string Body)>;
 using static MEditService.RecordIndex.Tests.TestSupport.Announcements;
 using static Mutagen.Bethesda.Skyrim.NpcMixIn;
+using DocumentsByFormKey = System.Collections.Generic.Dictionary<string, (string RecordType, string Body)>;
 
 namespace MEditService.RecordIndex.Tests;
 
