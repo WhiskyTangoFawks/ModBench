@@ -8,14 +8,6 @@ import {
 import { ANY_SOURCE_MOD_KEY, FOLDER_KEY, LOGGED_IN_KEY, PREMIUM_KEY, HAS_REPOSITORY_KEY, INSTANCE_READ_KEY, REPOSITORY_SET_UP_KEY, IN_AN_INSTANCE, holds, requires } from '../support/manifest';
 import { catalogCommandIds, COMMANDS_MARKDOWN, GESTURES_MARKDOWN, SYSTEM_COMMANDS_MARKDOWN, SPECIFIED_AHEAD_OF_CODE, RETIRED_AHEAD_OF_CODE } from '../support/commandsCatalog';
 
-const groupOf = (entry: MenuEntry): string => (entry.group ?? '').split('@')[0] ?? '';
-const orderOf = (entry: MenuEntry): number => Number((entry.group ?? '').split('@')[1] ?? Number.NaN);
-const drawOrderKey = (group: string): string => (group === 'navigation' ? '' : group);
-const placed = (entries: readonly MenuEntry[]): [string, string][] =>
-  [...entries]
-    .sort((a, b) => drawOrderKey(groupOf(a)).localeCompare(drawOrderKey(groupOf(b))) || orderOf(a) - orderOf(b))
-    .map((e) => [e.command, groupOf(e)]);
-
 vi.mock('vscode', () => ({
   TreeItem, TreeItemCollapsibleState, TreeItemCheckboxState, ThemeIcon, ThemeColor, MarkdownString, EventEmitter,
   Uri,
@@ -28,7 +20,7 @@ import { GREY_INACTIVE_FILES_SETTING } from '../../mods/inactiveFiles';
 import { MOD_INDICATORS } from '../../mods/modFileStates';
 import { indicatorSetting, PUBLISHER_TAG_INDICATOR } from '../../mods/modIndicators';
 import { MANIFEST } from '../support/scanSource';
-import { pkg, type ViewEntry, type MenuEntry, type CommandEntry } from '../support/packageManifest';
+import { menuIn, pkg, placed, rowMenuIn, type ViewEntry, type MenuEntry, type CommandEntry } from '../support/packageManifest';
 
 const REPOSITORY = 'https://github.com/WhiskyTangoFawks/ModBench';
 
@@ -522,9 +514,7 @@ describe('package.json command titles and categories', () => {
 });
 
 describe('package.json Plugins menus, keys and palette follow plugins.md', () => {
-  const PLUGINS_VIEW = 'view == modbench.pluginListTree';
-  const inPluginsView = (menu: string): MenuEntry[] =>
-    present(pkg.contributes.menus[menu], `contributes.menus['${menu}']`).filter((e) => requires(e.when, PLUGINS_VIEW));
+  const inPluginsView = (menu: string): MenuEntry[] => menuIn(menu, 'modbench.pluginListTree');
   const menuOf = (contextValue: string): [string, string][] => placed(
     inPluginsView('view/item/context').filter((e) => holds(e.when, { view: 'modbench.pluginListTree', viewItem: contextValue, [REFERENCES_VIEW]: true })));
 
@@ -1033,9 +1023,7 @@ describe('package.json download palette entry', () => {
 });
 
 describe('package.json Mods title bar, menus, keys and palette follow mods.md', () => {
-  const MODS_VIEW = 'view == modbench.modList';
-  const inModsView = (menu: string): MenuEntry[] =>
-    present(pkg.contributes.menus[menu], `contributes.menus['${menu}']`).filter((e) => requires(e.when, MODS_VIEW));
+  const inModsView = (menu: string): MenuEntry[] => menuIn(menu, 'modbench.modList');
   const rowMenu = (row: string): MenuEntry[] => inModsView('view/item/context').filter((e) => requires(e.when, row));
   const MOD_ROW = String.raw`viewItem =~ /\bmod\b/`;
 
@@ -1089,39 +1077,17 @@ describe('package.json Mods title bar, menus, keys and palette follow mods.md', 
     expect(slot('modbench.mod.enable')).toBe(slot('modbench.mod.disable'));
   });
 
-  const menuOn = (viewItem: string): [string, string][] =>
-    placed(inModsView('view/item/context').filter((e) => holds(e.when, { view: 'modbench.modList', viewItem })));
+  const menuOn = (viewItem: string): [string, string][] => rowMenuIn('modbench.modList', viewItem);
   const menuWithoutInline = (viewItem: string) => menuOn(viewItem).filter(([, group]) => group !== 'inline');
 
   const OPEN_FOLDER_ENTRY: [string, string] = ['modbench.mod.openFolder', '1_open'];
-  const OPEN_SOURCE_ENTRY: [string, string] = ['modbench.mod.openSource', '1_open'];
-  const OPEN_CONFLICTS_ENTRY: [string, string] = ['modbench.mod.openConflicts', '1_open'];
-  const VIEW_ON_NEXUS_ENTRY: [string, string] = ['modbench.mod.viewOnNexus', '1_open'];
   const GO_TO_MOD_ENTRY: [string, string] = ['modbench.mod.goToMod', '1_open'];
   const COMPARE_FILE_ENTRY: [string, string] = ['modbench.mod.compareFile', '1_open'];
-  const MOVE_ENTRY: [string, string] = ['modbench.mod.move', '2_change'];
-  const RENAME_ENTRY: [string, string] = ['modbench.mod.rename', '2_change'];
-  const ADD_SEPARATOR_ENTRY: [string, string] = ['modbench.separator.add', '3_create'];
-  const CREATE_EMPTY_ENTRY: [string, string] = ['modbench.mod.createEmpty', '3_create'];
-  const INSTALL_ENTRY: [string, string] = ['modbench.mod.install', '3_create'];
-  const VERSION_IN_GIT_ENTRY: [string, string] = ['modbench.mod.versionInGit', '4_sourceControl'];
   const COPY_VALUE_ENTRY: [string, string] = ['modbench.copyValue', '5_copy'];
-  const UNINSTALL_ROW_ENTRY: [string, string] = ['modbench.mod.uninstall', '6_destroy'];
-  const ENABLE_ENTRY: [string, string] = ['modbench.mod.enable', '2_change'];
-  const DISABLE_ENTRY: [string, string] = ['modbench.mod.disable', '2_change'];
   const EXCLUDE_FILE_ENTRY: [string, string] = ['modbench.mod.excludeFile', '2_change'];
   const INCLUDE_FILE_ENTRY: [string, string] = ['modbench.mod.includeFile', '2_change'];
-  const modCreation = [ADD_SEPARATOR_ENTRY, CREATE_EMPTY_ENTRY, INSTALL_ENTRY];
 
-  const menus: [contextValue: string, entries: [string, string][]][] = [
-    ['mod hasNexus enabled nonSourceMod', [OPEN_FOLDER_ENTRY, OPEN_CONFLICTS_ENTRY, VIEW_ON_NEXUS_ENTRY, DISABLE_ENTRY, MOVE_ENTRY, RENAME_ENTRY, ...modCreation, VERSION_IN_GIT_ENTRY, COPY_VALUE_ENTRY, UNINSTALL_ROW_ENTRY]],
-    ['mod disabled nonSourceMod', [OPEN_FOLDER_ENTRY, OPEN_CONFLICTS_ENTRY, ENABLE_ENTRY, MOVE_ENTRY, RENAME_ENTRY, ...modCreation, VERSION_IN_GIT_ENTRY, COPY_VALUE_ENTRY, UNINSTALL_ROW_ENTRY]],
-    ['mod enabled holdsPlugin nonSourceMod', [OPEN_FOLDER_ENTRY, OPEN_CONFLICTS_ENTRY, DISABLE_ENTRY, MOVE_ENTRY, RENAME_ENTRY, ...modCreation, VERSION_IN_GIT_ENTRY, COPY_VALUE_ENTRY, UNINSTALL_ROW_ENTRY]],
-    ['mod enabled holdsPlugin sourceMod', [OPEN_FOLDER_ENTRY, OPEN_SOURCE_ENTRY, OPEN_CONFLICTS_ENTRY, DISABLE_ENTRY, MOVE_ENTRY, RENAME_ENTRY, ...modCreation, COPY_VALUE_ENTRY, UNINSTALL_ROW_ENTRY]],
-    ['mod disabled sourceMod', [OPEN_FOLDER_ENTRY, OPEN_SOURCE_ENTRY, OPEN_CONFLICTS_ENTRY, ENABLE_ENTRY, MOVE_ENTRY, RENAME_ENTRY, ...modCreation, COPY_VALUE_ENTRY, UNINSTALL_ROW_ENTRY]],
-    ['mod enabled nonSourceMod', [OPEN_FOLDER_ENTRY, OPEN_CONFLICTS_ENTRY, DISABLE_ENTRY, MOVE_ENTRY, RENAME_ENTRY, ...modCreation, VERSION_IN_GIT_ENTRY, COPY_VALUE_ENTRY, UNINSTALL_ROW_ENTRY]],
-    ['separator', [MOVE_ENTRY, ADD_SEPARATOR_ENTRY, ['modbench.separator.rename', '3_create'], COPY_VALUE_ENTRY, ['modbench.separator.delete', '6_destroy']]],
-    ['runtimeOutput', [OPEN_FOLDER_ENTRY]],
+  const fileMenus: [contextValue: string, entries: [string, string][]][] = [
     ['file', [OPEN_FOLDER_ENTRY, COPY_VALUE_ENTRY]],
     ['file conflict', [OPEN_FOLDER_ENTRY, GO_TO_MOD_ENTRY, COPY_VALUE_ENTRY]],
     ['file conflict losing', [OPEN_FOLDER_ENTRY, COMPARE_FILE_ENTRY, GO_TO_MOD_ENTRY, COPY_VALUE_ENTRY]],
@@ -1147,7 +1113,7 @@ describe('package.json Mods title bar, menus, keys and palette follow mods.md', 
     expect(entry !== undefined).toBe(offered);
   });
 
-  it.each(menus)('the menu on a %s row', (contextValue, entries) => {
+  it.each(fileMenus)('the menu on a %s row', (contextValue, entries) => {
     expect(menuWithoutInline(contextValue)).toEqual(entries);
   });
 

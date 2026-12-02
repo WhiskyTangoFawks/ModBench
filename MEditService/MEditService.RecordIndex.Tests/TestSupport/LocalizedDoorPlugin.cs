@@ -6,9 +6,9 @@ using Mutagen.Bethesda.Strings;
 
 namespace MEditService.RecordIndex.Tests.TestSupport;
 
-public abstract class LocalizedDoorPlugin
+internal static class LocalizedDoorPlugin
 {
-    private protected static PluginFixtureData LocalizedDoor(
+    internal static PluginFixtureData LocalizedDoor(
         string name, out FormKey doorFormKey, Func<PluginFixtureBuilder, PluginFixtureBuilder>? withTheRest = null)
     {
         FormKey door = default;
@@ -25,7 +25,7 @@ public abstract class LocalizedDoorPlugin
         return data;
     }
 
-    private protected static LoadOrderSnapshot SnapshotOf(
+    internal static LoadOrderSnapshot SnapshotOf(
         PluginFixtureData data, IReadOnlyList<LoadOrderEntry> plugins, string[] gameReads, string? instanceRoot = null,
         Language language = Language.English) =>
         new(data.DataFolder, instanceRoot, GameRelease.Fallout4, SnapshotPlugins.Of(plugins), SnapshotPlugins.Active(plugins),

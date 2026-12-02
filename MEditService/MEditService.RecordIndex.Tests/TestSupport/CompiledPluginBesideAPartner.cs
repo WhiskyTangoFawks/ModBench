@@ -18,7 +18,7 @@ public abstract class CompiledPluginBesideAPartner : IDisposable
     protected CompiledPluginBesideAPartner()
     {
         FormKey npc = default;
-        _fixture = new PluginFixtureBuilder("inactive-projection")
+        _fixture = new PluginFixtureBuilder("compiled-plugin-beside-a-partner")
             .WithPlugin("Fixture.esp", mod => npc = mod.Npcs.AddNew("FixtureNpc").FormKey, origin: "FixtureMod")
             .WithPlugin("Partner.esp", mod => mod.Npcs.AddNew("PartnerNpc"), origin: "PartnerMod")
             .BuildScattered()

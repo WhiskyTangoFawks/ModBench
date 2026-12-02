@@ -1,4 +1,3 @@
-using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
 using MEditService.RecordIndex.Queries;
 using MEditService.RecordIndex.Tests.TestSupport;
@@ -7,8 +6,9 @@ using MEditService.TestSupport;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
-using Mutagen.Bethesda.Plugins.Records;
 using Noggog;
+using static MEditService.RecordIndex.Tests.TestSupport.ContainersPlugin;
+using static MEditService.RecordIndex.Tests.TestSupport.SpatialWorldPlugin;
 
 namespace MEditService.RecordIndex.Tests;
 
@@ -189,7 +189,7 @@ public sealed class SameFilenamePlacementTests : SharedFilenameInTwoOrigins
     }
 }
 
-public sealed class WorldspaceOwnDocumentTests : ContainersPlugin
+public sealed class WorldspaceOwnDocumentTests
 {
     [Fact]
     public void AWorldspaceRereadFromItsTree_StillHoldsTheExteriorCellsItsDocumentDoesNot()
@@ -266,143 +266,6 @@ public sealed class RefusedCellTests : DiagnosedContainers
         var (_, _, cell) = TheCellOf(index);
 
         Assert.Equal<(int?, int?)>((12, -5), (cell.CellX, cell.CellY));
-    }
-}
-
-public sealed class FormIdChangeRederivationTests : IDisposable
-{
-    private readonly IndexedContainerMod _mod = new();
-    private OpenedIndex Index => _mod.Index;
-
-    public void Dispose() => _mod.Dispose();
-
-    private IEnumerable<ChildRecordSummary> ChildrenOf(string cellKey)
-    {
-        var children = Index.Queries.GetCellChildRecords(_mod.Plugin, cellKey).Value();
-        return children.Persistent.Concat(children.Temporary);
-    }
-
-    private string EmbeddedNavmeshKeyReadFromTheLiveChildRows =>
-        ChildrenOf(_mod.EmbedCell).Single(c => c.RecordType == "navm").FormKey;
-
-    private bool HoldsNavmesh(string cellKey, string navmeshKey) =>
-        Index.Queries.GetCellChildRecords(_mod.Plugin, cellKey).Value().Temporary
-            .Any(c => c.FormKey == navmeshKey && c.RecordType == "navm");
-
-    private void ChangeFormIdWithATwoSidedPutAndRemoveThenNextCheck(string oldFormKey, string newFormKey, string newBody)
-    {
-        var repository = SourceMods.RepositoryOf(_mod.Entry);
-        var current = Index.DocumentOf(oldFormKey, _mod.Plugin);
-        repository.Put(_mod.Plugin, new SourceDocument(newFormKey, current.RecordType, current.EditorId, newBody)).Wrote();
-        repository.Remove(_mod.Plugin, new RecordIdentity(oldFormKey, current.RecordType, current.EditorId)).Wrote();
-        _mod.Index.NextCheck();
-    }
-
-    [Fact]
-    public void ChangingTheFormIdOfAContainersOwnRecord_RepointsItsChildrensRows_AndTheOldKeyAnswersNothing()
-    {
-        var oldCellKey = _mod.EmbedCell;
-        var navmesh = EmbeddedNavmeshKeyReadFromTheLiveChildRows;
-        const string newCellKey = "F00010:ContainerFixture.esp";
-        var before = _mod.Entry.SourceTextOf(Index.DocumentOf(oldCellKey, _mod.Plugin));
-        var newBody = before.Replace(oldCellKey, newCellKey, StringComparison.Ordinal);
-        Assert.NotEqual(before, newBody);
-
-        ChangeFormIdWithATwoSidedPutAndRemoveThenNextCheck(oldCellKey, newCellKey, newBody);
-
-        Assert.True(HoldsNavmesh(newCellKey, navmesh));
-        Assert.Equal("temporary", Index.PlacementGroupIn(_mod.Plugin, newCellKey, _mod.TemporaryRef));
-
-        Assert.Null(Index.CopyIn(oldCellKey, _mod.Plugin));
-        Assert.Empty(ChildrenOf(oldCellKey));
-    }
-
-    [Fact]
-    public void ChangingTheFormIdOfAnEmbeddedNavigationMesh_MovesItsChildRow_InFormIdOrderAmongItsCellsTemporaryChildren()
-    {
-        var cellKey = _mod.EmbedCell;
-        var oldNavmeshKey = EmbeddedNavmeshKeyReadFromTheLiveChildRows;
-        const string lowerNavmeshKey = "000001:ContainerFixture.esp";
-        var document = Index.DocumentOf(cellKey, _mod.Plugin);
-
-        Index.Edit(_mod.Entry, document, _mod.Entry.SourceTextOf(document).Replace(oldNavmeshKey, lowerNavmeshKey, StringComparison.Ordinal));
-
-        Assert.Equal(lowerNavmeshKey, Index.Queries.GetCellChildRecords(_mod.Plugin, cellKey).Value().Temporary[0].FormKey);
-        Assert.False(HoldsNavmesh(cellKey, oldNavmeshKey));
-    }
-
-    private static void RekeyTheWorldspace(OneExteriorCellWorldspaceFixture fixture, string newWorldspaceKey)
-    {
-        var current = fixture.Index.DocumentOf(fixture.Worldspace, fixture.Plugin);
-        var repository = SourceMods.RepositoryOf(fixture.Entry);
-        var identity = new RecordIdentity(fixture.Worldspace, current.RecordType, current.EditorId);
-        repository.SaveChanges(repository.ChangesToRekey(fixture.Plugin, identity, newWorldspaceKey)).Wrote();
-    }
-
-    private static void RederiveTheWholePluginBecauseParentWorldspaceIsDerivedByWalkingTheWholeBlockTree(OneExteriorCellWorldspaceFixture fixture)
-    {
-        PluginBinaries.Touch(fixture.Entry.Path);
-        fixture.Index.NextCheck();
-    }
-
-    [Fact]
-    public void ChangingTheFormIdOfAWorldspace_MovesItsExteriorCell_AndTheOldKeyAnswersNothing()
-    {
-        using var fixture = new OneExteriorCellWorldspaceFixture();
-        Assert.Equal([fixture.ExteriorCell], fixture.CellsOf(fixture.Worldspace));
-        const string newWorldspaceKey = "F00020:WorldspaceFormId.esp";
-
-        RekeyTheWorldspace(fixture, newWorldspaceKey);
-        RederiveTheWholePluginBecauseParentWorldspaceIsDerivedByWalkingTheWholeBlockTree(fixture);
-
-        Assert.Equal([fixture.ExteriorCell], fixture.CellsOf(newWorldspaceKey));
-        Assert.Empty(fixture.CellsOf(fixture.Worldspace));
-    }
-
-    private sealed class OneExteriorCellWorldspaceFixture : IDisposable
-    {
-        private const string PluginName = "WorldspaceFormId.esp";
-        private const string OriginNamingItsOwnModFolderBecauseInitAppliesToNothingElse = "WorldspaceFormIdMod";
-        private readonly ScatteredFixtureData _fixture;
-
-        public LoadOrderEntry Entry { get; }
-        public PluginAddress Plugin => Entry.Key;
-        public OpenedIndex Index { get; }
-        public string Worldspace { get; }
-        public string ExteriorCell { get; }
-
-        public OneExteriorCellWorldspaceFixture()
-        {
-            FormKey worldspace = default, exteriorCell = default;
-            _fixture = new PluginFixtureBuilder("worldspace-formid")
-                .WithPlugin(PluginName, mod =>
-                {
-                    var world = new Worldspace(mod) { EditorID = "TestWorld" };
-                    var ext = new Cell(mod) { EditorID = "ExtCell", Grid = new CellGrid { Point = new P2Int(3, 4) } };
-                    var subBlock = new WorldspaceSubBlock { BlockNumberX = 0, BlockNumberY = 0 };
-                    subBlock.Items.Add(ext);
-                    var block = new WorldspaceBlock { BlockNumberX = 0, BlockNumberY = 0 };
-                    block.Items.Add(subBlock);
-                    world.SubCells.Add(block);
-                    mod.Worldspaces.Add(world);
-                    (worldspace, exteriorCell) = (world.FormKey, ext.FormKey);
-                }, origin: OriginNamingItsOwnModFolderBecauseInitAppliesToNothingElse)
-                .BuildScattered()
-                .CompiledPlugin();
-            Entry = _fixture.Plugins.Single();
-            (Worldspace, ExteriorCell) = (worldspace.ToString(), exteriorCell.ToString());
-            Index = Indexes.Reconciled(_fixture);
-        }
-
-        public IEnumerable<string> CellsOf(string worldspace) =>
-            Index.Queries.GetWorldspaceBlocks(Plugin, worldspace).Value().Blocks
-                .SelectMany(b => b.SubBlocks).SelectMany(s => s.Cells).Select(c => c.FormKey);
-
-        public void Dispose()
-        {
-            Index.Dispose();
-            _fixture.Dispose();
-        }
     }
 }
 
@@ -688,7 +551,7 @@ public sealed class WorldspaceAndCellNamesTests(OneOfEveryKindPlugins.TwoPlugins
     }
 }
 
-public sealed class UnreadableSpatialRecordTests : SpatialWorldPlugin
+public sealed class UnreadableSpatialRecordTests
 {
     [Fact]
     public void AnUnreadablePlacedReference_MarksItself_ItsCell_AndItsWorldspace()
@@ -753,118 +616,6 @@ public sealed class UnreadableSpatialRecordTests : SpatialWorldPlugin
             .Single(c => c.FormKey == world.InteriorCellFormKey);
         Assert.True(interior.HasParseFailure);
         Assert.Equal("could not be read", interior.ParseDiagnosis);
-    }
-}
-
-public sealed class SpatialWorkingTreeStateTests : IDisposable
-{
-    private const WorkingTreeState None = WorkingTreeState.None;
-    private const WorkingTreeState Modified = WorkingTreeState.Modified;
-
-    private readonly ScatteredFixtureData _fixture;
-    private readonly LoadOrderEntry _entry;
-    private readonly OpenedIndex _index;
-    private readonly SpatialPlugin.Records _records;
-
-    public SpatialWorkingTreeStateTests()
-    {
-        SpatialPlugin.Records records = default;
-        _fixture = new PluginFixtureBuilder("spatial-working-tree-state")
-            .WithPlugin("Spatial.esp", mod => records = SpatialPlugin.AddTo(mod), origin: "SpatialMod")
-            .BuildScattered()
-            .CompiledPlugin();
-        _records = records;
-        _entry = _fixture.Plugins.Single();
-        _index = Indexes.Reconciled(_fixture);
-    }
-
-    public void Dispose()
-    {
-        _index.Dispose();
-        _fixture.Dispose();
-    }
-
-    private static string FormKeyOf(IMajorRecordGetter record) => record.FormKey.ToString();
-
-    private WorkingTreeState[] WorldspaceExteriorInteriorExteriorRefInteriorRefStates()
-    {
-        var plugin = _entry.Key;
-        var queries = _index.Queries;
-        static WorkingTreeState StateOf(IEnumerable<(string FormKey, WorkingTreeState State)> rows, string formKey) =>
-            rows.Single(r => r.FormKey == formKey).State;
-        var worldspaces = queries.GetWorldspaces(plugin).Value().Select(w => (w.FormKey, w.WorkingTreeState));
-        var exteriorCells = queries.GetWorldspaceBlocks(plugin, FormKeyOf(_records.Worldspace)).Value()
-            .Blocks.SelectMany(b => b.SubBlocks).SelectMany(s => s.Cells).Select(c => (c.FormKey, c.WorkingTreeState));
-        var interiorCells = queries.GetInteriorCells(plugin).Value()
-            .SelectMany(b => b.SubBlocks).SelectMany(s => s.Cells).Select(c => (c.FormKey, c.WorkingTreeState));
-        var exteriorRefs = queries.GetCellChildRecords(plugin, FormKeyOf(_records.ExteriorCell)).Value().Persistent.Select(r => (r.FormKey, r.WorkingTreeState));
-        var interiorRefs = queries.GetCellChildRecords(plugin, FormKeyOf(_records.InteriorCell)).Value().Persistent.Select(r => (r.FormKey, r.WorkingTreeState));
-        return
-        [
-            StateOf(worldspaces, FormKeyOf(_records.Worldspace)),
-            StateOf(exteriorCells, FormKeyOf(_records.ExteriorCell)),
-            StateOf(interiorCells, FormKeyOf(_records.InteriorCell)),
-            StateOf(exteriorRefs, FormKeyOf(_records.ExteriorRef)),
-            StateOf(interiorRefs, FormKeyOf(_records.InteriorRef)),
-        ];
-    }
-
-    [Fact]
-    public void AnEditedPlacedReference_IsListedAsModified_NeverTheCellHoldingIt()
-    {
-        _index.RenameEditorId(_entry, _index.DocumentOf(FormKeyOf(_records.InteriorRef), _entry.Key), "Renamed");
-
-        Assert.Equal([None, None, None, None, Modified], WorldspaceExteriorInteriorExteriorRefInteriorRefStates());
-    }
-}
-
-public sealed class WorkingTreeRenamedCellReadsTests : IDisposable
-{
-    private readonly IndexedContainerMod _fixture = new();
-
-    public void Dispose() => _fixture.Dispose();
-
-    private void RenameRatherThanDeleteBecauseADeleteTearsDownPlacementAndCellLocationRows(string formKey, string from, string to)
-    {
-        var before = _fixture.Index.BodyOf(formKey, _fixture.Plugin);
-        _fixture.Index.Project(_fixture.Entry, [(formKey, before.Replace(from, to, StringComparison.Ordinal))]);
-    }
-
-    [Fact]
-    public void AWorldspaceCellRenamedInTheWorkingTree_ListsUnderTheNewEditorId()
-    {
-        var topCell = _fixture.TopCell;
-        RenameRatherThanDeleteBecauseADeleteTearsDownPlacementAndCellLocationRows(topCell, ContainerModPlugin.TopCellEditorId, "RenamedTopCell");
-
-        var effective = _fixture.Index.Queries.GetWorldspaceBlocks(_fixture.Plugin, _fixture.Worldspace).Value()
-            .TopCells.Single(c => c.FormKey == topCell);
-
-        Assert.Equal("RenamedTopCell", effective.EditorId);
-    }
-
-    [Fact]
-    public void AnInteriorCellRenamedInTheWorkingTree_ListsUnderTheNewEditorId()
-    {
-        var cell = _fixture.Cell;
-        RenameRatherThanDeleteBecauseADeleteTearsDownPlacementAndCellLocationRows(cell, ContainerModPlugin.CellEditorId, "RenamedCell");
-
-        var effective = _fixture.Index.Queries.GetInteriorCells(_fixture.Plugin).Value()
-            .SelectMany(block => block.SubBlocks).SelectMany(subBlock => subBlock.Cells)
-            .Single(c => c.FormKey == cell);
-
-        Assert.Equal("RenamedCell", effective.EditorId);
-    }
-
-    [Fact]
-    public void APlacedReferenceRenamedInTheWorkingTree_ListsUnderTheNewEditorId()
-    {
-        var temporaryRef = _fixture.TemporaryRef;
-        RenameRatherThanDeleteBecauseADeleteTearsDownPlacementAndCellLocationRows(temporaryRef, ContainerModPlugin.TemporaryRefEditorId, "RenamedTempRef");
-
-        var effective = _fixture.Index.Queries.GetCellChildRecords(_fixture.Plugin, _fixture.EmbedCell).Value()
-            .Temporary.Single(p => p.FormKey == temporaryRef);
-
-        Assert.Equal("RenamedTempRef", effective.EditorId);
     }
 }
 

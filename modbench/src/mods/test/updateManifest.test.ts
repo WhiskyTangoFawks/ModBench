@@ -2,16 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { progressSteps } from '../../test/support/recordedProgress';
 import type { ArgumentOf } from '../../wire/argument';
-import { updateManifest, restoreFromManifest, UPDATE, register, viewOverRuns, type RunShown } from './manifestScene';
+import { answeringNothingLanded, updateManifest, UPDATE, register, viewOverRuns, type RunShown } from './manifestScene';
 
 vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 describe('Update manifest', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    updateManifest.mockResolvedValue({ notes: [], repositoryNotes: [], landed: [], refused: [] });
-    restoreFromManifest.mockResolvedValue({ landed: [], refused: [] });
-  });
+  beforeEach(answeringNothingLanded);
 
   it('says its phase on the Toolbox\'s message line while it runs, and gives the line back when it ends', async () => {
     updateManifest.mockImplementationOnce((_mods, options) => {

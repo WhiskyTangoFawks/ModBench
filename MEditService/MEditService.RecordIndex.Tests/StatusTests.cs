@@ -6,6 +6,7 @@ using MEditService.TestSupport;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using Mutagen.Bethesda;
+using static MEditService.RecordIndex.Tests.TestSupport.FirstAndLaterPlugins;
 
 namespace MEditService.RecordIndex.Tests;
 
@@ -146,7 +147,7 @@ public sealed class ValidationFaultTests : IDisposable
     }
 }
 
-public sealed class GuardedReadRefusalTests : FirstAndLaterPlugins
+public sealed class GuardedReadRefusalTests
 {
     private static readonly Dictionary<string, Func<IQueries, IndexRefused>> BehindTheWholeSetGuard = new()
     {

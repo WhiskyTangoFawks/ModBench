@@ -1,7 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { modsViewOn } from '../../test/support/modsViewOn';
-import { pkg } from '../../test/support/packageManifest';
-import { requires } from '../../test/support/manifest';
+import { groupOf, menuIn, pkg } from '../../test/support/packageManifest';
 import { MODS_KEY_ARGS } from '../gestureEntry';
 import { holdRedraws, releaseRedraws } from '../../drivingLib/heldRedraw';
 import { present } from '../../ports/present';
@@ -129,8 +128,7 @@ describe('the Mods view says when the list is empty', () => {
   });
 
   it('the empty list\'s message names the overflow\'s titles of install and create empty mod', async () => {
-    const overflowTitles = present(pkg.contributes.menus['view/title'], "contributes.menus['view/title']")
-      .filter((e) => requires(e.when, 'view == modbench.modList') && e.group?.split('@')[0] === '3_create')
+    const overflowTitles = menuIn('view/title', 'modbench.modList').filter((e) => groupOf(e) === '3_create')
       .map((e) => present(pkg.contributes.commands.find((c) => c.command === e.command), e.command).title);
     expect(overflowTitles.length).toBeGreaterThan(0);
     const { view } = modsViewOn({ value: listing([]) });

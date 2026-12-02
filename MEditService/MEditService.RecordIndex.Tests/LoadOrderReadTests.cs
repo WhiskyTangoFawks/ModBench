@@ -12,7 +12,10 @@ using Mutagen.Bethesda.Plugins;
 using Mutagen.Bethesda.Plugins.Records;
 using Mutagen.Bethesda.Strings;
 using Noggog;
+using static MEditService.RecordIndex.Tests.TestSupport.AlphaAndBetaOverridingIt;
 using static MEditService.RecordIndex.Tests.TestSupport.Announcements;
+using static MEditService.RecordIndex.Tests.TestSupport.LocalizedDoorPlugin;
+using static MEditService.RecordIndex.Tests.TestSupport.TwoProvidersOfASharedNpc;
 using static Mutagen.Bethesda.Skyrim.NpcMixIn;
 using static Mutagen.Bethesda.Starfield.StarfieldModBinaryTranslationMixIn;
 
@@ -133,7 +136,7 @@ public sealed class CaseOnlyPluginNamesTests : IDisposable
     }
 }
 
-public sealed class LoadOrderPluginsReadTests : TwoProvidersOfASharedNpc
+public sealed class LoadOrderPluginsReadTests
 {
     private static string SharedNpc(OpenedIndex indexer) =>
         indexer.Queries.GetRecords(["npc_"], new PluginAddress("A.esm", PluginOrigin.DataDirectory), search: null, limit: 10, offset: 0).Value()
@@ -192,7 +195,7 @@ public sealed class LoadOrderPluginsReadTests : TwoProvidersOfASharedNpc
     }
 }
 
-public sealed class LocalizedStringsReadTests : LocalizedDoorPlugin
+public sealed class LocalizedStringsReadTests
 {
     [Fact]
     public void ALocalizedPluginWhoseStringsChangedBetweenSessions_IsReadAgainAtLoad()
@@ -1235,7 +1238,7 @@ public sealed class LoadOrderReconcileTests
     }
 }
 
-public sealed class PluginLeftOutOfTheLoadOrderTests : AlphaAndBetaOverridingIt
+public sealed class PluginLeftOutOfTheLoadOrderTests
 {
     [Theory]
     [InlineData(BetaAbsent)]

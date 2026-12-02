@@ -1,16 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { progressSteps } from '../../test/support/recordedProgress';
 import { restoredMod } from './restoredMod';
-import { updateManifest, restoreFromManifest, RESTORE, EVERY_MOD, register, sentMods } from './manifestScene';
+import { answeringNothingLanded, restoreFromManifest, RESTORE, EVERY_MOD, register, sentMods } from './manifestScene';
 
 vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 describe('Restore from manifest', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    updateManifest.mockResolvedValue({ notes: [], repositoryNotes: [], landed: [], refused: [] });
-    restoreFromManifest.mockResolvedValue({ landed: [], refused: [] });
-  });
+  beforeEach(answeringNothingLanded);
 
   it('restores the selected mods under the Mods view\'s progress (instance-repository.md, Restore from manifest, story 2)', async () => {
     restoreFromManifest.mockImplementationOnce(() => { progressSteps.push('restore'); return Promise.resolve({ landed: [], refused: [] }); });

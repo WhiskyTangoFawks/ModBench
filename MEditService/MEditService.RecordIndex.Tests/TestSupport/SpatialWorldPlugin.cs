@@ -9,9 +9,9 @@ using Noggog;
 
 namespace MEditService.RecordIndex.Tests.TestSupport;
 
-public abstract class SpatialWorldPlugin
+internal static class SpatialWorldPlugin
 {
-    private protected sealed class SpatialWorld : IDisposable
+    internal sealed class SpatialWorld : IDisposable
     {
         internal const string PluginName = "SpatialPrefix.esp";
         internal const string Origin = PluginOrigin.DataDirectory;

@@ -5,6 +5,7 @@ using Mutagen.Bethesda;
 using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
 using Noggog;
+using static MEditService.RecordIndex.Tests.TestSupport.SpatialWorldPlugin;
 
 namespace MEditService.RecordIndex.Tests;
 
@@ -156,7 +157,7 @@ public sealed class ContainerChildNamesTests(OneOfEveryKindPlugins.TwoPlugins sh
     }
 }
 
-public sealed class UnreadableResponseTests : SpatialWorldPlugin
+public sealed class UnreadableResponseTests
 {
     [Fact]
     public void AnUnreadableResponse_MarksItsTopic_AndTheQuestAboveIt()

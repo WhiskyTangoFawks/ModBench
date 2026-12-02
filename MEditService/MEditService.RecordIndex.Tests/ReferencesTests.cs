@@ -11,6 +11,7 @@ using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
 using Mutagen.Bethesda.Plugins.Records;
 using Noggog;
+using static MEditService.RecordIndex.Tests.TestSupport.AlphaAndBetaOverridingIt;
 
 namespace MEditService.RecordIndex.Tests;
 
@@ -678,7 +679,7 @@ public sealed class ReferencePlacementMemoryTests : IDisposable
             $$"""{"FormKey": "{{formKey}}", "ShortName": "{{shortName}}", "Keywords": [{{string.Join(", ", links.Select(link => $"\"{link}\""))}}]}""");
 }
 
-public sealed class PluginNameReferencesTests : AlphaAndBetaOverridingIt
+public sealed class PluginNameReferencesTests
 {
     [Fact]
     public void AReferenceInACompiledPluginThatIsNotActive_IsListedForActiveOrCompiledPlugins()

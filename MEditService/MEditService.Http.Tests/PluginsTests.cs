@@ -150,12 +150,10 @@ public sealed class AbandonedRequestApiTests : HostedTests
 [Collection(QueriedApiCollection.Name)]
 public sealed class IndexedPluginApiTests(LoadedApiFixture<QueriedPluginsFixture> loaded)
 {
-    private HttpClient Client => loaded.Client;
-
     [Fact]
     public async Task AQuestionAboutOnePluginsRecordTypes_IsAnsweredWithEachTypeAndItsName()
     {
-        var types = await Client.GetFromJsonAsync<JsonElement>($"/plugins/{UserPlugin}/record-types?origin={UserMod}");
+        var types = await loaded.Client.GetFromJsonAsync<JsonElement>($"/plugins/{UserPlugin}/record-types?origin={UserMod}");
 
         var npcs = types.EnumerateArray().Single(t => t.GetProperty("type").GetString() == "npc_");
         Assert.Equal("Non-Player Character", npcs.GetProperty("displayName").GetString());
@@ -164,7 +162,7 @@ public sealed class IndexedPluginApiTests(LoadedApiFixture<QueriedPluginsFixture
     [Fact]
     public async Task APluginTheRecordIndexHasRead_IsIndexedAsOnDisk()
     {
-        var indexed = await Client.GetFromJsonAsync<JsonElement>($"/plugins/{UserPlugin}/indexed-as-on-disk?origin={UserMod}");
+        var indexed = await loaded.Client.GetFromJsonAsync<JsonElement>($"/plugins/{UserPlugin}/indexed-as-on-disk?origin={UserMod}");
 
         Assert.Equal("AsOnDisk", indexed.GetProperty("state").GetString());
     }
@@ -172,7 +170,7 @@ public sealed class IndexedPluginApiTests(LoadedApiFixture<QueriedPluginsFixture
     [Fact]
     public async Task ThePluginsListingAFileNameAsAMaster_AreItsDependants()
     {
-        var answer = await Client.GetFromJsonAsync<JsonElement>($"/plugins/{UserPlugin}/dependants?origin={UserMod}");
+        var answer = await loaded.Client.GetFromJsonAsync<JsonElement>($"/plugins/{UserPlugin}/dependants?origin={UserMod}");
 
         var dependant = Assert.Single(answer.GetProperty("dependants").EnumerateArray());
         Assert.Equal((ChildPlugin, ChildMod), (dependant.GetProperty("name").GetString(), dependant.GetProperty("origin").GetString()));
@@ -182,12 +180,10 @@ public sealed class IndexedPluginApiTests(LoadedApiFixture<QueriedPluginsFixture
 [Collection(LoadedApiCollection.Name)]
 public sealed class PluginDiagnosesApiTests(LoadedApiFixture<TestPluginFixture> loaded)
 {
-    private HttpClient Client => loaded.Client;
-
     [Fact]
     public async Task GetPluginDiagnoses_Is200_WithNoReportForAPluginThatReadsWhole()
     {
-        var response = await Client.GetAsync(new Uri("/plugins/diagnoses", UriKind.Relative));
+        var response = await loaded.Client.GetAsync(new Uri("/plugins/diagnoses", UriKind.Relative));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Empty((await response.Body()).EnumerateArray());

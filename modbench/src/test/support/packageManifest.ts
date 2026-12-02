@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { isRecord } from './manifest';
+import { present } from '../../ports/present';
+import { holds, isRecord, requires } from './manifest';
 import { MANIFEST } from './scanSource';
 
 interface ViewsWelcomeEntry { view: string; contents: string; when?: string; }
@@ -128,3 +129,20 @@ function parsePackageManifest(raw: unknown): PackageManifest {
 }
 
 export const pkg = parsePackageManifest(JSON.parse(readFileSync(MANIFEST, 'utf8')));
+
+export const groupOf = (entry: MenuEntry): string => (entry.group ?? '').split('@')[0] ?? '';
+const orderOf = (entry: MenuEntry): number => Number((entry.group ?? '').split('@')[1] ?? Number.NaN);
+const drawOrderKey = (group: string): string => (group === 'navigation' ? '' : group);
+
+/** Each entry's command and group, in the order VS Code draws the menu. */
+export const placed = (entries: readonly MenuEntry[]): [string, string][] =>
+  [...entries]
+    .sort((a, b) => drawOrderKey(groupOf(a)).localeCompare(drawOrderKey(groupOf(b))) || orderOf(a) - orderOf(b))
+    .map((e) => [e.command, groupOf(e)]);
+
+export const menuIn = (menu: string, view: string): MenuEntry[] =>
+  present(pkg.contributes.menus[menu], `contributes.menus['${menu}']`).filter((e) => requires(e.when, `view == ${view}`));
+
+/** The menu on a row of a view whose context is `viewItem`, its inline actions included. */
+export const rowMenuIn = (view: string, viewItem: string): [string, string][] =>
+  placed(menuIn('view/item/context', view).filter((e) => holds(e.when, { view, viewItem })));

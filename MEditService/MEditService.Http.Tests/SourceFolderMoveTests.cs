@@ -13,12 +13,10 @@ public sealed class SourceFolderMoveApiTests(LoadedApiFixture<TestPluginFixture>
 
     public void Dispose() => _source.Dispose();
 
-    private HttpClient Client => loaded.Client;
-
     private string Old => Path.Combine(_source, "Old");
 
     private Task<HttpResponseMessage> MoveChanges(string movedTo) =>
-        Client.PostAsJsonAsync("/source-folders/move-changes", new { sourceFolder = Old, movedTo, files = new[] { new { from = "Old.manifest.json", to = "New.manifest.json" } } });
+        loaded.Client.PostAsJsonAsync("/source-folders/move-changes", new { sourceFolder = Old, movedTo, files = new[] { new { from = "Old.manifest.json", to = "New.manifest.json" } } });
 
     [Fact]
     public async Task AMove_Is200_AnswersTheMoves_AndWritesNothing()
@@ -51,7 +49,7 @@ public sealed class SourceFolderMoveApiTests(LoadedApiFixture<TestPluginFixture>
     {
         var renamed = Directory.CreateDirectory(Path.Combine(_source, "New")).FullName;
 
-        var response = await Client.PostAsJsonAsync("/source-folders/follow-move", new { sourceFolder = Old, movedTo = renamed });
+        var response = await loaded.Client.PostAsJsonAsync("/source-folders/follow-move", new { sourceFolder = Old, movedTo = renamed });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Empty((await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("written").EnumerateArray());

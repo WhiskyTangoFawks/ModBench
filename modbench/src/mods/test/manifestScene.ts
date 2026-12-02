@@ -10,6 +10,12 @@ export const updateManifest = vi.fn<InstanceRepositoryCommands['updateManifest']
 
 export const restoreFromManifest = vi.fn<InstanceRepositoryCommands['restoreFromManifest']>();
 
+export function answeringNothingLanded(): void {
+  vi.clearAllMocks();
+  updateManifest.mockResolvedValue({ notes: [], repositoryNotes: [], landed: [], refused: [] });
+  restoreFromManifest.mockResolvedValue({ landed: [], refused: [] });
+}
+
 export const UPDATE = 'modbench.mod.updateManifest';
 
 export const RESTORE = 'modbench.mod.restoreFromManifest';
@@ -45,8 +51,6 @@ export async function register({ sourceDirs = new Map<string, string>() }: { sou
 export type ManifestShown = Awaited<ReturnType<typeof register>>;
 
 export const sentMods = (mock: typeof updateManifest | typeof restoreFromManifest): unknown[] => mock.mock.calls.map(([mods]) => mods);
-
-export const MODS_VIEW = 'modbench.modList';
 
 export const TOOLBOX = 'modbench.toolbox';
 
