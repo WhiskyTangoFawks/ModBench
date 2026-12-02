@@ -65,12 +65,12 @@ function rowIdentity(kind: 'mod' | 'separator' | 'separatorGroup', name: string)
 
 // A space-separated flag string, matching `downloadedFileContextValue`'s own pattern: package.json's
 // `when` clauses match a flag with `viewItem =~ /\bflag\b/`.
-function modContextValue(mod: Pick<Mod, 'nexusId' | 'enabled'>, facts: ModFacts | undefined): string {
+function modContextValue(mod: Pick<Mod, 'nexusId' | 'enabled'>, facts: ModFacts): string {
   const flags = [
     mod.nexusId !== undefined && 'hasNexus', mod.enabled ? 'enabled' : 'disabled',
-    facts?.holdsPlugin === true && 'holdsPlugin', facts !== undefined && (facts.sourceMod ? 'sourceMod' : 'nonSourceMod'),
-    facts?.holdsPublisherTag === true && 'holdsPublisherTag',
-    facts?.status?.heldWhole === true && 'heldWhole',
+    facts.holdsPlugin && 'holdsPlugin', facts.sourceMod ? 'sourceMod' : 'nonSourceMod',
+    facts.holdsPublisherTag && 'holdsPublisherTag',
+    facts.status?.heldWhole === true && 'heldWhole',
   ];
   return ['mod', ...flags.filter((f): f is string => f !== false)].join(' ');
 }
@@ -78,7 +78,7 @@ function modContextValue(mod: Pick<Mod, 'nexusId' | 'enabled'>, facts: ModFacts 
 interface ModFacts {
   readonly holdsPlugin: boolean;
   readonly sourceMod: boolean;
-  readonly holdsPublisherTag?: boolean;
+  readonly holdsPublisherTag: boolean;
   readonly sourceFolder?: string;
   /** Shown only while the instance holds a repository (instance-repository.md, Status, story 1). */
   readonly status?: ModStatus;
@@ -117,9 +117,9 @@ export class SeparatorGroupNode extends vscode.TreeItem {
 
 const joined = (parts: readonly (string | undefined)[]): string => parts.filter((s): s is string => !!s).join(' · ');
 
-const modTooltip = (mod: Mod, facts: ModFacts | undefined): string => joined([
-  mod.name, mod.version, mod.nexusId, mod.installationFileName, facts?.sourceFolder && `built from ${facts.sourceFolder}`,
-  facts?.status && lackedLine(facts.status),
+const modTooltip = (mod: Mod, facts: ModFacts): string => joined([
+  mod.name, mod.version, mod.nexusId, mod.installationFileName, facts.sourceFolder && `built from ${facts.sourceFolder}`,
+  facts.status && lackedLine(facts.status),
 ]);
 
 export class ModNode extends vscode.TreeItem {
@@ -128,7 +128,7 @@ export class ModNode extends vscode.TreeItem {
   readonly nexusModId: string | undefined;
   readonly gameName: string | undefined;
   constructor(
-    public readonly mod: Mod, public readonly facts?: ModFacts,
+    public readonly mod: Mod, public readonly facts: ModFacts,
     public readonly files: readonly OriginFile[] = [],
     public readonly folders: readonly OriginFolder[] = [],
     public readonly shown: ChildrenShown = 'all',
@@ -139,9 +139,9 @@ export class ModNode extends vscode.TreeItem {
     this.resourceUri = modRowUri(mod.name);
     this.nexusModId = mod.nexusId;
     this.gameName = mod.gameName;
-    this.description = joined([mod.version, facts?.status && statusDescription(facts.status)]);
+    this.description = joined([mod.version, facts.status && statusDescription(facts.status)]);
     this.tooltip = modTooltip(mod, facts);
-    this.iconPath = new vscode.ThemeIcon(facts?.sourceMod ? 'repo' : 'package');
+    this.iconPath = new vscode.ThemeIcon(facts.sourceMod ? 'repo' : 'package');
     this.contextValue = modContextValue(mod, facts);
     this.checkboxState = mod.enabled
       ? vscode.TreeItemCheckboxState.Checked

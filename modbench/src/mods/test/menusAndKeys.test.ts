@@ -10,6 +10,9 @@ import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { HeldModStatuses } from './heldModStatuses';
 import { status } from '../../test/support/modStatusFixture';
 import { settled } from '../../test/support/eventually';
+import { holds } from '../../test/support/manifest';
+import { menuIn, placed } from '../../test/support/packageManifest';
+import { present } from '../../ports/present';
 import { file, folder, indexedValueOf, mod } from '../../test/support/indexedValue';
 import { modOrigin, FileConflictLookup, RUNTIME_OUTPUT } from '../../instanceLoader/fileConflictIndex';
 import { type AdapterCall } from '../../test/support/fakeInstanceAdapter';
@@ -88,6 +91,50 @@ describe('a click on a separator, a mod, Overwrite or a folder only selects', ()
 
     expect(shown.map(({ contextValue }) => contextValue?.split(' ')[0]).sort()).toEqual(['folder', 'mod', 'mod', 'runtimeOutput', 'separator']);
     expect(shown.filter(({ command }) => command !== undefined)).toEqual([]);
+  });
+});
+
+describe('the menu on each kind of row (mods.md, Menus and keys)', () => {
+  const OPEN_FOLDER: [string, string] = ['modbench.mod.openFolder', '1_open'];
+  const OPEN_SOURCE: [string, string] = ['modbench.mod.openSource', '1_open'];
+  const OPEN_CONFLICTS: [string, string] = ['modbench.mod.openConflicts', '1_open'];
+  const VIEW_ON_NEXUS: [string, string] = ['modbench.mod.viewOnNexus', '1_open'];
+  const ENABLE: [string, string] = ['modbench.mod.enable', '2_change'];
+  const DISABLE: [string, string] = ['modbench.mod.disable', '2_change'];
+  const MOVE: [string, string] = ['modbench.mod.move', '2_change'];
+  const RENAME: [string, string] = ['modbench.mod.rename', '2_change'];
+  const ADD_SEPARATOR: [string, string] = ['modbench.separator.add', '3_create'];
+  const CREATION: [string, string][] = [ADD_SEPARATOR, ['modbench.mod.createEmpty', '3_create'], ['modbench.mod.install', '3_create']];
+  const VERSION_IN_GIT: [string, string] = ['modbench.mod.versionInGit', '4_sourceControl'];
+  const COPY_VALUE: [string, string] = ['modbench.copyValue', '5_copy'];
+  const UNINSTALL: [string, string] = ['modbench.mod.uninstall', '6_destroy'];
+
+  const plugin = (name: string, line: number) => ({ name: `${name}.esp`, origin: name, path: `/instance/mods/${name}/${name}.esp`, line, enabled: true, winning: true });
+  const rowsOfEachKind = () => over(
+    [
+      sep('Section'), modEntry('Nexus', true, { nexusId: '1' }), modEntry('Nexus Off', false, { nexusId: '2' }), modEntry('Plain'), modEntry('Off', false),
+      modEntry('Patch'), modEntry('Source'), modEntry('Source Off', false),
+    ],
+    { listedSourceMods: new Set(['Source', 'Source Off']), plugins: [plugin('Patch', 0), plugin('Source', 1)] },
+  );
+  const menuOn = (viewItem: string): [string, string][] =>
+    placed(menuIn('view/item/context', 'modbench.modList').filter((e) => holds(e.when, { view: 'modbench.modList', viewItem })))
+      .filter(([, group]) => group !== 'inline');
+
+  it.each([
+    ['an enabled mod with a Nexus mod ID', 'Nexus', [OPEN_FOLDER, OPEN_CONFLICTS, VIEW_ON_NEXUS, DISABLE, MOVE, RENAME, ...CREATION, VERSION_IN_GIT, COPY_VALUE, UNINSTALL]],
+    ['a disabled mod with a Nexus mod ID', 'Nexus Off', [OPEN_FOLDER, OPEN_CONFLICTS, VIEW_ON_NEXUS, ENABLE, MOVE, RENAME, ...CREATION, VERSION_IN_GIT, COPY_VALUE, UNINSTALL]],
+    ['an enabled mod', 'Plain', [OPEN_FOLDER, OPEN_CONFLICTS, DISABLE, MOVE, RENAME, ...CREATION, VERSION_IN_GIT, COPY_VALUE, UNINSTALL]],
+    ['a disabled mod', 'Off', [OPEN_FOLDER, OPEN_CONFLICTS, ENABLE, MOVE, RENAME, ...CREATION, VERSION_IN_GIT, COPY_VALUE, UNINSTALL]],
+    ['an enabled mod holding a plugin', 'Patch', [OPEN_FOLDER, OPEN_CONFLICTS, DISABLE, MOVE, RENAME, ...CREATION, VERSION_IN_GIT, COPY_VALUE, UNINSTALL]],
+    ['an enabled built mod holding a plugin', 'Source', [OPEN_FOLDER, OPEN_SOURCE, OPEN_CONFLICTS, DISABLE, MOVE, RENAME, ...CREATION, COPY_VALUE, UNINSTALL]],
+    ['a disabled built mod', 'Source Off', [OPEN_FOLDER, OPEN_SOURCE, OPEN_CONFLICTS, ENABLE, MOVE, RENAME, ...CREATION, COPY_VALUE, UNINSTALL]],
+    ['a separator', 'Section', [MOVE, ADD_SEPARATOR, ['modbench.separator.rename', '3_create'], COPY_VALUE, ['modbench.separator.delete', '6_destroy']]],
+    ['the Overwrite row', 'Overwrite', [OPEN_FOLDER]],
+  ])('the menu on %s', async (_kind, name, entries) => {
+    const { row } = rowsOfEachKind();
+
+    expect(menuOn(present((await row(name)).contextValue, `${name}'s contextValue`))).toEqual(entries);
   });
 });
 
