@@ -1,4 +1,3 @@
-using System.Text.Json.Nodes;
 using MEditService.Codec.Schema;
 using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
@@ -11,6 +10,7 @@ using MEditService.TestSupport;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
+using Mutagen.Bethesda.Plugins.Records;
 using Noggog;
 
 namespace MEditService.RecordIndex.Tests;
@@ -749,32 +749,6 @@ public sealed partial class PluginGroupsTests
     }
 }
 
-public sealed partial class RealDataReadGoldenTests
-{
-    [Fact]
-    public void SpatialReads_MatchGolden()
-    {
-        var captured = new
-        {
-            WorldspaceBlocks = LowestFormKeysOfTheRelationHoldingHeldRecordsToo("wrld").ToDictionary(
-                fk => fk, fk => _index.Queries.GetWorldspaceBlocks(CutDownPluginFixture.Plugin, fk).Value()),
-            InteriorCells = _index.Queries.GetInteriorCells(CutDownPluginFixture.Plugin).Value(),
-            CellChildRecords = LowestFormKeysOfTheRelationHoldingHeldRecordsToo("cell").ToDictionary(
-                fk => fk, fk =>
-                {
-                    var refs = _index.Queries.GetCellChildRecords(CutDownPluginFixture.Plugin, fk).Value();
-                    return new
-                    {
-                        Persistent = refs.Persistent.OrderBy(r => r.FormKey, StringComparer.Ordinal).ToList(),
-                        Temporary = refs.Temporary.OrderBy(r => r.FormKey, StringComparer.Ordinal).ToList(),
-                    };
-                }),
-        };
-
-        Golden.Verify("realdata-spatial", captured);
-    }
-}
-
 public sealed partial class SpatialParseFailurePrefixTests
 {
     [Fact]
@@ -926,27 +900,65 @@ public sealed partial class SpatialParseFailurePrefixTests
     }
 }
 
-public sealed partial class WorkingTreeEmbeddedChildTests
+public sealed class SpatialWorkingTreeStateTests : IDisposable
 {
-    [Fact]
-    public void AChildMovedFromOneContainersDocumentToAnothers_IsHeldByTheOther()
+    private const WorkingTreeState None = WorkingTreeState.None;
+    private const WorkingTreeState Modified = WorkingTreeState.Modified;
+
+    private readonly ScatteredFixtureData _fixture;
+    private readonly LoadOrderEntry _entry;
+    private readonly OpenedIndex _index;
+    private readonly SpatialPlugin.Records _records;
+
+    public SpatialWorkingTreeStateTests()
     {
-        var moved = _fixture.TemporaryRef;
-        JsonNode placed = new JsonObject();
-        var leftBody = CellBodyAfterCodecRoundTripThrough(temporary =>
-        {
-            placed = temporary.Single(p => p?["FormKey"]?.GetValue<string>() == moved).Require();
-            Assert.True(temporary.Remove(placed));
-        });
-        var receiving = JsonNode.Parse(_fixture.Entry.SourceTextOf(_fixture.Index.DocumentOf(_fixture.Cell, _fixture.Plugin))).Require().AsObject();
-        receiving["Temporary"] = new JsonArray(placed);
-        var receivingBody = RecordTextCodec.RoundTrip(receiving.ToJsonString(), GameRelease.Fallout4, "cell");
+        SpatialPlugin.Records records = default;
+        _fixture = new PluginFixtureBuilder("spatial-working-tree-state")
+            .WithPlugin("Spatial.esp", mod => records = SpatialPlugin.AddTo(mod), origin: "SpatialMod")
+            .BuildScattered()
+            .CompiledPlugin();
+        _records = records;
+        _entry = _fixture.Plugins.Single();
+        _index = Indexes.Reconciled(_fixture);
+    }
 
-        _fixture.Index.Project(_fixture.Entry, [(_fixture.EmbedCell, leftBody), (_fixture.Cell, receivingBody)]);
+    public void Dispose()
+    {
+        _index.Dispose();
+        _fixture.Dispose();
+    }
 
-        Assert.NotNull(_fixture.Index.CopyIn(moved, _fixture.Plugin));
-        Assert.Equal("temporary", _fixture.Index.PlacementGroupIn(_fixture.Plugin, _fixture.Cell, moved));
-        Assert.Null(_fixture.Index.PlacementGroupIn(_fixture.Plugin, _fixture.EmbedCell, moved));
+    private static string FormKeyOf(IMajorRecordGetter record) => record.FormKey.ToString();
+
+    private WorkingTreeState[] WorldspaceExteriorInteriorExteriorRefInteriorRefStates()
+    {
+        var plugin = _entry.Key;
+        var queries = _index.Queries;
+        static WorkingTreeState StateOf(IEnumerable<(string FormKey, WorkingTreeState State)> rows, string formKey) =>
+            rows.Single(r => r.FormKey == formKey).State;
+        var worldspaces = queries.GetWorldspaces(plugin).Value().Select(w => (w.FormKey, w.WorkingTreeState));
+        var exteriorCells = queries.GetWorldspaceBlocks(plugin, FormKeyOf(_records.Worldspace)).Value()
+            .Blocks.SelectMany(b => b.SubBlocks).SelectMany(s => s.Cells).Select(c => (c.FormKey, c.WorkingTreeState));
+        var interiorCells = queries.GetInteriorCells(plugin).Value()
+            .SelectMany(b => b.SubBlocks).SelectMany(s => s.Cells).Select(c => (c.FormKey, c.WorkingTreeState));
+        var exteriorRefs = queries.GetCellChildRecords(plugin, FormKeyOf(_records.ExteriorCell)).Value().Persistent.Select(r => (r.FormKey, r.WorkingTreeState));
+        var interiorRefs = queries.GetCellChildRecords(plugin, FormKeyOf(_records.InteriorCell)).Value().Persistent.Select(r => (r.FormKey, r.WorkingTreeState));
+        return
+        [
+            StateOf(worldspaces, FormKeyOf(_records.Worldspace)),
+            StateOf(exteriorCells, FormKeyOf(_records.ExteriorCell)),
+            StateOf(interiorCells, FormKeyOf(_records.InteriorCell)),
+            StateOf(exteriorRefs, FormKeyOf(_records.ExteriorRef)),
+            StateOf(interiorRefs, FormKeyOf(_records.InteriorRef)),
+        ];
+    }
+
+    [Fact]
+    public void AnEditedPlacedReference_IsListedAsModified_NeverTheCellHoldingIt()
+    {
+        _index.RenameEditorId(_entry, _index.DocumentOf(FormKeyOf(_records.InteriorRef), _entry.Key), "Renamed");
+
+        Assert.Equal([None, None, None, None, Modified], WorldspaceExteriorInteriorExteriorRefInteriorRefStates());
     }
 }
 

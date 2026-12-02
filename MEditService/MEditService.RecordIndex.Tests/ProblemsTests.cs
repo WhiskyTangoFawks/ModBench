@@ -74,17 +74,6 @@ public sealed partial class AbandonedPanelTests : IDisposable
     }
 }
 
-public sealed partial class CaseOnlyPluginNamesTests
-{
-    [Fact]
-    public void ACollidingPair_LeavesTheProblemsAnsweredForTheRest()
-    {
-        using var index = Reconciled(Named("Dup.esp"), Twin, Named("Fine.esp"));
-
-        Assert.DoesNotContain(index.Queries.GetProblems().Value(), p => p.Plugin.Name.Equals("Dup.esp", StringComparison.OrdinalIgnoreCase));
-    }
-}
-
 public sealed class HeldFailureInPanelsTests : IDisposable
 {
     private const string Plugin = "Holding.esp";
@@ -1061,35 +1050,6 @@ public sealed class SourceContentProblemTests : IDisposable
 
         File.Move(moved, file);
         index.NextCheckUntil(() => index.SourceProblems().Count == 0, "the problem cleared");
-    }
-}
-
-public sealed partial class ValidateByStampsTests
-{
-    [Theory]
-    [InlineData("RenamedByHand.json", "{0}")]
-    [InlineData("Backup/copy.json", "Backup/copy.json")]
-    public void ACopyOfADocument_IsDiagnosedNamingBothUntilOneOfTheTwoIsDeleted_AndTheRecordSurvives(string copiedTo, string deleted)
-    {
-        var document = NpcFile;
-        Directory.CreateDirectory(AnotherTool.Beside(document, "Backup"));
-        var partnerRenamed = _partner.RenamedByHand(_index);
-        _index.NextCheckUntil(() => _notifications.Notifications.Any(n => partnerRenamed(n)), "the partner's change");
-        var copy = AnotherTool.Beside(document, copiedTo);
-        File.Copy(document, copy);
-
-        ValidateUntilSourceUnreadable();
-
-        var problems = _index.Queries.GetProblems().Value().Single(p => PluginAddress.Comparer.Equals(p.Plugin, _mod.Key));
-        Assert.Equivalent(
-            new[] { Path.GetRelativePath(_mod.ModFolderOf(), document), Path.GetRelativePath(_mod.ModFolderOf(), copy) },
-            problems.Problems.Select(p => p.SourceRelativePath),
-            strict: true);
-
-        File.Delete(AnotherTool.Beside(document, deleted));
-        _index.NextCheckUntil(() => !_index.ReadFromItsPluginFileForItsUnreadableSource(_mod.Key), "the plugin read from its source again");
-
-        Assert.Equal("FixtureNpc", Npc.EditorId);
     }
 }
 

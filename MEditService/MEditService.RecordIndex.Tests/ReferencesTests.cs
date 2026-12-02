@@ -571,35 +571,6 @@ public sealed class PlacedReferencesQueryTests : IDisposable
     }
 }
 
-public sealed partial class RealDataReadGoldenTests
-{
-    [Fact]
-    public void ReferencesAndResolution_MatchGolden()
-    {
-        var allFormKeys = Types.SelectMany(LowestFormKeysOfTheRelationHoldingHeldRecordsToo)
-            .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
-        var linkingNpc = LowestFormKeysOfTheRelationHoldingHeldRecordsToo("npc_")[0];
-        var captured = new
-        {
-            ReferencedBy = allFormKeys
-                .Select(fk => (FormKey: fk, Refs: _index.Queries.GetReferencesInActiveOrCompiledPlugins(fk).Value()))
-                .Where(r => r.Refs.Count > 0)
-                .ToDictionary(r => r.FormKey, r => new
-                {
-                    Count = r.Refs.Count,
-                    Sample = r.Refs
-                        .OrderBy(x => x.FormKey, StringComparer.Ordinal)
-                        .ThenBy(x => x.FieldPath, StringComparer.Ordinal)
-                        .Take(5).ToList(),
-                }),
-            Resolved = allFormKeys.ToDictionary(fk => fk, fk => _index.ResolutionOf(linkingNpc, CutDownPluginFixture.Plugin, fk)),
-        };
-
-        Assert.NotEmpty(captured.ReferencedBy);
-        Golden.Verify("realdata-references", captured);
-    }
-}
-
 public sealed partial class RecordQueriesTests
 {
     [Fact]
@@ -1099,34 +1070,5 @@ public sealed class ScriptReferencesTests
         var text = index.Queries.GetRenderedDocument(Holding, attaching).Value().Require().Text;
         Assert.Equal(["Ns:Attached"], copy.Ranges.Select(range => PlacedText.TextAt(text, range)));
         Assert.Empty(placed.LeftOut);
-    }
-}
-
-public sealed partial class WorkingTreeDeletionTests
-{
-    [Fact]
-    public void EditingAFormLink_MovesTheRecordInTheReferenceGraph()
-    {
-        using var index = Indexes.Reconciled(_fixture);
-        Assert.Contains(index.Queries.GetReferencesInActiveOrCompiledPlugins(_raceA).Value(), r => r.FormKey == _npc);
-        Assert.DoesNotContain(index.Queries.GetReferencesInActiveOrCompiledPlugins(_raceB).Value(), r => r.FormKey == _npc);
-
-        var body = index.BodyOf(_npc, _baseKey);
-        Assert.Contains(_raceA, body, StringComparison.Ordinal);
-        index.Edit(_base, index.DocumentOf(_npc, _baseKey), body.Replace(_raceA, _raceB, StringComparison.Ordinal));
-
-        Assert.False(ReferencedFromBase(index, _raceA, _npc));
-        Assert.True(ReferencedFromBase(index, _raceB, _npc));
-    }
-
-    [Fact]
-    public void DeletingARecord_TakesItsOutgoingReferencesWithIt()
-    {
-        using var index = Indexes.Reconciled(_fixture);
-        Assert.True(ReferencedFromBase(index, _raceA, _npc));
-
-        index.Delete(_base, index.DocumentOf(_npc, _baseKey));
-
-        Assert.False(ReferencedFromBase(index, _raceA, _npc));
     }
 }

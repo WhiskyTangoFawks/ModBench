@@ -13,6 +13,7 @@ using Microsoft.Extensions.Time.Testing;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
+using Mutagen.Bethesda.Plugins.Records;
 using Mutagen.Bethesda.Strings;
 using static MEditService.RecordIndex.Tests.TestSupport.Announcements;
 
@@ -52,6 +53,81 @@ public partial class IndexScopeTests
 
         Assert.Null(Record.Exception(() => ForeignIndexHolder.Hold(IndexFiles.In(first)).Dispose()));
         Assert.Single(Directory.GetFiles(second, "*.duckdb", SearchOption.AllDirectories));
+    }
+}
+
+public sealed class InvalidatedOnFirstReadTests : IDisposable
+{
+    private const string Aborted = "Aborted.esp";
+    private const string After = "After.esp";
+
+    private readonly PluginFixtureData _fixture = new PluginFixtureBuilder("invalidated-on-first-read")
+        .WithPlugin(Aborted, mod => mod.Npcs.AddNew("AbortedNpc"))
+        .WithPlugin(After, mod => mod.Npcs.AddNew("AfterNpc"))
+        .Build();
+
+    private readonly LoadOrderHolder _holder = new();
+    private readonly OpenedIndex _index;
+
+    public InvalidatedOnFirstReadTests()
+    {
+        _index = Indexes.Open(_holder, new AbortingDuckDbsCheckpoint(_fixture.InstanceRoot, Aborted, nthRead: 1));
+        _index.Reconcile(_holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
+    }
+
+    public void Dispose()
+    {
+        _index.Dispose();
+        _fixture.Dispose();
+    }
+
+    [Fact]
+    public void AFatalErrorOnAFirstRead_IsRecoveredFrom_AndEveryPluginIsRead()
+    {
+        _index.Recovered(() => _index.Status.IndexedPlugins.Select(p => p.Name).Order().SequenceEqual([Aborted, After]), "every plugin read");
+
+        Assert.Empty(_index.Status.Failures);
+        Assert.Single(_index.ListedIn(_fixture.Plugins.Single(p => p.Name == Aborted).Key));
+    }
+}
+
+public sealed class InvalidatedTreeIngestTests : IDisposable
+{
+    private const string PluginName = "Fixture.esp";
+
+    private readonly List<LogEntry> _log = [];
+    private readonly ILoggerFactory _loggers;
+    private readonly ScatteredFixtureData _fixture = new PluginFixtureBuilder("invalidated-tree-ingest")
+        .WithPlugin(PluginName, mod => mod.Npcs.AddNew("FixtureNpc"), origin: "FixtureMod")
+        .BuildScattered()
+        .CompiledPlugin();
+    private readonly LoadOrderHolder _holder = new();
+    private readonly AbortingTreeSource _source;
+    private readonly OpenedIndex _index;
+
+    public InvalidatedTreeIngestTests()
+    {
+        _loggers = LoggerFactory.Create(b => b.AddProvider(new CollectingLoggerProvider(_log)));
+        _source = new AbortingTreeSource(_fixture.InstanceRoot);
+        _index = Indexes.Open(_holder, loggerFactory: _loggers, source: _source);
+        _index.Reconcile(_holder, _fixture.DataFolder, [], GameRelease.Fallout4, _fixture.InstanceRoot);
+    }
+
+    public void Dispose()
+    {
+        _index.Dispose();
+        _loggers.Dispose();
+        _fixture.Dispose();
+    }
+
+    [Fact]
+    public void AnIndexFileInvalidatedAsATreeIngestBegins_FailsTheSnapshot_NotTheTreesRead()
+    {
+        _source.Arm();
+        _index.Reconcile(_holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
+
+        Assert.Equal(LoadOrderState.Failed, _index.Status.State);
+        lock (_log) Assert.DoesNotContain(_log, entry => entry.Message.Contains("Could not ingest", StringComparison.Ordinal));
     }
 }
 
@@ -156,6 +232,202 @@ public sealed partial class PersistentIndexTests : IDisposable
         using var second = Launched([alpha]);
         Assert.Equal(["Alpha.esp"], second.Opens.Opened);
         Assert.NotEmpty(second.Index.ListedIn(alpha.Key));
+    }
+}
+
+public sealed partial class ReadMeetsSwapTests : IDisposable
+{
+    private const string Plugin = "Swapped.esp";
+
+    private readonly PluginFixtureData _fixture = new PluginFixtureBuilder("read-meets-swap")
+        .WithPlugin(Plugin, mod => mod.Npcs.AddNew("SwappedNpc"))
+        .Build();
+
+    private readonly LoadOrderHolder _holder = new();
+    private readonly ParkingSource _source = new();
+    private readonly InMemoryNotificationPublisher _notifications = new();
+    private readonly OpenedIndex _index;
+
+    public ReadMeetsSwapTests()
+    {
+        _index = Indexes.Open(_holder, source: _source, notifications: _notifications);
+        _index.Reconcile(_holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
+    }
+
+    public void Dispose()
+    {
+        _index.Dispose();
+        _source.Dispose();
+        _fixture.Dispose();
+    }
+
+    [Fact]
+    public void ARead_OfAnIndexFileDuckDbInvalidated_ReopensTheIndex_ReportsItReconcilingMeanwhile_AndAnswersAgain()
+    {
+        IndexFiles.Invalidate(_fixture.InstanceRoot);
+        var statusesBefore = _notifications.Notifications.Count;
+
+        var refused = _index.Queries.GetPlugins().Refused();
+
+        Assert.Equal(IndexRefusal.IndexNotReady, refused.Refusal);
+        Assert.Contains("invalidated", refused.Message, StringComparison.Ordinal);
+        Waits.Reached(() => _index.Status.State == LoadOrderState.Ready && _index.Queries.GetPlugins().Holds(out _, out _), "the reopened index");
+        Assert.Contains(LoadOrderState.Reconciling, _notifications.Notifications.Skip(statusesBefore)
+            .OfType<LoadOrderStatusNotification>().Select(n => n.Status.State));
+        Assert.NotEmpty(_index.ListedIn(_fixture.Plugins.Single().Key));
+    }
+
+    [Fact]
+    public async Task ARead_OfAnIndexFileDuckDbInvalidatedMidReconcile_ReopensTheIndex_OnceThatReconcileEnds()
+    {
+        using var data = new PluginFixtureBuilder("read-meets-invalidation-mid-reconcile")
+            .WithPlugin("A.esp", mod => mod.Npcs.AddNew("FromA"))
+            .WithPlugin("B.esp", mod => mod.Npcs.AddNew("FromB"))
+            .Build();
+        using var gate = new GatedPluginAdapter(gateBefore: "B.esp");
+        var holder = new LoadOrderHolder();
+        using var index = Indexes.Open(holder, gate);
+        holder.Apply(SnapshotPlugins.Snapshot(data.DataFolder, data.InstanceRoot, GameRelease.Fallout4, data.Plugins));
+        await gate.WaitUntilParkedAsync();
+        IndexFiles.Invalidate(data.InstanceRoot);
+
+        var refused = index.Queries.GetPlugins().Refused();
+        gate.Release();
+
+        Assert.Contains("invalidated", refused.Message, StringComparison.Ordinal);
+        Waits.Reached(() => index.Status.State == LoadOrderState.Ready, "the reopened index answering Ready");
+        Assert.All(data.Plugins, plugin => Assert.NotEmpty(index.ListedIn(plugin.Key)));
+    }
+}
+
+public sealed partial class ReadOutlivesTheDrainTests : IDisposable
+{
+    private const string Plugin = "Drained.esp";
+
+    private const string SlowReadsOwnText = "steps(n)";
+
+    private const string SecondsLongReadOnOneCore =
+        $"WITH RECURSIVE {SlowReadsOwnText} AS (SELECT 1 UNION ALL SELECT n + 1 FROM steps WHERE n < 20000) SELECT count(*) AS n FROM steps";
+
+    private const string NotReopened =
+        "mEdit's record index was not reopened: a read of it was still open after 120s. It is retried at the next check of the disk.";
+
+    private readonly PluginFixtureData _fixture = new PluginFixtureBuilder("read-outlives-drain")
+        .WithPlugin(Plugin, mod => mod.Npcs.AddNew("DrainedNpc"))
+        .Build();
+
+    private readonly LoadOrderHolder _holder = new();
+    private readonly LeapingClock _clock = new();
+    private readonly OpenedIndex _index;
+
+    public ReadOutlivesTheDrainTests()
+    {
+        _index = OpenIndex(_holder);
+        _index.Reconcile(_holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
+    }
+
+    public void Dispose()
+    {
+        _clock.StopLeaping();
+        _index.Dispose();
+        _fixture.Dispose();
+    }
+
+    private OpenedIndex OpenIndex(LoadOrderHolder holder, AbortingTreeSource? source = null) =>
+        Indexes.Open(holder, new MutagenPluginAdapter(TimeProvider.System), timeProvider: _clock, source: source);
+
+    private PluginAddress Key => _fixture.Plugins.Single().Key;
+
+    private static bool AnswersEveryRow(OpenedIndex index, string sql)
+    {
+        if (!index.Queries.SelectRows(sql).Holds(out var rows, out _)) return false;
+        using (rows) return rows.Rows().All(row => row.Holds(out _, out _));
+    }
+
+    private async Task<Task<bool>> AReadOutlivingEveryDrain(OpenedIndex index, string instanceRoot)
+    {
+        index.Queries.Selected("SELECT 1 AS n");
+        IndexFiles.LogQueries(instanceRoot);
+        var read = Task.Run(() => AnswersEveryRow(index, SecondsLongReadOnOneCore));
+        await Waits.ReachedAsync(() => Task.FromResult(read.IsCompleted || IndexFiles.Started(instanceRoot, SlowReadsOwnText)), "the slow read starting");
+        Assert.False(read.IsCompleted, "The slow read ended before the drain it is meant to outlive.");
+        _clock.StartLeaping();
+        return read;
+    }
+
+    private async Task ReadEnds(Task<bool> read)
+    {
+        _clock.StopLeaping();
+        Assert.True(await read.WaitAsync(Waits.Patience), "The slow read was refused.");
+    }
+
+    private void AwaitNotReopened() =>
+        Waits.Reached(() => _index.Status is { State: LoadOrderState.Failed, Message: NotReopened }, "the status saying the record index was not reopened");
+
+    private void ReceiveTheFixture() =>
+        _index.Receive(_holder, SnapshotPlugins.Snapshot(_fixture.DataFolder, _fixture.InstanceRoot, GameRelease.Fallout4, _fixture.Plugins));
+
+    [Fact]
+    public async Task AnArrivalOnTheSameFile_WhileAReadOutlivesTheDrain_OpensNoStoreBesideIt_UntilTheReadEnds()
+    {
+        var otherDataFolder = Directory.CreateDirectory(Path.Combine(_fixture.InstanceRoot, "OtherData")).FullName;
+        var read = await AReadOutlivingEveryDrain(_index, _fixture.InstanceRoot);
+
+        _index.Receive(_holder, SnapshotPlugins.Snapshot(otherDataFolder, _fixture.InstanceRoot, GameRelease.Fallout4, []));
+
+        AwaitNotReopened();
+        await ReadEnds(read);
+        ReceiveTheFixture();
+        Assert.Equal(LoadOrderState.Ready, _index.Status.State);
+        Assert.NotEmpty(_index.ListedIn(Key));
+    }
+
+    [Fact]
+    public async Task AnArrivalOnAnotherInstance_WhileAReadOutlivesTheDrain_OpensThatInstancesFile()
+    {
+        using var other = new PluginFixtureBuilder("read-outlives-drain-other").WithPlugin("Other.esp", mod => mod.Npcs.AddNew("OtherNpc")).Build();
+        var read = await AReadOutlivingEveryDrain(_index, _fixture.InstanceRoot);
+
+        _index.Receive(_holder, SnapshotPlugins.Snapshot(other.DataFolder, other.InstanceRoot, GameRelease.Fallout4, other.Plugins));
+
+        Assert.Equal(LoadOrderState.Ready, _index.Status.State);
+        Assert.NotEmpty(_index.ListedIn(other.Plugins.Single().Key));
+        await ReadEnds(read);
+    }
+
+    [Fact]
+    public async Task AStoreInvalidatedBeforeTheCheck_WhileAReadOutlivesTheDrain_SaysItWasNotReopened_NamingTheFatalError()
+    {
+        var read = await AReadOutlivingEveryDrain(_index, _fixture.InstanceRoot);
+        IndexFiles.Invalidate(_fixture.InstanceRoot);
+
+        _index.NextCheckThatMayFailUnsettledUntil(() => _index.Status.State == LoadOrderState.Failed, "the check's failed status");
+
+        Assert.StartsWith("FATAL Error", _index.Status.Message, StringComparison.Ordinal);
+        Assert.EndsWith($" {NotReopened}", _index.Status.Message, StringComparison.Ordinal);
+        await ReadEnds(read);
+    }
+
+    [Fact]
+    public async Task AReopenAfterTheFileIsInvalidated_WhileAReadOutlivesTheDrain_SaysOnceThatItWasNotReopened()
+    {
+        using var compiled = new PluginFixtureBuilder("read-outlives-drain-reopen")
+            .WithPlugin("Tree.esp", mod => mod.Npcs.AddNew("TreeNpc"), origin: "TreeMod")
+            .BuildScattered()
+            .CompiledPlugin();
+        var source = new AbortingTreeSource(compiled.InstanceRoot);
+        var holder = new LoadOrderHolder();
+        using var index = OpenIndex(holder, source);
+        index.Reconcile(holder, compiled.DataFolder, [], GameRelease.Fallout4, compiled.InstanceRoot);
+        var read = await AReadOutlivingEveryDrain(index, compiled.InstanceRoot);
+        source.Arm();
+
+        index.Reconcile(holder, compiled.DataFolder, compiled.Plugins, GameRelease.Fallout4, compiled.InstanceRoot);
+
+        Assert.Equal(LoadOrderState.Failed, index.Status.State);
+        Assert.EndsWith($" {NotReopened}", index.Status.Message);
+        _clock.StopLeaping();
+        await read.WaitAsync(Waits.Patience);
     }
 }
 

@@ -1,11 +1,14 @@
 using MEditService.LoadOrder;
+using MEditService.PluginAdapter;
 using MEditService.Ports;
 using MEditService.RecordIndex.Queries;
 using MEditService.RecordIndex.Tests.TestSupport;
+using MEditService.RepositoriesLib;
 using MEditService.TestSupport;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
+using Mutagen.Bethesda.Plugins.Records;
 using static MEditService.RecordIndex.Tests.TestSupport.Announcements;
 
 namespace MEditService.RecordIndex.Tests;
@@ -208,7 +211,7 @@ public partial class IndexScopeTests
     }
 }
 
-public sealed partial class IndexedAsOnDiskTests
+public sealed class IndexedAsOnDiskTests
 {
     [Fact]
     public void APluginWhoseMasterFlagWasSetOnDisk_IsAMasterToGetPlugins_OnceTheNextCheckValidatesIt()
@@ -225,6 +228,125 @@ public sealed partial class IndexedAsOnDiskTests
         onDisk.WriteToBinary(path);
 
         index.NextCheckUntil(() => index.Queries.GetPlugins().Value().Single().IsMaster, "the master flag read from the rewritten header");
+    }
+
+    private static readonly PluginAddress Patch = new("Patch.esp", PluginOrigin.DataDirectory);
+
+    [Fact]
+    public void APluginRewrittenSinceItWasIndexed_IsNotYet_ThoughItsNameIsIndexed()
+    {
+        var holder = new LoadOrderHolder();
+        using var data = new PluginFixtureBuilder("as-on-disk").WithPlugin("Patch.esp", m => m.Npcs.AddNew("Old")).Build();
+        using var index = Indexes.Open(holder);
+        index.Reconcile(holder, data.DataFolder, data.Plugins, GameRelease.Fallout4, data.InstanceRoot);
+        Assert.Contains(Patch, index.Status.IndexedPlugins);
+        Assert.Equal(PluginIndexing.AsOnDisk, index.Queries.GetPluginIndexedAsOnDisk(Patch).Value().State);
+
+        PluginBinaries.Rewrite(Path.Combine(data.DataFolder, "Patch.esp"), m => m.Npcs.AddNew("New"));
+
+        Assert.Contains(Patch, index.Status.IndexedPlugins);
+        Assert.Equal(PluginIndexing.NotYet, index.Queries.GetPluginIndexedAsOnDisk(Patch).Value().State);
+    }
+
+    [Fact]
+    public void APluginTheIndexHoldsNoRowsFor_IsNotYet()
+    {
+        var holder = new LoadOrderHolder();
+        using var data = new PluginFixtureBuilder("as-on-disk-none").WithPlugin("Patch.esp").Build();
+        using var index = Indexes.Open(holder);
+        index.Reconcile(holder, data.DataFolder, data.Plugins, GameRelease.Fallout4, data.InstanceRoot);
+
+        Assert.Equal(PluginIndexing.NotYet, index.Queries.GetPluginIndexedAsOnDisk(new PluginAddress("Other.esp", PluginOrigin.DataDirectory)).Value().State);
+    }
+
+    [Fact]
+    public void EveryPluginsIndexState_NamesAPluginMEditFailedToRead_WithItsReason_AndThatItWasChangedOutside()
+    {
+        var holder = new LoadOrderHolder();
+        using var data = new PluginFixtureBuilder("index-of-plugins-changed-outside").WithPlugin("Patch.esp").Build();
+        using var index = Indexes.Open(holder, new FailsToRead());
+        index.Reconcile(holder, data.DataFolder, data.Plugins, GameRelease.Fallout4, data.InstanceRoot);
+        index.Queries.SetChangedOutside(Patch.Origin, [Patch.Name]);
+
+        var plugin = Assert.Single(index.Queries.GetPluginsIndexing().Value());
+
+        Assert.Equal(
+            ("Patch.esp", IndexOfPluginState.Failed, index.Status.Failures.Single().Reason, true),
+            (plugin.Name, plugin.State, plugin.Reason, plugin.ChangedOutside));
+    }
+
+    [Fact]
+    public void APluginMEditFailedToRead_IsReadFailed_WithItsStatusReason_UntilItIsRewritten()
+    {
+        var holder = new LoadOrderHolder();
+        using var data = new PluginFixtureBuilder("as-on-disk-fixed").WithPlugin("Patch.esp", m => m.Npcs.AddNew("Broken")).Build();
+        using var index = Indexes.Open(holder, new FailsToRead());
+        index.Reconcile(holder, data.DataFolder, data.Plugins, GameRelease.Fallout4, data.InstanceRoot);
+        var failed = index.Queries.GetPluginIndexedAsOnDisk(Patch).Value();
+        Assert.Equal((PluginIndexing.ReadFailed, index.Status.Failures.Single().Reason), (failed.State, failed.Reason));
+
+        PluginBinaries.Rewrite(Path.Combine(data.DataFolder, "Patch.esp"), m => m.Npcs.AddNew("Fixed"));
+
+        Assert.Equal(PluginIndexing.NotYet, index.Queries.GetPluginIndexedAsOnDisk(Patch).Value().State);
+    }
+
+    [Fact]
+    public void ACompiledPluginABuildRewrote_IsAsOnDisk_OnceTheNextCheckValidatesItsTree()
+    {
+        using var fixture = new PluginFixtureBuilder("as-on-disk-built")
+            .WithPlugin("Fixture.esp", m => m.Npcs.AddNew("FixtureNpc"), origin: "FixtureMod")
+            .BuildScattered()
+            .CompiledPlugin();
+        var mod = fixture.Plugins.Single();
+        using var index = Indexes.Reconciled(fixture);
+
+        PluginBinaries.Touch(mod.Path);
+        Assert.Equal(PluginIndexing.NotYet, index.Queries.GetPluginIndexedAsOnDisk(mod.Key).Value().State);
+
+        index.NextCheckUntil(
+            () => index.Queries.GetPluginIndexedAsOnDisk(mod.Key).Value().State == PluginIndexing.AsOnDisk, "the rewritten binary as on disk");
+    }
+
+    [Fact]
+    public void ACompiledPluginABuildRewroteFromAnEditedTree_IsAsOnDisk_OnceTheNextCheckRefreshesTheEdit()
+    {
+        FormKey npc = default;
+        using var fixture = new PluginFixtureBuilder("as-on-disk-built-edited")
+            .WithPlugin("Fixture.esp", m => npc = m.Npcs.AddNew("FixtureNpc").FormKey, origin: "FixtureMod")
+            .BuildScattered()
+            .CompiledPlugin();
+        var mod = fixture.Plugins.Single();
+        using var index = Indexes.Reconciled(fixture);
+
+        mod.HandEdit(index.DocumentOf(npc.ToString(), mod.Key), "\"FixtureNpc\"", "\"EditedBeforeTheBuild\"");
+        PluginBinaries.Touch(mod.Path);
+        index.NextCheckUntil(() => index.CopyIn(npc.ToString(), mod.Key)?.EditorId == "EditedBeforeTheBuild", "the edit refreshed");
+
+        Assert.Equal(PluginIndexing.AsOnDisk, index.Queries.GetPluginIndexedAsOnDisk(mod.Key).Value().State);
+    }
+
+    [Fact]
+    public void ACompiledPluginWithNoBinaryOnDisk_IsNotYet_AfterItsTreeValidates()
+    {
+        FormKey npc = default;
+        using var fixture = new PluginFixtureBuilder("as-on-disk-no-binary")
+            .WithPlugin("Fixture.esp", m => npc = m.Npcs.AddNew("FixtureNpc").FormKey, origin: "FixtureMod")
+            .BuildScattered()
+            .CompiledPlugin();
+        var mod = fixture.Plugins.Single();
+        using var index = Indexes.Reconciled(fixture);
+
+        mod.HandEdit(index.DocumentOf(npc.ToString(), mod.Key), "\"FixtureNpc\"", "\"EditedMidBuild\"");
+        File.Delete(mod.Path);
+        index.NextCheckUntil(() => index.CopyIn(npc.ToString(), mod.Key)?.EditorId == "EditedMidBuild", "the edit refreshed");
+
+        Assert.Equal(PluginIndexing.NotYet, index.Queries.GetPluginIndexedAsOnDisk(mod.Key).Value().State);
+    }
+
+    private sealed class FailsToRead() : DelegatingPluginAdapter(TestAdapters.Mutagen())
+    {
+        public override Answer<PluginContent, PluginFailure> ReadContent(
+            ModPath modPath, LoadOrderSnapshot loadOrder, PluginStrings strings) => PluginFailures.Unparsed();
     }
 }
 
@@ -244,23 +366,6 @@ public sealed partial class LoadOrderIndexingTests
         Assert.Equal(["A.esm"], patch.Masters);
         Assert.False(patch.IsMaster);
         Assert.True(opened[fx.Plugins.Single(c => c.Name == "A.esm").Key].IsMaster);
-    }
-}
-
-public sealed partial class ParseFailedRecordTests
-{
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void OnlyThePluginHoldingTheUnreadableRecord_HasAParseFailure_ActiveOrNot(bool active)
-    {
-        using var scratch = Scratch.Misshaped(active);
-
-        var plugins = scratch.Index.Queries.GetPlugins().Value();
-
-        Assert.Equal([scratch.Plugin], plugins.Where(p => p.HasParseFailure).Select(p => p.KeyOf()));
-        var stubMastersIndexedBesideItSoOnlyHasSomethingToExclude = plugins.Count;
-        Assert.True(stubMastersIndexedBesideItSoOnlyHasSomethingToExclude > 1);
     }
 }
 
@@ -524,68 +629,5 @@ public sealed partial class RecordQueriesTests
 
         Assert.True(plugins.Single(p => p.Origin == "SourceMod").IsCompiledPlugin);
         Assert.False(plugins.Single(p => p.Origin == "NonSourceMod").IsCompiledPlugin);
-    }
-}
-
-public sealed partial class SourceIngestContainerTests
-{
-    [Theory]
-    [InlineData("\"PlacedObject\"", "\"PlacedObjekt\"", "a 'PlacedObjekt'")]
-    public void AnEmbeddedChildNoTypeResolves_LeavesThePluginSourceUnreadable_NamingTheChild_AndTheBinaryStillAnswersForIt(
-        string spelled, string handEdited, string why)
-    {
-        var file = _fixture.SourceFileContaining(ContainerModPlugin.EmbedCellEditorId);
-        File.WriteAllText(file, WithTemporaryRefEdited(File.ReadAllText(file), spelled, handEdited));
-
-        using var reloaded = Reloaded();
-
-        var child = _fixture.TemporaryRef.ToString();
-        Assert.NotNull(reloaded.CopyIn(child, _fixture.Plugin));
-        Assert.NotNull(reloaded.RowOf(child, _fixture.Plugin));
-        Assert.NotNull(reloaded.PlacementGroupIn(_fixture.Plugin, _fixture.EmbedCell.ToString(), child));
-        Assert.True(reloaded.ReadFromItsPluginFileForItsUnreadableSource(_fixture.Plugin));
-        Assert.Empty(reloaded.Status.Failures);
-        var failure = TheOneSourceProblemOf(reloaded);
-        Assert.Equal(Path.GetRelativePath(_fixture.Entry.ModFolderOf(), file), failure.SourceRelativePath);
-        Assert.Contains(child, failure.Message, StringComparison.Ordinal);
-        Assert.Contains(why, failure.Message, StringComparison.Ordinal);
-    }
-}
-
-public sealed partial class SourceIngestParityTests
-{
-    [Fact]
-    public void TheCompiledPluginsRow_SaysItReadsFromItsPluginSource()
-    {
-        Assert.True(fixture.FromSource.ReadFromItsPluginSource(fixture.Plugin));
-    }
-}
-
-public sealed partial class SourceIngestTests
-{
-    [Fact]
-    public void AnUnreadableSourceTree_ReadsTheBinaryInItsPlace_MarkedAsSuch()
-    {
-        const string halfWrittenRootHeaderTheWholeModDoorReadsFirst = "{ this is not json";
-        File.WriteAllText(RootDocument, halfWrittenRootHeaderTheWholeModDoorReadsFirst);
-
-        using var reloaded = LaunchedFreshOverTheSameSourceModTreeAndToldNothing();
-
-        Assert.NotNull(reloaded.CopyIn(_npc, Plugin));
-        Assert.True(reloaded.ReadFromItsPluginFileForItsUnreadableSource(Plugin));
-        Assert.Empty(reloaded.Status.Failures);
-    }
-
-    [Fact]
-    public void ADirtyFileThatDeclaresNoFormKey_DegradesToTheBinary_NamingTheFile()
-    {
-        string document;
-        using (var live = LaunchedFreshOverTheSameSourceModTreeAndToldNothing()) document = NpcSourceFile(live);
-        File.WriteAllText(document, """{"EditorID": "HalfWritten"}""");
-
-        using var reloaded = LaunchedFreshOverTheSameSourceModTreeAndToldNothing();
-
-        Assert.True(reloaded.ReadFromItsPluginFileForItsUnreadableSource(Plugin));
-        Assert.Equal(Path.GetRelativePath(ModFolder, document), Assert.Single(SourceFilesTheReadStoppedAt(reloaded)));
     }
 }
