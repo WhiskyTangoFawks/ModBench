@@ -2,11 +2,12 @@ using MEditService.LoadOrder;
 using MEditService.RecordIndex.Queries;
 using MEditService.RecordIndex.Tests.TestSupport;
 using MEditService.TestSupport;
+using Mutagen.Bethesda;
 using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
 using Noggog;
 
-namespace MEditService.RecordIndex.Tests.Query;
+namespace MEditService.RecordIndex.Tests;
 
 public sealed class ChildRecordTypesQueryTests : IDisposable
 {
@@ -103,5 +104,45 @@ public sealed class ChildRecordTypesQueryTests : IDisposable
         var types = _index.Queries.GetChildRecordTypes(shadowed, ExteriorCell).Value();
 
         Assert.Equal(["Navmesh", .. PlacedRecordTables.DisplayNames], types?.Select(t => t.DisplayName));
+    }
+}
+
+public sealed partial class RecordQueriesTests
+{
+    [Fact]
+    public void TheCreatablePluginExtensions_AreTheHeldReleasesExtensions()
+    {
+        Assert.Equal([".esm", ".esl", ".esp"], _svc.GetCreatablePluginExtensions().Value());
+    }
+
+    [Theory]
+    [InlineData("Any.esp", "|Master|Small|Master+Small")]
+    [InlineData("Any.esm", "Master|Master+Small")]
+    [InlineData("Any.esl", "Master+Small")]
+    public void TheCreatablePluginFlags_AreTheHeldReleasesCombinationsForTheExtension(string name, string expected)
+    {
+        Assert.Equal(expected, string.Join('|', _svc.GetCreatablePluginFlags(name).Value().Select(combination => string.Join('+', combination))));
+    }
+
+    [Theory]
+    [InlineData("Mod.txt")]
+    [InlineData("sub/Mod.esp")]
+    public void TheCreatablePluginFlags_OfANameThatIsNoPluginFile_AreRefused(string name)
+    {
+        Assert.Equal(IndexRefusal.NameRefused, _svc.GetCreatablePluginFlags(name).Refused().Refusal);
+    }
+
+    [Fact]
+    public void ACreatableFlatType_IsNamedAsXEditNamesIt()
+    {
+        Assert.Equal("Non-Player Character", Assert.Single(_svc.GetCreatableRecordTypes().Value(), r => r.Type == "npc_").DisplayName);
+    }
+
+    [Fact]
+    public void TheCreatableTypes_AreInNameOrder()
+    {
+        var names = _svc.GetCreatableRecordTypes().Value().Select(r => r.DisplayName).ToList();
+
+        Assert.Equal(names.Order(StringComparer.OrdinalIgnoreCase), names);
     }
 }

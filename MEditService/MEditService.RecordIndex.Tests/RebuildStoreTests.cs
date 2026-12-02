@@ -9,6 +9,40 @@ using Mutagen.Bethesda;
 
 namespace MEditService.RecordIndex.Tests;
 
+public sealed partial class ReadMeetsSwapTests
+{
+    [Fact]
+    public async Task ARead_WhoseStoreIsRebuiltBeforeItOpensAConnection_IsNotReady()
+    {
+        var text = new CopyText(_fixture.Plugins.Single().Key, "{}", Alone: true);
+        _source.ParkNextTreeLookup();
+        var read = Task.Run(() => _index.Queries.GetCompare("000800:Swapped.esp", text));
+        await _source.WaitUntilParkedAsync();
+        Assert.Null(_index.Queries.RebuildStore(GameRelease.Fallout4, _fixture.InstanceRoot));
+
+        _source.Release();
+
+        Assert.Equal(IndexRefusal.IndexNotReady, (await read).Refused().Refusal);
+    }
+}
+
+public sealed partial class ReadOutlivesTheDrainTests
+{
+    [Fact]
+    public async Task ARebuild_WhileAReadOutlivesTheDrain_IsRefused_AndNoStoreOpensOnTheFileUntilTheReadEnds()
+    {
+        var read = await AReadOutlivingEveryDrain(_index, _fixture.InstanceRoot);
+
+        var refused = _index.Queries.RebuildStore(GameRelease.Fallout4, _fixture.InstanceRoot);
+
+        Assert.Equal(StoreRebuildRefusal.StillServingReads, refused?.Refusal);
+        AwaitNotReopened();
+        await ReadEnds(read);
+        _index.NextCheckUnsettledUntil(() => _index.Status.State == LoadOrderState.Ready, "the reopened index");
+        Assert.NotEmpty(_index.ListedIn(Key));
+    }
+}
+
 public sealed partial class StoreRebuildTests : IDisposable
 {
     private readonly ScatteredFixtureData _fixture = new PluginFixtureBuilder("store-rebuild")

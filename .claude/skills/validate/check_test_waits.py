@@ -54,13 +54,13 @@ ALLOWED = {
         'the backend keeps running: nothing announces a process that does not exit',
     (RECORD_INDEX_TESTS + 'AddRecordIndexTests.cs', 'await Task.Delay(TimeSpan.FromMilliseconds(300));'):
         'the close waits for the read until its limit: nothing announces a waiting close',
-    (RECORD_INDEX_TESTS + 'Plugins/ReconcileDoorTests.cs', 'await Task.Delay(TimeSpan.FromMilliseconds(300));'):
+    (RECORD_INDEX_TESTS + 'StatusTests.cs', 'await Task.Delay(TimeSpan.FromMilliseconds(300));'):
         'the status read waits for the publish in flight: ' + NO_WAITING_READ,
-    (RECORD_INDEX_TESTS + 'Plugins/ReconcileDoorTests.cs', 'await Task.Delay(TimeSpan.FromMilliseconds(500));'):
+    (RECORD_INDEX_TESTS + 'StatusTests.cs', 'await Task.Delay(TimeSpan.FromMilliseconds(500));'):
         'no third reconcile follows: nothing announces a turn the worker does not take',
-    (RECORD_INDEX_TESTS + 'Query/CommitLandingTests.cs', 'Thread.Sleep(TimeSpan.FromMilliseconds(500));'):
+    (RECORD_INDEX_TESTS + 'ViewsTests.cs', 'Thread.Sleep(TimeSpan.FromMilliseconds(500));'):
         'no checkpoint of the first load follows: nothing announces that none is still owed',
-    (RECORD_INDEX_TESTS + 'Query/WholeSetRefusalTests.cs', 'Thread.Sleep(TimeSpan.FromMilliseconds(200));'):
+    (RECORD_INDEX_TESTS + 'RecordOwnersTests.cs', 'Thread.Sleep(TimeSpan.FromMilliseconds(200));'):
         'the owners read waits for the parked re-derivation: ' + NO_WAITING_READ,
     (RECORD_INDEX_TESTS + 'FilterTests.cs',
      'Assert.NotSame(filter, await Task.WhenAny(filter, Task.Delay(TimeSpan.FromMilliseconds(100))));'):

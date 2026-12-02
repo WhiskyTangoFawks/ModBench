@@ -1,8 +1,10 @@
 using System.Text.Json.Nodes;
 using MEditService.Codec.Schema;
+using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
 using MEditService.RecordIndex.Queries;
 using MEditService.RecordIndex.Tests.TestSupport;
+using MEditService.SourceAdapter;
 using MEditService.TestSupport;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Fallout4;
@@ -11,6 +13,27 @@ using Mutagen.Bethesda.Plugins.Records;
 using Noggog;
 
 namespace MEditService.RecordIndex.Tests;
+
+public sealed partial class AbandonedPanelTests
+{
+    [Fact]
+    public void APlacedReferencesReadWhoseCallerLeftWhilePlacingOneCopy_Stops()
+    {
+        FormKey target = default;
+        Build((mod, _) =>
+        {
+            target = mod.Keywords.AddNew("Target").FormKey;
+            foreach (var name in new[] { "One", "Two" })
+                mod.Npcs.AddNew(name).Keywords = [new FormLink<IKeywordGetter>(target)];
+        }, "Compiled.esp");
+        using var left = new CancellationTokenSource();
+        var source = new LeavesAtItsFirstRead(TestAdapters.Source(), left, atOver: false);
+        using var index = Indexes.Reconciled(Fixture, source: source);
+        source.Armed = true;
+
+        Assert.Throws<OperationCanceledException>(() => index.Queries.GetPlacedReferences(target.ToString(), left.Token));
+    }
+}
 
 public sealed class ChildRecordReferenceTests : IDisposable
 {
@@ -284,6 +307,270 @@ public sealed class LandscapeAndNavmeshReferenceTests : IDisposable
     }
 }
 
+public sealed partial class ManyRecordsMemoryTests
+{
+    [Theory]
+    [MemberData(nameof(NameLengths))]
+    public void CopiesAttachingAScript_ThatNoSortHoldsAtOnce_AreEachAReference(int[] nameLengths)
+    {
+        using var index = Reconciled(nameLengths);
+        var formKeys = nameLengths.Select((_, i) => FormKeyOf(i)).ToList();
+
+        var answer = index.Queries.GetScriptReferences(Script).Value();
+
+        Assert.Equal(
+            [.. formKeys.Select(formKey => (formKey, Copier)), .. formKeys.Select(formKey => (formKey, Mastered))],
+            answer.Copies.Select(copy => (copy.FormKey, copy.Plugin)));
+        Assert.Empty(answer.Unread);
+    }
+}
+
+public sealed class PlacedReferencesQueryTests : IDisposable
+{
+    private static readonly PluginAddress Compiled = new("Compiled.esp", "CompiledMod");
+    private static readonly PluginAddress Rendered = new("Rendered.esp", "RenderedMod");
+
+    private readonly ScatteredFixtureData _fixture;
+    private readonly string _target;
+    private readonly string _npc;
+    private readonly string _placed;
+    private readonly string _renderedNpc;
+    private readonly string _selfReferrer;
+
+    public PlacedReferencesQueryTests()
+    {
+        FormKey target = default, npc = default, placed = default, renderedNpc = default, selfReferrer = default;
+        _fixture = new PluginFixtureBuilder("placed-references")
+            .WithPlugin(Compiled.Name, mod =>
+            {
+                target = mod.Keywords.AddNew("Target").FormKey;
+                var referrer = mod.Npcs.AddNew("Referrer");
+                referrer.Keywords = [new FormLink<IKeywordGetter>(target), new FormLink<IKeywordGetter>(target)];
+                npc = referrer.FormKey;
+                var inside = new PlacedObject(mod) { EditorID = "Inside" };
+                inside.Base.SetTo(target);
+                var cell = new Cell(mod) { EditorID = "Owner", Flags = Cell.Flag.IsInteriorCell };
+                cell.Temporary.Add(inside);
+                mod.Cells.Records.Add(new CellBlock { BlockNumber = 0, SubBlocks = [new CellSubBlock { BlockNumber = 0, Cells = [cell] }] });
+                placed = inside.FormKey;
+                var itself = mod.Npcs.AddNew("Itself");
+                itself.DefaultTemplate.SetTo(itself.FormKey);
+                selfReferrer = itself.FormKey;
+            }, origin: Compiled.Origin)
+            .WithPlugin(Rendered.Name, (mod, built) =>
+            {
+                mod.ModHeader.MasterReferences.Add(new MasterReference { Master = built[0].ModKey });
+                var referrer = mod.Npcs.AddNew("RenderedReferrer");
+                referrer.Keywords = [new FormLink<IKeywordGetter>(target)];
+                renderedNpc = referrer.FormKey;
+            }, origin: Rendered.Origin)
+            .BuildScattered();
+        SourceMods.Init(_fixture.Plugins.Single(plugin => plugin.Name == Compiled.Name));
+        (_target, _npc, _placed, _renderedNpc, _selfReferrer) = (target.ToString(), npc.ToString(), placed.ToString(), renderedNpc.ToString(), selfReferrer.ToString());
+    }
+
+    public void Dispose() => _fixture.Dispose();
+
+    private static PlacedCopy CopyOf(PlacedReferences placed, string formKey) =>
+        Assert.Single(placed.Copies, copy => copy.FormKey == formKey);
+
+    private void AssertEachRangeIsTheTarget(string text, PlacedCopy copy) =>
+        Assert.All(copy.Ranges, range => Assert.Equal($"\"{_target}\"", PlacedText.TextAt(text, range)));
+
+    [Fact]
+    public void ACopyInPluginSource_IsPlacedAtEachPlaceItsFileNamesTheRecord()
+    {
+        using var index = Indexes.Reconciled(_fixture);
+
+        var placed = CopyOf(index.Queries.GetPlacedReferences(_target).Value(), _npc);
+
+        Assert.Equal(index.Queries.GetCopyDocument(Compiled, _npc).Value(), placed.Document);
+        Assert.Equal(2, placed.Ranges.Count);
+        AssertEachRangeIsTheTarget(File.ReadAllText(placed.Document.Location), placed);
+    }
+
+    [Fact]
+    public void ARecordReferencingItself_IsPlacedAtTheFieldThatHoldsTheReference_NeverAtItsOwnFormKey()
+    {
+        using var index = Indexes.Reconciled(_fixture);
+
+        var placed = CopyOf(index.Queries.GetPlacedReferences(_selfReferrer).Value(), _selfReferrer);
+
+        var line = PlacedText.LineEnd.Split(File.ReadAllText(placed.Document.Location))[Assert.Single(placed.Ranges).Start.Line];
+        Assert.Contains($"\"{_selfReferrer}\"", line, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"FormKey\"", line, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AChildCopyInPluginSource_IsPlacedInItsContainersFile()
+    {
+        using var index = Indexes.Reconciled(_fixture);
+
+        var placed = CopyOf(index.Queries.GetPlacedReferences(_target).Value(), _placed);
+
+        Assert.Equal(new CopyDocument(CopyDocumentKind.ContainersFile, index.Queries.GetCopyDocument(Compiled, _placed).Value().Require().Location), placed.Document);
+        Assert.Single(placed.Ranges);
+        AssertEachRangeIsTheTarget(File.ReadAllText(placed.Document.Location), placed);
+    }
+
+    [Fact]
+    public void ACopyWithNoPluginSource_IsPlacedInItsRenderedDocument()
+    {
+        using var index = Indexes.Reconciled(_fixture);
+
+        var placed = CopyOf(index.Queries.GetPlacedReferences(_target).Value(), _renderedNpc);
+
+        Assert.Equal(index.Queries.GetCopyDocument(Rendered, _renderedNpc).Value(), placed.Document);
+        Assert.Single(placed.Ranges);
+        AssertEachRangeIsTheTarget(index.Queries.GetRenderedDocument(Rendered, _renderedNpc).Value().Require().Text, placed);
+    }
+
+    [Fact]
+    public void ACopyWhoseFileIsGone_IsLeftOutNamed()
+    {
+        using var index = Indexes.Reconciled(_fixture);
+        File.Delete(index.Queries.GetCopyDocument(Compiled, _npc).Value().Require().Location);
+
+        var placed = index.Queries.GetPlacedReferences(_target).Value();
+
+        Assert.DoesNotContain(placed.Copies, copy => copy.FormKey == _npc);
+        Assert.StartsWith($"{_npc} in {Compiled.Name} ({Compiled.Origin}): ", Assert.Single(placed.LeftOut), StringComparison.Ordinal);
+    }
+
+    private static string LeftOut(PlacedReferences placed, string formKey, PluginAddress plugin) =>
+        Assert.Single(placed.LeftOut, why => why.StartsWith($"{formKey} in {plugin.Name} ({plugin.Origin}): ", StringComparison.Ordinal));
+
+    [Fact]
+    public void ACopyInPluginSource_IsPlacedInItsUnsavedText()
+    {
+        using var index = Indexes.Reconciled(_fixture);
+        var file = index.Queries.GetCopyDocument(Compiled, _npc).Value().Require().Location;
+        var onDisk = CopyOf(index.Queries.GetPlacedReferences(_target).Value(), _npc).Ranges.Select(range => range.Start.Line);
+        var unsaved = "\n\n" + File.ReadAllText(file);
+        index.TypeUnsaved(new DocumentChange(file, unsaved));
+
+        var placed = CopyOf(index.Queries.GetPlacedReferences(_target).Value(), _npc);
+
+        AssertEachRangeIsTheTarget(unsaved, placed);
+        Assert.Equal(onDisk.Select(line => line + 2), placed.Ranges.Select(range => range.Start.Line));
+    }
+
+    [Theory]
+    [InlineData("\r\n")]
+    [InlineData("\r")]
+    public void ACopyInPluginSource_IsPlacedOnTheLinesVSCodeShows_WhateverEndsThem(string lineEnd)
+    {
+        using var index = Indexes.Reconciled(_fixture);
+        var file = index.Queries.GetCopyDocument(Compiled, _npc).Value().Require().Location;
+        var text = PlacedText.LineEnd.Replace(File.ReadAllText(file), lineEnd);
+        index.TypeUnsaved(new DocumentChange(file, text));
+
+        var placed = CopyOf(index.Queries.GetPlacedReferences(_target).Value(), _npc);
+
+        Assert.Equal(2, placed.Ranges.Count);
+        AssertEachRangeIsTheTarget(text, placed);
+    }
+
+    [Fact]
+    public void ACopyInPluginSourceWhoseTextNamesTheRecordNowhere_IsLeftOutNamed()
+    {
+        using var index = Indexes.Reconciled(_fixture);
+        var file = index.Queries.GetCopyDocument(Compiled, _npc).Value().Require().Location;
+        File.WriteAllText(file, File.ReadAllText(file).Replace(_target, _placed, StringComparison.Ordinal));
+
+        var placed = index.Queries.GetPlacedReferences(_target).Value();
+
+        Assert.DoesNotContain(placed.Copies, copy => copy.FormKey == _npc);
+        Assert.EndsWith($"names {_target} nowhere.", LeftOut(placed, _npc, Compiled), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACopyInPluginSourceThatTwoFilesClaim_IsLeftOutNamingThem()
+    {
+        using var index = Indexes.Reconciled(_fixture);
+        var file = index.Queries.GetCopyDocument(Compiled, _npc).Value().Require().Location;
+        var backup = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(file).Require(), "Backup")).FullName;
+        File.Copy(file, Path.Combine(backup, Path.GetFileName(file)));
+
+        var placed = index.Queries.GetPlacedReferences(_target).Value();
+
+        Assert.DoesNotContain(placed.Copies, copy => copy.FormKey == _npc);
+        Assert.Contains("Backup", LeftOut(placed, _npc, Compiled), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACopyWhoseRenderedDocumentNamesTheRecordNowhere_IsPlacedAtItsOwnFormKey()
+    {
+        using var index = Indexes.Reconciled(_fixture, _fixture.InstanceRoot);
+        IndexFiles.Execute(_fixture.InstanceRoot, $"""
+            UPDATE mirror.records SET body = replace(body, '{_target}', '{_npc}'), document_length = strlen(replace(body, '{_target}', '{_npc}'))
+            WHERE form_key = '{_renderedNpc}'
+            """);
+
+        var placed = CopyOf(index.Queries.GetPlacedReferences(_target).Value(), _renderedNpc);
+
+        var text = index.Queries.GetRenderedDocument(Rendered, _renderedNpc).Value().Require().Text;
+        Assert.Equal($"\"{_renderedNpc}\"", PlacedText.TextAt(text, Assert.Single(placed.Ranges)));
+    }
+
+    [Fact]
+    public void ACopyWhoseRenderedDocumentStatesNoCopy_IsLeftOutNamed()
+    {
+        using var index = Indexes.Reconciled(_fixture, _fixture.InstanceRoot);
+        IndexFiles.Execute(_fixture.InstanceRoot, $"UPDATE mirror.records SET body = '{{}}', document_length = 2 WHERE form_key = '{_renderedNpc}'");
+
+        var placed = index.Queries.GetPlacedReferences(_target).Value();
+
+        Assert.DoesNotContain(placed.Copies, copy => copy.FormKey == _renderedNpc);
+        Assert.EndsWith($"states no {_renderedNpc}.", LeftOut(placed, _renderedNpc, Rendered), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ManyCopiesWithNoPluginSource_AreEachPlacedInTheirOwnPlugin_NeverInAnotherHoldingTheirRecords()
+    {
+        const int referrers = 100;
+        PluginAddress many = new("Many.esp", "ManyMod"), other = new("Other.esp", "OtherMod");
+        FormKey target = default;
+        using var fixture = new PluginFixtureBuilder("placed-references-many")
+            .WithPlugin("Target.esp", mod => target = mod.Keywords.AddNew("Target").FormKey, origin: "TargetMod")
+            .WithPlugin(many.Name, (mod, built) =>
+            {
+                mod.ModHeader.MasterReferences.Add(new MasterReference { Master = built[0].ModKey });
+                for (var n = 0; n < referrers; n++) mod.Npcs.AddNew($"Referrer{n}").Keywords = [new FormLink<IKeywordGetter>(target)];
+            }, origin: many.Origin)
+            .WithPlugin(other.Name, (mod, built) =>
+            {
+                mod.ModHeader.MasterReferences.Add(new MasterReference { Master = built[1].ModKey });
+                foreach (var npc in built[1].Npcs)
+                {
+                    var unlinked = npc.DeepCopy();
+                    unlinked.Keywords = null;
+                    mod.Npcs.Set(unlinked);
+                }
+            }, origin: other.Origin)
+            .BuildScattered();
+        using var index = Indexes.Reconciled(fixture);
+
+        var placed = index.Queries.GetPlacedReferences(target.ToString()).Value();
+
+        Assert.Empty(placed.LeftOut);
+        Assert.Equal(referrers, placed.Copies.Count);
+        Assert.All(placed.Copies, copy => Assert.Equal(many, copy.Plugin, PluginAddress.Comparer));
+    }
+
+    [Fact]
+    public void AReferrerItsPluginHoldsNoCopyOf_IsLeftOutNamed()
+    {
+        using var index = Indexes.Reconciled(_fixture, _fixture.InstanceRoot);
+        IndexFiles.Execute(_fixture.InstanceRoot, $"DELETE FROM mirror.records WHERE form_key = '{_renderedNpc}'");
+
+        var placed = index.Queries.GetPlacedReferences(_target).Value();
+
+        Assert.DoesNotContain(placed.Copies, copy => copy.FormKey == _renderedNpc);
+        Assert.EndsWith($"{Rendered.Name} holds no copy of it.", LeftOut(placed, _renderedNpc, Rendered), StringComparison.Ordinal);
+    }
+}
+
 public sealed partial class RealDataReadGoldenTests
 {
     [Fact]
@@ -311,6 +598,103 @@ public sealed partial class RealDataReadGoldenTests
         Assert.NotEmpty(captured.ReferencedBy);
         Golden.Verify("realdata-references", captured);
     }
+}
+
+public sealed partial class RecordQueriesTests
+{
+    [Fact]
+    public void AReference_NamesItsRecordTypeAsXEditDoes()
+    {
+        var references = KeywordReferredToFromBaseAndPatch().Queries.GetReferencesInActiveOrCompiledPlugins("000800:Target.esp").Value();
+
+        Assert.NotEmpty(references);
+        Assert.All(references, reference => Assert.Equal(("npc_", "Non-Player Character"), (reference.RecordType, reference.RecordTypeName)));
+    }
+
+    [Fact]
+    public void TheReferencesToARecord_AreInLoadOrder()
+    {
+        var plugins = KeywordReferredToFromBaseAndPatch().Queries.GetReferencesInActiveOrCompiledPlugins("000800:Target.esp").Value().Select(r => r.Plugin);
+
+        Assert.Equal(["Base.esp", "Patch.esp"], plugins);
+    }
+}
+
+public sealed class ReferencePlacementMemoryTests : IDisposable
+{
+    private const string Plugin = "Referring.esp";
+    private const int Referrers = 200;
+    private const int OtherRecords = 10_000;
+    private const int LinksPerOtherRecord = 10;
+    private const string MemoryThatHoldsNoWholeStore = "16MB";
+
+    private static readonly string PaddingThatMakesTheStoresDocumentsTwiceTheMemory = new('E', 3_000);
+
+    private readonly PluginFixtureData _fixture = new PluginFixtureBuilder("reference-placement-memory").WithPlugin(Plugin).Build();
+
+    public void Dispose() => _fixture.Dispose();
+
+    private static string FormKey(int i) => $"{0x800 + i:X6}:{Plugin}";
+
+    private static readonly string Target = FormKey(0);
+
+    private OpenedIndex Reconciled(Func<IEnumerable<PluginDocument>> records) =>
+        Indexes.Reconciled(_fixture, _fixture.InstanceRoot, adapter: new MadeUpAdapter((Plugin, records)));
+
+    [Fact]
+    public void AReferrersDocument_NamesItsReference_InMemoryThatHoldsNoWholeStore()
+    {
+        using var index = Reconciled(Records);
+        var referrer = index.Queries.GetReferencesInActiveOrCompiledPlugins(Target).Value()[0];
+        IndexFiles.Execute(_fixture.InstanceRoot, $"SET GLOBAL memory_limit = '{MemoryThatHoldsNoWholeStore}'");
+
+        var text = index.Queries.GetRenderedDocument(new(referrer.Plugin, referrer.Origin), referrer.FormKey).Value().Require().Text;
+
+        Assert.Contains(index.Queries.GetPluginSourceNames(null, text, null).Value(),
+            name => name is { Kind: DocumentNameKind.Reference } && name.Value == Target && name.Record == referrer.FormKey);
+    }
+
+    public static TheoryData<Func<IEnumerable<PluginDocument>>> ReferrersNextToEachOtherAndAmongOtherRecords =>
+        [Records, ReferrersAmongOtherRecords];
+
+    [Theory]
+    [MemberData(nameof(ReferrersNextToEachOtherAndAmongOtherRecords))]
+    public void EachReferrer_IsPlacedInOneReadOfDocumentsThatTestsNoRowAgainstEveryReferrer_InMemoryThatHoldsNoWholeStore(
+        Func<IEnumerable<PluginDocument>> records)
+    {
+        using var index = Reconciled(records);
+        IndexFiles.Execute(_fixture.InstanceRoot, $"SET GLOBAL memory_limit = '{MemoryThatHoldsNoWholeStore}'");
+        IndexFiles.LogQueries(_fixture.InstanceRoot);
+
+        var placed = index.Queries.GetPlacedReferences(Target).Value();
+
+        Assert.Equal(Referrers, placed.Copies.Count);
+        Assert.Equal((1L, 0L), (IndexFiles.StartedCount(_fixture.InstanceRoot, "body"), IndexFiles.StartedMatching(_fixture.InstanceRoot, @"\bbody\b[\s\S]*\bOR\b")));
+    }
+
+    private static IEnumerable<PluginDocument> Records()
+    {
+        yield return Npc(Target, []);
+        for (var i = 1; i <= Referrers; i++) yield return Npc(FormKey(i), [Target]);
+        for (var i = Referrers + 1; i <= Referrers + OtherRecords; i++) yield return Other(i);
+    }
+
+    private const int OtherRecordsBetweenReferrers = OtherRecords / Referrers;
+
+    private static IEnumerable<PluginDocument> ReferrersAmongOtherRecords()
+    {
+        yield return Npc(Target, []);
+        for (var i = 1; i <= Referrers + OtherRecords; i++)
+            yield return i % (OtherRecordsBetweenReferrers + 1) == 0 ? Npc(FormKey(i), [Target]) : Other(i);
+    }
+
+    private static PluginDocument Other(int i) =>
+        Npc(FormKey(i), Enumerable.Range(1, LinksPerOtherRecord).Select(j => FormKey(1 + (i + j) % (Referrers + OtherRecords))),
+            PaddingThatMakesTheStoresDocumentsTwiceTheMemory);
+
+    private static PluginDocument Npc(string formKey, IEnumerable<string> links, string shortName = "") =>
+        new("npc_", formKey,
+            $$"""{"FormKey": "{{formKey}}", "ShortName": "{{shortName}}", "Keywords": [{{string.Join(", ", links.Select(link => $"\"{link}\""))}}]}""");
 }
 
 public partial class RegistrationScopingTests

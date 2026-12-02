@@ -1,16 +1,450 @@
 using System.Text.Json.Nodes;
 using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
+using MEditService.PluginAdapter;
+using MEditService.Ports;
 using MEditService.RecordIndex.Queries;
 using MEditService.RecordIndex.Tests.TestSupport;
 using MEditService.RepositoriesLib;
 using MEditService.SourceAdapter;
 using MEditService.TestSupport;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
+using static MEditService.RecordIndex.Tests.TestSupport.Announcements;
 
 namespace MEditService.RecordIndex.Tests;
+
+public sealed class EveryCheckValidatesTests : IDisposable
+{
+    private const string NonCompiledPlugin = "NonCompiledPlugin.esp";
+    private const string CompiledPlugin = "CompiledPlugin.esp";
+
+    private readonly ScatteredFixtureData _fixture;
+    private readonly LoadOrderEntry _nonCompiledPlugin;
+    private readonly LoadOrderEntry _compiledPlugin;
+    private readonly string _compiledPluginNpc;
+    private readonly LoadOrderHolder _holder = new();
+    private readonly InMemoryNotificationPublisher _notifications = new();
+    private readonly MutagenPluginAdapter _adapter;
+    private readonly OpenedIndex _index;
+
+    public EveryCheckValidatesTests()
+    {
+        FormKey npc = default;
+        _fixture = new PluginFixtureBuilder("every-check-validates")
+            .WithPlugin(NonCompiledPlugin, mod => mod.Npcs.AddNew("NonCompiledPluginNpc"), origin: "NonSourceMod")
+            .WithPlugin(CompiledPlugin, mod => npc = mod.Npcs.AddNew("CompiledPluginNpc").FormKey, origin: "SourceMod")
+            .BuildScattered();
+        _nonCompiledPlugin = _fixture.Plugins.Single(p => p.Name == NonCompiledPlugin);
+        _compiledPlugin = _fixture.Plugins.Single(p => p.Name == CompiledPlugin);
+        _compiledPluginNpc = npc.ToString();
+        SourceMods.Init(_compiledPlugin);
+        var clock = new FakeTimeProvider(TimeProvider.System.GetUtcNow() + TimeSpan.FromHours(1));
+        _adapter = new MutagenPluginAdapter(clock);
+        _index = Indexes.Open(_holder, _adapter, notifications: _notifications, timeProvider: clock);
+        Reconcile();
+    }
+
+    public void Dispose()
+    {
+        _index.Dispose();
+        _fixture.Dispose();
+    }
+
+    private void Reconcile() =>
+        _index.Reconcile(_holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
+
+    private void CheckAnnouncing(Predicate<INotification> announced) => CheckAnnouncing(announced, Indexes.NextCheckUntil);
+
+    private void CheckThatMayFailAnnouncing(Predicate<INotification> announced) => CheckAnnouncing(announced, Indexes.NextCheckThatMayFailUntil);
+
+    private void CheckAnnouncing(Predicate<INotification> announced, Action<OpenedIndex, Func<bool>, string> nextCheck)
+    {
+        var before = _notifications.Notifications.Count;
+        nextCheck(_index, () => _notifications.Since(before).Any(n => announced(n)), "the check's announcement");
+    }
+
+    private void HandEditCompiledPlugin(string editorId = "EditedByHand")
+    {
+        var document = _index.DocumentOf(_compiledPluginNpc, _compiledPlugin.Key);
+        _compiledPlugin.HandEdit(document, document.EditorId ?? "", editorId);
+    }
+
+    private void RewriteNonCompiledPlugin(string editorId)
+    {
+        var mod = new Fallout4Mod(ModKey.FromFileName(NonCompiledPlugin), Fallout4Release.Fallout4);
+        mod.Npcs.AddNew(editorId);
+        mod.WriteToBinary(_nonCompiledPlugin.Path);
+    }
+
+    [Fact]
+    public void AReconcile_KeepsNoHashOfAFileTheLoadOrderNoLongerNames()
+    {
+        using (new FileStream(_nonCompiledPlugin.Path, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.NotNull(_adapter.HashOf(_nonCompiledPlugin.Path));
+
+        _index.Reconcile(_holder, _fixture.DataFolder, [_compiledPlugin], GameRelease.Fallout4, _fixture.InstanceRoot);
+
+        using var held = new FileStream(_nonCompiledPlugin.Path, FileMode.Open, FileAccess.Read, FileShare.None);
+        Assert.Null(_adapter.HashOf(_nonCompiledPlugin.Path));
+    }
+
+    [Fact]
+    public void ALoadOrderThatArrives_LeavesAPluginItKeepsAsLastRead_UntilACheck()
+    {
+        RewriteNonCompiledPlugin("WrittenByAnotherTool");
+
+        _index.Reconcile(_holder, _fixture.DataFolder, [_nonCompiledPlugin], GameRelease.Fallout4, _fixture.InstanceRoot);
+        Assert.Contains(_index.ListedIn(_nonCompiledPlugin.Key), row => row.EditorId == "NonCompiledPluginNpc");
+
+        CheckAnnouncing(PluginChanged(_nonCompiledPlugin));
+        Assert.Contains(_index.ListedIn(_nonCompiledPlugin.Key), row => row.EditorId == "WrittenByAnotherTool");
+    }
+
+    [Fact]
+    public void ACheck_TakesEveryRowOfAPluginWhoseRepositoryAndBinaryWent()
+    {
+        HandEditCompiledPlugin();
+        CheckAnnouncing(RowsChanged(_compiledPluginNpc));
+
+        AnotherTool.Delete(Path.Combine(_compiledPlugin.ModFolderOf(), ".git"));
+        File.Delete(_compiledPlugin.Path);
+        CheckThatMayFailAnnouncing(PluginChanged(_compiledPlugin));
+
+        Assert.Single(_index.Status.Failures, f => f.Name == _compiledPlugin.Name && f.Origin == _compiledPlugin.Origin);
+        Assert.Empty(_index.ListedIn(_compiledPlugin.Key));
+        Assert.Null(_index.PluginResponseOf(_compiledPlugin.Key).Require().RowsFrom);
+    }
+
+    [Fact]
+    public void ACheck_ReindexesANonCompiledPluginBinaryThatCameBack()
+    {
+        var bytes = File.ReadAllBytes(_nonCompiledPlugin.Path);
+        File.Delete(_nonCompiledPlugin.Path);
+        CheckAnnouncing(PluginChanged(_nonCompiledPlugin));
+        Assert.Empty(_index.ListedIn(_nonCompiledPlugin.Key));
+
+        File.WriteAllBytes(_nonCompiledPlugin.Path, bytes);
+        CheckAnnouncing(PluginChanged(_nonCompiledPlugin));
+
+        Assert.Contains(_index.ListedIn(_nonCompiledPlugin.Key), row => row.EditorId == "NonCompiledPluginNpc");
+    }
+
+    [Fact]
+    public void ACheck_OfABinaryWhoseStampHolds_ReadsNothing()
+    {
+        using var held = new FileStream(_nonCompiledPlugin.Path, FileMode.Open, FileAccess.Read, FileShare.None);
+        Assert.IsType<PluginFailure.Inaccessible>(_adapter.ClaimOf(_nonCompiledPlugin.Path, GameRelease.Fallout4).Failure());
+
+        var announced = _index.AnnouncedByChecks(_notifications, () => _compiledPlugin.RenamedByHand(_index));
+
+        Assert.All(announced, n => Assert.IsType<RowsChangedNotification>(n));
+        Assert.Empty(_index.Status.Failures);
+    }
+
+    [Fact]
+    public void ACheck_OfAPluginHeldWithAFailure_PublishesNothingWhileItsBytesStayTheSame()
+    {
+        File.WriteAllText(_nonCompiledPlugin.Path, "not a plugin");
+        CheckThatMayFailAnnouncing(FailureNamed(NonCompiledPlugin));
+
+        var announced = _index.AnnouncedByChecksWhileAFailureStands(_notifications, () => _compiledPlugin.RenamedByHand(_index));
+
+        Assert.All(announced, n => Assert.IsType<RowsChangedNotification>(n));
+    }
+
+    [Fact]
+    public void ACheck_OfAPluginWithNoTreeInASourceMod_PublishesNothing()
+    {
+        var loosePath = Path.Combine(_compiledPlugin.ModFolderOf(), "Loose.esp");
+        var loose = new Fallout4Mod(ModKey.FromFileName("Loose.esp"), Fallout4Release.Fallout4);
+        loose.Npcs.AddNew("LooseNpc");
+        loose.WriteToBinary(loosePath);
+        LoadOrderEntry[] plugins = [.. _fixture.Plugins, new("Loose.esp", loosePath, _compiledPlugin.Origin, 2, Enabled: true, Winning: true)];
+        _index.Reconcile(_holder, _fixture.DataFolder, plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
+        Assert.Contains(
+            _index.ListedIn(new PluginAddress("Loose.esp", _compiledPlugin.Origin)), row => row.EditorId == "LooseNpc");
+
+        var announced = _index.AnnouncedByChecks(_notifications, () => _compiledPlugin.RenamedByHand(_index));
+
+        Assert.All(announced, n => Assert.IsType<RowsChangedNotification>(n));
+    }
+
+    [Fact]
+    public void ACheck_OfATreeThatFailedToRead_AndStandsUnchanged_ReadsNothingOfIt()
+    {
+        var document = _compiledPlugin.SourceFileOf(_index.DocumentOf(_compiledPluginNpc, _compiledPlugin.Key));
+        File.Copy(document, Path.Combine(Path.GetDirectoryName(document).Require(), "Backup.json"));
+        CheckAnnouncing(PluginChanged(_compiledPlugin));
+        Assert.True(_index.ReadFromItsPluginFileForItsUnreadableSource(_compiledPlugin.Key));
+
+        var announced = _index.AnnouncedByChecks(_notifications, () => Touched(_nonCompiledPlugin));
+
+        Assert.All(announced, n => Assert.IsType<PluginChangedNotification>(n));
+        Assert.DoesNotContain(announced, PluginChanged(_compiledPlugin));
+        Assert.True(_index.ReadFromItsPluginFileForItsUnreadableSource(_compiledPlugin.Key));
+    }
+
+    [Fact]
+    public void ACheck_ReadsABinaryThatFailedAgain_OnceItsBytesChange()
+    {
+        File.WriteAllText(_nonCompiledPlugin.Path, "not a plugin");
+        CheckThatMayFailAnnouncing(FailureNamed(NonCompiledPlugin));
+
+        RewriteNonCompiledPlugin("FixedByAnotherTool");
+        CheckAnnouncing(PluginChanged(_nonCompiledPlugin));
+
+        Assert.Contains(_index.ListedIn(_nonCompiledPlugin.Key), row => row.EditorId == "FixedByAnotherTool");
+        Assert.DoesNotContain(_index.Status.Failures, f => f.Name == NonCompiledPlugin);
+    }
+
+    [Fact]
+    public void ACheck_ReadsAPluginWhoseModGainedARepository_FromItsTree()
+    {
+        SourceMods.Init(_nonCompiledPlugin);
+
+        _index.NextCheckUntil(
+            () => _index.ReadFromItsPluginSource(_nonCompiledPlugin.Key), "the check's re-derivation of the plugin from its tree");
+    }
+
+    [Fact]
+    public void ASnapshotThatFirstNamesAPluginsSourceFolder_ReadsThePluginFromItsTree()
+    {
+        var folder = _nonCompiledPlugin.ModFolderOf();
+        IReadOnlyList<LoadOrderEntry> NamingSourceFolder(string? sourceFolder) =>
+        [
+            .. _fixture.Plugins.Select(p => p == _nonCompiledPlugin
+                ? p with { NamedProvider = new PluginProvider.FromMod(p.Origin, folder, sourceFolder) }
+                : p),
+        ];
+        var holder = new LoadOrderHolder();
+        using var index = Indexes.Open(holder);
+        index.Reconcile(holder, _fixture.DataFolder, NamingSourceFolder(null), GameRelease.Fallout4);
+        SourceMods.Init(_nonCompiledPlugin);
+
+        index.Reconcile(holder, _fixture.DataFolder, NamingSourceFolder(folder), GameRelease.Fallout4);
+
+        Assert.True(index.ReadFromItsPluginSource(_nonCompiledPlugin.Key));
+    }
+}
+
+public sealed class UnsavedDocumentTests : IDisposable
+{
+    private const string CompiledPlugin = "CompiledPlugin.esp";
+    private const string Absent = "000ABC:Absent.esp";
+
+    private readonly ScatteredFixtureData _fixture;
+    private readonly LoadOrderEntry _compiledPlugin;
+    private readonly string _npc;
+    private readonly string _race;
+    private readonly InMemoryNotificationPublisher _notifications = new();
+    private readonly List<LogEntry> _log = [];
+    private readonly ILoggerFactory _loggers;
+    private readonly OpenedIndex _index;
+    private readonly string _file;
+
+    public UnsavedDocumentTests()
+    {
+        (FormKey npc, FormKey race) = (default, default);
+        _fixture = new PluginFixtureBuilder("unsaved-document")
+            .WithPlugin(CompiledPlugin, mod =>
+            {
+                race = mod.Races.AddNew("PresentRace").FormKey;
+                var added = mod.Npcs.AddNew("CompiledPluginNpc");
+                added.Race.SetTo(race);
+                npc = added.FormKey;
+            }, origin: "SourceMod")
+            .BuildScattered();
+        _compiledPlugin = _fixture.Plugins.Single(p => p.Name == CompiledPlugin);
+        (_npc, _race) = (npc.ToString(), race.ToString());
+        SourceMods.Init(_compiledPlugin);
+        _loggers = LoggerFactory.Create(b => b.AddProvider(new CollectingLoggerProvider(_log)));
+        _index = Indexes.Reconciled(_fixture, _fixture.InstanceRoot, loggerFactory: _loggers, notifications: _notifications);
+        _file = _compiledPlugin.SourceFileOf(_index.DocumentOf(_npc, _compiledPlugin.Key));
+    }
+
+    public void Dispose()
+    {
+        _index.Dispose();
+        _loggers.Dispose();
+        _fixture.Dispose();
+    }
+
+    private string Typed(string from, string to) => File.ReadAllText(_file).Replace(from, to, StringComparison.Ordinal);
+
+    private void Hand(params DocumentChange[] documents) => HandUntil(RowsChanged(_npc), documents);
+
+    private void HandUntil(Predicate<INotification> announced, params DocumentChange[] documents)
+    {
+        var before = _notifications.Notifications.Count;
+        if (documents.Length == 0) _index.CloseUnsaved(_file);
+        foreach (var document in documents) _index.TypeUnsaved(document);
+        Waits.Reached(() => _notifications.Since(before).Any(n => announced(n)), "the hand-over's announcement");
+    }
+
+    private string Relative(string path) => Path.GetRelativePath(_compiledPlugin.ModFolderOf(), path);
+
+    private PluginProblems ProblemsOfCompiledPlugin() => _index.Queries.GetProblems().Value().Single(p => p.Plugin.Name == CompiledPlugin);
+
+    private IReadOnlyList<SourceProblem>? LaterReadFailureOfCompiledPlugin() => LaterReadFailureOf(_index);
+
+    private IReadOnlyList<SourceProblem>? LaterReadFailureOf(OpenedIndex index) =>
+        (index.PluginResponseOf(_compiledPlugin.Key) ?? throw new InvalidOperationException($"Expected a row for {CompiledPlugin}.")).LaterReadFailure;
+
+    [Fact]
+    public void AHandedDocumentsLinkToAMissingRecord_IsAProblemOnItsFile_AtItsRangeInTheHandedText()
+    {
+        var handed = "\n\n" + Typed(_race, Absent);
+
+        Hand(new DocumentChange(_file, handed));
+
+        var problem = Assert.Single(ProblemsOfCompiledPlugin().Problems, p => p.TargetFormKey == Absent);
+        Assert.Equal(Relative(_file), problem.SourceRelativePath);
+        var line = handed.Split('\n').ToList().FindIndex(l => l.Contains(Absent, StringComparison.Ordinal));
+        Assert.Equal(line, problem.Range?.Start.Line);
+        Assert.NotEqual(0, line);
+    }
+
+    [Fact]
+    public void AHandedDocumentThatDoesNotParse_IsAnsweredAsItsParseError_OnTheFirstLine_AndNoLink()
+    {
+        var good = "\n\n" + Typed(_race, Absent);
+        Hand(new DocumentChange(_file, good));
+        Assert.Contains(ProblemsOfCompiledPlugin().Problems, p => p.TargetFormKey == Absent);
+
+        HandUntil(PluginChanged(_compiledPlugin), new DocumentChange(_file, good + ",,"));
+
+        var problems = ProblemsOfCompiledPlugin();
+        var stop = Assert.Single(problems.Problems);
+        Assert.Null(stop.TargetFormKey);
+        Assert.Equal(Ranges.FirstLine, stop.Range);
+        Assert.Equal(ProblemsFailureKind.LaterRead, problems.FailureKind);
+    }
+
+    [Fact]
+    public void ADroppedDocument_OfAFileSettledLongAgo_IsReadFromItsFileAgain()
+    {
+        File.SetLastWriteTimeUtc(_file, new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        _index.SignalChange([new PluginChange(_compiledPlugin.Key, [_file])]);
+        Hand(new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"TypedUnsaved\"")));
+
+        Hand();
+
+        Assert.Equal("CompiledPluginNpc", _index.DocumentOf(_npc, _compiledPlugin.Key).EditorId);
+    }
+
+    [Fact]
+    public void AHandedDocumentThatDoesNotRead_LeavesTheLastGoodRows_AndSaysWhy()
+    {
+        Hand(new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"TypedUnsaved\"")));
+
+        HandUntil(PluginChanged(_compiledPlugin), new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"TypedUnsaved")));
+
+        Assert.Equal("TypedUnsaved", _index.DocumentOf(_npc, _compiledPlugin.Key).EditorId);
+        Assert.True(_index.ReadFromItsPluginSource(_compiledPlugin.Key));
+        var stop = Assert.Single(LaterReadFailureOfCompiledPlugin() ?? []);
+        Assert.Equal(Relative(_file), stop.SourceRelativePath);
+        Assert.Contains("is no record document", stop.Message, StringComparison.Ordinal);
+        var problems = ProblemsOfCompiledPlugin();
+        Assert.Contains(stop.Message, problems.Failure, StringComparison.Ordinal);
+        Assert.Equal(ProblemsFailureKind.LaterRead, problems.FailureKind);
+        Assert.Contains(problems.Problems, problem => problem.SourceRelativePath == stop.SourceRelativePath && problem.Message == stop.Message);
+    }
+
+    [Fact]
+    public void AFailedReadWhoseReasonChangesAsITypeOn_IsOneLineInTheLog()
+    {
+        HandUntil(PluginChanged(_compiledPlugin), new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"TypedUnsaved")));
+        HandUntil(PluginChanged(_compiledPlugin), new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"CompiledPluginNpc\",,")));
+
+        lock (_log) Assert.Single(_log, entry => entry.Level == LogLevel.Warning && entry.Message.Contains(Relative(_file), StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AHandedDocumentThatReadsAgain_ClearsTheFailure_AndRefreshesItsRecord()
+    {
+        HandUntil(PluginChanged(_compiledPlugin), new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"TypedUnsaved")));
+
+        Hand(new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"TypedAgain\"")));
+
+        Assert.Equal("TypedAgain", _index.DocumentOf(_npc, _compiledPlugin.Key).EditorId);
+        Assert.Null(ProblemsOfCompiledPlugin().Failure);
+        Assert.Null(LaterReadFailureOfCompiledPlugin());
+    }
+
+    [Fact]
+    public void AHandedDocumentThatDoesNotRead_WhenTheIndexOpens_LeavesTheRowsItHeld()
+    {
+        _index.Dispose();
+        var holder = new LoadOrderHolder();
+        using var reopened = Indexes.Open(holder);
+        reopened.Unsaved.Typed(new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"TypedUnsaved")));
+
+        reopened.Reconcile(holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
+
+        Assert.True(reopened.ReadFromItsPluginSource(_compiledPlugin.Key));
+        Assert.Equal(Relative(_file), Assert.Single(LaterReadFailureOf(reopened) ?? []).SourceRelativePath);
+    }
+
+    [Fact]
+    public void TheSameTextOnDisk_ReadsItsPluginFile()
+    {
+        File.WriteAllText(_file, Typed("\"CompiledPluginNpc\"", "\"TypedUnsaved"));
+
+        _index.NextCheckUntil(() => _index.ReadFromItsPluginFileForItsUnreadableSource(_compiledPlugin.Key), "the binary read in the tree's place");
+
+        Assert.Null(LaterReadFailureOfCompiledPlugin());
+    }
+
+    [Fact]
+    public void AHandedDocumentClaimingAnotherRecordsFormKey_LeavesTheLastGoodRows_AndSaysWhy()
+    {
+        Hand(new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"TypedUnsaved\"")));
+
+        HandUntil(PluginChanged(_compiledPlugin), new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"TypedUnsaved\"").Replace(_npc, _race, StringComparison.Ordinal)));
+
+        Assert.Equal("TypedUnsaved", _index.DocumentOf(_npc, _compiledPlugin.Key).EditorId);
+        Assert.True(_index.ReadFromItsPluginSource(_compiledPlugin.Key));
+        Assert.Contains(LaterReadFailureOfCompiledPlugin() ?? [], stop => stop.SourceRelativePath == Relative(_file) && stop.FormKey == _race);
+    }
+
+    [Fact]
+    public async Task ADisposalDuringAHandOver_IsNotLoggedAsAFailure()
+    {
+        var disposed = false;
+        _notifications.OnPublish = notification =>
+        {
+            if (notification is not RowsChangedNotification || disposed) return;
+            disposed = true;
+            _index.Dispose();
+            throw new OperationCanceledException();
+        };
+
+        _index.Unsaved.Typed(new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"TypedUnsaved\"")));
+        var holding = _index.Queries.Hold([new HandedPlugin(_compiledPlugin.Key, [_file], [])], CancellationToken.None);
+        Waits.Reached(() => disposed, "the disposal");
+        await holding.WaitAsync(Waits.Patience);
+
+        lock (_log) Assert.DoesNotContain(_log, entry => entry.Message.Contains("failed unexpectedly", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AHandOverThatValidatesCleanly_LeavesAFailureTheCheckSet()
+    {
+        _notifications.FaultsOn = notification => notification is RowsChangedNotification;
+        _compiledPlugin.HandEdit(_index.DocumentOf(_npc, _compiledPlugin.Key), "\"CompiledPluginNpc\"", "\"EditedOnDisk\"");
+        _index.SignalChange();
+        Waits.Reached(() => _index.Status.State == LoadOrderState.Failed, "the check's failed status");
+
+        _notifications.FaultsOn = null;
+        Hand(new DocumentChange(_file, Typed("\"EditedOnDisk\"", "\"TypedUnsaved\"")));
+
+        Assert.Equal(LoadOrderState.Failed, _index.Status.State);
+    }
+}
 
 public sealed partial class WriteNamingItsFilesTests : IDisposable
 {
@@ -443,4 +877,434 @@ public sealed partial class WriteNamingItsFilesTests : IDisposable
 
         Assert.Equal(wholeReads, _source.WholeTreeReads);
     }
+}
+
+public sealed class WriteReadBackTests : IDisposable
+{
+    private const string CompiledPlugin = "CompiledPlugin.esp";
+    private const string OtherPlugin = "Other.esp";
+    private const string NotCompiled = "NotCompiled.esp";
+    private static readonly TimeSpan Generous = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan WellInsideThePark = TimeSpan.FromSeconds(5);
+
+    private readonly LoadOrderHolder _holder = new();
+    private readonly GatedPluginAdapter _gate = new();
+    private readonly FailingCheck _checks;
+    private readonly ParkingSource _source = new();
+    private readonly ScatteredFixtureData _fixture;
+    private readonly LoadOrderEntry _compiledPlugin;
+    private readonly string _npc;
+    private readonly OpenedIndex _index;
+
+    public WriteReadBackTests()
+    {
+        string npc = "";
+        _fixture = new PluginFixtureBuilder("write-read-back")
+            .WithPlugin(CompiledPlugin, mod => npc = mod.Npcs.AddNew("CompiledPluginNpc").FormKey.ToString(), origin: "SourceMod")
+            .WithPlugin(OtherPlugin, mod => mod.Npcs.AddNew("OtherNpc"), origin: "OtherMod")
+            .BuildScattered();
+        _compiledPlugin = _fixture.Plugins.Single(p => p.Name == CompiledPlugin);
+        _npc = npc;
+        SourceMods.Init(_compiledPlugin);
+        _checks = new FailingCheck(_gate);
+        _index = Indexes.Open(_holder, _checks, source: _source);
+        _index.Reconcile(_holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
+        _compiledPlugin.HandEdit(_index.DocumentOf(_npc, _compiledPlugin.Key), "\"CompiledPluginNpc\"", "\"Written\"");
+    }
+
+    public void Dispose()
+    {
+        _index.Dispose();
+        _gate.Dispose();
+        _source.Dispose();
+        _fixture.Dispose();
+    }
+
+    private Task<string?> ReadBack(CancellationToken cancel = default) =>
+        _index.Queries.Hold([HandedPlugin.ReadBack(_compiledPlugin.Key)], cancel);
+
+    private Task<string?> CheckOfTheDisk() => _index.Queries.Hold(null, CancellationToken.None);
+
+    private async Task<Task<string?>> ReadBackParked(CancellationToken cancel = default)
+    {
+        _source.ParkNextTreeLookup();
+        var hand = ReadBack(cancel);
+        await _source.WaitUntilParkedAsync();
+        return hand;
+    }
+
+    private LoadOrderEntry NotCompiledEntry()
+    {
+        var path = Path.Combine(_fixture.DataFolder, NotCompiled);
+        PluginBinaries.Rewrite(path, mod => mod.Npcs.AddNew("NotCompiledNpc"));
+        return new LoadOrderEntry(NotCompiled, path, PluginOrigin.DataDirectory, 1, Enabled: true, Winning: true);
+    }
+
+    private async Task WorkerParkedInAReconcile()
+    {
+        _gate.ParkNextOpenOf(NotCompiled);
+        _holder.Apply(SnapshotPlugins.Snapshot(
+            _fixture.DataFolder, _fixture.InstanceRoot, GameRelease.Fallout4, [.. _fixture.Plugins, NotCompiledEntry()]));
+        await _gate.WaitUntilParkedAsync();
+    }
+
+    private async Task AssertHeldAndWritten(Task<string?> hand)
+    {
+        Assert.Null(await hand.WaitAsync(Generous));
+        Assert.Contains("\"Written\"", _index.Queries.GetRenderedDocument(_compiledPlugin.Key, _npc).Value()?.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AReadBackOfTheSourceOfAPluginTheLoadOrderNamesNoSourceOf_IsAnsweredThatItsRowsAreItsBinarys()
+    {
+        var other = _fixture.Plugins.Single(plugin => plugin.Name == OtherPlugin).Key;
+
+        var unread = await _index.Queries.Hold([HandedPlugin.ReadBackSource(other)], CancellationToken.None).WaitAsync(Generous);
+
+        Assert.Contains($"names no plugin source of {OtherPlugin}", unread, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AReadBackOfTheSourceOfAPluginTheLoadOrderNamesASourceOf_IsHeld()
+    {
+        await AssertHeldAndWritten(_index.Queries.Hold([HandedPlugin.ReadBackSource(_compiledPlugin.Key)], CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task AnUnnamedWriteThenANamedOne_AreAnsweredOnceTheCheckAndTheReadBackLand()
+    {
+        await WorkerParkedInAReconcile();
+        var check = CheckOfTheDisk();
+        var readBack = ReadBack();
+
+        _gate.Release();
+
+        Assert.Null(await check.WaitAsync(Generous));
+        await AssertHeldAndWritten(readBack);
+    }
+
+    [Fact]
+    public async Task AReadBack_IsAnsweredOnlyOnceItsReadLands()
+    {
+        var hand = await ReadBackParked();
+
+        Assert.False(hand.IsCompleted);
+        _source.Release();
+        await AssertHeldAndWritten(hand);
+    }
+
+    [Fact]
+    public async Task AReadBackWhoseCallerCancels_EndsTheWait()
+    {
+        using var aborted = new CancellationTokenSource();
+        var hand = await ReadBackParked(aborted.Token);
+
+        await aborted.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => hand.WaitAsync(WellInsideThePark));
+        _source.Release();
+    }
+
+    [Fact]
+    public async Task AnUnnamedWriteWhoseCheckFails_IsAnsweredWithTheFailure_AndTheNextWaitsForItsOwnCheck()
+    {
+        _checks.FailNext();
+        Assert.Contains("made to fail", await CheckOfTheDisk().WaitAsync(Generous), StringComparison.Ordinal);
+
+        await WorkerParkedInAReconcile();
+        var check = CheckOfTheDisk();
+
+        Assert.False(check.IsCompleted);
+        _gate.Release();
+        await AssertHeldAndWritten(check);
+    }
+
+    [Fact]
+    public async Task AReadBack_IsNotAnsweredByAnotherWritersFailedCheck()
+    {
+        _checks.FailNext();
+        var others = CheckOfTheDisk();
+
+        var mine = ReadBack();
+
+        Assert.NotNull(await others.WaitAsync(Generous));
+        await AssertHeldAndWritten(mine);
+    }
+
+    [Fact]
+    public async Task AReadBackThatFails_IsAnsweredWithTheFailure_AndTheNextWaitsForItsOwnRead()
+    {
+        IndexFiles.Invalidate(_fixture.InstanceRoot);
+        Assert.StartsWith("mEdit's record index has not read", await ReadBack().WaitAsync(Generous), StringComparison.Ordinal);
+        Waits.Reached(() => !_index.Status.Validating, "the failed read back's turn ending");
+
+        var hand = await ReadBackParked();
+
+        Assert.False(hand.IsCompleted);
+        _source.Release();
+        await AssertHeldAndWritten(hand);
+    }
+
+    private sealed class FailingCheck(IPluginAdapter inner) : DelegatingPluginAdapter(inner)
+    {
+        private int _armed;
+
+        public void FailNext() => Volatile.Write(ref _armed, 1);
+
+        public override void KeepStateOf(IReadOnlySet<string> pluginPaths)
+        {
+            if (Interlocked.Exchange(ref _armed, 0) == 1) throw new InvalidOperationException("The check of the disk was made to fail.");
+            base.KeepStateOf(pluginPaths);
+        }
+    }
+}
+
+public sealed class WritesLandBetweenLongWorkTests : IDisposable
+{
+    private const string Written = "Written.esp";
+    private const string First = "First.esp";
+    private const string Second = "Second.esp";
+    private const string PutBack = "PutBack.esp";
+    private const string Invalidating = "Invalidating.esp";
+    private const string Arriving = "Arriving.esp";
+    private const string ArrivingNext = "ArrivingNext.esp";
+    private static readonly TimeSpan WellInsideThePark = TimeSpan.FromSeconds(10);
+
+    private readonly InMemoryNotificationPublisher _notifications = new();
+    private readonly GatedPluginAdapter _adapter = new();
+    private readonly LoadOrderHolder _holder = new();
+    private readonly LeapingClock _clock = new();
+    private readonly ScatteredFixtureData _fixture = new PluginFixtureBuilder("writes-land-between")
+        .WithPlugin(Written, mod => mod.Npcs.AddNew("WrittenNpc"), origin: "WrittenMod")
+        .WithPlugin(First, mod => mod.Npcs.AddNew("FirstNpc"), origin: "FirstMod")
+        .WithPlugin(Second, mod => mod.Npcs.AddNew("SecondNpc"), origin: "SecondMod")
+        .WithPlugin(PutBack, mod => mod.Npcs.AddNew("PutBackNpc"), origin: "PutBackMod")
+        .WithPlugin(Invalidating, mod => mod.Npcs.AddNew("InvalidatingNpc"), origin: "InvalidatingMod")
+        .BuildScattered();
+    private readonly OpenedIndex _index;
+
+    public WritesLandBetweenLongWorkTests()
+    {
+        _index = Indexes.Open(
+            _holder, new AbortingDuckDbsCheckpoint(_fixture.InstanceRoot, Invalidating, nthRead: 2, _adapter),
+            notifications: _notifications, timeProvider: _clock);
+        _index.Receive(_holder, Snapshot());
+    }
+
+    public void Dispose()
+    {
+        _clock.StopLeaping();
+        _index.Dispose();
+        _adapter.Dispose();
+        _fixture.Dispose();
+    }
+
+    private LoadOrderEntry Plugin(string name) => _fixture.Plugins.Single(plugin => plugin.Name == name);
+
+    private LoadOrderSnapshot Snapshot(params LoadOrderEntry[] plugins) =>
+        SnapshotPlugins.Snapshot(_fixture.DataFolder, _fixture.InstanceRoot, GameRelease.Fallout4, plugins.Length > 0 ? plugins : _fixture.Plugins);
+
+    private async Task<Task<string?>> ACheckParkedAt(string plugin)
+    {
+        PluginBinaries.Touch(Plugin(First).Path);
+        PluginBinaries.Touch(Plugin(Second).Path);
+        _adapter.ParkNextOpenOf(plugin);
+        var check = _index.Queries.Hold(null, CancellationToken.None);
+        await _adapter.WaitUntilParkedAsync();
+        return check;
+    }
+
+    private async Task<long> AReconcileParkedAt(string plugin, params LoadOrderEntry[] plugins)
+    {
+        _adapter.ParkNextOpenOf(plugin);
+        var version = _holder.Apply(Snapshot(plugins));
+        await _adapter.WaitUntilParkedAsync();
+        return version;
+    }
+
+    private LoadOrderEntry NewPlugin(string name, int line)
+    {
+        var path = Path.Combine(_fixture.DataFolder, name);
+        PluginBinaries.Rewrite(path, mod => mod.Npcs.AddNew($"{Path.GetFileNameWithoutExtension(name)}Npc"));
+        return new LoadOrderEntry(name, path, PluginOrigin.DataDirectory, line, Enabled: true, Winning: true);
+    }
+
+    private Task<string?> Rewrite(string plugin, string editorId)
+    {
+        PluginBinaries.Rewrite(Plugin(plugin).Path, mod => mod.Npcs.AddNew(editorId));
+        return HandWriteOf(Plugin(plugin).Key);
+    }
+
+    private Task<string?> HandWriteOf(params PluginAddress[] plugins) =>
+        _index.Queries.Hold([.. plugins.Select(HandedPlugin.ReadBack)], CancellationToken.None);
+
+    private async Task MovedOnTo(string plugin)
+    {
+        _adapter.ParkNextOpenOf(plugin);
+        _adapter.Release();
+        await _adapter.WaitUntilParkedAsync();
+    }
+
+    private IEnumerable<string?> Listed(string plugin) => _index.ListedIn(Plugin(plugin).Key).Select(row => row.EditorId);
+
+    private long AnnouncedAt(int since, string plugin) =>
+        _notifications.Since(since).OfType<PluginChangedNotification>().Single(changed => PluginAddress.Comparer.Equals(changed.Plugin, Plugin(plugin).Key)).Sequence;
+
+    [Fact]
+    public async Task ACheck_LandsThePluginsItValidatesWithinTheTimeTogether()
+    {
+        PluginBinaries.Touch(Plugin(First).Path);
+        PluginBinaries.Touch(Plugin(Second).Path);
+        var before = _notifications.Notifications.Count;
+
+        Assert.Null(await _index.Queries.Hold(null, CancellationToken.None).WaitAsync(WellInsideThePark));
+
+        Assert.Equal(AnnouncedAt(before, First), AnnouncedAt(before, Second));
+    }
+
+    [Fact]
+    public async Task ACheckPastTheTimePluginsLandTogether_AnnouncesEachPluginAsItLands()
+    {
+        _clock.StartLeaping();
+        var before = _notifications.Notifications.Count;
+        var check = await ACheckParkedAt(Second);
+
+        Assert.Contains(_notifications.Since(before), PluginChanged(Plugin(First)));
+        _adapter.Release();
+        Assert.Null(await check.WaitAsync(WellInsideThePark));
+    }
+
+    [Fact]
+    public async Task AWriteNamingTwoPlugins_LandsInOneCommit()
+    {
+        PluginBinaries.Rewrite(Plugin(Written).Path, mod => mod.Npcs.AddNew("Rewritten"));
+        PluginBinaries.Rewrite(Plugin(PutBack).Path, mod => mod.Npcs.AddNew("Rewritten"));
+        var before = _notifications.Notifications.Count;
+
+        Assert.Null(await HandWriteOf(Plugin(Written).Key, Plugin(PutBack).Key).WaitAsync(WellInsideThePark));
+
+        Assert.Equal(AnnouncedAt(before, Written), AnnouncedAt(before, PutBack));
+    }
+
+    [Fact]
+    public async Task AFilePutBackAfterAWriteLandedDuringACheck_IsReadAsPutBack()
+    {
+        _clock.StartLeaping();
+        var before = File.ReadAllBytes(Plugin(PutBack).Path);
+        var check = await ACheckParkedAt(First);
+        var write = Rewrite(PutBack, "Rewritten");
+        await MovedOnTo(Second);
+        Assert.Null(await write.WaitAsync(WellInsideThePark));
+
+        File.WriteAllBytes(Plugin(PutBack).Path, before);
+        _adapter.Release();
+
+        Assert.Null(await check.WaitAsync(WellInsideThePark));
+        Assert.Equal(["PutBackNpc"], Listed(PutBack));
+    }
+
+    [Fact]
+    public async Task ACheckBeneathWhichAWriteReopenedTheIndexFile_StopsWithTheWritesCause_AndTheNextCheckReadsEveryPlugin()
+    {
+        _clock.StartLeaping();
+        var check = await ACheckParkedAt(First);
+        var write = Rewrite(Invalidating, "Rewritten");
+
+        _adapter.Release();
+
+        var unread = await write.WaitAsync(WellInsideThePark);
+        Assert.StartsWith("mEdit's record index has not read", unread, StringComparison.Ordinal);
+        Assert.Equal(unread, await check.WaitAsync(WellInsideThePark));
+        Assert.Null(await _index.Queries.Hold(null, CancellationToken.None).WaitAsync(WellInsideThePark));
+        Assert.Equal(LoadOrderState.Ready, _index.Status.State);
+        Assert.Empty(_index.Status.Failures);
+        Assert.Equal(["Rewritten"], Listed(Invalidating));
+    }
+
+    [Fact]
+    public async Task AWriteHandedWhileANewerLoadOrderWaits_IsHeldAgainstThatLoadOrder()
+    {
+        _clock.StartLeaping();
+        var check = await ACheckParkedAt(First);
+        var arriving = NewPlugin(Arriving, 10);
+        var version = _holder.Apply(Snapshot([.. _fixture.Plugins, arriving]));
+        var write = HandWriteOf(arriving.Key);
+
+        _adapter.Release();
+
+        Assert.Null(await write.WaitAsync(WellInsideThePark));
+        Assert.Null(await check.WaitAsync(WellInsideThePark));
+        _index.AwaitVersion(version);
+    }
+
+    [Fact]
+    public async Task AWriteHandedAfterOneNamingAPluginThatFailedToOpen_StillLandsBetweenTheChecksPlugins()
+    {
+        var unopenable = Path.Combine(_fixture.DataFolder, "Unopenable.esp");
+        File.WriteAllText(unopenable, "not a plugin");
+        var failing = new LoadOrderEntry("Unopenable.esp", unopenable, PluginOrigin.DataDirectory, 10, Enabled: true, Winning: true);
+        _index.Receive(_holder, Snapshot([.. _fixture.Plugins, failing]));
+        _clock.StartLeaping();
+        PluginBinaries.Touch(Plugin(PutBack).Path);
+        var check = await ACheckParkedAt(First);
+        var naming = HandWriteOf(failing.Key);
+        await MovedOnTo(Second);
+        await naming.WaitAsync(WellInsideThePark);
+        var write = Rewrite(Written, "Rewritten");
+
+        await MovedOnTo(PutBack);
+
+        Assert.Null(await write.WaitAsync(WellInsideThePark));
+        _adapter.Release();
+        await check.WaitAsync(WellInsideThePark);
+    }
+
+    [Fact]
+    public async Task AWriteHandedDuringAReconcile_IsHeldBeforeTheReconcileReadsItsNextArrival()
+    {
+        var version = await AReconcileParkedAt(Arriving, [.. _fixture.Plugins, NewPlugin(Arriving, 10), NewPlugin(ArrivingNext, 11)]);
+        var write = Rewrite(Written, "Rewritten");
+
+        await MovedOnTo(ArrivingNext);
+
+        Assert.Null(await write.WaitAsync(WellInsideThePark));
+        Assert.Contains("Rewritten", Listed(Written));
+        _adapter.Release();
+        _index.AwaitVersion(version);
+    }
+
+    [Fact]
+    public async Task AWriteNamingAPluginTheReconcileIsStillToLand_IsHeldOnceItLands_AndHoldsBackNoOtherWrite()
+    {
+        var version = await AReconcileParkedAt(Arriving, [.. _fixture.Plugins, NewPlugin(Arriving, 10), NewPlugin(ArrivingNext, 11)]);
+        var waiting = HandWriteOf(new PluginAddress(ArrivingNext, PluginOrigin.DataDirectory));
+        var write = Rewrite(Written, "Rewritten");
+
+        await MovedOnTo(ArrivingNext);
+
+        Assert.Null(await write.WaitAsync(WellInsideThePark));
+        Assert.False(waiting.IsCompleted);
+        _adapter.Release();
+        Assert.Null(await waiting.WaitAsync(WellInsideThePark));
+        _index.AwaitVersion(version);
+    }
+
+    [Fact]
+    public async Task AWriteHandedWhileAReconcileReadsPluginsAgainForTheirStrings_IsHeldBeforeItReadsTheNext()
+    {
+        var version = await AReconcileParkedAt(First, [.. _fixture.Plugins.Select(plugin => plugin.Name is First or Second ? StringsHandedAnew(plugin) : plugin)]);
+        var write = Rewrite(Written, "Rewritten");
+
+        await MovedOnTo(Second);
+
+        Assert.Null(await write.WaitAsync(WellInsideThePark));
+        _adapter.Release();
+        _index.AwaitVersion(version);
+    }
+
+    private static LoadOrderEntry StringsHandedAnew(LoadOrderEntry plugin) => plugin with
+    {
+        NamedStrings = new PluginStrings([], [new StampedFile(
+            Path.Combine(Path.GetDirectoryName(plugin.Path).Require(), "Strings", $"{Path.GetFileNameWithoutExtension(plugin.Path)}_en.strings"), "handed anew")]),
+    };
 }
