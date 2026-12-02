@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { present } from '../../ports/present';
-import { isRecord, requires } from './manifest';
+import { holds, isRecord, requires } from './manifest';
 import { MANIFEST } from './scanSource';
 
 interface ViewsWelcomeEntry { view: string; contents: string; when?: string; }
@@ -140,6 +140,9 @@ export const placed = (entries: readonly MenuEntry[]): [string, string][] =>
     .sort((a, b) => drawOrderKey(groupOf(a)).localeCompare(drawOrderKey(groupOf(b))) || orderOf(a) - orderOf(b))
     .map((e) => [e.command, groupOf(e)]);
 
-/** The entries of a menu in one view. */
 export const menuIn = (menu: string, view: string): MenuEntry[] =>
   present(pkg.contributes.menus[menu], `contributes.menus['${menu}']`).filter((e) => requires(e.when, `view == ${view}`));
+
+/** The menu on a row of a view whose context is `viewItem`, its inline actions included. */
+export const rowMenuIn = (view: string, viewItem: string): [string, string][] =>
+  placed(menuIn('view/item/context', view).filter((e) => holds(e.when, { view, viewItem })));

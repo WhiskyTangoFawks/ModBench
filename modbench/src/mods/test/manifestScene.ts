@@ -10,7 +10,6 @@ export const updateManifest = vi.fn<InstanceRepositoryCommands['updateManifest']
 
 export const restoreFromManifest = vi.fn<InstanceRepositoryCommands['restoreFromManifest']>();
 
-/** Each test's setup: no gesture called yet, and each answers that nothing landed. */
 export function answeringNothingLanded(): void {
   vi.clearAllMocks();
   updateManifest.mockResolvedValue({ notes: [], repositoryNotes: [], landed: [], refused: [] });

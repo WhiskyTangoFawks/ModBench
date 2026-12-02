@@ -20,7 +20,7 @@ import { GREY_INACTIVE_FILES_SETTING } from '../../mods/inactiveFiles';
 import { MOD_INDICATORS } from '../../mods/modFileStates';
 import { indicatorSetting, PUBLISHER_TAG_INDICATOR } from '../../mods/modIndicators';
 import { MANIFEST } from '../support/scanSource';
-import { menuIn, pkg, placed, type ViewEntry, type MenuEntry, type CommandEntry } from '../support/packageManifest';
+import { menuIn, pkg, placed, rowMenuIn, type ViewEntry, type MenuEntry, type CommandEntry } from '../support/packageManifest';
 
 const REPOSITORY = 'https://github.com/WhiskyTangoFawks/ModBench';
 
@@ -566,7 +566,7 @@ describe('package.json Plugins menus, keys and palette follow plugins.md', () =>
   const recordKinds = ['record', 'worldspace', 'cell', 'placed'];
   const containerKinds = ['record', 'worldspace', 'cell'];
 
-  const fileMenus: [contextValue: string, entries: [string, string][]][] = [
+  const menus: [contextValue: string, entries: [string, string][]][] = [
     ['plugin disabled inNonSourceMod nonCompiledPlugin', [REVEAL_ENTRY, PLUGIN_REFERENCES_ENTRY, ENABLE_ENTRY, RENAME_ENTRY, LOAD_AFTER_ENTRY, VERSION_IN_GIT_ENTRY, COPY_VALUE_ENTRY]],
     ['plugin enabled inSourceMod compiledPlugin editable', [REVEAL_ENTRY, PLUGIN_REFERENCES_ENTRY, DISABLE_ENTRY, RENAME_ENTRY, LOAD_AFTER_ENTRY, CREATE_RECORD_ENTRY, DECOMPILE_ENTRY, COPY_VALUE_ENTRY]],
     ['plugin disabled inSourceMod compiledPlugin', [REVEAL_ENTRY, PLUGIN_REFERENCES_ENTRY, ENABLE_ENTRY, RENAME_ENTRY, LOAD_AFTER_ENTRY, DECOMPILE_ENTRY, COPY_VALUE_ENTRY]],
@@ -586,7 +586,7 @@ describe('package.json Plugins menus, keys and palette follow plugins.md', () =>
     ...['block', 'subBlock', 'placedGroup-persistent', 'indexing', 'error'].map((kind): [string, [string, string][]] => [kind, []]),
   ];
 
-  it.each(fileMenus)('the menu on a %s row', (contextValue, entries) => {
+  it.each(menus)('the menu on a %s row', (contextValue, entries) => {
     expect(menuOf(contextValue)).toEqual(entries);
   });
 
@@ -1077,8 +1077,7 @@ describe('package.json Mods title bar, menus, keys and palette follow mods.md', 
     expect(slot('modbench.mod.enable')).toBe(slot('modbench.mod.disable'));
   });
 
-  const menuOn = (viewItem: string): [string, string][] =>
-    placed(inModsView('view/item/context').filter((e) => holds(e.when, { view: 'modbench.modList', viewItem })));
+  const menuOn = (viewItem: string): [string, string][] => rowMenuIn('modbench.modList', viewItem);
   const menuWithoutInline = (viewItem: string) => menuOn(viewItem).filter(([, group]) => group !== 'inline');
 
   const OPEN_FOLDER_ENTRY: [string, string] = ['modbench.mod.openFolder', '1_open'];

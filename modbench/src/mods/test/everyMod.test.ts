@@ -3,14 +3,13 @@ import { seen, cancelNotification } from '../../test/support/modsVscode';
 import { TreeItem } from '../../test/support/vscodeMock';
 import { progressSteps } from '../../test/support/recordedProgress';
 import { FakeTreeView } from '../../test/support/nameFilterViewHarness';
-import { MODS_KEY_ARGS } from '../gestureEntry';
 import { answeringNothingLanded, updateManifest, restoreFromManifest, UPDATE, RESTORE, EVERY_MOD, SOURCE_DIRS, sourceFolderRow, register, type ManifestShown, sentMods, TOOLBOX, viewOverRuns, type RunShown } from './manifestScene';
 
 vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 const everyModUnder = (view: string) => ({ restored: [[EVERY_MOD, true]], view: `progress opens on ${view}`, refused: [] });
 
-const named = (mods: readonly string[], refused: readonly string[] = []) => ({ restored: [[mods, false]], view: `progress opens on ${MODS_KEY_ARGS.view}`, refused });
+const named = (mods: readonly string[], refused: readonly string[] = []) => ({ restored: [[mods, false]], view: 'progress opens on modbench.modList', refused });
 
 const focusingPlugins = async ({ focusedView, row }: RunShown) => {
   const plugins = new FakeTreeView();
@@ -170,7 +169,7 @@ describe('the mods a Mods gesture runs over (instance-repository.md, Every mod)'
 
     await shown.run('modbench.modList.restoreFromManifestHere');
 
-    expect(shown.ran()).toEqual(everyModUnder(MODS_KEY_ARGS.view));
+    expect(shown.ran()).toEqual(everyModUnder('modbench.modList'));
   });
 
 });

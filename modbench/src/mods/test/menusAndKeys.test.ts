@@ -10,8 +10,7 @@ import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { HeldModStatuses } from './heldModStatuses';
 import { status } from '../../test/support/modStatusFixture';
 import { settled } from '../../test/support/eventually';
-import { holds } from '../../test/support/manifest';
-import { menuIn, placed } from '../../test/support/packageManifest';
+import { rowMenuIn } from '../../test/support/packageManifest';
 import { present } from '../../ports/present';
 import { file, folder, indexedValueOf, mod } from '../../test/support/indexedValue';
 import { modOrigin, FileConflictLookup, RUNTIME_OUTPUT } from '../../instanceLoader/fileConflictIndex';
@@ -117,9 +116,7 @@ describe('the menu on each kind of row (mods.md, Menus and keys)', () => {
     ],
     { listedSourceMods: new Set(['Source', 'Source Off']), plugins: [plugin('Patch', 0), plugin('Source', 1)] },
   );
-  const menuOn = (viewItem: string): [string, string][] =>
-    placed(menuIn('view/item/context', 'modbench.modList').filter((e) => holds(e.when, { view: 'modbench.modList', viewItem })))
-      .filter(([, group]) => group !== 'inline');
+  const menuOn = (viewItem: string) => rowMenuIn('modbench.modList', viewItem).filter(([, group]) => group !== 'inline');
 
   it.each([
     ['an enabled mod with a Nexus mod ID', 'Nexus', [OPEN_FOLDER, OPEN_CONFLICTS, VIEW_ON_NEXUS, DISABLE, MOVE, RENAME, ...CREATION, VERSION_IN_GIT, COPY_VALUE, UNINSTALL]],
