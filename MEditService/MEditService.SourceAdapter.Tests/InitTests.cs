@@ -38,26 +38,8 @@ public sealed class SourceFolderLineEndingsTests : IDisposable
     }
 }
 
-public sealed partial class SourceModInTheInstanceRepositoryTests : IDisposable
+public sealed class InitInTheInstanceRepositoryTests : SourceModInTheInstanceRepository
 {
-    private const string Document = "plugin-source/A.esp/npc_/A.esp/000001.json";
-    private static readonly PluginAddress A = new("A.esp", TestMod.Name);
-    private readonly ScratchDirectory _instance = new("medit-instance-repository-");
-    private readonly string _sourceFolder;
-
-    public SourceModInTheInstanceRepositoryTests()
-    {
-        Git("init", "-q", "-b", "main");
-        Git("config", "user.name", "Test");
-        Git("config", "user.email", "test@localhost");
-        File.WriteAllText(Path.Combine(_instance, "modlist.txt"), "+TestMod\n");
-        Git("add", "modlist.txt");
-        Git("commit", "-q", "-m", "The modlist");
-        _sourceFolder = SourceFolderOf(TestMod.Name);
-    }
-
-    public void Dispose() => _instance.Dispose();
-
     [Fact]
     public void AnInit_CommitsTheSourceFoldersPathsAlone_AndWhatElseIsStagedStaysStaged()
     {
@@ -199,29 +181,7 @@ public sealed partial class SourceModInTheInstanceRepositoryTests : IDisposable
         Assert.False(Directory.Exists(sourceFolder));
     }
 
-    public static TheoryData<string, Action<string>> WithoutTheManifestsLine => new()
-    {
-        { "no ignore list", _ => { } },
-        { "an ignore list without the line", folder => File.WriteAllText(Path.Combine(folder, ".gitignore"), "*\n!/build.json\n") },
-    };
-
-    private static SourceFailure? InitInInstanceRepository(string sourceFolder, bool commit, ModFolderManifest? modFolderManifest = null) =>
-        TestAdapters.Source().Init(
-            sourceFolder, SourceInits.BuildFile, [OneRecordOf("A.esp")], [], commit, heldIn: SourceModIn.InstanceRepository, modFolderManifest: modFolderManifest);
-
-    private string SourceFolderOf(string mod) => Path.Combine(_instance, "source", mod);
-
-    private void StageAnotherChange()
-    {
-        File.AppendAllText(Path.Combine(_instance, "modlist.txt"), "+Another\n");
-        Git("add", "modlist.txt");
-    }
-
     private string Head(string revision = "HEAD") => Git("rev-parse", revision).Trim();
-
-    private static string[] Lines(string text) => text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
-
-    private string Git(params string[] args) => GitProbe.Run(Path.Combine(_instance, ".git"), _instance, args);
 }
 
 [Collection(ProcessEnvironmentCollection.Name)]
@@ -723,7 +683,7 @@ public sealed class SourceRepositoryInitTests : IDisposable
     private string Git(params string[] args) => GitProbe.Run(Path.Combine(_sourceFolder, ".git"), _sourceFolder, args);
 }
 
-public sealed partial class SourceRepositoryUncommittedInitTests
+public sealed class UncommittedInitTests : SourceModWithAnUncommittedInit
 {
     [Fact]
     public void TheIndex_HoldsWhatAnInitTracks_AndNothingIsCommitted_YetTheModIsASourceMod()

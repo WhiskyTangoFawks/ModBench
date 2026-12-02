@@ -181,7 +181,7 @@ public sealed class SourceRepositoryRefEncodingTests
     }
 }
 
-public sealed partial class SourceModInTheInstanceRepositoryTests
+public sealed class LastWrittenBinaryInTheInstanceRepositoryTests : SourceModInTheInstanceRepository
 {
     [Fact]
     public void TwoSourceFolders_EachRecordTheBinaryLastWrittenForTheirPluginOfOneName()
@@ -200,7 +200,7 @@ public sealed partial class SourceModInTheInstanceRepositoryTests
     }
 }
 
-public sealed partial class SourceRepositoryBesideTheUsersGitTests
+public sealed class LastWrittenBinaryBesideTheUsersGitTests : SourceModBesideTheUsersGit
 {
     [Fact]
     public void ParkingTheBinary_WhileTheUsersCommitHoldsTheIndexLock_RecordsItAndLeavesTheirLock()
@@ -217,7 +217,7 @@ public sealed partial class SourceRepositoryBesideTheUsersGitTests
     }
 }
 
-public sealed partial class SourceRepositoryDocumentTests
+public sealed class LastWrittenBinaryOfAnotherModsPluginTests : SourceModOfAFlatRecord
 {
     [Theory]
     [InlineData(Verb.RecordByFormKey)]
@@ -236,9 +236,33 @@ public sealed partial class SourceRepositoryDocumentTests
         Assert.Equal(before, TreeSnapshot.Of(_modFolder));
         Assert.Empty(repository.LastWrittenBinarySha256s(Plugin).Value());
     }
+
+    private static Action OnTheOtherModsPlugin(ISourceRepository repository, Verb verb) =>
+        verb switch
+        {
+            Verb.RecordByFormKey => () => repository.RecordByFormKey(TheSameNameFromAnotherMod, NpcFormKey),
+            Verb.Put => () => repository.Put(TheSameNameFromAnotherMod, new SourceDocument(NpcFormKey, "npc_", "Theirs", NpcBody)),
+            Verb.Remove => () => repository.Remove(TheSameNameFromAnotherMod, Npc),
+            Verb.WriteBinary => () => repository.WriteBinary(TheSameNameFromAnotherMod, "ABC", () => { }),
+            Verb.LastWrittenBinarySha256s => () => repository.LastWrittenBinarySha256s(TheSameNameFromAnotherMod),
+            Verb.ReplaceSourceFrom => () => repository.ReplaceSourceFrom(TheSameNameFromAnotherMod, [], "ABC"),
+            _ => throw new ArgumentOutOfRangeException(nameof(verb), verb, null),
+        };
+
+    private static readonly PluginAddress TheSameNameFromAnotherMod = Plugin with { Origin = "OtherMod" };
+
+    public enum Verb
+    {
+        RecordByFormKey,
+        Put,
+        Remove,
+        WriteBinary,
+        LastWrittenBinarySha256s,
+        ReplaceSourceFrom,
+    }
 }
 
-public sealed partial class SourceRepositoryPluginNamedInAnotherCaseTests
+public sealed class LastWrittenBinaryOfAPluginNamedInAnotherCaseTests : TreeOfAPluginNamedInAnotherCase
 {
     [Fact]
     public void MovingTheLastWrittenToTheTreeNameTheRenameAnswered_MovesWhatWasWrittenUnderTheTreesSpelling()
@@ -258,7 +282,7 @@ public sealed partial class SourceRepositoryPluginNamedInAnotherCaseTests
     }
 }
 
-public sealed partial class SourceRepositoryRenameSourceTests
+public sealed class LastWrittenBinaryAcrossARenameTests : SourceModToRename
 {
     [Fact]
     public void WhatModbenchLastWrote_AfterTheTreeMoved_MovesFromTheNameTheTreeWasWrittenUnder()
@@ -282,7 +306,7 @@ public sealed partial class SourceRepositoryRenameSourceTests
     }
 }
 
-public sealed partial class SourceRepositoryReplaceSourceTests
+public sealed class LastWrittenBinaryInARemovedModFolderTests : SourceModToReplace
 {
     [Fact]
     public void AGitStep_InAModFolderAnotherToolRemoved_FailsNamingTheFolder_NotGit()
@@ -296,7 +320,7 @@ public sealed partial class SourceRepositoryReplaceSourceTests
     }
 }
 
-public sealed partial class SourceRepositoryUncommittedInitTests
+public sealed class LastWrittenBinaryAfterAnUncommittedInitTests : SourceModWithAnUncommittedInit
 {
     [Fact]
     public void ACompile_OverItsPlugin_Succeeds_AndTheBinaryItWroteIsTheLastWritten()

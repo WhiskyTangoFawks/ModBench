@@ -6,6 +6,7 @@ using MEditService.Codec.Serialization;
 using MEditService.Commands.Edits;
 using MEditService.Commands.Tests.TestSupport;
 using MEditService.LoadOrder;
+using MEditService.RepositoriesLib;
 using MEditService.SourceAdapter;
 using MEditService.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
@@ -418,8 +419,18 @@ public sealed class CreateRecordChangesHandlerTests
     }
 }
 
-public sealed partial class ScriptRecordWriteTests
+public sealed class ScriptRecordCreateTests
 {
+    private static RecordEditResult Create(SourceEditFixture mod) =>
+        mod.ScriptCreateHandler.Create(mod.Plugin, "npc_", container: null, position: null, CancellationToken.None).GetAwaiter().GetResult().AsResult();
+
+    private static void AssertHanded(TestInstance mod, PluginAddress plugin, string file)
+    {
+        var handed = Assert.Single(Assert.Single(mod.Index.Hands).Require());
+        var document = Assert.Single(handed.Documents, document => document.Path == file);
+        Assert.Equal((plugin, File.ReadAllText(file), FileStamp.Of(file)), (handed.Plugin, document.Text, document.Stamp));
+    }
+
     [Fact]
     public void ACreate_HandsTheRecordIndexTheDocumentItWrote()
     {
@@ -431,7 +442,7 @@ public sealed partial class ScriptRecordWriteTests
     }
 }
 
-public sealed partial class WriteGatesOverAFakeSourceTests
+public sealed class CreateGatesOverAFakeSourceTests : PluginOverAFakeSource
 {
     [Fact]
     public void CreatingARecordInAPlugin_WhoseSourceIsUnreadable_IsRefusedAsPluginSourceUnreadable()

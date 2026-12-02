@@ -1,12 +1,16 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using MEditService.Http.Tests.TestSupport;
 using MEditService.TestSupport;
 using static MEditService.Http.Tests.TestSupport.QueriedPluginsFixture;
 
 namespace MEditService.Http.Tests;
 
-public sealed partial class QueryRecordIndexApiTests
+[Collection(QueriedApiCollection.Name)]
+public sealed class WorldspacesApiTests(LoadedApiFixture<QueriedPluginsFixture> loaded)
 {
+    private HttpClient Client => loaded.Client;
+
     [Fact]
     public async Task AWorldspaceAndItsCells_CarryTheirNames()
     {

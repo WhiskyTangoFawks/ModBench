@@ -132,7 +132,7 @@ public sealed class SourceToBuildTests : IDisposable
     private static FileToCopy Texture(string path) => new(path, () => new MemoryStream("texture"u8.ToArray()));
 }
 
-public sealed partial class SourceModInTheInstanceRepositoryTests
+public sealed class SourceToBuildInTheInstanceRepositoryTests : SourceModInTheInstanceRepository
 {
     [Theory]
     [InlineData("modlist.txt", false)]

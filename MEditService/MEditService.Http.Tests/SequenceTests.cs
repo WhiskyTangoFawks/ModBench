@@ -6,7 +6,7 @@ using MEditService.TestSupport;
 namespace MEditService.Http.Tests;
 
 [Collection(LoadedApiCollection.Name)]
-public sealed partial class SuccessStatusApiTests(LoadedApiFixture<TestPluginFixture> loaded)
+public sealed class SequenceApiTests(LoadedApiFixture<TestPluginFixture> loaded)
 {
     private HttpClient Client => loaded.Client;
 

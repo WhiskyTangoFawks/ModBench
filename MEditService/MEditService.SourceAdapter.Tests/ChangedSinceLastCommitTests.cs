@@ -15,20 +15,8 @@ using static MEditService.SourceAdapter.Tests.TestSupport.PluginBaselines;
 
 namespace MEditService.SourceAdapter.Tests;
 
-public sealed partial class SourceRepositoryBesideTheUsersGitTests
+public sealed class ChangedSinceLastCommitBesideTheUsersGitTests : SourceModBesideTheUsersGit
 {
-    private const string Plugin = "Test.esp";
-    private const string Document = "plugin-source/Test.esp/npc_/Test.esp/000001.json";
-
-    private static ScratchDirectory SourceMod()
-    {
-        var modFolder = new ScratchDirectory("medit-users-git-");
-        PluginBaselines.Init(modFolder, [new TreeFile(Document, "{\"a\":1}"u8.ToArray())]);
-        return modFolder;
-    }
-
-    private static string IndexOf(string modFolder) => Path.Combine(modFolder, ".git", "index");
-
     [Fact]
     public void ReadingTheChanges_LeavesAStatDirtyIndexUnwritten_WhichAPlainGitStatusWouldRewriteUnderIndexLock()
     {
@@ -440,7 +428,7 @@ public sealed class SourceRepositoryCommittedTextKeptTests : IDisposable
     }
 }
 
-public sealed partial class SourceModInTheInstanceRepositoryTests
+public sealed class ChangedSinceLastCommitInTheInstanceRepositoryTests : SourceModInTheInstanceRepository
 {
     [Fact]
     public void ItsSource_ReadsWhatChangedSinceTheLastCommit()

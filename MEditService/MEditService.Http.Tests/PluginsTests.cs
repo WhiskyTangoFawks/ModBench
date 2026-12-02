@@ -147,8 +147,11 @@ public sealed class AbandonedRequestApiTests : HostedTests
     }
 }
 
-public sealed partial class QueryRecordIndexApiTests
+[Collection(QueriedApiCollection.Name)]
+public sealed class IndexedPluginApiTests(LoadedApiFixture<QueriedPluginsFixture> loaded)
 {
+    private HttpClient Client => loaded.Client;
+
     [Fact]
     public async Task AQuestionAboutOnePluginsRecordTypes_IsAnsweredWithEachTypeAndItsName()
     {
@@ -176,8 +179,11 @@ public sealed partial class QueryRecordIndexApiTests
     }
 }
 
-public sealed partial class SuccessStatusApiTests
+[Collection(LoadedApiCollection.Name)]
+public sealed class PluginDiagnosesApiTests(LoadedApiFixture<TestPluginFixture> loaded)
 {
+    private HttpClient Client => loaded.Client;
+
     [Fact]
     public async Task GetPluginDiagnoses_Is200_WithNoReportForAPluginThatReadsWhole()
     {

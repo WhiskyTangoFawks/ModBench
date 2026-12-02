@@ -72,8 +72,11 @@ public sealed class ResolveNamesApiTests(LoadedApiFixture<TestPluginFixture> loa
     }
 }
 
-public sealed partial class QueryRecordIndexApiTests
+[Collection(QueriedApiCollection.Name)]
+public sealed class RecordListingsApiTests(LoadedApiFixture<QueriedPluginsFixture> loaded)
 {
+    private HttpClient Client => loaded.Client;
+
     [Theory]
     [InlineData("plugin=Any.esp")]
     [InlineData("origin=AnyMod")]
@@ -136,8 +139,11 @@ public sealed partial class QueryRecordIndexApiTests
     }
 }
 
-public sealed partial class SuccessStatusApiTests
+[Collection(LoadedApiCollection.Name)]
+public sealed class CreatableRecordTypesApiTests(LoadedApiFixture<TestPluginFixture> loaded)
 {
+    private HttpClient Client => loaded.Client;
+
     [Fact]
     public async Task GetCreatableRecordTypes_Is200_NamingANonPlayerCharacterAmongThem()
     {

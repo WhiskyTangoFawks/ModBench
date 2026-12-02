@@ -127,7 +127,7 @@ public sealed class SourceRepositoryFormKeysUsedTests : IDisposable
     }
 }
 
-public sealed partial class SourceRepositoryEmbeddedTests
+public sealed class FormKeysUsedOfEmbeddedRecordsTests : SourceModOfEmbeddedRecords
 {
     [Fact]
     public void TheEditorIdsHeld_WhenAnEmbeddedChildsEditorIdIsNoString_AreRefusedNamingItsOwnersFileAndTheField()
@@ -155,7 +155,7 @@ public sealed partial class SourceRepositoryEmbeddedTests
     }
 }
 
-public sealed partial class SourceRepositoryTreeDocumentsTests
+public sealed class FormKeysUsedSinceTheLastCommitTests : SourceModOfOneNpcAndAHeader
 {
     [Fact]
     public void AKeyTheWorkingTreeDeleted_IsNotUsed_ThoughTheLastCommitHoldsIt()
@@ -203,4 +203,6 @@ public sealed partial class SourceRepositoryTreeDocumentsTests
 
         Assert.Contains("declares not-a-formkey, which is no FormKey", refused.Reason, StringComparison.Ordinal);
     }
+
+    private const string LaterBody = "{\n  \"FormKey\": \"000900:Fixture.esp\",\n  \"EditorID\": \"Later\"\n}";
 }

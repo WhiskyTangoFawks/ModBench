@@ -39,8 +39,11 @@ public sealed class ReferenceApiTests(LoadedApiFixture<TestPluginFixture> loaded
     }
 }
 
-public sealed partial class QueryRecordIndexApiTests
+[Collection(QueriedApiCollection.Name)]
+public sealed class ReferencesToANameApiTests(LoadedApiFixture<QueriedPluginsFixture> loaded)
 {
+    private HttpClient Client => loaded.Client;
+
     [Fact]
     public async Task TheReferencesToAPluginName_AreEachCopyThatNamesIt()
     {

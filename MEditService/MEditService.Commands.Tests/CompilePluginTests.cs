@@ -536,7 +536,7 @@ public sealed class CompileRecordingTheLastWriteTests : IDisposable
     }
 }
 
-public sealed partial class HeaderFlagEditTests
+public sealed class CompilePluginFlagLimitTests : CompiledPluginHeader
 {
     [Fact]
     public async Task Compile_WithTheLightFlagAndAnOutOfRangeRecord_IsRefused_NamingTheRecord()

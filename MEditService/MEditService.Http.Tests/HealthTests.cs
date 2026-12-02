@@ -1,10 +1,14 @@
 using System.Net;
 using MEditService.Http.Tests.TestSupport;
+using MEditService.TestSupport;
 
 namespace MEditService.Http.Tests;
 
-public sealed partial class SuccessStatusApiTests
+[Collection(LoadedApiCollection.Name)]
+public sealed class HealthApiTests(LoadedApiFixture<TestPluginFixture> loaded)
 {
+    private HttpClient Client => loaded.Client;
+
     [Fact]
     public async Task Health_Is200Ok()
     {
