@@ -19,5 +19,4 @@ A test stands up a part of the [zoom-out](target-architecture.d2) and feeds it a
 - A test that asserts a time or a memory figure cites the spec line that sets it. Without one it is a tool.
 - A sweep over the user's data and a soak cannot run under the ceiling, so they are tools, not tests. They run at each release and when an installed game updates. A sweep's finding becomes a fixture with a test that fails on it, so every branch proves it from then on.
 - A test whose result depends on the machine it runs on gates only on a real machine: a virtual machine has neither the user's hardware nor their game folder.
-- `/verify` is the one entry to a merge to main, so every workflow meets the same tests.
 - A test that skips at a merge to main fails it, and names the skip ([principles.md](../principles.md), Never silently wrong).
