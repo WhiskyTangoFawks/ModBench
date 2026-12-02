@@ -81,8 +81,11 @@ public sealed class CreatePluginApiTests : HostedTests
     }
 }
 
-public sealed partial class SuccessStatusApiTests
+[Collection(LoadedApiCollection.Name)]
+public sealed class CreatablePluginApiTests(LoadedApiFixture<TestPluginFixture> loaded)
 {
+    private HttpClient Client => loaded.Client;
+
     [Fact]
     public async Task GetCreatablePluginExtensions_Is200_NamingTheHeldReleasesExtensions()
     {

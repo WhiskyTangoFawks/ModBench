@@ -5,6 +5,7 @@ using Mutagen.Bethesda;
 using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
 using Mutagen.Bethesda.Plugins.Records;
+using static MEditService.Codec.Tests.TestSupport.SkyrimPerkConditions;
 
 namespace MEditService.Codec.Tests;
 
@@ -324,7 +325,7 @@ public sealed class LeafGovernedSiblingsTests
     }
 }
 
-public sealed partial class FunctionLeafConditionDocumentTests
+public sealed class ConditionFormParameterReferencesTests
 {
     [Fact]
     public void AFormParameterHeldAsALink_IsAReference_AndOneHeldAsAnIndexIsNone()

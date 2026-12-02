@@ -751,7 +751,7 @@ public sealed class SubrecordInventoryRoundTripGateTests
     }
 }
 
-public sealed partial class DeletedReferenceDecompileTests
+public sealed class DeletedReferenceVersionInGitTests : VersionedDeletedReference
 {
     [Fact]
     public void ADeletedReferenceHoldingItsBaseRecord_IsInitedAsItsHeaderAlone()

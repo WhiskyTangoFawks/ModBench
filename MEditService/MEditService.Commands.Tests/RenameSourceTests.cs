@@ -10,8 +10,12 @@ using Mutagen.Bethesda.Plugins.Binary.Parameters;
 
 namespace MEditService.Commands.Tests;
 
-public sealed partial class SameNamedPluginChangeTests
+public sealed class SameNamedPluginRenameTests : IDisposable
 {
+    private readonly SameNamedTargetFixture _fx = new();
+
+    public void Dispose() => _fx.Dispose();
+
     [Fact]
     public void RenamingTheSource_OfTheCopyModOrderResolvesTo_LeavesTheOtherCopyOfItsFileNameAsItWas()
     {

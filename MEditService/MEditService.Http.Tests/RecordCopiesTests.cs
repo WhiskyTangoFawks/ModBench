@@ -7,8 +7,8 @@ using static MEditService.Http.Tests.TestSupport.QueriedPluginsFixture;
 
 namespace MEditService.Http.Tests;
 
-public sealed partial class QueryRecordIndexApiTests(LoadedApiFixture<QueriedPluginsFixture> loaded)
-    : IClassFixture<LoadedApiFixture<QueriedPluginsFixture>>
+[Collection(QueriedApiCollection.Name)]
+public sealed class RecordCopiesApiTests(LoadedApiFixture<QueriedPluginsFixture> loaded)
 {
     private HttpClient Client => loaded.Client;
 

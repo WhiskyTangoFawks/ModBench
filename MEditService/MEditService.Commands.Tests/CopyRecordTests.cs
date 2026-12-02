@@ -5,7 +5,6 @@ using MEditService.Codec.Serialization;
 using MEditService.Commands.Edits;
 using MEditService.Commands.Tests.TestSupport;
 using MEditService.LoadOrder;
-using MEditService.RepositoriesLib;
 using MEditService.SourceAdapter;
 using MEditService.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,6 +15,7 @@ using Mutagen.Bethesda.Strings;
 using Noggog;
 using static MEditService.Commands.Tests.TestSupport.Envelopes;
 using static MEditService.Commands.Tests.TestSupport.LoadOrderOfPlugins;
+using Skyrim = Mutagen.Bethesda.Skyrim;
 
 namespace MEditService.Commands.Tests;
 
@@ -964,8 +964,12 @@ public sealed class ExteriorCellCopyRollbackTests
     }
 }
 
-public sealed partial class LoadOrderReloadedMidWalkTests
+public sealed class LoadOrderReloadedMidCopyTests : IDisposable
 {
+    private readonly LoadOrderOfPlugins _plugins = new();
+
+    public void Dispose() => _plugins.Dispose();
+
     [Fact]
     public void CopyingARefWhoseCellTheDestinationLacks_WhenTheLoadOrderIsReplacedOnceTheSourceIsRead_CarriesTheCellTheSourcesLoadOrderShowsIt()
     {
@@ -995,29 +999,8 @@ public sealed partial class LoadOrderReloadedMidWalkTests
     }
 }
 
-public sealed partial class NotActivePluginEditTests
+public sealed class NotActivePluginCopyTests
 {
-    private static (PluginAddress Plugin, string Npc) Overridden(OverriddenAndUnlistedFixture mod) =>
-        (mod.OverriddenPlugin, mod.OverriddenNpc.ToString());
-
-    private static (PluginAddress Plugin, string Npc) Unlisted(OverriddenAndUnlistedFixture mod) =>
-        (mod.UnlistedPlugin, mod.UnlistedNpc.ToString());
-
-    private static (PluginAddress Plugin, string Npc) DisablingTheWinner(OverriddenAndUnlistedFixture mod)
-    {
-        mod.Relist(mod.WinningPlugin, entry => entry with { Enabled = false });
-        return (mod.WinningPlugin, mod.WinningNpc.ToString());
-    }
-
-    private static readonly Dictionary<string, Func<OverriddenAndUnlistedFixture, (PluginAddress Plugin, string Npc)>> NotActivePlugin = new()
-    {
-        ["overridden"] = Overridden,
-        ["unlisted"] = Unlisted,
-        ["disabled"] = DisablingTheWinner,
-    };
-
-    public static TheoryData<string> NotActive => [.. NotActivePlugin.Keys];
-
     [Fact]
     public void CopyingAsOverride_IntoTheOverriddenCopyOfAFileName_LandsInThatCopy()
     {
@@ -1078,24 +1061,11 @@ public sealed class ParseFailedCopyRefusalTests : IDisposable
     }
 }
 
-public sealed partial class ScriptRecordWriteTests
+public sealed class ScriptRecordCopyTests
 {
     private static RecordEditResult Copy(CopyFixture mod, CopyMode mode, PluginAddress destination) =>
         mod.ScriptCopyHandler.Copy(new RecordAt(mod.SourcePlugin, mod.SourceNpc.ToString()), mode, destination, replace: false, CancellationToken.None)
             .GetAwaiter().GetResult().AsResult();
-
-    private static RecordEditResult Create(SourceEditFixture mod) =>
-        mod.ScriptCreateHandler.Create(mod.Plugin, "npc_", container: null, position: null, CancellationToken.None).GetAwaiter().GetResult().AsResult();
-
-    private static RecordEditResult Delete(SourceEditFixture mod, string formKey) =>
-        mod.ScriptDeleteHandler.Delete(new RecordAt(mod.Plugin, formKey), CancellationToken.None).GetAwaiter().GetResult();
-
-    private static void AssertHanded(TestInstance mod, PluginAddress plugin, string file)
-    {
-        var handed = Assert.Single(Assert.Single(mod.Index.Hands).Require());
-        var document = Assert.Single(handed.Documents, document => document.Path == file);
-        Assert.Equal((plugin, File.ReadAllText(file), FileStamp.Of(file)), (handed.Plugin, document.Text, document.Stamp));
-    }
 
     [Fact]
     public void ACopyAsOverride_IsWrittenToTheDestinationsTree()
@@ -1132,8 +1102,39 @@ public sealed partial class ScriptRecordWriteTests
     }
 }
 
-public sealed partial class SkyrimGestureTests
+public sealed class SkyrimInteriorCellCopyTests : TestInstance
 {
+    private const string MasterName = "Master.esm";
+    private const string CompiledPluginName = "CompiledPlugin.esp";
+
+    private readonly FormKey _masterInteriorCell;
+    private readonly FormKey _masterPlaced;
+    private readonly PluginAddress _compiledPlugin;
+
+    public SkyrimInteriorCellCopyTests()
+        : base(GameRelease.SkyrimSE)
+    {
+        var master = new Skyrim.SkyrimMod(ModKey.FromFileName(MasterName), Skyrim.SkyrimRelease.SkyrimSE);
+        var interior = new Skyrim.Cell(master) { EditorID = "MasterInterior", WaterHeight = 5f };
+        var placed = new Skyrim.PlacedObject(master) { EditorID = "MasterPlaced", Placement = new Skyrim.Placement { Position = new P3Float(1, 2, 3) } };
+        interior.Persistent.Add(placed);
+        master.Cells.Records.Add(Interior(interior));
+        (_masterInteriorCell, _masterPlaced) = (interior.FormKey, placed.FormKey);
+        Add(master, "MasterMod", compiledPlugin: false);
+
+        var compiledPlugin = new Skyrim.SkyrimMod(ModKey.FromFileName(CompiledPluginName), Skyrim.SkyrimRelease.SkyrimSE);
+        _compiledPlugin = Add(compiledPlugin, "SourceMod");
+    }
+
+    private static Skyrim.CellBlock Interior(Skyrim.Cell cell)
+    {
+        var subBlock = new Skyrim.CellSubBlock { BlockNumber = 0, GroupType = Skyrim.GroupTypeEnum.InteriorCellSubBlock };
+        subBlock.Cells.Add(cell);
+        var block = new Skyrim.CellBlock { BlockNumber = 0, GroupType = Skyrim.GroupTypeEnum.InteriorCellBlock };
+        block.SubBlocks.Add(subBlock);
+        return block;
+    }
+
     [Fact]
     public void AnInteriorCellOfAMasterOtherThanSkyrimEsm_CopiedInAroundAChild_IsAPartialForm()
     {
