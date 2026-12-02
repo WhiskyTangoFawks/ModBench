@@ -2,9 +2,9 @@ import { vi } from 'vitest';
 import type * as vscode from 'vscode';
 import {
   TreeItem, TreeItemCollapsibleState, EventEmitter, ThemeIcon, ThemeColor, MarkdownString, Uri, type FakeUri,
-} from '../../test/vscodeMock';
-import { recordedWithProgress } from '../../test/recordedProgress';
-import { filterBoxWindowMock, filterBoxCommandsMock, FakeTreeViews, type FakeInputBox } from '../../drivingLib/test/nameFilterViewHarness';
+} from '../../test/support/vscodeMock';
+import { recordedWithProgress } from '../../test/support/recordedProgress';
+import { filterBoxWindowMock, filterBoxCommandsMock, FakeTreeViews, type FakeInputBox } from '../../test/support/nameFilterViewHarness';
 
 /** What the Downloads view registered and set: its commands, its context keys and its name filter's boxes. */
 export const registered = {

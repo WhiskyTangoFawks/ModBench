@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Uri } from '../../test/vscodeMock';
+import { Uri } from '../../test/support/vscodeMock';
 
 const world = vi.hoisted(() => ({
   documents: [] as { uri: { scheme: string; fsPath: string }; getText(): string }[],

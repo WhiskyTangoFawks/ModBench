@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   filterBoxCommandsMock, filterBoxWindowMock, currentBoxOf, type FilterBoxState,
-} from './nameFilterViewHarness';
+} from '../../test/support/nameFilterViewHarness';
 
 const h = vi.hoisted(() => {
   const state: FilterBoxState & { contextKeys: Map<string, unknown> } = {
@@ -24,7 +24,7 @@ vi.mock('vscode', () => ({
 
 import { registerFilterCommands, registerNameFilter } from '../nameFilter';
 import { present } from '../../ports/present';
-import { settled } from '../../test/eventually';
+import { settled } from '../../test/support/eventually';
 
 const OBJECT = 'test.thing';
 const KEY = `${OBJECT}.filterActive`;

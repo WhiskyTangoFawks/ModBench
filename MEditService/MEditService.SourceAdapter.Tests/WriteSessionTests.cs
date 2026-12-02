@@ -1,0 +1,576 @@
+using System.Text;
+using MEditService.Codec.Schema;
+using MEditService.Codec.Serialization;
+using MEditService.LoadOrder;
+using MEditService.RepositoriesLib;
+using MEditService.SourceAdapter.Tests.TestSupport;
+using MEditService.TestSupport;
+using Mutagen.Bethesda;
+using Mutagen.Bethesda.Fallout4;
+using Mutagen.Bethesda.Plugins;
+using Mutagen.Bethesda.Plugins.Records;
+
+namespace MEditService.SourceAdapter.Tests;
+
+public sealed class WriteSessionTests : IDisposable
+{
+    private const string PluginName = "Session.esp";
+    private static readonly PluginAddress Plugin = new(PluginName, TestMod.Name);
+    private static readonly GameRelease Release = GameRelease.Fallout4;
+
+    private readonly ScratchDirectory _modFolder = new("medit-session-");
+    private readonly Fallout4Mod _mod = new(ModKey.FromFileName(PluginName), Fallout4Release.Fallout4);
+    private readonly Cell _room;
+    private readonly PlacedObject _ref1;
+    private readonly PlacedObject _ref2;
+    private readonly Cell _cell;
+    private readonly Worldspace _worldspace;
+    private readonly Cell _exteriorCell;
+    private readonly byte[] _header;
+
+    public WriteSessionTests()
+    {
+        _ref1 = new PlacedObject(_mod) { EditorID = "Ref1" };
+        _ref2 = new PlacedObject(_mod) { EditorID = "Ref2" };
+        _room = new Cell(_mod) { EditorID = "Room" };
+        _room.Temporary.Add(_ref1);
+        _room.Temporary.Add(_ref2);
+        _cell = new Cell(_mod) { EditorID = "Cell" };
+        _cell.Temporary.Add(new PlacedObject(_mod) { EditorID = "Ref" });
+        _worldspace = new Worldspace(_mod) { EditorID = "World" };
+        _exteriorCell = new Cell(_mod) { EditorID = "Exterior" };
+        _header = HeaderDocument.Write(_mod);
+
+        PluginBaselines.Init(_modFolder, TheTree());
+    }
+
+    private TreeFile[] TheTree() =>
+    [
+        new(RoomPath, Serialize(_room)),
+        new(CellPath, Serialize(_cell)),
+        new(WorldspacePath, Serialize(_worldspace)),
+        new(ExteriorCellPath, Serialize(_exteriorCell)),
+        new(PluginSourceRoot.HeaderDocument(PluginName), _header),
+    ];
+
+    private string WorldspaceDirectory =>
+        Path.Combine(PluginSourceRoot.For(PluginName), "Worldspaces", $"World - {_worldspace.FormKey.ID:X6}_{PluginName}");
+
+    private string WorldspacePath => PluginSourceRoot.ContainerDocument(WorldspaceDirectory);
+
+    private string ExteriorCellPath =>
+        PluginSourceRoot.ContainerDocument(Path.Combine(
+            WorldspaceDirectory, "0, 0", "0, 0", $"Exterior - {_exteriorCell.FormKey.ID:X6}_{PluginName}"));
+
+    private string CellPath =>
+        PluginSourceRoot.ContainerDocument(Path.Combine(
+            PluginSourceRoot.For(PluginName), "Cells", "0", "0", $"Cell - {_cell.FormKey.ID:X6}_{PluginName}"));
+
+    public void Dispose() => _modFolder.Dispose();
+
+    private string RoomPath => PluginSourceRoot.ContainerDocument(RoomDirectory(_room));
+
+    private static string RoomDirectory(Cell room) =>
+        Path.Combine(PluginSourceRoot.For(PluginName), "Cells", "0", "0", $"Room - {room.FormKey.ID:X6}_{PluginName}");
+
+    private string FullPath(string relativePath) => Path.Combine(_modFolder, relativePath);
+
+    private static byte[] Serialize(IMajorRecordGetter record) =>
+        Encoding.UTF8.GetBytes(RecordTextCodec.SerializeToText(record, Release));
+
+    private ISourceRepository Repository => TestAdapters.Source().OverFolder(TestMod.In(_modFolder), Release);
+
+    private IWriteSession Session(params DocumentChange[] held) => TestAdapters.Source().WriteSessionOver(TestMod.In(_modFolder), Release, held);
+
+    private static RecordIdentity Identity(IMajorRecordGetter record, string recordType) =>
+        new(record.FormKey.ToString(), recordType, record.EditorID);
+
+    private string UnsavedRoom() =>
+        File.ReadAllText(FullPath(RoomPath)).Replace("\"Ref2\"", "\"UnsavedName\"", StringComparison.Ordinal);
+
+    [Fact]
+    public void ARead_TakesTheUnsavedTextOfADocument_InPlaceOfItsFile()
+    {
+        var session = Session(new DocumentChange(FullPath(RoomPath), UnsavedRoom()));
+
+        var reference = session.Repository.RecordOf(Plugin, Identity(_ref2, "refr")).Value().Require();
+
+        Assert.Contains("\"UnsavedName\"", reference.Body, StringComparison.Ordinal);
+    }
+
+    private static SourceFailure? Write(IWriteSession session, Func<ISourceRepository, Answer<SourceChanges, SourceFailure>> changes) =>
+        session.Atomically(() => session.Apply(changes(session.Repository)));
+
+    [Fact]
+    public void RemovingARecord_RemovesTheRecordsItHoldsInFilesOfTheirOwn()
+    {
+        var session = Session();
+
+        Assert.Null(Write(session, repository => repository.ChangesToRemove(Plugin, Identity(_worldspace, "wrld"))));
+
+        Assert.All(
+            new IMajorRecordGetter[] { _worldspace, _exteriorCell },
+            record => Assert.Null(session.Repository.RecordByFormKey(Plugin, record.FormKey.ToString()).Value()));
+    }
+
+    [Fact]
+    public void TwoRemovalsFromOneDocument_AnswerItsTextWithoutEither_AndWriteNothing()
+    {
+        var before = TreeSnapshot.Of(_modFolder);
+        var session = Session();
+
+        Assert.Null(Write(session, repository => repository.ChangesToRemove(Plugin, Identity(_ref1, "refr"))));
+        Assert.Null(Write(session, repository => repository.ChangesToRemove(Plugin, Identity(_ref2, "refr"))));
+
+        var document = Assert.Single(session.Changes.Documents);
+        Assert.Equal(FullPath(RoomPath), document.Path);
+        Assert.DoesNotContain("\"Ref1\"", document.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"Ref2\"", document.Text, StringComparison.Ordinal);
+        Assert.Contains("\"Room\"", document.Text, StringComparison.Ordinal);
+        Assert.Equal(before, TreeSnapshot.Of(_modFolder));
+    }
+
+    private IWriteSession SessionAfter(Func<ISourceRepository, Answer<SourceChanges, SourceFailure>>[] writes)
+    {
+        var session = Session();
+        foreach (var write in writes) Assert.Null(Write(session, write));
+        return session;
+    }
+
+    private IReadOnlyList<string> TreeTheSessionAnswers(Func<ISourceRepository, Answer<SourceChanges, SourceFailure>>[] writes)
+    {
+        var session = SessionAfter(writes);
+        Repository.SaveChanges(SourceAnswer.Of(session.Changes)).Wrote();
+        return TreeSnapshot.Of(_modFolder);
+    }
+
+    private IReadOnlyList<string> TreeTheWritesLeaveOneAfterAnother(Func<ISourceRepository, Answer<SourceChanges, SourceFailure>>[] writes)
+    {
+        using var oneAfterAnother = new ScratchDirectory("medit-session-sequence-");
+        PluginBaselines.Init(oneAfterAnother, TheTree());
+        foreach (var write in writes)
+        {
+            var repository = TestAdapters.Source().OverFolder(TestMod.In(oneAfterAnother), Release);
+            repository.SaveChanges(write(repository)).Wrote();
+        }
+        return TreeSnapshot.Of(oneAfterAnother);
+    }
+
+    private SourceDocument Renamed(IMajorRecordGetter record, string recordType, string path, string editorId) =>
+        new(record.FormKey.ToString(), recordType, editorId,
+            File.ReadAllText(FullPath(path)).Replace($"\"{record.EditorID}\"", $"\"{editorId}\"", StringComparison.Ordinal));
+
+    private static SourceDocument Child(IMajorRecordGetter record, string recordType) =>
+        new(record.FormKey.ToString(), recordType, record.EditorID, RecordTextCodec.SerializeToText(record, Release));
+
+    public enum Sequence
+    {
+        RemoveAChildThenItsContainer,
+        RenameThenRemoveAChildOfTheRenamed,
+        RenameThenRemoveTheRenamed,
+        RenameAContainerThenPutAChildInIt,
+        NewDocumentThenItsRename,
+        RekeyAContainerThenRemoveIt,
+        RenameAContainerThenRemoveInsideIt,
+        CreateAContainerThenPutAChildInIt,
+    }
+
+    private Func<ISourceRepository, Answer<SourceChanges, SourceFailure>>[] WritesOf(Sequence sequence)
+    {
+        var renamedRoom = Renamed(_room, "cell", RoomPath, "Renamed");
+        var renamedCell = Renamed(_cell, "cell", CellPath, "RenamedCell");
+        var created = Child(new Npc(_mod) { EditorID = "NewNpc" }, "npc_");
+        var newCell = Child(new Cell(_mod) { EditorID = "NewCell" }, "cell");
+        var addedRef = Child(new PlacedObject(_mod) { EditorID = "AddedRef" }, "refr");
+        var cell = Identity(_cell, "cell");
+        var rekeyed = cell with { FormKey = $"000900:{PluginName}" };
+        return sequence switch
+        {
+            Sequence.RemoveAChildThenItsContainer =>
+            [
+                repository => repository.ChangesToRemove(Plugin, Identity(_ref1, "refr")),
+                repository => repository.ChangesToRemove(Plugin, Identity(_room, "cell")),
+            ],
+            Sequence.RenameThenRemoveAChildOfTheRenamed =>
+            [
+                repository => repository.ChangesToPut(Plugin, renamedRoom),
+                repository => repository.ChangesToRemove(Plugin, Identity(_ref1, "refr")),
+            ],
+            Sequence.RenameThenRemoveTheRenamed =>
+            [
+                repository => repository.ChangesToPut(Plugin, renamedRoom),
+                repository => repository.ChangesToRemove(Plugin, renamedRoom.Identity),
+            ],
+            Sequence.RenameAContainerThenPutAChildInIt =>
+            [
+                repository => repository.ChangesToPut(Plugin, renamedCell),
+                repository => repository.ChangesToPutChild(Plugin, renamedCell.Identity, "Temporary", addedRef),
+            ],
+            Sequence.NewDocumentThenItsRename =>
+            [
+                repository => repository.ChangesToPut(Plugin, created),
+                repository => repository.ChangesToPut(Plugin, created with
+                {
+                    EditorId = "RenamedNpc",
+                    Body = created.Body.Replace("\"NewNpc\"", "\"RenamedNpc\"", StringComparison.Ordinal),
+                }),
+            ],
+            Sequence.RekeyAContainerThenRemoveIt =>
+            [
+                repository => repository.ChangesToRekey(Plugin, cell, rekeyed.FormKey),
+                repository => repository.ChangesToRemove(Plugin, rekeyed),
+            ],
+            Sequence.RenameAContainerThenRemoveInsideIt =>
+            [
+                repository => repository.ChangesToPut(Plugin, Renamed(_worldspace, "wrld", WorldspacePath, "RenamedWorld")),
+                repository => repository.ChangesToRemove(Plugin, Identity(_exteriorCell, "cell")),
+            ],
+            Sequence.CreateAContainerThenPutAChildInIt =>
+            [
+                repository => repository.ChangesToPut(Plugin, newCell),
+                repository => repository.ChangesToPutChild(Plugin, newCell.Identity, "Temporary", addedRef),
+            ],
+            _ => throw new ArgumentOutOfRangeException(nameof(sequence), sequence, null),
+        };
+    }
+
+    [Theory]
+    [InlineData(Sequence.RemoveAChildThenItsContainer)]
+    [InlineData(Sequence.RenameThenRemoveAChildOfTheRenamed)]
+    [InlineData(Sequence.RenameThenRemoveTheRenamed)]
+    [InlineData(Sequence.RenameAContainerThenPutAChildInIt)]
+    [InlineData(Sequence.NewDocumentThenItsRename)]
+    [InlineData(Sequence.RekeyAContainerThenRemoveIt)]
+    [InlineData(Sequence.RenameAContainerThenRemoveInsideIt)]
+    [InlineData(Sequence.CreateAContainerThenPutAChildInIt)]
+    public void WritesInOneSession_AnswerTheTreeTheyLeaveOneAfterAnother(Sequence sequence)
+    {
+        var writes = WritesOf(sequence);
+
+        Assert.Equal(TreeTheWritesLeaveOneAfterAnother(writes), TreeTheSessionAnswers(writes));
+    }
+
+    [Fact]
+    public void AnUnsavedTextNoWriteChanged_IsNoChange()
+    {
+        var session = Session(new DocumentChange(FullPath(RoomPath), UnsavedRoom()));
+
+        Assert.Null(Write(session, repository => repository.ChangesToRemove(Plugin, Identity(_exteriorCell, "cell"))));
+
+        Assert.Empty(session.Changes.Documents);
+    }
+
+    [Fact]
+    public void AWriteOverAnUnsavedText_AnswersItWithTheWritesChange()
+    {
+        var session = Session(new DocumentChange(FullPath(RoomPath), UnsavedRoom()));
+
+        Assert.Null(Write(session, repository => repository.ChangesToRemove(Plugin, Identity(_ref1, "refr"))));
+
+        var document = Assert.Single(session.Changes.Documents);
+        Assert.Contains("\"UnsavedName\"", document.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"Ref1\"", document.Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AWriteThatFails_LeavesTheSessionAsItWas()
+    {
+        var session = Session();
+        Assert.Null(Write(session, repository => repository.ChangesToRemove(Plugin, Identity(_ref1, "refr"))));
+        var before = session.Changes;
+
+        var failed = session.Atomically(() =>
+        {
+            session.Apply(session.Repository.ChangesToRemove(Plugin, Identity(_room, "cell")));
+            session.Apply(session.Repository.ChangesToRemove(Plugin, Identity(_ref1, "refr")));
+        });
+
+        Assert.IsType<SourceFailure.NotCarried>(failed);
+        Assert.Equal(before.Deletions, session.Changes.Deletions);
+        Assert.Equal(before.Documents, session.Changes.Documents);
+        Assert.NotNull(session.Repository.RecordOf(Plugin, Identity(_room, "cell")).Value());
+    }
+
+    [Fact]
+    public void AWriteThatAnswersAFailureAfterApplyingAChange_PutsTheChangeBack_AndAnswersTheFailure()
+    {
+        var session = Session();
+
+        var answered = session.Atomically(() =>
+        {
+            session.Apply(session.Repository.ChangesToRemove(Plugin, Identity(_ref1, "refr")));
+            return session.Repository.ChangesToRemove(Plugin, new RecordIdentity($"00FFFF:{PluginName}", "info", "Absent"));
+        });
+
+        Assert.IsType<SourceFailure.NotCarried>(answered.Stopped());
+        Assert.Equal(SourceChanges.None, session.Changes);
+    }
+
+    [Fact]
+    public void ADefectInAWrite_PutsBackWhatItApplied_AndIsRethrownAsItself()
+    {
+        var session = Session();
+        var cause = new InvalidCastException("defect");
+
+        var thrown = Assert.Throws<InvalidCastException>(() => session.Atomically(() =>
+        {
+            session.Apply(session.Repository.ChangesToRemove(Plugin, Identity(_ref1, "refr")));
+            throw cause;
+        }));
+
+        Assert.Same(cause, thrown);
+        Assert.Equal(SourceChanges.None, session.Changes);
+    }
+
+    [Fact]
+    public void ADocumentWrittenWhereTheDiskHoldsAFolder_IsInaccessible_AndLeavesTheSessionAsItWas()
+    {
+        var session = Session();
+        var created = Child(new Npc(_mod) { EditorID = "NewNpc" }, "npc_");
+        var changes = session.Repository.ChangesToPut(Plugin, created).Value();
+        Directory.CreateDirectory(Path.Combine(_modFolder, Assert.Single(changes.Documents).Path));
+
+        var failed = session.Atomically(() => session.Apply(SourceAnswer.Of(changes)));
+
+        Assert.IsType<SourceFailure.Inaccessible>(failed);
+        Assert.Equal(SourceChanges.None, session.Changes);
+    }
+
+    [Fact]
+    public void ChangesAppliedOutsideAnAllOrNoneWrite_AreADefect_AndChangeNothing()
+    {
+        var session = Session();
+
+        Assert.Throws<InvalidOperationException>(() =>
+            session.Apply(session.Repository.ChangesToRemove(Plugin, Identity(_ref1, "refr"))));
+
+        Assert.Equal(SourceChanges.None, session.Changes);
+    }
+
+    [Fact]
+    public void AnAllOrNoneWriteInsideAnother_IsADefect_AndPutsBackWhatTheOuterApplied()
+    {
+        var session = Session();
+
+        Assert.Throws<InvalidOperationException>(() => session.Atomically(() =>
+        {
+            session.Apply(session.Repository.ChangesToRemove(Plugin, Identity(_ref1, "refr")));
+            session.Atomically(() => session.Apply(session.Repository.ChangesToRemove(Plugin, Identity(_ref2, "refr"))));
+        }));
+
+        Assert.Equal(SourceChanges.None, session.Changes);
+    }
+
+    [Fact]
+    public void TheChanges_NameEveryPathAbsolutely()
+    {
+        var session = Session();
+
+        Assert.Null(Write(session, repository => repository.ChangesToPut(Plugin, Renamed(_room, "cell", RoomPath, "Renamed"))));
+        Assert.Null(Write(session, repository => repository.ChangesToRemove(Plugin, Identity(_cell, "cell"))));
+
+        var (moves, deletions, documents) = session.Changes;
+        Assert.All(
+            [.. moves.SelectMany(move => new[] { move.From, move.To }), .. deletions, .. documents.Select(document => document.Path)],
+            path => Assert.StartsWith(_modFolder + Path.DirectorySeparatorChar, path, StringComparison.Ordinal));
+        Assert.NotEmpty(moves);
+        Assert.NotEmpty(deletions);
+        Assert.NotEmpty(documents);
+    }
+
+    [Fact]
+    public void AMoveOntoAPathARemovalInTheSessionFrees_IsADefect_AndLeavesTheSessionAsItWas()
+    {
+        var namesake = new Cell(_mod) { EditorID = "Room" };
+        var namesakePath = PluginSourceRoot.ContainerDocument(RoomDirectory(namesake));
+        Directory.CreateDirectory(FullPath(RoomDirectory(namesake)));
+        File.WriteAllBytes(FullPath(namesakePath), Serialize(namesake));
+        var session = Session();
+        Assert.Null(Write(session, repository => repository.ChangesToRemove(Plugin, Identity(_room, "cell"))));
+        var before = session.Changes;
+
+        var defect = Assert.Throws<InvalidOperationException>(() => Write(session, repository =>
+            repository.ChangesToRekey(Plugin, Identity(namesake, "cell"), _room.FormKey.ToString())));
+
+        Assert.Contains("a removal in it frees that path", defect.Message, StringComparison.Ordinal);
+        Assert.Equal(before.Moves, session.Changes.Moves);
+        Assert.Equal(before.Deletions, session.Changes.Deletions);
+    }
+
+    [Fact]
+    public void AnUnsavedTextOfAFileTheDiskNoLongerHolds_StandsForNoDocument()
+    {
+        var session = Session(new DocumentChange(FullPath(RoomPath), UnsavedRoom()));
+
+        File.Delete(FullPath(RoomPath));
+
+        Assert.Null(session.Repository.RecordOf(Plugin, Identity(_room, "cell")).Value());
+    }
+
+    [Fact]
+    public void AMoveIntoAFolderOnlyTheSessionsDocumentsMake_IsADefect_AndLeavesTheSessionAsItWas()
+    {
+        var folder = Path.Combine(PluginSourceRoot.For(PluginName), "Cells", "New");
+        var session = Session();
+        Assert.Null(Write(session, _ => SourceAnswer.Of(new SourceChanges([], [], [new DocumentChange(Path.Combine(folder, "Other.json"), "{}")]))));
+        var before = session.Changes;
+
+        var defect = Assert.Throws<InvalidOperationException>(() => Write(session, _ =>
+            SourceAnswer.Of(new SourceChanges([new SourceMove(RoomPath, Path.Combine(folder, "Room.json"))], [], []))));
+
+        Assert.Contains("only a document of the session makes that folder", defect.Message, StringComparison.Ordinal);
+        Assert.Equal(before.Moves, session.Changes.Moves);
+        Assert.Equal(before.Documents, session.Changes.Documents);
+    }
+
+    [Fact]
+    public void AReadLaterInTheSession_SeesTheHeaderAndTheFormKeysItsEarlierWritesLeft()
+    {
+        var session = Session();
+        var created = Child(new Npc(_mod) { EditorID = "NewNpc" }, "npc_");
+        var header = session.Repository.RecordOf(Plugin, PluginHeader.IdentityOf(PluginName)).Value().Require();
+        var headerMod = (IFallout4Mod)HeaderDocument.Read(Encoding.UTF8.GetBytes(header.Body), Release);
+        headerMod.ModHeader.Author = "Rewritten";
+        var movedPast = header with { Body = Encoding.UTF8.GetString(HeaderDocument.Write(headerMod)) };
+
+        Assert.Null(session.Atomically(() =>
+        {
+            session.Apply(session.Repository.ChangesToPut(Plugin, created));
+            session.Apply(session.Repository.ChangesToRewrite(Plugin, movedPast));
+        }));
+
+        var headerRead = session.Repository.RecordOf(Plugin, PluginHeader.IdentityOf(PluginName)).Value().Require();
+        Assert.Equal("Rewritten", ((IFallout4ModGetter)HeaderDocument.Read(Encoding.UTF8.GetBytes(headerRead.Body), Release)).ModHeader.Author);
+        Assert.Contains(created.FormKey, session.Repository.FormKeysUsed(Plugin).Value());
+    }
+
+    [Fact]
+    public void TheChangesWritten_LeaveTheTreeTheWritesLeaveOneAfterAnother()
+    {
+        var renamed = Renamed(_room, "cell", RoomPath, "Renamed");
+        var created = Child(new Npc(_mod) { EditorID = "NewNpc" }, "npc_");
+        Func<ISourceRepository, Answer<SourceChanges, SourceFailure>>[] writes =
+        [
+            repository => repository.ChangesToPut(Plugin, renamed),
+            repository => repository.ChangesToRemove(Plugin, Identity(_ref1, "refr")),
+            repository => repository.ChangesToRemove(Plugin, Identity(_exteriorCell, "cell")),
+            repository => repository.ChangesToPut(Plugin, created),
+        ];
+        var oneAfterAnother = TreeTheWritesLeaveOneAfterAnother(writes);
+
+        SessionAfter(writes).Write().Wrote();
+
+        Assert.Equal(oneAfterAnother, TreeSnapshot.Of(_modFolder));
+    }
+
+    private string FileUnderTheRenamedCell =>
+        Path.Combine(PluginSourceRoot.For(PluginName), "Cells", "0", "0", $"RenamedCell - {_cell.FormKey.ID:X6}_{PluginName}", "Unsaved.json");
+
+    private string EditedUnsaved(string path) => File.ReadAllText(FullPath(path)) + " ";
+
+    private Dictionary<string, (string Held, string Text, Func<ISourceRepository, Answer<SourceChanges, SourceFailure>> Write)> WritesReachingAHeldFile => new()
+    {
+        ["rewriting a file"] = (RoomPath, EditedUnsaved(RoomPath), repository => repository.ChangesToRemove(Plugin, Identity(_ref1, "refr"))),
+        ["moving a file"] = (RoomPath, EditedUnsaved(RoomPath), repository => repository.ChangesToPut(Plugin, Renamed(_room, "cell", RoomPath, "Renamed"))),
+        ["deleting a folder holding a file"] = (
+            ExteriorCellPath, EditedUnsaved(ExteriorCellPath), repository => repository.ChangesToRemove(Plugin, Identity(_exteriorCell, "cell"))),
+        ["moving onto a folder holding a file"] = (
+            FileUnderTheRenamedCell, "{}", repository => repository.ChangesToPut(Plugin, Renamed(_cell, "cell", CellPath, "RenamedCell"))),
+    };
+
+    public static TheoryData<string> WriteNames { get; } =
+        ["rewriting a file", "moving a file", "deleting a folder holding a file", "moving onto a folder holding a file"];
+
+    [Theory]
+    [MemberData(nameof(WriteNames))]
+    public void AWriteReachingAFileHeldUnsaved_IsRefusedNamingTheFile_AndWritesNothing(string write)
+    {
+        var (held, text, changes) = WritesReachingAHeldFile[write];
+        var session = Session(new DocumentChange(FullPath(held), text));
+        Assert.Null(Write(session, changes));
+        var before = TreeSnapshot.Of(_modFolder);
+
+        var refused = session.Write().Failed();
+
+        Assert.IsType<SourceFailure.Unsaved>(refused);
+        Assert.Contains(FullPath(held), refused.Reason, StringComparison.Ordinal);
+        Assert.Equal(before, TreeSnapshot.Of(_modFolder));
+    }
+
+    [Fact]
+    public void AWriteFollowedByOneThatFails_PutsBackWhatItWrote_AndAnswersTheLaterFailure()
+    {
+        var session = Session();
+        Assert.Null(Write(session, repository => repository.ChangesToRemove(Plugin, Identity(_exteriorCell, "cell"))));
+        var later = Session(new DocumentChange(FullPath(RoomPath), UnsavedRoom()));
+        Assert.Null(Write(later, repository => repository.ChangesToRemove(Plugin, Identity(_ref1, "refr"))));
+        var before = TreeSnapshot.Of(_modFolder);
+
+        Assert.IsType<SourceFailure.Unsaved>(session.WriteThen(later.Write));
+
+        Assert.Equal(before, TreeSnapshot.Of(_modFolder));
+    }
+
+    [Fact]
+    public void AFileHeldUnsavedThatTheWriteDoesNotReach_IsNoRefusal()
+    {
+        var session = Session(new DocumentChange(FullPath(RoomPath), UnsavedRoom()));
+        Assert.Null(Write(session, repository => repository.ChangesToRemove(Plugin, Identity(_exteriorCell, "cell"))));
+
+        session.Write().Wrote();
+
+        Assert.False(File.Exists(FullPath(ExteriorCellPath)));
+    }
+
+    [Fact]
+    public void AWriteTheDiskStopsPartWay_PutsBackWhatItMovedAndDeleted_AndIsInaccessible()
+    {
+        var session = Session();
+        Assert.Null(Write(session, repository => repository.ChangesToPut(Plugin, Renamed(_cell, "cell", CellPath, "RenamedCell"))));
+        Assert.Null(Write(session, repository => repository.ChangesToRemove(Plugin, Identity(_exteriorCell, "cell"))));
+        Assert.Null(Write(session, repository => repository.ChangesToRemove(Plugin, Identity(_ref1, "refr"))));
+        File.Delete(FullPath(RoomPath));
+        Directory.CreateDirectory(FullPath(RoomPath));
+        var before = TreeSnapshot.Of(_modFolder);
+
+        var failed = session.Write().Failed();
+
+        Assert.IsType<SourceFailure.Inaccessible>(failed);
+        Assert.Equal(before, TreeSnapshot.Of(_modFolder));
+    }
+
+    public enum DiskVerb
+    {
+        ReplaceSourceFrom,
+        CommitRepair,
+        MoveLastWrittenTo,
+        WriteBinary,
+    }
+
+    private static Action VerbOn(ISourceRepository repository, DiskVerb verb, Action onWrite) =>
+        verb switch
+        {
+            DiskVerb.ReplaceSourceFrom => () => repository.ReplaceSourceFrom(Plugin, [], "ABCDEF0123"),
+            DiskVerb.CommitRepair => () => repository.CommitRepair(Plugin, new TreeCommit([], "Baseline"), new TreeCommit([], "Repaired"), "ABCDEF0123"),
+            DiskVerb.MoveLastWrittenTo => () => repository.MoveLastWrittenTo(Plugin.Name, "Renamed.esp"),
+            DiskVerb.WriteBinary => () => repository.WriteBinary(Plugin, "ABCDEF0123", onWrite),
+            _ => throw new ArgumentOutOfRangeException(nameof(verb), verb, null),
+        };
+
+    [Theory]
+    [InlineData(DiskVerb.ReplaceSourceFrom)]
+    [InlineData(DiskVerb.CommitRepair)]
+    [InlineData(DiskVerb.MoveLastWrittenTo)]
+    [InlineData(DiskVerb.WriteBinary)]
+    public void AVerbThatWritesTheDiskItself_RefusesOnASessionsRepository_AndWritesNothing(DiskVerb verb)
+    {
+        var before = TreeSnapshot.Of(_modFolder);
+        var session = Session();
+        var wrote = false;
+
+        Assert.Throws<InvalidOperationException>(VerbOn(session.Repository, verb, () => wrote = true));
+
+        Assert.False(wrote);
+        Assert.Equal(before, TreeSnapshot.Of(_modFolder));
+    }
+}

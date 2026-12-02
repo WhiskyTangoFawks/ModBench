@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { FakeInstance } from '../../test/mo2/fakeInstance';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
-import { recordingReporter } from '../../test/surfacingDoubles';
+import { FakeInstance } from '../../test/support/fakeInstance';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { recordingReporter } from '../../test/support/surfacingDoubles';
 import { reportUnwatchedFolders } from '../unwatchedFolders';
 
 describe('the folders Modbench cannot watch', () => {

@@ -13,8 +13,8 @@ import { present } from '../../ports/present';
 import type { ReferencesViewInput } from '../../drivingLib/referencesView';
 import { PLUGIN_SOURCE_GLOB } from '../../instanceAdapter/instanceAdapter';
 import { BUILD_FILE } from '../../wire/sourceMod';
-import { comparisonOf, fieldOf } from '../comparison';
-import { isRecord, requires } from '../manifest';
+import { comparisonOf, fieldOf } from '../support/comparison';
+import { isRecord, requires } from '../support/manifest';
 import { waitFor } from './waitFor';
 
 const MANIFEST: unknown = JSON.parse(readFileSync(path.join(__dirname, '..', '..', '..', 'package.json'), 'utf8'));

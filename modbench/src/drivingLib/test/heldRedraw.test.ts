@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { EventEmitter, Uri } from '../../test/vscodeMock';
+import { EventEmitter, Uri } from '../../test/support/vscodeMock';
 
 vi.mock('vscode', () => ({ EventEmitter }));
 

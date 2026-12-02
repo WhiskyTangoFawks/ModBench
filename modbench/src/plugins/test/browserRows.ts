@@ -4,10 +4,10 @@ import type {
   PluginDiagnosisReport, PluginMetadata, PluginRecordTypeCount, RecordPage, RecordSummary, WorldspaceSummary,
 } from '../../client';
 import type { ReadFailed } from '../../wire/readFailed';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
-import { pluginMetadataFixture, recordTypeCountFixture } from '../../client/test/fixtures';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
+import { pluginMetadataFixture, recordTypeCountFixture } from '../../test/support/fixtures';
 import { present } from '../../ports/present';
-import { factsOver } from './pluginsOver';
+import { factsOver } from '../../test/support/pluginsOver';
 
 type Answered<T> = Exclude<Awaited<T>, ReadFailed>;
 type CellChildRecords = Answered<ReturnType<MEditClient['getCellChildRecords']>>;

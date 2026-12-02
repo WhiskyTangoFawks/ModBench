@@ -173,6 +173,20 @@ class DeletedTests(GateRepo):
         self.assertIn("test_a => test_b: no test at the tip", self.gates("--comments").stdout)
 
 
+class TestLocations(GateRepo):
+    def setUp(self) -> None:
+        super().setUp()
+        shutil.copy(SCRIPT.parent / "check_test_locations.py", self.validate)
+
+    def test_a_test_file_out_of_place_is_named_and_fails_the_run(self) -> None:
+        self.write("modbench/src/a.test.ts", "x")
+        git(self.repo, "add", ".")
+        git(self.repo, "commit", "-q", "-m", "test")
+        stdout = self.gates("--comments").stdout
+        self.assertIn("=== Test files out of place ===\nmodbench/src/a.test.ts\n--- 1 TEST FILES OUT OF PLACE ---\n", stdout)
+        self.assertIn("--- TEST LOCATION GATE FAILED ---", stdout)
+
+
 class FakeDotnet(GateRepo):
     DOTNET_RECORDING_ITS_ARGUMENTS = """#!/bin/sh
 echo "$*" >> {calls}
@@ -212,6 +226,10 @@ fi
         git(self.repo, "commit", "-q", "-m", "projects")
         git(self.repo, "checkout", "-q", "-b", "feature")
 
+    def switch_on(self, script: str) -> None:
+        switched = self.validate / script
+        switched.write_text(switched.read_text().replace("\nFAILS_THE_RUN = False", "\nFAILS_THE_RUN = True"))
+
     def project(self, name, *references):
         test_sdk = '<PackageReference Include="Microsoft.NET.Test.Sdk" />' if name.endswith(".Tests") else ""
         self.write(f"MEditService/MEditService.{name}/MEditService.{name}.csproj", test_sdk + "".join(
@@ -235,10 +253,6 @@ fi
         git(self.repo, "commit", "-q", "-m", "edit")
         run = self.gates(*flags, BUILD_SLOT_HELD="1", PATH=f"{self.bin}:{os.environ['PATH']}", **env)
         return run, self.calls.read_text().splitlines() if self.calls.exists() else []
-
-    def switch_on(self, script: str) -> None:
-        switched = self.validate / script
-        switched.write_text(switched.read_text().replace("\nFAILS_THE_RUN = False", "\nFAILS_THE_RUN = True"))
 
 
 class BranchTests(FakeDotnet):

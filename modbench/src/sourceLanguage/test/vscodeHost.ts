@@ -2,7 +2,7 @@
 // reads through `host` what the box registered and what it shows.
 
 import type * as vscode from 'vscode';
-import { Diagnostic, DiagnosticSeverity, FakeDiagnosticCollection, Uri as BaseUri, uriParse, type FakeUri } from '../../test/vscodeMock';
+import { Diagnostic, DiagnosticSeverity, FakeDiagnosticCollection, Uri as BaseUri, uriParse, type FakeUri } from '../../test/support/vscodeMock';
 
 export { Diagnostic, DiagnosticSeverity };
 

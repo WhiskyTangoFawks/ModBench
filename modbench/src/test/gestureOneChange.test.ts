@@ -1,9 +1,9 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { rm } from 'node:fs/promises';
-import { fakeVscodeModule } from './mo2/fakeVscodeWatcher';
+import { fakeVscodeModule } from './support/fakeVscodeWatcher';
 
 vi.mock('vscode', async () => {
-  const { recordedWithProgress } = await import('./recordedProgress');
+  const { recordedWithProgress } = await import('./support/recordedProgress');
   return { ...fakeVscodeModule(), window: { withProgress: recordedWithProgress } };
 });
 
@@ -15,11 +15,11 @@ import { entryRenameCommands } from '../modCommands/renameEntry';
 import { heldTexts } from '../symbolNames/symbolNames';
 import { runWritingGesture } from '../drivingLib/writingGesture';
 import { toldAfter, writesToldTo } from '../repositoriesLib/writesTold';
-import { InMemoryMEditClient } from '../client/test/InMemoryMEditClient';
-import { fakeWorkspace } from './fakeWorkspace';
-import { GAME_FOLDER_SETTING_ID } from './gameFolderSetting';
-import { cloneCorpusFixture } from './mo2/corpusFixture';
-import { adapterOver } from './mo2/adapterOver';
+import { InMemoryMEditClient } from './support/InMemoryMEditClient';
+import { fakeWorkspace } from './support/fakeWorkspace';
+import { GAME_FOLDER_SETTING_ID } from './support/gameFolderSetting';
+import { cloneCorpusFixture } from './support/corpusFixture';
+import { adapterOver } from './support/adapterOver';
 import { recordedSyncs } from './recordedSyncs';
 
 const MOD = 'zz Timing Probe';

@@ -33,7 +33,7 @@ CS_METHOD = re.compile(r'^\s*public\b[^\n(=]*?(?P<name>\w+)\s*(?:<[^>\n]*>)?\s*\
 TS_TEST = r'(?<![\w.$])(?:(?:[A-Za-z_$][\w$]*\.)?it|test)'
 TS_TITLE = re.compile(TS_TEST + r'(?:\.skip)?\s*\(\s*' + STRING
                       + r'|' + TS_TEST + r'\.(?:each|skipIf)\b.*?\)\s*\(\s*' + STRING, re.DOTALL)
-# ESLint's RuleTester registers each case as a test titled by its name (modbench/src/test/ruleTester.ts).
+# ESLint's RuleTester registers each case as a test titled by its name (modbench/src/test/scans/ruleTester.ts).
 RULE_CASE = re.compile(r'\bname:\s*' + STRING)
 CASE_HELPER = re.compile(r'\bconst\s+(\w+)\s*=\s*\(\s*name\s*:')
 PY_METHOD = re.compile(r'^\s*(?:async\s+)?def\s+(test_\w+)\s*\(', re.MULTILINE)

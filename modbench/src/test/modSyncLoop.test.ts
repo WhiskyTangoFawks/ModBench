@@ -1,23 +1,23 @@
-import { fakeWorkspace } from './fakeWorkspace';
-import { GAME_FOLDER_SETTING_ID } from './gameFolderSetting';
+import { fakeWorkspace } from './support/fakeWorkspace';
+import { GAME_FOLDER_SETTING_ID } from './support/gameFolderSetting';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { watchers, fakeVscodeModule } from './mo2/fakeVscodeWatcher';
+import { watchers, fakeVscodeModule } from './support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
 import { Instance } from '../instanceLoader/instance';
-import { instanceValueFixture } from './mo2/instanceValueFixture';
-import { FakeInstance } from './mo2/fakeInstance';
-import { pastSequence, watcherOver } from './mo2/instanceLoop';
+import { instanceValueFixture } from './support/instanceValueFixture';
+import { FakeInstance } from './support/fakeInstance';
+import { pastSequence, watcherOver } from './instanceLoop';
 import { modSyncOn } from '../mods/modSync';
 import { modSyncOver, type ModSyncRun } from '../modCommands/modCommands';
 import type { InstanceReading, Mod } from '../instanceAdapter/instanceAdapter';
-import { fakeInstanceAdapter, modFoldersOf, readingFixture } from './fakeInstanceAdapter';
-import { cloneCorpusFixture, DEFAULT_MODLIST } from './mo2/corpusFixture';
-import { adapterOver } from './mo2/adapterOver';
-import { InMemoryMEditClient } from '../client/test/InMemoryMEditClient';
+import { fakeInstanceAdapter, modFoldersOf, readingFixture } from './support/fakeInstanceAdapter';
+import { cloneCorpusFixture, DEFAULT_MODLIST } from './support/corpusFixture';
+import { adapterOver } from './support/adapterOver';
+import { InMemoryMEditClient } from './support/InMemoryMEditClient';
 
 const MOD = 'Freshly Installed Mod';
 

@@ -1,4 +1,4 @@
-import { IGNORED_THROWS } from './fixtures';
+import { IGNORED_THROWS } from '../../test/support/fixtures';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const backendLog = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn(), logLevel: 3 };

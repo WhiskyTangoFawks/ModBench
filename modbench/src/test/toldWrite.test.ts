@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { fakeVscodeModule } from './mo2/fakeVscodeWatcher';
+import { fakeVscodeModule } from './support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -15,11 +15,11 @@ import { diskCheckedBy, writesToldTo } from '../repositoriesLib/writesTold';
 import { ambientWrites } from '../instanceLoader/ambientWrites';
 import { handingOneChange } from '../drivingLib/writingGesture';
 import { TOUCHING_READ, type FilesChanged } from '../instanceLoader/filesChanged';
-import { InMemoryMEditClient } from '../client/test/InMemoryMEditClient';
-import { fakeWorkspace } from './fakeWorkspace';
-import { GAME_FOLDER_SETTING_ID } from './gameFolderSetting';
-import { cloneCorpusFixture } from './mo2/corpusFixture';
-import { adapterOver } from './mo2/adapterOver';
+import { InMemoryMEditClient } from './support/InMemoryMEditClient';
+import { fakeWorkspace } from './support/fakeWorkspace';
+import { GAME_FOLDER_SETTING_ID } from './support/gameFolderSetting';
+import { cloneCorpusFixture } from './support/corpusFixture';
+import { adapterOver } from './support/adapterOver';
 
 let root: string | undefined;
 let instance: Instance | undefined;

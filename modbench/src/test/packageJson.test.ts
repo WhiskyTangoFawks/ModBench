@@ -4,9 +4,9 @@ import * as path from 'path';
 import { present } from '../ports/present';
 import {
   TreeItem, TreeItemCollapsibleState, TreeItemCheckboxState, ThemeIcon, ThemeColor, MarkdownString, EventEmitter, Uri,
-} from './vscodeMock';
-import { ANY_SOURCE_MOD_KEY, FOLDER_KEY, LOGGED_IN_KEY, PREMIUM_KEY, HAS_REPOSITORY_KEY, INSTANCE_READ_KEY, REPOSITORY_SET_UP_KEY, IN_AN_INSTANCE, holds, isRecord, requires } from './manifest';
-import { catalogCommandIds, COMMANDS_MARKDOWN, GESTURES_MARKDOWN, SYSTEM_COMMANDS_MARKDOWN, SPECIFIED_AHEAD_OF_CODE, RETIRED_AHEAD_OF_CODE } from './commandsCatalog';
+} from './support/vscodeMock';
+import { ANY_SOURCE_MOD_KEY, FOLDER_KEY, LOGGED_IN_KEY, PREMIUM_KEY, HAS_REPOSITORY_KEY, INSTANCE_READ_KEY, REPOSITORY_SET_UP_KEY, IN_AN_INSTANCE, holds, isRecord, requires } from './support/manifest';
+import { catalogCommandIds, COMMANDS_MARKDOWN, GESTURES_MARKDOWN, SYSTEM_COMMANDS_MARKDOWN, SPECIFIED_AHEAD_OF_CODE, RETIRED_AHEAD_OF_CODE } from './support/commandsCatalog';
 
 const groupOf = (entry: MenuEntry): string => (entry.group ?? '').split('@')[0] ?? '';
 const orderOf = (entry: MenuEntry): number => Number((entry.group ?? '').split('@')[1] ?? Number.NaN);
@@ -23,17 +23,17 @@ vi.mock('vscode', () => ({
 
 import { OpenRows } from '../mods/openRows';
 import { ModListProvider, ModNode, OverwriteNode, SeparatorNode } from '../mods/ModListProvider';
-import { MANIFEST } from './scanSource';
-import { NO_MOD_STATUSES } from './noModStatuses';
-import { FakeInstance } from './mo2/fakeInstance';
-import { instanceValueFixture } from './mo2/instanceValueFixture';
+import { MANIFEST } from './support/scanSource';
+import { NO_MOD_STATUSES } from './support/noModStatuses';
+import { FakeInstance } from './support/fakeInstance';
+import { instanceValueFixture } from './support/instanceValueFixture';
 import { CELL_VALUE_SETTING } from '../mods/conflictTableEditor';
 import { CONFLICT_CELL_VALUES } from '../wire/conflictTable';
 import { NO_PLUGINS_MESSAGE } from '../plugins/PluginsTreeProvider';
 import { GREY_INACTIVE_FILES_SETTING } from '../mods/inactiveFiles';
 import { MOD_INDICATORS } from '../mods/modFileStates';
 import { indicatorSetting, PUBLISHER_TAG_INDICATOR } from '../mods/modIndicators';
-import { recordingReporter } from './surfacingDoubles';
+import { recordingReporter } from './support/surfacingDoubles';
 
 interface ViewsWelcomeEntry { view: string; contents: string; when?: string; }
 interface ViewEntry { id: string; name: string; when?: string; }

@@ -1,0 +1,59 @@
+using MEditService.LoadOrder;
+using Mutagen.Bethesda;
+using Mutagen.Bethesda.Fallout4;
+using Mutagen.Bethesda.Plugins;
+
+namespace MEditService.Commands.Tests.TestSupport;
+
+/// <summary>Two source mods sharing one plugin filename (ADR-0012), one winning and one overridden;
+/// a winning plugin plugins.txt does not list; and a plain winning destination. No index anywhere
+/// in it.</summary>
+public sealed class OverriddenAndUnlistedFixture : TestInstance, ICompiledPlugins
+{
+    private const string PluginName = "Shared.esp";
+    private const string WinningOrigin = "WinningMod";
+    private const string OverriddenOrigin = "OverriddenMod";
+    private const string SourcePluginName = "CopySource.esm";
+    private const string SourceOrigin = "CopySourceMod";
+    private const string DestinationPluginName = "Destination.esp";
+    private const string DestinationOrigin = "DestinationMod";
+    private const string UnlistedPluginName = "Unlisted.esp";
+    private const string UnlistedOrigin = "UnlistedMod";
+
+    public PluginAddress WinningPlugin { get; }
+    public PluginAddress OverriddenPlugin { get; }
+    public PluginAddress CopySourcePlugin { get; }
+    public PluginAddress DestinationPlugin { get; }
+    public PluginAddress UnlistedPlugin { get; }
+
+    public FormKey WinningNpc { get; }
+    public FormKey OverriddenNpc { get; }
+    public FormKey CopySourceNpc { get; }
+    public FormKey UnlistedNpc { get; }
+
+    private OverriddenAndUnlistedFixture()
+    {
+        // The copy source loads before Shared.esp and the destination after, so copying between
+        // any of them is never an underride.
+        var sourceMod = new Fallout4Mod(ModKey.FromFileName(SourcePluginName), Fallout4Release.Fallout4);
+        CopySourceNpc = sourceMod.Npcs.AddNew("CopySourceNpc").FormKey;
+        CopySourcePlugin = Add(sourceMod, SourceOrigin);
+
+        var winningMod = new Fallout4Mod(ModKey.FromFileName(PluginName), Fallout4Release.Fallout4);
+        WinningNpc = winningMod.Npcs.AddNew("WinningNpc").FormKey;
+        WinningPlugin = Add(winningMod, WinningOrigin);
+
+        var overriddenMod = new Fallout4Mod(ModKey.FromFileName(PluginName), Fallout4Release.Fallout4);
+        OverriddenNpc = overriddenMod.Npcs.AddNew("OverriddenNpc").FormKey;
+        OverriddenPlugin = Add(overriddenMod, OverriddenOrigin, listing: Listing.Overridden);
+
+        DestinationPlugin = Add(
+            new Fallout4Mod(ModKey.FromFileName(DestinationPluginName), Fallout4Release.Fallout4), DestinationOrigin);
+
+        var unlistedMod = new Fallout4Mod(ModKey.FromFileName(UnlistedPluginName), Fallout4Release.Fallout4);
+        UnlistedNpc = unlistedMod.Npcs.AddNew("UnlistedNpc").FormKey;
+        UnlistedPlugin = Add(unlistedMod, UnlistedOrigin, listing: Listing.Unlisted);
+    }
+
+    public static OverriddenAndUnlistedFixture Create() => new();
+}

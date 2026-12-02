@@ -3,8 +3,8 @@ import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { InstanceAdapter } from '../instanceAdapter';
-import { adapterOver } from '../../test/mo2/adapterOver';
-import { fakeInstanceAdapter } from '../../test/fakeInstanceAdapter';
+import { adapterOver } from '../../test/support/adapterOver';
+import { fakeInstanceAdapter } from '../../test/support/fakeInstanceAdapter';
 
 export const PROFILE = 'Default';
 

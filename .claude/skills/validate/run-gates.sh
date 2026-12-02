@@ -155,6 +155,10 @@ echo "=== Test waits on real time ==="
 python3 "$ROOT/.claude/skills/validate/check_test_waits.py" "$ROOT" \
   || { echo "--- TEST WAIT GATE FAILED ---"; FAILED=true; }
 
+echo "=== Test files out of place ==="
+python3 "$ROOT/.claude/skills/validate/check_test_locations.py" "$ROOT" \
+  || { echo "--- TEST LOCATION GATE FAILED ---"; FAILED=true; }
+
 ARCHITECTURE_SCANS=(MEditService.Architecture.Tests)
 
 # A bare dotnet test runs a branch's tests: MEditService/Directory.Build.props holds their filter, and a
@@ -204,7 +208,7 @@ if $DOCS; then
     || { echo "--- DOCS SCAN GATE FAILED ---"; FAILED=true; }
   fi
   if ! $FRONTEND; then
-    frontend_dependencies && (cd "$ROOT/modbench" && npx vitest related --run --reporter=basic --reporter=json --outputFile.json="$SKIP_LOGS/docs.json" eslint-rules/boxes.mjs src/test/commandsCatalog.ts) \
+    frontend_dependencies && (cd "$ROOT/modbench" && npx vitest related --run --reporter=basic --reporter=json --outputFile.json="$SKIP_LOGS/docs.json" eslint-rules/boxes.mjs src/test/support/commandsCatalog.ts) \
     || { echo "--- DOCS SCAN GATE FAILED ---"; FAILED=true; }
   fi
 fi

@@ -1,6 +1,6 @@
 import { DATA_DIRECTORY_ORIGIN } from '../../wire/pluginAddress';
 import { describe, it, expect, vi } from 'vitest';
-import { Uri } from '../../test/vscodeMock';
+import { Uri } from '../../test/support/vscodeMock';
 
 vi.mock('vscode', () => ({ Uri }));
 

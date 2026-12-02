@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { TreeItem } from '../../test/vscodeMock';
-import { recordingReporter } from '../../test/surfacingDoubles';
+import { TreeItem } from '../../test/support/vscodeMock';
+import { recordingReporter } from '../../test/support/surfacingDoubles';
 import type { Argument } from '../../wire/argument';
 
 const { registerCommand } = vi.hoisted(() => ({
@@ -12,7 +12,7 @@ vi.mock('vscode', () => ({ commands: { registerCommand }, TreeItem }));
 import { AgentCall, argumentOfKind, registerAgentGesture, registerWritingCommand, reportPartial, type AgentGesture, type PartialFailure } from '../agentGesture';
 import { Refusal } from '../refusal';
 import { holdingTheWrite, RefusedWrite } from '../writingGesture';
-import { aWriteInFlight } from '../../test/writeInFlight';
+import { aWriteInFlight } from '../../test/support/writeInFlight';
 import type { GestureEntry } from '../gestureEntry';
 
 class Row extends TreeItem {

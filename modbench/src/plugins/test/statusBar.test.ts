@@ -1,21 +1,20 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('vscode', () => import('./vscodeHost'));
+vi.mock('vscode', () => import('../../test/support/vscodeHost'));
 
-import { host } from './vscodeHost';
-import { clientHoldingNothing, pluginsOf, pluginsOver } from './pluginsOver';
+import { host } from '../../test/support/vscodeHost';
+import { clientHoldingNothing, pluginsOf, pluginsOver } from '../../test/support/pluginsOver';
 import { present } from '../../ports/present';
-import { pluginMetadataFixture } from '../../client/test/fixtures';
-import { holdsLoadOrder, holdsNoLoadOrder } from '../../client/test/says';
-import type { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
-import { instanceValueFixture } from '../../test/mo2/instanceValueFixture';
-import { settled as until } from '../../test/eventually';
+import { pluginMetadataFixture } from '../../test/support/fixtures';
+import { holdsLoadOrder, holdsNoLoadOrder } from '../../test/support/says';
+import type { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { settled as until } from '../../test/support/eventually';
 
 const STOPPED = 'mEdit stopped. Reload the window to start it again.';
 const FILLING = { done: 1, total: 3, version: 1, settled: false };
 const PLUGINS = ['A.esp', 'B.esp', 'Disabled.esp'].map((name) => ({ name, origin: 'ModA' }));
 const READY = '$(check) mEdit: Ready (2 plugins)';
-
 const theItem = () => present(host.statusBarItems[0], 'the one status bar item');
 const reportsOf = (reporters: ReadonlyMap<string, { reports: readonly object[] }>) => [...reporters].flatMap(([tag, { reports }]) => reports.map((report) => ({ tag, ...report })));
 

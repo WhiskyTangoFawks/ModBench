@@ -1,14 +1,14 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('vscode', () => import('./vscodeHost'));
+vi.mock('vscode', () => import('../../test/support/vscodeHost'));
 
-import { host } from './vscodeHost';
-import { indexedOver } from './pluginsOver';
+import { host } from '../../test/support/vscodeHost';
+import { indexedOver } from '../../test/support/pluginsOver';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { Refusal } from '../../drivingLib/refusal';
 import { RefusedWrite } from '../../drivingLib/writingGesture';
-import { refusing } from '../../test/fakeInstanceAdapter';
-import { aWriteInFlight } from '../../test/writeInFlight';
+import { refusing } from '../../test/support/fakeInstanceAdapter';
+import { aWriteInFlight } from '../../test/support/writeInFlight';
 
 const LOAD_AFTER = 'modbench.plugin.loadAfter';
 const wrote = (...additions: { plugin: string; after: string[] }[]) => [{ verb: 'changeUserlist', additions }];
@@ -95,5 +95,25 @@ describe('modbench.plugin.loadAfter, called by the agent', () => {
     await expect(loadAfter(call(plugins, after))).rejects.toBeInstanceOf(Refusal);
 
     expect(fake.calls).toEqual([]);
+  });
+});
+
+describe('the places a load after offers are the active plugins outside the selection', () => {
+  it('offers each enabled line outside the selection, in the order the view shows them', async () => {
+    const names = ['A.esp', 'B.esp', 'C.esp', 'D.esp'];
+    const made = await indexedOver(names, {
+      reading: { pluginOrder: names.map((name) => ({ name, enabled: name !== 'C.esp' })) },
+      value: {
+        plugins: names.map((name, line) => ({ name, origin: 'ModA', path: `/mods/ModA/${name}`, line, enabled: name !== 'C.esp', winning: true })),
+        pluginsLoadedWithNoLine: [{ name: 'Fallout4.esm', origin: 'Data/', path: '/game/Data/Fallout4.esm' }],
+      },
+    });
+    const loadAfterB = () => host.run('modbench.plugin.loadAfter', made.row('B.esp'), [made.row('B.esp')]);
+
+    await loadAfterB();
+    await host.run('modbench.plugin.sortWinningAtTop');
+    await loadAfterB();
+
+    expect(host.quickPicks.map(({ items }) => items)).toEqual([['Fallout4.esm', 'A.esp', 'D.esp'], ['D.esp', 'A.esp', 'Fallout4.esm']]);
   });
 });

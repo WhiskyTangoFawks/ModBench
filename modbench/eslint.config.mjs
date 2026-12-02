@@ -35,6 +35,8 @@ const MESSAGE_API_SITES = [
 const PATHLESS_BOXES = ['toolbox', 'mods', 'plugins', 'downloads', 'editor', 'drivingLib', 'textDocuments', 'instanceLoader', 'sourceLanguage', 'symbols'];
 const PACKAGE_BOXES = ['client', 'agent'];
 const NOT_PRODUCTION = ['**/*.test.ts', '**/test/**'];
+/** The client's shared doubles: held by the message rule alone, as the client's own test folder is. */
+const CLIENT_DOUBLES = ['src/test/support/InMemoryMEditClient*.ts', 'src/test/support/fixtures.ts', 'src/test/support/says.ts'];
 
 const FS_IMPORT = {
     group: ['node:fs', 'node:fs/*', 'fs', 'fs/*'],
@@ -368,18 +370,18 @@ export default defineConfig(
         rules: { 'no-restricted-syntax': restrictedSyntax(EVERYWHERE_IN_SRC) },
     },
     {
-        files: ['src/*/test/**/*.ts'],
-        ignores: ['**/*.test.ts', 'src/client/test/**'],
+        files: ['src/*/test/**/*.ts', 'src/test/support/**/*.ts'],
+        ignores: ['**/*.test.ts', 'src/client/test/**', ...CLIENT_DOUBLES],
         rules: { 'no-restricted-syntax': restrictedSyntax(['message', 'clientStatus']) },
     },
     {
-        files: ['src/client/test/**/*.ts'],
+        files: ['src/client/test/**/*.ts', ...CLIENT_DOUBLES],
         ignores: ['**/*.test.ts'],
         rules: { 'no-restricted-syntax': restrictedSyntax(['message']) },
     },
     {
         files: ['src/**/*.test.ts'],
-        ignores: ['src/client/**'],
+        ignores: ['src/client/**', ...CLIENT_DOUBLES],
         rules: { 'no-restricted-syntax': restrictedSyntax(['clientStatus']) },
     },
     {

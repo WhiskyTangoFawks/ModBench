@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('vscode', async () => {
-  const mock = await import('../../test/vscodeMock');
+  const mock = await import('../../test/support/vscodeMock');
   class CodeAction {
     diagnostics: unknown[] = [];
     command: unknown;
@@ -10,7 +10,7 @@ vi.mock('vscode', async () => {
   return { Diagnostic: mock.Diagnostic, Range: mock.Range, DiagnosticSeverity: mock.DiagnosticSeverity, Uri: { ...mock.Uri, parse: mock.uriParse }, CodeAction, CodeActionKind: { QuickFix: 'quickfix' } };
 });
 
-import { Diagnostic, Range, DiagnosticSeverity } from '../../test/vscodeMock';
+import { Diagnostic, Range, DiagnosticSeverity } from '../../test/support/vscodeMock';
 import { commandLink, quickFixes } from '../quickFixes';
 
 const problemWith = (code: unknown, source = 'Modbench') => Object.assign(new Diagnostic(new Range(0, 0, 0, 0), 'wrong', DiagnosticSeverity.Warning), { code, source });

@@ -4,12 +4,12 @@ vi.mock('node:fs', async (importOriginal) => (await import('./fileSystemCalls'))
 vi.mock('node:fs/promises', async (importOriginal) => (await import('./fileSystemCalls')).countingCalls(await importOriginal()));
 
 vi.mock('vscode', async () => {
-  const { fakeVscodeModule } = await import('./mo2/fakeVscodeWatcher');
+  const { fakeVscodeModule } = await import('./support/fakeVscodeWatcher');
   const {
     TreeItem, TreeItemCollapsibleState, TreeItemCheckboxState, EventEmitter, ThemeIcon, ThemeColor, Uri, FakeDiagnosticCollection, MarkdownString, DataTransferItem,
     DiagnosticSeverity, Diagnostic, Range, Disposable, CodeActionKind, StatusBarAlignment,
-  } = await import('./vscodeMock');
-  const { FakeInputBox, FakeTreeView } = await import('../drivingLib/test/nameFilterViewHarness');
+  } = await import('./support/vscodeMock');
+  const { FakeInputBox, FakeTreeView } = await import('./support/nameFilterViewHarness');
   const registered = () => ({ dispose: () => undefined });
   return {
     ...fakeVscodeModule(), TreeItem, TreeItemCollapsibleState, TreeItemCheckboxState, EventEmitter, ThemeIcon, ThemeColor, Uri, MarkdownString, DataTransferItem,

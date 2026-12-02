@@ -1,10 +1,10 @@
-import { GAME_FOLDER_SETTING_ID } from '../../test/gameFolderSetting';
+import { GAME_FOLDER_SETTING_ID } from '../../test/support/gameFolderSetting';
 import type { InstanceAdapter, InstanceReading } from '../../instanceAdapter/instanceAdapter';
-import { fakeInstanceAdapter, readingFixture } from '../../test/fakeInstanceAdapter';
-import { leveledLog } from '../../test/leveledLog';
+import { fakeInstanceAdapter, readingFixture } from '../../test/support/fakeInstanceAdapter';
+import { leveledLog } from '../../test/support/leveledLog';
 import { Instance } from '../instance';
-import { fakeWorkspace } from '../../test/fakeWorkspace';
-import { InMemoryMEditClient } from '../../client/test/InMemoryMEditClient';
+import { fakeWorkspace } from '../../test/support/fakeWorkspace';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 
 export type Fixture = Partial<InstanceReading> & Partial<Pick<InstanceAdapter, 'fileStamp'>>;
 

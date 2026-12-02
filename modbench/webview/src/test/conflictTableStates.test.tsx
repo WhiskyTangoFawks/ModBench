@@ -1,0 +1,47 @@
+import { screen } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { conflictTableHost } from '../vscode';
+import { CONFLICT_TABLE_READY } from '../../../src/wire/conflictTable';
+import '@testing-library/jest-dom';
+
+import { show, columns, tree, rowNames, inConflictTableTests } from './ConflictTableScene';
+
+vi.mock('../vscode', () => ({ conflictTableHost: { postMessage: vi.fn() } }));
+
+describe('the conflict table before and in place of a table', () => {
+  inConflictTableTests();
+
+  it('tells the host it is ready, and shows an empty table until the table lands', () => {
+    expect(vi.mocked(conflictTableHost.postMessage).mock.calls).toEqual([[{ type: CONFLICT_TABLE_READY }]]);
+    expect(document.querySelector('table')).toBeInTheDocument();
+    expect(rowNames()).toEqual([]);
+  });
+
+  it('shows a message in place of the table', () => {
+    show({ kind: 'table', columns, rows: tree });
+    show({ kind: 'message', text: 'No file order conflicts.' });
+
+    expect(screen.getByText('No file order conflicts.')).toBeInTheDocument();
+    expect(document.querySelector('table')).not.toBeInTheDocument();
+  });
+
+  it('shows a failed read as the error row: the error icon, "Failed to load:" and the reason, the reason again in its tooltip', () => {
+    show({ kind: 'error', reason: 'disk gone' });
+
+    const row = screen.getByText('Failed to load: disk gone');
+    expect(row).toHaveAttribute('title', 'disk gone');
+    expect(row.querySelector('.codicon.codicon-error')).not.toBeNull();
+    expect(document.querySelector('table')).not.toBeInTheDocument();
+  });
+
+  it('shows the message line above the rows it keeps, until a table with none replaces it', () => {
+    show({ kind: 'table', columns, rows: tree }, 'Showing the last good read: disk gone');
+
+    expect(screen.getByText('Showing the last good read: disk gone')).toBeInTheDocument();
+    expect(rowNames()).toEqual(['▼textures', '▼armor', 'a.dds', 'b.dds', 'c.ini']);
+
+    show({ kind: 'table', columns, rows: tree });
+
+    expect(screen.queryByText('Showing the last good read: disk gone')).not.toBeInTheDocument();
+  });
+});

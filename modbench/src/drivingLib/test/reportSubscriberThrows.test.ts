@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { reportSubscriberThrows } from '../reportSubscriberThrows';
 import type { ListenerOutcome, ListenerOutcomeListener } from '../../instanceLoader/instance';
-import { tagRecordingReporterFor } from '../../test/surfacingDoubles';
+import { tagRecordingReporterFor } from '../../test/support/surfacingDoubles';
 
 const listener = {};
 const threw: ListenerOutcome = { listener, during: 'value', threw: 'boom' };

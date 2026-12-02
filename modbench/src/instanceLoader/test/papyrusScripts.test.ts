@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import type { DataFolderFiles, InstanceReading } from '../../instanceAdapter/instanceAdapter';
-import { fileIn } from '../../test/fakeInstanceAdapter';
+import { fileIn } from '../../test/support/fakeInstanceAdapter';
 import type { PapyrusScript } from '../instance';
 import { disposeLoaded, loader } from './loader';
 

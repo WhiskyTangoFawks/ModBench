@@ -1,19 +1,19 @@
 import { describe, it, expect, vi, onTestFinished } from 'vitest';
 
 vi.mock('vscode', async () => {
-  const { recordedWithProgress } = await import('../../test/recordedProgress');
-  const { EventEmitter } = await import('../../test/vscodeMock');
+  const { recordedWithProgress } = await import('../../test/support/recordedProgress');
+  const { EventEmitter } = await import('../../test/support/vscodeMock');
   return { window: { withProgress: recordedWithProgress }, EventEmitter };
 });
 
-import { progressSteps as steps } from '../../test/recordedProgress';
+import { progressSteps as steps } from '../../test/support/recordedProgress';
 import { asViewCall, handingOneChange, holdingTheWrite, whenNoChangeIsRunning, RefusedWrite, runUnderProgress, runWritingGesture, surfaceManagerRunning, type ManagerState, surfaceReadModel, surfaceRefusedWrites } from '../writingGesture';
-import { recordingReporter } from '../../test/surfacingDoubles';
+import { recordingReporter } from '../../test/support/surfacingDoubles';
 import { Refusal } from '../refusal';
 import { ambientWrites } from '../../instanceLoader/ambientWrites';
 import { RedrawEmitter } from '../heldRedraw';
 import { toldAfter, writesToldTo } from '../../repositoriesLib/writesTold';
-import { settled } from '../../test/eventually';
+import { settled } from '../../test/support/eventually';
 
 const unnamed = (): Promise<void> => { ambientWrites.leaveUnnamed(); return Promise.resolve(); };
 

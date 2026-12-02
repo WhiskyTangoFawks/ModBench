@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { checkForUpdatesOver } from '../checkForUpdates';
 import type { NexusModFile } from '../../instanceAdapter/instanceAdapter';
-import { fakeInstanceAdapter, refusing, type InstanceAnswers } from '../../test/fakeInstanceAdapter';
-import { GOOD_KEY, nexusAnswering } from '../../nexus/test/nexusDouble';
+import { fakeInstanceAdapter, refusing, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
+import { GOOD_KEY, nexusAnswering } from '../../test/support/nexusDouble';
 
 const FILES = (modId: string): string => `https://api.nexusmods.com/v1/games/fallout4/mods/${modId}/files.json`;
 const onNexus = (modId: string): NexusModFile => ({ game: 'fallout4', modId, fileId: '1', fileName: undefined, fileStatus: undefined });

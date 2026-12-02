@@ -13,8 +13,8 @@ import reports
 SLOW_SECONDS = 0.1
 CEILING_SECONDS = 1.0
 FAILS_THE_RUN = False
-# The source scans, the gates' own tests and the integration tests: the budget file's `other` holds them.
-NO_BOX = {'MEditService.Architecture.Tests', 'test', 'validate', 'hooks', 'integration'}
+# The source scans, the shared test support, the gates' own tests and the integration tests: the budget file's `other` holds them.
+NO_BOX = {'MEditService.Architecture.Tests', 'scans', 'support', 'validate', 'hooks', 'integration'}
 OTHER = 'the tests of no box'
 WINDOWS = 'windows'
 FLAG = 'YELLOW FLAG: '

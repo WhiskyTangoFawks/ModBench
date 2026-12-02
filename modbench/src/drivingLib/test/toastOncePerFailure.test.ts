@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { toastOncePerFailure } from '../toastOncePerFailure';
-import { recordingReporter } from '../../test/surfacingDoubles';
+import { recordingReporter } from '../../test/support/surfacingDoubles';
 
 describe('a source that throws, toasted once per failure', () => {
   const source = {};
