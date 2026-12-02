@@ -1,16 +1,16 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('vscode', () => import('./vscodeHost'));
+vi.mock('vscode', () => import('../../test/support/vscodeHost'));
 
 import type * as vscode from 'vscode';
-import { host, ThemeIcon, Uri } from './vscodeHost';
+import { host, ThemeIcon, Uri } from '../../test/support/vscodeHost';
 import { type RecordSummary, type CellSummary, type ChildRecordSummary, type WorldspaceSummary, type PluginAddress } from '../../client';
 import type { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { type ContainerChildSummary, cellRow, childrenOf, placedRow, recordRow, soleChild, soleGroup, worldspaceRow } from './browserRows';
 import { expectInstanceOf } from '../../test/support/expectInstanceOf';
 import { present } from '../../ports/present';
 import { recordTypeCountFixture } from '../../test/support/fixtures';
-import { indexedOver, pluginsOf, pluginsOver } from './pluginsOver';
+import { indexedOver, pluginsOf, pluginsOver } from '../../test/support/pluginsOver';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { waitForMessage } from '../../test/support/nameFilterViewHarness';
 import { settled } from '../../test/support/eventually';

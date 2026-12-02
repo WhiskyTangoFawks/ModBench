@@ -4,7 +4,7 @@ import { modsViewOn, everyChainedPromiseSettled } from './modsViewOn';
 import { ThemeColor, ThemeIcon } from '../../test/support/vscodeMock';
 import { instanceValueFixture, type ArchiveRead } from '../../test/support/instanceValueFixture';
 import { settled } from '../../test/support/eventually';
-import { file, folder, mod } from './indexedValue';
+import { file, folder, mod } from '../../test/support/indexedValue';
 import type { OriginFile, OriginFolder } from '../../instanceLoader/instance';
 import { currentBox, separator, LISTED_MODS, listing, listed } from './viewScene';
 import { modEntry, sep, Shown, over, filtered, flattened, winningAtTop } from './treeScene';

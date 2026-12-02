@@ -3,7 +3,7 @@ import type { InstanceValue } from '../../instanceLoader/instance';
 import { modsViewOn } from './modsViewOn';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { HeldModStatuses } from './heldModStatuses';
-import { file, folder, mod as unversioned } from './indexedValue';
+import { file, folder, mod as unversioned } from '../../test/support/indexedValue';
 
 export const versionedMod = (name: string) => ({ ...unversioned(name), version: '1.0' });
 

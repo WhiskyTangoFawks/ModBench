@@ -2,7 +2,7 @@
 import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('vscode', async () => {
-  const host = await import('../plugins/test/vscodeHost');
+  const host = await import('./support/vscodeHost');
   const watched = (await import('./support/fakeVscodeWatcher')).fakeVscodeModule();
   return { ...host, RelativePattern: watched.RelativePattern, workspace: { ...host.workspace, createFileSystemWatcher: watched.workspace.createFileSystemWatcher } };
 });
@@ -13,9 +13,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setFlagsFromString, writeHeapSnapshot } from 'node:v8';
 import { runInNewContext } from 'node:vm';
-import { host } from '../plugins/test/vscodeHost';
-import { pluginsIndexedOver } from '../plugins/test/pluginsOver';
-import { instanceOnDisk } from '../instanceAdapter/test/instanceOnDisk';
+import { host } from './support/vscodeHost';
+import { pluginsIndexedOver } from './support/pluginsOver';
+import { instanceOnDisk } from './support/instanceOnDisk';
 import { recordTypeCountFixture } from './support/fixtures';
 import type { InMemoryMEditClient } from './support/InMemoryMEditClient';
 import type { InstanceAdapter } from '../instanceAdapter/instanceAdapter';

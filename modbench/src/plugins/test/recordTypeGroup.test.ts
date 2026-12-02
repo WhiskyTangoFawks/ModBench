@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('vscode', () => import('./vscodeHost'));
+vi.mock('vscode', () => import('../../test/support/vscodeHost'));
 
 import { soleGroup } from './browserRows';
 import { PLUGIN0, browsing, makeClient } from './recordScene';

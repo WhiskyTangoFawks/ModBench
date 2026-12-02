@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { CHECK_THE_DISK, type InstanceAdapter, type Reread } from '../instanceAdapter';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { adapterOver } from '../../test/support/adapterOver';
-import { instanceOnDisk } from './instanceOnDisk';
+import { instanceOnDisk } from '../../test/support/instanceOnDisk';
 
 const listings = vi.hoisted(() => ({ asked: [] as string[], failNext: false }));
 vi.mock('vscode', () => fakeVscodeModule());

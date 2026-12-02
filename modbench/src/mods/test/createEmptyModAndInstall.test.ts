@@ -5,7 +5,7 @@ import { AgentCall } from '../../drivingLib/agentGesture';
 import { present } from '../../ports/present';
 import { modCommands } from '../../modCommands/modCommands';
 import { fakeInstanceAdapter, modFoldersOf, readingFixture, refusing, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
-import { mod } from './indexedValue';
+import { mod } from '../../test/support/indexedValue';
 import { installs } from './modsViewOn';
 import { separator } from './viewScene';
 import { viewOver, modOrderChange, validatorOfThePrompt, typing, nothingOpened } from './gestureScene';

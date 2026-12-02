@@ -7,7 +7,7 @@ import { versionInfo, windowsProgram } from './windowsProgram';
 import type { InstanceAdapter } from '../instanceAdapter';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { adapterOver } from '../../test/support/adapterOver';
-import { instanceOnDisk, gameOnDisk } from './instanceOnDisk';
+import { instanceOnDisk, gameOnDisk } from '../../test/support/instanceOnDisk';
 
 vi.mock('vscode', () => fakeVscodeModule());
 

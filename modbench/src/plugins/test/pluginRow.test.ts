@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('vscode', () => import('./vscodeHost'));
+vi.mock('vscode', () => import('../../test/support/vscodeHost'));
 
-import { host, EventEmitter, ThemeColor, ThemeIcon, TreeItemCheckboxState, TreeItemCollapsibleState } from './vscodeHost';
-import { deferred, factsOver, settle, type Shown, indexedOver, pluginsOver } from './pluginsOver';
+import { host, EventEmitter, ThemeColor, ThemeIcon, TreeItemCheckboxState, TreeItemCollapsibleState } from '../../test/support/vscodeHost';
+import { deferred, factsOver, settle, type Shown, indexedOver, pluginsOver } from '../../test/support/pluginsOver';
 import type { PluginDiagnosisReport, PluginMetadata, PluginLoadFailure, WorkingTreeStatesBeneath } from '../../client';
 import { pluginMetadataFixture, recordTypeCountFixture } from '../../test/support/fixtures';
 import { holdsLoadOrder, holdsNoLoadOrder, changeNamesPlugin } from '../../test/support/says';

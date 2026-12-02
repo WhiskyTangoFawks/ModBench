@@ -1,5 +1,5 @@
-import { indexedOver } from './pluginsOver';
-import { host, ThemeColor } from './vscodeHost';
+import { indexedOver } from '../../test/support/pluginsOver';
+import { host, ThemeColor } from '../../test/support/vscodeHost';
 import type { WorkingTreeStatesBeneath } from '../../client';
 import { recordTypeCountFixture } from '../../test/support/fixtures';
 import type { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';

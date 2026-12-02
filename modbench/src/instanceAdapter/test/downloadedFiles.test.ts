@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os';
 import { Readable } from 'node:stream';
 import { join } from 'node:path';
 import { type InstanceAdapter, type DownloadedFileMark, type DownloadedFiles } from '../instanceAdapter';
-import { downloadsUnresolvable, mo2InstanceHolding, type HeldInstance, qSettingsPath } from './instanceOnDisk';
+import { downloadsUnresolvable, mo2InstanceHolding, type HeldInstance, qSettingsPath } from '../../test/support/instanceOnDisk';
 import { steamIn, steamPrefixIn } from './steamOnDisk';
 import { fakeInstallationFileReader } from '../../test/support/fakeInstallationFileReader';
 import { adapterOver, type AdapterAnswers } from '../../test/support/adapterOver';

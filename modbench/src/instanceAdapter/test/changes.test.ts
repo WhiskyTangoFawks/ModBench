@@ -7,7 +7,7 @@ import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { adapterOver } from '../../test/support/adapterOver';
 import { fakeInstallationFileReader } from '../../test/support/fakeInstallationFileReader';
 import { onPosix } from '../../test/support/platform';
-import { instanceOnDisk } from './instanceOnDisk';
+import { instanceOnDisk } from '../../test/support/instanceOnDisk';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { writesToldTo } from '../../repositoriesLib/writesTold';

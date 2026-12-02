@@ -4,7 +4,7 @@ import { MODS_KEY_ARGS } from '../gestureEntry';
 import { Refusal } from '../../drivingLib/refusal';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { refusing, repositoriesOf } from '../../test/support/fakeInstanceAdapter';
-import { mod } from './indexedValue';
+import { mod } from '../../test/support/indexedValue';
 import { separator } from './viewScene';
 import { validatorOfThePrompt, typing } from './gestureScene';
 import { SOURCE_MOVES, renamesOver, renamed } from './renameScene';

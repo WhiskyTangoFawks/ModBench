@@ -5,7 +5,7 @@ import { present } from '../../ports/present';
 import { DataTransfer, DataTransferItem, FakeCancellationToken } from '../../test/support/vscodeMock';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { settled } from '../../test/support/eventually';
-import { file, folder, indexedValueOf, mod } from './indexedValue';
+import { file, folder, indexedValueOf, mod } from '../../test/support/indexedValue';
 import { fakeInstanceAdapter, modFoldersOf, readingFixture } from '../../test/support/fakeInstanceAdapter';
 import type { SortDirection } from '../../drivingLib/sortDirectionToggle';
 import { separator } from './viewScene';

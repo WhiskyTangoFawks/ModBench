@@ -5,8 +5,8 @@ import type * as vscode from 'vscode';
 import {
   CodeActionKind, DataTransfer, DataTransferItem, Diagnostic, DiagnosticSeverity, Disposable, EventEmitter, FakeDiagnosticCollection, MarkdownString, Range,
   StatusBarAlignment, ThemeColor, ThemeIcon, TreeItem, TreeItemCheckboxState, TreeItemCollapsibleState, Uri as BaseUri, uriParse,
-} from '../../test/support/vscodeMock';
-import { FakeInputBox, FakeTreeViews } from '../../test/support/nameFilterViewHarness';
+} from './vscodeMock';
+import { FakeInputBox, FakeTreeViews } from './nameFilterViewHarness';
 
 export {
   CodeActionKind, DataTransfer, DataTransferItem, Diagnostic, DiagnosticSeverity, Disposable, EventEmitter, MarkdownString, Range, StatusBarAlignment, ThemeColor,

@@ -6,7 +6,7 @@ import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import type { InstanceAdapter } from '../instanceAdapter';
 import { adapterOver } from '../../test/support/adapterOver';
 import { fakeInstallationFileReader } from '../../test/support/fakeInstallationFileReader';
-import { mo2InstanceHolding, instanceOnDisk } from './instanceOnDisk';
+import { mo2InstanceHolding, instanceOnDisk } from '../../test/support/instanceOnDisk';
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();

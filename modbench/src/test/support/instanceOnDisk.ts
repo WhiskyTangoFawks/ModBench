@@ -3,8 +3,8 @@ import { appendFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { onTestFinished } from 'vitest';
-import type { InstanceAdapter } from '../instanceAdapter';
-import { adapterOver, type AdapterAnswers } from '../../test/support/adapterOver';
+import type { InstanceAdapter } from '../../instanceAdapter/instanceAdapter';
+import { adapterOver, type AdapterAnswers } from './adapterOver';
 
 /** MO2's settings naming `gameName`, the Default profile selected, and `general` lines added to [General]. */
 export const settingsNaming = (gameName = 'Fallout 4', ...general: string[]): string =>

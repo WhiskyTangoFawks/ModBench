@@ -8,7 +8,7 @@ import { status } from '../../test/support/modStatusFixture';
 import { HeldModStatuses } from './heldModStatuses';
 import { settled } from '../../test/support/eventually';
 import type { PublisherConfiguration, FileRead } from '../../instanceAdapter/instanceAdapter';
-import { file, indexedValueOf, mod } from './indexedValue';
+import { file, indexedValueOf, mod } from '../../test/support/indexedValue';
 import { answers } from './modsVscode';
 import { refusing, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { separator } from './viewScene';

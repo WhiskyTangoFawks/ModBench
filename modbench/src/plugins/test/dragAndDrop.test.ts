@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('vscode', () => import('./vscodeHost'));
+vi.mock('vscode', () => import('../../test/support/vscodeHost'));
 
-import { DataTransfer } from './vscodeHost';
+import { DataTransfer } from '../../test/support/vscodeHost';
 import { browserClient } from './browserRows';
 import { recordSummaryFixture } from '../../test/support/fixtures';
 import { present } from '../../ports/present';

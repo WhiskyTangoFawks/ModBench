@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { file, indexedValueOf, mod } from './indexedValue';
+import { file, indexedValueOf, mod } from '../../test/support/indexedValue';
 import { stamped, tableOf, shape, firstRowCells, colours } from './conflictTableScene';
 
 vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);

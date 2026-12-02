@@ -1,10 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('vscode', () => import('./vscodeHost'));
+vi.mock('vscode', () => import('../../test/support/vscodeHost'));
 
 import type * as vscode from 'vscode';
-import { host, ThemeIcon, TreeItemCheckboxState, TreeItemCollapsibleState } from './vscodeHost';
-import { pluginsOver, settle, pluginsOf } from './pluginsOver';
+import { host, ThemeIcon, TreeItemCheckboxState, TreeItemCollapsibleState } from '../../test/support/vscodeHost';
+import { pluginsOver, settle, pluginsOf } from '../../test/support/pluginsOver';
 import { browserClient, childrenOf, soleChild, soleGroup } from './browserRows';
 import { listsForThePluginAsked, recordSummaryFixture } from '../../test/support/fixtures';
 import type { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';

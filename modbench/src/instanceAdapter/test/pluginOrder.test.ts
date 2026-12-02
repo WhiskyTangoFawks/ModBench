@@ -8,7 +8,7 @@ import { expectKind } from '../../test/support/expectKind';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { type InstanceAdapter, type ModlistEntry, type PluginOrderChange, type PluginsProvided, filesWinningFirst, type OriginFile } from '../instanceAdapter';
-import { instanceOnDisk } from './instanceOnDisk';
+import { instanceOnDisk } from '../../test/support/instanceOnDisk';
 import { adapterOver } from '../../test/support/adapterOver';
 import { assertOnlyChanged, cloneCorpusFixture, DEFAULT_LOAD_ORDER, DEFAULT_PLUGINS, snapshotTree } from '../../test/support/corpusFixture';
 import { onPosix } from '../../test/support/platform';

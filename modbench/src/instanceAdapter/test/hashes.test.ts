@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { join, dirname } from 'node:path';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { expectKind } from '../../test/support/expectKind';
-import { mo2InstanceHolding, installationFileMeta } from './instanceOnDisk';
+import { mo2InstanceHolding, installationFileMeta } from '../../test/support/instanceOnDisk';
 import { appendFile, link, mkdir, readdir, readFile, rm, stat, unlink, utimes, writeFile, mkdtemp } from 'node:fs/promises';
 import { fakeInstallationFileReader } from '../../test/support/fakeInstallationFileReader';
 import { fileProblemsFake } from '../../test/support/fileProblemsFake';

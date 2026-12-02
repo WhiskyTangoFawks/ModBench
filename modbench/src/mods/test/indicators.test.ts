@@ -9,7 +9,7 @@ import { MOD_INDICATORS } from '../modFileStates';
 import { modOrigin, type LoadedArchive } from '../../instanceLoader/fileConflictIndex';
 import { modArgumentOf, separatorArgumentOf } from '../../drivingLib/argument';
 import { FakeCancellationToken, ThemeColor, Uri } from '../../test/support/vscodeMock';
-import { file, indexedValueOf, indexedValues, mod, folder } from './indexedValue';
+import { file, indexedValueOf, indexedValues, mod, folder } from '../../test/support/indexedValue';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { separator } from './viewScene';
 import { Shown, indicatorSetting, shownWith, uriOf, OVERWRITES, groupedMiddleOfThree } from './indicatorScene';

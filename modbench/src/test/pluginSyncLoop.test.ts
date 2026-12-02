@@ -9,14 +9,14 @@ import { adapterOver } from './support/adapterOver';
 import { fakeInstanceAdapter, fileIn, modFoldersOf, readingFixture } from './support/fakeInstanceAdapter';
 
 vi.mock('vscode', async () => {
-  const host = await import('../plugins/test/vscodeHost');
+  const host = await import('./support/vscodeHost');
   const watching = (await import('./support/fakeVscodeWatcher')).fakeVscodeModule();
   return { ...host, RelativePattern: watching.RelativePattern, workspace: { ...host.workspace, createFileSystemWatcher: watching.workspace.createFileSystemWatcher } };
 });
 
 import { Instance, type InstanceValue } from '../instanceLoader/instance';
 import type { InstanceReading, Mod } from '../instanceAdapter/instanceAdapter';
-import { pluginsOver } from '../plugins/test/pluginsOver';
+import { pluginsOver } from './support/pluginsOver';
 import { pastSequence, watcherOver } from './instanceLoop';
 import { pluginSyncOver, type PluginSyncRun } from '../pluginCommands/plugins';
 import { present } from '../ports/present';

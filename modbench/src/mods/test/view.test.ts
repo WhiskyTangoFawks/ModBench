@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, onTestFinished } from 'vitest';
 import { modsViewOn } from './modsViewOn';
-import { file, indexedValueOf, mod } from './indexedValue';
+import { file, indexedValueOf, mod } from '../../test/support/indexedValue';
 import { ModStatuses } from '../../modStatus/modStatuses';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

@@ -12,7 +12,7 @@ import { expectInstanceOf } from '../../test/support/expectInstanceOf';
 import { FakeInstance } from '../../test/support/fakeInstance';
 import { instanceValueFixture, type ArchiveRead } from '../../test/support/instanceValueFixture';
 import { status } from '../../test/support/modStatusFixture';
-import { file, folder, indexedValueOf, mod, indexedValues } from './indexedValue';
+import { file, folder, indexedValueOf, mod, indexedValues } from '../../test/support/indexedValue';
 import { modOrigin } from '../../instanceLoader/fileConflictIndex';
 import type { LoadOrderPlugin } from '../../instanceLoader/loadOrderSnapshot';
 import { registerArchiveFiles } from '../archiveFiles';

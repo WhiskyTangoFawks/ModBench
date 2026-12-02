@@ -9,7 +9,7 @@ import { expectKind } from '../../test/support/expectKind';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type InstanceAdapter, type InstalledPackage, type Mod, type ModMetadata } from '../instanceAdapter';
-import { installationFileMeta, mo2InstanceHolding, type HeldInstance } from './instanceOnDisk';
+import { installationFileMeta, mo2InstanceHolding, type HeldInstance } from '../../test/support/instanceOnDisk';
 import { fakeInstallationFileReader } from '../../test/support/fakeInstallationFileReader';
 import { adapterOver } from '../../test/support/adapterOver';
 import { cloneCorpusFixture, DEFAULT_MODLIST } from '../../test/support/corpusFixture';

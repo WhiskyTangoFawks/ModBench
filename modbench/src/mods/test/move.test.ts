@@ -5,7 +5,7 @@ import { answers, seen } from './modsVscode';
 import { fakeInstanceAdapter, modFoldersOf, readingFixture } from '../../test/support/fakeInstanceAdapter';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { settled } from '../../test/support/eventually';
-import { mod } from './indexedValue';
+import { mod } from '../../test/support/indexedValue';
 import { Refusal } from '../../drivingLib/refusal';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { present } from '../../ports/present';

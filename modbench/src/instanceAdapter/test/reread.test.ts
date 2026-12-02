@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { cloneCorpusFixture } from '../../test/support/corpusFixture';
 import { adapterOver } from '../../test/support/adapterOver';
-import { instanceOnDisk } from './instanceOnDisk';
+import { instanceOnDisk } from '../../test/support/instanceOnDisk';
 import { programsOf } from '../../tables/gamePaths';
 import { expectKind } from '../../test/support/expectKind';
 import { CHECK_THE_DISK, type InstanceAdapter, type InstanceReading, type Mod, type OriginFile, type Reread } from '../instanceAdapter';

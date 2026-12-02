@@ -12,7 +12,7 @@ import { engineProcessFrom, FOMOD_ENGINE } from '../../test/support/fomodEngine'
 import { FOMOD_PAGE, refusingPage } from './fomodDialogDouble';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { onPosix } from '../../test/support/platform';
-import { mo2InstanceHolding } from './instanceOnDisk';
+import { mo2InstanceHolding } from '../../test/support/instanceOnDisk';
 import { adapterOver } from '../../test/support/adapterOver';
 
 vi.mock('vscode', () => fakeVscodeModule());

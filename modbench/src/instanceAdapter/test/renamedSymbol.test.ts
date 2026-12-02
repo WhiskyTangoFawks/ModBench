@@ -6,7 +6,7 @@ import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import type { InstanceAdapter } from '../instanceAdapter';
 import { adapterOver } from '../../test/support/adapterOver';
 import { cloneCorpusFixture } from '../../test/support/corpusFixture';
-import { downloadsUnresolvable } from './instanceOnDisk';
+import { downloadsUnresolvable } from '../../test/support/instanceOnDisk';
 import { onPosix } from '../../test/support/platform';
 import { OVERWRITE_ORIGIN } from '../../wire/pluginAddress';
 

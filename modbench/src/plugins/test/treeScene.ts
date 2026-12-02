@@ -1,6 +1,6 @@
 import type * as vscode from 'vscode';
-import { DataTransfer, host, Uri } from './vscodeHost';
-import { factsOver, settle } from './pluginsOver';
+import { DataTransfer, host, Uri } from '../../test/support/vscodeHost';
+import { factsOver, settle } from '../../test/support/pluginsOver';
 import { browserClient } from './browserRows';
 import type { PluginAddress, PluginMetadata } from '../../client';
 import { pluginMetadataFixture } from '../../test/support/fixtures';

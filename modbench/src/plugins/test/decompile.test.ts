@@ -1,9 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
 
-vi.mock('vscode', () => import('./vscodeHost'));
+vi.mock('vscode', () => import('../../test/support/vscodeHost'));
 
-import { host } from './vscodeHost';
-import { clientHoldingNothing, pluginsOf, pluginsOver } from './pluginsOver';
+import { host } from '../../test/support/vscodeHost';
+import { clientHoldingNothing, pluginsOf, pluginsOver } from '../../test/support/pluginsOver';
 import type { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { gestureName, phrase } from '../../ports/phrase';
 import { AgentCall } from '../../drivingLib/agentGesture';

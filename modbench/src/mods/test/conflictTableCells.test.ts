@@ -1,7 +1,7 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
 import { everyChainedPromiseSettled, modsViewOn } from './modsViewOn';
 import { answers, changeSetting, type FakeWebviewPanel } from './modsVscode';
-import { file, indexedValueOf, mod } from './indexedValue';
+import { file, indexedValueOf, mod } from '../../test/support/indexedValue';
 import type { FileOrigin } from '../../instanceLoader/instance';
 import { FakeInstance } from '../../test/support/fakeInstance';
 import { fakeInstanceAdapter, readingFixture, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
