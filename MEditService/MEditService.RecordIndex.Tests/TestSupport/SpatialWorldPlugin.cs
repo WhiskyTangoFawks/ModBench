@@ -1,0 +1,96 @@
+using MEditService.LoadOrder;
+using MEditService.RecordIndex.Queries;
+using MEditService.TestSupport;
+using Mutagen.Bethesda;
+using Mutagen.Bethesda.Fallout4;
+using Mutagen.Bethesda.Plugins;
+using Mutagen.Bethesda.Plugins.Records;
+using Noggog;
+
+namespace MEditService.RecordIndex.Tests.TestSupport;
+
+internal static class SpatialWorldPlugin
+{
+    internal sealed class SpatialWorld : IDisposable
+    {
+        internal const string PluginName = "SpatialPrefix.esp";
+        internal const string Origin = PluginOrigin.DataDirectory;
+
+        internal static readonly PluginAddress Plugin = new(PluginName, Origin);
+
+        private readonly ScratchDirectory _dataFolder = new("medit-spatial-");
+        private readonly string _path;
+        private readonly DiagnosingAdapter _adapter = new();
+
+        internal string WorldspaceFormKey { get; }
+        internal string CellFormKey { get; }
+        internal string PlacedFormKey { get; }
+        internal string InteriorCellFormKey { get; }
+        internal string ResponseFormKey { get; }
+        internal string QuestFormKey { get; }
+        internal OpenedIndex Index { get; }
+
+        internal RecordSummary Row(string recordType) =>
+            Assert.Single(Index.Queries.GetRecords([recordType], Plugin, search: null, limit: 100, offset: 0).Value().Items);
+
+        internal IReadOnlyList<CellSummary> ExteriorCells() =>
+            [.. Index.Queries.GetWorldspaceBlocks(Plugin, WorldspaceFormKey).Value().Blocks
+                .SelectMany(block => block.SubBlocks).SelectMany(subBlock => subBlock.Cells)];
+
+        internal SpatialWorld()
+        {
+            var mod = new Fallout4Mod(ModKey.FromFileName(PluginName), Fallout4Release.Fallout4);
+            var wrld = mod.Worldspaces.AddNew("PrefixWorld");
+            var cell = new Cell(mod) { EditorID = "PrefixCell", Grid = new CellGrid { Point = new P2Int(1, 1) } };
+            var placed = new PlacedObject(mod) { EditorID = "PrefixRef" };
+            cell.Persistent.Add(placed);
+            var subBlock = new WorldspaceSubBlock { BlockNumberX = 0, BlockNumberY = 0 };
+            subBlock.Items.Add(cell);
+            var block = new WorldspaceBlock { BlockNumberX = 0, BlockNumberY = 0 };
+            block.Items.Add(subBlock);
+            wrld.SubCells.Add(block);
+
+            var interior = new Cell(mod) { EditorID = "PrefixInterior" };
+            var intSub = new CellSubBlock { BlockNumber = 0 };
+            intSub.Cells.Add(interior);
+            var intBlock = new CellBlock { BlockNumber = 0 };
+            intBlock.SubBlocks.Add(intSub);
+            mod.Cells.Records.Add(intBlock);
+
+            var response = new DialogResponses(mod) { EditorID = "PrefixResponse" };
+            var topic = new DialogTopic(mod) { EditorID = "PrefixTopic" };
+            topic.Responses.Add(response);
+            var quest = new Quest(mod) { EditorID = "PrefixQuest" };
+            quest.DialogTopics.Add(topic);
+            mod.Quests.Add(quest);
+
+            WorldspaceFormKey = wrld.FormKey.ToString();
+            ResponseFormKey = response.FormKey.ToString();
+            QuestFormKey = quest.FormKey.ToString();
+            CellFormKey = cell.FormKey.ToString();
+            PlacedFormKey = placed.FormKey.ToString();
+            InteriorCellFormKey = interior.FormKey.ToString();
+
+            _path = Path.Combine(_dataFolder, PluginName);
+            mod.WriteToBinary(_path);
+
+            Index = Indexes.Reconciled(
+                _dataFolder,
+                [new LoadOrderEntry(PluginName, _path, Origin, Line: 0, Enabled: true, Winning: true)],
+                adapter: _adapter);
+        }
+
+        internal void MarkUnreadable(string formKey)
+        {
+            _adapter.Unreadable = formKey;
+            PluginBinaries.Touch(_path);
+            Index.NextCheck();
+        }
+
+        public void Dispose()
+        {
+            Index.Dispose();
+            _dataFolder.Dispose();
+        }
+    }
+}

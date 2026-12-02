@@ -11,6 +11,7 @@ using Mutagen.Bethesda.Plugins.Records;
 using Mutagen.Bethesda.Strings;
 using Noggog;
 using static MEditService.Codec.Tests.TestSupport.DocumentEditing;
+using static MEditService.Codec.Tests.TestSupport.SkyrimPerkConditions;
 using SkyrimRecords = Mutagen.Bethesda.Skyrim;
 using StarfieldRecords = Mutagen.Bethesda.Starfield;
 
@@ -775,31 +776,8 @@ public sealed class DocumentEditTests
     }
 }
 
-public sealed partial class FunctionLeafConditionDocumentTests
+public sealed class FunctionLeafConditionDocumentTests
 {
-    private static readonly SkyrimRecords.SkyrimMod SkyrimMod = new(ModKey.FromFileName("SkyrimEdit.esp"), SkyrimRecords.SkyrimRelease.SkyrimSE);
-
-    private static readonly SkyrimRecords.Npc SkyrimNpc = SkyrimMod.Npcs.AddNew("Guy");
-
-    private static string SkyrimPerkText()
-    {
-        var perk = new SkyrimRecords.Perk(new FormKey(SkyrimMod.ModKey, 0x900), SkyrimRecords.SkyrimRelease.SkyrimSE) { EditorID = "Perk" };
-        perk.Conditions.Add(new SkyrimRecords.ConditionFloat
-        {
-            Data = new SkyrimRecords.GetActorValueConditionData
-            {
-                ActorValue = SkyrimRecords.ActorValue.Health,
-            },
-        });
-        var toLink = new SkyrimRecords.GetDistanceConditionData();
-        toLink.Target.Link.SetTo(SkyrimNpc.FormKey);
-        perk.Conditions.Add(new SkyrimRecords.ConditionFloat { Data = toLink });
-        var toAlias = new SkyrimRecords.GetDistanceConditionData { UseAliases = true };
-        toAlias.Target.Index = 3;
-        perk.Conditions.Add(new SkyrimRecords.ConditionFloat { Data = toAlias });
-        return RecordTextCodec.SerializeToText(perk, GameRelease.SkyrimSE);
-    }
-
     private static string StarfieldLoadScreenText()
     {
         var screen = new StarfieldRecords.LoadScreen(new FormKey(ModKey.FromFileName("StarfieldEdit.esp"), 0x800), StarfieldRecords.StarfieldRelease.Starfield) { EditorID = "Screen" };

@@ -1,11 +1,12 @@
 import { expect } from 'vitest';
-import { modsViewOn, labelOf } from './modsViewOn';
-import { answers, seen } from './modsVscode';
+import { modsViewOn, labelOf } from '../../test/support/modsViewOn';
+import { answers, seen } from '../../test/support/modsVscode';
 import type { PublisherTag } from '../../instanceLoader/instance';
 import { fakeInstanceAdapter, modFoldersOf, readingFixture, type InstanceAnswers, type AdapterCall } from '../../test/support/fakeInstanceAdapter';
 import { present } from '../../ports/present';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import type { InstanceReading, ModlistEntry, ModOrderChange, OriginFile } from '../../instanceAdapter/instanceAdapter';
+import { folder, indexedValueOf, mod } from '../../test/support/indexedValue';
 import type { AskQuestion } from '../../ports/dialog';
 import { modArgumentOf, separatorArgumentOf } from '../../drivingLib/argument';
 import { Row } from './treeScene';
@@ -53,6 +54,11 @@ export const nothingOpened = (): void => {
 export const filesOfM = (files: readonly OriginFile[]): Partial<InstanceReading> => ({
   modFiles: new Map([['M', { origin: 'M', folder: '/instance/M', files: [...files], folders: [], notes: [] }]]),
 });
+
+export const viewOfM = async (files: OriginFile[], { read = files, folders = [], ...over }: Over & { read?: readonly OriginFile[]; folders?: ReturnType<typeof folder>[] } = {}) => {
+  const mods = over.listed ?? [mod('M')];
+  return viewOver(mods, { value: await indexedValueOf([...mods], { M: { files, folders } }), reading: filesOfM(read), ...over });
+};
 
 export const SORT = { losingAtTop: 'modbench.mod.sortLosingAtTop', winningAtTop: 'modbench.mod.sortWinningAtTop' } as const;
 

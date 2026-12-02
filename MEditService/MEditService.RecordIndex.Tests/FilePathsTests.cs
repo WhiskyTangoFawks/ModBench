@@ -9,7 +9,7 @@ using Mutagen.Bethesda.Plugins;
 
 namespace MEditService.RecordIndex.Tests;
 
-public sealed partial class AbandonedPanelTests
+public sealed class AbandonedFilePathsTests : AbandonedPanel
 {
     [Fact]
     public void AFilePathsReadWhoseCallerLeftWhileReadingOnePlugin_Stops()

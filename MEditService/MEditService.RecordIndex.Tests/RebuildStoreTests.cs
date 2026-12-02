@@ -9,7 +9,7 @@ using Mutagen.Bethesda;
 
 namespace MEditService.RecordIndex.Tests;
 
-public sealed partial class ReadMeetsSwapTests
+public sealed class ReadMeetsRebuildTests : PluginBehindAParkingSource
 {
     [Fact]
     public async Task ARead_WhoseStoreIsRebuiltBeforeItOpensAConnection_IsNotReady()
@@ -26,7 +26,7 @@ public sealed partial class ReadMeetsSwapTests
     }
 }
 
-public sealed partial class ReadOutlivesTheDrainTests
+public sealed class RebuildWhileAReadOutlivesTheDrainTests : DrainedPluginOnALeapingClock
 {
     [Fact]
     public async Task ARebuild_WhileAReadOutlivesTheDrain_IsRefused_AndNoStoreOpensOnTheFileUntilTheReadEnds()
@@ -43,30 +43,8 @@ public sealed partial class ReadOutlivesTheDrainTests
     }
 }
 
-public sealed partial class StoreRebuildTests : IDisposable
+public sealed class RebuiltStoreTests : GatedUnofficialPatch
 {
-    private readonly ScatteredFixtureData _fixture = new PluginFixtureBuilder("store-rebuild")
-        .WithPlugin("UFO4P.esp", mod => mod.Npcs.AddNew("NpcBeforeRebuild"), origin: "Unofficial Patch")
-        .BuildScattered();
-
-    private readonly LoadOrderHolder _holder = new();
-    private readonly GatedPluginAdapter _opens = new();
-    private readonly OpenedIndex _index;
-
-    public StoreRebuildTests() => _index = Indexes.Open(_holder, _opens);
-
-    public void Dispose()
-    {
-        _index.Dispose();
-        _opens.Dispose();
-        _fixture.Dispose();
-    }
-
-    private PluginAddress Key => _fixture.Plugins.Single().Key;
-
-    private void Reconcile(string? instanceRoot) =>
-        _index.Reconcile(_holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, instanceRoot);
-
     [Fact]
     public void ARebuildOfAnInstanceRootThatIsNotThere_FailsNamingIt_CreatesNothing_AndReopensOnceItReturns()
     {
@@ -128,15 +106,6 @@ public sealed partial class StoreRebuildTests : IDisposable
 
     private static void AwaitRefill(OpenedIndex index) =>
         Waits.Reached(() => index.Status.State == LoadOrderState.Ready, "the refill");
-
-    private const string MatchesNpcA = "SELECT form_key FROM npc_ WHERE editor_id = 'NpcA'";
-
-    private const string SlowlyMatchesNpcA = MatchesNpcA + " UNION ALL SELECT NULL FROM range(1) WHERE (SELECT sum(range % 7) FROM range(70000000)) < 0";
-
-    private static PluginFixtureData NpcAAndNpcOtherInAespAndNpcBInBespFixture(string name) => new PluginFixtureBuilder(name)
-        .WithPlugin("A.esp", mod => { mod.Npcs.AddNew("NpcA"); mod.Npcs.AddNew("NpcOther"); })
-        .WithPlugin("B.esp", mod => mod.Npcs.AddNew("NpcB"))
-        .Build();
 
     private static string[] ListedNpcs(OpenedIndex index) =>
         [.. index.Queries.GetRecords(["npc_"], plugin: null, search: null, limit: 10, offset: 0).Value().Items.Select(i => i.EditorId ?? "")];

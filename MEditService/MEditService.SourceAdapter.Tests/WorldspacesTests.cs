@@ -1,47 +1,14 @@
-using MEditService.LoadOrder;
 using MEditService.SourceAdapter.Tests.TestSupport;
 using MEditService.TestSupport;
-using Mutagen.Bethesda;
 
 namespace MEditService.SourceAdapter.Tests;
 
-public sealed partial class SourceRepositoryWorldspaceTests : IDisposable
+public sealed class CellsOfAWorldspaceTests : SourceModOfAWorldspace
 {
-    private const GameRelease Release = GameRelease.Fallout4;
-    private const string PluginName = "Vendor.esp";
-    private const string Worldspace = "000800:Vendor.esp";
-    private const string ExteriorCell = "000801:Vendor.esp";
     private const string InteriorCell = "000802:Vendor.esp";
-
-    private static readonly PluginAddress Plugin = new(PluginName, TestMod.Name);
-
-    private readonly ScratchDirectory _modFolder = new("medit-worldspace-");
-
-    public void Dispose() => _modFolder.Dispose();
-
-    private ISourceRepository Repository => TestAdapters.Source().OverFolder(TestMod.In(_modFolder), Release);
-
-    private static string Body(string formKey, string? grid = null) =>
-        grid == null
-            ? $"{{\n  \"FormKey\": \"{formKey}\"\n}}"
-            : $"{{\n  \"FormKey\": \"{formKey}\",\n  \"Grid\": {{\n    \"Point\": \"{grid}\"\n  }}\n}}";
-
-    private SourceDocument InTheTree(string formKey, string recordType, string? grid = null)
-    {
-        var document = new SourceDocument(formKey, recordType, EditorId: null, Body(formKey, grid));
-        Repository.Put(Plugin, document).Wrote();
-        return document;
-    }
 
     private static SourceDocument ACellAt(string grid, string formKey = ExteriorCell) =>
         new(formKey, "cell", EditorId: null, Body(formKey, grid));
-
-    private IReadOnlyList<string> Documents() =>
-        Directory.EnumerateFiles(_modFolder, "*.json", SearchOption.AllDirectories)
-            .Where(file => !file.EndsWith("GroupRecordData.json", StringComparison.Ordinal))
-            .Select(file => Path.GetRelativePath(_modFolder, file))
-            .Order(StringComparer.Ordinal)
-            .ToList();
 
     [Fact]
     public void TheCellAtAGridACellHolds_IsThatCellsDocument()
@@ -123,19 +90,5 @@ public sealed partial class SourceRepositoryWorldspaceTests : IDisposable
         var refused = Assert.IsType<SourceFailure.Unreadable>(Repository.WorldspaceOf(Plugin, cell.Identity).Stopped());
 
         Assert.Contains(InteriorCell, refused.Reason, StringComparison.Ordinal);
-    }
-}
-
-public sealed partial class UnsavedTextTests
-{
-    [Fact]
-    public void TheCellAtAGrid_InASession_IsTheOneWhoseUnsavedTextNamesTheGrid()
-    {
-        Repository.Put(Plugin, new SourceDocument(Worldspace, "wrld", null, $"{{\n  \"FormKey\": \"{Worldspace}\"\n}}")).Wrote();
-        Repository.PutInWorldspace(Plugin, new SourceDocument(Cell, "cell", null, CellBody("9, -9")), Worldspace);
-
-        var session = TestAdapters.Source().WriteSessionOver(TestMod.In(_modFolder), Release, [new DocumentChange(FileOf(Cell, "cell"), CellBody("10, -9"))]);
-
-        Assert.Equal(Cell, session.Repository.GetCellAt(Plugin, Worldspace, 10, -9).Value()?.FormKey);
     }
 }

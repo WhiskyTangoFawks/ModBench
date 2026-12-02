@@ -574,3 +574,19 @@ public sealed class WriteSessionTests : IDisposable
         Assert.Equal(before, TreeSnapshot.Of(_modFolder));
     }
 }
+
+public sealed class CellAtAGridInAWriteSessionTests : SourceModOfAWorldspace
+{
+    [Fact]
+    public void TheCellAtAGrid_InASession_IsTheOneWhoseUnsavedTextNamesTheGrid()
+    {
+        InTheTree(Worldspace, "wrld");
+        Repository.PutInWorldspace(Plugin, new SourceDocument(ExteriorCell, "cell", null, Body(ExteriorCell, "9, -9")), Worldspace);
+        var file = Repository.DocumentOf(Plugin, new RecordIdentity(ExteriorCell, "cell", null)).Value().Require().Path;
+
+        var session = TestAdapters.Source().WriteSessionOver(
+            TestMod.In(_modFolder), GameRelease.Fallout4, [new DocumentChange(file, Body(ExteriorCell, "10, -9"))]);
+
+        Assert.Equal(ExteriorCell, session.Repository.GetCellAt(Plugin, Worldspace, 10, -9).Value()?.FormKey);
+    }
+}

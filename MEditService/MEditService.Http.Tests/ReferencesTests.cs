@@ -39,12 +39,13 @@ public sealed class ReferenceApiTests(LoadedApiFixture<TestPluginFixture> loaded
     }
 }
 
-public sealed partial class QueryRecordIndexApiTests
+[Collection(QueriedApiCollection.Name)]
+public sealed class ReferencesToANameApiTests(LoadedApiFixture<QueriedPluginsFixture> loaded)
 {
     [Fact]
     public async Task TheReferencesToAPluginName_AreEachCopyThatNamesIt()
     {
-        var answer = await Client.GetFromJsonAsync<JsonElement>($"/plugin-names/{UserPlugin}/references");
+        var answer = await loaded.Client.GetFromJsonAsync<JsonElement>($"/plugin-names/{UserPlugin}/references");
 
         Assert.Contains(answer.EnumerateArray(), NamesTheChildsHeader);
     }
@@ -52,7 +53,7 @@ public sealed partial class QueryRecordIndexApiTests
     [Fact]
     public async Task ThePlacedReferencesToAPluginName_AreEachCopyThatNamesIt()
     {
-        var answer = await Client.GetFromJsonAsync<JsonElement>($"/plugin-names/{UserPlugin}/placed-references");
+        var answer = await loaded.Client.GetFromJsonAsync<JsonElement>($"/plugin-names/{UserPlugin}/placed-references");
 
         Assert.Contains(answer.GetProperty("copies").EnumerateArray(), NamesTheChildsHeader);
     }
@@ -63,7 +64,7 @@ public sealed partial class QueryRecordIndexApiTests
     [Fact]
     public async Task TheReferencesToAScript_AreEachCopyThatAttachesIt_AtItsFieldPath()
     {
-        var answer = await Client.GetFromJsonAsync<JsonElement>("/script-names/Attached/references");
+        var answer = await loaded.Client.GetFromJsonAsync<JsonElement>("/script-names/Attached/references");
 
         Assert.Contains(answer.GetProperty("copies").EnumerateArray(), copy => copy.GetProperty("plugin").GetProperty("origin").GetString() == UserMod
             && copy.GetProperty("fieldPaths").EnumerateArray().Select(path => path.GetString()).SequenceEqual(["VirtualMachineAdapter.Scripts[0].Name"]));
@@ -74,7 +75,7 @@ public sealed partial class QueryRecordIndexApiTests
     [InlineData("/file-paths/placed-references?path=Textures/Decals/Stain_d.dds")]
     public async Task ThePlacedReferencesToAScriptOrAFile_AreEachCopyThatNamesItAtItsRanges(string route)
     {
-        var answer = await Client.GetFromJsonAsync<JsonElement>(route);
+        var answer = await loaded.Client.GetFromJsonAsync<JsonElement>(route);
 
         Assert.Contains(answer.GetProperty("copies").EnumerateArray(), copy => copy.GetProperty("plugin").GetProperty("origin").GetString() == UserMod
             && copy.GetProperty("ranges").GetArrayLength() == 1);

@@ -5,6 +5,7 @@ using Mutagen.Bethesda;
 using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
 using Noggog;
+using static MEditService.RecordIndex.Tests.TestSupport.SpatialWorldPlugin;
 
 namespace MEditService.RecordIndex.Tests;
 
@@ -130,7 +131,7 @@ public sealed class ContainerChildrenTests : IDisposable
     }
 }
 
-public sealed partial class DiagnosedContainerTests
+public sealed class RefusedQuestChildrenTests : DiagnosedContainers
 {
     [Fact]
     public void AQuestTheCodecRefuses_StillHoldsItsDialogTopic_WhichIsNotListedAtThePluginRoot()
@@ -142,7 +143,8 @@ public sealed partial class DiagnosedContainerTests
     }
 }
 
-public sealed partial class PluginGroupsTests
+[Collection(OneOfEveryKindCollection.Name)]
+public sealed class ContainerChildNamesTests(OneOfEveryKindPlugins.TwoPlugins shared) : OneOfEveryKindPlugins(shared)
 {
     [Fact]
     public void AContainersChildren_CarryTheirName()
@@ -155,7 +157,7 @@ public sealed partial class PluginGroupsTests
     }
 }
 
-public sealed partial class SpatialParseFailurePrefixTests
+public sealed class UnreadableResponseTests
 {
     [Fact]
     public void AnUnreadableResponse_MarksItsTopic_AndTheQuestAboveIt()

@@ -13,6 +13,7 @@ using Microsoft.Extensions.Time.Testing;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
+using Mutagen.Bethesda.Plugins.Records;
 using Mutagen.Bethesda.Strings;
 using static MEditService.RecordIndex.Tests.TestSupport.Announcements;
 
@@ -37,8 +38,11 @@ public sealed class IndexFileLocationTests
     }
 }
 
-public partial class IndexScopeTests
+[Collection(TestPluginFixtureCollection.Name)]
+public sealed class InstanceIndexFileTests(TestPluginFixture fixture)
 {
+    private readonly TestPluginFixture _fixture = fixture;
+
     [ForeignIndexHolderFact]
     public void ASnapshotOfAnotherInstance_ReleasesTheFirstInstancesIndexFile_ForOneOfItsOwn()
     {
@@ -55,53 +59,83 @@ public partial class IndexScopeTests
     }
 }
 
-public sealed partial class PersistentIndexTests : IDisposable
+public sealed class InvalidatedOnFirstReadTests : IDisposable
 {
-    private readonly ScratchDirectory _root = new("medit-index-");
-    private readonly string _dataFolder;
-    private readonly string _instanceRoot;
+    private const string Aborted = "Aborted.esp";
+    private const string After = "After.esp";
 
-    public PersistentIndexTests()
+    private readonly PluginFixtureData _fixture = new PluginFixtureBuilder("invalidated-on-first-read")
+        .WithPlugin(Aborted, mod => mod.Npcs.AddNew("AbortedNpc"))
+        .WithPlugin(After, mod => mod.Npcs.AddNew("AfterNpc"))
+        .Build();
+
+    private readonly LoadOrderHolder _holder = new();
+    private readonly OpenedIndex _index;
+
+    public InvalidatedOnFirstReadTests()
     {
-        _dataFolder = Directory.CreateDirectory(Path.Combine(_root.Path, "Data")).FullName;
-        _instanceRoot = Directory.CreateDirectory(Path.Combine(_root.Path, "instance")).FullName;
+        _index = Indexes.Open(_holder, new AbortingDuckDbsCheckpoint(_fixture.InstanceRoot, Aborted, nthRead: 1));
+        _index.Reconcile(_holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
     }
 
-    public void Dispose() => _root.Dispose();
-
-    private LoadOrderEntry WriteARealPluginHoldingOneNpcIntoItsOwnModFolder(string name, string editorId, int line)
+    public void Dispose()
     {
-        var origin = Path.GetFileNameWithoutExtension(name) + "Mod";
-        var folder = Directory.CreateDirectory(Path.Combine(_instanceRoot, "mods", origin)).FullName;
-        var path = Path.Combine(folder, name);
-        var mod = new Fallout4Mod(ModKey.FromFileName(name), Fallout4Release.Fallout4);
-        mod.Npcs.AddNew(editorId);
-        mod.WriteToBinary(path);
-        return new LoadOrderEntry(name, path, origin, line, Enabled: true, Winning: true);
+        _index.Dispose();
+        _fixture.Dispose();
     }
 
-    private sealed class Launch : IDisposable
+    [Fact]
+    public void AFatalErrorOnAFirstRead_IsRecoveredFrom_AndEveryPluginIsRead()
     {
-        public Launch(string dataFolder, string instanceRoot, IReadOnlyList<LoadOrderEntry> plugins)
-        {
-            var holder = new LoadOrderHolder();
-            Opens = new GatedPluginAdapter();
-            Index = Indexes.Open(holder, Opens);
-            Index.Reconcile(holder, dataFolder, plugins, GameRelease.Fallout4, instanceRoot);
-        }
+        _index.Recovered(() => _index.Status.IndexedPlugins.Select(p => p.Name).Order().SequenceEqual([Aborted, After]), "every plugin read");
 
-        public OpenedIndex Index { get; }
-        public GatedPluginAdapter Opens { get; }
+        Assert.Empty(_index.Status.Failures);
+        Assert.Single(_index.ListedIn(_fixture.Plugins.Single(p => p.Name == Aborted).Key));
+    }
+}
 
-        public void Dispose()
-        {
-            Index.Dispose();
-            Opens.Dispose();
-        }
+public sealed class InvalidatedTreeIngestTests : IDisposable
+{
+    private const string PluginName = "Fixture.esp";
+
+    private readonly List<LogEntry> _log = [];
+    private readonly ILoggerFactory _loggers;
+    private readonly ScatteredFixtureData _fixture = new PluginFixtureBuilder("invalidated-tree-ingest")
+        .WithPlugin(PluginName, mod => mod.Npcs.AddNew("FixtureNpc"), origin: "FixtureMod")
+        .BuildScattered()
+        .CompiledPlugin();
+    private readonly LoadOrderHolder _holder = new();
+    private readonly AbortingTreeSource _source;
+    private readonly OpenedIndex _index;
+
+    public InvalidatedTreeIngestTests()
+    {
+        _loggers = LoggerFactory.Create(b => b.AddProvider(new CollectingLoggerProvider(_log)));
+        _source = new AbortingTreeSource(_fixture.InstanceRoot);
+        _index = Indexes.Open(_holder, loggerFactory: _loggers, source: _source);
+        _index.Reconcile(_holder, _fixture.DataFolder, [], GameRelease.Fallout4, _fixture.InstanceRoot);
     }
 
-    private Launch Launched(IReadOnlyList<LoadOrderEntry> plugins) => new(_dataFolder, _instanceRoot, plugins);
+    public void Dispose()
+    {
+        _index.Dispose();
+        _loggers.Dispose();
+        _fixture.Dispose();
+    }
 
+    [Fact]
+    public void AnIndexFileInvalidatedAsATreeIngestBegins_FailsTheSnapshot_NotTheTreesRead()
+    {
+        _source.Arm();
+        _index.Reconcile(_holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
+
+        Assert.Equal(LoadOrderState.Failed, _index.Status.State);
+        lock (_log) Assert.DoesNotContain(_log, entry => entry.Message.Contains("Could not ingest", StringComparison.Ordinal));
+    }
+}
+
+public sealed class IndexFileAcrossLaunchesTests : InstanceOfModPlugins
+{
     [Fact]
     public void AnInstanceMovedToANewPath_KeepsItsModPluginsIndexed()
     {
@@ -159,7 +193,48 @@ public sealed partial class PersistentIndexTests : IDisposable
     }
 }
 
-public sealed partial class ReconcileDoorTests
+public sealed class InvalidatedIndexFileReadTests : PluginBehindAParkingSource
+{
+    [Fact]
+    public void ARead_OfAnIndexFileDuckDbInvalidated_ReopensTheIndex_ReportsItReconcilingMeanwhile_AndAnswersAgain()
+    {
+        IndexFiles.Invalidate(_fixture.InstanceRoot);
+        var statusesBefore = _notifications.Notifications.Count;
+
+        var refused = _index.Queries.GetPlugins().Refused();
+
+        Assert.Equal(IndexRefusal.IndexNotReady, refused.Refusal);
+        Assert.Contains("invalidated", refused.Message, StringComparison.Ordinal);
+        Waits.Reached(() => _index.Status.State == LoadOrderState.Ready && _index.Queries.GetPlugins().Holds(out _, out _), "the reopened index");
+        Assert.Contains(LoadOrderState.Reconciling, _notifications.Notifications.Skip(statusesBefore)
+            .OfType<LoadOrderStatusNotification>().Select(n => n.Status.State));
+        Assert.NotEmpty(_index.ListedIn(_fixture.Plugins.Single().Key));
+    }
+
+    [Fact]
+    public async Task ARead_OfAnIndexFileDuckDbInvalidatedMidReconcile_ReopensTheIndex_OnceThatReconcileEnds()
+    {
+        using var data = new PluginFixtureBuilder("read-meets-invalidation-mid-reconcile")
+            .WithPlugin("A.esp", mod => mod.Npcs.AddNew("FromA"))
+            .WithPlugin("B.esp", mod => mod.Npcs.AddNew("FromB"))
+            .Build();
+        using var gate = new GatedPluginAdapter(gateBefore: "B.esp");
+        var holder = new LoadOrderHolder();
+        using var index = Indexes.Open(holder, gate);
+        holder.Apply(SnapshotPlugins.Snapshot(data.DataFolder, data.InstanceRoot, GameRelease.Fallout4, data.Plugins));
+        await gate.WaitUntilParkedAsync();
+        IndexFiles.Invalidate(data.InstanceRoot);
+
+        var refused = index.Queries.GetPlugins().Refused();
+        gate.Release();
+
+        Assert.Contains("invalidated", refused.Message, StringComparison.Ordinal);
+        Waits.Reached(() => index.Status.State == LoadOrderState.Ready, "the reopened index answering Ready");
+        Assert.All(data.Plugins, plugin => Assert.NotEmpty(index.ListedIn(plugin.Key)));
+    }
+}
+
+public sealed class IndexFileHeldElsewhereTests
 {
     [ForeignIndexHolderFact]
     public void AnotherWindowHoldsTheInstance_IsAnsweredAsHeldElsewhereStatus_ReadsNothing_MintsNoFile_AndLoadsOnceReleased()
@@ -246,7 +321,7 @@ public sealed class RespelledDataFolderTests
     }
 }
 
-public sealed partial class StoreRebuildTests
+public sealed class InstanceRootIndexFileTests : GatedUnofficialPatch
 {
     [Fact]
     public void WithNoInstanceRoot_NothingIsKeptBetweenIndexes()
@@ -310,7 +385,7 @@ public sealed partial class StoreRebuildTests
     }
 }
 
-public sealed partial class StreamedSelectTests
+public sealed class SpoolFileTests : MadeUpMasterAndLater
 {
     [Fact]
     public void AnIndexOpened_RemovesTheSpoolFilesAKilledProcessLeft()

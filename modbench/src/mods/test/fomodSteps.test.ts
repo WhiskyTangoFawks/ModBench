@@ -1,13 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
-import { modsViewOn } from './modsViewOn';
-import { seen } from './modsVscode';
+import { modsViewOn } from '../../test/support/modsViewOn';
+import { seen } from '../../test/support/modsVscode';
 import { present } from '../../ports/present';
 import type { FomodDialog } from '../../modCommands/modCommands';
 import { FOMOD_MOVE, type FomodMove } from '../../wire/fomodPage';
 import { installing, answering } from './installScene';
 import { STATE, RELEASE, installOnThePage, pagesHanded, handedPage, tab } from './fomodScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 describe('the FOMOD installer\'s page, in a tab', () => {
   it('hands on the moves the page sends, and nothing else it says', async () => {

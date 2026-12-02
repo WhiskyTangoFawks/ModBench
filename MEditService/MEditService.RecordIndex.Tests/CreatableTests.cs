@@ -107,7 +107,8 @@ public sealed class ChildRecordTypesQueryTests : IDisposable
     }
 }
 
-public sealed partial class RecordQueriesTests
+[Collection(TwoNpcsCollection.Name)]
+public sealed class CreatablePluginsAndTypesTests(TwoNpcsAndBuiltPlugins.TwoNpcs shared) : TwoNpcsAndBuiltPlugins(shared)
 {
     [Fact]
     public void TheCreatablePluginExtensions_AreTheHeldReleasesExtensions()

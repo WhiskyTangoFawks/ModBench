@@ -624,6 +624,38 @@ public sealed class PluginWriterSaveTests
     }
 
     [Fact]
+    public async Task Commit_WithALoadOrder_WritesTheMasterListInThatOrder()
+    {
+        using var data = new PluginFixtureBuilder("adapter-masters")
+            .WithPlugin("AlphaBase.esm", mod => mod.Npcs.AddNew("AlphaNpc"))
+            .WithPlugin("BetaBase.esm", mod => mod.Npcs.AddNew("BetaNpc"))
+            .WithPlugin("Patch.esp", (mod, built) =>
+            {
+                foreach (var npc in built.SelectMany(b => b.Npcs))
+                    mod.Npcs.GetOrAddAsOverride(npc);
+            })
+            .Build();
+        var patchPath = Path.Combine(data.DataFolder, "Patch.esp");
+        var reversed = new[] { "BetaBase.esm", "AlphaBase.esm" };
+
+        using (var natural = Fallout4Mod.CreateFromBinaryOverlay(
+            new ModPath(ModKey.FromFileName("Patch.esp"), patchPath), Fallout4Release.Fallout4))
+        {
+            Assert.NotEqual(reversed, natural.ModHeader.MasterReferences.Select(m => m.Master.FileName.ToString()));
+        }
+
+        await TreeSaves.SaveAsync(patchPath, prep =>
+        {
+            prep.Commit(_ => false);
+            return true;
+        }, reversed);
+
+        using var reread = Fallout4Mod.CreateFromBinaryOverlay(
+            new ModPath(ModKey.FromFileName("Patch.esp"), patchPath), Fallout4Release.Fallout4);
+        Assert.Equal(reversed, reread.ModHeader.MasterReferences.Select(m => m.Master.FileName.ToString()));
+    }
+
+    [Fact]
     public async Task Save_WhoseLoadOrderLacksAMasterTheTreeReferences_FailsNamingIt_AndLeavesTheBinary()
     {
         using var folder = new ScratchDirectory("pw-save-master-not-in-load-order");
@@ -855,40 +887,5 @@ public sealed class PluginWriterStringsAtomicityTests : IDisposable
         });
 
         Assert.Equal(before, File.ReadAllBytes(_pluginPath));
-    }
-}
-
-public sealed partial class PluginAdapterTests
-{
-    [Fact]
-    public async Task Commit_WithALoadOrder_WritesTheMasterListInThatOrder()
-    {
-        using var data = new PluginFixtureBuilder("adapter-masters")
-            .WithPlugin("AlphaBase.esm", mod => mod.Npcs.AddNew("AlphaNpc"))
-            .WithPlugin("BetaBase.esm", mod => mod.Npcs.AddNew("BetaNpc"))
-            .WithPlugin("Patch.esp", (mod, built) =>
-            {
-                foreach (var npc in built.SelectMany(b => b.Npcs))
-                    mod.Npcs.GetOrAddAsOverride(npc);
-            })
-            .Build();
-        var patchPath = Path.Combine(data.DataFolder, "Patch.esp");
-        var reversed = new[] { "BetaBase.esm", "AlphaBase.esm" };
-
-        using (var natural = Fallout4Mod.CreateFromBinaryOverlay(
-            new ModPath(ModKey.FromFileName("Patch.esp"), patchPath), Fallout4Release.Fallout4))
-        {
-            Assert.NotEqual(reversed, natural.ModHeader.MasterReferences.Select(m => m.Master.FileName.ToString()));
-        }
-
-        await TreeSaves.SaveAsync(patchPath, prep =>
-        {
-            prep.Commit(_ => false);
-            return true;
-        }, reversed);
-
-        using var reread = Fallout4Mod.CreateFromBinaryOverlay(
-            new ModPath(ModKey.FromFileName("Patch.esp"), patchPath), Fallout4Release.Fallout4);
-        Assert.Equal(reversed, reread.ModHeader.MasterReferences.Select(m => m.Master.FileName.ToString()));
     }
 }

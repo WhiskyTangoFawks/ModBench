@@ -1,7 +1,12 @@
+using System.Collections.Concurrent;
+using MEditService.Codec.Schema;
+using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
+using MEditService.PluginAdapter;
 using MEditService.Ports;
 using MEditService.RecordIndex.Queries;
 using MEditService.RecordIndex.Tests.TestSupport;
+using MEditService.RepositoriesLib;
 using MEditService.TestSupport;
 using Microsoft.Extensions.Time.Testing;
 using Mutagen.Bethesda;
@@ -9,10 +14,12 @@ using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
 using Mutagen.Bethesda.Plugins.Records;
 using Mutagen.Bethesda.Strings;
+using static MEditService.RecordIndex.Tests.TestSupport.LocalizedDoorPlugin;
+using static MEditService.RecordIndex.Tests.TestSupport.TwoProvidersOfASharedNpc;
 
 namespace MEditService.RecordIndex.Tests;
 
-public sealed partial class LoadOrderIndexingTests
+public sealed class ReDerivationSequenceTests
 {
     [Fact]
     public void AValidationThatReDerivesTwoPlugins_AdvancesTheSequenceExactlyOnce()
@@ -31,8 +38,36 @@ public sealed partial class LoadOrderIndexingTests
     }
 }
 
-public sealed partial class LoadOrderLocalizedTests
+public sealed class StringsLanguageSequenceTests
 {
+    private sealed class StatusWatchingAdapter : DelegatingPluginAdapter
+    {
+        public StatusWatchingAdapter() : base(TestAdapters.Mutagen()) { }
+
+        public OpenedIndex? Index { get; set; }
+        public ConcurrentQueue<(bool SequenceMoved, LoadOrderState State)> Seen { get; } = new();
+        public long Settled { get; set; }
+
+        public override void KeepStateOf(IReadOnlySet<string> pluginPaths)
+        {
+            Watch();
+            base.KeepStateOf(pluginPaths);
+        }
+
+        public override Answer<IPluginDocuments, PluginFailure> OpenDocuments(
+            ModPath modPath, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas, PluginStrings strings)
+        {
+            Watch();
+            return base.OpenDocuments(modPath, loadOrder, schemas, strings);
+        }
+
+        private void Watch()
+        {
+            var index = Index ?? throw new InvalidOperationException("Expected the adapter's Index to be set before any reconcile.");
+            Seen.Enqueue((index.Sequence > Settled, index.Status.State));
+        }
+    }
+
     [Fact]
     public void AChangeOfTheStringsLanguage_NeverShowsReadyOnceTheSequenceHasMovedAndTheReconcileHasNotCaughtUp()
     {
@@ -146,7 +181,8 @@ public sealed class ProjectionSequenceTests : IDisposable
     }
 }
 
-public sealed partial class RecordQueriesTests
+[Collection(TwoNpcsCollection.Name)]
+public sealed class AwaitedSequenceTests(TwoNpcsAndBuiltPlugins.TwoNpcs shared) : TwoNpcsAndBuiltPlugins(shared)
 {
     [Fact]
     public async Task AwaitingASequenceReached_AnswersTheSequenceObserved_NotTheBound()

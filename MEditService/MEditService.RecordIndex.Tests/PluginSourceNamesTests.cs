@@ -5,6 +5,7 @@ using MEditService.RecordIndex.Tests.TestSupport;
 using MEditService.TestSupport;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Fallout4;
+using static MEditService.RecordIndex.Tests.TestSupport.AlphaAndBetaOverridingIt;
 
 namespace MEditService.RecordIndex.Tests;
 
@@ -71,7 +72,7 @@ public sealed class PluginSourceNamesQueryTests : IDisposable
     }
 }
 
-public partial class RegistrationScopingTests
+public sealed class InactivePluginSourceNamesTests
 {
     [Fact]
     public void AReferenceInACompiledPluginThatIsNotActive_IsNamedInItsCopysDocument()

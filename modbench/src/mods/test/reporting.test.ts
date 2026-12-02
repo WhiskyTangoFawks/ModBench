@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { modsViewOn } from './modsViewOn';
+import { modsViewOn } from '../../test/support/modsViewOn';
 import { DiagnosticSeverity, Uri, Range, type FakeDiagnosticCollection } from '../../test/support/vscodeMock';
 import type { ModStatus } from '../../manifestAdapter/manifestAdapter';
 import type { InstanceValue } from '../../instanceLoader/instance';
@@ -9,12 +9,12 @@ import { HeldModStatuses } from './heldModStatuses';
 import { settled } from '../../test/support/eventually';
 import type { PublisherConfiguration, FileRead } from '../../instanceAdapter/instanceAdapter';
 import { file, indexedValueOf, mod } from '../../test/support/indexedValue';
-import { answers } from './modsVscode';
+import { answers } from '../../test/support/modsVscode';
 import { refusing, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
-import { separator } from './viewScene';
+import { separator, listed } from './viewScene';
 import { ModsView, IGNORE, viewOver, confirming, filesOfM } from './gestureScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 const packaged = status;
 
@@ -365,5 +365,13 @@ describe('a Mods selection gesture reports a refusal through the shared reporter
     await gestures[name](view);
 
     expect(view.reporter.reports).toEqual([{ severity: 'error', message, detail: 'ENOENT: modlist.txt' }]);
+  });
+});
+
+describe('the Mods view\'s reporting tags', () => {
+  it('reports a downloaded file install under the downloadedFiles tag', () => {
+    const { tags } = listed();
+
+    expect(tags).toContain('downloadedFiles');
   });
 });

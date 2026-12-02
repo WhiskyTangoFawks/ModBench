@@ -1,13 +1,13 @@
 import type * as vscode from 'vscode';
-import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
+import { fakeVscodeModule } from './fakeVscodeWatcher';
 import {
   TreeItem, TreeItemCollapsibleState, TreeItemCheckboxState, EventEmitter, ThemeIcon, ThemeColor, MarkdownString, DataTransferItem, DataTransfer,
   Diagnostic, DiagnosticSeverity, Range, FakeDiagnosticCollection, Uri, uriParse,
-} from '../../test/support/vscodeMock';
-import { quickPickChoosing } from '../../test/support/quickPickDouble';
-import { FakeTreeView, filterBoxCommandsMock, filterBoxWindowMock, type FakeInputBox } from '../../test/support/nameFilterViewHarness';
-import { recordedWithProgress } from '../../test/support/recordedProgress';
-import { taskModule } from '../../test/support/taskDouble';
+} from './vscodeMock';
+import { quickPickChoosing } from './quickPickDouble';
+import { FakeTreeView, filterBoxCommandsMock, filterBoxWindowMock, type FakeInputBox } from './nameFilterViewHarness';
+import { recordedWithProgress } from './recordedProgress';
+import { taskModule } from './taskDouble';
 
 type Handler = (...args: unknown[]) => unknown;
 type Listener<E> = (event: E) => void;
@@ -172,7 +172,7 @@ function withProgress(
 
 const { Task, CustomExecution, TaskScope } = taskModule();
 
-/** The `vscode` module the Mods view runs against: `vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule)`. */
+/** The `vscode` module the Mods view runs against. */
 export const vscodeModule = {
   ...fakeVscodeModule(),
   TreeItem, TreeItemCollapsibleState, TreeItemCheckboxState, EventEmitter, ThemeIcon, ThemeColor, MarkdownString,

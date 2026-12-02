@@ -1,12 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
-import { seen } from './modsVscode';
+import { seen } from '../../test/support/modsVscode';
 import { Refusal } from '../../drivingLib/refusal';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { mod } from '../../test/support/indexedValue';
 import { separator } from './viewScene';
 import { viewOver, modOrderChange, validatorOfThePrompt, typing } from './gestureScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 const SEPARATOR_CLASH = 'A separator with this name already exists';
 

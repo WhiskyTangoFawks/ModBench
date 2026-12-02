@@ -2,41 +2,18 @@ using System.Text.Json.Nodes;
 using MEditService.Codec.Schema;
 using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
-using MEditService.PluginAdapter;
 using MEditService.RecordIndex.Queries;
 using MEditService.RecordIndex.Tests.TestSupport;
-using MEditService.SourceAdapter;
 using MEditService.TestSupport;
-using Microsoft.Extensions.Time.Testing;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
-using Mutagen.Bethesda.Plugins.Records;
-using Mutagen.Bethesda.Strings;
 using Noggog;
-using static MEditService.RecordIndex.Tests.TestSupport.Announcements;
+using static MEditService.RecordIndex.Tests.TestSupport.SpatialWorldPlugin;
 
 namespace MEditService.RecordIndex.Tests;
 
-public sealed partial class CaseOnlyPluginNamesTests
-{
-    [Fact, Kind(Kinds.Posix)]
-    public void AFileRenamedOnDiskOnlyInCase_KeepsItsRowsUnderTheNewSpelling()
-    {
-        var fine = Named("Fine.esp");
-        using var index = Reconciled(fine);
-        var renamed = Path.Combine(Path.GetDirectoryName(fine.Path).Require(), "fine.esp");
-        File.Move(fine.Path, renamed);
-
-        Arrive(index, fine with { Name = "fine.esp", Path = renamed });
-
-        Assert.Empty(index.Status.Failures);
-        var record = index.Queries.GetRecords(["npc_"], plugin: null, search: null, limit: 10, offset: 0).Value().Items.Single();
-        Assert.Equal(("fine.esp", "FromFine"), (record.Plugin, record.EditorId));
-    }
-}
-
-public partial class CompoundPluginIdentityTests
+public sealed class SameFilenameRecordCountsTests : SharedFilenameInTwoOrigins
 {
     [Fact]
     public void TwoOrigins_SameFilenameSameFormKey_APluginsRecordCounts_AreOfItsOriginOnly()
@@ -50,8 +27,15 @@ public partial class CompoundPluginIdentityTests
     }
 }
 
-public sealed partial class DiagnosedContainerTests
+public sealed class RefusedContainerSearchTests : DiagnosedContainers
 {
+    private RecordSummary SearchedInAPluginThatIsNotActive(string formKey)
+    {
+        var inactive = _fixture.Plugins.Select(p => p with { Enabled = false }).ToList();
+        using var index = Indexes.Reconciled(_fixture.DataFolder, inactive, adapter: new StubbedDocumentsAdapter(null));
+        return Assert.Single(index.Queries.GetRecords(types: null, Key, search: formKey, limit: 50, offset: 0).Value().Items);
+    }
+
     [Fact]
     public void AQuestHoldingATopic_ReportsItsChildren_WhenItsPluginIsNotActive() =>
         Assert.True(SearchedInAPluginThatIsNotActive(Quest).HasContainerChildren);
@@ -61,26 +45,7 @@ public sealed partial class DiagnosedContainerTests
         Assert.True(SearchedInAPluginThatIsNotActive(CellFormKey).HasParseFailure);
 }
 
-public sealed partial class HandEditsReachTheNextCheckTests
-{
-    [Fact]
-    public void ADocumentTheTreeGains_LandsAsARecordListedAsAdded()
-    {
-        var formKey = "000F00:Fixture.esp";
-        var body = _index.BodyOf(_npc, _mod.Key)
-            .Replace(_npc, formKey, StringComparison.Ordinal)
-            .Replace("\"FixtureNpc\"", "\"HandCreated\"", StringComparison.Ordinal);
-        SourceMods.RepositoryOf(_mod).Put(_mod.Key, new SourceDocument(formKey, "npc_", "HandCreated", body)).Wrote();
-
-        _index.NextCheck();
-
-        Assert.Equal("HandCreated", _index.CopyIn(formKey, _mod.Key)?.EditorId);
-        var listing = _index.Queries.GetRecords(["npc_"], _mod.Key, search: null, limit: 50, offset: 0).Value();
-        Assert.Equal(WorkingTreeState.Added, listing.Items.Single(i => i.FormKey == formKey).WorkingTreeState);
-    }
-}
-
-public sealed partial class InactivePluginProjectionTests
+public sealed class InactivePluginSearchTests : CompiledPluginBesideAPartner
 {
     [Theory]
     [InlineData(true, 1)]
@@ -95,163 +60,8 @@ public sealed partial class InactivePluginProjectionTests
     }
 }
 
-public sealed class IndexVisibilityTests
+public sealed class OtherCaseListingTests : CasedPlugin
 {
-    private const int RecordsPerIngestBatch = 2048;
-    private const int NpcCount = RecordsPerIngestBatch + 1;
-    private static readonly TimeSpan ReadBound = TimeSpan.FromSeconds(10);
-    private static readonly TimeSpan PauseBound = TimeSpan.FromSeconds(30);
-
-    [Fact]
-    public async Task AReadDuringIndexing_IsServed_AndNeverSeesAPartiallyIndexedPlugin()
-    {
-        using var fixture = new PluginFixtureBuilder("idx-vis")
-            .WithPlugin("Big.esp", mod =>
-            {
-                for (int i = 0; i < NpcCount; i++) mod.Npcs.AddNew($"Npc{i:D4}");
-            })
-            .Build();
-        var key = new PluginAddress("Big.esp", PluginOrigin.DataDirectory);
-        var holder = new LoadOrderHolder();
-        using var ingestPaused = new SemaphoreSlim(0, 1);
-        using var ingestResumed = new SemaphoreSlim(0, 1);
-        using var index = Indexes.Open(holder, new PartwayAdapter(afterRecords: RecordsPerIngestBatch, () =>
-        {
-            ingestPaused.Release();
-            Waits.Signalled(ingestResumed.Wait, "the ingest's resumption", PauseBound);
-        }));
-
-        var reconcile = Task.Run(() => index.Reconcile(holder, fixture.DataFolder, fixture.Plugins, GameRelease.Fallout4));
-        Assert.True(await ingestPaused.WaitAsync(PauseBound), "the ingest never reached the plugin's last record");
-        var readMidIngest = Task.Run(() => (Npcs: index.CountOf(key, "npc_"), index.Sequence));
-        try
-        {
-            await readMidIngest.WaitAsync(ReadBound);
-        }
-        finally
-        {
-            ingestResumed.Release();
-        }
-        await reconcile;
-
-        var (npcsMidIngest, sequenceMidIngest) = await readMidIngest;
-        Assert.True(npcsMidIngest == 0,
-            $"a read made while the plugin was being indexed saw {npcsMidIngest} of its {NpcCount} NPCs");
-        Assert.Equal(NpcCount, index.CountOf(key, "npc_"));
-        Assert.True(sequenceMidIngest == 0,
-            $"a read made while the plugin was being indexed saw sequence {sequenceMidIngest}, though nothing had landed");
-    }
-}
-
-public sealed partial class LoadOrderLocalizedTests
-{
-    [Fact]
-    public void ALocalizedRecordsListedName_FollowsTheStringsLanguageTheLoadOrderNames()
-    {
-        using var data = new PluginFixtureBuilder("load-order-localized-listing")
-            .WithPlugin("Fixture.esp", mod =>
-            {
-                mod.UsingLocalization = true;
-                mod.Activators.AddNew("MainLever").Name = new TranslatedString(
-                    Language.English,
-                    new KeyValuePair<Language, string>(Language.French, "Levier"),
-                    new KeyValuePair<Language, string>(Language.English, "Lever"));
-            })
-            .Build();
-        var holder = new LoadOrderHolder();
-        using var index = Indexes.Open(holder);
-        string? ListedName() =>
-            index.Queries.GetRecords(["acti"], DataCopy, search: null, limit: 10, offset: 0).Value().Items.Single().FullName;
-        string? ListedNameIn(Language language)
-        {
-            ReceiveInLanguage(index, holder, data, language);
-            return ListedName();
-        }
-
-        var (french, english) = (ListedNameIn(Language.French), ListedNameIn(Language.English));
-
-        Assert.Equal(("Levier", "Lever"), (french, english));
-    }
-
-    [Fact]
-    public void ATreesListedName_FollowsTheStringsLanguageWhenItMoves()
-    {
-        using var data = LocalizedTree();
-        var holder = new LoadOrderHolder();
-        using var index = Indexes.Open(holder);
-
-        var names = new[] { TreeNameIn(index, holder, data, Language.English), TreeNameIn(index, holder, data, Language.French) };
-
-        Assert.Equal(new[] { "Lever", "Levier" }, names);
-    }
-
-    [Fact]
-    public void ATreesListedName_FollowsTheStringsLanguageANewSessionNames()
-    {
-        using var data = LocalizedTree();
-        var holder = new LoadOrderHolder();
-        using (var cold = Indexes.Open(holder)) TreeNameIn(cold, holder, data, Language.English);
-        using var warm = Indexes.Open(holder);
-
-        Assert.Equal("Levier", TreeNameIn(warm, holder, data, Language.French));
-    }
-}
-
-public sealed partial class ParseFailedRecordTests
-{
-    [Fact]
-    public void TheRecordTypeCounts_MarkOnlyTheSubtreeHoldingTheUnreadableRecord()
-    {
-        const string pluginName = "PerkBesideNpc.esp";
-        using var sources = new ScratchDirectory("medit-parsefail-source-");
-        var path = Path.Combine(sources.Path, pluginName);
-        var mod = new Fallout4Mod(ModKey.FromFileName(pluginName), Fallout4Release.Fallout4);
-        MisshapedPerks.Add(mod, "Unreadable");
-        mod.Npcs.AddNew("Readable");
-        mod.WriteToBinary(path);
-        MisshapedPerks.Misshape(path);
-        using var scratch = new Scratch(path, pluginName);
-
-        var counts = scratch.Index.Queries.GetPluginRecordTypes(scratch.Plugin).Value();
-
-        Assert.True(counts.Single(t => t.Type == "perk").HasParseFailure);
-        Assert.False(counts.Single(t => t.Type == "npc_").HasParseFailure);
-    }
-
-    [Fact]
-    public void APluginWhoseGroupCannotBeEnumerated_MarksThatRecordTypeAndItsPlugin_AndKeepsItsOtherRecordTypes()
-    {
-        using var sources = new ScratchDirectory("medit-parsefail-source-");
-        using var scratch = new Scratch(CorruptGroupFixture.BuildWithANpcSignatureMangledSoMutagensLocationScanThrowsBeforeYieldingAnyNpc(sources), CorruptGroupFixture.PluginName);
-
-        var counts = scratch.Index.Queries.GetPluginRecordTypes(scratch.Plugin).Value();
-
-        Assert.True(counts.Single(t => t.Type == "npc_").HasParseFailure);
-        Assert.False(counts.Single(t => t.Type == "weap").HasParseFailure);
-        Assert.Equal(1, counts.Single(t => t.Type == "weap").Count);
-        Assert.True(scratch.Index.PluginResponseOf(scratch.Plugin)?.HasParseFailure);
-        Assert.DoesNotContain(scratch.Index.Status.Failures, f => f.Name == CorruptGroupFixture.PluginName);
-    }
-}
-
-public sealed partial class PluginAddressComparisonTests : IDisposable
-{
-    private readonly ScatteredFixtureData _fixture = new PluginFixtureBuilder("plugin-address-comparison")
-        .WithPlugin("Cased.esp", mod => mod.Npcs.AddNew("FromCased").Race.SetTo(mod.Races.AddNew("CasedRace")), origin: "CasedMod")
-        .BuildScattered();
-
-    private readonly OpenedIndex _index;
-
-    public PluginAddressComparisonTests() => _index = Indexes.Reconciled(_fixture);
-
-    public void Dispose()
-    {
-        _index.Dispose();
-        _fixture.Dispose();
-    }
-
-    private static readonly PluginAddress OtherCase = new("CASED.ESP", "casedmod");
-
     [Fact]
     public void ThePluginsRecordTypes_AnswerUnderAnotherCase()
     {
@@ -263,10 +73,6 @@ public sealed partial class PluginAddressComparisonTests : IDisposable
     {
         Assert.Equal(["CasedRace", "FromCased"], _index.ListedIn(OtherCase).Select(row => row.EditorId).Order(StringComparer.Ordinal));
     }
-
-    private string UnderAnotherCase(string editorId) =>
-        _index.ListedIn(_fixture.Plugins.Single().Key)
-            .Single(row => row.EditorId == editorId).FormKey.ToUpperInvariant();
 
     [Fact]
     public void AnIndexReopenedUnderAnotherCase_HoldsOneCopyOfItsRecord()
@@ -319,68 +125,9 @@ public class PluginDocumentsTests
     }
 }
 
-public sealed partial class PluginGroupsTests(PluginGroupsTests.TwoPlugins shared) : IClassFixture<PluginGroupsTests.TwoPlugins>
+[Collection(OneOfEveryKindCollection.Name)]
+public sealed class PluginRecordTypeGroupsTests(OneOfEveryKindPlugins.TwoPlugins shared) : OneOfEveryKindPlugins(shared)
 {
-    private static readonly PluginAddress OneOfEveryKind = new("OneOfEveryKind.esp", "OneOfEveryKindMod");
-    private static readonly PluginAddress HeldByAnotherRecord = new("Held.esp", "HeldMod");
-
-    public sealed class TwoPlugins : IDisposable
-    {
-        private readonly ScatteredFixtureData _fixture = new PluginFixtureBuilder("plugin-groups")
-            .WithPlugin(OneOfEveryKind.Name, mod =>
-            {
-                mod.Npcs.AddNew("GroupNpc");
-                mod.Armors.AddNew("GroupArmor");
-                mod.ArmorAddons.AddNew("GroupArmorAddon");
-                mod.Keywords.AddNew("GroupKeyword");
-                mod.Activators.AddNew("GroupLever");
-
-                var quest = new Quest(mod) { EditorID = "GroupQuest" };
-                var topic = new DialogTopic(mod) { EditorID = "GroupTopic", Name = "Greeting" };
-                quest.DialogTopics.Add(topic);
-                mod.Quests.Add(quest);
-
-                var world = mod.Worldspaces.AddNew("GroupWorld");
-                world.Name = "Group World";
-                var exterior = new Cell(mod) { Name = "Group Clearing", Grid = new CellGrid { Point = new P2Int(3, -2) } };
-                var subBlock = new WorldspaceSubBlock { BlockNumberX = 0, BlockNumberY = -1 };
-                subBlock.Items.Add(exterior);
-                var block = new WorldspaceBlock { BlockNumberX = 0, BlockNumberY = -1 };
-                block.Items.Add(subBlock);
-                world.SubCells.Add(block);
-
-                mod.AddInteriorCells(new Cell(mod) { EditorID = "GroupRoom", Name = "Group Room" });
-            }, origin: OneOfEveryKind.Origin)
-            .WithPlugin(HeldByAnotherRecord.Name, mod =>
-            {
-                var topic = new DialogTopic(mod) { EditorID = "HeldTopic" };
-                topic.Responses.Add(new DialogResponses(mod) { EditorID = "HeldResponse" });
-                var quest = new Quest(mod) { EditorID = "HeldQuest" };
-                quest.DialogTopics.Add(topic);
-                quest.DialogBranches.Add(new DialogBranch(mod) { EditorID = "HeldBranch" });
-                quest.Scenes.Add(new Scene(mod) { EditorID = "HeldScene" });
-                mod.Quests.Add(quest);
-
-                var room = new Cell(mod) { EditorID = "HeldRoom" };
-                room.Temporary.Add(new PlacedObject(mod) { EditorID = "HeldRef" });
-                room.Persistent.Add(new PlacedNpc(mod) { EditorID = "HeldActor" });
-                mod.AddInteriorCells(room);
-            }, origin: HeldByAnotherRecord.Origin)
-            .BuildScattered();
-
-        internal OpenedIndex Index { get; }
-
-        public TwoPlugins() => Index = Indexes.Reconciled(_fixture);
-
-        public void Dispose()
-        {
-            Index.Dispose();
-            _fixture.Dispose();
-        }
-    }
-
-    private readonly IQueries _queries = shared.Index.Queries;
-
     [Fact]
     public void APluginsRecordTypes_AreInTheOrderOfTheirNames()
     {
@@ -414,56 +161,6 @@ public sealed partial class PluginGroupsTests(PluginGroupsTests.TwoPlugins share
 
         Assert.Equal((0, 1), (group.Total, found.Total));
         Assert.DoesNotContain(_queries.GetPluginRecordTypes(HeldByAnotherRecord).Value(), t => t.Type == type);
-    }
-}
-
-public sealed partial class ProgressiveIndexingTests
-{
-    [Fact]
-    public async Task MidLoad_AListingSortsItsRecordsByLoadPosition_WithALightPluginsLast()
-    {
-        var holder = new LoadOrderHolder();
-        using var fx = new PluginFixtureBuilder("sm-progressive-order")
-            .WithPlugin("Zulu.esm", mod => mod.Activators.AddNew("CZuluLever"))
-            .WithPlugin("Alpha.esl", mod => mod.Activators.AddNew("AAlphaLever"))
-            .WithPlugin("Beta.esm", mod => mod.Activators.AddNew("BBetaLever"))
-            .WithPlugin("Patch.esp", (mod, masters) =>
-            {
-                foreach (var master in masters) mod.Activators.GetOrAddAsOverride(master.Activators.Single());
-            })
-            .WithPlugin("Late.esp")
-            .BuildScattered();
-        var (index, gate) = OpenGatedIndex(holder, gateBefore: "Late.esp");
-        using var _ = index;
-        using var __ = gate;
-
-        var load = Task.Run(() => index.Reconcile(holder, fx.DataFolder, fx.Plugins, GameRelease.Fallout4));
-        await gate.WaitUntilParkedAsync();
-
-        var patch = fx.Plugins.Single(p => p.Name == "Patch.esp").Key;
-        var listed = index.Queries.GetRecords(["acti"], patch, search: null, limit: 10, offset: 0).Value().Items.Select(r => r.EditorId);
-
-        Assert.Equal(["CZuluLever", "BBetaLever", "AAlphaLever"], listed);
-
-        gate.Release();
-        await load;
-    }
-}
-
-public sealed partial class RealDataReadGoldenTests
-{
-    [Fact]
-    public void Listings_AndCounts_MatchGolden()
-    {
-        var captured = new
-        {
-            Counts = Types.ToDictionary(t => t, t => _index.CountOf(CutDownPluginFixture.Plugin, t)),
-            Listings = Types.ToDictionary(t => t, WholeListing),
-            SearchAllTypesTotal = Listing(Types, search: null).Total,
-            SearchByEditorId = Listing(Types, "Workshop").Items.OrderBy(r => r.FormKey, StringComparer.Ordinal).Take(20).ToList(),
-        };
-
-        Golden.Verify("realdata-listings", captured);
     }
 }
 
@@ -519,83 +216,9 @@ public sealed class RecordListOrderTests
     }
 }
 
-public sealed partial class RecordQueriesTests(RecordQueriesTests.TwoNpcs shared) : IClassFixture<RecordQueriesTests.TwoNpcs>, IDisposable
+[Collection(TwoNpcsCollection.Name)]
+public sealed class RecordListingTests(TwoNpcsAndBuiltPlugins.TwoNpcs shared) : TwoNpcsAndBuiltPlugins(shared)
 {
-    private const string PluginName = "TestPlugin.esp";
-    private const string Npc01 = "000800:TestPlugin.esp";
-    private static readonly PluginAddress PluginKey = new(PluginName, "TestMod");
-
-    private static PluginFixtureBuilder TwoNpcsPlugin() => new PluginFixtureBuilder("record-query").WithPlugin(PluginName, mod =>
-    {
-        var npc01 = mod.Npcs.AddNew("TestNPC01");
-        const Npc.AggressionType nonDefaultSoTheColumnIsNotSkippedAsAbsent = Npc.AggressionType.Aggressive;
-        npc01.Aggression = nonDefaultSoTheColumnIsNotSkippedAsAbsent;
-        mod.Npcs.AddNew("TestNPC02");
-    }, origin: PluginKey.Origin);
-
-    public sealed class TwoNpcs : IDisposable
-    {
-        private readonly ScatteredFixtureData _fixture = TwoNpcsPlugin().BuildScattered();
-
-        internal OpenedIndex Index { get; }
-
-        public TwoNpcs() => Index = Indexes.Reconciled(_fixture);
-
-        public void Dispose()
-        {
-            Index.Dispose();
-            _fixture.Dispose();
-        }
-    }
-
-    private readonly IQueries _svc = shared.Index.Queries;
-    private readonly List<IDisposable> _built = [];
-
-    public void Dispose()
-    {
-        foreach (var built in Enumerable.Reverse(_built)) built.Dispose();
-    }
-
-    private ScatteredFixtureData Built(PluginFixtureBuilder builder)
-    {
-        var fixture = builder.BuildScattered();
-        _built.Add(fixture);
-        return fixture;
-    }
-
-    private OpenedIndex Reconciled(ScatteredFixtureData fixture, IPluginAdapter? adapter = null)
-    {
-        var index = Indexes.Reconciled(fixture, adapter: adapter);
-        _built.Add(index);
-        return index;
-    }
-
-    private OpenedIndex Reconciled(PluginFixtureBuilder builder) => Reconciled(Built(builder));
-
-    private OpenedIndex WithAnUnreadableNpc(string unreadable)
-    {
-        var dataFolder = new ScratchDirectory("medit-record-query-unreadable-");
-        _built.Add(dataFolder);
-        var path = Path.Combine(dataFolder, FormKey.Factory(unreadable).ModKey.FileName);
-        DeletedNpcPlugin.WriteHoldingFields(path, FormKey.Factory(unreadable));
-        var index = Indexes.Reconciled(
-            dataFolder,
-            [new LoadOrderEntry(Path.GetFileName(path), path, PluginOrigin.DataDirectory, Line: 0, Enabled: true, Winning: true)]);
-        _built.Add(index);
-        return index;
-    }
-
-    private sealed record CompiledPluginRow(bool IsCompiledPlugin, bool PluginSourceUnreadable);
-
-    private CompiledPluginRow PluginRowOf(ScatteredFixtureData fixture)
-    {
-        var plugin = Reconciled(fixture).PluginResponseOf(PluginKey) ?? throw new InvalidOperationException("Expected the plugin's row.");
-        return new(plugin.IsCompiledPlugin, plugin.PluginSourceUnreadable is not null);
-    }
-
-    private OpenedIndex PatchOfAGhostMaster() => Reconciled(new PluginFixtureBuilder("record-query")
-        .WithPlugin("Patch.esp", mod => mod.Npcs.AddNew("PatchedNpc").Race.SetTo(new FormKey(ModKey.FromFileName("Ghost.esm"), 0x800))));
-
     [Fact]
     public void AListing_PagesTheRecordsOfTheTypesItNames_ThatMatchTheSearch()
     {
@@ -760,58 +383,6 @@ public sealed partial class RecordQueriesTests(RecordQueriesTests.TwoNpcs shared
             result.Items);
     }
 
-    private const string NpcWithNoWinnerYet = "000800:Base.esm";
-    private static readonly FormKey AbsentFromLater = FormKey.Factory("000FFF:Later.esp");
-
-    private async Task WhileNoCopyIsFlaggedWinner(Action<OpenedIndex> asked, Action<OpenedIndex>? afterwards = null, FormKey? raceOfBase = null)
-    {
-        var fixture = Built(new PluginFixtureBuilder("record-query")
-            .WithPlugin("Base.esm", mod =>
-            {
-                var npc = mod.Npcs.AddNew("AsTheMasterHasIt");
-                if (raceOfBase is { } race) npc.Race.SetTo(race);
-            })
-            .WithPlugin("Winner.esp", (mod, earlier) => mod.Npcs.Add(earlier[0].Npcs.Single().DeepCopy()))
-            .WithPlugin("Next.esp", (mod, earlier) => mod.Npcs.Add(earlier[0].Npcs.Single().DeepCopy()), enabled: false)
-            .WithPlugin("Later.esp"));
-        var holder = new LoadOrderHolder();
-        using var gate = new GatedPluginAdapter();
-        using var index = Indexes.Open(holder, gate);
-        index.Reconcile(holder, fixture.DataFolder, [.. fixture.Plugins.Where(p => p.Name != "Later.esp")], GameRelease.Fallout4);
-        gate.ParkNextOpenOf("Later.esp");
-        var winnerDeactivated = fixture.Plugins
-            .Select(p => p.Name switch { "Winner.esp" => p with { Enabled = false }, "Next.esp" => p with { Enabled = true }, _ => p })
-            .ToList();
-        var load = Task.Run(() => index.Reconcile(holder, fixture.DataFolder, winnerDeactivated, GameRelease.Fallout4));
-        await gate.WaitUntilParkedAsync();
-
-        try
-        {
-            asked(index);
-        }
-        finally
-        {
-            gate.Release();
-            await load;
-        }
-        afterwards?.Invoke(index);
-    }
-
-    private OpenedIndex KeywordReferredToFromBaseAndPatch() => Reconciled(new PluginFixtureBuilder("record-query")
-        .WithPlugin("Target.esp", mod => mod.Keywords.AddNew("Target"))
-        .WithPlugin("Base.esp", (mod, prev) =>
-        {
-            var npc = mod.Npcs.AddNew("Referrer");
-            npc.Keywords = [prev[0].Keywords.Single().ToLink()];
-        })
-        .WithPlugin("Patch.esp", (mod, prev) => mod.Npcs.Add(prev[1].Npcs.Single().DeepCopy())));
-
-    private CompareResult Compared(PluginFixtureBuilder plugins, string formKey = "000800:Base.esp") =>
-        Reconciled(plugins).Queries.GetCompare(formKey).Value() ?? throw new InvalidOperationException($"Expected a comparison of {formKey}.");
-
-    private static IReadOnlyList<FieldDiff> Children(FieldDiff diff) =>
-        diff.Children ?? throw new InvalidOperationException($"Expected \"{diff.FieldName}\" to have children.");
-
     [Fact]
     public void APluginsRecordTypes_AreEachCounted()
     {
@@ -923,13 +494,9 @@ public sealed partial class RecordQueriesTests(RecordQueriesTests.TwoNpcs shared
     }
 }
 
-public sealed partial class RecordReadsTests(SqlDoorFixture door) : IClassFixture<SqlDoorFixture>
+public sealed class RecordSearchTests(SqlDoorFixture door) : IClassFixture<SqlDoorFixture>
 {
-    private static readonly PluginAddress Plugin = new(TestPluginFixture.PluginName, PluginOrigin.DataDirectory);
     private static readonly PluginAddress UnknownPlugin = new("NonExistent.esp", PluginOrigin.DataDirectory);
-    private static readonly SchemaReflector Reflector = SharedSchemaReflector.Instance;
-
-    private readonly TestPluginFixture _fixture = door.Plugin;
 
     [Fact]
     public void ASearchByFormId_AlsoOffersTheRecordsWhoseEditorIdHoldsItsText()
@@ -1142,89 +709,7 @@ public sealed class RecordSummaryContainerChildrenTests
     }
 }
 
-public sealed class RecordSummaryWorkingTreeStateTests : IDisposable
-{
-    private readonly ScatteredFixtureData _fixture;
-    private readonly LoadOrderEntry _base;
-    private readonly PluginAddress _baseKey;
-    private readonly FormKey _editedFormKey;
-
-    public RecordSummaryWorkingTreeStateTests()
-    {
-        FormKey edited = default;
-        _fixture = new PluginFixtureBuilder("record-summary-working-tree-state")
-            .WithPlugin("Base.esm", mod => edited = mod.Npcs.AddNew("EditedOriginal").FormKey, origin: "BaseMod")
-            .BuildScattered()
-            .CompiledPlugin();
-        _base = _fixture.Plugins.Single();
-        _baseKey = _base.Key;
-        _editedFormKey = edited;
-    }
-
-    public void Dispose() => _fixture.Dispose();
-
-    private static RecordSummary SummaryFor(PagedResult<RecordSummary> page, string formKey) =>
-        page.Items.Single(i => i.FormKey == formKey);
-
-    private PagedResult<RecordSummary> Listing(OpenedIndex index) =>
-        index.Queries.GetRecords(["npc_"], _baseKey, search: null, limit: 50, offset: 0).Value();
-
-    [Fact]
-    public void AnEditCommittedOutsideModbench_IsListedUnchanged_OnTheNextCheck()
-    {
-        using var index = Indexes.Reconciled(_fixture);
-        var edited = _editedFormKey.ToString();
-        var committed = index.DocumentOf(edited, _baseKey);
-        index.Edit(_base, committed, index.BodyOf(edited, _baseKey).Replace("EditedOriginal", "EditedNew", StringComparison.Ordinal));
-        Assert.Equal(WorkingTreeState.Modified, SummaryFor(Listing(index), edited).WorkingTreeState);
-
-        _base.Git("add", "-A");
-        _base.Git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-m", "outside");
-        index.NextCheck();
-
-        Assert.Equal(WorkingTreeState.None, SummaryFor(Listing(index), edited).WorkingTreeState);
-    }
-
-    [Fact]
-    public void WhileAChangedFileIsHeld_TheBinarysRecordsAreListedUnchanged_AndOnceReleased_ModifiedAgain()
-    {
-        using var index = Indexes.Reconciled(_fixture);
-        var edited = _editedFormKey.ToString();
-        var committed = index.DocumentOf(edited, _baseKey);
-        index.Edit(_base, committed, index.BodyOf(edited, _baseKey).Replace("EditedOriginal", "EditedNew", StringComparison.Ordinal));
-        using (new FileStream(_base.SourceFileOf(committed), FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-        {
-            index.NextCheckUntil(
-                () => index.ReadFromItsPluginFileForItsUnreadableSource(_baseKey), "the binary read in the tree's place");
-
-            Assert.Equal(WorkingTreeState.None, SummaryFor(Listing(index), edited).WorkingTreeState);
-        }
-
-        index.NextCheckUntil(() => index.ReadFromItsPluginSource(_baseKey), "the tree read again");
-
-        Assert.Equal(WorkingTreeState.Modified, SummaryFor(Listing(index), edited).WorkingTreeState);
-    }
-}
-
-public sealed partial class SourceIngestTests
-{
-    [Fact]
-    public void ReconcilingOneEditedRecord_LeavesItsUntouchedSiblingClean()
-    {
-        using (var live = LaunchedFreshOverTheSameSourceModTreeAndToldNothing())
-            _entry.HandEdit(live.DocumentOf(_npc, Plugin), NpcEditorId, "ExternallyRenamed");
-
-        using var reloaded = LaunchedFreshOverTheSameSourceModTreeAndToldNothing();
-
-        var byFormKey = reloaded.ListedIn(Plugin).ToDictionary(r => r.FormKey, StringComparer.Ordinal);
-
-        Assert.Equal(WorkingTreeState.Modified, byFormKey[_npc].WorkingTreeState);
-        Assert.Equal(WorkingTreeState.None, byFormKey[_otherNpc].WorkingTreeState);
-        Assert.Equal(WorkingTreeState.None, byFormKey[_race].WorkingTreeState);
-    }
-}
-
-public sealed partial class SpatialParseFailurePrefixTests
+public sealed class UnreadableRecordGroupTests
 {
     [Fact]
     public void AnUnreadablePlacedReference_MarksTheGroupOfTheRecordItSitsBeneath_AndNoOther()
@@ -1236,278 +721,6 @@ public sealed partial class SpatialParseFailurePrefixTests
 
         Assert.True(groups["wrld"]);
         Assert.False(groups["cell"]);
-    }
-}
-
-public sealed class SpatialWorkingTreeStateTests : IDisposable
-{
-    private const WorkingTreeState None = WorkingTreeState.None;
-    private const WorkingTreeState Modified = WorkingTreeState.Modified;
-
-    private readonly ScatteredFixtureData _fixture;
-    private readonly LoadOrderEntry _entry;
-    private readonly OpenedIndex _index;
-    private readonly SpatialPlugin.Records _records;
-
-    public SpatialWorkingTreeStateTests()
-    {
-        SpatialPlugin.Records records = default;
-        _fixture = new PluginFixtureBuilder("spatial-working-tree-state")
-            .WithPlugin("Spatial.esp", mod => records = SpatialPlugin.AddTo(mod), origin: "SpatialMod")
-            .BuildScattered()
-            .CompiledPlugin();
-        _records = records;
-        _entry = _fixture.Plugins.Single();
-        _index = Indexes.Reconciled(_fixture);
-    }
-
-    public void Dispose()
-    {
-        _index.Dispose();
-        _fixture.Dispose();
-    }
-
-    private static string FormKeyOf(IMajorRecordGetter record) => record.FormKey.ToString();
-
-    private WorkingTreeState[] WorldspaceExteriorInteriorExteriorRefInteriorRefStates()
-    {
-        var plugin = _entry.Key;
-        var queries = _index.Queries;
-        static WorkingTreeState StateOf(IEnumerable<(string FormKey, WorkingTreeState State)> rows, string formKey) =>
-            rows.Single(r => r.FormKey == formKey).State;
-        var worldspaces = queries.GetWorldspaces(plugin).Value().Select(w => (w.FormKey, w.WorkingTreeState));
-        var exteriorCells = queries.GetWorldspaceBlocks(plugin, FormKeyOf(_records.Worldspace)).Value()
-            .Blocks.SelectMany(b => b.SubBlocks).SelectMany(s => s.Cells).Select(c => (c.FormKey, c.WorkingTreeState));
-        var interiorCells = queries.GetInteriorCells(plugin).Value()
-            .SelectMany(b => b.SubBlocks).SelectMany(s => s.Cells).Select(c => (c.FormKey, c.WorkingTreeState));
-        var exteriorRefs = queries.GetCellChildRecords(plugin, FormKeyOf(_records.ExteriorCell)).Value().Persistent.Select(r => (r.FormKey, r.WorkingTreeState));
-        var interiorRefs = queries.GetCellChildRecords(plugin, FormKeyOf(_records.InteriorCell)).Value().Persistent.Select(r => (r.FormKey, r.WorkingTreeState));
-        return
-        [
-            StateOf(worldspaces, FormKeyOf(_records.Worldspace)),
-            StateOf(exteriorCells, FormKeyOf(_records.ExteriorCell)),
-            StateOf(interiorCells, FormKeyOf(_records.InteriorCell)),
-            StateOf(exteriorRefs, FormKeyOf(_records.ExteriorRef)),
-            StateOf(interiorRefs, FormKeyOf(_records.InteriorRef)),
-        ];
-    }
-
-    [Fact]
-    public void AnEditedPlacedReference_IsListedAsModified_NeverTheCellHoldingIt()
-    {
-        _index.RenameEditorId(_entry, _index.DocumentOf(FormKeyOf(_records.InteriorRef), _entry.Key), "Renamed");
-
-        Assert.Equal([None, None, None, None, Modified], WorldspaceExteriorInteriorExteriorRefInteriorRefStates());
-    }
-}
-
-public sealed class UnchangedSourceTreeTests : IDisposable
-{
-    private readonly ScatteredFixtureData _fixture;
-    private readonly LoadOrderEntry _plugin;
-    private readonly LoadOrderEntry _marker;
-    private readonly string _npc;
-    private readonly FakeTimeProvider _clock = new(TimeProvider.System.GetUtcNow());
-    private readonly LoadOrderHolder _holder = new();
-    private readonly InMemoryNotificationPublisher _notifications = new();
-    private readonly CountingTreeSource _source;
-    private readonly OpenedIndex _index;
-
-    public UnchangedSourceTreeTests()
-    {
-        FormKey npc = default;
-        _fixture = new PluginFixtureBuilder("unchanged-source-tree")
-            .WithPlugin("Base.esm", mod => npc = mod.Npcs.AddNew("Original").FormKey, origin: "BaseMod")
-            .WithPlugin("Marker.esp", mod => mod.Npcs.AddNew("Marker"), origin: "MarkerMod")
-            .BuildScattered();
-        _plugin = _fixture.Plugins.Single(p => p.Name == "Base.esm");
-        _marker = _fixture.Plugins.Single(p => p.Name == "Marker.esp");
-        SourceMods.Init(_plugin);
-        _npc = npc.ToString();
-        _source = new CountingTreeSource(TestAdapters.Source(_clock));
-        _index = Indexes.Open(_holder, notifications: _notifications, timeProvider: _clock, source: _source);
-        _index.Reconcile(_holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
-    }
-
-    public void Dispose()
-    {
-        _index.Dispose();
-        _fixture.Dispose();
-    }
-
-    private void TimePasses() => _clock.Advance(TimeSpan.FromHours(1));
-
-    private void CheckTheDisk()
-    {
-        var announced = Touched(_marker);
-        var before = _notifications.Notifications.Count;
-        _index.NextCheckUntil(() => _notifications.Since(before).Any(n => announced(n)), "the check validated");
-    }
-
-    private WorkingTreeState StateOfNpc() =>
-        _index.Queries.GetRecords(["npc_"], _plugin.Key, search: null, limit: 50, offset: 0).Value().Items.Single(i => i.FormKey == _npc).WorkingTreeState;
-
-    private void EditNpc() =>
-        _index.Edit(_plugin, _index.DocumentOf(_npc, _plugin.Key), _index.BodyOf(_npc, _plugin.Key).Replace("Original", "Edited", StringComparison.Ordinal));
-
-    [Fact]
-    public void ATreeWhoseDocumentsAndRepositoryStandAsTheyWere_IsNotAskedWhatChangedSinceItsLastCommit()
-    {
-        TimePasses();
-        CheckTheDisk();
-        var asked = _source.GitStatusAsked;
-
-        CheckTheDisk();
-        CheckTheDisk();
-
-        Assert.Equal(asked, _source.GitStatusAsked);
-    }
-
-    [Fact]
-    public void ATreeCommittedOutsideModbench_WithNoDocumentTouched_IsListedUnchanged()
-    {
-        TimePasses();
-        EditNpc();
-        CheckTheDisk();
-        CheckTheDisk();
-        Assert.Equal(WorkingTreeState.Modified, StateOfNpc());
-
-        _plugin.Git("add", "-A");
-        _plugin.Git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-m", "outside");
-        CheckTheDisk();
-
-        Assert.Equal(WorkingTreeState.None, StateOfNpc());
-    }
-
-    [Fact]
-    public void ATreeCheckedWhileItsRepositoryWasTooRecentToVouch_IsAskedAgainOnceItHas()
-    {
-        EditNpc();
-        CheckTheDisk();
-        CheckTheDisk();
-        var asked = _source.GitStatusAsked;
-
-        TimePasses();
-        CheckTheDisk();
-
-        Assert.True(_source.GitStatusAsked > asked);
-    }
-
-    [Fact]
-    public void ATreeWhoseRowsCameFromItsBinary_IsReadFromItsTreeAgain_WhenItsStampsAreAsTheyWere()
-    {
-        TimePasses();
-        var build = Path.Combine(_plugin.ModFolderOf(), "build.json");
-        var buildText = File.ReadAllText(build);
-        CheckTheDisk();
-        File.Delete(build);
-        CheckTheDisk();
-        Assert.False(_index.ReadFromItsPluginSource(_plugin.Key));
-
-        File.WriteAllText(build, buildText);
-        var anotherFileOfTheTree = Path.Combine(_plugin.ModFolderOf(), "plugin-source", _plugin.Name, "notes.txt");
-        _index.TypeUnsaved(new DocumentChange(anotherFileOfTheTree, "unsaved"));
-
-        Waits.Reached(() => _index.ReadFromItsPluginSource(_plugin.Key), "the plugin read from its source");
-    }
-
-    [Fact]
-    public void ATreeWhoseDocumentIsEditedOutsideModbench_IsAskedAgain()
-    {
-        TimePasses();
-        CheckTheDisk();
-        CheckTheDisk();
-        var asked = _source.GitStatusAsked;
-
-        EditNpc();
-        CheckTheDisk();
-
-        Assert.True(_source.GitStatusAsked > asked);
-    }
-}
-
-public sealed partial class WorkingTreeChangeMarkingTests : IDisposable
-{
-    private readonly ScatteredFixtureData _fixture;
-    private readonly LoadOrderEntry _base;
-    private readonly PluginAddress _baseKey;
-    private readonly PluginAddress _winnerKey;
-    private readonly string _keptNpc;
-    private readonly string _soleSourcedNpcWhoseOneEntryIsItsOwnWinner;
-
-    public WorkingTreeChangeMarkingTests()
-    {
-        FormKey keptFk = default, droppedFk = default;
-        _fixture = new PluginFixtureBuilder("recordref-identity")
-            .WithPlugin("Base.esm", mod =>
-            {
-                keptFk = mod.Npcs.AddNew("KeepMe").FormKey;
-                droppedFk = mod.Npcs.AddNew("DropMe").FormKey;
-            }, origin: "BaseMod")
-            .WithPlugin("Winner.esp", (mod, built) =>
-            {
-                mod.ModHeader.MasterReferences.Add(new MasterReference { Master = ModKey.FromFileName("Base.esm") });
-                var basePlugin = built.Single(m => m.ModKey.FileName == "Base.esm");
-                mod.Npcs.Set(basePlugin.Npcs.First(n => n.FormKey == keptFk).DeepCopy());
-            }, origin: "WinnerMod")
-            .BuildScattered()
-            .CompiledPlugin();
-        _base = _fixture.Plugins.Single(p => p.Name == "Base.esm");
-        _baseKey = _base.Key;
-        _winnerKey = _fixture.Plugins.Single(p => p.Name == "Winner.esp").Key;
-        _keptNpc = keptFk.ToString();
-        _soleSourcedNpcWhoseOneEntryIsItsOwnWinner = droppedFk.ToString();
-    }
-
-    public void Dispose() => _fixture.Dispose();
-
-    [Fact]
-    public void AWorkingTreeChange_MarksOnlyTheEditedRecord()
-    {
-        using var index = Indexes.Reconciled(_fixture);
-        var before = index.DocumentOf(_keptNpc, _baseKey);
-        index.Edit(_base, before, index.BodyOf(_keptNpc, _baseKey).Replace("KeepMe", "RenamedInWorkingTree", StringComparison.Ordinal));
-
-        Assert.Equal(WorkingTreeState.Modified, index.RowOf(_keptNpc, _baseKey)?.WorkingTreeState);
-        Assert.Equal(WorkingTreeState.None, index.RowOf(_keptNpc, _winnerKey)?.WorkingTreeState);
-        Assert.Equal(WorkingTreeState.None, index.RowOf(_soleSourcedNpcWhoseOneEntryIsItsOwnWinner, _baseKey)?.WorkingTreeState);
-    }
-
-    [Fact]
-    public void ATreeDocumentDelimitingItsFormKeyWithAnUnderscore_IsTheRecordTheCanonicalKeyNames()
-    {
-        using var index = Indexes.Reconciled(_fixture);
-        var document = Directory.EnumerateFiles(_base.ModFolderOf(), "*.json", SearchOption.AllDirectories)
-            .Single(file => File.ReadAllText(file).Contains("\"KeepMe\"", StringComparison.Ordinal));
-        File.WriteAllText(
-            document,
-            File.ReadAllText(document)
-                .Replace(_keptNpc, _keptNpc.Replace(':', '_'), StringComparison.Ordinal)
-                .Replace("KeepMe", "EditedInTree", StringComparison.Ordinal));
-
-        index.NextCheckUntil(() => index.RowOf(_keptNpc, _baseKey)?.EditorId == "EditedInTree", "the edit read from the tree");
-
-        Assert.Equal(WorkingTreeState.Modified, index.RowOf(_keptNpc, _baseKey)?.WorkingTreeState);
-        Assert.Single(index.ListedIn(_baseKey), row => row.EditorId == "EditedInTree");
-    }
-}
-
-public sealed partial class WorkingTreeChangeTests
-{
-    [Fact]
-    public void EditingBackToTheCommittedBytes_ConvergesToClean()
-    {
-        using var index = Indexes.Reconciled(_fixture);
-        var committed = index.DocumentOf(_formKey, _baseKey);
-        var committedBody = index.BodyOf(_formKey, _baseKey);
-
-        index.Edit(_base, committed, committedBody.Replace("OriginalName", "EditedName", StringComparison.Ordinal));
-        Assert.Equal(WorkingTreeState.Modified, RowOf(index).WorkingTreeState);
-
-        index.Edit(_base, index.DocumentOf(_formKey, _baseKey), committedBody);
-
-        Assert.Equal(WorkingTreeState.None, RowOf(index).WorkingTreeState);
-        Assert.Equal(committedBody, index.BodyOf(_formKey, _baseKey));
     }
 }
 

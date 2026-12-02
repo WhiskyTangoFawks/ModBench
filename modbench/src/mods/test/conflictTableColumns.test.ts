@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { file, indexedValueOf, mod } from '../../test/support/indexedValue';
 import { stamped, tableOf, shape, firstRowCells, colours } from './conflictTableScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 describe('the conflict table\'s columns, over a mod order listed winning-first', () => {
   it('has one column per enabled mod with a copy of a row\'s file, losing on the left, and outlines the opened mod\'s', async () => {

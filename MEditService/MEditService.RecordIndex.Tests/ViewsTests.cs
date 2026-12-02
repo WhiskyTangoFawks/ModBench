@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using MEditService.Codec.Schema;
 using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
@@ -14,21 +13,14 @@ using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
 using Mutagen.Bethesda.Plugins.Records;
 using Noggog;
-using DocumentsByFormKey = System.Collections.Generic.Dictionary<string, (string RecordType, string Body)>;
+using static MEditService.RecordIndex.Tests.TestSupport.AlphaAndBetaOverridingIt;
 
 namespace MEditService.RecordIndex.Tests;
 
-public sealed partial class AbandonedReadTests : IDisposable
+public sealed class AbandonedSelectTests : AbandonedRead
 {
-    private const string Master = "Master.esm";
     internal const string ForeverSelect = "SELECT max(hash(a.range + b.range)) AS v FROM range(1000000) a, range(1000000) b";
     private static readonly TimeSpan WellBeforeTheSelectCouldEnd = TimeSpan.FromSeconds(20);
-
-    private readonly PluginFixtureData _fixture = new PluginFixtureBuilder("abandoned-read").WithPlugin(Master).Build();
-
-    public void Dispose() => _fixture.Dispose();
-
-    private OpenedIndex Index() => Indexes.Reconciled(_fixture, _fixture.InstanceRoot, new MadeUpAdapter((Master, () => [])));
 
     [Fact]
     public async Task ASelectWhoseCallerLeftWhileItRuns_Stops()
@@ -102,7 +94,7 @@ public sealed class CommitLandingTests : IDisposable
         lock (log) log.Clear();
         IndexFiles.LogQueries(_fixture.InstanceRoot);
         using var left = new CancellationTokenSource();
-        var slow = Task.Run(() => index.Queries.SelectRows(AbandonedReadTests.ForeverSelect, left.Token));
+        var slow = Task.Run(() => index.Queries.SelectRows(AbandonedSelectTests.ForeverSelect, left.Token));
         InFlight();
 
         await Task.Run(() => index.Reconcile(holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot))
@@ -123,7 +115,7 @@ public sealed class CommitLandingTests : IDisposable
         index.Reconcile(holder, _fixture.DataFolder, [_fixture.Plugins[0]], GameRelease.Fallout4, _fixture.InstanceRoot);
         IndexFiles.LogQueries(_fixture.InstanceRoot);
         using var left = new CancellationTokenSource();
-        var slow = Task.Run(() => index.Queries.SelectRows(AbandonedReadTests.ForeverSelect, left.Token));
+        var slow = Task.Run(() => index.Queries.SelectRows(AbandonedSelectTests.ForeverSelect, left.Token));
         InFlight();
         index.Reconcile(holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
         IndexFiles.Execute(_fixture.InstanceRoot, "SET GLOBAL debug_checkpoint_abort = 'before_header'");
@@ -217,40 +209,7 @@ public sealed class GeneratedViewTests(CutDownPluginFixture fixture)
     }
 }
 
-public class ParallelPrepareParityTests
-{
-    [Fact]
-    public void IndexedDocuments_AreByteIdenticalToSequentialCodecOutput()
-    {
-        using var fixture = new PluginFixtureBuilder("parity")
-            .WithPlugin("Parity.esp", mod =>
-            {
-                var race = mod.Races.AddNew("ParityRace");
-                for (var i = 0; i < 300; i++)
-                {
-                    var npc = mod.Npcs.AddNew($"ParityNpc{i:D3}");
-                    npc.Race.SetTo(race.FormKey);
-                }
-                for (var i = 0; i < 300; i++) mod.Keywords.AddNew($"ParityKeyword{i:D3}");
-            }, origin: "ModA")
-            .BuildScattered();
-        var entry = fixture.Plugins.Single();
-        using var index = Indexes.Reconciled(fixture);
-        using var mod = Fallout4Mod.CreateFromBinaryOverlay(entry.Path, Fallout4Release.Fallout4);
-
-        var stored = index.Queries.Selected($"SELECT form_key, body FROM records WHERE record_type <> '{PluginHeader.RecordType}'")
-            .ToDictionary(row => row.GetProperty("form_key").GetString().Require(), row => row.GetProperty("body").GetString());
-        var expected = mod.EnumerateMajorRecords().ToDictionary(
-            record => record.FormKey.ToString(),
-            record => RecordTextCodec.SerializeToText(record, GameRelease.Fallout4));
-
-        Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), stored.Keys.Order(StringComparer.Ordinal));
-        var recordsWhoseStoredBodyDiffers = expected.Where(record => stored[record.Key] != record.Value).Select(record => record.Key).ToList();
-        Assert.Empty(recordsWhoseStoredBodyDiffers);
-    }
-}
-
-public sealed partial class PluginAddressComparisonTests
+public sealed class OtherCaseSqlDoorTests : CasedPlugin
 {
     [Fact]
     public void ASqlDoorFilterOnALinkUnderAnotherCase_MatchesTheLinkingRecord()
@@ -294,15 +253,8 @@ public sealed class ReadDuringAWriteTests : IDisposable
     }
 }
 
-public sealed partial class ReadOutOfMemoryTests : IDisposable
+public sealed class SelectOutOfMemoryTests : OneNpcPlugin
 {
-    private readonly PluginFixtureData _fixture = new PluginFixtureBuilder("read-out-of-memory")
-        .WithPlugin("Plugin.esp", mod => mod.Npcs.AddNew("Npc")).Build();
-
-    public void Dispose() => _fixture.Dispose();
-
-    private const string MoreThanAMegabyte = "SELECT n AS form_key FROM range(20000000) t(n) ORDER BY random()";
-
     [Fact]
     public void ASelectDuckDbRunsOutOfMemoryFor_IsRefusedSayingSo_AndHowToSelectBodies_NotAnsweredAsBadSql()
     {
@@ -456,33 +408,19 @@ public sealed class RecordTypeViewsTests
     }
 }
 
-[Collection(CutDownPluginCollection.Name)]
-public sealed class RecordsDocumentTableTests(CutDownPluginFixture fixture)
+public sealed class InactivePluginSqlDoorTests
 {
-    private static IModDisposeGetter OpenPlugin() => ModFactory.ImportGetter(
-        new ModPath(ModKey.FromFileName(RealDataPlugin.PluginFileName), RealDataPlugin.PluginPath),
-        GameRelease.Fallout4);
+    private static readonly string[] HoldingBetaInEachRelationAndARecordTypesView =
+    [
+        $"EXISTS (SELECT 1 FROM records WHERE plugin = '{BetaKey.Name}')",
+        $"EXISTS (SELECT 1 FROM form_lookup WHERE plugin = '{BetaKey.Name}')",
+        $"EXISTS (SELECT 1 FROM form_references WHERE source_plugin = '{BetaKey.Name}')",
+        $"EXISTS (SELECT 1 FROM holdings WHERE plugin = '{BetaKey.Name}')",
+        $"EXISTS (SELECT 1 FROM document_names WHERE plugin = '{BetaKey.Name}')",
+        $"EXISTS (SELECT 1 FROM cell_location WHERE plugin = '{BetaKey.Name}')",
+        $"EXISTS (SELECT 1 FROM npc_ WHERE plugin = '{BetaKey.Name}')",
+    ];
 
-    private int DocumentsOf(string where) =>
-        fixture.Index.Queries.Selected($"SELECT form_key FROM records WHERE {where}").Length;
-
-    [Fact]
-    public void EveryIndexedRecordHasOneDocument()
-    {
-        using var overlay = OpenPlugin();
-        const int theHeaderDocumentAddedBackBecauseAModHeaderIsNotAMajorRecordGetter = 1;
-        var expectedMeasuredFromTheBinaryBecauseTheCuratedSliceIsRegenerable = overlay.EnumerateMajorRecords().Count()
-            + theHeaderDocumentAddedBackBecauseAModHeaderIsNotAMajorRecordGetter;
-
-        var actual = DocumentsOf("TRUE");
-
-        Assert.True(expectedMeasuredFromTheBinaryBecauseTheCuratedSliceIsRegenerable > 0, "The cut-down plugin should contain records of indexed types.");
-        Assert.Equal(expectedMeasuredFromTheBinaryBecauseTheCuratedSliceIsRegenerable, actual);
-    }
-}
-
-public partial class RegistrationScopingTests
-{
     [Fact]
     public void APluginThatIsNotActive_IsInNoRelationTheSqlDoorReads()
     {
@@ -609,95 +547,6 @@ public sealed class SelectTests(SqlDoorFixture door) : IClassFixture<SqlDoorFixt
         Assert.Contains(("npc_", "editor_id"), columns);
         Assert.DoesNotContain(columns, column => column.Item1 == "view_columns");
     }
-}
-
-public sealed partial class SourceIngestParityTests(SourceParityFixture fixture) : IClassFixture<SourceParityFixture>
-{
-    [Fact]
-    public void TheSameRecordsExist_CompiledPluginAndNonCompiledPlugin()
-    {
-        var binary = AllFormKeysInOneUnpagedQuery(fixture.BinaryInstanceRoot).ToHashSet(StringComparer.Ordinal);
-        var source = AllFormKeysInOneUnpagedQuery(fixture.SourceInstanceRoot).ToHashSet(StringComparer.Ordinal);
-
-        Assert.True(binary.Count > 2000, $"fixture looks wrong: only {binary.Count} records");
-        Assert.True(
-            IndexFiles.Rows(fixture.BinaryInstanceRoot, "SELECT form_key FROM records WHERE record_type = 'refr'").Count > 0,
-            "fixture holds no placed references, which the tree embeds in their cells");
-        Assert.Equal(binary.Count, source.Count);
-        Assert.Empty(binary.Except(source, StringComparer.Ordinal));
-        Assert.Empty(source.Except(binary, StringComparer.Ordinal));
-    }
-
-    [Fact]
-    public void EveryRecordsDocument_IsByteIdentical_ExceptOnePinnedOverlayVsDeepParseCellDivergence()
-    {
-        var binaryDocuments = DocumentsIn(fixture.BinaryInstanceRoot);
-        var sourceDocuments = DocumentsIn(fixture.SourceInstanceRoot);
-
-        var mismatched = MismatchedFormKeys(binaryDocuments, sourceDocuments);
-
-        Assert.Equal("cell=1", CountsByRecordType(mismatched, binaryDocuments));
-
-        var binaryBody = binaryDocuments[mismatched[0]].Body;
-        var sourceBody = sourceDocuments[mismatched[0]].Body;
-        Assert.Contains("\"Break2\"", binaryBody, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"Break2\"", sourceBody, StringComparison.Ordinal);
-        Assert.Equal(StripVersioningBlock(binaryBody), StripVersioningBlock(sourceBody));
-    }
-
-    [Theory]
-    [InlineData("holdings")]
-    [InlineData("cell_location")]
-    [InlineData("form_references")]
-    [InlineData("document_names")]
-    public void ASideTablesRows_AreIdentical_CompiledPluginAndNonCompiledPlugin(string relation)
-    {
-        var binary = RowsOf(fixture.BinaryInstanceRoot, relation);
-        var source = RowsOf(fixture.SourceInstanceRoot, relation);
-
-        Assert.True(binary.Count > 0, $"the fixture produced no {relation} rows");
-        var onlyBinary = binary.Except(source, StringComparer.Ordinal).ToList();
-        var onlySource = source.Except(binary, StringComparer.Ordinal).ToList();
-        Assert.True(
-            binary.SequenceEqual(source, StringComparer.Ordinal),
-            $"{relation}: {binary.Count} rows from the plugin file, {source.Count} from plugin source." +
-            $"\nOnly plugin file:\n{string.Join('\n', onlyBinary.Take(20))}\nOnly plugin source:\n{string.Join('\n', onlySource.Take(20))}");
-    }
-
-    private static IEnumerable<string> AllFormKeysInOneUnpagedQuery(string instanceRoot) =>
-        IndexFiles.Rows(instanceRoot, "SELECT form_key FROM records").Select(row => row[0]);
-
-    private static DocumentsByFormKey DocumentsIn(string instanceRoot) =>
-        IndexFiles.Rows(instanceRoot, "SELECT form_key, record_type, body FROM records")
-            .ToDictionary(row => row[0], row => (row[1], row[2]), StringComparer.Ordinal);
-
-    private static List<string> MismatchedFormKeys(
-        DocumentsByFormKey binaryDocuments,
-        DocumentsByFormKey sourceDocuments) =>
-        [.. binaryDocuments
-            .Where(binary => !sourceDocuments.TryGetValue(binary.Key, out var source) || binary.Value.Body != source.Body)
-            .Select(binary => binary.Key)];
-
-    private static string CountsByRecordType(
-        List<string> formKeys, DocumentsByFormKey documents) =>
-        string.Join(", ", formKeys
-            .GroupBy(formKey => documents[formKey].RecordType, StringComparer.Ordinal)
-            .OrderByDescending(group => group.Count())
-            .Select(group => $"{group.Key}={group.Count()}"));
-
-    private static string StripVersioningBlock(string body) =>
-        Regex.Replace(body, "\"Versioning\": \\[[^\\]]*\\]", "\"Versioning\": []");
-
-    private static List<string> RowsOf(string instanceRoot, string relation) =>
-        [.. IndexFiles.Rows(instanceRoot, relation == "holdings" ? HoldingsWithNoOrderForChildrenFiledByName : $"SELECT * FROM {relation}").Select(row => string.Join(" | ", row))];
-
-    private static readonly string HoldingsWithNoOrderForChildrenFiledByName = $"""
-        SELECT plugin, origin, parent, child, slot, CASE WHEN slot IN ({FiledSlots}) THEN NULL ELSE slot_index END
-        FROM holdings ORDER BY ALL
-        """;
-
-    private static string FiledSlots =>
-        string.Join(", ", new[] { "qust", "dial" }.SelectMany(RecordTypes.For(GameRelease.Fallout4).FileSlotsOf).Select(slot => $"'{slot}'"));
 }
 
 public sealed class SqlDoorSchemaTests(SqlDoorSchemaTests.TwoCopies copies) : IClassFixture<SqlDoorSchemaTests.TwoCopies>
@@ -832,25 +681,11 @@ public sealed class SqlDoorSealTests(SqlDoorFixture fixture) : IClassFixture<Sql
     public void AFilterOfThePublicRelations_IsAccepted(string sql) => Assert.True(fixture.Index.Accepts(sql));
 }
 
-public sealed partial class StreamedSelectTests : IDisposable
+public sealed class StreamedRowsTests : MadeUpMasterAndLater
 {
-    private const string Master = "Master.esm";
-    private const string Later = "Later.esp";
-    private const int Records = 100;
     private const long SmallMemoryLimit = 40_000_000;
     private const int BodyLength = 2_000;
     private const int BodyCountAFifthOverTheSmallLimit = 24_000;
-
-    private readonly PluginFixtureData _fixture = new PluginFixtureBuilder("streamed-select")
-        .WithPlugin(Master).WithPlugin(Later).Build();
-
-    public void Dispose() => _fixture.Dispose();
-
-    private static IEnumerable<PluginDocument> Items(string plugin, int count, int nameLength = 10) => Enumerable.Range(0, count).Select(i =>
-    {
-        var formKey = $"{0x800 + i:X6}:{plugin}";
-        return new PluginDocument("misc", formKey, $$"""{"FormKey": "{{formKey}}", "EditorID": "Item{{i}}", "Name": "{{new string('x', nameLength)}}"}""");
-    });
 
     [Fact]
     public async Task ASelectPausedAfterItsFirstRow_HoldsNoWriteBack_AndReadsOnAsTheIndexWasWhenItStarted()

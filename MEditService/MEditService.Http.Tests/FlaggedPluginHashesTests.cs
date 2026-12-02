@@ -13,8 +13,6 @@ public sealed class FlaggedPluginHashesApiTests(LoadedApiFixture<TestPluginFixtu
 {
     private readonly ScratchDirectory _root = new("api-flagged-plugin-hashes-");
 
-    private HttpClient Client => loaded.Client;
-
     public void Dispose() => _root.Dispose();
 
     private string SmallPlugin()
@@ -29,7 +27,7 @@ public sealed class FlaggedPluginHashesApiTests(LoadedApiFixture<TestPluginFixtu
     {
         var path = SmallPlugin();
 
-        var response = await Client.PostAsJsonAsync("/plugin-files/flagged-hashes", new { gameRelease = "Fallout4", files = new[] { new { path, flags = new Dictionary<string, bool> { ["Small"] = true } } } });
+        var response = await loaded.Client.PostAsJsonAsync("/plugin-files/flagged-hashes", new { gameRelease = "Fallout4", files = new[] { new { path, flags = new Dictionary<string, bool> { ["Small"] = true } } } });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var answered = Assert.Single((await response.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray());
@@ -43,7 +41,7 @@ public sealed class FlaggedPluginHashesApiTests(LoadedApiFixture<TestPluginFixtu
         var plugin = SmallPlugin();
         var small = new Dictionary<string, bool> { ["Small"] = true };
 
-        var response = await Client.PostAsJsonAsync("/plugin-files/flagged-hashes", new { gameRelease = "Fallout4", files = new[] { new { path = gone, flags = small }, new { path = plugin, flags = small } } });
+        var response = await loaded.Client.PostAsJsonAsync("/plugin-files/flagged-hashes", new { gameRelease = "Fallout4", files = new[] { new { path = gone, flags = small }, new { path = plugin, flags = small } } });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var answered = (await response.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray().ToArray();

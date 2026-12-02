@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { installs, modsViewOn } from './modsViewOn';
-import { answers, seen } from './modsVscode';
+import { installs, modsViewOn } from '../../test/support/modsViewOn';
+import { answers, seen } from '../../test/support/modsVscode';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { Refusal } from '../../drivingLib/refusal';
 import { downloadedFileRowFixture } from '../../test/support/downloadedFileRowFixture';
@@ -12,7 +12,7 @@ import type { DownloadedFileRow, LocatedDownloadedFileRow, UpgradeCandidate } fr
 import { recordingReporter, type RecordingReporter } from '../../test/support/surfacingDoubles';
 import { installing, answering, ON_THE_PAGE } from './installScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 type View = ReturnType<typeof installing>;
 

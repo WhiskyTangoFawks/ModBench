@@ -71,6 +71,9 @@ internal static class Announcements
     internal static IReadOnlyList<INotification> Since(this InMemoryNotificationPublisher notifications, int count) =>
         [.. notifications.Notifications.Skip(count)];
 
+    internal static LoadOrderStatusNotification[] StatusesPublished(InMemoryNotificationPublisher notifications) =>
+        [.. notifications.Notifications.OfType<LoadOrderStatusNotification>()];
+
     /// <summary>Without each validation's statuses: the validating ones, and the one that closes them.</summary>
     internal static IReadOnlyList<INotification> WithoutValidations(this IEnumerable<INotification> notifications)
     {

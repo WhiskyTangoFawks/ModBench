@@ -12,7 +12,7 @@ using static MEditService.RecordIndex.Tests.TestSupport.Announcements;
 
 namespace MEditService.RecordIndex.Tests;
 
-public sealed partial class CompiledHeaderFollowsFileTests
+public sealed class CompiledHeaderAnnouncementTests : BuiltPluginBesideABystander
 {
     [Fact]
     public void AHeaderThatReadsTheSame_AnnouncesNothingOfItsPlugin()
@@ -207,6 +207,40 @@ public sealed class EveryChangeIsNamedTests
     private static bool NamesTheReferrerOrSaysEverything(IEnumerable<INotification> announced, PluginAddress plugin, string formKey) =>
         announced.Any(n => n is RecordIndexChangedNotification
             || n is RowsChangedNotification rows && rows.Plugin.Equals(plugin) && rows.Keys.Contains(formKey));
+}
+
+public sealed class FailedStatusPublicationTests : IDisposable
+{
+    private readonly ScatteredFixtureData _fixture = new PluginFixtureBuilder("failed-status")
+        .WithPlugin("A.esp", mod => mod.Npcs.AddNew("FromA"), origin: "ModA")
+        .WithPlugin("B.esp", mod => mod.Npcs.AddNew("FromB"), origin: "ModB")
+        .BuildScattered();
+
+    public void Dispose() => _fixture.Dispose();
+
+    [Fact]
+    public async Task AFailedState_IsNeverReadBeforeTheStatusAnsweringItsVersion()
+    {
+        var faults = new InMemoryNotificationPublisher();
+        var holder = new LoadOrderHolder();
+        using var index = Indexes.Open(holder, notifications: faults);
+        index.Reconcile(holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
+        faults.FaultsOn = n => n is PluginChangedNotification;
+        PluginBinaries.Rewrite(_fixture.Plugins[0].Path, mod => mod.Npcs.AddNew("WrittenByAnotherTool"));
+        var versionAnswered = index.Status.Version;
+
+        var readEarly = await Waits.EverSeenWhile(
+            () => index.Status is { State: LoadOrderState.Failed } status && status.Version <= versionAnswered,
+            () =>
+            {
+                holder.Apply(SnapshotPlugins.Snapshot(_fixture.DataFolder, _fixture.InstanceRoot, GameRelease.Fallout4, [_fixture.Plugins[0]]));
+                index.SignalChange();
+                Waits.Reached(() => index.Status.State == LoadOrderState.Failed, "the check's failure");
+            });
+
+        Assert.Equal(LoadOrderState.Failed, index.Status.State);
+        Assert.False(readEarly);
+    }
 }
 
 public sealed class IndexAnnouncementTests : IDisposable
@@ -453,54 +487,5 @@ public sealed class RowsChangedNotificationTests
         Assert.Contains(fixture.EmbedCell, rowsChanged.Keys);
         Assert.Contains(fixture.TemporaryRef, rowsChanged.Keys);
         Assert.DoesNotContain(fixture.PersistentRef, rowsChanged.Keys);
-    }
-}
-
-public sealed partial class SourceIngestParityTests
-{
-    [Fact]
-    public void AFreshlyIngestedRealPlugin_ValidatesClean_AndAnnouncesNothingOfIt()
-    {
-        using var scratch = new ScratchDirectory("medit-source-parity-validates-");
-        var partnerPath = Path.Combine(scratch, "Partner.esp");
-        PluginBinaries.Rewrite(partnerPath, mod => mod.Npcs.AddNew("PartnerNpc"));
-        var partner = new LoadOrderEntry("Partner.esp", partnerPath, "PartnerMod", 1, Enabled: true, Winning: true);
-        var notifications = new InMemoryNotificationPublisher();
-        using var index = Indexes.Reconciled(
-            scratch,
-            [
-                new LoadOrderEntry(RealDataPlugin.PluginFileName, Path.Combine(fixture.ModFolder, RealDataPlugin.PluginFileName), SourceParityFixture.Origin, 0, Enabled: true, Winning: true),
-                partner,
-            ],
-            Directory.CreateDirectory(Path.Combine(scratch, "instance")).FullName,
-            notifications: notifications);
-
-        var announced = index.AnnouncedByChecks(notifications, () => Announcements.Touched(partner));
-
-        Assert.All(announced, n => Assert.True(Announcements.PluginChanged(partner)(n)));
-        Assert.Empty(index.Status.Failures);
-    }
-}
-
-public sealed partial class ValidateByStampsTests
-{
-    [Fact]
-    public void ADirtyDocumentUnchangedSinceTheLastValidation_IsNotAnnouncedAgain()
-    {
-        _mod.HandEdit(Npc, "\"FixtureNpc\"", "\"RenamedByHand\"");
-        _index.NextCheck();
-
-        var announced = _index.AnnouncedByChecks(_notifications, () => _partner.RenamedByHand(_index));
-
-        Assert.DoesNotContain(announced, Announcements.RowsChanged(_npc));
-        Assert.DoesNotContain(announced, Announcements.PluginChanged(_mod));
-    }
-
-    [Fact]
-    public void AnExteriorCellsDocument_IsADocumentTheRowsWereDerivedFrom_SoAQuietValidationLeavesItsPluginAlone()
-    {
-        var announced = _index.AnnouncedByChecks(_notifications, () => _partner.RenamedByHand(_index));
-
-        Assert.DoesNotContain(announced, Announcements.PluginChanged(_mod));
     }
 }

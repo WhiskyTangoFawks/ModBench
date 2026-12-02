@@ -6,7 +6,7 @@ import { document, host, Location, Range, Uri, CompletionItemKind, type FakeDocu
 import { instanceHolding, symbolsOver } from './symbolsOver';
 import { mEditNames, spelledName } from './mEditNames';
 import type { DocumentName, MEditClient, PluginFilePaths, PluginAddress } from '../../client';
-import { type EntryNames, type SymbolOwner, type EntrySymbol, type PlaceInFile, heldTexts, type HeldTexts, type PlacedCopy, type PluginName, type PluginSymbol, type SymbolReading, type FileChanges } from '../../symbolNames/symbolNames';
+import { type SymbolOwner, type EntrySymbol, type PlaceInFile, heldTexts, type HeldTexts, type PlacedCopy, type PluginName, type PluginSymbol, type SymbolReading, type FileChanges } from '../../symbolNames/symbolNames';
 import { FileConflictLookup, type StackedFile } from '../../instanceLoader/fileConflictIndex';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { pluginMetadataFixture, cancellableToken } from '../../test/support/fixtures';
@@ -28,12 +28,12 @@ import { ambientWrites } from '../../instanceLoader/ambientWrites';
 import { REQUESTS_AT_ONCE } from '../../ports/bounded';
 import { FEATURE_FILE, AT, PATH, NAMED_FILE, OWN, FEATURE_LOOSE, naming } from './languageFeaturesScene';
 import { ENTRY_MODLIST, ENTRY_UNREAD, place, MARKED, entryMod, entrySeparator, entryDownloadedFile, profile, spelled, locationAt, SHOW_BASE_MOD, type EntryOptions, entryLanguage, entryRenamed } from './entryScene';
-import { FILE_TEXT, HOLDER, FILE_SOURCE, FILE_FILE, ARCHIVE, PLACED, AT_PATH, FILE_LOOSE, FILE_NONE, fileLanguage, FILE_ROW, atCopy } from './fileScene';
+import { FILE_SOURCE, ARCHIVE, AT_PATH, FILE_LOOSE, FILE_NONE, fileLanguage, atCopy } from './fileScene';
 import { PLUGIN_BASE, PLUGINS_TXT, ownerThatCannotReadAFile, pluginLanguage, pluginRenamed, DATA } from './pluginScene';
 import { RECORD_GUN, recordModA, RECORD_GUN_FILE, RECORD_GUN_TEXT, RECORD, MEMBER, kind } from './recordScene';
 import { SCRIPT_SOURCE, SCRIPT_TEXT, SCRIPTS, OTHER_FILE, scriptNamedIn, SCRIPT_NAMED, SCRIPT_NONE, type ScriptStanding, SCRIPT_JUDGING, scriptLanguage, SCRIPT_NAMES_NOTHING, scriptAsked, goneOn } from './scriptScene';
 import { COPY, goToMod, goToSeparator, goToFileRow, goToSetup } from './goToScene';
-import { REFERENCED_BY_BASE, REFERENCED_BY_GUN, referencedByMod, referencedBySeparator, referencedByDownloadedFile, referencedByPluginRow, referencedByRecordRow, referencedByFileRow, referencedBySetup, pickedIn } from './referencedByScene';
+import { REFERENCED_BY_BASE, REFERENCED_BY_GUN, referencedBySetup, pickedIn } from './referencedByScene';
 
 describe('each language feature asks the symbol under the place, of whatever kind (symbols.md, The features)', () => {
   it('asks a plugin\'s name inside a FormKey of the plugin, not the record', async () => {
@@ -274,19 +274,6 @@ describe('Go to Symbol in Workspace on a mod, a separator, a downloaded file or 
   });
 });
 
-describe('referenced by on a mod (commands.md, `referenced by` under Symbol)', () => {
-  it.each<[string, object, string, string]>([
-    ['a mod', { argument: entryMod('Base Mod') }, 'Base Mod', 'modbench.modReferencedBy'],
-    ['a separator', { argument: { kind: 'separator', name: 'Gear' } }, 'Gear', 'modbench.separatorReferencedBy'],
-  ])('lists the places the owners report for %s, titled with its name', async (_what, row, name, contextValue) => {
-    entryLanguage(undefined);
-
-    await host.run('modbench.symbol.referencedBy', row);
-
-    expect(host.referencesShown).toEqual([expect.objectContaining({ title: `Referenced By: ${name}`, contextValue, location: locationAt(1) })]);
-  });
-});
-
 describe('Go to Symbol in Workspace on a file (symbols.md, The features, story 4)', () => {
   const listed = async (query: string) => (await host.workspaceSymbols(query)).map(({ name, location }) => [name, location]);
 
@@ -389,22 +376,6 @@ describe('completion at a path (symbols.md, The features, story 5)', () => {
   });
 });
 
-describe('referenced by on a file (commands.md, `referenced by` under Symbol)', () => {
-  it('lists the records that name its path in the Data folder, titled with the path', async () => {
-    const { client } = fileLanguage({
-      copies: [{ formKey: HOLDER, plugin: { name: 'Mod.esp', origin: 'Mod' }, document: { kind: 'OwnFile', location: FILE_SOURCE }, ranges: [PLACED] }], leftOut: [],
-    });
-    host.holds([document(FILE_SOURCE, FILE_TEXT)]);
-
-    await host.run('modbench.symbol.referencedBy', FILE_ROW);
-
-    expect(client.calls.filter(({ method }) => method === 'getPlacedFileReferences').map(({ args }) => args)).toEqual([[FILE_FILE, undefined]]);
-    expect(host.referencesShown).toEqual([expect.objectContaining({
-      title: `Referenced By: ${FILE_FILE}`, contextValue: 'modbench.fileReferencedBy', location: new Location(Uri.file(FILE_SOURCE), new Range(0, PLACED.start.character, 0, PLACED.end.character)),
-    })]);
-  });
-});
-
 describe('Rename Symbol on a plugin\'s name is the plugin\'s rename (symbols.md, The features, story 6)', () => {
   const PLUGINS_MARKED = '*Mid.esp\r\n*bas|e.ESM\r\n';
   const pluginNaming = (name?: string) => pluginLanguage({ owner: { ...ownerThatCannotReadAFile, nameAt: () => Promise.resolve(name === undefined ? undefined : { name }) } });
@@ -442,19 +413,6 @@ describe('Rename Symbol on a plugin in the game folder', () => {
 
     await expect(host.rename(PLUGINS_TXT, 'Fall|out4.esm\r\n', 'New.esm')).rejects.toThrow('Fallout4.esm is a plugin in the game folder, not in a mod: only a plugin in a mod renames.');
     expect(pluginRenamed()).toEqual([]);
-  });
-});
-
-describe('referenced by on a plugin (commands.md, `referenced by` under Symbol)', () => {
-  it('lists what names the plugin, titled with its row name, anchored at a place a file names it where no active plugin holds its header', async () => {
-    pluginLanguage();
-    host.holds([document(PLUGINS_TXT, '*Base.esm\r\n')]);
-
-    await host.run('modbench.symbol.referencedBy', { argument: { kind: 'plugin', plugin: PLUGIN_BASE } });
-
-    expect(host.referencesShown).toEqual([expect.objectContaining({
-      title: 'Referenced By: Base.esm (Base Mod)', contextValue: 'modbench.pluginReferencedBy', location: new Location(Uri.file(PLUGINS_TXT), new Range(0, 1, 0, 9)),
-    })]);
   });
 });
 
@@ -1046,81 +1004,6 @@ describe('Go to Symbol in Workspace opens the copy the user picks (symbols.md, T
     expect(reporter.shownFailures).toEqual([
       { severity: 'error', message: `Go to Symbol in Workspace cannot open RustyGun [${WORKSPACE_GUN}].`, detail: 'The file is gone.' },
     ]);
-  });
-});
-
-const PLACES_MODLIST = '/profiles/Default/modlist.txt';
-const placeAt = (line: number): PlaceInFile => ({ file: PLACES_MODLIST, start: { line, character: 1 }, end: { line, character: 9 } });
-const placesAt = (line: number) => new Location(Uri.file(PLACES_MODLIST), new Range(line, 1, line, 9));
-const PLACES_UNREAD = '/userlist.yaml: it does not read';
-const reading = (lines: number[], leftOut: string[] = []) => ({ references: lines.map(placeAt), leftOut });
-
-function referencedBy(readings: ReturnType<typeof reading>[], name = 'Base Mod') {
-  const owner: EntryNames = { listed: () => Promise.resolve([]), read: () => Promise.resolve(readings.shift() ?? reading([])), nameAt: () => Promise.resolve(undefined) };
-  const instance = instanceHolding(instanceValueFixture({ mods: [{ kind: 'mod', name: 'Base Mod', enabled: true }] }));
-  const made = symbolsOver({ instance, entryOwners: [owner] });
-  host.holds([document(PLACES_MODLIST, '+Base Mod\n'.repeat(8))]);
-  return { ...made, instance, shown: host.run('modbench.symbol.referencedBy', { argument: { kind: 'mod', name } }) };
-}
-
-const placesListed = async () => {
-  const [input] = host.referencesShown;
-  await input?.resolve();
-  return input?.resolve();
-};
-
-describe('referenced by lists the places in VS Code\'s References view (commands.md, `referenced by` under Symbol)', () => {
-  it('titles the list with its subject, under its context value, anchored at the first place', async () => {
-    await referencedBy([reading([2, 4])]).shown;
-
-    expect(host.referencesShown).toEqual([expect.objectContaining({ title: 'Referenced By: Base Mod', contextValue: 'modbench.modReferencedBy', location: placesAt(2) })]);
-  });
-
-  it('notifies of each file it could not read, a gesture that landed in part (common.md, Reporting)', async () => {
-    const { reporter, shown } = referencedBy([reading([2], [PLACES_UNREAD, '/b: gone'])]);
-    await shown;
-
-    expect([reporter.reports, reporter.shownFailures]).toEqual([[{
-      severity: 'warning', message: 'Referenced by on Base Mod could not read every file that may name it.', detail: `${PLACES_UNREAD}\n/b: gone`,
-    }], []]);
-  });
-
-  it.each([
-    ['no file names it', [], 'No file names it.'],
-    ['no file that could be read names it', [PLACES_UNREAD], 'No file that could be read names it.'],
-  ])('says that %s, which leaves the view where it was', async (_case, unread, why) => {
-    const { reporter, shown } = referencedBy([reading([], unread)]);
-    await shown;
-
-    expect([host.referencesShown, reporter.reports.filter(({ severity }) => severity === 'error').map(({ message, detail }) => [message, detail])])
-      .toEqual([[], [['Could not list where files name Base Mod.', why]]]);
-  });
-
-  it('says why it cannot list, where the symbol names nothing', async () => {
-    const { reporter, shown } = referencedBy([reading([2])], 'Gone Mod');
-    await shown;
-
-    expect([host.referencesShown, reporter.reports.map(({ severity, detail }) => [severity, detail])]).toEqual([[], [['error', 'Mods lists no mod named Gone Mod.']]]);
-  });
-});
-
-describe('the line above the list, read again (common.md, States, story 3)', () => {
-  it.each([
-    { found: [], unread: [], message: 'No references found.' },
-    { found: [], unread: [PLACES_UNREAD], message: 'No references found in the files that could be read.' },
-    { found: [0, 1], unread: [PLACES_UNREAD], message: undefined },
-  ])('is $message where $found.length places are found and $unread.length files are unread', async ({ found, unread, message }) => {
-    await referencedBy([reading([0]), reading(found, unread)]).shown;
-
-    expect((await placesListed())?.message).toBe(message);
-  });
-
-  it('says why, and lists nothing, where the symbol names nothing on the read again', async () => {
-    const { instance, reporter, shown } = referencedBy([reading([0])]);
-    await shown;
-    instance.land(instanceValueFixture({ mods: [] }));
-
-    expect([(await placesListed())?.message, reporter.reports.map(({ detail }) => detail)]).toEqual(['No references found in the files that could be read.', ['Mods lists no mod named Base Mod.']]);
   });
 });
 
@@ -1733,49 +1616,6 @@ describe('go to with no row clicked (commands.md, The entry point supplies what 
     await run();
 
     expect([presented, host.executed.filter(([id]) => id !== 'setContext')]).toEqual([[], [['workbench.action.showAllSymbols']]]);
-  });
-});
-
-describe('referenced by lists where files name the symbol a row stands for (commands.md, `referenced by` under Symbol)', () => {
-  it.each<[string, unknown, string]>([
-    ['a mod row', referencedByMod, 'Base Mod'],
-    ['a separator row', referencedBySeparator, 'Gear'],
-    ['a downloaded file row', referencedByDownloadedFile, 'Patch-1.7z'],
-    ['a plugin row', referencedByPluginRow, 'Base.esm (Base Mod)'],
-    ['a record row', referencedByRecordRow, REFERENCED_BY_GUN],
-    ['a file row', referencedByFileRow, 'meshes/a.nif'],
-  ])('asks for the symbol of %s', async (_what, row, subject) => {
-    const { listed, run } = referencedBySetup();
-
-    await run(row);
-
-    expect(listed()).toEqual([`Referenced By: ${subject}`]);
-  });
-
-  it('asks for the one selected row when none is given, without asking for a symbol', async () => {
-    const { listed, run } = referencedBySetup({ selection: [referencedByPluginRow] });
-
-    await run();
-
-    expect([listed(), host.quickPicks]).toEqual([['Referenced By: Base.esm (Base Mod)'], []]);
-  });
-
-  it('opens the pick when several rows are selected, and asks about the symbol picked', async () => {
-    const { listed, run } = referencedBySetup({ selection: [referencedByPluginRow, referencedByMod] });
-
-    const running = run();
-    await pickedIn('Gea', 'Gear');
-    await running;
-
-    expect(listed()).toEqual(['Referenced By: Gear']);
-  });
-
-  it('refuses a row that stands for no symbol, saying why', async () => {
-    const { listed, reporter, run } = referencedBySetup();
-
-    await run({ a: 'row of no symbol' });
-
-    expect([listed(), reporter.reports.map(({ severity, detail }) => [severity, detail])]).toEqual([[], [['error', 'It is not a symbol.']]]);
   });
 });
 

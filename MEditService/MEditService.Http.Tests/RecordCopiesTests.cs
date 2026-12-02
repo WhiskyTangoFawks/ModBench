@@ -7,15 +7,13 @@ using static MEditService.Http.Tests.TestSupport.QueriedPluginsFixture;
 
 namespace MEditService.Http.Tests;
 
-public sealed partial class QueryRecordIndexApiTests(LoadedApiFixture<QueriedPluginsFixture> loaded)
-    : IClassFixture<LoadedApiFixture<QueriedPluginsFixture>>
+[Collection(QueriedApiCollection.Name)]
+public sealed class RecordCopiesApiTests(LoadedApiFixture<QueriedPluginsFixture> loaded)
 {
-    private HttpClient Client => loaded.Client;
-
     [Fact]
     public async Task TheOwnersOfARecordNoPluginHolds_AreNone()
     {
-        var owners = await Client.GetFromJsonAsync<JsonElement>(new Uri("/records/000FFF:Nowhere.esp/owners", UriKind.Relative));
+        var owners = await loaded.Client.GetFromJsonAsync<JsonElement>(new Uri("/records/000FFF:Nowhere.esp/owners", UriKind.Relative));
 
         Assert.Equal(0, owners.GetArrayLength());
     }
@@ -23,13 +21,13 @@ public sealed partial class QueryRecordIndexApiTests(LoadedApiFixture<QueriedPlu
     [Fact]
     public async Task AComparisonOfARecordNoPluginHolds_IsAnsweredWithNothingFound()
     {
-        var response = await Client.GetAsync(new Uri("/records/000FFF:Nowhere.esp/compare", UriKind.Relative));
+        var response = await loaded.Client.GetAsync(new Uri("/records/000FFF:Nowhere.esp/compare", UriKind.Relative));
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     private async Task<string> FormKeyOf(string type) =>
-        (await Client.GetFromJsonAsync<JsonElement>($"/records?plugin={UserPlugin}&origin={UserMod}&type={type}"))
+        (await loaded.Client.GetFromJsonAsync<JsonElement>($"/records?plugin={UserPlugin}&origin={UserMod}&type={type}"))
             .GetProperty("items")[0].GetProperty("formKey").GetString().Require();
 
     private static object CopyIn(string formKey) => new { formKey, plugin = new { name = UserPlugin, origin = UserMod } };
@@ -39,7 +37,7 @@ public sealed partial class QueryRecordIndexApiTests(LoadedApiFixture<QueriedPlu
     {
         var (keyword, npc) = (await FormKeyOf("kywd"), await FormKeyOf("npc_"));
 
-        var response = await Client.PostAsJsonAsync("/records/compare", new { copies = new[] { CopyIn(keyword), CopyIn(npc) } });
+        var response = await loaded.Client.PostAsJsonAsync("/records/compare", new { copies = new[] { CopyIn(keyword), CopyIn(npc) } });
 
         var answer = (await Wire.Answer(response)).GetProperty("compare");
         var columns = answer.GetProperty("overrides").EnumerateArray().ToList();
@@ -52,7 +50,7 @@ public sealed partial class QueryRecordIndexApiTests(LoadedApiFixture<QueriedPlu
     {
         var (keyword, npc) = (await FormKeyOf("kywd"), await FormKeyOf("npc_"));
 
-        var response = await Client.PostAsJsonAsync("/records/copy-states", new { formKeys = new[] { keyword, npc } });
+        var response = await loaded.Client.PostAsJsonAsync("/records/copy-states", new { formKeys = new[] { keyword, npc } });
 
         var records = (await Wire.Answer(response)).EnumerateArray().ToList();
         Assert.Equal([keyword, npc], records.Select(r => r.GetProperty("formKey").GetString()));
@@ -64,7 +62,7 @@ public sealed partial class QueryRecordIndexApiTests(LoadedApiFixture<QueriedPlu
     [Fact]
     public async Task OneRecordWithAPluginsText_IsThatPluginsColumnReadFromIt()
     {
-        var response = await Client.PostAsJsonAsync(
+        var response = await loaded.Client.PostAsJsonAsync(
             $"/records/{Uri.EscapeDataString(await FormKeyOf("kywd"))}/compare",
             new { plugin = new { name = UserPlugin, origin = UserMod }, documentText = "{ not json" });
 
@@ -76,7 +74,7 @@ public sealed partial class QueryRecordIndexApiTests(LoadedApiFixture<QueriedPlu
     [Fact]
     public async Task OneRecordNoPluginIndexes_WithAText_Is404()
     {
-        var response = await Client.PostAsJsonAsync(
+        var response = await loaded.Client.PostAsJsonAsync(
             $"/records/{Uri.EscapeDataString("00DEAD:Nowhere.esp")}/compare",
             new { plugin = new { name = UserPlugin, origin = UserMod }, documentText = "{}" });
 

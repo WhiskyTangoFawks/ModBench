@@ -72,14 +72,15 @@ public sealed class ResolveNamesApiTests(LoadedApiFixture<TestPluginFixture> loa
     }
 }
 
-public sealed partial class QueryRecordIndexApiTests
+[Collection(QueriedApiCollection.Name)]
+public sealed class RecordListingsApiTests(LoadedApiFixture<QueriedPluginsFixture> loaded)
 {
     [Theory]
     [InlineData("plugin=Any.esp")]
     [InlineData("origin=AnyMod")]
     public async Task ARecordListNamingOnlyHalfAPluginsAddress_IsRefused(string half)
     {
-        var response = await Client.GetAsync($"/records?{half}&type=npc_");
+        var response = await loaded.Client.GetAsync($"/records?{half}&type=npc_");
 
         var problem = await response.AssertIsProblem(HttpStatusCode.BadRequest);
         Assert.Equal(
@@ -90,13 +91,13 @@ public sealed partial class QueryRecordIndexApiTests
     [Fact]
     public async Task AQuestionAboutAPluginsRecords_IsAnsweredWithTheRowsAndThenTheRecord()
     {
-        var page = await Client.GetFromJsonAsync<JsonElement>($"/records?plugin={UserPlugin}&origin={UserMod}&type=npc_&limit=10");
+        var page = await loaded.Client.GetFromJsonAsync<JsonElement>($"/records?plugin={UserPlugin}&origin={UserMod}&type=npc_&limit=10");
 
         Assert.Equal(1, page.GetProperty("total").GetInt32());
         var summary = page.GetProperty("items")[0];
         Assert.Equal("QueriedNpc", summary.GetProperty("editorId").GetString());
 
-        var detail = await Client.Record(summary.GetProperty("formKey").GetString().Require());
+        var detail = await loaded.Client.Record(summary.GetProperty("formKey").GetString().Require());
         Assert.Equal("QueriedNpc", detail.GetProperty("editorId").GetString());
         var height = detail.GetProperty("fields").EnumerateArray()
             .Single(f => f.GetProperty("metadata").GetProperty("name").GetString() == "HeightMax");
@@ -106,10 +107,10 @@ public sealed partial class QueryRecordIndexApiTests
     [Fact]
     public async Task AContainersChildren_CarryTheirName()
     {
-        var quests = await Client.GetFromJsonAsync<JsonElement>($"/records?plugin={UserPlugin}&origin={UserMod}&type=qust&limit=10");
+        var quests = await loaded.Client.GetFromJsonAsync<JsonElement>($"/records?plugin={UserPlugin}&origin={UserMod}&type=qust&limit=10");
         var questFk = Uri.EscapeDataString(quests.GetProperty("items")[0].GetProperty("formKey").GetString().Require());
 
-        var children = await Client.GetFromJsonAsync<JsonElement>($"/plugins/{UserPlugin}/records/{questFk}/children?origin={UserMod}");
+        var children = await loaded.Client.GetFromJsonAsync<JsonElement>($"/plugins/{UserPlugin}/records/{questFk}/children?origin={UserMod}");
 
         Assert.Equal("Greeting", children[0].GetProperty("fullName").GetString());
     }
@@ -120,7 +121,7 @@ public sealed partial class QueryRecordIndexApiTests
     public async Task ARecordSearch_NamingSeveralTypesOrNone_ListsTheRecordsOfEachOfThem(
         string types, string[] expectedAmong, bool listsTheNpc)
     {
-        var page = await Client.GetFromJsonAsync<JsonElement>($"/records?plugin={UserPlugin}&origin={UserMod}&limit=50&{types}");
+        var page = await loaded.Client.GetFromJsonAsync<JsonElement>($"/records?plugin={UserPlugin}&origin={UserMod}&limit=50&{types}");
 
         var listed = EditorIds(page.GetProperty("items")).Order().ToList();
         Assert.All(expectedAmong, id => Assert.Contains(id, listed));
@@ -130,18 +131,19 @@ public sealed partial class QueryRecordIndexApiTests
     [Fact]
     public async Task TheRecordTypesOfARecordThePluginDoesNotHold_AreAnsweredWithNothingFound()
     {
-        var response = await Client.GetAsync($"/plugins/{UserPlugin}/records/000FFF%3ANowhere.esp/child-record-types?origin={UserMod}");
+        var response = await loaded.Client.GetAsync($"/plugins/{UserPlugin}/records/000FFF%3ANowhere.esp/child-record-types?origin={UserMod}");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 }
 
-public sealed partial class SuccessStatusApiTests
+[Collection(LoadedApiCollection.Name)]
+public sealed class CreatableRecordTypesApiTests(LoadedApiFixture<TestPluginFixture> loaded)
 {
     [Fact]
     public async Task GetCreatableRecordTypes_Is200_NamingANonPlayerCharacterAmongThem()
     {
-        var response = await Client.GetAsync(new Uri("/record-types/creatable", UriKind.Relative));
+        var response = await loaded.Client.GetAsync(new Uri("/record-types/creatable", UriKind.Relative));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Contains(
