@@ -31,6 +31,7 @@ manifestAdapter = 5
 "MEditService.ModFolderAdapter.Tests" = 5
 "MEditService.PluginAdapter.Tests" = 60
 "MEditService.RecordIndex.Tests" = 505
+"MEditService.RepositoriesLib.Tests" = 5
 "MEditService.SourceAdapter.Tests" = 125
 "MEditService.TestSupport" = 20
 modCommands = 5
@@ -58,10 +59,10 @@ wire = 5
 # The tests over the 1 s ceiling the developer approved, each by its name in the time report, with its reason.
 # A theory's name approves each of its cases.
 [approved]
-"MEditService.Codec.Tests.RealData.RecordTextCodecRealDataTests.EveryRecordOfTheRealPlugin_AndItsHeader_ReadBackToTheTextTheCodecWroteForThem" = "round-trips the 3,000-odd records of the committed cut-down real plugin"
-"MEditService.Codec.Tests.Schema.SchemaReflectorTotalClassificationTests.TheWalk_ClassifiesEveryPropertyItReaches_AndMutagenAnswersEveryDefaultAndAlphaItAsks" = "walks every property of a game's Mutagen types"
+"MEditService.Codec.Tests.RecordTextCodecRealDataTests.EveryRecordOfTheRealPlugin_AndItsHeader_ReadBackToTheTextTheCodecWroteForThem" = "round-trips the 3,000-odd records of the committed cut-down real plugin"
+"MEditService.Codec.Tests.SchemaReflectorTotalClassificationTests.TheWalk_ClassifiesEveryPropertyItReaches_AndMutagenAnswersEveryDefaultAndAlphaItAsks" = "walks every property of a game's Mutagen types"
 "MEditService.Http.Tests.Traces.BuildModTraceTests.BuildingAMod_CompilesEveryPluginOfItFromItsSource_NamesThePluginChangedOutsideModbench_AndReportsItsProgress" = "boots a backend host, runs git, and compiles two plugins"
-"MEditService.PluginAdapter.Tests.PluginAdapter.SkyrimModelIdentityTests.DivergenceFrom_WhenOneLanguageOfATranslatedStringDiffers_NamesItsLanguage" = "writes two Skyrim plugins with archived string tables in several languages"
+"MEditService.PluginAdapter.Tests.SkyrimModelIdentityTests.DivergenceFrom_WhenOneLanguageOfATranslatedStringDiffers_NamesItsLanguage" = "writes two Skyrim plugins with archived string tables in several languages"
 "MEditService.RecordIndex.Tests.IngestRetentionTests.APluginsIngest_LetsGoOfARecordItHasWritten_BeforeItReadsThePluginsLast" = "ingests 160 records with 1 MiB editor IDs, about 160 MB"
 "MEditService.RecordIndex.Tests.ReReadMemoryTests.APluginWhoseReferencesOutgrowDuckDbsMemoryLimit_IsReadAndReadAgainWhole" = "12,000 records of 50 references each must outgrow a 32 MB DuckDB memory limit"
 "MEditService.RecordIndex.Tests.ReadOutlivesTheDrainTests.ARebuild_WhileAReadOutlivesTheDrain_IsRefused_AndNoStoreOpensOnTheFileUntilTheReadEnds" = "holds a 20,000-step recursive query open until the test ends it"
