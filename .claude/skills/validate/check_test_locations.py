@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Names each test file outside its box's test folder, or in a folder of it named for a part of the box
 (spec/architecture/tests.md). A box's test folder is the test/ folder in its source folder on the frontend, and its
-test project on mEdit. Reports only, until FAILS_THE_RUN is on. Run with the repository's root, it reads every
+test project on mEdit. Fails the run when it names one. Run with the repository's root, it reads every
 tracked file."""
 import itertools
 import re
@@ -17,7 +17,6 @@ WEBVIEW = 'webview'
 WEBVIEW_SOURCE = f'modbench/{WEBVIEW}/src/'
 BACKEND_TEST = re.compile(r'^MEditService/MEditService\.[^/]+(?:\.Tests/.+\.cs|/.+Tests\.cs)$')
 BACKEND_PROJECT = re.compile(r'^MEditService/MEditService\.([^/]+)(?<!\.Tests)/MEditService\.\1\.csproj$')
-FAILS_THE_RUN = False
 # The frontend's scans and shared support sit in src/test/scans/ and src/test/support/, inside the composition
 # root's test folder, so every glob that knows a test by its test/ folder knows them.
 SCANS_AND_SHARED = ('MEditService/MEditService.Architecture.Tests/', 'MEditService/MEditService.TestSupport/')
@@ -73,7 +72,7 @@ def main(argv: list[str]) -> int:
     for path in found:
         print(path)
     print(f'--- {len(found)} TEST FILES OUT OF PLACE ---')
-    return int(FAILS_THE_RUN and bool(found))
+    return int(bool(found))
 
 
 if __name__ == '__main__':

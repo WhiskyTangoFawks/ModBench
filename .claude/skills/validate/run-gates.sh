@@ -157,7 +157,7 @@ python3 "$ROOT/.claude/skills/validate/check_test_waits.py" "$ROOT" \
 
 echo "=== Test files out of place ==="
 python3 "$ROOT/.claude/skills/validate/check_test_locations.py" "$ROOT" \
-  || { echo "--- TEST LOCATION REPORT FAILED ---"; FAILED=true; }
+  || { echo "--- TEST LOCATION GATE FAILED ---"; FAILED=true; }
 
 ARCHITECTURE_SCANS=(MEditService.Architecture.Tests)
 
