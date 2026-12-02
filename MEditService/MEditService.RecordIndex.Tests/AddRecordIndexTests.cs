@@ -118,7 +118,7 @@ public sealed class IngestRetentionTests : IDisposable
     }
 }
 
-public sealed partial class PersistentIndexTests
+public sealed class IndexFileMemoryLimitTests : InstanceOfModPlugins
 {
     [Fact]
     public void TheIndexFile_HoldsDuckDbToAGigabyte_WhateverTheMachineHas()
@@ -132,18 +132,8 @@ public sealed partial class PersistentIndexTests
     }
 }
 
-public partial class PluginReadInterruptionTests
+public sealed class IndexDisposalDuringAReadTests : LongPluginRead
 {
-    private const int LongPluginRecords = 400;
-
-    private static PluginFixtureData LongPlugin(string name) =>
-        new PluginFixtureBuilder(name)
-            .WithPlugin("Long.esp", mod =>
-            {
-                for (var i = 0; i < LongPluginRecords; i++) mod.Npcs.AddNew($"LongNPC{i}");
-            })
-            .Build();
-
     [Fact]
     public async Task DisposingTheIndexWhileItReadsAPlugin_StopsTheReadPartway()
     {
@@ -260,7 +250,7 @@ public sealed class RecordIndexRegistrationTests
     }
 }
 
-public sealed partial class StreamedSelectTests
+public sealed class DuckDbThreadsTests : MadeUpMasterAndLater
 {
     [Theory]
     [InlineData(100_000_000, "1")]

@@ -1,6 +1,5 @@
 using MEditService.LoadOrder;
 using MEditService.PluginAdapter;
-using MEditService.Ports;
 using MEditService.RecordIndex.Queries;
 using MEditService.RecordIndex.Tests.TestSupport;
 using MEditService.RepositoriesLib;
@@ -13,7 +12,7 @@ using static MEditService.RecordIndex.Tests.TestSupport.Announcements;
 
 namespace MEditService.RecordIndex.Tests;
 
-public sealed partial class AbandonedReadTests
+public sealed class AbandonedPluginsReadTests : AbandonedRead
 {
     [Fact]
     public void AReadWhoseCallerHasLeft_StartsNoQuery()
@@ -26,63 +25,17 @@ public sealed partial class AbandonedReadTests
     }
 }
 
-public sealed partial class CompiledHeaderFollowsFileTests : IDisposable
+public sealed class BuiltPluginHeaderTests : BuiltPluginBesideABystander
 {
-    private const string Built = "Built.esp";
-    private const string Bystander = "Bystander.esp";
-    private const string Master = "Base.esm";
     private static readonly TimeSpan Generous = TimeSpan.FromSeconds(30);
-
-    private readonly LoadOrderHolder _holder = new();
-    private readonly InMemoryNotificationPublisher _notifications = new();
-    private readonly ScatteredFixtureData _fixture;
-    private readonly LoadOrderEntry _built;
-    private readonly LoadOrderEntry _bystander;
-    private readonly OpenedIndex _index;
-
-    public CompiledHeaderFollowsFileTests()
-    {
-        _fixture = new PluginFixtureBuilder("compiled-header-follows-file")
-            .WithPlugin(Master, mod => mod.Npcs.AddNew("BaseNpc"), origin: "BaseMod")
-            .WithPlugin(Built, mod => mod.Npcs.AddNew("BuiltNpc"), origin: "SourceMod")
-            .WithPlugin(Bystander, mod => mod.Npcs.AddNew("BystanderNpc"), origin: "BystanderMod")
-            .BuildScattered();
-        _built = _fixture.Plugins.Single(p => p.Name == Built);
-        _bystander = _fixture.Plugins.Single(p => p.Name == Bystander);
-        SourceMods.Init(_built);
-        _index = Indexes.Open(_holder, notifications: _notifications);
-        _index.Reconcile(_holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
-    }
-
-    public void Dispose()
-    {
-        _index.Dispose();
-        _fixture.Dispose();
-    }
 
     private IReadOnlyList<string>? MastersOfBuilt() =>
         _index.Queries.GetPlugins().Value().SingleOrDefault(p => p.Name == Built)?.Masters;
-
-    private void WriteBuilt(bool referencingMaster) =>
-        PluginBinaries.Rewrite(_built.Path, mod =>
-        {
-            if (referencingMaster) mod.Npcs.Add(new Npc(FormKey.Factory($"000800:{Master}"), Fallout4Release.Fallout4));
-            mod.Npcs.AddNew("BuiltNpc");
-        });
 
     private void ReadWrittenBuilt(IReadOnlyList<string> masters)
     {
         _index.SignalChange([_built.Key]);
         Waits.Reached(() => MastersOfBuilt()?.SequenceEqual(masters) == true, $"the masters [{string.Join(", ", masters)}]");
-    }
-
-    private IReadOnlyList<INotification> SignalNamingBuiltAndTheBystanderUntilTheBystanderIsRead()
-    {
-        PluginBinaries.Touch(_bystander.Path);
-        var before = _notifications.Notifications.Count;
-        _index.SignalChange([_built.Key, _bystander.Key]);
-        Waits.Reached(() => _notifications.Since(before).Any(n => PluginChanged(_bystander)(n)), "the bystander's re-read");
-        return [.. _notifications.Since(before)];
     }
 
     [Fact]
@@ -182,7 +135,7 @@ public sealed class CompiledPluginReadTests : IDisposable
     }
 }
 
-public sealed partial class InactivePluginProjectionTests
+public sealed class InactivePluginRowTests : CompiledPluginBesideAPartner
 {
     [Fact]
     public void APluginRow_IsInTheLoadOrderExactlyWhenItIsActive_AndACompiledPluginStillReadsAsCompiled()
@@ -199,8 +152,11 @@ public sealed partial class InactivePluginProjectionTests
     }
 }
 
-public partial class IndexScopeTests
+[Collection(TestPluginFixtureCollection.Name)]
+public sealed class ClosedIndexTests(TestPluginFixture fixture)
 {
+    private readonly TestPluginFixture _fixture = fixture;
+
     [Fact]
     public void AClosedIndex_HoldsNoLoadOrder()
     {
@@ -570,8 +526,17 @@ public sealed class PluginSourceUnreadableTests : IDisposable
     }
 }
 
-public sealed partial class RecordQueriesTests
+[Collection(TwoNpcsCollection.Name)]
+public sealed class CompiledPluginRowTests(TwoNpcsAndBuiltPlugins.TwoNpcs shared) : TwoNpcsAndBuiltPlugins(shared)
 {
+    private sealed record CompiledPluginRow(bool IsCompiledPlugin, bool PluginSourceUnreadable);
+
+    private CompiledPluginRow PluginRowOf(ScatteredFixtureData fixture)
+    {
+        var plugin = Reconciled(fixture).PluginResponseOf(PluginKey) ?? throw new InvalidOperationException("Expected the plugin's row.");
+        return new(plugin.IsCompiledPlugin, plugin.PluginSourceUnreadable is not null);
+    }
+
     [Fact]
     public void APluginNoTreeBacks_IsNoCompiledPlugin()
     {

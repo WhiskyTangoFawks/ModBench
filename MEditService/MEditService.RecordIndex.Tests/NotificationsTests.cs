@@ -12,7 +12,7 @@ using static MEditService.RecordIndex.Tests.TestSupport.Announcements;
 
 namespace MEditService.RecordIndex.Tests;
 
-public sealed partial class CompiledHeaderFollowsFileTests
+public sealed class CompiledHeaderAnnouncementTests : BuiltPluginBesideABystander
 {
     [Fact]
     public void AHeaderThatReadsTheSame_AnnouncesNothingOfItsPlugin()

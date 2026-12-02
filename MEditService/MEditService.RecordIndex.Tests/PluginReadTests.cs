@@ -698,7 +698,7 @@ public sealed class ParseFailedRecordTests
     }
 }
 
-public partial class PluginReadInterruptionTests
+public sealed class InterruptedPluginReadTests : LongPluginRead
 {
     [Fact]
     public void ANewerSnapshotWhileItReadsAPlugin_LetsThatReadFinish()

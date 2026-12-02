@@ -16,17 +16,10 @@ using Noggog;
 
 namespace MEditService.RecordIndex.Tests;
 
-public sealed partial class AbandonedReadTests : IDisposable
+public sealed class AbandonedSelectTests : AbandonedRead
 {
-    private const string Master = "Master.esm";
     internal const string ForeverSelect = "SELECT max(hash(a.range + b.range)) AS v FROM range(1000000) a, range(1000000) b";
     private static readonly TimeSpan WellBeforeTheSelectCouldEnd = TimeSpan.FromSeconds(20);
-
-    private readonly PluginFixtureData _fixture = new PluginFixtureBuilder("abandoned-read").WithPlugin(Master).Build();
-
-    public void Dispose() => _fixture.Dispose();
-
-    private OpenedIndex Index() => Indexes.Reconciled(_fixture, _fixture.InstanceRoot, new MadeUpAdapter((Master, () => [])));
 
     [Fact]
     public async Task ASelectWhoseCallerLeftWhileItRuns_Stops()
@@ -100,7 +93,7 @@ public sealed class CommitLandingTests : IDisposable
         lock (log) log.Clear();
         IndexFiles.LogQueries(_fixture.InstanceRoot);
         using var left = new CancellationTokenSource();
-        var slow = Task.Run(() => index.Queries.SelectRows(AbandonedReadTests.ForeverSelect, left.Token));
+        var slow = Task.Run(() => index.Queries.SelectRows(AbandonedSelectTests.ForeverSelect, left.Token));
         InFlight();
 
         await Task.Run(() => index.Reconcile(holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot))
@@ -121,7 +114,7 @@ public sealed class CommitLandingTests : IDisposable
         index.Reconcile(holder, _fixture.DataFolder, [_fixture.Plugins[0]], GameRelease.Fallout4, _fixture.InstanceRoot);
         IndexFiles.LogQueries(_fixture.InstanceRoot);
         using var left = new CancellationTokenSource();
-        var slow = Task.Run(() => index.Queries.SelectRows(AbandonedReadTests.ForeverSelect, left.Token));
+        var slow = Task.Run(() => index.Queries.SelectRows(AbandonedSelectTests.ForeverSelect, left.Token));
         InFlight();
         index.Reconcile(holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
         IndexFiles.Execute(_fixture.InstanceRoot, "SET GLOBAL debug_checkpoint_abort = 'before_header'");
@@ -248,7 +241,7 @@ public class ParallelPrepareParityTests
     }
 }
 
-public sealed partial class PluginAddressComparisonTests
+public sealed class OtherCaseSqlDoorTests : CasedPlugin
 {
     [Fact]
     public void ASqlDoorFilterOnALinkUnderAnotherCase_MatchesTheLinkingRecord()
@@ -292,15 +285,8 @@ public sealed class ReadDuringAWriteTests : IDisposable
     }
 }
 
-public sealed partial class ReadOutOfMemoryTests : IDisposable
+public sealed class SelectOutOfMemoryTests : OneNpcPlugin
 {
-    private readonly PluginFixtureData _fixture = new PluginFixtureBuilder("read-out-of-memory")
-        .WithPlugin("Plugin.esp", mod => mod.Npcs.AddNew("Npc")).Build();
-
-    public void Dispose() => _fixture.Dispose();
-
-    private const string MoreThanAMegabyte = "SELECT n AS form_key FROM range(20000000) t(n) ORDER BY random()";
-
     [Fact]
     public void ASelectDuckDbRunsOutOfMemoryFor_IsRefusedSayingSo_AndHowToSelectBodies_NotAnsweredAsBadSql()
     {
@@ -479,8 +465,19 @@ public sealed class RecordsDocumentTableTests(CutDownPluginFixture fixture)
     }
 }
 
-public partial class RegistrationScopingTests
+public sealed class InactivePluginSqlDoorTests : AlphaAndBetaOverridingIt
 {
+    private static readonly string[] HoldingBetaInEachRelationAndARecordTypesView =
+    [
+        $"EXISTS (SELECT 1 FROM records WHERE plugin = '{BetaKey.Name}')",
+        $"EXISTS (SELECT 1 FROM form_lookup WHERE plugin = '{BetaKey.Name}')",
+        $"EXISTS (SELECT 1 FROM form_references WHERE source_plugin = '{BetaKey.Name}')",
+        $"EXISTS (SELECT 1 FROM holdings WHERE plugin = '{BetaKey.Name}')",
+        $"EXISTS (SELECT 1 FROM document_names WHERE plugin = '{BetaKey.Name}')",
+        $"EXISTS (SELECT 1 FROM cell_location WHERE plugin = '{BetaKey.Name}')",
+        $"EXISTS (SELECT 1 FROM npc_ WHERE plugin = '{BetaKey.Name}')",
+    ];
+
     [Fact]
     public void APluginThatIsNotActive_IsInNoRelationTheSqlDoorReads()
     {
@@ -741,25 +738,11 @@ public sealed class SqlDoorSealTests(SqlDoorFixture fixture) : IClassFixture<Sql
     public void AFilterOfThePublicRelations_IsAccepted(string sql) => Assert.True(fixture.Index.Accepts(sql));
 }
 
-public sealed partial class StreamedSelectTests : IDisposable
+public sealed class StreamedRowsTests : MadeUpMasterAndLater
 {
-    private const string Master = "Master.esm";
-    private const string Later = "Later.esp";
-    private const int Records = 100;
     private const long SmallMemoryLimit = 40_000_000;
     private const int BodyLength = 2_000;
     private const int BodyCountAFifthOverTheSmallLimit = 24_000;
-
-    private readonly PluginFixtureData _fixture = new PluginFixtureBuilder("streamed-select")
-        .WithPlugin(Master).WithPlugin(Later).Build();
-
-    public void Dispose() => _fixture.Dispose();
-
-    private static IEnumerable<PluginDocument> Items(string plugin, int count, int nameLength = 10) => Enumerable.Range(0, count).Select(i =>
-    {
-        var formKey = $"{0x800 + i:X6}:{plugin}";
-        return new PluginDocument("misc", formKey, $$"""{"FormKey": "{{formKey}}", "EditorID": "Item{{i}}", "Name": "{{new string('x', nameLength)}}"}""");
-    });
 
     [Fact]
     public async Task ASelectPausedAfterItsFirstRow_HoldsNoWriteBack_AndReadsOnAsTheIndexWasWhenItStarted()

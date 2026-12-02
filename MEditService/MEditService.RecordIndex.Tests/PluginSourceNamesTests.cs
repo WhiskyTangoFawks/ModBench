@@ -71,7 +71,7 @@ public sealed class PluginSourceNamesQueryTests : IDisposable
     }
 }
 
-public partial class RegistrationScopingTests
+public sealed class InactivePluginSourceNamesTests : AlphaAndBetaOverridingIt
 {
     [Fact]
     public void AReferenceInACompiledPluginThatIsNotActive_IsNamedInItsCopysDocument()

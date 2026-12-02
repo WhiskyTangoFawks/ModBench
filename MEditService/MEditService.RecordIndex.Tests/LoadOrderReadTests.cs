@@ -1,12 +1,9 @@
 using System.Collections.Concurrent;
 using MEditService.Codec.Schema;
-using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
-using MEditService.PluginAdapter;
 using MEditService.Ports;
 using MEditService.RecordIndex.Queries;
 using MEditService.RecordIndex.Tests.TestSupport;
-using MEditService.RepositoriesLib;
 using MEditService.TestSupport;
 using Microsoft.Extensions.Logging;
 using Mutagen.Bethesda;
@@ -136,21 +133,8 @@ public sealed class CaseOnlyPluginNamesTests : IDisposable
     }
 }
 
-public sealed partial class LoadOrderIndexingTests
+public sealed class LoadOrderPluginsReadTests : TwoProvidersOfASharedNpc
 {
-    private static ScatteredFixtureData TwoProvidersOfSharedNpcDefinedInAEsmAndOverriddenInBEsp(string prefix) =>
-        new PluginFixtureBuilder(prefix)
-            .WithPlugin("A.esm", mod => mod.Npcs.AddNew("SharedNPC"))
-            .WithPlugin("B.esp", (mod, built) =>
-            {
-                mod.ModHeader.MasterReferences.Add(new MasterReference { Master = ModKey.FromFileName("A.esm") });
-                mod.Npcs.Set(built[0].Npcs.First().DeepCopy());
-            })
-            .BuildScattered();
-
-    private static void Reconcile(OpenedIndex indexer, LoadOrderHolder holder, ScatteredFixtureData fx, IReadOnlyList<LoadOrderEntry>? plugins = null) =>
-        indexer.Reconcile(holder, fx.DataFolder, plugins ?? fx.Plugins, GameRelease.Fallout4, fx.InstanceRoot);
-
     private static string SharedNpc(OpenedIndex indexer) =>
         indexer.Queries.GetRecords(["npc_"], new PluginAddress("A.esm", PluginOrigin.DataDirectory), search: null, limit: 10, offset: 0).Value()
             .Items.Single().FormKey;
@@ -208,7 +192,7 @@ public sealed partial class LoadOrderIndexingTests
     }
 }
 
-public sealed partial class LoadOrderLocalizedTests
+public sealed class LocalizedStringsReadTests : LocalizedDoorPlugin
 {
     [Fact]
     public void ALocalizedPluginWhoseStringsChangedBetweenSessions_IsReadAgainAtLoad()
@@ -286,52 +270,7 @@ public sealed partial class LoadOrderLocalizedTests
         return index.Queries.GetRecords(["acti"], data.Plugins.Single().Key, search: null, limit: 10, offset: 0).Value().Items.Single().FullName;
     }
 
-    private sealed class StatusWatchingAdapter : DelegatingPluginAdapter
-    {
-        public StatusWatchingAdapter() : base(TestAdapters.Mutagen()) { }
-
-        public OpenedIndex? Index { get; set; }
-        public ConcurrentQueue<(bool SequenceMoved, LoadOrderState State)> Seen { get; } = new();
-        public long Settled { get; set; }
-
-        public override void KeepStateOf(IReadOnlySet<string> pluginPaths)
-        {
-            Watch();
-            base.KeepStateOf(pluginPaths);
-        }
-
-        public override Answer<IPluginDocuments, PluginFailure> OpenDocuments(
-            ModPath modPath, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas, PluginStrings strings)
-        {
-            Watch();
-            return base.OpenDocuments(modPath, loadOrder, schemas, strings);
-        }
-
-        private void Watch()
-        {
-            var index = Index ?? throw new InvalidOperationException("Expected the adapter's Index to be set before any reconcile.");
-            Seen.Enqueue((index.Sequence > Settled, index.Status.State));
-        }
-    }
-
     private static readonly PluginAddress DataCopy = new("Fixture.esp", PluginOrigin.DataDirectory);
-
-    private static PluginFixtureData LocalizedDoor(
-        string name, out FormKey doorFormKey, Func<PluginFixtureBuilder, PluginFixtureBuilder>? withTheRest = null)
-    {
-        FormKey door = default;
-        var builder = new PluginFixtureBuilder(name)
-            .WithPlugin("Fixture.esp", mod =>
-            {
-                var added = mod.Doors.AddNew("MainDoor");
-                added.Name = new TranslatedString(Language.English, "The Big Door");
-                mod.UsingLocalization = true;
-                door = added.FormKey;
-            });
-        var data = (withTheRest?.Invoke(builder) ?? builder).Build();
-        doorFormKey = door;
-        return data;
-    }
 
     private static string[] StringsMovedIntoATranslation(PluginFixtureData data)
     {
@@ -353,12 +292,6 @@ public sealed partial class LoadOrderLocalizedTests
         foreach (var file in Directory.EnumerateFiles(Path.Combine(scratch.Path, "Strings")))
             File.Copy(file, Path.Combine(stringsFolder, Path.GetFileName(file)), overwrite: true);
     }
-
-    private static LoadOrderSnapshot SnapshotOf(
-        PluginFixtureData data, IReadOnlyList<LoadOrderEntry> plugins, string[] gameReads, string? instanceRoot = null,
-        Language language = Language.English) =>
-        new(data.DataFolder, instanceRoot, GameRelease.Fallout4, SnapshotPlugins.Of(plugins), SnapshotPlugins.Active(plugins),
-            SnapshotPlugins.LoadedWithNoLine(plugins), [], [], [.. gameReads.Select(HandedStrings.Stamped)], [], language);
 
     [Fact]
     public void ComparingCopiesOfARecordWhoseStringsFilesAreMissing_CarriesEachColumnsStringsFileOnItsName()
@@ -771,70 +704,8 @@ public sealed class ProgressiveIndexingTests
     }
 }
 
-public sealed partial class ReadOutlivesTheDrainTests : IDisposable
+public sealed class ArrivalWhileAReadOutlivesTheDrainTests : DrainedPluginOnALeapingClock
 {
-    private const string Plugin = "Drained.esp";
-
-    private const string SlowReadsOwnText = "steps(n)";
-
-    private const string SecondsLongReadOnOneCore =
-        $"WITH RECURSIVE {SlowReadsOwnText} AS (SELECT 1 UNION ALL SELECT n + 1 FROM steps WHERE n < 20000) SELECT count(*) AS n FROM steps";
-
-    private const string NotReopened =
-        "mEdit's record index was not reopened: a read of it was still open after 120s. It is retried at the next check of the disk.";
-
-    private readonly PluginFixtureData _fixture = new PluginFixtureBuilder("read-outlives-drain")
-        .WithPlugin(Plugin, mod => mod.Npcs.AddNew("DrainedNpc"))
-        .Build();
-
-    private readonly LoadOrderHolder _holder = new();
-    private readonly LeapingClock _clock = new();
-    private readonly OpenedIndex _index;
-
-    public ReadOutlivesTheDrainTests()
-    {
-        _index = OpenIndex(_holder);
-        _index.Reconcile(_holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
-    }
-
-    public void Dispose()
-    {
-        _clock.StopLeaping();
-        _index.Dispose();
-        _fixture.Dispose();
-    }
-
-    private OpenedIndex OpenIndex(LoadOrderHolder holder, AbortingTreeSource? source = null) =>
-        Indexes.Open(holder, new MutagenPluginAdapter(TimeProvider.System), timeProvider: _clock, source: source);
-
-    private PluginAddress Key => _fixture.Plugins.Single().Key;
-
-    private static bool AnswersEveryRow(OpenedIndex index, string sql)
-    {
-        if (!index.Queries.SelectRows(sql).Holds(out var rows, out _)) return false;
-        using (rows) return rows.Rows().All(row => row.Holds(out _, out _));
-    }
-
-    private async Task<Task<bool>> AReadOutlivingEveryDrain(OpenedIndex index, string instanceRoot)
-    {
-        index.Queries.Selected("SELECT 1 AS n");
-        IndexFiles.LogQueries(instanceRoot);
-        var read = Task.Run(() => AnswersEveryRow(index, SecondsLongReadOnOneCore));
-        await Waits.ReachedAsync(() => Task.FromResult(read.IsCompleted || IndexFiles.Started(instanceRoot, SlowReadsOwnText)), "the slow read starting");
-        Assert.False(read.IsCompleted, "The slow read ended before the drain it is meant to outlive.");
-        _clock.StartLeaping();
-        return read;
-    }
-
-    private async Task ReadEnds(Task<bool> read)
-    {
-        _clock.StopLeaping();
-        Assert.True(await read.WaitAsync(Waits.Patience), "The slow read was refused.");
-    }
-
-    private void AwaitNotReopened() =>
-        Waits.Reached(() => _index.Status is { State: LoadOrderState.Failed, Message: NotReopened }, "the status saying the record index was not reopened");
-
     private void ReceiveTheFixture() =>
         _index.Receive(_holder, SnapshotPlugins.Snapshot(_fixture.DataFolder, _fixture.InstanceRoot, GameRelease.Fallout4, _fixture.Plugins));
 
@@ -1077,7 +948,7 @@ public sealed class ReconcileDiffTests
     }
 }
 
-public sealed partial class ReconcileDoorTests
+public sealed class LoadOrderReconcileTests
 {
     private static async Task ParkedCheckFinding(
         OpenedIndex index, GatedPluginAdapter gate, InMemoryNotificationPublisher notifications, LoadOrderEntry plugin)
@@ -1090,9 +961,6 @@ public sealed partial class ReconcileDoorTests
         gate.Release();
         Waits.Reached(() => notifications.Since(before).Any(n => Announcements.PluginChanged(plugin)(n)), "the parked check's announcement");
     }
-
-    private static LoadOrderStatusNotification[] StatusesPublished(InMemoryNotificationPublisher notifications) =>
-        [.. notifications.Notifications.OfType<LoadOrderStatusNotification>()];
 
     private static PluginFixtureData AReadThenB() => new PluginFixtureBuilder("cut-short-door")
         .WithPlugin("A.esp", mod => mod.Npcs.AddNew("FromA"))
@@ -1367,7 +1235,7 @@ public sealed partial class ReconcileDoorTests
     }
 }
 
-public partial class RegistrationScopingTests
+public sealed class PluginLeftOutOfTheLoadOrderTests : AlphaAndBetaOverridingIt
 {
     [Theory]
     [InlineData(BetaAbsent)]
