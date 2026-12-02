@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { InstanceValue, FileOrigin, OriginFile, OriginFolder } from '../../instanceLoader/instance';
 import type { ModlistEntry } from '../../instanceAdapter/instanceAdapter';
-import { labelOf, modsViewOn, revealed } from './modsViewOn';
-import { seen, vscodeModule } from './modsVscode';
+import { labelOf, modsViewOn, revealed } from '../../test/support/modsViewOn';
+import { seen, vscodeModule } from '../../test/support/modsVscode';
 import { MODS_KEY_ARGS } from '../gestureEntry';
 import { modArgumentOf, separatorArgumentOf } from '../../drivingLib/argument';
 import { TreeItemCheckboxState } from '../../test/support/vscodeMock';
@@ -12,16 +12,16 @@ import { status } from '../../test/support/modStatusFixture';
 import { settled } from '../../test/support/eventually';
 import { file, folder, indexedValueOf, mod } from '../../test/support/indexedValue';
 import { modOrigin, FileConflictLookup, RUNTIME_OUTPUT } from '../../instanceLoader/fileConflictIndex';
-import { fakeInstanceAdapter, readingFixture, modFoldersOf, refusing, type AdapterCall } from '../../test/support/fakeInstanceAdapter';
+import { type AdapterCall } from '../../test/support/fakeInstanceAdapter';
 import type { InstanceRepositoryCommands } from '../../sourceCommands/instanceRepositoryCommands';
 import { separator, LISTED_MODS, listing, listed } from './viewScene';
 import { viewHolding } from './statusRowScene';
 import { modEntry, sep, overwriteHolding, Shown, Row, over } from './treeScene';
 import { anOriginFile, filesView } from './filesScene';
-import { ModsView, viewOver, modOrderChange, viewOfM } from './gestureScene';
+import { ModsView, viewOver, modOrderChange, viewOfM, modsOf } from './gestureScene';
 import { ALWAYS_ENABLED, tagging, type Find, modM, modN, fileA, fileB, folderTextures, inOverwrite, rowsOf } from './publisherTagScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 const hiddenUnderFolder = (relativePath: string, markedExcluded: boolean): OriginFile => ({ ...file('On', relativePath, true), markedExcluded });
 
@@ -71,11 +71,6 @@ async function shownWithEveryRowKind() {
 
 const { Checked, Unchecked } = TreeItemCheckboxState;
 
-function modsOf(entries: ModlistEntry[], refusals?: ReturnType<typeof refusing>) {
-  const adapter = fakeInstanceAdapter(readingFixture({ mods: entries, modFolders: modFoldersOf(...entries) }), { refusals });
-  return modsViewOn({ value: instanceValueFixture({ mods: entries }), adapter });
-}
-
 const enabling = (...mods: [string, boolean][]) =>
   ({ verb: 'changeModOrder', profile: 'Default', changes: mods.map(([name, enabled]) => ({ kind: 'enable', mod: name, enabled })) });
 
@@ -97,35 +92,6 @@ describe('a click on a separator, a mod, Overwrite or a folder only selects', ()
 });
 
 describe('the Mods view registers its own gestures', () => {
-  it('offers modbench.mod.build from the palette every source in the source folder, the modlist listing it or not', async () => {
-    const value = instanceValueFixture({
-      paths: { ...instanceValueFixture().paths, sourceDirs: new Map([['Cloned And Unlisted', '/source/Cloned And Unlisted']]) },
-    });
-    const { run } = modsViewOn({ value });
-
-    await run('modbench.mod.build');
-
-    expect(seen.quickPicks.map(({ labels }) => labels)).toEqual([['Cloned And Unlisted']]);
-  });
-
-  it('says whether any mod is a source mod, for the palette to offer build', () => {
-    modsViewOn({ value: instanceValueFixture({ sourceMods: new Set(['Source']) }) });
-    expect(seen.contextKeys.get('modbench.mod.anySource')).toBe(true);
-  });
-
-  it('offers build as a task, for a chain', () => {
-    listed();
-    expect([...seen.taskProviders.keys()]).toEqual(['modbench.mod.build']);
-  });
-
-  it('says the tooltip of a mod\'s row, and none for a separator or a mod it lists no row for', () => {
-    const { mods } = listed();
-
-    expect([
-      mods.tooltipOf({ kind: 'mod', name: 'Harder VATS' }), mods.tooltipOf({ kind: 'separator', name: 'Unassigned (Modlist Development)' }), mods.tooltipOf({ kind: 'mod', name: 'Gone' }),
-    ]).toEqual(['Harder VATS', undefined, undefined]);
-  });
-
   it('names the separator a separator row stands for', async () => {
     const { row } = modsViewOn({ value: listing([mod('A'), separator('Gear')]) });
 
@@ -196,12 +162,6 @@ describe('the Mods view tells its keys, which are handed no row, what the select
 });
 
 describe('the Mods view names its own tags and palette context keys', () => {
-  it('reports a downloaded file install under the downloadedFiles tag', () => {
-    const { tags } = listed();
-
-    expect(tags).toContain('downloadedFiles');
-  });
-
   it('sets modbench.mod.sourceGestureRowsIn to the focused view while it is the Mods or Plugins view, and clears it otherwise', () => {
     const { focusedView } = listed();
     const held = () => seen.contextKeys.get('modbench.mod.sourceGestureRowsIn');
@@ -454,18 +414,6 @@ describe('a checkbox click in Mods', () => {
     view.check([[await row('Off'), Unchecked], [await row('On'), Checked]]);
 
     await settled(() => { expect(adapter.calls).toEqual([enabling(['On', true]), enabling(['Off', false])]); });
-  });
-
-  it('restores every mod row it clicked once the commands end, though one failed (common.md, A gesture that writes, story 2)', async () => {
-    const { view, row, reporter } = modsOf([mod('A'), mod('B', false)], refusing('changeModOrder', 'refused'));
-    const [a, b] = [await row('A'), await row('B')];
-    const redrawn: unknown[] = [];
-    view.treeDataProvider.onDidChangeTreeData?.((rows) => { redrawn.push(rows); });
-
-    view.check([[a, Unchecked], [b, Checked]]);
-
-    await settled(() => { expect(redrawn).toEqual([a, b]); });
-    expect(reporter.reports.map(({ message }) => message)).toEqual(['Failed to enable mods.', 'Failed to disable mods.']);
   });
 
   it('ignores a non-mod row (the pinned Overwrite row sharing the tree)', async () => {

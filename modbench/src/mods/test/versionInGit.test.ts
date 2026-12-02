@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { modsViewOn } from './modsViewOn';
+import { modsViewOn } from '../../test/support/modsViewOn';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { settled } from '../../test/support/eventually';
 import { mod } from '../../test/support/indexedValue';
@@ -7,7 +7,7 @@ import { AgentCall } from '../../drivingLib/agentGesture';
 import { type InitProgress } from '../../sourceCommands/sourceCommands';
 import { LISTED_MODS, listing } from './viewScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 describe('the version in git phase line', () => {
   it.each([

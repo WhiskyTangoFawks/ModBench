@@ -1,8 +1,8 @@
 import { expect } from 'vitest';
-import { modsViewOn, labelOf } from './modsViewOn';
-import { answers, seen } from './modsVscode';
+import { modsViewOn, labelOf } from '../../test/support/modsViewOn';
+import { answers, seen } from '../../test/support/modsVscode';
 import type { PublisherTag } from '../../instanceLoader/instance';
-import { fakeInstanceAdapter, modFoldersOf, readingFixture, type InstanceAnswers, type AdapterCall } from '../../test/support/fakeInstanceAdapter';
+import { fakeInstanceAdapter, modFoldersOf, readingFixture, refusing, type InstanceAnswers, type AdapterCall } from '../../test/support/fakeInstanceAdapter';
 import { present } from '../../ports/present';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import type { InstanceReading, ModlistEntry, ModOrderChange, OriginFile } from '../../instanceAdapter/instanceAdapter';
@@ -32,6 +32,11 @@ export function viewOver(entries: readonly ModlistEntry[], { answers: answered =
     return present([...top, ...grouped.flat()].find((row) => namedBy(row) === name), `the "${name}" row`);
   };
   return { ...view, row: async (name, parent) => await (parent === undefined ? entryRow(name) : view.row(name, parent)) };
+}
+
+export function modsOf(entries: ModlistEntry[], refusals?: ReturnType<typeof refusing>) {
+  const adapter = fakeInstanceAdapter(readingFixture({ mods: entries, modFolders: modFoldersOf(...entries) }), { refusals });
+  return modsViewOn({ value: instanceValueFixture({ mods: entries }), adapter });
 }
 
 export const confirming: AskQuestion = (_message, _options, ...buttons) => Promise.resolve(buttons[0]);

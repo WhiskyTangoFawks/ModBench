@@ -2,8 +2,8 @@ import { describe, it, expect, vi } from 'vitest';
 import type * as vscode from 'vscode';
 import type { InstanceValue } from '../../instanceLoader/instance';
 import type { ModlistEntry } from '../../instanceAdapter/instanceAdapter';
-import { labelOf, modsViewOn } from './modsViewOn';
-import { seen, readFile, changeSetting } from './modsVscode';
+import { labelOf, modsViewOn } from '../../test/support/modsViewOn';
+import { seen, readFile, changeSetting } from '../../test/support/modsVscode';
 import { modArgumentOf } from '../../drivingLib/argument';
 import { currentBoxOf } from '../../test/support/nameFilterViewHarness';
 import { present } from '../../ports/present';
@@ -21,7 +21,7 @@ import { viewHolding } from './statusRowScene';
 import { modEntry, sep, valueOf, overwriteHolding, orderedWinningFirstEachSeparatorHeadingTheLinesAboveIt, Shown, over, ordered, filtered, winningAtTop, redraws, nameOf } from './treeScene';
 import { anOriginFile, valueOver, filesView, shown, Collapsed, None } from './filesScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 type Origin = { kind: 'mod'; name: string } | { kind: 'runtimeOutput' };
 

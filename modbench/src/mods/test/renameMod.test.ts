@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { seen } from './modsVscode';
+import { seen } from '../../test/support/modsVscode';
 import { MODS_KEY_ARGS } from '../gestureEntry';
 import { Refusal } from '../../drivingLib/refusal';
 import { AgentCall } from '../../drivingLib/agentGesture';
@@ -9,7 +9,7 @@ import { separator } from './viewScene';
 import { validatorOfThePrompt, typing } from './gestureScene';
 import { SOURCE_MOVES, renamesOver, renamed } from './renameScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 describe('rename mod', () => {
   const mods = [mod('Mod A'), mod('Mod B')];

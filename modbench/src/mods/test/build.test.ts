@@ -1,11 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
-import { modsViewOn } from './modsViewOn';
+import { modsViewOn } from '../../test/support/modsViewOn';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { mod } from '../../test/support/indexedValue';
 import { progressSteps } from '../../test/support/recordedProgress';
-import { pluginRow, PLUGINS_VIEW, columnHeader } from './sourceGestureHarness';
+import { pluginRow, PLUGINS_VIEW, columnHeader } from '../../test/support/sourceGestureHarness';
+import { seen } from '../../test/support/modsVscode';
+import { listed } from './viewScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 type SourceShown = ReturnType<typeof viewSending>;
 
@@ -59,5 +61,28 @@ describe('the view whose bar a source gesture runs under', () => {
     await shown.run('modbench.mod.build', rows[0], rows);
 
     expect(progressSteps[0]).toBe(`progress opens on ${view}`);
+  });
+});
+
+describe('the Mods view offers build', () => {
+  it('offers modbench.mod.build from the palette every source in the source folder, the modlist listing it or not', async () => {
+    const value = instanceValueFixture({
+      paths: { ...instanceValueFixture().paths, sourceDirs: new Map([['Cloned And Unlisted', '/source/Cloned And Unlisted']]) },
+    });
+    const { run } = modsViewOn({ value });
+
+    await run('modbench.mod.build');
+
+    expect(seen.quickPicks.map(({ labels }) => labels)).toEqual([['Cloned And Unlisted']]);
+  });
+
+  it('says whether any mod is a source mod, for the palette to offer build', () => {
+    modsViewOn({ value: instanceValueFixture({ sourceMods: new Set(['Source']) }) });
+    expect(seen.contextKeys.get('modbench.mod.anySource')).toBe(true);
+  });
+
+  it('offers build as a task, for a chain', () => {
+    listed();
+    expect([...seen.taskProviders.keys()]).toEqual(['modbench.mod.build']);
   });
 });

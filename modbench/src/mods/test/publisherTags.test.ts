@@ -1,12 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
-import { seen, answers } from './modsVscode';
+import { seen, answers } from '../../test/support/modsVscode';
 import { join } from 'node:path';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { refusing } from '../../test/support/fakeInstanceAdapter';
 import { progressSteps } from '../../test/support/recordedProgress';
 import { tagging, modM, modN, fileA, fileB, folderTextures, rowsOf } from './publisherTagScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 const origin = { kind: 'mod', name: 'M' } as const;
 

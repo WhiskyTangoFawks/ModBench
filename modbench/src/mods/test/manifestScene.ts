@@ -3,7 +3,7 @@ import type { InstanceValue } from '../../instanceLoader/instance';
 import type { InstanceRepositoryCommands } from '../../sourceCommands/instanceRepositoryCommands';
 import { file, folder, indexedValueOf, mod } from '../../test/support/indexedValue';
 import { progressSteps } from '../../test/support/recordedProgress';
-import { modsViewOn } from './modsViewOn';
+import { modsViewOn } from '../../test/support/modsViewOn';
 import { separator } from './viewScene';
 
 export const updateManifest = vi.fn<InstanceRepositoryCommands['updateManifest']>();

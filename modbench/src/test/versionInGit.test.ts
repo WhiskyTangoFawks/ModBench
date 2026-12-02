@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterAll } from 'vitest';
-import { modsViewOn, revealed } from '../mods/test/modsViewOn';
-import { seen, answers } from '../mods/test/modsVscode';
+import { modsViewOn, revealed } from './support/modsViewOn';
+import { seen, answers } from './support/modsVscode';
 import { instanceValueFixture } from './support/instanceValueFixture';
 import { mod } from './support/indexedValue';
 import { tmpdir } from 'node:os';
@@ -9,7 +9,7 @@ import { AgentCall } from '../drivingLib/agentGesture';
 import { fakeInstanceAdapter, readingFixture, modFoldersIn } from './support/fakeInstanceAdapter';
 import { progressSteps } from './support/recordedProgress';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
-import { pluginRow, PLUGINS_VIEW } from '../mods/test/sourceGestureHarness';
+import { pluginRow, PLUGINS_VIEW } from './support/sourceGestureHarness';
 import { ORDER_SENT } from './support/orderSent';
 import { FakeTreeView } from './support/nameFilterViewHarness';
 import type { VersionInGitOutcome, PluginAddress, WriteRefused } from '../client';
@@ -18,7 +18,7 @@ import { sourceCommands, type SourceCommands } from '../sourceCommands/sourceCom
 import { InMemoryMEditClient } from './support/InMemoryMEditClient';
 import { recordingTasks } from './support/recordingTasks';
 
-vi.mock('vscode', async () => (await import('../mods/test/modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('./support/modsVscode')).vscodeModule);
 
 const MODS = mkdtempSync(join(tmpdir(), 'version-in-git-mods-'));
 for (const name of ['ModA', 'ModB', 'ModC']) mkdirSync(join(MODS, name));

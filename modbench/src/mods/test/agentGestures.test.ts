@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { seen } from './modsVscode';
+import { seen } from '../../test/support/modsVscode';
 import { file, mod } from '../../test/support/indexedValue';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { restoredMod } from './restoredMod';
@@ -8,7 +8,7 @@ import { Refusal } from '../../drivingLib/refusal';
 import { viewOver, modOrderChange, nothingOpened, viewOfM } from './gestureScene';
 import { updateManifest, restoreFromManifest, UPDATE, RESTORE, EVERY_MOD, SOURCE_DIRS, register, sentMods, viewOverRuns } from './manifestScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 describe('An agent call', () => {
   beforeEach(() => {

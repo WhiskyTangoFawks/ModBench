@@ -1,6 +1,6 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { everyChainedPromiseSettled, modsViewOn } from './modsViewOn';
-import { answers, changeSetting, type FakeWebviewPanel } from './modsVscode';
+import { everyChainedPromiseSettled, modsViewOn } from '../../test/support/modsViewOn';
+import { answers, changeSetting, type FakeWebviewPanel } from '../../test/support/modsVscode';
 import { file, indexedValueOf, mod } from '../../test/support/indexedValue';
 import type { FileOrigin } from '../../instanceLoader/instance';
 import { FakeInstance } from '../../test/support/fakeInstance';
@@ -12,7 +12,7 @@ import { ArchivedCopies, hashesOfEntries, type FileRead, type FileStamp, type Ar
 import type { ReadFailed } from '../../wire/readFailed';
 import { CELL_VALUE_SETTING, READY, Held, stamped, copiesOf, copiesAnswering, openedOn, tableOf, tablesOf, firstRowCells, winningCells, colours, shared } from './conflictTableScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 async function threeMods(held: Record<string, Held>, paths = ['a.dds']) {
   const value = await indexedValueOf([mod('High'), mod('Middle'), mod('Low')], Object.fromEntries(

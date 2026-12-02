@@ -1,5 +1,5 @@
-import { modsViewOn } from './modsViewOn';
-import { seen } from './modsVscode';
+import { modsViewOn } from '../../test/support/modsViewOn';
+import { seen } from '../../test/support/modsVscode';
 import { currentBoxOf } from '../../test/support/nameFilterViewHarness';
 import type { ModlistEntry } from '../../instanceAdapter/instanceAdapter';
 import { mod } from '../../test/support/indexedValue';

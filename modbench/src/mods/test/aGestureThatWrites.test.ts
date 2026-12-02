@@ -1,11 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
 import { file, indexedValueOf, mod } from '../../test/support/indexedValue';
-import { repositoriesOf, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
+import { refusing, repositoriesOf, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { progressSteps } from '../../test/support/recordedProgress';
 import { separator } from './viewScene';
-import { ModsView, viewOver, confirming, typing } from './gestureScene';
+import { ModsView, viewOver, confirming, typing, modsOf } from './gestureScene';
+import { TreeItemCheckboxState } from '../../test/support/vscodeMock';
+import { settled } from '../../test/support/eventually';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 describe('a Mods gesture that writes ends on the Instance loader\'s read, with the view\'s progress bar open throughout', () => {
   const mods = [mod('Mod A'), mod('Mod B'), separator('Group A')];
@@ -46,5 +48,21 @@ describe('a Mods gesture that writes ends on the Instance loader\'s read, with t
     await gesture(view);
 
     expect(progressSteps).toEqual(['progress opens on modbench.modList', ...writes, 'progress closes']);
+  });
+});
+
+describe('a checkbox click in Mods', () => {
+  const { Checked, Unchecked } = TreeItemCheckboxState;
+
+  it('restores every mod row it clicked once the commands end, though one failed (common.md, A gesture that writes, story 2)', async () => {
+    const { view, row, reporter } = modsOf([mod('A'), mod('B', false)], refusing('changeModOrder', 'refused'));
+    const [a, b] = [await row('A'), await row('B')];
+    const redrawn: unknown[] = [];
+    view.treeDataProvider.onDidChangeTreeData?.((rows) => { redrawn.push(rows); });
+
+    view.check([[a, Unchecked], [b, Checked]]);
+
+    await settled(() => { expect(redrawn).toEqual([a, b]); });
+    expect(reporter.reports.map(({ message }) => message)).toEqual(['Failed to enable mods.', 'Failed to disable mods.']);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { modsViewOn } from './modsViewOn';
+import { modsViewOn } from '../../test/support/modsViewOn';
 import { pkg } from '../../test/support/packageManifest';
 import { requires } from '../../test/support/manifest';
 import { MODS_KEY_ARGS } from '../gestureEntry';
@@ -15,7 +15,7 @@ import type { ModSyncRun } from '../../modCommands/modCommands';
 import { currentBox, listing, SEQUENCE_NOT_READ_YET } from './viewScene';
 import { modEntry, sep, valueOf, over, redraws } from './treeScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 const silentChannel = { error: () => undefined, info: () => undefined };
 

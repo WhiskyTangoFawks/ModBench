@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
-import { modsViewOn } from './modsViewOn';
-import { seen } from './modsVscode';
+import { modsViewOn } from '../../test/support/modsViewOn';
+import { seen } from '../../test/support/modsVscode';
 import { progressSteps } from '../../test/support/recordedProgress';
 import { scriptedDialog } from '../../test/support/surfacingDoubles';
 import { FakeInstance } from '../../test/support/fakeInstance';
@@ -10,7 +10,7 @@ import { settled } from '../../test/support/eventually';
 import { FOMOD_READY, FOMOD_STATE, type FomodState } from '../../wire/fomodPage';
 import { STATE, RELEASE, installOnThePage, pagesHanded, handedPage, tab } from './fomodScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 const SHOWN: FomodState = { ...STATE, image: '', steps: [] };
 

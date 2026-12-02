@@ -1,13 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
 import type * as vscode from 'vscode';
-import { labelOf, modsViewOn } from './modsViewOn';
+import { labelOf, modsViewOn } from '../../test/support/modsViewOn';
 import { present } from '../../ports/present';
 import { TreeItem, TreeItemCollapsibleState } from '../../test/support/vscodeMock';
 import { expectInstanceOf } from '../../test/support/expectInstanceOf';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { modEntry, sep, over, filtered, flattened, winningAtTop, parentOfShown } from './treeScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 const separatorsShown = (...names: string[]) =>
   modsViewOn({ value: instanceValueFixture({ mods: names.map((name) => ({ kind: 'separator' as const, name, enabled: false })).reverse() }) });

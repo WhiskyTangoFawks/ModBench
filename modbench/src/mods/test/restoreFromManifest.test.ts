@@ -3,7 +3,7 @@ import { progressSteps } from '../../test/support/recordedProgress';
 import { restoredMod } from './restoredMod';
 import { updateManifest, restoreFromManifest, RESTORE, EVERY_MOD, register, sentMods } from './manifestScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 describe('Restore from manifest', () => {
   beforeEach(() => {

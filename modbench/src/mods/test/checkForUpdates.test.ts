@@ -1,12 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
-import { modsViewOn } from './modsViewOn';
+import { modsViewOn } from '../../test/support/modsViewOn';
 import { file, folder, indexedValueOf } from '../../test/support/indexedValue';
 import { progressSteps } from '../../test/support/recordedProgress';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { checkForUpdatesOver } from '../../modCommands/checkForUpdates';
 import { fakeInstanceAdapter, type AdapterCall, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 const CHECK = 'modbench.mod.checkForUpdates';
 

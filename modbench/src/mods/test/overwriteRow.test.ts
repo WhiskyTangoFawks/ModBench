@@ -1,10 +1,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { InstanceValue } from '../../instanceLoader/instance';
-import { labelOf } from './modsViewOn';
+import { labelOf } from '../../test/support/modsViewOn';
 import { ThemeColor, ThemeIcon } from '../../test/support/vscodeMock';
 import { modEntry, sep, overwriteHolding, over } from './treeScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 describe('the Mods tree\'s rows', () => {
   describe('Overwrite row, pinned outside separator grouping, over the value\'s own files', () => {

@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { seen, cancelNotification } from './modsVscode';
+import { seen, cancelNotification } from '../../test/support/modsVscode';
 import { TreeItem } from '../../test/support/vscodeMock';
 import { progressSteps } from '../../test/support/recordedProgress';
 import { FakeTreeView } from '../../test/support/nameFilterViewHarness';
 import { updateManifest, restoreFromManifest, UPDATE, RESTORE, EVERY_MOD, SOURCE_DIRS, sourceFolderRow, register, type ManifestShown, sentMods, TOOLBOX, MODS_VIEW, viewOverRuns, type RunShown } from './manifestScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 const everyModUnder = (view: string) => ({ restored: [[EVERY_MOD, true]], view: `progress opens on ${view}`, refused: [] });
 

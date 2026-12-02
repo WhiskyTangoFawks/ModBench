@@ -4,7 +4,7 @@ import { progressSteps } from '../../test/support/recordedProgress';
 import type { ArgumentOf } from '../../wire/argument';
 import { updateManifest, restoreFromManifest, UPDATE, register, viewOverRuns, type RunShown } from './manifestScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 describe('Update manifest', () => {
   beforeEach(() => {

@@ -1,7 +1,7 @@
 import type { InstanceValue, PublisherTag } from '../../instanceLoader/instance';
 import { fakeInstanceAdapter, readingFixture, modFoldersOf, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { file, folder, indexedValueOf, mod } from '../../test/support/indexedValue';
-import { modsViewOn } from './modsViewOn';
+import { modsViewOn } from '../../test/support/modsViewOn';
 import { ModsView, IGNORE } from './gestureScene';
 import { Row } from './treeScene';
 

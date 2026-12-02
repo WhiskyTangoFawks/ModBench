@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
-import { modsViewOn } from './modsViewOn';
+import { modsViewOn } from '../../test/support/modsViewOn';
 import type * as vscode from 'vscode';
-import { answers, seen } from './modsVscode';
+import { answers, seen } from '../../test/support/modsVscode';
 import { fakeInstanceAdapter, modFoldersOf, readingFixture } from '../../test/support/fakeInstanceAdapter';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { settled } from '../../test/support/eventually';
@@ -12,7 +12,7 @@ import { present } from '../../ports/present';
 import { separator } from './viewScene';
 import { viewOver, modOrderChange, nothingOpened, SORT, moved } from './gestureScene';
 
-vi.mock('vscode', async () => (await import('./modsVscode')).vscodeModule);
+vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
 const ENTRIES_IN_MODLIST_ORDER_WINNING_FIRST = [mod('Alpha'), separator('Early'), mod('Beta'), separator('Middle'), separator('Late'), mod('Gamma')];
 

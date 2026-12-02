@@ -127,5 +127,4 @@ function parsePackageManifest(raw: unknown): PackageManifest {
   };
 }
 
-/** package.json as the tests read it. */
 export const pkg = parsePackageManifest(JSON.parse(readFileSync(MANIFEST, 'utf8')));
