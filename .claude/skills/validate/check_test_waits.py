@@ -50,7 +50,7 @@ NO_WAITING_READ = 'nothing announces a read that waits'
 ALLOWED = {
     (WAITS, 'Thread.Sleep(PollInterval);'): POLL,
     (WAITS, 'await Task.Delay(PollInterval);'): POLL,
-    ('MEditService/MEditService.Http.Tests/Api/SpawnedBackendTests.cs', 'await Task.Delay(StillRunningWindow);'):
+    ('MEditService/MEditService.Http.Tests/SpawnedBackendTests.cs', 'await Task.Delay(StillRunningWindow);'):
         'the backend keeps running: nothing announces a process that does not exit',
     (RECORD_INDEX_TESTS + 'AddRecordIndexTests.cs', 'await Task.Delay(TimeSpan.FromMilliseconds(300));'):
         'the close waits for the read until its limit: nothing announces a waiting close',
