@@ -1,7 +1,8 @@
 using MEditService.SourceAdapter.Tests.TestSupport;
 using MEditService.TestSupport;
+using Mutagen.Bethesda;
 
-namespace MEditService.SourceAdapter.Tests.Source;
+namespace MEditService.SourceAdapter.Tests;
 
 public sealed class SourceToBuildTests : IDisposable
 {
@@ -129,4 +130,25 @@ public sealed class SourceToBuildTests : IDisposable
     private SourceToBuild Built(IReadOnlyList<string>? copied = null) => TestAdapters.Source().SourceToBuild(_sourceFolder, copied ?? []).Value();
 
     private static FileToCopy Texture(string path) => new(path, () => new MemoryStream("texture"u8.ToArray()));
+}
+
+public sealed partial class SourceModInTheInstanceRepositoryTests
+{
+    [Theory]
+    [InlineData("modlist.txt", false)]
+    [InlineData("source/TestMod/build.json", true)]
+    public void ABuild_IsUnpushedOnlyWhileTheRemoteLacksTheLastCommitTouchingTheSourceFolder_AndUncommittedOnlyForItsOwnChanges(
+        string changedSincePushed, bool unpushed)
+    {
+        Assert.Null(InitInInstanceRepository(_sourceFolder, commit: true));
+        Git("remote", "add", "origin", "https://example.com/modlist.git");
+        Git("update-ref", "refs/remotes/origin/main", "HEAD");
+        File.AppendAllText(Path.Combine(_instance, changedSincePushed), "changed\n");
+        Git("commit", "-q", "-m", "A change since the push", "--", changedSincePushed);
+        StageAnotherChange();
+
+        var source = TestAdapters.Source().SourceToBuild(_sourceFolder, ["build.json"]).Value();
+
+        Assert.Equal((false, unpushed), (source.Uncommitted, source.Unpushed));
+    }
 }

@@ -9,9 +9,9 @@ using Mutagen.Bethesda;
 using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
 
-namespace MEditService.SourceAdapter.Tests.Source;
+namespace MEditService.SourceAdapter.Tests;
 
-public sealed class SourceRepositoryFileOfARecordTests : IDisposable
+public sealed partial class SourceRepositoryFileOfARecordTests : IDisposable
 {
     private const string PluginName = "Filed.esp";
     private const string Origin = "FiledMod";
@@ -124,16 +124,6 @@ public sealed class SourceRepositoryFileOfARecordTests : IDisposable
         File.Delete(NpcFile);
 
         Assert.Null(Repository.DocumentOf(Plugin, Npc).Value()?.Path);
-    }
-
-    [Fact]
-    public void RemovingTheHeader_TakesItsDocumentAlone()
-    {
-        Repository.Remove(Plugin, Header).Wrote();
-
-        Assert.False(File.Exists(HeaderFile));
-        Assert.True(File.Exists(NpcFile));
-        Assert.True(File.Exists(RoomFile));
     }
 
     [Fact]
@@ -265,5 +255,25 @@ public sealed class SourceRepositoryFileOfARecordTests : IDisposable
 
         Assert.StartsWith($"{NpcFile} could not be read: ", WhyRefused(NpcFile));
     }
+}
 
+public sealed partial class SourceRepositoryPluginNamedInAnotherCaseTests
+{
+    [Fact]
+    public void ADocumentOfTheTree_IsHeldByThePluginAsTheLoadOrderNamesIt()
+    {
+        var answer = TestAdapters.Source().RecordOfFile(LoadOrderNaming(Recased), Path.Combine(_modFolder, NpcDocument));
+
+        Assert.Equal(new RecordAt(Recased, NpcFormKey), Assert.IsType<RecordOfFileAnswer.Holds>(answer).Record);
+    }
+
+    [Fact, Kind(Kinds.Posix)]
+    public void ADocumentOfATwinTreeThePluginDoesNotRead_IsRefused()
+    {
+        MakeTwinOfTheTreeIn(Recased.Name);
+
+        var answer = TestAdapters.Source().RecordOfFile(LoadOrderNaming(AsTreeNamesIt), TwinNpcDocument(Recased.Name));
+
+        Assert.IsType<RecordOfFileAnswer.Refused>(answer);
+    }
 }

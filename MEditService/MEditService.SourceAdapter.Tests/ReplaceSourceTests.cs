@@ -1,3 +1,4 @@
+using System.Text;
 using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
 using MEditService.RepositoriesLib;
@@ -6,10 +7,11 @@ using MEditService.TestSupport;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
+using Noggog;
 
-namespace MEditService.SourceAdapter.Tests.Source;
+namespace MEditService.SourceAdapter.Tests;
 
-public sealed class SourceRepositoryReplaceSourceTests : IDisposable
+public sealed partial class SourceRepositoryReplaceSourceTests : IDisposable
 {
     private const string Plugin = "A.esp";
     private const string Sha = "ABCDEF0123";
@@ -235,17 +237,6 @@ public sealed class SourceRepositoryReplaceSourceTests : IDisposable
         Assert.False(Directory.Exists(_modFolder));
     }
 
-    [Fact]
-    public void AGitStep_InAModFolderAnotherToolRemoved_FailsNamingTheFolder_NotGit()
-    {
-        var repository = Repository;
-        AnotherTool.Delete(_modFolder);
-
-        var failure = Assert.IsType<SourceFailure.Inaccessible>(repository.WriteBinary(Address, Sha, () => { }).Stopped());
-
-        Assert.Contains(_modFolder, failure.Reason, StringComparison.Ordinal);
-    }
-
     private ISourceRepository Repository =>
         TestAdapters.OpenSourceMod(_modFolder, GameRelease.Fallout4);
 
@@ -286,5 +277,42 @@ public sealed class SourceRepositoryReplaceSourceWithoutGitTests : IDisposable
         Assert.Equal(
             [Path.Combine(root, "npc_", "A.esp", "000001.json")],
             Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories));
+    }
+}
+
+public sealed partial class SourceModInTheInstanceRepositoryTests
+{
+    [Fact]
+    public void ADecompile_WritesThePluginsSourceAsAWorkingTreeChange_AndRecordsItsBinary()
+    {
+        Assert.Null(InitInInstanceRepository(_sourceFolder, commit: true));
+        var repository = TestAdapters.OpenSourceMod(_sourceFolder, GameRelease.Fallout4);
+
+        Assert.Null(repository.ReplaceSourceFrom(A, [new TreeFile("npc_/A.esp/000002.json", "{}"u8.ToArray())], "DECOMPILED"));
+
+        Assert.Equal(
+            [$" D source/{TestMod.Name}/{Document}", $"?? source/{TestMod.Name}/plugin-source/A.esp/npc_/A.esp/000002.json"],
+            Lines(Git("status", "--porcelain", "--untracked-files=all")));
+        Assert.Equal(["DECOMPILED"], repository.LastWrittenBinarySha256s(A).Value());
+    }
+}
+
+public sealed partial class SourceRepositoryPluginNamedInAnotherCaseTests
+{
+    [Fact, Kind(Kinds.Posix)]
+    public void ReplacingTheSourceOfTwinTreesNeitherSpelledAsTheLoadOrderNamesIt_IsAmbiguousNamingBoth_AndWritesNoThirdFolder()
+    {
+        MakeTwinOfTheTreeIn(Recased.Name);
+        var lowered = new PluginAddress("fixture.esp", TestMod.Name);
+
+        var failure = Repository.ReplaceSourceFrom(lowered, [new TreeFile("RecordData.json", Encoding.UTF8.GetBytes("{}"))], "ABCDEF0123");
+
+        var ambiguous = Assert.IsType<SourceFailure.TwinFolders>(failure);
+        Assert.False(ambiguous.DecompileRepairs);
+        Assert.Contains(TreeName, ambiguous.Reason, StringComparison.Ordinal);
+        Assert.Contains(Recased.Name, ambiguous.Reason, StringComparison.Ordinal);
+        Assert.Equal(
+            [Recased.Name, TreeName],
+            Directory.GetDirectories(Path.Combine(_modFolder, "plugin-source")).Select(Path.GetFileName).Order(StringComparer.Ordinal));
     }
 }

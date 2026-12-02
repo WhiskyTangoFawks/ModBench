@@ -6,9 +6,9 @@ using MEditService.SourceAdapter.Tests.TestSupport;
 using MEditService.TestSupport;
 using Mutagen.Bethesda;
 
-namespace MEditService.SourceAdapter.Tests.Source;
+namespace MEditService.SourceAdapter.Tests;
 
-public sealed class SourceRepositoryRenameSourceTests : IDisposable
+public sealed partial class SourceRepositoryRenameSourceTests : IDisposable
 {
     private const string LastWritten = "OLD-BINARY";
     private static readonly PluginAddress Old = new("Old.esp", TestMod.Name);
@@ -262,17 +262,6 @@ public sealed class SourceRepositoryRenameSourceTests : IDisposable
         Assert.Equal("""{"unsaved":true}""", document.Text);
     }
 
-    [Fact]
-    public void WhatModbenchLastWrote_AfterTheTreeMoved_MovesFromTheNameTheTreeWasWrittenUnder()
-    {
-        Rename("New.esp");
-
-        Assert.Null(Repository.MoveLastWrittenTo(Old.Name, "New.esp"));
-
-        Assert.Equal([LastWritten], Repository.LastWrittenBinarySha256s(Old with { Name = "New.esp" }).Value());
-        Assert.Empty(Repository.LastWrittenBinarySha256s(Old).Value());
-    }
-
     [Theory]
     [InlineData("OTHER.esp")]
     [InlineData("OLD.ESP")]
@@ -305,16 +294,6 @@ public sealed class SourceRepositoryRenameSourceTests : IDisposable
         var refused = Assert.IsType<SourceFailure.Unreadable>(Repository.ChangesToRenameSource(Old, "New.esp").Stopped());
 
         Assert.Equal(Path.GetRelativePath(_modFolder, broken), refused.File?.SourceRelativePath);
-    }
-
-    [Fact]
-    public void WhatModbenchLastWrote_WhenGitRefusesToMoveIt_StaysUnderTheOldName()
-    {
-        GitHooks.RefuseRecordingUnder(_modFolder, "New.esp");
-
-        Assert.IsType<SourceFailure.GitFailed>(Repository.MoveLastWrittenTo(Old.Name, "New.esp"));
-
-        Assert.Equal([LastWritten], Repository.LastWrittenBinarySha256s(Old).Value());
     }
 
     private bool Rename(string newName, IReadOnlyList<DocumentChange>? unsaved = null)

@@ -8,9 +8,10 @@ using MEditService.TestSupport;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
+using Mutagen.Bethesda.Plugins.Records;
 using Noggog;
 
-namespace MEditService.SourceAdapter.Tests.Source;
+namespace MEditService.SourceAdapter.Tests;
 
 public sealed class SourceRepositoryFormKeysUsedTests : IDisposable
 {
@@ -123,5 +124,83 @@ public sealed class SourceRepositoryFormKeysUsedTests : IDisposable
         Assert.True(repository.FormKeysUsed(Plugin).Value().Contains(movedInTheWorkingTreeAlone));
         Assert.True(repository.FormKeysUsed(Plugin).Value().Contains($"00080a:{PluginName}"));
         Assert.False(repository.FormKeysUsed(Plugin).Value().Contains($"00099F:{PluginName}"));
+    }
+}
+
+public sealed partial class SourceRepositoryEmbeddedTests
+{
+    [Fact]
+    public void TheEditorIdsHeld_WhenAnEmbeddedChildsEditorIdIsNoString_AreRefusedNamingItsOwnersFileAndTheField()
+    {
+        GiveANumberForTheEditorId(InteriorCellPath, "TempRef");
+
+        var refused = Assert.IsType<SourceFailure.Unreadable>(Repository.EditorIdsHeld(Plugin).Stopped());
+
+        Assert.Equal(InteriorCellPath, refused.File?.SourceRelativePath);
+        Assert.Contains("a child it embeds has an 'EditorID' that is not a string", refused.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TheFormKeysUsed_IncludeEveryChildsFormKey_EmbeddedOrInAFileOfItsOwn()
+    {
+        var held = Repository.FormKeysUsed(Plugin).Value();
+
+        Assert.Contains(_persistentRef.FormKey.ToString(), held);
+        Assert.Contains(_temporaryRef.FormKey.ToString(), held);
+        Assert.Contains(_topCellRef.FormKey.ToString(), held);
+        Assert.Contains(_exteriorRef.FormKey.ToString(), held);
+        Assert.Contains(_topic.FormKey.ToString(), held);
+        Assert.Contains(_response.FormKey.ToString(), held);
+        Assert.Contains(_response2.FormKey.ToString(), held);
+    }
+}
+
+public sealed partial class SourceRepositoryTreeDocumentsTests
+{
+    [Fact]
+    public void AKeyTheWorkingTreeDeleted_IsNotUsed_ThoughTheLastCommitHoldsIt()
+    {
+        var repository = SourceMod();
+        repository.Remove(Plugin, new RecordIdentity(NpcFormKey, "npc_", NpcEditorId)).Wrote();
+
+        Assert.DoesNotContain(NpcFormKey, repository.FormKeysUsed(Plugin).Value());
+    }
+
+    [Fact]
+    public void AKeyCreatedSinceTheLastCommit_IsUsed()
+    {
+        var repository = SourceMod();
+        repository.Put(Plugin, new SourceDocument("000900:Fixture.esp", "weap", "Later", LaterBody)).Wrote();
+
+        Assert.Equal(
+            [NpcFormKey, "000900:Fixture.esp"],
+            repository.FormKeysUsed(Plugin).Value().Order(StringComparer.Ordinal).ToList());
+    }
+
+    [Fact]
+    public void APluginWithNoSourceOfItsOwn_UsesNoKey()
+    {
+        Assert.Empty(SourceMod().FormKeysUsed(new PluginAddress("Other.esp", TestMod.Name)).Value());
+    }
+
+    [Fact]
+    public void GroupMetadataAndAStrayFileDeclaringNoFormKey_UseNoKey_ForADocumentIsWhatDeclaresAFormKeyNotWhereItSits()
+    {
+        var repository = SourceMod();
+        var npcsFolder = Path.Combine(PluginSourceRoot.In(_modFolder, PluginName), "Npcs");
+        File.WriteAllText(Path.Combine(npcsFolder, "GroupRecordData.json"), "{\n  \"Type\": \"npc_\"\n}");
+        File.WriteAllText(Path.Combine(npcsFolder, "notes.json"), "{\n  \"Note\": \"scratch\"\n}");
+
+        Assert.Equal([NpcFormKey], repository.FormKeysUsed(Plugin).Value().ToList());
+    }
+
+    [Fact]
+    public void ADocumentWhoseFormKeyMutagenCannotParse_RefusesTheKeysUsed_RatherThanLoseIt()
+    {
+        var repository = SourceModWithNpcDeclaring("not-a-formkey");
+
+        var refused = Assert.IsType<SourceFailure.Unreadable>(repository.FormKeysUsed(Plugin).Stopped());
+
+        Assert.Contains("declares not-a-formkey, which is no FormKey", refused.Reason, StringComparison.Ordinal);
     }
 }

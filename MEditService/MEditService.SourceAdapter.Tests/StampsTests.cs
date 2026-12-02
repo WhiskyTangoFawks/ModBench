@@ -7,7 +7,7 @@ using Mutagen.Bethesda;
 using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
 
-namespace MEditService.SourceAdapter.Tests.Source;
+namespace MEditService.SourceAdapter.Tests;
 
 public sealed class SourceRepositoryStampsTests : IDisposable
 {
@@ -254,5 +254,37 @@ public sealed class SourceRepositoryStampsTests : IDisposable
         Assert.Empty(stamps.ByFormKey);
         Assert.Empty(stamps.Unreadable);
         Assert.Empty(stamps.Claimed);
+    }
+}
+
+public sealed partial class RepositoryInALinkedWorktreeTests
+{
+    [Fact]
+    public void TheRepositoryStamp_MovesWithARefMovedAloneInTheRepositoryTheWorktreeIsLinkedTo()
+    {
+        Git("commit", "--allow-empty", "-q", "-m", "second");
+        var before = _repository.RepositoryStamp();
+
+        Git("update-ref", "refs/heads/linked", "main");
+
+        Assert.NotEqual(before, _repository.RepositoryStamp());
+    }
+}
+
+public sealed partial class UnsavedTextTests
+{
+    [Fact]
+    public void ASettledFile_IsStampedAsTheTextHeldInItsPlace_AndAsItsBytesOnceDropped()
+    {
+        _clock.SetUtcNow(TimeProvider.System.GetUtcNow().AddSeconds(3));
+        Reads.StampsOf(Plugin);
+
+        _unsaved.Typed(new DocumentChange(FileOf(Npc, "npc_"), NpcBody("TypedNpc")));
+        var held = Reads.StampsOf(Plugin).ByFormKey[Npc];
+        _unsaved.Closed(FileOf(Npc, "npc_"));
+        var dropped = Reads.StampsOf(Plugin).ByFormKey[Npc];
+
+        Assert.Equal(TestAdapters.Source().ContentStamp(NpcBody("TypedNpc")), held);
+        Assert.Equal(TestAdapters.Source().ContentStamp(NpcBody("VendorNpc")), dropped);
     }
 }

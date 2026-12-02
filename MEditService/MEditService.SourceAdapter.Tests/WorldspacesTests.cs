@@ -3,9 +3,9 @@ using MEditService.SourceAdapter.Tests.TestSupport;
 using MEditService.TestSupport;
 using Mutagen.Bethesda;
 
-namespace MEditService.SourceAdapter.Tests.Source;
+namespace MEditService.SourceAdapter.Tests;
 
-public sealed class SourceRepositoryWorldspaceTests : IDisposable
+public sealed partial class SourceRepositoryWorldspaceTests : IDisposable
 {
     private const GameRelease Release = GameRelease.Fallout4;
     private const string PluginName = "Vendor.esp";
@@ -42,19 +42,6 @@ public sealed class SourceRepositoryWorldspaceTests : IDisposable
             .Select(file => Path.GetRelativePath(_modFolder, file))
             .Order(StringComparer.Ordinal)
             .ToList();
-
-    [Fact]
-    public void ACellWithNoGrid_HasNoPlaceInAWorldspace_AndInventsNoFile()
-    {
-        InTheTree(Worldspace, "wrld");
-        var before = Documents();
-
-        var refused = Assert.Throws<InvalidOperationException>(
-            () => Repository.PutInWorldspace(Plugin, new SourceDocument(ExteriorCell, "cell", null, Body(ExteriorCell)), Worldspace));
-
-        Assert.Contains(ExteriorCell, refused.Message, StringComparison.Ordinal);
-        Assert.Equal(before, Documents());
-    }
 
     [Fact]
     public void TheCellAtAGridACellHolds_IsThatCellsDocument()
@@ -136,5 +123,19 @@ public sealed class SourceRepositoryWorldspaceTests : IDisposable
         var refused = Assert.IsType<SourceFailure.Unreadable>(Repository.WorldspaceOf(Plugin, cell.Identity).Stopped());
 
         Assert.Contains(InteriorCell, refused.Reason, StringComparison.Ordinal);
+    }
+}
+
+public sealed partial class UnsavedTextTests
+{
+    [Fact]
+    public void TheCellAtAGrid_InASession_IsTheOneWhoseUnsavedTextNamesTheGrid()
+    {
+        Repository.Put(Plugin, new SourceDocument(Worldspace, "wrld", null, $"{{\n  \"FormKey\": \"{Worldspace}\"\n}}")).Wrote();
+        Repository.PutInWorldspace(Plugin, new SourceDocument(Cell, "cell", null, CellBody("9, -9")), Worldspace);
+
+        var session = TestAdapters.Source().WriteSessionOver(TestMod.In(_modFolder), Release, [new DocumentChange(FileOf(Cell, "cell"), CellBody("10, -9"))]);
+
+        Assert.Equal(Cell, session.Repository.GetCellAt(Plugin, Worldspace, 10, -9).Value()?.FormKey);
     }
 }
