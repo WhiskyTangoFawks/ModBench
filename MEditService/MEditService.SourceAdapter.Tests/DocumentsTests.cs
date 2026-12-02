@@ -458,6 +458,20 @@ public sealed class EmbeddedRecordDocumentsTests : SourceModOfEmbeddedRecords
         Assert.Equal((untyped, "000ABC:Embedded.esp"), (refused.File?.SourceRelativePath, refused.File?.FormKey));
         Assert.Contains("names a record type", refused.Reason, StringComparison.Ordinal);
     }
+
+    public enum Child
+    {
+        PersistentRef,
+        TopCellRef,
+    }
+
+    private (IMajorRecordGetter Record, string RecordType) Embedded(Child child) =>
+        child switch
+        {
+            Child.PersistentRef => (_persistentRef, "refr"),
+            Child.TopCellRef => (_topCellRef, "refr"),
+            _ => throw new ArgumentOutOfRangeException(nameof(child), child, null),
+        };
 }
 
 public sealed class TreeDocumentsTests : SourceModOfOneNpcAndAHeader

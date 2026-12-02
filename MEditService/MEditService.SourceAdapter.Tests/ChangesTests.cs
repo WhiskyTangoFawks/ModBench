@@ -951,6 +951,10 @@ public sealed class EmbeddedRecordChangesTests : SourceModOfEmbeddedRecords
     };
 
     private const string FreeFormKey = "000F00:Embedded.esp";
+
+    private static (IReadOnlyList<string> Gone, IReadOnlyList<string> Appeared) Difference(
+        IReadOnlyList<string> before, IReadOnlyList<string> after) =>
+        ([.. before.Except(after)], [.. after.Except(before)]);
 }
 
 public sealed class HeaderRemovalTests : SourceModOfFiledRecords

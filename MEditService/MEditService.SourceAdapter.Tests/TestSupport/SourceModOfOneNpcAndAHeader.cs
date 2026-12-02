@@ -18,7 +18,7 @@ public abstract class SourceModOfOneNpcAndAHeader : IDisposable
 
     private protected readonly ScratchDirectory _modFolder = new("medit-tree-documents-");
 
-    public virtual void Dispose() => _modFolder.Dispose();
+    public void Dispose() => _modFolder.Dispose();
 
     protected static readonly string NpcRelativePathSpelledBeforeAnyRepositoryExistsToAsk =
         Path.Combine("plugin-source", PluginName, "Npcs", $"{NpcEditorId} - 000800_{PluginName}.json");

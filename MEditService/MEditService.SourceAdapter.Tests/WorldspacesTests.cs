@@ -92,23 +92,3 @@ public sealed class CellsOfAWorldspaceTests : SourceModOfAWorldspace
         Assert.Contains(InteriorCell, refused.Reason, StringComparison.Ordinal);
     }
 }
-
-public sealed class CellsOfUnsavedTextTests : SourceModWithUnsavedText
-{
-    [Fact]
-    public void TheCellAtAGrid_InASession_IsTheOneWhoseUnsavedTextNamesTheGrid()
-    {
-        Repository.Put(Plugin, new SourceDocument(Worldspace, "wrld", null, $"{{\n  \"FormKey\": \"{Worldspace}\"\n}}")).Wrote();
-        Repository.PutInWorldspace(Plugin, new SourceDocument(Cell, "cell", null, CellBody("9, -9")), Worldspace);
-
-        var session = TestAdapters.Source().WriteSessionOver(TestMod.In(_modFolder), Release, [new DocumentChange(FileOf(Cell, "cell"), CellBody("10, -9"))]);
-
-        Assert.Equal(Cell, session.Repository.GetCellAt(Plugin, Worldspace, 10, -9).Value()?.FormKey);
-    }
-
-    private const string Worldspace = "000801:Vendor.esp";
-
-    private static string CellBody(string grid) => $"{{\n  \"FormKey\": \"{Cell}\",\n  \"Grid\": {{\n    \"Point\": \"{grid}\"\n  }}\n}}";
-
-    private const string Cell = "000802:Vendor.esp";
-}

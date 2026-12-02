@@ -15,7 +15,7 @@ public abstract class SourceModOfAWorldspace : IDisposable
 
     private protected readonly ScratchDirectory _modFolder = new("medit-worldspace-");
 
-    public virtual void Dispose() => _modFolder.Dispose();
+    public void Dispose() => _modFolder.Dispose();
 
     protected ISourceRepository Repository => TestAdapters.Source().OverFolder(TestMod.In(_modFolder), Release);
 

@@ -15,7 +15,7 @@ public abstract class SourceModToReplace : IDisposable
     protected SourceModToReplace() =>
         TestAdapters.Source().Init(_modFolder, [([File("npc_/A.esp/000001.json", "{\"was\":1}")], PluginBaselines.Decompiled(Plugin))]);
 
-    public virtual void Dispose() => _modFolder.Dispose();
+    public void Dispose() => _modFolder.Dispose();
 
     protected ISourceRepository Repository =>
         TestAdapters.OpenSourceMod(_modFolder, GameRelease.Fallout4);

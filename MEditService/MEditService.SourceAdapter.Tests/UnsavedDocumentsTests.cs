@@ -1,3 +1,4 @@
+using MEditService.LoadOrder;
 using MEditService.SourceAdapter.Tests.TestSupport;
 using MEditService.TestSupport;
 using Mutagen.Bethesda;
@@ -105,4 +106,23 @@ public sealed class UnsavedFileTextTests : SourceModWithUnsavedText
         Assert.Equal(NpcBody("TypedNpc"), held);
         Assert.Contains("VendorNpc", dropped, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void ASettledFile_IsStampedAsTheTextHeldInItsPlace_AndAsItsBytesOnceDropped()
+    {
+        _clock.SetUtcNow(TimeProvider.System.GetUtcNow().AddSeconds(3));
+        Reads.StampsOf(Plugin);
+
+        _unsaved.Typed(new DocumentChange(FileOf(Npc, "npc_"), NpcBody("TypedNpc")));
+        var held = Reads.StampsOf(Plugin).ByFormKey[Npc];
+        _unsaved.Closed(FileOf(Npc, "npc_"));
+        var dropped = Reads.StampsOf(Plugin).ByFormKey[Npc];
+
+        Assert.Equal(TestAdapters.Source().ContentStamp(NpcBody("TypedNpc")), held);
+        Assert.Equal(TestAdapters.Source().ContentStamp(NpcBody("VendorNpc")), dropped);
+    }
+
+    private ISourceRepositoryReads Reads =>
+        _adapter.Over(new RegisteredPlugin(PluginName, TestMod.Name, Path.Combine(_modFolder, PluginName), TestMod.In(_modFolder), Line: null, PluginStrings.None), Release)
+            .Require();
 }

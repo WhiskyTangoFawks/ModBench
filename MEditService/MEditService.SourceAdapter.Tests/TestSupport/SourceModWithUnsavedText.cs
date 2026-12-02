@@ -26,7 +26,7 @@ public abstract class SourceModWithUnsavedText : IDisposable
         Repository.Put(Plugin, new SourceDocument(Npc, "npc_", "VendorNpc", NpcBody("VendorNpc"))).Wrote();
     }
 
-    public virtual void Dispose() => _modFolder.Dispose();
+    public void Dispose() => _modFolder.Dispose();
 
     protected ISourceRepository Repository => TestAdapters.Source().OverFolder(TestMod.In(_modFolder), Release);
 

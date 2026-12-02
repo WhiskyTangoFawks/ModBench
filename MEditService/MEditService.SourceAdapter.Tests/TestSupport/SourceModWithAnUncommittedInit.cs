@@ -20,7 +20,7 @@ public abstract class SourceModWithAnUncommittedInit : IDisposable
             _modFolder, SourceInits.BuildFile, [([File("npc_/A.esp/000001.json", "{\"was\":1}")], PluginBaselines.Decompiled(Plugin, Sha))],
             [new FileToCopy("textures/a.dds", () => new MemoryStream(Encoding.UTF8.GetBytes("texture")))], commit: false));
 
-    public virtual void Dispose() => _modFolder.Dispose();
+    public void Dispose() => _modFolder.Dispose();
 
     protected ISourceRepository Repository => TestAdapters.OpenSourceMod(_modFolder, GameRelease.Fallout4);
 

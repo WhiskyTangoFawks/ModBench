@@ -39,7 +39,7 @@ public abstract class CellOwningEmbeddedChildren : IDisposable
             _modFolder, PristineFiles());
     }
 
-    public virtual void Dispose() => _modFolder.Dispose();
+    public void Dispose() => _modFolder.Dispose();
 
     private TreeFile[] PristineFiles() =>
     [

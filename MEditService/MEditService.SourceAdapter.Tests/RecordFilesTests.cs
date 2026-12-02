@@ -198,6 +198,14 @@ public sealed class FileOfARecordTests : SourceModOfFiledRecords
 
         Assert.StartsWith($"{NpcFile} could not be read: ", WhyRefused(NpcFile));
     }
+
+    public enum Filed
+    {
+        Npc,
+        Header,
+        Room,
+        Placed,
+    }
 }
 
 public sealed class RecordFilesOfAPluginNamedInAnotherCaseTests : TreeOfAPluginNamedInAnotherCase

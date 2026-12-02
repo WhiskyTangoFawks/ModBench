@@ -82,7 +82,7 @@ public abstract class SourceModToRename : IDisposable
                 (Files(OtherTree), PluginBaselines.Decompiled(Other.Name, null)),
             ]);
 
-    public virtual void Dispose() => _modFolder.Dispose();
+    public void Dispose() => _modFolder.Dispose();
 
     protected bool Rename(string newName, IReadOnlyList<DocumentChange>? unsaved = null)
     {

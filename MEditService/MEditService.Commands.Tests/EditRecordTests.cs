@@ -19,7 +19,8 @@ using Mutagen.Bethesda.Plugins;
 using Mutagen.Bethesda.Plugins.Records;
 using Mutagen.Bethesda.Strings;
 using Noggog;
-using static MEditService.Commands.Tests.RecordBits;
+using static MEditService.Commands.Tests.ExteriorCells;
+using static MEditService.Commands.Tests.RawRecordFlags;
 using static MEditService.Commands.Tests.TestSupport.Envelopes;
 using static MEditService.Commands.Tests.TestSupport.LoadOrderOfPlugins;
 using Skyrim = Mutagen.Bethesda.Skyrim;
@@ -2199,9 +2200,12 @@ public sealed class EditGatesOverAFakeSourceTests : PluginOverAFakeSource
     }
 }
 
-/// <summary>The bits of a record's raw flags the tests here set, and the width of an exterior cell.</summary>
-file static class RecordBits
+file static class RawRecordFlags
 {
     internal const int Bit9 = 0x0200, Deleted = 0x0020, Persistent = 0x0400, InitiallyDisabled = 0x0800, PartialForm = 0x4000, OffLimits = 0x20000, Compressed = 0x40000;
+}
+
+file static class ExteriorCells
+{
     internal const float CellWidth = 4096f;
 }

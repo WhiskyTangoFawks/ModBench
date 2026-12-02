@@ -30,7 +30,7 @@ public abstract class TreeOfAPluginNamedInAnotherCase : IDisposable
             new TreeFile(NpcDocument, Encoding.UTF8.GetBytes(NpcBody)),
         ]);
 
-    public virtual void Dispose() => _modFolder.Dispose();
+    public void Dispose() => _modFolder.Dispose();
 
     protected ISourceRepository Repository => TestAdapters.Source().OverFolder(TestMod.In(_modFolder), GameRelease.Fallout4);
 

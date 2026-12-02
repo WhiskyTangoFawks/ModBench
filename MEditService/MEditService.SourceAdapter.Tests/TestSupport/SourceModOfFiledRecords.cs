@@ -29,7 +29,7 @@ public abstract class SourceModOfFiledRecords : IDisposable
 
     protected SourceModOfFiledRecords() => InitFiledIn(_modFolder);
 
-    public virtual void Dispose() => _modFolder.Dispose();
+    public void Dispose() => _modFolder.Dispose();
 
     protected static void InitFiledIn(string modFolder) =>
         PluginBaselines.Init(modFolder, [
@@ -55,12 +55,4 @@ public abstract class SourceModOfFiledRecords : IDisposable
     protected ISourceRepository Repository =>
         TestAdapters.Source().Open(new PluginProvider.FromMod(Origin, _modFolder, _modFolder), Release)
         ?? throw new InvalidOperationException($"Expected '{_modFolder}' to already be a source mod.");
-
-    public enum Filed
-    {
-        Npc,
-        Header,
-        Room,
-        Placed,
-    }
 }

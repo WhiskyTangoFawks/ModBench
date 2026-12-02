@@ -22,7 +22,7 @@ public abstract class SourceModInTheInstanceRepository : IDisposable
         _sourceFolder = SourceFolderOf(TestMod.Name);
     }
 
-    public virtual void Dispose() => _instance.Dispose();
+    public void Dispose() => _instance.Dispose();
 
     protected static SourceFailure? InitInInstanceRepository(string sourceFolder, bool commit, ModFolderManifest? modFolderManifest = null) =>
         TestAdapters.Source().Init(

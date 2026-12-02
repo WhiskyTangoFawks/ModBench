@@ -61,7 +61,7 @@ public abstract class SourceModOfEmbeddedRecords : IDisposable
             _modFolder, TheDocumentsTheWholeModDoorWritesForThisGraph());
     }
 
-    public virtual void Dispose() => _modFolder.Dispose();
+    public void Dispose() => _modFolder.Dispose();
 
     private TreeFile[] TheDocumentsTheWholeModDoorWritesForThisGraph() =>
     [
@@ -109,20 +109,6 @@ public abstract class SourceModOfEmbeddedRecords : IDisposable
 
     protected string FullPath(string relativePath) => Path.Combine(_modFolder, relativePath);
 
-    public enum Child
-    {
-        PersistentRef,
-        TopCellRef,
-    }
-
-    protected (IMajorRecordGetter Record, string RecordType) Embedded(Child child) =>
-        child switch
-        {
-            Child.PersistentRef => (_persistentRef, "refr"),
-            Child.TopCellRef => (_topCellRef, "refr"),
-            _ => throw new ArgumentOutOfRangeException(nameof(child), child, null),
-        };
-
     public enum FiledChild
     {
         Topic,
@@ -145,10 +131,6 @@ public abstract class SourceModOfEmbeddedRecords : IDisposable
         Assert.NotEqual(text, edited);
         File.WriteAllText(path, edited);
     }
-
-    protected static (IReadOnlyList<string> Gone, IReadOnlyList<string> Appeared) Difference(
-        IReadOnlyList<string> before, IReadOnlyList<string> after) =>
-        ([.. before.Except(after)], [.. after.Except(before)]);
 
     protected SourceDocument WriteAChildInASlotItsOwnerTypeHoldsNone()
     {

@@ -17,7 +17,7 @@ public abstract class SourceModOfAFlatRecord : IDisposable
 
     private protected readonly ScratchDirectory _modFolder = new("medit-repository-");
 
-    public virtual void Dispose() => _modFolder.Dispose();
+    public void Dispose() => _modFolder.Dispose();
 
     protected ISourceRepository RequireOpened() =>
         TestAdapters.OpenSourceMod(_modFolder, GameRelease.Fallout4);

@@ -29,7 +29,7 @@ public abstract class SourceModInALinkedWorktree : IDisposable
         _repository = TestAdapters.Source().OverFolder(new PluginProvider.FromMod(TestMod.Name, linkedSourceFolder, linkedSourceFolder), GameRelease.Fallout4);
     }
 
-    public virtual void Dispose()
+    public void Dispose()
     {
         _instance.Dispose();
         _linked.Dispose();

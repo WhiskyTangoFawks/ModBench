@@ -4,7 +4,7 @@ namespace MEditService.SourceAdapter.Tests.TestSupport;
 
 public abstract class PinnedSourceSubmodule : IDisposable
 {
-    private protected readonly ScratchDirectory _root = new("medit-source-commit-at-head-");
+    private protected readonly ScratchDirectory _root = new("medit-pinned-submodule-");
     private protected readonly PinnedSubmodule _submodule;
     private protected readonly Dictionary<string, string> _commits = [];
 
@@ -15,7 +15,7 @@ public abstract class PinnedSourceSubmodule : IDisposable
         _commits["second"] = _submodule.Commit(("readme.txt", "second"), ("build.json", "{}"));
     }
 
-    public virtual void Dispose()
+    public void Dispose()
     {
         _submodule.Dispose();
         _root.Dispose();

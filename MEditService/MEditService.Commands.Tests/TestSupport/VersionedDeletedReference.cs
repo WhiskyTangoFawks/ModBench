@@ -9,7 +9,7 @@ public abstract class VersionedDeletedReference : IDisposable
 {
     private const string ModName = "FixtureMod";
 
-    private readonly ScratchDirectory _root = new("medit-deleted-reference-decompile-");
+    private readonly ScratchDirectory _root = new("medit-deleted-reference-");
     private readonly string _modFolder;
     private protected readonly LoadOrderHolder _holder = new();
 
