@@ -38,8 +38,11 @@ public sealed class IndexFileLocationTests
     }
 }
 
-public partial class IndexScopeTests
+[Collection(TestPluginFixtureCollection.Name)]
+public sealed class InstanceIndexFileTests(TestPluginFixture fixture)
 {
+    private readonly TestPluginFixture _fixture = fixture;
+
     [ForeignIndexHolderFact]
     public void ASnapshotOfAnotherInstance_ReleasesTheFirstInstancesIndexFile_ForOneOfItsOwn()
     {
@@ -131,53 +134,8 @@ public sealed class InvalidatedTreeIngestTests : IDisposable
     }
 }
 
-public sealed partial class PersistentIndexTests : IDisposable
+public sealed class IndexFileAcrossLaunchesTests : InstanceOfModPlugins
 {
-    private readonly ScratchDirectory _root = new("medit-index-");
-    private readonly string _dataFolder;
-    private readonly string _instanceRoot;
-
-    public PersistentIndexTests()
-    {
-        _dataFolder = Directory.CreateDirectory(Path.Combine(_root.Path, "Data")).FullName;
-        _instanceRoot = Directory.CreateDirectory(Path.Combine(_root.Path, "instance")).FullName;
-    }
-
-    public void Dispose() => _root.Dispose();
-
-    private LoadOrderEntry WriteARealPluginHoldingOneNpcIntoItsOwnModFolder(string name, string editorId, int line)
-    {
-        var origin = Path.GetFileNameWithoutExtension(name) + "Mod";
-        var folder = Directory.CreateDirectory(Path.Combine(_instanceRoot, "mods", origin)).FullName;
-        var path = Path.Combine(folder, name);
-        var mod = new Fallout4Mod(ModKey.FromFileName(name), Fallout4Release.Fallout4);
-        mod.Npcs.AddNew(editorId);
-        mod.WriteToBinary(path);
-        return new LoadOrderEntry(name, path, origin, line, Enabled: true, Winning: true);
-    }
-
-    private sealed class Launch : IDisposable
-    {
-        public Launch(string dataFolder, string instanceRoot, IReadOnlyList<LoadOrderEntry> plugins)
-        {
-            var holder = new LoadOrderHolder();
-            Opens = new GatedPluginAdapter();
-            Index = Indexes.Open(holder, Opens);
-            Index.Reconcile(holder, dataFolder, plugins, GameRelease.Fallout4, instanceRoot);
-        }
-
-        public OpenedIndex Index { get; }
-        public GatedPluginAdapter Opens { get; }
-
-        public void Dispose()
-        {
-            Index.Dispose();
-            Opens.Dispose();
-        }
-    }
-
-    private Launch Launched(IReadOnlyList<LoadOrderEntry> plugins) => new(_dataFolder, _instanceRoot, plugins);
-
     [Fact]
     public void AnInstanceMovedToANewPath_KeepsItsModPluginsIndexed()
     {
@@ -235,32 +193,8 @@ public sealed partial class PersistentIndexTests : IDisposable
     }
 }
 
-public sealed partial class ReadMeetsSwapTests : IDisposable
+public sealed class InvalidatedIndexFileReadTests : PluginBehindAParkingSource
 {
-    private const string Plugin = "Swapped.esp";
-
-    private readonly PluginFixtureData _fixture = new PluginFixtureBuilder("read-meets-swap")
-        .WithPlugin(Plugin, mod => mod.Npcs.AddNew("SwappedNpc"))
-        .Build();
-
-    private readonly LoadOrderHolder _holder = new();
-    private readonly ParkingSource _source = new();
-    private readonly InMemoryNotificationPublisher _notifications = new();
-    private readonly OpenedIndex _index;
-
-    public ReadMeetsSwapTests()
-    {
-        _index = Indexes.Open(_holder, source: _source, notifications: _notifications);
-        _index.Reconcile(_holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
-    }
-
-    public void Dispose()
-    {
-        _index.Dispose();
-        _source.Dispose();
-        _fixture.Dispose();
-    }
-
     [Fact]
     public void ARead_OfAnIndexFileDuckDbInvalidated_ReopensTheIndex_ReportsItReconcilingMeanwhile_AndAnswersAgain()
     {
@@ -300,7 +234,7 @@ public sealed partial class ReadMeetsSwapTests : IDisposable
     }
 }
 
-public sealed partial class ReconcileDoorTests
+public sealed class IndexFileHeldElsewhereTests
 {
     [ForeignIndexHolderFact]
     public void AnotherWindowHoldsTheInstance_IsAnsweredAsHeldElsewhereStatus_ReadsNothing_MintsNoFile_AndLoadsOnceReleased()
@@ -387,7 +321,7 @@ public sealed class RespelledDataFolderTests
     }
 }
 
-public sealed partial class StoreRebuildTests
+public sealed class InstanceRootIndexFileTests : GatedUnofficialPatch
 {
     [Fact]
     public void WithNoInstanceRoot_NothingIsKeptBetweenIndexes()
@@ -451,7 +385,7 @@ public sealed partial class StoreRebuildTests
     }
 }
 
-public sealed partial class StreamedSelectTests
+public sealed class SpoolFileTests : MadeUpMasterAndLater
 {
     [Fact]
     public void AnIndexOpened_RemovesTheSpoolFilesAKilledProcessLeft()

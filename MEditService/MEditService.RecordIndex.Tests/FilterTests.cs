@@ -351,7 +351,7 @@ public sealed class FilterTests : IClassFixture<SqlDoorFixture>
 }
 
 [Collection(TestPluginFixtureCollection.Name)]
-public partial class IndexScopeTests(TestPluginFixture fixture)
+public sealed class FilterScopeTests(TestPluginFixture fixture)
 {
     private readonly TestPluginFixture _fixture = fixture;
 
@@ -506,7 +506,7 @@ public sealed class IndexWriteOrderTests : IDisposable
     }
 }
 
-public sealed partial class ReadOutOfMemoryTests
+public sealed class FilterOutOfMemoryTests : OneNpcPlugin
 {
     [Fact]
     public void AFilterWhoseMatchesDuckDbRunsOutOfMemoryFor_IsRefusedSayingSo()
@@ -634,7 +634,7 @@ public sealed class RecordFilterNarrowsSpatialReadsTests
     }
 }
 
-public sealed partial class WorkingTreeChangeMarkingTests
+public sealed class FilterNarrowingTests : KeptNpcInABaseAndItsWinner
 {
     [Fact]
     public void AnActiveFilter_NarrowsTheListingToTheFormKeysItNames()

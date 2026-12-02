@@ -146,8 +146,43 @@ public sealed class ValidationFaultTests : IDisposable
     }
 }
 
-public sealed partial class WholeSetRefusalTests
+public sealed class GuardedReadRefusalTests : FirstAndLaterPlugins
 {
+    private static readonly Dictionary<string, Func<IQueries, IndexRefused>> BehindTheWholeSetGuard = new()
+    {
+        [nameof(IQueries.GetRecordOwners)] = q => q.GetRecordOwners(["000800:First.esp"]).Refused(),
+        [nameof(IQueries.GetRecordOwnersForAWrite)] = q => q.GetRecordOwnersForAWrite(1, ["000800:First.esp"]).Refused(),
+        [nameof(IQueries.GetCompareRecords)] = q => q.GetCompareRecords([new RecordCopy("000800:First.esp", FirstPlugin)]).Refused(),
+        [nameof(IQueries.GetCopyStates)] = q => q.GetCopyStates(["000800:First.esp"], plugin: null).Refused(),
+        [nameof(IQueries.GetPlacedReferences)] = q => q.GetPlacedReferences("000800:First.esp").Refused(),
+        [nameof(IQueries.GetLoadOrderDiagnoses)] = q => q.GetLoadOrderDiagnoses().Refused(),
+        [nameof(IQueries.GetDependants)] = q => q.GetDependants(FirstPlugin).Refused(),
+        [nameof(IQueries.GetProblems)] = q => q.GetProblems().Refused(),
+        [nameof(IQueries.GetFilePaths)] = q => q.GetFilePaths(null).Refused(),
+        [nameof(IQueries.SelectRows)] = q => q.SelectRows("SELECT form_key FROM npc_").Refused(),
+        [nameof(IQueries.ResolveNames)] = q => q.ResolveNames([new NameQuery("Anything")]).Refused(),
+    };
+
+    private static readonly Dictionary<string, Func<IQueries, IndexRefused>> BehindTheReadsGuard = new()
+    {
+        [nameof(IQueries.GetPlugins)] = q => q.GetPlugins().Refused(),
+        [nameof(IQueries.GetPluginsIndexing)] = q => q.GetPluginsIndexing().Refused(),
+        [nameof(IQueries.GetFilter)] = q => q.GetFilter().Refused(),
+        [nameof(IQueries.SetFilter)] = q => q.SetFilter("SELECT form_key FROM \"NPC_\"", "filter.sql")
+            ?? throw new InvalidOperationException("Expected the Index to refuse here."),
+        [nameof(IQueries.GetInteriorCells)] = q => q.GetInteriorCells(FirstPlugin).Refused(),
+        [nameof(IQueries.GetContainerChildren)] = q => q.GetContainerChildren(FirstPlugin, "000800:First.esp").Refused(),
+        [nameof(IQueries.GetCreatablePluginExtensions)] = q => q.GetCreatablePluginExtensions().Refused(),
+        [nameof(IQueries.GetCreatablePluginFlags)] = q => q.GetCreatablePluginFlags("Any.esp").Refused(),
+    };
+
+    private static readonly Dictionary<string, Func<IQueries, IndexRefused>> BehindAGuard =
+        BehindTheWholeSetGuard.Concat(BehindTheReadsGuard).ToDictionary();
+
+    public static TheoryData<string> WholeSetGuard => [.. BehindTheWholeSetGuard.Keys];
+
+    public static TheoryData<string> EveryGuard => [.. BehindAGuard.Keys];
+
     [Theory]
     [MemberData(nameof(EveryGuard))]
     public void WithNoLoadOrder_IsRefused_ForThereIsNothingToRead(string query)

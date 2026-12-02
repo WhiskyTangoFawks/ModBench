@@ -14,52 +14,9 @@ using static MEditService.RecordIndex.Tests.TestSupport.Announcements;
 
 namespace MEditService.RecordIndex.Tests;
 
-public sealed partial class AbandonedPanelTests : IDisposable
+public sealed class AbandonedProblemsTests : AbandonedPanel
 {
     private const string Absent = "000ABC:Absent.esp";
-
-    private ScatteredFixtureData? _fixture;
-
-    public void Dispose() => _fixture?.Dispose();
-
-    private ScatteredFixtureData Fixture => _fixture ?? throw new InvalidOperationException("Build the fixture first.");
-
-    private void Build(Action<Fallout4Mod, string> fill, params string[] plugins)
-    {
-        var builder = new PluginFixtureBuilder("abandoned-panel");
-        foreach (var name in plugins)
-            builder.WithPlugin(name, mod => fill(mod, name), origin: $"{Path.GetFileNameWithoutExtension(name)}Mod");
-        _fixture = builder.BuildScattered();
-        SourceMods.CompiledPlugin(_fixture);
-    }
-
-    private sealed class LeavesAtItsFirstRead(ISourceAdapter inner, CancellationTokenSource caller, bool atOver) : DelegatingSourceAdapter(inner)
-    {
-        public bool Armed { get; set; }
-
-        private void Leave()
-        {
-            if (Armed) caller.Cancel();
-        }
-
-        public override string TextOf(string sourceFolder, string path)
-        {
-            Leave();
-            return base.TextOf(sourceFolder, path);
-        }
-
-        public override string TextAt(string path)
-        {
-            Leave();
-            return base.TextAt(path);
-        }
-
-        public override ISourceRepositoryReads? Over(RegisteredPlugin plugin, GameRelease release)
-        {
-            if (atOver) Leave();
-            return base.Over(plugin, release);
-        }
-    }
 
     [Fact]
     public void AProblemsReadWhoseCallerLeftWhilePlacingOnePlugin_Stops()
@@ -992,7 +949,7 @@ public sealed class ProblemsPanelTests : IDisposable
     }
 }
 
-public sealed partial class ReadOutOfMemoryTests
+public sealed class ProblemsOutOfMemoryTests : OneNpcPlugin
 {
     [Fact]
     public void AReadDuckDbRunsOutOfMemoryFor_IsRefusedSayingSo()
@@ -1053,7 +1010,7 @@ public sealed class SourceContentProblemTests : IDisposable
     }
 }
 
-public sealed partial class WriteNamingItsFilesTests
+public sealed class BrokenGroupDocumentProblemsTests : ContainerModAndAnOverride
 {
     [Fact]
     public void AChangeSignalledNamingAGroupDocumentBrokenByHand_ShowsItsRefusal()

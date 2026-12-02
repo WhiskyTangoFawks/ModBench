@@ -939,29 +939,8 @@ public sealed class CompareRecordsTests : IDisposable
     }
 }
 
-public partial class CompoundPluginIdentityTests
+public sealed class SameFilenameCopiesTests : SharedFilenameInTwoOrigins
 {
-    private readonly LoadOrderHolder _holder = new();
-
-    private OpenedIndex WithWinner(OpenedIndex index, ScatteredFixtureData fixture, PluginAddress winner) =>
-        index.WithWinner(_holder, fixture.DataFolder, fixture.Plugins, winner.Origin);
-
-    private static readonly PluginAddress ModA = new("Shared.esp", "ModA");
-    private static readonly PluginAddress ModB = new("Shared.esp", "ModB");
-    private static readonly PluginAddress ModC = new("Shared.esp", "ModC");
-
-    private static ScatteredFixtureData SharedFilenameFixtureWhereDeterministicFormIdAssignmentGivesBothModsTheSameNpcFormKey(string prefix, out FormKey npcKey, bool modBEnabled = true, int modBLine = 1)
-    {
-        FormKey key = default;
-        var fixture = new PluginFixtureBuilder(prefix)
-            .WithPlugin("Shared.esp", mod => mod.Npcs.AddNew("FromModB"), origin: "ModB", enabled: modBEnabled)
-            .WithPlugin("Shared.esp", mod => key = mod.Npcs.AddNew("FromModA").FormKey, origin: "ModA")
-            .BuildScattered();
-        npcKey = key;
-        fixture.Plugins = [.. fixture.Plugins.Select(p => p.Origin == "ModB" ? p with { Line = modBLine } : p)];
-        return fixture;
-    }
-
     [Fact]
     public void TwoOrigins_SameFilenameSameFormKey_IndexBothWithoutCollidingOnDelete()
     {
@@ -1000,47 +979,9 @@ public partial class CompoundPluginIdentityTests
         Assert.Equal("FromModA", only.EditorId);
         Assert.True(only.IsWinner);
     }
-
-    private static void PopulateStructuralInTheSameBuildOrderSoCorrespondingRecordsLandOnIdenticalFormKeys(Fallout4Mod mod, string suffix, out FormKey worldspaceKey, out FormKey cellKey, out FormKey placedKey, out FormKey npcKey, out FormKey raceKey)
-    {
-        var wrld = mod.Worldspaces.AddNew($"World{suffix}");
-        var cell = new Cell(mod) { EditorID = $"Cell{suffix}", Grid = new CellGrid { Point = new P2Int(0, 0) } };
-        var placed = new PlacedObject(mod) { EditorID = $"Placed{suffix}", Position = new P3Float(1f, 2f, 3f) };
-        cell.Persistent.Add(placed);
-        var sub = new WorldspaceSubBlock { BlockNumberX = 0, BlockNumberY = 0 };
-        sub.Items.Add(cell);
-        var block = new WorldspaceBlock { BlockNumberX = 0, BlockNumberY = 0 };
-        block.Items.Add(sub);
-        wrld.SubCells.Add(block);
-
-        var race = mod.Races.AddNew($"Race{suffix}");
-        var npc = mod.Npcs.AddNew($"Npc{suffix}");
-        npc.Race.SetTo(race.FormKey);
-
-        (worldspaceKey, cellKey, placedKey, npcKey, raceKey) = (wrld.FormKey, cell.FormKey, placed.FormKey, npc.FormKey, race.FormKey);
-    }
-
-    private static ScatteredFixtureData StructuralFixture(
-        string prefix, out FormKey worldspaceKey, out FormKey cellKey, out FormKey placedKey, out FormKey raceKey)
-    {
-        FormKey worldspaceA = default, cellA = default, placedA = default, npcA = default, raceA = default;
-        FormKey worldspaceB = default, cellB = default, placedB = default, npcB = default, raceB = default;
-        var fixture = new PluginFixtureBuilder(prefix)
-            .WithPlugin("Shared.esp", mod => PopulateStructuralInTheSameBuildOrderSoCorrespondingRecordsLandOnIdenticalFormKeys(mod, "A", out worldspaceA, out cellA, out placedA, out npcA, out raceA), origin: "ModA")
-            .WithPlugin("Shared.esp", mod => PopulateStructuralInTheSameBuildOrderSoCorrespondingRecordsLandOnIdenticalFormKeys(mod, "B", out worldspaceB, out cellB, out placedB, out npcB, out raceB), origin: "ModB")
-            .BuildScattered();
-
-        Assert.Equal(worldspaceA, worldspaceB);
-        Assert.Equal(cellA, cellB);
-        Assert.Equal(placedA, placedB);
-        Assert.Equal(npcA, npcB);
-        Assert.Equal(raceA, raceB);
-        (worldspaceKey, cellKey, placedKey, raceKey) = (worldspaceA, cellA, placedA, raceA);
-        return fixture;
-    }
 }
 
-public partial class ConditionReferenceTests
+public sealed class ConditionCheckTests
 {
     [Fact]
     public void AnIdleMemberIsNotFlaggedAsABrokenLink()
@@ -1535,69 +1476,8 @@ public class ConflictByCompareTests
     }
 }
 
-public sealed partial class ContainerOwnDocumentTests
+public sealed class ContainerStoredDocumentTests : ContainersPlugin
 {
-    private const string PluginName = "Containers.esp";
-    private const string Origin = "ContainersMod";
-    private static readonly PluginAddress Plugin = new(PluginName, Origin);
-
-    private sealed class Fixture : IDisposable
-    {
-        private readonly ScatteredFixtureData _data;
-
-        public Fixture(bool compiledPlugin)
-        {
-            ContainerModPlugin.Keys keys = default;
-            FormKey quest = default, topic = default, response = default, exteriorWorld = default, exteriorCell = default, exteriorRef = default;
-            _data = new PluginFixtureBuilder("container-own-document")
-                .WithPlugin(PluginName, mod =>
-                {
-                    keys = ContainerModPlugin.AddTo(mod);
-                    var q = mod.Quests.AddNew("OwnQuest");
-                    var t = new DialogTopic(mod) { EditorID = "OwnTopic" };
-                    var r = new DialogResponses(mod) { EditorID = "OwnResponse" };
-                    t.Responses.Add(r);
-                    q.DialogTopics.Add(t);
-                    (quest, topic, response) = (q.FormKey, t.FormKey, r.FormKey);
-                    var spatial = SpatialPlugin.AddTo(mod);
-                    (exteriorWorld, exteriorCell, exteriorRef) = (spatial.Worldspace.FormKey, spatial.ExteriorCell.FormKey, spatial.ExteriorRef.FormKey);
-                }, origin: Origin)
-                .BuildScattered();
-            if (compiledPlugin) _data.CompiledPlugin();
-            (Keys, Quest, Topic, Response) = (keys, quest.ToString(), topic.ToString(), response.ToString());
-            (ExteriorWorld, ExteriorCell, ExteriorRef) = (exteriorWorld.ToString(), exteriorCell.ToString(), exteriorRef.ToString());
-            Index = Indexes.Reconciled(_data);
-        }
-
-        public ContainerModPlugin.Keys Keys { get; }
-        public string Quest { get; }
-        public string Topic { get; }
-        public string Response { get; }
-        public string ExteriorWorld { get; }
-        public string ExteriorCell { get; }
-        public string ExteriorRef { get; }
-        public OpenedIndex Index { get; }
-        public LoadOrderEntry Entry => _data.Plugins.Single();
-
-        public JsonElement Stored(string formKey) =>
-            JsonDocument.Parse(Index.Queries.GetRenderedDocument(Plugin, formKey).Value()?.Text
-                ?? throw new InvalidOperationException($"Expected the record index to store {formKey}.")).RootElement;
-
-        public string RenderedFileName(string formKey) =>
-            Index.Queries.GetRenderedDocument(Plugin, formKey).Value().Require().FileName;
-
-        public string FileNameOf(string formKey) => Path.GetFileName(Entry.SourceFileOf(Index.DocumentOf(formKey, Plugin)));
-
-        public List<string> Children(string formKey) =>
-            [.. Index.Queries.GetContainerChildren(Plugin, formKey).Value().Select(c => c.FormKey)];
-
-        public void Dispose()
-        {
-            Index.Dispose();
-            _data.Dispose();
-        }
-    }
-
     private static List<string> MembersOf(JsonElement document) => [.. document.EnumerateObject().Select(p => p.Name)];
 
     [Theory]
@@ -2106,40 +1986,8 @@ public class HardcodedFormKeyResolutionTests
     }
 }
 
-public sealed partial class InactivePluginProjectionTests : IDisposable
+public sealed class InactivePluginCopiesTests : CompiledPluginBesideAPartner
 {
-    private readonly ScatteredFixtureData _fixture;
-    private readonly LoadOrderEntry _mod;
-    private readonly LoadOrderEntry _partner;
-    private readonly InMemoryNotificationPublisher _notifications = new();
-    private readonly LoadOrderHolder _holder = new();
-    private readonly OpenedIndex _index;
-    private readonly string _npc;
-
-    public InactivePluginProjectionTests()
-    {
-        FormKey npc = default;
-        _fixture = new PluginFixtureBuilder("inactive-projection")
-            .WithPlugin("Fixture.esp", mod => npc = mod.Npcs.AddNew("FixtureNpc").FormKey, origin: "FixtureMod")
-            .WithPlugin("Partner.esp", mod => mod.Npcs.AddNew("PartnerNpc"), origin: "PartnerMod")
-            .BuildScattered()
-            .CompiledPlugin();
-        _mod = _fixture.Plugins.Single(p => p.Name == "Fixture.esp");
-        _partner = _fixture.Plugins.Single(p => p.Name == "Partner.esp");
-        _npc = npc.ToString();
-        _index = Indexes.Open(_holder, notifications: _notifications);
-        Reconcile(active: true);
-    }
-
-    public void Dispose()
-    {
-        _index.Dispose();
-        _fixture.Dispose();
-    }
-
-    private void Reconcile(bool active) =>
-        _index.Reconcile(_holder, _fixture.DataFolder, [_mod with { Enabled = active }, _partner], GameRelease.Fallout4);
-
     [Fact]
     public void AHandEditWhileNotActive_IsProjectedOnce_AndIsTheRecordTheReadsSeeOnceActive()
     {
@@ -2477,43 +2325,8 @@ public sealed class LoadOrderFormIdKeyOrderTests
     }
 }
 
-public sealed partial class ManyRecordsMemoryTests : IDisposable
+public sealed class ManyCopyStatesMemoryTests : ManyRecordsInLittleMemory
 {
-    private const string Master = "Master.esm";
-    private const string Copies = "Copies.esp";
-    private const string Script = "Ns:Attached";
-    private const long MemoryLimit = 128_000_000;
-    private const int Records = 400;
-    private const int UnspillableNameLength = 100_000;
-    private const int AnEighthOfMemoryNameLength = 8_000_000;
-
-    private static readonly PluginAddress Mastered = new(Master, PluginOrigin.DataDirectory);
-    private static readonly PluginAddress Copier = new(Copies, PluginOrigin.DataDirectory);
-
-    private readonly PluginFixtureData _fixture = new PluginFixtureBuilder("many-records-memory")
-        .WithPlugin(Master).WithPlugin(Copies).Build();
-
-    public void Dispose() => _fixture.Dispose();
-
-    private static string FormKeyOf(int i) => $"{0x800 + i:X6}:{Master}";
-
-    private static IEnumerable<PluginDocument> Items(IReadOnlyList<int> nameLengths, char letter) => nameLengths.Select((nameLength, i) =>
-        new PluginDocument("misc", FormKeyOf(i), $$$"""
-            {"FormKey": "{{{FormKeyOf(i)}}}", "EditorID": "Item{{{i}}}", "Name": "{{{new string(letter, nameLength)}}}",
-             "VirtualMachineAdapter": {"Scripts": [{"Name": "{{{Script}}}"}]}}
-            """));
-
-    private OpenedIndex Reconciled(params int[] nameLengths) =>
-        Indexes.Reconciled(_fixture, _fixture.InstanceRoot, new MadeUpAdapter(
-            (Master, () => Items(nameLengths, 'x')),
-            (Copies, () => Items(nameLengths, 'y'))), memoryLimit: MemoryLimit);
-
-    public static TheoryData<int[]> NameLengths => new()
-    {
-        Enumerable.Repeat(UnspillableNameLength, Records).ToArray(),
-        new[] { AnEighthOfMemoryNameLength, UnspillableNameLength, AnEighthOfMemoryNameLength },
-    };
-
     [Theory]
     [MemberData(nameof(NameLengths))]
     public void RecordsWhoseCopiesNoSortHoldsAtOnce_AreEachAnsweredWhole(int[] nameLengths)
@@ -2715,7 +2528,7 @@ public sealed class PartialFormCompareTests(PartialFormCompareTests.ThreeCopies 
     }
 }
 
-public sealed partial class PluginAddressComparisonTests
+public sealed class OtherCaseCopiesTests : CasedPlugin
 {
     [Fact]
     public void APointReadUnderAnotherCase_AnswersTheRecord()
@@ -2736,8 +2549,70 @@ public sealed partial class PluginAddressComparisonTests
     }
 }
 
-public sealed partial class RecordQueriesTests
+[Collection(TwoNpcsCollection.Name)]
+public sealed class RecordComparisonTests(TwoNpcsAndBuiltPlugins.TwoNpcs shared) : TwoNpcsAndBuiltPlugins(shared)
 {
+    private const string Npc01 = "000800:TestPlugin.esp";
+
+    private OpenedIndex WithAnUnreadableNpc(string unreadable)
+    {
+        var dataFolder = new ScratchDirectory("medit-record-query-unreadable-");
+        _built.Add(dataFolder);
+        var path = Path.Combine(dataFolder, FormKey.Factory(unreadable).ModKey.FileName);
+        DeletedNpcPlugin.WriteHoldingFields(path, FormKey.Factory(unreadable));
+        var index = Indexes.Reconciled(
+            dataFolder,
+            [new LoadOrderEntry(Path.GetFileName(path), path, PluginOrigin.DataDirectory, Line: 0, Enabled: true, Winning: true)]);
+        _built.Add(index);
+        return index;
+    }
+
+    private OpenedIndex PatchOfAGhostMaster() => Reconciled(new PluginFixtureBuilder("record-query")
+        .WithPlugin("Patch.esp", mod => mod.Npcs.AddNew("PatchedNpc").Race.SetTo(new FormKey(ModKey.FromFileName("Ghost.esm"), 0x800))));
+
+    private const string NpcWithNoWinnerYet = "000800:Base.esm";
+    private static readonly FormKey AbsentFromLater = FormKey.Factory("000FFF:Later.esp");
+
+    private async Task WhileNoCopyIsFlaggedWinner(Action<OpenedIndex> asked, Action<OpenedIndex>? afterwards = null, FormKey? raceOfBase = null)
+    {
+        var fixture = Built(new PluginFixtureBuilder("record-query")
+            .WithPlugin("Base.esm", mod =>
+            {
+                var npc = mod.Npcs.AddNew("AsTheMasterHasIt");
+                if (raceOfBase is { } race) npc.Race.SetTo(race);
+            })
+            .WithPlugin("Winner.esp", (mod, earlier) => mod.Npcs.Add(earlier[0].Npcs.Single().DeepCopy()))
+            .WithPlugin("Next.esp", (mod, earlier) => mod.Npcs.Add(earlier[0].Npcs.Single().DeepCopy()), enabled: false)
+            .WithPlugin("Later.esp"));
+        var holder = new LoadOrderHolder();
+        using var gate = new GatedPluginAdapter();
+        using var index = Indexes.Open(holder, gate);
+        index.Reconcile(holder, fixture.DataFolder, [.. fixture.Plugins.Where(p => p.Name != "Later.esp")], GameRelease.Fallout4);
+        gate.ParkNextOpenOf("Later.esp");
+        var winnerDeactivated = fixture.Plugins
+            .Select(p => p.Name switch { "Winner.esp" => p with { Enabled = false }, "Next.esp" => p with { Enabled = true }, _ => p })
+            .ToList();
+        var load = Task.Run(() => index.Reconcile(holder, fixture.DataFolder, winnerDeactivated, GameRelease.Fallout4));
+        await gate.WaitUntilParkedAsync();
+
+        try
+        {
+            asked(index);
+        }
+        finally
+        {
+            gate.Release();
+            await load;
+        }
+        afterwards?.Invoke(index);
+    }
+
+    private CompareResult Compared(PluginFixtureBuilder plugins, string formKey = "000800:Base.esp") =>
+        Reconciled(plugins).Queries.GetCompare(formKey).Value() ?? throw new InvalidOperationException($"Expected a comparison of {formKey}.");
+
+    private static IReadOnlyList<FieldDiff> Children(FieldDiff diff) =>
+        diff.Children ?? throw new InvalidOperationException($"Expected \"{diff.FieldName}\" to have children.");
+
     [Fact]
     public void AReferenceIntoAnAbsentMaster_ReadsUnresolved_RatherThanErroring()
     {
@@ -2883,8 +2758,13 @@ public sealed partial class RecordQueriesTests
     }
 }
 
-public sealed partial class RecordReadsTests
+public sealed class RecordDocumentReadsTests(SqlDoorFixture door) : IClassFixture<SqlDoorFixture>
 {
+    private static readonly PluginAddress Plugin = new(TestPluginFixture.PluginName, PluginOrigin.DataDirectory);
+    private static readonly SchemaReflector Reflector = SharedSchemaReflector.Instance;
+
+    private readonly TestPluginFixture _fixture = door.Plugin;
+
     [Fact]
     public void ADocument_HasAFieldForEveryColumnInItsSchema()
     {

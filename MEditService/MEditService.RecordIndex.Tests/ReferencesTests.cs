@@ -14,7 +14,7 @@ using Noggog;
 
 namespace MEditService.RecordIndex.Tests;
 
-public sealed partial class AbandonedPanelTests
+public sealed class AbandonedPlacedReferencesTests : AbandonedPanel
 {
     [Fact]
     public void APlacedReferencesReadWhoseCallerLeftWhilePlacingOneCopy_Stops()
@@ -97,7 +97,7 @@ public sealed class ChildRecordReferenceTests : IDisposable
     }
 }
 
-public partial class ConditionReferenceTests
+public sealed class ConditionParameterReferencesTests
 {
     private static List<string> ConditionRefPaths(PluginFixtureData fixture, FormKey source, FormKey target)
     {
@@ -307,7 +307,7 @@ public sealed class LandscapeAndNavmeshReferenceTests : IDisposable
     }
 }
 
-public sealed partial class ManyRecordsMemoryTests
+public sealed class ManyScriptReferencesMemoryTests : ManyRecordsInLittleMemory
 {
     [Theory]
     [MemberData(nameof(NameLengths))]
@@ -571,8 +571,18 @@ public sealed class PlacedReferencesQueryTests : IDisposable
     }
 }
 
-public sealed partial class RecordQueriesTests
+[Collection(TwoNpcsCollection.Name)]
+public sealed class ReferencesInLoadOrderTests(TwoNpcsAndBuiltPlugins.TwoNpcs shared) : TwoNpcsAndBuiltPlugins(shared)
 {
+    private OpenedIndex KeywordReferredToFromBaseAndPatch() => Reconciled(new PluginFixtureBuilder("record-query")
+        .WithPlugin("Target.esp", mod => mod.Keywords.AddNew("Target"))
+        .WithPlugin("Base.esp", (mod, prev) =>
+        {
+            var npc = mod.Npcs.AddNew("Referrer");
+            npc.Keywords = [prev[0].Keywords.Single().ToLink()];
+        })
+        .WithPlugin("Patch.esp", (mod, prev) => mod.Npcs.Add(prev[1].Npcs.Single().DeepCopy())));
+
     [Fact]
     public void AReference_NamesItsRecordTypeAsXEditDoes()
     {
@@ -668,122 +678,8 @@ public sealed class ReferencePlacementMemoryTests : IDisposable
             $$"""{"FormKey": "{{formKey}}", "ShortName": "{{shortName}}", "Keywords": [{{string.Join(", ", links.Select(link => $"\"{link}\""))}}]}""");
 }
 
-public partial class RegistrationScopingTests
+public sealed class PluginNameReferencesTests : AlphaAndBetaOverridingIt
 {
-    private static readonly PluginAddress AlphaKey = new("Alpha.esp", "ModA");
-    private static readonly PluginAddress BetaKey = new("Beta.esp", "ModB");
-
-    private sealed class FixtureWithEveryKindOfExtractedRowAndBetaOverridingAlphasNpc : IDisposable
-    {
-        public FixtureWithEveryKindOfExtractedRowAndBetaOverridingAlphasNpc(string prefix)
-        {
-            string sharedNpcFk = "";
-            (string, string, string, string, string, string, string) betaKeys = ("", "", "", "", "", "", "");
-            Plugins = new PluginFixtureBuilder(prefix)
-                .WithPlugin(AlphaKey.Name, mod => (_, sharedNpcFk, _, _, _, _, _) = Populate(mod, "A"), origin: AlphaKey.Origin)
-                .WithPlugin(BetaKey.Name, (mod, built) =>
-                {
-                    betaKeys = Populate(mod, "B");
-                    var alpha = built[0];
-                    mod.ModHeader.MasterReferences.Add(new MasterReference { Master = alpha.ModKey });
-                    mod.Npcs.Set(alpha.Npcs.Single(n => n.FormKey.ToString() == sharedNpcFk).DeepCopy());
-                }, origin: BetaKey.Origin)
-                .BuildScattered();
-            (BetaRaceFk, BetaNpcFk, BetaWorldspaceFk, BetaCellFk, BetaPlacedFk, BetaQuestFk, BetaTopicFk) = betaKeys;
-            SharedNpcFk = sharedNpcFk;
-
-            Holder = new LoadOrderHolder();
-            Opens = new GatedPluginAdapter();
-            Index = Indexes.Open(Holder, Opens);
-            Index.Reconcile(Holder, Plugins.DataFolder, Plugins.Plugins, GameRelease.Fallout4);
-
-            using var beta = Fallout4Mod.CreateFromBinaryOverlay(
-                Plugins.Plugins.Single(p => p.Name == BetaKey.Name).Path, Fallout4Release.Fallout4);
-            BetaRecords = [.. beta.EnumerateMajorRecords().Select(r => r.FormKey.ToString())];
-        }
-
-        public ScatteredFixtureData Plugins { get; }
-        public OpenedIndex Index { get; }
-        public GatedPluginAdapter Opens { get; }
-        public LoadOrderHolder Holder { get; }
-        public string SharedNpcFk { get; }
-        public string BetaNpcFk { get; }
-        public string BetaRaceFk { get; }
-        public string BetaWorldspaceFk { get; }
-        public string BetaCellFk { get; }
-        public string BetaPlacedFk { get; }
-        public string BetaQuestFk { get; }
-        public string BetaTopicFk { get; }
-        public IReadOnlyList<string> BetaRecords { get; }
-
-        public IEnumerable<string> BetaRecordsFound() => BetaRecords.Where(formKey => Index.RowOf(formKey, BetaKey) is not null);
-
-        public IReadOnlyList<RecordSummary> EveryListedRecord() =>
-            Index.Queries.GetRecords(types: null, plugin: null, search: null, limit: 1000, offset: 0).Value().Items;
-
-        public FormKeyResolutionState ResolutionOfBetasNpc() =>
-            Index.ResolutionOf(SharedNpcFk, AlphaKey, BetaNpcFk).State;
-
-        public void Reconcile(IReadOnlyList<LoadOrderEntry> snapshot) =>
-            Index.Reconcile(Holder, Plugins.DataFolder, snapshot, GameRelease.Fallout4);
-
-        public IReadOnlyList<LoadOrderEntry> WithoutBeta => [.. Plugins.Plugins.Where(p => p.Name != BetaKey.Name)];
-
-        public IReadOnlyList<LoadOrderEntry> WithBetaDisabled =>
-            [.. Plugins.Plugins.Select(p => p.Name == BetaKey.Name ? p with { Enabled = false } : p)];
-
-        public IReadOnlyList<LoadOrderEntry> Snapshot(string named) => new Dictionary<string, IReadOnlyList<LoadOrderEntry>>
-        {
-            [BetaDisabled] = WithBetaDisabled,
-            [BetaAbsent] = WithoutBeta,
-        }[named];
-
-        public void Dispose()
-        {
-            Index.Dispose();
-            Opens.Dispose();
-            Plugins.Dispose();
-        }
-    }
-
-    private static (string RaceFk, string NpcFk, string WorldspaceFk, string CellFk, string PlacedFk, string QuestFk, string TopicFk)
-        Populate(Fallout4Mod mod, string tag)
-    {
-        var race = mod.Races.AddNew($"Race{tag}");
-        var npc = mod.Npcs.AddNew($"Npc{tag}");
-        npc.Race.SetTo(race.FormKey);
-        npc.VirtualMachineAdapter = new VirtualMachineAdapter { Scripts = [new ScriptEntry { Name = "Attached" }] };
-
-        var wrld = mod.Worldspaces.AddNew($"World{tag}");
-        var extCell = new Cell(mod) { EditorID = $"Cell{tag}", Grid = new CellGrid { Point = new P2Int(0, 0) } };
-        var placed = new PlacedObject(mod) { EditorID = $"Ref{tag}" };
-        extCell.Persistent.Add(placed);
-        var subBlock = new WorldspaceSubBlock { BlockNumberX = 0, BlockNumberY = 0 };
-        subBlock.Items.Add(extCell);
-        var block = new WorldspaceBlock { BlockNumberX = 0, BlockNumberY = 0 };
-        block.Items.Add(subBlock);
-        wrld.SubCells.Add(block);
-
-        var intCell = new Cell(mod) { EditorID = $"Interior{tag}" };
-        var intSub = new CellSubBlock { BlockNumber = 0 };
-        intSub.Cells.Add(intCell);
-        var intBlock = new CellBlock { BlockNumber = 0 };
-        intBlock.SubBlocks.Add(intSub);
-        mod.Cells.Records.Add(intBlock);
-
-        var quest = mod.Quests.AddNew($"Quest{tag}");
-        var topic = new DialogTopic(mod) { EditorID = $"Topic{tag}" };
-        quest.DialogTopics.Add(topic);
-
-        return (race.FormKey.ToString(), npc.FormKey.ToString(), wrld.FormKey.ToString(), extCell.FormKey.ToString(),
-            placed.FormKey.ToString(), quest.FormKey.ToString(), topic.FormKey.ToString());
-    }
-
-    private const string BetaDisabled = "Beta disabled";
-    private const string BetaAbsent = "Beta absent";
-
-    private static FixtureWithEveryKindOfExtractedRowAndBetaOverridingAlphasNpc Build(string prefix) => new(prefix);
-
     [Fact]
     public void AReferenceInACompiledPluginThatIsNotActive_IsListedForActiveOrCompiledPlugins()
     {
@@ -967,17 +863,6 @@ public partial class RegistrationScopingTests
 
         Assert.DoesNotContain(NamingAlpha(fx), c => PluginAddress.Comparer.Equals(c.Plugin, BetaKey));
     }
-
-    private static readonly string[] HoldingBetaInEachRelationAndARecordTypesView =
-    [
-        $"EXISTS (SELECT 1 FROM records WHERE plugin = '{BetaKey.Name}')",
-        $"EXISTS (SELECT 1 FROM form_lookup WHERE plugin = '{BetaKey.Name}')",
-        $"EXISTS (SELECT 1 FROM form_references WHERE source_plugin = '{BetaKey.Name}')",
-        $"EXISTS (SELECT 1 FROM holdings WHERE plugin = '{BetaKey.Name}')",
-        $"EXISTS (SELECT 1 FROM document_names WHERE plugin = '{BetaKey.Name}')",
-        $"EXISTS (SELECT 1 FROM cell_location WHERE plugin = '{BetaKey.Name}')",
-        $"EXISTS (SELECT 1 FROM npc_ WHERE plugin = '{BetaKey.Name}')",
-    ];
 }
 
 public sealed class ScriptReferencesTests
