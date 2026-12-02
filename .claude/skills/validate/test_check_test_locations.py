@@ -5,7 +5,6 @@ import pathlib
 import subprocess
 import tempfile
 import unittest
-from unittest import mock
 
 import check_test_locations as ctl
 
@@ -44,8 +43,8 @@ class Locations(unittest.TestCase):
 
 
 class Tree(unittest.TestCase):
-    def run_over(self, test_file: str, fails_the_run: bool) -> tuple[int, str]:
-        with tempfile.TemporaryDirectory() as directory, mock.patch.object(ctl, 'FAILS_THE_RUN', fails_the_run):
+    def run_over(self, test_file: str) -> tuple[int, str]:
+        with tempfile.TemporaryDirectory() as directory:
             root = pathlib.Path(directory)
             for path in (*PROJECTS, test_file):
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
@@ -57,11 +56,9 @@ class Tree(unittest.TestCase):
                 status = ctl.main([str(root)])
             return status, out.getvalue()
 
-    def test_a_tracked_test_file_out_of_place_is_named_and_fails_the_run_only_once_the_switch_is_on(self) -> None:
-        for fails_the_run, status in ((False, 0), (True, 1)):
-            with self.subTest(fails_the_run=fails_the_run):
-                self.assertEqual(self.run_over('modbench/src/dialog.test.ts', fails_the_run),
-                                 (status, 'modbench/src/dialog.test.ts\n--- 1 TEST FILES OUT OF PLACE ---\n'))
+    def test_a_tracked_test_file_out_of_place_is_named_and_fails_the_run(self) -> None:
+        self.assertEqual(self.run_over('modbench/src/dialog.test.ts'),
+                         (1, 'modbench/src/dialog.test.ts\n--- 1 TEST FILES OUT OF PLACE ---\n'))
 
-    def test_a_tree_with_every_test_file_in_place_passes_though_the_switch_is_on(self) -> None:
-        self.assertEqual(self.run_over('modbench/src/test/dialog.test.ts', True), (0, '--- 0 TEST FILES OUT OF PLACE ---\n'))
+    def test_a_tree_with_every_test_file_in_place_passes(self) -> None:
+        self.assertEqual(self.run_over('modbench/src/test/dialog.test.ts'), (0, '--- 0 TEST FILES OUT OF PLACE ---\n'))

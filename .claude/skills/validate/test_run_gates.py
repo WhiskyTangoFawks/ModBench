@@ -188,14 +188,10 @@ class TestLocations(GateRepo):
         git(self.repo, "commit", "-q", "-m", "test")
         return self.gates("--comments").stdout
 
-    def test_a_test_file_out_of_place_is_named_and_fails_nothing(self) -> None:
+    def test_a_test_file_out_of_place_is_named_and_fails_the_run(self) -> None:
         stdout = self.run_with_a_test_file_out_of_place()
         self.assertIn("=== Test files out of place ===\nmodbench/src/a.test.ts\n--- 1 TEST FILES OUT OF PLACE ---\n", stdout)
-        self.assertNotIn("--- TEST LOCATION REPORT FAILED ---", stdout)
-
-    def test_the_switch_of_the_test_location_report_fails_the_run(self) -> None:
-        self.switch_on("check_test_locations.py")
-        self.assertIn("--- TEST LOCATION REPORT FAILED ---", self.run_with_a_test_file_out_of_place())
+        self.assertIn("--- TEST LOCATION GATE FAILED ---", stdout)
 
 
 class FakeDotnet(GateRepo):
