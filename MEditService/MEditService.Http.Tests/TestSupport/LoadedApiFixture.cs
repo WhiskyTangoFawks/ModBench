@@ -55,3 +55,9 @@ public sealed class LoadedApiCollection : ICollectionFixture<LoadedApiFixture<Te
 {
     public const string Name = "Loaded API collection";
 }
+
+[CollectionDefinition(Name)]
+public sealed class QueriedApiCollection : ICollectionFixture<LoadedApiFixture<QueriedPluginsFixture>>
+{
+    public const string Name = "Queried API collection";
+}

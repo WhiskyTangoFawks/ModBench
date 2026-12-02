@@ -9,7 +9,7 @@ using Mutagen.Bethesda.Plugins.Records;
 
 namespace MEditService.PluginAdapter.Tests;
 
-public sealed partial class PluginAdapterTests
+public sealed class EmptyPluginTests
 {
     private const string PluginName = "Adapter.esp";
 

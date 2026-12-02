@@ -11,18 +11,8 @@ using Noggog;
 
 namespace MEditService.SourceAdapter.Tests;
 
-public sealed partial class SourceRepositoryReplaceSourceTests : IDisposable
+public sealed class ReplaceSourceTests : SourceModToReplace
 {
-    private const string Plugin = "A.esp";
-    private const string Sha = "ABCDEF0123";
-    private static readonly PluginAddress Address = new(Plugin, "TestMod");
-    private readonly ScratchDirectory _modFolder = new("medit-replace-source-");
-
-    public SourceRepositoryReplaceSourceTests() =>
-        TestAdapters.Source().Init(_modFolder, [([File("npc_/A.esp/000001.json", "{\"was\":1}")], PluginBaselines.Decompiled(Plugin))]);
-
-    public void Dispose() => _modFolder.Dispose();
-
     [Fact]
     public void AReplacedSource_IsExactlyTheNewFiles_AndTheBinaryAloneIsLastWritten()
     {
@@ -237,13 +227,7 @@ public sealed partial class SourceRepositoryReplaceSourceTests : IDisposable
         Assert.False(Directory.Exists(_modFolder));
     }
 
-    private ISourceRepository Repository =>
-        TestAdapters.OpenSourceMod(_modFolder, GameRelease.Fallout4);
-
     private string Root => PluginSourceRoot.In(_modFolder, Plugin);
-
-    private static TreeFile File(string underRoot, string text) =>
-        new(underRoot, System.Text.Encoding.UTF8.GetBytes(text));
 
     private string[] FilesUnderRoot() =>
         [.. Directory.EnumerateFiles(Root, "*", SearchOption.AllDirectories)
@@ -280,7 +264,7 @@ public sealed class SourceRepositoryReplaceSourceWithoutGitTests : IDisposable
     }
 }
 
-public sealed partial class SourceModInTheInstanceRepositoryTests
+public sealed class ReplaceSourceInTheInstanceRepositoryTests : SourceModInTheInstanceRepository
 {
     [Fact]
     public void ADecompile_WritesThePluginsSourceAsAWorkingTreeChange_AndRecordsItsBinary()
@@ -297,7 +281,7 @@ public sealed partial class SourceModInTheInstanceRepositoryTests
     }
 }
 
-public sealed partial class SourceRepositoryPluginNamedInAnotherCaseTests
+public sealed class ReplaceSourceOfAPluginNamedInAnotherCaseTests : TreeOfAPluginNamedInAnotherCase
 {
     [Fact, Kind(Kinds.Posix)]
     public void ReplacingTheSourceOfTwinTreesNeitherSpelledAsTheLoadOrderNamesIt_IsAmbiguousNamingBoth_AndWritesNoThirdFolder()

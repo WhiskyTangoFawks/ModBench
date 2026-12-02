@@ -1,11 +1,7 @@
-using System.Text;
-using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
 using MEditService.SourceAdapter.Tests.TestSupport;
 using MEditService.TestSupport;
 using Mutagen.Bethesda;
-using Mutagen.Bethesda.Fallout4;
-using Mutagen.Bethesda.Plugins;
 using Noggog;
 using static MEditService.SourceAdapter.Tests.TestSupport.PluginBaselines;
 
@@ -69,36 +65,8 @@ public sealed class ChangedPathTests : IDisposable
     }
 }
 
-public sealed partial class RepositoryInALinkedWorktreeTests : IDisposable
+public sealed class SourceModsInALinkedWorktreeTests : SourceModInALinkedWorktree
 {
-    private readonly ScratchDirectory _instance = new("medit-linked-main-");
-    private readonly ScratchDirectory _linked = new("medit-linked-worktree-");
-    private readonly ISourceRepository _repository;
-
-    public RepositoryInALinkedWorktreeTests()
-    {
-        Git("init", "-q", "-b", "main");
-        Git("config", "user.name", "Test");
-        Git("config", "user.email", "test@localhost");
-        File.WriteAllText(Path.Combine(_instance, "modlist.txt"), "+TestMod\n");
-        Git("add", "modlist.txt");
-        Git("commit", "-q", "-m", "The modlist");
-        var sourceFolder = Path.Combine(_instance, "source", TestMod.Name);
-        Assert.Null(TestAdapters.Source().Init(
-            sourceFolder, SourceInits.BuildFile, [OneRecordOf("A.esp")], [], commit: true, heldIn: SourceModIn.InstanceRepository));
-
-        var worktree = Path.Combine(_linked, "tree");
-        Git("worktree", "add", "-q", "-b", "linked", worktree);
-        var linkedSourceFolder = Path.Combine(worktree, "source", TestMod.Name);
-        _repository = TestAdapters.Source().OverFolder(new PluginProvider.FromMod(TestMod.Name, linkedSourceFolder, linkedSourceFolder), GameRelease.Fallout4);
-    }
-
-    public void Dispose()
-    {
-        _instance.Dispose();
-        _linked.Dispose();
-    }
-
     [Fact]
     public void ASourceFolderLinkedToItsOwnRepository_WhoseMainIsStoredThere_IsASourceMod_AndHoldsNoOneElsesRepository()
     {
@@ -136,8 +104,6 @@ public sealed partial class RepositoryInALinkedWorktreeTests : IDisposable
     }
 
     private static string OwnGit(string folder, params string[] args) => GitProbe.Run(Path.Combine(folder, ".git"), folder, args);
-
-    private string Git(params string[] args) => GitProbe.Run(Path.Combine(_instance, ".git"), _instance, args);
 }
 
 public sealed class SourceRepositoryIsSourceModTests : IDisposable
@@ -216,32 +182,8 @@ public sealed class SourceRepositoryIsSourceModTests : IDisposable
     }
 }
 
-public sealed partial class SourceRepositoryPluginNamedInAnotherCaseTests : IDisposable
+public sealed class SourceModsOfAPluginNamedInAnotherCaseTests : TreeOfAPluginNamedInAnotherCase
 {
-    private const string TreeName = "Fixture.esp";
-    private const string NpcFormKey = "000800:Fixture.esp";
-    private static readonly string NpcBody = RecordTextCodec.SerializeToText(
-        new Npc(FormKey.Factory(NpcFormKey), Fallout4Release.Fallout4) { EditorID = "FixtureNpc" }, GameRelease.Fallout4);
-    private static readonly string HeaderBody = Encoding.UTF8.GetString(
-        HeaderDocument.Write(new Fallout4Mod(ModKey.FromFileName(TreeName), Fallout4Release.Fallout4)));
-
-    private static readonly PluginAddress AsTreeNamesIt = new(TreeName, TestMod.Name);
-    private static readonly PluginAddress Recased = new("FIXTURE.ESP", TestMod.Name);
-
-    private static readonly string NpcDocument = Path.Combine(PluginSourceRoot.For(TreeName), "Npcs", "FixtureNpc - 000800_Fixture.esp.json");
-
-    private readonly ScratchDirectory _modFolder = new("medit-another-case-");
-
-    public SourceRepositoryPluginNamedInAnotherCaseTests() =>
-        PluginBaselines.Init(_modFolder, [
-            new TreeFile(PluginSourceRoot.HeaderDocument(TreeName), Encoding.UTF8.GetBytes(HeaderBody)),
-            new TreeFile(NpcDocument, Encoding.UTF8.GetBytes(NpcBody)),
-        ]);
-
-    public void Dispose() => _modFolder.Dispose();
-
-    private ISourceRepository Repository => TestAdapters.Source().OverFolder(TestMod.In(_modFolder), GameRelease.Fallout4);
-
     private RegisteredPlugin Registered(PluginAddress plugin) =>
         new(plugin.Name, plugin.Origin, "", TestMod.In(_modFolder), Line: null, PluginStrings.None);
 
@@ -345,24 +287,9 @@ public sealed partial class SourceRepositoryPluginNamedInAnotherCaseTests : IDis
     {
         Assert.Null(TestAdapters.Source().WhySourceDoesNotRead(Registered(Recased)));
     }
-
-    private LoadOrderSnapshot LoadOrderNaming(PluginAddress plugin) =>
-        SnapshotPlugins.Snapshot(_modFolder, null, GameRelease.Fallout4, [
-            new LoadOrderEntry(plugin.Name, Path.Combine(_modFolder, plugin.Name), plugin.Origin, Line: 0, Enabled: true, Winning: true),
-        ]);
-
-    private string TwinNpcDocument(string twinName) =>
-        Path.Combine(PluginSourceRoot.In(_modFolder, twinName), "Npcs", "TwinNpc - 000801_Fixture.esp.json");
-
-    private void MakeTwinOfTheTreeIn(string twinName)
-    {
-        var twinNpc = TwinNpcDocument(twinName);
-        Directory.CreateDirectory(Path.GetDirectoryName(twinNpc).Require());
-        File.WriteAllText(twinNpc, "{\n  \"FormKey\": \"000801:Fixture.esp\",\n  \"EditorID\": \"TwinNpc\"\n}");
-    }
 }
 
-public sealed partial class SourceModInTheInstanceRepositoryTests
+public sealed class SourceModsInTheInstanceRepositoryTests : SourceModInTheInstanceRepository
 {
     [Fact]
     public void ABuildFileTheInstanceRepositoryDoesNotTrack_IsNoSourceMod_AsASourceModWhoseOwnRepositoryWasDeleted()
@@ -385,7 +312,7 @@ public sealed partial class SourceModInTheInstanceRepositoryTests
     }
 }
 
-public sealed partial class SourceRepositoryDocumentTests
+public sealed class FolderThatIsNoSourceModTests : SourceModOfAFlatRecord
 {
     [Fact]
     public void AFolderThatIsNoSourceMod_OpensNoRepository()
@@ -394,7 +321,7 @@ public sealed partial class SourceRepositoryDocumentTests
     }
 }
 
-public sealed partial class SourceRepositoryUncommittedInitTests
+public sealed class SourceModsWithAnUncommittedInitTests : SourceModWithAnUncommittedInit
 {
     [Fact]
     public void ARepositoryWhoseInitMarkIsInAnotherSection_IsNotASourceMod()

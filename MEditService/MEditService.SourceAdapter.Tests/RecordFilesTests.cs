@@ -1,65 +1,16 @@
 using System.Globalization;
-using System.Text;
-using MEditService.Codec.Schema;
 using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
 using MEditService.SourceAdapter.Tests.TestSupport;
 using MEditService.TestSupport;
 using Mutagen.Bethesda;
-using Mutagen.Bethesda.Fallout4;
-using Mutagen.Bethesda.Plugins;
 
 namespace MEditService.SourceAdapter.Tests;
 
-public sealed partial class SourceRepositoryFileOfARecordTests : IDisposable
+public sealed class FileOfARecordTests : SourceModOfFiledRecords
 {
-    private const string PluginName = "Filed.esp";
-    private const string Origin = "FiledMod";
-    private static readonly PluginAddress Plugin = new(PluginName, Origin);
-    private static readonly GameRelease Release = GameRelease.Fallout4;
-    private static readonly RecordIdentity Npc = new("000800:Filed.esp", "npc_", "FiledNpc");
-    private static readonly RecordIdentity Room = new("000801:Filed.esp", "cell", "FiledRoom");
-    private static readonly RecordIdentity Placed = new("000802:Filed.esp", "refr", "FiledRef");
-    private static readonly RecordIdentity Header = new("000000:Filed.esp", PluginHeader.RecordType, EditorId: null);
-
-    private static readonly string NpcDocument = Path.Combine(PluginSourceRoot.For(PluginName), "Npcs", "FiledNpc - 000800_Filed.esp.json");
-    private static readonly string RoomDocument = PluginSourceRoot.ContainerDocument(
-        Path.Combine(PluginSourceRoot.For(PluginName), "Cells", "0", "0", "FiledRoom - 000801_Filed.esp"));
-    private static readonly string GroupMetadata = Path.Combine(PluginSourceRoot.For(PluginName), "Cells", "GroupRecordData.json");
-
-    private readonly ScratchDirectory _modFolder = new("medit-file-of-a-record-");
-
-    public SourceRepositoryFileOfARecordTests() => InitFiledIn(_modFolder);
-
-    public void Dispose() => _modFolder.Dispose();
-
-    private static void InitFiledIn(string modFolder) =>
-        PluginBaselines.Init(modFolder, [
-            new TreeFile(PluginSourceRoot.HeaderDocument(PluginName), "{\"MasterReferences\": []}"u8.ToArray()),
-            new TreeFile(NpcDocument, "{\"FormKey\": \"000800:Filed.esp\", \"EditorID\": \"FiledNpc\"}"u8.ToArray()),
-            new TreeFile(GroupMetadata, "{}"u8.ToArray()),
-            new TreeFile(RoomDocument, RoomText()),
-        ]);
-
-    private static byte[] RoomText()
-    {
-        var room = new Cell(FormKey.Factory(Room.FormKey), Fallout4Release.Fallout4) { EditorID = Room.EditorId };
-        room.Temporary.Add(new PlacedObject(FormKey.Factory(Placed.FormKey), Fallout4Release.Fallout4) { EditorID = Placed.EditorId });
-        return Encoding.UTF8.GetBytes(RecordTextCodec.SerializeToText(room, Release));
-    }
-
     private static readonly string RoomRelativePath = Path.Combine(
         "plugin-source", "Filed.esp", "Cells", "0", "0", "FiledRoom - 000801_Filed.esp", "RecordData.json");
-
-    private string NpcFile => Path.Combine(_modFolder, NpcDocument);
-
-    private string RoomFile => Path.Combine(_modFolder, RoomDocument);
-
-    private string HeaderFile => Path.Combine(_modFolder, PluginSourceRoot.HeaderDocument(PluginName));
-
-    private ISourceRepository Repository =>
-        TestAdapters.Source().Open(new PluginProvider.FromMod(Origin, _modFolder, _modFolder), Release)
-        ?? throw new InvalidOperationException($"Expected '{_modFolder}' to already be a source mod.");
 
     private static LoadOrderEntry Entry(string modFolder, string origin) =>
         new(PluginName, Path.Combine(modFolder, PluginName), origin, Line: 0, Enabled: true, Winning: true);
@@ -78,14 +29,6 @@ public sealed partial class SourceRepositoryFileOfARecordTests : IDisposable
         var renamed = Path.Combine(Path.GetDirectoryName(NpcFile).Require(), "Named By Hand.json");
         File.Move(NpcFile, renamed);
         return renamed;
-    }
-
-    public enum Filed
-    {
-        Npc,
-        Header,
-        Room,
-        Placed,
     }
 
     private (RecordIdentity Record, string File, string RelativePath, bool IsContainersDocument) FilingOf(Filed filed) =>
@@ -255,9 +198,17 @@ public sealed partial class SourceRepositoryFileOfARecordTests : IDisposable
 
         Assert.StartsWith($"{NpcFile} could not be read: ", WhyRefused(NpcFile));
     }
+
+    public enum Filed
+    {
+        Npc,
+        Header,
+        Room,
+        Placed,
+    }
 }
 
-public sealed partial class SourceRepositoryPluginNamedInAnotherCaseTests
+public sealed class RecordFilesOfAPluginNamedInAnotherCaseTests : TreeOfAPluginNamedInAnotherCase
 {
     [Fact]
     public void ADocumentOfTheTree_IsHeldByThePluginAsTheLoadOrderNamesIt()
@@ -276,4 +227,9 @@ public sealed partial class SourceRepositoryPluginNamedInAnotherCaseTests
 
         Assert.IsType<RecordOfFileAnswer.Refused>(answer);
     }
+
+    private LoadOrderSnapshot LoadOrderNaming(PluginAddress plugin) =>
+        SnapshotPlugins.Snapshot(_modFolder, null, GameRelease.Fallout4, [
+            new LoadOrderEntry(plugin.Name, Path.Combine(_modFolder, plugin.Name), plugin.Origin, Line: 0, Enabled: true, Winning: true),
+        ]);
 }
