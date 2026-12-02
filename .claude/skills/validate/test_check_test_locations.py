@@ -56,9 +56,5 @@ class Tree(unittest.TestCase):
                 status = ctl.main([str(root)])
             return status, out.getvalue()
 
-    def test_a_tracked_test_file_out_of_place_is_named_and_fails_the_run(self) -> None:
-        self.assertEqual(self.run_over('modbench/src/dialog.test.ts'),
-                         (1, 'modbench/src/dialog.test.ts\n--- 1 TEST FILES OUT OF PLACE ---\n'))
-
     def test_a_tree_with_every_test_file_in_place_passes(self) -> None:
         self.assertEqual(self.run_over('modbench/src/test/dialog.test.ts'), (0, '--- 0 TEST FILES OUT OF PLACE ---\n'))

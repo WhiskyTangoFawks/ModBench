@@ -19,7 +19,7 @@ MOCHA_PENDING_SUMMARY = re.compile(r'^\s+\d+ pending$', re.MULTILINE)
 MOCHA_PENDING_TEST = re.compile(r'^\s+- (.+)$', re.MULTILINE)
 MOCHA_PASSED = re.compile(r'^\s+[✔√] (.+) \((\d+)ms\)$', re.MULTILINE)
 VITEST_SEPARATOR = ' > '
-# The composition root's box is `src`: modbench/src/test/ but for scans/ and support/, boxes of their own.
+# The composition root's box is `src`: modbench/src/test/ but for scans/ and support/, which are the tests of no box.
 FRONTEND_FILE = re.compile(r'.*/modbench/((?:src/test/(scans|support)/|src/(?!test/)([^/]+)/|([^/]+)/).*)')
 
 
