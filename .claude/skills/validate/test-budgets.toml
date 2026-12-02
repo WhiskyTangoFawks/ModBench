@@ -31,6 +31,7 @@ manifestAdapter = 5
 "MEditService.ModFolderAdapter.Tests" = 5
 "MEditService.PluginAdapter.Tests" = 60
 "MEditService.RecordIndex.Tests" = 505
+"MEditService.RepositoriesLib.Tests" = 5
 "MEditService.SourceAdapter.Tests" = 125
 "MEditService.TestSupport" = 20
 modCommands = 5

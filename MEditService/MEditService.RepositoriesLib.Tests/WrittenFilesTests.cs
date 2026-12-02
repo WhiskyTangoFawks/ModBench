@@ -1,6 +1,4 @@
-using MEditService.RepositoriesLib;
-
-namespace MEditService.PluginAdapter.Tests;
+namespace MEditService.RepositoriesLib.Tests;
 
 public sealed class WrittenFilesTests
 {

@@ -1,8 +1,7 @@
-using MEditService.RepositoriesLib;
 using MEditService.TestSupport;
 using Microsoft.Extensions.Time.Testing;
 
-namespace MEditService.PluginAdapter.Tests;
+namespace MEditService.RepositoriesLib.Tests;
 
 public sealed class StampGatedMemoTests : IDisposable
 {

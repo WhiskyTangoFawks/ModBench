@@ -55,6 +55,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MEditService.Codec.Skyrim.P
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MEditService.Codec.Starfield.Proof", "MEditService.Codec.Starfield.Proof\MEditService.Codec.Starfield.Proof.csproj", "{932B1F5E-8117-4140-9A72-AE232FB20957}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MEditService.RepositoriesLib.Tests", "MEditService.RepositoriesLib.Tests\MEditService.RepositoriesLib.Tests.csproj", "{5374CBE1-F6B3-49E7-8D91-FC2FD8DC4FB0}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -377,6 +379,18 @@ Global
 		{932B1F5E-8117-4140-9A72-AE232FB20957}.Release|x64.Build.0 = Release|Any CPU
 		{932B1F5E-8117-4140-9A72-AE232FB20957}.Release|x86.ActiveCfg = Release|Any CPU
 		{932B1F5E-8117-4140-9A72-AE232FB20957}.Release|x86.Build.0 = Release|Any CPU
+		{5374CBE1-F6B3-49E7-8D91-FC2FD8DC4FB0}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5374CBE1-F6B3-49E7-8D91-FC2FD8DC4FB0}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5374CBE1-F6B3-49E7-8D91-FC2FD8DC4FB0}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{5374CBE1-F6B3-49E7-8D91-FC2FD8DC4FB0}.Debug|x64.Build.0 = Debug|Any CPU
+		{5374CBE1-F6B3-49E7-8D91-FC2FD8DC4FB0}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{5374CBE1-F6B3-49E7-8D91-FC2FD8DC4FB0}.Debug|x86.Build.0 = Debug|Any CPU
+		{5374CBE1-F6B3-49E7-8D91-FC2FD8DC4FB0}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5374CBE1-F6B3-49E7-8D91-FC2FD8DC4FB0}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5374CBE1-F6B3-49E7-8D91-FC2FD8DC4FB0}.Release|x64.ActiveCfg = Release|Any CPU
+		{5374CBE1-F6B3-49E7-8D91-FC2FD8DC4FB0}.Release|x64.Build.0 = Release|Any CPU
+		{5374CBE1-F6B3-49E7-8D91-FC2FD8DC4FB0}.Release|x86.ActiveCfg = Release|Any CPU
+		{5374CBE1-F6B3-49E7-8D91-FC2FD8DC4FB0}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
