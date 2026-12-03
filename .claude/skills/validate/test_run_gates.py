@@ -278,12 +278,13 @@ class TimeReport(FakeDotnet):
         self.assertRegex(run.stdout, r"Wall time \d+ s of 300 s target\n")
 
     def test_a_test_over_1_s_under_load_runs_again_alone_and_the_ceiling_judges_its_time_there(self) -> None:
-        for alone, line in ((5, "   5.00 s  Fake.Slow: OVER THE 1 s CEILING ALONE, NOT APPROVED\n"),
-                            (0.5, "--- 1 TESTS OVER 1 s RUN AGAIN ALONE, 0 OVER THE CEILING NOT APPROVED ---\n")):
+        for alone, line in ((5, "YELLOW FLAG: Fake.Slow took 5.00 s alone, over the 1 s ceiling, and no approval names it\n"),
+                            (0.5, "--- 1 TESTS OVER 1 s RUN AGAIN ALONE ---\nWall time")):
             with self.subTest(alone=alone):
                 run, _ = self.run_after_changing(f"MEditService/MEditService.Http/{alone}.cs", "--backend", FAKE_TRX=self.trx("Passed", 5),
                                                  FAKE_ALONE_TRX=self.trx("Passed", alone, "alone.trx"))
                 self.assertIn(line, run.stdout)
+                self.assertNotIn("--- TEST TIME REPORT FAILED ---", run.stdout)
 
     def test_a_unittest_run_leaves_its_log_with_each_tests_time_for_the_report(self):
         self.write(".claude/hooks/test_probe.py",
@@ -314,10 +315,9 @@ class TimeReport(FakeDotnet):
         self.assertIn("--- TEST DATA REPORT FAILED ---", run.stdout)
         self.assertEqual(run.returncode, 1)
 
-    def test_a_run_over_its_target_is_flagged_after_every_other_gate_and_fails_nothing_though_the_switch_is_on(self) -> None:
+    def test_a_run_over_its_target_is_flagged_after_every_other_gate_and_fails_nothing(self) -> None:
         self.write(".claude/skills/validate/test-times.toml",
                    '[wall]\nbranch = -1\nmerge = 600\nwindows = 900\n[approved]\n"Fake.Slow" = "r"\n')
-        self.switch_on("check_test_times.py")
         run, _ = self.run_after_changing("MEditService/MEditService.Http/a.cs", "--backend", FAKE_TRX=self.trx("Passed", 5))
         self.assertRegex(run.stdout, r"=== Backend code only tests reach ===\n(.*\n)*=== Test times ===\n(.*\n)*"
                                      r"YELLOW FLAG: the branch run took \d+ s, over its -1 s target by \d+ s\n")
@@ -330,7 +330,7 @@ class TimeReport(FakeDotnet):
         git(self.repo, "commit", "-q", "-m", "probe")
         run = self.gates("--comments")
         self.assertRegex(run.stdout, r"=== Test times ===\n--- 0 TESTS OVER 100 ms ---\n"
-                                     r"--- 0 TESTS OVER 1 s RUN AGAIN ALONE, 0 OVER THE CEILING NOT APPROVED ---\n"
+                                     r"--- 0 TESTS OVER 1 s RUN AGAIN ALONE ---\n"
                                      r"Wall time \d+ s of 300 s target\n")
         log = pathlib.Path("/tmp", f"medit-reports.{pathlib.Path(self.repo).name}.comments", "logs", "hooks.unittest")
         self.assertIn("test_probe (test_probe.Probe.test_probe)", log.read_text().split("Slowest test durations")[1])
