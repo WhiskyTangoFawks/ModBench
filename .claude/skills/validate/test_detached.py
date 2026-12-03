@@ -14,7 +14,7 @@ SCRIPT = pathlib.Path(__file__).resolve().parent / "detached.sh"
 STATE = pathlib.Path("/tmp/medit-detached")
 
 
-def until_exists(path):
+def until_exists(path: pathlib.Path) -> str:
     """A shell line that waits, for 10 s at most, until the test creates path."""
     return f"for _ in {{1..1000}}; do [[ -e {path} ]] && break; sleep 0.01; done"
 
@@ -26,13 +26,13 @@ def detached(*args):
 class Detached(unittest.TestCase):
     def setUp(self):
         self.name = f"test-{uuid.uuid4().hex}"
+        self.go = STATE / f"{self.name}.go"
         self.addCleanup(lambda: [(STATE / f"{self.name}{suffix}").unlink(missing_ok=True) for suffix in (".log", ".pid", ".go")])
 
     def test_wait_returns_3_while_running_then_0_on_success(self):
-        go = STATE / f"{self.name}.go"
-        self.assertEqual(detached("start", self.name, "bash", "-c", f"{until_exists(go)}; echo finished").returncode, 0)
+        self.assertEqual(detached("start", self.name, "bash", "-c", f"{until_exists(self.go)}; echo finished").returncode, 0)
         self.assertEqual(detached("wait", self.name, "0.1").returncode, 3)
-        go.touch()
+        self.go.touch()
         done = detached("wait", self.name, "10")
         self.assertEqual(done.returncode, 0)
         self.assertIn("finished", done.stdout)
@@ -89,13 +89,12 @@ class Detached(unittest.TestCase):
         log = STATE / f"{self.name}.log"
         late = STATE / f"{self.name}.late"
         self.addCleanup(late.unlink, missing_ok=True)
-        go = STATE / f"{self.name}.go"
-        detached("start", self.name, "bash", "-c", f'printf "%20000s\\n" x; {until_exists(go)}; echo late; touch {late}')
+        detached("start", self.name, "bash", "-c", f'printf "%20000s\\n" x; {until_exists(self.go)}; echo late; touch {late}')
         self.until(lambda: log.exists() and log.stat().st_size >= 20000)
         os.kill(int((STATE / f"{self.name}.pid").read_text().split()[0]), signal.SIGKILL)
         self.assertEqual(detached("wait", self.name, "10").returncode, 4)
         detached("start", self.name, "true")
-        go.touch()
+        self.go.touch()
         self.until(late.exists)
         self.assertEqual(detached("wait", self.name, "10").returncode, 0)
 
