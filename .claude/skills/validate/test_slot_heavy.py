@@ -47,7 +47,7 @@ class HeavyRuns(unittest.TestCase):
         os.mkfifo(self.launched)
         self.env = {k: v for k, v in os.environ.items() if k not in ("BUILD_SLOT_HELD", "SLOT_INSIDE")}
         self.env |= {"PATH": f"{tools}:{os.environ['PATH']}", "LOG": str(self.log), "VM_RUNNING": str(self.vm_running), "LAUNCHED": str(self.launched),
-                     "MEDIT_SLOT_KIND": self.kind, "SLOT_ACCEPT_PREFIX": f"{self.accept_runs}/run.",
+                     "MEDIT_SLOT_KIND": self.kind, "SLOT_POLL_S": "0.05", "SLOT_ACCEPT_PREFIX": f"{self.accept_runs}/run.",
                      "MODBENCH_WINDOWS_HOME": str(self.dir / "vm")}
 
     def start(self, *command, cwd=None, **env):
