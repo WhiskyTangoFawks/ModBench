@@ -71,10 +71,10 @@ class Main(unittest.TestCase):
         (folder / 'test_m.py').write_text(self.TEST.format(also))
         (root / 'reports').mkdir()
         (root / 'reports' / 'validate.unittest').write_text(fx.unittest_log(durations=[('test_a (test_m.C.test_a)', 1.5)]))
-        (root / 'budgets.toml').write_text(f'[approved]\n{approved}')
+        (root / 'times.toml').write_text(f'[approved]\n{approved}')
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed), mock.patch.dict(os.environ, {'MEDIT_MERGE_TO_MAIN': 'true'}):
-            status = run_alone.main([str(root), str(root / 'reports'), str(root / 'alone'), str(root / 'budgets.toml'), run])
+            status = run_alone.main([str(root), str(root / 'reports'), str(root / 'alone'), str(root / 'times.toml'), run])
         return status, printed.getvalue(), root / 'alone' / 'validate.unittest'
 
     def test_a_test_runs_again_as_a_branch_run_leaving_its_log(self) -> None:

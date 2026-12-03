@@ -82,9 +82,9 @@ def execute(command: Command, environment: dict[str, str]) -> bool:
 
 
 def main(argv: list[str] | None = None) -> int:
-    root, directory, alone, budgets_file, run = sys.argv[1:] if argv is None else argv
+    root, directory, alone, times_file, run = sys.argv[1:] if argv is None else argv
     Path(alone).mkdir(parents=True, exist_ok=True)
-    approved = tomllib.loads(Path(budgets_file).read_text()).get('approved', {})
+    approved = tomllib.loads(Path(times_file).read_text()).get('approved', {})
     environment = {key: value for key, value in os.environ.items() if key != MERGE_TO_MAIN}
     start = time.monotonic()
     kinds = reports.by_kind(Path(directory))
