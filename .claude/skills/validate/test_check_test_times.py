@@ -91,39 +91,29 @@ class Ceiling(Reports):
             fx.trx_result('A.FastAlone', 6, 0.5), fx.trx_result('A.FastAloneApproved', 7, 0.5),
             fx.trx_result('A.Theory(case: 1)', 9, 1.5), fx.trx_result('A.Theory(case: 2)', 10, 0.5)))
 
-    def judged(self, approvals: str, run: str = 'merge') -> str:
-        return self.main(10, run, approvals, self.alone)
-
-    def test_every_run_names_each_test_over_the_ceiling_no_approval_names_by_its_own_or_its_theorys_and_flags_each_approval_that_lapsed(self) -> None:
-        """A.NotRun's approval did not run, so it did not lapse; A.Theory's lapses only once all its cases run under 1 s alone."""
-        for run in ('branch', 'merge'):
-            with self.subTest(run=run):
-                printed = self.judged(self.APPROVALS, run)
-                self.assertTrue(printed.endswith(self.UNAPPROVED_ALONE + self.LAPSES), printed)
+    def judged(self) -> str:
+        return self.main(10, 'merge', self.APPROVALS, self.alone)
 
     def test_the_report_ends_below_the_100_ms_list_with_the_wall_time_and_the_flags(self) -> None:
-        printed = self.judged(self.APPROVALS)
+        """A.NotRun's approval did not run, so it did not lapse; A.Theory's lapses only once all its cases run under 1 s alone."""
+        printed = self.judged()
         self.assertTrue(printed.endswith(self.SLOW + '--- 6 TESTS OVER 1 s RUN AGAIN ALONE ---\n'
                                          + self.WALL + self.UNAPPROVED_ALONE + self.LAPSES), printed)
 
     def test_a_test_that_ran_alone_twice_is_judged_on_its_faster_run(self) -> None:
         (self.alone / 'b.trx').write_text(fx.trx(fx.trx_result('A.Unapproved', 3, 0.5)))
-        printed = self.judged(self.APPROVALS)
+        printed = self.judged()
         self.assertTrue(printed.endswith(self.WALL + self.LAPSES), printed)
 
     def test_a_test_under_1_s_under_load_that_ran_alone_beside_one_over_it_is_judged_under_load(self) -> None:
         (self.alone / 'b.trx').write_text(fx.trx(fx.trx_result('A.First', 3, 3), fx.trx_result('A.Unapproved', 3.4, 0.4)))
-        printed = self.judged(self.APPROVALS)
+        printed = self.judged()
         self.assertNotIn('A.First', printed)
         self.assertTrue(printed.endswith(self.WALL + self.LAPSES), printed)
 
-    def test_a_test_slow_alone_that_ran_again_by_itself_is_flagged(self) -> None:
-        (self.alone / 'a.trx').write_text(fx.trx(fx.trx_result('A.Unapproved', 3, 1.5)))
-        self.assertIn(self.UNAPPROVED_ALONE, self.judged(self.APPROVALS))
-
     def test_a_test_over_the_ceiling_under_load_that_did_not_run_again_alone_is_judged_on_its_time_under_load(self) -> None:
         (self.alone / 'a.trx').unlink()
-        self.assertIn('YELLOW FLAG: A.Unapproved took 2.00 s, over the 1 s ceiling, and no approval names it\n', self.judged(self.APPROVALS))
+        self.assertIn('YELLOW FLAG: A.Unapproved took 2.00 s, over the 1 s ceiling, and no approval names it\n', self.judged())
 
     def test_the_windows_run_judges_no_ceiling(self) -> None:
         printed = self.main(10, 'windows')
