@@ -7,6 +7,8 @@
 source "${BASH_SOURCE[0]%/*}/stop-group.sh"
 
 OWN_BACKEND_BOOT_TIMEOUT_S=180
+# A test probes a silent listener for less.
+OWN_BACKEND_PROBE_S=${OWN_BACKEND_PROBE_S:-1}
 OWN_BACKEND_PGID=
 OWN_BACKEND_DIR=
 OWN_BACKEND_URL=
@@ -55,7 +57,7 @@ start_own_backend() {
       return 1
     fi
     for port in $(own_backend_ports); do
-      if curl -sf --max-time 1 "http://127.0.0.1:$port/health" >/dev/null 2>&1; then
+      if curl -sf --max-time "$OWN_BACKEND_PROBE_S" "http://127.0.0.1:$port/health" >/dev/null 2>&1; then
         OWN_BACKEND_URL="http://127.0.0.1:$port"
         return 0
       fi

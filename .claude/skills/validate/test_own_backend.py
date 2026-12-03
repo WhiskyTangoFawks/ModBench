@@ -13,7 +13,7 @@ from processes import alive, wait_gone
 HELPER = pathlib.Path(__file__).resolve().parent / "own-backend.sh"
 
 FAKE_BACKEND = textwrap.dedent("""
-    import http.server, os, pathlib, socket, subprocess, sys, time
+    import http.server, os, pathlib, socket, subprocess, sys
     token, pid_file = sys.argv[1], sys.argv[2]
     host, port = sys.argv[sys.argv.index("--urls") + 1].rsplit("/", 1)[1].rsplit(":", 1)
     child = subprocess.Popen(["sleep", "600"])
@@ -24,7 +24,7 @@ FAKE_BACKEND = textwrap.dedent("""
         pathlib.Path(pid_file + ".logdir").write_text(str(log_dir))
     if "--silent-listener-first" in sys.argv:
         silent = socket.create_server((host, 0))
-        time.sleep(1)
+        probe, _ = silent.accept()
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
@@ -79,8 +79,11 @@ class OwnBackend(unittest.TestCase):
         run.communicate()
 
     def test_concurrent_callers_each_reach_the_backend_they_started(self):
-        runs = {token: self.run_with_backend(token, 'curl -sf "$OWN_BACKEND_URL/token"; sleep 1')
-                for token in ("first", "second")}
+        tokens = ("first", "second")
+        both_up = " && ".join(f"-e {self.dir}/{token}.up" for token in tokens)
+        runs = {token: self.run_with_backend(token, f'touch {self.dir}/{token}.up; until [[ {both_up} ]]; do sleep 0.01; done; '
+                                                    'curl -sf "$OWN_BACKEND_URL/token"')
+                for token in tokens}
         for token, run in runs.items():
             out, _ = run.communicate(timeout=30)
             self.assertEqual(run.returncode, 0, out)
@@ -135,7 +138,7 @@ class OwnBackend(unittest.TestCase):
 
     def test_reaches_the_listener_that_answers_health_when_another_opened_first(self):
         run = self.run_with_backend("two-listeners", 'curl -sf "$OWN_BACKEND_URL/token"',
-                                    fake_args=["--silent-listener-first"])
+                                    fake_args=["--silent-listener-first"], env={**os.environ, "OWN_BACKEND_PROBE_S": "0.1"})
         out, _ = run.communicate(timeout=30)
         self.assertEqual(run.returncode, 0, out)
         self.assertEqual(out.strip().splitlines()[-1], "two-listeners")
