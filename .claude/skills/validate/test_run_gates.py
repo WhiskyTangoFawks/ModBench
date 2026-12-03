@@ -209,7 +209,7 @@ fi
         shutil.copy(SCRIPT.parent / "check_test_data.py", self.validate)
         shutil.copy(SCRIPT.parent / "check_test_only_code.py", self.validate)
         shutil.copy(SCRIPT.parent / "skips.py", self.validate)
-        shutil.copy(SCRIPT.parent / "test-budgets.toml", self.validate)
+        shutil.copy(SCRIPT.parent / "test-times.toml", self.validate)
         self.project("RecordIndex")
         self.project("RecordIndex.Tests", "RecordIndex")
         self.project("Commands")
@@ -271,19 +271,21 @@ class BranchTests(FakeDotnet):
 
 
 class TimeReport(FakeDotnet):
-    def test_a_run_in_the_slot_names_each_test_over_100_ms_and_the_wall_time_against_the_branch_budget(self) -> None:
+    def test_a_run_in_the_slot_names_each_test_over_100_ms_and_the_wall_time_against_the_branch_target(self) -> None:
         run, _ = self.run_after_changing("MEditService/MEditService.Http/a.cs", "--backend", FAKE_TRX=self.trx("Passed", 5))
         self.assertIn("5.00 s  Fake.Slow", run.stdout)
         self.assertNotIn("Fake.ATest", run.stdout)
-        self.assertRegex(run.stdout, r"Wall time \d+ s of 300 s budget\n")
+        self.assertRegex(run.stdout, r"Wall time \d+ s of 300 s target\n")
 
     def test_a_test_over_1_s_under_load_runs_again_alone_and_the_ceiling_judges_its_time_there(self) -> None:
-        for alone, line in ((5, "   5.00 s  Fake.Slow: OVER THE 1 s CEILING ALONE, NOT APPROVED\n"),
-                            (0.5, "--- 1 TESTS OVER 1 s RUN AGAIN ALONE, 0 OVER THE CEILING NOT APPROVED ---\n")):
+        for alone, line, flagged in ((5, "YELLOW FLAG: Fake.Slow took 5.00 s alone, over the 1 s ceiling, and no approval names it\n", True),
+                                     (0.5, "--- 1 TESTS OVER 1 s RUN AGAIN ALONE ---\nWall time", False)):
             with self.subTest(alone=alone):
                 run, _ = self.run_after_changing(f"MEditService/MEditService.Http/{alone}.cs", "--backend", FAKE_TRX=self.trx("Passed", 5),
                                                  FAKE_ALONE_TRX=self.trx("Passed", alone, "alone.trx"))
                 self.assertIn(line, run.stdout)
+                self.assertEqual("YELLOW FLAG: Fake.Slow" in run.stdout, flagged, run.stdout)
+                self.assertNotIn("--- TEST TIME REPORT FAILED ---", run.stdout)
 
     def test_a_unittest_run_leaves_its_log_with_each_tests_time_for_the_report(self):
         self.write(".claude/hooks/test_probe.py",
@@ -314,14 +316,12 @@ class TimeReport(FakeDotnet):
         self.assertIn("--- TEST DATA REPORT FAILED ---", run.stdout)
         self.assertEqual(run.returncode, 1)
 
-    def test_a_box_over_its_budget_is_flagged_after_every_other_gate_and_fails_nothing_though_the_switch_is_on(self) -> None:
-        self.write(".claude/skills/validate/test-budgets.toml",
-                   'other = 60\n[boxes]\n"MEditService.Http.Tests" = 4\n[wall]\nbranch = 300\nmerge = 600\nwindows = 900\n'
-                   '[approved]\n"Fake.Slow" = "r"\n')
-        self.switch_on("check_test_times.py")
+    def test_a_run_over_its_target_is_flagged_after_every_other_gate_and_fails_nothing(self) -> None:
+        self.write(".claude/skills/validate/test-times.toml",
+                   '[wall]\nbranch = -1\nmerge = 600\nwindows = 900\n[approved]\n"Fake.Slow" = "r"\n')
         run, _ = self.run_after_changing("MEditService/MEditService.Http/a.cs", "--backend", FAKE_TRX=self.trx("Passed", 5))
-        self.assertRegex(run.stdout, r"=== Backend code only tests reach ===\n(.*\n)*=== Test times and budget ===\n(.*\n)*"
-                                     r"YELLOW FLAG: MEditService.Http.Tests took 5.1 s, over its 4 s budget by 1.1 s\n")
+        self.assertRegex(run.stdout, r"=== Backend code only tests reach ===\n(.*\n)*=== Test times ===\n(.*\n)*"
+                                     r"YELLOW FLAG: the branch run took \d+ s, over its -1 s target by \d+ s\n")
         self.assertNotIn("--- TEST TIME REPORT FAILED ---", run.stdout)
 
     def test_the_comment_gate_alone_prints_the_time_report_of_its_unittests_and_no_other(self):
@@ -330,10 +330,9 @@ class TimeReport(FakeDotnet):
         git(self.repo, "add", ".")
         git(self.repo, "commit", "-q", "-m", "probe")
         run = self.gates("--comments")
-        self.assertRegex(run.stdout, r"=== Test times and budget ===\n--- 0 TESTS OVER 100 ms ---\n"
-                                     r" +0\.0 s of +\d+ s  the tests of no box\n +0\.0 s  hooks\n"
-                                     r"--- 0 TESTS OVER 1 s RUN AGAIN ALONE, 0 OVER THE CEILING NOT APPROVED ---\n"
-                                     r"Wall time \d+ s of 300 s budget\n")
+        self.assertRegex(run.stdout, r"=== Test times ===\n--- 0 TESTS OVER 100 ms ---\n"
+                                     r"--- 0 TESTS OVER 1 s RUN AGAIN ALONE ---\n"
+                                     r"Wall time \d+ s of 300 s target\n")
         log = pathlib.Path("/tmp", f"medit-reports.{pathlib.Path(self.repo).name}.comments", "logs", "hooks.unittest")
         self.assertIn("test_probe (test_probe.Probe.test_probe)", log.read_text().split("Slowest test durations")[1])
         self.assertNotIn("TEST DATA FILES", run.stdout)
@@ -374,9 +373,9 @@ class FrontendDependencies(FakeDotnet):
 class MergeToMain(FakeDotnet):
     MODE = "--merge-to-main"
 
-    def test_the_wall_time_reads_against_the_merge_budget(self):
+    def test_the_wall_time_reads_against_the_merge_target(self):
         run, _ = self.run_after_changing("spec/a.d2", self.MODE, FAKE_TRX=self.trx("Passed"))
-        self.assertRegex(run.stdout, r"Wall time \d+ s of 600 s budget\n")
+        self.assertRegex(run.stdout, r"Wall time \d+ s of 600 s target\n")
 
     def test_the_environment_form_of_the_mode_runs_the_tier(self):
         run, _ = self.run_after_changing("spec/a.d2", MEDIT_MERGE_TO_MAIN="true", FAKE_TRX=self.trx("Passed"))

@@ -33,7 +33,12 @@ const ESLINT_CONFIG = join(MODBENCH, 'eslint.config.mjs');
 
 let LINT: ESLint;
 const LOADING_THE_WHOLE_LINT_TOOLCHAIN_MS = 60_000;
-beforeAll(() => { LINT = new ESLint({ cwd: MODBENCH, overrideConfigFile: ESLINT_CONFIG }); }, LOADING_THE_WHOLE_LINT_TOOLCHAIN_MS);
+async function lintWithItsConfigLoaded(): Promise<ESLint> {
+  const lint = new ESLint({ cwd: MODBENCH, overrideConfigFile: ESLINT_CONFIG });
+  await lint.calculateConfigForFile(join(SRC, ACTIVATION));
+  return lint;
+}
+beforeAll(async () => { LINT = await lintWithItsConfigLoaded(); }, LOADING_THE_WHOLE_LINT_TOOLCHAIN_MS);
 
 async function decidingSelectorsApplied(lint: ESLint, file: string): Promise<string[]> {
   const options = restrictedSyntaxOptions(await lint.calculateConfigForFile(join(SRC, file)));

@@ -43,7 +43,7 @@ public sealed class SelectRecordsApiTests(LoadedApiFixture<TestPluginFixture> lo
     [Fact]
     public async Task PostSelect_StoppedAfterItsFirstRow_SendsTheRefusalAsItsLastLine()
     {
-        var response = await Select("SELECT CAST(CASE WHEN n < 1000000 THEN '1' ELSE 'x' END AS INTEGER) AS v FROM range(2000000) t(n)");
+        var response = await Select("SELECT CAST(CASE WHEN n < 100000 THEN '1' ELSE 'x' END AS INTEGER) AS v FROM range(200000) t(n)");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var lines = await LinesOf(response);

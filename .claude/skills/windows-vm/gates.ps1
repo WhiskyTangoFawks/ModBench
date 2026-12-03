@@ -45,7 +45,7 @@ Gate 'Skipped tests' . 'python .claude/skills/validate/skips.py "$reports"'
 Gate 'Test data over its size' . 'python .claude/skills/validate/check_test_data.py .'
 Gate 'Backend code only tests reach' . 'python .claude/skills/validate/check_test_only_code.py MEditService'
 # Last, so the wall time is the whole run's.
-Gate 'Test times and budget' . 'python .claude/skills/validate/check_test_times.py "$reports" $clock.Elapsed.TotalSeconds .claude/skills/validate/test-budgets.toml windows'
+Gate 'Test times' . 'python .claude/skills/validate/check_test_times.py "$reports" $clock.Elapsed.TotalSeconds .claude/skills/validate/test-times.toml windows'
 
 if ($failed) { Write-Host "=== Windows gates FAILED: $($failed -join ', ') ==="; exit 1 }
 Write-Host '=== All Windows gates passed ==='
