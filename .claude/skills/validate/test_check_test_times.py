@@ -74,6 +74,7 @@ class Ceiling(Reports):
     LAPSES = ('YELLOW FLAG: A.FastAloneApproved took 0.50 s at most, so its approval lapsed\n'
               'YELLOW FLAG: A.Lapsed took 0.40 s at most, so its approval lapsed\n')
     WALL = 'Wall time 10 s of 600 s target\n'
+    SLOW = '--- 7 TESTS OVER 100 ms ---\n'
 
     def setUp(self) -> None:
         super().setUp()
@@ -102,8 +103,7 @@ class Ceiling(Reports):
 
     def test_the_report_ends_below_the_100_ms_list_with_the_wall_time_and_the_flags(self) -> None:
         printed = self.judged(self.APPROVALS)
-        self.assertTrue(printed.endswith('--- 7 TESTS OVER 100 ms ---\n'
-                                         '--- 6 TESTS OVER 1 s RUN AGAIN ALONE ---\n'
+        self.assertTrue(printed.endswith(self.SLOW + '--- 6 TESTS OVER 1 s RUN AGAIN ALONE ---\n'
                                          + self.WALL + self.UNAPPROVED_ALONE + self.LAPSES), printed)
 
     def test_a_test_that_ran_alone_twice_is_judged_on_its_faster_run(self) -> None:
@@ -127,7 +127,7 @@ class Ceiling(Reports):
 
     def test_the_windows_run_judges_no_ceiling(self) -> None:
         printed = self.main(10, 'windows')
-        self.assertTrue(printed.endswith('--- 7 TESTS OVER 100 ms ---\nWall time 10 s of 900 s target\n'), printed)
+        self.assertTrue(printed.endswith(self.SLOW + 'Wall time 10 s of 900 s target\n'), printed)
 
 
 if __name__ == '__main__':
