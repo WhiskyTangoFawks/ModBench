@@ -136,7 +136,7 @@ class Ceiling(Reports):
 
     def test_the_windows_run_judges_no_ceiling(self) -> None:
         with mock.patch.object(ctt, 'FAILS_THE_RUN', True):
-            status, printed = self.judged('', 'windows')
+            status, printed = self.main(10, 'windows')
         self.assertTrue(printed.endswith('--- 7 TESTS OVER 100 ms ---\nWall time 10 s of 900 s target\n'), printed)
         self.assertEqual(status, 0)
 
