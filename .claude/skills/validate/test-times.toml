@@ -23,6 +23,7 @@ windows = 1100
 "MEditService.RecordIndex.Tests.ArrivalWhileAReadOutlivesTheDrainTests.AnArrivalOnTheSameFile_WhileAReadOutlivesTheDrain_OpensNoStoreBesideIt_UntilTheReadEnds" = "holds a 20,000-step recursive query open until the test ends it"
 "MEditService.RecordIndex.Tests.CommitLandingTests.ACommitWhileAReadIsOpen_ReturnsWithoutACheckpoint_AndTheReadsEndPaysIt" = "holds a 10^12-row self-join open until cancelled, and waits 500 ms per quiet poll"
 "MEditService.RecordIndex.Tests.CommitLandingTests.AFatalCheckpoint_ReopensTheStore_WithNoReadToMeetIt" = "holds a 10^12-row self-join open until cancelled, then waits for the store to reopen"
+"MEditService.RecordIndex.Tests.WorkingTreeStatesBeneathTests.ARecordFilterThatHidesEveryChangedRow_LeavesNothingBeneathAnyRow" = "builds and indexes a plugin of its own, edits a cell, then sets a record filter"
 "MEditService.RecordIndex.Tests.ManyCopyStatesMemoryTests.RecordsWhoseCopiesNoSortHoldsAtOnce_AreEachAnsweredWhole" = "400 records with 100 KB or 8 MB names must outgrow a 128 MB limit"
 "MEditService.RecordIndex.Tests.StreamedRowsTests.ASelectJoiningCopiesToTheirMastersRecordsOfTheSameBody_AnswersInMemoryTheBodiesOutgrow" = "24,000 two-kilobyte bodies, about 48 MB, joined past a 40 MB limit"
 "MEditService.RecordIndex.Tests.StreamedRowsTests.ASelectWhoseRowsTogetherOutgrowTheMemoryLimit_AnswersEveryRow" = "24,000 two-kilobyte bodies, about 48 MB, must outgrow a 40 MB limit"
