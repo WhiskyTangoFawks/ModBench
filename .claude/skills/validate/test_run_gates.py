@@ -278,12 +278,13 @@ class TimeReport(FakeDotnet):
         self.assertRegex(run.stdout, r"Wall time \d+ s of 300 s target\n")
 
     def test_a_test_over_1_s_under_load_runs_again_alone_and_the_ceiling_judges_its_time_there(self) -> None:
-        for alone, line in ((5, "YELLOW FLAG: Fake.Slow took 5.00 s alone, over the 1 s ceiling, and no approval names it\n"),
-                            (0.5, "--- 1 TESTS OVER 1 s RUN AGAIN ALONE ---\nWall time")):
+        for alone, line, flagged in ((5, "YELLOW FLAG: Fake.Slow took 5.00 s alone, over the 1 s ceiling, and no approval names it\n", True),
+                                     (0.5, "--- 1 TESTS OVER 1 s RUN AGAIN ALONE ---\nWall time", False)):
             with self.subTest(alone=alone):
                 run, _ = self.run_after_changing(f"MEditService/MEditService.Http/{alone}.cs", "--backend", FAKE_TRX=self.trx("Passed", 5),
                                                  FAKE_ALONE_TRX=self.trx("Passed", alone, "alone.trx"))
                 self.assertIn(line, run.stdout)
+                self.assertEqual("YELLOW FLAG: Fake.Slow" in run.stdout, flagged, run.stdout)
                 self.assertNotIn("--- TEST TIME REPORT FAILED ---", run.stdout)
 
     def test_a_unittest_run_leaves_its_log_with_each_tests_time_for_the_report(self):

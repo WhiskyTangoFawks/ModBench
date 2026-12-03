@@ -5,8 +5,7 @@ SLOT_SH=${BASH_SOURCE[0]}
 
 # Longer than own-backend.sh's, so a run that owns a backend stops it first.
 RUN_GRACE_S=10
-# A test polls more often.
-SLOT_POLL_S=${SLOT_POLL_S:-1}
+SLOT_POLL_S=0.1
 
 # Runs a command in one of a machine-wide count of slots, the first that frees. The slot's lock and
 # its owner sit in a session of their own, so a kill of the caller's process group leaves the owner
