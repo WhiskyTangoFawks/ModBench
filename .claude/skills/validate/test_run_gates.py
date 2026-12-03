@@ -314,10 +314,9 @@ class TimeReport(FakeDotnet):
         self.assertIn("--- TEST DATA REPORT FAILED ---", run.stdout)
         self.assertEqual(run.returncode, 1)
 
-    def test_a_run_over_its_target_is_flagged_after_every_other_gate_and_fails_nothing_though_the_switch_is_on(self) -> None:
+    def test_a_run_over_its_target_is_flagged_after_every_other_gate_and_fails_nothing(self) -> None:
         self.write(".claude/skills/validate/test-times.toml",
                    '[wall]\nbranch = -1\nmerge = 600\nwindows = 900\n[approved]\n"Fake.Slow" = "r"\n')
-        self.switch_on("check_test_times.py")
         run, _ = self.run_after_changing("MEditService/MEditService.Http/a.cs", "--backend", FAKE_TRX=self.trx("Passed", 5))
         self.assertRegex(run.stdout, r"=== Backend code only tests reach ===\n(.*\n)*=== Test times ===\n(.*\n)*"
                                      r"YELLOW FLAG: the branch run took \d+ s, over its -1 s target by \d+ s\n")

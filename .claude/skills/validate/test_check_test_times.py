@@ -5,7 +5,6 @@ import io
 import pathlib
 import tempfile
 import unittest
-from unittest import mock
 
 import check_test_times as ctt
 import report_fixtures as fx
@@ -63,7 +62,7 @@ class Main(Reports):
                                                  'YELLOW FLAG: the merge run took 640 s, over its 600 s target by 40 s\n'),
                                   ('windows', 950, 'Wall time 950 s of 900 s target\n'
                                                    'YELLOW FLAG: the windows run took 950 s, over its 900 s target by 50 s\n')):
-            with self.subTest(run=run, elapsed=elapsed), mock.patch.object(ctt, 'FAILS_THE_RUN', True):
+            with self.subTest(run=run, elapsed=elapsed):
                 status, printed = self.main(elapsed, run)
                 self.assertTrue(printed.endswith(end), printed)
                 self.assertEqual(status, 0)
@@ -110,10 +109,10 @@ class Ceiling(Reports):
                                          'YELLOW FLAG: A.FastAloneApproved took 0.50 s at most, so its approval lapsed\n'
                                          'YELLOW FLAG: A.Lapsed took 0.40 s at most, so its approval lapsed\n'), printed)
 
-    def test_an_unapproved_test_over_the_ceiling_fails_the_run_once_the_switch_is_on_and_a_lapse_never_does(self) -> None:
+    def test_an_unapproved_test_over_the_ceiling_fails_the_run_and_a_lapse_never_does(self) -> None:
         all_approved = self.APPROVALS + '"A.Unapproved" = "r"\n'
-        for approvals, switch, status in ((self.APPROVALS, False, 0), (self.APPROVALS, True, 1), (all_approved, True, 0)):
-            with self.subTest(approvals=approvals, switch=switch), mock.patch.object(ctt, 'FAILS_THE_RUN', switch):
+        for approvals, status in ((self.APPROVALS, 1), (all_approved, 0)):
+            with self.subTest(approvals=approvals):
                 self.assertEqual(self.judged(approvals)[0], status)
 
     def test_a_test_that_ran_alone_twice_is_judged_on_its_faster_run(self) -> None:
@@ -135,8 +134,7 @@ class Ceiling(Reports):
         self.assertIn('   2.00 s  A.Unapproved: OVER THE 1 s CEILING, NOT APPROVED\n', self.judged(self.APPROVALS)[1])
 
     def test_the_windows_run_judges_no_ceiling(self) -> None:
-        with mock.patch.object(ctt, 'FAILS_THE_RUN', True):
-            status, printed = self.main(10, 'windows')
+        status, printed = self.main(10, 'windows')
         self.assertTrue(printed.endswith('--- 7 TESTS OVER 100 ms ---\nWall time 10 s of 900 s target\n'), printed)
         self.assertEqual(status, 0)
 

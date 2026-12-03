@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Reads the test reports under a directory (see reports.py), names each test over 100 ms, and prints the run's
-wall time against its target in the times file. Once FAILS_THE_RUN is on, a Linux run fails on a test over the 1 s
-ceiling the file does not approve. Nothing else fails: each approval that lapsed and a run over its target end the
-report with a yellow flag for the developer."""
+wall time against its target in the times file. A Linux run fails on a test over the 1 s ceiling the file does not
+approve. Nothing else fails: each approval that lapsed and a run over its target end the report with a yellow flag
+for the developer."""
 import sys
 import tomllib
 from pathlib import Path
@@ -11,7 +11,6 @@ import reports
 
 SLOW_SECONDS = 0.1
 CEILING_SECONDS = 1.0
-FAILS_THE_RUN = False
 WINDOWS = 'windows'
 FLAG = 'YELLOW FLAG: '
 
@@ -83,7 +82,7 @@ def main(argv: list[str] | None = None) -> int:
     flags += report_wall(float(elapsed_argument), times['wall'][run], run)
     for flag in flags:
         print(f'{FLAG}{flag}')
-    return int(FAILS_THE_RUN and bool(unapproved))
+    return int(bool(unapproved))
 
 
 if __name__ == '__main__':
