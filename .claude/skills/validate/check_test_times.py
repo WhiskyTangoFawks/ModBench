@@ -26,6 +26,13 @@ def approval_of(name: str, approved: dict[str, str]) -> str | None:
     return next((key for key in approved if name == key or name.startswith(f'{key}(')), None)
 
 
+def unapproved_flags(results: list[reports.Result], approved: dict[str, str], ran_again: set[str]) -> list[str]:
+    """Each test over the ceiling no approval names, slowest first."""
+    return [f'{name} took {seconds:.2f} s{" alone" if name in ran_again else ""}, over the {CEILING_SECONDS:g} s ceiling, '
+            'and no approval names it'
+            for name, seconds in slow_tests(results) if seconds > CEILING_SECONDS and approval_of(name, approved) is None]
+
+
 def lapse_flags(results: list[reports.Result], approved: dict[str, str]) -> list[str]:
     """Each approval whose tests ran, all under the ceiling, slowest first."""
     slowest: dict[str, float] = {}
@@ -52,10 +59,7 @@ def report_ceiling(results: list[reports.Result], alone: list[reports.Result], a
     ran_again = {result.name for result in results if (result.seconds or 0) > CEILING_SECONDS and result.name in fastest_alone}
     judged = [result._replace(seconds=fastest_alone[result.name]) if result.name in ran_again else result for result in results]
     print(f'--- {len(ran_again)} TESTS OVER {CEILING_SECONDS:g} s RUN AGAIN ALONE ---')
-    return [f'{name} took {seconds:.2f} s{" alone" if name in ran_again else ""}, over the {CEILING_SECONDS:g} s ceiling, '
-            'and no approval names it'
-            for name, seconds in slow_tests(judged) if seconds > CEILING_SECONDS and approval_of(name, approved) is None
-            ] + lapse_flags(judged, approved)
+    return unapproved_flags(judged, approved, ran_again) + lapse_flags(judged, approved)
 
 
 def report_wall(elapsed: float, target: float, run: str) -> list[str]:

@@ -1,5 +1,5 @@
-"""Pins check_test_times.py: its 100 ms list, the ceiling and the wall time it reports for each run, that only the
-ceiling fails the run, and the yellow flag it raises on each lapse and overrun."""
+"""Pins check_test_times.py: its 100 ms list, the ceiling and the wall time it reports for each run, and the yellow
+flag it raises on each test over the ceiling no approval names, each lapse and each overrun, failing nothing."""
 import contextlib
 import io
 import pathlib
@@ -54,7 +54,7 @@ class Main(Reports):
         self.assertIn('   0.25 s  A.Slow\n--- 1 TESTS OVER 100 ms ---\n', printed)
         self.assertNotIn('A.Quick', printed)
 
-    def test_it_prints_the_wall_time_against_its_runs_target_and_ends_with_a_flag_when_it_is_over(self):
+    def test_it_prints_the_wall_time_against_its_runs_target_and_ends_with_a_flag_when_it_is_over(self) -> None:
         for run, elapsed, end in (('branch', 213.4, 'Wall time 213 s of 300 s target\n'),
                                   ('branch', 340, 'Wall time 340 s of 300 s target\n'
                                                   'YELLOW FLAG: the branch run took 340 s, over its 300 s target by 40 s\n'),
@@ -70,6 +70,10 @@ class Main(Reports):
 class Ceiling(Reports):
     APPROVALS = ('[approved]\n"A.SlowAlone" = "r"\n"A.Theory" = "r"\n'
                  '"A.Lapsed" = "r"\n"A.FastAloneApproved" = "r"\n"A.NotRun" = "r"\n')
+    UNAPPROVED_ALONE = 'YELLOW FLAG: A.Unapproved took 1.50 s alone, over the 1 s ceiling, and no approval names it\n'
+    LAPSES = ('YELLOW FLAG: A.FastAloneApproved took 0.50 s at most, so its approval lapsed\n'
+              'YELLOW FLAG: A.Lapsed took 0.40 s at most, so its approval lapsed\n')
+    WALL = 'Wall time 10 s of 600 s target\n'
 
     def setUp(self) -> None:
         super().setUp()
@@ -94,32 +98,28 @@ class Ceiling(Reports):
         for run in ('branch', 'merge'):
             with self.subTest(run=run):
                 printed = self.judged(self.APPROVALS, run)
-                self.assertTrue(printed.endswith('YELLOW FLAG: A.Unapproved took 1.50 s alone, over the 1 s ceiling, and no approval names it\n'
-                                                 'YELLOW FLAG: A.FastAloneApproved took 0.50 s at most, so its approval lapsed\n'
-                                                 'YELLOW FLAG: A.Lapsed took 0.40 s at most, so its approval lapsed\n'), printed)
+                self.assertTrue(printed.endswith(self.UNAPPROVED_ALONE + self.LAPSES), printed)
 
     def test_the_report_ends_below_the_100_ms_list_with_the_wall_time_and_the_flags(self) -> None:
         printed = self.judged(self.APPROVALS)
         self.assertTrue(printed.endswith('--- 7 TESTS OVER 100 ms ---\n'
                                          '--- 6 TESTS OVER 1 s RUN AGAIN ALONE ---\n'
-                                         'Wall time 10 s of 600 s target\n'
-                                         'YELLOW FLAG: A.Unapproved took 1.50 s alone, over the 1 s ceiling, and no approval names it\n'
-                                         'YELLOW FLAG: A.FastAloneApproved took 0.50 s at most, so its approval lapsed\n'
-                                         'YELLOW FLAG: A.Lapsed took 0.40 s at most, so its approval lapsed\n'), printed)
+                                         + self.WALL + self.UNAPPROVED_ALONE + self.LAPSES), printed)
 
     def test_a_test_that_ran_alone_twice_is_judged_on_its_faster_run(self) -> None:
         (self.alone / 'b.trx').write_text(fx.trx(fx.trx_result('A.Unapproved', 3, 0.5)))
-        self.assertNotIn('A.Unapproved took', self.judged(self.APPROVALS))
+        printed = self.judged(self.APPROVALS)
+        self.assertTrue(printed.endswith(self.WALL + self.LAPSES), printed)
 
     def test_a_test_under_1_s_under_load_that_ran_alone_beside_one_over_it_is_judged_under_load(self) -> None:
         (self.alone / 'b.trx').write_text(fx.trx(fx.trx_result('A.First', 3, 3), fx.trx_result('A.Unapproved', 3.4, 0.4)))
         printed = self.judged(self.APPROVALS)
         self.assertNotIn('A.First', printed)
-        self.assertNotIn('A.Unapproved took', printed)
+        self.assertTrue(printed.endswith(self.WALL + self.LAPSES), printed)
 
     def test_a_test_slow_alone_that_ran_again_by_itself_is_flagged(self) -> None:
         (self.alone / 'a.trx').write_text(fx.trx(fx.trx_result('A.Unapproved', 3, 1.5)))
-        self.assertIn('YELLOW FLAG: A.Unapproved took 1.50 s alone, over the 1 s ceiling, and no approval names it\n', self.judged(self.APPROVALS))
+        self.assertIn(self.UNAPPROVED_ALONE, self.judged(self.APPROVALS))
 
     def test_a_test_over_the_ceiling_under_load_that_did_not_run_again_alone_is_judged_on_its_time_under_load(self) -> None:
         (self.alone / 'a.trx').unlink()
