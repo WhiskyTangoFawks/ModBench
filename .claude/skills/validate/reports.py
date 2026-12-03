@@ -1,6 +1,5 @@
 """Reads every test report under a directory: TRX, Vitest JSON, and unittest and mocha logs. A
-result's box is its backend test project, its folder under modbench/src/ or else modbench/, or its log's
-name."""
+result's box is its backend test project, or else its report's name."""
 import json
 import re
 import xml.etree.ElementTree as ET
@@ -19,8 +18,7 @@ MOCHA_PENDING_SUMMARY = re.compile(r'^\s+\d+ pending$', re.MULTILINE)
 MOCHA_PENDING_TEST = re.compile(r'^\s+- (.+)$', re.MULTILINE)
 MOCHA_PASSED = re.compile(r'^\s+[✔√] (.+) \((\d+)ms\)$', re.MULTILINE)
 VITEST_SEPARATOR = ' > '
-# The composition root's box is `src`: modbench/src/test/ but for scans/ and support/, which are the tests of no box.
-FRONTEND_FILE = re.compile(r'.*/modbench/((?:src/test/(scans|support)/|src/(?!test/)([^/]+)/|([^/]+)/).*)')
+FRONTEND_FILE = re.compile(r'.*/modbench/(.*)')
 
 
 class Result(NamedTuple):
@@ -47,20 +45,20 @@ def in_trx(text: str) -> list[Result]:
             for result in run.iterfind('.//t:UnitTestResult', TRX)]
 
 
-def frontend_file(path: str) -> tuple[str, str]:
-    """The file's path under modbench/, and its box."""
+def frontend_file(path: str) -> str:
+    """The file's path under modbench/."""
     match = FRONTEND_FILE.match(path)
     if match is None:
         raise ValueError(f'{path} is not under modbench/')
-    return match[1], match[2] or match[3] or match[4]
+    return match[1]
 
 
-def in_vitest(text: str) -> list[Result]:
+def in_vitest(text: str, box: str) -> list[Result]:
     """A skipped test has no duration. Vitest times a file's imports apart from its tests. A name starts with its file's
     path under modbench/, as two boxes can share a file name."""
     results: list[Result] = []
     for report in json.loads(text)['testResults']:
-        path, box = frontend_file(report['name'])
+        path = frontend_file(report['name'])
         results += [Result(f'{path}{VITEST_SEPARATOR}{test["fullName"]}', SKIPPED if test['status'] in VITEST_SKIPPED else RAN,
                            test['duration'] / 1000 if 'duration' in test else None, box)
                     for test in report['assertionResults']]
@@ -96,8 +94,8 @@ def in_mocha(text: str, box: str) -> list[Result]:
 
 
 TRX_REPORT, VITEST_REPORT, UNITTEST_REPORT, MOCHA_REPORT = '.trx', '.json', '.unittest', '.mocha'
-READERS = {TRX_REPORT: lambda text, _: in_trx(text), VITEST_REPORT: lambda text, _: in_vitest(text),
-           UNITTEST_REPORT: in_unittest, MOCHA_REPORT: in_mocha}
+READERS = {TRX_REPORT: lambda text, _: in_trx(text), VITEST_REPORT: in_vitest, UNITTEST_REPORT: in_unittest,
+           MOCHA_REPORT: in_mocha}
 
 
 def by_kind(directory: Path) -> dict[str, list[Result]]:

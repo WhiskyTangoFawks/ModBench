@@ -239,7 +239,7 @@ ALONE_ARGS=()
 if $HOLDS_SLOT; then
   echo "=== Tests over 1 s, again alone ==="
   python3 "$ROOT/.claude/skills/validate/run_alone.py" "$ROOT" "$REPORTS" "$ALONE" \
-    "$ROOT/.claude/skills/validate/test-budgets.toml" "$RUN" \
+    "$ROOT/.claude/skills/validate/test-times.toml" "$RUN" \
   || { echo "--- ALONE RUN FAILED ---"; FAILED=true; }
   ALONE_ARGS=("$ALONE")
 fi
@@ -254,9 +254,9 @@ if $HOLDS_SLOT; then
 fi
 
 # Last, so the wall time is the whole run's and its yellow flags fall in the verdict's last lines.
-echo "=== Test times and budget ==="
+echo "=== Test times ==="
 python3 "$ROOT/.claude/skills/validate/check_test_times.py" "$REPORTS" "$SECONDS" \
-  "$ROOT/.claude/skills/validate/test-budgets.toml" "$RUN" "${ALONE_ARGS[@]}" \
+  "$ROOT/.claude/skills/validate/test-times.toml" "$RUN" "${ALONE_ARGS[@]}" \
   || { echo "--- TEST TIME REPORT FAILED ---"; FAILED=true; }
 
 if $FAILED; then

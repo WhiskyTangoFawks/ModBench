@@ -25,21 +25,13 @@ class Readers(unittest.TestCase):
                 fx.trx_result('B.Two', 2, 1, project='MEditService.TestSupport')))],
             ['MEditService.Http.Tests', 'MEditService.TestSupport'])
 
-    def test_a_vitest_tests_box_is_its_folder_under_src_or_else_under_modbench(self) -> None:
-        ran: list[tuple[str, str, float | None]] = [('t', 'passed', 1)]
-        files = [(f'/home/me/modbench/modbench/{path}', ran) for path in (
-            'src/instanceAdapter/a.test.ts', 'src/test/scans/b.test.ts', 'src/test/support/c.test.ts', 'src/test/d.test.ts',
-            'src/test/integration/e.test.ts', 'webview/src/f.test.tsx', 'src/g.test.ts')]
-        self.assertEqual([result.box for result in reports.in_vitest(fx.vitest(*files))],
-                         ['instanceAdapter', 'scans', 'support', 'src', 'src', 'webview', 'src'])
-
     def test_a_vitest_test_is_named_with_its_files_path_under_modbench_and_is_skipped_when_pending_or_todo(self):
         self.assertEqual(
             reports.in_vitest(fx.vitest(('/repo/modbench/src/a.test.ts', [
                 ('ran', 'passed', 2500), ('skipped', 'pending', None), ('todo', 'todo', None)]),
-                ('/repo/modbench/src/plugins/test/a.test.ts', [('ran', 'passed', 2500)]))),
-            [Result('src/a.test.ts > ran', RAN, 2.5, 'src'), Result('src/a.test.ts > skipped', SKIPPED, None, 'src'),
-             Result('src/a.test.ts > todo', SKIPPED, None, 'src'), Result('src/plugins/test/a.test.ts > ran', RAN, 2.5, 'plugins')])
+                ('/repo/modbench/src/plugins/test/a.test.ts', [('ran', 'passed', 2500)])), 'unit'),
+            [Result('src/a.test.ts > ran', RAN, 2.5, 'unit'), Result('src/a.test.ts > skipped', SKIPPED, None, 'unit'),
+             Result('src/a.test.ts > todo', SKIPPED, None, 'unit'), Result('src/plugins/test/a.test.ts > ran', RAN, 2.5, 'unit')])
 
     def test_a_unittest_log_holds_each_skip_by_name_and_each_other_tests_time_from_its_durations(self):
         self.assertEqual(
