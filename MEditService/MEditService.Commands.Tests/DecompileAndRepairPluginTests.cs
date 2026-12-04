@@ -321,6 +321,34 @@ public sealed class DecompileAndRepairPluginHandlerTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(_newMod, ".git")));
     }
 
+    [Fact]
+    public void TheDiagnoses_NameThePluginsDecompileAndRepairMustTakeBesideEachPlugin_AndNoneWhereItRefusesThePluginWhateverIsNamed()
+    {
+        Load(
+            Entry(_sourceMod, "First.esp"), Entry(_sourceMod, "Sibling.esp"),
+            Entry(_newMod, "Repairable.esp"), Entry(_newMod, "NoRepair.esp"), Entry(_newMod, "Clean.esp"),
+            Entry(_dataFolder, "Loose.esp") with { Origin = PluginOrigin.DataDirectory });
+        _index.Diagnoses =
+        [
+            Diagnosis("First.esp", SourceModName), Diagnosis("Sibling.esp", SourceModName),
+            Diagnosis("Repairable.esp", NewModName), Diagnosis("NoRepair.esp", NewModName), Diagnosis("NoRepair.esp", NewModName, repairable: false),
+            Diagnosis("Loose.esp", PluginOrigin.DataDirectory),
+        ];
+
+        Assert.True(TestEditService.Over(_holder, index: _index.Queries).GetRequiredService<PluginDiagnoses>().Get(CancellationToken.None)
+            .Holds(out var diagnoses, out var refused), refused?.Message);
+
+        Assert.Equal(
+            [
+                ("First.esp", "[]"), ("Sibling.esp", "[]"),
+                ("Repairable.esp", "[NoRepair.esp]"), ("NoRepair.esp", "none"), ("NoRepair.esp", "none"),
+                ("Loose.esp", "none"),
+            ],
+            diagnoses.Select(diagnosis => (diagnosis.Plugin, diagnosis.RepairedWith is { } with ? $"[{string.Join(", ", with.Select(plugin => plugin.Name))}]" : "none")));
+    }
+
+    private static LoadOrderDiagnosis Diagnosis(string plugin, string origin, bool repairable = true) => new(plugin, origin, "short", repairable);
+
     private static MalformationFixture Lossless => MalformationFixtures.ShortRegion;
 
     private static MalformationFixture NoRepairFixture => MalformationFixtures.All.Single(f => f.Malformation == "EntryPointParameterOfAnotherType");

@@ -502,10 +502,15 @@ export class PluginFacts {
     return [...lines, ...this.statuses(address).map((s) => s.tooltipLine), ...this.brokenAt(address, 'info').map(({ reason }) => `Info: ${reason}`)];
   }
 
-  /** source.md, Decompile and repair: a malformed plugin whose every diagnosis a repair answers, the only one the gesture
-   *  is offered on, since it refuses the plugin whole for any other (commands.md, No dead entries). */
+  /** The other plugins decompile and repair must be named beside the plugin to take it, as mEdit answers; none where it
+   *  refuses the plugin whatever is named, or the plugin is not malformed (commands.md, No dead entries). */
+  repairedWith(address: PluginAddress): readonly PluginAddress[] | undefined {
+    return this.diagnoses.get(address)?.[0]?.repairedWith ?? undefined;
+  }
+
+  /** Whether decompile and repair takes the plugin named alone, as a row and its Problems entries offer it. */
   repairable(address: PluginAddress): boolean {
-    return this.diagnoses.get(address)?.every(({ repairable }) => repairable) === true;
+    return this.repairedWith(address)?.length === 0;
   }
 
   /** Nothing until mEdit answers: an unknown is neither a compiled plugin nor one with no plugin source, nor editable. */

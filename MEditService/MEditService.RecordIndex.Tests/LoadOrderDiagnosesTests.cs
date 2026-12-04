@@ -30,7 +30,7 @@ public sealed class LoadOrderDiagnosesTests : IDisposable
 
     private LoadOrderEntry Clean(string name) => Plugin(name, malformed: false);
 
-    private PluginDiagnosisReport[] Diagnose(params LoadOrderEntry[] plugins)
+    private LoadOrderDiagnosis[] Diagnose(params LoadOrderEntry[] plugins)
     {
         using var index = Indexes.Reconciled(DataFolder, plugins);
         return [.. index.Queries.GetLoadOrderDiagnoses().Value()];

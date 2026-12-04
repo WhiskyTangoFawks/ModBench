@@ -61,6 +61,9 @@ public class HandedWrites : DispatchProxy
 
     private static Answer<T, IndexRefused> Answered<T>(T value) => value;
 
+    /// <summary>What the malformed-plugin scan answers.</summary>
+    public IReadOnlyList<LoadOrderDiagnosis> Diagnoses { get; set; } = [];
+
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
     {
         if (targetMethod?.Name == nameof(IQueries.SetChangedOutside))
@@ -80,6 +83,7 @@ public class HandedWrites : DispatchProxy
                 formKey => formKey, formKey => (IReadOnlyList<PluginAddress>)(Owners.TryGetValue(formKey, out var owner) ? [owner] : []),
                 StringComparer.OrdinalIgnoreCase), Decision: 7));
         }
+        if (targetMethod?.Name == nameof(IQueries.GetLoadOrderDiagnoses)) return Answered(Diagnoses);
         if (targetMethod?.Name == nameof(IQueries.Writing))
         {
             var plugins = (IReadOnlyCollection<PluginAddress>)args.Require()[0].Require();

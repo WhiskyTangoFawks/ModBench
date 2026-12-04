@@ -28,6 +28,11 @@ public static class CommandHandlers
             sp.GetRequiredService<SchemaReflector>(),
             sp.GetRequiredService<ISourceAdapter>()));
 
+        services.AddSingleton(sp => new PluginDiagnoses(
+            sp.GetRequiredService<IQueries>(),
+            sp.GetRequiredService<LoadOrderHolder>(),
+            sp.GetRequiredService<ISourceAdapter>()));
+
         services.AddSingleton(sp => new WriteTargets(
             sp.GetRequiredService<LoadOrderHolder>(),
             sp.GetRequiredService<ISourceAdapter>()));

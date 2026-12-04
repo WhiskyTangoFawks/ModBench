@@ -6,7 +6,7 @@ namespace MEditService.RecordIndex.Queries;
 /// no line, the game's own, are never reported: they are the proof set the tables were built from.</summary>
 internal static class LoadOrderDiagnoses
 {
-    public static IReadOnlyList<PluginDiagnosisReport> Of(RelationReads reads, LoadOrderSnapshot held)
+    public static IReadOnlyList<LoadOrderDiagnosis> Of(RelationReads reads, LoadOrderSnapshot held)
     {
         var byPlugin = reads.GetPluginDiagnoses().ToLookup(row => row.Plugin, PluginAddress.Comparer);
         var loadedWithNoLine = held.LoadedWithNoLine.Select(plugin => plugin.Key).ToHashSet(PluginAddress.Comparer);
@@ -19,6 +19,6 @@ internal static class LoadOrderDiagnoses
         ];
     }
 
-    private static PluginDiagnosisReport Report(RegisteredPlugin plugin, PluginDiagnosisRow row) =>
+    private static LoadOrderDiagnosis Report(RegisteredPlugin plugin, PluginDiagnosisRow row) =>
         new(plugin.Name, plugin.Origin, row.Diagnosis.Describe(), row.Repairable);
 }

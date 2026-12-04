@@ -4,7 +4,7 @@ import { commandLink } from '../drivingLib/quickFixes';
 import type { PluginAddress } from '../client';
 import type { NamedPlugins } from './pluginAddress';
 import { exactPluginAddressKey } from '../wire/pluginAddress';
-import { STATUS_SEVERITY, type PluginPlace, type PluginProblem, type StatusKind } from './pluginFacts';
+import { STATUS_SEVERITY, type PluginProblem, type StatusKind } from './pluginFacts';
 import type { RuleFileDiagnostic } from '../sortingRules/ruleFileDiagnostics';
 
 /** Targets the plugin binary itself, which is where a malformed plugin's diagnoses, a change
@@ -67,9 +67,9 @@ export function publishRuleFileDiagnostics(collection: vscode.DiagnosticCollecti
 }
 
 /** source.md, Decompile and repair, story 1: a Malformed entry's link in the Problems panel, which fires the
- *  gesture on its plugin. Offered where the row's menu offers it: a repairable plugin in a mod. */
-export const decompileAndRepairLink = (plugin: PluginAddress, place: PluginPlace | undefined, repairable: boolean): vscode.Diagnostic['code'] =>
-  repairable && (place === 'inSourceMod' || place === 'inNonSourceMod')
+ *  gesture on its plugin. Offered where the row's menu offers it: where the gesture takes the plugin alone. */
+export const decompileAndRepairLink = (plugin: PluginAddress, repairable: boolean): vscode.Diagnostic['code'] =>
+  repairable
     ? commandLink('decompile and repair', 'modbench.plugin.decompileAndRepair', [plugin])
     : undefined;
 

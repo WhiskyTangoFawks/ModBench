@@ -2008,7 +2008,7 @@ export interface components {
             plugin: string;
             origin: string;
             text: string;
-            repairable: boolean;
+            repairedWith?: components["schemas"]["PluginAddress"][] | null;
         };
         /** @enum {string} */
         PluginFileFlagRefusal: "None" | "NotAPlugin" | "UnknownFlag" | "FormIdOutsideFlagLimit";

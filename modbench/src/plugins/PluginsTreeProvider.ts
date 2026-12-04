@@ -355,6 +355,11 @@ export class PluginsTreeProvider
   }
 
   /** Whether the row's line is enabled now: a row the view still holds may predate the value. */
+  /** The plugins decompile and repair must be named beside the row's plugin to take it. */
+  repairedWith(row: PluginNode): readonly PluginAddress[] | undefined {
+    return this.facts.rows.repairedWith(addressOfRow(row));
+  }
+
   isEnabled(row: PluginNode): boolean {
     const address = addressOfRow(row);
     return this.instanceValue.plugins.some((p) => p.winning && p.enabled && samePluginAddress(p, address));

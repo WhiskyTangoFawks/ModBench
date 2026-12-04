@@ -568,7 +568,7 @@ internal sealed class RecordQueries(
         });
 
     // A plugin the record index has not reached holds no rows yet and would read clean.
-    public Answer<IReadOnlyList<PluginDiagnosisReport>, IndexRefused> GetLoadOrderDiagnoses(CancellationToken cancel) =>
+    public Answer<IReadOnlyList<LoadOrderDiagnosis>, IndexRefused> GetLoadOrderDiagnoses(CancellationToken cancel) =>
         _answer.Of(() =>
         {
             using var reads = _index.RequireWholeSetReads(cancel);

@@ -104,7 +104,7 @@ describe('the Plugins view\'s Problems', () => {
   it('puts the diagnosis of a failed read on its row\'s own file as an error, and a malformed plugin\'s as a warning', async () => {
     const onDisk = '/instance/mods/ModA/Test.esp';
     const { client } = pluginsOver({ value: inModA(onDisk) });
-    client.setQueryAnswer('getDiagnoses', [{ plugin: 'Test.esp', origin: 'ModA', text: 'short', repairable: true }]);
+    client.setQueryAnswer('getDiagnoses', [{ plugin: 'Test.esp', origin: 'ModA', text: 'short', repairedWith: [] }]);
 
     holdsLoadOrder(client, { total: 3, failures: [{ name: 'Test.esp', origin: 'ModA', reason: 'Could not read this plugin.', diagnosis: 'duplicate FormKey' }] });
 
@@ -117,7 +117,7 @@ describe('the Plugins view\'s Problems', () => {
   it('groups several diagnoses of one plugin on its one file, in the order mEdit answers them', async () => {
     const onDisk = '/instance/mods/ModA/Test.esp';
     const { client } = pluginsOver({ value: inModA(onDisk) });
-    client.setQueryAnswer('getDiagnoses', [{ plugin: 'Test.esp', origin: 'ModA', text: 'first', repairable: true }, { plugin: 'Test.esp', origin: 'ModA', text: 'second', repairable: true }]);
+    client.setQueryAnswer('getDiagnoses', [{ plugin: 'Test.esp', origin: 'ModA', text: 'first', repairedWith: [] }, { plugin: 'Test.esp', origin: 'ModA', text: 'second', repairedWith: [] }]);
 
     holdsLoadOrder(client, { total: 3 });
 
@@ -126,7 +126,7 @@ describe('the Plugins view\'s Problems', () => {
 
   it('puts nothing on a plugin the load order holds no file of', async () => {
     const { client } = pluginsOver({ value: inModA('/instance/mods/ModA/Test.esp') });
-    client.setQueryAnswer('getDiagnoses', [{ plugin: 'Ghost.esp', origin: 'Gone', text: 'bad', repairable: true }, { plugin: 'Test.esp', origin: 'ModA', text: 'short', repairable: true }]);
+    client.setQueryAnswer('getDiagnoses', [{ plugin: 'Ghost.esp', origin: 'Gone', text: 'bad', repairedWith: [] }, { plugin: 'Test.esp', origin: 'ModA', text: 'short', repairedWith: [] }]);
 
     holdsLoadOrder(client, { total: 3 });
 
@@ -136,11 +136,11 @@ describe('the Plugins view\'s Problems', () => {
   it('replaces the diagnoses of the last scan wholesale, for one scan answers for the whole load order', async () => {
     const value = instanceValueFixture({ plugins: pluginsOf(['A.esp', 'B.esp']) });
     const { client } = pluginsOver({ value });
-    client.setQueryAnswer('getDiagnoses', [{ plugin: 'A.esp', origin: 'ModA', text: 'old', repairable: true }]);
+    client.setQueryAnswer('getDiagnoses', [{ plugin: 'A.esp', origin: 'ModA', text: 'old', repairedWith: [] }]);
     holdsLoadOrder(client, { total: 3, version: 1 });
     await settled(() => { expect(host.problems('modbench-diagnosis').map(([path]) => path)).toEqual(['/mods/ModA/A.esp']); });
 
-    client.setQueryAnswer('getDiagnoses', [{ plugin: 'B.esp', origin: 'ModA', text: 'new', repairable: true }]);
+    client.setQueryAnswer('getDiagnoses', [{ plugin: 'B.esp', origin: 'ModA', text: 'new', repairedWith: [] }]);
     holdsLoadOrder(client, { total: 3, version: 2 });
 
     await settled(() => { expect(host.problems('modbench-diagnosis').map(([path]) => path)).toEqual(['/mods/ModA/B.esp']); });
@@ -156,33 +156,16 @@ describe('the Plugins view\'s Problems', () => {
   });
 
   it.each([
-    ['a mod', placed('ModA'), [linkTo('decompileAndRepair')]],
-    ['a source mod', placed('ModA', ['ModA']), [linkTo('decompileAndRepair')]],
-    ['the game folder, since no mod can hold its source', placed('Data/'), [undefined]],
-    ['Overwrite, since no mod can hold its source', placed('overwrite/'), [undefined]],
-  ])('links a malformed plugin\'s entry to decompile and repair of that plugin, or not, in %s', async (_place, value, codes) => {
-    const { client } = pluginsOver({ value });
-    const origin = value.plugins[0]?.origin ?? '';
-    client.setQueryAnswer('getDiagnoses', [{ plugin: 'Test.esp', origin, text: 'short', repairable: true }]);
+    ['takes it alone', [], [linkTo('decompileAndRepair'), linkTo('decompileAndRepair')]],
+    ['must take another plugin beside it', [{ name: 'Other.esp', origin: 'ModA' }], [undefined, undefined]],
+    ['refuses it whatever is named', null, [undefined, undefined]],
+  ])('links each of a malformed plugin\'s entries to decompile and repair of that plugin only where mEdit says the gesture %s', async (_case, repairedWith, codes) => {
+    const { client } = pluginsOver({ value: placed('ModA') });
+    client.setQueryAnswer('getDiagnoses', ['short', 'misshapen'].map((text) => ({ plugin: 'Test.esp', origin: 'ModA', text, repairedWith })));
 
     holdsLoadOrder(client, { total: 3 });
 
     await settled(() => { expect(host.problems('modbench-diagnosis').map(([, shown]) => shown.map(({ code }) => code))).toEqual([codes]); });
-  });
-
-  it('links no entry of a plugin with a diagnosis no repair answers, for decompile and repair refuses it whole, and shows each entry', async () => {
-    const { client } = pluginsOver({ value: placed('ModA') });
-    client.setQueryAnswer('getDiagnoses', [
-      { plugin: 'Test.esp', origin: 'ModA', text: 'short', repairable: true },
-      { plugin: 'Test.esp', origin: 'ModA', text: 'misshapen', repairable: false },
-    ]);
-
-    holdsLoadOrder(client, { total: 3 });
-
-    await settled(() => {
-      expect(host.problems('modbench-diagnosis').map(([, shown]) => shown.map(({ message, code }) => [message, code])))
-        .toEqual([[['short', undefined], ['misshapen', undefined]]]);
-    });
   });
 
   it.each([
