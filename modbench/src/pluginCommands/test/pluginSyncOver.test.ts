@@ -251,7 +251,7 @@ describe('syncPlugins decides the lines plugins.txt converges on, from what the 
       expect(handedChanges(fake)).toEqual([{ kind: 'add', plugin: 'New.esm' }, { kind: 'move', plugins: ['New.esm'], toIndex: 1 }]);
     });
 
-    it('lands a master before the first plain line, of five hundred', async () => {
+    it('lands a master among five hundred lines within the ceiling (common.md, A gesture that writes, story 4)', async () => {
       const plain = Array.from({ length: 500 }, (_, index) => `Plain${index}.esp`);
 
       const { fake } = await sync({

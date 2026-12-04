@@ -21,7 +21,6 @@ public sealed class BeginAndEndOwnWriteHandlerTests
         Assert.Equal((1, true, $"writing {plugin} | hand {plugin} | written {plugin}"), (begun, ended, string.Join(" | ", mod.Index.Steps)));
     }
 
-    // Its build file is read for every plugin of the source folder, and named of none.
     [Fact]
     public async Task AToldWriteToAPathOfASourceRepositoryNoPluginsTreeHolds_HoldsEveryPluginAsWritten()
     {

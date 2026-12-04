@@ -428,7 +428,7 @@ internal sealed class Indexer : IDisposable
     public Task<string?> Hold(IReadOnlyList<HandedPlugin>? written, CancellationToken cancel)
     {
         var held = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        List<PluginAddress> plugins = [.. (written ?? []).Select(handed => handed.Plugin).Distinct(PluginAddress.Comparer)];
+        var plugins = Distinct(written?.Select(handed => handed.Plugin));
         OwnWrites.Handed(plugins);
         held.Task.ContinueWith(_ => OwnWrites.Held(plugins), TaskScheduler.Default);
         lock (_turns)
@@ -453,10 +453,14 @@ internal sealed class Indexer : IDisposable
 
     public IDisposable Writing(IReadOnlyCollection<PluginAddress>? plugins)
     {
-        List<PluginAddress> writing = [.. (plugins ?? [.. _holder.Held?.Snapshot.Plugins.Select(plugin => plugin.Key) ?? []]).Distinct(PluginAddress.Comparer)];
+        var writing = Distinct(plugins);
         OwnWrites.Begin(writing);
         return new Written(this, writing);
     }
+
+    // Null names every plugin, as a write that could not name its plugins may touch any.
+    private List<PluginAddress> Distinct(IEnumerable<PluginAddress>? plugins) =>
+        [.. (plugins ?? _holder.Held?.Snapshot.Plugins.Select(plugin => plugin.Key) ?? []).Distinct(PluginAddress.Comparer)];
 
     // A change named of the plugins waits for the write, and one a read passed by meanwhile is read whole (ADR-0003).
     private sealed class Written(Indexer index, IReadOnlyCollection<PluginAddress> plugins) : IDisposable
@@ -471,7 +475,6 @@ internal sealed class Indexer : IDisposable
         }
     }
 
-    // Wakes the worker even for none: a change named of a plugin an own write was on its way to waits for it.
     private void NameWhole(IReadOnlyList<PluginAddress> plugins)
     {
         if (plugins.Count == 0) return;

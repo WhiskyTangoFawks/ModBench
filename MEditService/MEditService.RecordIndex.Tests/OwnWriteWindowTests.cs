@@ -132,6 +132,28 @@ public sealed class OwnWriteWindowTests : IDisposable
         Assert.Null(during.Failure);
     }
 
+    [Fact]
+    public async Task AReadWhileAWriteNamingNoPluginIsHanded_SeesItWholeOrNotAtAll()
+    {
+        var deletions = DeletionOf(Named(Namer));
+        _source.AfterNextStampsOf(Entry.Key, () =>
+        {
+            _reached.Set();
+            _release.Wait();
+        });
+
+        var writing = Writing(named: false);
+        EditSaving.Save([], deletions, []);
+        var hand = CheckOfTheDisk();
+        writing.Dispose();
+        _reached.Wait();
+        var during = FilePaths;
+        _release.Set();
+        await hand;
+
+        Assert.Null(during.Failure);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
