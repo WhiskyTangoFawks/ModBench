@@ -2,8 +2,8 @@ using MEditService.LoadOrder;
 
 namespace MEditService.RecordIndex;
 
-/// <summary>Modbench's own writes until the record index holds them (ADR-0029). No read of a plugin's disk takes one half
-/// made, which a check would take for another program's (ADR-0003).</summary>
+/// <summary>Modbench's own writes until the record index holds them (ADR-0029). A read of a plugin's disk that one began
+/// during is read again whole once it is on disk (ADR-0003).</summary>
 internal sealed class OwnWrites
 {
     private readonly Lock _gate = new();
