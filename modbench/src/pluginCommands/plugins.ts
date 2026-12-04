@@ -6,7 +6,7 @@ import type { CommandResult, SelectionResult } from '../coreLib/commandResult';
 export type { SelectionResult };
 import { refuse } from '../coreLib/refuse';
 import { present } from '../ports/present';
-import type { MEditClient, PluginAddress } from '../client';
+import type { MEditClient, PluginAddress, PluginMetadata } from '../client';
 import { manifestAt, packagesAskedAt, statusFrom, type ModStatus } from '../manifestAdapter/manifestAdapter';
 import type { TailOf } from '../coreLib/boundCommand';
 import { pluginRenameCommands, type PluginRenameClient } from './renamePlugin';
@@ -97,8 +97,10 @@ type PluginMasters = Pick<MEditClient, 'getPlugins'>;
 async function orderFactsFrom(masters: PluginMasters): Promise<PluginFactsOf> {
   const answer = await masters.getPlugins().catch(() => undefined);
   const held = answer === undefined || isReadFailed(answer) ? [] : answer;
+  const copiesOf = new Map<string, PluginMetadata[]>();
+  for (const plugin of held) copiesOf.set(pluginKey(plugin.name), [...copiesOf.get(pluginKey(plugin.name)) ?? [], plugin]);
   return (name) => {
-    const copies = held.filter((plugin) => pluginKey(plugin.name) === pluginKey(name));
+    const copies = copiesOf.get(pluginKey(name)) ?? [];
     const loaded = copies.length === 1 ? copies : copies.filter((copy) => copy.inLoadOrder);
     const [copy] = loaded;
     return loaded.length === 1 && copy !== undefined ? { origin: copy.origin, masters: copy.masters, blueprint: copy.isBlueprint, master: copy.isMaster, description: copy.description ?? '' } : undefined;

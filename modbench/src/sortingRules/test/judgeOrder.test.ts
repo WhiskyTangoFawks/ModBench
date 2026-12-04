@@ -27,25 +27,31 @@ describe('judgeOrder: the rules the order the game loads breaks', () => {
 });
 
 describe('judgeOrder: the moves that keep a broken rule where a drop would land', () => {
-  it.each<[string, ListedPlugins, Facts, { rule: BrokenRule['rule']; mover: string; drop: OfferedMove['drop'] }]>([
+  const GROUPS = 'groups:\n  - name: default\n  - {name: early, after: [default]}\n  - {name: late, after: [early]}\nplugins:\n  - {name: E.esp, group: early}\n  - {name: L.esp, group: late}\n';
+  it.each<[string, ListedPlugins, Facts, { rule: BrokenRule['rule']; mover: string; drop: OfferedMove['drop'] }, string?]>([
     ['the master moving directly above its dependant', listedOf(['B.esp', 'A.esp']), { 'A.esp': {}, 'B.esp': { masters: ['A.esp'] } },
       { rule: 'master', mover: 'A.esp', drop: { kind: 'before', name: 'B.esp' } }],
     ['the plugin the game moves going where the game loads it', listedOf(['A.esp', 'M.esm']), { 'A.esp': {}, 'M.esm': { master: true } },
       { rule: 'gameMoves', mover: 'M.esm', drop: { kind: 'before', name: 'A.esp' } }],
     ['a move past a disabled line, which the game does not load', listedOf(['D.esp', 'X.esp', 'M.esp'], { inactive: ['X.esp'] }),
       { 'D.esp': { masters: ['M.esp'] }, 'X.esp': {}, 'M.esp': { masters: ['X.esp'] } }, { rule: 'master', mover: 'M.esp', drop: { kind: 'before', name: 'D.esp' } }],
-  ])('offers %s', (_, listed, table, { rule, mover, drop }) => {
-    const moves = judgeOrder(listed, factsFrom(table), mod, loot()).moves;
+    ['the plugin a load after names moving directly below the plugin it loads after', listedOf(['A.esp', 'B.esp']), { 'A.esp': {}, 'B.esp': {} },
+      { rule: 'loadAfter', mover: 'A.esp', drop: { kind: 'after', name: 'B.esp' } }, 'plugins:\n  - name: A.esp\n    after: [B.esp]\n'],
+    ['the plugin out of its group going where its group places it', listedOf(['L.esp', 'E.esp']), { 'L.esp': {}, 'E.esp': {} },
+      { rule: 'group', mover: 'E.esp', drop: { kind: 'before', name: 'L.esp' } }, GROUPS],
+  ])('offers %s', (_, listed, table, { rule, mover, drop }, masterlist) => {
+    const moves = judgeOrder(listed, factsFrom(table), mod, loot(masterlist)).moves;
 
     expect(moves.map((move) => ({ rule: move.rule.rule, mover: move.mover, drop: move.drop }))).toEqual([{ rule, mover: { origin: 'Mod', name: mover }, drop }]);
   });
 
-  it.each<[string, ListedPlugins, Facts, BrokenRule['rule'][]]>([
+  it.each<[string, ListedPlugins, Facts, BrokenRule['rule'][], string?]>([
     ['a move that breaks another rule at Error', listedOf(['B.esp', 'C.esp', 'A.esp']), { 'B.esp': { masters: ['A.esp'] }, 'C.esp': {}, 'A.esp': { masters: ['C.esp'] } }, ['master']],
     ['a move of or beside a plugin with no line', listedOf(['M.esm'], { loadedWithNoLine: ['N.esp'] }), { 'N.esp': {}, 'M.esm': { master: true } }, ['gameMoves']],
     ['a move for a rule no move keeps', listedOf(['B.esp']), { 'B.esp': { masters: ['A.esp'] } }, ['missingMaster']],
-  ])('offers no %s', (_, listed, table, broken) => {
-    const judged = judgeOrder(listed, factsFrom(table), mod, loot());
+    ['a move for a message, which no move keeps', listedOf(['A.esp']), { 'A.esp': {} }, ['message'], 'plugins:\n  - name: A.esp\n    msg: [{type: error, content: e}]\n'],
+  ])('offers no %s', (_, listed, table, broken, masterlist) => {
+    const judged = judgeOrder(listed, factsFrom(table), mod, loot(masterlist));
 
     expect(judged.broken.map(({ rule }) => rule)).toEqual(broken);
     expect(judged.moves).toEqual([]);
