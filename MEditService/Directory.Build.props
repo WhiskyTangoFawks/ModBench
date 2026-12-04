@@ -17,7 +17,7 @@
     <DisableTransitiveProjectReferences>true</DisableTransitiveProjectReferences>
     <InvariantGlobalization>true</InvariantGlobalization>
     <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
-    <MutagenVersion>0.55.0-modbench-dev.3</MutagenVersion>
+    <MutagenVersion>0.55.0-modbench-dev.4</MutagenVersion>
     <SerializationVersion>1.38.6</SerializationVersion>
   </PropertyGroup>
 
