@@ -272,8 +272,8 @@ class HttpMEditClient implements MEditClient {
     };
   }
 
-  // mEdit holds the write's plugins until it hears the end, so an end that does not reach it is tried again while that
-  // mEdit runs, and the gesture does not wait on it. A stopped or restarted mEdit holds no write.
+  // mEdit holds the write's plugins until it hears the end, so an end that does not reach it is tried again, without the
+  // gesture waiting, until Modbench stops that mEdit or mEdit restarts on another port.
   private async endOwnWriteAgain(api: ApiClient, id: string): Promise<void> {
     do await delay(this.retryMs);
     while (this.startedApiClient === api && this.lifecycle.status !== 'stopped' && await this.endUnheard(api, id) !== undefined);

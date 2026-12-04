@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { makeClient } from './httpClientScene';
+import { leveledLog } from '../../test/support/leveledLog';
 
 const noContent = () => Promise.resolve(new Response(null, { status: 204 }));
 
@@ -28,18 +29,19 @@ describe('an own write', () => {
     expect(endsOf(fetch).map((request) => new URL(request.url).pathname)).toEqual([expect.stringMatching(/^\/own-writes\/[0-9a-f-]{36}$/)]);
   });
 
-  it('whose end does not reach mEdit is tried again, not waited on, until mEdit hears it', async () => {
+  it('whose end does not reach mEdit says so once, and is tried again, not waited on, until mEdit hears it', async () => {
     vi.useFakeTimers();
     try {
       let refused = 2;
       const fetch = vi.fn((request: Request) => (request.method === 'DELETE' && refused-- > 0 ? Promise.reject(new Error('reset')) : noContent()));
-      const client = makeClient(fetch, { reconnectDelayMs: 10 });
+      const log = leveledLog();
+      const client = makeClient(fetch, { reconnectDelayMs: 10, log });
 
       await (await client.beginOwnWrite(['/source/A.json'])).end();
       const endedFirst = endsOf(fetch).length;
       await vi.advanceTimersByTimeAsync(100);
 
-      expect([endedFirst, endsOf(fetch).length]).toEqual([1, 3]);
+      expect([endedFirst, endsOf(fetch).length, log.lines.error]).toEqual([1, 3, [expect.stringContaining('trying again')]]);
     } finally {
       vi.useRealTimers();
     }

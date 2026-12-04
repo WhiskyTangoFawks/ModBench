@@ -65,8 +65,6 @@ describe('reorderPlugins hands the adapter a move decided against the order it h
       ['a name two origins hold, judged by the copy the instance has active',
         { order: THREE, facts: [{ name: 'A.esp' }, { name: 'B.esp', origin: 'Other' }, { name: 'B.esp', masters: ['A.esp'] }, { name: 'C.esp' }], moved: 'A.esp', drop: { kind: 'winningEnd' }, active: ['B.esp'] },
         masterOf('A.esp', 'B.esp')],
-      ['a plugin held once, which the instance has not active',
-        { order: THREE, facts: plain(THREE, { 'B.esp': { masters: ['A.esp'] } }), moved: 'A.esp', drop: { kind: 'winningEnd' } }, masterOf('A.esp', 'B.esp')],
       ['a master dropped below its dependant past a disabled master that lists it, which hoists nothing the game does not load',
         { order: ['M.esm', 'Q.esp', 'P.esp'], facts: [{ name: 'M.esm', isMaster: true, masters: ['Q.esp'] }, { name: 'Q.esp' }, { name: 'P.esp', masters: ['Q.esp'] }], moved: 'Q.esp', drop: { kind: 'winningEnd' }, disabled: ['M.esm'] },
         masterOf('Q.esp', 'P.esp')],

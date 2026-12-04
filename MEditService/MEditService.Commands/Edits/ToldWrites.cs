@@ -9,28 +9,35 @@ namespace MEditService.Commands.Edits;
 /// <summary>Writes Modbench makes to plugin source itself, told before they touch the disk (ADR-0029).</summary>
 internal sealed class ToldWrites(ISourceAdapter source, LoadOrderHolder loadOrder, HeldWrites held)
 {
-    private readonly ConcurrentDictionary<Guid, (HeldWrites.OwnWrite Writing, IReadOnlyList<string> Paths)> _open = new();
-
-    // Ended before their begin arrived, so the begin holds nothing.
-    private readonly ConcurrentDictionary<Guid, bool> _endedFirst = new();
+    // A write open under its identity, or null for the end that came before its begin, so a late begin holds nothing.
+    private readonly ConcurrentDictionary<Guid, (HeldWrites.OwnWrite Writing, IReadOnlyList<string> Paths)?> _told = new();
 
     public void Begin(Guid id, IReadOnlyList<string> paths)
     {
-        if (_endedFirst.TryRemove(id, out _)) return;
+        var endedFirst = new KeyValuePair<Guid, (HeldWrites.OwnWrite, IReadOnlyList<string>)?>(id, null);
+        if (_told.TryRemove(endedFirst)) return;
         var writing = held.Writing(Naming(paths));
-        if (!_open.TryAdd(id, (writing, paths))) writing.Dispose();
+        if (_told.TryAdd(id, (writing, paths))) return;
+        // An end that came while it named its plugins.
+        writing.Dispose();
+        _told.TryRemove(endedFirst);
     }
 
     /// <summary>Answers once the record index holds the write.</summary>
     public async Task<Answer<Guid, OwnWriteRefused>> End(Guid id, CancellationToken cancel)
     {
-        if (!_open.TryRemove(id, out var write))
+        while (!_told.TryAdd(id, null))
         {
-            _endedFirst.TryAdd(id, true);
-            return new OwnWriteRefused("No write is open under the identity.");
+            if (!_told.TryRemove(id, out var told)) continue;
+            if (told is not var (writing, paths))
+            {
+                _told.TryAdd(id, null);
+                break;
+            }
+            await writing.Handed(Naming(paths), cancel).ConfigureAwait(false);
+            return id;
         }
-        await write.Writing.Handed(Naming(write.Paths), cancel).ConfigureAwait(false);
-        return id;
+        return new OwnWriteRefused("No write is open under the identity.");
     }
 
     private List<HandedPlugin>? Naming(IReadOnlyList<string> paths) => HandedPlugins.Naming(source, loadOrder.Current, paths, []);

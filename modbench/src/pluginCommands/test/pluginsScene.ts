@@ -4,7 +4,7 @@ import type { PluginOrderChange } from '../../instanceAdapter/instanceAdapter';
 
 export const PROFILE = 'Default';
 export const NOT_INDEXED = { getPlugins: () => Promise.reject(new Error('mEdit is indexing')) };
-export type Fact = { name: string; masters?: string[]; isBlueprint?: boolean; isMaster?: boolean; origin?: string; inLoadOrder?: boolean };
+export type Fact = { name: string; masters?: string[]; isBlueprint?: boolean; isMaster?: boolean; origin?: string };
 export const knowing = (...facts: Fact[]) => ({
   getPlugins: () => Promise.resolve(facts.map((f): PluginMetadata => ({
     path: `/data/${f.name}`, isLight: false, isMaster: false, isImmutable: false, inLoadOrder: true,
