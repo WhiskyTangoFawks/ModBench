@@ -47,11 +47,12 @@ public sealed class CloneSubmodulesHandler
     /// a clone made.</summary>
     public async Task<CloneSubmodulesResult> Clone(IReadOnlyList<Submodule> submodules, CancellationToken cancel)
     {
+        using var writing = _held.Writing(submodules.SelectMany(submodule => SourcedFrom(submodule.Folder)));
         var ((cloned, refused), written) = WrittenFiles.Of(() => CloneEach(submodules, cancel));
         var sourcing = cloned.ToDictionary(submodule => submodule.Folder, submodule => SourcedFrom(submodule.Folder));
         foreach (var folder in sourcing.Where(sourced => sourced.Value.Count == 0).Select(sourced => sourced.Key))
             _held.Unread($"the load order names no plugin source in {folder}, so its plugins' rows are read from their binaries.");
-        await _held.ReadBackSource(sourcing.Values.SelectMany(plugins => plugins), cancel);
+        await writing.ReadBackSource(sourcing.Values.SelectMany(plugins => plugins), cancel);
         return new CloneSubmodulesResult(cloned, refused, written);
     }
 

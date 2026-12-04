@@ -104,8 +104,8 @@ internal sealed class Projector(
             && !repository.ChangedSinceLastCommit(key).Holds(out everyChange, out _)) return false;
 
         // What it commits is what it read, all of it before an own write began, or nothing.
-        index.ThrowIfOvertaken();
-        using var asRead = index.Reading(() => false);
+        if (index.Overtaken()) return false;
+        using var asRead = index.Unguarded();
         var touched = index.ProjectDocuments(key, read.Documents, read.Gone);
         var moved = everyChange is null ? SetWorkingTreeStates(key, touched, changes) : LearnedFrom(key, everyChange);
         projection.NameRows(key, [.. touched.Union(moved, StringComparer.Ordinal)]);

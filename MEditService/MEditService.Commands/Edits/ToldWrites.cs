@@ -1,55 +1,32 @@
 using System.Collections.Concurrent;
 using MEditService.LoadOrder;
 using MEditService.RecordIndex.Queries;
+using MEditService.RepositoriesLib;
 using MEditService.SourceAdapter;
-using Microsoft.Extensions.Logging;
 
 namespace MEditService.Commands.Edits;
 
-/// <summary>Writes Modbench makes to plugin source itself, told before they touch the disk (ADR-0029). One whose end does not
-/// come within a lease is handed as it stands, saying so, and handed again once it ends.</summary>
-internal sealed class ToldWrites(ISourceAdapter source, LoadOrderHolder loadOrder, HeldWrites held, TimeProvider time, ILogger<ToldWrites> logger)
+/// <summary>Writes Modbench makes to plugin source itself, told before they touch the disk (ADR-0029).</summary>
+internal sealed class ToldWrites(ISourceAdapter source, LoadOrderHolder loadOrder, HeldWrites held)
 {
-    private static readonly TimeSpan Lease = TimeSpan.FromMinutes(1);
-    private readonly ConcurrentDictionary<Guid, Open> _open = new();
-
-    private sealed record Open(IDisposable Writing, IReadOnlyList<string> Paths, ITimer Timer, bool Lapsed = false);
+    private readonly ConcurrentDictionary<Guid, (HeldWrites.OwnWrite Writing, IReadOnlyList<string> Paths)> _open = new();
 
     public void Begin(Guid id, IReadOnlyList<string> paths)
     {
         var writing = held.Writing(Naming(paths));
-        var lease = time.CreateTimer(state => _ = Lapse(id), null, Lease, Timeout.InfiniteTimeSpan);
-        if (_open.TryAdd(id, new Open(writing, paths, lease))) return;
-        lease.Dispose();
-        writing.Dispose();
+        if (!_open.TryAdd(id, (writing, paths))) writing.Dispose();
     }
 
-    /// <summary>Answers once the record index holds the write; false when no write is open under <paramref name="id"/>.</summary>
-    public async Task<bool> End(Guid id, CancellationToken cancel)
+    /// <summary>Answers once the record index holds the write.</summary>
+    public async Task<Answer<Guid, OwnWriteRefused>> End(Guid id, CancellationToken cancel)
     {
-        if (!_open.TryRemove(id, out var write)) return false;
-        await write.Timer.DisposeAsync().ConfigureAwait(false);
-        if (write.Lapsed) await held.Hand(Naming(write.Paths), cancel).ConfigureAwait(false);
-        else await Handed(write.Writing, write.Paths, cancel).ConfigureAwait(false);
-        return true;
-    }
-
-    // A writer still writing would hold its plugins from every check meanwhile, and one whose process went, for good.
-    private async Task Lapse(Guid id)
-    {
-        if (!_open.TryGetValue(id, out var write) || write.Lapsed || !_open.TryUpdate(id, write with { Lapsed = true }, write)) return;
-        logger.LogWarning(
-            "A write Modbench told did not end within {Lease}: the record index reads {Paths} as they stand now, and again once it ends",
-            Lease, write.Paths);
-        await Handed(write.Writing, write.Paths, CancellationToken.None).ConfigureAwait(false);
-    }
-
-    private async Task Handed(IDisposable writing, IReadOnlyList<string> paths, CancellationToken cancel)
-    {
-        Task hand;
-        using (writing) hand = held.Hand(Naming(paths), cancel);
-        await hand.ConfigureAwait(false);
+        if (!_open.TryRemove(id, out var write)) return new OwnWriteRefused("No write is open under the identity.");
+        await write.Writing.Handed(Naming(write.Paths), cancel).ConfigureAwait(false);
+        return id;
     }
 
     private List<HandedPlugin>? Naming(IReadOnlyList<string> paths) => HandedPlugins.Naming(source, loadOrder.Current, paths, []);
 }
+
+/// <summary>Why a told write's end was refused (ADR-0019).</summary>
+public sealed record OwnWriteRefused(string Message);

@@ -11,7 +11,7 @@ internal sealed class OwnWrites
     private readonly HashSet<PluginAddress> _passedBy = new(PluginAddress.Comparer);
     private readonly Dictionary<PluginAddress, int> _unheld = new(PluginAddress.Comparer);
     private readonly Dictionary<PluginAddress, long> _lastBegun = new(PluginAddress.Comparer);
-    private readonly Dictionary<PluginAddress, long> _lastBegunOrHeld = new(PluginAddress.Comparer);
+    private readonly Dictionary<PluginAddress, long> _lastStateChange = new(PluginAddress.Comparer);
     private long _tick;
 
     /// <summary>A write about to touch <paramref name="plugins"/>' disk.</summary>
@@ -69,7 +69,7 @@ internal sealed class OwnWrites
         lock (_gate)
         {
             Count(_unheld, plugins, 1);
-            Moved(plugins);
+            StateChanged(plugins);
         }
     }
 
@@ -78,7 +78,7 @@ internal sealed class OwnWrites
         lock (_gate)
         {
             Count(_unheld, plugins, -1);
-            Moved(plugins);
+            StateChanged(plugins);
         }
     }
 
@@ -88,14 +88,14 @@ internal sealed class OwnWrites
         var since = Now();
         return plugin =>
         {
-            lock (_gate) return _unheld.ContainsKey(plugin) || _lastBegunOrHeld.GetValueOrDefault(plugin) > since;
+            lock (_gate) return _unheld.ContainsKey(plugin) || _lastStateChange.GetValueOrDefault(plugin) > since;
         };
     }
 
-    private void Moved(IReadOnlyCollection<PluginAddress> plugins)
+    private void StateChanged(IReadOnlyCollection<PluginAddress> plugins)
     {
         _tick++;
-        foreach (var plugin in plugins) _lastBegunOrHeld[plugin] = _tick;
+        foreach (var plugin in plugins) _lastStateChange[plugin] = _tick;
     }
 
     private static void Count(Dictionary<PluginAddress, int> counts, IEnumerable<PluginAddress> plugins, int by)

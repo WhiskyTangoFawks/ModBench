@@ -77,14 +77,18 @@ public sealed class VersionInGitHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task Init_HandsTheRecordIndexEachPluginItsSourceFolderHolds_ToReadBack()
+    public async Task Init_HoldsEachPluginOfTheModAsWrittenFromBeforeItTouchesTheDisk_AndHandsEachItsSourceFolderHolds_ToReadBack()
     {
         _holder.Apply(Snapshot);
         var index = HandedWrites.Create();
+        bool? folderWhenBegun = null;
+        index.WhenWriting = () => folderWhenBegun = Directory.Exists(Path.Combine(SourceFolder, ".git"));
 
         await TestEditService.VersionInGitHandler(_holder, index: index.Queries).VersionInGitAsync(ToVersionInGit.In(Snapshot, Origin));
 
         Assert.Equal([HandedPlugin.ReadBackSource(new PluginAddress(PluginName, Origin))], Assert.Single(index.Hands).Require());
+        var plugin = $"{PluginName} ({Origin})";
+        Assert.Equal(((bool?)false, $"writing {plugin} | hand {plugin} | written {plugin}"), (folderWhenBegun, string.Join(" | ", index.Steps)));
     }
 
     [Fact]

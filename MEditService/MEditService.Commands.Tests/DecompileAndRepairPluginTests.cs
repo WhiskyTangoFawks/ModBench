@@ -84,17 +84,23 @@ public sealed class DecompileAndRepairPluginHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task DecompileAndRepair_InAModWithNoRepository_HandsTheRecordIndexThePluginAndEachOtherPluginItsSourceFolderHolds_ToReadBack()
+    public async Task DecompileAndRepair_InAModWithNoRepository_HoldsEachPluginOfTheModAsWrittenFromBeforeItTouchesTheDisk_AndHandsEachItsSourceFolderHolds_ToReadBack()
     {
         var plugin = AddToNewMod(Lossless.Malformed);
         WriteCleanPlugin(_newMod, "Clean.esp");
         Load(Entry(_newMod, Malformed), Entry(_newMod, "Clean.esp"));
+        bool? repositoryWhenBegun = null;
+        _index.WhenWriting = () => repositoryWhenBegun = Directory.Exists(Path.Combine(_newMod, ".git"));
 
         await Repair(ToRepair(plugin));
 
         Assert.Equal(
             [HandedPlugin.ReadBackSource(new PluginAddress("Clean.esp", NewModName)), HandedPlugin.ReadBackSource(plugin)],
             Assert.Single(_index.Hands).Require().OrderBy(handed => handed.Plugin.Name, StringComparer.Ordinal));
+        var (malformed, clean) = ($"{Malformed} ({NewModName})", $"Clean.esp ({NewModName})");
+        Assert.Equal(
+            ((bool?)false, $"writing {malformed}, {clean} | hand {malformed}, {clean} | written {malformed}, {clean}"),
+            (repositoryWhenBegun, string.Join(" | ", _index.Steps)));
     }
 
     [Fact]

@@ -32,9 +32,10 @@ public class HandedWrites : DispatchProxy
     /// <summary>Runs as a write begins.</summary>
     public Action? WhenWriting { get; set; }
 
-    private void Step(string step, IEnumerable<PluginAddress> plugins)
+    private void Step(string step, IEnumerable<PluginAddress>? plugins)
     {
-        lock (_steps) _steps.Add($"{step} {string.Join(", ", plugins.Select(plugin => $"{plugin.Name} ({plugin.Origin})"))}");
+        var named = plugins is null ? "every plugin" : string.Join(", ", plugins.Select(plugin => $"{plugin.Name} ({plugin.Origin})"));
+        lock (_steps) _steps.Add($"{step} {named}");
     }
 
     private sealed class Ended(Action end) : IDisposable
@@ -86,7 +87,7 @@ public class HandedWrites : DispatchProxy
         if (targetMethod?.Name == nameof(IQueries.GetLoadOrderDiagnoses)) return Answered(Diagnoses);
         if (targetMethod?.Name == nameof(IQueries.Writing))
         {
-            var plugins = (IReadOnlyCollection<PluginAddress>)args.Require()[0].Require();
+            var plugins = (IReadOnlyCollection<PluginAddress>?)args.Require()[0];
             Step("writing", plugins);
             WhenWriting?.Invoke();
             return new Ended(() => Step("written", plugins));
@@ -94,7 +95,7 @@ public class HandedWrites : DispatchProxy
         if (targetMethod?.Name != nameof(IQueries.Hold)) throw new NotSupportedException($"The record index here serves no {targetMethod?.Name}.");
         var (written, cancel) = ((IReadOnlyList<HandedPlugin>?)args.Require()[0], (CancellationToken)args.Require()[1].Require());
         lock (_hands) _hands.Add(written);
-        Step("hand", (written ?? []).Select(handed => handed.Plugin));
+        Step("hand", written?.Select(handed => handed.Plugin));
         return Answer().WaitAsync(cancel);
     }
 }

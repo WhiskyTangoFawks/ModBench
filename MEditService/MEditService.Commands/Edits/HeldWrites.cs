@@ -14,18 +14,39 @@ internal sealed class HeldWrites(IQueries index, ILogger<HeldWrites> logger)
         if (await index.Hold(written, cancel).ConfigureAwait(false) is { } unread) Unread(unread);
     }
 
-    internal IDisposable Writing(IReadOnlyList<HandedPlugin>? named) => index.Writing([.. (named ?? []).Select(handed => handed.Plugin)]);
+    /// <summary>A write about to touch the disk, as <see cref="IQueries.Writing"/>, of the plugins <paramref name="named"/>.</summary>
+    internal OwnWrite Writing(IReadOnlyList<HandedPlugin>? named) => Writing(named?.Select(handed => handed.Plugin));
+
+    internal OwnWrite Writing(IEnumerable<PluginAddress>? plugins) => new(this, index.Writing(plugins?.ToList()));
+
+    /// <summary>The plugins whose files, and those whose sources, a write cannot know the rows of, each read back whole.</summary>
+    internal static List<HandedPlugin> ReadBackOf(IEnumerable<PluginAddress> files, IEnumerable<PluginAddress> sources) =>
+    [
+        .. files.Distinct(PluginAddress.Comparer).Select(HandedPlugin.ReadBack),
+        .. sources.Distinct(PluginAddress.Comparer).Select(HandedPlugin.ReadBackSource),
+    ];
+
+    internal Task ReadBack(IEnumerable<PluginAddress> files, CancellationToken cancel) => Hand(ReadBackOf(files, []), cancel);
 
     /// <summary>A write the record index cannot read, and why, which the writer knows without handing it.</summary>
     internal void Unread(string reason) => logger.LogWarning("A write landed that the record index has not read: {Message}", reason);
 
-    /// <summary>The plugins whose files, and those whose sources, a write cannot know the rows of, each read back whole.</summary>
-    internal Task ReadBack(IEnumerable<PluginAddress> files, IEnumerable<PluginAddress> sources, CancellationToken cancel) =>
-        Hand([
-            .. files.Distinct(PluginAddress.Comparer).Select(HandedPlugin.ReadBack),
-            .. sources.Distinct(PluginAddress.Comparer).Select(HandedPlugin.ReadBackSource)], cancel);
+    /// <summary>An own write on its way to the disk, until it hands the record index what it wrote or is disposed.</summary>
+    internal sealed class OwnWrite(HeldWrites held, IDisposable writing) : IDisposable
+    {
+        private int _ended;
 
-    internal Task ReadBack(IEnumerable<PluginAddress> files, CancellationToken cancel) => ReadBack(files, [], cancel);
+        /// <summary>Answers once the record index holds <paramref name="written"/>.</summary>
+        internal Task Handed(IReadOnlyList<HandedPlugin>? written, CancellationToken cancel)
+        {
+            using (this) return held.Hand(written, cancel);
+        }
 
-    internal Task ReadBackSource(IEnumerable<PluginAddress> sources, CancellationToken cancel) => ReadBack([], sources, cancel);
+        internal Task ReadBackSource(IEnumerable<PluginAddress> sources, CancellationToken cancel) => Handed(ReadBackOf([], sources), cancel);
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _ended, 1) == 0) writing.Dispose();
+        }
+    }
 }

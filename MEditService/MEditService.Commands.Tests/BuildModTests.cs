@@ -363,14 +363,24 @@ public sealed class BuildModHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task ADecompile_HandsTheRecordIndexEachPluginItWroteToReadBack()
+    public async Task ADecompile_HoldsEachPluginOfTheModAsWrittenFromBeforeItTouchesTheDisk_AndHandsEachItWroteToReadBack()
     {
         await InitializedWithALocalizedPlugin();
         new Fallout4Mod(ModKey.FromFileName(Plugin), Fallout4Release.Fallout4).WriteToBinary(Path.Combine(SourceFolder, Plugin));
+        var steps = _index.Steps.Count;
+        var tree = Path.Combine(SourceFolder, "plugin-source", Plugin);
+        string[] Files() => [.. Directory.EnumerateFiles(tree, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)];
+        var before = Files();
+        string[]? treeWhenBegun = null;
+        _index.WhenWriting = () => treeWhenBegun = Files();
 
         await Landed(new ModToBuild(ModName, SourceFolder, ModFolder, new BuildStep.Decompile([Plugin])));
 
         Assert.Equal([HandedPlugin.ReadBackSource(new PluginAddress(Plugin, ModName))], Assert.Single(_index.Hands).Require());
+        var plugin = $"{Plugin} ({ModName})";
+        Assert.Equal($"writing {plugin} | hand {plugin} | written {plugin}", string.Join(" | ", _index.Steps.Skip(steps)));
+        Assert.Equal(before, treeWhenBegun);
+        Assert.NotEqual(before, Files());
     }
 
     [Fact]

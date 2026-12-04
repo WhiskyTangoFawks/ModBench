@@ -50,9 +50,10 @@ public sealed class DecompileAndRepairPluginHandler
         var repairedHere = targets.Where(target => target.Value is RepairTarget.Diagnosed).Select(target => target.Key).ToHashSet(PluginAddress.Comparer);
         var leftOutOfANewSourceFolder = new HashSet<PluginAddress>(PluginAddress.Comparer);
         var heldByANewSourceFolder = new HashSet<PluginAddress>(PluginAddress.Comparer);
+        using var writing = _held.Writing(plugins.SelectMany(item => MightWrite(loadOrder, item)));
         var (repaired, written) = await WrittenFiles.Of(() => ItemWrite.OverAsync(_source, plugins, SamePlugin.Instance, DecompileAndRepairRefusal.GitUnavailable, item =>
             RepairOneAsync(loadOrder, item, targets[item.Plugin], repairedHere, (leftOutOfANewSourceFolder, heldByANewSourceFolder), force)));
-        await _held.ReadBackSource([.. repaired.Landed.Select(landed => landed.Item.Plugin), .. heldByANewSourceFolder], cancel);
+        await writing.ReadBackSource([.. repaired.Landed.Select(landed => landed.Item.Plugin), .. heldByANewSourceFolder], cancel);
         return repaired.ToAnswer(
             landed => landed.Item.Plugin,
             refused => Explained(refused, leftOutOfANewSourceFolder, heldByANewSourceFolder),
@@ -71,6 +72,12 @@ public sealed class DecompileAndRepairPluginHandler
         var message = leftOut.Contains(plugin) ? $"{refused.Message} The source folder made for its mod holds no source for it." : refused.Message;
         return new DecompileAndRepairRefused(plugin, refused.Refusal, message);
     }
+
+    // A mod made a source mod has the source of each of its plugins written.
+    private IEnumerable<PluginAddress> MightWrite(LoadOrderSnapshot loadOrder, PluginToRepair item) =>
+        loadOrder.ProviderOf(item.Plugin) is PluginProvider.FromMod mod && !IsSourceMod(mod, item)
+            ? ModInit.ProvidedBy(loadOrder, mod.Name).Select(plugin => plugin.Key)
+            : [item.Plugin];
 
     private bool IsSourceMod(PluginProvider.FromMod mod, PluginToRepair item) => RepairTarget.InSourceMod(_source, mod, item.SourceFolder?.Path);
 

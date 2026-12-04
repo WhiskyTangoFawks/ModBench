@@ -30,9 +30,10 @@ public sealed class DecompilePluginHandler
         if (_loadOrder.Held is not { Snapshot: var loadOrder })
             return new SelectionRefusal<DecompileRefusal>(DecompileRefusal.NoLoadOrder, NoLoadOrderException.DefaultMessage);
 
+        using var writing = _held.Writing(plugins);
         var (decompiled, written) = await WrittenFiles.Of(() => ItemWrite.OverAsync(
             _source, plugins, PluginAddress.Comparer, DecompileRefusal.GitUnavailable, plugin => DecompileOneAsync(loadOrder, plugin, force)));
-        await _held.ReadBackSource(decompiled.Landed.Select(landed => landed.Item), cancel);
+        await writing.ReadBackSource(decompiled.Landed.Select(landed => landed.Item), cancel);
         return decompiled.ToAnswer(
             landed => landed.Item,
             refused => new DecompileRefused(refused.Item, refused.Refusal, refused.Message),
