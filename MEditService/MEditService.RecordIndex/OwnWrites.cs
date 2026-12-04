@@ -2,8 +2,8 @@ using MEditService.LoadOrder;
 
 namespace MEditService.RecordIndex;
 
-/// <summary>Modbench's own writes until the record index holds them (ADR-0029). A read of a plugin's disk that one began
-/// during is read again whole once it is on disk (ADR-0003).</summary>
+/// <summary>Modbench's own writes until the record index holds them (ADR-0029). No read of a plugin's disk commits one half
+/// made, which a check would take for another program's (ADR-0003).</summary>
 internal sealed class OwnWrites
 {
     private readonly Lock _gate = new();
@@ -46,26 +46,20 @@ internal sealed class OwnWrites
         lock (_gate) return _tick;
     }
 
-    /// <summary>False, and the plugin passed by, while a write is on its way to its disk.</summary>
-    public bool Checking(PluginAddress plugin)
+    /// <summary>Whether a write began on <paramref name="plugin"/> after <paramref name="since"/>.</summary>
+    public bool Began(PluginAddress plugin, long since)
     {
-        lock (_gate)
-        {
-            if (!_toDisk.ContainsKey(plugin)) return true;
-            _passedBy.Add(plugin);
-            return false;
-        }
+        lock (_gate) return _lastBegun.GetValueOrDefault(plugin) > since;
     }
 
-    /// <summary>Each of <paramref name="plugins"/> a write began on after <paramref name="since"/>, which a read may have taken
-    /// half made: passed by while the write is on its way, else answered to read whole now.</summary>
-    public IReadOnlyList<PluginAddress> Overlapped(IReadOnlyCollection<PluginAddress> plugins, long since)
+    /// <summary>Passes <paramref name="plugins"/> by while a write is on its way to their disk, and answers the rest, now to
+    /// read whole.</summary>
+    public IReadOnlyList<PluginAddress> PassBy(IReadOnlyCollection<PluginAddress> plugins)
     {
         lock (_gate)
         {
-            List<PluginAddress> overlapped = [.. plugins.Where(plugin => _lastBegun.GetValueOrDefault(plugin) > since)];
-            _passedBy.UnionWith(overlapped.Where(_toDisk.ContainsKey));
-            return [.. overlapped.Where(plugin => !_toDisk.ContainsKey(plugin))];
+            _passedBy.UnionWith(plugins.Where(_toDisk.ContainsKey));
+            return [.. plugins.Where(plugin => !_toDisk.ContainsKey(plugin))];
         }
     }
 

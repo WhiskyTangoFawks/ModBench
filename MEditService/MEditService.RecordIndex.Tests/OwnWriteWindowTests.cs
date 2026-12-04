@@ -88,6 +88,9 @@ public sealed class OwnWriteWindowTests : IDisposable
 
     private Task<string?> CheckOfTheDisk() => _index.Queries.Hold(null, CancellationToken.None);
 
+    private Task<string?> ReadBackBeside() =>
+        _index.Queries.Hold([HandedPlugin.ReadBackSource(_fixture.Plugins.Single(plugin => plugin.Name == Beside).Key)], CancellationToken.None);
+
     private void ParkNamedReads() =>
         _source.BeforeEachNamedRead = () =>
         {
@@ -166,7 +169,7 @@ public sealed class OwnWriteWindowTests : IDisposable
         {
             File.WriteAllText(file, written[..(written.Length / 2)]);
             named = Hand([file]);
-            await _index.Queries.Hold([HandedPlugin.ReadBackSource(_fixture.Plugins.Single(plugin => plugin.Name == Beside).Key)], CancellationToken.None);
+            await ReadBackBeside();
             Assert.False(named.IsCompleted);
             File.WriteAllText(file, written);
         }
@@ -185,24 +188,77 @@ public sealed class OwnWriteWindowTests : IDisposable
     }
 
     [Fact]
-    public async Task AnOwnWriteBegunWhileTheRecordIndexReadsItsPlugin_HasThePluginReadWholeOnceOnDisk()
+    public async Task ANamedReadAnOwnWriteBeganDuring_CommitsNoneOfIt_AndIsReadAgainOnceTheWriteIsOnDisk()
+    {
+        var (namer, neighbour) = (NamersFile, Entry.SourceFileOf(Named(Neighbour)));
+        var namerWritten = NamerWritten;
+        var neighbourWritten = File.ReadAllText(neighbour).Replace("Neighbour_d", "Beside_d", StringComparison.Ordinal);
+        ParkNamedReads();
+        var named = Hand([namer, neighbour]);
+        _reached.Wait();
+        using (Writing())
+        {
+            File.WriteAllText(namer, namerWritten);
+            _release.Set();
+            await ReadBackBeside();
+            Assert.Equal((false, (string?)null, $"{Neighbour} {Namer}"), (named.IsCompleted, Read.Failure, Read.Paths));
+            File.WriteAllText(neighbour, neighbourWritten);
+        }
+
+        Assert.Equal(((string?)null, $"Textures/Decals/Beside_d.dds {Written}"), (await named, Read.Paths));
+    }
+
+    [Fact]
+    public async Task ACheckAnOwnWriteBeganDuring_CommitsNoneOfIt_AndReadsThePluginWholeOnceTheWriteIsOnDisk()
+    {
+        var (namer, neighbour) = (NamersFile, Entry.SourceFileOf(Named(Neighbour)));
+        var namerWritten = NamerWritten;
+        Entry.HandEdit(Named(Neighbour), "Neighbour_d", "Outside_d");
+        IDisposable? writing = null;
+        _source.AfterNextStampsOf(Entry.Key, () =>
+        {
+            writing = Writing();
+            File.WriteAllText(neighbour, File.ReadAllText(neighbour).Replace("Outside_d", "Beside_d", StringComparison.Ordinal));
+        });
+
+        await CheckOfTheDisk();
+
+        Assert.Equal((null, $"{Neighbour} {Namer}"), Read);
+        File.WriteAllText(namer, namerWritten);
+        var hand = Hand([namer, neighbour]);
+        writing.Require().Dispose();
+        await hand;
+        Assert.Equal((null, $"Textures/Decals/Beside_d.dds {Written}"), Read);
+    }
+
+    [Fact]
+    public async Task AReconcileThatMeetsAnOwnWriteOnItsWay_PassesThePluginBy_AndReadsItOnceTheWriteIsOnDisk()
     {
         var (file, written) = (NamersFile, NamerWritten);
-        var neighbour = Named(Neighbour);
-        ParkNamedReads();
-        var parked = Hand([file]);
-        _reached.Wait();
+        var beside = _fixture.Plugins.Single(plugin => plugin.Name == Beside);
+        _index.Reconcile(_holder, _fixture.DataFolder, [beside], GameRelease.Fallout4, _fixture.InstanceRoot);
         Task<string?> hand;
         using (Writing())
         {
+            File.WriteAllText(file, written[..(written.Length / 2)]);
+            _index.Reconcile(_holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
+            Assert.Equal((0, false), (_index.Status.Failures.Count, _index.Status.IndexedPlugins.Contains(Entry.Key, PluginAddress.Comparer)));
             File.WriteAllText(file, written);
-            Entry.HandEdit(neighbour, "Neighbour_d", "Outside_d");
-            _release.Set();
-            await parked;
             hand = Hand([file]);
         }
         await hand;
 
-        Assert.Equal((null, $"Textures/Decals/Outside_d.dds {Written}"), Read);
+        Waits.Reached(() => _index.Status.IndexedPlugins.Contains(Entry.Key, PluginAddress.Comparer), "the plugin read once the write is on disk");
+        Assert.Equal((null, $"{Neighbour} {Written}"), Read);
+    }
+
+    [Fact]
+    public void APlacedReferenceWhoseFileAnOwnDeletionTakesAsItIsRead_IsReadAsGone()
+    {
+        var deletions = DeletionOf(Named(Namer));
+        using var writing = Writing();
+        _source.AfterEachLocate = () => EditSaving.Save([], deletions, []);
+
+        Assert.Empty(_index.Queries.GetPlacedFileReferences(Namer).Value().LeftOut);
     }
 }

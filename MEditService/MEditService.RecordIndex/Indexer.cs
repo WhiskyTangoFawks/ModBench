@@ -481,6 +481,50 @@ internal sealed class Indexer : IDisposable
         }
     }
 
+    // Worker-only: each plugin a read this turn stopped short of, as an own write began on it.
+    private readonly HashSet<PluginAddress> _overtaken = new(PluginAddress.Comparer);
+
+    // ADR-0003: a read of a plugin's disk commits nothing of an own write half made. It passes the plugin by while a write is on
+    // its way there, and stops before it commits what it read after one began. False when it did either.
+    private bool AsideFromOwnWrites(OpenScope scope, PluginAddress plugin, Action read)
+    {
+        var since = OwnWrites.Now();
+        if (!OwnWrites.ToDisk(plugin))
+        {
+            try
+            {
+                using (scope.Store.Reading(() => OwnWrites.Began(plugin, since))) read();
+                if (!OwnWrites.Began(plugin, since)) return true;
+            }
+            catch (OwnWriteOvertookException)
+            {
+                // Taken again below.
+            }
+        }
+        _overtaken.Add(plugin);
+        return false;
+    }
+
+    // A named read an own write overtook is named again, with every hand that named it, for once the write is on disk.
+    private List<Hand> TakeAgain(HashSet<PluginAddress> named, Dictionary<PluginAddress, AskedFiles> files, List<Hand> hands)
+    {
+        List<Hand> again = [.. hands.Where(hand => hand.Plugins.Any(handed => _overtaken.Contains(handed.Plugin)))];
+        if (_overtaken.Count == 0) return again;
+        lock (_turns)
+        {
+            foreach (var plugin in _overtaken.Where(named.Contains)) Name(plugin, null, []);
+            foreach (var (plugin, asked) in files.Where(asked => _overtaken.Contains(asked.Key))) Name(plugin, asked.Files, asked.Handed);
+            foreach (var hand in again)
+            {
+                _namedHands.Add(hand);
+                foreach (var (plugin, handedFiles, documents, _) in hand.Plugins) Name(plugin, handedFiles, documents);
+            }
+            WakeWorker();
+        }
+        _overtaken.Clear();
+        return again;
+    }
+
     private const string Closed = "mEdit's record index closed before it read the plugin source mEdit wrote.";
 
     private static void Answer(List<TaskCompletionSource<string?>> hands, string? unread)
@@ -591,7 +635,6 @@ internal sealed class Indexer : IDisposable
     // one with each plugin it names.
     private Action? TakeNamed(Func<PluginAddress, bool> stillToLand)
     {
-        var since = OwnWrites.Now();
         HashSet<PluginAddress> waiting = new(
             _named.Concat(_namedFiles.Keys).Where(key => stillToLand(key) || OwnWrites.ToDisk(key)), PluginAddress.Comparer);
         List<Hand> handsWaiting;
@@ -611,8 +654,7 @@ internal sealed class Indexer : IDisposable
         _named.ExceptWith(named);
         foreach (var key in files.Keys) _namedFiles.Remove(key);
         _namedHands.RemoveAll(hands.Contains);
-        List<PluginAddress> reading = [.. named.Union(files.Keys, PluginAddress.Comparer)];
-        return () => ValidateAndPublish(named, files, hands, () => NameWhole(OwnWrites.Overlapped(reading, since)));
+        return () => ValidateAndPublish(named, files, hands);
     }
 
     private bool NamedWaits()
@@ -643,12 +685,13 @@ internal sealed class Indexer : IDisposable
     }
 
     private void ValidateAndPublish(
-        HashSet<PluginAddress> named, Dictionary<PluginAddress, AskedFiles> files, List<Hand> hands, Action readOverlapped)
+        HashSet<PluginAddress> named, Dictionary<PluginAddress, AskedFiles> files, List<Hand> hands)
     {
         var moved = false;
         string? unread = Stopped;
         HashSet<PluginAddress> read = new(PluginAddress.Comparer);
         _exclusive.Enter();
+        _overtaken.Clear();
         try
         {
             var failure = ValidationFailure(() => read.UnionWith(ValidateNamed(named, files)), CancellationToken.None, out var busy);
@@ -657,8 +700,8 @@ internal sealed class Indexer : IDisposable
         }
         finally
         {
-            readOverlapped();
-            foreach (var hand in hands) hand.Held.TrySetResult(unread ?? WhyNotHeld(hand.Plugins, read));
+            var again = TakeAgain(named, files, hands);
+            foreach (var hand in hands.Except(again)) hand.Held.TrySetResult(unread ?? WhyNotHeld(hand.Plugins, read));
             _exclusive.Exit();
         }
         if (moved) PublishStatus();
@@ -714,7 +757,9 @@ internal sealed class Indexer : IDisposable
         if (scope.Held.IsHeldWithAFailure(plugin.Key) || scope.Failed.Holds(plugin.Key)) return false;
         try
         {
-            return scope.Projector.ReadFiles(plugin.Registered, asked.Files, asked.Handed);
+            var alone = false;
+            return !AsideFromOwnWrites(scope, plugin.Key, () => alone = scope.Projector.ReadFiles(plugin.Registered, asked.Files, asked.Handed))
+                || alone;
         }
         catch (Exception ex) when (FailsOnePlugin(ex, CancellationToken.None))
         {
@@ -910,7 +955,7 @@ internal sealed class Indexer : IDisposable
     }
 
     private bool FailsOnePlugin(Exception ex, CancellationToken token) =>
-        ex is not IndexFaultException { Fault: IndexFault.Invalidated } && !CancelledBy(ex, token);
+        ex is not (IndexFaultException { Fault: IndexFault.Invalidated } or OwnWriteOvertookException) && !CancelledBy(ex, token);
 
     // A whole read after a validation that ran out of memory would run out again.
     private bool RetriedByAWholeRead(Exception ex, CancellationToken token) =>
@@ -1185,8 +1230,13 @@ internal sealed class Indexer : IDisposable
         var started = _timeProvider.GetUtcNow();
         try
         {
-            if (scope.Failed.Read(plugin, read).Failure is { } failure)
-                FailRead(scope, plugin.Key, failure);
+            if (!AsideFromOwnWrites(scope, plugin.Key, () =>
+                {
+                    if (scope.Failed.Read(plugin, read).Failure is { } failure) FailRead(scope, plugin.Key, failure);
+                }))
+            {
+                NameWhole(OwnWrites.PassBy([plugin.Key]));
+            }
         }
         catch (Exception ex) when (FailsOnePlugin(ex, token))
         {
@@ -1494,16 +1544,10 @@ internal sealed class Indexer : IDisposable
     // True when read whole.
     private bool ValidateOne(OpenScope scope, PluginMetadata plugin, Store.IndexedStamps indexed, CancellationToken token)
     {
-        var since = OwnWrites.Now();
-        if (!OwnWrites.Checking(plugin.Key)) return false;
-        try
-        {
-            return ValidateRead(scope, plugin, indexed, token);
-        }
-        finally
-        {
-            NameWhole(OwnWrites.Overlapped([plugin.Key], since));
-        }
+        var readWhole = false;
+        if (AsideFromOwnWrites(scope, plugin.Key, () => readWhole = ValidateRead(scope, plugin, indexed, token))) return readWhole;
+        NameWhole(OwnWrites.PassBy([plugin.Key]));
+        return false;
     }
 
     private bool ValidateRead(OpenScope scope, PluginMetadata plugin, Store.IndexedStamps indexed, CancellationToken token)
@@ -1655,7 +1699,7 @@ internal sealed class Indexer : IDisposable
                     : ReadOutcome.Failed(failure);
             }));
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OwnWriteOvertookException)
         {
             FailRead(scope, key, ReadFailure(LoadFailureReason.Of(ex)));
             throw;

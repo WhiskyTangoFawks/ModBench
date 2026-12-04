@@ -69,7 +69,7 @@ internal sealed class ReferencePlacement(
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    LeaveOut(copy, $"{file.Path} could not be read: {ex.Message}");
+                    if (!ownWriting(copy.Plugin)) LeaveOut(copy, $"{file.Path} could not be read: {ex.Message}");
                     return;
                 }
                 _files[file.Path] = document;
