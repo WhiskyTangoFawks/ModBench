@@ -72,8 +72,7 @@ public sealed class DecompileAndRepairPluginHandler
         return new DecompileAndRepairRefused(plugin, refused.Refusal, message);
     }
 
-    private bool IsSourceMod(PluginProvider.FromMod mod, PluginToRepair item) =>
-        (mod.SourceFolder ?? item.SourceFolder?.Path) is { } folder && _source.IsSourceMod(folder);
+    private bool IsSourceMod(PluginProvider.FromMod mod, PluginToRepair item) => RepairTarget.InSourceMod(_source, mod, item.SourceFolder?.Path);
 
     private static ItemAnswer<DecompileAndRepairRefusal, NoOutcome> Refused(DecompileAndRepairRefusal refusal, string message) =>
         ItemAnswer<DecompileAndRepairRefusal, NoOutcome>.Refused(refusal, message);

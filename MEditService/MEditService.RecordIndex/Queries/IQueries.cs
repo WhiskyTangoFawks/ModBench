@@ -77,7 +77,7 @@ public interface IQueries
     Answer<IReadOnlyList<ContainerChildSummary>, IndexRefused> GetContainerChildren(
         PluginAddress plugin, string parentFormKey, CancellationToken cancel);
 
-    Answer<IReadOnlyList<PluginDiagnosisReport>, IndexRefused> GetLoadOrderDiagnoses(CancellationToken cancel);
+    Answer<IReadOnlyList<LoadOrderDiagnosis>, IndexRefused> GetLoadOrderDiagnoses(CancellationToken cancel);
     Answer<PluginDependants, IndexRefused> GetDependants(PluginAddress plugin, CancellationToken cancel);
     Answer<PluginIndexedState, IndexRefused> GetPluginIndexedAsOnDisk(PluginAddress plugin);
     // Null names every plugin.

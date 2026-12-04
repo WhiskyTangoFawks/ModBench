@@ -53,7 +53,7 @@ export interface PluginFactsFeedDeps {
 
 export type PluginRowFacts = Pick<PluginFacts,
   'expansion' | 'indexFailureMessage' | 'heldElsewhereMessage' | 'readFailureMessage' | 'noRecordMatchMessage' | 'hiddenByRecordFilter'
-  | 'mastersOf' | 'isBlueprint' | 'blueprintPlugins' | 'shown' | 'icon' | 'description' | 'tooltipLines' | 'contextFlags' | 'conditions' | 'suggestedMoves' | 'suggestedMovesOf' | 'brokenRules' | 'sortingNotJudged'>;
+  | 'mastersOf' | 'isBlueprint' | 'blueprintPlugins' | 'shown' | 'icon' | 'description' | 'tooltipLines' | 'contextFlags' | 'repairedWith' | 'repairable' | 'conditions' | 'suggestedMoves' | 'suggestedMovesOf' | 'brokenRules' | 'sortingNotJudged'>;
 
 const refsOf = (plugins: readonly PluginAddress[]) => plugins.map(({ name, origin }) => ({ origin, filename: name }));
 

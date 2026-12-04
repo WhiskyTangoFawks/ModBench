@@ -1,4 +1,3 @@
-using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
 
 namespace MEditService.RecordIndex.Queries;
@@ -7,7 +6,7 @@ namespace MEditService.RecordIndex.Queries;
 /// no line, the game's own, are never reported: they are the proof set the tables were built from.</summary>
 internal static class LoadOrderDiagnoses
 {
-    public static IReadOnlyList<PluginDiagnosisReport> Of(RelationReads reads, LoadOrderSnapshot held)
+    public static IReadOnlyList<LoadOrderDiagnosis> Of(RelationReads reads, LoadOrderSnapshot held)
     {
         var byPlugin = reads.GetPluginDiagnoses().ToLookup(row => row.Plugin, PluginAddress.Comparer);
         var loadedWithNoLine = held.LoadedWithNoLine.Select(plugin => plugin.Key).ToHashSet(PluginAddress.Comparer);
@@ -16,10 +15,10 @@ internal static class LoadOrderDiagnoses
             .. held.Plugins
                 .Where(plugin => !loadedWithNoLine.Contains(plugin.Key))
                 .OrderBy(plugin => held.LoadOrderIndex(plugin.Key) ?? int.MaxValue)
-                .SelectMany(plugin => byPlugin[plugin.Key].Select(row => Report(plugin, row.Diagnosis))),
+                .SelectMany(plugin => byPlugin[plugin.Key].Select(row => Report(plugin, row))),
         ];
     }
 
-    private static PluginDiagnosisReport Report(RegisteredPlugin plugin, PluginDiagnosis diagnosis) =>
-        new(plugin.Name, plugin.Origin, diagnosis.Describe());
+    private static LoadOrderDiagnosis Report(RegisteredPlugin plugin, PluginDiagnosisRow row) =>
+        new(plugin.Name, plugin.Origin, row.Diagnosis.Describe(), row.Repairable);
 }

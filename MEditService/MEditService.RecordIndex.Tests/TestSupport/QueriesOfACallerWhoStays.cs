@@ -94,7 +94,7 @@ internal static class QueriesOfACallerWhoStays
     internal static Answer<IReadOnlyList<ContainerChildSummary>, IndexRefused> GetContainerChildren(this IQueries queries, PluginAddress plugin, string parentFormKey) =>
         queries.GetContainerChildren(plugin, parentFormKey, CancellationToken.None);
 
-    internal static Answer<IReadOnlyList<PluginDiagnosisReport>, IndexRefused> GetLoadOrderDiagnoses(this IQueries queries) =>
+    internal static Answer<IReadOnlyList<LoadOrderDiagnosis>, IndexRefused> GetLoadOrderDiagnoses(this IQueries queries) =>
         queries.GetLoadOrderDiagnoses(CancellationToken.None);
 
     internal static Answer<PluginDependants, IndexRefused> GetDependants(this IQueries queries, PluginAddress plugin) =>

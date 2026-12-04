@@ -1,7 +1,7 @@
 import { kindGuard } from '../drivingLib/gestureEntry';
 import { argumentOfKind } from '../drivingLib/agentGesture';
 import type { Argument } from '../wire/argument';
-import type { PluginAddress } from '../wire/pluginAddress';
+import { exactPluginAddressKey, type PluginAddress } from '../wire/pluginAddress';
 import type { PluginsTreeNode } from './pluginRows';
 
 /** The `args` a Plugins key passes, so a command other surfaces share knows the key is the
@@ -53,7 +53,7 @@ export interface PluginsKeyContext {
   readonly holdsDisabledPlugin: boolean;
   readonly allInNonSourceMod: boolean;
   readonly allInSourceMod: boolean;
-  readonly allMalformedInAMod: boolean;
+  readonly allRepairable: boolean;
   readonly singleCreatable: boolean;
   readonly singlePluginInMod: boolean;
   readonly singleSuggestedMove: boolean;
@@ -65,8 +65,10 @@ export interface PluginsKeyContext {
 /** `isEnabled` reads the plugin's line as it is now, not as the row was built. */
 export function pluginsKeyContext(
   selection: readonly PluginsTreeNode[], isEnabled: (row: RowOf<'plugin'>) => boolean,
+  repairedWith: (row: RowOf<'plugin'>) => readonly PluginAddress[] | undefined,
 ): PluginsKeyContext {
   const plugins = selection.filter(isOf(['plugin']));
+  const selected = new Set(plugins.map((row) => exactPluginAddressKey({ name: row.plugin.name, origin: row.origin })));
   const [firstPlugin] = plugins;
   const creatableCandidate = onlySelected(selection, ...CREATE_ROW_KINDS);
   const onlyPlugin = onlySelected(selection, 'plugin');
@@ -77,8 +79,8 @@ export function pluginsKeyContext(
     holdsDisabledPlugin: plugins.some((row) => !isEnabled(row)),
     allInNonSourceMod: every(selection, (row) => row.kind === 'plugin' && hasFlags(row, 'inNonSourceMod')),
     allInSourceMod: every(selection, (row) => row.kind === 'plugin' && hasFlags(row, 'inSourceMod')),
-    allMalformedInAMod: every(selection, (row) => row.kind === 'plugin' && hasFlags(row, 'malformed')
-      && (hasFlags(row, 'inSourceMod') || hasFlags(row, 'inNonSourceMod'))),
+    allRepairable: every(selection, (row) => row.kind === 'plugin'
+      && repairedWith(row)?.every((other) => selected.has(exactPluginAddressKey(other))) === true),
     // A plugin row carries no creatable fact and needs none: its own pick lists only creatable
     // types (plugins.md, Create record, story 1; "No dead entries").
     singleCreatable: creatableCandidate !== undefined

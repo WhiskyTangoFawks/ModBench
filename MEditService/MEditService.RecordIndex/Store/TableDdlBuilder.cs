@@ -309,7 +309,8 @@ internal sealed class TableDdlBuilder(SchemaReflector reflector)
                 anchor       VARCHAR,
                 defect_class VARCHAR NOT NULL,
                 tail         VARCHAR,
-                message      VARCHAR NOT NULL
+                message      VARCHAR NOT NULL,
+                repairable   BOOLEAN NOT NULL
             )
             """);
 
