@@ -63,6 +63,11 @@ public static class CommandHandlers
             sp.GetRequiredService<LoadOrderHolder>(),
             sp.GetRequiredService<HeldWrites>()));
 
+        services.AddSingleton(sp => new OwnWritesHandler(
+            sp.GetRequiredService<ISourceAdapter>(),
+            sp.GetRequiredService<LoadOrderHolder>(),
+            sp.GetRequiredService<HeldWrites>()));
+
         services.AddSingleton(sp => new DeleteUnsavedDocumentHandler(
             sp.GetRequiredService<UnsavedDocuments>(),
             sp.GetRequiredService<ISourceAdapter>(),

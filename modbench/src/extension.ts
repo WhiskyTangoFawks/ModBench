@@ -412,7 +412,7 @@ function start(context: vscode.ExtensionContext): void {
   const opened = openFolderAsInstance(outputChannel, ownedByViews.own, context.extensionUri, meditClient);
   const sourceModRepositories = sourceModRepositoriesOver({ client: meditClient, outputChannel, ...opened.facts });
   const sourceEditing: SourceEditing = {
-    applyWorkspaceChanges: (items) => applyWorkspaceChanges(items, { writing: (paths) => ambientWrites.name(paths) }),
+    applyWorkspaceChanges: (items) => applyWorkspaceChanges(items, { writing: (paths) => { ambientWrites.name(paths); return meditClient.beginOwnWrite(paths); } }),
     oneAtATime: oneAtATime(),
     refreshSourceControlFor: sourceModRepositories.refreshSourceControlFor,
   };

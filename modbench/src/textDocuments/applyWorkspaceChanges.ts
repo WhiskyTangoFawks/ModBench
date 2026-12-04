@@ -12,10 +12,13 @@ export interface WorkspaceChanges {
 
 const within = (path: string, folder: string) => path === folder || path.startsWith(`${folder}/`) || path.startsWith(`${folder}\\`);
 
+/** A write told before it touches the disk, and ended once VS Code has applied what it could (ADR-0029). */
+export interface ToldWrite { end(): Promise<void> }
+
 /** Applies the changes as one workspace edit, a refactoring: VS Code saves as it does for any other. A document keeps its last text; one a later item deletes is not written. `moving` answers its undo. */
 export async function applyWorkspaceChanges(
   items: readonly WorkspaceChanges[],
-  options: { read?: vscode.Uri; moving?: (moves: readonly FileMove[]) => () => void; writing?: (paths: readonly string[]) => void } = {},
+  options: { read?: vscode.Uri; moving?: (moves: readonly FileMove[]) => () => void; writing?: (paths: readonly string[]) => Promise<ToldWrite> } = {},
 ): Promise<void> {
   // VS Code answers an empty edit as not applied.
   if (items.every(({ moves, deletions, documents }) => moves.length + deletions.length + documents.length === 0)) return;
@@ -41,7 +44,7 @@ export async function applyWorkspaceChanges(
     }
   });
 
-  options.writing?.(items.flatMap(({ moves, deletions, documents }) => [
+  const writing = await options.writing?.(items.flatMap(({ moves, deletions, documents }) => [
     ...moves.flatMap(({ from, to }) => [from, to]), ...deletions, ...documents.map(({ path }) => path),
   ]));
   const notMoving = options.moving?.(moves);
@@ -50,6 +53,7 @@ export async function applyWorkspaceChanges(
     applied = await vscode.workspace.applyEdit(changes, { isRefactoring: true });
   } finally {
     if (!applied) notMoving?.();
+    await writing?.end();
   }
   if (!applied) throw new Error('VS Code did not apply the changes.');
 }

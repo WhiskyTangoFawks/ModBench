@@ -30,7 +30,7 @@ import {
   type RebuildIndexOutcome, type CopyChangesOutcome, type CopyMode,
   type GridPosition, type RecordAt, type CreateChangesOutcome, type RecordEditChangesOutcome, type RecordPage, type DeleteChangesOutcome, type UnsavedDocumentChange, type RenameSourceChangesOutcome, type RenameSourceAsked,
   type SourceChanges, type SourceMove, type RecordFilter, type ReferenceResult, type PlacedReferences, type NameQuery, type NamedObject, type PluginAddress, type PluginToRepair, type ModToVersionInGit, type VersionInGitOutcome, type VersionInGitProgress, type KindedOutcome, type DecompileOutcome, type DecompileAndRepairOutcome,
-  type WorkingTreeStatesBeneath, type WorldspaceBlocks, type WorldspaceSummary, type WriteRefused, type RowsRead, type FilesSetAside, isRefused,
+  type WorkingTreeStatesBeneath, type WorldspaceBlocks, type WorldspaceSummary, type WriteRefused, type RowsRead, type FilesSetAside, type OwnWrite, isRefused,
 } from './MEditClient';
 import { errorMessage } from '../ports/errorMessage';
 import { leaveWritesUnnamed, nameWrites } from '../repositoriesLib/writesTold';
@@ -42,6 +42,7 @@ import type { ItemRefusal } from '../ports/selectionOutcome';
 // A write has no limit: the writer finishes its own write.
 const DEFAULT_FETCH_TIMEOUT_MS = 30_000;
 const SIGNAL_WAIT_CAP_MS = 10_000;
+const NO_OWN_WRITE: OwnWrite = { end: () => Promise.resolve() };
 
 // The call answers the changes a write makes, which Modbench makes itself; or it writes files, which its answer names.
 type Writes<T> = { readonly answersChanges: true } | { readonly written: (answer: T) => readonly string[] };
@@ -245,6 +246,28 @@ class HttpMEditClient implements MEditClient {
   loadOrderApplied(): Promise<boolean> { return this.loadOrder.applied(); }
   loadOrdersHanded(): number { return this.loadOrder.handed(); }
   signalChange(paths: readonly string[]): Promise<void> { return this.loadOrder.signalChange(paths); }
+
+  async beginOwnWrite(paths: readonly string[]): Promise<OwnWrite> {
+    const api = this.startedApiClient;
+    if (api === undefined) return NO_OWN_WRITE;
+    try {
+      const { data, error, response } = await api.POST('/own-writes', { body: { paths: [...paths] } });
+      if (data !== undefined) return { end: () => this.endOwnWrite(api, data.id) };
+      this.log.error(`[HttpMEditClient] beginOwnWrite failed (${response.status}): ${errorText(error)}`);
+    } catch (e) {
+      this.log.error(`[HttpMEditClient] beginOwnWrite threw: ${errorMessage(e)}`);
+    }
+    return NO_OWN_WRITE;
+  }
+
+  private async endOwnWrite(api: ApiClient, id: string): Promise<void> {
+    try {
+      const { error, response } = await api.DELETE('/own-writes/{id}', { params: { path: { id } } });
+      if (!response.ok) this.log.error(`[HttpMEditClient] endOwnWrite failed (${response.status}): ${errorText(error)}`);
+    } catch (e) {
+      this.log.error(`[HttpMEditClient] endOwnWrite threw: ${errorMessage(e)}`);
+    }
+  }
 
   handUnsavedDocument(change: UnsavedDocumentChange): void { this.handOver.hand(change); }
   onUnsavedHandOver(listener: (failure: WriteRefused | undefined) => void): () => void { return this.handOver.onSettled(listener); }

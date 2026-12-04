@@ -45,14 +45,18 @@ describe('applying workspace changes', () => {
     expect(h.applied).toEqual([[['move', '/a/Npc.json', '/a/Renamed.json'], ['create', '/a/Renamed.json'], ['replace', '/a/Renamed.json', 'renamed']]]);
   });
 
-  it.each([true, false])('tells the caller every file it moves, deletes or writes before VS Code applies, when VS Code applies: %s', async (lands) => {
+  it.each([true, false])('tells the caller every file it moves, deletes or writes before VS Code applies, and ends the write after, when VS Code applies: %s', async (lands) => {
     h.applyLands = lands;
-    const writing = vi.fn<(paths: readonly string[]) => void>();
+    const steps: unknown[] = [];
+    const writing = (paths: readonly string[]) => {
+      steps.push(['begun', paths, h.applied.length]);
+      return Promise.resolve({ end: () => { steps.push(['ended', h.applied.length]); return Promise.resolve(); } });
+    };
     const changes = { moves: [{ from: '/a/Old', to: '/a/New' }], deletions: ['/a/Gone'], documents: [{ path: '/a/New/A.json', text: '{}' }] };
 
     await applyWorkspaceChanges([changes], { writing }).catch(() => undefined);
 
-    expect(writing.mock.calls).toEqual([[['/a/Old', '/a/New', '/a/Gone', '/a/New/A.json']]]);
+    expect(steps).toEqual([['begun', ['/a/Old', '/a/New', '/a/Gone', '/a/New/A.json'], 0], ['ended', 1]]);
   });
 
   it('tells the caller the moves before VS Code applies, and does not undo when VS Code applies', async () => {
