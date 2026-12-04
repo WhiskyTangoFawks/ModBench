@@ -484,8 +484,8 @@ internal sealed class Indexer : IDisposable
     // Worker-only: each plugin a read this turn stopped short of, as an own write began on it.
     private readonly HashSet<PluginAddress> _overtaken = new(PluginAddress.Comparer);
 
-    // ADR-0003: a read of a plugin's disk commits nothing of an own write half made. It passes the plugin by while a write is on
-    // its way there, and stops before it commits what it read after one began. False when it did either.
+    // ADR-0003: a read of a plugin's disk passes it by while an own write is on its way there, and commits nothing it read
+    // after one began. False when it did either.
     private bool AsideFromOwnWrites(OpenScope scope, PluginAddress plugin, Action read)
     {
         var since = OwnWrites.Now();
@@ -505,19 +505,21 @@ internal sealed class Indexer : IDisposable
         return false;
     }
 
-    // A named read an own write overtook is named again, with every hand that named it, for once the write is on disk.
+    // A named read an own write overtook is named again with every hand that named it. Its files are then read from disk, as
+    // the write may since have handed a newer document.
     private List<Hand> TakeAgain(HashSet<PluginAddress> named, Dictionary<PluginAddress, AskedFiles> files, List<Hand> hands)
     {
         List<Hand> again = [.. hands.Where(hand => hand.Plugins.Any(handed => _overtaken.Contains(handed.Plugin)))];
         if (_overtaken.Count == 0) return again;
         lock (_turns)
         {
+            if (_disposed) return [];
             foreach (var plugin in _overtaken.Where(named.Contains)) Name(plugin, null, []);
-            foreach (var (plugin, asked) in files.Where(asked => _overtaken.Contains(asked.Key))) Name(plugin, asked.Files, asked.Handed);
+            foreach (var (plugin, asked) in files.Where(asked => _overtaken.Contains(asked.Key))) Name(plugin, asked.Files, []);
             foreach (var hand in again)
             {
                 _namedHands.Add(hand);
-                foreach (var (plugin, handedFiles, documents, _) in hand.Plugins) Name(plugin, handedFiles, documents);
+                foreach (var handed in hand.Plugins) Name(handed.Plugin, handed.Files, []);
             }
             WakeWorker();
         }
@@ -1235,6 +1237,8 @@ internal sealed class Indexer : IDisposable
                     if (scope.Failed.Read(plugin, read).Failure is { } failure) FailRead(scope, plugin.Key, failure);
                 }))
             {
+                // Held, it would be validated but not read whole, so never listed: the reconcile its name asks opens it again.
+                scope.Held.Remove(plugin.Key);
                 NameWhole(OwnWrites.PassBy([plugin.Key]));
             }
         }

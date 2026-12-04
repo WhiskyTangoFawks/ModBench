@@ -17,17 +17,17 @@ internal static class ChangeSignalEndpoints
                 "touched, or every plugin, after, and announces what it re-read.")
             .Produces(204);
 
-        app.MapPost("/own-writes", (OwnWriteRequest request, OwnWritesHandler handler) => Results.Ok(new OwnWriteBegun(handler.Begin(request.Paths ?? []))))
+        app.MapPost("/own-writes", BeginOwnWrite)
             .WithName("BeginOwnWrite")
             .WithTags("LoadOrder")
             .WithDescription(
                 "Says that Modbench is about to change plugin source at the absolute paths named, as a language client says it will " +
-                "delete files. Until DELETE /own-writes/{id}, the record index reads none of the plugins they touch: a change named " +
-                "of them waits, a check passes them by, and a read takes a copy whose file is gone as written away.")
-            .Produces<OwnWriteBegun>();
+                "delete files, under an identity it chose. Until DELETE /own-writes/{id}, or a minute without it, a change named of " +
+                "the plugins they touch waits, a check passes them by, a read under way commits nothing, and a read takes a copy whose " +
+                "file is gone as written away.")
+            .Produces(204);
 
-        app.MapDelete("/own-writes/{id:guid}", async (Guid id, OwnWritesHandler handler, CancellationToken cancel) =>
-                await handler.End(id, cancel).ConfigureAwait(false) ? Results.NoContent() : Results.NotFound())
+        app.MapDelete("/own-writes/{id:guid}", EndOwnWrite)
             .WithName("EndOwnWrite")
             .WithTags("LoadOrder")
             .WithDescription(
@@ -39,6 +39,15 @@ internal static class ChangeSignalEndpoints
         return app;
     }
 
+    internal static IResult BeginOwnWrite(OwnWriteRequest request, BeginOwnWriteHandler handler)
+    {
+        handler.Begin(request.Id, request.Paths ?? []);
+        return Results.NoContent();
+    }
+
+    internal static async Task<IResult> EndOwnWrite(Guid id, EndOwnWriteHandler handler, ILoggerFactory loggerFactory, CancellationToken cancel) =>
+        EndpointMapping.Answered(nameof(EndOwnWrite), loggerFactory.CreateLogger(nameof(ChangeSignalEndpoints)), await handler.End(id, cancel));
+
     internal static IResult SignalChange(SignalChangeRequest? request, SignalChangeHandler handler)
     {
         handler.Signal(request?.Paths ?? []);
@@ -49,7 +58,5 @@ internal static class ChangeSignalEndpoints
 /// <summary>Paths are the absolute paths of the files the watch saw change.</summary>
 internal sealed record SignalChangeRequest(IReadOnlyList<string>? Paths);
 
-/// <summary>Paths are the absolute paths of the files and folders the write moves, deletes or writes.</summary>
-internal sealed record OwnWriteRequest(IReadOnlyList<string>? Paths);
-
-internal sealed record OwnWriteBegun(Guid Id);
+/// <summary>Id names the write to its end. Paths are the absolute paths of the files and folders it moves, deletes or writes.</summary>
+internal sealed record OwnWriteRequest(Guid Id, IReadOnlyList<string>? Paths);

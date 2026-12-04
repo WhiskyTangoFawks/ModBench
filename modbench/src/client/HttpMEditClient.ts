@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { indexingMakesLate, trackLateness, trackProgress } from './lateness';
 import type { components } from '../wire/generated/api';
 import type { RecordEditEnvelope } from '../wire/messages';
@@ -250,22 +251,39 @@ class HttpMEditClient implements MEditClient {
   async beginOwnWrite(paths: readonly string[]): Promise<OwnWrite> {
     const api = this.startedApiClient;
     if (api === undefined) return NO_OWN_WRITE;
-    try {
-      const { data, error, response } = await api.POST('/own-writes', { body: { paths: [...paths] } });
-      if (data !== undefined) return { end: () => this.endOwnWrite(api, data.id) };
-      this.log.error(`[HttpMEditClient] beginOwnWrite failed (${response.status}): ${errorText(error)}`);
-    } catch (e) {
-      this.log.error(`[HttpMEditClient] beginOwnWrite threw: ${errorMessage(e)}`);
-    }
-    return NO_OWN_WRITE;
+    const id = randomUUID();
+    const begun = await this.capped('beginOwnWrite', this.timeoutMs, async () => {
+      const { error, response } = await api.POST('/own-writes', { body: { id, paths: [...paths] } });
+      if (!response.ok) this.log.error(`[HttpMEditClient] beginOwnWrite failed (${response.status}): ${errorText(error)}`);
+      return response.ok;
+    });
+    return begun === true ? { end: () => this.endOwnWrite(api, id) } : NO_OWN_WRITE;
   }
 
   private async endOwnWrite(api: ApiClient, id: string): Promise<void> {
-    try {
+    await this.capped('endOwnWrite', SIGNAL_WAIT_CAP_MS, async () => {
       const { error, response } = await api.DELETE('/own-writes/{id}', { params: { path: { id } } });
       if (!response.ok) this.log.error(`[HttpMEditClient] endOwnWrite failed (${response.status}): ${errorText(error)}`);
-    } catch (e) {
-      this.log.error(`[HttpMEditClient] endOwnWrite threw: ${errorMessage(e)}`);
+    });
+  }
+
+  // A write waits on mEdit no longer than `ms`, so a hung mEdit never holds it; mEdit's lease ends a write it began.
+  private async capped<T>(what: string, ms: number, call: () => Promise<T>): Promise<T | undefined> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<undefined>((resolve) => {
+      timer = setTimeout(() => {
+        this.log.error(`[HttpMEditClient] ${what} timed out after ${ms}ms`);
+        resolve(undefined);
+      }, ms);
+    });
+    const answered = call().catch((e: unknown) => {
+      this.log.error(`[HttpMEditClient] ${what} threw: ${errorMessage(e)}`);
+      return undefined;
+    });
+    try {
+      return await Promise.race([answered, deadline]);
+    } finally {
+      clearTimeout(timer);
     }
   }
 

@@ -91,9 +91,9 @@ export interface NotificationPayloads {
   'files-set-aside': FilesSetAside;
 }
 
-/** Files mEdit set aside in `folder` in place of overwriting them, each by its forward-slash path in it and named as it was. */
 export interface OwnWrite { end(): Promise<void> }
 
+/** Files mEdit set aside in `folder` in place of overwriting them, each by its forward-slash path in it and named as it was. */
 export interface FilesSetAside { readonly folder: string; readonly paths: readonly string[] }
 
 /** Whether the wire defines `kind` — the one place `NotificationEvent.kind` (the schema's honest
@@ -467,9 +467,8 @@ export interface MEditClient {
   /** Tells mEdit the files at `paths` changed, or, with none, to check the disk, once every snapshot handed
    *  before has answered. Settles once the sweep it starts is over, at once while mEdit is not running. */
   signalChange(paths: readonly string[]): Promise<void>;
-  /** Tells mEdit of a write Modbench is about to make to plugin source at the absolute `paths`, as a language client tells
-   *  its server of files it will delete (ADR-0029). Its end says the write is on disk, and settles once mEdit holds it.
-   *  Both settle at once while mEdit is not running. */
+  /** Tells mEdit of a write to plugin source at the absolute `paths` before it touches them (ADR-0029). Its end settles
+   *  once mEdit holds the write. Both settle within a bound whatever mEdit does. */
   beginOwnWrite(paths: readonly string[]): Promise<OwnWrite>;
 
   /** A plugin-source document VS Code holds unsaved, mEdit reads in place of its file until closed. Only the

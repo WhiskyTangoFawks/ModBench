@@ -73,7 +73,14 @@ public abstract class TestInstance : IDisposable
     public CompilePluginHandler CompileHandler => Handler<CompilePluginHandler>();
     public RenameSourceChangesHandler RenameSourceHandler => Handler<RenameSourceChangesHandler>();
     public PutUnsavedDocumentHandler PutUnsavedDocumentHandler => Handler<PutUnsavedDocumentHandler>();
-    public OwnWritesHandler OwnWritesHandler => Handler<OwnWritesHandler>();
+    public (BeginOwnWriteHandler Begin, EndOwnWriteHandler End) OwnWrites => OwnWritesOn(TimeProvider.System);
+
+    /// <summary>The told write's two handlers over this instance, on <paramref name="time"/>.</summary>
+    public (BeginOwnWriteHandler Begin, EndOwnWriteHandler End) OwnWritesOn(TimeProvider time)
+    {
+        var services = TestEditService.Over(Holder, index: Index.Queries, time: time);
+        return (services.GetRequiredService<BeginOwnWriteHandler>(), services.GetRequiredService<EndOwnWriteHandler>());
+    }
     public DeleteUnsavedDocumentHandler DeleteUnsavedDocumentHandler => Handler<DeleteUnsavedDocumentHandler>();
 
     /// <summary>The folder a mod's plugins sit in. The game's Data folder and Overwrite are never mod

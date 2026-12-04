@@ -244,6 +244,12 @@ internal sealed class Store : IDisposable
         return new Restore(() => _overtaken.Value = outer);
     }
 
+    /// <summary>Throws <see cref="OwnWriteOvertookException"/> where a transaction would: for a read whose commits all follow its reads.</summary>
+    internal void ThrowIfOvertaken()
+    {
+        if (_overtaken.Value?.Invoke() == true) throw new OwnWriteOvertookException();
+    }
+
     private sealed class Restore(Action restore) : IDisposable
     {
         public void Dispose() => restore();
@@ -936,8 +942,10 @@ internal sealed class Store : IDisposable
 
     // Each step runs whatever threw before it. A later throw is logged rather than rethrown, which
     // would hide the first.
+    // The rows a read committed are its own, so their sweep and filter land whatever began since.
     private void Land(ExceptionDispatchInfo? first)
     {
+        using var unguarded = Reading(() => false);
         Action[] steps = [SweepWinners, () => _filterInForce.Reapply(this, OpenProjection.BumpOwed)];
         foreach (var step in steps)
         {

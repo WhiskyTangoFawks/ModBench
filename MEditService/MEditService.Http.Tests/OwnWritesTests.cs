@@ -40,9 +40,8 @@ public sealed class OwnWritesApiTests : HostedTests
         answered.EnsureSuccessStatusCode();
         List<string> deletions = [.. (await answered.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("applied")[0].GetProperty("deletions")
             .EnumerateArray().Select(path => path.GetString().Require())];
-        var begun = await Client.PostAsJsonAsync("/own-writes", new { paths = deletions });
-        begun.EnsureSuccessStatusCode();
-        var id = (await begun.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+        var id = Guid.NewGuid();
+        Assert.Equal(HttpStatusCode.NoContent, (await Client.PostAsJsonAsync("/own-writes", new { id, paths = deletions })).StatusCode);
         EditSaving.Save([], deletions, []);
         var failure = (await FilePaths()).GetProperty("failure").GetString();
         Assert.Equal(HttpStatusCode.NoContent, (await Client.DeleteAsync($"/own-writes/{id}")).StatusCode);

@@ -15,7 +15,7 @@ internal delegate IEnumerable<DocumentName> NamesOf(RecordAt copy, IEnumerable<D
 internal sealed record Naming(string Symbol, NamesOf Of, Func<string, IReadOnlyList<ColumnSpec>?> ColumnsOf, bool UnnamedRenderedAtStart);
 
 /// <summary>Each copy that names a symbol, at its document: its file in plugin source, else its rendered document.
-/// A copy that cannot be placed is left out, saying why, and one whose file an own write took is read as gone.</summary>
+/// A copy that cannot be placed is left out, saying why, unless an own write took it.</summary>
 internal sealed class ReferencePlacement(
     Func<PluginAddress, ISourceRepositoryReads?> treeOf, Func<PluginAddress, RecordIdentity, Answer<string, SourceFailure>> renderedFileName,
     Func<string, string> textAt)

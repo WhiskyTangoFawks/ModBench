@@ -15,10 +15,20 @@ const within = (path: string, folder: string) => path === folder || path.startsW
 /** A write told before it touches the disk, and ended once VS Code has applied what it could (ADR-0029). */
 export interface ToldWrite { end(): Promise<void> }
 
+type TellWrite = (paths: readonly string[]) => Promise<ToldWrite>;
+
+let tellWrite: TellWrite | undefined;
+
+/** Sets whom every workspace change tells of its write before VS Code applies it, as a language client tells its server. */
+export function surfaceToldWrites(tell: TellWrite): { dispose: () => void } {
+  tellWrite = tell;
+  return { dispose: () => { tellWrite = undefined; } };
+}
+
 /** Applies the changes as one workspace edit, a refactoring: VS Code saves as it does for any other. A document keeps its last text; one a later item deletes is not written. `moving` answers its undo. */
 export async function applyWorkspaceChanges(
   items: readonly WorkspaceChanges[],
-  options: { read?: vscode.Uri; moving?: (moves: readonly FileMove[]) => () => void; writing?: (paths: readonly string[]) => Promise<ToldWrite> } = {},
+  options: { read?: vscode.Uri; moving?: (moves: readonly FileMove[]) => () => void; writing?: (paths: readonly string[]) => void } = {},
 ): Promise<void> {
   // VS Code answers an empty edit as not applied.
   if (items.every(({ moves, deletions, documents }) => moves.length + deletions.length + documents.length === 0)) return;
@@ -44,16 +54,18 @@ export async function applyWorkspaceChanges(
     }
   });
 
-  const writing = await options.writing?.(items.flatMap(({ moves, deletions, documents }) => [
+  const paths = items.flatMap(({ moves, deletions, documents }) => [
     ...moves.flatMap(({ from, to }) => [from, to]), ...deletions, ...documents.map(({ path }) => path),
-  ]));
+  ]);
+  options.writing?.(paths);
+  const told = await tellWrite?.(paths);
   const notMoving = options.moving?.(moves);
   let applied = false;
   try {
     applied = await vscode.workspace.applyEdit(changes, { isRefactoring: true });
   } finally {
     if (!applied) notMoving?.();
-    await writing?.end();
+    await told?.end();
   }
   if (!applied) throw new Error('VS Code did not apply the changes.');
 }

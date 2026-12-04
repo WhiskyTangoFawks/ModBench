@@ -63,7 +63,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Says that Modbench is about to change plugin source at the absolute paths named, as a language client says it will delete files. Until DELETE /own-writes/{id}, the record index reads none of the plugins they touch: a change named of them waits, a check passes them by, and a read takes a copy whose file is gone as written away. */
+        /** @description Says that Modbench is about to change plugin source at the absolute paths named, as a language client says it will delete files, under an identity it chose. Until DELETE /own-writes/{id}, or a minute without it, a change named of the plugins they touch waits, a check passes them by, a read under way commits nothing, and a read takes a copy whose file is gone as written away. */
         post: operations["BeginOwnWrite"];
         delete?: never;
         options?: never;
@@ -1967,11 +1967,9 @@ export interface components {
             folder?: string | null;
             setAside?: string[] | null;
         };
-        OwnWriteBegun: {
+        OwnWriteRequest: {
             /** Format: uuid */
             id: string;
-        };
-        OwnWriteRequest: {
             paths?: string[] | null;
         };
         PatchMade: {
@@ -2551,14 +2549,12 @@ export interface operations {
             };
         };
         responses: {
-            /** @description OK */
-            200: {
+            /** @description No Content */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["OwnWriteBegun"];
-                };
+                content?: never;
             };
         };
     };

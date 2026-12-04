@@ -61,14 +61,14 @@ internal sealed class Projector(
     /// <summary>Sets each of <paramref name="plugin"/>'s rows to how the Source repository says its
     /// record stands against the last commit (ADR-0007). Returns the keys that moved, for the caller
     /// to announce.</summary>
-    internal Answer<IReadOnlyList<string>, SourceFailure> LearnWorkingTreeStates(RegisteredPlugin plugin)
-    {
-        var key = plugin.Key;
-        if (!Over(plugin).ChangedSinceLastCommit(key).Holds(out var changes, out var stopped)) return stopped;
+    internal Answer<IReadOnlyList<string>, SourceFailure> LearnWorkingTreeStates(RegisteredPlugin plugin) =>
+        Over(plugin).ChangedSinceLastCommit(plugin.Key).Then(changes => SourceAnswer.Of(LearnedFrom(plugin.Key, changes)));
 
+    private IReadOnlyList<string> LearnedFrom(PluginAddress key, IReadOnlyDictionary<string, RecordChange> changes)
+    {
         var learned = changes.ToDictionary(change => change.Key, change => StateOf(change.Value), StringComparer.Ordinal);
         var differing = KeysDiffering(index.HeldWorkingTreeStates(key), learned).ToList();
-        if (differing.Count == 0) return SourceAnswer.Of<IReadOnlyList<string>>([]);
+        if (differing.Count == 0) return [];
 
         // A key git names with no row is a document saved since the stamps were read: a later check holds its row and names it.
         var stored = index.EffectiveContentHashes(key);
@@ -76,10 +76,10 @@ internal sealed class Projector(
             .Where(stored.ContainsKey)
             .Select(formKey => (FormKey: formKey, State: learned.GetValueOrDefault(formKey)))
             .ToList();
-        if (moved.Count == 0) return SourceAnswer.Of<IReadOnlyList<string>>([]);
+        if (moved.Count == 0) return [];
 
         index.SetWorkingTreeStates(key, moved);
-        return SourceAnswer.Of<IReadOnlyList<string>>([.. moved.Select(m => m.FormKey)]);
+        return [.. moved.Select(m => m.FormKey)];
     }
 
     private static WorkingTreeState StateOf(RecordChange change) =>
@@ -99,12 +99,15 @@ internal sealed class Projector(
         _matched.TryRemove(key, out _);
         // A record whose row says the last commit holds it, which no named file held there, came from a file no change named.
         var addedHere = changes.Where(change => change.Value == RecordChange.Added).Select(change => change.Key).ToList();
-        var cameFromElsewhere = index.WorkingTreeStatesOf(key, addedHere).Values.Any(state => state != WorkingTreeState.Added);
+        IReadOnlyDictionary<string, RecordChange>? everyChange = null;
+        if (index.WorkingTreeStatesOf(key, addedHere).Values.Any(state => state != WorkingTreeState.Added)
+            && !repository.ChangedSinceLastCommit(key).Holds(out everyChange, out _)) return false;
+
+        // What it commits is what it read, all of it before an own write began, or nothing.
+        index.ThrowIfOvertaken();
+        using var asRead = index.Reading(() => false);
         var touched = index.ProjectDocuments(key, read.Documents, read.Gone);
-        IReadOnlyList<string> moved;
-        if (!cameFromElsewhere) moved = SetWorkingTreeStates(key, touched, changes);
-        else if (LearnWorkingTreeStates(plugin).Holds(out var learned, out _)) moved = learned;
-        else return false;
+        var moved = everyChange is null ? SetWorkingTreeStates(key, touched, changes) : LearnedFrom(key, everyChange);
         projection.NameRows(key, [.. touched.Union(moved, StringComparer.Ordinal)]);
         return true;
     });

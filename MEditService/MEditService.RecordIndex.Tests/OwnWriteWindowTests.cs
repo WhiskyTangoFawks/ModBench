@@ -88,6 +88,13 @@ public sealed class OwnWriteWindowTests : IDisposable
 
     private Task<string?> CheckOfTheDisk() => _index.Queries.Hold(null, CancellationToken.None);
 
+    private LoadOrderEntry BesideEntry => _fixture.Plugins.Single(plugin => plugin.Name == Beside);
+
+    private string BesidesFile =>
+        BesideEntry.SourceFileOf(_index.DocumentOf(Assert.Single(Assert.Single(_index.Queries.GetFilePaths(BesideEntry.Key).Value()).Paths).FormKey, BesideEntry.Key));
+
+    private Task<string?> HandBeside(string file) => _index.Queries.Hold([new HandedPlugin(BesideEntry.Key, [file], [])], CancellationToken.None);
+
     private Task<string?> ReadBackBeside() =>
         _index.Queries.Hold([HandedPlugin.ReadBackSource(_fixture.Plugins.Single(plugin => plugin.Name == Beside).Key)], CancellationToken.None);
 
@@ -193,42 +200,42 @@ public sealed class OwnWriteWindowTests : IDisposable
         var (namer, neighbour) = (NamersFile, Entry.SourceFileOf(Named(Neighbour)));
         var namerWritten = NamerWritten;
         var neighbourWritten = File.ReadAllText(neighbour).Replace("Neighbour_d", "Beside_d", StringComparison.Ordinal);
+        var besideFile = BesidesFile;
         ParkNamedReads();
         var named = Hand([namer, neighbour]);
         _reached.Wait();
+        var wholeReads = _source.WholeTreeReads;
         using (Writing())
         {
             File.WriteAllText(namer, namerWritten);
             _release.Set();
-            await ReadBackBeside();
+            await HandBeside(besideFile);
             Assert.Equal((false, (string?)null, $"{Neighbour} {Namer}"), (named.IsCompleted, Read.Failure, Read.Paths));
             File.WriteAllText(neighbour, neighbourWritten);
         }
 
-        Assert.Equal(((string?)null, $"Textures/Decals/Beside_d.dds {Written}"), (await named, Read.Paths));
+        Assert.Equal(((string?)null, $"Textures/Decals/Beside_d.dds {Written}", wholeReads), (await named, Read.Paths, _source.WholeTreeReads));
     }
 
     [Fact]
     public async Task ACheckAnOwnWriteBeganDuring_CommitsNoneOfIt_AndReadsThePluginWholeOnceTheWriteIsOnDisk()
     {
-        var (namer, neighbour) = (NamersFile, Entry.SourceFileOf(Named(Neighbour)));
-        var namerWritten = NamerWritten;
+        var (namer, namerWritten) = (NamersFile, NamerWritten);
         Entry.HandEdit(Named(Neighbour), "Neighbour_d", "Outside_d");
         IDisposable? writing = null;
         _source.AfterNextStampsOf(Entry.Key, () =>
         {
             writing = Writing();
-            File.WriteAllText(neighbour, File.ReadAllText(neighbour).Replace("Outside_d", "Beside_d", StringComparison.Ordinal));
+            File.WriteAllText(namer, namerWritten);
         });
 
         await CheckOfTheDisk();
 
         Assert.Equal((null, $"{Neighbour} {Namer}"), Read);
-        File.WriteAllText(namer, namerWritten);
-        var hand = Hand([namer, neighbour]);
+        var hand = Hand([namer]);
         writing.Require().Dispose();
         await hand;
-        Assert.Equal((null, $"Textures/Decals/Beside_d.dds {Written}"), Read);
+        Assert.Equal((null, $"Textures/Decals/Outside_d.dds {Written}"), Read);
     }
 
     [Fact]
@@ -248,6 +255,30 @@ public sealed class OwnWriteWindowTests : IDisposable
         }
         await hand;
 
+        Waits.Reached(() => _index.Status.IndexedPlugins.Contains(Entry.Key, PluginAddress.Comparer), "the plugin read once the write is on disk");
+        Assert.Equal((null, $"{Neighbour} {Written}"), Read);
+    }
+
+    [Fact]
+    public async Task AReconcileReadAnOwnWriteBeganDuring_CommitsNoneOfIt_AndReadsThePluginOnceTheWriteIsOnDisk()
+    {
+        var (file, written) = (NamersFile, NamerWritten);
+        _index.Reconcile(_holder, _fixture.DataFolder, [_fixture.Plugins.Single(plugin => plugin.Name == Beside)], GameRelease.Fallout4, _fixture.InstanceRoot);
+        File.WriteAllText(file, File.ReadAllText(file).Replace("Stain_d", "Outside_d", StringComparison.Ordinal));
+        IDisposable? writing = null;
+        _source.AfterNextStampsOf(Entry.Key, () =>
+        {
+            writing = Writing();
+            File.WriteAllText(file, written[..(written.Length / 2)]);
+        });
+
+        _index.Reconcile(_holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
+
+        Assert.Equal((0, false), (_index.Status.Failures.Count, _index.Status.IndexedPlugins.Contains(Entry.Key, PluginAddress.Comparer)));
+        File.WriteAllText(file, written);
+        var hand = Hand([file]);
+        writing.Require().Dispose();
+        await hand;
         Waits.Reached(() => _index.Status.IndexedPlugins.Contains(Entry.Key, PluginAddress.Comparer), "the plugin read once the write is on disk");
         Assert.Equal((null, $"{Neighbour} {Written}"), Read);
     }

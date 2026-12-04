@@ -242,6 +242,15 @@ internal static class EndpointMapping
     }
 
     /// <summary>A document handed over answers 204, or the 400 that names what is wrong with its path.</summary>
+    /// <summary>An end of a told write answers 204, or 404 when no write its identity names was begun.</summary>
+    internal static IResult Answered(string gesture, ILogger logger, bool ended)
+    {
+        if (ended) return Results.NoContent();
+
+        LogRefusal(logger, gesture, "NoSuchWrite", "No write the identity names was begun.");
+        return Results.Problem("No write the identity names was begun.", statusCode: 404);
+    }
+
     internal static IResult Answered(string gesture, ILogger logger, Answer<bool, UnsavedRefused> answer)
     {
         if (answer.Holds(out _, out var refused)) return Results.NoContent();
