@@ -11,7 +11,7 @@ const OVERRIDE_ITEM: CopyModeItem = {
   label: 'Override', detail: 'The record itself, under its own FormKey, in each plugin you pick.', mode: 'Override',
 };
 const NEW_ITEM: CopyModeItem = {
-  label: 'New record', detail: 'A duplicate under the next free FormID of each plugin you pick.', mode: 'New',
+  label: 'New record', detail: 'A duplicate in each plugin you pick, under the FormKey after the highest of that plugin\'s own records.', mode: 'New',
 };
 export const copyModeItems: readonly CopyModeItem[] = [OVERRIDE_ITEM, NEW_ITEM];
 
