@@ -1,7 +1,7 @@
 namespace MEditService.LoadOrder;
 
-/// <summary>An own write the record index reads as in flight (ADR-0029). Every write to a plugin file or plugin source takes
-/// one and requires it to hold what it writes, so none reaches the disk unmarked or under another plugin's mark.</summary>
+/// <summary>An own write the record index reads as in flight (ADR-0029). Every write to a plugin file or plugin source
+/// requires one that holds what it writes.</summary>
 public abstract class OwnWriteMark
 {
     protected OwnWriteMark()

@@ -11,8 +11,7 @@ public interface IModFolderRepository
     IReadOnlyList<string> FilePaths(string modFolder);
 
     /// <summary>Writes the file at <paramref name="path"/> under <paramref name="folder"/> from <paramref name="write"/>'s
-    /// seekable stream, under a mark that holds the plugin the file is. A throwing write, or the bytes already there, leave the
-    /// folder as it was.</summary>
+    /// seekable stream, under a mark holding the plugin it is. A throwing write, or bytes already there, leave the folder be.</summary>
     void WriteFile(OwnWriteMark mark, string folder, string path, Action<Stream> write);
 
     /// <summary>The full path of the file at <paramref name="path"/> under <paramref name="folder"/>.</summary>
