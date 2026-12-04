@@ -63,8 +63,7 @@ internal abstract record RepairTarget
     internal static bool InSourceMod(ISourceAdapter source, PluginProvider.FromMod mod, string? madeFolder) =>
         (mod.SourceFolder ?? madeFolder) is { } folder && source.IsSourceMod(folder);
 
-    // Outside a source mod, making its source folder decompiles every plugin the mod provides, and a malformed one
-    // cannot become source unless it is repaired beside this one.
+    // Outside a source mod, making its source folder decompiles every plugin the mod provides.
     private static IEnumerable<RegisteredPlugin> TakenWith(
         LoadOrderSnapshot loadOrder, RegisteredPlugin plugin, PluginProvider.FromMod mod, bool inSourceMod) =>
         inSourceMod ? [] : ModInit.ProvidedBy(loadOrder, mod.Name).Where(other => !PluginAddress.Comparer.Equals(other.Key, plugin.Key));
