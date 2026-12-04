@@ -10,8 +10,7 @@ import {
   assertOnlyChanged, cloneCorpusFixture, DEFAULT_LOAD_ORDER, DEFAULT_PLUGINS, snapshotTree,
 } from './support/corpusFixture';
 import { adapterOver, pluginCommandsOver, readPluginLines } from './support/adapterOver';
-
-const NO_ACTIVE = () => [];
+import { NO_ACTIVE } from './support/pluginCommandsWith';
 
 const NOT_INDEXED = { getPlugins: () => Promise.reject(new Error('mEdit is indexing')) };
 const moving = (...names: string[]) => names.map((name) => ({ name, origin: 'SomeMod' }));

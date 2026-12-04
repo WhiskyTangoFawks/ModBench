@@ -27,8 +27,7 @@ import { modSyncOn } from '../mods/modSync';
 import { manifestedIn } from './support/modStatusFixture';
 import { NO_DEPLOYMENT_FOLDER } from './support/noDeploymentFolder';
 import { InMemoryMEditClient } from './support/InMemoryMEditClient';
-
-const NO_ACTIVE = () => [];
+import { NO_ACTIVE } from './support/pluginCommandsWith';
 
 
 const NOT_INDEXED = { getPlugins: () => Promise.reject(new Error('mEdit is indexing')) };

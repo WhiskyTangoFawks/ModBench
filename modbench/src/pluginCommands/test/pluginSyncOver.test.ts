@@ -12,8 +12,7 @@ import { manifestedIn } from '../../test/support/modStatusFixture';
 import { renamedPlugin } from '../../test/support/renamedPlugin';
 import type { DataFolderPlugins } from '../../instanceAdapter/instanceAdapter';
 import { knowing, lines, linesDisabling, NOT_INDEXED, PROFILE, synced, type Fact } from './pluginsScene';
-
-const NO_ACTIVE = () => [];
+import { NO_ACTIVE } from '../../test/support/pluginCommandsWith';
 
 describe('syncPlugins decides the lines plugins.txt converges on, from what the Instance adapter says is provided', () => {
   const inData = (...names: string[]): DataFolderPlugins => ({ kind: 'listed', names: new Set(names) });

@@ -82,6 +82,7 @@ public sealed class CompilePluginHandlerTests : IDisposable
     public async Task ACompile_HoldsItsPluginAsWrittenFromBeforeItTouchesTheDisk_HandsItToReadBack_AndIsAnsweredOnlyOnceItHas()
     {
         var file = Path.Combine(_mod.ModFolder, _mod.Plugin.Name);
+        _mod.Rewrite<Npc>(_mod.Npc, CompileFixture.NpcRecordType, CompileFixture.NpcEditorId, npc => npc.HeightMax = 0.75f);
         var before = File.ReadAllBytes(file);
         byte[]? whenBegun = null;
         _mod.Index.WhenWriting = () => whenBegun = File.ReadAllBytes(file);
@@ -102,6 +103,7 @@ public sealed class CompilePluginHandlerTests : IDisposable
         var plugin = $"{_mod.Plugin.Name} ({_mod.Plugin.Origin})";
         Assert.Equal($"writing {plugin} | hand {plugin} | written {plugin}", string.Join(" | ", _mod.Index.Steps));
         Assert.Equal(before, whenBegun);
+        Assert.NotEqual(before, File.ReadAllBytes(file));
     }
 
     [Fact]

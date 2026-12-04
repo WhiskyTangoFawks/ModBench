@@ -262,26 +262,30 @@ class HttpMEditClient implements MEditClient {
     } catch (e) {
       this.log.error(`[HttpMEditClient] beginOwnWrite threw: ${errorMessage(e)}`);
     }
-    return { end: async () => { if (!await this.endOwnWrite(api, id)) void this.endOwnWriteAgain(api, id); } };
+    return {
+      end: async () => {
+        const unheard = await this.endUnheard(api, id);
+        if (unheard === undefined) return;
+        this.log.error(`[HttpMEditClient] endOwnWrite: ${unheard}; trying again while mEdit runs`);
+        void this.endOwnWriteAgain(api, id);
+      },
+    };
   }
 
   // mEdit holds the write's plugins until it hears the end, so an end that does not reach it is tried again while that
-  // mEdit runs, and the gesture does not wait on it. A restarted mEdit holds no write.
+  // mEdit runs, and the gesture does not wait on it. A stopped or restarted mEdit holds no write.
   private async endOwnWriteAgain(api: ApiClient, id: string): Promise<void> {
     do await delay(this.retryMs);
-    while (this.startedApiClient === api && !await this.endOwnWrite(api, id));
+    while (this.startedApiClient === api && this.lifecycle.status !== 'stopped' && await this.endUnheard(api, id) !== undefined);
   }
 
-  // Whether mEdit heard the end.
-  private async endOwnWrite(api: ApiClient, id: string): Promise<boolean> {
+  private async endUnheard(api: ApiClient, id: string): Promise<string | undefined> {
     try {
       const { error, response } = await api.DELETE('/own-writes/{id}', { params: { path: { id } } });
-      if (response.ok || response.status === 404) return true;
-      this.log.error(`[HttpMEditClient] endOwnWrite failed (${response.status}): ${errorText(error)}; trying again`);
+      return response.ok || response.status === 404 ? undefined : `failed (${response.status}): ${errorText(error)}`;
     } catch (e) {
-      this.log.error(`[HttpMEditClient] endOwnWrite threw: ${errorMessage(e)}; trying again`);
+      return `threw: ${errorMessage(e)}`;
     }
-    return false;
   }
 
   handUnsavedDocument(change: UnsavedDocumentChange): void { this.handOver.hand(change); }

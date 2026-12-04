@@ -44,4 +44,21 @@ describe('an own write', () => {
       vi.useRealTimers();
     }
   });
+
+  it('whose end does not reach mEdit is tried no more once mEdit stops', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetch = vi.fn((request: Request) => (request.method === 'DELETE' ? Promise.reject(new Error('reset')) : noContent()));
+      const client = makeClient(fetch, { reconnectDelayMs: 10 });
+      await (await client.beginOwnWrite(['/source/A.json'])).end();
+
+      await client.stop();
+      const endedAtStop = endsOf(fetch).length;
+      await vi.advanceTimersByTimeAsync(100);
+
+      expect(endsOf(fetch).length).toBe(endedAtStop);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

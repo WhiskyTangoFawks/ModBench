@@ -18,7 +18,7 @@ import { modSyncOn } from '../mods/modSync';
 import { createPlugins, PLUGINS_KEY_ARGS } from '../plugins';
 import { modSyncOver } from '../modCommands/modCommands';
 import { fileReadsOver, pluginSyncOver } from '../pluginCommands/plugins';
-import { pluginCommandsWith } from './support/pluginCommandsWith';
+import { pluginCommandsWith, NO_ACTIVE } from './support/pluginCommandsWith';
 import { NO_MOD_STATUSES } from './support/noModStatuses';
 import { adapterOver } from './support/adapterOver';
 import { fakeWorkspace } from './support/fakeWorkspace';
@@ -40,8 +40,6 @@ import { ambientWrites } from '../instanceLoader/ambientWrites';
 import { heardChanges } from '../symbols/heardChanges';
 import { SCRIPTS_READ } from '../symbols/scriptLanguage';
 import { registerDeployCommands } from '../toolbox/deployGesture';
-
-const NO_ACTIVE = () => [];
 
 /** The work a gesture causes at each layer. */
 export interface Cost {

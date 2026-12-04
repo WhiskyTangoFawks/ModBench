@@ -35,6 +35,20 @@ public sealed class BeginAndEndOwnWriteHandlerTests
     }
 
     [Fact]
+    public async Task ABeginThatArrivesAfterItsEnd_HoldsNothing()
+    {
+        using var mod = SourceEditFixture.CompiledPlugin();
+        var file = Path.Combine(mod.ModFolder, mod.DocumentFile(mod.Npc.ToString()).Require());
+        var (begin, end) = mod.OwnWrites;
+        var id = Guid.NewGuid();
+
+        await end.End(id, CancellationToken.None);
+        begin.Begin(id, [file]);
+
+        Assert.Empty(mod.Index.Steps);
+    }
+
+    [Fact]
     public async Task EndingAWriteNoneBegan_IsRefused_AndHandsNothing()
     {
         using var mod = SourceEditFixture.CompiledPlugin();
