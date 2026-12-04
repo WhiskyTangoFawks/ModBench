@@ -85,7 +85,7 @@ public class HandedWrites : DispatchProxy
             var plugins = (IReadOnlyCollection<PluginAddress>)args.Require()[0].Require();
             Step("writing", plugins);
             WhenWriting?.Invoke();
-            return Task.FromResult<IDisposable>(new Ended(() => Step("written", plugins)));
+            return new Ended(() => Step("written", plugins));
         }
         if (targetMethod?.Name != nameof(IQueries.Hold)) throw new NotSupportedException($"The record index here serves no {targetMethod?.Name}.");
         var (written, cancel) = ((IReadOnlyList<HandedPlugin>?)args.Require()[0], (CancellationToken)args.Require()[1].Require());

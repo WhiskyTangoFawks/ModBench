@@ -77,11 +77,12 @@ public sealed class OwnWriteWindowTests : IDisposable
         ["file paths"] = tests => tests.FilePaths.Failure,
         ["problems"] = tests => tests.Problems.Failure,
         ["placed references"] = tests => string.Concat(tests._index.Queries.GetPlacedReferences(Absent).Value().LeftOut),
+        ["placed file references"] = tests => string.Concat(tests._index.Queries.GetPlacedFileReferences(Namer).Value().LeftOut),
     };
 
     public static TheoryData<string> Reads => [.. WhatIsWrong.Keys];
 
-    private Task<IDisposable> Writing() => _index.Queries.Writing([Entry.Key]);
+    private IDisposable Writing() => _index.Queries.Writing([Entry.Key]);
 
     private Task<string?> Hand(IReadOnlyList<string> files) => _index.Queries.Hold([new HandedPlugin(Entry.Key, files, [])], CancellationToken.None);
 
@@ -96,10 +97,10 @@ public sealed class OwnWriteWindowTests : IDisposable
 
     [Theory]
     [MemberData(nameof(Reads))]
-    public async Task AReadAfterAnOwnDeletionTouchesTheDisk_BeforeItsHand_SeesItWhole(string read)
+    public void AReadAfterAnOwnDeletionTouchesTheDisk_BeforeItsHand_SeesItWhole(string read)
     {
         var deletions = DeletionOf(Named(Namer), Stray);
-        using var writing = await Writing();
+        using var writing = Writing();
         EditSaving.Save([], deletions, []);
 
         Assert.Empty(WhatIsWrong[read](this) ?? "");
@@ -126,7 +127,7 @@ public sealed class OwnWriteWindowTests : IDisposable
     {
         var (file, written) = (NamersFile, NamerWritten);
         Task<string?> hand;
-        using (await Writing())
+        using (Writing())
         {
             File.WriteAllText(file, written[..(written.Length / 2)]);
             await CheckOfTheDisk();
@@ -144,7 +145,7 @@ public sealed class OwnWriteWindowTests : IDisposable
     {
         var (file, written) = (NamersFile, NamerWritten);
         Task<string?> hand;
-        using (await Writing())
+        using (Writing())
         {
             File.WriteAllText(file, written);
             Entry.HandEdit(Named(Neighbour), "Neighbour_d", "Outside_d");
@@ -161,7 +162,7 @@ public sealed class OwnWriteWindowTests : IDisposable
     {
         var (file, written) = (NamersFile, NamerWritten);
         Task<string?> named;
-        using (await Writing())
+        using (Writing())
         {
             File.WriteAllText(file, written[..(written.Length / 2)]);
             named = Hand([file]);
@@ -174,18 +175,34 @@ public sealed class OwnWriteWindowTests : IDisposable
     }
 
     [Fact]
-    public async Task AnOwnWriteBegunWhileTheRecordIndexReadsItsPlugin_BeginsOnceTheReadEnds()
+    public void PlacedReferencesAfterAnOwnEditTakesTheReferenceAway_BeforeItsHand_SeeItWhole()
     {
-        var file = NamersFile;
+        var file = Entry.SourceFileOf(Stray);
+        using var writing = Writing();
+        File.WriteAllText(file, File.ReadAllText(file).Replace(Absent, "000ABD:Window.esp", StringComparison.Ordinal));
+
+        Assert.Empty(_index.Queries.GetPlacedReferences(Absent).Value().LeftOut);
+    }
+
+    [Fact]
+    public async Task AnOwnWriteBegunWhileTheRecordIndexReadsItsPlugin_HasThePluginReadWholeOnceOnDisk()
+    {
+        var (file, written) = (NamersFile, NamerWritten);
+        var neighbour = Named(Neighbour);
         ParkNamedReads();
-        var hand = Hand([file]);
+        var parked = Hand([file]);
         _reached.Wait();
-
-        var begun = Writing();
-
-        Assert.False(begun.IsCompleted);
-        _release.Set();
-        (await begun).Dispose();
+        Task<string?> hand;
+        using (Writing())
+        {
+            File.WriteAllText(file, written);
+            Entry.HandEdit(neighbour, "Neighbour_d", "Outside_d");
+            _release.Set();
+            await parked;
+            hand = Hand([file]);
+        }
         await hand;
+
+        Assert.Equal((null, $"Textures/Decals/Outside_d.dds {Written}"), Read);
     }
 }

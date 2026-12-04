@@ -451,27 +451,33 @@ internal sealed class Indexer : IDisposable
 
     private sealed record Hand(TaskCompletionSource<string?> Held, IReadOnlyList<HandedPlugin> Plugins);
 
-    /// <summary>Completes once a write may touch <paramref name="plugins"/>' disk (ADR-0029). Disposed once its hand is asked.</summary>
-    public async Task<IDisposable> Writing(IReadOnlyCollection<PluginAddress> plugins)
+    public IDisposable Writing(IReadOnlyCollection<PluginAddress> plugins)
     {
         List<PluginAddress> writing = [.. plugins.Distinct(PluginAddress.Comparer)];
-        await OwnWrites.Begin(writing).ConfigureAwait(false);
+        OwnWrites.Begin(writing);
         return new Written(this, writing);
     }
 
-    // What a change named of the plugins waits for the write, and a plugin a check passed by meanwhile is read whole (ADR-0003).
+    // A change named of the plugins waits for the write, and one a read passed by meanwhile is read whole (ADR-0003).
     private sealed class Written(Indexer index, IReadOnlyCollection<PluginAddress> plugins) : IDisposable
     {
-        private int _disposed;
-
         public void Dispose()
         {
-            if (Interlocked.Exchange(ref _disposed, 1) == 1) return;
             lock (index._turns)
             {
                 foreach (var plugin in index.OwnWrites.OnDisk(plugins)) index.Name(plugin, null, []);
                 index.WakeWorker();
             }
+        }
+    }
+
+    private void NameWhole(IReadOnlyList<PluginAddress> plugins)
+    {
+        if (plugins.Count == 0) return;
+        lock (_turns)
+        {
+            foreach (var plugin in plugins) Name(plugin, null, []);
+            WakeWorker();
         }
     }
 
@@ -585,6 +591,7 @@ internal sealed class Indexer : IDisposable
     // one with each plugin it names.
     private Action? TakeNamed(Func<PluginAddress, bool> stillToLand)
     {
+        var since = OwnWrites.Now();
         HashSet<PluginAddress> waiting = new(
             _named.Concat(_namedFiles.Keys).Where(key => stillToLand(key) || OwnWrites.ToDisk(key)), PluginAddress.Comparer);
         List<Hand> handsWaiting;
@@ -605,8 +612,7 @@ internal sealed class Indexer : IDisposable
         foreach (var key in files.Keys) _namedFiles.Remove(key);
         _namedHands.RemoveAll(hands.Contains);
         List<PluginAddress> reading = [.. named.Union(files.Keys, PluginAddress.Comparer)];
-        OwnWrites.Reading(reading);
-        return () => ValidateAndPublish(named, files, hands, reading);
+        return () => ValidateAndPublish(named, files, hands, () => NameWhole(OwnWrites.Overlapped(reading, since)));
     }
 
     private bool NamedWaits()
@@ -637,7 +643,7 @@ internal sealed class Indexer : IDisposable
     }
 
     private void ValidateAndPublish(
-        HashSet<PluginAddress> named, Dictionary<PluginAddress, AskedFiles> files, List<Hand> hands, List<PluginAddress> reading)
+        HashSet<PluginAddress> named, Dictionary<PluginAddress, AskedFiles> files, List<Hand> hands, Action readOverlapped)
     {
         var moved = false;
         string? unread = Stopped;
@@ -651,7 +657,7 @@ internal sealed class Indexer : IDisposable
         }
         finally
         {
-            OwnWrites.Read(reading);
+            readOverlapped();
             foreach (var hand in hands) hand.Held.TrySetResult(unread ?? WhyNotHeld(hand.Plugins, read));
             _exclusive.Exit();
         }
@@ -1488,6 +1494,7 @@ internal sealed class Indexer : IDisposable
     // True when read whole.
     private bool ValidateOne(OpenScope scope, PluginMetadata plugin, Store.IndexedStamps indexed, CancellationToken token)
     {
+        var since = OwnWrites.Now();
         if (!OwnWrites.Checking(plugin.Key)) return false;
         try
         {
@@ -1495,7 +1502,7 @@ internal sealed class Indexer : IDisposable
         }
         finally
         {
-            OwnWrites.Read([plugin.Key]);
+            NameWhole(OwnWrites.Overlapped([plugin.Key], since));
         }
     }
 

@@ -38,7 +38,7 @@ internal sealed class WriteSessions(ISourceAdapter source, IReadOnlyList<Documen
         var made = Made;
         List<string> paths = [.. made.Moves.SelectMany(move => new[] { move.From, move.To }), .. made.Deletions, .. made.Documents.Select(document => document.Path)];
         Task hand;
-        using (await held.Writing(HandedPlugins.Naming(source, loadOrder.Current, paths, [])).ConfigureAwait(false))
+        using (held.Writing(HandedPlugins.Naming(source, loadOrder.Current, paths, [])))
         {
             if (Write() is { } failure) return WriteFailure.Refusal(failure, doing, logger);
             hand = held.Hand(HandedPlugins.Naming(source, loadOrder.Current, paths, [.. _byFolder.Values.SelectMany(session => session.Written)]), cancel);

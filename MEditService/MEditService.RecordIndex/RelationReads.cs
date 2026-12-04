@@ -462,9 +462,9 @@ internal sealed class RelationReads(
     }
 
     /// <summary>Each link from a plugin read from its source tree to a FormKey no active plugin holds
-    /// and the engine does not define, on its file in <paramref name="sourceOf"/>, but a file <paramref name="written"/> took.</summary>
+    /// and the engine does not define, on its file in <paramref name="sourceOf"/>, but a file <paramref name="ownWriting"/> took.</summary>
     public IReadOnlyList<MissingReferenceOnFile> GetReferencesToMissingRecordsOnFiles(
-        PluginAddress? only, IReadOnlySet<string>? forms, Func<PluginAddress, ISourceRepositoryReads?> sourceOf, Func<PluginAddress, bool> written)
+        PluginAddress? only, IReadOnlySet<string>? forms, Func<PluginAddress, ISourceRepositoryReads?> sourceOf, Func<PluginAddress, bool> ownWriting)
     {
         var repositories = new Dictionary<PluginAddress, ISourceRepositoryReads?>(PluginAddress.Comparer);
         return
@@ -478,7 +478,7 @@ internal sealed class RelationReads(
                 }
                 return repository is null
                     ? SourceFilePlacement.Unprovided(reference)
-                    : SourceFilePlacement.Place(reference, repository, written);
+                    : SourceFilePlacement.Place(reference, repository, ownWriting);
             }).OfType<MissingReferenceOnFile>(),
         ];
     }

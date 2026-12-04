@@ -11,7 +11,7 @@ namespace MEditService.RecordIndex.Queries;
 internal static class ProblemsPanel
 {
     public static IReadOnlyList<PluginProblems> Of(
-        Indexer index, RelationReads reads, LoadOrderSnapshot snapshot, ISourceAdapter source, Func<PluginAddress, bool> written, PluginAddress? only,
+        Indexer index, RelationReads reads, LoadOrderSnapshot snapshot, ISourceAdapter source, Func<PluginAddress, bool> ownWriting, PluginAddress? only,
         RecordsAsked? asked, CancellationToken cancel)
     {
         var keys = RecordResults.KeysOf(asked);
@@ -27,7 +27,7 @@ internal static class ProblemsPanel
         var missing = reads
             .GetReferencesToMissingRecordsOnFiles(only, keys, plugin => held.GetValueOrDefault(plugin) is { } registered
                 ? source.Over(registered, snapshot.GameRelease)
-                : null, written)
+                : null, ownWriting)
             .ToLookup(row => row.Reference.Plugin, PluginAddress.Comparer);
         List<PluginProblems> placed =
         [

@@ -12,7 +12,7 @@ internal static class FilePathsPanel
 {
     public static IReadOnlyList<PluginFilePaths> Of(
         Indexer index, RelationReads reads, LoadOrderSnapshot snapshot, ISourceAdapter source,
-        Func<RegisteredPlugin, UnreadableSource> whyUnreadable, Func<PluginAddress, bool> written, PluginAddress? only, RecordsAsked? asked,
+        Func<RegisteredPlugin, UnreadableSource> whyUnreadable, Func<PluginAddress, bool> ownWriting, PluginAddress? only, RecordsAsked? asked,
         CancellationToken cancel)
     {
         var derivations = reads.GetDerivations();
@@ -33,7 +33,7 @@ internal static class FilePathsPanel
                         return RecordResults.Of(Failed(plugin, whyUnreadable(plugin).Reason, ProblemsFailureKind.Placement), NoUnread, asked);
                     if (source.Over(plugin, snapshot.GameRelease) is not { } repository)
                         return RecordResults.Of(Failed(plugin, ReadFailures.NoModFolder(plugin.Name), ProblemsFailureKind.Placement), NoUnread, asked);
-                    var (paths, unreadOf) = PathsOf(plugin, named[plugin.Key], stopped[plugin.Key], repository, held.GetValueOrDefault(plugin.Key), written);
+                    var (paths, unreadOf) = PathsOf(plugin, named[plugin.Key], stopped[plugin.Key], repository, held.GetValueOrDefault(plugin.Key), ownWriting);
                     return RecordResults.Of(paths, unreadOf, asked);
                 }),
         ];
@@ -43,7 +43,7 @@ internal static class FilePathsPanel
 
     private static (PluginFilePaths Paths, IReadOnlyDictionary<string, List<string>> UnreadOf) PathsOf(
         RegisteredPlugin plugin, IEnumerable<DocumentNameRow> rows, IEnumerable<SourceFileFailure> stoppedAt,
-        ISourceRepositoryReads repository, string? heldFailure, Func<PluginAddress, bool> written)
+        ISourceRepositoryReads repository, string? heldFailure, Func<PluginAddress, bool> ownWriting)
     {
         var paths = new List<NamedFilePath>();
         var scripts = new List<NamedScript>();
@@ -57,7 +57,7 @@ internal static class FilePathsPanel
             if (refused.Count > 0) unreadOf[copy.Key] = refused;
             var first = copy.First();
             if (copy.All(row => row.Refusal is not null)) continue;
-            if (!SourceFilePlacement.Places(plugin.Key, new RecordIdentity(first.FormKey, first.RecordType, first.EditorId), repository, written, out var file, out var failure))
+            if (!SourceFilePlacement.Places(plugin.Key, new RecordIdentity(first.FormKey, first.RecordType, first.EditorId), repository, ownWriting, out var file, out var failure))
             {
                 if (failure is null) continue;
                 return (Failed(plugin, failure, ProblemsFailureKind.Placement), NoUnread);

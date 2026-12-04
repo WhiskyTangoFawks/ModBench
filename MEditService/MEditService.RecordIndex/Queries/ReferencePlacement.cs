@@ -22,11 +22,11 @@ internal sealed class ReferencePlacement(
 {
     public PlacedReferences Of(
         RelationReads reads, Naming naming, IEnumerable<(RecordAt At, RecordIdentity Identity)> named, IEnumerable<string> unread,
-        Func<PluginAddress, bool> written, CancellationToken cancel)
+        Func<PluginAddress, bool> ownWriting, CancellationToken cancel)
     {
         var referrers = named.DistinctBy(referrer => referrer.At, RecordAt.Comparer).ToList();
         var trees = referrers.Select(referrer => referrer.At.Plugin).Distinct(PluginAddress.Comparer).ToDictionary(plugin => plugin, treeOf, PluginAddress.Comparer);
-        var placing = new Placing(naming, unread, written);
+        var placing = new Placing(naming, unread, ownWriting);
         foreach (var (at, identity) in referrers)
         {
             cancel.ThrowIfCancellationRequested();
@@ -45,7 +45,7 @@ internal sealed class ReferencePlacement(
         return placing.Placed;
     }
 
-    private sealed class Placing(Naming naming, IEnumerable<string> unread, Func<PluginAddress, bool> written)
+    private sealed class Placing(Naming naming, IEnumerable<string> unread, Func<PluginAddress, bool> ownWriting)
     {
         private readonly List<PlacedCopy> _placed = [];
         private readonly List<string> _leftOut = [.. unread];
@@ -58,7 +58,7 @@ internal sealed class ReferencePlacement(
             if (!Answered(copy, located, out var file)) return;
             if (file is null)
             {
-                if (!written(copy.Plugin)) LeaveOut(copy, "its plugin source holds no file for it.");
+                if (!ownWriting(copy.Plugin)) LeaveOut(copy, "its plugin source holds no file for it.");
                 return;
             }
             if (!_files.TryGetValue(file.Path, out var document))
@@ -76,7 +76,7 @@ internal sealed class ReferencePlacement(
             }
             var ranges = document.RangesOf(naming.Of(copy, document.RecordNames(copy)));
             if (ranges.Count > 0) _placed.Add(new PlacedCopy(copy.FormKey, copy.Plugin, RecordQueries.CopyDocumentAt(file), ranges));
-            else LeaveOut(copy, $"its text in {file.Path} names {naming.Symbol} nowhere.");
+            else if (!ownWriting(copy.Plugin)) LeaveOut(copy, $"its text in {file.Path} names {naming.Symbol} nowhere.");
         }
 
         // A copy with no plugin source sits at the record that holds it (symbols.md, story 10).
