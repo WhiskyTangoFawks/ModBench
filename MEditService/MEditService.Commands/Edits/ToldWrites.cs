@@ -18,7 +18,7 @@ internal sealed class ToldWrites(ISourceAdapter source, LoadOrderHolder loadOrde
         if (_told.TryRemove(endedFirst)) return;
         var writing = held.Writing(Naming(paths));
         if (_told.TryAdd(id, (writing, paths))) return;
-        // An end that came while it named its plugins.
+        // An end that came while this begin named its plugins.
         writing.Dispose();
         _told.TryRemove(endedFirst);
     }
@@ -26,14 +26,12 @@ internal sealed class ToldWrites(ISourceAdapter source, LoadOrderHolder loadOrde
     /// <summary>Answers once the record index holds the write.</summary>
     public async Task<Answer<Guid, OwnWriteRefused>> End(Guid id, CancellationToken cancel)
     {
+        // Only a begin takes the end that came first away.
         while (!_told.TryAdd(id, null))
         {
-            if (!_told.TryRemove(id, out var told)) continue;
-            if (told is not var (writing, paths))
-            {
-                _told.TryAdd(id, null);
-                break;
-            }
+            if (!_told.TryGetValue(id, out var told)) continue;
+            if (told is not var (writing, paths)) break;
+            if (!_told.TryRemove(KeyValuePair.Create(id, told))) continue;
             await writing.Handed(Naming(paths), cancel).ConfigureAwait(false);
             return id;
         }
