@@ -41,7 +41,7 @@ public sealed class PreparedPluginSave : IDisposable
     /// old binary or the new one (plugins.md, Compile, story 5). <c>leaves</c> keeps a strings file.</summary>
     public void Commit(OwnWriteMark mark, Func<string, bool> leaves)
     {
-        ArgumentNullException.ThrowIfNull(mark);
+        mark.RequireFile(Path.GetFullPath(_finalPath));
         foreach (var (tempStringsPath, finalStringsPath) in _stringsFiles)
         {
             if (leaves($"Strings/{Path.GetFileName(finalStringsPath)}")) continue;
@@ -58,7 +58,7 @@ public sealed class PreparedPluginSave : IDisposable
     /// else the file at its path, named as spelled, and nothing written.</summary>
     public string? CommitOverNoFile(OwnWriteMark mark)
     {
-        ArgumentNullException.ThrowIfNull(mark);
+        mark.RequireFile(Path.GetFullPath(_finalPath));
         if (PluginFolder.HeldAt(_finalPath) is { } held) return held;
         try
         {
@@ -76,7 +76,7 @@ public sealed class PreparedPluginSave : IDisposable
     /// else why the file system refused, the file put back.</summary>
     public string? CommitSettingAside(OwnWriteMark mark)
     {
-        ArgumentNullException.ThrowIfNull(mark);
+        mark.RequireFile(Path.GetFullPath(_finalPath));
         var folder = Path.GetDirectoryName(_finalPath) ?? throw new InvalidOperationException($"Expected '{_finalPath}' to have a parent directory.");
         var held = PluginFolder.HeldAt(_finalPath);
         var aside = held is null ? null : PluginFolder.Replaced.NewFolderIn(folder);

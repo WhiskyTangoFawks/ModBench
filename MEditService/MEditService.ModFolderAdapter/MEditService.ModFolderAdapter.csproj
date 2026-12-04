@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <!-- The band's lib (target-architecture.d2 medit_repositories). -->
+    <ProjectReference Include="..\MEditService.LoadOrder\MEditService.LoadOrder.csproj" />
     <ProjectReference Include="..\MEditService.RepositoriesLib\MEditService.RepositoriesLib.csproj" />
   </ItemGroup>
 

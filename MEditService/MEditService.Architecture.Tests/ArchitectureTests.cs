@@ -3,7 +3,6 @@ using System.Text.RegularExpressions;
 using MEditService.LoadOrder;
 using MEditService.RecordIndex;
 using MEditService.RecordIndex.Queries;
-using MEditService.RepositoriesLib;
 using MEditService.TestSupport;
 
 namespace MEditService.Architecture.Tests;

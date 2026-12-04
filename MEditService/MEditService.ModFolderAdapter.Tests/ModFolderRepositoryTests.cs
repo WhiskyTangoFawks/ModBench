@@ -15,6 +15,14 @@ public sealed class ModFolderRepositoryTests : IDisposable
     public void Dispose() => _scratch.Dispose();
 
     [Fact]
+    public void AWrite_UnderAMarkThatDoesNotHoldTheFile_IsRefused_AndWritesNothing()
+    {
+        Assert.Throws<InvalidOperationException>(() => _repository.WriteFile(TestMarks.ForNone, _root, "mod.ba2", content => content.Write("new"u8)));
+
+        Assert.False(File.Exists(Path.Combine(_root, "mod.ba2")));
+    }
+
+    [Fact]
     public void ExcludedName_IsTheNameWithTheExclusionMarkAfterIt() =>
         Assert.Equal("a.esp.excluded", _repository.ExcludedName("a.esp", ".excluded"));
 
@@ -42,7 +50,7 @@ public sealed class ModFolderRepositoryTests : IDisposable
     {
         var leftover = leftoverIn(_root);
 
-        _repository.WriteFile(_root, "mod.ba2", content => content.Write("new"u8));
+        _repository.WriteFile(TestMarks.Unheld, _root, "mod.ba2", content => content.Write("new"u8));
 
         Assert.Equal(kept, Path.Exists(leftover));
     }
@@ -58,7 +66,7 @@ public sealed class ModFolderRepositoryTests : IDisposable
     {
         using var stuck = TempLeftover.Undeletable(_root);
 
-        Assert.ThrowsAny<SystemException>(() => _repository.WriteFile(_root, "mod.ba2", content => content.Write("new"u8)));
+        Assert.ThrowsAny<SystemException>(() => _repository.WriteFile(TestMarks.Unheld, _root, "mod.ba2", content => content.Write("new"u8)));
         Assert.False(File.Exists(Path.Combine(_root, "mod.ba2")));
     }
 
@@ -71,7 +79,7 @@ public sealed class ModFolderRepositoryTests : IDisposable
     {
         Write(pathThere, there);
 
-        _repository.WriteFile(_root, "mod.ba2", content => content.Write("new"u8));
+        _repository.WriteFile(TestMarks.Unheld, _root, "mod.ba2", content => content.Write("new"u8));
 
         Assert.Equal("new", File.ReadAllText(Path.Combine(_root, "mod.ba2")));
     }
@@ -82,7 +90,7 @@ public sealed class ModFolderRepositoryTests : IDisposable
         Write("mod.ba2", "same");
         File.SetLastWriteTimeUtc(Path.Combine(_root, "mod.ba2"), LongAgo);
 
-        _repository.WriteFile(_root, "mod.ba2", content => content.Write("same"u8));
+        _repository.WriteFile(TestMarks.Unheld, _root, "mod.ba2", content => content.Write("same"u8));
 
         Assert.Equal(LongAgo, File.GetLastWriteTimeUtc(Path.Combine(_root, "mod.ba2")));
         Assert.Equal(["mod.ba2"], Directory.GetFiles(_root).Select(Path.GetFileName));
@@ -93,7 +101,7 @@ public sealed class ModFolderRepositoryTests : IDisposable
     [InlineData("", "archives/mod.ba2")]
     public void WriteFile_CreatesTheFoldersItNeeds(string folder, string path)
     {
-        _repository.WriteFile(Path.Combine(_root, folder), path, content => content.Write("new"u8));
+        _repository.WriteFile(TestMarks.Unheld, Path.Combine(_root, folder), path, content => content.Write("new"u8));
 
         Assert.Equal("new", File.ReadAllText(Path.Combine(_root, folder, path)));
     }
@@ -103,7 +111,7 @@ public sealed class ModFolderRepositoryTests : IDisposable
     {
         Write("mod.ba2", "old");
 
-        Assert.Throws<InvalidDataException>(() => _repository.WriteFile(_root, "mod.ba2", content =>
+        Assert.Throws<InvalidDataException>(() => _repository.WriteFile(TestMarks.Unheld, _root, "mod.ba2", content =>
         {
             content.Write("half"u8);
             throw new InvalidDataException("cannot");
@@ -118,7 +126,7 @@ public sealed class ModFolderRepositoryTests : IDisposable
     {
         string[] during = [];
 
-        _repository.WriteFile(_root, "mod.ba2", content =>
+        _repository.WriteFile(TestMarks.Unheld, _root, "mod.ba2", content =>
         {
             content.Write("new"u8);
             during = [.. Directory.GetFiles(_root).Select(Path.GetFileName).OfType<string>()];
@@ -132,7 +140,7 @@ public sealed class ModFolderRepositoryTests : IDisposable
     [Fact]
     public void WriteFile_WhenTheWriteThrows_CreatesNoFolderForThePath()
     {
-        Assert.Throws<InvalidDataException>(() => _repository.WriteFile(_root, "archives/mod.ba2", _ => throw new InvalidDataException("cannot")));
+        Assert.Throws<InvalidDataException>(() => _repository.WriteFile(TestMarks.Unheld, _root, "archives/mod.ba2", _ => throw new InvalidDataException("cannot")));
 
         Assert.Empty(Directory.GetFileSystemEntries(_root));
     }

@@ -14,6 +14,16 @@ namespace MEditService.SourceAdapter.Tests;
 public sealed class ReplaceSourceTests : SourceModToReplace
 {
     [Fact]
+    public void AReplace_UnderAMarkThatDoesNotHoldItsPlugin_IsRefused_AndLeavesTheSourceAsItWas()
+    {
+        var before = FilesUnderRoot();
+
+        Assert.Throws<InvalidOperationException>(() => Repository.ReplaceSourceFrom(TestMarks.ForNone, Address, [File("npc_/A.esp/000002.json", "{}")], Sha));
+
+        Assert.Equal(before, FilesUnderRoot());
+    }
+
+    [Fact]
     public void AReplacedSource_IsExactlyTheNewFiles_AndTheBinaryAloneIsLastWritten()
     {
         Repository.ReplaceSourceFrom(TestMarks.Unheld, Address, [File("npc_/A.esp/000002.json", "{\"now\":2}")], Sha).Wrote();

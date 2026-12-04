@@ -52,6 +52,17 @@ public sealed class PluginLoadFlagsTests : IDisposable
     }
 
     [Fact]
+    public void SettingAFlag_UnderAMarkThatDoesNotHoldThePlugin_IsRefused_AndLeavesItAsItWas()
+    {
+        var path = Written("Plugin.esp", _ => { });
+        var before = File.ReadAllBytes(path);
+
+        Assert.Throws<InvalidOperationException>(() => Adapter.SetLoadFlags(TestMarks.ForNone, path, new Dictionary<string, bool> { ["Small"] = true }, GameRelease.Fallout4));
+
+        Assert.Equal(before, File.ReadAllBytes(path));
+    }
+
+    [Fact]
     public void AWrite_LeavesNoTempBesideThePlugin()
     {
         var plain = Written("Plain.esp", _ => { });

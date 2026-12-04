@@ -157,8 +157,11 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
 
     public Answer<FileClaim, PluginFailure> ClaimOf(string pluginPath, GameRelease gameRelease) => PluginBinaryHash.ClaimOfFile(pluginPath, gameRelease);
 
-    public Answer<string, PluginFailure> SetLoadFlags(OwnWriteMark mark, string pluginPath, IReadOnlyDictionary<string, bool> flags, GameRelease gameRelease) =>
-        PluginFailure.Answer(() => PluginLoadFlags.Set(pluginPath, flags, gameRelease, copy => FormIdsOutsideLimit(pluginPath, copy, gameRelease)));
+    public Answer<string, PluginFailure> SetLoadFlags(OwnWriteMark mark, string pluginPath, IReadOnlyDictionary<string, bool> flags, GameRelease gameRelease)
+    {
+        mark.RequireFile(Path.GetFullPath(pluginPath));
+        return PluginFailure.Answer(() => PluginLoadFlags.Set(pluginPath, flags, gameRelease, copy => FormIdsOutsideLimit(pluginPath, copy, gameRelease)));
+    }
 
     private static string? FormIdsOutsideLimit(string pluginPath, string flaggedCopy, GameRelease gameRelease)
     {
@@ -379,8 +382,10 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
         return plugin;
     }
 
-    public Answer<EmptyPluginTakeBack, PluginFailure> TakeBackEmpty(OwnWriteMark mark, ModKey modKey, string folder, string written) =>
-        PluginFailure.Answer(() =>
+    public Answer<EmptyPluginTakeBack, PluginFailure> TakeBackEmpty(OwnWriteMark mark, ModKey modKey, string folder, string written)
+    {
+        mark.RequireFile(Path.GetFullPath(PathOfEmpty(modKey, folder)));
+        return PluginFailure.Answer(() =>
         {
             var path = PathOfEmpty(modKey, folder);
             if (!File.Exists(path)) return EmptyPluginTakeBack.Gone;
@@ -391,11 +396,13 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
             WrittenFiles.Name(path);
             return EmptyPluginTakeBack.TakenBack;
         });
+    }
 
     public async Task<Answer<EmptyPluginCreated, PluginFailure>> CreateAndWriteAsync(OwnWriteMark mark,
         ModKey modKey, string folder, GameRelease gameRelease, IReadOnlyCollection<HeaderFlag> flags)
     {
         var destinationPath = PathOfEmpty(modKey, folder);
+        mark.RequireFile(Path.GetFullPath(destinationPath));
         if (!Directory.Exists(folder)) return PluginAnswer.Of<EmptyPluginCreated>(EmptyPluginWrite.FolderGone);
         if (HeldAt(destinationPath) is { } held) return PluginAnswer.Of(new EmptyPluginCreated(EmptyPluginWrite.FileExists, Held: held));
 

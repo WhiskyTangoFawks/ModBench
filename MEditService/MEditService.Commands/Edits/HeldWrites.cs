@@ -7,7 +7,7 @@ namespace MEditService.Commands.Edits;
 
 /// <summary>A writer hands the record index its write and returns once it holds it (ADR-0029). The token stops the wait,
 /// never the write. A write the record index could not read is answered as written, and logged.</summary>
-internal sealed class HeldWrites(IQueries index, ILogger<HeldWrites> logger)
+internal sealed class HeldWrites(IQueries index, LoadOrderHolder loadOrder, ILogger<HeldWrites> logger)
 {
     internal async Task Hand(IReadOnlyList<HandedPlugin>? written, CancellationToken cancel)
     {
@@ -18,7 +18,11 @@ internal sealed class HeldWrites(IQueries index, ILogger<HeldWrites> logger)
     /// <summary>A write about to touch the disk, as <see cref="IQueries.Writing"/>, of the plugins <paramref name="named"/>.</summary>
     internal OwnWrite Writing(IReadOnlyList<HandedPlugin>? named) => Writing(named?.Select(handed => handed.Plugin));
 
-    internal OwnWrite Writing(IEnumerable<PluginAddress>? plugins) => new(this, index.Writing(plugins?.ToList()));
+    internal OwnWrite Writing(IEnumerable<PluginAddress>? plugins)
+    {
+        var marked = plugins?.ToHashSet(PluginAddress.Comparer);
+        return new(this, index.Writing(marked), marked);
+    }
 
     /// <summary>The plugins whose files, and those whose sources, a write cannot know the rows of, each read back whole.</summary>
     internal static List<HandedPlugin> ReadBackOf(IEnumerable<PluginAddress> files, IEnumerable<PluginAddress> sources) =>
@@ -27,12 +31,25 @@ internal sealed class HeldWrites(IQueries index, ILogger<HeldWrites> logger)
         .. sources.Distinct(PluginAddress.Comparer).Select(HandedPlugin.ReadBackSource),
     ];
 
+    private LoadOrderSnapshot? HeldLoadOrder => loadOrder.Held?.Snapshot;
+
     /// <summary>A write the record index cannot read, and why, which the writer knows without handing it.</summary>
     internal void Unread(string reason) => logger.LogWarning("A write landed that the record index has not read: {Message}", reason);
 
     /// <summary>An own write on its way to the disk, until it hands the record index what it wrote or is disposed.</summary>
-    internal sealed class OwnWrite(HeldWrites held, IDisposable writing) : OwnWriteMark, IDisposable
+    /// <summary>Null <paramref name="marked"/> holds every plugin.</summary>
+    internal sealed class OwnWrite(HeldWrites held, IDisposable writing, IReadOnlySet<PluginAddress>? marked) : OwnWriteMark, IDisposable
     {
+        protected override bool Covers(PluginAddress plugin) => marked?.Contains(plugin) != false;
+
+        protected override bool CoversFile(string path) =>
+            HeldPlugins().Where(plugin => string.Equals(plugin.Path, path, FilePaths.Comparison)).All(plugin => Covers(plugin.Key));
+
+        protected override bool CoversSourceFolder(string sourceFolder) =>
+            held.HeldLoadOrder is not { } snapshot || HandedPlugins.SourcedFrom(snapshot, sourceFolder).All(Covers);
+
+        private IReadOnlyList<RegisteredPlugin> HeldPlugins() => held.HeldLoadOrder?.Plugins ?? [];
+
         private int _ended;
 
         /// <summary>Answers once the record index holds <paramref name="written"/>.</summary>

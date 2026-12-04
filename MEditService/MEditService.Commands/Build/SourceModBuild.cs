@@ -2,7 +2,6 @@ using MEditService.Commands.Edits;
 using MEditService.LoadOrder;
 using MEditService.ModFolderAdapter;
 using MEditService.PluginAdapter;
-using MEditService.RepositoriesLib;
 using MEditService.SourceAdapter;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Plugins;
@@ -32,12 +31,12 @@ internal sealed class SourceModBuild
         if (!_source.SourceToBuild(mod.SourceFolder, PathsRead(mod.Step)).Holds(out var source, out var unread))
             return Refused(BuildRefusal.SourceUnreadable, unread.Reason);
 
-        var written = new FolderWrite(_modFolders, mod.Folder, mod.Exclude, mod.Ignore, instance.ExclusionMark);
+        var written = new FolderWrite(mark, _modFolders, mod.Folder, mod.Exclude, mod.Ignore, instance.ExclusionMark);
         var ran = mod.Step switch
         {
             BuildStep.Copy => ItemAnswer<BuildRefusal, ModBuildOutcome>.Landed(Copied(source.Files, written)),
             BuildStep.Compile compile => ItemAnswer<BuildRefusal, ModBuildOutcome>.Landed(await CompiledAsync(mark, loadOrder, mod, compile.Plugins, written)),
-            BuildStep.Pack pack => Packed(mod, pack.Archives, instance.Archives, written),
+            BuildStep.Pack pack => Packed(mark, mod, pack.Archives, instance.Archives, written),
             BuildStep.Unpack unpack => Unpacked(mod, unpack.Archives, loadOrder.GameRelease, written),
             BuildStep.Decompile decompile => await DecompiledAsync(mark, loadOrder, mod, decompile),
             _ => throw new ArgumentOutOfRangeException(nameof(mod), mod.Step, "A build file names no other built-in step."),
@@ -116,7 +115,7 @@ internal sealed class SourceModBuild
 
     // source.md, Build, story 2: the extension takes the loose files an archive packs out of the folder, so the game reads one copy.
     private ItemAnswer<BuildRefusal, ModBuildOutcome> Packed(
-        ModToBuild mod, IReadOnlyList<ArchiveToPack> archives, ArchiveVariants? variants, FolderWrite written)
+        OwnWriteMark mark, ModToBuild mod, IReadOnlyList<ArchiveToPack> archives, ArchiveVariants? variants, FolderWrite written)
     {
         var held = _modFolders.FilePaths(mod.Folder).ToLookup(path => path, StringComparer.OrdinalIgnoreCase);
         var ignored = archives.Where(archive => written.Ignores(archive.Path)).Select(archive => archive.Path).Order(StringComparer.Ordinal).ToList();
@@ -143,7 +142,7 @@ internal sealed class SourceModBuild
             var at = written.PathOf(archive.Path);
             var refusal = variants is null
                 ? new ArchiveStepRefusal(ArchiveRefusal.VariantNotWritten, "Modbench packs no archive for this game.")
-                : packer.Pack(mod.Folder, at, [.. archive.Files.Zip(loose, (file, path) => new ArchiveFile(file, () => _modFolders.OpenFile(mod.Folder, path)))],
+                : packer.Pack(mark, mod.Folder, at, [.. archive.Files.Zip(loose, (file, path) => new ArchiveFile(file, () => _modFolders.OpenFile(mod.Folder, path)))],
                     VariantOf(archive, variants));
             made.Add((at, refusal is null));
             if (refusal is null) takenOut.AddRange(loose);

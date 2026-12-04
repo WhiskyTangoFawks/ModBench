@@ -1,10 +1,11 @@
+using MEditService.LoadOrder;
 namespace MEditService.ModFolderAdapter;
 
 public sealed class ArchivePacker(IModFolderRepository repository)
 {
     /// <summary>Writes the archive at <paramref name="archivePath"/> under <paramref name="folder"/> from
     /// <paramref name="files"/>; the refusal when it was not written.</summary>
-    public ArchiveStepRefusal? Pack(string folder, string archivePath, IReadOnlyList<ArchiveFile> files, IArchiveVariant variant)
+    public ArchiveStepRefusal? Pack(OwnWriteMark mark, string folder, string archivePath, IReadOnlyList<ArchiveFile> files, IArchiveVariant variant)
     {
         try
         {
@@ -12,7 +13,7 @@ public sealed class ArchivePacker(IModFolderRepository repository)
                 return new ArchiveStepRefusal(ArchiveRefusal.VariantNotWritten, $"{variant} is not written.");
 
             List<PackedFile> packed = [.. files.Select(file => new PackedFile(file.Path, file.Path.ToLowerInvariant().Replace('/', '\\'), file.Open))];
-            repository.WriteFile(folder, archivePath, output =>
+            repository.WriteFile(mark, folder, archivePath, output =>
             {
                 if (variant is Ba2Variant ba2) Ba2Writer.Write(output, ba2, packed);
                 else BsaWriter.Write(output, (BsaVariant)variant, packed);

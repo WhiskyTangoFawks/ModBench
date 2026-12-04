@@ -20,7 +20,8 @@ public static class CommandHandlers
     public static IServiceCollection AddCommandHandlers(this IServiceCollection services)
     {
         // One instance each for the write side: they hold singletons and decide nothing per request.
-        services.AddSingleton(sp => new HeldWrites(sp.GetRequiredService<IQueries>(), sp.GetRequiredService<ILogger<HeldWrites>>()));
+        services.AddSingleton(sp => new HeldWrites(
+            sp.GetRequiredService<IQueries>(), sp.GetRequiredService<LoadOrderHolder>(), sp.GetRequiredService<ILogger<HeldWrites>>()));
 
         services.AddSingleton(sp => new LoadOrderResolution(
             sp.GetRequiredService<LoadOrderHolder>(),

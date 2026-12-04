@@ -334,6 +334,7 @@ internal sealed class SourceRepository : ISourceRepository
     public SourceFailure? ReplaceSourceFrom(OwnWriteMark mark, PluginAddress plugin, IReadOnlyList<TreeFile> tree, string binarySha256) =>
         SourceFailure.Answer(() =>
         {
+            mark.RequirePlugin(plugin);
             RefuseInASession();
             if (!TreeNameFor(plugin).Holds(out var folder, out var why) && why is SourceFailure.TwinFolders) throw SourceStopException.Of(why);
             var name = folder ?? plugin.Name;
@@ -343,6 +344,7 @@ internal sealed class SourceRepository : ISourceRepository
     public Answer<IReadOnlyList<AsideTree>, SourceFailure> ReplaceSourceMovingAside(OwnWriteMark mark, PluginAddress plugin, IReadOnlyList<TreeFile> tree, string binarySha256) =>
         SourceFailure.Answer<IReadOnlyList<AsideTree>>(() =>
         {
+            mark.RequirePlugin(plugin);
             RefuseInASession();
             _ = TreeNameFor(plugin);
             return Writes.ReplaceSourceMovingAside(
@@ -352,6 +354,7 @@ internal sealed class SourceRepository : ISourceRepository
     public SourceFailure? CommitRepair(OwnWriteMark mark, PluginAddress plugin, TreeCommit baseline, TreeCommit repaired, string binarySha256) =>
         SourceFailure.Answer(() =>
         {
+            mark.RequirePlugin(plugin);
             RefuseInASession();
             if (!TreeNameFor(plugin).Holds(out var folder, out var why) && why is SourceFailure.TwinFolders) throw SourceStopException.Of(why);
             Writes.CommitRepair(folder ?? plugin.Name, baseline, repaired, binarySha256);
@@ -386,14 +389,25 @@ internal sealed class SourceRepository : ISourceRepository
 
     public string TreeNameOf(PluginAddress plugin) => Spelled(plugin).Name;
 
+    /// <summary>Requires <paramref name="mark"/> to hold the plugin whose tree holds <paramref name="path"/>, or, outside
+    /// every tree, each plugin the folder sources.</summary>
+    internal void RequireWritten(OwnWriteMark mark, string path)
+    {
+        if (SourceRepositoryLayout.TreeFolderHolding(_sourceFolder, Path.GetFullPath(Path.Combine(_sourceFolder, path))) is { } tree)
+            mark.RequirePlugin(new PluginAddress(tree, _modName));
+        else mark.RequireSourceFolder(_sourceFolder);
+    }
+
     public SourceFailure? MoveLastWrittenTo(OwnWriteMark mark, string treeName, string newName)
     {
+        mark.RequireSourceFolder(SourceFolder);
         RefuseInASession();
         return SourceFailure.Answer(() => Writes.MoveLastWritten(treeName, newName));
     }
 
     public Answer<bool, SourceFailure> WriteBinary(OwnWriteMark mark, PluginAddress plugin, string binarySha256, Action write)
     {
+        mark.RequirePlugin(plugin);
         RefuseInASession();
         var name = Spelled(plugin).Name;
         return SourceFailure.Answer(() => _git.WriteBinary(name, binarySha256, write));

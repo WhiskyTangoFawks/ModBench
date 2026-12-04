@@ -456,7 +456,7 @@ public sealed class BuildModHandlerTests : IDisposable
 
     private void ArchiveInSource(string path, params (string Path, string Text)[] files)
     {
-        var refusal = new ArchivePacker(new ModFolderRepository()).Pack(
+        var refusal = new ArchivePacker(new ModFolderRepository()).Pack(TestMarks.Unheld,
             SourceFolder, path, [.. files.Select(file => new ArchiveFile(file.Path, () => new MemoryStream(Encoding.UTF8.GetBytes(file.Text))))],
             new Ba2Variant(1, Ba2Contents.General, Compressed: false));
         Assert.Null(refusal);

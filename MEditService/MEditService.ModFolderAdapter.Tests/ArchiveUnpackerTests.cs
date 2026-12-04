@@ -31,7 +31,7 @@ public sealed class ArchiveUnpackerTests : IDisposable
     {
         var archive = Path.Combine(_scratch, "Mod - Main.archive");
         var refusal = new ArchivePacker(new ModFolderRepository())
-            .Pack(_scratch, "Mod - Main.archive", [.. files.Select(file => new ArchiveFile(file, _assets[file]))], variant);
+            .Pack(TestMarks.Unheld, _scratch, "Mod - Main.archive", [.. files.Select(file => new ArchiveFile(file, _assets[file]))], variant);
         Assert.Null(refusal);
         return archive;
     }
