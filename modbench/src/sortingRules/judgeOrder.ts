@@ -22,17 +22,16 @@ export interface OfferedMove {
 
 const fold = (filename: string): string => filename.toLowerCase();
 
-// The game loads a line only while it is active.
 const judged = ({ loadedWithNoLine, lines, isActive }: ListedPlugins, factsOf: PluginFactsOf) =>
   judge(loadedWithNoLine, lines.filter(isActive), factsOf);
 
 /** Which rule is broken, on which plugins: the same in two orders where only the order differs. */
-export const identity = (broken: BrokenRule): string =>
+export const ruleKey = (broken: BrokenRule): string =>
   [broken.rule, ...broken.plugins.map((plugin) => `${plugin.origin}/${fold(plugin.filename)}`)].join('|');
 
 function firstNew(already: readonly BrokenRule[], listed: ListedPlugins, reordered: readonly string[], factsOf: PluginFactsOf): BrokenRule | undefined {
-  const known = new Set(already.map(identity));
-  return judged({ ...listed, lines: reordered }, factsOf).broken.find((broken) => broken.level === 'error' && !known.has(identity(broken)));
+  const known = new Set(already.map(ruleKey));
+  return judged({ ...listed, lines: reordered }, factsOf).broken.find((broken) => broken.level === 'error' && !known.has(ruleKey(broken)));
 }
 
 /** The first rule at Error the game loading `reordered`, an order of the lines, breaks that it loading them as listed does not.

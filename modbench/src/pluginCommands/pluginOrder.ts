@@ -1,5 +1,5 @@
 import { judge, type PluginFactsOf } from '../sortingRules/judge';
-import { identity, newlyBroken, type ListedPlugins } from '../sortingRules/judgeOrder';
+import { newlyBroken, ruleKey, type ListedPlugins } from '../sortingRules/judgeOrder';
 import { fileExtension } from '../tables/pluginFile';
 import { dropIndexIn, type Drop } from './dropIndex';
 
@@ -26,7 +26,7 @@ export function landingDrop(
 ): Drop {
   const facts = factsOrExtension(factsOf, masterExtensions);
   const judged = (order: readonly string[]) => judge(loadedWithNoLine, order, facts, (name) => name === plugin || isActive(name));
-  const gameMoves = (order: readonly string[]) => judged(order).broken.filter((broken) => broken.rule === 'gameMoves').map(identity);
+  const gameMoves = (order: readonly string[]) => judged(order).broken.filter((broken) => broken.rule === 'gameMoves').map(ruleKey);
   const already = new Set(gameMoves(lines));
   const dropAt = (at: number): Drop => {
     const next = lines[at];

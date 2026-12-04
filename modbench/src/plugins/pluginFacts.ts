@@ -297,7 +297,7 @@ export class PluginFacts {
     return { changedOutside: of(this.changed), sourceUnreadable: of(this.sourceUnreadableProblems) };
   }
 
-  // The active plugin of a name is the one a rule judges; with none active, the only plugin of the name.
+  // ADR-0026: a rule judges the active plugin of a name; with none active, the only plugin of the name.
   private factsOf(active: ReadonlyMap<string, PluginAddress>): PluginFactsOf {
     return (filename) => {
       const address = active.get(filename.toLowerCase());

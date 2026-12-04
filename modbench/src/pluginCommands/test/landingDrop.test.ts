@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { judge } from '../../sortingRules/judge';
 import { landingDrop } from '../pluginOrder';
-import { factsFrom, listedOf } from './pluginOrderScene';
+import { factsFrom, listedOf } from '../../test/support/pluginOrderFacts';
 
 vi.mock('../../sortingRules/judge', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../sortingRules/judge')>();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { judge, type PluginFacts, type PluginFactsOf } from '../judge';
-import { factsFrom } from './rulesScene';
+import { factsFrom } from '../../test/support/pluginOrderFacts';
 
 const ref = (filename: string) => ({ origin: 'Mod', filename });
 const MASTER = { master: true };
