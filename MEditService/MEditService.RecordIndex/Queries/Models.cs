@@ -6,7 +6,7 @@ using MEditService.Ports;
 namespace MEditService.RecordIndex.Queries;
 
 // One Kind B diagnosis. Text is PluginDiagnosis.Describe()'s exact refusal fragment, so the
-// Problems panel and the init refusal share one vocabulary. Repairable: a repair answers it.
+// Problems panel and the init refusal share one vocabulary.
 public record PluginDiagnosisReport(string Plugin, string Origin, string Text, bool Repairable);
 
 /// <summary>One plugin row as the wire shows it: the load order's facts, what reading the file told the Index, and

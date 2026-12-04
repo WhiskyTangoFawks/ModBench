@@ -9,7 +9,7 @@ internal static class Malformations
         string.Join("; ", malformations.Select(malformation => malformation.Diagnosis.Describe()));
 
     internal static bool RepairClears(IReadOnlyList<RepairPreview> malformations) =>
-        malformations.All(malformation => malformation.Change is not null);
+        malformations.All(malformation => malformation.Repairable);
 
     internal static string CannotBecomeSource(string pluginName, IReadOnlyList<RepairPreview> malformations) =>
         $"{pluginName} is a malformed plugin and cannot become source: {Described(malformations)}.";

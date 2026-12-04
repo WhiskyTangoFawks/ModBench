@@ -55,4 +55,4 @@ internal static class PluginBinaryHash
 }
 
 /// <summary>A plugin file's hash, and the malformed records the same read of it found.</summary>
-public sealed record FileClaim(string Hash, Answer<IReadOnlyList<RepairPreview>, PluginFailure> Diagnoses);
+public sealed record FileClaim(string Hash, Answer<IReadOnlyList<RepairPreview>, PluginFailure> Malformations);
