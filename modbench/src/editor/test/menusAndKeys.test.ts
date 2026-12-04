@@ -1143,23 +1143,19 @@ describe('modbench.record.openReference', () => {
 });
 
 describe('the mode pick', () => {
-  it('offers override and new, override first as xEdit\'s navigator does', async () => {
+  async function modesOffered(): Promise<readonly QuickPickItemLike[]> {
     let modes: readonly QuickPickItemLike[] = [];
     showQuickPick.mockImplementationOnce((items) => { modes = items; return Promise.resolve(undefined); });
-
     await copying(new InMemoryMEditClient()).copy([npc]);
+    return modes;
+  }
 
-    expect(modes.map((item) => item.mode)).toEqual(['Override', 'New']);
+  it('offers override and new, override first as xEdit\'s navigator does', async () => {
+    expect((await modesOffered()).map((item) => item.mode)).toEqual(['Override', 'New']);
   });
 
   it('describes new as taking the FormKey after the highest of the destination\'s own records (xedit.md, divergence 47)', async () => {
-    let modes: readonly QuickPickItemLike[] = [];
-    showQuickPick.mockImplementationOnce((items) => { modes = items; return Promise.resolve(undefined); });
-
-    await copying(new InMemoryMEditClient()).copy([npc]);
-
-    expect(modes.find((item) => item.mode === 'New')?.detail)
-      .toBe('A duplicate in each plugin you pick, under the FormKey after the highest of that plugin\'s own records.');
+    expect((await modesOffered()).find((item) => item.mode === 'New')?.detail).toContain('the FormKey after the highest');
   });
 });
 

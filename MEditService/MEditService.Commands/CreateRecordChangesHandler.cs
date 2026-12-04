@@ -10,8 +10,8 @@ using Mutagen.Bethesda;
 
 namespace MEditService.Commands;
 
-/// <summary>The Create gesture's handler (ADR-0014): answers the changes that mint a bare record (plugins.md, Create record,
-/// story 2) under the FormKey after the highest of the plugin's own records, written nowhere (ADR-0001).</summary>
+/// <summary>The Create gesture's handler (ADR-0014): answers the changes that mint a bare record under a new FormKey
+/// (plugins.md, Create record, story 2), written nowhere (ADR-0001).</summary>
 public sealed class CreateRecordChangesHandler
 {
     private readonly WriteTargets _targets;
