@@ -5,7 +5,7 @@ namespace MEditService.TestSupport;
 /// <summary>The mark a test writes a plugin file or plugin source under where no record index runs.</summary>
 public static class TestMarks
 {
-    public static readonly OwnWriteMark Unheld = new Mark();
+    public static readonly OwnWriteMark Unheld = new TestMark();
 
-    private sealed class Mark : OwnWriteMark;
+    private sealed class TestMark : OwnWriteMark;
 }
