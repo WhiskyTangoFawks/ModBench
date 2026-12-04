@@ -363,7 +363,7 @@ internal static class RecordEndpoints
             "before it, and applying them in order leaves the records copied. " +
             "Override: the source record's own text lands verbatim in the destination under the same " +
             "FormKey, without its child records; the master dependency is derived at compile (ADR-0008). " +
-            "New: a duplicate without its child records under the destination's next free FormID, with an EditorID derived from the source's, " +
+            "New: a duplicate without its child records under the FormKey after the highest of the destination's own records, with an EditorID derived from the source's, " +
             "and a self-reference follows the copy. A cell or a worldspace is refused as New. In every " +
             "mode, a container the destination lacks is copied in as an override. Replace applies to Override only. " +
             "Under Override, a destination that already holds the record is refused unless replace is given, and " +
