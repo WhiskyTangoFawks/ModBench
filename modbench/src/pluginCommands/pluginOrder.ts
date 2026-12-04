@@ -20,13 +20,13 @@ const factsOrExtension = (factsOf: PluginFactsOf, masterExtensions: readonly str
   factsOf(name) ?? { origin: '', masters: [], blueprint: false, master: masterExtensions.includes(fileExtension(name)), description: '' };
 
 /** Where a new disabled line for `plugin` lands: before the earliest-listed line the game loads after it, else the
- *  winning-most place the game moves nothing new, else where the game loads the plugin itself. The game's sorting rules
- *  judge `plugin` as if the game loaded it, and every other line as the game loads it. */
+ *  winning-most place the game moves nothing new, else where the game loads the plugin itself. */
 export function landingDrop(
   { loadedWithNoLine, lines, isActive }: ListedPlugins, plugin: string, factsOf: PluginFactsOf, masterExtensions: readonly string[],
 ): Drop {
   const facts = factsOrExtension(factsOf, masterExtensions);
-  const judged = (order: readonly string[]) => judgeGame({ loadedWithNoLine, lines: order, isActive: (name) => name === plugin || isActive(name) }, facts);
+  const loadsWithPlugin = (name: string): boolean => name === plugin || isActive(name);
+  const judged = (order: readonly string[]) => judgeGame({ loadedWithNoLine, lines: order, isActive: loadsWithPlugin }, facts);
   const gameMoves = (order: readonly string[]) => judged(order).broken.filter((broken) => broken.rule === 'gameMoves').map(ruleKey);
   const already = new Set(gameMoves(lines));
   const dropAt = (at: number): Drop => {

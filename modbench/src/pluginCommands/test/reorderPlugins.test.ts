@@ -6,7 +6,7 @@ vi.mock('vscode', () => fakeVscodeModule());
 import type { PluginsDrop } from '../plugins';
 import { pluginCommandsWith } from '../../test/support/pluginCommandsWith';
 import { fakeInstanceAdapter, refusing, readingFixture } from '../../test/support/fakeInstanceAdapter';
-import { fakeOver, knowing, lines, moving, NOT_INDEXED, synced, type Fact } from './pluginsScene';
+import { fakeOver, knowing, lines, linesDisabling, moving, NOT_INDEXED, synced, type Fact } from './pluginsScene';
 
 describe('reorderPlugins hands the adapter a move decided against the order it holds', () => {
   it('a move is its plugins and the record index the drop settles to', async () => {
@@ -53,8 +53,7 @@ describe('reorderPlugins hands the adapter a move decided against the order it h
 
     interface Move { order: readonly string[]; facts: Fact[]; moved: string; drop: PluginsDrop; withNoLine?: string[]; disabled?: string[] }
     const run = async ({ order, facts, moved, drop, withNoLine = [], disabled = [] }: Move) => {
-      const pluginOrder = order.map((name) => ({ name, enabled: !disabled.includes(name) }));
-      const fake = fakeInstanceAdapter(readingFixture({ pluginOrder, dataFolderPlugins: { kind: 'listed', names: new Set(withNoLine) } }));
+      const fake = fakeInstanceAdapter(readingFixture({ pluginOrder: linesDisabling(order, disabled), dataFolderPlugins: { kind: 'listed', names: new Set(withNoLine) } }));
       const result = await pluginCommandsWith(fake.adapter, knowing(...facts)).reorderPlugins(moving(moved), drop);
       return { fake, result };
     };

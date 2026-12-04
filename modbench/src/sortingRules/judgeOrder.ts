@@ -22,7 +22,7 @@ export interface OfferedMove {
 
 const fold = (filename: string): string => filename.toLowerCase();
 
-/** The order the game loads from `listed`, and the game's sorting rules it breaks. */
+/** `judge` over what `listed` says the game loads: a line that is not active, it does not. */
 export const judgeGame = ({ loadedWithNoLine, lines, isActive }: ListedPlugins, factsOf: PluginFactsOf) =>
   judge(loadedWithNoLine, lines.filter(isActive), factsOf);
 

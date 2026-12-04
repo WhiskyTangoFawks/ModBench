@@ -146,8 +146,8 @@ function brokenMasters(order: readonly string[], factsOf: PluginFactsOf): Broken
   });
 }
 
-/** The order the game loads the plugins it loads with no line, then plugins.txt's `lines`, in, and the game's sorting rules
- *  that order breaks. */
+/** The order the game loads the plugins it loads with no line, then `lines`, the plugins.txt lines it loads, in, and the
+ *  game's sorting rules that order breaks. */
 export function judge(loadedWithNoLine: readonly string[], lines: readonly string[], factsOf: PluginFactsOf): { order: string[]; broken: BrokenRule[] } {
   const game = gameOrder(loadedWithNoLine, lines, factsOf);
   return { order: game.order, broken: [...brokenMasters(game.order, factsOf), ...brokenGameMoves(loadedWithNoLine, lines, game, factsOf)] };
