@@ -124,8 +124,8 @@ const sourceUnreadable = (unreadable: UnreadableSource | undefined): PluginStatu
 const changedOutside = (changed: boolean): PluginStatus | undefined => !changed ? undefined
   : { kind: 'changedOutside', words: 'changed outside Modbench', tooltipLine: CHANGED_OUTSIDE_TEXT };
 
-const malformed = (diagnosisTexts: readonly string[]): PluginStatus | undefined => diagnosisTexts.length === 0 ? undefined
-  : { kind: 'malformed', words: 'malformed', tooltipLine: `Malformed: ${diagnosisTexts.join('; ')}` };
+const malformed = (diagnoses: readonly PluginDiagnosisReport[]): PluginStatus | undefined => diagnoses.length === 0 ? undefined
+  : { kind: 'malformed', words: 'malformed', tooltipLine: `Malformed: ${diagnoses.map(({ text }) => text).join('; ')}` };
 
 export function placeOf(origin: string, { modOfOrigin, listedSourceMods }: PlaceFacts): PluginPlace | undefined {
   if (origin === OVERWRITE_ORIGIN) return 'inOverwrite';
@@ -154,7 +154,7 @@ export class PluginFacts {
   // The plugins with a record the filter matches.
   private matching = new ByPluginAddress<true>();
   private matchesForgotten = false;
-  private diagnosisTexts = new ByPluginAddress<string[]>();
+  private diagnoses = new ByPluginAddress<PluginDiagnosisReport[]>();
   private diagnosisReports: PluginDiagnosisReport[] = [];
   private changed = new ByPluginAddress<PluginProblem>();
   private notRestoredFrom = new ByPluginAddress<string>();
@@ -382,8 +382,8 @@ export class PluginFacts {
   diagnosed(reports: readonly PluginDiagnosisReport[]): void {
     answered(this.scanRead);
     this.diagnosisReports = [...reports];
-    this.diagnosisTexts = new ByPluginAddress<string[]>();
-    for (const r of reports) this.diagnosisTexts.append({ name: r.plugin, origin: r.origin }, r.text);
+    this.diagnoses = new ByPluginAddress<PluginDiagnosisReport[]>();
+    for (const r of reports) this.diagnoses.append({ name: r.plugin, origin: r.origin }, r);
   }
 
   /** The malformed-plugin scan could not be read; the last answer stays. */
@@ -464,7 +464,7 @@ export class PluginFacts {
       unreadableRecords(read?.parseFailure === true),
       sourceUnreadable(read?.sourceUnreadable),
       changedOutside(this.changed.has(address)),
-      malformed(this.diagnosisTexts.get(address) ?? []),
+      malformed(this.diagnoses.get(address) ?? []),
       sortingStatus('sortingWarnings', this.brokenAt(address, 'warning')),
     ].filter((s): s is PluginStatus => s !== undefined);
   }
@@ -502,13 +502,19 @@ export class PluginFacts {
     return [...lines, ...this.statuses(address).map((s) => s.tooltipLine), ...this.brokenAt(address, 'info').map(({ reason }) => `Info: ${reason}`)];
   }
 
+  /** source.md, Decompile and repair: a malformed plugin whose every diagnosis a repair answers, the only one the gesture
+   *  is offered on, since it refuses the plugin whole for any other (commands.md, No dead entries). */
+  repairable(address: PluginAddress): boolean {
+    return this.diagnoses.get(address)?.every(({ repairable }) => repairable) === true;
+  }
+
   /** Nothing until mEdit answers: an unknown is neither a compiled plugin nor one with no plugin source, nor editable. */
   contextFlags(address: PluginAddress): string[] {
     const read = this.reads.get(address);
     const flags: string[] = [];
     if (read !== undefined) flags.push(read.compiledPlugin ? 'compiledPlugin' : 'nonCompiledPlugin');
     if (read?.readOnly === false) flags.push('editable');
-    if (this.diagnosisTexts.get(address) !== undefined) flags.push('malformed');
+    if (this.repairable(address)) flags.push('repairable');
     if (this.suggestedMovesOf(address).length > 0) flags.push('suggestedMove');
     return flags;
   }

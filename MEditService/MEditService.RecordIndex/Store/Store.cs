@@ -659,11 +659,11 @@ internal sealed class Store : IDisposable
 
         for (var ordinal = 0; ordinal < diagnoses.Count; ordinal++)
         {
-            var d = diagnoses[ordinal];
+            var (d, change) = diagnoses[ordinal];
             DuckDbSql.Execute(Connection, $"""
-                INSERT INTO {PluginDiagnosisRelation} (plugin, origin, ordinal, anchor, defect_class, tail, message)
-                VALUES ($1, $2, $3, $4, $5, $6, $7)
-                """, plugin, origin, ordinal, d.Anchor, d.DefectClass, d.Tail, d.Message);
+                INSERT INTO {PluginDiagnosisRelation} (plugin, origin, ordinal, anchor, defect_class, tail, message, repairable)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                """, plugin, origin, ordinal, d.Anchor, d.DefectClass, d.Tail, d.Message, change is not null);
         }
     }
 

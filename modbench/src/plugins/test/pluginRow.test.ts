@@ -22,7 +22,7 @@ import { ADDED, DOT, MODIFIED, NOTHING, WorkingTreeState, decorationOf, worldspa
 
 const UNREACHABLE = { failed: 'unreachable' } as const;
 const REFUSED = { failed: 'refused', refusal: '503' } as const;
-const diagnosisReport = (text: string): PluginDiagnosisReport => ({ plugin: 'A.esp', origin: 'SomeMod', text });
+const diagnosisReport = (text: string): PluginDiagnosisReport => ({ plugin: 'A.esp', origin: 'SomeMod', text, repairable: true });
 const compiled = async (facts: Facts, address = A) => (await facts.row(address.name, address.origin))?.context.includes('compiledPlugin');
 const factsAsked = (facts: Facts) => facts.client.calls.filter(({ method }) => method === 'getPlugins').map(({ args }) => args);
 const handOffs = (facts: Facts) => facts.output.filter((line) => line.includes('applying reconciled load order')).length;
@@ -46,7 +46,7 @@ async function nextUnhandledRejection(trigger: () => Promise<unknown>): Promise<
   }
 }
 
-const diagnosis = (text: string, address = A): PluginDiagnosisReport => ({ plugin: address.name, origin: address.origin, text });
+const diagnosis = (text: string, address = A, repairable = true): PluginDiagnosisReport => ({ plugin: address.name, origin: address.origin, text, repairable });
 const CHANGED_TEXT = 'Changed outside Modbench: its bytes differ from what Modbench last wrote.';
 const LOAD_AFTER_LINE = 'Warning: "A.esp" loads before "B.esp", and should load after it.';
 const A_AFTER_B = "plugins:\n  - name: 'A.esp'\n    after: ['B.esp']\n";
@@ -636,7 +636,7 @@ describe('which statuses stay and which land (plugins.md, A row, bullets)', () =
 });
 
 describe('what a row states about its plugin', () => {
-  const flags = ['compiledPlugin', 'nonCompiledPlugin', 'editable', 'malformed', 'suggestedMove'];
+  const flags = ['compiledPlugin', 'nonCompiledPlugin', 'editable', 'repairable', 'suggestedMove'];
   const flagsOf = async (facts: Facts, address = A) => (await rowOf(facts, address)).context.filter((word) => flags.includes(word));
 
   it.each<[string, RowScene, string[]]>([
@@ -655,7 +655,14 @@ describe('what a row states about its plugin', () => {
 
     await facts.reconciled([held({ isCompiledPlugin: false })]);
 
-    expect([flagged, await flagsOf(facts)]).toEqual([['nonCompiledPlugin', 'malformed'], ['nonCompiledPlugin']]);
+    expect([flagged, await flagsOf(facts)]).toEqual([['nonCompiledPlugin', 'repairable'], ['nonCompiledPlugin']]);
+  });
+
+  it('flags no plugin with a diagnosis no repair answers, and still shows it malformed', async () => {
+    const facts = await over([[A], (made) => made.reconciled([held({ isCompiledPlugin: false })],
+      { diagnoses: [diagnosis('first'), diagnosis('second', A, false)] })]);
+
+    expect([await flagsOf(facts), (await rowOf(facts)).description]).toEqual([['nonCompiledPlugin'], 'malformed']);
   });
 
   it.each([

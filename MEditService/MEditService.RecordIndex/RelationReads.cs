@@ -696,13 +696,14 @@ internal sealed class RelationReads(
     {
         using var context = OpenRead();
         return context.Rows($"""
-            SELECT plugin, origin, anchor, defect_class, tail, message
+            SELECT plugin, origin, anchor, defect_class, tail, message, repairable
             FROM {TableDdlBuilder.PluginDiagnosisTable}
             ORDER BY plugin, origin, ordinal
             """, reader => new PluginDiagnosisRow(
                 reader.GetPluginAddress(),
                 new PluginDiagnosis(
-                    reader.GetStringOrNull(2), reader.GetString(3), reader.GetStringOrNull(4), reader.GetString(5))));
+                    reader.GetStringOrNull(2), reader.GetString(3), reader.GetStringOrNull(4), reader.GetString(5)),
+                reader.GetBoolean(6)));
     }
 
     /// <summary>What each plugin's rows took their strings from: a localized plugin read from its binary.</summary>

@@ -50,6 +50,17 @@ public sealed class LoadOrderDiagnosesTests : IDisposable
     }
 
     [Fact]
+    public void EachDiagnosis_SaysWhetherARepairAnswersIt()
+    {
+        var plugin = Plugin(Malformed);
+        File.WriteAllBytes(plugin.Path, MalformationFixtures.ShortRegionBesideTwoUnansweredPerks.Bytes);
+
+        Assert.Equal(
+            [("PERK", false), ("PERK", false), ("REGN", true)],
+            Diagnose(plugin).Select(report => (report.Text[..4], report.Repairable)).Order());
+    }
+
+    [Fact]
     public void APluginLoadedWithNoLine_IsNeverReported_ForThoseAreTheProofSetTheTablesWereBuiltFrom()
     {
         var loadedWithNoLine = Plugin(Malformed, origin: "CleanedMasters") with { LoadedWithNoLine = true };

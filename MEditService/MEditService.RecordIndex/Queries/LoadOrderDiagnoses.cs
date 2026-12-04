@@ -1,4 +1,3 @@
-using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
 
 namespace MEditService.RecordIndex.Queries;
@@ -16,10 +15,10 @@ internal static class LoadOrderDiagnoses
             .. held.Plugins
                 .Where(plugin => !loadedWithNoLine.Contains(plugin.Key))
                 .OrderBy(plugin => held.LoadOrderIndex(plugin.Key) ?? int.MaxValue)
-                .SelectMany(plugin => byPlugin[plugin.Key].Select(row => Report(plugin, row.Diagnosis))),
+                .SelectMany(plugin => byPlugin[plugin.Key].Select(row => Report(plugin, row))),
         ];
     }
 
-    private static PluginDiagnosisReport Report(RegisteredPlugin plugin, PluginDiagnosis diagnosis) =>
-        new(plugin.Name, plugin.Origin, diagnosis.Describe());
+    private static PluginDiagnosisReport Report(RegisteredPlugin plugin, PluginDiagnosisRow row) =>
+        new(plugin.Name, plugin.Origin, row.Diagnosis.Describe(), row.Repairable);
 }

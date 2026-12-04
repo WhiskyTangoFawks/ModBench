@@ -2008,6 +2008,7 @@ export interface components {
             plugin: string;
             origin: string;
             text: string;
+            repairable: boolean;
         };
         /** @enum {string} */
         PluginFileFlagRefusal: "None" | "NotAPlugin" | "UnknownFlag" | "FormIdOutsideFlagLimit";

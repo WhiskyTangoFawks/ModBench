@@ -249,7 +249,7 @@ public sealed class MalformedRecordDiagnosisTests
         using var folder = new ScratchDirectory("malformed-scan");
         var path = Path.Combine(folder.Path, "scanned.esp");
         File.WriteAllBytes(path, bytes);
-        return [.. TestAdapters.Mutagen().ClaimOf(path, release).Answered().Diagnoses.Answered()];
+        return [.. TestAdapters.Mutagen().ClaimOf(path, release).Answered().Diagnoses.Answered().Select(found => found.Diagnosis)];
     }
 
     [Fact, Kind(Kinds.Tool)]
@@ -367,6 +367,6 @@ public sealed class VanillaMalformedScanProofTests
 
         var diagnoses = TestAdapters.Mutagen().ClaimOf(Path.Combine(dataDir.Path, fileName), release).Answered().Diagnoses.Answered();
 
-        Assert.Empty(diagnoses.Select(d => $"{d.Anchor} — {d.DefectClass}: {d.Message}"));
+        Assert.Empty(diagnoses.Select(found => found.Diagnosis.Describe()));
     }
 }

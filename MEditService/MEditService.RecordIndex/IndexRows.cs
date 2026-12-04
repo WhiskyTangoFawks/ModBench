@@ -33,7 +33,7 @@ internal sealed record MissingReference(
 
 /// <summary>One malformed-plugin diagnosis the Index projected from a plugin's binary, in the
 /// binary's record order.</summary>
-internal sealed record PluginDiagnosisRow(PluginAddress Plugin, PluginDiagnosis Diagnosis);
+internal sealed record PluginDiagnosisRow(PluginAddress Plugin, PluginDiagnosis Diagnosis, bool Repairable);
 
 // Flat row for a cell in its blocks. BlockX/Y and SubX/Y are null for a worldspace's TopCell; an
 // interior cell's block and sub-block are one number each, in BlockX and SubX.

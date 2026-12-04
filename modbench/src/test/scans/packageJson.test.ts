@@ -561,6 +561,7 @@ describe('package.json Plugins menus, keys and palette follow plugins.md', () =>
   const CREATE_RECORD_ENTRY: [string, string] = ['modbench.record.create', '3_create'];
   const VERSION_IN_GIT_ENTRY: [string, string] = ['modbench.mod.versionInGit', '4_sourceControl'];
   const DECOMPILE_ENTRY: [string, string] = ['modbench.plugin.decompile', '4_sourceControl'];
+  const DECOMPILE_AND_REPAIR_ENTRY: [string, string] = ['modbench.plugin.decompileAndRepair', '4_sourceControl'];
   const COPY_RECORD_ENTRY: [string, string] = ['modbench.record.copy', '5_copy'];
   const DELETE_RECORD_ENTRY: [string, string] = ['modbench.record.delete', '6_destroy'];
   const recordKinds = ['record', 'worldspace', 'cell', 'placed'];
@@ -573,6 +574,9 @@ describe('package.json Plugins menus, keys and palette follow plugins.md', () =>
     ['plugin enabled inSourceMod compiledPlugin', [REVEAL_ENTRY, PLUGIN_REFERENCES_ENTRY, DISABLE_ENTRY, RENAME_ENTRY, LOAD_AFTER_ENTRY, DECOMPILE_ENTRY, COPY_VALUE_ENTRY]],
     ['plugin enabled inSourceMod nonCompiledPlugin', [REVEAL_ENTRY, PLUGIN_REFERENCES_ENTRY, DISABLE_ENTRY, RENAME_ENTRY, LOAD_AFTER_ENTRY, DECOMPILE_ENTRY, COPY_VALUE_ENTRY]],
     ['plugin enabled inNonSourceMod', [REVEAL_ENTRY, PLUGIN_REFERENCES_ENTRY, DISABLE_ENTRY, RENAME_ENTRY, LOAD_AFTER_ENTRY, VERSION_IN_GIT_ENTRY, COPY_VALUE_ENTRY]],
+    ['plugin enabled inNonSourceMod repairable', [REVEAL_ENTRY, PLUGIN_REFERENCES_ENTRY, DISABLE_ENTRY, RENAME_ENTRY, LOAD_AFTER_ENTRY, VERSION_IN_GIT_ENTRY, DECOMPILE_AND_REPAIR_ENTRY, COPY_VALUE_ENTRY]],
+    ['plugin enabled inSourceMod nonCompiledPlugin repairable', [REVEAL_ENTRY, PLUGIN_REFERENCES_ENTRY, DISABLE_ENTRY, RENAME_ENTRY, LOAD_AFTER_ENTRY, DECOMPILE_ENTRY, DECOMPILE_AND_REPAIR_ENTRY, COPY_VALUE_ENTRY]],
+    ['plugin enabled inOverwrite repairable', [REVEAL_ENTRY, PLUGIN_REFERENCES_ENTRY, DISABLE_ENTRY, LOAD_AFTER_ENTRY, COPY_VALUE_ENTRY]],
     ['plugin enabled inOverwrite nonCompiledPlugin', [REVEAL_ENTRY, PLUGIN_REFERENCES_ENTRY, DISABLE_ENTRY, LOAD_AFTER_ENTRY, COPY_VALUE_ENTRY]],
     ['plugin enabled nonCompiledPlugin', [REVEAL_ENTRY, PLUGIN_REFERENCES_ENTRY, DISABLE_ENTRY, LOAD_AFTER_ENTRY, COPY_VALUE_ENTRY]],
     ['pluginImplicit', [REVEAL_ENTRY, PLUGIN_REFERENCES_ENTRY, COPY_VALUE_ENTRY]],
@@ -980,7 +984,7 @@ describe('package.json Plugins palette entries', () => {
     ['modbench.plugin.move', { 'modbench.plugin.holdsPluginLine': true }],
     ['modbench.plugin.loadAfter', { 'modbench.plugin.holdsPluginLine': true }],
     ['modbench.plugin.decompile', { 'modbench.plugin.allInSourceMod': true }],
-    ['modbench.plugin.decompileAndRepair', { 'modbench.plugin.allMalformedInAMod': true }],
+    ['modbench.plugin.decompileAndRepair', { 'modbench.plugin.allRepairableInAMod': true }],
     ['modbench.record.create', { 'modbench.plugin.singleCreatable': true }],
     ['modbench.record.delete', { 'modbench.plugin.allDeletableRecords': true, ...IN_PLUGINS }],
     ['modbench.record.copy', { 'modbench.plugin.allRecords': true, ...IN_PLUGINS }],

@@ -115,7 +115,7 @@ export function createPluginsView(deps: PluginsViewDeps): PluginsView {
     reporter: reporterFor('pluginListTree.drop'),
     log: (message) => log('error', `[loadOrder] ${message}`),
     publishDiagnoses: (reports) => publishPluginProblems(loadDiagnostics, pluginFile, reports, problemSeverity('malformed'),
-      (plugin) => decompileAndRepairLink(plugin, tree.placeOf(plugin))),
+      (plugin) => decompileAndRepairLink(plugin, tree.placeOf(plugin), tree.facts.rows.repairable(plugin))),
     publishChangedOutside: (warnings, named) => publishPluginProblems(changedOutsideDiagnostics, pluginFile, warnings, problemSeverity('changedOutside'), undefined, named),
     publishFailedToRead: (errors) => publishPluginProblems(failedToReadDiagnostics, pluginFile, errors, problemSeverity('failedToRead')),
     publishSortingErrors: (errors) => publishPluginProblems(sortingErrorDiagnostics, pluginFile, errors, problemSeverity('sortingErrors')),
