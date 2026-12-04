@@ -32,20 +32,20 @@ describe('syncPlugins decides the lines plugins.txt converges on, from what the 
 
   interface Run {
     order?: readonly string[]; provided?: readonly string[]; inData?: DataFolderPlugins; gameRelease?: string; creationClubList?: readonly string[];
-    profile?: string; facts?: Fact[];
+    profile?: string; facts?: Fact[]; disabled?: readonly string[];
     repository?: { manifests: Readonly<Record<string, readonly string[] | 'unreadable'>> };
     otherMod?: { name: string; enabled: boolean };
   }
   const sync = async ({
     order = [], provided = [], inData: data = inData(), gameRelease = 'Fallout4', creationClubList = [], profile = PROFILE, repository, facts,
-    otherMod = { name: 'Unrestored', enabled: true },
+    otherMod = { name: 'Unrestored', enabled: true }, disabled = [],
   }: Run) => {
     for (const [mod, held] of Object.entries(repository?.manifests ?? {})) {
       await manifestedIn(join(mods, mod), held === 'unreadable' ? [] : held);
       if (held === 'unreadable') await writeFile(join(mods, mod, `${mod}.manifest.json`), '<<<<<<< HEAD\n');
     }
     const fake = fakeInstanceAdapter(readingFixture({
-      profile, gameRelease, creationClubList, pluginOrder: lines(...order), dataFolderPlugins: data,
+      profile, gameRelease, creationClubList, pluginOrder: order.map((name) => ({ name, enabled: !disabled.includes(name) })), dataFolderPlugins: data,
       mods: [{ kind: 'mod', name: 'Provider', enabled: true }, { kind: 'mod', ...otherMod }], modFolders: modFoldersIn(mods, 'Provider', otherMod.name),
       modFiles: new Map([['Provider', { origin: 'Provider', folder: '/mods/Provider', files: provided.map((name) => fileIn('/mods/Provider', name)), folders: [], notes: [] }]]),
     }), { repositoryOnDisk: repository !== undefined });
@@ -236,6 +236,15 @@ describe('syncPlugins decides the lines plugins.txt converges on, from what the 
       });
 
       expect(handedChanges(fake)).toEqual([{ kind: 'add', plugin: 'New.esm' }, { kind: 'move', plugins: ['New.esm'], toIndex: 0 }]);
+    });
+
+    it('lands past a disabled line, which the game does not load, before the first line the game loads after the plugin', async () => {
+      const { fake } = await sync({
+        order: ['Base.esm', 'Off.esp', 'Plain.esp'], provided: ['Base.esm', 'Off.esp', 'Plain.esp', 'New.esm'], disabled: ['Off.esp'],
+        facts: loading({ name: 'Base.esm', ...MASTER }, { name: 'Off.esp' }, { name: 'Plain.esp' }),
+      });
+
+      expect(handedChanges(fake)).toEqual([{ kind: 'add', plugin: 'New.esm' }, { kind: 'move', plugins: ['New.esm'], toIndex: 2 }]);
     });
 
     it('lands where the game loads the plugin when its own master is hoisted wherever it lands', async () => {

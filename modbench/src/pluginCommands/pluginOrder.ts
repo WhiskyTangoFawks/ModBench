@@ -1,5 +1,5 @@
-import { judge, type PluginFactsOf } from '../sortingRules/judge';
-import { newlyBroken, ruleKey, type ListedPlugins } from '../sortingRules/judgeOrder';
+import type { PluginFactsOf } from '../sortingRules/judge';
+import { judgeGame, newlyBroken, ruleKey, type ListedPlugins } from '../sortingRules/judgeOrder';
 import { fileExtension } from '../tables/pluginFile';
 import { dropIndexIn, type Drop } from './dropIndex';
 
@@ -20,12 +20,13 @@ const factsOrExtension = (factsOf: PluginFactsOf, masterExtensions: readonly str
   factsOf(name) ?? { origin: '', masters: [], blueprint: false, master: masterExtensions.includes(fileExtension(name)), description: '' };
 
 /** Where a new disabled line for `plugin` lands: before the earliest-listed line the game loads after it, else the
- *  winning-most place the game moves nothing new, else where the game loads the plugin itself. */
+ *  winning-most place the game moves nothing new, else where the game loads the plugin itself. The game's sorting rules
+ *  judge `plugin` as if the game loaded it, and every other line as the game loads it. */
 export function landingDrop(
   { loadedWithNoLine, lines, isActive }: ListedPlugins, plugin: string, factsOf: PluginFactsOf, masterExtensions: readonly string[],
 ): Drop {
   const facts = factsOrExtension(factsOf, masterExtensions);
-  const judged = (order: readonly string[]) => judge(loadedWithNoLine, order, facts, (name) => name === plugin || isActive(name));
+  const judged = (order: readonly string[]) => judgeGame({ loadedWithNoLine, lines: order, isActive: (name) => name === plugin || isActive(name) }, facts);
   const gameMoves = (order: readonly string[]) => judged(order).broken.filter((broken) => broken.rule === 'gameMoves').map(ruleKey);
   const already = new Set(gameMoves(lines));
   const dropAt = (at: number): Drop => {

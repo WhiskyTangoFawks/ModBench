@@ -22,7 +22,8 @@ export interface OfferedMove {
 
 const fold = (filename: string): string => filename.toLowerCase();
 
-const judged = ({ loadedWithNoLine, lines, isActive }: ListedPlugins, factsOf: PluginFactsOf) =>
+/** The order the game loads from `listed`, and the game's sorting rules it breaks. */
+export const judgeGame = ({ loadedWithNoLine, lines, isActive }: ListedPlugins, factsOf: PluginFactsOf) =>
   judge(loadedWithNoLine, lines.filter(isActive), factsOf);
 
 /** Which rule is broken, on which plugins: the same in two orders where only the order differs. */
@@ -31,13 +32,13 @@ export const ruleKey = (broken: BrokenRule): string =>
 
 function firstNew(already: readonly BrokenRule[], listed: ListedPlugins, reordered: readonly string[], factsOf: PluginFactsOf): BrokenRule | undefined {
   const known = new Set(already.map(ruleKey));
-  return judged({ ...listed, lines: reordered }, factsOf).broken.find((broken) => broken.level === 'error' && !known.has(ruleKey(broken)));
+  return judgeGame({ ...listed, lines: reordered }, factsOf).broken.find((broken) => broken.level === 'error' && !known.has(ruleKey(broken)));
 }
 
 /** The first rule at Error the game loading `reordered`, an order of the lines, breaks that it loading them as listed does not.
  *  An order already broken is not the reordering's doing. */
 export function newlyBroken(listed: ListedPlugins, reordered: readonly string[], factsOf: PluginFactsOf): BrokenRule | undefined {
-  return firstNew(judged(listed, factsOf).broken, listed, reordered, factsOf);
+  return firstNew(judgeGame(listed, factsOf).broken, listed, reordered, factsOf);
 }
 
 function partition({ master, blueprint }: PluginFacts): LootPartition {
@@ -57,7 +58,7 @@ function beside(lines: readonly string[], { mover, side, anchor }: SuggestedMove
 export function judgeOrder(
   listed: ListedPlugins, factsOf: PluginFactsOf, originOf: (filename: string) => string, { files, ...rules }: LootInput,
 ): { broken: BrokenRule[]; moves: OfferedMove[] } {
-  const game = judged(listed, factsOf);
+  const game = judgeGame(listed, factsOf);
   const facts = { ...files, activePlugins: () => game.order, isMaster: (plugin: string) => factsOf(plugin)?.master, description: (plugin: string) => factsOf(plugin)?.description };
   const loaded = game.order.map((filename) => ({ origin: originOf(filename), filename }));
   const noLine = new Set(listed.loadedWithNoLine.map(fold));
