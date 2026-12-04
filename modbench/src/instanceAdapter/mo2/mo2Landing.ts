@@ -17,6 +17,7 @@ import { shortNameOfRelease } from '../../tables/gamePaths';
 import { folderHolding, newModFolder, refuseFolderTaken, type Mo2Context } from './mo2Context';
 import type { ReadingSource } from '../instanceReading';
 import { releaseRoot } from '../gameFolder/releaseRoot';
+import { foldCase } from '../gameFolder/foldCase';
 import { fomodLanding, type FomodEngine } from '../fomodInstaller/fomodInstaller';
 import { conditionFacts } from '../fomodInstaller/conditionFacts';
 
@@ -180,6 +181,7 @@ export function mo2Landing(
         const staging = await makeTempDir(stagingPrefix(context.instanceRoot));
         try {
           await fill(installed, staging);
+          await foldCase(staging);
           const release = await releaseRoot(staging);
           const landing = release.fomod === undefined
             ? { kind: 'landing' as const, root: release.root, fomod: undefined }
