@@ -32,7 +32,7 @@ internal static class ChangeSignalEndpoints
             .WithTags("LoadOrder")
             .WithDescription(
                 "Says that the write POST /own-writes began is on disk, whether or not it landed whole. Answers once the record " +
-                "index holds the paths it named, and 404 for an identity no write began under.")
+                "index holds the paths it named, and 404 when no write is open under the identity.")
             .Produces(204)
             .ProducesProblem(404);
 

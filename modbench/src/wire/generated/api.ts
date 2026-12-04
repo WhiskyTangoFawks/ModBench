@@ -81,7 +81,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** @description Says that the write POST /own-writes began is on disk, whether or not it landed whole. Answers once the record index holds the paths it named, and 404 for an identity no write began under. */
+        /** @description Says that the write POST /own-writes began is on disk, whether or not it landed whole. Answers once the record index holds the paths it named, and 404 when no write is open under the identity. */
         delete: operations["EndOwnWrite"];
         options?: never;
         head?: never;

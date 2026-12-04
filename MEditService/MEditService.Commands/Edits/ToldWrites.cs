@@ -11,42 +11,33 @@ namespace MEditService.Commands.Edits;
 internal sealed class ToldWrites(ISourceAdapter source, LoadOrderHolder loadOrder, HeldWrites held, TimeProvider time, ILogger<ToldWrites> logger)
 {
     private static readonly TimeSpan Lease = TimeSpan.FromMinutes(1);
-    private readonly ConcurrentDictionary<Guid, (IDisposable Writing, IReadOnlyList<string> Paths, ITimer Lease)> _writing = new();
-    private readonly ConcurrentDictionary<Guid, IReadOnlyList<string>> _lapsed = new();
+    private readonly ConcurrentDictionary<Guid, Open> _open = new();
+
+    private sealed record Open(IDisposable Writing, IReadOnlyList<string> Paths, ITimer Timer, bool Lapsed = false);
 
     public void Begin(Guid id, IReadOnlyList<string> paths)
     {
         var writing = held.Writing(Naming(paths));
         var lease = time.CreateTimer(state => _ = Lapse(id), null, Lease, Timeout.InfiniteTimeSpan);
-        if (_writing.TryAdd(id, (writing, paths, lease))) return;
+        if (_open.TryAdd(id, new Open(writing, paths, lease))) return;
         lease.Dispose();
         writing.Dispose();
     }
 
-    /// <summary>Answers once the record index holds the write; false when no write <paramref name="id"/> names was begun.</summary>
+    /// <summary>Answers once the record index holds the write; false when no write is open under <paramref name="id"/>.</summary>
     public async Task<bool> End(Guid id, CancellationToken cancel)
     {
-        if (_writing.TryRemove(id, out var write))
-        {
-            await write.Lease.DisposeAsync().ConfigureAwait(false);
-            await Handed(write.Writing, write.Paths, cancel).ConfigureAwait(false);
-            return true;
-        }
-        if (!_lapsed.TryRemove(id, out var paths)) return false;
-        await held.Hand(Naming(paths), cancel).ConfigureAwait(false);
+        if (!_open.TryRemove(id, out var write)) return false;
+        await write.Timer.DisposeAsync().ConfigureAwait(false);
+        if (write.Lapsed) await held.Hand(Naming(write.Paths), cancel).ConfigureAwait(false);
+        else await Handed(write.Writing, write.Paths, cancel).ConfigureAwait(false);
         return true;
     }
 
     // A writer still writing would hold its plugins from every check meanwhile, and one whose process went, for good.
     private async Task Lapse(Guid id)
     {
-        if (!_writing.TryGetValue(id, out var write)) return;
-        _lapsed[id] = write.Paths;
-        if (!_writing.TryRemove(id, out _))
-        {
-            _lapsed.TryRemove(id, out _);
-            return;
-        }
+        if (!_open.TryGetValue(id, out var write) || write.Lapsed || !_open.TryUpdate(id, write with { Lapsed = true }, write)) return;
         logger.LogWarning(
             "A write Modbench told did not end within {Lease}: the record index reads {Paths} as they stand now, and again once it ends",
             Lease, write.Paths);
