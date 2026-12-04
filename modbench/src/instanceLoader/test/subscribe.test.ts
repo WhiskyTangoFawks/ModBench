@@ -151,27 +151,39 @@ describe('Instance — what a change names (ADR-0029, Consequences, bullet 4)', 
     const { instance, fake } = loader({
       ...GAME_FOUND, mods: [mod('A'), mod('B')], modFiles: new Map([['A', a], ['B', b]]), dataFolderFiles: { kind: 'listed', files: new Map([dll]) },
     });
-    const told: ('every' | readonly string[])[] = [];
-    instance.subscribe((_value, _sequence, change) => { told.push(change.keys(fact)); }, { filesByMod: true, dataFolderFiles: true });
+    const heard: ('every' | readonly string[])[] = [];
+    instance.subscribe((_value, _sequence, told) => { heard.push(told.keys(fact)); }, { filesByMod: true, dataFolderFiles: true });
     await instance.refresh();
 
     fake.read(change);
     await instance.refresh([MODLIST]);
 
-    expect(told.slice(1)).toEqual([keys]);
+    expect(heard.slice(1)).toEqual([keys]);
   });
 
   it('names the origins whose own files changed among the facts asked, though a fact the subscriber reads beside them changed too', async () => {
     const { instance, fake } = loader({ mods: [mod('A'), mod('B')], modFiles: new Map([['A', a], ['B', b]]) });
-    const told: FilesChanged[][] = [];
-    instance.subscribe((_value, _sequence, change) => { told.push([change.changed(), change.changed(TOUCHING_READ)]); }, { ...TOUCHING_READ, profiles: true });
+    const heard: FilesChanged[][] = [];
+    instance.subscribe((_value, _sequence, told) => { heard.push([told.changed(), told.changed(TOUCHING_READ)]); }, { ...TOUCHING_READ, profiles: true });
     await instance.refresh();
 
     const gained = fileIn('/instance/mods/B', 'c.dds');
     fake.read({ profiles: ['Default', 'Other'], modFiles: new Map([['A', a], ['B', { ...b, files: [...b.files, gained] }]]) });
     await instance.refresh([MODLIST]);
 
-    expect(told.at(-1)).toEqual(['every', [{ origin: modOrigin('B'), files: [gained], gained: [gained] }]]);
+    expect(heard.at(-1)).toEqual(['every', [{ origin: modOrigin('B'), files: [gained], gained: [gained] }]]);
+  });
+
+  it('says anything changed of the origins\' files to a subscriber that does not read every fact of them, as one may have changed while it went untold', async () => {
+    const { instance, fake } = loader({ mods: [mod('A'), mod('B')], modFiles: new Map([['A', a], ['B', b]]) });
+    const heard: FilesChanged[] = [];
+    instance.subscribe((_value, _sequence, told) => { heard.push(told.changed()); }, { filesByMod: true, foldersByMod: true, overwriteFiles: true, overwriteFolders: true });
+    await instance.refresh();
+
+    fake.read({ modFiles: new Map([['A', a], ['B', { ...b, files: [...b.files, fileIn('/instance/mods/B', 'c.dds')] }]]) });
+    await instance.refresh([MODLIST]);
+
+    expect(heard.at(-1)).toBe('every');
   });
 });
 

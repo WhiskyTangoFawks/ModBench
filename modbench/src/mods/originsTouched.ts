@@ -17,9 +17,8 @@ export type OriginsChange = 'every' | {
   readonly own: Exclude<FilesChanged, 'every'>;
 };
 
-// The change a new value makes, from what the Instance told of the origins' files: each origin whose own files changed, and
-// each that provides a path they gained or lost. Any other origin provides a path now as it did before, since a change to
-// what decides the stack is anything.
+// Each origin whose own files changed, and each that provides a path they gained or lost. Any other provided it before too,
+// as the Instance tells a change of the mod order with the stack as anything.
 function changeOf(after: Touching, own: FilesChanged): OriginsChange {
   if (own === 'every') return 'every';
   const touched = new Map(own.map(({ origin }) => [originKey(origin), origin]));

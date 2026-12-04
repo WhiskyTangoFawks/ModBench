@@ -1,4 +1,4 @@
-import { filesChanged, type FilesChanged } from './filesChanged';
+import { filesChanged, TOUCHING_READ, type FilesChanged } from './filesChanged';
 import { changedKeys } from '../ports/lastBuilt';
 import type { InstanceValue, KeyedFact, Reread, Told } from './instance';
 
@@ -19,11 +19,16 @@ export function toldOf(before: InstanceValue, value: InstanceValue, reread: Rere
   const read = concerns ?? Object.keys(value).filter(isFactOf(value));
   const reads: Partial<Record<keyof InstanceValue, true>> = {};
   for (const fact of read) reads[fact] = true;
+  // A fact of the origins' files it does not read may have changed while it went untold.
+  const readsTouching = Object.keys(TOUCHING_READ).every((fact) => fact in reads);
   let changed: FilesChanged | undefined;
   return {
     ...reread,
     facts: new Set(read.filter((fact) => value[fact] !== before[fact])),
     keys: (fact) => keysChanged(before[fact], value[fact]),
-    changed: (among) => (among === undefined ? (changed ??= filesChanged(before, value, reads)) : filesChanged(before, value, among)),
+    changed: (among) => {
+      if (!readsTouching) return 'every';
+      return among === undefined ? (changed ??= filesChanged(before, value, reads)) : filesChanged(before, value, among);
+    },
   };
 }

@@ -5,7 +5,6 @@ import { AgentCall } from '../../drivingLib/agentGesture';
 import { progressSteps } from '../../test/support/recordedProgress';
 import { runRegisteredTask, registered } from '../../test/support/taskDouble';
 import { FakeInstance, toldOver } from '../../test/support/fakeInstance';
-import { CHECK_THE_DISK } from '../../instanceAdapter/instanceAdapter';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { settled as until } from '../../test/support/eventually';
 import { recordingReporter, tagRecordingReporterFor } from '../../test/support/surfacingDoubles';
@@ -737,7 +736,7 @@ describe('the instance read that signalled', () => {
     const signalling = subscribers.at(-1);
     let settled = false;
 
-    void Promise.resolve(signalling?.(instanceValueFixture(), 1, toldOver(instanceValueFixture(), instanceValueFixture(), CHECK_THE_DISK))).then(() => { settled = true; });
+    void Promise.resolve(signalling?.(instanceValueFixture(), 1, toldOver(instanceValueFixture(), instanceValueFixture(), { named: [], disk: true }))).then(() => { settled = true; });
     await Promise.resolve();
     expect(settled).toBe(false);
 

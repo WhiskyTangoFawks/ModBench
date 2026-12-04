@@ -61,7 +61,6 @@ const isTreeRead = (fact: string): fact is keyof typeof TREE_READS => fact in TR
 // The files present answer the sorting rules' file conditions alone, so a change to them draws no row.
 const ROW_READS = Object.keys(TREE_READS).filter(isTreeRead).filter((fact) => !(fact in TOUCHING_READ) && fact !== 'dataFolderFiles');
 
-
 interface PluginsTreeProviderOptions {
   fileReads: FileReads;
   /** Name, origin, line, enabled and winning for every plugin: the row input. */
@@ -210,10 +209,9 @@ export class PluginsTreeProvider
       const recovered = this.readFailed;
       this.instanceValue = options.instance.value;
       this.readFailed = false;
-      const rules = this.readRules(this.instanceValue.sortingRuleFiles);
+      const rulesChanged = told.facts.has('sortingRuleFiles');
+      if (rulesChanged) this.rules = this.readRules(this.instanceValue.sortingRuleFiles);
       const rewritten = told.disk || told.named.some((path) => this.readAt().has(pathKey(path)));
-      const rulesChanged = rules !== this.rules;
-      this.rules = rules;
       if (rulesChanged || rewritten || this.judgedFilesChanged(told)) void this.facts.rejudge();
       if (ROW_READS.some((fact) => told.facts.has(fact))) this.cache = undefined;
       else if (!recovered) return;

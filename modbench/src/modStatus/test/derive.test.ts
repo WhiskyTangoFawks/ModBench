@@ -77,7 +77,7 @@ describe('Mod status (mod-status trace)', () => {
         change: 'what an archive in no one mod\'s folders holds', derived: ['A', 'B'],
         changed: (value) => [{ ...value, archiveContents: new Map([['/elsewhere/X.ba2', { kind: 'unanswered' }]]) }, told([], { keys: { archiveContents: ['/elsewhere/X.ba2'] } })],
       },
-      { change: 'a change to a fact of every mod', changed: (value) => [{ ...value, gameName: 'Skyrim' }, told([], { facts: ['gameName'] })], derived: ['A', 'B'] },
+      { change: 'a change to a fact of every mod', changed: (value) => [{ ...value, modFolders: [...value.modFolders ?? []] }, told([], { facts: ['modFolders'] })], derived: ['A', 'B'] },
       { change: 'a check of the disk', changed: (value) => [value, told([], { disk: true })], derived: ['A', 'B'] },
       { change: 'a change that names a file of no one mod, as an installation file is', changed: (value) => [value, told(['/downloads/A.7z'])], derived: ['A', 'B'] },
     ])('$change: $derived', async ({ changed, derived }) => {

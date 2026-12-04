@@ -37,14 +37,12 @@ export const STATUS_READS = {
 
 type ByEntry = 'filesByMod' | 'archiveContents' | 'flaggedHashes';
 
-// Keyed by a mod's entry or by a file it holds, so a change names each entry: what changed of one mod touches it alone.
+// A change names each entry of these, so what changed of one mod touches it alone.
 const BY_ENTRY: ReadonlySet<string> = new Set<ByEntry>(['filesByMod', 'archiveContents', 'flaggedHashes']);
 
-/** What the Instance names of a change to the facts a status is derived from. */
+// What the Instance loader's change event (its `Told`) names of the facts a status is derived from.
 type StatusChange = Reread & {
-  /** Each fact that changed, by its name in `StatusSource`. */
   readonly facts: ReadonlySet<string>;
-  /** Each key whose entry changed, or every key. */
   keys(fact: ByEntry): 'every' | readonly string[];
 };
 
