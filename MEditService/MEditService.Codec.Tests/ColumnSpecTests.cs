@@ -793,7 +793,7 @@ public class ElementKeyTextTests
 public class AssetTypeSchemaTests
 {
     [Theory]
-    [InlineData(GameRelease.Fallout4, "txst", "Diffuse", "Textures", new[] { ".dds" })]
+    [InlineData(GameRelease.Fallout4, "txst", "Diffuse", "Textures", new[] { ".dds", ".png" })]
     [InlineData(GameRelease.SkyrimSE, "stat", "Model.File", "Meshes", new[] { ".nif", ".bto", ".btr" })]
     [InlineData(GameRelease.SkyrimSE, "sndr", "SoundFiles.[]", "Sound", new[] { ".wav", ".xwm", ".fuz" })]
     public void APathField_NamesItsAssetTypesFolderAndExtensions(GameRelease game, string table, string path, string folder, string[] extensions)
