@@ -32,7 +32,8 @@ internal sealed class ToldWrites(ISourceAdapter source, LoadOrderHolder loadOrde
             if (!_told.TryGetValue(id, out var told)) continue;
             if (told is not var (writing, paths)) break;
             if (!_told.TryRemove(KeyValuePair.Create(id, told))) continue;
-            await writing.Handed(Naming(paths), cancel).ConfigureAwait(false);
+            // Ended even when its paths cannot be named.
+            using (writing) await writing.Handed(Naming(paths), cancel).ConfigureAwait(false);
             return id;
         }
         return new OwnWriteRefused("No write is open under the identity.");
