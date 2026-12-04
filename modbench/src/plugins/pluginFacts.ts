@@ -1,8 +1,6 @@
 import type { LoadOrderRefusal, PluginAddress, PluginDiagnosisReport, PluginLoadFailure, PluginMetadata } from '../client';
-import { addressOfRef, judge, type BrokenRule, type PluginFactsOf } from '../sortingRules/judge';
-import { offeredMoves, type OfferedMove } from '../pluginCommands/pluginOrder';
-import type { ConditionFacts, FileFacts } from '../sortingRules/lootConditions';
-import { judgeLoot, type LootPartition, type LootRules } from '../sortingRules/lootJudge';
+import { addressOfRef, type BrokenRule, type PluginFactsOf } from '../sortingRules/judge';
+import { judgeOrder, type LootInput, type OfferedMove } from '../sortingRules/judgeOrder';
 import type { UnreadableSource } from '../wire/messages';
 import { exactPluginAddressKey, OVERWRITE_ORIGIN, samePluginAddress } from '../wire/pluginAddress';
 import { joinedReasons, lastGoodReadMessage, pluginReason } from '../wire/reasons';
@@ -26,16 +24,8 @@ export interface PluginStatus {
   tooltipLine: string;
 }
 
-function lootPartition({ master, blueprint }: { master: boolean; blueprint: boolean }): LootPartition {
-  if (!master) return 'nonMasters';
-  return blueprint ? 'blueprintMasters' : 'masters';
-}
-
 // No metadata: only the game's own sorting rules are judged.
 const NO_LOOT_RULES: LootInput = { entries: [], groups: [], files: { files: () => ({ names: [], complete: true }), isPresent: () => 'present', answer: () => ({ kind: 'read', value: undefined }) } };
-
-/** LOOT's rules, and what the instance says of the files their conditions name. */
-export type LootInput = Omit<LootRules, 'facts'> & { files: FileFacts };
 
 export type StatusSeverity = 'error' | 'warning';
 
@@ -71,6 +61,7 @@ export const STATUS_SEVERITY: Readonly<Record<StatusKind, StatusSeverity>> = {
 const CHANGED_OUTSIDE_TEXT = 'Changed outside Modbench: its bytes differ from what Modbench last wrote.';
 
 interface PluginRead {
+  origin: string;
   readOnly: boolean;
   compiledPlugin: boolean;
   sourceUnreadable: UnreadableSource | undefined;
@@ -92,7 +83,7 @@ const laterFailureOf = (p: PluginMetadata): string | undefined => p.laterReadFai
   : pluginReason(p, joinedReasons(p.laterReadFailure.map((f) => `${f.sourceRelativePath}: ${f.message}`)));
 
 const readOf = (p: PluginMetadata): PluginRead => ({
-  readOnly: !pluginCanBeEdited(p), compiledPlugin: p.isCompiledPlugin,
+  origin: p.origin, readOnly: !pluginCanBeEdited(p), compiledPlugin: p.isCompiledPlugin,
   sourceUnreadable: p.pluginSourceUnreadable ?? undefined, parseFailure: p.hasParseFailure,
   masters: p.masters, master: p.isMaster, blueprint: p.isBlueprint, description: p.description ?? '',
   rowsStand: p.rowsFrom != null, matches: p.hasMatchingRecords,
@@ -306,38 +297,30 @@ export class PluginFacts {
     return { changedOutside: of(this.changed), sourceUnreadable: of(this.sourceUnreadableProblems) };
   }
 
-  private factsOver(order: readonly PluginAddress[]): PluginFactsOf {
-    const addressOf = new Map(order.map((address) => [address.name.toLowerCase(), address] as const));
+  // The active plugin of a name is the one a rule judges; with none active, the only plugin of the name.
+  private factsOf(active: ReadonlyMap<string, PluginAddress>): PluginFactsOf {
     return (filename) => {
-      const address = addressOf.get(filename.toLowerCase());
-      const read = address && this.reads.get(address);
-      return address && read && { origin: address.origin, masters: read.masters, blueprint: read.blueprint, master: read.master };
+      const address = active.get(filename.toLowerCase());
+      const [only, ...more] = this.readsByFilename.get(filename.toLowerCase()) ?? [];
+      const read = address === undefined ? (more.length === 0 ? only : undefined) : this.reads.get(address);
+      return read && { origin: read.origin, masters: read.masters, blueprint: read.blueprint, master: read.master, description: read.description };
     };
   }
 
-  // A plugin mEdit has not read is not judged by the rules that need its facts, but is present in the order.
-  private judgeSorting(treeOrder: readonly PluginAddress[], loot: LootInput): void {
+  private judgeSorting(activeOrder: readonly PluginAddress[], loot: LootInput): void {
     answered(this.judgingRead);
-    const lined = new Set(this.lineOrder.map(({ name }) => name.toLowerCase()));
-    const loadedWithNoLine = (filename: string): boolean => !lined.has(filename.toLowerCase());
-    const names = treeOrder.map(({ name }) => name);
-    const noLine = names.filter(loadedWithNoLine);
-    const game = judge(noLine, names.filter((name) => !loadedWithNoLine(name)), this.factsOver(treeOrder));
-    const treeAddressOf = new Map(treeOrder.map((address) => [address.name, address] as const));
-    const activeOrder = game.order.flatMap((name) => treeAddressOf.get(name) ?? []);
-    const addressOf = new Map(activeOrder.map((address) => [address.name.toLowerCase(), address] as const));
-    const broken = [
-      ...game.broken,
-      ...judgeLoot(activeOrder.map(({ name, origin }) => ({ origin, filename: name })), { ...loot, facts: this.conditionFacts(activeOrder, loot.files) }, (filename) => {
-        const address = addressOf.get(filename.toLowerCase());
-        const read = address && this.reads.get(address);
-        return read && lootPartition(read);
-      }, loadedWithNoLine),
-    ];
+    const fold = (name: string) => name.toLowerCase();
+    const active = new Map(activeOrder.map((address) => [fold(address.name), address] as const));
+    const lined = new Set(this.lineOrder.map(({ name }) => fold(name)));
+    const listed = {
+      loadedWithNoLine: activeOrder.flatMap(({ name }) => (lined.has(fold(name)) ? [] : [name])),
+      lines: this.lineOrder.map(({ name }) => name),
+      isActive: (name: string) => active.has(fold(name)),
+    };
+    const originOf = (filename: string) => active.get(fold(filename))?.origin ?? '';
+    const { broken, moves } = judgeOrder(listed, this.factsOf(active), originOf, loot);
     this.broken = broken;
-    const active = new Set(names);
-    const listed = { loadedWithNoLine: noLine, lines: this.lineOrder.map(({ name }) => name), isActive: (name: string) => active.has(name) };
-    this.offered = offeredMoves(listed, broken, this.factsOver([...treeOrder, ...this.lineOrder]));
+    this.offered = moves;
     this.sorting = new ByPluginAddress<BrokenRule[]>();
     this.sortingNames = [];
     for (const rule of broken) {
@@ -347,23 +330,6 @@ export class PluginFacts {
         this.sorting.append(address, rule);
       }
     }
-  }
-
-  private conditionFacts(activeOrder: readonly PluginAddress[], files: FileFacts): ConditionFacts {
-    const active = new Map(activeOrder.map((address) => [address.name.toLowerCase(), address] as const));
-    // The active plugin of the name is the one a rule judges; with none active, the only plugin of the name.
-    const read = (plugin: string): PluginRead | undefined => {
-      const address = active.get(plugin.toLowerCase());
-      if (address !== undefined) return this.reads.get(address);
-      const named = this.readsByFilename.get(plugin.toLowerCase());
-      return named?.length === 1 ? named[0] : undefined;
-    };
-    return {
-      ...files,
-      activePlugins: () => activeOrder.map(({ name }) => name),
-      isMaster: (plugin) => read(plugin)?.master,
-      description: (plugin) => read(plugin)?.description,
-    };
   }
 
   /** plugins.md, A row, Plugin: a sorting status shows once the snapshot is indexed. */

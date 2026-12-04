@@ -1,12 +1,13 @@
 import type { SuggestedMove } from './suggestedMove';
 import type { RuleLevel, RuleSource } from './lootMetadata';
 
-interface PluginFacts {
+export interface PluginFacts {
   origin: string;
   masters: readonly string[];
   blueprint: boolean;
   /** Whether the game loads it as a master, by its master flag or its extension. */
   master: boolean;
+  description: string;
 }
 
 /** `undefined` while mEdit cannot say, and a rule that needs the answer is not judged. */

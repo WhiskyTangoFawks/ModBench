@@ -68,8 +68,6 @@ describe('reorderPlugins hands the adapter a move decided against the order it h
         masterOf('A.esp', 'B.esp')],
       ['a disabled plugin held once, which is not in the load order',
         { order: THREE, facts: plain(THREE, { 'B.esp': { masters: ['A.esp'], inLoadOrder: false } }), moved: 'A.esp', drop: { kind: 'winningEnd' } }, masterOf('A.esp', 'B.esp')],
-      ['a master dropped below a disabled line that lists it, judged where the game would load that line',
-        { order: THREE, facts: AB, moved: 'A.esp', drop: { kind: 'winningEnd' }, disabled: ['B.esp'] }, masterOf('A.esp', 'B.esp')],
       ['a master dropped below its dependant past a disabled master that lists it, which hoists nothing the game does not load',
         { order: ['M.esm', 'Q.esp', 'P.esp'], facts: [{ name: 'M.esm', isMaster: true, masters: ['Q.esp'] }, { name: 'Q.esp' }, { name: 'P.esp', masters: ['Q.esp'] }], moved: 'Q.esp', drop: { kind: 'winningEnd' }, disabled: ['M.esm'] },
         masterOf('Q.esp', 'P.esp')],
@@ -93,6 +91,8 @@ describe('reorderPlugins hands the adapter a move decided against the order it h
         { order: ['Q.esp', 'P.esp'], facts: [{ name: 'DLCRobot.esm', isMaster: true, masters: ['Q.esp'] }, { name: 'Q.esp' }, { name: 'P.esp', masters: ['Q.esp'] }], moved: 'Q.esp', drop: { kind: 'winningEnd' }, withNoLine: ['DLCRobot.esm'] }],
       ['a name two origins hold when neither is in the load order',
         { order: THREE, facts: [{ name: 'A.esp' }, { name: 'B.esp', origin: 'Other', inLoadOrder: false }, { name: 'B.esp', masters: ['A.esp'], inLoadOrder: false }, { name: 'C.esp' }], moved: 'A.esp', drop: { kind: 'winningEnd' } }],
+      ['a master dropped below a disabled line that lists it, which the game does not load',
+        { order: THREE, facts: AB, moved: 'A.esp', drop: { kind: 'winningEnd' }, disabled: ['B.esp'] }],
     ])('lets %s land', async (_, move) => {
       const { fake, result } = await run(move);
 

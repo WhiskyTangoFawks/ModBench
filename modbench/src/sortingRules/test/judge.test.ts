@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { judge, type PluginFactsOf } from '../judge';
+import { judge, type PluginFacts, type PluginFactsOf } from '../judge';
+import { factsFrom } from './rulesScene';
 
-type PluginFacts = NonNullable<ReturnType<PluginFactsOf>>;
-
-const factsFrom = (table: Record<string, Partial<PluginFacts>>): PluginFactsOf => (filename) => {
-  const row = table[filename];
-  return row && { origin: 'Mod', masters: [], blueprint: false, master: false, ...row };
-};
 const ref = (filename: string) => ({ origin: 'Mod', filename });
 const MASTER = { master: true };
 const BLUEPRINT = { master: true, blueprint: true };
@@ -136,7 +131,7 @@ describe('judge: the game\'s sorting rules held against the order the game loads
   });
 
   it('carries the origin the facts give each plugin', () => {
-    const facts: PluginFactsOf = (filename) => ({ origin: `From ${filename}`, masters: filename === 'B.esp' ? ['A.esp'] : [], blueprint: false, master: false });
+    const facts: PluginFactsOf = (filename) => ({ origin: `From ${filename}`, masters: filename === 'B.esp' ? ['A.esp'] : [], blueprint: false, master: false, description: '' });
 
     expect(judge([], ['B.esp', 'A.esp'], facts).broken[0]?.plugins).toEqual([{ origin: 'From A.esp', filename: 'A.esp' }, { origin: 'From B.esp', filename: 'B.esp' }]);
   });
