@@ -346,6 +346,18 @@ public sealed class BuildModHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task AFreshClone_WhoseLoadOrderHoldsNoneOfItsPlugins_CompilesEachPluginFromItsSource()
+    {
+        await InitializedWithALocalizedPlugin();
+        Directory.Delete(ModFolder, recursive: true);
+        _holder.Apply(SnapshotPlugins.Snapshot(_root, _root, GameRelease.Fallout4, []));
+
+        var built = await Landed(Compile());
+
+        Assert.Equal([Plugin], built.Compiled.Select(plugin => plugin.Name));
+    }
+
+    [Fact]
     public async Task ADecompile_ReplacesThePluginSourceOfAPluginInTheSourceFolder_AnsweringWhereItMovedTheOld_AndTheCompileAfterBuildsIt()
     {
         await InitializedWithALocalizedPlugin();

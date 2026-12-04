@@ -1,4 +1,5 @@
 using MEditService.LoadOrder;
+
 namespace MEditService.ModFolderAdapter;
 
 public sealed class ArchivePacker(IModFolderRepository repository)

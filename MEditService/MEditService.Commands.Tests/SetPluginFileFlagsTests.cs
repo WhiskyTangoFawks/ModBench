@@ -1,7 +1,10 @@
 using MEditService.Commands.Tests.TestSupport;
 using MEditService.LoadOrder;
+using MEditService.PluginAdapter;
 using MEditService.RecordIndex.Queries;
+using MEditService.RepositoriesLib;
 using MEditService.TestSupport;
+using Microsoft.Extensions.DependencyInjection;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
@@ -62,5 +65,26 @@ public sealed class SetPluginFileFlagsHandlerTests : IDisposable
         var plugin = $"{held.Key.Name} ({held.Key.Origin})";
         Assert.Equal($"writing {plugin} | hand {plugin} | written {plugin}", string.Join(" | ", index.Steps));
         Assert.Equal(before, whenBegun);
+    }
+
+    [Fact]
+    public async Task AWriteThatReachesAHeldPluginItsGestureDidNotMark_IsRefused_AndLeavesThatPluginAsItWas()
+    {
+        using var data = new PluginFixtureBuilder("set-plugin-file-flags-marked").WithPlugin("Held.esp").WithPlugin("Other.esp").Build();
+        var holder = new LoadOrderHolder();
+        holder.Apply(SnapshotPlugins.Snapshot(data.DataFolder, data.InstanceRoot, GameRelease.Fallout4, data.Plugins));
+        var (held, other) = (data.Plugins.Single(plugin => plugin.Name == "Held.esp"), data.Plugins.Single(plugin => plugin.Name == "Other.esp"));
+        var otherBefore = File.ReadAllBytes(other.Path);
+        var handler = TestEditService.Over(holder, adapter: new WritingTo(other.Path)).GetRequiredService<SetPluginFileFlagsHandler>();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => handler.Set([Small(held.Path)], GameRelease.Fallout4));
+
+        Assert.Equal(otherBefore, File.ReadAllBytes(other.Path));
+    }
+
+    private sealed class WritingTo(string path) : DelegatingPluginAdapter(TestAdapters.Mutagen())
+    {
+        public override Answer<string, PluginFailure> SetLoadFlags(OwnWriteMark mark, string pluginPath, IReadOnlyDictionary<string, bool> flags, GameRelease gameRelease) =>
+            base.SetLoadFlags(mark, path, flags, gameRelease);
     }
 }

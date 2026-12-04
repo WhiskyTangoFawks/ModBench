@@ -21,7 +21,7 @@ internal sealed class HeldWrites(IQueries index, LoadOrderHolder loadOrder, ILog
     internal OwnWrite Writing(IEnumerable<PluginAddress>? plugins)
     {
         var marked = plugins?.ToHashSet(PluginAddress.Comparer);
-        return new(this, index.Writing(marked), marked);
+        return new(this, index.Writing(marked), marked, loadOrder.Held?.Snapshot);
     }
 
     /// <summary>The plugins whose files, and those whose sources, a write cannot know the rows of, each read back whole.</summary>
@@ -31,24 +31,24 @@ internal sealed class HeldWrites(IQueries index, LoadOrderHolder loadOrder, ILog
         .. sources.Distinct(PluginAddress.Comparer).Select(HandedPlugin.ReadBackSource),
     ];
 
-    private LoadOrderSnapshot? HeldLoadOrder => loadOrder.Held?.Snapshot;
-
     /// <summary>A write the record index cannot read, and why, which the writer knows without handing it.</summary>
     internal void Unread(string reason) => logger.LogWarning("A write landed that the record index has not read: {Message}", reason);
 
     /// <summary>An own write on its way to the disk, until it hands the record index what it wrote or is disposed.</summary>
-    /// <summary>Null <paramref name="marked"/> holds every plugin.</summary>
-    internal sealed class OwnWrite(HeldWrites held, IDisposable writing, IReadOnlySet<PluginAddress>? marked) : OwnWriteMark, IDisposable
+    /// <summary>Null <paramref name="marked"/> holds every plugin. A plugin <paramref name="loadOrder"/>, the one held as the write
+    /// began, does not hold has no rows a check could take for another program's, so the mark need not name it.</summary>
+    internal sealed class OwnWrite(HeldWrites held, IDisposable writing, IReadOnlySet<PluginAddress>? marked, LoadOrderSnapshot? loadOrder)
+        : OwnWriteMark, IDisposable
     {
-        protected override bool Covers(PluginAddress plugin) => marked?.Contains(plugin) != false;
+        protected override bool Covers(PluginAddress plugin) => marked?.Contains(plugin) != false || loadOrder?.Plugin(plugin) is null;
 
         protected override bool CoversFile(string path) =>
             HeldPlugins().Where(plugin => string.Equals(plugin.Path, path, FilePaths.Comparison)).All(plugin => Covers(plugin.Key));
 
         protected override bool CoversSourceFolder(string sourceFolder) =>
-            held.HeldLoadOrder is not { } snapshot || HandedPlugins.SourcedFrom(snapshot, sourceFolder).All(Covers);
+            loadOrder is null || HandedPlugins.SourcedFrom(loadOrder, sourceFolder).All(Covers);
 
-        private IReadOnlyList<RegisteredPlugin> HeldPlugins() => held.HeldLoadOrder?.Plugins ?? [];
+        private IReadOnlyList<RegisteredPlugin> HeldPlugins() => loadOrder?.Plugins ?? [];
 
         private int _ended;
 
