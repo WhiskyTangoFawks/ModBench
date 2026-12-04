@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addLoadAfter } from '../lootMetadata';
-import { readRules } from '../lootMetadata';
+import { addLoadAfter, readRules } from '../lootMetadata';
 import { filesOf, text } from './rulesScene';
 
 describe('a load after written into the userlist', () => {

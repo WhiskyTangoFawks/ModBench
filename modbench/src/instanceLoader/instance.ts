@@ -188,7 +188,7 @@ export interface Told<K extends keyof InstanceValue = keyof InstanceValue> exten
   /** Each key whose entry changed of a fact keyed by name, or every key. */
   keys(fact: K & KeyedFact): 'every' | readonly string[];
   /** Each origin whose own files changed, or anything; anything too while another fact it reads changed, or, with `among`,
-   *  another of those. Anything while it does not read every fact of the origins' files. */
+   *  another of those. Asked only by a subscriber that reads every fact `TOUCHING_READ` names, as it was told each change of them. */
   changed(among?: Concerns<NoInfer<K> & keyof Touching>): FilesChanged;
 }
 

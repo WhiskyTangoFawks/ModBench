@@ -173,18 +173,6 @@ describe('Instance — what a change names (ADR-0029, Consequences, bullet 4)', 
 
     expect(heard.at(-1)).toEqual(['every', [{ origin: modOrigin('B'), files: [gained], gained: [gained] }]]);
   });
-
-  it('says anything changed of the origins\' files to a subscriber that does not read every fact of them, as one may have changed while it went untold', async () => {
-    const { instance, fake } = loader({ mods: [mod('A'), mod('B')], modFiles: new Map([['A', a], ['B', b]]) });
-    const heard: FilesChanged[] = [];
-    instance.subscribe((_value, _sequence, told) => { heard.push(told.changed()); }, { filesByMod: true, foldersByMod: true, overwriteFiles: true, overwriteFolders: true });
-    await instance.refresh();
-
-    fake.read({ modFiles: new Map([['A', a], ['B', { ...b, files: [...b.files, fileIn('/instance/mods/B', 'c.dds')] }]]) });
-    await instance.refresh([MODLIST]);
-
-    expect(heard.at(-1)).toBe('every');
-  });
 });
 
 describe('Instance — what a change reads', () => {

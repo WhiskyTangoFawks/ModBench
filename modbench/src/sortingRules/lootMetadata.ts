@@ -305,7 +305,7 @@ function readRuleFile(name: RuleFileName, file: SortingRuleFile, source: RuleSou
   return reader;
 }
 
-/** What LOOT's metadata files say: each entry and group they hold, and each problem reading them found. */
+/** The files, with what they say: each entry and group they hold, and each problem reading them found. */
 export function readRules(files: SortingRuleFiles): ReadRules {
   const prelude = readRuleFile('prelude', files.prelude, undefined);
   const substituted = files.masterlist.kind === 'text' && files.prelude.kind === 'text'
@@ -384,7 +384,6 @@ export interface ReadRules {
   groups: LootGroup[];
   problems: RuleFileProblem[];
 }
-
 
 /** The text of LOOT's masterlist and of its prelude. */
 export interface MetadataTexts {
