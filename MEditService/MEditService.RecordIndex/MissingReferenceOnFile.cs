@@ -11,22 +11,24 @@ internal sealed record MissingReferenceOnFile(MissingReference Reference, string
 
 internal static class SourceFilePlacement
 {
-    internal static MissingReferenceOnFile Place(MissingReference reference, ISourceRepositoryReads repository)
+    /// <summary>Null when an own write the record index does not yet hold took the referring record's file.</summary>
+    internal static MissingReferenceOnFile? Place(MissingReference reference, ISourceRepositoryReads repository, Func<PluginAddress, bool> written)
     {
         var identity = new RecordIdentity(reference.FormKey, reference.RecordType, reference.EditorId);
-        return Places(reference.Plugin, identity, repository, out var path, out var failure)
-            ? new(reference, path, null)
-            : new(reference, null, failure);
+        if (Places(reference.Plugin, identity, repository, written, out var path, out var failure)) return new(reference, path, null);
+        return failure is null ? null : new(reference, null, failure);
     }
 
+    /// <summary>False with no failure when <paramref name="written"/> says an own write the record index does not yet hold
+    /// touched the plugin, which took the file: the copy is read as that write leaves it.</summary>
     internal static bool Places(
-        PluginAddress plugin, RecordIdentity identity, ISourceRepositoryReads repository,
-        [NotNullWhen(true)] out string? file, [NotNullWhen(false)] out string? failure)
+        PluginAddress plugin, RecordIdentity identity, ISourceRepositoryReads repository, Func<PluginAddress, bool> written,
+        [NotNullWhen(true)] out string? file, out string? failure)
     {
         if (!repository.DocumentOf(plugin, identity).Holds(out var document, out var unread))
             (file, failure) = (null, $"{plugin.Name}'s source could not place {identity.FormKey}: {unread.Reason}");
         else if (document is null)
-            (file, failure) = (null, $"{plugin.Name}'s source holds no file for {identity.FormKey}.");
+            (file, failure) = (null, written(plugin) ? null : $"{plugin.Name}'s source holds no file for {identity.FormKey}.");
         else
             (file, failure) = (document.RelativePath, null);
         return file is not null;

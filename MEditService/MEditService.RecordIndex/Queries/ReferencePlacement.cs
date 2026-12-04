@@ -15,17 +15,18 @@ internal delegate IEnumerable<DocumentName> NamesOf(RecordAt copy, IEnumerable<D
 internal sealed record Naming(string Symbol, NamesOf Of, Func<string, IReadOnlyList<ColumnSpec>?> ColumnsOf, bool UnnamedRenderedAtStart);
 
 /// <summary>Each copy that names a symbol, at its document: its file in plugin source, else its rendered document.
-/// A copy that cannot be placed is left out, saying why.</summary>
+/// A copy that cannot be placed is left out, saying why, and one whose file an own write took is read as gone.</summary>
 internal sealed class ReferencePlacement(
     Func<PluginAddress, ISourceRepositoryReads?> treeOf, Func<PluginAddress, RecordIdentity, Answer<string, SourceFailure>> renderedFileName,
     Func<string, string> textAt)
 {
     public PlacedReferences Of(
-        RelationReads reads, Naming naming, IEnumerable<(RecordAt At, RecordIdentity Identity)> named, IEnumerable<string> unread, CancellationToken cancel)
+        RelationReads reads, Naming naming, IEnumerable<(RecordAt At, RecordIdentity Identity)> named, IEnumerable<string> unread,
+        Func<PluginAddress, bool> written, CancellationToken cancel)
     {
         var referrers = named.DistinctBy(referrer => referrer.At, RecordAt.Comparer).ToList();
         var trees = referrers.Select(referrer => referrer.At.Plugin).Distinct(PluginAddress.Comparer).ToDictionary(plugin => plugin, treeOf, PluginAddress.Comparer);
-        var placing = new Placing(naming, unread);
+        var placing = new Placing(naming, unread, written);
         foreach (var (at, identity) in referrers)
         {
             cancel.ThrowIfCancellationRequested();
@@ -44,7 +45,7 @@ internal sealed class ReferencePlacement(
         return placing.Placed;
     }
 
-    private sealed class Placing(Naming naming, IEnumerable<string> unread)
+    private sealed class Placing(Naming naming, IEnumerable<string> unread, Func<PluginAddress, bool> written)
     {
         private readonly List<PlacedCopy> _placed = [];
         private readonly List<string> _leftOut = [.. unread];
@@ -57,7 +58,7 @@ internal sealed class ReferencePlacement(
             if (!Answered(copy, located, out var file)) return;
             if (file is null)
             {
-                LeaveOut(copy, "its plugin source holds no file for it.");
+                if (!written(copy.Plugin)) LeaveOut(copy, "its plugin source holds no file for it.");
                 return;
             }
             if (!_files.TryGetValue(file.Path, out var document))

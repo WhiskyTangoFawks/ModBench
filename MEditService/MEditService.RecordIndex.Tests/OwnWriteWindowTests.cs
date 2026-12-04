@@ -4,21 +4,35 @@ using MEditService.RecordIndex.Queries;
 using MEditService.RecordIndex.Tests.TestSupport;
 using MEditService.TestSupport;
 using Mutagen.Bethesda;
+using Mutagen.Bethesda.Plugins;
 
 namespace MEditService.RecordIndex.Tests;
 
 public sealed class OwnWriteWindowTests : IDisposable
 {
     private const string Plugin = "Window.esp";
+    private const string Beside = "Beside.esp";
+    private const string Namer = "Textures/Decals/Stain_d.dds";
+    private const string Neighbour = "Textures/Decals/Neighbour_d.dds";
+    private const string Written = "Textures/Decals/Written_d.dds";
+    private const string Absent = "000ABC:Window.esp";
 
     private readonly ScatteredFixtureData _fixture = new PluginFixtureBuilder("own-write-window")
-        .WithPlugin(Plugin, mod => mod.TextureSets.AddNew("Namer").Diffuse = @"Decals\Stain_d.dds", origin: "WindowMod")
+        .WithPlugin(Plugin, mod =>
+        {
+            mod.TextureSets.AddNew("Namer").Diffuse = @"Decals\Stain_d.dds";
+            mod.TextureSets.AddNew("Neighbour").Diffuse = @"Decals\Neighbour_d.dds";
+            mod.Npcs.AddNew("Stray").Race.SetTo(FormKey.Factory(Absent));
+        }, origin: "WindowMod")
+        .WithPlugin(Beside, mod => mod.TextureSets.AddNew("Beside").Diffuse = @"Decals\Beside_d.dds", origin: "BesideMod")
         .BuildScattered()
         .CompiledPlugin();
 
     private readonly CountingTreeSource _source = new(TestAdapters.Source());
     private readonly LoadOrderHolder _holder = new();
     private readonly OpenedIndex _index;
+    private readonly ManualResetEventSlim _reached = new();
+    private readonly ManualResetEventSlim _release = new();
 
     public OwnWriteWindowTests()
     {
@@ -28,34 +42,150 @@ public sealed class OwnWriteWindowTests : IDisposable
 
     public void Dispose()
     {
+        _release.Set();
         _index.Dispose();
         _fixture.Dispose();
+        _reached.Dispose();
+        _release.Dispose();
     }
 
-    private LoadOrderEntry Entry => _fixture.Plugins.Single();
+    private LoadOrderEntry Entry => _fixture.Plugins.Single(plugin => plugin.Name == Plugin);
+
+    private PluginFilePaths FilePaths => Assert.Single(_index.Queries.GetFilePaths(Entry.Key).Value());
+
+    private (string? Failure, string Paths) Read => (FilePaths.Failure, string.Join(" ", FilePaths.Paths.Select(path => path.DataPath).Order()));
+
+    private RecordDetail Named(string dataPath) => _index.DocumentOf(Assert.Single(FilePaths.Paths, path => path.DataPath == dataPath).FormKey, Entry.Key);
+
+    private string NamersFile => Entry.SourceFileOf(Named(Namer));
+
+    private string NamerWritten => File.ReadAllText(NamersFile).Replace("Stain_d", "Written_d", StringComparison.Ordinal);
+
+    private IReadOnlyList<string> DeletionOf(params RecordDetail[] records) =>
+    [
+        .. records.SelectMany(held => SourceMods.RepositoryOf(Entry)
+            .ChangesToRemove(Entry.Key, new RecordIdentity(held.FormKey, held.RecordType, held.EditorId))
+            .Value().Under(SourceMods.RepositoryOf(Entry).SourceFolder).Deletions),
+    ];
+
+    private PluginProblems Problems => Assert.Single(_index.Queries.GetProblems(Entry.Key).Value());
+
+    private RecordDetail Stray => _index.DocumentOf(Assert.Single(Problems.Problems).FormKey.Require(), Entry.Key);
+
+    private static readonly Dictionary<string, Func<OwnWriteWindowTests, string?>> WhatIsWrong = new()
+    {
+        ["file paths"] = tests => tests.FilePaths.Failure,
+        ["problems"] = tests => tests.Problems.Failure,
+        ["placed references"] = tests => string.Concat(tests._index.Queries.GetPlacedReferences(Absent).Value().LeftOut),
+    };
+
+    public static TheoryData<string> Reads => [.. WhatIsWrong.Keys];
+
+    private Task<IDisposable> Writing() => _index.Queries.Writing([Entry.Key]);
+
+    private Task<string?> Hand(IReadOnlyList<string> files) => _index.Queries.Hold([new HandedPlugin(Entry.Key, files, [])], CancellationToken.None);
+
+    private Task<string?> CheckOfTheDisk() => _index.Queries.Hold(null, CancellationToken.None);
+
+    private void ParkNamedReads() =>
+        _source.BeforeEachNamedRead = () =>
+        {
+            _reached.Set();
+            _release.Wait();
+        };
+
+    [Theory]
+    [MemberData(nameof(Reads))]
+    public async Task AReadAfterAnOwnDeletionTouchesTheDisk_BeforeItsHand_SeesItWhole(string read)
+    {
+        var deletions = DeletionOf(Named(Namer), Stray);
+        using var writing = await Writing();
+        EditSaving.Save([], deletions, []);
+
+        Assert.Empty(WhatIsWrong[read](this) ?? "");
+    }
 
     [Fact]
     public async Task AReadWhileAnOwnDeletionLands_SeesItWholeOrNotAtAll()
     {
-        var namer = Assert.Single(Assert.Single(_index.Queries.GetFilePaths(Entry.Key).Value()).Paths);
-        var held = _index.DocumentOf(namer.FormKey, Entry.Key);
-        var made = SourceMods.RepositoryOf(Entry).ChangesToRemove(Entry.Key, new RecordIdentity(held.FormKey, held.RecordType, held.EditorId))
-            .Value().Under(SourceMods.RepositoryOf(Entry).SourceFolder);
-        using var reached = new ManualResetEventSlim();
-        using var release = new ManualResetEventSlim();
-        _source.BeforeEachNamedRead = () =>
-        {
-            reached.Set();
-            release.Wait();
-        };
+        var deletions = DeletionOf(Named(Namer));
+        ParkNamedReads();
 
-        EditSaving.Save([], made.Deletions, []);
-        var hand = _index.Queries.Hold([new HandedPlugin(Entry.Key, made.Deletions, [])], CancellationToken.None);
-        reached.Wait();
-        var during = Assert.Single(_index.Queries.GetFilePaths(Entry.Key).Value());
-        release.Set();
+        EditSaving.Save([], deletions, []);
+        var hand = Hand(deletions);
+        _reached.Wait();
+        var during = FilePaths;
+        _release.Set();
         await hand;
 
         Assert.Null(during.Failure);
+    }
+
+    [Fact]
+    public async Task ACheckOfTheDisk_PassesByAPluginAnOwnWriteIsOnItsWayTo()
+    {
+        var (file, written) = (NamersFile, NamerWritten);
+        Task<string?> hand;
+        using (await Writing())
+        {
+            File.WriteAllText(file, written[..(written.Length / 2)]);
+            await CheckOfTheDisk();
+            Assert.Equal((null, $"{Neighbour} {Namer}"), Read);
+            File.WriteAllText(file, written);
+            hand = Hand([file]);
+        }
+        await hand;
+
+        Assert.Equal((null, $"{Neighbour} {Written}"), Read);
+    }
+
+    [Fact]
+    public async Task AnotherProgramsWriteToAPluginACheckPassedBy_IsReadOnceTheOwnWriteIsOnDisk()
+    {
+        var (file, written) = (NamersFile, NamerWritten);
+        Task<string?> hand;
+        using (await Writing())
+        {
+            File.WriteAllText(file, written);
+            Entry.HandEdit(Named(Neighbour), "Neighbour_d", "Outside_d");
+            await CheckOfTheDisk();
+            hand = Hand([file]);
+        }
+        await hand;
+
+        Assert.Equal((null, $"Textures/Decals/Outside_d.dds {Written}"), Read);
+    }
+
+    [Fact]
+    public async Task AChangeNamedOfAPluginAnOwnWriteIsOnItsWayTo_IsReadOnceTheWriteIsOnDisk()
+    {
+        var (file, written) = (NamersFile, NamerWritten);
+        Task<string?> named;
+        using (await Writing())
+        {
+            File.WriteAllText(file, written[..(written.Length / 2)]);
+            named = Hand([file]);
+            await _index.Queries.Hold([HandedPlugin.ReadBackSource(_fixture.Plugins.Single(plugin => plugin.Name == Beside).Key)], CancellationToken.None);
+            Assert.False(named.IsCompleted);
+            File.WriteAllText(file, written);
+        }
+
+        Assert.Equal((null, null, $"{Neighbour} {Written}"), (await named, Read.Failure, Read.Paths));
+    }
+
+    [Fact]
+    public async Task AnOwnWriteBegunWhileTheRecordIndexReadsItsPlugin_BeginsOnceTheReadEnds()
+    {
+        var file = NamersFile;
+        ParkNamedReads();
+        var hand = Hand([file]);
+        _reached.Wait();
+
+        var begun = Writing();
+
+        Assert.False(begun.IsCompleted);
+        _release.Set();
+        (await begun).Dispose();
+        await hand;
     }
 }
