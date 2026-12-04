@@ -13,6 +13,7 @@ export const knowing = (...facts: Fact[]) => ({
 });
 export const moving = (...names: string[]) => names.map((name) => ({ name, origin: 'SomeMod' }));
 export const lines = (...names: string[]) => names.map((name) => ({ name, enabled: true }));
+export const linesDisabling = (names: readonly string[], disabled: readonly string[]) => names.map((name) => ({ name, enabled: !disabled.includes(name) }));
 export const fakeOver = (...names: string[]) => fakeInstanceAdapter(readingFixture({ pluginOrder: lines(...names) }));
 export const handed = (changes: readonly PluginOrderChange[], profile = PROFILE) => [{ verb: 'changePluginOrder', profile, changes }];
 export const synced = (changes: readonly PluginOrderChange[], profile = PROFILE) => [{ verb: 'changePluginOrderOverProvided', profile, changes }];

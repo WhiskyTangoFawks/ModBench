@@ -3,7 +3,8 @@ import type { LoadOrderRefusal, MEditClient, PluginAddress, PluginDiagnosisRepor
 import { errorMessage } from '../ports/errorMessage';
 import { exactPluginAddressKey, samePluginAddress } from '../wire/pluginAddress';
 import type { NamedPlugins } from './pluginAddress';
-import { PluginFacts, type LootInput, type PluginProblem, type SourceUnreadableProblem } from './pluginFacts';
+import type { LootInput } from '../sortingRules/judgeOrder';
+import { PluginFacts, type PluginProblem, type SourceUnreadableProblem } from './pluginFacts';
 import { ruleFileDiagnostics, type RuleFileDiagnostic } from '../sortingRules/ruleFileDiagnostics';
 import type { FileFacts, FileRead } from '../sortingRules/lootConditions';
 import { judgingReads } from '../sortingRules/lootJudge';

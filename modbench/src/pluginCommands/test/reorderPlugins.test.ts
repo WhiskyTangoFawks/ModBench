@@ -6,7 +6,7 @@ vi.mock('vscode', () => fakeVscodeModule());
 import type { PluginsDrop } from '../plugins';
 import { pluginCommandsWith } from '../../test/support/pluginCommandsWith';
 import { fakeInstanceAdapter, refusing, readingFixture } from '../../test/support/fakeInstanceAdapter';
-import { fakeOver, knowing, lines, moving, NOT_INDEXED, synced, type Fact } from './pluginsScene';
+import { fakeOver, knowing, lines, linesDisabling, moving, NOT_INDEXED, synced, type Fact } from './pluginsScene';
 
 describe('reorderPlugins hands the adapter a move decided against the order it holds', () => {
   it('a move is its plugins and the record index the drop settles to', async () => {
@@ -53,8 +53,7 @@ describe('reorderPlugins hands the adapter a move decided against the order it h
 
     interface Move { order: readonly string[]; facts: Fact[]; moved: string; drop: PluginsDrop; withNoLine?: string[]; disabled?: string[] }
     const run = async ({ order, facts, moved, drop, withNoLine = [], disabled = [] }: Move) => {
-      const pluginOrder = order.map((name) => ({ name, enabled: !disabled.includes(name) }));
-      const fake = fakeInstanceAdapter(readingFixture({ pluginOrder, dataFolderPlugins: { kind: 'listed', names: new Set(withNoLine) } }));
+      const fake = fakeInstanceAdapter(readingFixture({ pluginOrder: linesDisabling(order, disabled), dataFolderPlugins: { kind: 'listed', names: new Set(withNoLine) } }));
       const result = await pluginCommandsWith(fake.adapter, knowing(...facts)).reorderPlugins(moving(moved), drop);
       return { fake, result };
     };
@@ -68,8 +67,6 @@ describe('reorderPlugins hands the adapter a move decided against the order it h
         masterOf('A.esp', 'B.esp')],
       ['a disabled plugin held once, which is not in the load order',
         { order: THREE, facts: plain(THREE, { 'B.esp': { masters: ['A.esp'], inLoadOrder: false } }), moved: 'A.esp', drop: { kind: 'winningEnd' } }, masterOf('A.esp', 'B.esp')],
-      ['a master dropped below a disabled line that lists it, judged where the game would load that line',
-        { order: THREE, facts: AB, moved: 'A.esp', drop: { kind: 'winningEnd' }, disabled: ['B.esp'] }, masterOf('A.esp', 'B.esp')],
       ['a master dropped below its dependant past a disabled master that lists it, which hoists nothing the game does not load',
         { order: ['M.esm', 'Q.esp', 'P.esp'], facts: [{ name: 'M.esm', isMaster: true, masters: ['Q.esp'] }, { name: 'Q.esp' }, { name: 'P.esp', masters: ['Q.esp'] }], moved: 'Q.esp', drop: { kind: 'winningEnd' }, disabled: ['M.esm'] },
         masterOf('Q.esp', 'P.esp')],
@@ -93,6 +90,8 @@ describe('reorderPlugins hands the adapter a move decided against the order it h
         { order: ['Q.esp', 'P.esp'], facts: [{ name: 'DLCRobot.esm', isMaster: true, masters: ['Q.esp'] }, { name: 'Q.esp' }, { name: 'P.esp', masters: ['Q.esp'] }], moved: 'Q.esp', drop: { kind: 'winningEnd' }, withNoLine: ['DLCRobot.esm'] }],
       ['a name two origins hold when neither is in the load order',
         { order: THREE, facts: [{ name: 'A.esp' }, { name: 'B.esp', origin: 'Other', inLoadOrder: false }, { name: 'B.esp', masters: ['A.esp'], inLoadOrder: false }, { name: 'C.esp' }], moved: 'A.esp', drop: { kind: 'winningEnd' } }],
+      ['a master dropped below a disabled line that lists it, which the game does not load',
+        { order: THREE, facts: AB, moved: 'A.esp', drop: { kind: 'winningEnd' }, disabled: ['B.esp'] }],
     ])('lets %s land', async (_, move) => {
       const { fake, result } = await run(move);
 
