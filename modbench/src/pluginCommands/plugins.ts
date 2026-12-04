@@ -6,11 +6,11 @@ import type { CommandResult, SelectionResult } from '../coreLib/commandResult';
 export type { SelectionResult };
 import { refuse } from '../coreLib/refuse';
 import { present } from '../ports/present';
-import type { MEditClient, PluginAddress, PluginMetadata } from '../client';
+import type { MEditClient, PluginAddress } from '../client';
 import { manifestAt, packagesAskedAt, statusFrom, type ModStatus } from '../manifestAdapter/manifestAdapter';
 import type { TailOf } from '../coreLib/boundCommand';
 import { pluginRenameCommands, type PluginRenameClient } from './renamePlugin';
-import type { PluginFactsOf } from '../sortingRules/judge';
+import { judgedFacts, type PluginFactsOf } from '../sortingRules/judge';
 import { landingDrop, moveOrderRefusal } from './pluginOrder';
 import { decompileAndRepair, outsideSourceMods, type DecompileAndRepairClient, type PlaceMods } from './decompileAndRepair';
 import type { ItemRefusal } from '../ports/selectionOutcome';
@@ -92,19 +92,15 @@ export type { Drop as PluginsDrop } from './dropIndex';
 
 type PluginMasters = Pick<MEditClient, 'getPlugins'>;
 
-// The game loads one copy of a name: the one in the load order (ADR-0012). Several copies with
-// none in it name no one copy, so none is judged; nor is anything while mEdit cannot answer.
+// The plugin of a name in mEdit's load order is the active one. Nothing is judged while mEdit cannot answer.
 async function orderFactsFrom(masters: PluginMasters): Promise<PluginFactsOf> {
   const answer = await masters.getPlugins().catch(() => undefined);
   const held = answer === undefined || isReadFailed(answer) ? [] : answer;
-  const copiesOf = new Map<string, PluginMetadata[]>();
-  for (const plugin of held) copiesOf.set(pluginKey(plugin.name), [...copiesOf.get(pluginKey(plugin.name)) ?? [], plugin]);
-  return (name) => {
-    const copies = copiesOf.get(pluginKey(name)) ?? [];
-    const loaded = copies.length === 1 ? copies : copies.filter((copy) => copy.inLoadOrder);
-    const [copy] = loaded;
-    return loaded.length === 1 && copy !== undefined ? { origin: copy.origin, masters: copy.masters, blueprint: copy.isBlueprint, master: copy.isMaster, description: copy.description ?? '' } : undefined;
-  };
+  const active = new Map(held.filter((plugin) => plugin.inLoadOrder).map((plugin) => [pluginKey(plugin.name), plugin.origin] as const));
+  const read = held.map((plugin) => ({
+    filename: plugin.name, origin: plugin.origin, masters: plugin.masters, blueprint: plugin.isBlueprint, master: plugin.isMaster, description: plugin.description ?? '',
+  }));
+  return judgedFacts(read, (name) => active.get(pluginKey(name)));
 }
 
 /** `client` that answers as an mEdit that cannot until a load order has been put, so it is not asked before. */

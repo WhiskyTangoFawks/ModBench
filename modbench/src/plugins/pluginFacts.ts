@@ -1,8 +1,8 @@
 import type { LoadOrderRefusal, PluginAddress, PluginDiagnosisReport, PluginLoadFailure, PluginMetadata } from '../client';
-import { addressOfRef, type BrokenRule, type PluginFactsOf } from '../sortingRules/judge';
+import { addressOfRef, judgedFacts, type BrokenRule } from '../sortingRules/judge';
 import { judgeOrder, type LootInput, type OfferedMove } from '../sortingRules/judgeOrder';
 import type { UnreadableSource } from '../wire/messages';
-import { exactPluginAddressKey, OVERWRITE_ORIGIN, samePluginAddress } from '../wire/pluginAddress';
+import { exactPluginAddressKey, OVERWRITE_ORIGIN, pluginNameKey, samePluginAddress } from '../wire/pluginAddress';
 import { joinedReasons, lastGoodReadMessage, pluginReason } from '../wire/reasons';
 import { messageLine } from '../drivingLib/messageLine';
 import { pluginOriginName } from '../instanceLoader/pluginStanding';
@@ -61,6 +61,7 @@ export const STATUS_SEVERITY: Readonly<Record<StatusKind, StatusSeverity>> = {
 const CHANGED_OUTSIDE_TEXT = 'Changed outside Modbench: its bytes differ from what Modbench last wrote.';
 
 interface PluginRead {
+  filename: string;
   origin: string;
   readOnly: boolean;
   compiledPlugin: boolean;
@@ -83,7 +84,7 @@ const laterFailureOf = (p: PluginMetadata): string | undefined => p.laterReadFai
   : pluginReason(p, joinedReasons(p.laterReadFailure.map((f) => `${f.sourceRelativePath}: ${f.message}`)));
 
 const readOf = (p: PluginMetadata): PluginRead => ({
-  origin: p.origin, readOnly: !pluginCanBeEdited(p), compiledPlugin: p.isCompiledPlugin,
+  filename: p.name, origin: p.origin, readOnly: !pluginCanBeEdited(p), compiledPlugin: p.isCompiledPlugin,
   sourceUnreadable: p.pluginSourceUnreadable ?? undefined, parseFailure: p.hasParseFailure,
   masters: p.masters, master: p.isMaster, blueprint: p.isBlueprint, description: p.description ?? '',
   rowsStand: p.rowsFrom != null, matches: p.hasMatchingRecords,
@@ -142,7 +143,6 @@ export class PluginFacts {
   private answers = new Map<string, PluginMetadata>();
   private reads = new ByPluginAddress<PluginRead>();
   private blueprints = 0;
-  private readsByFilename = new Map<string, PluginRead[]>();
   // Every broken sorting rule on each plugin it names, as the last completed reconcile judged the order.
   private sorting = new ByPluginAddress<BrokenRule[]>();
   private sortingNames: PluginAddress[] = [];
@@ -267,19 +267,12 @@ export class PluginFacts {
     const was = this.reads.get(address);
     const p = this.answers.get(exactPluginAddressKey(address));
     const read = p && readOf(p);
-    this.refile(address.name.toLowerCase(), was, read);
     this.reads.put(address, read);
     this.matching.put(address, read?.matches === true ? true : undefined);
     this.sourceUnreadableProblems.put(address, p && sourceUnreadableOf(p));
     this.laterFailures.put(address, p && laterFailureOf(p));
     if ((was?.blueprint === true) !== (read?.blueprint === true)) this.blueprints++;
     return judged(was) !== judged(read);
-  }
-
-  private refile(filename: string, was: PluginRead | undefined, read: PluginRead | undefined): void {
-    const sameName = [...(this.readsByFilename.get(filename) ?? []).filter((other) => other !== was), ...read ? [read] : []];
-    if (sameName.length === 0) this.readsByFilename.delete(filename);
-    else this.readsByFilename.set(filename, sameName);
   }
 
   /** The plugins mEdit says changed outside Modbench, as its read of the index state of the plugins `asked`, or of
@@ -297,28 +290,17 @@ export class PluginFacts {
     return { changedOutside: of(this.changed), sourceUnreadable: of(this.sourceUnreadableProblems) };
   }
 
-  // ADR-0026; with none active, the only plugin of the name.
-  private factsOf(active: ReadonlyMap<string, PluginAddress>): PluginFactsOf {
-    return (filename) => {
-      const address = active.get(filename.toLowerCase());
-      const [only, ...more] = this.readsByFilename.get(filename.toLowerCase()) ?? [];
-      const read = address === undefined ? (more.length === 0 ? only : undefined) : this.reads.get(address);
-      return read && { origin: read.origin, masters: read.masters, blueprint: read.blueprint, master: read.master, description: read.description };
-    };
-  }
-
   private judgeSorting(activeOrder: readonly PluginAddress[], loot: LootInput): void {
     answered(this.judgingRead);
-    const fold = (name: string) => name.toLowerCase();
-    const active = new Map(activeOrder.map((address) => [fold(address.name), address] as const));
-    const lined = new Set(this.lineOrder.map(({ name }) => fold(name)));
+    const active = new Map(activeOrder.map((address) => [pluginNameKey(address.name), address] as const));
+    const lined = new Set(this.lineOrder.map(({ name }) => pluginNameKey(name)));
     const listed = {
-      loadedWithNoLine: activeOrder.flatMap(({ name }) => (lined.has(fold(name)) ? [] : [name])),
+      loadedWithNoLine: activeOrder.flatMap(({ name }) => (lined.has(pluginNameKey(name)) ? [] : [name])),
       lines: this.lineOrder.map(({ name }) => name),
-      isActive: (name: string) => active.has(fold(name)),
+      isActive: (name: string) => active.has(pluginNameKey(name)),
     };
-    const originOf = (filename: string) => active.get(fold(filename))?.origin ?? '';
-    const { broken, moves } = judgeOrder(listed, this.factsOf(active), originOf, loot);
+    const activeOrigin = (filename: string) => active.get(pluginNameKey(filename))?.origin;
+    const { broken, moves } = judgeOrder(listed, judgedFacts(this.reads.values(), activeOrigin), (filename) => activeOrigin(filename) ?? '', loot);
     this.broken = broken;
     this.offered = moves;
     this.sorting = new ByPluginAddress<BrokenRule[]>();

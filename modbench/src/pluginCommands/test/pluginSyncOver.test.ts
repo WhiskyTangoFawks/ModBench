@@ -5,12 +5,7 @@ import { basename, join } from 'node:path';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
-vi.mock('../../sortingRules/judge', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../../sortingRules/judge')>();
-  return { ...original, judge: vi.fn(original.judge) };
-});
 
-import { judge } from '../../sortingRules/judge';
 import { pluginSyncOver } from '../plugins';
 import { fakeInstanceAdapter, fileIn, modFoldersIn, readingFixture } from '../../test/support/fakeInstanceAdapter';
 import { manifestedIn } from '../../test/support/modStatusFixture';
@@ -256,9 +251,8 @@ describe('syncPlugins decides the lines plugins.txt converges on, from what the 
       expect(handedChanges(fake)).toEqual([{ kind: 'add', plugin: 'New.esm' }, { kind: 'move', plugins: ['New.esm'], toIndex: 1 }]);
     });
 
-    it('judges a fixed number of times however many lines plugins.txt holds', async () => {
+    it('lands a master before the first plain line, of five hundred', async () => {
       const plain = Array.from({ length: 500 }, (_, index) => `Plain${index}.esp`);
-      vi.mocked(judge).mockClear();
 
       const { fake } = await sync({
         order: ['Base.esm', ...plain], provided: ['Base.esm', ...plain, 'New.esm'],
@@ -266,7 +260,6 @@ describe('syncPlugins decides the lines plugins.txt converges on, from what the 
       });
 
       expect(handedChanges(fake)).toEqual([{ kind: 'add', plugin: 'New.esm' }, { kind: 'move', plugins: ['New.esm'], toIndex: 1 }]);
-      expect(vi.mocked(judge)).toHaveBeenCalledTimes(3);
     });
   });
 

@@ -13,6 +13,27 @@ export interface PluginFacts {
 /** `undefined` while mEdit cannot say, and a rule that needs the answer is not judged. */
 export type PluginFactsOf = (filename: string) => PluginFacts | undefined;
 
+/** A plugin mEdit has read, by its file name. */
+export type ReadPlugin = PluginFacts & { readonly filename: string };
+
+/** ADR-0026, over `read`: the active plugin of a name is the one of the origin `activeOrigin` gives. With none active, the
+ *  only plugin of the name. */
+export function judgedFacts(read: Iterable<ReadPlugin>, activeOrigin: (filename: string) => string | undefined): PluginFactsOf {
+  const copiesOf = new Map<string, ReadPlugin[]>();
+  for (const plugin of read) {
+    const copies = copiesOf.get(fold(plugin.filename)) ?? [];
+    copies.push(plugin);
+    copiesOf.set(fold(plugin.filename), copies);
+  }
+  return (filename) => {
+    const copies = copiesOf.get(fold(filename)) ?? [];
+    const origin = activeOrigin(filename);
+    if (origin !== undefined) return copies.find((copy) => fold(copy.origin) === fold(origin));
+    const [only, ...more] = copies;
+    return more.length === 0 ? only : undefined;
+  };
+}
+
 export interface PluginRef {
   origin: string;
   filename: string;
@@ -33,7 +54,7 @@ export interface BrokenRule {
 }
 
 // ADR-0012: the game compares a plugin's filename without case.
-const fold = (filename: string): string => filename.toLowerCase();
+export const fold = (filename: string): string => filename.toLowerCase();
 
 const refOf = (filename: string, facts: PluginFacts): PluginRef => ({ origin: facts.origin, filename });
 
