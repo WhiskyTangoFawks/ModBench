@@ -13,7 +13,6 @@ public sealed class ArchitectureTests
     private static readonly Assembly[] ProductionAssemblies =
         [.. ServiceProjects.Production(ServiceProjects.SolutionDirectory()).Select(Assembly.Load)];
 
-    // A write is marked only by the own write HeldWrites makes (ADR-0029), so no box makes a mark of its own.
     [Fact]
     public void TheOnlyMarkTheServiceMakes_IsHeldWritesOwnWrite() =>
         Assert.Equal(
