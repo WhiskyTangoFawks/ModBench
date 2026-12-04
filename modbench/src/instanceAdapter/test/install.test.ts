@@ -4,7 +4,7 @@ import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { present } from '../../ports/present';
 import { mkdir, mkdtemp, readdir, readFile, rename as fsRename, rm, stat, writeFile, symlink, copyFile, rename } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, relative, sep } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { type FomodAnswer, type FomodDialog, type InstallationFileReader, type InstanceAdapter, type InstallPackage, downloadedFileReader, isInstallationFileName } from '../instanceAdapter';
 import type { FomodMove } from '../../wire/fomodPage';
 import { programsOf } from '../../tables/gamePaths';
@@ -613,6 +613,63 @@ describe('where a release\'s files start, as an install lands them', () => {
     await holding([]).install(folder, { kind: 'new', name: MOD }, trash);
 
     expect(await landed()).toEqual(['Wrapper/foo.esp', 'readme.txt']);
+  });
+
+  onPosix.describe('(Windows folds case on disk) with paths that differ only in case', () => {
+    it('reads them as one folder, at every depth', async () => {
+      await holding(['Data/Meshes/a.nif', 'data/meshes/b.nif']).install(ARCHIVE, { kind: 'new', name: MOD }, trash);
+
+      expect(await landed()).toEqual(['Meshes/a.nif', 'Meshes/b.nif']);
+    });
+
+    it('reads them as one FOMOD folder, and installs through it', async () => {
+      const release = ['fomod/ModuleConfig.xml', 'FOMOD/info.xml', '00 Core/foo.esp'];
+
+      await expect(holding(release).install(ARCHIVE, { kind: 'new', name: MOD }, trash)).rejects.toThrow(INSTALLER.xml);
+      expect(await holding(release).install(ARCHIVE, { kind: 'new', name: MOD }, trash, MANUAL)).toMatchObject({ landed: true });
+      expect(await landed()).toEqual(['00 Core/foo.esp', 'FOMOD/ModuleConfig.xml', 'FOMOD/info.xml']);
+    });
+
+    const put = async (at: string, path: string, bytes = ''): Promise<void> => {
+      await mkdir(dirname(join(at, path)), { recursive: true });
+      await writeFile(join(at, path), bytes);
+    };
+    const linked = async (at: string, path: string): Promise<void> => {
+      await mkdir(join(base, 'real'), { recursive: true });
+      await symlink(join(base, 'real'), join(at, path));
+    };
+
+    it('lands one of two files with the same bytes on one path', async () => {
+      const { folder, at } = await extracted();
+      await put(at, 'Data/foo.esp', 'plugin');
+      await put(at, 'data/foo.esp', 'plugin');
+
+      await holding([]).install(folder, { kind: 'new', name: MOD }, trash);
+
+      expect(await landed()).toEqual(['foo.esp']);
+    });
+
+    it.each([
+      ['two files with different content on one path', async (at: string) => {
+        await put(at, 'Data/foo.esp', 'one');
+        await put(at, 'data/FOO.esp', 'other');
+      }, '"Data/foo.esp" and "data/FOO.esp"'],
+      ['a file and a folder on one path', async (at: string) => {
+        await put(at, 'foo.esp');
+        await put(at, 'FOO.esp/readme.txt');
+      }, '"FOO.esp" and "foo.esp"'],
+      ['two links to folders on one path, as it never writes through a link', async (at: string) => {
+        await linked(at, 'Data');
+        await linked(at, 'data');
+      }, '"Data" and "data"'],
+    ])('refuses %s, naming both, and writes nothing', async (_, lay, named) => {
+      const { folder, at } = await extracted();
+      await lay(at);
+
+      await expect(holding([]).install(folder, { kind: 'new', name: MOD }, trash)).rejects.toThrow(`${named} are one path on Windows, and cannot install as one`);
+
+      expect(await readdir(join(instance, 'mods'))).not.toContain(MOD);
+    });
   });
 });
 
