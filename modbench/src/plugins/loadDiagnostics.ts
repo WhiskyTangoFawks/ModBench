@@ -67,8 +67,7 @@ export function publishRuleFileDiagnostics(collection: vscode.DiagnosticCollecti
 }
 
 /** source.md, Decompile and repair, story 1: a Malformed entry's link in the Problems panel, which fires the
- *  gesture on its plugin. Offered where the row's menu offers it: a plugin in a mod, which alone can hold its source,
- *  whose every diagnosis a repair answers. */
+ *  gesture on its plugin. Offered where the row's menu offers it: a repairable plugin in a mod. */
 export const decompileAndRepairLink = (plugin: PluginAddress, place: PluginPlace | undefined, repairable: boolean): vscode.Diagnostic['code'] =>
   repairable && (place === 'inSourceMod' || place === 'inNonSourceMod')
     ? commandLink('decompile and repair', 'modbench.plugin.decompileAndRepair', [plugin])
