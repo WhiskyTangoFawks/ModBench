@@ -38,10 +38,10 @@ public sealed class MoveLastWrittenHandler
 
         if (!RenameSourceTarget.Of(_source, loadOrder, plugin, newName, out var target, out var refused))
             return new MoveLastWrittenResult(refused.Value.Refusal, refused.Value.Message);
-        if (!_source.IsSourceMod(target.Plugin)) return new MoveLastWrittenResult();
+        if (target.Mod.SourceFolder is not { } sourceFolder || !_source.IsSourceMod(target.Plugin)) return new MoveLastWrittenResult();
 
-        // The refs are the repository's, which the record index reads for each plugin its folder sources.
-        using var writing = _held.Writing(HandedPlugins.SourcedFrom(loadOrder, target.Mod.SourceFolder ?? target.Mod.Folder));
+        // The refs sit in the repository's git directory, a path that names no plugin of the folder.
+        using var writing = _held.Writing(HandedPlugins.SourcedFrom(loadOrder, sourceFolder));
         return _source.OverFolder(target.Mod, loadOrder.GameRelease).MoveLastWrittenTo(writing, treeName, newName) switch
         {
             null => new MoveLastWrittenResult(),

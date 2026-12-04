@@ -467,10 +467,10 @@ public sealed class DecompileAndRepairPluginHandlerTests : IDisposable
 
     private sealed class LeavingTheRepairUnmade(IPluginAdapter inner) : DelegatingPluginAdapter(inner)
     {
-        public override Answer<RepairedPlugin, PluginFailure> WriteRepaired(string pluginPath, string destinationPath, GameRelease gameRelease)
+        public override Answer<RepairedPlugin, PluginFailure> WriteRepaired(string pluginPath, ScratchPlugin destination, GameRelease gameRelease)
         {
-            var written = base.WriteRepaired(pluginPath, destinationPath, gameRelease);
-            File.Copy(pluginPath, destinationPath, overwrite: true);
+            var written = base.WriteRepaired(pluginPath, destination, gameRelease);
+            if (written.Holds(out var repaired, out _)) File.Copy(pluginPath, repaired.Path, overwrite: true);
             return written;
         }
 
@@ -479,12 +479,13 @@ public sealed class DecompileAndRepairPluginHandlerTests : IDisposable
 
     private sealed class RepairWrittenWithAnUnplannedRecord(IPluginAdapter inner) : DelegatingPluginAdapter(inner)
     {
-        public override Answer<RepairedPlugin, PluginFailure> WriteRepaired(string pluginPath, string destinationPath, GameRelease gameRelease)
+        public override Answer<RepairedPlugin, PluginFailure> WriteRepaired(string pluginPath, ScratchPlugin destination, GameRelease gameRelease)
         {
-            var written = base.WriteRepaired(pluginPath, destinationPath, gameRelease);
-            var mod = Fallout4Mod.CreateFromBinary(new ModPath(destinationPath), Fallout4Release.Fallout4);
+            var written = base.WriteRepaired(pluginPath, destination, gameRelease);
+            if (!written.Holds(out var repaired, out _)) return written;
+            var mod = Fallout4Mod.CreateFromBinary(new ModPath(repaired.Path), Fallout4Release.Fallout4);
             mod.Npcs.AddNew("Unplanned");
-            mod.WriteToBinary(destinationPath);
+            mod.WriteToBinary(repaired.Path);
             return written;
         }
     }

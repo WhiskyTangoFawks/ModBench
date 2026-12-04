@@ -270,12 +270,15 @@ public sealed class VersionInGitShapeTests : IDisposable
 
     private sealed class RoundTripFailsForEvery(params string[] plugins) : DelegatingPluginAdapter(TestAdapters.Mutagen())
     {
-        public override Task<Answer<string, PluginFailure>> WriteFromTreeAsync(
-            IReadOnlyList<TreeFile> files, string destinationPath,
-            IReadOnlyList<string> masterOrder, LoadOrderSnapshot loadOrder, CancellationToken cancel = default) =>
-            plugins.Contains(Path.GetFileName(destinationPath))
-                ? new ForgedTreeWriteAdapter(DeserializeThenCorruptTheNpc).WriteFromTreeAsync(files, destinationPath, masterOrder, loadOrder, cancel)
-                : TestAdapters.Mutagen().WriteFromTreeAsync(files, destinationPath, masterOrder, loadOrder, cancel);
+        public override async Task<Answer<string, PluginFailure>> WriteFromTreeAsync(
+            IReadOnlyList<TreeFile> files, ScratchPlugin destination,
+            IReadOnlyList<string> masterOrder, LoadOrderSnapshot loadOrder, CancellationToken cancel = default)
+        {
+            var written = await base.WriteFromTreeAsync(files, destination, masterOrder, loadOrder, cancel);
+            return written.Holds(out var path, out _) && plugins.Contains(Path.GetFileName(path))
+                ? await new ForgedTreeWriteAdapter(DeserializeThenCorruptTheNpc).WriteFromTreeAsync(files, destination, masterOrder, loadOrder, cancel)
+                : written;
+        }
 
         private static async Task<IMod> DeserializeThenCorruptTheNpc(string folder, CancellationToken cancel)
         {

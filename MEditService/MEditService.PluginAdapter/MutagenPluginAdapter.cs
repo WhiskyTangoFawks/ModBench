@@ -172,14 +172,14 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
     public Answer<IReadOnlyList<RepairPreview>, PluginFailure> RepairsOf(string pluginPath, GameRelease gameRelease) =>
         PluginFailure.Answer(() => PluginRepair.Preview(File.ReadAllBytes(pluginPath), gameRelease));
 
-    public Answer<RepairedPlugin, PluginFailure> WriteRepaired(string pluginPath, string destinationPath, GameRelease gameRelease)
+    public Answer<RepairedPlugin, PluginFailure> WriteRepaired(string pluginPath, ScratchPlugin destination, GameRelease gameRelease)
     {
         try
         {
             var original = File.ReadAllBytes(pluginPath);
             if (!PluginRepair.Repaired(original, gameRelease).Holds(out var repaired, out var refused)) return refused;
-            File.WriteAllBytes(destinationPath, repaired.Bytes);
-            return new RepairedPlugin(destinationPath, repaired.Made, original);
+            File.WriteAllBytes(destination.PluginPath, repaired.Bytes);
+            return new RepairedPlugin(destination.PluginPath, repaired.Made, original);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -275,9 +275,9 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
         PluginTrees.ReadTreeAsync(files, loadOrder, loadOrder.StringsLanguage, cancel);
 
     public Task<Answer<string, PluginFailure>> WriteFromTreeAsync(
-        IReadOnlyList<TreeFile> files, string destinationPath, IReadOnlyList<string> masterOrder, LoadOrderSnapshot loadOrder,
+        IReadOnlyList<TreeFile> files, ScratchPlugin destination, IReadOnlyList<string> masterOrder, LoadOrderSnapshot loadOrder,
         CancellationToken cancel = default) =>
-        PluginTrees.WriteFromTreeAsync(files, destinationPath, masterOrder, loadOrder, cancel);
+        PluginTrees.WriteFromTreeAsync(files, destination.PluginPath, masterOrder, loadOrder, cancel);
 
     public Task<Answer<PluginSource, PluginFailure>> ReadSourceOfAsync(
         RegisteredPlugin plugin, LoadOrderSnapshot loadOrder, CancellationToken cancel = default) =>

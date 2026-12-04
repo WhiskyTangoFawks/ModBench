@@ -109,9 +109,9 @@ public sealed class PluginTreeReadTests
             .WithPlugin("Morph.esp", mod => mod.Npcs.Add(new Npc(mod) { EditorID = "Npc", FaceMorphs = [new NpcFaceMorph { Index = 7, Unknown = tail }] }))
             .Build();
         var files = await ReadTreeFiles(data, "Morph.esp");
-        var recompiledPath = Path.Combine(Directory.CreateDirectory(Path.Combine(data.DataFolder, "scratch")).FullName, "Morph.esp");
+        using var recompiled = ScratchPlugin.For("Morph.esp");
 
-        (await Adapter.WriteFromTreeAsync(files, recompiledPath, [], EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
+        var recompiledPath = (await Adapter.WriteFromTreeAsync(files, recompiled, [], EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
 
         using var written = Fallout4Mod.CreateFromBinaryOverlay(recompiledPath, Fallout4Release.Fallout4);
         Assert.Equal(tail, Assert.Single(written.Npcs.Single().FaceMorphs.Require()).Unknown.ToArray());
@@ -131,9 +131,9 @@ public sealed class PluginTreeReadTests
             .Build();
         var files = await ReadTreeFiles(data, "Patch.esp");
         var reversed = new[] { "BetaBase.esm", "AlphaBase.esm" };
-        var recompiledPath = Path.Combine(Directory.CreateDirectory(Path.Combine(data.DataFolder, "scratch")).FullName, "Patch.esp");
+        using var recompiled = ScratchPlugin.For("Patch.esp");
 
-        (await Adapter.WriteFromTreeAsync(files, recompiledPath, reversed, EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
+        var recompiledPath = (await Adapter.WriteFromTreeAsync(files, recompiled, reversed, EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
 
         var written = Adapter.ReadContent(
             new ModPath(ModKey.FromFileName("Patch.esp"), recompiledPath), EmptyLoadOrder.Of(GameRelease.Fallout4), PluginStrings.None).Answered();
@@ -155,9 +155,9 @@ public sealed class PluginTreeReadTests
                 writeParams: new BinaryWriteParameters { MastersListContent = MastersListContentOption.NoCheck })
             .Build();
         var files = await ReadTreeFiles(data, "Lower.esp");
-        var recompiledPath = Path.Combine(Directory.CreateDirectory(Path.Combine(data.DataFolder, "scratch")).FullName, "Lower.esp");
+        using var recompiled = ScratchPlugin.For("Lower.esp");
 
-        (await Adapter.WriteFromTreeAsync(files, recompiledPath, ["AlphaBase.esm"], EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
+        var recompiledPath = (await Adapter.WriteFromTreeAsync(files, recompiled, ["AlphaBase.esm"], EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
 
         var written = Adapter.ReadContent(
             new ModPath(ModKey.FromFileName("Lower.esp"), recompiledPath), EmptyLoadOrder.Of(GameRelease.Fallout4), PluginStrings.None).Answered();
@@ -175,9 +175,9 @@ public sealed class PluginTreeReadTests
             })
             .Build();
         var files = await ReadTreeFiles(data, "Order.esp");
-        var recompiledPath = Path.Combine(Directory.CreateDirectory(Path.Combine(data.DataFolder, "scratch")).FullName, "Order.esp");
+        using var recompiled = ScratchPlugin.For("Order.esp");
 
-        (await Adapter.WriteFromTreeAsync(files, recompiledPath, [], EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
+        var recompiledPath = (await Adapter.WriteFromTreeAsync(files, recompiled, [], EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
 
         using var written = Fallout4Mod.CreateFromBinaryOverlay(
             new ModPath(ModKey.FromFileName("Order.esp"), recompiledPath), Fallout4Release.Fallout4);
@@ -202,9 +202,9 @@ public sealed class PluginTreeReadTests
             })
             .Build();
         var files = await ReadTreeFiles(data, "Blocks.esp");
-        var recompiledPath = Path.Combine(Directory.CreateDirectory(Path.Combine(data.DataFolder, "scratch")).FullName, "Blocks.esp");
+        using var recompiled = ScratchPlugin.For("Blocks.esp");
 
-        (await Adapter.WriteFromTreeAsync(files, recompiledPath, [], EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
+        var recompiledPath = (await Adapter.WriteFromTreeAsync(files, recompiled, [], EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
 
         using var written = Fallout4Mod.CreateFromBinaryOverlay(
             new ModPath(ModKey.FromFileName("Blocks.esp"), recompiledPath), Fallout4Release.Fallout4);
@@ -225,9 +225,9 @@ public sealed class PluginTreeReadTests
                 writeParams: new BinaryWriteParameters { NextFormID = NextFormIDOption.NoCheck })
             .Build();
         var files = await ReadTreeFiles(data, "Counter.esp");
-        var recompiledPath = Path.Combine(Directory.CreateDirectory(Path.Combine(data.DataFolder, "scratch")).FullName, "Counter.esp");
+        using var recompiled = ScratchPlugin.For("Counter.esp");
 
-        (await Adapter.WriteFromTreeAsync(files, recompiledPath, [], EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
+        var recompiledPath = (await Adapter.WriteFromTreeAsync(files, recompiled, [], EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
 
         using var written = Fallout4Mod.CreateFromBinaryOverlay(
             new ModPath(ModKey.FromFileName("Counter.esp"), recompiledPath), Fallout4Release.Fallout4);
@@ -255,9 +255,9 @@ public sealed class PluginTreeReadTests
             })
             .Build();
         var files = await ReadTreeFiles(data, "Child.esp");
-        var recompiledPath = Path.Combine(Directory.CreateDirectory(Path.Combine(data.DataFolder, "scratch")).FullName, "Child.esp");
+        using var recompiled = ScratchPlugin.For("Child.esp");
 
-        (await Adapter.WriteFromTreeAsync(files, recompiledPath, ["Base.esm"], EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
+        var recompiledPath = (await Adapter.WriteFromTreeAsync(files, recompiled, ["Base.esm"], EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
 
         using var written = Fallout4Mod.CreateFromBinaryOverlay(
             new ModPath(ModKey.FromFileName("Child.esp"), recompiledPath), Fallout4Release.Fallout4);
@@ -270,9 +270,9 @@ public sealed class PluginTreeReadTests
         using var scratch = new ScratchDirectory("writetree-light-master");
         var loadOrder = LightMasterAndChild.LoadOrderIn(scratch);
         var source = (await Adapter.ReadSourceOfAsync(LightMasterAndChild.ChildIn(loadOrder), loadOrder)).Answered();
-        var recompiledPath = Path.Combine(Directory.CreateDirectory(Path.Combine(scratch, "recompiled")).FullName, LightMasterAndChild.Child.FileName);
+        using var recompiled = ScratchPlugin.For(LightMasterAndChild.Child.FileName);
 
-        (await Adapter.WriteFromTreeAsync(source.Files, recompiledPath, source.Masters, loadOrder)).Answered();
+        var recompiledPath = (await Adapter.WriteFromTreeAsync(source.Files, recompiled, source.Masters, loadOrder)).Answered();
 
         using var written = Adapter.OpenDocuments(
             new ModPath(LightMasterAndChild.Child, recompiledPath), loadOrder, SharedSchemaReflector.Instance.GetSchemas(GameRelease.Starfield), PluginStrings.None).Answered();
@@ -280,18 +280,17 @@ public sealed class PluginTreeReadTests
     }
 
     [Fact]
-    public async Task WriteFromTree_OfAStarfieldTree_WhoseMasterHeaderDoesNotRead_Fails_AndWritesNothing()
+    public async Task WriteFromTree_OfAStarfieldTree_WhoseMasterHeaderDoesNotRead_FailsNamingTheMaster()
     {
         using var scratch = new ScratchDirectory("writetree-unreadable-master");
         var loadOrder = LightMasterAndChild.LoadOrderIn(scratch);
         var source = (await Adapter.ReadSourceOfAsync(LightMasterAndChild.ChildIn(loadOrder), loadOrder)).Answered();
         File.WriteAllBytes(Path.Combine(scratch, LightMasterAndChild.Master.FileName), "not a plugin"u8.ToArray());
-        var recompiledPath = Path.Combine(Directory.CreateDirectory(Path.Combine(scratch, "recompiled")).FullName, LightMasterAndChild.Child.FileName);
+        using var recompiled = ScratchPlugin.For(LightMasterAndChild.Child.FileName);
 
-        var written = await Adapter.WriteFromTreeAsync(source.Files, recompiledPath, source.Masters, loadOrder);
+        var written = await Adapter.WriteFromTreeAsync(source.Files, recompiled, source.Masters, loadOrder);
 
         Assert.Equal(LightMasterAndChild.Master.FileName, Assert.IsType<PluginFailure.MasterUnreadable>(written.Failure()).Master);
-        Assert.False(File.Exists(recompiledPath));
     }
 }
 

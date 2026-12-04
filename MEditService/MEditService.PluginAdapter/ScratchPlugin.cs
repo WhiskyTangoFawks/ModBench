@@ -15,7 +15,7 @@ public sealed class ScratchPlugin : IDisposable
     }
 
     /// <summary>Where to write the plugin. Nothing is there until the caller has written it.</summary>
-    public string PluginPath { get; }
+    internal string PluginPath { get; }
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);
 }

@@ -68,10 +68,10 @@ public interface IPluginAdapter
     /// repairs it, or none.</summary>
     Answer<IReadOnlyList<RepairPreview>, PluginFailure> RepairsOf(string pluginPath, GameRelease gameRelease);
 
-    /// <summary>The plugin with the repair of each malformation it holds written to <paramref name="destinationPath"/>.
+    /// <summary>The plugin with the repair of each malformation it holds written to <paramref name="destination"/>.
     /// Refused, writing nothing, naming every malformation no repair answers. The answer holds what the one read of the
     /// plugin repaired.</summary>
-    Answer<RepairedPlugin, PluginFailure> WriteRepaired(string pluginPath, string destinationPath, GameRelease gameRelease);
+    Answer<RepairedPlugin, PluginFailure> WriteRepaired(string pluginPath, ScratchPlugin destination, GameRelease gameRelease);
 
     /// <summary>Refused unless the plugin <paramref name="written"/> wrote holds every record of the plugin it was made
     /// from, and differs from it only by the repairs of its malformations.</summary>
@@ -109,10 +109,10 @@ public interface IPluginAdapter
         LoadOrderSnapshot loadOrder,
         CancellationToken cancel = default);
 
-    /// <summary>The tree in <paramref name="files"/> compiled to <paramref name="destinationPath"/>,
+    /// <summary>The tree in <paramref name="files"/> compiled to <paramref name="destination"/>,
     /// its masters in <paramref name="masterOrder"/> (ADR-0008). Answers the path it wrote.</summary>
     Task<Answer<string, PluginFailure>> WriteFromTreeAsync(
-        IReadOnlyList<TreeFile> files, string destinationPath, IReadOnlyList<string> masterOrder, LoadOrderSnapshot loadOrder,
+        IReadOnlyList<TreeFile> files, ScratchPlugin destination, IReadOnlyList<string> masterOrder, LoadOrderSnapshot loadOrder,
         CancellationToken cancel = default);
 
     /// <summary>A plugin's binary read as the source tree it would commit.</summary>

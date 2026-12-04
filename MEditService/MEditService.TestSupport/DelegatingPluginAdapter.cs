@@ -52,8 +52,8 @@ public abstract class DelegatingPluginAdapter(IPluginAdapter inner) : IPluginAda
     public virtual Answer<IReadOnlyList<RepairPreview>, PluginFailure> RepairsOf(string pluginPath, GameRelease gameRelease) =>
         inner.RepairsOf(pluginPath, gameRelease);
 
-    public virtual Answer<RepairedPlugin, PluginFailure> WriteRepaired(string pluginPath, string destinationPath, GameRelease gameRelease) =>
-        inner.WriteRepaired(pluginPath, destinationPath, gameRelease);
+    public virtual Answer<RepairedPlugin, PluginFailure> WriteRepaired(string pluginPath, ScratchPlugin destination, GameRelease gameRelease) =>
+        inner.WriteRepaired(pluginPath, destination, gameRelease);
 
     public virtual Answer<RepairedPlugin, PluginFailure> VerifyRepaired(RepairedPlugin written, GameRelease gameRelease) =>
         inner.VerifyRepaired(written, gameRelease);
@@ -74,9 +74,9 @@ public abstract class DelegatingPluginAdapter(IPluginAdapter inner) : IPluginAda
         inner.ReadTreeAsync(files, loadOrder, cancel);
 
     public virtual Task<Answer<string, PluginFailure>> WriteFromTreeAsync(
-        IReadOnlyList<TreeFile> files, string destinationPath, IReadOnlyList<string> masterOrder, LoadOrderSnapshot loadOrder,
+        IReadOnlyList<TreeFile> files, ScratchPlugin destination, IReadOnlyList<string> masterOrder, LoadOrderSnapshot loadOrder,
         CancellationToken cancel = default) =>
-        inner.WriteFromTreeAsync(files, destinationPath, masterOrder, loadOrder, cancel);
+        inner.WriteFromTreeAsync(files, destination, masterOrder, loadOrder, cancel);
 
     public virtual Task<Answer<PluginSource, PluginFailure>> ReadSourceOfAsync(
         RegisteredPlugin plugin, LoadOrderSnapshot loadOrder, CancellationToken cancel = default) =>
