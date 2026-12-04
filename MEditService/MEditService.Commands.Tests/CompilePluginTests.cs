@@ -79,8 +79,12 @@ public sealed class CompilePluginHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task ACompile_HandsTheRecordIndexItsPluginToReadBack_AndIsAnsweredOnlyOnceItHas()
+    public async Task ACompile_HoldsItsPluginAsWrittenFromBeforeItTouchesTheDisk_HandsItToReadBack_AndIsAnsweredOnlyOnceItHas()
     {
+        var file = Path.Combine(_mod.ModFolder, _mod.Plugin.Name);
+        var before = File.ReadAllBytes(file);
+        byte[]? whenBegun = null;
+        _mod.Index.WhenWriting = () => whenBegun = File.ReadAllBytes(file);
         var (handed, held) = (new TaskCompletionSource(), new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously));
         _mod.Index.Answer = () =>
         {
@@ -95,6 +99,9 @@ public sealed class CompilePluginHandlerTests : IDisposable
         Assert.False(compiling.IsCompleted);
         held.SetResult(null);
         Assert.Single((await compiling).Value().Applied);
+        var plugin = $"{_mod.Plugin.Name} ({_mod.Plugin.Origin})";
+        Assert.Equal($"writing {plugin} | hand {plugin} | written {plugin}", string.Join(" | ", _mod.Index.Steps));
+        Assert.Equal(before, whenBegun);
     }
 
     [Fact]

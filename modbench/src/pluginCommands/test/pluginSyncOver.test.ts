@@ -13,6 +13,8 @@ import { renamedPlugin } from '../../test/support/renamedPlugin';
 import type { DataFolderPlugins } from '../../instanceAdapter/instanceAdapter';
 import { knowing, lines, linesDisabling, NOT_INDEXED, PROFILE, synced, type Fact } from './pluginsScene';
 
+const NO_ACTIVE = () => [];
+
 describe('syncPlugins decides the lines plugins.txt converges on, from what the Instance adapter says is provided', () => {
   const inData = (...names: string[]): DataFolderPlugins => ({ kind: 'listed', names: new Set(names) });
   const naming = (...paths: string[]): string[] => paths;
@@ -46,7 +48,7 @@ describe('syncPlugins decides the lines plugins.txt converges on, from what the 
     }), { repositoryOnDisk: repository !== undefined });
     const asked: string[] = [];
     const reading = { ...fake.adapter, modValue: (...args: Parameters<typeof fake.adapter.modValue>) => { asked.push(basename(args[0])); return fake.adapter.modValue(...args); } };
-    const result = await pluginSyncOver(reading, facts === undefined ? NOT_INDEXED : knowing(...facts))();
+    const result = await pluginSyncOver(reading, facts === undefined ? NOT_INDEXED : knowing(...facts), NO_ACTIVE)();
     return { fake, result, asked };
   };
   const handedChanges = (fake: ReturnType<typeof fakeInstanceAdapter>) =>
@@ -78,9 +80,9 @@ describe('syncPlugins decides the lines plugins.txt converges on, from what the 
       modFiles: new Map([['Provider', { origin: 'Provider', folder: '/mods/Provider', files: [fileIn('/mods/Provider', 'MBDevLight.esl')], folders: [], notes: [] }]]),
     }), { repositoryOnDisk: true });
     await renamedPlugin(fake.adapter, { name: 'MBDevLight.esl', origin: 'Provider' }, 'temp.esp');
-    await pluginSyncOver(fake.adapter, NOT_INDEXED)();
+    await pluginSyncOver(fake.adapter, NOT_INDEXED, NO_ACTIVE)();
     await renamedPlugin(fake.adapter, { name: 'temp.esp', origin: 'Provider' }, 'MBDevLight.esl');
-    await pluginSyncOver(fake.adapter, NOT_INDEXED)();
+    await pluginSyncOver(fake.adapter, NOT_INDEXED, NO_ACTIVE)();
 
     let order: readonly string[] = [];
     await fake.adapter.changePluginOrder(PROFILE, (entries) => {
@@ -141,7 +143,7 @@ describe('syncPlugins decides the lines plugins.txt converges on, from what the 
       },
     };
 
-    const result = await pluginSyncOver(enablingLate, NOT_INDEXED)();
+    const result = await pluginSyncOver(enablingLate, NOT_INDEXED, NO_ACTIVE)();
 
     expect(result).toEqual({ applied: false, refusal: 'the manifest of "Late" was not read' });
   });

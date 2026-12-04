@@ -112,10 +112,12 @@ public sealed class MakePatchPluginHandlerTests : IDisposable
         mod.Worldspaces.SelectMany(world => world.SubCells).SelectMany(block => block.Items).SelectMany(subBlock => subBlock.Items);
 
     [Fact]
-    public async Task RecordsGiven_LandInThePluginWritten_EachInTheContainersItsWinningCopySitsIn_AndTheRecordIndexReadsItBack()
+    public async Task RecordsGiven_LandInThePluginWritten_EachInTheContainersItsWinningCopySitsIn_AndTheRecordIndexReadsItBack_HeldAsWrittenFromBeforeTheDisk()
     {
         var renamed = _npc.DeepCopy();
         renamed.EditorID = "PatchedNpc";
+        bool? writtenWhenBegun = null;
+        _index.WhenWriting = () => writtenWhenBegun = File.Exists(PatchPath);
 
         var made = await Handler.Make(Mod, Patch, [], [Given(renamed), Given(_interiorRef), Given(_exteriorRef)]);
 
@@ -129,6 +131,8 @@ public sealed class MakePatchPluginHandlerTests : IDisposable
             (written.Npcs.Single().EditorID, interior.FormKey, interior.Persistent.Single().FormKey, world.FormKey, exterior.FormKey,
                 exterior.Persistent.Single().FormKey, string.Join(", ", written.ModHeader.MasterReferences.Select(master => master.Master.FileName))));
         Assert.Equal([HandedPlugin.ReadBack(patch.Plugin)], Assert.Single(_index.Hands).Require());
+        var plugin = $"{Patch} ({Mod})";
+        Assert.Equal(((bool?)false, $"writing {plugin} | hand {plugin} | written {plugin}"), (writtenWhenBegun, string.Join(" | ", _index.Steps)));
     }
 
     [Fact]

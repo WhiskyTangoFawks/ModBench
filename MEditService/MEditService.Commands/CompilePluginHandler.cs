@@ -23,8 +23,9 @@ public sealed class CompilePluginHandler
         IReadOnlyList<PluginAddress> plugins, CancellationToken cancel = default)
     {
         if (WhyNoPluginCompiles() is { } none) return none;
+        using var writing = _held.Writing(plugins);
         var (landed, refused) = await Each(plugins, _compileService.CompileAsync);
-        await _held.ReadBack(landed.Select(compiled => compiled.Item), cancel);
+        await writing.ReadBack(landed.Select(compiled => compiled.Item), cancel);
         return new CompileResult(
             [.. landed.Select(compiled => new CompiledPlugin(compiled.Item.Name, compiled.Item.Origin, compiled.Outcome))],
             [.. refused.Select(item => new CompileRefused(item.Item, item.Refusal, item.Message))]);

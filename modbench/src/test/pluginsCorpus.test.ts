@@ -11,6 +11,8 @@ import {
 } from './support/corpusFixture';
 import { adapterOver, pluginCommandsOver, readPluginLines } from './support/adapterOver';
 
+const NO_ACTIVE = () => [];
+
 const NOT_INDEXED = { getPlugins: () => Promise.reject(new Error('mEdit is indexing')) };
 const moving = (...names: string[]) => names.map((name) => ({ name, origin: 'SomeMod' }));
 
@@ -18,7 +20,7 @@ async function syncWithGameFolderHolding(dir: string, plugin: string): Promise<P
   const game = join(dir, 'Game');
   await mkdir(join(game, 'Data'), { recursive: true });
   await writeFile(join(game, 'Data', plugin), '');
-  return pluginSyncOver(adapterOver(dir, { gameFolderSettingValue: game }), NOT_INDEXED);
+  return pluginSyncOver(adapterOver(dir, { gameFolderSettingValue: game }), NOT_INDEXED, NO_ACTIVE);
 }
 
 const pluginOrder = async (dir: string): Promise<string[]> =>

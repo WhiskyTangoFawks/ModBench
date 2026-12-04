@@ -12,6 +12,7 @@ import { surfaceManagerRunning, surfaceReadModel, surfaceRefusedWrites, type Man
 import { askQuestion } from './dialog';
 import { moveToTrash } from './trash';
 import { ambientWrites } from './instanceLoader/ambientWrites';
+import { activePlugins } from './instanceLoader/pluginOrder';
 import { diskCheckedBy, nameWrites, writesToldTo } from './repositoriesLib/writesTold';
 import { highlightFollowingFocus } from './drivingLib/highlightFollowsFocus';
 import { createFocusedView, type FocusedView } from './drivingLib/focusedView';
@@ -248,7 +249,8 @@ function buildInstanceSide(own: Own, { instanceRoot, adapter, instance }: Opened
   }, STATUS_READS, (path, value) => modStatuses.readsFile(path, value)));
   const { modSync } = own(modSyncOn({ instance, syncMods: modSyncOver(adapter), channel: outputChannel }));
   own(registerModSyncCommand(modSync));
-  const commandsOfPlugins = pluginCommands({ adapter, client, placeMods: placeModsOver(adapter) });
+  const active = () => activePlugins(instance.value);
+  const commandsOfPlugins = pluginCommands({ adapter, client, placeMods: placeModsOver(adapter), activePlugins: active });
   own(trashSetAsideOn({ client, adapter, trash, reporter: reporterFor('plugin.setAside') }));
   const entryRenames = entryRenameCommands({ adapter, client });
   own(registerFollowRename(followRenames({
@@ -257,7 +259,7 @@ function buildInstanceSide(own: Own, { instanceRoot, adapter, instance }: Opened
     reporter: reporterFor('symbol.followRename'),
   })));
   const plugins = own(pluginsBox.onInstance({
-    instance, commands: commandsOfPlugins, syncPlugins: pluginSyncOver(adapter, askedOnceLoadOrderPut(client)), modStatuses,
+    instance, commands: commandsOfPlugins, syncPlugins: pluginSyncOver(adapter, askedOnceLoadOrderPut(client), active), modStatuses,
     fileReads: fileReadsOver(adapter, (path) => fileAt(instance.value, path)),
   }));
   const downloads = own(createDownloadsView({

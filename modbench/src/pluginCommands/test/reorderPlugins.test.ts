@@ -51,10 +51,10 @@ describe('reorderPlugins hands the adapter a move decided against the order it h
     const AB = plain(THREE, { 'B.esp': { masters: ['A.esp'] } });
     const masterOf = (master: string, dependant: string) => `"${master}" is a master of "${dependant}", so it must load before it.`;
 
-    interface Move { order: readonly string[]; facts: Fact[]; moved: string; drop: PluginsDrop; withNoLine?: string[]; disabled?: string[] }
-    const run = async ({ order, facts, moved, drop, withNoLine = [], disabled = [] }: Move) => {
+    interface Move { order: readonly string[]; facts: Fact[]; moved: string; drop: PluginsDrop; withNoLine?: string[]; disabled?: string[]; active?: string[] }
+    const run = async ({ order, facts, moved, drop, withNoLine = [], disabled = [], active = [] }: Move) => {
       const fake = fakeInstanceAdapter(readingFixture({ pluginOrder: linesDisabling(order, disabled), dataFolderPlugins: { kind: 'listed', names: new Set(withNoLine) } }));
-      const result = await pluginCommandsWith(fake.adapter, knowing(...facts)).reorderPlugins(moving(moved), drop);
+      const result = await pluginCommandsWith(fake.adapter, knowing(...facts), undefined, () => moving(...active)).reorderPlugins(moving(moved), drop);
       return { fake, result };
     };
 
@@ -62,8 +62,8 @@ describe('reorderPlugins hands the adapter a move decided against the order it h
       ['a master dropped below its dependant', { order: THREE, facts: AB, moved: 'A.esp', drop: { kind: 'winningEnd' } }, masterOf('A.esp', 'B.esp')],
       ['a master named in another case than its line', { order: THREE, facts: plain(THREE, { 'B.esp': { masters: ['a.ESP'] } }), moved: 'A.esp', drop: { kind: 'winningEnd' } }, masterOf('A.esp', 'B.esp')],
       ['a master dropped directly after its dependant', { order: THREE, facts: AB, moved: 'A.esp', drop: { kind: 'after', name: 'B.esp' } }, masterOf('A.esp', 'B.esp')],
-      ['a name two origins hold, judged by the copy in the load order',
-        { order: THREE, facts: [{ name: 'A.esp' }, { name: 'B.esp', origin: 'Other', inLoadOrder: false }, { name: 'B.esp', masters: ['A.esp'] }, { name: 'C.esp' }], moved: 'A.esp', drop: { kind: 'winningEnd' } },
+      ['a name two origins hold, judged by the copy the instance has active',
+        { order: THREE, facts: [{ name: 'A.esp' }, { name: 'B.esp', origin: 'Other' }, { name: 'B.esp', masters: ['A.esp'] }, { name: 'C.esp' }], moved: 'A.esp', drop: { kind: 'winningEnd' }, active: ['B.esp'] },
         masterOf('A.esp', 'B.esp')],
       ['a disabled plugin held once, which is not in the load order',
         { order: THREE, facts: plain(THREE, { 'B.esp': { masters: ['A.esp'], inLoadOrder: false } }), moved: 'A.esp', drop: { kind: 'winningEnd' } }, masterOf('A.esp', 'B.esp')],
@@ -88,8 +88,8 @@ describe('reorderPlugins hands the adapter a move decided against the order it h
         { order: ['DLCRobot.esm', 'A.esp', 'X.esp'], facts: plain(['DLCRobot.esm', 'A.esp', 'X.esp'], { 'X.esp': { masters: ['Fallout4.esm', 'DLCRobot.esm'] } }), moved: 'X.esp', drop: { kind: 'losingEnd' }, withNoLine: ['DLCRobot.esm'] }],
       ['a master dropped below its dependant, where a plugin the game loads with no line hoists it above both',
         { order: ['Q.esp', 'P.esp'], facts: [{ name: 'DLCRobot.esm', isMaster: true, masters: ['Q.esp'] }, { name: 'Q.esp' }, { name: 'P.esp', masters: ['Q.esp'] }], moved: 'Q.esp', drop: { kind: 'winningEnd' }, withNoLine: ['DLCRobot.esm'] }],
-      ['a name two origins hold when neither is in the load order',
-        { order: THREE, facts: [{ name: 'A.esp' }, { name: 'B.esp', origin: 'Other', inLoadOrder: false }, { name: 'B.esp', masters: ['A.esp'], inLoadOrder: false }, { name: 'C.esp' }], moved: 'A.esp', drop: { kind: 'winningEnd' } }],
+      ['a name two origins hold when the instance has neither active',
+        { order: THREE, facts: [{ name: 'A.esp' }, { name: 'B.esp', origin: 'Other' }, { name: 'B.esp', masters: ['A.esp'] }, { name: 'C.esp' }], moved: 'A.esp', drop: { kind: 'winningEnd' } }],
       ['a master dropped below a disabled line that lists it, which the game does not load',
         { order: THREE, facts: AB, moved: 'A.esp', drop: { kind: 'winningEnd' }, disabled: ['B.esp'] }],
     ])('lets %s land', async (_, move) => {

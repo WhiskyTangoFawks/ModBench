@@ -28,6 +28,8 @@ import { manifestedIn } from './support/modStatusFixture';
 import { NO_DEPLOYMENT_FOLDER } from './support/noDeploymentFolder';
 import { InMemoryMEditClient } from './support/InMemoryMEditClient';
 
+const NO_ACTIVE = () => [];
+
 
 const NOT_INDEXED = { getPlugins: () => Promise.reject(new Error('mEdit is indexing')) };
 const PROFILE = 'Default';
@@ -79,7 +81,7 @@ async function wiredInstance(): Promise<{
   views.push(pluginsOver({
     instance, adapter,
     syncPlugins: () => {
-      const run = pluginSyncOver(adapter, NOT_INDEXED)();
+      const run = pluginSyncOver(adapter, NOT_INDEXED, NO_ACTIVE)();
       syncs.push(run);
       return run;
     },
@@ -147,7 +149,7 @@ describe('a clone opened before its mods are restored (plugins.md, The tree, sto
     const adapter = adapterOver(root, { gameFolderSettingValue: join(root, 'Game') });
     const instance = new Instance({ gameFolderSettingId: GAME_FOLDER_SETTING_ID, adapter, log: { info: () => {}, warn: () => {}, error: () => {} }, medit: new InMemoryMEditClient(), workspace: fakeWorkspace() });
     instances.push(instance);
-    const plugins = pluginsOver({ instance, adapter, syncPlugins: pluginSyncOver(adapter, NOT_INDEXED) });
+    const plugins = pluginsOver({ instance, adapter, syncPlugins: pluginSyncOver(adapter, NOT_INDEXED, NO_ACTIVE) });
     views.push(plugins);
 
     await instance.refresh();
@@ -179,7 +181,7 @@ describe('the game folder not found, across the whole instance', () => {
     instances.push(instance);
     toolboxes.push(new ToolboxProvider({ instance, channel, deploymentFolder: NO_DEPLOYMENT_FOLDER, pluginsTxtPlace: () => Promise.resolve({ why: 'none' }) }));
     const { modSync } = modSyncOn({ instance, channel, syncMods: modSyncOver(fake.adapter) });
-    const plugins = pluginsOver({ instance, adapter: fake.adapter, syncPlugins: pluginSyncOver(fake.adapter, NOT_INDEXED) });
+    const plugins = pluginsOver({ instance, adapter: fake.adapter, syncPlugins: pluginSyncOver(fake.adapter, NOT_INDEXED, NO_ACTIVE) });
     views.push(plugins);
 
     await instance.refresh();

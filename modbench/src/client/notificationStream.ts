@@ -105,7 +105,7 @@ interface SseNotificationSubscriberDeps {
   reconnectDelayMs?: number;
 }
 
-const DEFAULT_RECONNECT_DELAY_MS = 2000;
+export const DEFAULT_RECONNECT_DELAY_MS = 2000;
 
 // Splits the raw SSE byte stream on the blank line every frame ends with, tolerant of the
 // server's leading `: connected` comment (backend SseNotificationPublisher).
@@ -165,7 +165,7 @@ function parseFrame(frame: string): NotificationEvent | undefined {
   return parseNotificationEvent(dataLine.slice('data:'.length).trim());
 }
 
-function delay(ms: number): Promise<void> {
+export function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 

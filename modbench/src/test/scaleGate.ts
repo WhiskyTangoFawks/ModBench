@@ -41,6 +41,8 @@ import { heardChanges } from '../symbols/heardChanges';
 import { SCRIPTS_READ } from '../symbols/scriptLanguage';
 import { registerDeployCommands } from '../toolbox/deployGesture';
 
+const NO_ACTIVE = () => [];
+
 /** The work a gesture causes at each layer. */
 export interface Cost {
   /** The file system calls from the gesture until its value lands, or until it settles when none lands; its own writes too. */
@@ -376,7 +378,7 @@ export async function costOf(mods: number, gesture: Gesture): Promise<Cost & {
   const pluginsView = pluginsBox.onInstance({
     instance: pluginsInstance, commands: pluginCommandsWith(adapter), modStatuses: NO_MOD_STATUSES,
     fileReads: pending.tracked(fileReadsOver(adapter, (path) => fileAt(instance.value, path))),
-    syncPlugins: pending.tracked({ run: pluginSyncOver(adapter, counted) }).run,
+    syncPlugins: pending.tracked({ run: pluginSyncOver(adapter, counted, NO_ACTIVE) }).run,
   });
   const pluginsTree = present(treeViews.mock.calls.find(([id]) => id === PLUGINS_KEY_ARGS.view), 'the Plugins view')[1].treeDataProvider;
   const owned = [landingSubscription, statusing, statuses, open, modsTree, ...decorations, ...conflictTable, pluginsView, pluginsBox];

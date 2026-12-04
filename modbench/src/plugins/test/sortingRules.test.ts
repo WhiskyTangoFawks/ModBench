@@ -78,13 +78,13 @@ describe('the sorting rules, read again (ADR-0029, Consequences, bullet 4)', () 
 });
 
 describe('a name two plugins hold (ADR-0026)', () => {
-  it('is judged as its active plugin, by the view and by a move alike', async () => {
+  it('is judged as the plugin the instance has active, by the view and by a move alike, while mEdit\'s load order lags', async () => {
     const order = ['A.esp', 'B.esp', 'C.esp'];
     const client = clientHoldingNothing();
     const { adapter } = fakeInstanceAdapter(readingFixture({ pluginOrder: order.map((name) => ({ name, enabled: true })) }));
     const facts = factsOver(order.map((name) => ({ name })), { client, commandsClient: client, adapter });
     await facts.reconciled([
-      heldA(), heldA({ name: 'B.esp', masters: ['C.esp'] }), heldA({ name: 'B.esp', origin: 'Disabled', masters: ['A.esp'], inLoadOrder: false }), heldA({ name: 'C.esp' }),
+      heldA(), heldA({ name: 'B.esp', masters: ['C.esp'], inLoadOrder: false }), heldA({ name: 'B.esp', origin: 'Disabled', masters: ['A.esp'] }), heldA({ name: 'C.esp' }),
     ]);
 
     const moved = await host.run('modbench.plugin.move', new AgentCall([{ kind: 'plugin', plugin: { name: 'A.esp', origin: 'SomeMod' } }], { drop: { kind: 'winningEnd' } }));

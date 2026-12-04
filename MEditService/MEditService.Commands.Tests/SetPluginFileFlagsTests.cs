@@ -43,18 +43,24 @@ public sealed class SetPluginFileFlagsHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task SettingFlags_HandsTheRecordIndexToReadBackOnlyThePluginsTheLoadOrderHolds()
+    public async Task SettingFlags_HoldsThePluginsTheLoadOrderHoldsAsWrittenFromBeforeItTouchesTheDisk_AndHandsOnlyThemToReadBack()
     {
         using var data = new PluginFixtureBuilder("set-plugin-file-flags-held").WithPlugin("Held.esp").Build();
         var holder = new LoadOrderHolder();
         holder.Apply(SnapshotPlugins.Snapshot(data.DataFolder, data.InstanceRoot, GameRelease.Fallout4, data.Plugins));
         var held = Assert.Single(data.Plugins);
         var index = HandedWrites.Create();
+        var before = File.ReadAllBytes(held.Path);
+        byte[]? whenBegun = null;
+        index.WhenWriting = () => whenBegun = File.ReadAllBytes(held.Path);
 
         var result = await TestEditService.SetPluginFileFlagsHandler(holder, index.Queries)
             .Set([Small(held.Path), Small(PluginHolding("Loose.esp", 0x800))], GameRelease.Fallout4);
 
         Assert.Equal(2, result.Applied.Count);
         Assert.Equal([HandedPlugin.ReadBack(held.Key)], Assert.Single(index.Hands).Require());
+        var plugin = $"{held.Key.Name} ({held.Key.Origin})";
+        Assert.Equal($"writing {plugin} | hand {plugin} | written {plugin}", string.Join(" | ", index.Steps));
+        Assert.Equal(before, whenBegun);
     }
 }

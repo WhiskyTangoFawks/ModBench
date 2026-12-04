@@ -26,8 +26,6 @@ internal sealed class HeldWrites(IQueries index, ILogger<HeldWrites> logger)
         .. sources.Distinct(PluginAddress.Comparer).Select(HandedPlugin.ReadBackSource),
     ];
 
-    internal Task ReadBack(IEnumerable<PluginAddress> files, CancellationToken cancel) => Hand(ReadBackOf(files, []), cancel);
-
     /// <summary>A write the record index cannot read, and why, which the writer knows without handing it.</summary>
     internal void Unread(string reason) => logger.LogWarning("A write landed that the record index has not read: {Message}", reason);
 
@@ -41,6 +39,8 @@ internal sealed class HeldWrites(IQueries index, ILogger<HeldWrites> logger)
         {
             using (this) return held.Hand(written, cancel);
         }
+
+        internal Task ReadBack(IEnumerable<PluginAddress> files, CancellationToken cancel) => Handed(ReadBackOf(files, []), cancel);
 
         internal Task ReadBackSource(IEnumerable<PluginAddress> sources, CancellationToken cancel) => Handed(ReadBackOf([], sources), cancel);
 

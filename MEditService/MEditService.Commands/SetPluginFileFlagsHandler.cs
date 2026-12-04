@@ -52,8 +52,9 @@ public sealed class SetPluginFileFlagsHandler
     /// <summary>Answers once the record index has read back each plugin the load order holds that was written.</summary>
     public async Task<SetPluginFileFlagsResult> Set(IReadOnlyList<PluginFileFlagsToSet> files, GameRelease gameRelease, CancellationToken cancel = default)
     {
+        using var writing = _held.Writing(PluginsWritten(files.Select(file => file.Path)));
         var ((applied, refused), written) = WrittenFiles.Of(() => SetEach(files, gameRelease));
-        await _held.ReadBack(PluginsWritten(applied.Select(set => set.Path)), cancel);
+        await writing.ReadBack(PluginsWritten(applied.Select(set => set.Path)), cancel);
         return new SetPluginFileFlagsResult(applied, refused, written);
     }
 
