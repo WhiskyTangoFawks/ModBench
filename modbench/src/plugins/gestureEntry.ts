@@ -65,7 +65,7 @@ export interface PluginsKeyContext {
 /** `isEnabled` reads the plugin's line as it is now, not as the row was built. */
 export function pluginsKeyContext(
   selection: readonly PluginsTreeNode[], isEnabled: (row: RowOf<'plugin'>) => boolean,
-  repairedWith: (row: RowOf<'plugin'>) => readonly PluginAddress[] | undefined,
+  repairedWith: (plugin: PluginAddress) => readonly PluginAddress[] | undefined,
 ): PluginsKeyContext {
   const plugins = selection.filter(isOf(['plugin']));
   const selected = new Set(plugins.map((row) => exactPluginAddressKey({ name: row.plugin.name, origin: row.origin })));
@@ -80,7 +80,7 @@ export function pluginsKeyContext(
     allInNonSourceMod: every(selection, (row) => row.kind === 'plugin' && hasFlags(row, 'inNonSourceMod')),
     allInSourceMod: every(selection, (row) => row.kind === 'plugin' && hasFlags(row, 'inSourceMod')),
     allRepairable: every(selection, (row) => row.kind === 'plugin'
-      && repairedWith(row)?.every((other) => selected.has(exactPluginAddressKey(other))) === true),
+      && repairedWith({ name: row.plugin.name, origin: row.origin })?.every((other) => selected.has(exactPluginAddressKey(other))) === true),
     // A plugin row carries no creatable fact and needs none: its own pick lists only creatable
     // types (plugins.md, Create record, story 1; "No dead entries").
     singleCreatable: creatableCandidate !== undefined

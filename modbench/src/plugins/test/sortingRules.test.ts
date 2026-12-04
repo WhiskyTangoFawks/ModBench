@@ -3,14 +3,15 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('vscode', () => import('../../test/support/vscodeHost'));
 
 import { DiagnosticSeverity, host } from '../../test/support/vscodeHost';
-import { deferred, factsOver, settle, type Shown, pluginsOver } from '../../test/support/pluginsOver';
+import { clientHoldingNothing, deferred, factsOver, settle, type Shown, pluginsOver } from '../../test/support/pluginsOver';
+import { AgentCall } from '../../drivingLib/agentGesture';
 import type { FileReads } from '../../sortingRules/lootConditions';
 import { READ_SORTING_RULE_FILES } from '../../test/support/readSortingRuleFiles';
 import type { InstanceValue } from '../../instanceLoader/instance';
 import { FileConflictLookup } from '../../instanceLoader/fileConflictIndex';
 import { type OriginFile } from '../../instanceAdapter/instanceAdapter';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
-import { fileIn } from '../../test/support/fakeInstanceAdapter';
+import { fakeInstanceAdapter, fileIn, readingFixture } from '../../test/support/fakeInstanceAdapter';
 import type { SortingRuleFiles } from '../../sortingRules/lootMetadata';
 import { A, B, Facts, held, masterFlagAfterB, over, rowOf } from './rowStatusScene';
 import { SOME_MOD, heldNamed, linesOf, scene, valueOf } from './treeScene';
@@ -73,6 +74,25 @@ describe('the sorting rules, read again (ADR-0029, Consequences, bullet 4)', () 
     await settle();
 
     expect(read).toBe(0);
+  });
+});
+
+describe('a name two plugins hold (ADR-0026)', () => {
+  it('is judged as the plugin the instance has active, by the view and by a move alike, while mEdit\'s load order lags', async () => {
+    const order = ['A.esp', 'B.esp', 'C.esp'];
+    const client = clientHoldingNothing();
+    const { adapter } = fakeInstanceAdapter(readingFixture({ pluginOrder: order.map((name) => ({ name, enabled: true })) }));
+    const facts = factsOver(order.map((name) => ({ name })), { client, commandsClient: client, adapter });
+    await facts.reconciled([
+      heldA(), heldA({ name: 'B.esp', masters: ['C.esp'], inLoadOrder: false }), heldA({ name: 'B.esp', origin: 'Disabled', masters: ['A.esp'] }), heldA({ name: 'C.esp' }),
+    ]);
+
+    const moved = await host.run('modbench.plugin.move', new AgentCall([{ kind: 'plugin', plugin: { name: 'A.esp', origin: 'SomeMod' } }], { drop: { kind: 'winningEnd' } }));
+
+    const broken = '"C.esp" is a master of "B.esp", so it must load before it.';
+    expect([texts('modbench-sorting-errors'), moved]).toEqual([
+      [broken, broken], { applied: true, outcome: { landed: [{ name: 'A.esp', origin: 'SomeMod' }], refused: [] } },
+    ]);
   });
 });
 

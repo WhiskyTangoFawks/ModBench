@@ -12,7 +12,7 @@ import { rowsOf } from './selectedRows';
 import { bundledBackendPath, spawnPiped } from './bundledBackend';
 import { backendLogLevelArgs, makeBackendLogForwarder, type BackendLogChannel } from './backendLog';
 import { BackendLifecycle, type BackendLifecycleOptions } from './backendLifecycle';
-import { SseNotificationSubscriber, type ListenerThrows } from './notificationStream';
+import { DEFAULT_RECONNECT_DELAY_MS, delay, SseNotificationSubscriber, type ListenerThrows } from './notificationStream';
 import { createLoadOrderSender, type LoadOrderSender, type SweepEnd } from './loadOrderSender';
 import { createUnsavedHandOver, type UnsavedHandOver } from './unsavedHandOver';
 import { keepLoadOrderStatus, type LoadOrderStatusKeeper } from './loadOrderStatusKeeper';
@@ -71,6 +71,7 @@ interface HttpMEditClientDeps {
   log?: Log;
   listenerThrows: ListenerThrows;
   timeoutMs?: number;
+  /** Between tries to reach mEdit again, as its notification stream and a told write's end do. */
   reconnectDelayMs?: number;
 }
 
@@ -133,6 +134,7 @@ class HttpMEditClient implements MEditClient {
   private readonly problemsHeld = heldResults(problemsDivision);
   private readonly filePathsHeld = heldResults(filePathsDivision);
   private readonly timeoutMs: number;
+  private readonly retryMs: number;
   private readonly lifecycle: BackendLifecycle;
   private readonly notifications: SseNotificationSubscriber;
   private readonly loadOrder: LoadOrderSender;
@@ -147,6 +149,7 @@ class HttpMEditClient implements MEditClient {
   constructor(deps: HttpMEditClientDeps) {
     this.log = deps.log ?? SILENT_LOG;
     this.timeoutMs = deps.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
+    this.retryMs = deps.reconnectDelayMs ?? DEFAULT_RECONNECT_DELAY_MS;
     this.fetchImpl = deps.fetch ?? createUnlimitedFetch();
     this.notifications = new SseNotificationSubscriber({
       openStream: (signal) => openNotificationStream(this.apiClient, signal),
@@ -248,26 +251,40 @@ class HttpMEditClient implements MEditClient {
   loadOrdersHanded(): number { return this.loadOrder.handed(); }
   signalChange(paths: readonly string[]): Promise<void> { return this.loadOrder.signalChange(paths); }
 
+  // The identity is Modbench's, so a begin whose answer is lost is still ended: mEdit answers 404 for one it never opened.
   async beginOwnWrite(paths: readonly string[]): Promise<OwnWrite> {
     const api = this.startedApiClient;
     if (api === undefined) return NO_OWN_WRITE;
     const id = randomUUID();
     try {
       const { error, response } = await api.POST('/own-writes', { body: { id, paths: [...paths] } });
-      if (response.ok) return { end: () => this.endOwnWrite(api, id) };
-      this.log.error(`[HttpMEditClient] beginOwnWrite failed (${response.status}): ${errorText(error)}`);
+      if (!response.ok) this.log.error(`[HttpMEditClient] beginOwnWrite failed (${response.status}): ${errorText(error)}`);
     } catch (e) {
       this.log.error(`[HttpMEditClient] beginOwnWrite threw: ${errorMessage(e)}`);
     }
-    return NO_OWN_WRITE;
+    return {
+      end: async () => {
+        const unheard = await this.endUnheard(api, id);
+        if (unheard === undefined) return;
+        this.log.error(`[HttpMEditClient] endOwnWrite: ${unheard}; trying again while mEdit runs`);
+        void this.endOwnWriteAgain(api, id);
+      },
+    };
   }
 
-  private async endOwnWrite(api: ApiClient, id: string): Promise<void> {
+  // mEdit holds the write's plugins until it hears the end, so an end that does not reach it is tried again, without the
+  // gesture waiting, until Modbench stops that mEdit or mEdit restarts on another port.
+  private async endOwnWriteAgain(api: ApiClient, id: string): Promise<void> {
+    do await delay(this.retryMs);
+    while (this.startedApiClient === api && this.lifecycle.status !== 'stopped' && await this.endUnheard(api, id) !== undefined);
+  }
+
+  private async endUnheard(api: ApiClient, id: string): Promise<string | undefined> {
     try {
       const { error, response } = await api.DELETE('/own-writes/{id}', { params: { path: { id } } });
-      if (!response.ok) this.log.error(`[HttpMEditClient] endOwnWrite failed (${response.status}): ${errorText(error)}`);
+      return response.ok || response.status === 404 ? undefined : `failed (${response.status}): ${errorText(error)}`;
     } catch (e) {
-      this.log.error(`[HttpMEditClient] endOwnWrite threw: ${errorMessage(e)}`);
+      return `threw: ${errorMessage(e)}`;
     }
   }
 

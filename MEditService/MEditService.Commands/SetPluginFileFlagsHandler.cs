@@ -52,12 +52,13 @@ public sealed class SetPluginFileFlagsHandler
     /// <summary>Answers once the record index has read back each plugin the load order holds that was written.</summary>
     public async Task<SetPluginFileFlagsResult> Set(IReadOnlyList<PluginFileFlagsToSet> files, GameRelease gameRelease, CancellationToken cancel = default)
     {
-        var ((applied, refused), written) = WrittenFiles.Of(() => SetEach(files, gameRelease));
-        await _held.ReadBack(PluginsWritten(applied.Select(set => set.Path)), cancel);
+        using var writing = _held.Writing(PluginsWritten(files.Select(file => file.Path)));
+        var ((applied, refused), written) = WrittenFiles.Of(() => SetEach(writing, files, gameRelease));
+        await writing.ReadBack(PluginsWritten(applied.Select(set => set.Path)), cancel);
         return new SetPluginFileFlagsResult(applied, refused, written);
     }
 
-    private (List<PluginFileFlagsSet> Applied, List<PluginFileFlagRefused> Refused) SetEach(IReadOnlyList<PluginFileFlagsToSet> files, GameRelease gameRelease)
+    private (List<PluginFileFlagsSet> Applied, List<PluginFileFlagRefused> Refused) SetEach(OwnWriteMark mark, IReadOnlyList<PluginFileFlagsToSet> files, GameRelease gameRelease)
     {
         var known = GameCodecs.For(gameRelease).LoadFlags;
         List<PluginFileFlagsSet> applied = [];
@@ -66,7 +67,7 @@ public sealed class SetPluginFileFlagsHandler
         {
             if (file.Flags.Keys.FirstOrDefault(name => !known.ContainsKey(name)) is { } unknown)
                 refused.Add(new PluginFileFlagRefused(file.Path, PluginFileFlagRefusal.UnknownFlag, $"'{unknown}' is no load flag of {gameRelease}"));
-            else if (_plugins.SetLoadFlags(file.Path, file.Flags, gameRelease).Holds(out var hash, out var failure))
+            else if (_plugins.SetLoadFlags(mark, file.Path, file.Flags, gameRelease).Holds(out var hash, out var failure))
                 applied.Add(new PluginFileFlagsSet(file.Path, hash));
             else refused.Add(new PluginFileFlagRefused(file.Path, RefusalOf(failure), failure.Reason));
         }

@@ -209,7 +209,7 @@ export function createPluginsView(deps: PluginsViewDeps): PluginsView {
 }
 
 function publishKeyContext(selection: readonly PluginsTreeNode[], tree: PluginsTreeProvider): void {
-  for (const [name, value] of Object.entries(pluginsKeyContext(selection, (row) => tree.isEnabled(row), (row) => tree.repairedWith(row)))) {
+  for (const [name, value] of Object.entries(pluginsKeyContext(selection, (row) => tree.isEnabled(row), (plugin) => tree.facts.rows.repairedWith(plugin)))) {
     void vscode.commands.executeCommand('setContext', `modbench.plugin.${name}`, value);
   }
 }

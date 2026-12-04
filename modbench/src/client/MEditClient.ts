@@ -1,4 +1,5 @@
 import type { Message } from '../ports/phrase';
+import type { OwnWrite } from '../ports/writeSink';
 import type { components } from '../wire/generated/api';
 import {
   type PluginMetadata, type PluginDiagnosisReport,
@@ -91,7 +92,7 @@ export interface NotificationPayloads {
   'files-set-aside': FilesSetAside;
 }
 
-export interface OwnWrite { end(): Promise<void> }
+export type { OwnWrite };
 
 /** Files mEdit set aside in `folder` in place of overwriting them, each by its forward-slash path in it and named as it was. */
 export interface FilesSetAside { readonly folder: string; readonly paths: readonly string[] }

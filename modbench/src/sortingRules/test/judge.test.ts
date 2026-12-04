@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { judge, type PluginFacts, type PluginFactsOf } from '../judge';
+import { judge, judgedFacts, type PluginFacts, type PluginFactsOf } from '../judge';
 import { factsFrom } from '../../test/support/pluginOrderFacts';
 
 const ref = (filename: string) => ({ origin: 'Mod', filename });
@@ -160,5 +160,19 @@ describe('judge: the game\'s sorting rules held against the order the game loads
 
     expect(judged.order).toEqual(['Mod.esm', 'Creation.esm']);
     expect(rulesOf(judged)).toEqual(['gameMoves']);
+  });
+});
+
+describe('judgedFacts: which plugin of a name a rule judges (ADR-0026)', () => {
+  const copy = (origin: string) => ({ filename: 'B.esp', origin, masters: [origin], blueprint: false, master: false, description: '' });
+  const READ = [copy('Active'), copy('Other')];
+
+  it.each([
+    ['the active one of two', READ, 'active', 'Active'],
+    ['none of two, with neither active', READ, undefined, undefined],
+    ['the only one, with none active', [copy('Other')], undefined, 'Other'],
+    ['none, when the active one is not read', [copy('Other')], 'Active', undefined],
+  ])('judges %s', (_, read, active, judged) => {
+    expect(judgedFacts(read, () => active)('b.ESP')?.origin).toBe(judged);
   });
 });

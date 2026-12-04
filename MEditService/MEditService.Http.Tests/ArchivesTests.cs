@@ -16,7 +16,7 @@ public sealed class ArchiveContentsApiTests(LoadedApiFixture<TestPluginFixture> 
     [Fact]
     public async Task AnArchive_IsAnsweredWithTheFilesItHolds()
     {
-        Assert.Null(new ArchivePacker(new ModFolderRepository()).Pack(
+        Assert.Null(new ArchivePacker(new ModFolderRepository()).Pack(TestMarks.Unheld,
             _root, "Mod - Main.ba2", [new ArchiveFile("scripts/a.pex", () => new MemoryStream([1]))], new Ba2Variant(1, Ba2Contents.General, Compressed: false)));
         var archive = Path.Combine(_root, "Mod - Main.ba2");
 
@@ -31,7 +31,7 @@ public sealed class ArchiveContentsApiTests(LoadedApiFixture<TestPluginFixture> 
     [Fact]
     public async Task AFileOfAnArchive_IsAnsweredWithItsBytes_AndAMissingOneIs404()
     {
-        Assert.Null(new ArchivePacker(new ModFolderRepository()).Pack(
+        Assert.Null(new ArchivePacker(new ModFolderRepository()).Pack(TestMarks.Unheld,
             _root, "Mod - Main.ba2", [new ArchiveFile("scripts/a.pex", () => new MemoryStream([7, 8]))], new Ba2Variant(1, Ba2Contents.General, Compressed: false)));
         var archive = System.Text.Json.JsonSerializer.Serialize(Path.Combine(_root, "Mod - Main.ba2"));
 
@@ -56,7 +56,7 @@ public sealed class ArchiveCopiesApiTests(LoadedApiFixture<TestPluginFixture> lo
     [Fact]
     public async Task TheCopiesOfAnArchive_AreAnsweredWithTheSizeAndHashOfEach()
     {
-        Assert.Null(new ArchivePacker(new ModFolderRepository()).Pack(
+        Assert.Null(new ArchivePacker(new ModFolderRepository()).Pack(TestMarks.Unheld,
             _root, "Mod - Main.ba2", [new ArchiveFile("scripts/a.pex", () => new MemoryStream("script"u8.ToArray()))], new Ba2Variant(1, Ba2Contents.General, Compressed: false)));
         var archive = JsonSerializer.Serialize(Path.Combine(_root, "Mod - Main.ba2"));
 

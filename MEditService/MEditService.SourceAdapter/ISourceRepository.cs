@@ -92,25 +92,25 @@ public interface ISourceRepository : ISourceRepositoryReads
     /// <summary>The plugin's source in the working tree becomes <paramref name="tree"/>, the whole-mod door's,
     /// and the last-compile ref names only the binary it was read from. A failure leaves both as they
     /// were.</summary>
-    SourceFailure? ReplaceSourceFrom(PluginAddress plugin, IReadOnlyList<TreeFile> tree, string binarySha256);
+    SourceFailure? ReplaceSourceFrom(OwnWriteMark mark, PluginAddress plugin, IReadOnlyList<TreeFile> tree, string binarySha256);
 
     /// <summary>As <see cref="ReplaceSourceFrom"/>, but each tree folder named for the plugin, in any case, is first moved
     /// aside whole. Answers each one's path now and the path it had, in the source folder.</summary>
-    Answer<IReadOnlyList<AsideTree>, SourceFailure> ReplaceSourceMovingAside(PluginAddress plugin, IReadOnlyList<TreeFile> tree, string binarySha256);
+    Answer<IReadOnlyList<AsideTree>, SourceFailure> ReplaceSourceMovingAside(OwnWriteMark mark, PluginAddress plugin, IReadOnlyList<TreeFile> tree, string binarySha256);
 
     /// <summary>The plugin's source alone committed on the checked-out branch as <paramref name="baseline"/>, then
     /// <paramref name="repaired"/>, all or nothing, each unless the branch holds it. The last-compile ref then names
     /// <paramref name="binarySha256"/>.</summary>
-    SourceFailure? CommitRepair(PluginAddress plugin, TreeCommit baseline, TreeCommit repaired, string binarySha256);
+    SourceFailure? CommitRepair(OwnWriteMark mark, PluginAddress plugin, TreeCommit baseline, TreeCommit repaired, string binarySha256);
 
     /// <summary>What Modbench last wrote for the plugin, filed under <paramref name="treeName"/>, becomes
     /// <paramref name="newName"/>'s. A failure leaves it where it was.</summary>
-    SourceFailure? MoveLastWrittenTo(string treeName, string newName);
+    SourceFailure? MoveLastWrittenTo(OwnWriteMark mark, string treeName, string newName);
 
     /// <summary>Runs <paramref name="write"/>, recording <paramref name="binarySha256"/> as the one last
     /// written; an interrupted write leaves the old and new (ADR-0003). Git failing before the write
     /// answers why, with nothing written; after it, false.</summary>
-    Answer<bool, SourceFailure> WriteBinary(PluginAddress plugin, string binarySha256, Action write);
+    Answer<bool, SourceFailure> WriteBinary(OwnWriteMark mark, PluginAddress plugin, string binarySha256, Action write);
 
     /// <summary>Every binary hash Modbench last wrote for the plugin: one, or several while a write
     /// was interrupted. Empty when none is recorded.</summary>

@@ -73,7 +73,7 @@ public interface ISourceAdapter
 
     /// <summary>A source folder in the repository <paramref name="heldIn"/> names, and the mod folder's manifest: one commit,
     /// <c>Init &lt;mod&gt;</c>, of the source folder, and in the instance repository that manifest, then any repair.</summary>
-    SourceFailure? Init(
+    SourceFailure? Init(OwnWriteMark mark,
         string sourceFolder, byte[] buildFile, IReadOnlyList<(IReadOnlyList<TreeFile> Tree, DecompiledPlugin Plugin)> plugins,
         IReadOnlyList<FileToCopy> assets, bool commit, (PluginAddress Plugin, TreeCommit Commit)? repair, RootFile? manifest, IReadOnlyList<string> ignored,
         SourceModIn heldIn, ModFolderManifest? modFolderManifest);
@@ -95,7 +95,7 @@ public interface ISourceAdapter
 
     /// <summary>The commit at HEAD of <paramref name="submodule"/>. git first checks out an empty folder at the pin, on its
     /// branch when that branch is at the pin; a failed or cancelled clone leaves the folder empty.</summary>
-    Answer<SubmoduleHead, SourceFailure> CommitAtHead(Submodule submodule, CancellationToken cancel);
+    Answer<SubmoduleHead, SourceFailure> CommitAtHead(OwnWriteMark mark, Submodule submodule, CancellationToken cancel);
 
     /// <summary>The source folder <paramref name="sourceFolder"/> moving to <paramref name="movedTo"/>, then each of
     /// <paramref name="files"/> it holds, and its ignore list naming them; written nowhere. <see cref="SourceFailure.Taken"/>
@@ -104,5 +104,5 @@ public interface ISourceAdapter
 
     /// <summary>What git holds of the source folder <paramref name="sourceFolder"/> follows it to <paramref name="movedTo"/>:
     /// its index entries, staged as they were, the refs of what Modbench last wrote, and a submodule's work tree.</summary>
-    SourceFailure? FollowSourceFolderMove(string sourceFolder, string movedTo);
+    SourceFailure? FollowSourceFolderMove(OwnWriteMark mark, string sourceFolder, string movedTo);
 }

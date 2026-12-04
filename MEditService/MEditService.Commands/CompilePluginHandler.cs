@@ -23,8 +23,9 @@ public sealed class CompilePluginHandler
         IReadOnlyList<PluginAddress> plugins, CancellationToken cancel = default)
     {
         if (WhyNoPluginCompiles() is { } none) return none;
-        var (landed, refused) = await Each(plugins, _compileService.CompileAsync);
-        await _held.ReadBack(landed.Select(compiled => compiled.Item), cancel);
+        using var writing = _held.Writing(plugins);
+        var (landed, refused) = await Each(plugins, plugin => _compileService.CompileAsync(writing, plugin));
+        await writing.ReadBack(landed.Select(compiled => compiled.Item), cancel);
         return new CompileResult(
             [.. landed.Select(compiled => new CompiledPlugin(compiled.Item.Name, compiled.Item.Origin, compiled.Outcome))],
             [.. refused.Select(item => new CompileRefused(item.Item, item.Refusal, item.Message))]);
@@ -33,10 +34,10 @@ public sealed class CompilePluginHandler
     /// <summary>Each plugin a build places, compiled to its path whether or not the load order holds it. No two differ
     /// in case alone. The build has asked <see cref="WhyNoPluginCompiles"/>.</summary>
     internal async Task<(IReadOnlyList<ItemLanded<PluginAddress, IReadOnlyList<CompileDiagnostic>>> Landed, IReadOnlyList<ItemRefused<PluginAddress, CompileRefusal>> Refused)> CompileAsync(
-        IReadOnlyList<RegisteredPlugin> placed, Func<string, bool>? leavesUnwritten = null)
+        OwnWriteMark mark, IReadOnlyList<RegisteredPlugin> placed, Func<string, bool>? leavesUnwritten = null)
     {
         var byKey = placed.ToDictionary(plugin => plugin.Key, PluginAddress.Comparer);
-        return await Each([.. byKey.Keys], plugin => _compileService.CompileAsync(byKey[plugin], leavesUnwritten));
+        return await Each([.. byKey.Keys], plugin => _compileService.CompileAsync(mark, byKey[plugin], leavesUnwritten));
     }
 
     /// <summary>The cause no plugin of a selection escapes: no load order held, or git unable to run.</summary>

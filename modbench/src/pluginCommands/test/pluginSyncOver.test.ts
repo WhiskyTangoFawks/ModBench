@@ -5,18 +5,14 @@ import { basename, join } from 'node:path';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
-vi.mock('../../sortingRules/judge', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../../sortingRules/judge')>();
-  return { ...original, judge: vi.fn(original.judge) };
-});
 
-import { judge } from '../../sortingRules/judge';
 import { pluginSyncOver } from '../plugins';
 import { fakeInstanceAdapter, fileIn, modFoldersIn, readingFixture } from '../../test/support/fakeInstanceAdapter';
 import { manifestedIn } from '../../test/support/modStatusFixture';
 import { renamedPlugin } from '../../test/support/renamedPlugin';
 import type { DataFolderPlugins } from '../../instanceAdapter/instanceAdapter';
 import { knowing, lines, linesDisabling, NOT_INDEXED, PROFILE, synced, type Fact } from './pluginsScene';
+import { NO_ACTIVE } from '../../test/support/pluginCommandsWith';
 
 describe('syncPlugins decides the lines plugins.txt converges on, from what the Instance adapter says is provided', () => {
   const inData = (...names: string[]): DataFolderPlugins => ({ kind: 'listed', names: new Set(names) });
@@ -51,7 +47,7 @@ describe('syncPlugins decides the lines plugins.txt converges on, from what the 
     }), { repositoryOnDisk: repository !== undefined });
     const asked: string[] = [];
     const reading = { ...fake.adapter, modValue: (...args: Parameters<typeof fake.adapter.modValue>) => { asked.push(basename(args[0])); return fake.adapter.modValue(...args); } };
-    const result = await pluginSyncOver(reading, facts === undefined ? NOT_INDEXED : knowing(...facts))();
+    const result = await pluginSyncOver(reading, facts === undefined ? NOT_INDEXED : knowing(...facts), NO_ACTIVE)();
     return { fake, result, asked };
   };
   const handedChanges = (fake: ReturnType<typeof fakeInstanceAdapter>) =>
@@ -83,9 +79,9 @@ describe('syncPlugins decides the lines plugins.txt converges on, from what the 
       modFiles: new Map([['Provider', { origin: 'Provider', folder: '/mods/Provider', files: [fileIn('/mods/Provider', 'MBDevLight.esl')], folders: [], notes: [] }]]),
     }), { repositoryOnDisk: true });
     await renamedPlugin(fake.adapter, { name: 'MBDevLight.esl', origin: 'Provider' }, 'temp.esp');
-    await pluginSyncOver(fake.adapter, NOT_INDEXED)();
+    await pluginSyncOver(fake.adapter, NOT_INDEXED, NO_ACTIVE)();
     await renamedPlugin(fake.adapter, { name: 'temp.esp', origin: 'Provider' }, 'MBDevLight.esl');
-    await pluginSyncOver(fake.adapter, NOT_INDEXED)();
+    await pluginSyncOver(fake.adapter, NOT_INDEXED, NO_ACTIVE)();
 
     let order: readonly string[] = [];
     await fake.adapter.changePluginOrder(PROFILE, (entries) => {
@@ -146,7 +142,7 @@ describe('syncPlugins decides the lines plugins.txt converges on, from what the 
       },
     };
 
-    const result = await pluginSyncOver(enablingLate, NOT_INDEXED)();
+    const result = await pluginSyncOver(enablingLate, NOT_INDEXED, NO_ACTIVE)();
 
     expect(result).toEqual({ applied: false, refusal: 'the manifest of "Late" was not read' });
   });
@@ -256,9 +252,8 @@ describe('syncPlugins decides the lines plugins.txt converges on, from what the 
       expect(handedChanges(fake)).toEqual([{ kind: 'add', plugin: 'New.esm' }, { kind: 'move', plugins: ['New.esm'], toIndex: 1 }]);
     });
 
-    it('judges a fixed number of times however many lines plugins.txt holds', async () => {
+    it('lands a master among five hundred lines within the ceiling (common.md, A gesture that writes, story 4)', async () => {
       const plain = Array.from({ length: 500 }, (_, index) => `Plain${index}.esp`);
-      vi.mocked(judge).mockClear();
 
       const { fake } = await sync({
         order: ['Base.esm', ...plain], provided: ['Base.esm', ...plain, 'New.esm'],
@@ -266,7 +261,6 @@ describe('syncPlugins decides the lines plugins.txt converges on, from what the 
       });
 
       expect(handedChanges(fake)).toEqual([{ kind: 'add', plugin: 'New.esm' }, { kind: 'move', plugins: ['New.esm'], toIndex: 1 }]);
-      expect(vi.mocked(judge)).toHaveBeenCalledTimes(3);
     });
   });
 

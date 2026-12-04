@@ -69,7 +69,7 @@ internal sealed class OwnWrites
         lock (_gate)
         {
             Count(_unheld, plugins, 1);
-            Moved(plugins);
+            Stamp(plugins);
         }
     }
 
@@ -78,7 +78,7 @@ internal sealed class OwnWrites
         lock (_gate)
         {
             Count(_unheld, plugins, -1);
-            Moved(plugins);
+            Stamp(plugins);
         }
     }
 
@@ -92,7 +92,7 @@ internal sealed class OwnWrites
         };
     }
 
-    private void Moved(IReadOnlyCollection<PluginAddress> plugins)
+    private void Stamp(IReadOnlyCollection<PluginAddress> plugins)
     {
         _tick++;
         foreach (var plugin in plugins) _lastBegunOrHeld[plugin] = _tick;

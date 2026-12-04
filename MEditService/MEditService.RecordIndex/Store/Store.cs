@@ -235,20 +235,20 @@ internal sealed class Store : IDisposable
     // Flow-local, so it guards the one read that set it.
     private readonly AsyncLocal<Func<bool>?> _overtaken = new();
 
-    /// <summary>Until disposed, a transaction <paramref name="overtaken"/> answers true for at its commit is not committed: it
-    /// throws <see cref="OwnWriteOvertookException"/>, and is rolled back.</summary>
-    internal IDisposable Reading(Func<bool> overtaken)
+    /// <summary>Until disposed, a transaction <paramref name="overtaken"/> answers true for at its commit rolls back, so a read
+    /// commits nothing it read after an own write began. The read learns so from <paramref name="overtaken"/> itself.</summary>
+    internal IDisposable GuardedBy(Func<bool> overtaken)
     {
         var outer = _overtaken.Value;
         _overtaken.Value = overtaken;
         return new Restore(() => _overtaken.Value = outer);
     }
 
-    /// <summary>Throws <see cref="OwnWriteOvertookException"/> where a transaction would: for a read whose commits all follow its reads.</summary>
-    internal void ThrowIfOvertaken()
-    {
-        if (_overtaken.Value?.Invoke() == true) throw new OwnWriteOvertookException();
-    }
+    /// <summary>Until disposed, every transaction commits: for a read whose commits all follow its reads.</summary>
+    internal IDisposable Unguarded() => GuardedBy(() => false);
+
+    /// <summary>Whether a transaction would roll back now.</summary>
+    internal bool Overtaken() => _overtaken.Value?.Invoke() == true;
 
     private sealed class Restore(Action restore) : IDisposable
     {
@@ -946,7 +946,7 @@ internal sealed class Store : IDisposable
     // The rows a read committed are its own, so their sweep and filter land whatever began since.
     private void Land(ExceptionDispatchInfo? first)
     {
-        using var unguarded = Reading(() => false);
+        using var unguarded = Unguarded();
         Action[] steps = [SweepWinners, () => _filterInForce.Reapply(this, OpenProjection.BumpOwed)];
         foreach (var step in steps)
         {

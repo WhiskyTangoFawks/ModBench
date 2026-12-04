@@ -428,7 +428,7 @@ internal sealed class Indexer : IDisposable
     public Task<string?> Hold(IReadOnlyList<HandedPlugin>? written, CancellationToken cancel)
     {
         var held = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        List<PluginAddress> plugins = [.. (written ?? []).Select(handed => handed.Plugin).Distinct(PluginAddress.Comparer)];
+        var plugins = Distinct(written?.Select(handed => handed.Plugin));
         OwnWrites.Handed(plugins);
         held.Task.ContinueWith(_ => OwnWrites.Held(plugins), TaskScheduler.Default);
         lock (_turns)
@@ -451,12 +451,16 @@ internal sealed class Indexer : IDisposable
 
     private sealed record Hand(TaskCompletionSource<string?> Held, IReadOnlyList<HandedPlugin> Plugins);
 
-    public IDisposable Writing(IReadOnlyCollection<PluginAddress> plugins)
+    public IDisposable Writing(IReadOnlyCollection<PluginAddress>? plugins)
     {
-        List<PluginAddress> writing = [.. plugins.Distinct(PluginAddress.Comparer)];
+        var writing = Distinct(plugins);
         OwnWrites.Begin(writing);
         return new Written(this, writing);
     }
+
+    // Null names every plugin, as a write that could not name its plugins may touch any.
+    private List<PluginAddress> Distinct(IEnumerable<PluginAddress>? plugins) =>
+        [.. (plugins ?? _holder.Held?.Snapshot.Plugins.Select(plugin => plugin.Key) ?? []).Distinct(PluginAddress.Comparer)];
 
     // A change named of the plugins waits for the write, and one a read passed by meanwhile is read whole (ADR-0003).
     private sealed class Written(Indexer index, IReadOnlyCollection<PluginAddress> plugins) : IDisposable
@@ -491,15 +495,8 @@ internal sealed class Indexer : IDisposable
         var since = OwnWrites.Now();
         if (!OwnWrites.ToDisk(plugin))
         {
-            try
-            {
-                using (scope.Store.Reading(() => OwnWrites.Began(plugin, since))) read();
-                if (!OwnWrites.Began(plugin, since)) return true;
-            }
-            catch (OwnWriteOvertookException)
-            {
-                // Taken again below.
-            }
+            using (scope.Store.GuardedBy(() => OwnWrites.Began(plugin, since))) read();
+            if (!OwnWrites.Began(plugin, since)) return true;
         }
         _overtaken.Add(plugin);
         return false;
@@ -957,7 +954,7 @@ internal sealed class Indexer : IDisposable
     }
 
     private bool FailsOnePlugin(Exception ex, CancellationToken token) =>
-        ex is not (IndexFaultException { Fault: IndexFault.Invalidated } or OwnWriteOvertookException) && !CancelledBy(ex, token);
+        ex is not IndexFaultException { Fault: IndexFault.Invalidated } && !CancelledBy(ex, token);
 
     // A whole read after a validation that ran out of memory would run out again.
     private bool RetriedByAWholeRead(Exception ex, CancellationToken token) =>
@@ -1300,8 +1297,10 @@ internal sealed class Indexer : IDisposable
     }
 
     // A failure that says what the plugin already said publishes nothing.
+    // A read an own write overtook is read again once the write is on disk, so what it met is no failure.
     private void FailRead(OpenScope scope, PluginAddress key, string reason, string? diagnosis = null)
     {
+        if (scope.Store.Overtaken()) return;
         RememberFileFailedAt(scope, key);
         if (scope.Held.SetFailure(key, reason, diagnosis)) PublishStatus();
     }
@@ -1335,7 +1334,7 @@ internal sealed class Indexer : IDisposable
                         if (!scope.Held.Open(plugin, Registration.In(snapshot, plugin.Key), snapshot).Holds(out var metadata, out var failure))
                             return ReadOutcome.Failed(failure);
                         var outcome = RegisterWarmOrIndex(scope, metadata, state, indexed, token);
-                        if (outcome.Failure is null)
+                        if (outcome.Failure is null && !scope.Store.Overtaken())
                         {
                             landed.Add(metadata);
                             projection.PluginChanged(metadata.Key);
@@ -1703,7 +1702,7 @@ internal sealed class Indexer : IDisposable
                     : ReadOutcome.Failed(failure);
             }));
         }
-        catch (Exception ex) when (ex is not OwnWriteOvertookException)
+        catch (Exception ex)
         {
             FailRead(scope, key, ReadFailure(LoadFailureReason.Of(ex)));
             throw;
@@ -1713,7 +1712,7 @@ internal sealed class Indexer : IDisposable
             FailRead(scope, key, failure);
             return false;
         }
-        if (scope.Held.ClearFailure(key)) PublishStatus();
+        if (!scope.Store.Overtaken() && scope.Held.ClearFailure(key)) PublishStatus();
         return true;
     }
 

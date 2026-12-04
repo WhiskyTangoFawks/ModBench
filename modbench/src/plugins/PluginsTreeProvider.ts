@@ -354,10 +354,6 @@ export class PluginsTreeProvider
     return [...plugins, ...pluginsLoadedWithNoLine].find((p) => samePluginAddress(p, address))?.path;
   }
 
-  repairedWith(row: PluginNode): readonly PluginAddress[] | undefined {
-    return this.facts.rows.repairedWith(addressOfRow(row));
-  }
-
   /** Whether the row's line is enabled now: a row the view still holds may predate the value. */
   isEnabled(row: PluginNode): boolean {
     const address = addressOfRow(row);

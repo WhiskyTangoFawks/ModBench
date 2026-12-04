@@ -242,13 +242,12 @@ internal static class EndpointMapping
     }
 
     /// <summary>An end of a told write answers 204, or 404 when no write is open under its identity.</summary>
-    internal static IResult Answered(string gesture, ILogger logger, bool ended)
+    internal static IResult Answered(string gesture, ILogger logger, Answer<Guid, OwnWriteRefused> answer)
     {
-        if (ended) return Results.NoContent();
+        if (answer.Holds(out _, out var refused)) return Results.NoContent();
 
-        const string NoWriteOpen = "No write is open under the identity.";
-        LogRefusal(logger, gesture, nameof(NoWriteOpen), NoWriteOpen);
-        return Results.Problem(NoWriteOpen, statusCode: 404);
+        LogRefusal(logger, gesture, nameof(OwnWriteRefused), refused.Message);
+        return Results.Problem(refused.Message, statusCode: 404);
     }
 
     /// <summary>A document handed over answers 204, or the 400 that names what is wrong with its path.</summary>

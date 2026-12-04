@@ -1,8 +1,6 @@
-import type { BrokenRule, PluginRef } from './judge';
+import { fold, type BrokenRule, type PluginRef } from './judge';
 import { distinctReads, evaluateCondition, isFilePresent, isIncompatibilityPresent, isOneOf, pathsOf, readsOf, type ConditionFacts, type FileRead } from './lootConditions';
 import { DEFAULT_GROUP, type CleaningData, type LootEntry, type LootFile, type LootGroup, type RuleSource } from './lootMetadata';
-
-const fold = (filename: string): string => filename.toLowerCase();
 
 const shown = ({ name, display }: LootFile): string => (display === undefined ? `"${name}"` : display);
 

@@ -1,3 +1,4 @@
+using MEditService.LoadOrder;
 using MEditService.RepositoriesLib;
 
 namespace MEditService.ModFolderAdapter;
@@ -19,9 +20,10 @@ public sealed class ModFolderRepository : IModFolderRepository
 
     private static string PathIn(string modFolder, string file) => Path.GetRelativePath(modFolder, file).Replace('\\', '/');
 
-    public void WriteFile(string folder, string path, Action<Stream> write)
+    public void WriteFile(OwnWriteMark mark, string folder, string path, Action<Stream> write)
     {
         var target = Path.Combine(folder, path);
+        mark.RequireFile(Path.GetFullPath(target));
         WrittenFiles.CreateDirectory(folder);
         TempName.RemoveLeftovers(folder);
         var partial = TempName.FileIn(folder);

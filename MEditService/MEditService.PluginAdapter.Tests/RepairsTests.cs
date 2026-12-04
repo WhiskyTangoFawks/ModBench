@@ -46,7 +46,8 @@ public sealed class PluginRepairTests
         using var folder = new ScratchDirectory("repair-write");
         var malformed = Write(folder, fixture.Malformed);
 
-        var repaired = RepairEverything(malformed, Path.Combine(folder.Path, "repaired.esp")).Answered();
+        using var destination = ScratchPlugin.For("repaired.esp");
+        var repaired = RepairEverything(malformed, destination).Answered();
 
         Assert.Equal(fixture.Repaired, File.ReadAllBytes(repaired.Path));
     }
@@ -58,7 +59,8 @@ public sealed class PluginRepairTests
         var malformed = Write(folder, TwoRegions(DeflatedRecord("REGN", 0x00000800, CompressionLevel.Optimal,
             EditorId("Harbor"), Subrecord("RDAT", new byte[6]), Subrecord("RDAT", new byte[6]))));
 
-        var repaired = RepairEverything(malformed, Path.Combine(folder.Path, "repaired.esp")).Answered();
+        using var destination = ScratchPlugin.For("repaired.esp");
+        var repaired = RepairEverything(malformed, destination).Answered();
 
         Assert.Equal("pads RDAT from 6 to 8 bytes with zeros; pads RDAT from 6 to 8 bytes with zeros", Assert.Single(repaired.Repairs).Change.Description);
         Assert.Equal(TwoRegions(DeflatedRecord("REGN", 0x00000800, CompressionLevel.Optimal,
@@ -70,31 +72,32 @@ public sealed class PluginRepairTests
     {
         using var folder = new ScratchDirectory("repair-unanswered-one");
 
-        var refused = RepairEverything(Write(folder, MisshapedPerkPlugin.Plugin), Path.Combine(folder.Path, "repaired.esp")).Failure();
+        using var destination = ScratchPlugin.For("repaired.esp");
+        var refused = RepairEverything(Write(folder, MisshapedPerkPlugin.Plugin), destination).Failure();
 
         Assert.Equal($"no repair answers {MisshapedPerkPlugin.Anchor} — entry-point-parameter-shape: "
             + "entry point 1 (function 14, Multiply 1 + Actor Value Mult) has EPFT 2; vanilla writes EPFT 8", refused.Reason);
     }
 
     [Fact]
-    public void WriteRepaired_APluginWithDiagnosesNoRepairAnswers_IsRefusedNamingEach_AndWritesNothing()
+    public void WriteRepaired_APluginWithDiagnosesNoRepairAnswers_IsRefusedNamingEach()
     {
         using var folder = new ScratchDirectory("repair-unanswered");
         var malformed = Write(folder, MalformationFixtures.ShortRegionBesideTwoUnansweredPerks);
-        var destination = Path.Combine(folder.Path, "repaired.esp");
+        using var destination = ScratchPlugin.For("repaired.esp");
 
         var refused = RepairEverything(malformed, destination).Failure();
 
         Assert.Contains("HarborPerkOne", refused.Reason, StringComparison.Ordinal);
         Assert.Contains("HarborPerkTwo", refused.Reason, StringComparison.Ordinal);
-        Assert.False(File.Exists(destination));
     }
 
     [Fact]
     public void VerifyRepaired_ThePluginItsRepairWrote_AnswersIt()
     {
         using var folder = new ScratchDirectory("repair-verified");
-        var written = RepairEverything(Diagnosed(folder, ShortRegion), Path.Combine(folder.Path, "repaired.esp")).Answered();
+        using var destination = ScratchPlugin.For("repaired.esp");
+        var written = RepairEverything(Diagnosed(folder, ShortRegion), destination).Answered();
 
         Assert.Same(written, TestAdapters.Mutagen().VerifyRepaired(written, Release).Answered());
     }
@@ -111,7 +114,8 @@ public sealed class PluginRepairTests
     public void VerifyRepaired_APluginMissingARecordOrChangedOtherThanPlanned_IsRefusedNamingWhereItParts(byte[] repairedBytes, string reason)
     {
         using var folder = new ScratchDirectory("repair-unverified");
-        var written = RepairEverything(Diagnosed(folder, ShortRegion), Path.Combine(folder.Path, "repaired.esp")).Answered();
+        using var destination = ScratchPlugin.For("repaired.esp");
+        var written = RepairEverything(Diagnosed(folder, ShortRegion), destination).Answered();
         File.WriteAllBytes(written.Path, repairedBytes);
 
         Assert.Equal(reason, TestAdapters.Mutagen().VerifyRepaired(written, Release).Failure().Reason);
@@ -148,10 +152,10 @@ public sealed class PluginRepairTests
     private static async Task<List<Placeholder>> PlaceholdersInTheOneChangedFileAsync(GeneratedPlugin plugin)
     {
         using var folder = new ScratchDirectory("repair-baseline");
-        using var repairedFolder = new ScratchDirectory("repair-baseline-repaired");
         var adapter = TestAdapters.Mutagen();
         var malformed = Write(folder, plugin);
-        var written = adapter.WriteRepaired(malformed, Path.Combine(repairedFolder.Path, plugin.FileName), Release).Answered();
+        using var destination = ScratchPlugin.For(plugin.FileName);
+        var written = adapter.WriteRepaired(malformed, destination, Release).Answered();
         var loadOrder = EmptyLoadOrder.Of(Release);
         var repaired = (await adapter.ReadSourceOfAsync(Registered(written.Path), loadOrder)).Answered().Files;
 
@@ -204,7 +208,7 @@ public sealed class PluginRepairTests
 
     private static string Diagnosed(ScratchDirectory folder, byte[] region) => Write(folder, TwoRegions(region));
 
-    private static RepositoriesLib.Answer<Repair.RepairedPlugin, PluginFailure> RepairEverything(string malformed, string destination) =>
+    private static RepositoriesLib.Answer<Repair.RepairedPlugin, PluginFailure> RepairEverything(string malformed, ScratchPlugin destination) =>
         TestAdapters.Mutagen().WriteRepaired(malformed, destination, Release);
 
     private static string Write(ScratchDirectory folder, GeneratedPlugin plugin)

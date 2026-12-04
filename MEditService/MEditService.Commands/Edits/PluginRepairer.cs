@@ -21,7 +21,7 @@ internal sealed class PluginRepairer(IPluginAdapter adapter, PluginDecompiler de
     {
         using var scratch = ScratchPlugin.For(plugin.Name);
         var release = loadOrder.GameRelease;
-        if (!adapter.WriteRepaired(plugin.Path, scratch.PluginPath, release).Holds(out var written, out var refused)
+        if (!adapter.WriteRepaired(plugin.Path, scratch, release).Holds(out var written, out var refused)
             || !adapter.VerifyRepaired(written, release).Holds(out _, out refused))
             return refused;
         return new RepairedSource(

@@ -6,11 +6,11 @@ import type { CommandResult, SelectionResult } from '../coreLib/commandResult';
 export type { SelectionResult };
 import { refuse } from '../coreLib/refuse';
 import { present } from '../ports/present';
-import type { MEditClient, PluginAddress, PluginMetadata } from '../client';
+import type { MEditClient, PluginAddress } from '../client';
 import { manifestAt, packagesAskedAt, statusFrom, type ModStatus } from '../manifestAdapter/manifestAdapter';
 import type { TailOf } from '../coreLib/boundCommand';
 import { pluginRenameCommands, type PluginRenameClient } from './renamePlugin';
-import type { PluginFactsOf } from '../sortingRules/judge';
+import { judgedFacts, type PluginFactsOf } from '../sortingRules/judge';
 import { landingDrop, moveOrderRefusal } from './pluginOrder';
 import { decompileAndRepair, outsideSourceMods, type DecompileAndRepairClient, type PlaceMods } from './decompileAndRepair';
 import type { ItemRefusal } from '../ports/selectionOutcome';
@@ -92,19 +92,19 @@ export type { Drop as PluginsDrop } from './dropIndex';
 
 type PluginMasters = Pick<MEditClient, 'getPlugins'>;
 
-// The game loads one copy of a name: the one in the load order (ADR-0012). Several copies with
-// none in it name no one copy, so none is judged; nor is anything while mEdit cannot answer.
-async function orderFactsFrom(masters: PluginMasters): Promise<PluginFactsOf> {
+/** The plugins the instance says the game loads, as the Plugins view judges them. */
+export type ActivePlugins = () => readonly PluginAddress[];
+
+// mEdit's facts of the active plugins the instance names, which mEdit's own load order may lag. Nothing is judged while
+// mEdit cannot answer.
+async function orderFactsFrom(masters: PluginMasters, activePlugins: ActivePlugins): Promise<PluginFactsOf> {
   const answer = await masters.getPlugins().catch(() => undefined);
   const held = answer === undefined || isReadFailed(answer) ? [] : answer;
-  const copiesOf = new Map<string, PluginMetadata[]>();
-  for (const plugin of held) copiesOf.set(pluginKey(plugin.name), [...copiesOf.get(pluginKey(plugin.name)) ?? [], plugin]);
-  return (name) => {
-    const copies = copiesOf.get(pluginKey(name)) ?? [];
-    const loaded = copies.length === 1 ? copies : copies.filter((copy) => copy.inLoadOrder);
-    const [copy] = loaded;
-    return loaded.length === 1 && copy !== undefined ? { origin: copy.origin, masters: copy.masters, blueprint: copy.isBlueprint, master: copy.isMaster, description: copy.description ?? '' } : undefined;
-  };
+  const active = new Map(activePlugins().map((plugin) => [pluginKey(plugin.name), plugin.origin] as const));
+  const read = held.map((plugin) => ({
+    filename: plugin.name, origin: plugin.origin, masters: plugin.masters, blueprint: plugin.isBlueprint, master: plugin.isMaster, description: plugin.description ?? '',
+  }));
+  return judgedFacts(read, (name) => active.get(pluginKey(name)));
 }
 
 /** `client` that answers as an mEdit that cannot until a load order has been put, so it is not asked before. */
@@ -118,13 +118,13 @@ export function askedOnceLoadOrderPut(client: Pick<MEditClient, 'getPlugins' | '
 }
 
 async function reorderPlugins(
-  { adapter, client: masters }: { adapter: InstanceAdapter; client: PluginMasters }, plugins: readonly PluginAddress[], drop: Drop,
+  { adapter, client: masters, activePlugins }: { adapter: InstanceAdapter; client: PluginMasters; activePlugins: ActivePlugins }, plugins: readonly PluginAddress[], drop: Drop,
 ): Promise<CommandResult> {
   const pluginNames = plugins.map((plugin) => plugin.name);
   if ('name' in drop && pluginNames.some((name) => pluginKey(name) === pluginKey(drop.name))) {
     return { applied: false, refusal: `The target is "${drop.name}", which is moving.` };
   }
-  const factsOf = await orderFactsFrom(masters);
+  const factsOf = await orderFactsFrom(masters, activePlugins);
   // Settled against the order the change lands on, so a tree a generation behind plugins.txt
   // cannot land the block at a stale index.
   const outcome = await changeDeciding(overProvided(adapter), (order, provided) => {
@@ -238,8 +238,8 @@ const synced = (wrote: boolean, decided: SyncDecision): PluginSyncResult =>
   ('gameFolderNotFound' in decided ? { applied: false, toldAsInstanceState: true } : { applied: true, wrote, ...decided });
 
 // A sync reads the manifests it decides on through the adapters, never the Mod status box.
-async function syncPlugins(adapter: InstanceAdapter, masters: PluginMasters): Promise<PluginSyncResult> {
-  const factsOf = await orderFactsFrom(masters);
+async function syncPlugins(adapter: InstanceAdapter, masters: PluginMasters, activePlugins: ActivePlugins): Promise<PluginSyncResult> {
+  const factsOf = await orderFactsFrom(masters, activePlugins);
   const masterExtensions = masterExtensionsOf(await adapter.gameRelease());
   const manifests = await adapter.repositoryOnDisk() ? await askedManifests(adapter) : NOTHING_NAMED;
   const decided = await changeDeciding(overProvided(adapter), (order, provided) => decideSync(order, provided, manifests, factsOf, masterExtensions));
@@ -269,8 +269,8 @@ export function fileReadsOver(
 }
 
 /** `syncPlugins` bound to one instance. */
-export function pluginSyncOver(adapter: InstanceAdapter, masters: PluginMasters): PluginSyncRun {
-  return () => syncPlugins(adapter, masters);
+export function pluginSyncOver(adapter: InstanceAdapter, masters: PluginMasters, activePlugins: ActivePlugins): PluginSyncRun {
+  return () => syncPlugins(adapter, masters, activePlugins);
 }
 
 async function loadAfter(adapter: InstanceAdapter, plugins: readonly string[], after: readonly string[]): Promise<CommandResult> {
@@ -283,14 +283,14 @@ async function loadAfter(adapter: InstanceAdapter, plugins: readonly string[], a
 }
 
 /** Plugin commands, bound to one instance and one mEdit client: each takes the gesture's arguments only. */
-export function pluginCommands({ adapter, client, placeMods }: {
-  adapter: InstanceAdapter; client: PluginMasters & PluginRenameClient & DecompileAndRepairClient; placeMods: PlaceMods;
+export function pluginCommands({ adapter, client, placeMods, activePlugins }: {
+  adapter: InstanceAdapter; client: PluginMasters & PluginRenameClient & DecompileAndRepairClient; placeMods: PlaceMods; activePlugins: ActivePlugins;
 }) {
   return {
     setPluginsParticipation: (...args: TailOf<typeof setPluginsParticipation>) => setPluginsParticipation(adapter, ...args),
     setPluginsEnabled: (...args: TailOf<typeof setPluginsEnabled>) => setPluginsEnabled(adapter, ...args),
     loadAfter: (...args: TailOf<typeof loadAfter>) => loadAfter(adapter, ...args),
-    reorderPlugins: (...args: TailOf<typeof reorderPlugins>) => reorderPlugins({ adapter, client }, ...args),
+    reorderPlugins: (...args: TailOf<typeof reorderPlugins>) => reorderPlugins({ adapter, client, activePlugins }, ...args),
     decompileAndRepair: (...args: TailOf<typeof decompileAndRepair>) => decompileAndRepair({ adapter, client, placeMods }, ...args),
     outsideSourceMods: (...args: TailOf<typeof outsideSourceMods>) => outsideSourceMods({ adapter }, ...args),
     ...pluginRenameCommands({ adapter, client }),

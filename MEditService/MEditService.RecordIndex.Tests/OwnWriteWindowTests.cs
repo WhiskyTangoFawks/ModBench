@@ -82,7 +82,7 @@ public sealed class OwnWriteWindowTests : IDisposable
 
     public static TheoryData<string> Reads => [.. WhatIsWrong.Keys];
 
-    private IDisposable Writing() => _index.Queries.Writing([Entry.Key]);
+    private IDisposable Writing(bool named = true) => _index.Queries.Writing(named ? [Entry.Key] : null);
 
     private Task<string?> Hand(IReadOnlyList<string> files) => _index.Queries.Hold([new HandedPlugin(Entry.Key, files, [])], CancellationToken.None);
 
@@ -133,11 +133,35 @@ public sealed class OwnWriteWindowTests : IDisposable
     }
 
     [Fact]
-    public async Task ACheckOfTheDisk_PassesByAPluginAnOwnWriteIsOnItsWayTo()
+    public async Task AReadWhileAWriteNamingNoPluginIsHanded_SeesItWholeOrNotAtAll()
+    {
+        var deletions = DeletionOf(Named(Namer));
+        _source.AfterNextStampsOf(Entry.Key, () =>
+        {
+            _reached.Set();
+            _release.Wait();
+        });
+
+        var writing = Writing(named: false);
+        EditSaving.Save([], deletions, []);
+        var hand = CheckOfTheDisk();
+        writing.Dispose();
+        _reached.Wait();
+        var during = FilePaths;
+        _release.Set();
+        await hand;
+
+        Assert.Null(during.Failure);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ACheckOfTheDisk_PassesByAPluginAnOwnWriteIsOnItsWayTo_NamedOrNot(bool named)
     {
         var (file, written) = (NamersFile, NamerWritten);
         Task<string?> hand;
-        using (Writing())
+        using (Writing(named))
         {
             File.WriteAllText(file, written[..(written.Length / 2)]);
             await CheckOfTheDisk();

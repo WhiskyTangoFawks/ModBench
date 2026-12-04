@@ -22,7 +22,7 @@ internal static class TestEditService
     internal static IServiceProvider Over(
         LoadOrderHolder holder, Action<ILoggingBuilder>? logging = null, IPluginAdapter? adapter = null,
         INotificationPublisher? notifications = null, UnsavedDocuments? unsaved = null, ISourceAdapter? source = null,
-        IModFolderRepository? modFolders = null, IQueries? index = null, TimeProvider? time = null)
+        IModFolderRepository? modFolders = null, IQueries? index = null)
     {
         var documents = unsaved ?? new UnsavedDocuments();
         return new ServiceCollection()
@@ -31,7 +31,7 @@ internal static class TestEditService
             .AddSingleton(index ?? HandedWrites.Create().Queries)
             .AddSingleton(documents)
             .AddSingleton(source ?? new GitSourceAdapter(documents, TimeProvider.System))
-            .AddSingleton(time ?? TimeProvider.System)
+            .AddSingleton(TimeProvider.System)
             .AddSingleton(modFolders ?? new ModFolderRepository())
             .AddSingleton(notifications ?? new InMemoryNotificationPublisher())
             .AddSingleton(adapter ?? TestAdapters.Mutagen())

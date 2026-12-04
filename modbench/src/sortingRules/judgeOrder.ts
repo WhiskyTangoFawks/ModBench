@@ -1,4 +1,4 @@
-import { addressOfRef, judge, type BrokenRule, type PluginFacts, type PluginFactsOf } from './judge';
+import { addressOfRef, fold, judge, type BrokenRule, type PluginFacts, type PluginFactsOf } from './judge';
 import type { FileFacts } from './lootConditions';
 import { judgeLoot, type LootPartition, type LootRules } from './lootJudge';
 import { suggestedMove, type SuggestedMove } from './suggestedMove';
@@ -19,8 +19,6 @@ export interface OfferedMove {
   mover: { name: string; origin: string };
   drop: { kind: SuggestedMove['side']; name: string };
 }
-
-const fold = (filename: string): string => filename.toLowerCase();
 
 /** `judge` over what `listed` says the game loads: a line that is not active, it does not. */
 export const judgeGame = ({ loadedWithNoLine, lines, isActive }: ListedPlugins, factsOf: PluginFactsOf) =>

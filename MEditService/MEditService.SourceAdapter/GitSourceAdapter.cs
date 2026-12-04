@@ -53,11 +53,15 @@ public sealed class GitSourceAdapter(UnsavedDocuments unsaved, TimeProvider time
 
     public string ContentStamp(string text) => SourceTreeMemory.ContentStamp(text);
 
-    public SourceFailure? Init(
+    public SourceFailure? Init(OwnWriteMark mark,
         string sourceFolder, byte[] buildFile, IReadOnlyList<(IReadOnlyList<TreeFile> Tree, DecompiledPlugin Plugin)> plugins,
         IReadOnlyList<FileToCopy> assets, bool commit, (PluginAddress Plugin, TreeCommit Commit)? repair, RootFile? manifest, IReadOnlyList<string> ignored,
-        SourceModIn heldIn, ModFolderManifest? modFolderManifest) =>
-        SourceFailure.Answer(() => GitInit.Init(sourceFolder, buildFile, plugins, assets, commit, repair, manifest, ignored, heldIn, modFolderManifest));
+        SourceModIn heldIn, ModFolderManifest? modFolderManifest)
+    {
+        foreach (var (_, plugin) in plugins) mark.RequirePlugin(plugin.Address);
+        if (repair is { Plugin: var repaired }) mark.RequirePlugin(repaired);
+        return SourceFailure.Answer(() => GitInit.Init(sourceFolder, buildFile, plugins, assets, commit, repair, manifest, ignored, heldIn, modFolderManifest));
+    }
 
     public string FileIn(string sourceFolder, string path) => Path.Combine(sourceFolder, path);
 
@@ -68,14 +72,21 @@ public sealed class GitSourceAdapter(UnsavedDocuments unsaved, TimeProvider time
     public Answer<SourceToBuild, SourceFailure> SourceToBuild(string sourceFolder, IReadOnlyList<string> read) =>
         SourceFailure.Answer(() => SourceAdapter.SourceToBuild.In(sourceFolder, read));
 
-    public Answer<SubmoduleHead, SourceFailure> CommitAtHead(Submodule submodule, CancellationToken cancel) =>
-        SourceFailure.Answer(() => Submodules.CommitAtHead(submodule, cancel));
+    public Answer<SubmoduleHead, SourceFailure> CommitAtHead(OwnWriteMark mark, Submodule submodule, CancellationToken cancel)
+    {
+        mark.RequireSourceFolder(submodule.Folder);
+        return SourceFailure.Answer(() => Submodules.CommitAtHead(submodule, cancel));
+    }
 
     public Answer<SourceChanges, SourceFailure> ChangesToMoveSourceFolder(string sourceFolder, string movedTo, IReadOnlyList<SourceMove> files) =>
         SourceFailure.Answer(() => SourceFolderMove.Changes(sourceFolder, movedTo, files));
 
-    public SourceFailure? FollowSourceFolderMove(string sourceFolder, string movedTo) =>
-        SourceFailure.Answer(() => SourceRepositoryGit.FollowMove(sourceFolder, movedTo));
+    public SourceFailure? FollowSourceFolderMove(OwnWriteMark mark, string sourceFolder, string movedTo)
+    {
+        mark.RequireSourceFolder(sourceFolder);
+        mark.RequireSourceFolder(movedTo);
+        return SourceFailure.Answer(() => SourceRepositoryGit.FollowMove(sourceFolder, movedTo));
+    }
 
     private UnsavedFiles Files() => new(unsaved.Current);
 }
