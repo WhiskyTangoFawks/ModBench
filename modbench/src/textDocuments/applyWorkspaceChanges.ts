@@ -13,7 +13,7 @@ export interface WorkspaceChanges {
 const within = (path: string, folder: string) => path === folder || path.startsWith(`${folder}/`) || path.startsWith(`${folder}\\`);
 
 /** A write told before it touches the disk, and ended once VS Code has applied what it could (ADR-0029). */
-export interface ToldWrite { end(): Promise<void> }
+interface ToldWrite { end(): Promise<void> }
 
 type TellWrite = (paths: readonly string[]) => Promise<ToldWrite>;
 

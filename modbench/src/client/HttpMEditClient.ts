@@ -252,38 +252,22 @@ class HttpMEditClient implements MEditClient {
     const api = this.startedApiClient;
     if (api === undefined) return NO_OWN_WRITE;
     const id = randomUUID();
-    const begun = await this.capped('beginOwnWrite', this.timeoutMs, async () => {
+    try {
       const { error, response } = await api.POST('/own-writes', { body: { id, paths: [...paths] } });
-      if (!response.ok) this.log.error(`[HttpMEditClient] beginOwnWrite failed (${response.status}): ${errorText(error)}`);
-      return response.ok;
-    });
-    return begun === true ? { end: () => this.endOwnWrite(api, id) } : NO_OWN_WRITE;
+      if (response.ok) return { end: () => this.endOwnWrite(api, id) };
+      this.log.error(`[HttpMEditClient] beginOwnWrite failed (${response.status}): ${errorText(error)}`);
+    } catch (e) {
+      this.log.error(`[HttpMEditClient] beginOwnWrite threw: ${errorMessage(e)}`);
+    }
+    return NO_OWN_WRITE;
   }
 
   private async endOwnWrite(api: ApiClient, id: string): Promise<void> {
-    await this.capped('endOwnWrite', SIGNAL_WAIT_CAP_MS, async () => {
+    try {
       const { error, response } = await api.DELETE('/own-writes/{id}', { params: { path: { id } } });
       if (!response.ok) this.log.error(`[HttpMEditClient] endOwnWrite failed (${response.status}): ${errorText(error)}`);
-    });
-  }
-
-  // A write waits on mEdit no longer than `ms`, so a hung mEdit never holds it; mEdit's lease ends a write it began.
-  private async capped<T>(what: string, ms: number, call: () => Promise<T>): Promise<T | undefined> {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const deadline = new Promise<undefined>((resolve) => {
-      timer = setTimeout(() => {
-        this.log.error(`[HttpMEditClient] ${what} timed out after ${ms}ms`);
-        resolve(undefined);
-      }, ms);
-    });
-    const answered = call().catch((e: unknown) => {
-      this.log.error(`[HttpMEditClient] ${what} threw: ${errorMessage(e)}`);
-      return undefined;
-    });
-    try {
-      return await Promise.race([answered, deadline]);
-    } finally {
-      clearTimeout(timer);
+    } catch (e) {
+      this.log.error(`[HttpMEditClient] endOwnWrite threw: ${errorMessage(e)}`);
     }
   }
 

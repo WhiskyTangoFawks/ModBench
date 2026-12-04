@@ -4,7 +4,7 @@ using Microsoft.Extensions.Time.Testing;
 
 namespace MEditService.Commands.Tests;
 
-public sealed class OwnWriteHandlerTests
+public sealed class BeginAndEndOwnWriteHandlerTests
 {
     [Fact]
     public async Task AToldWrite_HoldsThePluginsItsPathsTouchAsWritten_UntilItsEndHandsThem()

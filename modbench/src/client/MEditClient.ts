@@ -468,7 +468,7 @@ export interface MEditClient {
    *  before has answered. Settles once the sweep it starts is over, at once while mEdit is not running. */
   signalChange(paths: readonly string[]): Promise<void>;
   /** Tells mEdit of a write to plugin source at the absolute `paths` before it touches them (ADR-0029). Its end settles
-   *  once mEdit holds the write. Both settle within a bound whatever mEdit does. */
+   *  once mEdit holds the write. Both settle at once while mEdit is not running, or when it refuses. */
   beginOwnWrite(paths: readonly string[]): Promise<OwnWrite>;
 
   /** A plugin-source document VS Code holds unsaved, mEdit reads in place of its file until closed. Only the
