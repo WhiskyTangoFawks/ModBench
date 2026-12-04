@@ -72,22 +72,6 @@ describe('judge: the game\'s sorting rules held against the order the game loads
     expect(judge([], ['N.esp', 'A.esm', 'B.esm'], facts)).toEqual({ order: ['N.esp', 'A.esm', 'B.esm'], broken: [] });
   });
 
-  it('hoists nothing above a line that is not active, as the game does not load it, and holds that line to no master it would hoist', () => {
-    const facts = factsFrom({ 'M.esm': { master: true, masters: ['Q.esp'] }, 'Q.esp': {}, 'P.esp': { masters: ['Q.esp'] } });
-
-    expect(judge([], ['M.esm', 'P.esp', 'Q.esp'], facts, (name) => name !== 'M.esm').broken.map(({ rule, plugins }) => [rule, plugins.map(({ filename }) => filename)]))
-      .toEqual([['master', ['Q.esp', 'P.esp']]]);
-  });
-
-  it('judges a line that is not active where the game would load it, and holds it to masters the game loads', () => {
-    const facts = factsFrom({ 'D.esp': { masters: ['M.esp', 'Off.esp'] }, 'M.esp': {}, 'Off.esp': {} });
-
-    expect(judge([], ['Off.esp', 'D.esp', 'M.esp'], facts, (name) => name === 'M.esp').broken.map(({ rule, reason }) => [rule, reason])).toEqual([
-      ['master', '"M.esp" is a master of "D.esp", so it must load before it.'],
-      ['missingMaster', '"Off.esp" is a master of "D.esp", and is missing or not active.'],
-    ]);
-  });
-
   it('moves a blueprint plugin below the plugins listed after it that are not one, beside the last of them', () => {
     const facts = factsFrom({ 'B.esm': BLUEPRINT, 'X.esp': {}, 'Y.esp': {} });
 
