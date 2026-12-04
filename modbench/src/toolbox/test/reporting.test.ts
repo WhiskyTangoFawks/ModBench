@@ -6,6 +6,8 @@ import { registerDeployCommands } from '../deployGesture';
 import { tagRecordingReporterFor } from '../../test/support/surfacingDoubles';
 import { present } from '../../ports/present';
 import { fakeInstanceAdapter, readingFixture } from '../../test/support/fakeInstanceAdapter';
+import { toldOver } from '../../test/support/fakeInstance';
+import { CHECK_THE_DISK } from '../../instanceAdapter/instanceAdapter';
 import { instanceOver } from '../../test/support/instanceOver';
 import type { DeployCommands } from '../../instanceCommands/deploy';
 import { settled } from '../../test/support/eventually';
@@ -71,7 +73,7 @@ describe('the problems on the files the deployment folder holds that deploy does
     await run();
     unmanaged.mockResolvedValueOnce({ applied: true, folder: '/deployed', unmanaged: [inDeployed('b.ini')] });
 
-    void present(subscribers[0], 'the instance subscriber')(value, 2, { named: [], disk: true, before: value, changed: () => 'every' });
+    void present(subscribers[0], 'the instance subscriber')(value, 2, toldOver(value, value, CHECK_THE_DISK));
 
     await settled(() => { expect(held()).toEqual([['/deployed/b.ini', 'Deploy does not manage this file.']]); });
   });

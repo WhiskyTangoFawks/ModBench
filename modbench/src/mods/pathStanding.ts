@@ -29,7 +29,7 @@ type JudgedValue = Pick<InstanceValue, keyof typeof JUDGED_READ>;
 const triedPathsIn = (gameName: string, dataPath: string): readonly string[] => pathsTheGameTries(gameReleaseForGame(gameName), dataPath.replaceAll('\\', '/'));
 
 export function pathStandingOf(instance: {
-  readonly value: StandingValue; subscribe: (listener: (value: JudgedValue, sequence: number, told: Pick<Told, 'changed'>) => void, concerns: typeof JUDGED_READ) => { dispose: () => unknown };
+  readonly value: StandingValue; subscribe: (listener: (value: JudgedValue, sequence: number, told: Pick<Told<keyof typeof JUDGED_READ>, 'changed'>) => void, concerns: typeof JUDGED_READ) => { dispose: () => unknown };
 }) {
   return {
     judged: (): boolean => instance.value.gameFolder.kind === 'found' && instance.value.gameFolderInWorkspace,

@@ -3,7 +3,6 @@
 import { basename } from 'node:path';
 import type { EntryRef, GameFolder, InstanceAdapter, ModFolder, Reread } from '../instanceAdapter/instanceAdapter';
 import { pathKey } from '../repositoriesLib/stampedReads';
-import { changedKeys } from '../ports/lastBuilt';
 import {
   buildFileAgainst, filesAPackageHolds, flaggedFilesIn, flaggedHashesFrom, heldWholeStatus, isManifestPath, manifestAt, packageFilesOf, packagesAskedAt, statusFrom, unreadableStatus, type FlaggedRead, type ModAt, type ModStatus,
 } from '../manifestAdapter/manifestAdapter';
@@ -36,16 +35,24 @@ export const STATUS_READS = {
   gameFolder: true,
 } as const satisfies Record<keyof StatusSource, true>;
 
-const isStatusFact = (key: string): key is keyof StatusSource => key in STATUS_READS;
+type ByEntry = 'filesByMod' | 'archiveContents' | 'flaggedHashes';
 
-type StatusChange = Reread & { readonly before: StatusSource };
+// Keyed by a mod's entry or by a file it holds, so a change names each entry: what changed of one mod touches it alone.
+const BY_ENTRY: ReadonlySet<string> = new Set<ByEntry>(['filesByMod', 'archiveContents', 'flaggedHashes']);
 
-// Keyed by a mod's entry or by a file it holds, so each is compared entry by entry: what changed of one mod touches it alone.
-const BY_ENTRY: ReadonlySet<keyof StatusSource> = new Set(['filesByMod', 'archiveContents', 'flaggedHashes']);
+/** What the Instance names of a change to the facts a status is derived from. */
+type StatusChange = Reread & {
+  /** Each fact that changed, by its name in `StatusSource`. */
+  readonly facts: ReadonlySet<string>;
+  /** Each key whose entry changed, or every key. */
+  keys(fact: ByEntry): 'every' | readonly string[];
+};
 
 // The mods the files `named` and the facts keyed per entry touch; every mod where one is in no one mod's.
-function touchedAmong(value: StatusSource, before: StatusSource, named: readonly string[], folders: Folders): Touched {
-  const touched = new Set(changedKeys(value.filesByMod, before.filesByMod).flatMap((entry) => folders.byEntry.get(entry)?.name ?? []));
+function touchedAmong(value: StatusSource, change: StatusChange, folders: Folders): Touched {
+  const [entries, archives, flagged] = [change.keys('filesByMod'), change.keys('archiveContents'), change.keys('flaggedHashes')];
+  if (entries === 'every' || archives === 'every' || flagged === 'every') return 'every';
+  const touched = new Set(entries.flatMap((entry) => folders.byEntry.get(entry)?.name ?? []));
   const inFolders = (path: string): string[] => [...foldersAbove(path)].flatMap((folder) => folders.owners.get(folder) ?? []);
   // An archive or a flagged plugin is keyed by the path it is read from, which a link puts outside its mod's folder.
   let linked: ReadonlyMap<string, readonly string[]> | undefined;
@@ -53,8 +60,8 @@ function touchedAmong(value: StatusSource, before: StatusSource, named: readonly
     const inFolder = inFolders(path);
     return inFolder.length > 0 ? inFolder : (linked ??= modsHolding(value, folders.placed)).get(path) ?? [];
   };
-  const readAgain = [...changedKeys(value.archiveContents, before.archiveContents), ...changedKeys(value.flaggedHashes, before.flaggedHashes)];
-  const placed = placedIn(named.filter((path) => readsIn(folders, path)), inFolders, touched) && placedIn(readAgain, holding, touched);
+  const readAgain = [...archives, ...flagged];
+  const placed = placedIn(change.named.filter((path) => readsIn(folders, path)), inFolders, touched) && placedIn(readAgain, holding, touched);
   return placed ? touched : 'every';
 }
 
@@ -285,10 +292,8 @@ export class ModStatuses {
   // A change touches every mod when it is a check of the disk, changes a fact of every mod, or names a file it reads that no one
   // mod holds.
   private touchedBy(value: StatusSource, changed: StatusChange | undefined): Touched {
-    if (changed === undefined || changed.disk) return 'every';
-    const { before } = changed;
-    if (Object.keys(STATUS_READS).filter(isStatusFact).some((fact) => !BY_ENTRY.has(fact) && value[fact] !== before[fact])) return 'every';
-    return touchedAmong(value, before, changed.named, this.foldersOf(value));
+    if (changed === undefined || changed.disk || [...changed.facts].some((fact) => !BY_ENTRY.has(fact))) return 'every';
+    return touchedAmong(value, changed, this.foldersOf(value));
   }
 
   /** Whether a status reads the file at `path`: in a mod's folder or source folder, an installation file, a game file, or what
