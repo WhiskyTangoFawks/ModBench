@@ -60,6 +60,22 @@ const absent: SortingRuleFile = { path: '/i/f.yaml', kind: 'absent' };
 const ruleFileLinesOf = (parts: Partial<SortingRuleFiles>) =>
   pluginsOver({ value: instanceValueFixture({ sortingRuleFiles: { masterlist: text('plugins: []\n'), prelude: absent, userlist: absent, ...parts } }) }).plugins.standing.sortingRules();
 
+describe('the sorting rules, read again (ADR-0029, Consequences, bullet 4)', () => {
+  it('reads the rule files again only for a change that names them', async () => {
+    const facts = judging([A]);
+    let read = 0;
+    const masterlist: SortingRuleFile = { path: '/instance/masterlist.yaml', kind: 'text', get text() { read++; return 'plugins: []\n'; } };
+    facts.instance.publish({ ...facts.instance.value, sortingRuleFiles: { ...READ_SORTING_RULE_FILES, masterlist } });
+    await settle();
+    read = 0;
+
+    facts.instance.publish({ ...facts.instance.value, holdsRepository: !facts.instance.value.holdsRepository });
+    await settle();
+
+    expect(read).toBe(0);
+  });
+});
+
 describe('the sorting rules, judged at a reconcile (plugins.md, Sorting rules)', () => {
   it('judges LOOT\'s rules with the game\'s: a requirement that is missing is a Sorting error', async () => {
     const facts = judging([A], { masterlist: 'plugins:\n  - name: A.esp\n    req: [Missing.esp]\n' });

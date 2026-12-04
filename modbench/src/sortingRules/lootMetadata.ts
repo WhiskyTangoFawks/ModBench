@@ -305,7 +305,8 @@ function readRuleFile(name: RuleFileName, file: SortingRuleFile, source: RuleSou
   return reader;
 }
 
-function readRules(files: SortingRuleFiles): { entries: LootEntry[]; groups: LootGroup[]; problems: RuleFileProblem[] } {
+/** What LOOT's metadata files say: each entry and group they hold, and each problem reading them found. */
+export function readRules(files: SortingRuleFiles): ReadRules {
   const prelude = readRuleFile('prelude', files.prelude, undefined);
   const substituted = files.masterlist.kind === 'text' && files.prelude.kind === 'text'
     ? withPrelude(files.masterlist.text, files.prelude.text)
@@ -333,6 +334,7 @@ function readRules(files: SortingRuleFiles): { entries: LootEntry[]; groups: Loo
   }
   unsound.push(...groupCycles(afterOf));
   return {
+    files,
     entries: allEntries,
     groups,
     problems: [...prelude.problems, ...masterlist.problems, ...userlist.problems, ...unsound],
@@ -383,21 +385,6 @@ export interface ReadRules {
   problems: RuleFileProblem[];
 }
 
-const FILE_NAMES = ['masterlist', 'prelude', 'userlist'] as const;
-
-const sameFile = (a: SortingRuleFile, b: SortingRuleFile): boolean => JSON.stringify(a) === JSON.stringify(b);
-
-/** `readRules` that answers the same object while the files hold what they held, so a change to anything else in
- *  the instance does not read the rules again, and the caller tells a change in them by identity. */
-export function rulesReader(): (files: SortingRuleFiles) => ReadRules {
-  let last: ReadRules | undefined;
-  return (files) => {
-    const previous = last;
-    if (previous !== undefined && FILE_NAMES.every((name) => sameFile(previous.files[name], files[name]))) return previous;
-    last = { files, ...readRules(files) };
-    return last;
-  };
-}
 
 /** The text of LOOT's masterlist and of its prelude. */
 export interface MetadataTexts {

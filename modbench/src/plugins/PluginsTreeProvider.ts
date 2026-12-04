@@ -28,7 +28,7 @@ import { TOUCHING_READ } from '../instanceLoader/filesChanged';
 import { lastBuilt } from '../ports/lastBuilt';
 import { pathKey } from '../repositoriesLib/stampedReads';
 import { readFileFacts, type FileRead, type FileReads } from '../sortingRules/lootConditions';
-import { rulesReader, type ReadRules } from '../sortingRules/lootMetadata';
+import { readRules, type ReadRules } from '../sortingRules/lootMetadata';
 import type { RuleFileDiagnostic } from '../sortingRules/ruleFileDiagnostics';
 import { sortingRuleFileLines } from './sortingRuleFilesMessage';
 
@@ -144,7 +144,6 @@ export class PluginsTreeProvider
   private readonly records: RecordBrowserFacet;
   private readonly modStatuses: LastModStatuses;
   private instanceValue: TreeInstance['value'];
-  private readonly readRules = rulesReader();
   private rules: ReadRules;
   private readonly subscriptions: vscode.Disposable[] = [];
   private readonly firstRead: FirstRead;
@@ -203,14 +202,14 @@ export class PluginsTreeProvider
       },
     });
     this.instanceValue = options.instance.value;
-    this.rules = this.readRules(this.instanceValue.sortingRuleFiles);
+    this.rules = readRules(this.instanceValue.sortingRuleFiles);
     this.firstRead = firstReadOf(options.instance);
     this.subscriptions.push(this.firstRead, options.instance.subscribe((_value, _sequence, told) => {
       const recovered = this.readFailed;
       this.instanceValue = options.instance.value;
       this.readFailed = false;
       const rulesChanged = told.facts.has('sortingRuleFiles');
-      if (rulesChanged) this.rules = this.readRules(this.instanceValue.sortingRuleFiles);
+      if (rulesChanged) this.rules = readRules(this.instanceValue.sortingRuleFiles);
       const rewritten = told.disk || told.named.some((path) => this.readAt().has(pathKey(path)));
       if (rulesChanged || rewritten || this.judgedFilesChanged(told)) void this.facts.rejudge();
       if (ROW_READS.some((fact) => told.facts.has(fact))) this.cache = undefined;
