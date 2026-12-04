@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using MEditService.LoadOrder;
 using MEditService.RecordIndex;
 using MEditService.RecordIndex.Queries;
+using MEditService.RepositoriesLib;
 using MEditService.TestSupport;
 
 namespace MEditService.Architecture.Tests;
@@ -11,6 +12,13 @@ public sealed class ArchitectureTests
 {
     private static readonly Assembly[] ProductionAssemblies =
         [.. ServiceProjects.Production(ServiceProjects.SolutionDirectory()).Select(Assembly.Load)];
+
+    // A write is marked only by the own write HeldWrites makes (ADR-0029), so no box makes a mark of its own.
+    [Fact]
+    public void TheOnlyMarkTheServiceMakes_IsHeldWritesOwnWrite() =>
+        Assert.Equal(
+            ["MEditService.Commands.Edits.HeldWrites+OwnWrite"],
+            ProductionAssemblies.SelectMany(box => box.GetTypes()).Where(type => type.IsSubclassOf(typeof(OwnWriteMark))).Select(type => type.FullName));
 
     [Fact]
     public void PluginIdentity_TravelsAsAPluginAddressOnEveryInterface_AndAsNameAndOriginTogetherOnEveryRecord()

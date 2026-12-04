@@ -69,7 +69,7 @@ public interface IPluginAdapter
     Answer<IReadOnlyList<RepairPreview>, PluginFailure> RepairsOf(string pluginPath, GameRelease gameRelease);
 
     /// <summary>The plugin with the repair of each malformation it holds written to <paramref name="destination"/>.
-    /// Refused, writing nothing, naming every malformation no repair answers. The answer holds what the one read of the
+    /// Refused, naming every malformation no repair answers. The answer holds what the one read of the
     /// plugin repaired.</summary>
     Answer<RepairedPlugin, PluginFailure> WriteRepaired(string pluginPath, ScratchPlugin destination, GameRelease gameRelease);
 

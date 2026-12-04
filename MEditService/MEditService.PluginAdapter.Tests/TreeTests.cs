@@ -279,6 +279,13 @@ public sealed class PluginTreeReadTests
         Assert.Equal([LightMasterAndChild.Weapon.ToString()], written.Records.Select(record => record.FormKey));
     }
 
+    public static TheoryData<string> NamesThatArePaths => [Path.GetFullPath("Live.esp"), Path.Combine("..", "Live.esp")];
+
+    [Theory]
+    [MemberData(nameof(NamesThatArePaths))]
+    public void AScratchPlugin_NamedByMoreThanAFileName_IsRefused(string name) =>
+        Assert.Throws<ArgumentException>(() => ScratchPlugin.For(name));
+
     [Fact]
     public async Task WriteFromTree_OfAStarfieldTree_WhoseMasterHeaderDoesNotRead_FailsNamingTheMaster()
     {
