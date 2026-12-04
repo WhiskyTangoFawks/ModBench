@@ -67,7 +67,8 @@ public static class CommandHandlers
             sp.GetRequiredService<ISourceAdapter>(),
             sp.GetRequiredService<LoadOrderHolder>(),
             sp.GetRequiredService<HeldWrites>(),
-            sp.GetRequiredService<TimeProvider>()));
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<ILogger<ToldWrites>>()));
         services.AddSingleton(sp => new BeginOwnWriteHandler(sp.GetRequiredService<ToldWrites>()));
         services.AddSingleton(sp => new EndOwnWriteHandler(sp.GetRequiredService<ToldWrites>()));
 

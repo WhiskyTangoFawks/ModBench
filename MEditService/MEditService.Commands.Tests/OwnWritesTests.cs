@@ -1,5 +1,6 @@
 using MEditService.Commands.Tests.TestSupport;
 using MEditService.TestSupport;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 
 namespace MEditService.Commands.Tests;
@@ -23,20 +24,26 @@ public sealed class BeginAndEndOwnWriteHandlerTests
     }
 
     [Fact]
-    public async Task AToldWriteWhoseEndNeverComes_EndsOnItsOwnAfterItsLease()
+    public async Task AToldWriteWhoseEndDoesNotComeWithinItsLease_IsHandedSayingSo_AndItsLateEndHandsItAgain()
     {
         using var mod = SourceEditFixture.CompiledPlugin();
         var file = Path.Combine(mod.ModFolder, mod.DocumentFile(mod.Npc.ToString()).Require());
         var time = new FakeTimeProvider(TimeProvider.System.GetUtcNow());
-        var (begin, end) = mod.OwnWritesOn(time);
+        List<LogEntry> log = [];
+        var (begin, end) = mod.OwnWritesOn(time, log);
         var id = Guid.NewGuid();
         begin.Begin(id, [file]);
 
         time.Advance(TimeSpan.FromMinutes(1));
+        Waits.Reached(() => mod.Index.Steps.Count == 3, "the lease handing the write");
+        var ended = await end.End(id, CancellationToken.None);
 
         var plugin = $"{mod.Plugin.Name} ({mod.Plugin.Origin})";
-        Waits.Reached(() => mod.Index.Steps.Count == 3, "the lease ending the write");
-        Assert.Equal(($"writing {plugin} | hand {plugin} | written {plugin}", false), (string.Join(" | ", mod.Index.Steps), await end.End(id, CancellationToken.None)));
+        List<LogEntry> warned;
+        lock (log) warned = [.. log.Where(entry => entry.Level == LogLevel.Warning)];
+        Assert.Equal(
+            ($"writing {plugin} | hand {plugin} | written {plugin} | hand {plugin}", true, 1),
+            (string.Join(" | ", mod.Index.Steps), ended, warned.Count(entry => entry.Message.Contains(file, StringComparison.Ordinal))));
     }
 
     [Fact]

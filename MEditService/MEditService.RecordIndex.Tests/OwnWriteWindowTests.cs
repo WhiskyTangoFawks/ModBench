@@ -239,6 +239,26 @@ public sealed class OwnWriteWindowTests : IDisposable
     }
 
     [Fact]
+    public async Task ACheckAnOwnWriteBeganDuring_AfterItsRowsLanded_LearnsTheirWorkingTreeStatesOnceTheWriteIsOnDisk()
+    {
+        var namer = NamersFile;
+        Entry.HandEdit(Named(Neighbour), "Neighbour_d", "Outside_d");
+        IDisposable? writing = null;
+        _source.BeforeNextGitStatus = () =>
+        {
+            writing = Writing();
+            File.WriteAllText(namer, File.ReadAllText(namer));
+        };
+
+        await CheckOfTheDisk();
+        var hand = Hand([namer]);
+        writing.Require().Dispose();
+        await hand;
+
+        Assert.Equal([WorkingTreeState.Modified], _index.Queries.GetWorkingTreeStatesBeneath(Entry.Key).Value().Plugin);
+    }
+
+    [Fact]
     public async Task AReconcileThatMeetsAnOwnWriteOnItsWay_PassesThePluginBy_AndReadsItOnceTheWriteIsOnDisk()
     {
         var (file, written) = (NamersFile, NamerWritten);
