@@ -502,8 +502,7 @@ export class PluginFacts {
     return [...lines, ...this.statuses(address).map((s) => s.tooltipLine), ...this.brokenAt(address, 'info').map(({ reason }) => `Info: ${reason}`)];
   }
 
-  /** The other plugins decompile and repair must be named beside the plugin to take it, as mEdit answers; none where it
-   *  refuses the plugin whatever is named, or the plugin is not malformed (commands.md, No dead entries). */
+  /** The malformed plugin's `repairedWith`, as mEdit answers it on each of its diagnoses. */
   repairedWith(address: PluginAddress): readonly PluginAddress[] | undefined {
     return this.diagnoses.get(address)?.[0]?.repairedWith ?? undefined;
   }

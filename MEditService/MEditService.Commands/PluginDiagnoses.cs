@@ -25,8 +25,9 @@ public sealed class PluginDiagnoses
         if (!_queries.GetLoadOrderDiagnoses(cancel).Holds(out var diagnoses, out var refused)) return refused;
         var byPlugin = diagnoses.ToLookup(diagnosis => new PluginAddress(diagnosis.Plugin, diagnosis.Origin), PluginAddress.Comparer);
         var loadOrder = _loadOrder.Held?.Snapshot;
+        var namedWith = byPlugin.ToDictionary(plugin => plugin.Key, plugin => loadOrder is null ? null
+            : RepairTarget.NamedWith(loadOrder, plugin.Key, byPlugin, mod => RepairTarget.InSourceMod(_source, mod, madeFolder: null)), PluginAddress.Comparer);
         return diagnoses.Select(diagnosis => new PluginDiagnosisReport(diagnosis.Plugin, diagnosis.Origin, diagnosis.Text,
-            loadOrder is null ? null : RepairTarget.NamedWith(loadOrder, new(diagnosis.Plugin, diagnosis.Origin), byPlugin,
-                mod => RepairTarget.InSourceMod(_source, mod, madeFolder: null)))).ToList();
+            namedWith[new(diagnosis.Plugin, diagnosis.Origin)])).ToList();
     }
 }

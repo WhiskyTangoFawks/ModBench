@@ -62,8 +62,7 @@ export interface PluginsKeyContext {
   readonly selectionToggle?: 'enable' | 'disable';
 }
 
-/** `isEnabled` reads the plugin's line as it is now, not as the row was built. `repairedWith` is mEdit's answer of the
- *  plugins decompile and repair must be named beside the plugin to take it. */
+/** `isEnabled` reads the plugin's line as it is now, not as the row was built. */
 export function pluginsKeyContext(
   selection: readonly PluginsTreeNode[], isEnabled: (row: RowOf<'plugin'>) => boolean,
   repairedWith: (row: RowOf<'plugin'>) => readonly PluginAddress[] | undefined,

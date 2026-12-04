@@ -1,6 +1,7 @@
 using MEditService.Commands.Build;
 using MEditService.Commands.Edits;
 using MEditService.LoadOrder;
+using MEditService.PluginAdapter.Repair;
 using MEditService.RecordIndex.Queries;
 using MEditService.SourceAdapter;
 
@@ -29,10 +30,12 @@ internal abstract record RepairTarget
         if (!repairer.Diagnose(loadOrder, plugin).Holds(out var diagnoses, out var unread))
             return new Refused(DecompileAndRepairRefusal.Unreadable, $"{plugin.Name} could not be read: {unread.Reason}");
         var inSource = inSourceMod(mod);
-        var blockers = TakenWith(loadOrder, plugin, mod, inSource, other =>
-            !named.Contains(other.Key) && repairer.Diagnose(loadOrder, other).Holds(out var otherDiagnoses, out _) && otherDiagnoses.Count > 0
-                ? otherDiagnoses
-                : null);
+        var blockers = TakenWith(loadOrder, plugin, mod, inSource)
+            .Where(other => !named.Contains(other.Key))
+            .SelectMany(other => repairer.Diagnose(loadOrder, other).Holds(out var otherDiagnoses, out _) && otherDiagnoses.Count > 0
+                ? [(Plugin: other, Diagnoses: otherDiagnoses)]
+                : Array.Empty<(RegisteredPlugin Plugin, IReadOnlyList<RepairPreview> Diagnoses)>())
+            .ToList();
         if (blockers.Count > 0)
         {
             var repairable = blockers.All(blocker => Malformations.RepairClears(blocker.Diagnoses));
@@ -53,8 +56,7 @@ internal abstract record RepairTarget
     {
         if (loadOrder.Plugin(key) is not { Provider: PluginProvider.FromMod mod } plugin || !diagnoses[key].All(diagnosis => diagnosis.Repairable))
             return null;
-        return [.. TakenWith(loadOrder, plugin, mod, inSourceMod(mod), other => diagnoses.Contains(other.Key) ? other : null)
-            .Select(taken => taken.Plugin.Key)];
+        return [.. TakenWith(loadOrder, plugin, mod, inSourceMod(mod)).Select(other => other.Key).Where(diagnoses.Contains)];
     }
 
     /// <summary>Whether the mod is a source mod, or the folder the request makes for it already is one.</summary>
@@ -63,12 +65,7 @@ internal abstract record RepairTarget
 
     // Outside a source mod, making its source folder decompiles every plugin the mod provides, and a malformed one
     // cannot become source unless it is repaired beside this one.
-    private static List<(RegisteredPlugin Plugin, T Diagnoses)> TakenWith<T>(
-        LoadOrderSnapshot loadOrder, RegisteredPlugin plugin, PluginProvider.FromMod mod, bool inSourceMod, Func<RegisteredPlugin, T?> malformation)
-        where T : class =>
-        inSourceMod
-            ? []
-            : [.. ModInit.ProvidedBy(loadOrder, mod.Name)
-                .Where(other => !PluginAddress.Comparer.Equals(other.Key, plugin.Key))
-                .SelectMany(other => malformation(other) is { } diagnoses ? [(other, diagnoses)] : Array.Empty<(RegisteredPlugin, T)>())];
+    private static IEnumerable<RegisteredPlugin> TakenWith(
+        LoadOrderSnapshot loadOrder, RegisteredPlugin plugin, PluginProvider.FromMod mod, bool inSourceMod) =>
+        inSourceMod ? [] : ModInit.ProvidedBy(loadOrder, mod.Name).Where(other => !PluginAddress.Comparer.Equals(other.Key, plugin.Key));
 }
