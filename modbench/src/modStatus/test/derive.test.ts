@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { join } from 'node:path';
 import type { ModFolder } from '../../instanceAdapter/instanceAdapter';
 import { ModStatuses, type StatusSource } from '../modStatuses';
-import { state, folderOf, folder, valueOf, instance, hashEntries, statusesLogging } from './modStatusScene';
+import { state, folderOf, folder, valueOf, instance, hashEntries, statusesLogging, told } from './modStatusScene';
 
 describe('Mod status (mod-status trace)', () => {
   it('derives no status while the instance holds no repository', async () => {
@@ -20,7 +20,7 @@ describe('Mod status (mod-status trace)', () => {
     statuses.derive(value);
     await statuses.current();
 
-    statuses.derive(value, { named: [join(b, 'b.dds')], disk: false, before: value });
+    statuses.derive(value, told([join(b, 'b.dds')]));
 
     expect([(await statuses.current()).size, state.asked]).toEqual([0, []]);
   });
@@ -59,27 +59,27 @@ describe('Mod status (mod-status trace)', () => {
     expect([[...(await statuses.current()).keys()], state.asked]).toEqual([['C'], ['A', 'C']]);
   });
   describe('derives again only the mods a change touches', () => {
-    it.each<{ change: string; changed: (value: StatusSource, b: string) => [StatusSource, { named: string[]; disk: boolean; before: StatusSource }]; derived: string[] }>([
-      { change: 'a change that names a file of one mod', changed: (value, b) => [value, { named: [join(b, 'b.dds')], disk: false, before: value }], derived: ['B'] },
+    it.each<{ change: string; changed: (value: StatusSource, b: string) => [StatusSource, ReturnType<typeof told>]; derived: string[] }>([
+      { change: 'a change that names a file of one mod', changed: (value, b) => [value, told([join(b, 'b.dds')])], derived: ['B'] },
       {
         change: 'one mod\'s own files listed anew', derived: ['B'],
-        changed: (value, b) => [{ ...value, filesByMod: new Map([['A', value.filesByMod.get('A') ?? []], ['B', [{ relativePath: 'c.dds', sourcePath: join(b, 'c.dds') }]]]) }, { named: [join(b, 'c.dds')], disk: false, before: value }],
+        changed: (value, b) => [{ ...value, filesByMod: new Map([['A', value.filesByMod.get('A') ?? []], ['B', [{ relativePath: 'c.dds', sourcePath: join(b, 'c.dds') }]]]) }, told([join(b, 'c.dds')], { keys: { filesByMod: ['B'] } })],
       },
       {
         change: 'what an archive of one mod holds', derived: ['B'],
-        changed: (value, b) => [{ ...value, archiveContents: new Map([[join(b, 'B.ba2'), { kind: 'unanswered' }]]) }, { named: [], disk: false, before: value }],
+        changed: (value, b) => [{ ...value, archiveContents: new Map([[join(b, 'B.ba2'), { kind: 'unanswered' }]]) }, told([], { keys: { archiveContents: [join(b, 'B.ba2')] } })],
       },
       {
         change: 'what an archive a link puts outside its mod\'s folder holds', derived: ['B'],
-        changed: (value) => [{ ...value, archiveContents: new Map([['/elsewhere/B.ba2', { kind: 'unanswered' }]]) }, { named: [], disk: false, before: value }],
+        changed: (value) => [{ ...value, archiveContents: new Map([['/elsewhere/B.ba2', { kind: 'unanswered' }]]) }, told([], { keys: { archiveContents: ['/elsewhere/B.ba2'] } })],
       },
       {
         change: 'what an archive in no one mod\'s folders holds', derived: ['A', 'B'],
-        changed: (value) => [{ ...value, archiveContents: new Map([['/elsewhere/X.ba2', { kind: 'unanswered' }]]) }, { named: [], disk: false, before: value }],
+        changed: (value) => [{ ...value, archiveContents: new Map([['/elsewhere/X.ba2', { kind: 'unanswered' }]]) }, told([], { keys: { archiveContents: ['/elsewhere/X.ba2'] } })],
       },
-      { change: 'a change to a fact of every mod', changed: (value) => [{ ...value, gameName: 'Skyrim' }, { named: [], disk: false, before: value }], derived: ['A', 'B'] },
-      { change: 'a check of the disk', changed: (value) => [value, { named: [], disk: true, before: value }], derived: ['A', 'B'] },
-      { change: 'a change that names a file of no one mod, as an installation file is', changed: (value) => [value, { named: ['/downloads/A.7z'], disk: false, before: value }], derived: ['A', 'B'] },
+      { change: 'a change to a fact of every mod', changed: (value) => [{ ...value, modFolders: [...value.modFolders ?? []] }, told([], { facts: ['modFolders'] })], derived: ['A', 'B'] },
+      { change: 'a check of the disk', changed: (value) => [value, told([], { disk: true })], derived: ['A', 'B'] },
+      { change: 'a change that names a file of no one mod, as an installation file is', changed: (value) => [value, told(['/downloads/A.7z'])], derived: ['A', 'B'] },
     ])('$change: $derived', async ({ changed, derived }) => {
       const [a, b] = [await folderOf('A'), await folderOf('B')];
       const statuses = statusesLogging();
@@ -115,7 +115,7 @@ describe('Mod status (mod-status trace)', () => {
       await statuses.current();
       read.length = 0;
 
-      statuses.derive(value, { named: [join(b, 'b.dds')], disk: false, before: value });
+      statuses.derive(value, told([join(b, 'b.dds')]));
       await statuses.current();
 
       expect([...new Set(read)]).toEqual(['B']);
@@ -136,7 +136,7 @@ describe('Mod status (mod-status trace)', () => {
         await statuses.current();
         placed = 0;
 
-        statuses.derive({ ...value }, { named: [join(folders[0] ?? '', 'a.dds'), '/instance/profiles/Default/plugins.txt'], disk: false, before: value });
+        statuses.derive({ ...value }, told([join(folders[0] ?? '', 'a.dds'), '/instance/profiles/Default/plugins.txt']));
         await statuses.current();
         return placed;
       };
@@ -152,7 +152,7 @@ describe('Mod status (mod-status trace)', () => {
       statuses.derive(value);
       await statuses.current().catch(() => undefined);
 
-      statuses.derive(value, { named: [join(b, 'b.dds')], disk: false, before: value });
+      statuses.derive(value, told([join(b, 'b.dds')]));
 
       expect([...(await statuses.current()).keys()]).toEqual(['A', 'B']);
     });
@@ -168,7 +168,7 @@ describe('Mod status (mod-status trace)', () => {
       await statuses.current();
       gitFails = false;
 
-      statuses.derive(value, { named: [join(b, 'b.dds')], disk: false, before: value });
+      statuses.derive(value, told([join(b, 'b.dds')]));
 
       expect([...(await statuses.current()).values()].map(({ unreadable }) => unreadable)).toEqual([undefined, undefined]);
     });
