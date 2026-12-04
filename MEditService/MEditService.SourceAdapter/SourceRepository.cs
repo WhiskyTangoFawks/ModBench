@@ -331,7 +331,7 @@ internal sealed class SourceRepository : ISourceRepository
     public Answer<SourceChanges, SourceFailure> ChangesToRemove(PluginAddress plugin, RecordIdentity identity) =>
         SourceFailure.Answer(() => Writes.ChangesToRemove(Spelled(plugin), identity));
 
-    public SourceFailure? ReplaceSourceFrom(PluginAddress plugin, IReadOnlyList<TreeFile> tree, string binarySha256) =>
+    public SourceFailure? ReplaceSourceFrom(OwnWriteMark mark, PluginAddress plugin, IReadOnlyList<TreeFile> tree, string binarySha256) =>
         SourceFailure.Answer(() =>
         {
             RefuseInASession();
@@ -340,7 +340,7 @@ internal sealed class SourceRepository : ISourceRepository
             Writes.ReplaceSourceFrom(name, SourceRepositoryLayout.PristineFilesOf(name, tree), binarySha256);
         });
 
-    public Answer<IReadOnlyList<AsideTree>, SourceFailure> ReplaceSourceMovingAside(PluginAddress plugin, IReadOnlyList<TreeFile> tree, string binarySha256) =>
+    public Answer<IReadOnlyList<AsideTree>, SourceFailure> ReplaceSourceMovingAside(OwnWriteMark mark, PluginAddress plugin, IReadOnlyList<TreeFile> tree, string binarySha256) =>
         SourceFailure.Answer<IReadOnlyList<AsideTree>>(() =>
         {
             RefuseInASession();
@@ -349,7 +349,7 @@ internal sealed class SourceRepository : ISourceRepository
                 plugin.Name, SourceRepositoryLayout.TreesNamedIn(_sourceFolder, plugin.Name), SourceRepositoryLayout.PristineFilesOf(plugin.Name, tree), binarySha256);
         });
 
-    public SourceFailure? CommitRepair(PluginAddress plugin, TreeCommit baseline, TreeCommit repaired, string binarySha256) =>
+    public SourceFailure? CommitRepair(OwnWriteMark mark, PluginAddress plugin, TreeCommit baseline, TreeCommit repaired, string binarySha256) =>
         SourceFailure.Answer(() =>
         {
             RefuseInASession();
@@ -386,13 +386,13 @@ internal sealed class SourceRepository : ISourceRepository
 
     public string TreeNameOf(PluginAddress plugin) => Spelled(plugin).Name;
 
-    public SourceFailure? MoveLastWrittenTo(string treeName, string newName)
+    public SourceFailure? MoveLastWrittenTo(OwnWriteMark mark, string treeName, string newName)
     {
         RefuseInASession();
         return SourceFailure.Answer(() => Writes.MoveLastWritten(treeName, newName));
     }
 
-    public Answer<bool, SourceFailure> WriteBinary(PluginAddress plugin, string binarySha256, Action write)
+    public Answer<bool, SourceFailure> WriteBinary(OwnWriteMark mark, PluginAddress plugin, string binarySha256, Action write)
     {
         RefuseInASession();
         var name = Spelled(plugin).Name;

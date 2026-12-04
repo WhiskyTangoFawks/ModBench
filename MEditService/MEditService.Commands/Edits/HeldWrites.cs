@@ -1,5 +1,6 @@
 using MEditService.LoadOrder;
 using MEditService.RecordIndex.Queries;
+using MEditService.RepositoriesLib;
 using Microsoft.Extensions.Logging;
 
 namespace MEditService.Commands.Edits;
@@ -30,7 +31,7 @@ internal sealed class HeldWrites(IQueries index, ILogger<HeldWrites> logger)
     internal void Unread(string reason) => logger.LogWarning("A write landed that the record index has not read: {Message}", reason);
 
     /// <summary>An own write on its way to the disk, until it hands the record index what it wrote or is disposed.</summary>
-    internal sealed class OwnWrite(HeldWrites held, IDisposable writing) : IDisposable
+    internal sealed class OwnWrite(HeldWrites held, IDisposable writing) : OwnWriteMark, IDisposable
     {
         private int _ended;
 

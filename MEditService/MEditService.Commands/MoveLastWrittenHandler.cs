@@ -1,3 +1,4 @@
+using MEditService.Commands.Edits;
 using MEditService.LoadOrder;
 using MEditService.RepositoriesLib;
 using MEditService.SourceAdapter;
@@ -10,9 +11,11 @@ public sealed class MoveLastWrittenHandler
 {
     private readonly LoadOrderHolder _loadOrder;
     private readonly ISourceAdapter _source;
+    private readonly HeldWrites _held;
 
     // Internal so only CommandHandlers.AddCommandHandlers builds one, like every other handler.
-    internal MoveLastWrittenHandler(LoadOrderHolder loadOrder, ISourceAdapter source) => (_loadOrder, _source) = (loadOrder, source);
+    internal MoveLastWrittenHandler(LoadOrderHolder loadOrder, ISourceAdapter source, HeldWrites held) =>
+        (_loadOrder, _source, _held) = (loadOrder, source, held);
 
     /// <summary>What Modbench last wrote for the plugin, filed under <paramref name="treeName"/>, becomes
     /// <paramref name="newName"/>'s; a plugin outside a source mod has none. A refusal leaves it where it was.</summary>
@@ -37,7 +40,9 @@ public sealed class MoveLastWrittenHandler
             return new MoveLastWrittenResult(refused.Value.Refusal, refused.Value.Message);
         if (!_source.IsSourceMod(target.Plugin)) return new MoveLastWrittenResult();
 
-        return _source.OverFolder(target.Mod, loadOrder.GameRelease).MoveLastWrittenTo(treeName, newName) switch
+        // The refs are the repository's, which the record index reads for each plugin its folder sources.
+        using var writing = _held.Writing(HandedPlugins.SourcedFrom(loadOrder, target.Mod.SourceFolder ?? target.Mod.Folder));
+        return _source.OverFolder(target.Mod, loadOrder.GameRelease).MoveLastWrittenTo(writing, treeName, newName) switch
         {
             null => new MoveLastWrittenResult(),
             SourceFailure.GitUnavailable unavailable => new MoveLastWrittenResult(RenameSourceRefusal.GitUnavailable, unavailable.Reason),

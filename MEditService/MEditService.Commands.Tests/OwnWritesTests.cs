@@ -58,3 +58,19 @@ public sealed class BeginAndEndOwnWriteHandlerTests
         Assert.Equal((false, 0), (ended.Holds(out _, out _), mod.Index.Steps.Count));
     }
 }
+
+public sealed class FollowSourceFolderMoveHandlerTests
+{
+    [Fact]
+    public void FollowingAMovedSourceFolder_HoldsThePluginsItSourcesAsWritten_WhileItWrites()
+    {
+        using var mod = SourceEditFixture.CompiledPlugin();
+        var movedTo = mod.ModFolder + " Moved";
+        Directory.Move(mod.ModFolder, movedTo);
+
+        mod.FollowSourceFolderMove.Follow(mod.ModFolder, movedTo);
+
+        var plugin = $"{mod.Plugin.Name} ({mod.Plugin.Origin})";
+        Assert.Equal($"writing {plugin} | written {plugin}", string.Join(" | ", mod.Index.Steps));
+    }
+}

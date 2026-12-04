@@ -55,8 +55,8 @@ public sealed class MakePatchPluginHandler
         using var writing = _held.Writing([plugin]);
         var made = await _compile.CompileAsync(registered, tree, loadOrder, save =>
         {
-            if (replace) return save.CommitSettingAside() is { } why ? TreeCompile.NotWritten(plugin, why) : (Answer<bool, PluginCompileOutcome>)true;
-            if (save.CommitOverNoFile() is not { } landed) return true;
+            if (replace) return save.CommitSettingAside(writing) is { } why ? TreeCompile.NotWritten(plugin, why) : (Answer<bool, PluginCompileOutcome>)true;
+            if (save.CommitOverNoFile(writing) is not { } landed) return true;
             landedAtPath = new(PluginCreateRefusal.FileExists, FileAt(place, landed, name));
             return TreeCompile.NotWritten(plugin, landedAtPath.Message);
         });

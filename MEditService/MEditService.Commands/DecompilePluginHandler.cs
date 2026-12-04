@@ -32,7 +32,7 @@ public sealed class DecompilePluginHandler
 
         using var writing = _held.Writing(plugins);
         var (decompiled, written) = await WrittenFiles.Of(() => ItemWrite.OverAsync(
-            _source, plugins, PluginAddress.Comparer, DecompileRefusal.GitUnavailable, plugin => DecompileOneAsync(loadOrder, plugin, force)));
+            _source, plugins, PluginAddress.Comparer, DecompileRefusal.GitUnavailable, plugin => DecompileOneAsync(writing, loadOrder, plugin, force)));
         await writing.ReadBackSource(decompiled.Landed.Select(landed => landed.Item), cancel);
         return decompiled.ToAnswer(
             landed => landed.Item,
@@ -41,7 +41,7 @@ public sealed class DecompilePluginHandler
     }
 
     private async Task<ItemAnswer<DecompileRefusal, NoOutcome>> DecompileOneAsync(
-        LoadOrderSnapshot loadOrder, PluginAddress key, bool force)
+        OwnWriteMark mark, LoadOrderSnapshot loadOrder, PluginAddress key, bool force)
     {
         if (loadOrder.Plugin(key) is not { } plugin)
         {
@@ -71,7 +71,7 @@ public sealed class DecompilePluginHandler
         var decompiled = await _decompiler.DecompileAsync(loadOrder, plugin, mod.Folder, onParsed: () => { }, CancellationToken.None);
         if (decompiled.Source is not { } source) return ItemAnswer<DecompileRefusal, NoOutcome>.Refused(decompiled.Refusal, decompiled.Message);
 
-        return repository.ReplaceSourceFrom(key, source.Files, source.BinarySha256) switch
+        return repository.ReplaceSourceFrom(mark, key, source.Files, source.BinarySha256) switch
         {
             null => ItemAnswer<DecompileRefusal, NoOutcome>.Landed(default),
             SourceFailure.GitUnavailable gitMissing => ItemAnswer<DecompileRefusal, NoOutcome>.Refused(DecompileRefusal.GitUnavailable, gitMissing.Reason),

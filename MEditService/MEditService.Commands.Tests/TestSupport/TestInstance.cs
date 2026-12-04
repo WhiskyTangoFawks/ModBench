@@ -73,6 +73,7 @@ public abstract class TestInstance : IDisposable
     public CompilePluginHandler CompileHandler => Handler<CompilePluginHandler>();
     public RenameSourceChangesHandler RenameSourceHandler => Handler<RenameSourceChangesHandler>();
     public PutUnsavedDocumentHandler PutUnsavedDocumentHandler => Handler<PutUnsavedDocumentHandler>();
+    public FollowSourceFolderMoveHandler FollowSourceFolderMove => Handler<FollowSourceFolderMoveHandler>();
     public (BeginOwnWriteHandler Begin, EndOwnWriteHandler End) OwnWrites => (Handler<BeginOwnWriteHandler>(), Handler<EndOwnWriteHandler>());
     public DeleteUnsavedDocumentHandler DeleteUnsavedDocumentHandler => Handler<DeleteUnsavedDocumentHandler>();
 

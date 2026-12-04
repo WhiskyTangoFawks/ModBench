@@ -45,7 +45,7 @@ public sealed class PluginLoadFlagsTests : IDisposable
         var path = Written("Plugin.esp", before);
         var expected = Written("Expected.esp", after);
 
-        var written = Adapter.SetLoadFlags(path, new Dictionary<string, bool> { ["Small"] = small }, GameRelease.Fallout4).Answered();
+        var written = Adapter.SetLoadFlags(TestMarks.Unheld, path, new Dictionary<string, bool> { ["Small"] = small }, GameRelease.Fallout4).Answered();
 
         Assert.Equal(File.ReadAllBytes(expected), File.ReadAllBytes(path));
         Assert.Equal(HashOf(expected), written);
@@ -56,7 +56,7 @@ public sealed class PluginLoadFlagsTests : IDisposable
     {
         var plain = Written("Plain.esp", _ => { });
 
-        Adapter.SetLoadFlags(plain, new Dictionary<string, bool> { ["Master"] = true }, GameRelease.Fallout4).Answered();
+        Adapter.SetLoadFlags(TestMarks.Unheld, plain, new Dictionary<string, bool> { ["Master"] = true }, GameRelease.Fallout4).Answered();
 
         Assert.Equal(["Plain.esp"], Directory.GetFiles(_scratch).Select(Path.GetFileName));
     }
@@ -67,7 +67,7 @@ public sealed class PluginLoadFlagsTests : IDisposable
         var path = Path.Combine(_scratch, "Not.esp");
         File.WriteAllBytes(path, new byte[64]);
 
-        Assert.IsType<PluginFailure.Unparsed>(Adapter.SetLoadFlags(path, new Dictionary<string, bool> { ["Small"] = true }, GameRelease.Fallout4).Failure());
+        Assert.IsType<PluginFailure.Unparsed>(Adapter.SetLoadFlags(TestMarks.Unheld, path, new Dictionary<string, bool> { ["Small"] = true }, GameRelease.Fallout4).Failure());
         Assert.Equal(new byte[64], File.ReadAllBytes(path));
     }
 
@@ -81,7 +81,7 @@ public sealed class PluginLoadFlagsTests : IDisposable
         var before = File.ReadAllBytes(path);
 
         var failure = Assert.IsType<PluginFailure.FormIdOutsideFlagLimit>(
-            Adapter.SetLoadFlags(path, new Dictionary<string, bool> { ["Small"] = true }, GameRelease.Fallout4).Failure());
+            Adapter.SetLoadFlags(TestMarks.Unheld, path, new Dictionary<string, bool> { ["Small"] = true }, GameRelease.Fallout4).Failure());
 
         Assert.Contains("light", failure.Reason);
         Assert.Contains("001000", failure.Reason);
@@ -97,7 +97,7 @@ public sealed class PluginLoadFlagsTests : IDisposable
         bytes[9] |= 0x02;
         File.WriteAllBytes(path, bytes);
 
-        Adapter.SetLoadFlags(path, new Dictionary<string, bool> { ["Small"] = false }, GameRelease.Fallout4).Answered();
+        Adapter.SetLoadFlags(TestMarks.Unheld, path, new Dictionary<string, bool> { ["Small"] = false }, GameRelease.Fallout4).Answered();
 
         Assert.Equal(0, File.ReadAllBytes(path)[9] & 0x02);
     }
@@ -108,7 +108,7 @@ public sealed class PluginLoadFlagsTests : IDisposable
         var path = Written("Garbled.esp", _ => { });
         File.WriteAllBytes(path, [.. File.ReadAllBytes(path), .. "GRUP"u8.ToArray(), .. Enumerable.Repeat((byte)0xFF, 20)]);
 
-        Adapter.SetLoadFlags(path, new Dictionary<string, bool> { ["Master"] = true }, GameRelease.Fallout4).Answered();
+        Adapter.SetLoadFlags(TestMarks.Unheld, path, new Dictionary<string, bool> { ["Master"] = true }, GameRelease.Fallout4).Answered();
 
         Assert.Equal(1, File.ReadAllBytes(path)[8] & 0x01);
     }

@@ -1,3 +1,5 @@
+using MEditService.Commands.Edits;
+using MEditService.LoadOrder;
 using MEditService.RepositoriesLib;
 using MEditService.SourceAdapter;
 
@@ -20,13 +22,18 @@ public sealed class SourceFolderMoveChangesHandler
 public sealed class FollowSourceFolderMoveHandler
 {
     private readonly ISourceAdapter _source;
+    private readonly LoadOrderHolder _loadOrder;
+    private readonly HeldWrites _held;
 
     // Internal so only CommandHandlers.AddCommandHandlers builds one, like every other handler.
-    internal FollowSourceFolderMoveHandler(ISourceAdapter source) => _source = source;
+    internal FollowSourceFolderMoveHandler(ISourceAdapter source, LoadOrderHolder loadOrder, HeldWrites held) =>
+        (_source, _loadOrder, _held) = (source, loadOrder, held);
 
     public Answer<FilesWritten, SourceFolderMoveRefused> Follow(string sourceFolder, string movedTo)
     {
-        var (failure, written) = WrittenFiles.Of(() => _source.FollowSourceFolderMove(sourceFolder, movedTo));
+        var loadOrder = _loadOrder.Current;
+        using var writing = _held.Writing([.. HandedPlugins.SourcedFrom(loadOrder, sourceFolder), .. HandedPlugins.SourcedFrom(loadOrder, movedTo)]);
+        var (failure, written) = WrittenFiles.Of(() => _source.FollowSourceFolderMove(writing, sourceFolder, movedTo));
         return failure is null ? new FilesWritten(written) : SourceFolderMoveRefused.Of(failure);
     }
 }

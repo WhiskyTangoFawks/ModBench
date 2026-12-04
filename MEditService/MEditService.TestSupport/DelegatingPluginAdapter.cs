@@ -46,8 +46,8 @@ public abstract class DelegatingPluginAdapter(IPluginAdapter inner) : IPluginAda
 
     public virtual Answer<FileClaim, PluginFailure> ClaimOf(string pluginPath, GameRelease gameRelease) => inner.ClaimOf(pluginPath, gameRelease);
 
-    public virtual Answer<string, PluginFailure> SetLoadFlags(string pluginPath, IReadOnlyDictionary<string, bool> flags, GameRelease gameRelease) =>
-        inner.SetLoadFlags(pluginPath, flags, gameRelease);
+    public virtual Answer<string, PluginFailure> SetLoadFlags(OwnWriteMark mark, string pluginPath, IReadOnlyDictionary<string, bool> flags, GameRelease gameRelease) =>
+        inner.SetLoadFlags(mark, pluginPath, flags, gameRelease);
 
     public virtual Answer<IReadOnlyList<RepairPreview>, PluginFailure> RepairsOf(string pluginPath, GameRelease gameRelease) =>
         inner.RepairsOf(pluginPath, gameRelease);
@@ -90,15 +90,15 @@ public abstract class DelegatingPluginAdapter(IPluginAdapter inner) : IPluginAda
         string originalPath, string recompiledPath, LoadOrderSnapshot loadOrder, CancellationToken cancel = default) =>
         inner.CompareBytesAsync(originalPath, recompiledPath, loadOrder, cancel);
 
-    public virtual Task<Answer<EmptyPluginCreated, PluginFailure>> CreateAndWriteAsync(
+    public virtual Task<Answer<EmptyPluginCreated, PluginFailure>> CreateAndWriteAsync(OwnWriteMark mark,
         ModKey modKey, string folder, GameRelease gameRelease, IReadOnlyCollection<HeaderFlag> flags) =>
-        inner.CreateAndWriteAsync(modKey, folder, gameRelease, flags);
+        inner.CreateAndWriteAsync(mark, modKey, folder, gameRelease, flags);
 
     public virtual IReadOnlyList<TreeFile> EmptyTree(ModKey modKey, GameRelease gameRelease, IReadOnlyCollection<HeaderFlag> flags) =>
         inner.EmptyTree(modKey, gameRelease, flags);
 
     public virtual string PathOfEmpty(ModKey modKey, string folder) => inner.PathOfEmpty(modKey, folder);
 
-    public virtual Answer<EmptyPluginTakeBack, PluginFailure> TakeBackEmpty(ModKey modKey, string folder, string written) =>
-        inner.TakeBackEmpty(modKey, folder, written);
+    public virtual Answer<EmptyPluginTakeBack, PluginFailure> TakeBackEmpty(OwnWriteMark mark, ModKey modKey, string folder, string written) =>
+        inner.TakeBackEmpty(mark, modKey, folder, written);
 }

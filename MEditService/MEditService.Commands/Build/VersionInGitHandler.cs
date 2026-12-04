@@ -40,7 +40,7 @@ public sealed class VersionInGitHandler
         var (decompiled, written) = await WrittenFiles.Of(() => ModByMod.OverAsync(
             mods, mod => mod.Name, progress => _notifications.Publish(new VersionInGitProgressNotification(progress, Phase: null)),
             (mod, at) => _init.InitAsync(
-                loadOrder, mod, new HashSet<PluginAddress>(), repair: null,
+                writing, loadOrder, mod, new HashSet<PluginAddress>(), repair: null,
                 phase => _notifications.Publish(new VersionInGitProgressNotification(at, phase)), CancellationToken.None),
             CancellationToken.None));
         await writing.ReadBackSource(decompiled.Landed.SelectMany(landed => landed.Outcome), cancel);

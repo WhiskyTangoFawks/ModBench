@@ -39,8 +39,9 @@ public sealed class PreparedPluginSave : IDisposable
 
     /// <summary>The strings first, the binary last, each by one rename over the old file, so an interrupted commit leaves the
     /// old binary or the new one (plugins.md, Compile, story 5). <c>leaves</c> keeps a strings file.</summary>
-    public void Commit(Func<string, bool> leaves)
+    public void Commit(OwnWriteMark mark, Func<string, bool> leaves)
     {
+        ArgumentNullException.ThrowIfNull(mark);
         foreach (var (tempStringsPath, finalStringsPath) in _stringsFiles)
         {
             if (leaves($"Strings/{Path.GetFileName(finalStringsPath)}")) continue;
@@ -55,8 +56,9 @@ public sealed class PreparedPluginSave : IDisposable
 
     /// <summary>The binary put in place over no file, its name compared without case, as a plugin with no strings is: null,
     /// else the file at its path, named as spelled, and nothing written.</summary>
-    public string? CommitOverNoFile()
+    public string? CommitOverNoFile(OwnWriteMark mark)
     {
+        ArgumentNullException.ThrowIfNull(mark);
         if (PluginFolder.HeldAt(_finalPath) is { } held) return held;
         try
         {
@@ -72,8 +74,9 @@ public sealed class PreparedPluginSave : IDisposable
 
     /// <summary>The binary put in place, the file of its name in any case first set aside in a new folder beside it: null,
     /// else why the file system refused, the file put back.</summary>
-    public string? CommitSettingAside()
+    public string? CommitSettingAside(OwnWriteMark mark)
     {
+        ArgumentNullException.ThrowIfNull(mark);
         var folder = Path.GetDirectoryName(_finalPath) ?? throw new InvalidOperationException($"Expected '{_finalPath}' to have a parent directory.");
         var held = PluginFolder.HeldAt(_finalPath);
         var aside = held is null ? null : PluginFolder.Replaced.NewFolderIn(folder);

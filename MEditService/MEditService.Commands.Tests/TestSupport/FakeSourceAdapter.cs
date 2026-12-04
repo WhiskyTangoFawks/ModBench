@@ -70,7 +70,7 @@ internal sealed class FakeSourceAdapter : ISourceAdapter
 
     public string ContentStamp(string text) => throw Unreached();
 
-    public SourceFailure? Init(
+    public SourceFailure? Init(OwnWriteMark mark,
         string sourceFolder, byte[] buildFile, IReadOnlyList<(IReadOnlyList<TreeFile> Tree, DecompiledPlugin Plugin)> plugins,
         IReadOnlyList<FileToCopy> assets, bool commit, (PluginAddress Plugin, TreeCommit Commit)? repair, RootFile? manifest, IReadOnlyList<string> ignored,
         SourceModIn heldIn, ModFolderManifest? modFolderManifest)
@@ -89,11 +89,11 @@ internal sealed class FakeSourceAdapter : ISourceAdapter
 
     public Answer<SourceToBuild, SourceFailure> SourceToBuild(string sourceFolder, IReadOnlyList<string> read) => throw Unreached();
 
-    public Answer<SubmoduleHead, SourceFailure> CommitAtHead(Submodule submodule, CancellationToken cancel) => throw Unreached();
+    public Answer<SubmoduleHead, SourceFailure> CommitAtHead(OwnWriteMark mark, Submodule submodule, CancellationToken cancel) => throw Unreached();
 
     public Answer<SourceChanges, SourceFailure> ChangesToMoveSourceFolder(string sourceFolder, string movedTo, IReadOnlyList<SourceMove> files) => throw Unreached();
 
-    public SourceFailure? FollowSourceFolderMove(string sourceFolder, string movedTo) => throw Unreached();
+    public SourceFailure? FollowSourceFolderMove(OwnWriteMark mark, string sourceFolder, string movedTo) => throw Unreached();
 
     private static NotSupportedException Unreached() => new("The fake Source adapter does not serve this verb.");
 
@@ -108,9 +108,9 @@ internal sealed class FakeSourceAdapter : ISourceAdapter
 
         public SourceChanges Changes { get; private set; } = SourceChanges.None;
 
-        public SourceFailure? Write() => throw Unreached();
+        public SourceFailure? Write(OwnWriteMark mark) => throw Unreached();
 
-        public SourceFailure? WriteThen(Func<SourceFailure?> following) => throw Unreached();
+        public SourceFailure? WriteThen(OwnWriteMark mark, Func<SourceFailure?> following) => throw Unreached();
 
         public IReadOnlyList<WrittenDocument> Written => throw Unreached();
 
@@ -250,17 +250,17 @@ internal sealed class FakeSourceAdapter : ISourceAdapter
 
         public Answer<SourceChanges?, SourceFailure> ChangesToMoveFiles(IReadOnlyList<SourceMove> moves) => throw Unreached();
 
-        public SourceFailure? ReplaceSourceFrom(PluginAddress plugin, IReadOnlyList<TreeFile> tree, string binarySha256) =>
+        public SourceFailure? ReplaceSourceFrom(OwnWriteMark mark, PluginAddress plugin, IReadOnlyList<TreeFile> tree, string binarySha256) =>
             throw Unreached();
 
-        public Answer<IReadOnlyList<AsideTree>, SourceFailure> ReplaceSourceMovingAside(PluginAddress plugin, IReadOnlyList<TreeFile> tree, string binarySha256) =>
+        public Answer<IReadOnlyList<AsideTree>, SourceFailure> ReplaceSourceMovingAside(OwnWriteMark mark, PluginAddress plugin, IReadOnlyList<TreeFile> tree, string binarySha256) =>
             throw Unreached();
 
-        public SourceFailure? CommitRepair(PluginAddress plugin, TreeCommit baseline, TreeCommit repaired, string binarySha256) => throw Unreached();
+        public SourceFailure? CommitRepair(OwnWriteMark mark, PluginAddress plugin, TreeCommit baseline, TreeCommit repaired, string binarySha256) => throw Unreached();
 
-        public SourceFailure? MoveLastWrittenTo(string treeName, string newName) => throw Unreached();
+        public SourceFailure? MoveLastWrittenTo(OwnWriteMark mark, string treeName, string newName) => throw Unreached();
 
-        public Answer<bool, SourceFailure> WriteBinary(PluginAddress plugin, string binarySha256, Action write) => throw Unreached();
+        public Answer<bool, SourceFailure> WriteBinary(OwnWriteMark mark, PluginAddress plugin, string binarySha256, Action write) => throw Unreached();
 
         public Answer<IReadOnlyList<string>, SourceFailure> LastWrittenBinarySha256s(PluginAddress plugin) => throw Unreached();
     }

@@ -62,7 +62,7 @@ public interface IPluginAdapter
 
     /// <summary>Writes the plugin file in place with each flag set or cleared, every other byte as it was; answers the hash
     /// written. Every name is a load flag of the game.</summary>
-    Answer<string, PluginFailure> SetLoadFlags(string pluginPath, IReadOnlyDictionary<string, bool> flags, GameRelease gameRelease);
+    Answer<string, PluginFailure> SetLoadFlags(OwnWriteMark mark, string pluginPath, IReadOnlyDictionary<string, bool> flags, GameRelease gameRelease);
 
     /// <summary>The malformed-record diagnoses from one fresh read of the file, each with the change that
     /// repairs it, or none.</summary>
@@ -131,7 +131,7 @@ public interface IPluginAdapter
 
     /// <summary>A new plugin with no records and no masters, its header flagged as <paramref name="flags"/> say. Written whole
     /// or not at all, into no folder it made, over no file of its name in any case.</summary>
-    Task<Answer<EmptyPluginCreated, PluginFailure>> CreateAndWriteAsync(
+    Task<Answer<EmptyPluginCreated, PluginFailure>> CreateAndWriteAsync(OwnWriteMark mark,
         ModKey modKey, string folder, GameRelease gameRelease, IReadOnlyCollection<HeaderFlag> flags);
 
     /// <summary>The whole-mod door's tree of a plugin with no records, its header flagged as <paramref name="flags"/> say.</summary>
@@ -142,7 +142,7 @@ public interface IPluginAdapter
 
     /// <summary>Deletes the plugin <see cref="CreateAndWriteAsync"/> wrote, only while it still holds the
     /// bytes that call wrote, as <paramref name="written"/> hashes them (ADR-0003): a file another program changed is left as it is.</summary>
-    Answer<EmptyPluginTakeBack, PluginFailure> TakeBackEmpty(ModKey modKey, string folder, string written);
+    Answer<EmptyPluginTakeBack, PluginFailure> TakeBackEmpty(OwnWriteMark mark, ModKey modKey, string folder, string written);
 }
 
 /// <summary>What <see cref="IPluginAdapter.TakeBackEmpty"/> did.</summary>

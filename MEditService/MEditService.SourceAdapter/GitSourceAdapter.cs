@@ -53,7 +53,7 @@ public sealed class GitSourceAdapter(UnsavedDocuments unsaved, TimeProvider time
 
     public string ContentStamp(string text) => SourceTreeMemory.ContentStamp(text);
 
-    public SourceFailure? Init(
+    public SourceFailure? Init(OwnWriteMark mark,
         string sourceFolder, byte[] buildFile, IReadOnlyList<(IReadOnlyList<TreeFile> Tree, DecompiledPlugin Plugin)> plugins,
         IReadOnlyList<FileToCopy> assets, bool commit, (PluginAddress Plugin, TreeCommit Commit)? repair, RootFile? manifest, IReadOnlyList<string> ignored,
         SourceModIn heldIn, ModFolderManifest? modFolderManifest) =>
@@ -68,13 +68,13 @@ public sealed class GitSourceAdapter(UnsavedDocuments unsaved, TimeProvider time
     public Answer<SourceToBuild, SourceFailure> SourceToBuild(string sourceFolder, IReadOnlyList<string> read) =>
         SourceFailure.Answer(() => SourceAdapter.SourceToBuild.In(sourceFolder, read));
 
-    public Answer<SubmoduleHead, SourceFailure> CommitAtHead(Submodule submodule, CancellationToken cancel) =>
+    public Answer<SubmoduleHead, SourceFailure> CommitAtHead(OwnWriteMark mark, Submodule submodule, CancellationToken cancel) =>
         SourceFailure.Answer(() => Submodules.CommitAtHead(submodule, cancel));
 
     public Answer<SourceChanges, SourceFailure> ChangesToMoveSourceFolder(string sourceFolder, string movedTo, IReadOnlyList<SourceMove> files) =>
         SourceFailure.Answer(() => SourceFolderMove.Changes(sourceFolder, movedTo, files));
 
-    public SourceFailure? FollowSourceFolderMove(string sourceFolder, string movedTo) =>
+    public SourceFailure? FollowSourceFolderMove(OwnWriteMark mark, string sourceFolder, string movedTo) =>
         SourceFailure.Answer(() => SourceRepositoryGit.FollowMove(sourceFolder, movedTo));
 
     private UnsavedFiles Files() => new(unsaved.Current);

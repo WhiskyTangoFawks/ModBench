@@ -157,7 +157,7 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
 
     public Answer<FileClaim, PluginFailure> ClaimOf(string pluginPath, GameRelease gameRelease) => PluginBinaryHash.ClaimOfFile(pluginPath, gameRelease);
 
-    public Answer<string, PluginFailure> SetLoadFlags(string pluginPath, IReadOnlyDictionary<string, bool> flags, GameRelease gameRelease) =>
+    public Answer<string, PluginFailure> SetLoadFlags(OwnWriteMark mark, string pluginPath, IReadOnlyDictionary<string, bool> flags, GameRelease gameRelease) =>
         PluginFailure.Answer(() => PluginLoadFlags.Set(pluginPath, flags, gameRelease, copy => FormIdsOutsideLimit(pluginPath, copy, gameRelease)));
 
     private static string? FormIdsOutsideLimit(string pluginPath, string flaggedCopy, GameRelease gameRelease)
@@ -379,7 +379,7 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
         return plugin;
     }
 
-    public Answer<EmptyPluginTakeBack, PluginFailure> TakeBackEmpty(ModKey modKey, string folder, string written) =>
+    public Answer<EmptyPluginTakeBack, PluginFailure> TakeBackEmpty(OwnWriteMark mark, ModKey modKey, string folder, string written) =>
         PluginFailure.Answer(() =>
         {
             var path = PathOfEmpty(modKey, folder);
@@ -392,7 +392,7 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
             return EmptyPluginTakeBack.TakenBack;
         });
 
-    public async Task<Answer<EmptyPluginCreated, PluginFailure>> CreateAndWriteAsync(
+    public async Task<Answer<EmptyPluginCreated, PluginFailure>> CreateAndWriteAsync(OwnWriteMark mark,
         ModKey modKey, string folder, GameRelease gameRelease, IReadOnlyCollection<HeaderFlag> flags)
     {
         var destinationPath = PathOfEmpty(modKey, folder);

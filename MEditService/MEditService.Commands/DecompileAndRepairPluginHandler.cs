@@ -52,7 +52,7 @@ public sealed class DecompileAndRepairPluginHandler
         var heldByANewSourceFolder = new HashSet<PluginAddress>(PluginAddress.Comparer);
         using var writing = _held.Writing(plugins.SelectMany(item => MightWrite(loadOrder, item)));
         var (repaired, written) = await WrittenFiles.Of(() => ItemWrite.OverAsync(_source, plugins, SamePlugin.Instance, DecompileAndRepairRefusal.GitUnavailable, item =>
-            RepairOneAsync(loadOrder, item, targets[item.Plugin], repairedHere, (leftOutOfANewSourceFolder, heldByANewSourceFolder), force)));
+            RepairOneAsync(writing, loadOrder, item, targets[item.Plugin], repairedHere, (leftOutOfANewSourceFolder, heldByANewSourceFolder), force)));
         await writing.ReadBackSource([.. repaired.Landed.Select(landed => landed.Item.Plugin), .. heldByANewSourceFolder], cancel);
         return repaired.ToAnswer(
             landed => landed.Item.Plugin,
@@ -85,7 +85,7 @@ public sealed class DecompileAndRepairPluginHandler
         ItemAnswer<DecompileAndRepairRefusal, NoOutcome>.Refused(refusal, message);
 
     private async Task<ItemAnswer<DecompileAndRepairRefusal, NoOutcome>> RepairOneAsync(
-        LoadOrderSnapshot loadOrder, PluginToRepair item, RepairTarget target, IReadOnlySet<PluginAddress> repairedHere,
+        OwnWriteMark mark, LoadOrderSnapshot loadOrder, PluginToRepair item, RepairTarget target, IReadOnlySet<PluginAddress> repairedHere,
         (HashSet<PluginAddress> LeftOut, HashSet<PluginAddress> Held) newSourceFolder, bool force)
     {
         if (target is RepairTarget.Refused(var targetRefusal, var targetMessage)) return Refused(targetRefusal, targetMessage);
@@ -120,7 +120,7 @@ public sealed class DecompileAndRepairPluginHandler
                 return Refused(DecompileAndRepairRefusal.NoSourceFolder, $"{mod.Name} is not a source mod, and the request hands no source folder to make.");
             var leftOut = repairedHere.Where(key => !PluginAddress.Comparer.Equals(key, plugin.Key)).ToHashSet(PluginAddress.Comparer);
             var init = await _init.InitAsync(
-                loadOrder, new ModToVersionInGit(mod.Name, mod.Folder, made, Commit: true),
+                mark, loadOrder, new ModToVersionInGit(mod.Name, mod.Folder, made, Commit: true),
                 leftOut, new RepairedInInit(plugin, baseline, repair.OriginalSha256, repairedCommit), _ => { }, CancellationToken.None);
             if (init is ItemAnswer<VersionInGitRefusal, IReadOnlyList<PluginAddress>>.Refusing(var initRefusal, var initMessage))
                 return Refused(RefusalOfInit(initRefusal), $"{mod.Name} is not a source mod, and making a source folder for {plugin.Name} was refused: {initMessage}");
@@ -129,7 +129,7 @@ public sealed class DecompileAndRepairPluginHandler
             return Landed;
         }
 
-        switch (repository.CommitRepair(plugin.Key, new TreeCommit(baseline, BaselineMessage(plugin, repair)), repairedCommit, repair.OriginalSha256))
+        switch (repository.CommitRepair(mark, plugin.Key, new TreeCommit(baseline, BaselineMessage(plugin, repair)), repairedCommit, repair.OriginalSha256))
         {
             case null:
                 return Landed;

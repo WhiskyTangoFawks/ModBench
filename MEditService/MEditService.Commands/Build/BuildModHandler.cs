@@ -35,7 +35,7 @@ public sealed class BuildModHandler
         using var writing = _held.Writing(mods.SelectMany(mod => ModInit.ProvidedBy(loadOrder, mod.Name).Select(plugin => plugin.Key)));
         var (built, written) = await WrittenFiles.Of(() => ModByMod.OverAsync(
             mods, mod => mod.Name, progress => _notifications.Publish(new BuildProgressNotification(progress)),
-            (mod, _) => _build.BuildAsync(mod, instance), CancellationToken.None));
+            (mod, _) => _build.BuildAsync(writing, mod, instance), CancellationToken.None));
         await writing.Handed(ReadBack([.. built.Landed.Select(mod => mod.Outcome)]), cancel);
         return built.ToResult(
             landed => ModBuiltOf(landed.Item, landed.Outcome),

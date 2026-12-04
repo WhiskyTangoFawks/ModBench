@@ -1,4 +1,5 @@
 using MEditService.LoadOrder;
+using MEditService.RepositoriesLib;
 using MEditService.SourceAdapter;
 using Microsoft.Extensions.Logging;
 using Mutagen.Bethesda;
@@ -22,11 +23,12 @@ internal sealed class WriteSessions(ISourceAdapter source, IReadOnlyList<Documen
     internal SourceChanges Made => _byFolder.Values.Aggregate(SourceChanges.None, (all, session) => all.Then(session.Changes));
 
     // Each folder writes after the ones before it, and a later folder's failure puts back the earlier ones.
-    private SourceFailure? Write()
+    private SourceFailure? Write(OwnWriteMark mark)
     {
         var changed = _byFolder.Values.Where(Changes).ToList();
         if (changed.Count == 0) return null;
-        return changed.SkipLast(1).Reverse().Aggregate<IWriteSession, Func<SourceFailure?>>(changed[^1].Write, (following, session) => () => session.WriteThen(following))();
+        return changed.SkipLast(1).Reverse().Aggregate<IWriteSession, Func<SourceFailure?>>(
+            () => changed[^1].Write(mark), (following, session) => () => session.WriteThen(mark, following))();
     }
 
     /// <summary>The <paramref name="outcome"/> of a gesture whose changes are in these sessions, once they are written and
@@ -38,7 +40,7 @@ internal sealed class WriteSessions(ISourceAdapter source, IReadOnlyList<Documen
         var made = Made;
         List<string> paths = [.. made.Moves.SelectMany(move => new[] { move.From, move.To }), .. made.Deletions, .. made.Documents.Select(document => document.Path)];
         using var writing = held.Writing(HandedPlugins.Naming(source, loadOrder.Current, paths, []));
-        if (Write() is { } failure) return WriteFailure.Refusal(failure, doing, logger);
+        if (Write(writing) is { } failure) return WriteFailure.Refusal(failure, doing, logger);
         await writing.Handed(HandedPlugins.Naming(source, loadOrder.Current, paths, [.. _byFolder.Values.SelectMany(session => session.Written)]), cancel)
             .ConfigureAwait(false);
         return outcome;

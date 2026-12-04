@@ -521,7 +521,7 @@ public sealed class PluginWriterSaveTests
     {
         await TreeSaves.SaveAsync(pluginPath, prep =>
         {
-            prep.Commit(_ => false);
+            prep.Commit(TestMarks.Unheld, _ => false);
             return true;
         });
     }
@@ -564,7 +564,7 @@ public sealed class PluginWriterSaveTests
         var path = Path.Combine(data.DataFolder, "TestPlugin.esp");
         var before = Convert.ToHexString(await File.ReadAllBytesAsync(path));
 
-        var committed = await TreeSaves.SaveAsync(path, prep => prep.CommitOverNoFile());
+        var committed = await TreeSaves.SaveAsync(path, prep => prep.CommitOverNoFile(TestMarks.Unheld));
 
         Assert.Equal(("TestPlugin.esp", before), (committed, Convert.ToHexString(await File.ReadAllBytesAsync(path))));
     }
@@ -580,7 +580,7 @@ public sealed class PluginWriterSaveTests
         var why = await TreeSaves.SaveAsync(path, prep =>
         {
             Directory.Delete(Assert.Single(Directory.GetDirectories(data.DataFolder, ".medit_tmp_*")), recursive: true);
-            return prep.CommitSettingAside();
+            return prep.CommitSettingAside(TestMarks.Unheld);
         });
 
         Assert.Equal(
@@ -617,7 +617,7 @@ public sealed class PluginWriterSaveTests
             var added = FolderEntries.TheOneAddedTo(data.DataFolder, entriesBefore);
             File.Delete(Path.Combine(added, "TestPlugin.esp"));
 
-            return Assert.ThrowsAny<IOException>(() => prep.Commit(_ => false));
+            return Assert.ThrowsAny<IOException>(() => prep.Commit(TestMarks.Unheld, _ => false));
         });
 
         Assert.Equal(before, File.ReadAllBytes(pluginPath));
@@ -646,7 +646,7 @@ public sealed class PluginWriterSaveTests
 
         await TreeSaves.SaveAsync(patchPath, prep =>
         {
-            prep.Commit(_ => false);
+            prep.Commit(TestMarks.Unheld, _ => false);
             return true;
         }, reversed);
 
@@ -674,7 +674,7 @@ public sealed class PluginWriterSaveTests
 
         var saved = await tree.SaveAsync(pluginPath, ["Other.esm", "Fixture.esp"], ["Master.esm", "Other.esm"], save =>
         {
-            save.Commit(_ => false);
+            save.Commit(TestMarks.Unheld, _ => false);
             return true;
         });
 
@@ -702,7 +702,7 @@ public sealed class PluginWriterSaveTests
 
         (await tree.SaveAsync(childPath, [LightMasterAndChild.Master.FileName, "Unrelated.esm"], [LightMasterAndChild.Master.FileName], save =>
         {
-            save.Commit(_ => false);
+            save.Commit(TestMarks.Unheld, _ => false);
             return true;
         })).Answered();
     }
@@ -731,7 +731,7 @@ public sealed class PluginWriterSaveTests
 
         (await tree.SaveAsync(pluginPath, ["Upper.esp", "UPPER.ESP", "Fixture.esp"], ["UPPER.ESP"], save =>
         {
-            save.Commit(_ => false);
+            save.Commit(TestMarks.Unheld, _ => false);
             return true;
         })).Answered();
 
@@ -752,7 +752,7 @@ public sealed class PluginWriterSaveTests
         var drops = (await tree.SaveAsync(child.Path, source.Masters, source.Masters, save =>
         {
             var dropped = tree.DropsIn(save).Answered();
-            save.Commit(_ => false);
+            save.Commit(TestMarks.Unheld, _ => false);
             return dropped;
         })).Answered();
 
@@ -776,7 +776,7 @@ public sealed class PluginWriterSaveTests
 
         var saved = await tree.SaveAsync(child.Path, source.Masters, source.Masters, save =>
         {
-            save.Commit(_ => false);
+            save.Commit(TestMarks.Unheld, _ => false);
             return true;
         });
 
@@ -860,7 +860,7 @@ public sealed class PluginWriterStringsAtomicityTests : IDisposable
 
         await SaveModifiedAsync(prep =>
         {
-            prep.Commit(_ => false);
+            prep.Commit(TestMarks.Unheld, _ => false);
             return true;
         });
 
@@ -883,7 +883,7 @@ public sealed class PluginWriterStringsAtomicityTests : IDisposable
             var added = FolderEntries.TheOneAddedTo(_dataFolder, entriesBefore);
             File.Delete(Directory.GetFiles(Path.Combine(added, "Strings"))[0]);
 
-            return Assert.ThrowsAny<IOException>(() => prep.Commit(_ => false));
+            return Assert.ThrowsAny<IOException>(() => prep.Commit(TestMarks.Unheld, _ => false));
         });
 
         Assert.Equal(before, File.ReadAllBytes(_pluginPath));
