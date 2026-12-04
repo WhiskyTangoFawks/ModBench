@@ -34,9 +34,9 @@ internal sealed class HeldWrites(IQueries index, LoadOrderHolder loadOrder, ILog
     /// <summary>A write the record index cannot read, and why, which the writer knows without handing it.</summary>
     internal void Unread(string reason) => logger.LogWarning("A write landed that the record index has not read: {Message}", reason);
 
-    /// <summary>An own write on its way to the disk, until it hands the record index what it wrote or is disposed.</summary>
-    /// <summary>Null <paramref name="marked"/> holds every plugin. A plugin <paramref name="loadOrder"/>, the one held as the write
-    /// began, does not hold has no rows a check could take for another program's, so the mark need not name it.</summary>
+    /// <summary>An own write on its way to the disk, until it hands the record index what it wrote or is disposed. Null
+    /// <paramref name="marked"/> holds every plugin. A plugin the load order held as the write began does not hold has no rows a
+    /// check could misread, so the mark need not name it.</summary>
     internal sealed class OwnWrite(HeldWrites held, IDisposable writing, IReadOnlySet<PluginAddress>? marked, LoadOrderSnapshot? loadOrder)
         : OwnWriteMark, IDisposable
     {
