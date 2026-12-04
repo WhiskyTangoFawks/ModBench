@@ -89,8 +89,8 @@ public interface IQueries
     /// read it when null; otherwise why not (ADR-0029).</summary>
     Task<string?> Hold(IReadOnlyList<HandedPlugin>? written, CancellationToken cancel);
 
-    /// <summary>A write about to touch <paramref name="plugins"/>' disk (ADR-0029). Until disposed, a change named of them waits, a check
-    /// passes them by, a read under way commits nothing, and a read takes a copy whose file is gone as written away.</summary>
+    /// <summary>A write about to touch <paramref name="plugins"/>' disk (ADR-0029). Until disposed, their named changes wait, checks pass
+    /// them by, a read under way commits nothing, and a copy whose file is gone reads as written away.</summary>
     IDisposable Writing(IReadOnlyCollection<PluginAddress> plugins);
 
     // Answered in every state, "no load order yet" included (ADR-0013).
