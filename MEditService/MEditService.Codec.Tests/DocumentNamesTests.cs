@@ -122,7 +122,7 @@ public sealed class DocumentNamesTests
         var file = Assert.Single(DocumentNames.In(DocumentSpans.Read(text), ColumnsOf, cursor));
 
         Assert.Equal(
-            (DocumentNameKind.File, typed, dataPath, (string?)null, "Textures", ".dds"),
+            (DocumentNameKind.File, typed, dataPath, (string?)null, "Textures", ".dds,.png"),
             (file.Kind, text[file.Start..file.End], file.DataPath, file.Refusal, file.AssetType?.Folder, string.Join(",", file.AssetType?.Extensions ?? [])));
     }
 
