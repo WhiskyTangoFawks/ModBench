@@ -35,12 +35,15 @@ internal sealed class WriteSessions(ISourceAdapter source, IReadOnlyList<Documen
         RecordEditResult outcome, string doing, LoadOrderHolder loadOrder, HeldWrites held, ILogger logger, CancellationToken cancel)
     {
         if (!outcome.Applied || !_byFolder.Values.Any(Changes)) return outcome;
-        if (Write() is { } failure) return WriteFailure.Refusal(failure, doing, logger);
         var made = Made;
-        var paths = made.Moves.SelectMany(move => new[] { move.From, move.To })
-            .Concat(made.Deletions).Concat(made.Documents.Select(document => document.Path));
-        var handed = HandedPlugins.Naming(source, loadOrder.Current, paths, [.. _byFolder.Values.SelectMany(session => session.Written)]);
-        await held.Hand(handed, cancel).ConfigureAwait(false);
+        List<string> paths = [.. made.Moves.SelectMany(move => new[] { move.From, move.To }), .. made.Deletions, .. made.Documents.Select(document => document.Path)];
+        Task hand;
+        using (held.Writing(HandedPlugins.Naming(source, loadOrder.Current, paths, [])))
+        {
+            if (Write() is { } failure) return WriteFailure.Refusal(failure, doing, logger);
+            hand = held.Hand(HandedPlugins.Naming(source, loadOrder.Current, paths, [.. _byFolder.Values.SelectMany(session => session.Written)]), cancel);
+        }
+        await hand.ConfigureAwait(false);
         return outcome;
     }
 

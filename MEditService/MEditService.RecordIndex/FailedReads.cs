@@ -96,7 +96,7 @@ internal sealed class FailedReads(Store.Store index, ISourceAdapter source, ILog
             NoteProblems(plugin.Key, state.Stamps?.Problems ?? []);
             return outcome;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not (OperationCanceledException or Store.OwnWriteOvertookException))
         {
             // A plugin file's own failure is an answer, so a throw is the store's, the tree's, or the
             // memory's.

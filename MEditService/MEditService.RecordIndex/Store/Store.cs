@@ -230,7 +230,30 @@ internal sealed class Store : IDisposable
         }
     }
 
-    private StoreTransaction BeginTransaction() => new(StoreFaults.Translating(Connection.BeginTransaction));
+    private StoreTransaction BeginTransaction() => new(StoreFaults.Translating(Connection.BeginTransaction), _overtaken.Value);
+
+    // Flow-local, so it guards the one read that set it.
+    private readonly AsyncLocal<Func<bool>?> _overtaken = new();
+
+    /// <summary>Until disposed, a transaction <paramref name="overtaken"/> answers true for at its commit is not committed: it
+    /// throws <see cref="OwnWriteOvertookException"/>, and is rolled back.</summary>
+    internal IDisposable Reading(Func<bool> overtaken)
+    {
+        var outer = _overtaken.Value;
+        _overtaken.Value = overtaken;
+        return new Restore(() => _overtaken.Value = outer);
+    }
+
+    /// <summary>Throws <see cref="OwnWriteOvertookException"/> where a transaction would: for a read whose commits all follow its reads.</summary>
+    internal void ThrowIfOvertaken()
+    {
+        if (_overtaken.Value?.Invoke() == true) throw new OwnWriteOvertookException();
+    }
+
+    private sealed class Restore(Action restore) : IDisposable
+    {
+        public void Dispose() => restore();
+    }
 
     internal IndexFaultException? Invalidation()
     {
@@ -919,8 +942,10 @@ internal sealed class Store : IDisposable
 
     // Each step runs whatever threw before it. A later throw is logged rather than rethrown, which
     // would hide the first.
+    // The rows a read committed are its own, so their sweep and filter land whatever began since.
     private void Land(ExceptionDispatchInfo? first)
     {
+        using var unguarded = Reading(() => false);
         Action[] steps = [SweepWinners, () => _filterInForce.Reapply(this, OpenProjection.BumpOwed)];
         foreach (var step in steps)
         {

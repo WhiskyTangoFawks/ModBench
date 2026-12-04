@@ -367,44 +367,48 @@ internal sealed class RecordQueries(
     public Answer<PlacedReferences, IndexRefused> GetPlacedReferences(string targetFormKey, CancellationToken cancel) =>
         _answer.Of(() =>
         {
+            var ownWriting = _index.OwnWrites.WritingFromNow();
             using var reads = _index.RequireWholeSetReads(cancel, inOneSnapshot: true);
             var referrers = reads.GetReferencedByInActiveOrCompiledPlugins(targetFormKey)
                 .Select(row => (new RecordAt(new PluginAddress(row.Plugin, row.Origin), row.FormKey), new RecordIdentity(row.FormKey, row.RecordType, row.EditorId)));
             var naming = new Naming(targetFormKey,
                 (_, names) => names.Where(name => name.Kind == DocumentNameKind.Record && name.FieldPath != RecordMembers.FormKey && string.Equals(name.Value, targetFormKey, StringComparison.OrdinalIgnoreCase)),
                 _ => null, UnnamedRenderedAtStart: false);
-            return Placement.Of(reads, naming, referrers, [], cancel);
+            return Placement.Of(reads, naming, referrers, [], ownWriting, cancel);
         });
 
     public Answer<PlacedReferences, IndexRefused> GetPlacedPluginNameReferences(string name, CancellationToken cancel) =>
         _answer.Of(() =>
         {
+            var ownWriting = _index.OwnWrites.WritingFromNow();
             using var reads = _index.RequireWholeSetReads(cancel, inOneSnapshot: true);
             var referrers = reads.GetCopiesNaming(name).Select(found => (new RecordAt(found.Copy.Plugin, found.Copy.FormKey), found.Identity));
             var naming = new Naming(name,
                 (_, names) => names.Where(found => found.Kind == DocumentNameKind.Plugin && string.Equals(found.Value, name, StringComparison.OrdinalIgnoreCase)),
                 _ => null, UnnamedRenderedAtStart: true);
-            return Placement.Of(reads, naming, referrers, [], cancel);
+            return Placement.Of(reads, naming, referrers, [], ownWriting, cancel);
         });
 
     public Answer<PlacedReferences, IndexRefused> GetPlacedScriptReferences(string name, CancellationToken cancel) =>
         _answer.Of(() =>
         {
+            var ownWriting = _index.OwnWrites.WritingFromNow();
             using var reads = _index.RequireWholeSetReads(cancel, inOneSnapshot: true);
-            return PlacedMembers(reads, name, reads.GetScriptAttachments(name), cancel);
+            return PlacedMembers(reads, name, reads.GetScriptAttachments(name), ownWriting, cancel);
         });
 
     // Every path that names the file holds its name.
     public Answer<PlacedReferences, IndexRefused> GetPlacedFileReferences(string dataPath, CancellationToken cancel) =>
         _answer.Of(() =>
         {
+            var ownWriting = _index.OwnWrites.WritingFromNow();
             using var reads = _index.RequireWholeSetReads(cancel, inOneSnapshot: true);
             var file = new DataRelativePath(dataPath).Path.Replace('\\', '/');
             var name = dataPath[(dataPath.LastIndexOfAny(PathSeparators) + 1)..];
-            return PlacedMembers(reads, dataPath, reads.GetFileNamings(file, name), cancel);
+            return PlacedMembers(reads, dataPath, reads.GetFileNamings(file, name), ownWriting, cancel);
         });
 
-    private PlacedReferences PlacedMembers(RelationReads reads, string symbol, IReadOnlyList<NamedAt> named, CancellationToken cancel)
+    private PlacedReferences PlacedMembers(RelationReads reads, string symbol, IReadOnlyList<NamedAt> named, Func<PluginAddress, bool> ownWriting, CancellationToken cancel)
     {
         var members = MemberReferencesOf(named);
         var fieldPaths = members.Copies.ToDictionary(copy => new RecordAt(copy.Plugin, copy.FormKey), copy => copy.FieldPaths, RecordAt.Comparer);
@@ -415,7 +419,7 @@ internal sealed class RecordQueries(
             (copy, names) => names.Where(found => fieldPaths[copy].Contains(found.FieldPath ?? "")),
             formKey => types.TryGetValue(formKey, out var type) && schemas.TryGetValue(type, out var schema) ? schema.RecordColumns : null,
             UnnamedRenderedAtStart: true);
-        return Placement.Of(reads, naming, referrers, members.Unread, cancel);
+        return Placement.Of(reads, naming, referrers, members.Unread, ownWriting, cancel);
     }
 
     private ReferencePlacement Placement => new(TreeOf, (plugin, identity) => RenderedFileName(plugin, identity, identity), source.TextAt);
@@ -590,20 +594,24 @@ internal sealed class RecordQueries(
     public Answer<IReadOnlyList<PluginProblems>, IndexRefused> GetProblems(PluginAddress? plugin, RecordsAsked? asked, CancellationToken cancel) =>
         _answer.Of(() =>
         {
+            var ownWriting = _index.OwnWrites.WritingFromNow();
             using var reads = _index.RequireWholeSetReads(cancel, inOneSnapshot: true);
-            return ProblemsPanel.Of(_index, reads, _loadOrder.Require(), source, plugin, asked, cancel);
+            return ProblemsPanel.Of(_index, reads, _loadOrder.Require(), source, ownWriting, plugin, asked, cancel);
         });
 
     public Answer<IReadOnlyList<PluginFilePaths>, IndexRefused> GetFilePaths(PluginAddress? plugin, RecordsAsked? asked, CancellationToken cancel) =>
         _answer.Of(() =>
         {
+            var ownWriting = _index.OwnWrites.WritingFromNow();
             using var reads = _index.RequireWholeSetReads(cancel, inOneSnapshot: true);
-            return FilePathsPanel.Of(_index, reads, _loadOrder.Require(), source, WhyUnreadable, plugin, asked, cancel);
+            return FilePathsPanel.Of(_index, reads, _loadOrder.Require(), source, WhyUnreadable, ownWriting, plugin, asked, cancel);
         });
 
     public LoadOrderStatus GetStatus() => _index.Status;
 
     public Task<string?> Hold(IReadOnlyList<HandedPlugin>? written, CancellationToken cancel) => _index.Hold(written, cancel);
+
+    public IDisposable Writing(IReadOnlyCollection<PluginAddress> plugins) => _index.Writing(plugins);
 
     public long GetSequence() => _index.Sequence;
 

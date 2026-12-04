@@ -91,6 +91,8 @@ export interface NotificationPayloads {
   'files-set-aside': FilesSetAside;
 }
 
+export interface OwnWrite { end(): Promise<void> }
+
 /** Files mEdit set aside in `folder` in place of overwriting them, each by its forward-slash path in it and named as it was. */
 export interface FilesSetAside { readonly folder: string; readonly paths: readonly string[] }
 
@@ -465,6 +467,9 @@ export interface MEditClient {
   /** Tells mEdit the files at `paths` changed, or, with none, to check the disk, once every snapshot handed
    *  before has answered. Settles once the sweep it starts is over, at once while mEdit is not running. */
   signalChange(paths: readonly string[]): Promise<void>;
+  /** Tells mEdit of a write to plugin source at the absolute `paths` before it touches them (ADR-0029). Its end settles
+   *  once mEdit holds the write. Both settle at once while mEdit is not running, or when it refuses. */
+  beginOwnWrite(paths: readonly string[]): Promise<OwnWrite>;
 
   /** A plugin-source document VS Code holds unsaved, mEdit reads in place of its file until closed. Only the
    *  newest change of each is handed, again until mEdit takes it, and each open one when the process may hold none. */

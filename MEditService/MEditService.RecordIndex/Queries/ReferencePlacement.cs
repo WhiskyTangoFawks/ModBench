@@ -15,17 +15,18 @@ internal delegate IEnumerable<DocumentName> NamesOf(RecordAt copy, IEnumerable<D
 internal sealed record Naming(string Symbol, NamesOf Of, Func<string, IReadOnlyList<ColumnSpec>?> ColumnsOf, bool UnnamedRenderedAtStart);
 
 /// <summary>Each copy that names a symbol, at its document: its file in plugin source, else its rendered document.
-/// A copy that cannot be placed is left out, saying why.</summary>
+/// A copy that cannot be placed is left out, saying why, unless an own write took it.</summary>
 internal sealed class ReferencePlacement(
     Func<PluginAddress, ISourceRepositoryReads?> treeOf, Func<PluginAddress, RecordIdentity, Answer<string, SourceFailure>> renderedFileName,
     Func<string, string> textAt)
 {
     public PlacedReferences Of(
-        RelationReads reads, Naming naming, IEnumerable<(RecordAt At, RecordIdentity Identity)> named, IEnumerable<string> unread, CancellationToken cancel)
+        RelationReads reads, Naming naming, IEnumerable<(RecordAt At, RecordIdentity Identity)> named, IEnumerable<string> unread,
+        Func<PluginAddress, bool> ownWriting, CancellationToken cancel)
     {
         var referrers = named.DistinctBy(referrer => referrer.At, RecordAt.Comparer).ToList();
         var trees = referrers.Select(referrer => referrer.At.Plugin).Distinct(PluginAddress.Comparer).ToDictionary(plugin => plugin, treeOf, PluginAddress.Comparer);
-        var placing = new Placing(naming, unread);
+        var placing = new Placing(naming, unread, ownWriting);
         foreach (var (at, identity) in referrers)
         {
             cancel.ThrowIfCancellationRequested();
@@ -44,7 +45,7 @@ internal sealed class ReferencePlacement(
         return placing.Placed;
     }
 
-    private sealed class Placing(Naming naming, IEnumerable<string> unread)
+    private sealed class Placing(Naming naming, IEnumerable<string> unread, Func<PluginAddress, bool> ownWriting)
     {
         private readonly List<PlacedCopy> _placed = [];
         private readonly List<string> _leftOut = [.. unread];
@@ -57,7 +58,7 @@ internal sealed class ReferencePlacement(
             if (!Answered(copy, located, out var file)) return;
             if (file is null)
             {
-                LeaveOut(copy, "its plugin source holds no file for it.");
+                if (!ownWriting(copy.Plugin)) LeaveOut(copy, "its plugin source holds no file for it.");
                 return;
             }
             if (!_files.TryGetValue(file.Path, out var document))
@@ -68,14 +69,14 @@ internal sealed class ReferencePlacement(
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
-                    LeaveOut(copy, $"{file.Path} could not be read: {ex.Message}");
+                    if (!ownWriting(copy.Plugin)) LeaveOut(copy, $"{file.Path} could not be read: {ex.Message}");
                     return;
                 }
                 _files[file.Path] = document;
             }
             var ranges = document.RangesOf(naming.Of(copy, document.RecordNames(copy)));
             if (ranges.Count > 0) _placed.Add(new PlacedCopy(copy.FormKey, copy.Plugin, RecordQueries.CopyDocumentAt(file), ranges));
-            else LeaveOut(copy, $"its text in {file.Path} names {naming.Symbol} nowhere.");
+            else if (!ownWriting(copy.Plugin)) LeaveOut(copy, $"its text in {file.Path} names {naming.Symbol} nowhere.");
         }
 
         // A copy with no plugin source sits at the record that holds it (symbols.md, story 10).

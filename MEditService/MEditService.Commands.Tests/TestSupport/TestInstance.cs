@@ -2,6 +2,7 @@ using MEditService.LoadOrder;
 using MEditService.SourceAdapter;
 using MEditService.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Plugins;
 using Mutagen.Bethesda.Plugins.Binary.Parameters;
@@ -73,6 +74,14 @@ public abstract class TestInstance : IDisposable
     public CompilePluginHandler CompileHandler => Handler<CompilePluginHandler>();
     public RenameSourceChangesHandler RenameSourceHandler => Handler<RenameSourceChangesHandler>();
     public PutUnsavedDocumentHandler PutUnsavedDocumentHandler => Handler<PutUnsavedDocumentHandler>();
+    public (BeginOwnWriteHandler Begin, EndOwnWriteHandler End) OwnWrites => OwnWritesOn(TimeProvider.System, []);
+
+    /// <summary>The told write's two handlers over this instance, on <paramref name="time"/>, logging into <paramref name="log"/>.</summary>
+    public (BeginOwnWriteHandler Begin, EndOwnWriteHandler End) OwnWritesOn(TimeProvider time, List<LogEntry> log)
+    {
+        var services = TestEditService.Over(Holder, logging: logging => logging.AddProvider(new CollectingLoggerProvider(log)), index: Index.Queries, time: time);
+        return (services.GetRequiredService<BeginOwnWriteHandler>(), services.GetRequiredService<EndOwnWriteHandler>());
+    }
     public DeleteUnsavedDocumentHandler DeleteUnsavedDocumentHandler => Handler<DeleteUnsavedDocumentHandler>();
 
     /// <summary>The folder a mod's plugins sit in. The game's Data folder and Overwrite are never mod

@@ -2,7 +2,7 @@ import { pluginAddressKey, type PluginAddress } from '../../wire/pluginAddress';
 import { EventEmitter, type Disposable } from '../../client/eventEmitter';
 import type {
   MEditClient, RecordIndexChange, RecordIndexProgress, BackendStatus, LaunchOutcome, LoadOrderOutcome, LoadOrderSnapshot, UnsavedDocumentChange, WriteRefused,
-  FilesSetAside,
+  FilesSetAside, OwnWrite,
 } from '../../client/MEditClient';
 import { createLoadOrderSender, type LoadOrderWire } from '../../client/loadOrderSender';
 import { isReadFailed, type ReadFailed } from '../../wire/readFailed';
@@ -273,6 +273,11 @@ export class InMemoryMEditClient implements MEditClient {
   loadOrderApplied(): Promise<boolean> { return this.sender.applied(); }
   loadOrdersHanded(): number { return this.sender.handed(); }
   signalChange(paths: readonly string[]): Promise<void> { return this.sender.signalChange(paths); }
+
+  beginOwnWrite(paths: readonly string[]): Promise<OwnWrite> {
+    this.record('beginOwnWrite', [paths]);
+    return Promise.resolve({ end: () => { this.record('endOwnWrite', [paths]); return Promise.resolve(); } });
+  }
 
   handUnsavedDocument(change: UnsavedDocumentChange): void { this.record('handUnsavedDocument', [change]); }
 

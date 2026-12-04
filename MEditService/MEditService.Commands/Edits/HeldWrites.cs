@@ -14,6 +14,8 @@ internal sealed class HeldWrites(IQueries index, ILogger<HeldWrites> logger)
         if (await index.Hold(written, cancel).ConfigureAwait(false) is { } unread) Unread(unread);
     }
 
+    internal IDisposable Writing(IReadOnlyList<HandedPlugin>? named) => index.Writing([.. (named ?? []).Select(handed => handed.Plugin)]);
+
     /// <summary>A write the record index cannot read, and why, which the writer knows without handing it.</summary>
     internal void Unread(string reason) => logger.LogWarning("A write landed that the record index has not read: {Message}", reason);
 

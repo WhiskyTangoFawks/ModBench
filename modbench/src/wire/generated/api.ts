@@ -54,6 +54,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/own-writes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Says that Modbench is about to change plugin source at the absolute paths named, as a language client says it will delete files, under an identity it chose. Until DELETE /own-writes/{id}, a change named of the plugins they touch waits, a check passes them by, a read under way commits nothing, and a read takes a copy whose file is gone as written away. A write not ended within a minute is read as it stands, with a warning, and again at its end. */
+        post: operations["BeginOwnWrite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/own-writes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Says that the write POST /own-writes began is on disk, whether or not it landed whole. Answers once the record index holds the paths it named, and 404 when no write is open under the identity. */
+        delete: operations["EndOwnWrite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/load-order/status": {
         parameters: {
             query?: never;
@@ -1933,6 +1967,11 @@ export interface components {
             folder?: string | null;
             setAside?: string[] | null;
         };
+        OwnWriteRequest: {
+            /** Format: uuid */
+            id: string;
+            paths?: string[] | null;
+        };
         PatchMade: {
             plugin: components["schemas"]["PluginAddress"];
             diagnostics: components["schemas"]["CompileDiagnostic"][];
@@ -2494,6 +2533,57 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    BeginOwnWrite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EndOwnWrite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
         };
     };
