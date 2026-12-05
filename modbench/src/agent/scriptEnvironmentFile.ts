@@ -4,8 +4,8 @@ import type { InstanceAdapter } from '../instanceAdapter/instanceAdapter';
 const LINE = /^(\s*(?:export\s+)?)(\w+)(\s*=\s*)(.*?)(\r?\n)?$/;
 const VALUE = /^(?:(["'])(.*?)\1|(.*?))(\s+#.*)?\s*$/;
 
-/** Writes the environment a program needs to reach mEdit into the file `python.envFile` names, for the launchers that read it.
- *  Only a window whose mEdit holds the record index writes: a second window's mEdit would capture the first's notebooks. */
+/** Writes the environment a program needs to reach mEdit into the file `python.envFile` names. Only a window whose
+ *  mEdit holds the record index writes: a second window's mEdit would capture the first's notebooks. */
 export function reachMEditFromEnvFile(options: {
   client: Pick<MEditClient, 'programEnvironment' | 'onDidChangeProgramEnvironment' | 'onDidChange' | 'onDidChangeRecordIndexProgress' | 'recordIndexProgress'>;
   /** Absent for a window with no instance. */
@@ -34,7 +34,7 @@ export function reachMEditFromEnvFile(options: {
   return { dispose: () => { stopHearing(); for (const change of changes) change.dispose(); } };
 }
 
-/** The file's own values are what a launcher inherits. */
+// The file's own values are what a launcher inherits.
 function withOurLines(text: string, environment: ProgramEnvironment): string {
   const lines = text.split(/(?<=\n)/).filter((line) => line !== '');
   const eol = /\r?\n/.exec(text)?.[0] ?? '\n';
@@ -42,7 +42,7 @@ function withOurLines(text: string, environment: ProgramEnvironment): string {
   return lines.join('');
 }
 
-/** A later line wins. */
+// A later line wins.
 function heldValues(lines: readonly string[]): Record<string, string> {
   return Object.fromEntries(lines.flatMap((line) => {
     const match = LINE.exec(line);
