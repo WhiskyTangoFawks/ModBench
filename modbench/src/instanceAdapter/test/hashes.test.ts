@@ -7,7 +7,7 @@ import { appendFile, link, mkdir, readdir, readFile, rm, stat, unlink, utimes, w
 import { fakeInstallationFileReader } from '../../test/support/fakeInstallationFileReader';
 import { fileProblemsFake } from '../../test/support/fileProblemsFake';
 import { adapterOver } from '../../test/support/adapterOver';
-import type { GamePlace, InstallationFileReader, InstanceAdapter } from '../instanceAdapter';
+import { NO_DEPOT_DOWNLOAD, type GamePlace, type InstallationFileReader, type InstanceAdapter } from '../instanceAdapter';
 import type { FileProblems } from '../../ports/fileProblems';
 import { tmpdir } from 'node:os';
 
@@ -72,7 +72,7 @@ async function placed(path: string, body: string, at: Date = LONG_AGO): Promise<
   return path;
 }
 
-const gamePlace = (root: string): GamePlace => ({ root, depots: [], depotProblems: [], depotDownloads: [] });
+const gamePlace = (root: string): GamePlace => ({ root, depots: [], depotProblems: [], depotDownloads: NO_DEPOT_DOWNLOAD });
 const gameHash = async (adapter: InstanceAdapter, root: string, path: string): Promise<string | undefined> =>
   (await adapter.gameFiles(gamePlace(root), [path])).files[0]?.hash;
 

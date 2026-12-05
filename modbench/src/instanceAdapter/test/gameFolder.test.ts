@@ -4,10 +4,11 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { adapterOver, type AdapterAnswers } from '../../test/support/adapterOver';
-import { type Machine, type Depot, type InstanceAdapter, dataFolderFile, type GameFolder, type ProgramVersion, type InstanceReading } from '../instanceAdapter';
+import { NO_DEPOT_DOWNLOAD, type Machine, type Depot, type InstanceAdapter, dataFolderFile, type GameFolder, type ProgramVersion, type InstanceReading } from '../instanceAdapter';
 import { INSTALLED_DEPOT, writeAppManifestOfDepot } from './steamAppManifestFixture';
 import { GAME_FOLDER_SETTING_ID } from '../../test/support/gameFolderSetting';
 import { onPosix, onWindows } from '../../test/support/platform';
+import { present } from '../../ports/present';
 import { instanceOnDisk, qSettingsPath, settingsNaming, mo2InstanceHolding, type HeldInstance, gameOnDisk } from '../../test/support/instanceOnDisk';
 import { depotDownloadIn, steamGameIn, steamIn, steamPrefixIn, FO4_APP_ID, libraryFolders } from './steamOnDisk';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -197,22 +198,36 @@ describe('where the game is, beside the Steam install', () => {
 
     const { game, place } = await placeOf(machine);
 
-    expect(place).toEqual({ root: game, steamRoot: steamGameIn(base), steamApp: 377160, depots: [INSTALLED_DEPOT], depotProblems: [], depotDownloads: [] });
+    expect(place).toEqual({ root: game, steamRoot: steamGameIn(base), steamApp: 377160, depots: [INSTALLED_DEPOT], depotProblems: [], depotDownloads: NO_DEPOT_DOWNLOAD });
   });
 
-  it.each<NodeJS.Platform>(['linux', 'win32'])('holds each depot download of the game\'s app, where the Steam console writes it on %s', async (platform) => {
+  it.each<NodeJS.Platform>(['linux', 'win32'])('holds each depot download of the game\'s app where the Steam console writes it on %s, in the order of the depot IDs', async (platform) => {
     const base = await mkdtemp(join(tmpdir(), 'medit-steamlib-'));
     dirs.push(base);
     const machine = { ...await steamIn(base), platform };
-    const downloads = [await depotDownloadIn(base, platform, '377161'), await depotDownloadIn(base, platform, '377162')];
+    const downloads = [await depotDownloadIn(base, platform, '99'), await depotDownloadIn(base, platform, '377162')];
     await depotDownloadIn(base, platform, '221', '220');
+    const app = dirname(present(downloads[0], 'a depot download'));
+    await mkdir(join(app, 'other'));
+    await writeFile(join(app, 'depot_1'), '');
 
     const { place } = await placeOf(machine);
 
-    expect(place?.depotDownloads).toEqual(downloads);
+    expect(place?.depotDownloads).toEqual({ kind: 'read', answer: downloads });
   });
 
-  onPosix.it.skipIf(process.getuid?.() === 0)('(Windows has no POSIX mode bits, and root reads every folder) holds no depot download, saying why, when the app\'s depot downloads cannot be listed', async () => {
+  it('holds each depot download of the game\'s app when Steam\'s library holds no install of the game', async () => {
+    const base = await mkdtemp(join(tmpdir(), 'medit-steamlib-'));
+    dirs.push(base);
+    const machine = { ...await steamIn(base, ['220']), platform: 'linux' as const };
+    const download = await depotDownloadIn(base, 'linux', '377162');
+
+    const { game, place } = await placeOf(machine);
+
+    expect(place).toEqual({ root: game, depots: [], depotProblems: [], depotDownloads: { kind: 'read', answer: [download] } });
+  });
+
+  onPosix.it.skipIf(process.getuid?.() === 0)('(Windows has no POSIX mode bits, and root reads every folder) holds why the app\'s depot downloads cannot be listed', async () => {
     const base = await mkdtemp(join(tmpdir(), 'medit-steamlib-'));
     dirs.push(base);
     const machine = { ...await steamIn(base), platform: 'linux' as const };
@@ -222,7 +237,7 @@ describe('where the game is, beside the Steam install', () => {
     try {
       const { place } = await placeOf(machine);
 
-      expect([place?.depotDownloads, place?.depotProblems]).toEqual([[], [expect.stringMatching(new RegExp(`^${app} could not be listed: .*EACCES`)) as unknown]]);
+      expect(place?.depotDownloads).toEqual({ kind: 'unreadable', reason: expect.stringContaining(`${app} could not be listed: EACCES`) as unknown });
     } finally {
       await chmod(app, 0o755);
     }
@@ -234,7 +249,7 @@ describe('where the game is, beside the Steam install', () => {
   ])('holds no Steam install when %s', async (_, gameName, machine) => {
     const { game, place } = await placeOf(machine, gameName);
 
-    expect(place).toEqual({ root: game, depots: [], depotProblems: [], depotDownloads: [] });
+    expect(place).toEqual({ root: game, depots: [], depotProblems: [], depotDownloads: NO_DEPOT_DOWNLOAD });
   });
 });
 
@@ -850,7 +865,7 @@ describe('the MO2 Instance adapter', () => {
         try {
           await mkdir(join(game, 'Data'));
 
-          expect(await adapterOver(root, { gameFolderSettingValue: game }).gamePlace()).toEqual({ root: game, depots: [], depotProblems: [], depotDownloads: [] });
+          expect(await adapterOver(root, { gameFolderSettingValue: game }).gamePlace()).toEqual({ root: game, depots: [], depotProblems: [], depotDownloads: NO_DEPOT_DOWNLOAD });
         } finally {
           await rm(game, { recursive: true, force: true });
         }
@@ -875,7 +890,7 @@ describe('the MO2 Instance adapter', () => {
         const { game, expected } = await arrange(base, steamGameIn(base));
 
         expect(await adapterOver(root, { gameFolderSettingValue: game, machine }).gamePlace()).toEqual({
-          ...expected, steamApp: 377160, depots: [INSTALLED_DEPOT], depotProblems: [], depotDownloads: [],
+          ...expected, steamApp: 377160, depots: [INSTALLED_DEPOT], depotProblems: [], depotDownloads: NO_DEPOT_DOWNLOAD,
         });
       });
 

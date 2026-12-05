@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { adapterOver } from '../../test/support/adapterOver';
-import type { GamePlace } from '../instanceAdapter';
+import { NO_DEPOT_DOWNLOAD, type GamePlace } from '../instanceAdapter';
 import { onPosix } from '../../test/support/platform';
 
 vi.mock('vscode', () => fakeVscodeModule());
@@ -20,7 +20,7 @@ async function instance() {
   return adapterOver(root);
 }
 
-const gamePlace = (): GamePlace => ({ root: join(root, 'game'), depots: [], depotProblems: [], depotDownloads: [] });
+const gamePlace = (): GamePlace => ({ root: join(root, 'game'), depots: [], depotProblems: [], depotDownloads: NO_DEPOT_DOWNLOAD });
 
 async function put(path: string, text = 'x'): Promise<void> {
   await mkdir(dirname(join(root, path)), { recursive: true });
@@ -67,7 +67,7 @@ describe('the MO2 adapter\'s game files', () => {
     await put('game/Fallout4.exe', 'cccc');
     await put('depot_377162/Fallout4.exe', 'aaaa');
     await put('depot_377161/Data/b.dds', 'bbbb');
-    const place = { ...gamePlace(), depotDownloads: [join(root, 'depot_377161'), join(root, 'depot_377162')] };
+    const place = { ...gamePlace(), depotDownloads: { kind: 'read', answer: [join(root, 'depot_377161'), join(root, 'depot_377162')] } } as const;
 
     const found = await adapter.gameFiles(place, ['Data/b.dds', 'Fallout4.exe']);
 
@@ -78,6 +78,14 @@ describe('the MO2 adapter\'s game files', () => {
       { root: join(root, 'depot_377162'), path: 'Fallout4.exe', hash: HASH_OF_AAAA },
       { root: join(root, 'game'), path: 'Fallout4.exe', hash: HASH_OF_CCCC },
     ]));
+  });
+
+  it('hands no file, with the reason for each path, when the depot downloads could not be listed', async () => {
+    const adapter = await instance();
+    await put('game/Fallout4.exe', 'cccc');
+    const place = { ...gamePlace(), depotDownloads: { kind: 'unreadable', reason: 'EACCES' } } as const;
+
+    expect(await adapter.gameFiles(place, ['Fallout4.exe', 'Data/b.dds'])).toEqual({ files: [], unreadable: { 'Fallout4.exe': 'EACCES', 'Data/b.dds': 'EACCES' } });
   });
 
   onPosix.it.skipIf(process.getuid?.() === 0)('(Windows has no POSIX mode bits, and root reads every folder) hands no file of a path the Steam install cannot read, though the game folder holds it', async () => {

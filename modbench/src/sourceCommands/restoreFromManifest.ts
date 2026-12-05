@@ -172,7 +172,7 @@ async function installationFilesFor(pass: FolderPass, manifest: Manifest): Promi
   return { held: named.flatMap(({ name }) => found.handed(name) ?? []) };
 }
 
-// instance-repository.md, Restore from manifest, story 9: the Steam console command that fetches each depot the game folder package names.
+// instance-repository.md, Restore from manifest, story 9.
 const depotsNamed = (manifest: Manifest): string[] => manifest.packages.flatMap((pkg) => {
   const steam = pkg.kind === 'gameFolder' ? pkg.host?.steam : undefined;
   const depots = Object.entries(steam?.depots ?? {});

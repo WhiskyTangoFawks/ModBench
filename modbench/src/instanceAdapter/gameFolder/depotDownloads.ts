@@ -1,17 +1,15 @@
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readOrAbsent, readOrReason } from '../files';
+import type { SteamGame } from '../instanceAdapter';
 
-const DEPOT = /^depot_(\d+)$/;
+const DEPOT = /^depot_\d+$/;
 
-/** Each depot download of `appId` in `depotDownloadsFolder`, in the order of the depot IDs; none, and no problem, when there is none. */
-export async function depotDownloadsOf(depotDownloadsFolder: string, appId: string): Promise<{ readonly folders: string[]; readonly problems: string[] }> {
+/** Each depot download of `appId` in `depotDownloadsFolder`, in the order of the depot IDs. */
+export async function depotDownloadsOf(depotDownloadsFolder: string, appId: string): Promise<SteamGame['depotDownloads']> {
   const app = join(depotDownloadsFolder, `app_${appId}`);
   const listed = await readOrReason(() => readOrAbsent(() => readdir(app, { withFileTypes: true }), []));
-  if (listed.kind === 'unreadable') return { folders: [], problems: [`${app} could not be listed: ${listed.reason}`] };
-  const depots = listed.answer.flatMap((entry) => {
-    const id = entry.isDirectory() ? DEPOT.exec(entry.name)?.[1] : undefined;
-    return id === undefined ? [] : [{ id: Number(id), folder: join(app, entry.name) }];
-  });
-  return { folders: depots.sort((a, b) => a.id - b.id).map(({ folder }) => folder), problems: [] };
+  if (listed.kind === 'unreadable') return { kind: 'unreadable', reason: `${app} could not be listed: ${listed.reason}` };
+  const names = listed.answer.filter((entry) => entry.isDirectory() && DEPOT.test(entry.name)).map(({ name }) => name);
+  return { kind: 'read', answer: names.sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).map((name) => join(app, name)) };
 }

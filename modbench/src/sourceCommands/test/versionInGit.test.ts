@@ -15,13 +15,13 @@ import { manifestIn, manifestText, writeManifestIn, type Manifest } from '../../
 import type { Message } from '../../ports/phrase';
 import { isRefused, type ModToVersionInGit } from '../../client';
 import { forAgent } from '../../ports/phrase';
-import type { InstallationFileReader } from '../../instanceAdapter/instanceAdapter';
+import { NO_DEPOT_DOWNLOAD, type InstallationFileReader } from '../../instanceAdapter/instanceAdapter';
 import { adapterOver } from '../../test/support/adapterOver';
 import { EXCLUSION_MARK, folderOf, folders, inSourceFolders, savedAll } from './sourceFoldersScene';
 import { onDisk, pathsIn, put, readManifest, REPOSITORY } from './onDiskScene';
 
 const textOf = (outcome: object) => ('message' in outcome ? { ...outcome, message: String(outcome.message) } : outcome);
-const GAME_PLACE = { root: '/game', depots: [], depotProblems: [], depotDownloads: [] };
+const GAME_PLACE = { root: '/game', depots: [], depotProblems: [], depotDownloads: NO_DEPOT_DOWNLOAD };
 
 describe('sourceCommands versionInGit', () => {
   inSourceFolders();

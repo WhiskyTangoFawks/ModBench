@@ -2,11 +2,11 @@
 
 import { dirname, join, win32 } from 'node:path';
 import { gamePathInfoForRelease } from '../../tables/gamePaths';
-import { detectGamePaths, detectWinePrefix, type GameAutodetect, type GamePaths } from './gamePathDetector';
+import { detectGamePaths, detectWinePrefix, type GameAutodetect } from './gamePathDetector';
 import { factsOf } from '../files';
 import { present } from '../../ports/present';
 import { errorMessage } from '../../ports/errorMessage';
-import type { FoundGameFolder, GameFolder, GameFolderLook, GameFolderSetting, Machine, SteamInstall } from '../instanceAdapter';
+import { NO_DEPOT_DOWNLOAD, type FoundGameFolder, type GameFolder, type GameFolderLook, type GameFolderSetting, type Machine, type SteamGame } from '../instanceAdapter';
 import { installedDepots } from './steamAppManifest';
 import { depotDownloadsOf } from './depotDownloads';
 
@@ -25,7 +25,7 @@ export interface ManagerGamePath {
  *  read, so a resolution can never come from a different generation than the value it lands in. */
 export type GameFolderResolver = (managed: ManagerGamePath) => Promise<GameFolder>;
 
-export type SteamInstallResolver = (release: string | undefined) => Promise<SteamInstall | undefined>;
+export type SteamGameResolver = (release: string | undefined) => Promise<SteamGame>;
 
 type DetectWinePrefix = () => Promise<string | null>;
 
@@ -106,18 +106,19 @@ async function managerGamePath(managed: ManagerGamePath, machine: Machine): Prom
   return (await hasDataFolder(root)) ? { found: root } : noDataFolder(place, root);
 }
 
-const foundAt = ({ dataFolder }: GamePaths): FoundGameFolder => ({ kind: 'found', root: dirname(dataFolder), dataFolder });
+const foundAt = (dataFolder: string): FoundGameFolder => ({ kind: 'found', root: dirname(dataFolder), dataFolder });
 
-/** The game's install in Steam's library, wherever the game folder is, with each depot download of its app. */
-export function steamInstallResolver(machine: Machine): SteamInstallResolver {
+/** The game's install in Steam's library, wherever the game folder is, and the depot downloads of its app. */
+export function steamGameResolver(machine: Machine): SteamGameResolver {
   return async (release) => {
     const facts = autodetectFacts(release);
-    const detected = facts ? await detectGamePaths(machine, facts) : null;
-    if (facts === undefined || detected === null) return undefined;
-    const install = foundAt(detected);
+    if (facts === undefined) return { depotDownloads: NO_DEPOT_DOWNLOAD };
+    const { dataFolder, depotDownloadsFolder } = await detectGamePaths(machine, facts);
+    const depotDownloads = depotDownloadsFolder === undefined ? NO_DEPOT_DOWNLOAD : await depotDownloadsOf(depotDownloadsFolder, facts.steamAppId);
+    if (dataFolder === undefined) return { depotDownloads };
+    const install = foundAt(dataFolder);
     const { depots, problems } = await installedDepots(dirname(dirname(install.root)), facts.steamAppId);
-    const downloads = await depotDownloadsOf(detected.depotDownloadsFolder, facts.steamAppId);
-    return { ...install, steamApp: Number(facts.steamAppId), depots, depotProblems: [...problems, ...downloads.problems], depotDownloads: downloads.folders };
+    return { install: { ...install, steamApp: Number(facts.steamAppId), depots, depotProblems: problems }, depotDownloads };
   };
 }
 
@@ -148,8 +149,8 @@ export function gameFolderResolver(setting: GameFolderSetting, machine: Machine)
       return notFound();
     }
     // Last, because a detection reads Steam's library file and runs `reg query` on Windows.
-    const detected = await detectGamePaths(machine, facts);
-    if (detected) return foundAt(detected);
+    const { dataFolder } = await detectGamePaths(machine, facts);
+    if (dataFolder !== undefined) return foundAt(dataFolder);
     looked.push({ place: STEAM_PLACE, answer: 'the game is in no Steam library' });
     return notFound();
   };

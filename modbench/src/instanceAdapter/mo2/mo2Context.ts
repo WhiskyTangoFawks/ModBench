@@ -6,7 +6,7 @@ import { readGameName } from './codecs/modOrganizerIni';
 import { entryNamed, modNameKey, OVERWRITE_DIR_NAME, separatorModName } from './codecs/modlistText';
 import type { DownloadsDirectoryResolver } from './downloadsDirectory';
 import { exists, get, textByStamp, ignoreSkippedLink, listDirByStamp, listFolders, readOrAbsent, type SkippedLink } from '../files';
-import type { GameFolderResolver, SteamInstallResolver } from '../gameFolder/gameFolderResolver';
+import type { GameFolderResolver, SteamGameResolver } from '../gameFolder/gameFolderResolver';
 import type { EntryRef, ModFolder, ModFolders, ModlistEntry } from '../instanceAdapter';
 import type { FileOrigin } from '../instanceAdapter';
 import { entryDir, mo2FolderName, modDir, modsDir, overwriteDir, settingsFile } from './layout';
@@ -17,7 +17,7 @@ import type { RepositoryReads } from '../repositoryReads';
 export interface Mo2Context {
   readonly instanceRoot: string;
   readonly resolveGameFolder: GameFolderResolver;
-  readonly resolveSteamInstall: SteamInstallResolver;
+  readonly resolveSteamGame: SteamGameResolver;
   readonly resolveDownloadsFolder: DownloadsDirectoryResolver;
   readonly resolveMyGames: MyGamesResolver;
   readonly watch: Mo2Watch;
