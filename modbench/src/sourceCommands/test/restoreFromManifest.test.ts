@@ -247,7 +247,7 @@ describe('restore from manifest', () => {
     it.each<[string, [string, string][], unknown]>([
       ['takes each file from the folder that holds its bytes', [['a.nif', HA], ['b.nif', HB]], { landed: [{ mod: 'ModA', written: ['a.nif', 'b.nif'], namedByNoLine: [] }], refused: [] }],
       ['is skipped, naming why of each file no folder it read holds the bytes of', [], {
-        landed: [], refused: [{ item: 'ModA', reason: "was skipped: no package it names holds the bytes of 'a.nif'; the game file of 'b.nif' could not be read: EACCES." }],
+        landed: [], refused: [{ item: 'ModA', reason: "was skipped: no package it names holds the bytes of 'a.nif'; a folder that may hold the game file of 'b.nif' could not be read: EACCES." }],
       }],
     ])('%s, though a folder that may hold one could not be read', async (_case, held, expected) => {
       const gameFiles = held.map(([path, hash]) => ({ root: '/game', path: `Data/${path}`, hash, pathInFolder: path }));
@@ -543,6 +543,15 @@ describe('restore from manifest', () => {
         expect(writes(fake.calls).filter((call) => 'folder' in call && call.folder === source())).toEqual([
           { verb: 'writeFilesIn', folder: source(), files: [{ path: 'assets/x.nif', from: { kind: 'gameFile', root: '/game', path: 'Data/x.nif' } }] },
         ]);
+      });
+
+      it('is skipped, naming why at the layout\'s path, when a folder that may hold a game file the mod folder holds could not be read', async () => {
+        const named = { manifest: { packages: [{ kind: 'gameFolder' } as const], exclude: [], ignore: [], flags: new Map(), files: holding({ 'assets/x.nif': HA }) }, files: {}, heldByGit: [], modFiles: { 'x.nif': HA } };
+        const { restore } = await sourceMod({ gameFilesTaken: new Map([['ModA', { gameFiles: [], notes: [], unreadable: { 'x.nif': 'EACCES' } }]]) }, [], named);
+
+        const { refused } = await restore(['ModA']);
+
+        expect(refused.map(({ reason }) => reason)).toEqual(["was skipped: a folder that may hold the game file of 'assets/x.nif' could not be read: EACCES."]);
       });
 
       it('reports the files restored in its source folder with the mod\'s, under the folder\'s name', async () => {

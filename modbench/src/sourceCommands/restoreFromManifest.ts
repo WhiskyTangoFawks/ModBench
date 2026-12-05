@@ -206,7 +206,7 @@ async function gameFilesFor(
 // A folder of the game that could not be read may hold the bytes of a file lacked.
 const lackReasons = (lacked: readonly string[], gameUnreadable: ReadonlyMap<string, string>): string[] => lacked.map((path) => {
   const reason = gameUnreadable.get(path);
-  return reason === undefined ? `no package it names holds the bytes of '${path}'` : `the game file of '${path}' could not be read: ${reason}`;
+  return reason === undefined ? `no package it names holds the bytes of '${path}'` : `a folder that may hold the game file of '${path}' could not be read: ${reason}`;
 });
 
 // Where this machine holds the bytes of each file `manifest` names that `paths` asks for, found by hash in any package it
