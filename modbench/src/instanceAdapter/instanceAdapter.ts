@@ -92,9 +92,10 @@ interface PlaceDepots {
 }
 
 /** A depot download of the game's Steam app: the folder that holds the depot's files where the game folder holds them, the
- *  depot's ID, and the ID Steam gives the version downloaded. */
+ *  app's and the depot's IDs, and the ID Steam gives the version downloaded. */
 export interface DepotDownload {
   readonly folder: string;
+  readonly app: number;
   readonly depot: string;
   readonly version: FileRead<string>;
 }

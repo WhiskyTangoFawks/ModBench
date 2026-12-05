@@ -1075,7 +1075,7 @@ describe('a mod\'s files that the game folder holds', () => {
   });
 
   describe('when a depot download holds a file (Update manifest, story 8)', () => {
-    const downloaded = (depot: string, version: FileRead<string>) => ({ folder: `/depot_${depot}`, depot, version });
+    const downloaded = (depot: string, version: FileRead<string>) => ({ folder: `/depot_${depot}`, app: 377160, depot, version });
     const steamWith = (...downloads: ReturnType<typeof downloaded>[]): GamePlace => ({
       root: '/game', steamRoot: '/steam', steamApp: 377160, depots: [{ id: '1', version: '11' }, { id: '2', version: '21' }], depotProblems: [], depotDownloads: read(downloads),
     });
@@ -1095,6 +1095,13 @@ describe('a mod\'s files that the game folder holds', () => {
       const { manifest, notes } = await built({ 'a.nif': 'HA', 'Fallout4.exe': 'HE' }, { game });
 
       expect([manifest.packages, notes]).toEqual([hostOf({ 1: '11', 2: '22' }), []]);
+    });
+
+    it('names Steam, with each depot at its download\'s version, when depot downloads hold every file and Steam holds no install of the game', async () => {
+      const place: GamePlace = { root: '/game', depots: [], depotProblems: [], depotDownloads: read([downloaded('2', read('22'))]) };
+      const game: Game = { place, files: [...heldAt('/game', { 'Fallout4.exe': 'HE' }), ...heldAt('/depot_2', { 'Fallout4.exe': 'HE' })] };
+
+      expect((await built({ 'Fallout4.exe': 'HE' }, { game })).manifest.packages).toEqual(hostOf({ 2: '22' }));
     });
 
     it('names no version of a depot whose download alone holds some of the mod\'s files at a version it cannot tell, and notes why', async () => {

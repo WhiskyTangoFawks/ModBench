@@ -21,6 +21,6 @@ export async function depotDownloadsOf(depotDownloadsFolder: string, appId: stri
     return depot === undefined ? [] : [{ folder: join(app, entry.name), depot }];
   }).sort((a, b) => a.depot.localeCompare(b.depot, 'en', { numeric: true }));
   const downloads: DepotDownload[] = [];
-  for (const { folder, depot } of depots) downloads.push({ folder, depot, version: await versionIn(app, `state_${appId}_${depot}.patch`) });
+  for (const { folder, depot } of depots) downloads.push({ folder, app: Number(appId), depot, version: await versionIn(app, `state_${appId}_${depot}.patch`) });
   return { kind: 'read', answer: downloads };
 }

@@ -8,8 +8,8 @@ export interface HashedModFile {
   readonly hash: string;
 }
 
-/** The game files a mod's files may be, each with the folder that holds it, the Steam app and depots recorded as installed in
- *  `steamAt`, and the depot downloads of the game's app. */
+/** The game files a mod's files may be, each with the folder that holds it, the game's Steam app, the depots recorded as installed
+ *  in `steamAt`, the Steam install, and the depot downloads of the app. */
 export interface GameHeld {
   readonly files: readonly (Omit<GameFileTaken, 'pathInFolder'> & { readonly pathInFolder?: string })[];
   readonly steamApp?: number;

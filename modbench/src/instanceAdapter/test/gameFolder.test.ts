@@ -214,8 +214,8 @@ describe('where the game is, beside the Steam install', () => {
     const { place } = await placeOf(machine);
 
     expect(place?.depotDownloads).toEqual({ kind: 'read', answer: [
-      { folder: downloads[0], depot: '99', version: { kind: 'read', answer: '9' } },
-      { folder: downloads[1], depot: '377162', version: { kind: 'read', answer: '2' } },
+      { folder: downloads[0], app: 377160, depot: '99', version: { kind: 'read', answer: '9' } },
+      { folder: downloads[1], app: 377160, depot: '377162', version: { kind: 'read', answer: '2' } },
     ] });
   });
 
@@ -231,7 +231,7 @@ describe('where the game is, beside the Steam install', () => {
 
     const { place } = await placeOf(machine);
 
-    expect(place?.depotDownloads).toEqual({ kind: 'read', answer: [{ folder, depot: '377162', version }] });
+    expect(place?.depotDownloads).toEqual({ kind: 'read', answer: [{ folder, app: 377160, depot: '377162', version }] });
   });
 
   it.each<NodeJS.Platform>(['linux', 'win32'])('holds each depot download of the game\'s app on %s when Steam\'s library holds no install of the game', async (platform) => {
@@ -242,7 +242,7 @@ describe('where the game is, beside the Steam install', () => {
 
     const { game, place } = await placeOf(machine);
 
-    expect(place).toEqual({ root: game, depots: [], depotProblems: [], depotDownloads: { kind: 'read', answer: [{ folder, depot: '377162', version: { kind: 'read', answer: '2' } }] } });
+    expect(place).toEqual({ root: game, depots: [], depotProblems: [], depotDownloads: { kind: 'read', answer: [{ folder, app: 377160, depot: '377162', version: { kind: 'read', answer: '2' } }] } });
   });
 
   onPosix.it.skipIf(process.getuid?.() === 0)('(Windows has no POSIX mode bits, and root reads every folder) holds why the app\'s depot downloads cannot be listed', async () => {
