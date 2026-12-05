@@ -4,6 +4,7 @@ import { access, mkdir, writeFile } from 'node:fs/promises';
 import { once } from 'node:events';
 import { join } from 'node:path';
 import { errorMessage } from '../ports/errorMessage';
+import { programFile, startOf } from './programFile';
 
 type InheritedEnvironment = Readonly<Record<string, string | undefined>>;
 
@@ -30,19 +31,24 @@ export interface Programs {
   readonly output: (name: string) => Promise<ProgramOutput>;
 }
 
-// No shell: the program and each argument reach the process as written. A spawn refuses some programs and arguments as
-// it is called, and the rest as an error after.
+// No shell reads an argument. A spawn refuses some programs and arguments as it is called, and the rest as an error after.
 async function ran(file: string, { program, args, folder, variables }: ProgramRun): Promise<ProgramEnd> {
-  // A spawn in a folder that does not exist fails as one of a program not on PATH does.
+  // A spawn in a folder that does not exist reads as one of a program that does not.
   const noFolder = await access(folder).then(() => undefined, errorMessage);
   if (noFolder !== undefined) return { notStarted: noFolder };
+  const environment = { ...process.env, ...variables(process.env) };
+  const found = await programFile(program, folder, environment);
+  if (found === undefined) return { notOnPath: true };
+  const start = startOf(found, args, environment);
   const output = createWriteStream(file, { flags: 'a' });
   await once(output, 'open');
   try {
     return await new Promise<ProgramEnd>((resolve) => {
       try {
-        const child = spawn(program, args, { cwd: folder, env: { ...process.env, ...variables(process.env) }, stdio: ['ignore', output, output], windowsHide: true });
-        child.once('error', (err: NodeJS.ErrnoException) => { resolve(err.code === 'ENOENT' ? { notOnPath: true } : { notStarted: err.message }); });
+        const child = spawn(start.command, start.args, {
+          cwd: folder, env: environment, stdio: ['ignore', output, output], windowsHide: true, windowsVerbatimArguments: start.verbatim,
+        });
+        child.once('error', (err) => { resolve({ notStarted: err.message }); });
         child.once('close', (exitCode, signal) => { resolve(exitCode === null ? { signal: String(signal) } : { exitCode }); });
       } catch (err) {
         resolve({ notStarted: errorMessage(err) });

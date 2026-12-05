@@ -13,6 +13,7 @@ const aFolder = (): string => {
 };
 afterEach(() => { for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true }); });
 
+const PATH = Object.keys(process.env).find((name) => name.toUpperCase() === 'PATH') ?? 'PATH';
 const NO_VARIABLES = (): Record<string, string> => ({});
 const node = (output: ProgramOutput, folder: string, script: string, variables = NO_VARIABLES) =>
   output.run({ program: 'node', args: ['-e', script], folder, variables });
@@ -59,12 +60,25 @@ describe('a program run into an output', () => {
     expect(await output.run({ program: 'node', args: ['a\0b'], folder: aFolder(), variables: NO_VARIABLES })).toEqual({ notStarted: expect.stringContaining('null bytes') as unknown });
   });
 
-  onWindows.it('answers why a batch file, which runs only in a shell, did not start', async () => {
-    const batch = join(aFolder(), 'step.cmd');
-    writeFileSync(batch, '@exit 0\r\n');
+  onWindows.it('runs a batch file by its name on PATH, as Windows runs one, each argument reaching it as written', async () => {
+    const bin = aFolder();
+    writeFileSync(join(bin, 'args.js'), 'process.stdout.write(JSON.stringify(process.argv.slice(2)))');
+    writeFileSync(join(bin, 'modbench-step.cmd'), `@"${process.execPath}" "${join(bin, 'args.js')}" %*\r\n`);
+    const output = await programsIn(aFolder()).output('Mod');
+    const args = ['a&b', 'x y', '100%', '%PATH%', 'say "hi"', '^caret', '(paren)', 'pipe|more', '<in>', ''];
+
+    const end = await output.run({ program: 'modbench-step', args, folder: aFolder(), variables: () => ({ [PATH]: bin }) });
+
+    expect([end, JSON.parse(readFileSync(output.file, 'utf8'))]).toEqual([{ exitCode: 0 }, args]);
+  });
+
+  onPosix.it('answers why a program on PATH whose interpreter is gone did not start, never that PATH holds no program of its name', async () => {
+    const bin = aFolder();
+    writeFileSync(join(bin, 'modbench-script'), '#!/modbench/no/such/interpreter\n', { mode: 0o755 });
     const output = await programsIn(aFolder()).output('Mod');
 
-    expect(await output.run({ program: batch, args: [], folder: aFolder(), variables: NO_VARIABLES })).toEqual({ notStarted: expect.stringContaining('EINVAL') as unknown });
+    expect(await output.run({ program: 'modbench-script', args: [], folder: aFolder(), variables: () => ({ PATH: bin }) }))
+      .toEqual({ notStarted: expect.stringContaining('ENOENT') as unknown });
   });
 
   onPosix.it('(Windows has no POSIX mode bits) answers why a program on PATH it may not run did not start', async () => {
