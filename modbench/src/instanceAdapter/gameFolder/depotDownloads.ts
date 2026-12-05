@@ -1,12 +1,12 @@
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readOrAbsent, readOrReason } from '../files';
-import type { SteamGame } from '../instanceAdapter';
+import type { DepotDownloads } from '../instanceAdapter';
 
 const DEPOT = /^depot_\d+$/;
 
 /** Each depot download of `appId` in `depotDownloadsFolder`, in the order of the depot IDs. */
-export async function depotDownloadsOf(depotDownloadsFolder: string, appId: string): Promise<SteamGame['depotDownloads']> {
+export async function depotDownloadsOf(depotDownloadsFolder: string, appId: string): Promise<DepotDownloads> {
   const app = join(depotDownloadsFolder, `app_${appId}`);
   const listed = await readOrReason(() => readOrAbsent(() => readdir(app, { withFileTypes: true }), []));
   if (listed.kind === 'unreadable') return { kind: 'unreadable', reason: `${app} could not be listed: ${listed.reason}` };

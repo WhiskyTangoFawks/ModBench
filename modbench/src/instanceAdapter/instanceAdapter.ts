@@ -95,7 +95,7 @@ interface PlaceDepots {
 export type SteamInstall = FoundGameFolder & PlaceDepots;
 
 /** Each depot download of the game's Steam app: a folder that holds the depot's files where the game folder holds them. */
-type DepotDownloads = FileRead<readonly string[]>;
+export type DepotDownloads = FileRead<readonly string[]>;
 
 export const NO_DEPOT_DOWNLOAD: DepotDownloads = { kind: 'read', answer: [] };
 

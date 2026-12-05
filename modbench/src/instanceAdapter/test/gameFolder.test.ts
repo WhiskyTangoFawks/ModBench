@@ -216,11 +216,11 @@ describe('where the game is, beside the Steam install', () => {
     expect(place?.depotDownloads).toEqual({ kind: 'read', answer: downloads });
   });
 
-  it('holds each depot download of the game\'s app when Steam\'s library holds no install of the game', async () => {
+  it.each<NodeJS.Platform>(['linux', 'win32'])('holds each depot download of the game\'s app on %s when Steam\'s library holds no install of the game', async (platform) => {
     const base = await mkdtemp(join(tmpdir(), 'medit-steamlib-'));
     dirs.push(base);
-    const machine = { ...await steamIn(base, ['220']), platform: 'linux' as const };
-    const download = await depotDownloadIn(base, 'linux', '377162');
+    const machine = { ...await steamIn(base, ['220']), platform };
+    const download = await depotDownloadIn(base, platform, '377162');
 
     const { game, place } = await placeOf(machine);
 
