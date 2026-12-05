@@ -22,6 +22,10 @@ indexer: @../../spec/architecture/target-architecture.medit_readmodel.recordinde
 indexer.label: Indexer
 manifestadapter: @../../spec/architecture/target-architecture.modbench_repositories.manifestadapter
 manifestadapter.label: Manifest adapter
+pluginadapter: @../../spec/architecture/target-architecture.medit_repositories.pluginadapter
+pluginadapter.label: Plugin adapter
+plugin: @../../spec/architecture/target-architecture.medit_data.plugin
+plugin.label: Plugin files
 nexus: @../../spec/architecture/target-architecture.modbench_repositories.nexus
 nexus.label: Nexus
 nexushost: @../../spec/architecture/target-architecture.modbench_data.nexus
@@ -59,9 +63,23 @@ modsource: "each submodule the source folder lacks; again for each built mod, af
 sourcecommands -> manifestadapter: "get: each mod's manifest" {class: compile}
 instance -> manifestadapter: manifests {class: compile}
 manifestadapter -> sourcecommands: "each mod's manifest" {class: compile}
-sourcecommands -> instanceadapter: "get: each mod's files and installation files, hashed" {class: compile}
-instance -> instanceadapter: "each mod's files · downloaded files" {class: compile}
-instanceadapter -> sourcecommands: "each mod's files and installation files, hashed" {class: compile}
+sourcecommands -> instanceadapter: "get: each mod's files, hashed" {class: compile}
+instance -> instanceadapter: "each mod's files" {class: compile}
+instanceadapter -> sourcecommands: "each mod's files, hashed" {class: compile}
+
+flagsheld: "a manifest that sets flags" {
+  sourcecommands -> client: "get: each flagged plugin's hashes, at each value its flags may have held" {class: compile}
+  client -> http: envelope {class: compile}
+  http -> pluginadapter: envelope {class: compile}
+  plugin -> pluginadapter: "the plugin files" {class: compile}
+  pluginadapter -> http: "each plugin's hashes, or why it could not be read" {class: compile}
+  http -> client: "each plugin's hashes, or why it could not be read" {class: compile}
+  client -> sourcecommands: "each plugin's hashes, or why it could not be read" {class: compile}
+}
+
+sourcecommands -> instanceadapter: "get: each mod's installation files, hashed" {class: compile}
+instance -> instanceadapter: "downloaded files" {class: compile}
+instanceadapter -> sourcecommands: "each mod's installation files, hashed" {class: compile}
 
 download: "an installation file this machine lacks, whose page on Nexus the manifest names" {
   sourcecommands -> nexus: "the file's page" {class: compile}
@@ -77,8 +95,33 @@ instanceadapter -> gamefolder: "get: the game files at the path of each file no 
 gamedata -> gamefolder: "the files of the stock game folder, the Steam install and each depot download" {class: compile}
 gamefolder -> instanceadapter: "the game files, hashed" {class: compile}
 instanceadapter -> sourcecommands: "the game files, hashed" {class: compile}
-sourcecommands -> instanceadapter: "each file whose bytes differ, from its package · each file no line names · each mod's metadata · the push check" {class: compile}
-instanceadapter -> instance: "the files · the trash · metadata · the push check" {class: compile}
+sourcecommands -> instanceadapter: "each file whose bytes differ, from its package" {class: compile}
+instanceadapter -> instance: "the files · the trash" {class: compile}
+
+flagsset: "a plugin written whose flags its manifest sets" {
+  sourcecommands -> client: "each plugin written, with the flags its manifest sets" {class: compile}
+  client -> http: envelope {class: compile}
+  http -> commands: envelope {class: compile}
+  commands -> pluginadapter: "each plugin and its flags" {class: compile}
+  pluginadapter -> plugin: "the plugin files, flagged" {class: compile}
+  commands -> indexer: "each plugin of the load order written" {class: compile}
+  indexer -> commands: "held, or why not" {class: compile}
+  commands -> http: "each plugin's hash, or why its flags were not set" {class: compile}
+  http -> client: "each plugin's hash, or why its flags were not set" {class: compile}
+  client -> sourcecommands: "each plugin's hash, or why its flags were not set" {class: compile}
+}
+
+sourcecommands -> instanceadapter: "each file no line names · each mod's metadata · the push check" {class: compile}
+instanceadapter -> instance: "the trash · metadata · the push check" {class: compile}
+
+indexed: "each built mod, for the mods restored before it" {
+  sourcecommands -> client: "get: whether the record index holds each of their plugins as on disk" {class: compile}
+  client -> http: envelope {class: compile}
+  http -> indexer: envelope {class: compile}
+  indexer -> http: "as on disk, not yet, or why its read failed" {class: compile}
+  http -> client: "as on disk, not yet, or why its read failed" {class: compile}
+  client -> sourcecommands: "as on disk, not yet, or why its read failed" {class: compile}
+}
 sourcecommands."each built mod: build-mod, or skipped when its submodule is at another commit"
 
 sourcecommands -> driving: "the outcome" {class: compile}

@@ -14,6 +14,14 @@ gamedata: @../../spec/architecture/target-architecture.modbench_data.gamedata
 gamedata.label: "Game folder\nthe game's own files"
 manifestadapter: @../../spec/architecture/target-architecture.modbench_repositories.manifestadapter
 manifestadapter.label: Manifest adapter
+client: @../../spec/architecture/target-architecture.modbench_repositories.client
+client.label: mEdit client
+http: @../../spec/architecture/target-architecture.medit_driving.http
+http.label: HTTP endpoints
+pluginadapter: @../../spec/architecture/target-architecture.medit_repositories.pluginadapter
+pluginadapter.label: Plugin adapter
+plugin: @../../spec/architecture/target-architecture.medit_data.plugin
+plugin.label: Plugin files
 instanceloader: @../../spec/architecture/target-architecture.modbench_readmodel.instanceloader
 instanceloader.label: Instance loader
 views: "every view" {class: driving}
@@ -36,6 +44,17 @@ manifestadapter -> sourcecommands: "each mod's manifest" {class: track}
 sourcecommands -> instanceadapter: "get: each mod's files, hashed" {class: track}
 instance -> instanceadapter: "each mod's files" {class: track}
 instanceadapter -> sourcecommands: "each mod's files, hashed" {class: track}
+
+flagsheld: "a manifest that sets flags" {
+  sourcecommands -> client: "get: each flagged plugin's hashes, at each value its flags may have held" {class: track}
+  client -> http: envelope {class: track}
+  http -> pluginadapter: envelope {class: track}
+  plugin -> pluginadapter: "the plugin files" {class: track}
+  pluginadapter -> http: "each plugin's hashes, or why it could not be read" {class: track}
+  http -> client: "each plugin's hashes, or why it could not be read" {class: track}
+  client -> sourcecommands: "each plugin's hashes, or why it could not be read" {class: track}
+}
+
 sourcecommands -> manifestadapter: "each mod's manifest" {class: track}
 manifestadapter -> instance: manifests {class: track}
 sourcecommands -> instanceadapter: "each mod source it acts on with a remote: its submodule" {class: track}
