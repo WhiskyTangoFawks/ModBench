@@ -15,7 +15,7 @@ function programsEnding(ends: Readonly<Record<string, ProgramEnd>> = {}) {
       const file = `/logs/${name}.log`;
       return Promise.resolve({ file, run: ({ variables, ...run }) => {
         runs.push({ file, ...run, variables: variables({ PATH: '/bin' }) });
-        return Promise.resolve(ends[run.program] ?? { exitCode: 0 });
+        return Promise.resolve(run.stop?.aborted === true ? { stopped: true as const } : ends[run.program] ?? { exitCode: 0 });
       } });
     },
   };
@@ -48,7 +48,7 @@ describe('a command step', () => {
     const { programs, runs } = programsEnding();
 
     expect(await commandSteps(programs, NO_MEDIT).whyStepFailed(mod)(STEP))
-      .toBe("step 'python' did not run: mEdit has no port yet, so the program could not reach it");
+      .toBe("The build stopped as its step 'python' did not run: mEdit has no port yet, so the program could not reach it.");
     expect(runs).toEqual([]);
   });
 
@@ -56,18 +56,26 @@ describe('a command step', () => {
     const programs: Programs = { output: () => Promise.reject(new Error('EACCES: permission denied')) };
 
     expect(await commandSteps(programs, claimed(5000)).whyStepFailed(mod)(STEP))
-      .toBe("step 'python' did not run: EACCES: permission denied");
+      .toBe("The build stopped as its step 'python' did not run: EACCES: permission denied.");
   });
 
   it.each<[string, ProgramEnd, string]>([
-    ['exits with another code', { exitCode: 1 }, "step 'python' exited with code 1; its output is in '/logs/Mod.log'"],
-    ['ends on a signal', { signal: 'SIGKILL' }, "step 'python' ended on signal SIGKILL; its output is in '/logs/Mod.log'"],
-    ['is not on PATH', { notOnPath: true }, "step 'python' found no program of that name on PATH; its output is in '/logs/Mod.log'"],
-    ['does not start', { notStarted: 'spawn python EACCES' }, "step 'python' did not start: spawn python EACCES; its output is in '/logs/Mod.log'"],
+    ['exits with another code', { exitCode: 1 }, "The build stopped as its step 'python' exited with code 1; its output is in '/logs/Mod.log'."],
+    ['ends on a signal', { signal: 'SIGKILL' }, "The build stopped as its step 'python' ended on signal SIGKILL; its output is in '/logs/Mod.log'."],
+    ['is not on PATH', { notOnPath: true }, "The build stopped as its step 'python' found no program of that name on PATH; its output is in '/logs/Mod.log'."],
+    ['does not start', { notStarted: 'spawn python EACCES' }, "The build stopped as its step 'python' did not start: spawn python EACCES; its output is in '/logs/Mod.log'."],
   ])('names why a step whose program %s failed, and the file that holds its output', async (_case, end, why) => {
     const { programs } = programsEnding({ python: end });
 
     expect(await commandSteps(programs, claimed(5000)).whyStepFailed(mod)(STEP)).toBe(why);
+  });
+
+  it('stops its program when the build is stopped, naming the step the build was stopped during and the file that holds its output', async () => {
+    const [{ programs }, stop] = [programsEnding(), new AbortController()];
+    stop.abort();
+
+    expect(await commandSteps(programs, claimed(5000)).whyStepFailed(mod, stop.signal)(STEP))
+      .toBe("The build was stopped during its step 'python'; its output is in '/logs/Mod.log'.");
   });
 
   it('puts the output of each command step of one build in one file, emptied for the next build', async () => {

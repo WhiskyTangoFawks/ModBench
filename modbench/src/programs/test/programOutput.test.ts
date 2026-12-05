@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, relative } from 'node:path';
+import { eventually } from '../../test/support/eventually';
 import { onPosix, onWindows } from '../../test/support/platform';
+import { WRITING_TREE, writtenIn } from '../../test/support/writingTree';
 import { programsIn, type ProgramOutput } from '../programs';
 
 const folders: string[] = [];
@@ -68,6 +70,32 @@ describe('a program run into an output', () => {
     const [folder, output] = [aFolder(), await programsIn(aFolder()).output('Mod')];
 
     expect(await output.run({ program: program(folder), args: ['-e', ''], folder, variables: NO_VARIABLES })).toEqual(end(folder));
+  });
+
+  it('answers that it was stopped, starting nothing, when its run was stopped before the program starts', async () => {
+    const [folder, output, stop] = [aFolder(), await programsIn(aFolder()).output('Mod'), new AbortController()];
+    stop.abort();
+
+    const end = await output.run({ program: 'node', args: ['-e', "require('fs').writeFileSync('ran.txt', '')"], folder, variables: NO_VARIABLES, stop: stop.signal });
+
+    expect([end, existsSync(join(folder, 'ran.txt'))]).toEqual([{ stopped: true }, false]);
+  });
+
+  it.each([
+    ['those that left its process group, as Wine\'s do', 'detached'],
+    ['those started with an empty environment', 'emptied'],
+  ])('stops, when its run is stopped, the program and every program under it, %s, so none writes after', async (_case, how) => {
+    const [folder, output, stop] = [aFolder(), await programsIn(aFolder()).output('Mod'), new AbortController()];
+    writeFileSync(join(folder, 'tree.js'), WRITING_TREE);
+    const running = output.run({ program: 'node', args: ['tree.js', '2', how], folder, variables: NO_VARIABLES, stop: stop.signal });
+    expect(await eventually(() => writtenIn(folder).every((size) => size > 0))).toBe(true);
+
+    stop.abort();
+    const end = await running;
+    const atEnd = writtenIn(folder);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect([end, writtenIn(folder)]).toEqual([{ stopped: true }, atEnd]);
   });
 
   onWindows.it('runs a batch file by its name on PATH, as Windows runs one, each argument reaching it as written through the line the batch file passes on', async () => {
