@@ -158,10 +158,10 @@ export function depotsDownloadsHold(files: readonly HashedPath[], gameFiles: rea
   });
 }
 
-// Each depot the game folder package of `manifest` needs at two versions.
-function depotsAtTwoVersions(manifest: Manifest, gameFiles: readonly GameFileValue[] | undefined): DepotDownloaded[] {
+// Each depot the game folder package of `manifest` needs at two versions, for the files no installation file holds.
+function depotsAtTwoVersions(manifest: Manifest, gameFiles: readonly GameFileValue[] | undefined, entries: readonly HashedPath[]): DepotDownloaded[] {
   if (gameFiles === undefined || !manifest.packages.some(({ kind }) => kind === 'gameFolder')) return [];
-  const files = [...manifest.files].flatMap(([path, hash]) => (hash === null ? [] : [{ path, hash }]));
+  const files = [...manifest.files].flatMap(([path, hash]) => (hash === null || entries.some((entry) => entry.hash === hash) ? [] : [{ path, hash }]));
   return depotsDownloadsHold(files, gameFiles).filter(({ atInstall }) => atInstall.length > 0);
 }
 
@@ -169,21 +169,23 @@ type ValuesRead = Extract<StatusValues, { kind: 'read' }>;
 
 const isInstallationFile = (pkg: ManifestPackage): pkg is Extract<ManifestPackage, { kind: 'installationFile' }> => pkg.kind === 'installationFile';
 
-function packagesHeld(manifest: Manifest, values: ValuesRead): { lacking: string[]; files: HashedPath[] } {
+// What this machine lacks of the packages, the files they hold, and those of the files the installation files hold.
+function packagesHeld(manifest: Manifest, values: ValuesRead): { lacking: string[]; files: HashedPath[]; entries: HashedPath[] } {
   const lacking: string[] = [];
-  const files: HashedPath[] = [];
+  const entries: HashedPath[] = [];
   for (const pkg of manifest.packages.filter(isInstallationFile)) {
     const downloaded = values.downloadedFiles.get(pkg.name);
     if (downloaded === undefined) throw new Error(`the downloaded file '${pkg.name}' was not read`);
     const lack = installationFileLack(pkg, downloaded);
     if (lack !== undefined) lacking.push(lack);
-    else if (downloaded.kind === 'read') files.push(...downloaded.answer?.entries ?? []);
+    else if (downloaded.kind === 'read') entries.push(...downloaded.answer?.entries ?? []);
   }
+  const files = [...entries];
   if (manifest.packages.some(({ kind }) => kind === 'gameFolder')) {
     if (values.gameFiles === undefined) lacking.push('the game folder was not found');
     else files.push(...values.gameFiles);
   }
-  return { lacking, files };
+  return { lacking, files, entries };
 }
 
 const fileNameOf = (path: string): string => folded(path.slice(path.lastIndexOf('/') + 1));
@@ -240,6 +242,6 @@ export function statusFrom(mod: ModAt, { read, file }: ManifestAt, values: Statu
     noHost: manifest.packages.flatMap((pkg) => packageWithoutHost(pkg, values.repositoryPin)),
     unpinned: manifest.packages.flatMap((pkg) => (pkg.kind === 'repository' && values.repositoryPin === 'unpinned' ? [repositoryNoun(pkg.name)] : [])),
     packagesLacking: held.lacking,
-    depotsAtTwoVersions: depotsAtTwoVersions(manifest, values.gameFiles),
+    depotsAtTwoVersions: depotsAtTwoVersions(manifest, values.gameFiles, held.entries),
   };
 }

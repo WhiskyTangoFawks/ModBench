@@ -1115,15 +1115,15 @@ describe('a mod\'s files that the game folder holds', () => {
       expect([manifest.packages, notes]).toEqual([hostOf({ 1: '11' }), ['its manifest names no version of depot 2, though only its depot download holds the bytes of \'Fallout4.exe\': EACCES']]);
     });
 
-    it('names the depot download\'s version, noting nothing, when the mod needs one depot at two, which its status names', async () => {
+    it('names the depot download\'s version when the mod needs one depot at two, the files only the install\'s version holds with other bytes (Reporting, story 1)', async () => {
       const game: Game = {
         place: STEAM,
         files: [...heldAt('/steam', { 'Fallout4.exe': 'HX', 'Data/x.ba2': 'HB' }, INSTALL), ...atDownload('2', read('22'), { 'Fallout4.exe': 'HE', 'Data/x.ba2': 'HY' })],
       };
 
-      const { manifest, notes } = await built({ 'Fallout4.exe': 'HE', 'Data/x.ba2': 'HB' }, { game });
+      const { manifest, notes, otherBytes } = await built({ 'Fallout4.exe': 'HE', 'Data/x.ba2': 'HB' }, { game });
 
-      expect([manifest.packages, notes]).toEqual([hostOf({ 1: '11', 2: '22' }), []]);
+      expect([manifest.packages, notes, otherBytes]).toEqual([hostOf({ 1: '11', 2: '22' }), [], ['Data/x.ba2']]);
     });
 
     it('keeps the held host\'s version of a depot whose download\'s state file is unreadable, noting nothing, while the files keep their bytes', async () => {

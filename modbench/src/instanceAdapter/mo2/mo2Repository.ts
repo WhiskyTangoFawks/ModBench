@@ -7,8 +7,9 @@ import { errorMessage } from '../../ports/errorMessage';
 import { exists, existsByStamp, get, GIT_DIR, ignoreSkippedLink, listDirByStamp, listFolders, readOrAbsent, listEntries, putIfChanged, remove, type ResolvedEntry } from '../files';
 import { ignoreLink, listOwnEntries } from '../gameFolder/ownEntries';
 import type { HashIndex } from '../fileContents/hashIndex';
-import { isBareName, type DeployedPath, type DepotDownload, type FileRead, type GameFile, type GamePlace, type InstanceAdapter } from '../instanceAdapter';
+import { isBareName, type DeployedPath, type FileRead, type GameFile, type InstanceAdapter } from '../instanceAdapter';
 import type { SteamHold } from '../../repositoriesLib/statusValues';
+import { placesOf } from '../gameFolder/gamePlace';
 import { DATA_FOLDER } from '../gameFolder/gameFolderResolver';
 import { isWithin } from '../gameFolder/pathWithin';
 import {
@@ -145,21 +146,6 @@ export function mo2Repository(context: Mo2Context, publisherFile: ConfigurationF
       });
     },
   };
-}
-
-const INSTALL: SteamHold = { kind: 'install' };
-
-// Each folder that holds the game's files, with where Steam holds them.
-function placesOf({ root, steamRoot, steamApp, depots }: GamePlace, downloads: readonly DepotDownload[]): { at: string; steam?: SteamHold }[] {
-  const downloaded = ({ folder, depot, version }: DepotDownload): { at: string; steam: SteamHold } => {
-    const installed = depots.find(({ id }) => id === depot)?.version;
-    return { at: folder, steam: { kind: 'depotDownload', depot, version, ...installed === undefined ? {} : { installed } } };
-  };
-  return [
-    steamRoot === undefined && steamApp !== undefined ? { at: root, steam: INSTALL } : { at: root },
-    ...steamRoot === undefined ? [] : [{ at: steamRoot, steam: INSTALL }],
-    ...downloads.map(downloaded),
-  ];
 }
 
 /** Which game files a mod's files take. */
