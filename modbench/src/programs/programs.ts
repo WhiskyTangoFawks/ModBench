@@ -29,7 +29,8 @@ export interface Programs {
   readonly output: (name: string) => Promise<ProgramOutput>;
 }
 
-// No shell gives an argument more than its text. A spawn refuses some programs and arguments as it is called, and the rest as an error after.
+// No shell gives an argument more than its text. A spawn refuses some programs and arguments as it is called, and
+// the rest as an error after.
 async function ran(file: string, { program, args, folder, variables }: ProgramRun): Promise<ProgramEnd> {
   // A spawn in a folder that does not exist reads as one of a program that does not.
   const noFolder = await access(folder).then(() => undefined, errorMessage);
