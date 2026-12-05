@@ -1009,7 +1009,8 @@ describe('a gesture the agent runs', () => {
       const quoted = present(/its output is in '([^']+)'/.exec(answer.text)?.[1], `the output file in ${answer.text}`);
       const file: unknown = JSON.parse(`"${quoted}"`);
       assert.ok(typeof file === 'string');
-      assert.deepStrictEqual([file.startsWith(LOGS), readFileSync(file, 'utf8')], [true, 'the reason\n']);
+      assert.ok(!path.relative(LOGS, file).startsWith('..'), `${file} is in no folder of ${LOGS}`);
+      assert.strictEqual(readFileSync(file, 'utf8'), 'the reason\n');
     });
   });
 

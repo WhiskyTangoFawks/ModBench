@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { onPosix, onWindows } from '../../test/support/platform';
 import { programsIn, type ProgramOutput } from '../programs';
 
@@ -60,16 +60,44 @@ describe('a program run into an output', () => {
     expect(await output.run({ program: 'node', args: ['a\0b'], folder: aFolder(), variables: NO_VARIABLES })).toEqual({ notStarted: expect.stringContaining('null bytes') as unknown });
   });
 
-  onWindows.it('runs a batch file by its name on PATH, as Windows runs one, each argument reaching it as written', async () => {
-    const bin = aFolder();
+  it.each([
+    ['runs a program a path names', process.execPath, { exitCode: 0 }],
+    ['answers why a program a path names, which holds no file, did not start', join('gone', 'program'), { notStarted: expect.stringContaining(`no file is at '`) as unknown }],
+  ])('%s, never that PATH holds no program of its name', async (_case, program, end) => {
+    const output = await programsIn(aFolder()).output('Mod');
+
+    expect(await output.run({ program, args: ['-e', ''], folder: aFolder(), variables: NO_VARIABLES })).toEqual(end);
+  });
+
+  onWindows.it('runs a batch file by its name on PATH, as Windows runs one, each argument reaching it as written through the line the batch file passes on', async () => {
+    const bin = join(aFolder(), 'a folder');
+    mkdirSync(bin);
     writeFileSync(join(bin, 'args.js'), 'process.stdout.write(JSON.stringify(process.argv.slice(2)))');
     writeFileSync(join(bin, 'modbench-step.cmd'), `@"${process.execPath}" "${join(bin, 'args.js')}" %*\r\n`);
     const output = await programsIn(aFolder()).output('Mod');
-    const args = ['a&b', 'x y', '100%', '%PATH%', 'say "hi"', '^caret', '(paren)', 'pipe|more', '<in>', ''];
+    const args = ['a&b', 'x y', '100%', '%PATH%', 'say "a&b"', 'a\\"b', 'two\\\\"b', 'trailing\\', '^caret', '(paren)', 'pipe|more', '<in>', ''];
 
     const end = await output.run({ program: 'modbench-step', args, folder: aFolder(), variables: () => ({ [PATH]: bin }) });
 
     expect([end, JSON.parse(readFileSync(output.file, 'utf8'))]).toEqual([{ exitCode: 0 }, args]);
+  });
+
+  onWindows.it('answers why a batch file did not start with an argument that holds a line break, at which cmd.exe ends its line', async () => {
+    const bin = aFolder();
+    writeFileSync(join(bin, 'modbench-step.cmd'), '@exit 0\r\n');
+    const output = await programsIn(aFolder()).output('Mod');
+
+    expect(await output.run({ program: 'modbench-step', args: ['line\nbreak'], folder: aFolder(), variables: () => ({ [PATH]: bin }) }))
+      .toEqual({ notStarted: expect.stringContaining('line break') as unknown });
+  });
+
+  onPosix.it('(Windows has no POSIX mode bits) runs the first program on PATH it may run, past a file of its name it may not', async () => {
+    const [first, second] = [aFolder(), aFolder()];
+    writeFileSync(join(first, 'modbench-tool'), '');
+    writeFileSync(join(second, 'modbench-tool'), '#!/bin/sh\nexit 4\n', { mode: 0o755 });
+    const output = await programsIn(aFolder()).output('Mod');
+
+    expect(await output.run({ program: 'modbench-tool', args: [], folder: aFolder(), variables: () => ({ PATH: `${first}${delimiter}${second}` }) })).toEqual({ exitCode: 4 });
   });
 
   onPosix.it('answers why a program on PATH whose interpreter is gone did not start, never that PATH holds no program of its name', async () => {

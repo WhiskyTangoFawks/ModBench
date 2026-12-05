@@ -4,17 +4,15 @@ import { access, mkdir, writeFile } from 'node:fs/promises';
 import { once } from 'node:events';
 import { join } from 'node:path';
 import { errorMessage } from '../ports/errorMessage';
-import { programFile, startOf } from './programFile';
-
-type InheritedEnvironment = Readonly<Record<string, string | undefined>>;
+import { programFile, startOf, type Environment } from './programFile';
 
 interface ProgramRun {
-  /** Found on the machine's PATH. */
+  /** A name on PATH, or a path from the folder. */
   readonly program: string;
   readonly args: readonly string[];
   readonly folder: string;
   /** The variables the program gets over the environment it inherits. */
-  readonly variables: (inherited: InheritedEnvironment) => Record<string, string>;
+  readonly variables: (inherited: Environment) => Record<string, string>;
 }
 
 /** `notStarted`: why the program could not start. */
@@ -31,15 +29,16 @@ export interface Programs {
   readonly output: (name: string) => Promise<ProgramOutput>;
 }
 
-// No shell reads an argument. A spawn refuses some programs and arguments as it is called, and the rest as an error after.
+// No shell gives an argument more than its text. A spawn refuses some programs and arguments as it is called, and the rest as an error after.
 async function ran(file: string, { program, args, folder, variables }: ProgramRun): Promise<ProgramEnd> {
   // A spawn in a folder that does not exist reads as one of a program that does not.
   const noFolder = await access(folder).then(() => undefined, errorMessage);
   if (noFolder !== undefined) return { notStarted: noFolder };
   const environment = { ...process.env, ...variables(process.env) };
   const found = await programFile(program, folder, environment);
-  if (found === undefined) return { notOnPath: true };
-  const start = startOf(found, args, environment);
+  if (!('file' in found)) return found;
+  const start = startOf(found.file, args, environment);
+  if ('refused' in start) return { notStarted: start.refused };
   const output = createWriteStream(file, { flags: 'a' });
   await once(output, 'open');
   try {

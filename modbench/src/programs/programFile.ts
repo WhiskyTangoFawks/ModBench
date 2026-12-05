@@ -2,7 +2,7 @@ import { constants } from 'node:fs';
 import { access, stat } from 'node:fs/promises';
 import { delimiter, extname, resolve } from 'node:path';
 
-type Environment = Readonly<Record<string, string | undefined>>;
+export type Environment = Readonly<Record<string, string | undefined>>;
 
 const WINDOWS = process.platform === 'win32';
 
@@ -17,33 +17,36 @@ function namesOf(name: string, environment: Environment): string[] {
   return [...extname(name) === '' ? [] : [name], ...extensions.map((extension) => `${name}${extension}`)];
 }
 
-const isFile = (path: string): Promise<boolean> => stat(path).then((held) => held.isFile(), () => false);
+const isFile = (path: string): Promise<boolean> => stat(path).then((stats) => stats.isFile(), () => false);
 const mayRun = (path: string): Promise<boolean> => access(path, constants.X_OK).then(() => true, () => false);
 
-/** The file `name` names: on PATH, or from `folder` when the name is a path. The first that may run, else the first that
- *  is there, which says why it does not run as it starts; none when no folder holds it. */
-export async function programFile(name: string, folder: string, environment: Environment): Promise<string | undefined> {
+/** The file `name` names, from `folder` when it is a path, else on PATH: the first that may run, else the first there, which
+ *  says why it does not run as it starts. */
+export async function programFile(name: string, folder: string, environment: Environment): Promise<{ readonly file: string } | { readonly notOnPath: true } | { readonly notStarted: string }> {
   const isPath = name.includes('/') || (WINDOWS && name.includes('\\'));
-  const folders = isPath ? [folder] : (variableOf(environment, 'PATH') ?? '').split(delimiter).filter((entry) => entry !== '');
-  const held: string[] = [];
+  const folders = isPath ? [''] : (variableOf(environment, 'PATH') ?? '').split(delimiter).filter((entry) => entry !== '');
+  const found: string[] = [];
   for (const path of folders.flatMap((entry) => namesOf(name, environment).map((named) => resolve(folder, entry, named)))) {
     if (!await isFile(path)) continue;
-    if (await mayRun(path)) return path;
-    held.push(path);
+    if (await mayRun(path)) return { file: path };
+    found.push(path);
   }
-  return held[0];
+  if (found[0] !== undefined) return { file: found[0] };
+  return isPath ? { notStarted: `no file is at '${resolve(folder, name)}'` } : { notOnPath: true };
 }
 
-// cmd.exe's metacharacters, and quoting as the C runtime splits a command line, as cross-spawn escapes them
-// (https://qntm.org/cmd). Its expressions match without backtracking on a run of backslashes.
+// cmd.exe reads the line twice: as it starts a batch file, each metacharacter escaped with ^ as cross-spawn escapes it,
+// and where the file passes its arguments on, each held in quotes by doubling each quote within, as Rust quotes one.
 const META = /([()\][%!^"`<>&|;, *?])/g;
 const escaped = (text: string): string => text.replace(META, '^$1');
-const quoted = (arg: string): string => `"${arg.replace(/(?=(\\+?)?)\1"/g, '$1$1\\"').replace(/(?=(\\+?)?)\1$/, '$1$1')}"`;
+const quoted = (arg: string): string => `"${arg.replace(/(\\*)("|$)/g, (_, backslashes: string, end: string) => `${backslashes}${backslashes}${end === '"' ? '""' : ''}`)}"`;
 
-/** How `file` starts: itself, or on Windows, when it is no executable, through cmd.exe as Windows runs it, which reads no
- *  argument as more than its text. */
-export function startOf(file: string, args: readonly string[], environment: Environment): { command: string; args: readonly string[]; verbatim: boolean } {
+export type Start = { readonly command: string; readonly args: readonly string[]; readonly verbatim: boolean } | { readonly refused: string };
+
+/** How `file` starts: itself, or on Windows, when it is no executable, through cmd.exe as Windows runs it. */
+export function startOf(file: string, args: readonly string[], environment: Environment): Start {
   if (!WINDOWS || /\.(?:com|exe)$/i.test(file)) return { command: file, args, verbatim: false };
-  const line = [escaped(file), ...args.map((arg) => escaped(quoted(arg)))].join(' ');
+  if (args.some((arg) => /[\r\n]/.test(arg))) return { refused: 'an argument holds a line break, where cmd.exe ends the line that runs a batch file' };
+  const line = [file, ...args].map((part) => escaped(quoted(part))).join(' ');
   return { command: variableOf(environment, 'COMSPEC') ?? 'cmd.exe', args: ['/d', '/s', '/c', `"${line}"`], verbatim: true };
 }
