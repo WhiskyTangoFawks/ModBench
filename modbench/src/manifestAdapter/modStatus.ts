@@ -46,6 +46,8 @@ export interface ModStatus {
   readonly packagesLacking: readonly string[];
   /** Each depot the files need at two versions: the Steam install's for some, its download's for others. */
   readonly depotsAtTwoVersions: readonly DepotDownloaded[];
+  /** Each depot only whose download holds some of the files, of which the game folder package's host names no version. */
+  readonly depotsNamedAtNoVersion: readonly DepotDownloaded[];
   /** The manifest's path as the folder spells it; none when the folder holds none or it cannot be read. */
   readonly manifestFile?: string;
   /** Its source folder's build file against that folder; none when the mod has no source folder or its build file cannot be read. */
@@ -56,7 +58,7 @@ export interface ModStatus {
 }
 
 const nothing = (mod: string, over: Partial<ModStatus> = {}): ModStatus =>
-  ({ mod, packages: [], noManifest: false, differing: [], namedByNoLine: [], ignored: [], ignoreEntries: [], gone: [], notInPackage: [], otherBytes: [], unpackaged: [], noHost: [], unpinned: [], packagesLacking: [], depotsAtTwoVersions: [], ...over });
+  ({ mod, packages: [], noManifest: false, differing: [], namedByNoLine: [], ignored: [], ignoreEntries: [], gone: [], notInPackage: [], otherBytes: [], unpackaged: [], noHost: [], unpinned: [], packagesLacking: [], depotsAtTwoVersions: [], depotsNamedAtNoVersion: [], ...over });
 
 /** A mod whose whole folder git holds: git's, so it lists nothing. */
 export const heldWholeStatus = (mod: string, files: readonly string[]): ModStatus => nothing(mod, { heldWhole: true, unpackaged: ordered(files) });
@@ -158,13 +160,20 @@ export function depotsDownloadsHold(files: readonly HashedPath[], gameFiles: rea
   });
 }
 
-// Each depot the game folder package of `manifest` needs at two versions, for the files no installation file holds; none while
-// this machine lacks a package, which could hold them.
-function depotsAtTwoVersions(manifest: Manifest, gameFiles: readonly GameFileValue[] | undefined, held: ReturnType<typeof packagesHeld>): DepotDownloaded[] {
-  if (gameFiles === undefined || held.lacking.length > 0 || !manifest.packages.some(({ kind }) => kind === 'gameFolder')) return [];
+// The depots of the game folder package's Steam host a clone cannot rebuild the files no installation file holds from; none
+// while this machine lacks a package, which could hold them.
+function depotProblems(
+  manifest: Manifest, gameFiles: readonly GameFileValue[] | undefined, held: ReturnType<typeof packagesHeld>,
+): Pick<ModStatus, 'depotsAtTwoVersions' | 'depotsNamedAtNoVersion'> {
+  const host = manifest.packages.find((pkg) => pkg.kind === 'gameFolder')?.host;
+  if (gameFiles === undefined || held.lacking.length > 0 || host === undefined) return { depotsAtTwoVersions: [], depotsNamedAtNoVersion: [] };
   const entries = new Set(held.entries.map(({ hash }) => hash));
   const files = [...manifest.files].flatMap(([path, hash]) => (hash === null || entries.has(hash) ? [] : [{ path, hash }]));
-  return depotsDownloadsHold(files, gameFiles).filter(({ atInstall }) => atInstall.length > 0);
+  const found = depotsDownloadsHold(files, gameFiles);
+  return {
+    depotsAtTwoVersions: found.filter(({ atInstall }) => atInstall.length > 0),
+    depotsNamedAtNoVersion: found.filter(({ depot }) => host.steam.depots?.[depot] === undefined),
+  };
 }
 
 type ValuesRead = Extract<StatusValues, { kind: 'read' }>;
@@ -244,6 +253,6 @@ export function statusFrom(mod: ModAt, { read, file }: ManifestAt, values: Statu
     noHost: manifest.packages.flatMap((pkg) => packageWithoutHost(pkg, values.repositoryPin)),
     unpinned: manifest.packages.flatMap((pkg) => (pkg.kind === 'repository' && values.repositoryPin === 'unpinned' ? [repositoryNoun(pkg.name)] : [])),
     packagesLacking: held.lacking,
-    depotsAtTwoVersions: depotsAtTwoVersions(manifest, values.gameFiles, held),
+    ...depotProblems(manifest, values.gameFiles, held),
   };
 }

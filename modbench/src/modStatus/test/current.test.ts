@@ -297,6 +297,9 @@ describe('a mod\'s unfinished states, each on the file it concerns (instance-rep
     ['a depot its files need at two versions', {
       depotsAtTwoVersions: [{ depot: '2', version: { kind: 'read' as const, answer: '22' }, installed: '21', only: ['Fallout4.exe'], atInstall: ['Data/x.ba2', 'Data/y.ba2'] }],
     }, "Needs depot 2 at two versions: the Steam install's, 21, holds the bytes of 'Data/x.ba2', 'Data/y.ba2', and its depot download's, 22, those of 'Fallout4.exe'."],
+    ['a depot its host names no version of, though only its download holds some of its files', {
+      depotsNamedAtNoVersion: [{ depot: '2', version: { kind: 'unreadable' as const, reason: 'EACCES' }, only: ['Fallout4.exe'], atInstall: [] }],
+    }, "Names no version of depot 2, though only its depot download holds the bytes of 'Fallout4.exe': EACCES."],
     ['a depot its files need at two versions, neither of which Steam records', {
       depotsAtTwoVersions: [{ depot: '2', version: { kind: 'unreadable' as const, reason: 'EACCES' }, only: ['Fallout4.exe'], atInstall: ['Data/x.ba2'] }],
     }, "Needs depot 2 at two versions: the Steam install's holds the bytes of 'Data/x.ba2', and its depot download's, at a version its state file does not tell, those of 'Fallout4.exe'."],

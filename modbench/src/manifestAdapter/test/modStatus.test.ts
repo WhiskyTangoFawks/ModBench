@@ -241,6 +241,17 @@ describe('a mod\'s status against its manifest', () => {
       }));
     });
 
+    it('names a depot its host names no version of, though only its download holds the bytes of some of its files (Status, story 2)', async () => {
+      const version = { kind: 'unreadable', reason: 'EACCES' } as const;
+      const packages: ManifestPackage[] = [{ kind: 'gameFolder', host: { steam: { app: 1, depots: { 1: '11' } } } }];
+      gameFiles = [{ path: 'a.nif', hash: HELLO, steam: { kind: 'install' } }, { path: 'b.nif', hash: PACK, steam: { kind: 'depotDownload', depot: '2', version } }];
+      await write('a.nif', HELLO);
+      await write('b.nif', PACK);
+      await manifested(manifest({ 'a.nif': HELLO, 'b.nif': PACK }, { packages }));
+
+      expect(await status()).toEqual(heldAs({ packages, depotsNamedAtNoVersion: [{ depot: '2', version, only: ['b.nif'], atInstall: [] }] }));
+    });
+
     it.each([
       ['an installation file holds, which restore takes from it', (): void => undefined],
       ['an installation file this machine lacks might hold', (): void => { notDownloaded.add('Mod.zip'); }],
