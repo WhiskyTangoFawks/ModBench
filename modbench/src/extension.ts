@@ -64,8 +64,7 @@ import { createToolboxView, type ToolboxView } from './toolbox/toolboxView';
 import type { PluginsTxtPlaceOf } from './toolbox/ToolboxProvider';
 import { gameReleaseForGame, pluginCompanionRule } from './tables/gamePaths';
 import { hostGit } from './hostGit';
-import { hostTasks, scriptHostIn } from './tasks';
-import { stepTasks } from './sourceCommands/steps';
+import { commandSteps } from './sourceCommands/steps';
 import { programsIn, type Programs } from './programs/programs';
 import { registerModlistCommands } from './toolbox/modlistGestures';
 import { publishRepository } from './toolbox/repositoryContext';
@@ -240,8 +239,8 @@ function buildInstanceSide(own: Own, { instanceRoot, adapter, instance }: Opened
   own(reportUnwatchedFolders(instance, reporterFor('instance')));
   own(showProgressWhileLate(instance, [TOOLBOX_VIEW, MODS_KEY_ARGS.view, PLUGINS_KEY_ARGS.view, DOWNLOADS_KEY_ARGS.view]));
   const commands = instanceCommands({ adapter, client, instanceRoot });
-  const tasks = stepTasks(hostTasks, scriptHostIn(deps.extensionUri), deps.programs, client);
-  const instanceRepository = instanceRepositoryCommands({ client, adapter, nexus: deps.nexus, instanceRoot, hostGit, trash, tasks, loadOrderSnapshot: () => instance.value.loadOrderSnapshot });
+  const steps = commandSteps(deps.programs, client);
+  const instanceRepository = instanceRepositoryCommands({ client, adapter, nexus: deps.nexus, instanceRoot, hostGit, trash, steps, loadOrderSnapshot: () => instance.value.loadOrderSnapshot });
   const archivedCopies = new ArchivedCopies(client, (path) => adapter.fileStamp(path));
   const modStatuses = own(new ModStatuses(adapter, (line) => outputChannel.warn(line), hashesOfEntries(archivedCopies)));
   own(instance.subscribe(async (value, _sequence, changed) => {
@@ -273,7 +272,7 @@ function buildInstanceSide(own: Own, { instanceRoot, adapter, instance }: Opened
     extensionUri: deps.extensionUri,
     downloadsView: DOWNLOADS_KEY_ARGS.view, focusedView: deps.focusedView,
     sourceGestures: {
-      commands: sourceCommands({ client, adapter, saveUnsaved: saveUnsavedUnder, loadOrderSnapshot: () => instance.value.loadOrderSnapshot, tasks, trash }), pluginsView: PLUGINS_KEY_ARGS.view, say: plugins.say,
+      commands: sourceCommands({ client, adapter, saveUnsaved: saveUnsavedUnder, loadOrderSnapshot: () => instance.value.loadOrderSnapshot, steps, trash }), pluginsView: PLUGINS_KEY_ARGS.view, say: plugins.say,
       registerRepositories: deps.registerRepositories,
     },
     checkForUpdates: checkForUpdatesOver(adapter, deps.nexus),

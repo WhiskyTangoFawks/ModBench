@@ -17,7 +17,7 @@ import { fakeInstanceAdapter, type FakeInstanceAdapter } from './fakeInstanceAda
 import { FakeInstance } from './fakeInstance';
 import { instanceValueFixture } from './instanceValueFixture';
 import { scriptedDialog, tagRecordingReporterFor } from './surfacingDoubles';
-import { recordingTasks } from './recordingTasks';
+import { recordingSteps } from './recordingSteps';
 import { ORDER_SENT } from './orderSent';
 import { progressSteps } from './recordedProgress';
 import { present } from '../../ports/present';
@@ -80,7 +80,7 @@ export function modsViewOn<I extends ModsViewDeps['instance'] = FakeInstance>({ 
     modSync: createModSync(() => Promise.resolve({ applied: true as const, added: [], dropped: [] }), { error: () => undefined, info: () => undefined }, 'modlist.txt'),
     sourceGestures: {
       commands: {
-        ...sourceCommands({ client, adapter: adapter.adapter, saveUnsaved: () => Promise.resolve([]), loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), trash }),
+        ...sourceCommands({ client, adapter: adapter.adapter, saveUnsaved: () => Promise.resolve([]), loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash }),
         ...replaced,
       },
       pluginsView: 'modbench.pluginListTree', say: () => undefined, registerRepositories: () => Promise.resolve(),

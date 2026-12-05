@@ -4,13 +4,13 @@
 import { basename, join } from 'node:path';
 import { isRefused, type BuildFacts, type BuildMod, type BuildOutcome, type MEditClient, type PluginAddress, type WriteRefused } from '../client';
 import type { InstanceAdapter } from '../instanceAdapter/instanceAdapter';
-import { exclusionsOfFiles, folderAgainst, isUnderAny, manifestIn, writeManifestIn, type BuildFile, type BuildStep, type Manifest, type RunStep } from '../manifestAdapter/manifestAdapter';
+import { exclusionsOfFiles, folderAgainst, isUnderAny, manifestIn, writeManifestIn, type BuildFile, type BuildStep, type CommandStep, type Manifest } from '../manifestAdapter/manifestAdapter';
 import { gestureName, phrase, withRemedy, type Message } from '../ports/phrase';
 import { errorMessage } from '../ports/errorMessage';
 import type { ItemRefusal } from '../ports/selectionOutcome';
 import type { MoveToTrash } from '../ports/trash';
 import { archiveFormatsOf, type ArchiveFormat } from '../tables/gamePaths';
-import type { StepTasks } from './steps';
+import type { CommandSteps } from './steps';
 
 type Adapter = Pick<InstanceAdapter, 'pathInFolder' | 'ownPath' | 'writeFilesIn' | 'filesIn' | 'originFileHash' | 'folderValue' | 'trashFileIn' | 'trashingReplaced' | 'fileStamp'>;
 
@@ -19,7 +19,7 @@ type FolderValue = Awaited<ReturnType<InstanceAdapter['folderValue']>>;
 export interface BuildDeps {
   readonly client: Pick<MEditClient, 'build'>;
   readonly adapter: Adapter;
-  readonly tasks: StepTasks;
+  readonly steps: CommandSteps;
   readonly trash: MoveToTrash;
 }
 
@@ -34,10 +34,8 @@ export interface SourceModToBuild {
   readonly buildFile: BuildFile;
 }
 
-/** What every mod's build is handed: mEdit's facts, and the label of each VS Code task this machine has. */
 export interface BuildPass {
   readonly facts: BuildFacts;
-  readonly tasks: ReadonlySet<string>;
   readonly signal?: AbortSignal;
 }
 
@@ -47,12 +45,9 @@ export type ModBuilt = Omit<BuildOutcome['landed'][number], 'made' | 'refused'> 
   readonly trashed?: readonly string[];
 };
 
-/** A mod refused before anything was written; `lacksATask`: this machine has no task for a tool its steps run. */
-export type BuildRefusal = ItemRefusal<string> & { readonly lacksATask?: true };
-
 export interface SourceBuildOutcome {
   readonly landed: readonly ModBuilt[];
-  readonly refused: readonly BuildRefusal[];
+  readonly refused: readonly ItemRefusal<string>[];
 }
 
 const variantOf = ({ format, version }: ArchiveFormat) => (format === 'ba2' ? { ba2: { version, compressed: true } } : { bsa: { version, compressed: true } });
@@ -139,20 +134,9 @@ const notMadeIn = (made: ReadonlyMap<string, Made>, folder: FolderValue, ignore:
     .map(([path]) => path).sort();
 };
 
-type Built = { readonly landed: ModBuilt } | { readonly refusal: BuildRefusal } | WriteRefused;
+type Built = { readonly landed: ModBuilt } | { readonly refusal: ItemRefusal<string> } | WriteRefused;
 
-const refusedAs = (mod: string, why: string, lacksATask = false): { readonly refusal: BuildRefusal } =>
-  ({ refusal: { item: mod, reason: notBuilt(why), ...lacksATask ? { lacksATask: true } : {} } });
-
-// Why this machine cannot run a build file's steps: each task it has none of, with the page its tool comes from (Build, story 13).
-function toolsWithoutTask({ steps }: BuildFile, tasks: ReadonlySet<string>): string | undefined {
-  const pages = new Map<string, string | undefined>();
-  for (const step of steps) if (step.kind === 'task' && !tasks.has(step.task) && pages.get(step.task) === undefined) pages.set(step.task, step.page);
-  const named = [...pages].map(([task, page]) => (page === undefined ? `'${task}'` : `'${task}' (${page})`));
-  const last = named.pop();
-  if (last === undefined) return undefined;
-  return named.length === 0 ? `this machine has no task for its tool ${last}` : `this machine has no task for its tools ${named.join(', ')} and ${last}`;
-}
+const refusedAs = (mod: string, why: string): { readonly refusal: ItemRefusal<string> } => ({ refusal: { item: mod, reason: notBuilt(why) } });
 
 // What the steps made, before the manifest records it; `failure`: why the build stopped.
 interface Ran {
@@ -187,7 +171,7 @@ function packedByARun(archives: readonly { readonly path: string; readonly files
   return new Set(archives.filter(packsARun).map(({ path }) => path.toLowerCase()));
 }
 
-const wireStep = (step: Exclude<BuildStep, RunStep>): BuildMod['step'] =>
+const wireStep = (step: Exclude<BuildStep, CommandStep>): BuildMod['step'] =>
   ('archives' in step ? { [step.kind]: step.archives.map(({ path, files }) => ({ path, files: [...files] })) } : { [step.kind]: [...step.paths] });
 
 type StepBuilt = BuildOutcome['landed'][number];
@@ -234,10 +218,10 @@ async function builtByItsSteps(deps: BuildDeps, mod: SourceModToBuild, pass: Bui
   const made = new Map<string, Made>();
   let outcome: ModBuilt = { mod: mod.name, compiled: [], refused: [], archivesRefused: [] };
   const ran = (failure?: string): Ran => ({ outcome, made, ...failure === undefined ? {} : { failure } });
-  const whyStepFailed = deps.tasks.whyStepFailed(mod);
+  const whyStepFailed = deps.steps.whyStepFailed(mod);
   for (const [at, step] of mod.buildFile.steps.entries()) {
     if (pass.signal?.aborted) return ran(`The build was stopped before its step ${at + 1}.`);
-    if (step.kind === 'task' || step.kind === 'script' || step.kind === 'defaultScript' || step.kind === 'command') {
+    if (step.kind === 'command') {
       const failed = await stepRan(deps.adapter, mod, () => whyStepFailed(step), made);
       if (failed !== undefined) return ran(`The build stopped as its ${failed}.`);
       continue;
@@ -308,8 +292,6 @@ async function finished(deps: BuildDeps, mod: SourceModToBuild, { outcome, made 
 
 /** The mod built, refused before anything was written, or mEdit's refusal of the whole call. */
 export async function buildSourceMod(deps: BuildDeps, mod: SourceModToBuild, pass: BuildPass): Promise<Built> {
-  const noTask = toolsWithoutTask(mod.buildFile, pass.tasks);
-  if (noTask !== undefined) return refusedAs(mod.name, noTask, true);
   let unrecorded: string[];
   try {
     unrecorded = await unrecordedIn(deps.adapter, mod);

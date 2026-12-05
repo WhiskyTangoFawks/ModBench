@@ -1,11 +1,11 @@
 // spec/formats/build-file-1.schema.json, read from any text the schema accepts.
 
-import { BUILD_FILE_VERSION, type BuildFile, type BuildFileRead, type BuildStep, type CommandStep, type DefaultScriptStep, type ManifestArchive, type ScriptStep, type TaskStep } from './buildFile';
-import { arrayOf, isObject, isPathInTheFolder, known as knownIn, objectOf, parsed, stringsOf, textOf, unreadable, Unreadable, type Json } from './jsonRead';
+import { BUILD_FILE_VERSION, type BuildFile, type BuildFileRead, type BuildStep, type CommandStep, type ManifestArchive } from './buildFile';
+import { arrayOf, isObject, isPathInTheFolder, known as knownIn, objectOf, parsed, stringsOf, unreadable, Unreadable, type Json } from './jsonRead';
 
 const FILE = 'build file';
 
-const KINDS = ['decompile', 'compile', 'copy', 'pack', 'unpack', 'task', 'script', 'defaultScript', 'command'] as const;
+const KINDS = ['decompile', 'compile', 'copy', 'pack', 'unpack', 'command'] as const;
 
 const known = (members: Json, part: string | undefined, keys: readonly string[]): void => { knownIn(FILE, members, part, keys); };
 
@@ -21,31 +21,6 @@ const pathsOf = (where: string, step: string, value: unknown): string[] => {
   if (twice !== undefined) throw unreadable(FILE, where, `it names '${twice}' twice`);
   inTheFolder(step, paths);
   return paths;
-};
-
-const taskOf = (where: string, step: string, members: Json): TaskStep => {
-  known(members, step, ['task', 'args', 'page']);
-  const task = textOf(FILE, members.task, where);
-  if (task.trim() === '') throw unreadable(FILE, where, 'it names no task');
-  const args = Object.hasOwn(members, 'args') ? stringsOf(FILE, members.args, where) : [];
-  if (!Object.hasOwn(members, 'page')) return { kind: 'task', task, args };
-  const page = textOf(FILE, members.page, where);
-  if (!URL.canParse(page)) throw unreadable(FILE, where, 'its page is not a URI');
-  return { kind: 'task', task, args, page };
-};
-
-const scriptOf = (where: string, step: string, members: Json): ScriptStep | DefaultScriptStep => {
-  const args = Object.hasOwn(members, 'args') ? stringsOf(FILE, members.args, where) : [];
-  if (Object.hasOwn(members, 'defaultScript')) {
-    known(members, step, ['defaultScript', 'args']);
-    const name = textOf(FILE, members.defaultScript, where);
-    if (name === '') throw unreadable(FILE, where, 'it names no default script');
-    return { kind: 'defaultScript', name, args };
-  }
-  known(members, step, ['script', 'args']);
-  const script = textOf(FILE, members.script, where);
-  inTheFolder(step, [script]);
-  return { kind: 'script', script, args };
 };
 
 const commandOf = (where: string, step: string, members: Json): CommandStep => {
@@ -87,8 +62,6 @@ const stepOf = (index: number, line: unknown): BuildStep => {
     throw unreadable(FILE, where, 'it names no step');
   }
   if (other !== undefined) throw unreadable(FILE, where, `it names both '${kind}' and '${other}'`);
-  if (kind === 'task') return taskOf(where, step, members);
-  if (kind === 'script' || kind === 'defaultScript') return scriptOf(where, step, members);
   if (kind === 'command') return commandOf(where, step, members);
   known(members, step, [kind]);
   if (kind === 'pack' || kind === 'unpack') return { kind, archives: archivesOf(where, step, members[kind]) };

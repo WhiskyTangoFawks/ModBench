@@ -18,7 +18,7 @@ import { namedGameFolder, type NamedGameFolder } from './gameFolderFacts';
 import { setAsideHeldWhole } from './setAsideHeldWhole';
 import { inModOrder } from './inModOrder';
 import { namedDownloadedFiles } from './namedDownloadedFiles';
-import type { StepTasks } from './steps';
+import type { CommandSteps } from './steps';
 import { whyNotIndexed, type LoadOrderSnapshot } from './whyNotIndexed';
 
 type Adapter = Pick<InstanceAdapter,
@@ -37,7 +37,7 @@ export interface RestoreDeps {
   readonly nexus: Pick<Nexus, 'download'>;
   readonly loadOrderSnapshot: LoadOrderSnapshot;
   readonly trash: MoveToTrash;
-  readonly tasks: StepTasks;
+  readonly steps: CommandSteps;
 }
 
 interface ModRestored {
@@ -142,10 +142,9 @@ interface Pass extends FolderPass {
 async function passOver(deps: RestoreDeps, folderOf: FolderOf, sourceMods: SourceMods, options: Options): Promise<Pass> {
   const { adapter } = deps;
   const gameRelease = await adapter.gameRelease();
-  const tasks = await deps.tasks.labels();
   return {
     deps, folderOf, sourceMods, options, game: await namedGameFolder(adapter, gameRelease),
-    build: { facts: { exclusionMark: adapter.exclusionMark, archives: archiveVariants(gameRelease) }, tasks: new Set(tasks) },
+    build: { facts: { exclusionMark: adapter.exclusionMark, archives: archiveVariants(gameRelease) } },
   };
 }
 
@@ -336,7 +335,7 @@ const partition = <T>(items: readonly T[], inFirst: (item: T) => boolean): [T[],
 
 // ADR-0006: what the build makes comes back as the build makes it, with the exclusions the manifest records.
 async function rebuilt(pass: Pass, mod: string, folder: string, sourceFolder: string, manifest: Manifest, pinned: Submodule | undefined): Promise<Answer> {
-  const { adapter, client, tasks, trash } = pass.deps;
+  const { adapter, client, steps, trash } = pass.deps;
   const cloned = pinned === undefined ? {} : await clonedAtThePin(pass, pinned);
   if ('refusal' in cloned) return cloned;
   const sourceRestored = await sourceFolderRestored(pass, mod, sourceFolder, { folder, manifest });
@@ -346,7 +345,7 @@ async function rebuilt(pass: Pass, mod: string, folder: string, sourceFolder: st
   const { buildFile } = held;
   const before = await hashesIn(adapter, folder);
   const exclude = exclusionsOf(manifest, NO_FILES);
-  const outcome = await buildSourceMod({ client, adapter, tasks, trash }, { name: mod, folder, exclude, ignore: manifest.ignore, sourceFolder, buildFile }, pass.build);
+  const outcome = await buildSourceMod({ client, adapter, steps, trash }, { name: mod, folder, exclude, ignore: manifest.ignore, sourceFolder, buildFile }, pass.build);
   if (isRefused(outcome)) return { refusal: `was not built: ${outcome.message.replace(/\.$/, '')}.` };
   if ('refusal' in outcome) return { refusal: outcome.refusal.reason };
   const built = outcome.landed;

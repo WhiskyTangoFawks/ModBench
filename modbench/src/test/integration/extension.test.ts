@@ -45,6 +45,7 @@ function copyValueKeyArgs(view: string): unknown {
 const TEST_PORT = Number(present(process.env.MODBENCH_TEST_PORT, 'the port .vscode-test.mjs hands the run'));
 const AGENT_PORT = Number(present(process.env.MODBENCH_TEST_AGENT_PORT, 'the agent port .vscode-test.mjs hands the run'));
 const LOGS = present(process.env.MODBENCH_TEST_LOGS, 'the logs folder .vscode-test.mjs hands the run');
+const PYTHON = process.platform === 'win32' ? 'python' : 'python3';
 const root = present(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, 'the workspace folder');
 const pluginsTxtPath = path.join(root, 'profiles', 'Default', 'plugins.txt');
 const modlistPath = path.join(root, 'profiles', 'Default', 'modlist.txt');
@@ -977,12 +978,19 @@ describe('a gesture the agent runs', () => {
   describe('a build whose build file runs a command step', () => {
     const mod = 'Command Mod';
     const [modFolder, sourceFolder] = [path.join(root, 'mods', mod), path.join(root, 'source', mod)];
-    const building = async (script: string) => {
-      writeFileSync(path.join(sourceFolder, BUILD_FILE), JSON.stringify({ version: 1, steps: [{ command: ['node', '-e', script, '${source}'] }] }));
+    const building = async (command: readonly string[]) => {
+      writeFileSync(path.join(sourceFolder, BUILD_FILE), JSON.stringify({ version: 1, steps: [{ command }] }));
       return waitFor('the agent to build the source mod', async () => {
         const answer = await callTool('mod_build', { argument: [{ name: mod }] });
         return !answer.text.includes('no repository in the source folder builds it') && answer;
       });
+    };
+
+    const outputFileOf = (answer: { readonly text: string }): string => {
+      const quoted = present(/its output is in '([^']+)'/.exec(answer.text)?.[1], `the output file in ${answer.text}`);
+      const file: unknown = JSON.parse(`"${quoted}"`);
+      assert.ok(typeof file === 'string');
+      return file;
     };
 
     before(async () => {
@@ -997,21 +1005,24 @@ describe('a gesture the agent runs', () => {
     });
 
     it('runs its program from PATH in the mod\'s folder, with mEdit\'s port and ${source} the mod source\'s folder', async () => {
-      const answer = await building("require('fs').writeFileSync('ran.json', JSON.stringify({ args: process.argv.slice(1), port: process.env.MEDIT_PORT }))");
+      const answer = await building(['node', '-e', "require('fs').writeFileSync('ran.json', JSON.stringify({ args: process.argv.slice(1), port: process.env.MEDIT_PORT }))", '${source}']);
 
       assert.strictEqual(answer.isError, false, answer.text);
       assert.deepStrictEqual(JSON.parse(readFileSync(path.join(modFolder, 'ran.json'), 'utf8')), { args: [sourceFolder], port: String(TEST_PORT) });
     });
 
     it('fails naming the file on this machine that holds what the program wrote (source.md, Build, story 21; agent.md, Reporting, story 1)', async () => {
-      const answer = await building("process.stderr.write('the reason\\n'); process.exit(1)");
+      const file = outputFileOf(await building(['node', '-e', "process.stderr.write('the reason\\n'); process.exit(1)"]));
 
-      const quoted = present(/its output is in '([^']+)'/.exec(answer.text)?.[1], `the output file in ${answer.text}`);
-      const file: unknown = JSON.parse(`"${quoted}"`);
-      assert.ok(typeof file === 'string');
       const inLogs = path.relative(LOGS, file);
       assert.ok(!inLogs.startsWith('..') && !path.isAbsolute(inLogs), `${file} is in no folder of ${LOGS}`);
       assert.strictEqual(readFileSync(file, 'utf8'), 'the reason\n');
+    });
+
+    it('runs a default script by its name (scripts.md, Default scripts, story 1)', async () => {
+      const file = outputFileOf(await building([PYTHON, '-m', 'clean']));
+
+      assert.match(readFileSync(file, 'utf8'), /Usage: python -m clean PLUGIN \[MOD\]/);
     });
   });
 

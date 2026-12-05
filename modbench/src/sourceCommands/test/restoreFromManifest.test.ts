@@ -15,7 +15,7 @@ import type { Nexus } from '../../nexus/nexus';
 import { answeringFrom, FILE_78, nexusAnswering, nexusServing, servingFile78 } from '../../test/support/nexusDouble';
 import { fakeInstanceAdapter, modFoldersIn, pluginFilesHeld, readingFixture, refusing, repositoriesOf, type AdapterCall, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { GAME_FOLDER_NOT_FOUND } from '../../test/support/gameFolderNotFound';
-import { recordingTasks } from '../../test/support/recordingTasks';
+import { recordingSteps } from '../../test/support/recordingSteps';
 import { instanceRepositoryCommands, type RestoreStatus } from '../instanceRepositoryCommands';
 import { hostWithoutGit } from '../../test/support/hostGitDouble';
 import { holdsLoadOrder } from '../../test/support/says';
@@ -62,13 +62,11 @@ interface Setup {
   readonly sourceFolders?: Record<string, string>;
   readonly reading?: Partial<InstanceReading>;
   readonly gameFolder?: GameFolder;
-  readonly tasks?: readonly string[];
-  readonly failures?: Readonly<Record<string, string>>;
   readonly nexus?: Nexus;
   readonly foldersOutsideMods?: Readonly<Record<string, Readonly<Record<string, string>>>>;
 }
 
-async function over({ files = {}, manifests = {}, answers = {}, sourceFolders = {}, reading = {}, gameFolder = FOUND, tasks = [], failures = {}, nexus, foldersOutsideMods = {} }: Setup = {}) {
+async function over({ files = {}, manifests = {}, answers = {}, sourceFolders = {}, reading = {}, gameFolder = FOUND, nexus, foldersOutsideMods = {} }: Setup = {}) {
   const mods = [...new Set([...Object.keys(files), ...Object.keys(manifests)])];
   for (const mod of mods) await mkdir(join(modsDir, mod), { recursive: true });
   for (const [mod, manifest] of Object.entries(manifests)) await writeManifestIn(join(modsDir, mod), manifest);
@@ -79,11 +77,10 @@ async function over({ files = {}, manifests = {}, answers = {}, sourceFolders = 
     readingFixture({ gameFolder, sourceModFolders: repositoriesOf(sourceFolders), modFolders: modFoldersIn(modsDir, ...mods), ...reading }),
     { folderFiles: new Map(inFolders.map(([folder, inFolder]) => [folder, Object.keys(inFolder)])), hashes, ...answers });
   const client = new InMemoryMEditClient();
-  const steps = recordingTasks(tasks, failures);
-  const deps = { client, adapter: fake.adapter, nexus: nexus ?? nexusAnswering(answeringFrom({})).nexus, trash: () => Promise.resolve(), loadOrderSnapshot: ORDER_SENT, tasks: steps };
+  const deps = { client, adapter: fake.adapter, nexus: nexus ?? nexusAnswering(answeringFrom({})).nexus, trash: () => Promise.resolve(), loadOrderSnapshot: ORDER_SENT, steps: recordingSteps() };
   const commands = instanceRepositoryCommands({ ...deps, instanceRoot: root, hostGit: hostWithoutGit });
   return {
-    fake, client, hashes, steps, deps, commands,
+    fake, client, hashes, deps, commands,
     restore: (asked: readonly string[], options: Parameters<typeof commands.restoreFromManifest>[1] = {}) => commands.restoreFromManifest(asked, options, false),
   };
 }
@@ -858,7 +855,7 @@ async function anInstanceOfMod(): Promise<void> {
 }
 
 const commandsOver = (adapter: ReturnType<typeof adapterOver>, trash: (path: string) => Promise<void>) => instanceRepositoryCommands({
-  client: new InMemoryMEditClient(), adapter, nexus: nexusAnswering(answeringFrom({})).nexus, trash, loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), instanceRoot: onDisk.root, hostGit: hostWithoutGit,
+  client: new InMemoryMEditClient(), adapter, nexus: nexusAnswering(answeringFrom({})).nexus, trash, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), instanceRoot: onDisk.root, hostGit: hostWithoutGit,
 });
 
 async function aModFromADownloadedFileAndTheGameFolder() {
