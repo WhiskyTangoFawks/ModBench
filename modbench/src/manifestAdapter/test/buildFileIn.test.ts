@@ -10,12 +10,11 @@ import { inModFolder, mod } from './manifestFilesScene';
 const read = (text: string): Promise<BuildFileRead | undefined> => buildFileIn(modFolderHolding({ [BUILD_FILE]: text }));
 
 describe('a build file the adapter reads and refuses', () => {
-  it('reads each step in order: each built-in step with its paths, each archive with the files it packs, and each task with the page of its tool', async () => {
+  it('reads each step in order: each built-in step with its paths, and each archive with the files it packs', async () => {
     const text = JSON.stringify({
       version: 1,
       steps: [
         { decompile: ['A.esp'] }, { compile: ['A.esp'] }, { copy: ['textures', 'readme.txt'] },
-        { task: 'Optimise textures', args: ['--in', 'textures'], page: 'https://example.com/optimiser' }, { task: 'Archive' },
         { pack: { 'mod.ba2': ['a.nif', 'b.nif'] } },
       ],
     });
@@ -24,7 +23,6 @@ describe('a build file the adapter reads and refuses', () => {
       buildFile: {
         steps: [
           { kind: 'decompile', paths: ['A.esp'] }, { kind: 'compile', paths: ['A.esp'] }, { kind: 'copy', paths: ['textures', 'readme.txt'] },
-          { kind: 'task', task: 'Optimise textures', args: ['--in', 'textures'], page: 'https://example.com/optimiser' }, { kind: 'task', task: 'Archive', args: [] },
           { kind: 'pack', archives: [{ path: 'mod.ba2', files: ['a.nif', 'b.nif'] }] },
         ],
       },
@@ -48,17 +46,6 @@ describe('a build file the adapter reads and refuses', () => {
     });
   });
 
-  it('reads a script step by its path in the source folder and a default script step by its name, each with its arguments', async () => {
-    expect(await read('{"version":1,"steps":[{"script":"scripts/fix.py","args":["A.esp"]},{"defaultScript":"clean","args":["B.esp"]},{"script":"x.py"},{"defaultScript":"clean"}]}')).toEqual({
-      buildFile: {
-        steps: [
-          { kind: 'script', script: 'scripts/fix.py', args: ['A.esp'] }, { kind: 'defaultScript', name: 'clean', args: ['B.esp'] },
-          { kind: 'script', script: 'x.py', args: [] }, { kind: 'defaultScript', name: 'clean', args: [] },
-        ],
-      },
-    });
-  });
-
   it('reads a command step as its program and the arguments after it, each `${source}` as written', async () => {
     expect(await read('{"version":1,"steps":[{"command":["python","-m","clean","${source}/A.esp"]},{"command":["optimise"]}]}')).toEqual({
       buildFile: { steps: [{ kind: 'command', program: 'python', args: ['-m', 'clean', '${source}/A.esp'] }, { kind: 'command', program: 'optimise', args: [] }] },
@@ -71,8 +58,8 @@ describe('a build file the adapter reads and refuses', () => {
 
   it('reads back the text it writes', async () => {
     const buildFile: BuildFile = {
-      steps: [{ kind: 'copy', paths: ['textures', 'a.ini'] }, { kind: 'compile', paths: ['A.esp'] }, { kind: 'pack', archives: [{ path: 'a.ba2', files: ['x.nif'] }] }, { kind: 'unpack', archives: [{ path: 'b.ba2', files: ['y.nif'] }] }, { kind: 'task', task: 'T', args: ['x'] },
-        { kind: 'script', script: 'fix.py', args: ['A.esp'] }, { kind: 'defaultScript', name: 'clean', args: [] }, { kind: 'command', program: 'python', args: ['-m', 'clean'] }],
+      steps: [{ kind: 'copy', paths: ['textures', 'a.ini'] }, { kind: 'compile', paths: ['A.esp'] }, { kind: 'pack', archives: [{ path: 'a.ba2', files: ['x.nif'] }] }, { kind: 'unpack', archives: [{ path: 'b.ba2', files: ['y.nif'] }] },
+        { kind: 'command', program: 'python', args: ['-m', 'clean'] }],
     };
 
     expect(await read(buildFileText(buildFile))).toEqual({ buildFile });
@@ -87,12 +74,9 @@ describe('a build file the adapter reads and refuses', () => {
     ['{"version":1,"archives":{"a.ba2":["x.nif"]}}', "its build file holds 'archives', which Modbench does not read"],
     ['{"version":1,"exclude":[]}', "its build file holds 'exclude', which Modbench does not read"],
     ['{"version":1,"steps":[{"copy":["a"]},{}]}', 'its build file cannot be read at its step 2: it names no step'],
-    ['{"version":1,"steps":[{"script":"../clean.py"}]}', "its build file's step 1 names '../clean.py', which is not a path in the folder"],
-    ['{"version":1,"steps":[{"script":7}]}', 'its build file cannot be read at its step 1'],
-    ['{"version":1,"steps":[{"defaultScript":""}]}', 'its build file cannot be read at its step 1: it names no default script'],
-    ['{"version":1,"steps":[{"script":"a.py","args":[1]}]}', 'its build file cannot be read at its step 1'],
-    ['{"version":1,"steps":[{"script":"a.py","page":"https://example.com"}]}', "its build file's step 1 holds 'page', which Modbench does not read"],
-    ['{"version":1,"steps":[{"script":"a.py","defaultScript":"clean"}]}', "its build file cannot be read at its step 1: it names both 'script' and 'defaultScript'"],
+    ['{"version":1,"steps":[{"task":"Zip"}]}', "its build file's step 1 holds 'task', which Modbench does not read"],
+    ['{"version":1,"steps":[{"script":"a.py"}]}', "its build file's step 1 holds 'script', which Modbench does not read"],
+    ['{"version":1,"steps":[{"defaultScript":"clean"}]}', "its build file's step 1 holds 'defaultScript', which Modbench does not read"],
     ['{"version":1,"steps":[{"unpack":{}}]}', 'its build file cannot be read at its step 1: it names no archive'],
     ['{"version":1,"steps":[{"unpack":{"a.ba2":["../x"]}}]}', "its build file's step 1 names '../x'"],
     ['{"version":1,"steps":[{"unpack":{"a.ba2":["x.nif"],"b.ba2":["x.nif"]}}]}', "its build file's step 1 names 'x.nif' in both 'a.ba2' and 'b.ba2'"],
@@ -113,17 +97,12 @@ describe('a build file the adapter reads and refuses', () => {
     ['{"version":1,"steps":[{"pack":{"a.ba2":["x.nif","y.nif","x.nif"]}}]}', "its build file's step 1 names 'x.nif' twice in 'a.ba2'"],
     ['{"version":1,"steps":[{"pack":{"a.ba2":["X.nif"],"b.ba2":["x.NIF"]}}]}', "its build file's step 1 names 'x.NIF' in both 'a.ba2' and 'b.ba2'"],
     ['{"version":1,"steps":[{"pack":{"a.ba2":["x.nif","X.nif"]}}]}', "step 1 names 'X.nif' as 'x.nif' and 'X.nif' in 'a.ba2', which differ only by case"],
-    ['{"version":1,"steps":[{"task":"Zip"},{"task":"Zip","page":"example.com/optimiser"}]}', 'its build file cannot be read at its step 2: its page is not a URI'],
-    ['{"version":1,"steps":[{"task":""}]}', 'its build file cannot be read at its step 1: it names no task'],
-    ['{"version":1,"steps":[{"task":"Zip","args":[1]}]}', 'its build file cannot be read at its step 1'],
-    ['{"version":1,"steps":[{"task":"Zip","page":7}]}', 'its build file cannot be read at its step 1'],
-    ['{"version":1,"steps":[{"task":"Zip","path":"C:/zip.exe"}]}', "its build file's step 1 holds 'path', which Modbench does not read"],
     ['{"version":1,"steps":[{"command":[]}]}', 'its build file cannot be read at its step 1: it names no program'],
     ['{"version":1,"steps":[{"command":"python"}]}', 'its build file cannot be read at its step 1'],
     ['{"version":1,"steps":[{"command":["python",1]}]}', 'its build file cannot be read at its step 1'],
     ['{"version":1,"steps":[{"command":["python"],"args":["a"]}]}', "its build file's step 1 holds 'args', which Modbench does not read"],
-    ['{"version":1,"steps":[{"command":["python"],"task":"Zip"}]}', "its build file cannot be read at its step 1: it names both 'task' and 'command'"],
-    ['{"version":1,"steps":[\n{"task":"a"}\n{"task":"b"}\n]}', 'line 3'],
+    ['{"version":1,"steps":[{"command":["python"],"copy":["a"]}]}', "its build file cannot be read at its step 1: it names both 'copy' and 'command'"],
+    ['{"version":1,"steps":[\n{"copy":["a"]}\n{"copy":["b"]}\n]}', 'line 3'],
   ])('refuses %j naming where', async (text, where) => {
     expect(await read(text)).toEqual({ refused: expect.stringContaining(where) as unknown });
   });
@@ -132,7 +111,7 @@ describe('a build file the adapter reads and refuses', () => {
 describe('buildFileIn', () => {
   inModFolder();
 
-  const buildFile: BuildFile = { steps: [{ kind: 'pack', archives: [{ path: 'a.ba2', files: ['a.nif'] }] }, { kind: 'task', task: 'Zip', args: [], page: 'https://example.com/zip' }] };
+  const buildFile: BuildFile = { steps: [{ kind: 'pack', archives: [{ path: 'a.ba2', files: ['a.nif'] }] }, { kind: 'command', program: 'zip', args: [] }] };
 
   it('reads the build file at the root of the repository, in any case', async () => {
     await writeFile(join(mod.folder, BUILD_FILE.toUpperCase()), buildFileText(buildFile));

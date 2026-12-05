@@ -10,11 +10,11 @@ import type { Message } from '../ports/phrase';
 import { errorMessage } from '../ports/errorMessage';
 import type { ItemRefusal } from '../ports/selectionOutcome';
 import type { MoveToTrash } from '../ports/trash';
-import { archiveVariants, buildSourceMod, type BuildPass, type BuildRefusal, type ModBuilt, type SourceBuildOutcome, type SourceModToBuild } from './buildSourceMod';
+import { archiveVariants, buildSourceMod, type BuildPass, type ModBuilt, type SourceBuildOutcome, type SourceModToBuild } from './buildSourceMod';
 import { inModOrder } from './inModOrder';
 import { modsPlaced, type MadeSourceFolder } from './newRepository';
 import { modsPutWholeInGit } from './wholeFolderInGit';
-import type { StepTasks } from './steps';
+import type { CommandSteps } from './steps';
 import { whyNotIndexed, type LoadOrderSnapshot } from './whyNotIndexed';
 
 interface SourceCommandsDeps {
@@ -28,7 +28,7 @@ interface SourceCommandsDeps {
    *  Code left unsaved. */
   saveUnsaved: (folder: string, picked: (path: string) => boolean) => Promise<string[]>;
   loadOrderSnapshot: LoadOrderSnapshot;
-  tasks: StepTasks;
+  steps: CommandSteps;
   trash: MoveToTrash;
 }
 
@@ -103,7 +103,7 @@ async function sourceModRead(adapter: Adapter, mod: string, sourceMods: SourceMo
 
 /** The source mod gestures, bound to the mEdit client. mEdit reads each mod's plugins in the load order it holds,
  *  which lacks a snapshot still waiting to be put, so each first waits for the newest to reconcile. */
-export function sourceCommands({ client, adapter, saveUnsaved, loadOrderSnapshot, tasks, trash }: SourceCommandsDeps) {
+export function sourceCommands({ client, adapter, saveUnsaved, loadOrderSnapshot, steps, trash }: SourceCommandsDeps) {
   const sourceModsNow = async (): Promise<SourceMods> =>
     sourceModsOf((await adapter.modOrder()).modFolders, await adapter.sourceModFolders(), (name) => adapter.entryKey({ kind: 'mod', name }));
   const toBuild = (sourceMods: SourceMods, asked: readonly string[], everySource: boolean): readonly string[] =>
@@ -115,10 +115,10 @@ export function sourceCommands({ client, adapter, saveUnsaved, loadOrderSnapshot
       const sourceMods = await sourceModsNow();
       const mods = toBuild(sourceMods, asked, everySource);
       const pass: BuildPass = {
-        facts: { exclusionMark: adapter.exclusionMark, archives: archiveVariants(await adapter.gameRelease()) }, tasks: new Set(await tasks.labels()), signal,
+        facts: { exclusionMark: adapter.exclusionMark, archives: archiveVariants(await adapter.gameRelease()) }, signal,
       };
       let landed: ModBuilt[] = [];
-      const refused: BuildRefusal[] = [];
+      const refused: ItemRefusal<string>[] = [];
       const ordered = await inModOrder(adapter, mods);
       let previous: string | undefined;
       const refuseStopped = (from: number): void => {
@@ -137,7 +137,7 @@ export function sourceCommands({ client, adapter, saveUnsaved, loadOrderSnapshot
           break;
         }
         if (signal?.aborted) { refuseStopped(at); break; }
-        const outcome = await buildSourceMod({ client, adapter, tasks, trash }, decided, pass);
+        const outcome = await buildSourceMod({ client, adapter, steps, trash }, decided, pass);
         if (isRefused(outcome)) {
           if (landed.length === 0 && refused.length === 0) return outcome;
           refused.push(...ordered.slice(at).map((item) => ({ item, reason: `was not built: ${outcome.message}` })));

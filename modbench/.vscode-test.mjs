@@ -21,26 +21,15 @@ const runDir = mkdtempSync(path.join(tmpdir(), 'modbench-it-'));
 const gameFolder = path.join(runDir, 'game');
 mkdirSync(path.join(gameFolder, 'Data'), { recursive: true });
 
-// User tasks of both kinds, workspace tasks (one sharing a user task's label) and a build task with a dependent.
-// Each step records its arguments and MEDIT_PORT in its folder, and exits with its last argument.
+// Workspace tasks and a build task with a dependent. Each step writes ran.txt in its folder.
 const step = path.join(runDir, 'step.js');
-writeFileSync(step, "const args = process.argv.slice(2); require('fs').writeFileSync('ran.txt', `${args.join(' ')}\\n${process.env.MEDIT_PORT}`); process.exit(Number(args.at(-1)));");
-mkdirSync(path.join(runDir, 'user-data', 'User'), { recursive: true });
-writeFileSync(path.join(runDir, 'user-data', 'User', 'tasks.json'), JSON.stringify({
-  version: '2.0.0',
-  tasks: [
-    { label: 'Process step', type: 'process', command: process.execPath, args: [step] },
-    { label: 'Shell step', type: 'shell', command: process.execPath, args: [step] },
-    { label: 'Shell line step', type: 'shell', command: `node "${step}" 1` },
-  ],
-}));
+writeFileSync(step, "require('fs').writeFileSync('ran.txt', '');");
 const workspaceTasks = JSON.stringify({
   version: '2.0.0',
   tasks: [
-    { label: 'Process step', type: 'process', command: process.execPath, args: [step, 'workspace'] },
     { label: 'Workspace step', type: 'process', command: process.execPath, args: [step] },
     { label: 'Build a mod no source holds', type: 'modbench.mod.build', mods: ['NoSuchMod'] },
-    { label: 'After the build', type: 'process', command: process.execPath, args: [step, 'after the build'], options: { cwd: '${workspaceFolder}/chain' }, dependsOn: 'Build a mod no source holds' },
+    { label: 'After the build', type: 'process', command: process.execPath, args: [step], options: { cwd: '${workspaceFolder}/chain' }, dependsOn: 'Build a mod no source holds' },
   ],
 });
 

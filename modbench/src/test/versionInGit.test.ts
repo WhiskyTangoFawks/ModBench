@@ -16,7 +16,7 @@ import type { VersionInGitOutcome, PluginAddress, WriteRefused } from '../client
 import { gestureName, phrase } from '../ports/phrase';
 import { sourceCommands, type SourceCommands } from '../sourceCommands/sourceCommands';
 import { InMemoryMEditClient } from './support/InMemoryMEditClient';
-import { recordingTasks } from './support/recordingTasks';
+import { recordingSteps } from './support/recordingSteps';
 
 vi.mock('vscode', async () => (await import('./support/modsVscode')).vscodeModule);
 
@@ -48,7 +48,7 @@ describe('modbench.mod.versionInGit', () => {
     const onCommitted = vi.fn<() => Promise<void>>().mockResolvedValue();
     const client = new InMemoryMEditClient();
     const adapter = fakeInstanceAdapter(readingFixture({ modFolders: modFoldersIn(MODS, 'ModA', 'ModB', 'ModC') }), { repositoryOnDisk: true });
-    const commands = sourceCommands({ client, adapter: adapter.adapter, saveUnsaved: () => Promise.resolve([]), loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), trash: vi.fn() });
+    const commands = sourceCommands({ client, adapter: adapter.adapter, saveUnsaved: () => Promise.resolve([]), loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() });
     const shown = modsViewOn({
       value: instanceValueFixture({
         holdsRepository, mods: [mod('ModA'), mod('ModB'), mod('ModC')],

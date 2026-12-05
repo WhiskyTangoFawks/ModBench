@@ -1,11 +1,11 @@
 import { expect } from 'vitest';
 import type { AskQuestion } from '../../ports/dialog';
-import { reportSelectionOutcome, type ReportAction, type Reporter, type Severity } from '../../ports/reporter';
+import { reportSelectionOutcome, type Reporter, type Severity } from '../../ports/reporter';
 import { present } from '../../ports/present';
 import type { Message } from '../../ports/phrase';
 import type { SelectionOutcome } from '../../ports/selectionOutcome';
 
-export interface RecordedReport { severity: Severity; message: string; detail?: string; action?: ReportAction }
+export interface RecordedReport { severity: Severity; message: string; detail?: string }
 
 interface RecordedSelectionOutcomeCall { message: string; outcome: SelectionOutcome<unknown, Message> }
 
@@ -23,7 +23,7 @@ export function recordingReporter(): RecordingReporter {
   const landings: string[] = [];
   const shownFailures: RecordedReport[] = [];
   const selectionOutcomeCalls: RecordedSelectionOutcomeCall[] = [];
-  const report: Reporter['report'] = (severity, message, detail, action) => { reports.push({ severity, message, detail, ...(action ? { action } : {}) }); };
+  const report: Reporter['report'] = (severity, message, detail) => { reports.push({ severity, message, detail }); };
   return {
     reports,
     landings,
@@ -32,9 +32,9 @@ export function recordingReporter(): RecordingReporter {
     report,
     landed: (message) => { landings.push(message); },
     shownOnSurface: (severity, message, detail) => { shownFailures.push({ severity, message, detail }); },
-    selectionOutcome: (message, outcome, nameOf, action) => {
+    selectionOutcome: (message, outcome, nameOf) => {
       selectionOutcomeCalls.push({ message, outcome });
-      reportSelectionOutcome(report, message, outcome, nameOf, action);
+      reportSelectionOutcome(report, message, outcome, nameOf);
     },
   };
 }

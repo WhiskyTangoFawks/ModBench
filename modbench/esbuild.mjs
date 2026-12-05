@@ -1,9 +1,10 @@
-import { cpSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import * as esbuild from 'esbuild';
 
 rmSync('scripts', { recursive: true, force: true });
-cpSync('../scripts/medit.py', 'scripts/medit.py');
-cpSync('../scripts/default', 'scripts/default', { recursive: true, filter: (source) => !source.endsWith('__pycache__') });
+// The Python API and the default scripts, one folder that a program's PYTHONPATH holds.
+mkdirSync('scripts');
+for (const script of readdirSync('../scripts').filter((name) => name.endsWith('.py'))) cpSync(`../scripts/${script}`, `scripts/${script}`);
 
 rmSync('schemas', { recursive: true, force: true });
 cpSync('../spec/formats', 'schemas', { recursive: true, filter: (source) => !source.endsWith('.md') });
