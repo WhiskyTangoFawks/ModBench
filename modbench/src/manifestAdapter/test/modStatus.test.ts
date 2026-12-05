@@ -241,8 +241,12 @@ describe('a mod\'s status against its manifest', () => {
       }));
     });
 
-    it('names no depot at two versions for a file an installation file holds, which restore takes from it', async () => {
+    it.each([
+      ['an installation file holds, which restore takes from it', (): void => undefined],
+      ['an installation file this machine lacks might hold', (): void => { notDownloaded.add('Mod.zip'); }],
+    ])('names no depot at two versions for a file %s', async (_case, arrange) => {
       const download = { kind: 'depotDownload', depot: '2', version: { kind: 'read', answer: '22' }, installed: '21' } as const;
+      arrange();
       entries = [{ path: 'a.nif', hash: HELLO }];
       gameFiles = [{ path: 'a.nif', hash: HELLO, steam: { kind: 'install' } }, { path: 'a.nif', hash: EDITED, steam: download }, { path: 'b.nif', hash: PACK, steam: download }];
       await write('a.nif', HELLO);

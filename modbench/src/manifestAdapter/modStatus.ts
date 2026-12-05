@@ -158,10 +158,12 @@ export function depotsDownloadsHold(files: readonly HashedPath[], gameFiles: rea
   });
 }
 
-// Each depot the game folder package of `manifest` needs at two versions, for the files no installation file holds.
-function depotsAtTwoVersions(manifest: Manifest, gameFiles: readonly GameFileValue[] | undefined, entries: readonly HashedPath[]): DepotDownloaded[] {
-  if (gameFiles === undefined || !manifest.packages.some(({ kind }) => kind === 'gameFolder')) return [];
-  const files = [...manifest.files].flatMap(([path, hash]) => (hash === null || entries.some((entry) => entry.hash === hash) ? [] : [{ path, hash }]));
+// Each depot the game folder package of `manifest` needs at two versions, for the files no installation file holds; none while
+// this machine lacks a package, which could hold them.
+function depotsAtTwoVersions(manifest: Manifest, gameFiles: readonly GameFileValue[] | undefined, held: ReturnType<typeof packagesHeld>): DepotDownloaded[] {
+  if (gameFiles === undefined || held.lacking.length > 0 || !manifest.packages.some(({ kind }) => kind === 'gameFolder')) return [];
+  const entries = new Set(held.entries.map(({ hash }) => hash));
+  const files = [...manifest.files].flatMap(([path, hash]) => (hash === null || entries.has(hash) ? [] : [{ path, hash }]));
   return depotsDownloadsHold(files, gameFiles).filter(({ atInstall }) => atInstall.length > 0);
 }
 
@@ -242,6 +244,6 @@ export function statusFrom(mod: ModAt, { read, file }: ManifestAt, values: Statu
     noHost: manifest.packages.flatMap((pkg) => packageWithoutHost(pkg, values.repositoryPin)),
     unpinned: manifest.packages.flatMap((pkg) => (pkg.kind === 'repository' && values.repositoryPin === 'unpinned' ? [repositoryNoun(pkg.name)] : [])),
     packagesLacking: held.lacking,
-    depotsAtTwoVersions: depotsAtTwoVersions(manifest, values.gameFiles, held.entries),
+    depotsAtTwoVersions: depotsAtTwoVersions(manifest, values.gameFiles, held),
   };
 }
