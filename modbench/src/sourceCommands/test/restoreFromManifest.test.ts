@@ -851,7 +851,6 @@ async function stampsBelow(folder: string): Promise<Record<string, bigint>> {
   return Object.fromEntries(await Promise.all(files.map(async (file) => [relative(folder, file), (await stat(file, { bigint: true })).ctimeNs] as const)));
 }
 
-// An MO2 instance on disk whose mod order holds the one mod Mod.
 async function anInstanceOfMod(): Promise<void> {
   onDisk.root = await mkdtemp(join(tmpdir(), 'modbench-restore-'));
   await put('ModOrganizer.ini', '[General]\r\ngameName=Fallout 4\r\nselected_profile=@ByteArray(Default)\r\n');
