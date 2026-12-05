@@ -6,7 +6,6 @@ import type { ScriptHost } from '../ports/scriptHost';
 import type { HostTasks } from '../ports/tasks';
 import type { ProgramEnd, ProgramOutput, Programs } from '../programs/programs';
 
-/** The mod a build runs steps for. */
 interface StepMod {
   readonly name: string;
   readonly sourceFolder: string;
@@ -23,7 +22,7 @@ export interface StepTasks {
   readonly whyStepFailed: (mod: StepMod) => (step: RunStep) => Promise<string | undefined>;
 }
 
-const whyEnded = (end: ProgramEnd, program: string): string | undefined => {
+const whyEnded = (end: ProgramEnd): string | undefined => {
   if ('notOnPath' in end) return 'found no program of that name on PATH';
   if ('notStarted' in end) return `did not start: ${end.notStarted}`;
   if ('signal' in end) return `ended on signal ${end.signal}`;
@@ -49,7 +48,7 @@ export function stepTasks<Task, P extends Task, C extends Task, L extends Task, 
     return await exitCodeOf(host, host.scriptTask(labelOf(step), interpreter, [script, ...step.args], folder)) ?? 'it ended with no exit code';
   };
   const runCommand = async ({ program, args }: CommandStep, { sourceFolder, folder }: StepMod, output: ProgramOutput, variables: ProgramEnvironment): Promise<string | undefined> => {
-    const why = whyEnded(await output.run({ program, args: args.map((arg) => arg.replaceAll('${source}', sourceFolder)), folder, variables }), program);
+    const why = whyEnded(await output.run({ program, args: args.map((arg) => arg.replaceAll('${source}', sourceFolder)), folder, variables }));
     return why === undefined ? undefined : `step '${program}' ${why}; its output is in '${output.file}'`;
   };
   const run = (step: Exclude<RunStep, CommandStep>, mod: StepMod): Promise<number | string> => (step.kind === 'task' ? runTask(step, mod.folder) : runScript(step, mod));

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { onPosix } from '../../test/support/platform';
+import { onPosix, onWindows } from '../../test/support/platform';
 import { programsIn, type ProgramOutput } from '../programs';
 
 const folders: string[] = [];
@@ -51,6 +51,20 @@ describe('a program run into an output', () => {
     const folder = join(aFolder(), 'gone');
 
     expect(await output.run({ program: 'node', args: [], folder, variables: NO_VARIABLES })).toEqual({ notStarted: expect.stringContaining(folder) as unknown });
+  });
+
+  it('answers why it did not start with an argument no process can take', async () => {
+    const output = await programsIn(aFolder()).output('Mod');
+
+    expect(await output.run({ program: 'node', args: ['a\0b'], folder: aFolder(), variables: NO_VARIABLES })).toEqual({ notStarted: expect.stringContaining('null bytes') as unknown });
+  });
+
+  onWindows.it('answers why a batch file, which runs only in a shell, did not start', async () => {
+    const batch = join(aFolder(), 'step.cmd');
+    writeFileSync(batch, '@exit 0\r\n');
+    const output = await programsIn(aFolder()).output('Mod');
+
+    expect(await output.run({ program: batch, args: [], folder: aFolder(), variables: NO_VARIABLES })).toEqual({ notStarted: expect.stringContaining('EINVAL') as unknown });
   });
 
   onPosix.it('(Windows has no POSIX mode bits) answers why a program on PATH it may not run did not start', async () => {
