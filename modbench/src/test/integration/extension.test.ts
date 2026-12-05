@@ -45,7 +45,6 @@ function copyValueKeyArgs(view: string): unknown {
 const TEST_PORT = Number(present(process.env.MODBENCH_TEST_PORT, 'the port .vscode-test.mjs hands the run'));
 const AGENT_PORT = Number(present(process.env.MODBENCH_TEST_AGENT_PORT, 'the agent port .vscode-test.mjs hands the run'));
 const LOGS = present(process.env.MODBENCH_TEST_LOGS, 'the logs folder .vscode-test.mjs hands the run');
-// Python's name on PATH, as each platform's installer puts it there.
 const PYTHON = process.platform === 'win32' ? 'python' : 'python3';
 const root = present(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath, 'the workspace folder');
 const pluginsTxtPath = path.join(root, 'profiles', 'Default', 'plugins.txt');
