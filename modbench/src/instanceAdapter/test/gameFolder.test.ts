@@ -245,6 +245,20 @@ describe('where the game is, beside the Steam install', () => {
     expect(place).toEqual({ root: game, depots: [], depotProblems: [], depotDownloads: { kind: 'read', answer: [{ folder, app: 377160, depot: '377162', version: { kind: 'read', answer: '2' } }] } });
   });
 
+  it.each([
+    ['the folder the Steam console writes depot downloads in', async () => undefined],
+    ['the app\'s folder in it', async (base: string) => { await depotDownloadIn(base, 'linux', '221', { app: '220' }); }],
+  ])('holds no depot download when Steam has no %s', async (_case, arrange) => {
+    const base = await mkdtemp(join(tmpdir(), 'medit-steamlib-'));
+    dirs.push(base);
+    const machine = { ...await steamIn(base), platform: 'linux' as const };
+    await arrange(base);
+
+    const { place } = await placeOf(machine);
+
+    expect(place?.depotDownloads).toEqual(NO_DEPOT_DOWNLOAD);
+  });
+
   onPosix.it.skipIf(process.getuid?.() === 0)('(Windows has no POSIX mode bits, and root reads every folder) holds why the app\'s depot downloads cannot be listed', async () => {
     const base = await mkdtemp(join(tmpdir(), 'medit-steamlib-'));
     dirs.push(base);

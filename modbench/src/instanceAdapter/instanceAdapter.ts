@@ -503,10 +503,12 @@ interface GameFilesRead {
   readonly unreadable: Readonly<Record<string, string>>;
 }
 
-// The game files a mod's files take, and each entry of its folder the listing skipped, one line apiece.
+// The game files a mod's files take, each entry of its folder the listing skipped, one line apiece, and why a folder that may
+// hold more of them could not be read.
 interface GameFilesTaken {
   readonly gameFiles: readonly GameFileTaken[];
   readonly notes: readonly string[];
+  readonly unreadable?: string;
 }
 
 /** Where a package holds a file's bytes: an entry, by its path inside a downloaded file, or a game file, by its path under a
@@ -808,12 +810,12 @@ export interface InstanceAdapter extends DataFileReads {
   writeModMetadata(mod: string, metadata: ModMetadata, trash: MoveToTrash): Promise<void>;
   /** The files in every mod's folder where the mod manager keeps its metadata, by path in it, which no build makes. */
   readonly metadataFilesInModFolder: readonly string[];
-  /** The game files of `place`, in its game folder and its Steam install, at `paths`, each with its hash. A path either
-   *  folder could not read is `unreadable`, with why, and no file of it is handed. */
+  /** The game files of `place`, in its game folder, its Steam install and its depot downloads, at `paths`, each with its hash.
+   *  A path a folder could not read is `unreadable`, with why, beside the files the others hold of it. */
   gameFiles(place: GamePlace, paths: readonly string[]): Promise<GameFilesRead>;
   /** The game files of `place` that the files below `folder` may be: a mod's file where deploy puts it, any other at its own path.
    *  `paths`: the files asked for; else every file the folder holds. */
-  gameFilesTakenBy(place: GamePlace, folder: string, paths?: readonly string[]): Promise<FileRead<GameFilesTaken>>;
+  gameFilesTakenBy(place: GamePlace, folder: string, paths?: readonly string[]): Promise<GameFilesTaken>;
   /** Writes the instance repository's ignore list: a whitelist of what the repository holds, after the lines of an ignore
    *  list already there. Answers the call that takes back what it wrote. */
   writeIgnoreList(): Promise<() => Promise<void>>;

@@ -147,17 +147,24 @@ export interface DepotDownloaded {
   readonly atInstall: readonly string[];
 }
 
+const installHolds = (gameFiles: readonly GameFileValue[], hash: string): boolean => gameFiles.some((one) => one.hash === hash && one.steam?.kind === 'install');
+
 /** Each depot whose download alone, of Steam's, holds the bytes of some of `files`, in the order `gameFiles` first names it. */
 export function depotsDownloadsHold(files: readonly HashedPath[], gameFiles: readonly GameFileValue[]): DepotDownloaded[] {
-  const installHolds = (hash: string): boolean => gameFiles.some((one) => one.hash === hash && one.steam?.kind === 'install');
   const downloads = new Map(gameFiles.flatMap(({ steam }) => (steam?.kind === 'depotDownload' ? [[steam.depot, steam] as const] : [])));
   return [...downloads.values()].flatMap(({ depot, version, installed }) => {
     const ofDepot = gameFiles.filter(({ steam }) => steam?.kind === 'depotDownload' && steam.depot === depot);
-    const only = files.filter(({ hash }) => !installHolds(hash) && ofDepot.some((one) => one.hash === hash)).map(({ path }) => path);
+    const only = files.filter(({ hash }) => !installHolds(gameFiles, hash) && ofDepot.some((one) => one.hash === hash)).map(({ path }) => path);
     if (only.length === 0) return [];
-    const atInstall = files.filter(({ path, hash }) => installHolds(hash) && ofDepot.some((one) => folded(one.path) === folded(path) && one.hash !== hash)).map(({ path }) => path);
+    const atInstall = files.filter(({ path, hash }) => installHolds(gameFiles, hash) && ofDepot.some((one) => folded(one.path) === folded(path) && one.hash !== hash)).map(({ path }) => path);
     return [{ depot, version, ...installed === undefined ? {} : { installed }, only, atInstall }];
   });
+}
+
+// The files of `manifest` no installation file this machine holds holds the bytes of.
+function filesNoInstallationFileHolds(manifest: Manifest, held: ReturnType<typeof packagesHeld>): HashedPath[] {
+  const entries = new Set(held.entries.map(({ hash }) => hash));
+  return [...manifest.files].flatMap(([path, hash]) => (hash === null || entries.has(hash) ? [] : [{ path, hash }]));
 }
 
 // Judges only the files no installation file holds, and waits while this machine lacks a package, which could hold them.
@@ -166,9 +173,7 @@ function depotProblems(
 ): Pick<ModStatus, 'depotsAtTwoVersions' | 'depotsNamedAtNoVersion'> {
   const gameFolder = manifest.packages.find((pkg) => pkg.kind === 'gameFolder');
   if (gameFiles === undefined || held.lacking.length > 0 || gameFolder === undefined) return { depotsAtTwoVersions: [], depotsNamedAtNoVersion: [] };
-  const entries = new Set(held.entries.map(({ hash }) => hash));
-  const files = [...manifest.files].flatMap(([path, hash]) => (hash === null || entries.has(hash) ? [] : [{ path, hash }]));
-  const found = depotsDownloadsHold(files, gameFiles);
+  const found = depotsDownloadsHold(filesNoInstallationFileHolds(manifest, held), gameFiles);
   const { host } = gameFolder;
   return {
     depotsAtTwoVersions: found.filter(({ atInstall }) => atInstall.length > 0),
@@ -235,6 +240,11 @@ export function statusFrom(mod: ModAt, { read, file }: ManifestAt, values: Statu
   const { manifest } = read;
   const { files, namedByNoLine, ignored } = folderAgainst(manifest, values.folder, flaggedHashes);
   const held = packagesHeld(manifest, values);
+  // Once the Steam install holds the bytes of each file only the game folder package could, no folder unread changes them.
+  const unread = values.gameFilesUnreadable;
+  if (unread !== undefined && !filesNoInstallationFileHolds(manifest, held).every(({ hash }) => installHolds(values.gameFiles ?? [], hash))) {
+    return nothing(mod.name, { unreadable: `a file could not be read: ${unread}` });
+  }
   const unheld = held.lacking.length === 0 ? filesNoPackageHolds(manifest, held.files) : undefined;
   const unheldPaths = new Set([...unheld?.notInPackage ?? [], ...unheld?.otherBytes ?? []].map(folded));
   const isUnheld = (path: string): boolean => unheldPaths.has(folded(path));

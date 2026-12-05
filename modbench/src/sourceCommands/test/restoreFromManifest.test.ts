@@ -42,7 +42,7 @@ const holding = (files: Record<string, string | null>): Manifest['files'] => new
 const fromTheZip = (files: Record<string, string>, over: Partial<Manifest> = {}): Manifest => ({ ...EMPTY, packages: [MOD_7Z], files: holding(files), ...over });
 const read = <T>(answer: T): FileRead<T> => ({ kind: 'read', answer });
 const takenFromTheGame = (...files: [string, string, string, string?][]): InstanceAnswers['gameFilesTaken'] =>
-  new Map([['ModA', read({ gameFiles: files.map(([path, hash, pathInFolder, root = '/game']) => ({ root, path, hash, pathInFolder })), notes: [] })]]);
+  new Map([['ModA', { gameFiles: files.map(([path, hash, pathInFolder, root = '/game']) => ({ root, path, hash, pathInFolder })), notes: [] }]]);
 
 let root: string;
 let modsDir: string;
@@ -242,6 +242,18 @@ describe('restore from manifest', () => {
       expect(writes(fake.calls)).toEqual([
         { verb: 'writeFilesIn', folder: folderOf('ModA'), files: [{ path: 'a.nif', from: { kind: 'gameFile', root: '/steam', path: 'Data/A.nif' } }] },
       ]);
+    });
+
+    it.each<[string, string, unknown]>([
+      ['takes a file from the folder that holds its bytes', HA, { landed: [{ mod: 'ModA', written: ['a.nif'], namedByNoLine: [] }], refused: [] }],
+      ['is skipped, naming why, when no folder it could read holds the bytes of a file', HB, { landed: [], refused: [{ item: 'ModA', reason: 'was skipped: the game files could not be read: EACCES.' }] }],
+    ])('%s, though a folder that may hold the game files could not be read', async (_case, hash, expected) => {
+      const gameFilesTaken = new Map([['ModA', { gameFiles: [{ root: '/game', path: 'Data/A.nif', hash, pathInFolder: 'a.nif' }], notes: [], unreadable: 'EACCES' }]]);
+      const { restore } = await takingFromTheGame({ gameFilesTaken });
+
+      const { landed, refused } = await restore(['ModA']);
+
+      expect({ landed, refused }).toEqual(expected);
     });
   });
 

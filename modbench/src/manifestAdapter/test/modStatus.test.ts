@@ -224,6 +224,20 @@ describe('a mod\'s status against its manifest', () => {
       expect(await status()).toEqual(heldAs({ packages: [{ kind: 'gameFolder', host: { steam: { app: 1 } } }] }));
     });
 
+    it.each<[string, GameFileValue[], (packages: ManifestPackage[]) => ModStatus]>([
+      ['is read while the Steam install holds the bytes of each file no installation file holds', [{ path: 'b.nif', hash: PACK, steam: { kind: 'install' } }], (packages) => heldAs({ packages })],
+      ['is unreadable while only another folder holds the bytes of a file no installation file holds', [{ path: 'b.nif', hash: PACK }], () => nothing({ unreadable: 'a file could not be read: EACCES' })],
+    ])('%s, though a folder that may hold its game files could not be read', async (_case, held, expected) => {
+      const packages: ManifestPackage[] = [MOD_ZIP, { kind: 'gameFolder', host: { steam: { app: 1 } } }];
+      entries = [{ path: 'a.nif', hash: HELLO }];
+      gameFiles = held;
+      await write('a.nif', HELLO);
+      await write('b.nif', PACK);
+      await manifested(manifest({ 'a.nif': HELLO, 'b.nif': PACK }, { packages }));
+
+      expect(await statusWith((read) => ({ ...read, gameFilesUnreadable: 'EACCES' }))).toEqual(expected(packages));
+    });
+
     it('names a depot its files need at two versions: the Steam install\'s for some, its download\'s for others (Status, story 2)', async () => {
       const download = { kind: 'depotDownload', depot: '2', version: { kind: 'read', answer: '22' }, installed: '21' } as const;
       const packages: ManifestPackage[] = [{ kind: 'gameFolder', host: { steam: { app: 1, depots: { 2: '22' } } } }];
