@@ -147,7 +147,7 @@ export interface DepotDownloaded {
   readonly atInstall: readonly string[];
 }
 
-/** Why a manifest that names no version of the depot of `found` may not rebuild the mod, as a clause. */
+/** Why a manifest that names no version of a depot its download alone holds files of may not rebuild the mod, as a clause. */
 export const namesNoVersionOf = ({ depot, version, only }: DepotDownloaded): string =>
   `names no version of depot ${depot}, though only its depot download holds the bytes of ${only.map((path) => `'${path}'`).join(', ')}${version.kind === 'unreadable' ? `: ${version.reason}` : ''}`;
 
@@ -171,11 +171,12 @@ function filesNoInstallationFileHolds(manifest: Manifest, held: ReturnType<typeo
   return [...manifest.files].flatMap(([path, hash]) => (hash === null || entries.has(hash) ? [] : [{ path, hash }]));
 }
 
-// Why a folder that could hold the bytes of a file no installation file holds could not be read; none once the Steam install
-// holds the bytes of each, as then no folder unread changes which package holds them or a depot problem.
+// Why a folder that could hold the bytes of a file no installation file holds could not be read; none while this machine
+// lacks a package, as the status then judges no such file, and none once the Steam install holds the bytes of each, as
+// then no folder unread changes which package holds them or a depot problem.
 function gameFilesUnread(manifest: Manifest, { gameFiles, gameFilesUnreadable }: ValuesRead, held: ReturnType<typeof packagesHeld>): string | undefined {
-  const installHoldsEach = filesNoInstallationFileHolds(manifest, held).every(({ hash }) => installHolds(gameFiles ?? [], hash));
-  return installHoldsEach ? undefined : gameFilesUnreadable;
+  const settled = held.lacking.length > 0 || filesNoInstallationFileHolds(manifest, held).every(({ hash }) => installHolds(gameFiles ?? [], hash));
+  return settled ? undefined : gameFilesUnreadable;
 }
 
 // Judges only the files no installation file holds, and waits while this machine lacks a package, which could hold them.

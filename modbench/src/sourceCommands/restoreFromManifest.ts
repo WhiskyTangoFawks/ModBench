@@ -186,23 +186,28 @@ export interface ModFolder { readonly folder: string; readonly manifest: Manifes
 // A source folder's layout moves its files, so they are found as the mod folder's files of the same hash.
 async function gameFilesFor(
   pass: FolderPass, manifest: Manifest, folder: string, paths: readonly string[], through: ModFolder | undefined,
-): Promise<{ readonly files: readonly { readonly path: string; readonly hash: string; readonly from: PackageFile }[]; readonly unreadable: string | undefined } | { readonly lack: string }> {
+): Promise<{ readonly files: readonly { readonly path: string; readonly hash: string; readonly from: PackageFile }[]; readonly unreadable: ReadonlyMap<string, string> } | { readonly lack: string }> {
   if (typeof pass.game === 'string') return { lack: pass.game };
   const wanted = new Set(paths.map((path) => manifest.files.get(path)));
   const asking = through === undefined ? { folder, paths } : { folder: through.folder, paths: [...through.manifest.files].filter(([, hash]) => wanted.has(hash ?? undefined)).map(([path]) => path) };
   const { place } = pass.game;
   const { gameFiles, unreadable } = await pass.deps.adapter.gameFilesTakenBy(place, asking.folder, asking.paths);
+  const ownPathsOf = (pathInFolder: string, hash: string | null | undefined): readonly string[] =>
+    (through === undefined ? [pathInFolder] : paths.filter((path) => manifest.files.get(path) === hash));
   const files = gameFiles.flatMap((file) => {
     const from = { kind: 'gameFile' as const, root: file.root, path: file.path };
-    const ownPaths = through === undefined ? [file.pathInFolder] : paths.filter((path) => manifest.files.get(path) === file.hash);
-    return ownPaths.map((path) => ({ path, hash: file.hash, from }));
+    return ownPathsOf(file.pathInFolder, file.hash).map((path) => ({ path, hash: file.hash, from }));
   });
-  return { files, unreadable };
+  const unread = Object.entries(unreadable).flatMap(([pathInFolder, reason]) =>
+    ownPathsOf(pathInFolder, through?.manifest.files.get(pathInFolder)).map((path): [string, string] => [path, reason]));
+  return { files, unreadable: new Map(unread) };
 }
 
-// Why the files `lacked` are, where a game folder that could not be read may hold their bytes.
-const lacks = (lacked: readonly string[], gameUnreadable: string | undefined): string[] => (gameUnreadable === undefined
-  ? lacked.map((path) => `no package it names holds the bytes of '${path}'`) : [`the game files could not be read: ${gameUnreadable}`]);
+// A folder of the game that could not be read may hold the bytes of a file lacked.
+const lackReasons = (lacked: readonly string[], gameUnreadable: ReadonlyMap<string, string>): string[] => lacked.map((path) => {
+  const reason = gameUnreadable.get(path);
+  return reason === undefined ? `no package it names holds the bytes of '${path}'` : `the game file of '${path}' could not be read: ${reason}`;
+});
 
 // Where this machine holds the bytes of each file `manifest` names that `paths` asks for, found by hash in any package it
 // names, or why the mod is skipped.
@@ -215,13 +220,13 @@ async function bytesFor(pass: FolderPass, manifest: Manifest, folder: string, pa
   }
   const unheld = paths.filter((path) => !byHash.has(manifest.files.get(path) ?? ''));
   const game = unheld.length > 0 && manifest.packages.some(({ kind }) => kind === 'gameFolder')
-    ? await gameFilesFor(pass, manifest, folder, unheld, through) : { files: [], unreadable: undefined };
+    ? await gameFilesFor(pass, manifest, folder, unheld, through) : { files: [], unreadable: new Map<string, string>() };
   if ('lack' in game) return { refusal: skipped([game.lack, ...depotsNamed(manifest)].join('; ')) };
   const fromTheGame = new Map<string, PackageFile>();
   for (const { path, hash, from } of game.files) if (manifest.files.get(path) === hash && !fromTheGame.has(path)) fromTheGame.set(path, from);
   const sourceOf = (path: string): PackageFile | undefined => fromTheGame.get(path) ?? byHash.get(manifest.files.get(path) ?? '');
   const lacked = paths.filter((path) => sourceOf(path) === undefined);
-  if (lacked.length > 0) return { refusal: skipped([...lacks(lacked, game.unreadable), ...depotsNamed(manifest)].join('; ')) };
+  if (lacked.length > 0) return { refusal: skipped([...lackReasons(lacked, game.unreadable), ...depotsNamed(manifest)].join('; ')) };
   return new Map(paths.flatMap((path) => {
     const from = sourceOf(path);
     return from === undefined ? [] : [[path, from] as const];

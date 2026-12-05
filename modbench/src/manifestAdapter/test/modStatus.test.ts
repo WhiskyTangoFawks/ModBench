@@ -224,12 +224,14 @@ describe('a mod\'s status against its manifest', () => {
       expect(await status()).toEqual(heldAs({ packages: [{ kind: 'gameFolder', host: { steam: { app: 1 } } }] }));
     });
 
-    it.each<[string, GameFileValue[], (packages: ManifestPackage[]) => ModStatus]>([
-      ['is read while the Steam install holds the bytes of each file no installation file holds', [{ path: 'b.nif', hash: PACK, steam: { kind: 'install' } }], (packages) => heldAs({ packages })],
-      ['is unreadable while only another folder holds the bytes of a file no installation file holds', [{ path: 'b.nif', hash: PACK }], () => nothing({ unreadable: 'a file could not be read: EACCES' })],
-    ])('%s, though a folder that may hold its game files could not be read', async (_case, held, expected) => {
+    it.each<[string, GameFileValue[], string[], (packages: ManifestPackage[]) => ModStatus]>([
+      ['is read while the Steam install holds the bytes of each file no installation file holds', [{ path: 'b.nif', hash: PACK, steam: { kind: 'install' } }], [], (packages) => heldAs({ packages })],
+      ['is unreadable while only another folder holds the bytes of a file no installation file holds', [{ path: 'b.nif', hash: PACK }], [], () => nothing({ unreadable: 'a file could not be read: EACCES' })],
+      ['names the package this machine lacks, which could hold them', [], ['Mod.zip'], (packages) => heldAs({ packages, packagesLacking: ["installation file 'Mod.zip' is missing"] })],
+    ])('%s, though a folder that may hold its game files could not be read', async (_case, held, lacked, expected) => {
       const packages: ManifestPackage[] = [MOD_ZIP, { kind: 'gameFolder', host: { steam: { app: 1 } } }];
       entries = [{ path: 'a.nif', hash: HELLO }];
+      notDownloaded = new Set(lacked);
       gameFiles = held;
       await write('a.nif', HELLO);
       await write('b.nif', PACK);

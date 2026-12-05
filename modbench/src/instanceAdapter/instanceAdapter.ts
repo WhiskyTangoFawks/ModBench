@@ -503,12 +503,12 @@ interface GameFilesRead {
   readonly unreadable: Readonly<Record<string, string>>;
 }
 
-// The game files a mod's files take, each entry of its folder the listing skipped, one line apiece, and why a folder that may
-// hold more of them could not be read.
+// The game files a mod's files take, each entry of its folder the listing skipped, one line apiece, and by a file's path in
+// the folder, why a folder that may hold more of its game files could not be read.
 interface GameFilesTaken {
   readonly gameFiles: readonly GameFileTaken[];
   readonly notes: readonly string[];
-  readonly unreadable?: string;
+  readonly unreadable: Readonly<Record<string, string>>;
 }
 
 /** Where a package holds a file's bytes: an entry, by its path inside a downloaded file, or a game file, by its path under a

@@ -410,7 +410,7 @@ export function fakeInstanceAdapter(reading: InstanceReading = readingFixture(),
       });
     },
     gameFilesTakenBy: (_place, folder, paths) => {
-      const taken = answers.gameFilesTaken?.get(basename(folder)) ?? { gameFiles: [], notes: [] };
+      const taken = answers.gameFilesTaken?.get(basename(folder)) ?? { gameFiles: [], notes: [], unreadable: {} };
       const asked = paths === undefined ? undefined : new Set(paths.map((path) => path.toLowerCase()));
       return Promise.resolve(asked === undefined ? taken : { ...taken, gameFiles: taken.gameFiles.filter(({ pathInFolder }) => asked.has(pathInFolder.toLowerCase())) });
     },

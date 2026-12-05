@@ -41,9 +41,10 @@ type ModReads = FolderReads & Pick<InstanceAdapter, 'downloadedFile' | 'gamePlac
 async function gameFilesOver(reads: ModReads, folder: string, paths: readonly string[]): Promise<Pick<ValuesRead, 'gameFiles' | 'gameFilesUnreadable'>> {
   const place = await reads.gamePlace();
   if (place === undefined) return { gameFiles: undefined };
-  const { gameFiles, unreadable } = await reads.gameFilesTakenBy(place, folder, paths);
+  const taken = await reads.gameFilesTakenBy(place, folder, paths);
+  const [unreadable] = Object.values(taken.unreadable);
   return {
-    gameFiles: gameFiles.map(({ pathInFolder, hash, steam }) => ({ path: pathInFolder, hash, ...steam === undefined ? {} : { steam } })),
+    gameFiles: taken.gameFiles.map(({ pathInFolder, hash, steam }) => ({ path: pathInFolder, hash, ...steam === undefined ? {} : { steam } })),
     ...unreadable === undefined ? {} : { gameFilesUnreadable: unreadable },
   };
 }
@@ -63,9 +64,9 @@ export async function modValueOver(reads: ModReads, folder: string, asked: Packa
     const folderValue = await unheldFolderValueOver(reads, heldByGit, folder);
     const downloadedFiles = new Map<string, FileRead<InstallationFile | undefined>>();
     for (const name of asked.installationFiles) downloadedFiles.set(name, await reads.downloadedFile(name));
-    const gameFiles = asked.gameFiles === undefined ? { gameFiles: [] } : await gameFilesOver(reads, folder, asked.gameFiles);
+    const gameRead = asked.gameFiles === undefined ? { gameFiles: [] } : await gameFilesOver(reads, folder, asked.gameFiles);
     const repositoryPin = asked.repository === undefined ? 'none' : await pinOf(reads, asked.repository);
-    return { kind: 'read', folder: folderValue, downloadedFiles, ...gameFiles, repositoryPin };
+    return { kind: 'read', folder: folderValue, downloadedFiles, ...gameRead, repositoryPin };
   } catch (err) {
     return { kind: 'unreadable', reason: errorMessage(err) };
   }

@@ -187,10 +187,13 @@ export function mo2GameFiles(
         return path === undefined ? [] : [{ path, pathInFolder: relativePath }];
       });
       const taken = await gameFiles(place, asked.map(({ path }) => path));
-      const [unreadable] = Object.values(taken.unreadable);
       const gameFilesTaken = asked.flatMap(({ path, pathInFolder }) =>
         taken.files.filter((file) => file.path.toLowerCase() === path.toLowerCase()).map((file) => ({ ...file, pathInFolder })));
-      return { gameFiles: gameFilesTaken, notes, ...unreadable === undefined ? {} : { unreadable } };
+      const unreadable = Object.fromEntries(asked.flatMap(({ path, pathInFolder }) => {
+        const reason = taken.unreadable[path];
+        return reason === undefined ? [] : [[pathInFolder, reason]];
+      }));
+      return { gameFiles: gameFilesTaken, notes, unreadable };
     },
   };
 }

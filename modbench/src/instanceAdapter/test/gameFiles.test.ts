@@ -173,8 +173,8 @@ describe('the MO2 adapter\'s game files', () => {
       const taken = [await adapter.gameFilesTakenBy(gamePlace(), join(root, 'mods', 'Mod')), await adapter.gameFilesTakenBy(gamePlace(), join(root, 'mods', 'Other'))];
 
       expect(taken).toEqual([
-        { gameFiles: [{ root: gamePlace().root, path: 'Data/b.dds', hash: HASH_OF_BBBB, pathInFolder: 'b.dds' }], notes: [] },
-        { gameFiles: [{ root: gamePlace().root, path: 'Data/b.dds', hash: HASH_OF_BBBB, pathInFolder: 'b.dds' }], notes: [], unreadable: expect.stringMatching(/EACCES/) as unknown },
+        { gameFiles: [{ root: gamePlace().root, path: 'Data/b.dds', hash: HASH_OF_BBBB, pathInFolder: 'b.dds' }], notes: [], unreadable: {} },
+        { gameFiles: [{ root: gamePlace().root, path: 'Data/b.dds', hash: HASH_OF_BBBB, pathInFolder: 'b.dds' }], notes: [], unreadable: { 'meshes/a.nif': expect.stringMatching(/EACCES/) as unknown } },
       ]);
     } finally {
       await chmod(meshes, 0o755);
@@ -194,7 +194,8 @@ describe('the MO2 adapter\'s game files', () => {
     const taken = await adapter.gameFilesTakenBy(gamePlace(), join(root, 'mods', 'Mod'));
 
     expect(taken).toEqual({
-      notes: [], gameFiles: [{ root: gamePlace().root, path: 'Data/a.nif', hash: HASH_OF_AAAA, pathInFolder: 'A.nif' }, { root: gamePlace().root, path: 'Fallout4.exe', hash: HASH_OF_BBBB, pathInFolder: 'Root/Fallout4.exe' }],
+      notes: [], unreadable: {},
+      gameFiles: [{ root: gamePlace().root, path: 'Data/a.nif', hash: HASH_OF_AAAA, pathInFolder: 'A.nif' }, { root: gamePlace().root, path: 'Fallout4.exe', hash: HASH_OF_BBBB, pathInFolder: 'Root/Fallout4.exe' }],
     });
   });
 
@@ -214,7 +215,7 @@ describe('the MO2 adapter\'s game files', () => {
       { root: gamePlace().root, path: 'Data/b.esm', hash: HASH_OF_BBBB, pathInFolder: 'Data/b.esm' },
       { root: gamePlace().root, path: 'Fallout4.exe', hash: HASH_OF_CCCC, pathInFolder: 'Fallout4.exe' },
     ];
-    expect(taken).toEqual({ notes: [], gameFiles: expect.arrayContaining(gameFiles) as unknown });
+    expect(taken).toEqual({ notes: [], unreadable: {}, gameFiles: expect.arrayContaining(gameFiles) as unknown });
     expect(taken).toHaveProperty('gameFiles.length', gameFiles.length);
   });
 
@@ -227,7 +228,7 @@ describe('the MO2 adapter\'s game files', () => {
 
     const taken = await adapter.gameFilesTakenBy(gamePlace(), join(root, 'mods', 'Mod'));
 
-    expect(taken).toEqual({ gameFiles: [{ root: gamePlace().root, path: 'Data/a.nif', hash: HASH_OF_AAAA, pathInFolder: 'a.nif' }], notes: [] });
+    expect(taken).toEqual({ gameFiles: [{ root: gamePlace().root, path: 'Data/a.nif', hash: HASH_OF_AAAA, pathInFolder: 'a.nif' }], notes: [], unreadable: {} });
   });
 
   onPosix.it('(a link needs no privilege on POSIX) looks a mod folder up as a mod\'s however its path spells the instance', async () => {
@@ -240,7 +241,7 @@ describe('the MO2 adapter\'s game files', () => {
     try {
       const taken = await adapter.gameFilesTakenBy(gamePlace(), join(linked, 'mods', 'Mod'));
 
-      expect(taken).toEqual({ gameFiles: [{ root: gamePlace().root, path: 'Data/a.nif', hash: HASH_OF_AAAA, pathInFolder: 'a.nif' }], notes: [] });
+      expect(taken).toEqual({ gameFiles: [{ root: gamePlace().root, path: 'Data/a.nif', hash: HASH_OF_AAAA, pathInFolder: 'a.nif' }], notes: [], unreadable: {} });
     } finally {
       await rm(linked, { force: true });
     }
@@ -256,5 +257,5 @@ it('answers the game files the files below any folder of the instance may be, no
 
   const taken = await adapter.gameFilesTakenBy(gamePlace(), join(root, 'Stock Game'));
 
-  expect(taken).toEqual({ gameFiles: [{ root: gamePlace().root, path: 'Data/a.nif', hash: 'Mr+EvxoNp0I=', pathInFolder: 'Data/a.nif' }], notes: [] });
+  expect(taken).toEqual({ gameFiles: [{ root: gamePlace().root, path: 'Data/a.nif', hash: 'Mr+EvxoNp0I=', pathInFolder: 'Data/a.nif' }], notes: [], unreadable: {} });
 });
