@@ -1,7 +1,7 @@
 {
   "GPL-3.0.txt": {
     "sources": [
-      "https://raw.githubusercontent.com/Mutagen-Modding/Mutagen/2755b0f55c70151ef89823b43918e0955a88c075/LICENSE.txt",
+      "https://raw.githubusercontent.com/Mutagen-Modding/Mutagen/a72bef269a31c433fcf68f090b10dec62cb41618/LICENSE.txt",
       "https://raw.githubusercontent.com/Noggog/Loqui/ac67442320f780736f20f904128d454a132e11cd/LICENSE.txt",
       "https://raw.githubusercontent.com/Noggog/CSharpExt/b54dab039009cb3e05c7d7d0f401ceefbcdb4b5d/LICENSE.txt",
       "https://raw.githubusercontent.com/erri120/GameFinder/efa23bd6d02ec07aa9fb1abe1025efafe3190d9f/LICENSE",
@@ -10,11 +10,11 @@
     ],
     "packages": {
       "Loqui": "4.0.0",
-      "Mutagen.Bethesda.Core": "0.55.0-modbench-dev.5",
-      "Mutagen.Bethesda.Fallout4": "0.55.0-modbench-dev.5",
-      "Mutagen.Bethesda.Kernel": "0.55.0-modbench-dev.5",
-      "Mutagen.Bethesda.Skyrim": "0.55.0-modbench-dev.5",
-      "Mutagen.Bethesda.Starfield": "0.55.0-modbench-dev.5",
+      "Mutagen.Bethesda.Core": "0.55.0-modbench-dev.6",
+      "Mutagen.Bethesda.Fallout4": "0.55.0-modbench-dev.6",
+      "Mutagen.Bethesda.Kernel": "0.55.0-modbench-dev.6",
+      "Mutagen.Bethesda.Skyrim": "0.55.0-modbench-dev.6",
+      "Mutagen.Bethesda.Starfield": "0.55.0-modbench-dev.6",
       "Noggog.CSharpExt": "5.0.2",
       "GameFinder.Common": "4.9.0",
       "GameFinder.RegistryUtils": "4.9.0",
