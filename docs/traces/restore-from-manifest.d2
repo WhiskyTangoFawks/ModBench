@@ -7,7 +7,7 @@ sourcecommands.label: source commands
 instanceadapter: @../../spec/architecture/target-architecture.modbench_repositories.instanceadapter
 instanceadapter.label: Instance adapter
 instance: @../../spec/architecture/target-architecture.modbench_data.instance
-instance.label: "Instance\nmods · downloaded files · the hash index · the manifests · the mod manager's files · the repository · submodules"
+instance.label: "Instance\nmods · downloaded files · the hash index · the manifests · the mod manager's files · the publisher's configuration · the repository · submodules"
 client: @../../spec/architecture/target-architecture.modbench_repositories.client
 client.label: mEdit client
 http: @../../spec/architecture/target-architecture.medit_driving.http
@@ -49,7 +49,7 @@ modsource: "each submodule the source folder lacks; again for each built mod, af
   sourceadapter -> commands: "the commit" {class: compile}
   commands -> sourceadapter: "the pin" {class: compile}
   sourceadapter -> source: "the clone, when absent · the followed branch, when at the pin" {class: compile}
-  commands -> indexer: "each plugin of the load order in a source folder at its pin" {class: compile}
+  commands -> indexer: "each plugin of the load order in a mod source at its pin" {class: compile}
   indexer -> commands: "held, or why not" {class: compile}
   commands -> http: "cloned, or at another commit" {class: compile}
   http -> client: "cloned, or at another commit" {class: compile}

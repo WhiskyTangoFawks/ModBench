@@ -19,9 +19,9 @@ instanceloader.label: Instance loader
 views: "every view" {class: driving}
 
 driving -> sourcecommands: "update manifest: the mods or mod sources" {class: track}
-sourcecommands -> instanceadapter: "get: each mod's metadata and installation file, hashed" {class: track}
+sourcecommands -> instanceadapter: "get: each mod's installation file, hashed" {class: track}
 instance -> instanceadapter: "metadata · downloaded files" {class: track}
-instanceadapter -> sourcecommands: "each mod's metadata and installation file, hashed" {class: track}
+instanceadapter -> sourcecommands: "each mod's installation file, hashed" {class: track}
 sourcecommands -> instanceadapter: "get: the game files at each mod file's path" {class: track}
 instanceadapter -> gamefolder: "get: the game files at each mod file's path" {class: track}
 gamedata -> gamefolder: "the files of the stock game folder, the Steam install and each depot download · the Steam app · each depot's version" {class: track}
