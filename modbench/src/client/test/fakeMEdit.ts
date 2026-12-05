@@ -96,7 +96,7 @@ export function spawnedBackend(overrides: Partial<Backend> = {}, processes = bac
 
 /** A client over `backend`, which talks to nothing unless `deps` say how it fetches. */
 export const clientOver = (backend: Backend, deps: Partial<Omit<Deps, 'backend'>> = {}) =>
-  createMEditClient({ listenerThrows: IGNORED_THROWS, backendLog: fakeLogChannel(0), fetch: neverFetch(), backend, ...deps });
+  createMEditClient({ listenerThrows: IGNORED_THROWS, backendLog: fakeLogChannel(0), scriptsFolder: '/ext/scripts', fetch: neverFetch(), backend, ...deps });
 
 const MARKS = '/heard/';
 

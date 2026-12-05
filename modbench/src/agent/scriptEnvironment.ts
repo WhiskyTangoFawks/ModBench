@@ -1,12 +1,7 @@
-export interface TerminalEnvironment {
-  forEach(each: (name: string, mutator: { value: string }) => void): void;
-}
+import type { MEditClient } from '../client';
+import { terminalsInherit } from './terminalEnvironment';
 
 export const SCRIPT_ENVIRONMENT = {
   name: 'script_environment',
-  of: (terminalEnvironment: TerminalEnvironment) => {
-    const variables: Record<string, string> = {};
-    terminalEnvironment.forEach((name, { value }) => { variables[name] = value; });
-    return variables;
-  },
+  of: (mEdit: Pick<MEditClient, 'programEnvironment'>): Record<string, string> => mEdit.programEnvironment(terminalsInherit()) ?? {},
 };

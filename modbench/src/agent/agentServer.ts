@@ -33,7 +33,7 @@ import { READ_RECORD } from './readRecord';
 import { FIND_DEFINITION, LIST_REFERENCES } from './symbols';
 import type { SymbolIndex } from '../symbols/symbolIndex';
 import { RESOLVE_NAMES } from './resolveNames';
-import { SCRIPT_ENVIRONMENT, type TerminalEnvironment } from './scriptEnvironment';
+import { SCRIPT_ENVIRONMENT } from './scriptEnvironment';
 import { SELECT_ROWS } from './selectRows';
 import { PROBLEMS } from './problems';
 import { Cancelled, untilCaughtUp } from './untilCaughtUp';
@@ -46,10 +46,9 @@ export interface AgentServerOptions {
   instance: Pick<InstanceView, 'value' | 'sequence' | 'readFailure'> | undefined;
   copyReads: CopyReads | undefined;
   archivedCopies: ArchivedCopies | undefined;
-  mEdit: Pick<MEditClient, 'recordIndexMayBeLate' | 'recordIndexProgress' | 'refreshRecordIndexLateness' | 'resolveNames' | 'selectRows' | 'getComparison' | 'getRecordOwners' | 'getPlugins' | 'getCopyDocument' | 'getRenderedDocument'>;
+  mEdit: Pick<MEditClient, 'recordIndexMayBeLate' | 'recordIndexProgress' | 'refreshRecordIndexLateness' | 'resolveNames' | 'selectRows' | 'getComparison' | 'getRecordOwners' | 'getPlugins' | 'getCopyDocument' | 'getRenderedDocument' | 'programEnvironment'>;
   symbols: SymbolIndex;
   problemsCaughtUp: () => Promise<void>;
-  terminalEnvironment: TerminalEnvironment;
   statuses: Pick<ModStatuses, 'current' | 'lastGoodReasons'> | undefined;
   deployment: DeploymentRead | undefined;
   standing: Record<Exclude<Source, 'instance' | 'recordIndex'>, () => readonly string[]>;
@@ -132,7 +131,7 @@ const RECORD_READS: readonly Source[] = ['instance', 'recordIndex', 'plugins', '
 
 const SYMBOL_READS: readonly Source[] = [...RECORD_READS, 'modList'];
 
-function mcpServerOf({ instance, copyReads, archivedCopies, mEdit, symbols, problemsCaughtUp, terminalEnvironment, statuses, deployment, standing: standingSources, pluginsShown, log }: OpenOptions): McpServer {
+function mcpServerOf({ instance, copyReads, archivedCopies, mEdit, symbols, problemsCaughtUp, statuses, deployment, standing: standingSources, pluginsShown, log }: OpenOptions): McpServer {
   const server = new McpServer({ name: 'modbench', version: '0' }, { instructions: INSTRUCTIONS });
   const sources: Record<Source, () => readonly string[]> = {
     ...standingSources,
@@ -161,7 +160,7 @@ function mcpServerOf({ instance, copyReads, archivedCopies, mEdit, symbols, prob
   register(server, log, reading(...SYMBOL_READS), LIST_REFERENCES, async (args) => LIST_REFERENCES.of({ mEdit, symbols, value: await naming(args) }, args));
   register(server, log, reading(...RECORD_READS), SELECT_ROWS, (args) => SELECT_ROWS.of(mEdit, args));
   for (const gesture of GESTURE_TOOLS) register(server, log, reading('instance'), gesture, async (args, cancelled) => gesture.of(await naming(args), mEdit, args, (line) => { log.warn(`[agent] ${gesture.name}: ${line}`); }, cancelled));
-  register(server, log, reading(), { ...SCRIPT_ENVIRONMENT, input: NO_INPUT }, () => SCRIPT_ENVIRONMENT.of(terminalEnvironment));
+  register(server, log, reading(), { ...SCRIPT_ENVIRONMENT, input: NO_INPUT }, () => SCRIPT_ENVIRONMENT.of(mEdit));
   const problemFolders = () => {
     const { modDirs, sourceDirs, overwriteDir } = currentValue(instance).paths;
     return [...modDirs.values(), ...sourceDirs.values(), overwriteDir, deployment.folder()].filter((folder) => folder !== undefined);

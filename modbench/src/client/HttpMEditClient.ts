@@ -7,6 +7,7 @@ import {
   toLoadOrderStatus, type ApiClient, type LoadOrderStatus, type CompareResult, type CompareRecordsAnswer, type CopyText,
 } from './apiClient';
 import { createUnlimitedFetch } from './unlimitedFetch';
+import { programEnvironmentOf } from './programEnvironment';
 import { rowsOf } from './selectedRows';
 import { bundledBackendPath, spawnPiped } from './bundledBackend';
 import { backendLogLevelArgs, makeBackendLogForwarder, type BackendLogChannel } from './backendLog';
@@ -63,6 +64,8 @@ interface HttpMEditClientDeps {
   backend?: Omit<BackendLifecycleOptions, 'onOutput' | 'serilogLevelArgs' | 'log'>;
   /** Where the spawned backend's output goes, and whose level it is spawned at. */
   backendLog: BackendLogChannel;
+  /** The folder of the Python API and the default scripts, which a program's PYTHONPATH holds first. */
+  scriptsFolder: string;
   /** Overrides the production fetch (undici, unlimited timeouts) — a test scripts the backend's
    *  HTTP responses through this. */
   fetch?: (input: Request) => Promise<Response>;
@@ -131,6 +134,7 @@ class HttpMEditClient implements MEditClient {
   private readonly problemsHeld = heldResults(problemsDivision);
   private readonly filePathsHeld = heldResults(filePathsDivision);
   private readonly timeoutMs: number;
+  private readonly scriptsFolder: string;
   private readonly lifecycle: BackendLifecycle;
   private readonly notifications: SseNotificationSubscriber;
   private readonly loadOrder: LoadOrderSender;
@@ -145,6 +149,7 @@ class HttpMEditClient implements MEditClient {
   constructor(deps: HttpMEditClientDeps) {
     this.log = deps.log ?? SILENT_LOG;
     this.timeoutMs = deps.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
+    this.scriptsFolder = deps.scriptsFolder;
     this.fetchImpl = deps.fetch ?? createUnlimitedFetch();
     this.notifications = new SseNotificationSubscriber({
       openStream: (signal) => openNotificationStream(this.apiClient, signal),
@@ -212,7 +217,11 @@ class HttpMEditClient implements MEditClient {
 
   // ── lifecycle ────────────────────────────────────────────────────────────
 
-  onPort(listener: (port: number) => void): () => void { return this.lifecycle.onPort(listener); }
+  programEnvironment(inherited: Readonly<Record<string, string | undefined>>): Record<string, string> | undefined {
+    const { port } = this.lifecycle;
+    return port === undefined ? undefined : programEnvironmentOf(this.scriptsFolder, port, inherited);
+  }
+  onDidChangeProgramEnvironment(listener: () => void): () => void { return this.lifecycle.onPort(() => { listener(); }); }
   get status(): BackendStatus { return this.lifecycle.status; }
   onStatusChanged(listener: (status: BackendStatus) => void): () => void {
     return this.lifecycle.onStatusChanged(listener);

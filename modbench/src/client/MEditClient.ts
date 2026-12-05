@@ -478,8 +478,10 @@ export interface MEditClient {
   // status-changed event.
   readonly status: BackendStatus;
   onStatusChanged(listener: (status: BackendStatus) => void): () => void;
-  /** The port this window's mEdit answers on, heard as soon as it is known and again if it changes. */
-  onPort(listener: (port: number) => void): () => void;
+  /** The variables a program needs to reach this window's mEdit, over the environment it inherits; undefined until mEdit's port is known. */
+  programEnvironment(inherited: Readonly<Record<string, string | undefined>>): Record<string, string> | undefined;
+  /** Hears that `programEnvironment` answers anew: as soon as mEdit's port is known, at once if it already is, and again if it changes. */
+  onDidChangeProgramEnvironment(listener: () => void): () => void;
   /** commands.md, No lifecycle gestures for mEdit: it starts with the extension. Never rejects;
    *  a launch that fails leaves mEdit stopped, and `onLaunch` hears why. */
   start(): Promise<void>;

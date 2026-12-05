@@ -7,6 +7,7 @@ import type {
 import { createLoadOrderSender, type LoadOrderWire } from '../../client/loadOrderSender';
 import { isReadFailed, type ReadFailed } from '../../wire/readFailed';
 import { indexingMakesLate, trackLateness, trackProgress } from '../../client/lateness';
+import { programEnvironmentOf } from '../../client/programEnvironment';
 
 // A change signal waits for the snapshots handed before it to be answered, so no test waits on the cap's clock.
 const LONGEST_TIMER_MS = 2 ** 31 - 1;
@@ -76,7 +77,8 @@ export class InMemoryMEditClient implements MEditClient {
   private progressNow: RecordIndexProgress | undefined;
   private heardSequence = 0;
   private readonly statusListeners = new Set<(status: BackendStatus) => void>();
-  private readonly portListeners = new Set<(port: number) => void>();
+  private readonly environmentListeners = new Set<() => void>();
+  private port: number | undefined;
   private readonly reconnectListeners = new Set<() => void>();
   private readonly handOverListeners = new Set<(failure: WriteRefused | undefined) => void>();
   private readonly setAsideListeners = new Set<(setAside: FilesSetAside) => void>();
@@ -113,7 +115,7 @@ export class InMemoryMEditClient implements MEditClient {
   private readonly lateness = trackLateness(() => this.recordIndexMayBeLate);
   private readonly progress = trackProgress(() => this.recordIndexProgress);
 
-  constructor() {
+  constructor(private readonly scriptsFolder = '/ext/scripts') {
     this.sender.onPendingChanged(this.lateness.note);
   }
 
@@ -225,14 +227,19 @@ export class InMemoryMEditClient implements MEditClient {
     return () => { this.statusListeners.delete(listener); };
   }
 
-  onPort(listener: (port: number) => void): () => void {
-    this.portListeners.add(listener);
-    return () => { this.portListeners.delete(listener); };
+  programEnvironment(inherited: Readonly<Record<string, string | undefined>>): Record<string, string> | undefined {
+    return this.port === undefined ? undefined : programEnvironmentOf(this.scriptsFolder, this.port, inherited);
+  }
+
+  onDidChangeProgramEnvironment(listener: () => void): () => void {
+    this.environmentListeners.add(listener);
+    return () => { this.environmentListeners.delete(listener); };
   }
 
   /** mEdit claims the port it listens on. */
   claimedPort(port: number): void {
-    for (const listener of [...this.portListeners]) listener(port);
+    this.port = port;
+    for (const listener of [...this.environmentListeners]) listener();
   }
 
   onReconnected(listener: () => void): () => void {

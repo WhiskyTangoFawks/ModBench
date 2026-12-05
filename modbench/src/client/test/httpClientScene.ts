@@ -17,7 +17,7 @@ export function makeClient(
       attachPort: 5172, pollIntervalMs: 5, pollTimeoutMs: 20,
       checkHealth: () => Promise.resolve(answered(health === 'up')),
     },
-    backendLog: fakeLogChannel(), fetch, ...deps,
+    backendLog: fakeLogChannel(), scriptsFolder: '/ext/scripts', fetch, ...deps,
   });
 }
 

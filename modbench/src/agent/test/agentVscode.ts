@@ -7,7 +7,7 @@ export const fired: { calls: unknown[][]; signals: (AbortSignal | undefined)[]; 
 export const agentVscode = () => ({
   languages: { getDiagnostics: () => { diagnosticsHeld.reads += 1; return diagnosticsHeld.held; } },
   Uri: { file: (fsPath: string) => ({ fsPath }) },
-  workspace: { fs: { stat: ({ fsPath }: { fsPath: string }) => (pathsHeld.existing.has(fsPath) ? Promise.resolve({}) : Promise.reject(new Error('ENOENT'))) } },
+  workspace: { getConfiguration: () => ({ get: () => undefined }), fs: { stat: ({ fsPath }: { fsPath: string }) => (pathsHeld.existing.has(fsPath) ? Promise.resolve({}) : Promise.reject(new Error('ENOENT'))) } },
   commands: {
     executeCommand: (command: unknown, call?: unknown, ...rest: unknown[]) => {
       const signed = typeof call === 'object' && call !== null && 'signal' in call;
