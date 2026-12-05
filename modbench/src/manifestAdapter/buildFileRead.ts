@@ -1,11 +1,11 @@
 // spec/formats/build-file-1.schema.json, read from any text the schema accepts.
 
-import { BUILD_FILE_VERSION, type BuildFile, type BuildFileRead, type BuildStep, type DefaultScriptStep, type ManifestArchive, type ScriptStep, type TaskStep } from './buildFile';
+import { BUILD_FILE_VERSION, type BuildFile, type BuildFileRead, type BuildStep, type CommandStep, type DefaultScriptStep, type ManifestArchive, type ScriptStep, type TaskStep } from './buildFile';
 import { arrayOf, isObject, isPathInTheFolder, known as knownIn, objectOf, parsed, stringsOf, textOf, unreadable, Unreadable, type Json } from './jsonRead';
 
 const FILE = 'build file';
 
-const KINDS = ['decompile', 'compile', 'copy', 'pack', 'unpack', 'task', 'script', 'defaultScript'] as const;
+const KINDS = ['decompile', 'compile', 'copy', 'pack', 'unpack', 'task', 'script', 'defaultScript', 'command'] as const;
 
 const known = (members: Json, part: string | undefined, keys: readonly string[]): void => { knownIn(FILE, members, part, keys); };
 
@@ -48,6 +48,13 @@ const scriptOf = (where: string, step: string, members: Json): ScriptStep | Defa
   return { kind: 'script', script, args };
 };
 
+const commandOf = (where: string, step: string, members: Json): CommandStep => {
+  known(members, step, ['command']);
+  const [program, ...args] = stringsOf(FILE, members.command, where);
+  if (program === undefined) throw unreadable(FILE, where, 'it names no program');
+  return { kind: 'command', program, args };
+};
+
 // formats/build-file.md: no two archives of one pack or unpack step pack or unpack one path.
 const archivesOf = (where: string, step: string, value: unknown): ManifestArchive[] => {
   const archives = Object.entries(objectOf(FILE, value, where)).map(([path, files]) => ({ path, files: stringsOf(FILE, files, where) }));
@@ -82,6 +89,7 @@ const stepOf = (index: number, line: unknown): BuildStep => {
   if (other !== undefined) throw unreadable(FILE, where, `it names both '${kind}' and '${other}'`);
   if (kind === 'task') return taskOf(where, step, members);
   if (kind === 'script' || kind === 'defaultScript') return scriptOf(where, step, members);
+  if (kind === 'command') return commandOf(where, step, members);
   known(members, step, [kind]);
   if (kind === 'pack' || kind === 'unpack') return { kind, archives: archivesOf(where, step, members[kind]) };
   const paths = pathsOf(where, step, members[kind]);

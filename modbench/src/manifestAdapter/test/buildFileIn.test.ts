@@ -59,6 +59,12 @@ describe('a build file the adapter reads and refuses', () => {
     });
   });
 
+  it('reads a command step as its program and the arguments after it, each `${source}` as written', async () => {
+    expect(await read('{"version":1,"steps":[{"command":["python","-m","clean","${source}/A.esp"]},{"command":["optimise"]}]}')).toEqual({
+      buildFile: { steps: [{ kind: 'command', program: 'python', args: ['-m', 'clean', '${source}/A.esp'] }, { kind: 'command', program: 'optimise', args: [] }] },
+    });
+  });
+
   it('reads a build file that holds only its version', async () => {
     expect(await read('{"version":1}')).toEqual({ buildFile: { steps: [] } });
   });
@@ -66,7 +72,7 @@ describe('a build file the adapter reads and refuses', () => {
   it('reads back the text it writes', async () => {
     const buildFile: BuildFile = {
       steps: [{ kind: 'copy', paths: ['textures', 'a.ini'] }, { kind: 'compile', paths: ['A.esp'] }, { kind: 'pack', archives: [{ path: 'a.ba2', files: ['x.nif'] }] }, { kind: 'unpack', archives: [{ path: 'b.ba2', files: ['y.nif'] }] }, { kind: 'task', task: 'T', args: ['x'] },
-        { kind: 'script', script: 'fix.py', args: ['A.esp'] }, { kind: 'defaultScript', name: 'clean', args: [] }],
+        { kind: 'script', script: 'fix.py', args: ['A.esp'] }, { kind: 'defaultScript', name: 'clean', args: [] }, { kind: 'command', program: 'python', args: ['-m', 'clean'] }],
     };
 
     expect(await read(buildFileText(buildFile))).toEqual({ buildFile });
@@ -112,6 +118,11 @@ describe('a build file the adapter reads and refuses', () => {
     ['{"version":1,"steps":[{"task":"Zip","args":[1]}]}', 'its build file cannot be read at its step 1'],
     ['{"version":1,"steps":[{"task":"Zip","page":7}]}', 'its build file cannot be read at its step 1'],
     ['{"version":1,"steps":[{"task":"Zip","path":"C:/zip.exe"}]}', "its build file's step 1 holds 'path', which Modbench does not read"],
+    ['{"version":1,"steps":[{"command":[]}]}', 'its build file cannot be read at its step 1: it names no program'],
+    ['{"version":1,"steps":[{"command":"python"}]}', 'its build file cannot be read at its step 1'],
+    ['{"version":1,"steps":[{"command":["python",1]}]}', 'its build file cannot be read at its step 1'],
+    ['{"version":1,"steps":[{"command":["python"],"args":["a"]}]}', "its build file's step 1 holds 'args', which Modbench does not read"],
+    ['{"version":1,"steps":[{"command":["python"],"task":"Zip"}]}', "its build file cannot be read at its step 1: it names both 'task' and 'command'"],
     ['{"version":1,"steps":[\n{"task":"a"}\n{"task":"b"}\n]}', 'line 3'],
   ])('refuses %j naming where', async (text, where) => {
     expect(await read(text)).toEqual({ refused: expect.stringContaining(where) as unknown });

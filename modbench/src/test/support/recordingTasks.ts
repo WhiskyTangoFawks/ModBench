@@ -12,7 +12,7 @@ export function recordingTasks(
   return {
     runs,
     labels: () => Promise.resolve(labels),
-    whyStepFailed: (step, { folder }) => {
+    whyStepFailed: ({ folder }) => (step) => {
       runs.push({ step, folder });
       return Promise.resolve(failures[folder]);
     },

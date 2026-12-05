@@ -974,6 +974,45 @@ describe('a gesture the agent runs', () => {
     }
   });
 
+  describe('a build whose build file runs a command step', () => {
+    const mod = 'Command Mod';
+    const [modFolder, sourceFolder] = [path.join(root, 'mods', mod), path.join(root, 'source', mod)];
+    const building = async (script: string) => {
+      writeFileSync(path.join(sourceFolder, BUILD_FILE), JSON.stringify({ version: 1, steps: [{ command: ['node', '-e', script, '${source}'] }] }));
+      return waitFor('the agent to build the source mod', async () => {
+        const answer = await callTool('mod_build', { argument: [{ name: mod }] });
+        return !answer.text.includes('no repository in the source folder builds it') && answer;
+      });
+    };
+
+    before(async () => {
+      mkdirSync(modFolder, { recursive: true });
+      mkdirSync(path.join(sourceFolder, '.git'), { recursive: true });
+      writeFileSync(modlistPath, '+Command Mod\r\n');
+      await waitFor(`the agent to read ${mod}`, async () => (await callTool('list_mods')).text.includes(mod));
+    });
+    after(() => {
+      rmSync(modFolder, { recursive: true, force: true });
+      rmSync(path.join(root, 'source'), { recursive: true, force: true });
+    });
+
+    it('runs its program from PATH in the mod\'s folder, with mEdit\'s port and ${source} the mod source\'s folder', async () => {
+      const answer = await building("require('fs').writeFileSync('ran.json', JSON.stringify({ args: process.argv.slice(1), port: process.env.MEDIT_PORT }))");
+
+      assert.strictEqual(answer.isError, false, answer.text);
+      assert.deepStrictEqual(JSON.parse(readFileSync(path.join(modFolder, 'ran.json'), 'utf8')), { args: [sourceFolder], port: String(TEST_PORT) });
+    });
+
+    it('fails naming the file on this machine that holds what the program wrote (source.md, Build, story 21; agent.md, Reporting, story 1)', async () => {
+      const answer = await building("process.stderr.write('the reason\\n'); process.exit(1)");
+
+      const built: unknown = JSON.parse(answer.text);
+      const failure: unknown = isRecord(built) && Array.isArray(built.landed) && isRecord(built.landed[0]) ? built.landed[0].failure : undefined;
+      const file = present(/its output is in '([^']+)'/.exec(String(failure))?.[1], `the output file in ${answer.text}`);
+      assert.deepStrictEqual([file.startsWith(LOGS), readFileSync(file, 'utf8')], [true, 'the reason\n']);
+    });
+  });
+
   it('carries the sorting rules\' line on a plugin read and on no record read', async () => {
     const isMasterlistLine = (line: string) => line.startsWith('No masterlist');
 

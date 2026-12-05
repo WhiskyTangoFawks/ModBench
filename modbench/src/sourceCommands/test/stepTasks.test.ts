@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import type { HostTasks } from '../../ports/tasks';
+import type { ScriptHost } from '../../ports/scriptHost';
 import { join } from 'node:path';
-import type { DefaultScriptStep, ScriptStep } from '../../manifestAdapter/manifestAdapter';
+import type { CommandStep, DefaultScriptStep, ScriptStep } from '../../manifestAdapter/manifestAdapter';
+import type { ProgramEnd, ProgramRun, Programs } from '../../programs/programs';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { stepTasks } from '../steps';
 
 interface FakeTask {
@@ -56,7 +59,28 @@ function hostEndingEachRunAsSaid(tasks: readonly FakeTask[], endOf: Readonly<Rec
 
 const NO_PYTHON = { interpreter: () => Promise.resolve(undefined), defaultScript: (name: string) => Promise.resolve(name === 'clean' ? join('/ext/scripts/default', 'clean.py') : undefined) };
 
-const folders = { sourceFolder: '/src/Mod', folder: '/mods/Mod' };
+const mod = { name: 'Mod', sourceFolder: '/src/Mod', folder: '/mods/Mod' };
+
+// Each output's file is under /logs, and a run answers the end `ends` gives its program, else exit code 0.
+function programsEnding(ends: Readonly<Record<string, ProgramEnd>> = {}) {
+  const outputs: string[] = [];
+  const runs: (Omit<ProgramRun, 'variables'> & { readonly file: string; readonly variables: Record<string, string> })[] = [];
+  const programs: Programs = {
+    output: (name) => {
+      outputs.push(name);
+      const file = `/logs/${name}.log`;
+      return Promise.resolve({ file, run: ({ variables, ...run }) => {
+        runs.push({ file, ...run, variables: variables({ PATH: '/bin' }) });
+        return Promise.resolve(ends[run.program] ?? { exitCode: 0 });
+      } });
+    },
+  };
+  return { programs, outputs, runs };
+}
+
+const NO_PROGRAMS = programsEnding().programs;
+const NO_MEDIT = new InMemoryMEditClient();
+const tasksOf = (host: HostTasks<FakeTask, ProcessTask, ShellTask, ShellLineTask, object>, scripts: ScriptHost) => stepTasks(host, scripts, NO_PROGRAMS, NO_MEDIT);
 
 const userTask = (label: string, kind: FakeTask['kind'] = 'process'): FakeTask => ({ label, user: true, kind });
 
@@ -64,7 +88,7 @@ describe('stepTasks', () => {
   it('names only the user tasks, never a workspace task', async () => {
     const { tasksHost } = hostEndingEachRunAsSaid([userTask('Optimise'), { label: 'Build', user: false, kind: 'process' }]);
 
-    expect(await stepTasks(tasksHost, NO_PYTHON).labels()).toEqual(['Optimise']);
+    expect(await tasksOf(tasksHost, NO_PYTHON).labels()).toEqual(['Optimise']);
   });
 
   it.each<[string, FakeTask, string[], Rebuilt]>([
@@ -74,7 +98,7 @@ describe('stepTasks', () => {
   ])('runs %s, in the folder the manifest builds', async (_case, task, args, rebuilt) => {
     const { tasksHost, executed } = hostEndingEachRunAsSaid([task]);
 
-    expect(await stepTasks(tasksHost, NO_PYTHON).whyStepFailed({ kind: 'task', task: 'Optimise', args }, folders)).toBeUndefined();
+    expect(await tasksOf(tasksHost, NO_PYTHON).whyStepFailed(mod)({ kind: 'task', task: 'Optimise', args })).toBeUndefined();
 
     expect(executed).toEqual([{ label: 'Optimise', rebuilt }]);
   });
@@ -88,7 +112,7 @@ describe('stepTasks', () => {
   ])('names why a step whose task %s failed', async (_case, tasks, endOf, why) => {
     const { tasksHost } = hostEndingEachRunAsSaid(tasks, endOf);
 
-    expect(await stepTasks(tasksHost, NO_PYTHON).whyStepFailed({ kind: 'task', task: 'A', args: [] }, folders)).toBe(why);
+    expect(await tasksOf(tasksHost, NO_PYTHON).whyStepFailed(mod)({ kind: 'task', task: 'A', args: [] })).toBe(why);
   });
 
   it.each<[string, string[]]>([
@@ -98,7 +122,7 @@ describe('stepTasks', () => {
   ])('refuses a step with arguments on a command line, %s included, running nothing, as no quoting can be known for it', async (_case, args) => {
     const { tasksHost, executed } = hostEndingEachRunAsSaid([userTask('A', 'shellLine')]);
 
-    expect(await stepTasks(tasksHost, NO_PYTHON).whyStepFailed({ kind: 'task', task: 'A', args }, folders))
+    expect(await tasksOf(tasksHost, NO_PYTHON).whyStepFailed(mod)({ kind: 'task', task: 'A', args }))
       .toBe('step \'A\' did not run: its task \'A\' is one command line, which takes no arguments: give the task an "args" list, which VS Code quotes');
 
     expect(executed).toEqual([]);
@@ -107,7 +131,7 @@ describe('stepTasks', () => {
   it('reads an exit code that arrives before the host answers which run it started', async () => {
     const { tasksHost } = hostEndingEachRunAsSaid([userTask('A')], { A: { exitCode: 4, before: true } });
 
-    expect(await stepTasks(tasksHost, NO_PYTHON).whyStepFailed({ kind: 'task', task: 'A', args: [] }, folders)).toBe("step 'A' exited with code 4");
+    expect(await tasksOf(tasksHost, NO_PYTHON).whyStepFailed(mod)({ kind: 'task', task: 'A', args: [] })).toBe("step 'A' exited with code 4");
   });
 
   describe('a script step', () => {
@@ -119,7 +143,7 @@ describe('stepTasks', () => {
     ])('runs the script %s with the selected interpreter, in the mod\'s folder, never as a task Run Task offers', async (_case, step, label, script) => {
       const { tasksHost, executed } = hostEndingEachRunAsSaid([]);
 
-      expect(await stepTasks(tasksHost, PYTHON).whyStepFailed(step, folders)).toBeUndefined();
+      expect(await tasksOf(tasksHost, PYTHON).whyStepFailed(mod)(step)).toBeUndefined();
 
       expect(executed).toEqual([{ label, rebuilt: undefined, script: { command: '/venv/bin/python', args: [script, 'A.esp'], cwd: '/mods/Mod' } }]);
     });
@@ -127,7 +151,7 @@ describe('stepTasks', () => {
     it('names why a step ran no script when the window has no interpreter, running nothing', async () => {
       const { tasksHost, executed } = hostEndingEachRunAsSaid([]);
 
-      expect(await stepTasks(tasksHost, NO_PYTHON).whyStepFailed({ kind: 'script', script: 'a.py', args: [] }, folders))
+      expect(await tasksOf(tasksHost, NO_PYTHON).whyStepFailed(mod)({ kind: 'script', script: 'a.py', args: [] }))
         .toBe("step 'a.py' did not run: no Python interpreter is selected for this window: select one with Python: Select Interpreter");
       expect(executed).toEqual([]);
     });
@@ -135,7 +159,7 @@ describe('stepTasks', () => {
     it('names a default script Modbench does not ship, running nothing', async () => {
       const { tasksHost, executed } = hostEndingEachRunAsSaid([]);
 
-      expect(await stepTasks(tasksHost, PYTHON).whyStepFailed({ kind: 'defaultScript', name: '../medit', args: [] }, folders))
+      expect(await tasksOf(tasksHost, PYTHON).whyStepFailed(mod)({ kind: 'defaultScript', name: '../medit', args: [] }))
         .toBe("step '../medit' did not run: Modbench ships no default script '../medit'");
       expect(executed).toEqual([]);
     });
@@ -143,7 +167,51 @@ describe('stepTasks', () => {
     it('names the exit code of a script that fails', async () => {
       const { tasksHost } = hostEndingEachRunAsSaid([], { clean: { exitCode: 3 } });
 
-      expect(await stepTasks(tasksHost, PYTHON).whyStepFailed({ kind: 'defaultScript', name: 'clean', args: [] }, folders)).toBe("step 'clean' exited with code 3");
+      expect(await tasksOf(tasksHost, PYTHON).whyStepFailed(mod)({ kind: 'defaultScript', name: 'clean', args: [] })).toBe("step 'clean' exited with code 3");
+    });
+  });
+
+  describe('a command step', () => {
+    const STEP: CommandStep = { kind: 'command', program: 'python', args: ['-m', 'clean', '${source}/A.esp', '${sources}'] };
+
+    const claimed = (port: number): InMemoryMEditClient => {
+      const mEdit = new InMemoryMEditClient();
+      mEdit.claimedPort(port);
+      return mEdit;
+    };
+
+    it.each<[string, InMemoryMEditClient, Record<string, string>]>([
+      ['with what the mEdit client hands a program over what it inherits', claimed(5000), { PYTHONPATH: '/ext/scripts', MEDIT_PORT: '5000', PYTHONUNBUFFERED: '1' }],
+      ['with nothing over what it inherits while mEdit\'s port is unknown', NO_MEDIT, {}],
+    ])('runs its program in the mod\'s folder, each ${source} in an argument the mod source\'s folder, %s', async (_case, mEdit, variables) => {
+      const { programs, runs } = programsEnding();
+
+      expect(await stepTasks(hostEndingEachRunAsSaid([]).tasksHost, NO_PYTHON, programs, mEdit).whyStepFailed(mod)(STEP)).toBeUndefined();
+
+      expect(runs).toEqual([{ file: '/logs/Mod.log', program: 'python', args: ['-m', 'clean', '/src/Mod/A.esp', '${sources}'], folder: '/mods/Mod', variables }]);
+    });
+
+    it.each<[string, ProgramEnd, string]>([
+      ['exits with another code', { exitCode: 1 }, "step 'python' exited with code 1; its output is in '/logs/Mod.log'"],
+      ['ends on a signal', { signal: 'SIGKILL' }, "step 'python' ended on signal SIGKILL; its output is in '/logs/Mod.log'"],
+      ['is not on PATH', { notOnPath: true }, "step 'python' found no program 'python' on PATH; its output is in '/logs/Mod.log'"],
+    ])('names why a step whose program %s failed, and the file that holds its output', async (_case, end, why) => {
+      const { programs } = programsEnding({ python: end });
+
+      expect(await stepTasks(hostEndingEachRunAsSaid([]).tasksHost, NO_PYTHON, programs, NO_MEDIT).whyStepFailed(mod)(STEP)).toBe(why);
+    });
+
+    it('puts the output of each command step of one build in one file, emptied for the next build', async () => {
+      const { programs, outputs, runs } = programsEnding();
+      const tasks = stepTasks(hostEndingEachRunAsSaid([]).tasksHost, NO_PYTHON, programs, NO_MEDIT);
+      const build = tasks.whyStepFailed(mod);
+      await build(STEP);
+      await build({ kind: 'command', program: 'optimise', args: [] });
+      const ofOneBuild = [...outputs];
+
+      await tasks.whyStepFailed(mod)(STEP);
+
+      expect([ofOneBuild, outputs, runs.map(({ file }) => file)]).toEqual([['Mod'], ['Mod', 'Mod'], ['/logs/Mod.log', '/logs/Mod.log', '/logs/Mod.log']]);
     });
   });
 });

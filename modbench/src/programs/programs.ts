@@ -1,0 +1,57 @@
+import { spawn } from 'node:child_process';
+import { createWriteStream } from 'node:fs';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { once } from 'node:events';
+import { join } from 'node:path';
+
+/** The environment a program inherits. */
+export type Inherited = Readonly<Record<string, string | undefined>>;
+
+export interface ProgramRun {
+  /** Found on the machine's PATH. */
+  readonly program: string;
+  readonly args: readonly string[];
+  readonly folder: string;
+  /** The variables the program gets over the environment it inherits. */
+  readonly variables: (inherited: Inherited) => Record<string, string>;
+}
+
+export type ProgramEnd = { readonly exitCode: number } | { readonly signal: string } | { readonly notOnPath: true };
+
+export interface ProgramOutput {
+  readonly file: string;
+  /** Runs a program, what it writes to stdout and stderr going to the file as it writes it, after what the file holds. */
+  readonly run: (run: ProgramRun) => Promise<ProgramEnd>;
+}
+
+export interface Programs {
+  /** The output named `name`, its file emptied. */
+  readonly output: (name: string) => Promise<ProgramOutput>;
+}
+
+// No shell: the program and each argument reach the process as written.
+async function ran(file: string, { program, args, folder, variables }: ProgramRun): Promise<ProgramEnd> {
+  const output = createWriteStream(file, { flags: 'a' });
+  await once(output, 'open');
+  try {
+    return await new Promise<ProgramEnd>((resolve, reject) => {
+      const child = spawn(program, args, { cwd: folder, env: { ...process.env, ...variables(process.env) }, stdio: ['ignore', output, output], windowsHide: true });
+      child.once('error', (err: NodeJS.ErrnoException) => { if (err.code === 'ENOENT') resolve({ notOnPath: true }); else reject(err); });
+      child.once('close', (exitCode, signal) => { resolve(signal === null ? { exitCode: exitCode ?? 0 } : { signal }); });
+    });
+  } finally {
+    output.close();
+  }
+}
+
+/** Each output is a file in `folder`, named for it. */
+export function programsIn(folder: string): Programs {
+  return {
+    output: async (name) => {
+      const file = join(folder, `${name}.log`);
+      await mkdir(folder, { recursive: true });
+      await writeFile(file, '');
+      return { file, run: (run) => ran(file, run) };
+    },
+  };
+}
