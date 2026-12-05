@@ -16,7 +16,7 @@ interface ProgramRun {
   readonly variables: (inherited: InheritedEnvironment) => Record<string, string>;
 }
 
-/** `notStarted`: why the program found on PATH, or its folder, could not start. */
+/** `notStarted`: why the program could not start. */
 export type ProgramEnd = { readonly exitCode: number } | { readonly signal: string } | { readonly notOnPath: true } | { readonly notStarted: string };
 
 export interface ProgramOutput {

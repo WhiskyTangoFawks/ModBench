@@ -61,7 +61,8 @@ export function stepTasks<Task, P extends Task, C extends Task, L extends Task, 
           // scripts.md, Running a Modbench script, story 2: what the program inherits may name another window's mEdit.
           const variables = mEdit.programEnvironment();
           if (variables === undefined) return `step '${step.program}' did not run: mEdit has no port yet, so the program could not reach it`;
-          return (output ??= programs.output(mod.name)).then((held) => runCommand(step, mod, held, variables), (err: unknown) => `step '${step.program}' did not run: ${errorMessage(err)}`);
+          return (output ??= programs.output(mod.name)).then((held) => runCommand(step, mod, held, variables))
+            .catch((err: unknown) => `step '${step.program}' did not run: ${errorMessage(err)}`);
         }
         const label = labelOf(step);
         const end = await run(step, mod).catch((err: unknown) => `'${label}' could not run: ${errorMessage(err)}`);
