@@ -5,7 +5,7 @@ import { once } from 'node:events';
 import { join } from 'node:path';
 import { errorMessage } from '../ports/errorMessage';
 import { programFile, startOf, type Environment } from './programFile';
-import { programTree } from './programTree';
+import { treeOf } from './programTree';
 
 interface ProgramRun {
   /** A name on PATH, or a path from the folder. */
@@ -14,7 +14,8 @@ interface ProgramRun {
   readonly folder: string;
   /** The variables the program gets over the environment it inherits. */
   readonly variables: (inherited: Environment) => Record<string, string>;
-  /** Ends the program and every program under it; the run then answers `stopped`. */
+  /** Ends every program the runs given it started, and every program under those, even once their run has ended; a run
+   *  it ends answers `stopped`. */
   readonly stop?: AbortSignal;
 }
 
@@ -43,24 +44,25 @@ async function ran(file: string, { program, args, folder, variables, stop }: Pro
   if (!('file' in found)) return found;
   const start = startOf(found.file, args, environment);
   if ('refused' in start) return { notStarted: start.refused };
+  const tree = stop === undefined ? undefined : treeOf(stop);
+  const unready = await tree?.ready.then(() => undefined, errorMessage);
+  if (unready !== undefined) return { notStarted: unready };
   const output = createWriteStream(file, { flags: 'a' });
   await once(output, 'open');
   try {
     return await new Promise<ProgramEnd>((resolve) => {
       if (stop?.aborted) { resolve({ stopped: true }); return; }
       try {
-        const tree = programTree();
         const child = spawn(start.command, start.args, {
-          cwd: folder, env: { ...environment, ...tree.variables }, stdio: ['ignore', output, output], windowsHide: true, windowsVerbatimArguments: start.verbatim, detached: tree.detached,
+          cwd: folder, env: { ...environment, ...tree?.variables }, stdio: ['ignore', output, output], windowsHide: true, windowsVerbatimArguments: start.verbatim, detached: tree?.detached,
         });
-        let stopping: Promise<void> | undefined;
-        const stopTree = (): void => { if (child.pid !== undefined) stopping = tree.stop(child.pid); };
-        stop?.addEventListener('abort', stopTree, { once: true });
-        const end = (ended: ProgramEnd): void => { stop?.removeEventListener('abort', stopTree); resolve(ended); };
-        child.once('error', (err) => { end({ notStarted: err.message }); });
+        const { pid } = child;
+        if (pid !== undefined) tree?.started(pid);
+        child.once('error', (err) => { resolve({ notStarted: err.message }); });
         child.once('close', (exitCode, signal) => {
-          if (stopping === undefined) end(exitCode === null ? { signal: String(signal) } : { exitCode });
-          else void stopping.then(() => { end({ stopped: true }); });
+          if (pid !== undefined) tree?.ended(pid);
+          if (tree !== undefined && stop?.aborted === true) void tree.stopped.then(() => { resolve({ stopped: true }); });
+          else resolve(exitCode === null ? { signal: String(signal) } : { exitCode });
         });
       } catch (err) {
         resolve({ notStarted: errorMessage(err) });

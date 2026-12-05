@@ -84,7 +84,8 @@ describe('a program run into an output', () => {
   it.each([
     ['those that left its process group, as Wine\'s do', 'detached'],
     ['those started with an empty environment', 'emptied'],
-    ...(process.platform === 'win32' ? [] : [['those started, as the stop looks for them, by one that left its process group (taskkill on Windows looks once)', 'keeps']]),
+    ['those started, as the stop looks for them, by one that left its process group', 'keeps'],
+    ['one whose parent has ended', 'orphans'],
   ])('stops, when its run is stopped, the program and every program under it, %s, so none writes after', async (_case, how) => {
     const [folder, output, stop, tree] = [aFolder(), await programsIn(aFolder()).output('Mod'), new AbortController(), await writingTree(how)];
     writeFileSync(join(folder, 'tree.js'), WRITING_TREE);
@@ -96,6 +97,20 @@ describe('a program run into an output', () => {
     const atEnd = writtenIn(folder);
 
     expect([end, await eventually(tree.ended), writtenIn(folder)]).toEqual([{ stopped: true }, true, atEnd]);
+  });
+
+  it('stops, when a later run under its stop is stopped, every program an earlier run left running', async () => {
+    const [earlier, later, output, stop] = [aFolder(), aFolder(), await programsIn(aFolder()).output('Mod'), new AbortController()];
+    const [left, running] = [await writingTree('leaves'), await writingTree()];
+    writeFileSync(join(earlier, 'tree.js'), WRITING_TREE);
+    writeFileSync(join(later, 'tree.js'), WRITING_TREE);
+    const ended = await output.run({ program: 'node', args: ['tree.js', ...left.args], folder: earlier, variables: NO_VARIABLES, stop: stop.signal });
+    const run = output.run({ program: 'node', args: ['tree.js', ...running.args], folder: later, variables: NO_VARIABLES, stop: stop.signal });
+    expect(await eventually(() => [...writtenIn(earlier), ...writtenIn(later)].every((size) => size > 0))).toBe(true);
+
+    stop.abort();
+
+    expect([ended, await run, await eventually(() => left.ended() && running.ended())]).toEqual([{ exitCode: 0 }, { stopped: true }, true]);
   });
 
   onWindows.it('runs a batch file by its name on PATH, as Windows runs one, each argument reaching it as written through the line the batch file passes on', async () => {
