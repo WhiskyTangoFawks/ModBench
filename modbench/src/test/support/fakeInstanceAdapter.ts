@@ -410,11 +410,13 @@ export function fakeInstanceAdapter(reading: InstanceReading = readingFixture(),
       });
     },
     gameFilesTakenBy: (_place, folder, paths) => {
-      const taken = answers.gameFilesTaken?.get(basename(folder)) ?? { kind: 'read', answer: { gameFiles: [], notes: [] } };
+      const taken = answers.gameFilesTaken?.get(basename(folder)) ?? { gameFiles: [], notes: [], unreadable: {} };
       const asked = paths === undefined ? undefined : new Set(paths.map((path) => path.toLowerCase()));
-      return Promise.resolve(taken.kind === 'read' && asked !== undefined
-        ? { kind: 'read', answer: { ...taken.answer, gameFiles: taken.answer.gameFiles.filter(({ pathInFolder }) => asked.has(pathInFolder.toLowerCase())) } }
-        : taken);
+      const isAsked = (pathInFolder: string): boolean => asked === undefined || asked.has(pathInFolder.toLowerCase());
+      return Promise.resolve({
+        ...taken, gameFiles: taken.gameFiles.filter(({ pathInFolder }) => isAsked(pathInFolder)),
+        unreadable: Object.fromEntries(Object.entries(taken.unreadable).filter(([pathInFolder]) => isAsked(pathInFolder))),
+      });
     },
     modMetadata: (mod) => {
       const reason = answers.unreadableMetadata?.get(mod);

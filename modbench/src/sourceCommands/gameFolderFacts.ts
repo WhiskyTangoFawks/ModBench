@@ -44,9 +44,10 @@ export async function gameFilesOf(
   if (typeof game.folder === 'string') {
     return { gameFiles: NONE_HELD, notes: installed ? [] : [`${game.folder}, so its manifest cannot name the game folder as its package`] };
   }
-  const taken = await adapter.gameFilesTakenBy(game.folder.place, folder);
-  if (taken.kind === 'unreadable') {
-    return installed ? { gameFiles: NONE_HELD, notes: [`the game files its files may be could not be read: ${taken.reason}`] } : { refusal: taken.reason };
+  const { gameFiles, notes, unreadable: byPath } = await adapter.gameFilesTakenBy(game.folder.place, folder);
+  const [unreadable] = Object.values(byPath);
+  if (unreadable !== undefined) {
+    return installed ? { gameFiles: NONE_HELD, notes: [`the game files its files may be could not be read: ${unreadable}`] } : { refusal: unreadable };
   }
-  return { gameFiles: taken.answer.gameFiles, notes: taken.answer.notes };
+  return { gameFiles, notes };
 }

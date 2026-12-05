@@ -161,16 +161,17 @@ export function mo2GameFiles(
   };
   const gameFiles: InstanceAdapter['gameFiles'] = async (place, modFilePaths) => {
     const { depotDownloads } = place;
-    if (depotDownloads.kind === 'unreadable') return { files: [], unreadable: Object.fromEntries(modFilePaths.map((path) => [path, depotDownloads.reason])) };
-    const places = placesOf(place, depotDownloads.answer).map((one) => ({ ...one, find: caseBlindFinder(one.at) }));
+    const listed = depotDownloads.kind === 'read' ? depotDownloads.answer : [];
+    const places = placesOf(place, listed).map((one) => ({ ...one, find: caseBlindFinder(one.at) }));
     const files = new Map<string, GameFile>();
     const unreadable: Record<string, string> = {};
     for (const modFilePath of modFilePaths) {
-      const reads = [];
+      const reads: FileRead<GameFile | undefined>[] = depotDownloads.kind === 'unreadable' ? [depotDownloads] : [];
       for (const { at, steam, find } of places) reads.push(await gameFileIn(find, at, steam, modFilePath));
-      const failed = reads.find((read) => read.kind === 'unreadable');
-      if (failed !== undefined) { unreadable[modFilePath] = failed.reason; continue; }
-      for (const read of reads) if (read.kind === 'read' && read.answer !== undefined) files.set(`${read.answer.root}/${read.answer.path.toLowerCase()}`, read.answer);
+      for (const read of reads) {
+        if (read.kind === 'unreadable') unreadable[modFilePath] ??= read.reason;
+        else if (read.answer !== undefined) files.set(`${read.answer.root}/${read.answer.path.toLowerCase()}`, read.answer);
+      }
     }
     return { files: [...files.values()], unreadable };
   };
@@ -186,11 +187,13 @@ export function mo2GameFiles(
         return path === undefined ? [] : [{ path, pathInFolder: relativePath }];
       });
       const taken = await gameFiles(place, asked.map(({ path }) => path));
-      const [reason] = Object.values(taken.unreadable);
-      if (reason !== undefined) return { kind: 'unreadable', reason };
       const gameFilesTaken = asked.flatMap(({ path, pathInFolder }) =>
         taken.files.filter((file) => file.path.toLowerCase() === path.toLowerCase()).map((file) => ({ ...file, pathInFolder })));
-      return { kind: 'read', answer: { gameFiles: gameFilesTaken, notes } };
+      const unreadable = Object.fromEntries(asked.flatMap(({ path, pathInFolder }) => {
+        const reason = taken.unreadable[path];
+        return reason === undefined ? [] : [[pathInFolder, reason]];
+      }));
+      return { gameFiles: gameFilesTaken, notes, unreadable };
     },
   };
 }

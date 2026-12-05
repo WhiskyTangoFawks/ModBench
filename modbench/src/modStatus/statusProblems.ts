@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { repositoryOf, type BuildFileLack, type DepotDownloaded, type ModStatus } from '../manifestAdapter/manifestAdapter';
+import { namesNoVersionOf, repositoryOf, type BuildFileLack, type DepotDownloaded, type ModStatus } from '../manifestAdapter/manifestAdapter';
 import type { ManifestPackage } from '../manifestAdapter/manifest';
 
 /** A problem on the file it concerns. */
@@ -26,9 +26,6 @@ const twoVersions = ({ depot, version, installed, only, atInstall }: DepotDownlo
     + `and its depot download's${downloaded} those of ${quoted(only)}.`;
 };
 
-const noVersion = ({ depot, version, only }: DepotDownloaded): string =>
-  `Names no version of depot ${depot}, though only its depot download holds the bytes of ${quoted(only)}${version.kind === 'unreadable' ? `: ${version.reason}` : ''}.`;
-
 /** Each unfinished state of a mod, on the file it concerns (instance-repository.md, Status, story 2). */
 export function statusProblems(status: ModStatus, folder: string): StatusProblem[] {
   const outsideManifest = [
@@ -52,7 +49,7 @@ export function statusProblems(status: ModStatus, folder: string): StatusProblem
     ...onManifest(status.unpinned.map((repository) => `${capitalised(repository)} is not pinned: the instance repository pins no commit for it until its gitlink is staged.`)),
     ...onManifest(status.packagesLacking.map((lacking) => `This machine does not hold a package it names: ${lacking}.`)),
     ...onManifest(status.depotsAtTwoVersions.map(twoVersions)),
-    ...onManifest(status.depotsNamedAtNoVersion.map(noVersion)),
+    ...onManifest(status.depotsNamedAtNoVersion.map((found) => sentence(namesNoVersionOf(found)))),
   ];
 }
 

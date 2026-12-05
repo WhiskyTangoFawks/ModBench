@@ -132,13 +132,13 @@ describe('a mod as a value', () => {
   });
 
   onPosix.describe('(only POSIX modes refuse a read)', () => {
-    it('is unreadable, saying why, when the game files cannot be read', async () => {
+    it('holds why a folder that may hold the game files could not be read', async () => {
       const game = await gameOnDisk({ 'Data/a.esp': 'game' });
       await chmod(join(game, 'Data'), 0o000);
       try {
         const value = await adapterOver(root, { gameFolderSettingValue: game }).modValue(folder(), { installationFiles: [], gameFiles: ['a.esp'] }, []);
 
-        expect(value).toEqual({ kind: 'unreadable', reason: expect.stringContaining('EACCES') as unknown });
+        expect(value).toMatchObject({ kind: 'read', gameFiles: [], gameFilesUnreadable: expect.stringContaining('EACCES') as unknown });
       } finally {
         await chmod(join(game, 'Data'), 0o755);
         await rm(game, { recursive: true, force: true });

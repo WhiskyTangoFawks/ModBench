@@ -1,5 +1,5 @@
 import { basename } from 'node:path';
-import { depotsDownloadsHold, filesNoPackageHolds, isAddress, ordinal, type DepotDownloaded, type Manifest, type ManifestPackage, type NexusFile } from '../manifestAdapter/manifestAdapter';
+import { depotsDownloadsHold, filesNoPackageHolds, isAddress, namesNoVersionOf, ordinal, type DepotDownloaded, type Manifest, type ManifestPackage, type NexusFile } from '../manifestAdapter/manifestAdapter';
 import type { Depot, GameFileTaken, InstallationFile, InstanceAdapter } from '../instanceAdapter/instanceAdapter';
 
 /** A file of a folder by its own path, with its hash. */
@@ -67,7 +67,7 @@ export interface Recorded {
   readonly missingPackages: readonly string[];
   readonly hiddenFiles: readonly string[];
   /** Why a package of the manifest names no host the downloaded file's metadata would have given, or no depot version a clone
-   *  needs, and each depot the mod needs at two versions. */
+   *  needs. */
   readonly notes: readonly string[];
 }
 
@@ -80,8 +80,7 @@ type GameFolderHost = NonNullable<Extract<ManifestPackage, { kind: 'gameFolder' 
 
 // Why the host names no version of a depot only its download holds files of.
 const unnamedDepots = (found: readonly DepotDownloaded[], named: Readonly<Record<string, string>>): string[] =>
-  found.flatMap(({ depot, version, only }) => (named[depot] !== undefined || version.kind === 'read' ? []
-    : [`its manifest names no version of depot ${depot}, though only its depot download holds the bytes of ${only.map((path) => `'${path}'`).join(', ')}: ${version.reason}`]));
+  found.flatMap((one) => (named[one.depot] !== undefined || one.version.kind === 'read' ? [] : [`its manifest ${namesNoVersionOf(one)}`]));
 
 // The held manifest's host while the files taken keep their bytes and it names each depot whose download's version is known.
 function keptHost(held: Manifest | undefined, taken: readonly HashedModFile[], found: readonly DepotDownloaded[]): GameFolderHost | undefined {

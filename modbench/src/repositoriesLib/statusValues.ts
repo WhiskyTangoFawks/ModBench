@@ -58,6 +58,8 @@ export type StatusValues =
     readonly downloadedFiles: ReadonlyMap<string, Read<{ readonly hash: string; readonly entries: readonly HashedPath[] } | undefined>>;
     /** The game files the folder's files may be, by their paths in the folder; none when the game folder was not found. */
     readonly gameFiles: readonly GameFileValue[] | undefined;
+    /** Why a folder that may hold more of them could not be read. */
+    readonly gameFilesUnreadable?: string;
     readonly repositoryPin: RepositoryPin;
   }
   | { readonly kind: 'unreadable'; readonly reason: string }

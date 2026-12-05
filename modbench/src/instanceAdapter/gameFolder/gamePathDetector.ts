@@ -6,7 +6,7 @@ import type { Machine } from '../instanceAdapter';
 export interface GamePaths {
   /** None when no Steam library holds the game. */
   dataFolder: string | undefined;
-  /** Where the Steam console's `download_depot` writes each app's depots; none when Modbench finds no Steam. */
+  /** Where the Steam console's `download_depot` writes each app's depots; none when Windows' registry names no Steam. */
   depotDownloadsFolder: string | undefined;
 }
 
@@ -26,23 +26,23 @@ function libraryEntries(content: string): { path: string; block: string }[] {
   });
 }
 
-const parseLibraryFoldersVdf = (content: string, appId: string): string | null =>
-  libraryEntries(content).find(({ block }) => block.includes(`"${appId}"`))?.path ?? null;
+const parseLibraryFoldersVdf = (content: string, appId: string): string | undefined =>
+  libraryEntries(content).find(({ block }) => block.includes(`"${appId}"`))?.path;
 
 export async function detectGamePaths(machine: Machine, game: GameAutodetect): Promise<GamePaths> {
   return machine.platform === 'win32' ? detectWindows(machine, game) : detectLinux(machine, game);
 }
 
-async function findLibraryInVdfs(vdfPaths: string[], steamAppId: string): Promise<string | null> {
+async function findLibraryInVdfs(vdfPaths: string[], steamAppId: string): Promise<string | undefined> {
   for (const vdfPath of vdfPaths) {
     try {
       const library = parseLibraryFoldersVdf(await readFile(vdfPath, 'utf-8'), steamAppId);
-      if (library !== null) return library;
+      if (library !== undefined) return library;
     } catch {
       continue;
     }
   }
-  return null;
+  return undefined;
 }
 
 function windowsVdfPaths(steamPath: string): string[] {
@@ -63,11 +63,11 @@ export async function steamLibraries(steamRoot: string): Promise<string[]> {
   return [...new Set([steamRoot, ...libraryEntries(content).map(({ path }) => path)])];
 }
 
-function findSteamLibrary(machine: Machine, steamAppId: string): Promise<string | null> {
+function findSteamLibrary(machine: Machine, steamAppId: string): Promise<string | undefined> {
   return findLibraryInVdfs([join(linuxSteamRoot(machine), 'config', 'libraryfolders.vdf')], steamAppId);
 }
 
-async function dataFolderIn(library: string | null, game: GameAutodetect): Promise<string | undefined> {
+async function dataFolderIn(library: string | undefined, game: GameAutodetect): Promise<string | undefined> {
   if (!library) return undefined;
   const dataFolder = join(library, 'steamapps', 'common', game.steamFolderName, 'Data');
   return await access(dataFolder).then(() => true, () => false) ? dataFolder : undefined;
