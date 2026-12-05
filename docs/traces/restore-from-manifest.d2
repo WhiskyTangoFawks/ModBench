@@ -7,7 +7,7 @@ sourcecommands.label: source commands
 instanceadapter: @../../spec/architecture/target-architecture.modbench_repositories.instanceadapter
 instanceadapter.label: Instance adapter
 instance: @../../spec/architecture/target-architecture.modbench_data.instance
-instance.label: "Instance\nmods · downloaded files · the hash index · the manifests · the mod manager's files · the publisher's configuration · the repository · submodules"
+instance.label: "Instance\nmods · downloaded files · the hash index · the manifests · the mod manager's files · the publisher's configuration · the repository · the source folder"
 client: @../../spec/architecture/target-architecture.modbench_repositories.client
 client.label: mEdit client
 http: @../../spec/architecture/target-architecture.medit_driving.http
@@ -20,6 +20,8 @@ sourceadapter: @../../spec/architecture/target-architecture.medit_repositories.s
 sourceadapter.label: Source adapter
 indexer: @../../spec/architecture/target-architecture.medit_readmodel.recordindex.indexer
 indexer.label: Indexer
+instanceloader: @../../spec/architecture/target-architecture.modbench_readmodel.instanceloader
+instanceloader.label: Instance loader
 manifestadapter: @../../spec/architecture/target-architecture.modbench_repositories.manifestadapter
 manifestadapter.label: Manifest adapter
 pluginadapter: @../../spec/architecture/target-architecture.medit_repositories.pluginadapter
@@ -34,8 +36,6 @@ gamefolder: @../../spec/architecture/target-architecture.modbench_repositories.i
 gamefolder.label: Game folder
 gamedata: @../../spec/architecture/target-architecture.modbench_data.gamedata
 gamedata.label: "Game folder\nthe game's own files"
-instanceloader: @../../spec/architecture/target-architecture.modbench_readmodel.instanceloader
-instanceloader.label: Instance loader
 views: "every view" {class: driving}
 
 driving -> sourcecommands: "restore from manifest: the mods" {class: compile}
@@ -61,7 +61,8 @@ modsource: "each submodule the source folder lacks; again for each built mod, af
 }
 
 indexed: "each built mod, for the mods restored before it" {
-  sourcecommands -> client: "get: whether the record index holds each of their plugins as on disk" {class: query}
+  instanceloader -> sourcecommands: "the load order handed to mEdit, or why none was" {class: query}
+  sourcecommands -> client: "get: whether the record index holds each of their plugins in the load order as on disk" {class: query}
   client -> http: envelope {class: query}
   http -> indexer: envelope {class: query}
   indexer -> http: "as on disk, not yet, or why its read failed" {class: query}
@@ -125,8 +126,8 @@ sourcecommands -> instanceadapter: "each file no line names · each mod's metada
 instanceadapter -> instance: "the trash · metadata" {class: compile}
 sourcecommands."each built mod: build-mod, or skipped when its submodule is at another commit"
 
-sourcecommands -> instanceadapter: "the push check" {class: compile}
-instanceadapter -> instance: "the push check" {class: compile}
+sourcecommands -> instanceadapter: "the hook that refuses a push of a pin its mod source's remote lacks" {class: compile}
+instanceadapter -> instance: "the hook that refuses a push of a pin its mod source's remote lacks" {class: compile}
 sourcecommands -> driving: "the outcome" {class: compile}
 instanceadapter -> instanceloader: "the files it wrote, or that it cannot tell which" {class: signal}
 instanceloader -> views: value {class: loadorder}

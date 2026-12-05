@@ -7,7 +7,7 @@ sourcecommands.label: source commands
 instanceadapter: @../../spec/architecture/target-architecture.modbench_repositories.instanceadapter
 instanceadapter.label: Instance adapter
 instance: @../../spec/architecture/target-architecture.modbench_data.instance
-instance.label: "Instance\nmods · downloaded files · the hash index · the manifests · the repository"
+instance.label: "Instance\nmods · downloaded files · the hash index · the manifests · the repository · the source folder"
 gamefolder: @../../spec/architecture/target-architecture.modbench_repositories.instanceadapter.gamefolder
 gamefolder.label: Game folder
 gamedata: @../../spec/architecture/target-architecture.modbench_data.gamedata
@@ -55,9 +55,11 @@ flagsheld: "a manifest that sets flags" {
   client -> sourcecommands: "each plugin's hashes, or why it could not be read" {class: track}
 }
 
-sourcecommands -> instanceadapter: "get: each file git holds in a mod source, hashed" {class: track}
-instance -> instanceadapter: "the repository" {class: track}
-instanceadapter -> sourcecommands: "each file git holds in a mod source, hashed" {class: track}
+keptpackages: "a mod source whose manifest names an installation file the new one lacks" {
+  sourcecommands -> instanceadapter: "get: each file git holds in the mod source, hashed" {class: track}
+  instance -> instanceadapter: "the repository · the source folder" {class: track}
+  instanceadapter -> sourcecommands: "each file git holds in the mod source, hashed" {class: track}
+}
 
 sourcecommands -> manifestadapter: "each mod's manifest" {class: track}
 manifestadapter -> instance: manifests {class: track}
