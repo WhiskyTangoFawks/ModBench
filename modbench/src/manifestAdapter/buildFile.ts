@@ -22,13 +22,20 @@ export interface DefaultScriptStep {
   readonly args: readonly string[];
 }
 
+/** A step that runs `program`, found on the machine's PATH, with `args`, in the mod's folder (source.md, Build, story 13). */
+export interface CommandStep {
+  readonly kind: 'command';
+  readonly program: string;
+  readonly args: readonly string[];
+}
+
 export interface ManifestArchive {
   readonly path: string;
   readonly files: readonly string[];
 }
 
-/** A step that runs outside mEdit: a user task, or a Modbench script. */
-export type RunStep = TaskStep | ScriptStep | DefaultScriptStep;
+/** A step that runs outside mEdit: a user task, a Modbench script, or a program. */
+export type RunStep = TaskStep | ScriptStep | DefaultScriptStep | CommandStep;
 
 /** A built-in step names paths: a copy's in the source folder, and a decompile's or a compile's of plugins at the root. */
 export type BuildStep =
@@ -64,6 +71,7 @@ const lineOf = (step: BuildStep): Record<string, unknown> => {
     case 'task': return { task: step.task, ...step.args.length === 0 ? {} : { args: step.args }, ...step.page === undefined ? {} : { page: step.page } };
     case 'script': return { script: step.script, ...step.args.length === 0 ? {} : { args: step.args } };
     case 'defaultScript': return { defaultScript: step.name, ...step.args.length === 0 ? {} : { args: step.args } };
+    case 'command': return { command: [step.program, ...step.args] };
     case 'decompile': case 'compile': case 'copy': return { [step.kind]: step.paths };
   }
 };

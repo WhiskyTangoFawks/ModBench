@@ -66,6 +66,7 @@ import { gameReleaseForGame, pluginCompanionRule } from './tables/gamePaths';
 import { hostGit } from './hostGit';
 import { hostTasks, scriptHostIn } from './tasks';
 import { stepTasks } from './sourceCommands/steps';
+import { programsIn, type Programs } from './programs/programs';
 import { registerModlistCommands } from './toolbox/modlistGestures';
 import { publishRepository } from './toolbox/repositoryContext';
 import { downloadOver } from './downloadedFileCommands/download';
@@ -115,7 +116,7 @@ type Own = <T extends vscode.Disposable>(disposable: T) => T;
 
 type ViewsClient = Pick<MEditClient,
   'sendLoadOrder' | 'latestLoadOrder' | 'loadOrderApplied' | 'signalChange' | 'onLaunch' | 'onExit' | 'start' | 'rebuildIndex'
-  | 'getPlugins' | 'getRenameSourceChanges' | 'getPluginNameReferences' | 'getScriptReferences' | 'getPlacedScriptReferences' | 'getPlacedFileReferences' | 'getPlacedPluginNameReferences' | 'getPluginSourceNames' | 'getScriptRenameSourceChanges' | 'getCopyDocument' | 'getRecordOwners' | 'moveLastWritten' | 'getSourceFolderMoveChanges' | 'followSourceFolderMove' | 'decompileAndRepair' | 'getCreatablePluginExtensions' | 'getCreatablePluginFlags' | 'build' | 'versionInGit' | 'cloneSubmodules' | 'setPluginFileFlags' | 'getFlaggedPluginHashes' | 'recordIndexProgress' | 'status' | 'onDidChange' | 'getPluginIndexing' | 'getArchiveCopies' | 'onFilesSetAside'>;
+  | 'getPlugins' | 'getRenameSourceChanges' | 'getPluginNameReferences' | 'getScriptReferences' | 'getPlacedScriptReferences' | 'getPlacedFileReferences' | 'getPlacedPluginNameReferences' | 'getPluginSourceNames' | 'getScriptRenameSourceChanges' | 'getCopyDocument' | 'getRecordOwners' | 'moveLastWritten' | 'getSourceFolderMoveChanges' | 'followSourceFolderMove' | 'decompileAndRepair' | 'getCreatablePluginExtensions' | 'getCreatablePluginFlags' | 'build' | 'versionInGit' | 'cloneSubmodules' | 'setPluginFileFlags' | 'getFlaggedPluginHashes' | 'recordIndexProgress' | 'status' | 'onDidChange' | 'getPluginIndexing' | 'getArchiveCopies' | 'onFilesSetAside' | 'programEnvironment'>;
 
 interface ViewsDeps {
   outputChannel: vscode.LogOutputChannel;
@@ -127,6 +128,7 @@ interface ViewsDeps {
   trash: MoveToTrash;
   extensionId: string;
   extensionUri: vscode.Uri;
+  programs: Programs;
   /** The workspace's own storage, which an opened folder always has. */
   storage: vscode.Uri | undefined;
   nexus: Nexus;
@@ -238,7 +240,7 @@ function buildInstanceSide(own: Own, { instanceRoot, adapter, instance }: Opened
   own(reportUnwatchedFolders(instance, reporterFor('instance')));
   own(showProgressWhileLate(instance, [TOOLBOX_VIEW, MODS_KEY_ARGS.view, PLUGINS_KEY_ARGS.view, DOWNLOADS_KEY_ARGS.view]));
   const commands = instanceCommands({ adapter, client, instanceRoot });
-  const tasks = stepTasks(hostTasks, scriptHostIn(deps.extensionUri));
+  const tasks = stepTasks(hostTasks, scriptHostIn(deps.extensionUri), deps.programs, client);
   const instanceRepository = instanceRepositoryCommands({ client, adapter, nexus: deps.nexus, instanceRoot, hostGit, trash, tasks, loadOrderSnapshot: () => instance.value.loadOrderSnapshot });
   const archivedCopies = new ArchivedCopies(client, (path) => adapter.fileStamp(path));
   const modStatuses = own(new ModStatuses(adapter, (line) => outputChannel.warn(line), hashesOfEntries(archivedCopies)));
@@ -445,6 +447,8 @@ function start(context: vscode.ExtensionContext): void {
     plugins, registerRepositories: sourceModRepositories.registerRepositories,
     extensionId: context.extension.id,
     extensionUri: context.extensionUri,
+    // source.md, Build, story 21: a command step's output stays on this machine, out of the mod's folder and the repository.
+    programs: programsIn(vscode.Uri.joinPath(context.logUri, 'build').fsPath),
     storage: context.storageUri,
     nexus: createHttpNexus(context.secrets, context.extension.packageJSON),
     lootMetadata: createHttpLootMetadata(),

@@ -171,11 +171,11 @@ async function stampsIn(adapter: Adapter, folder: string): Promise<ReadonlyMap<s
   return stamps;
 }
 
-// Build, story 3: each file a task or a script makes or changes is made by it.
-async function stepRan(deps: BuildDeps, mod: SourceModToBuild, step: RunStep, made: Map<string, Made>): Promise<string | undefined> {
-  const before = await stampsIn(deps.adapter, mod.folder);
-  const failed = await deps.tasks.whyStepFailed(step, { sourceFolder: mod.sourceFolder, folder: mod.folder });
-  for (const [path, stamp] of await stampsIn(deps.adapter, mod.folder)) if (before.get(path) !== stamp) made.set(path, 'byARun');
+// Build, story 3: each file a step that runs outside mEdit makes or changes is made by it.
+async function stepRan(adapter: Adapter, mod: SourceModToBuild, whyFailed: () => Promise<string | undefined>, made: Map<string, Made>): Promise<string | undefined> {
+  const before = await stampsIn(adapter, mod.folder);
+  const failed = await whyFailed();
+  for (const [path, stamp] of await stampsIn(adapter, mod.folder)) if (before.get(path) !== stamp) made.set(path, 'byARun');
   return failed;
 }
 
@@ -234,10 +234,11 @@ async function builtByItsSteps(deps: BuildDeps, mod: SourceModToBuild, pass: Bui
   const made = new Map<string, Made>();
   let outcome: ModBuilt = { mod: mod.name, compiled: [], refused: [], archivesRefused: [] };
   const ran = (failure?: string): Ran => ({ outcome, made, ...failure === undefined ? {} : { failure } });
+  const whyStepFailed = deps.tasks.whyStepFailed(mod);
   for (const [at, step] of mod.buildFile.steps.entries()) {
     if (pass.signal?.aborted) return ran(`The build was stopped before its step ${at + 1}.`);
-    if (step.kind === 'task' || step.kind === 'script' || step.kind === 'defaultScript') {
-      const failed = await stepRan(deps, mod, step, made);
+    if (step.kind === 'task' || step.kind === 'script' || step.kind === 'defaultScript' || step.kind === 'command') {
+      const failed = await stepRan(deps.adapter, mod, () => whyStepFailed(step), made);
       if (failed !== undefined) return ran(`The build stopped as its ${failed}.`);
       continue;
     }

@@ -11,6 +11,7 @@ import { ORDER_SENT } from '../../test/support/orderSent';
 import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { fakeInstanceAdapter, modFoldersIn, pluginFilesHeld, readingFixture, repositoriesOf, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { sourceCommands } from '../sourceCommands';
+import type { StepTasks } from '../steps';
 import { recordingTasks } from '../../test/support/recordingTasks';
 import { buildFileText, manifestIn, sourceModsOf, writeManifestIn, type BuildFile, type BuildStep, type Manifest, type TaskStep } from '../../manifestAdapter/manifestAdapter';
 import { buildFileOf, writeBuildFile } from '../../test/support/buildFiles';
@@ -229,11 +230,11 @@ describe('sourceCommands build, in mod order', () => {
       return Promise.resolve({ landed: mods.map((mod) => builtOf(mod.name)), refused: [] });
     });
     const tasks = recordingTasks(['Patch']);
-    const logging = {
+    const logging: StepTasks = {
       ...tasks,
-      whyStepFailed: async (...ran: Parameters<typeof tasks.whyStepFailed>) => {
-        log.push(`step in ${ran[1].folder === folderOf('ModB') ? 'ModB' : ran[1].folder} ${await recorded('ModB') === undefined ? 'before' : 'after'} its manifest`);
-        return tasks.whyStepFailed(...ran);
+      whyStepFailed: (mod) => async (ran) => {
+        log.push(`step in ${mod.folder === folderOf('ModB') ? 'ModB' : mod.folder} ${await recorded('ModB') === undefined ? 'before' : 'after'} its manifest`);
+        return tasks.whyStepFailed(mod)(ran);
       },
     };
 
@@ -632,7 +633,7 @@ const MADE = [{ path: 'Mod.esp', vouchedFor: true }, ...ASSETS.map((path) => ({ 
 
 const COMPILE_MOD: BuildStep = { kind: 'compile', paths: ['Mod.esp'] };
 
-const STEP: BuildStep = { kind: 'task', task: 'Optimise', args: [], page: 'https://example.com/o' };
+const STEP: BuildStep = { kind: 'command', program: 'optimise', args: [] };
 
 const WITH_STEP = { steps: [COMPILE_MOD, STEP] };
 
@@ -653,11 +654,11 @@ async function aSourceMod(buildFile: Partial<BuildFile> = {}, made: readonly Mad
     for (const { path } of made) await put(`mods/Mod/${path}`, await readFile(join(onDisk.root, 'source', 'Mod', path.replace(/\.mohidden(?=\/|$)/g, '')), 'utf8').catch(() => 'built'));
     return { landed: [{ mod: 'Mod', compiled: [], refused: [], archivesRefused: [], made: [...made] }], refused: [] };
   });
-  const tasks = recordingTasks(['Optimise']);
-  const stepping = { ...tasks, whyStepFailed: async (...ran: Parameters<typeof tasks.whyStepFailed>) => {
+  const tasks = recordingTasks();
+  const stepping: StepTasks = { ...tasks, whyStepFailed: (mod) => async (ran) => {
     await fileSystemClockMovedOn();
     const failed = await step();
-    return typeof failed === 'string' ? failed : tasks.whyStepFailed(...ran);
+    return typeof failed === 'string' ? failed : tasks.whyStepFailed(mod)(ran);
   } };
   const trashed: string[] = [];
   const inTrash: Record<string, string> = {};
@@ -719,7 +720,7 @@ describe('build over an instance on disk', () => {
     expect(await status()).toMatchObject({ differing: [], namedByNoLine: [], gone: [] });
   });
 
-  it('records by its path alone a file a task changes, though a step before it made the file with its bytes (source.md, Build, story 3)', async () => {
+  it('records by its path alone a file a command step changes, though a step before it made the file with its bytes (source.md, Build, story 3)', async () => {
     const { build, status, recorded } = await aSourceMod(WITH_STEP, MADE, async () => { await put('mods/Mod/Mod.esp', 'cleaned'); });
 
     await build();
@@ -759,7 +760,7 @@ describe('build over an instance on disk', () => {
 
   it('stops when a step fails, and records what mEdit wrote, keeping the line of the file a step made before (source.md, Build, story 10)', async () => {
     let fails = false;
-    const { build, client, status, recorded } = await aSourceMod(WITH_STEP, MADE, async () => { await put('mods/Mod/made.dds', 'made'); return fails ? "step 'Optimise' exited with code 2" : undefined; });
+    const { build, client, status, recorded } = await aSourceMod(WITH_STEP, MADE, async () => { await put('mods/Mod/made.dds', 'made'); return fails ? "step 'optimise' exited with code 2" : undefined; });
     await build();
     client.setCommandHandler('build', async () => {
       await put('mods/Mod/Mod.esp', 'built again');
@@ -769,7 +770,7 @@ describe('build over an instance on disk', () => {
 
     const outcome = await build();
 
-    expect(outcome).toMatchObject({ landed: [{ mod: 'Mod', failure: "The build stopped as its step 'Optimise' exited with code 2." }] });
+    expect(outcome).toMatchObject({ landed: [{ mod: 'Mod', failure: "The build stopped as its step 'optimise' exited with code 2." }] });
     expect(pathsIn(await recorded())).toEqual(['Mod.esp', 'b.nif', 'made.dds', 'textures/c.dds']);
     expect(await status()).toMatchObject({ differing: [], namedByNoLine: [], gone: [] });
   });
@@ -866,10 +867,10 @@ describe('build over an instance on disk', () => {
     const ARCHIVE = [{ path: 'Mod - Main.ba2', vouchedFor: true }];
 
     it.each([
-      ['a file a task made', ['meshes/a.nif'], { 'Mod - Main.ba2': null }],
-      ['a file a task made, named in another case', ['MESHES/A.nif'], { 'Mod - Main.ba2': null }],
-      ['no file a task made', ['b.nif'], { 'Mod - Main.ba2': expect.any(String) as unknown }],
-    ])('records by its path alone an archive that packs %s, whose bytes follow the task', async (_, packs, expected) => {
+      ['a file a command step made', ['meshes/a.nif'], { 'Mod - Main.ba2': null }],
+      ['a file a command step made, named in another case', ['MESHES/A.nif'], { 'Mod - Main.ba2': null }],
+      ['no file a command step made', ['b.nif'], { 'Mod - Main.ba2': expect.any(String) as unknown }],
+    ])('records by its path alone an archive that packs %s, whose bytes follow the step', async (_, packs, expected) => {
       const pack: BuildStep = { kind: 'pack', archives: [{ path: 'Mod - Main.ba2', files: packs }] };
       const { build, recorded } = await aSourceMod({ steps: [STEP, pack] }, ARCHIVE, async () => { await put('mods/Mod/meshes/a.nif', 'made'); });
 

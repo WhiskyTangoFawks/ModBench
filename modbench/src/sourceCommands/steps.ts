@@ -1,23 +1,37 @@
 import { join } from 'node:path';
-import type { RunStep, TaskStep } from '../manifestAdapter/manifestAdapter';
+import type { MEditClient, ProgramEnvironment } from '../client';
+import type { CommandStep, RunStep, TaskStep } from '../manifestAdapter/manifestAdapter';
 import { errorMessage } from '../ports/errorMessage';
 import type { ScriptHost } from '../ports/scriptHost';
 import type { HostTasks } from '../ports/tasks';
+import type { ProgramEnd, ProgramOutput, Programs } from '../programs/programs';
 
-interface StepFolders {
+interface StepMod {
+  readonly name: string;
   readonly sourceFolder: string;
   readonly folder: string;
 }
 
-/** A build file's steps that run outside mEdit: a user task by its label (source.md, Build, story 13), and a Modbench script (story 16). */
+/** A build file's steps that run outside mEdit: a user task by its label, a Modbench script, and a program (source.md, Build,
+ *  stories 13 and 16). */
 export interface StepTasks {
   /** The label of each user task this machine has. */
   readonly labels: () => Promise<readonly string[]>;
-  /** Runs the step in the mod's folder, and answers why it did not exit with code 0, or nothing when it did. */
-  readonly whyStepFailed: (step: RunStep, folders: StepFolders) => Promise<string | undefined>;
+  /** Runs each step of one build of `mod` in its folder, answering why it did not exit with code 0. The build's command steps
+   *  write to one file, which its first empties (story 21). */
+  readonly whyStepFailed: (mod: StepMod) => (step: RunStep) => Promise<string | undefined>;
 }
 
-export function stepTasks<Task, P extends Task, C extends Task, L extends Task, Run>(host: HostTasks<Task, P, C, L, Run>, scripts: ScriptHost): StepTasks {
+const whyEnded = (end: ProgramEnd): string | undefined => {
+  if ('notOnPath' in end) return 'found no program of that name on PATH';
+  if ('notStarted' in end) return `did not start: ${end.notStarted}`;
+  if ('signal' in end) return `ended on signal ${end.signal}`;
+  return end.exitCode === 0 ? undefined : `exited with code ${end.exitCode}`;
+};
+
+export function stepTasks<Task, P extends Task, C extends Task, L extends Task, Run>(
+  host: HostTasks<Task, P, C, L, Run>, scripts: ScriptHost, programs: Programs, mEdit: Pick<MEditClient, 'programEnvironment'>,
+): StepTasks {
   const userTasks = async (): Promise<Task[]> => (await host.fetch()).filter((task) => host.isUserTask(task));
   const runTask = async ({ task, args }: TaskStep, folder: string): Promise<number | string> => {
     const found = (await userTasks()).find((held) => host.labelOf(held) === task);
@@ -26,26 +40,40 @@ export function stepTasks<Task, P extends Task, C extends Task, L extends Task, 
     if (typeof withArgs === 'string') return withArgs;
     return await exitCodeOf(host, withArgs.task) ?? `its task '${task}' ended with no exit code`;
   };
-  const runScript = async (step: Exclude<RunStep, TaskStep>, { sourceFolder, folder }: StepFolders): Promise<number | string> => {
+  const runScript = async (step: Exclude<RunStep, TaskStep | CommandStep>, { sourceFolder, folder }: StepMod): Promise<number | string> => {
     const interpreter = await scripts.interpreter();
     if (interpreter === undefined) return 'no Python interpreter is selected for this window: select one with Python: Select Interpreter';
     const script = step.kind === 'script' ? join(sourceFolder, step.script) : await scripts.defaultScript(step.name);
     if (script === undefined) return `Modbench ships no default script '${labelOf(step)}'`;
     return await exitCodeOf(host, host.scriptTask(labelOf(step), interpreter, [script, ...step.args], folder)) ?? 'it ended with no exit code';
   };
-  const run = (step: RunStep, folders: StepFolders): Promise<number | string> => (step.kind === 'task' ? runTask(step, folders.folder) : runScript(step, folders));
+  const runCommand = async ({ program, args }: CommandStep, { sourceFolder, folder }: StepMod, output: ProgramOutput, variables: ProgramEnvironment): Promise<string | undefined> => {
+    const why = whyEnded(await output.run({ program, args: args.map((arg) => arg.replaceAll('${source}', sourceFolder)), folder, variables }));
+    return why === undefined ? undefined : `step '${program}' ${why}; its output is in '${output.file}'`;
+  };
+  const run = (step: Exclude<RunStep, CommandStep>, mod: StepMod): Promise<number | string> => (step.kind === 'task' ? runTask(step, mod.folder) : runScript(step, mod));
   return {
     labels: async () => (await userTasks()).map((task) => host.labelOf(task)),
-    whyStepFailed: async (step, folders) => {
-      const label = labelOf(step);
-      const end = await run(step, folders).catch((err: unknown) => `'${label}' could not run: ${errorMessage(err)}`);
-      if (end === 0) return undefined;
-      return typeof end === 'number' ? `step '${label}' exited with code ${end}` : `step '${label}' did not run: ${end}`;
+    whyStepFailed: (mod) => {
+      let output: Promise<ProgramOutput> | undefined;
+      return async (step) => {
+        if (step.kind === 'command') {
+          // scripts.md, Running a Modbench script, story 2: what the program inherits may name another window's mEdit.
+          const variables = mEdit.programEnvironment();
+          if (variables === undefined) return `step '${step.program}' did not run: mEdit has no port yet, so the program could not reach it`;
+          return (output ??= programs.output(mod.name)).then((held) => runCommand(step, mod, held, variables))
+            .catch((err: unknown) => `step '${step.program}' did not run: ${errorMessage(err)}`);
+        }
+        const label = labelOf(step);
+        const end = await run(step, mod).catch((err: unknown) => `'${label}' could not run: ${errorMessage(err)}`);
+        if (end === 0) return undefined;
+        return typeof end === 'number' ? `step '${label}' exited with code ${end}` : `step '${label}' did not run: ${end}`;
+      };
     },
   };
 }
 
-const labelOf = (step: RunStep): string => {
+const labelOf = (step: Exclude<RunStep, CommandStep>): string => {
   switch (step.kind) {
     case 'task': return step.task;
     case 'script': return step.script;
