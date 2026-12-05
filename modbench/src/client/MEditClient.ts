@@ -47,13 +47,13 @@ export interface RecordIndexProgress {
   readonly refusal?: LoadOrderRefusal;
 }
 
-/** The backend process as the extension reports it: starting while it comes up, running while
- *  it answers, disconnected when it has gone, stopped when the extension took it down. */
 /** The environment a program inherits. */
 export type InheritedEnvironment = Readonly<Record<string, string | undefined>>;
 /** The variables a program needs to reach mEdit, over the environment it inherits. */
 export type ProgramEnvironment = (inherited: InheritedEnvironment) => Record<string, string>;
 
+/** The backend process as the extension reports it: starting while it comes up, running while
+ *  it answers, disconnected when it has gone, stopped when the extension took it down. */
 export type BackendStatus = 'starting' | 'running' | 'disconnected' | 'stopped';
 
 export function isMEditGone(status: BackendStatus): status is 'disconnected' | 'stopped' {
