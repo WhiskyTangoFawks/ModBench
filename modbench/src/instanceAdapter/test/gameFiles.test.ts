@@ -67,7 +67,7 @@ describe('the MO2 adapter\'s game files', () => {
     await put('game/Fallout4.exe', 'cccc');
     await put('depot_377162/Fallout4.exe', 'aaaa');
     await put('depot_377161/Data/b.dds', 'bbbb');
-    const place = { ...gamePlace(), depotDownloads: { kind: 'read', answer: [join(root, 'depot_377161'), join(root, 'depot_377162')] } } as const;
+    const place = { ...gamePlace(), depotDownloads: { kind: 'read', answer: ['377161', '377162'].map((depot) => ({ folder: join(root, `depot_${depot}`), depot, version: { kind: 'read', answer: '1' } })) } } as const;
 
     const found = await adapter.gameFiles(place, ['Data/b.dds', 'Fallout4.exe']);
 

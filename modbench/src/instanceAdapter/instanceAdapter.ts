@@ -94,8 +94,16 @@ interface PlaceDepots {
 /** The game's install in Steam's library. */
 export type SteamInstall = FoundGameFolder & PlaceDepots;
 
-/** Each depot download of the game's Steam app: a folder that holds the depot's files where the game folder holds them. */
-export type DepotDownloads = FileRead<readonly string[]>;
+/** A depot download of the game's Steam app: the folder that holds the depot's files where the game folder holds them, the
+ *  depot's ID, and the ID Steam gives the version downloaded. */
+export interface DepotDownload {
+  readonly folder: string;
+  readonly depot: string;
+  readonly version: FileRead<string>;
+}
+
+/** Each depot download of the game's Steam app. */
+export type DepotDownloads = FileRead<readonly DepotDownload[]>;
 
 export const NO_DEPOT_DOWNLOAD: DepotDownloads = { kind: 'read', answer: [] };
 

@@ -159,7 +159,7 @@ export function mo2GameFiles(
   };
   const gameFiles: InstanceAdapter['gameFiles'] = async ({ root, steamRoot, depotDownloads }, modFilePaths) => {
     if (depotDownloads.kind === 'unreadable') return { files: [], unreadable: Object.fromEntries(modFilePaths.map((path) => [path, depotDownloads.reason])) };
-    const places = [root, ...steamRoot === undefined ? [] : [steamRoot], ...depotDownloads.answer].map((at) => ({ at, find: caseBlindFinder(at) }));
+    const places = [root, ...steamRoot === undefined ? [] : [steamRoot], ...depotDownloads.answer.map(({ folder }) => folder)].map((at) => ({ at, find: caseBlindFinder(at) }));
     const files = new Map<string, GameFile>();
     const unreadable: Record<string, string> = {};
     for (const modFilePath of modFilePaths) {
