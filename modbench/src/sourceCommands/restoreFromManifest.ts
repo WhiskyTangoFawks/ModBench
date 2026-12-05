@@ -172,9 +172,12 @@ async function installationFilesFor(pass: FolderPass, manifest: Manifest): Promi
   return { held: named.flatMap(({ name }) => found.handed(name) ?? []) };
 }
 
+// instance-repository.md, Restore from manifest, story 9.
 const depotsNamed = (manifest: Manifest): string[] => manifest.packages.flatMap((pkg) => {
-  const depots = pkg.kind === 'gameFolder' ? Object.entries(pkg.host?.steam.depots ?? {}) : [];
-  return depots.length === 0 ? [] : [`its game folder package names ${depots.map(([id, version]) => `depot ${id} at version ${version}`).join(' and ')}`];
+  const steam = pkg.kind === 'gameFolder' ? pkg.host?.steam : undefined;
+  const depots = Object.entries(steam?.depots ?? {});
+  if (steam === undefined || depots.length === 0) return [];
+  return [`the Steam console fetches the depots its game folder package names with ${depots.map(([id, version]) => `'download_depot ${steam.app} ${id} ${version}'`).join(' and ')}`];
 });
 
 /** The mod folder whose files, by hash, stand for a source folder's. */

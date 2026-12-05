@@ -94,8 +94,20 @@ interface PlaceDepots {
 /** The game's install in Steam's library. */
 export type SteamInstall = FoundGameFolder & PlaceDepots;
 
-/** The game folder Modbench points at, and the Steam install when that is another folder, with the depots of the Steam install. */
-export type GamePlace = PlaceDepots & { readonly root: string; readonly steamRoot?: string };
+/** Each depot download of the game's Steam app: a folder that holds the depot's files where the game folder holds them. */
+export type DepotDownloads = FileRead<readonly string[]>;
+
+export const NO_DEPOT_DOWNLOAD: DepotDownloads = { kind: 'read', answer: [] };
+
+/** What Steam holds of the game: its install in Steam's library, and its depot downloads. */
+export interface SteamGame {
+  readonly install?: SteamInstall;
+  readonly depotDownloads: DepotDownloads;
+}
+
+/** The game folder Modbench points at, and the Steam install when that is another folder, with the depots of the Steam install
+ *  and the game's depot downloads. */
+export type GamePlace = PlaceDepots & { readonly root: string; readonly steamRoot?: string; readonly depotDownloads: DepotDownloads };
 
 /** Where deploy puts a mod's file in the game folder, none for a file it does not deploy. */
 export type DeployedPath = (pathInMod: string) => string | undefined;

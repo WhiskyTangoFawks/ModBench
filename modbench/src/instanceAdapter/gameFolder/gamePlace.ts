@@ -1,12 +1,12 @@
-import type { GameFolder, GamePlace, SteamInstall } from '../instanceAdapter';
+import type { GameFolder, GamePlace, SteamGame } from '../instanceAdapter';
 import { isWithin } from './pathWithin';
 
 const sameFolder = async (one: string, other: string): Promise<boolean> => await isWithin(one, other) && await isWithin(other, one);
 
-export async function gamePlaceOf(game: GameFolder, steam: SteamInstall | undefined): Promise<GamePlace | undefined> {
+export async function gamePlaceOf(game: GameFolder, { install, depotDownloads }: SteamGame): Promise<GamePlace | undefined> {
   if (game.kind !== 'found') return undefined;
-  if (steam === undefined) return { root: game.root, depots: [], depotProblems: [] };
-  const { steamApp, depots, depotProblems } = steam;
-  const steamRoot = await sameFolder(game.root, steam.root) ? {} : { steamRoot: steam.root };
-  return { root: game.root, ...steamRoot, steamApp, depots, depotProblems };
+  if (install === undefined) return { root: game.root, depots: [], depotProblems: [], depotDownloads };
+  const { steamApp, depots, depotProblems } = install;
+  const steamRoot = await sameFolder(game.root, install.root) ? {} : { steamRoot: install.root };
+  return { root: game.root, ...steamRoot, steamApp, depots, depotProblems, depotDownloads };
 }
