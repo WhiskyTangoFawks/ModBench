@@ -10,6 +10,17 @@ export interface HashedPath {
   readonly hash: string;
 }
 
+/** Where Steam holds a game file: its install, or the download of a depot, with the ID Steam gives the version downloaded and
+ *  the one the install records of that depot, none when it records none. */
+export type SteamHold =
+  | { readonly kind: 'install' }
+  | { readonly kind: 'depotDownload'; readonly depot: string; readonly version: Read<string>; readonly installed?: string };
+
+/** A game file by its path, with its hash and where Steam holds it; none when the game folder alone does. */
+export interface GameFileValue extends HashedPath {
+  readonly steam?: SteamHold;
+}
+
 /** A file of a folder: its own path, whether the mod manager excludes it, and its hash. */
 export interface FolderFile {
   readonly path: string;
@@ -46,7 +57,9 @@ export type StatusValues =
     /** Each downloaded file by name, with its entries; undefined when the downloads folder holds none of that name. */
     readonly downloadedFiles: ReadonlyMap<string, Read<{ readonly hash: string; readonly entries: readonly HashedPath[] } | undefined>>;
     /** The game files the folder's files may be, by their paths in the folder; none when the game folder was not found. */
-    readonly gameFiles: readonly HashedPath[] | undefined;
+    readonly gameFiles: readonly GameFileValue[] | undefined;
+    /** Why a folder that may hold more of them could not be read. */
+    readonly gameFilesUnreadable?: string;
     readonly repositoryPin: RepositoryPin;
   }
   | { readonly kind: 'unreadable'; readonly reason: string }

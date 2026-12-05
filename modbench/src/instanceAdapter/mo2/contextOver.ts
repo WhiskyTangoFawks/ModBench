@@ -1,5 +1,5 @@
 import { downloadsDirectoryResolver } from './downloadsDirectory';
-import { gameFolderResolver, steamInstallResolver } from '../gameFolder/gameFolderResolver';
+import { gameFolderResolver, steamGameResolver } from '../gameFolder/gameFolderResolver';
 import type { GameFolderSetting, Machine, WatcherExclude } from '../instanceAdapter';
 import { myGamesResolver } from '../gameFolder/myGames';
 import type { Mo2Context } from './mo2Context';
@@ -23,7 +23,7 @@ export function mo2Context({ instanceRoot, gameFolderSetting, watcherExclude, ho
   return {
     instanceRoot,
     resolveGameFolder: gameFolderResolver(gameFolderSetting, machine),
-    resolveSteamInstall: steamInstallResolver(machine),
+    resolveSteamGame: steamGameResolver(machine),
     resolveDownloadsFolder: downloadsDirectoryResolver(machine),
     resolveMyGames: myGamesResolver(instanceRoot, machine),
     watch: mo2Watch(instanceRoot, gameFolderSetting.changed, repository.changed, watcherExclude),

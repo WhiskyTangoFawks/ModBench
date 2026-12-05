@@ -5,7 +5,7 @@ import { pluginKey } from '../../loadOrderFileCodec/pluginsText';
 import type { NexusFileInfo } from '../../ports/nexusFileInfo';
 import {
   CHECK_THE_DISK, entryNotFound, filesWinningFirst, type ChangeListener, type Reread, isBareName, type DecideModOrder, type DownloadedFile, type DownloadedFileQuery, type DownloadedFiles, type DecidePluginOrder, type DownloadedFileMark, type EntryRef, type FileOrigin, type FileRead, type FileStamp,  type GameFile, type GamePlace, type HashedFile, type InstallationFile, type InstallOutcome, type InstalledPackage, type InstallPackage, type InstallTarget, type InstanceAdapter, type InstanceReading, type ModlistEntry, type ModOrderChange, type OriginFiles, type OriginFileMark, type OriginFileMarked, type ModFolder, type ModFolders, type ModMetadata, type NexusModFile, type OriginFile, type FomodAnswer, type PluginOrderChange, type PublisherTag, type PublisherTagChange, type Subscription } from '../../instanceAdapter/instanceAdapter';
-import { fileOriginOfPlugin } from '../../instanceAdapter/instanceAdapter';
+import { fileOriginOfPlugin, NO_DEPOT_DOWNLOAD } from '../../instanceAdapter/instanceAdapter';
 import { errorMessage } from '../../ports/errorMessage';
 import { COMMITTED, namesPlugin, NO_FILE_CHANGES } from '../../symbolNames/symbolNames';
 import { modOrderAfter, pluginOrderAfter } from './fakeOrderChanges';
@@ -354,7 +354,7 @@ export function fakeInstanceAdapter(reading: InstanceReading = readingFixture(),
     gameRelease: () => Promise.resolve(current.gameRelease),
     gameFolder: () => Promise.resolve(current.gameFolder),
     gameFolderOverlapping: (folder) => overlappedGameRoot(current.gameFolder, folder),
-    gamePlace: () => Promise.resolve(answers.place ?? (current.gameFolder.kind === 'found' ? { root: current.gameFolder.root, depots: [], depotProblems: [] } : undefined)),
+    gamePlace: () => Promise.resolve(answers.place ?? (current.gameFolder.kind === 'found' ? { root: current.gameFolder.root, depots: [], depotProblems: [], depotDownloads: NO_DEPOT_DOWNLOAD } : undefined)),
     nonSteamPrefix: () => Promise.resolve({ why: 'no Steam' }),
     profiles: () => unreadable('profiles', current.profiles),
     modOrder: () => unreadable('modOrder', { mods: current.mods, modFolders: current.modFolders?.all }),
@@ -410,11 +410,13 @@ export function fakeInstanceAdapter(reading: InstanceReading = readingFixture(),
       });
     },
     gameFilesTakenBy: (_place, folder, paths) => {
-      const taken = answers.gameFilesTaken?.get(basename(folder)) ?? { kind: 'read', answer: { gameFiles: [], notes: [] } };
+      const taken = answers.gameFilesTaken?.get(basename(folder)) ?? { gameFiles: [], notes: [], unreadable: {} };
       const asked = paths === undefined ? undefined : new Set(paths.map((path) => path.toLowerCase()));
-      return Promise.resolve(taken.kind === 'read' && asked !== undefined
-        ? { kind: 'read', answer: { ...taken.answer, gameFiles: taken.answer.gameFiles.filter(({ pathInFolder }) => asked.has(pathInFolder.toLowerCase())) } }
-        : taken);
+      const isAsked = (pathInFolder: string): boolean => asked === undefined || asked.has(pathInFolder.toLowerCase());
+      return Promise.resolve({
+        ...taken, gameFiles: taken.gameFiles.filter(({ pathInFolder }) => isAsked(pathInFolder)),
+        unreadable: Object.fromEntries(Object.entries(taken.unreadable).filter(([pathInFolder]) => isAsked(pathInFolder))),
+      });
     },
     modMetadata: (mod) => {
       const reason = answers.unreadableMetadata?.get(mod);

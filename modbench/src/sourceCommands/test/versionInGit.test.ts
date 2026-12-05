@@ -15,13 +15,13 @@ import { manifestIn, manifestText, writeManifestIn, type Manifest } from '../../
 import type { Message } from '../../ports/phrase';
 import { isRefused, type ModToVersionInGit } from '../../client';
 import { forAgent } from '../../ports/phrase';
-import type { InstallationFileReader } from '../../instanceAdapter/instanceAdapter';
+import { NO_DEPOT_DOWNLOAD, type InstallationFileReader } from '../../instanceAdapter/instanceAdapter';
 import { adapterOver } from '../../test/support/adapterOver';
 import { EXCLUSION_MARK, folderOf, folders, inSourceFolders, savedAll } from './sourceFoldersScene';
 import { onDisk, pathsIn, put, readManifest, REPOSITORY } from './onDiskScene';
 
 const textOf = (outcome: object) => ('message' in outcome ? { ...outcome, message: String(outcome.message) } : outcome);
-const GAME_PLACE = { root: '/game', depots: [], depotProblems: [] };
+const GAME_PLACE = { root: '/game', depots: [], depotProblems: [], depotDownloads: NO_DEPOT_DOWNLOAD };
 
 describe('sourceCommands versionInGit', () => {
   inSourceFolders();
@@ -383,7 +383,7 @@ describe('sourceCommands versionInGit', () => {
     const adapter = modsAt({
       ...hashed({ 'textures/a.dds': 'G', 'scripts/b.pex': 'B' }, '/instance/mods/ModC'),
       place: GAME_PLACE,
-      gameFilesTaken: new Map([['ModC', { kind: 'read', answer: { gameFiles: [file], notes: [] } }]]),
+      gameFilesTaken: new Map([['ModC', { gameFiles: [file], notes: [], unreadable: {} }]]),
     });
 
     await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), trash: vi.fn() }).versionInGit(['ModC'], { where: 'NewRepository', commit: true });
@@ -391,9 +391,9 @@ describe('sourceCommands versionInGit', () => {
     expect(handed[0]?.sourceFolder.assets).toEqual(['scripts/b.pex']);
   });
 
-  it.each<[string, { kind: 'unreadable'; reason: string } | { kind: 'read'; answer: { gameFiles: []; notes: string[] } }, string]>([
-    ['cannot be read', { kind: 'unreadable', reason: 'EACCES' }, 'EACCES'],
-    ['come with a note', { kind: 'read', answer: { gameFiles: [], notes: ['a game file differs in case'] } }, 'a game file differs in case'],
+  it.each<[string, { gameFiles: []; notes: string[]; unreadable: Record<string, string> }, string]>([
+    ['cannot be read', { gameFiles: [], notes: [], unreadable: { 'a.nif': 'EACCES' } }, 'EACCES'],
+    ['come with a note', { gameFiles: [], notes: ['a game file differs in case'], unreadable: {} }, 'a game file differs in case'],
   ])('refuses a mod whose game files %s, naming why, and commits the rest', async (_case, taken, reason) => {
     const { client, handed } = committing();
     const adapter = modsAt({ place: GAME_PLACE, gameFilesTaken: new Map([['ModC', taken]]) });

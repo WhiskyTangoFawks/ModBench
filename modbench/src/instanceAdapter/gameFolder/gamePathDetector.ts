@@ -4,7 +4,10 @@ import { readOrAbsent } from '../files';
 import type { Machine } from '../instanceAdapter';
 
 export interface GamePaths {
-  dataFolder: string;
+  /** None when no Steam library holds the game. */
+  dataFolder: string | undefined;
+  /** Where the Steam console's `download_depot` writes each app's depots; none when Windows' registry names no Steam. */
+  depotDownloadsFolder: string | undefined;
 }
 
 /** The per-release facts autodetection needs, already looked up from `tables/gamePaths.ts` —
@@ -23,23 +26,23 @@ function libraryEntries(content: string): { path: string; block: string }[] {
   });
 }
 
-const parseLibraryFoldersVdf = (content: string, appId: string): string | null =>
-  libraryEntries(content).find(({ block }) => block.includes(`"${appId}"`))?.path ?? null;
+const parseLibraryFoldersVdf = (content: string, appId: string): string | undefined =>
+  libraryEntries(content).find(({ block }) => block.includes(`"${appId}"`))?.path;
 
-export async function detectGamePaths(machine: Machine, game: GameAutodetect): Promise<GamePaths | null> {
+export async function detectGamePaths(machine: Machine, game: GameAutodetect): Promise<GamePaths> {
   return machine.platform === 'win32' ? detectWindows(machine, game) : detectLinux(machine, game);
 }
 
-async function findLibraryInVdfs(vdfPaths: string[], steamAppId: string): Promise<string | null> {
+async function findLibraryInVdfs(vdfPaths: string[], steamAppId: string): Promise<string | undefined> {
   for (const vdfPath of vdfPaths) {
     try {
       const library = parseLibraryFoldersVdf(await readFile(vdfPath, 'utf-8'), steamAppId);
-      if (library !== null) return library;
+      if (library !== undefined) return library;
     } catch {
       continue;
     }
   }
-  return null;
+  return undefined;
 }
 
 function windowsVdfPaths(steamPath: string): string[] {
@@ -60,20 +63,19 @@ export async function steamLibraries(steamRoot: string): Promise<string[]> {
   return [...new Set([steamRoot, ...libraryEntries(content).map(({ path }) => path)])];
 }
 
-function findSteamLibrary(machine: Machine, steamAppId: string): Promise<string | null> {
+function findSteamLibrary(machine: Machine, steamAppId: string): Promise<string | undefined> {
   return findLibraryInVdfs([join(linuxSteamRoot(machine), 'config', 'libraryfolders.vdf')], steamAppId);
 }
 
-async function detectLinux(machine: Machine, game: GameAutodetect): Promise<GamePaths | null> {
-  const library = await findSteamLibrary(machine, game.steamAppId);
-  if (!library) return null;
-  try {
-    const dataFolder = join(library, 'steamapps', 'common', game.steamFolderName, 'Data');
-    await access(dataFolder);
-    return { dataFolder };
-  } catch {
-    return null;
-  }
+async function dataFolderIn(library: string | undefined, game: GameAutodetect): Promise<string | undefined> {
+  if (!library) return undefined;
+  const dataFolder = join(library, 'steamapps', 'common', game.steamFolderName, 'Data');
+  return await access(dataFolder).then(() => true, () => false) ? dataFolder : undefined;
+}
+
+async function detectLinux(machine: Machine, game: GameAutodetect): Promise<GamePaths> {
+  const dataFolder = await dataFolderIn(await findSteamLibrary(machine, game.steamAppId), game);
+  return { dataFolder, depotDownloadsFolder: join(linuxSteamRoot(machine), 'ubuntu12_32', 'steamapps', 'content') };
 }
 
 /** The Proton prefix root (`steamapps/compatdata/<appid>/pfx`) for the release's Steam library,
@@ -85,16 +87,9 @@ export async function detectWinePrefix(machine: Machine, steamAppId: string): Pr
 
 const STEAM_KEY = 'HKCU\\Software\\Valve\\Steam';
 
-async function detectWindows(machine: Machine, game: GameAutodetect): Promise<GamePaths | null> {
-  try {
-    const steamPath = await machine.registryValue(STEAM_KEY, 'SteamPath');
-    if (!steamPath) return null;
-
-    const library = (await findLibraryInVdfs(windowsVdfPaths(steamPath), game.steamAppId)) ?? steamPath;
-    const dataFolder = join(library, 'steamapps', 'common', game.steamFolderName, 'Data');
-    await access(dataFolder);
-    return { dataFolder };
-  } catch {
-    return null;
-  }
+async function detectWindows(machine: Machine, game: GameAutodetect): Promise<GamePaths> {
+  const steamPath = await machine.registryValue(STEAM_KEY, 'SteamPath').catch(() => undefined);
+  if (!steamPath) return { dataFolder: undefined, depotDownloadsFolder: undefined };
+  const dataFolder = await dataFolderIn((await findLibraryInVdfs(windowsVdfPaths(steamPath), game.steamAppId)) ?? steamPath, game);
+  return { dataFolder, depotDownloadsFolder: join(steamPath, 'steamapps', 'content') };
 }

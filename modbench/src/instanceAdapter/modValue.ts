@@ -1,8 +1,10 @@
 import { join } from 'node:path';
 import { errorMessage } from '../ports/errorMessage';
-import type { FolderFile, FolderValue, HashedPath, PackagesAsked, RepositoryPin, StatusValues } from '../repositoriesLib/statusValues';
+import type { FolderFile, FolderValue, PackagesAsked, RepositoryPin, StatusValues } from '../repositoriesLib/statusValues';
 import { ownPathOf } from './excludedPaths';
 import type { FileRead, InstallationFile, InstanceAdapter } from './instanceAdapter';
+
+type ValuesRead = Extract<StatusValues, { kind: 'read' }>;
 
 type FolderReads = Pick<InstanceAdapter, 'filesIn' | 'originFileHash' | 'fileStamp' | 'exclusionMark'>;
 
@@ -36,12 +38,15 @@ export async function unheldFolderValueOver(reads: FolderReads, heldByGit: reado
 type ModReads = FolderReads & Pick<InstanceAdapter, 'downloadedFile' | 'gamePlace' | 'gameFilesTakenBy' | 'submodule' | 'sourceFolderTracked'>;
 
 // None when the game folder is not found.
-async function gameFilesOver(reads: ModReads, folder: string, paths: readonly string[]): Promise<FileRead<HashedPath[] | undefined>> {
+async function gameFilesOver(reads: ModReads, folder: string, paths: readonly string[]): Promise<Pick<ValuesRead, 'gameFiles' | 'gameFilesUnreadable'>> {
   const place = await reads.gamePlace();
-  if (place === undefined) return { kind: 'read', answer: undefined };
+  if (place === undefined) return { gameFiles: undefined };
   const taken = await reads.gameFilesTakenBy(place, folder, paths);
-  if (taken.kind === 'unreadable') return taken;
-  return { kind: 'read', answer: taken.answer.gameFiles.map(({ pathInFolder, hash }) => ({ path: pathInFolder, hash })) };
+  const [unreadable] = Object.values(taken.unreadable);
+  return {
+    gameFiles: taken.gameFiles.map(({ pathInFolder, hash, steam }) => ({ path: pathInFolder, hash, ...steam === undefined ? {} : { steam } })),
+    ...unreadable === undefined ? {} : { gameFilesUnreadable: unreadable },
+  };
 }
 
 async function pinOf(reads: ModReads, repository: string): Promise<RepositoryPin> {
@@ -59,10 +64,9 @@ export async function modValueOver(reads: ModReads, folder: string, asked: Packa
     const folderValue = await unheldFolderValueOver(reads, heldByGit, folder);
     const downloadedFiles = new Map<string, FileRead<InstallationFile | undefined>>();
     for (const name of asked.installationFiles) downloadedFiles.set(name, await reads.downloadedFile(name));
-    const gameFiles: FileRead<HashedPath[] | undefined> = asked.gameFiles === undefined ? { kind: 'read', answer: [] } : await gameFilesOver(reads, folder, asked.gameFiles);
-    if (gameFiles.kind === 'unreadable') return { kind: 'unreadable', reason: gameFiles.reason };
+    const gameRead = asked.gameFiles === undefined ? { gameFiles: [] } : await gameFilesOver(reads, folder, asked.gameFiles);
     const repositoryPin = asked.repository === undefined ? 'none' : await pinOf(reads, asked.repository);
-    return { kind: 'read', folder: folderValue, downloadedFiles, gameFiles: gameFiles.answer, repositoryPin };
+    return { kind: 'read', folder: folderValue, downloadedFiles, ...gameRead, repositoryPin };
   } catch (err) {
     return { kind: 'unreadable', reason: errorMessage(err) };
   }
