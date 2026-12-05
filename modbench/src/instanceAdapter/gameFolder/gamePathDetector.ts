@@ -5,6 +5,8 @@ import type { Machine } from '../instanceAdapter';
 
 export interface GamePaths {
   dataFolder: string;
+  /** Where the Steam console's `download_depot` writes each app's depots. */
+  depotDownloadsFolder: string;
 }
 
 /** The per-release facts autodetection needs, already looked up from `tables/gamePaths.ts` —
@@ -70,7 +72,7 @@ async function detectLinux(machine: Machine, game: GameAutodetect): Promise<Game
   try {
     const dataFolder = join(library, 'steamapps', 'common', game.steamFolderName, 'Data');
     await access(dataFolder);
-    return { dataFolder };
+    return { dataFolder, depotDownloadsFolder: join(linuxSteamRoot(machine), 'ubuntu12_32', 'steamapps', 'content') };
   } catch {
     return null;
   }
@@ -93,7 +95,7 @@ async function detectWindows(machine: Machine, game: GameAutodetect): Promise<Ga
     const library = (await findLibraryInVdfs(windowsVdfPaths(steamPath), game.steamAppId)) ?? steamPath;
     const dataFolder = join(library, 'steamapps', 'common', game.steamFolderName, 'Data');
     await access(dataFolder);
-    return { dataFolder };
+    return { dataFolder, depotDownloadsFolder: join(steamPath, 'steamapps', 'content') };
   } catch {
     return null;
   }

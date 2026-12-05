@@ -9,7 +9,7 @@ import { INSTALLED_DEPOT, writeAppManifestOfDepot } from './steamAppManifestFixt
 import { GAME_FOLDER_SETTING_ID } from '../../test/support/gameFolderSetting';
 import { onPosix, onWindows } from '../../test/support/platform';
 import { instanceOnDisk, qSettingsPath, settingsNaming, mo2InstanceHolding, type HeldInstance, gameOnDisk } from '../../test/support/instanceOnDisk';
-import { steamGameIn, steamIn, steamPrefixIn, FO4_APP_ID, libraryFolders } from './steamOnDisk';
+import { depotDownloadIn, steamGameIn, steamIn, steamPrefixIn, FO4_APP_ID, libraryFolders } from './steamOnDisk';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { versionInfo, windowsProgram } from './windowsProgram';
 import { expectKind } from '../../test/support/expectKind';
@@ -197,7 +197,35 @@ describe('where the game is, beside the Steam install', () => {
 
     const { game, place } = await placeOf(machine);
 
-    expect(place).toEqual({ root: game, steamRoot: steamGameIn(base), steamApp: 377160, depots: [INSTALLED_DEPOT], depotProblems: [] });
+    expect(place).toEqual({ root: game, steamRoot: steamGameIn(base), steamApp: 377160, depots: [INSTALLED_DEPOT], depotProblems: [], depotDownloads: [] });
+  });
+
+  it.each<NodeJS.Platform>(['linux', 'win32'])('holds each depot download of the game\'s app, where the Steam console writes it on %s', async (platform) => {
+    const base = await mkdtemp(join(tmpdir(), 'medit-steamlib-'));
+    dirs.push(base);
+    const machine = { ...await steamIn(base), platform };
+    const downloads = [await depotDownloadIn(base, platform, '377161'), await depotDownloadIn(base, platform, '377162')];
+    await depotDownloadIn(base, platform, '221', '220');
+
+    const { place } = await placeOf(machine);
+
+    expect(place?.depotDownloads).toEqual(downloads);
+  });
+
+  onPosix.it.skipIf(process.getuid?.() === 0)('(Windows has no POSIX mode bits, and root reads every folder) holds no depot download, saying why, when the app\'s depot downloads cannot be listed', async () => {
+    const base = await mkdtemp(join(tmpdir(), 'medit-steamlib-'));
+    dirs.push(base);
+    const machine = { ...await steamIn(base), platform: 'linux' as const };
+    const app = dirname(await depotDownloadIn(base, 'linux', '377162'));
+    await chmod(app, 0o000);
+
+    try {
+      const { place } = await placeOf(machine);
+
+      expect([place?.depotDownloads, place?.depotProblems]).toEqual([[], [expect.stringMatching(new RegExp(`^${app} could not be listed: .*EACCES`)) as unknown]]);
+    } finally {
+      await chmod(app, 0o755);
+    }
   });
 
   it.each<[string, string, Partial<Machine>]>([
@@ -206,7 +234,7 @@ describe('where the game is, beside the Steam install', () => {
   ])('holds no Steam install when %s', async (_, gameName, machine) => {
     const { game, place } = await placeOf(machine, gameName);
 
-    expect(place).toEqual({ root: game, depots: [], depotProblems: [] });
+    expect(place).toEqual({ root: game, depots: [], depotProblems: [], depotDownloads: [] });
   });
 });
 
@@ -822,7 +850,7 @@ describe('the MO2 Instance adapter', () => {
         try {
           await mkdir(join(game, 'Data'));
 
-          expect(await adapterOver(root, { gameFolderSettingValue: game }).gamePlace()).toEqual({ root: game, depots: [], depotProblems: [] });
+          expect(await adapterOver(root, { gameFolderSettingValue: game }).gamePlace()).toEqual({ root: game, depots: [], depotProblems: [], depotDownloads: [] });
         } finally {
           await rm(game, { recursive: true, force: true });
         }
@@ -847,7 +875,7 @@ describe('the MO2 Instance adapter', () => {
         const { game, expected } = await arrange(base, steamGameIn(base));
 
         expect(await adapterOver(root, { gameFolderSettingValue: game, machine }).gamePlace()).toEqual({
-          ...expected, steamApp: 377160, depots: [INSTALLED_DEPOT], depotProblems: [],
+          ...expected, steamApp: 377160, depots: [INSTALLED_DEPOT], depotProblems: [], depotDownloads: [],
         });
       });
 

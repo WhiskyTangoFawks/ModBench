@@ -72,7 +72,7 @@ async function placed(path: string, body: string, at: Date = LONG_AGO): Promise<
   return path;
 }
 
-const gamePlace = (root: string): GamePlace => ({ root, depots: [], depotProblems: [] });
+const gamePlace = (root: string): GamePlace => ({ root, depots: [], depotProblems: [], depotDownloads: [] });
 const gameHash = async (adapter: InstanceAdapter, root: string, path: string): Promise<string | undefined> =>
   (await adapter.gameFiles(gamePlace(root), [path])).files[0]?.hash;
 

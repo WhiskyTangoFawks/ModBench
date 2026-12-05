@@ -20,7 +20,7 @@ async function instance() {
   return adapterOver(root);
 }
 
-const gamePlace = (): GamePlace => ({ root: join(root, 'game'), depots: [], depotProblems: [] });
+const gamePlace = (): GamePlace => ({ root: join(root, 'game'), depots: [], depotProblems: [], depotDownloads: [] });
 
 async function put(path: string, text = 'x'): Promise<void> {
   await mkdir(dirname(join(root, path)), { recursive: true });
@@ -58,6 +58,24 @@ describe('the MO2 adapter\'s game files', () => {
       { root: join(root, 'steam'), path: 'Data/Meshes/A.nif', hash: HASH_OF_AAAA },
       { root: join(root, 'steam'), path: 'Data/b.dds', hash: HASH_OF_BBBB },
       { root: join(root, 'game'), path: 'Data/b.dds', hash: HASH_OF_CCCC },
+      { root: join(root, 'game'), path: 'Fallout4.exe', hash: HASH_OF_CCCC },
+    ]));
+  });
+
+  it('hands each depot download\'s files beside the game folder\'s, each with the folder it is in', async () => {
+    const adapter = await instance();
+    await put('game/Fallout4.exe', 'cccc');
+    await put('depot_377162/Fallout4.exe', 'aaaa');
+    await put('depot_377161/Data/b.dds', 'bbbb');
+    const place = { ...gamePlace(), depotDownloads: [join(root, 'depot_377161'), join(root, 'depot_377162')] };
+
+    const found = await adapter.gameFiles(place, ['Data/b.dds', 'Fallout4.exe']);
+
+    expect(found.unreadable).toEqual({});
+    expect(found.files).toHaveLength(3);
+    expect(found.files).toEqual(expect.arrayContaining([
+      { root: join(root, 'depot_377161'), path: 'Data/b.dds', hash: HASH_OF_BBBB },
+      { root: join(root, 'depot_377162'), path: 'Fallout4.exe', hash: HASH_OF_AAAA },
       { root: join(root, 'game'), path: 'Fallout4.exe', hash: HASH_OF_CCCC },
     ]));
   });

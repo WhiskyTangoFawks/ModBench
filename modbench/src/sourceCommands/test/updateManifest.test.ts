@@ -83,7 +83,7 @@ const download = (name: string, entries: Record<string, string>, metadata: Parti
 interface Game { readonly place: GamePlace; readonly files: readonly GameFileTaken[] }
 
 const place = (files: Record<string, string>, installed: Partial<GamePlace> = {}, pathsInFolder: Record<string, string> = {}): Game => ({
-  place: { root: '/game', depots: [], depotProblems: [], ...installed },
+  place: { root: '/game', depots: [], depotProblems: [], depotDownloads: [], ...installed },
   files: Object.entries(files).map(([path, hash]) => ({ root: '/game', path, hash: hashOf(hash), pathInFolder: pathsInFolder[path] ?? path })),
 });
 
@@ -606,7 +606,7 @@ describe('update manifest', () => {
     });
 
     it('names Steam as the game folder\'s host, with its depots, and notes why the install gave fewer depots than it holds', async () => {
-      const place: GamePlace = { root: '/game', steamApp: 377160, depots: [{ id: '1', version: '11' }], depotProblems: ['appmanifest_377160.acf records no installed depot'] };
+      const place: GamePlace = { root: '/game', steamApp: 377160, depots: [{ id: '1', version: '11' }], depotProblems: ['appmanifest_377160.acf records no installed depot'], depotDownloads: [] };
       const { update, manifestHeld } = await over({ files: { ModA: { 'a.nif': HA } }, answers: { place, gameFilesTaken: taken('a.nif', HA) } });
 
       const result = await update(['ModA']);
@@ -617,7 +617,7 @@ describe('update manifest', () => {
     });
 
     it('names Steam as the host of files only the Steam install holds, though the game folder is a stock one', async () => {
-      const place: GamePlace = { root: '/game', steamRoot: '/steam', steamApp: 377160, depots: [{ id: '1', version: '11' }], depotProblems: [] };
+      const place: GamePlace = { root: '/game', steamRoot: '/steam', steamApp: 377160, depots: [{ id: '1', version: '11' }], depotProblems: [], depotDownloads: [] };
       const gameFiles = [{ root: '/steam', path: 'Data/a.nif', hash: HA, pathInFolder: 'a.nif' }];
       const { update, manifestHeld } = await over({ files: { ModA: { 'a.nif': HA } }, answers: { place, gameFilesTaken: new Map([['ModA', read({ gameFiles, notes: [] })]]) } });
 
@@ -627,7 +627,7 @@ describe('update manifest', () => {
     });
 
     it('notes no depot problem when no mod of the update takes a file from the game', async () => {
-      const place: GamePlace = { root: '/game', depots: [], depotProblems: ['appmanifest_377160.acf records no installed depot'] };
+      const place: GamePlace = { root: '/game', depots: [], depotProblems: ['appmanifest_377160.acf records no installed depot'], depotDownloads: [] };
       const { update } = await over({ answers: { place } });
 
       expect((await update(['ModA'])).repositoryNotes).toEqual([]);
@@ -1049,7 +1049,7 @@ describe('a mod\'s files that the game folder holds', () => {
   describe('when the Steam install is not the game folder', () => {
     const heldAt = (root: string, files: Record<string, string>): GameFileTaken[] =>
       Object.entries(files).map(([path, hash]) => ({ root, path, hash: hashOf(hash), pathInFolder: path }));
-    const steam: GamePlace = { root: '/game', steamRoot: '/steam', steamApp: 377160, depots: [{ id: '1', version: '11' }], depotProblems: [] };
+    const steam: GamePlace = { root: '/game', steamRoot: '/steam', steamApp: 377160, depots: [{ id: '1', version: '11' }], depotProblems: [], depotDownloads: [] };
     const named = { kind: 'gameFolder', host: { steam: { app: 377160, depots: { 1: '11' } } } };
 
     it('name Steam as the host of files the Steam install holds byte for byte, though the game folder holds the file too', async () => {

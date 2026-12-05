@@ -157,8 +157,8 @@ export function mo2GameFiles(
     const hashed = await gameFileHash(join(root, ...found.answer));
     return hashed.kind === 'unreadable' ? hashed : { kind: 'read', answer: { root, path, hash: hashed.answer.hash } };
   };
-  const gameFiles: InstanceAdapter['gameFiles'] = async ({ root, steamRoot }, modFilePaths) => {
-    const places = [root, ...steamRoot === undefined ? [] : [steamRoot]].map((at) => ({ at, find: caseBlindFinder(at) }));
+  const gameFiles: InstanceAdapter['gameFiles'] = async ({ root, steamRoot, depotDownloads }, modFilePaths) => {
+    const places = [root, ...steamRoot === undefined ? [] : [steamRoot], ...depotDownloads].map((at) => ({ at, find: caseBlindFinder(at) }));
     const files = new Map<string, GameFile>();
     const unreadable: Record<string, string> = {};
     for (const modFilePath of modFilePaths) {

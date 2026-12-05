@@ -21,7 +21,7 @@ import { EXCLUSION_MARK, folderOf, folders, inSourceFolders, savedAll } from './
 import { onDisk, pathsIn, put, readManifest, REPOSITORY } from './onDiskScene';
 
 const textOf = (outcome: object) => ('message' in outcome ? { ...outcome, message: String(outcome.message) } : outcome);
-const GAME_PLACE = { root: '/game', depots: [], depotProblems: [] };
+const GAME_PLACE = { root: '/game', depots: [], depotProblems: [], depotDownloads: [] };
 
 describe('sourceCommands versionInGit', () => {
   inSourceFolders();

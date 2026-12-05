@@ -89,6 +89,8 @@ interface PlaceDepots {
   readonly steamApp?: number;
   readonly depots: readonly Depot[];
   readonly depotProblems: readonly string[];
+  /** Each depot download of the Steam app, a folder that holds the depot's files where the game folder holds them. */
+  readonly depotDownloads: readonly string[];
 }
 
 /** The game's install in Steam's library. */
