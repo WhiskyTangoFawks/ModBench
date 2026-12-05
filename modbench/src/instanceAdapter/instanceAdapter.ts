@@ -92,7 +92,7 @@ interface PlaceDepots {
 }
 
 /** The game's install in Steam's library. */
-export type SteamInstall = FoundGameFolder & PlaceDepots;
+type SteamInstall = FoundGameFolder & PlaceDepots;
 
 /** A depot download of the game's Steam app: the folder that holds the depot's files where the game folder holds them, the
  *  depot's ID, and the ID Steam gives the version downloaded. */

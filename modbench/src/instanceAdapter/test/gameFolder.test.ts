@@ -222,7 +222,7 @@ describe('where the game is, beside the Steam install', () => {
   it.each<[string, Uint8Array | undefined, FileRead<string>]>([
     ['the version its state file records, as Steam names it', Buffer.from('4d4f343268c545f7da982651', 'hex'), { kind: 'read', answer: '5847529232406005096' }],
     ['why its version is unknown when it has no state file', undefined, { kind: 'unreadable', reason: 'state_377160_377162.patch is missing' }],
-    ['why its version is unknown when its state file is not one Modbench reads', Buffer.from('MO42abc'), { kind: 'unreadable', reason: 'state_377160_377162.patch is not a depot state Modbench reads' }],
+    ['why its version is unknown when its state file is not one Modbench reads', Buffer.from('MO42abc'), { kind: 'unreadable', reason: 'state_377160_377162.patch could not be read: it is not a depot state Modbench reads' }],
   ])('holds with a depot download %s', async (_case, state, version) => {
     const base = await mkdtemp(join(tmpdir(), 'medit-steamlib-'));
     dirs.push(base);

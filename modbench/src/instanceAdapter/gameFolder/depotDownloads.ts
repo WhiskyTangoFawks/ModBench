@@ -1,19 +1,16 @@
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readOrAbsent, readOrReason } from '../files';
 import type { DepotDownload, DepotDownloads, FileRead } from '../instanceAdapter';
+import { depotVersionAt } from './depotState';
 
 const DEPOT = /^depot_(\d+)$/;
-const STATE_MAGIC = 'MO42';
 
-// The state file Steam writes beside a depot download: `MO42`, then the version's manifest ID as a little-endian u64.
+// The state file Steam writes beside a depot download.
 async function versionIn(app: string, file: string): Promise<FileRead<string>> {
-  const read = await readOrReason(() => readOrAbsent(() => readFile(join(app, file)), undefined));
+  const read = await readOrReason(() => depotVersionAt(join(app, file)));
   if (read.kind === 'unreadable') return { kind: 'unreadable', reason: `${file} could not be read: ${read.reason}` };
-  const bytes = read.answer;
-  if (bytes === undefined) return { kind: 'unreadable', reason: `${file} is missing` };
-  if (bytes.length < 12 || bytes.toString('latin1', 0, 4) !== STATE_MAGIC) return { kind: 'unreadable', reason: `${file} is not a depot state Modbench reads` };
-  return { kind: 'read', answer: bytes.readBigUInt64LE(4).toString() };
+  return read.answer === undefined ? { kind: 'unreadable', reason: `${file} is missing` } : { kind: 'read', answer: read.answer };
 }
 
 /** Each depot download of `appId` in `depotDownloadsFolder`, with its version, in the order of the depot IDs. */

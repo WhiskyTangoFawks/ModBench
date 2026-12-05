@@ -1,6 +1,6 @@
 import { basename } from 'node:path';
 import { filesNoPackageHolds, isAddress, ordinal, type Manifest, type ManifestPackage, type NexusFile } from '../manifestAdapter/manifestAdapter';
-import type { Depot, GameFileTaken, InstallationFile, InstanceAdapter } from '../instanceAdapter/instanceAdapter';
+import type { Depot, DepotDownload, GameFileTaken, InstallationFile, InstanceAdapter } from '../instanceAdapter/instanceAdapter';
 
 /** A file of a folder by its own path, with its hash. */
 export interface HashedModFile {
@@ -8,12 +8,14 @@ export interface HashedModFile {
   readonly hash: string;
 }
 
-/** The game files a mod's files may be, each with the folder that holds it, and the Steam app and depots recorded as installed in `steamAt`. */
+/** The game files a mod's files may be, each with the folder that holds it, the Steam app and depots recorded as installed in
+ *  `steamAt`, and the depot downloads of the game's app. */
 export interface GameHeld {
   readonly files: readonly (Omit<GameFileTaken, 'pathInFolder'> & { readonly pathInFolder?: string })[];
   readonly steamApp?: number;
   readonly steamAt?: string;
   readonly depots: readonly Depot[];
+  readonly depotDownloads: readonly DepotDownload[];
 }
 
 export interface DownloadedFile {
@@ -66,21 +68,49 @@ export interface Recorded {
   /** The held packages this machine lacks, and the changed files no present package holds that one of them might. */
   readonly missingPackages: readonly string[];
   readonly hiddenFiles: readonly string[];
-  /** Why a package of the manifest names no host the downloaded file's metadata would have given. */
+  /** Why a package of the manifest names no host the downloaded file's metadata would have given, or no depot version a clone
+   *  needs, and each depot the mod needs at two versions. */
   readonly notes: readonly string[];
 }
 
 const holds = (files: readonly { readonly hash: string }[], file: HashedModFile): boolean => files.some((held) => held.hash === file.hash);
 
-// The store that holds the game's files, none unless the Steam install holds the bytes of every file taken; the held manifest's host while the files it takes from the game keep their bytes.
-function gameFolderPackage(game: GameHeld, taken: readonly HashedModFile[], held: Manifest | undefined): ManifestPackage {
-  const steamHolds = (file: HashedModFile): boolean => game.files.some((one) => one.root === game.steamAt && one.hash === file.hash);
-  if (game.steamApp === undefined || !taken.every(steamHolds)) return { kind: 'gameFolder' };
+const rootsHolding = (game: GameHeld, file: HashedModFile): string[] => game.files.flatMap((one) => (one.hash === file.hash ? [one.root] : []));
+
+const steamHolds = (game: GameHeld, file: HashedModFile): boolean => game.steamApp !== undefined
+  && rootsHolding(game, file).some((root) => root === game.steamAt || game.depotDownloads.some(({ folder }) => folder === root));
+
+const named = (paths: readonly HashedModFile[]): string => paths.map(({ path }) => `'${path}'`).join(', ');
+
+// The store that holds the game's files, none unless the Steam install or a depot download of its app holds the bytes of every
+// file taken; the held manifest's host while the files it takes from the game keep their bytes. Each depot is at the install's
+// version unless only its depot download holds some of the files taken.
+function gameFolderPackage(game: GameHeld, taken: readonly HashedModFile[], held: Manifest | undefined): { package: ManifestPackage; notes: string[] } {
+  if (game.steamApp === undefined || !taken.every((file) => steamHolds(game, file))) return { package: { kind: 'gameFolder' }, notes: [] };
   const kept = held?.packages.find((pkg) => pkg.kind === 'gameFolder');
   const sameFiles = taken.every(({ path, hash }) => held?.files.get(path) === hash);
-  if (kept?.kind === 'gameFolder' && kept.host !== undefined && sameFiles) return kept;
-  const depots = game.depots.length === 0 ? undefined : Object.fromEntries(game.depots.map(({ id, version }) => [id, version]));
-  return { kind: 'gameFolder', host: { steam: { app: game.steamApp, ...depots === undefined ? {} : { depots } } } };
+  if (kept?.kind === 'gameFolder' && kept.host !== undefined && sameFiles) return { package: kept, notes: [] };
+  const inSteam = (file: HashedModFile): boolean => rootsHolding(game, file).includes(game.steamAt ?? '');
+  const depots = new Map(game.depots.map(({ id, version }) => [id, version]));
+  const notes: string[] = [];
+  for (const { folder, depot, version } of game.depotDownloads) {
+    const only = taken.filter((file) => !inSteam(file) && rootsHolding(game, file).includes(folder));
+    if (only.length === 0) continue;
+    if (version.kind === 'unreadable') {
+      depots.delete(depot);
+      notes.push(`its manifest names no version of depot ${depot}, though only its depot download holds the bytes of ${named(only)}: ${version.reason}`);
+      continue;
+    }
+    const otherBytes = (file: HashedModFile): boolean => game.files.some((one) =>
+      one.root === folder && (one.pathInFolder ?? one.path).toLowerCase() === file.path.toLowerCase() && one.hash !== file.hash);
+    const installed = taken.filter((file) => inSteam(file) && otherBytes(file));
+    if (installed.length > 0) {
+      const installVersion = depots.has(depot) ? `, ${depots.get(depot)},` : '';
+      notes.push(`it needs depot ${depot} at two versions: the Steam install's${installVersion} holds the bytes of ${named(installed)}, and its depot download's, ${version.answer}, of ${named(only)}; its manifest names ${version.answer}`);
+    }
+    depots.set(depot, version.answer);
+  }
+  return { package: { kind: 'gameFolder', host: { steam: { app: game.steamApp, ...depots.size === 0 ? {} : { depots: Object.fromEntries(depots) } } } }, notes };
 }
 
 export const packageKey = (pkg: ManifestPackage): string => (pkg.kind === 'installationFile' ? `installationFile:${pkg.name}` : pkg.kind);
@@ -107,10 +137,9 @@ export function buildManifest(
   const downloadHolder = (one: DownloadedFile, file: HashedModFile): Holder[] =>
     (holds(one.file.entries, file) ? [{ download: one, hosted: one.package.host !== undefined }] : []);
   for (const file of files) {
-    const steamHolds = game?.steamApp !== undefined && game.files.some((one) => one.root === game.steamAt && one.hash === file.hash);
     const holders: Holder[] = [
       ...installationFile === undefined ? [] : downloadHolder(installationFile, file),
-      ...game === undefined || !holds(game.files, file) ? [] : [{ hosted: steamHolds }],
+      ...game === undefined || !holds(game.files, file) ? [] : [{ hosted: steamHolds(game, file) }],
       ...[...used, ...others.filter((other) => !used.includes(other))].filter((one) => one !== installationFile).flatMap((one) => downloadHolder(one, file)),
     ];
     const unchanged = held?.files.get(file.path) === file.hash;
@@ -127,12 +156,13 @@ export function buildManifest(
     if (holder.download === undefined) takenFromTheGame.push(file);
     else if (!used.includes(holder.download)) used.push(holder.download);
   }
+  const gameFolder = takenFromTheGame.length === 0 || game === undefined ? undefined : gameFolderPackage(game, takenFromTheGame, held);
   const heldAt = (pkg: ManifestPackage): number => held?.packages.findIndex((one) => packageKey(one) === packageKey(pkg)) ?? -1;
   const rank = (pkg: ManifestPackage): number => (heldAt(pkg) < 0 ? Infinity : heldAt(pkg));
   const manifest: Manifest = {
     packages: [
       ...used.map(({ package: pkg }) => pkg),
-      ...takenFromTheGame.length === 0 || game === undefined ? [] : [gameFolderPackage(game, takenFromTheGame, held)],
+      ...gameFolder === undefined ? [] : [gameFolder.package],
       ...unplaced.length === 0 ? [] : missing,
     ].sort((a, b) => rank(a) - rank(b)),
     exclude,
@@ -145,7 +175,10 @@ export function buildManifest(
     ...game === undefined || takenFromTheGame.length === 0 ? [] : game.files.map((one) => ({ path: one.pathInFolder ?? one.path, hash: one.hash })),
     ...unplaced,
   ];
-  const notes = used.flatMap(({ file }) => file.pageUnreadable === undefined ? [] : [`the page of ${basename(file.path)} could not be read, so its manifest names no host: ${file.pageUnreadable}`]);
+  const notes = [
+    ...used.flatMap(({ file }) => file.pageUnreadable === undefined ? [] : [`the page of ${basename(file.path)} could not be read, so its manifest names no host: ${file.pageUnreadable}`]),
+    ...gameFolder?.notes ?? [],
+  ];
   return {
     manifest, heldFiles, notes, hiddenFiles, missingPackages: missing.flatMap((pkg) => (pkg.kind === 'installationFile' ? [pkg.name] : [])),
     ...filesNoPackageHolds(manifest, packageFiles),
