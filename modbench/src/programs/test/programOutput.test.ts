@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join } from 'node:path';
+import { delimiter, join, relative } from 'node:path';
 import { onPosix, onWindows } from '../../test/support/platform';
 import { programsIn, type ProgramOutput } from '../programs';
 
@@ -61,12 +61,13 @@ describe('a program run into an output', () => {
   });
 
   it.each([
-    ['runs a program a path names', process.execPath, { exitCode: 0 }],
-    ['answers why a program a path names, which holds no file, did not start', join('gone', 'program'), { notStarted: expect.stringContaining(`no file is at '`) as unknown }],
+    ['runs a program a path from the folder names', (folder: string) => relative(folder, process.execPath), () => ({ exitCode: 0 })],
+    ['answers why a program a path from the folder names, which holds no file, did not start', () => join('gone', 'program'),
+      (folder: string) => ({ notStarted: `no file is at '${join(folder, 'gone', 'program')}'` })],
   ])('%s, never that PATH holds no program of its name', async (_case, program, end) => {
-    const output = await programsIn(aFolder()).output('Mod');
+    const [folder, output] = [aFolder(), await programsIn(aFolder()).output('Mod')];
 
-    expect(await output.run({ program, args: ['-e', ''], folder: aFolder(), variables: NO_VARIABLES })).toEqual(end);
+    expect(await output.run({ program: program(folder), args: ['-e', ''], folder, variables: NO_VARIABLES })).toEqual(end(folder));
   });
 
   onWindows.it('runs a batch file by its name on PATH, as Windows runs one, each argument reaching it as written through the line the batch file passes on', async () => {

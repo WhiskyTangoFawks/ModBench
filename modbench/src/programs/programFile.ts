@@ -41,7 +41,7 @@ const META = /([()\][%!^"`<>&|;, *?])/g;
 const escaped = (text: string): string => text.replace(META, '^$1');
 const quoted = (arg: string): string => `"${arg.replace(/(\\*)("|$)/g, (_, backslashes: string, end: string) => `${backslashes}${backslashes}${end === '"' ? '""' : ''}`)}"`;
 
-export type Start = { readonly command: string; readonly args: readonly string[]; readonly verbatim: boolean } | { readonly refused: string };
+type Start = { readonly command: string; readonly args: readonly string[]; readonly verbatim: boolean } | { readonly refused: string };
 
 /** How `file` starts: itself, or on Windows, when it is no executable, through cmd.exe as Windows runs it. */
 export function startOf(file: string, args: readonly string[], environment: Environment): Start {
