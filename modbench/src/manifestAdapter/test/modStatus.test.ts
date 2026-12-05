@@ -241,6 +241,17 @@ describe('a mod\'s status against its manifest', () => {
       }));
     });
 
+    it('names a depot its files need at two versions though the game folder package names no host', async () => {
+      const download = { kind: 'depotDownload', depot: '2', version: { kind: 'read', answer: '22' } } as const;
+      const packages: ManifestPackage[] = [{ kind: 'gameFolder' }];
+      gameFiles = [{ path: 'a.nif', hash: HELLO, steam: { kind: 'install' } }, { path: 'a.nif', hash: EDITED, steam: download }, { path: 'b.nif', hash: PACK, steam: download }];
+      await write('a.nif', HELLO);
+      await write('b.nif', PACK);
+      await manifested(manifest({ 'a.nif': HELLO, 'b.nif': PACK }, { packages }));
+
+      expect((await status()).depotsAtTwoVersions).toEqual([{ depot: '2', version: { kind: 'read', answer: '22' }, only: ['b.nif'], atInstall: ['a.nif'] }]);
+    });
+
     it('names a depot its host names no version of, though only its download holds the bytes of some of its files (Status, story 2)', async () => {
       const version = { kind: 'unreadable', reason: 'EACCES' } as const;
       const packages: ManifestPackage[] = [{ kind: 'gameFolder', host: { steam: { app: 1, depots: { 1: '11' } } } }];

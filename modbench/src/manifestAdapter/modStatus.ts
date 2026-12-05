@@ -46,7 +46,7 @@ export interface ModStatus {
   readonly packagesLacking: readonly string[];
   /** Each depot the files need at two versions: the Steam install's for some, its download's for others. */
   readonly depotsAtTwoVersions: readonly DepotDownloaded[];
-  /** Each depot only whose download holds some of the files, of which the game folder package's host names no version. */
+  /** Each depot whose download alone holds some of the files, and of which the game folder package's host names no version. */
   readonly depotsNamedAtNoVersion: readonly DepotDownloaded[];
   /** The manifest's path as the folder spells it; none when the folder holds none or it cannot be read. */
   readonly manifestFile?: string;
@@ -160,19 +160,18 @@ export function depotsDownloadsHold(files: readonly HashedPath[], gameFiles: rea
   });
 }
 
-// The depots of the game folder package's Steam host a clone cannot rebuild the files no installation file holds from; none
-// while this machine lacks a package, which could hold them.
+// Judges only the files no installation file holds, and waits while this machine lacks a package, which could hold them.
 function depotProblems(
   manifest: Manifest, gameFiles: readonly GameFileValue[] | undefined, held: ReturnType<typeof packagesHeld>,
 ): Pick<ModStatus, 'depotsAtTwoVersions' | 'depotsNamedAtNoVersion'> {
-  const host = manifest.packages.find((pkg) => pkg.kind === 'gameFolder')?.host;
-  if (gameFiles === undefined || held.lacking.length > 0 || host === undefined) return { depotsAtTwoVersions: [], depotsNamedAtNoVersion: [] };
+  const gameFolder = manifest.packages.find((pkg) => pkg.kind === 'gameFolder');
+  if (gameFiles === undefined || held.lacking.length > 0 || gameFolder === undefined) return { depotsAtTwoVersions: [], depotsNamedAtNoVersion: [] };
   const entries = new Set(held.entries.map(({ hash }) => hash));
   const files = [...manifest.files].flatMap(([path, hash]) => (hash === null || entries.has(hash) ? [] : [{ path, hash }]));
   const found = depotsDownloadsHold(files, gameFiles);
   return {
     depotsAtTwoVersions: found.filter(({ atInstall }) => atInstall.length > 0),
-    depotsNamedAtNoVersion: found.filter(({ depot }) => host.steam.depots?.[depot] === undefined),
+    depotsNamedAtNoVersion: gameFolder.host === undefined ? [] : found.filter(({ depot }) => gameFolder.host?.steam.depots?.[depot] === undefined),
   };
 }
 
