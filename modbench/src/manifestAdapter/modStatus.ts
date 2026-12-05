@@ -171,8 +171,8 @@ function filesNoInstallationFileHolds(manifest: Manifest, held: ReturnType<typeo
   return [...manifest.files].flatMap(([path, hash]) => (hash === null || entries.has(hash) ? [] : [{ path, hash }]));
 }
 
-// Why a folder that may hold a file no installation file holds could not be read; none while a package is lacking, as the
-// status then judges no such file, or once the Steam install holds each, as no unread folder then changes the status.
+// Why a folder that may hold a file no installation file holds could not be read; none while a package is lacking, or
+// once the Steam install holds each, as then no unread folder changes the status.
 function gameFilesUnread(manifest: Manifest, { gameFiles, gameFilesUnreadable }: ValuesRead, held: ReturnType<typeof packagesHeld>): string | undefined {
   const settled = held.lacking.length > 0 || filesNoInstallationFileHolds(manifest, held).every(({ hash }) => installHolds(gameFiles ?? [], hash));
   return settled ? undefined : gameFilesUnreadable;
