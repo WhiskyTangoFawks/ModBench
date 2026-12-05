@@ -60,6 +60,15 @@ modsource: "each submodule the source folder lacks; again for each built mod, af
   client -> sourcecommands: "cloned, or at another commit" {class: compile}
 }
 
+indexed: "each built mod, for the mods restored before it" {
+  sourcecommands -> client: "get: whether the record index holds each of their plugins as on disk" {class: query}
+  client -> http: envelope {class: query}
+  http -> indexer: envelope {class: query}
+  indexer -> http: "as on disk, not yet, or why its read failed" {class: query}
+  http -> client: "as on disk, not yet, or why its read failed" {class: query}
+  client -> sourcecommands: "as on disk, not yet, or why its read failed" {class: query}
+}
+
 sourcecommands -> manifestadapter: "get: each mod's manifest" {class: compile}
 instance -> manifestadapter: manifests {class: compile}
 manifestadapter -> sourcecommands: "each mod's manifest" {class: compile}
@@ -104,26 +113,20 @@ flagsset: "a plugin written whose flags its manifest sets" {
   http -> commands: envelope {class: compile}
   commands -> pluginadapter: "each plugin and its flags" {class: compile}
   pluginadapter -> plugin: "the plugin files, flagged" {class: compile}
-  commands -> indexer: "each plugin of the load order written" {class: compile}
+  pluginadapter -> commands: "each plugin's hash, or why its flags were not set" {class: compile}
+  commands -> indexer: "each plugin written that the load order holds" {class: compile}
   indexer -> commands: "held, or why not" {class: compile}
   commands -> http: "each plugin's hash, or why its flags were not set" {class: compile}
   http -> client: "each plugin's hash, or why its flags were not set" {class: compile}
   client -> sourcecommands: "each plugin's hash, or why its flags were not set" {class: compile}
 }
 
-sourcecommands -> instanceadapter: "each file no line names · each mod's metadata · the push check" {class: compile}
-instanceadapter -> instance: "the trash · metadata · the push check" {class: compile}
-
-indexed: "each built mod, for the mods restored before it" {
-  sourcecommands -> client: "get: whether the record index holds each of their plugins as on disk" {class: compile}
-  client -> http: envelope {class: compile}
-  http -> indexer: envelope {class: compile}
-  indexer -> http: "as on disk, not yet, or why its read failed" {class: compile}
-  http -> client: "as on disk, not yet, or why its read failed" {class: compile}
-  client -> sourcecommands: "as on disk, not yet, or why its read failed" {class: compile}
-}
+sourcecommands -> instanceadapter: "each file no line names · each mod's metadata" {class: compile}
+instanceadapter -> instance: "the trash · metadata" {class: compile}
 sourcecommands."each built mod: build-mod, or skipped when its submodule is at another commit"
 
+sourcecommands -> instanceadapter: "the push check" {class: compile}
+instanceadapter -> instance: "the push check" {class: compile}
 sourcecommands -> driving: "the outcome" {class: compile}
 instanceadapter -> instanceloader: "the files it wrote, or that it cannot tell which" {class: signal}
 instanceloader -> views: value {class: loadorder}

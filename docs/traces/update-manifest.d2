@@ -55,6 +55,10 @@ flagsheld: "a manifest that sets flags" {
   client -> sourcecommands: "each plugin's hashes, or why it could not be read" {class: track}
 }
 
+sourcecommands -> instanceadapter: "get: each file git holds in a mod source, hashed" {class: track}
+instance -> instanceadapter: "the repository" {class: track}
+instanceadapter -> sourcecommands: "each file git holds in a mod source, hashed" {class: track}
+
 sourcecommands -> manifestadapter: "each mod's manifest" {class: track}
 manifestadapter -> instance: manifests {class: track}
 sourcecommands -> instanceadapter: "each mod source it acts on with a remote: its submodule" {class: track}
