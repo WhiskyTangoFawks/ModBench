@@ -503,8 +503,8 @@ interface GameFilesRead {
   readonly unreadable: Readonly<Record<string, string>>;
 }
 
-// The game files a mod's files take, each entry of its folder the listing skipped, one line apiece, and by a file's path in
-// the folder, why a folder that may hold more of its game files could not be read.
+// The game files a mod's files take, each entry its folder's listing skipped, and by a file's path in the folder, why a
+// folder that may hold more of its game files could not be read.
 interface GameFilesTaken {
   readonly gameFiles: readonly GameFileTaken[];
   readonly notes: readonly string[];
@@ -810,8 +810,8 @@ export interface InstanceAdapter extends DataFileReads {
   writeModMetadata(mod: string, metadata: ModMetadata, trash: MoveToTrash): Promise<void>;
   /** The files in every mod's folder where the mod manager keeps its metadata, by path in it, which no build makes. */
   readonly metadataFilesInModFolder: readonly string[];
-  /** The game files of `place`, in its game folder, its Steam install and its depot downloads, at `paths`, each with its hash.
-   *  A path a folder could not read is `unreadable`, with why, beside the files the others hold of it. */
+  /** The game files of `place`, in its game folder, Steam install and depot downloads, at `paths`, each with its hash. A path
+   *  a folder could not read is `unreadable`, with why, beside the files the others hold. */
   gameFiles(place: GamePlace, paths: readonly string[]): Promise<GameFilesRead>;
   /** The game files of `place` that the files below `folder` may be: a mod's file where deploy puts it, any other at its own path.
    *  `paths`: the files asked for; else every file the folder holds. */
