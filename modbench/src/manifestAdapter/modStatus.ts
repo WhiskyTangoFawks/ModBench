@@ -169,9 +169,10 @@ function depotProblems(
   const entries = new Set(held.entries.map(({ hash }) => hash));
   const files = [...manifest.files].flatMap(([path, hash]) => (hash === null || entries.has(hash) ? [] : [{ path, hash }]));
   const found = depotsDownloadsHold(files, gameFiles);
+  const { host } = gameFolder;
   return {
     depotsAtTwoVersions: found.filter(({ atInstall }) => atInstall.length > 0),
-    depotsNamedAtNoVersion: gameFolder.host === undefined ? [] : found.filter(({ depot }) => gameFolder.host?.steam.depots?.[depot] === undefined),
+    depotsNamedAtNoVersion: host === undefined ? [] : found.filter(({ depot }) => host.steam.depots?.[depot] === undefined),
   };
 }
 
