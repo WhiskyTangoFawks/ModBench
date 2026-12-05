@@ -120,3 +120,4 @@ What I expect to need and choose not to build yet, each with why.
 6. A count in the status bar of the folders that differ from their manifests, each named in its tooltip, so a folder that is not a mod shows that it differs. A mod's row already says so, and no goal yet needs the rest.
 7. Restore as a VS Code task. No chain of mine runs it (commands.md, A task is an entry point for a chain).
 8. A build run outside VS Code, for a CI job that publishes the built mod. It needs a host spec/architecture/ does not draw, a load order with no Mod Management to hand it over, and each master's header, which a public runner cannot hold.
+9. Telling which depot holds a game file, so update manifest warns when a depot version it names lacks a file my mod takes from the Steam install. A modlist pinned to an old game version is common, but I check such a mod by hand, and a clone's restore names each file the named version lacks.
