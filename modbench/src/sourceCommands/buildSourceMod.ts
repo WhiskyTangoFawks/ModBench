@@ -34,7 +34,6 @@ export interface SourceModToBuild {
   readonly buildFile: BuildFile;
 }
 
-/** What every mod's build is handed: mEdit's facts. */
 export interface BuildPass {
   readonly facts: BuildFacts;
   readonly signal?: AbortSignal;
