@@ -96,7 +96,6 @@ const INSTALL = { kind: 'install' } as const;
 const heldAt = (root: string, files: Record<string, string>, steam?: SteamHold): GameFileTaken[] =>
   Object.entries(files).map(([path, hash]) => ({ root, path, hash: hashOf(hash), pathInFolder: path, ...steam === undefined ? {} : { steam } }));
 
-// The game folder as the game's Steam install, which records `depots`.
 const steamInstall = (files: Record<string, string>, depots: GamePlace['depots'] = []): Game =>
   ({ place: place({}, { steamApp: 377160, depots }).place, files: heldAt('/game', files, INSTALL) });
 
@@ -1220,7 +1219,6 @@ describe('update manifest over an instance on disk', () => {
 });
 
 describe('update manifest over an instance on disk, with a depot download beside the Steam install', () => {
-  // A mod that takes a.ba2 at the version only the depot download holds, and c.ba2 at the version only the Steam install holds.
   async function aModTakingFromBothVersions() {
     onDisk.root = await mkdtemp(join(tmpdir(), 'modbench-update-manifest-'));
     await put('ModOrganizer.ini', '[General]\r\ngameName=Fallout 4\r\nselected_profile=@ByteArray(Default)\r\n');

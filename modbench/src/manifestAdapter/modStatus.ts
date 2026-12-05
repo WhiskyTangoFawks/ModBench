@@ -133,8 +133,8 @@ export function filesNoPackageHolds(manifest: Manifest, packageFiles: readonly H
   return { notInPackage: ordered(unheld.filter((path) => !paths.has(folded(path)))), otherBytes: ordered(unheld.filter((path) => paths.has(folded(path)))) };
 }
 
-/** A depot whose download alone, of Steam's, holds the bytes of some files, by their paths: `only`; and `atInstall`, the files
- *  whose bytes the Steam install holds of which the download holds a file of their path with other bytes. */
+/** A depot whose download alone, of Steam's, holds the bytes of the files `only`; `atInstall`, the files whose bytes the Steam
+ *  install holds and the download holds other bytes of, by their paths. */
 export interface DepotDownloaded {
   readonly depot: string;
   /** The ID Steam gives the version downloaded. */

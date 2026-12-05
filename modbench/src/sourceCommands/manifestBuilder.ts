@@ -92,9 +92,8 @@ function keptHost(held: Manifest | undefined, taken: readonly HashedModFile[], f
   return keeps ? kept.host : undefined;
 }
 
-// The store that holds the game's files, none unless the Steam install or a depot download of its app holds the bytes of every
-// file taken. Each depot is at the Steam install's version unless only its depot download holds some of the files taken; the
-// files taken whose bytes only the install's version of a depot the store names at another holds are `atOtherVersion`.
+// Steam, when its install or a depot download holds every file taken, each depot at the install's version unless only its
+// download holds some; `atOtherVersion`, the files only the install's version of a depot named at another holds.
 function gameFolderPackage(
   game: GameHeld, taken: readonly HashedModFile[], held: Manifest | undefined,
 ): { package: ManifestPackage; notes: string[]; atOtherVersion: readonly string[] } {
