@@ -13,7 +13,7 @@ import { OVERWRITE_ORIGIN, type PluginAddress } from '../wire/pluginAddress';
 import type { FomodMove, FomodState, ReleaseImage } from '../wire/fomodPage';
 import type { FolderRefusal } from './foldersRefused';
 import type { FileStamp } from '../repositoriesLib/stampedReads';
-import type { FolderValue, PackagesAsked, Read, StatusValues } from '../repositoriesLib/statusValues';
+import type { FolderValue, PackagesAsked, Read, StatusValues, SteamHold } from '../repositoriesLib/statusValues';
 import type { DataFileReads } from './gameFolder/dataFileReads';
 import type { ProgramVersions } from './gameFolder/programVersions';
 import type { NonSteamPrefix } from './gameFolder/steamPrefix';
@@ -91,17 +91,23 @@ interface PlaceDepots {
   readonly depotProblems: readonly string[];
 }
 
-/** The game's install in Steam's library. */
-export type SteamInstall = FoundGameFolder & PlaceDepots;
+/** A depot download of the game's Steam app: the folder that holds the depot's files where the game folder holds them, the
+ *  app's and the depot's IDs, and the ID Steam gives the version downloaded. */
+export interface DepotDownload {
+  readonly folder: string;
+  readonly app: number;
+  readonly depot: string;
+  readonly version: FileRead<string>;
+}
 
-/** Each depot download of the game's Steam app: a folder that holds the depot's files where the game folder holds them. */
-export type DepotDownloads = FileRead<readonly string[]>;
+/** Each depot download of the game's Steam app. */
+export type DepotDownloads = FileRead<readonly DepotDownload[]>;
 
 export const NO_DEPOT_DOWNLOAD: DepotDownloads = { kind: 'read', answer: [] };
 
 /** What Steam holds of the game: its install in Steam's library, and its depot downloads. */
 export interface SteamGame {
-  readonly install?: SteamInstall;
+  readonly install?: FoundGameFolder & PlaceDepots;
   readonly depotDownloads: DepotDownloads;
 }
 
@@ -479,11 +485,13 @@ export interface HashedFile {
   readonly hash: string;
 }
 
-/** A game file by its forward-slash path under `root`, the game folder or Steam install that holds it, named as that folder names it, with its hash. */
+/** A game file by its forward-slash path under `root`, the folder that holds it, named as that folder names it, with its hash and
+ *  where Steam holds it; none when the game folder alone does. */
 export interface GameFile {
   readonly root: string;
   readonly path: string;
   readonly hash: string;
+  readonly steam?: SteamHold;
 }
 
 export interface GameFileTaken extends GameFile {

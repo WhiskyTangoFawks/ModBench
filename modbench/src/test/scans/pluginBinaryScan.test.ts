@@ -108,6 +108,12 @@ const STEAM_SHORTCUTS_READ: ByteReader = {
   exportedTypes: new Set(['Shortcut']),
 };
 
+const DEPOT_STATE_READ: ByteReader = {
+  imports: { 'node:fs/promises': new Set(['readFile']) },
+  exports: new Set(['depotVersionAt']),
+  exportReturns: 'Promise<string>',
+};
+
 const isExported = (node: ts.Node): boolean =>
   ts.canHaveModifiers(node) && (ts.getModifiers(node) ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword);
 
@@ -153,6 +159,7 @@ const BYTE_READERS: readonly (readonly [string, ByteReader])[] = [
   [join('instanceAdapter', 'gameFolder', 'versionResource.ts'), VERSION_READ],
   [join('instanceAdapter', 'fomodInstaller', 'releaseXml.ts'), FOMOD_XML_READ],
   [join('instanceAdapter', 'gameFolder', 'steamShortcuts.ts'), STEAM_SHORTCUTS_READ],
+  [join('instanceAdapter', 'gameFolder', 'depotState.ts'), DEPOT_STATE_READ],
 ];
 const isByteReader = (path: string): boolean => BYTE_READERS.some(([reader]) => reader === relative(SRC, path));
 
@@ -179,12 +186,12 @@ const importsTheFomodXmlReadFromOutside = (sourceText: string, fileName: string)
   !relative(SRC, fileName).startsWith(`${FOMOD_INSTALLER}${sep}`) && sourceText.includes(basename(FOMOD_XML_READ_MODULE))
   && modulesImported(sourceText, fileName).includes(FOMOD_XML_READ_MODULE);
 
-describe('the extension interprets no plugin binary (ADR-0004): its byte-level reads, in the digest module, the Game folder\'s version read, the FOMOD installer\'s XML read and Steam\'s shortcuts read, feed a hash, a program\'s version, a FOMOD\'s text or a Steam shortcut, and nothing else', () => {
+describe('the extension interprets no plugin binary (ADR-0004): its byte-level reads, in the digest module, the Game folder\'s version read, the FOMOD installer\'s XML read, Steam\'s shortcuts read and its depot state read, feed a hash, a program\'s version, a FOMOD\'s text, a Steam shortcut or a depot download\'s version, and nothing else', () => {
   it('covers the whole extension source tree', () => {
     expect(tsFiles(SRC, { exclude: ['generated'] }).length).toBeGreaterThan(100);
   });
 
-  it('decodes every file it reads outside those four, so no production read can yield a plugin\'s bytes', () => {
+  it('decodes every file it reads outside those five, so no production read can yield a plugin\'s bytes', () => {
     const offenders: Record<string, string[]> = {};
     for (const path of tsFiles(SRC, { exclude: ['generated'] })) {
       if (basename(path) === THIS_FILE_QUOTING_THE_PATTERNS || isTestSupport(relative(SRC, path)) || isByteReader(path)) continue;

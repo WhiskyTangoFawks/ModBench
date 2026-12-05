@@ -32,8 +32,9 @@ export async function gameToHand(adapter: GameAdapter, sourceMods: SourceMods): 
 /** The game folder with the files it holds of a mod's, none when the game folder was not found. */
 export function gameHeld(folder: NamedGameFolder | string, files: HeldGameFiles): GameHeld | undefined {
   if (typeof folder === 'string') return undefined;
-  const { depots, steamApp, root, steamRoot = root } = folder.place;
-  return { files, depots, ...steamApp === undefined ? {} : { steamApp, steamAt: steamRoot } };
+  const { depots, steamApp, depotDownloads } = folder.place;
+  const app = steamApp ?? (depotDownloads.kind === 'read' ? depotDownloads.answer[0]?.app : undefined);
+  return { files, depots, ...app === undefined ? {} : { steamApp: app } };
 }
 
 export async function gameFilesOf(
