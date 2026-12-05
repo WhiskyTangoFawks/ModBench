@@ -534,9 +534,10 @@ describe('restore from manifest', () => {
         expect([client.calls.map(({ method }) => method), outcome.refused]).toEqual([['cloneSubmodules', 'build'], []]);
       });
 
+      const gameFileLaidOut = { manifest: { ...EMPTY, packages: [{ kind: 'gameFolder' } as const], files: holding({ 'assets/x.nif': HA }) }, files: {}, heldByGit: [], modFiles: { 'x.nif': HA } };
+
       it('writes a game file its manifest names at the layout\'s path from the game folder, as the mod folder holds it', async () => {
-        const named = { manifest: { packages: [{ kind: 'gameFolder' } as const], exclude: [], ignore: [], flags: new Map(), files: holding({ 'assets/x.nif': HA }) }, files: {}, heldByGit: [], modFiles: { 'x.nif': HA } };
-        const { restore, fake } = await sourceMod({ gameFilesTaken: takenFromTheGame(['Data/x.nif', HA, 'x.nif']) }, [], named);
+        const { restore, fake } = await sourceMod({ gameFilesTaken: takenFromTheGame(['Data/x.nif', HA, 'x.nif']) }, [], gameFileLaidOut);
 
         await restore(['ModA']);
 
@@ -546,8 +547,7 @@ describe('restore from manifest', () => {
       });
 
       it('is skipped, naming why at the layout\'s path, when a folder that may hold a game file the mod folder holds could not be read', async () => {
-        const named = { manifest: { packages: [{ kind: 'gameFolder' } as const], exclude: [], ignore: [], flags: new Map(), files: holding({ 'assets/x.nif': HA }) }, files: {}, heldByGit: [], modFiles: { 'x.nif': HA } };
-        const { restore } = await sourceMod({ gameFilesTaken: new Map([['ModA', { gameFiles: [], notes: [], unreadable: { 'x.nif': 'EACCES' } }]]) }, [], named);
+        const { restore } = await sourceMod({ gameFilesTaken: new Map([['ModA', { gameFiles: [], notes: [], unreadable: { 'x.nif': 'EACCES' } }]]) }, [], gameFileLaidOut);
 
         const { refused } = await restore(['ModA']);
 
