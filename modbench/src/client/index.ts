@@ -1,5 +1,5 @@
 export type {
-  MEditClient, RecordIndexChange, LaunchOutcome, LoadOrderOutcome, RecordIndexProgress, LoadOrderSnapshot,
+  MEditClient, InheritedEnvironment, ProgramEnvironment, RecordIndexChange, LaunchOutcome, LoadOrderOutcome, RecordIndexProgress, LoadOrderSnapshot,
   RecordPage, InteriorCellBlock, InteriorCellSubBlock,
   PluginRecordTypeCount, PluginProblems, PluginFilePaths, PluginAddress, RecordAt,
   CopyMode, CopyItem, ReferenceResult, RecordFilter,

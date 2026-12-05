@@ -8,7 +8,7 @@ describe('the environment a program needs to reach this window\'s mEdit', () => 
   it('is unknown until mEdit\'s port is', () => {
     const client = clientOver(spawnedBackend().backend, { scriptsFolder: SCRIPTS });
 
-    expect(client.programEnvironment({})).toBeUndefined();
+    expect(client.programEnvironment()).toBeUndefined();
   });
 
   it.each([
@@ -20,6 +20,6 @@ describe('the environment a program needs to reach this window\'s mEdit', () => 
   ])('over an inherited PYTHONPATH %j, puts the scripts folder first, once, and no empty entry, which Python reads as the working directory', (inherited, pythonPath) => {
     const client = clientOver({ attachPort: 5172 }, { scriptsFolder: SCRIPTS });
 
-    expect(client.programEnvironment({ PYTHONPATH: inherited })).toEqual({ PYTHONPATH: pythonPath, MEDIT_PORT: '5172', PYTHONUNBUFFERED: '1' });
+    expect(client.programEnvironment()?.({ PYTHONPATH: inherited })).toEqual({ PYTHONPATH: pythonPath, MEDIT_PORT: '5172', PYTHONUNBUFFERED: '1' });
   });
 });

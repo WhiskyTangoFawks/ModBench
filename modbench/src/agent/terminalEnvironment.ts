@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import type { MEditClient } from '../client';
+import type { InheritedEnvironment, MEditClient } from '../client';
 import { onSettingChange } from '../drivingLib/setting';
 
 export function reachMEditFromTerminals(
@@ -8,7 +8,7 @@ export function reachMEditFromTerminals(
 ): vscode.Disposable {
   collection.persistent = false;
   const replace = () => {
-    for (const [name, value] of Object.entries(client.programEnvironment(terminalsInherit()) ?? {})) collection.replace(name, value);
+    for (const [name, value] of Object.entries(client.programEnvironment()?.(terminalsInherit()) ?? {})) collection.replace(name, value);
   };
   replace();
   const stopWatching = onTerminalEnvChange(replace);
@@ -17,7 +17,7 @@ export function reachMEditFromTerminals(
 }
 
 /** What a terminal of this window inherits, which the environment Modbench hands it builds on. */
-export function terminalsInherit(): Readonly<Record<string, string | undefined>> {
+export function terminalsInherit(): InheritedEnvironment {
   const env = vscode.workspace.getConfiguration('terminal.integrated').get<Record<string, string | null>>(terminalEnvSetting());
   return { PYTHONPATH: env?.PYTHONPATH ?? process.env.PYTHONPATH };
 }

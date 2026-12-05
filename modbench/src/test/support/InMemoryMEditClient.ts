@@ -1,7 +1,7 @@
 import { pluginAddressKey, type PluginAddress } from '../../wire/pluginAddress';
 import { EventEmitter, type Disposable } from '../../client/eventEmitter';
 import type {
-  MEditClient, RecordIndexChange, RecordIndexProgress, BackendStatus, LaunchOutcome, LoadOrderOutcome, LoadOrderSnapshot, UnsavedDocumentChange, WriteRefused,
+  MEditClient, ProgramEnvironment, RecordIndexChange, RecordIndexProgress, BackendStatus, LaunchOutcome, LoadOrderOutcome, LoadOrderSnapshot, UnsavedDocumentChange, WriteRefused,
   FilesSetAside,
 } from '../../client/MEditClient';
 import { createLoadOrderSender, type LoadOrderWire } from '../../client/loadOrderSender';
@@ -227,12 +227,13 @@ export class InMemoryMEditClient implements MEditClient {
     return () => { this.statusListeners.delete(listener); };
   }
 
-  programEnvironment(inherited: Readonly<Record<string, string | undefined>>): Record<string, string> | undefined {
-    return this.port === undefined ? undefined : programEnvironmentOf(this.scriptsFolder, this.port, inherited);
+  programEnvironment(): ProgramEnvironment | undefined {
+    return this.port === undefined ? undefined : programEnvironmentOf(this.scriptsFolder, this.port);
   }
 
   onDidChangeProgramEnvironment(listener: () => void): () => void {
     this.environmentListeners.add(listener);
+    if (this.port !== undefined) listener();
     return () => { this.environmentListeners.delete(listener); };
   }
 

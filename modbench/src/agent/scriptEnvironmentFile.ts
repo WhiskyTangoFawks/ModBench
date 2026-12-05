@@ -1,4 +1,4 @@
-import type { MEditClient } from '../client';
+import type { MEditClient, ProgramEnvironment } from '../client';
 import type { InstanceAdapter } from '../instanceAdapter/instanceAdapter';
 
 const LINE = /^(\s*(?:export\s+)?)(\w+)(\s*=\s*)(.*?)(\r?\n)?$/;
@@ -17,12 +17,13 @@ export function reachMEditFromEnvFile(options: {
   let writing = Promise.resolve();
   const write = () => {
     const { recordIndexProgress } = client;
-    if (client.programEnvironment({}) === undefined || recordIndexProgress === undefined || recordIndexProgress.refusal?.kind === 'heldElsewhere') return;
+    const environment = client.programEnvironment();
+    if (environment === undefined || recordIndexProgress === undefined || recordIndexProgress.refusal?.kind === 'heldElsewhere') return;
     writing = writing.then(async () => {
       try {
         const held = await envFile.read();
-        const text = withOurLines(held, client);
-        if (text !== undefined && text !== held) await envFile.write(text);
+        const text = withOurLines(held, environment);
+        if (text !== held) await envFile.write(text);
       } catch (err) {
         fail('Could not write the script environment file, so a notebook or a debug launch cannot import medit.', err instanceof Error ? err.message : String(err));
       }
@@ -33,13 +34,11 @@ export function reachMEditFromEnvFile(options: {
   return { dispose: () => { stopHearing(); for (const change of changes) change.dispose(); } };
 }
 
-/** Undefined while no program can reach mEdit. The file's own values are what a launcher inherits. */
-function withOurLines(text: string, client: Pick<MEditClient, 'programEnvironment'>): string | undefined {
+/** The file's own values are what a launcher inherits. */
+function withOurLines(text: string, environment: ProgramEnvironment): string {
   const lines = text.split(/(?<=\n)/).filter((line) => line !== '');
   const eol = /\r?\n/.exec(text)?.[0] ?? '\n';
-  const environment = client.programEnvironment(heldValues(lines));
-  if (environment === undefined) return undefined;
-  for (const [name, value] of Object.entries(environment)) setLine(lines, eol, name, quoted(value));
+  for (const [name, value] of Object.entries(environment(heldValues(lines)))) setLine(lines, eol, name, quoted(value));
   return lines.join('');
 }
 

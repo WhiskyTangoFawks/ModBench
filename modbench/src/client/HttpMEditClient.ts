@@ -26,7 +26,7 @@ import {
   type ArchiveContents, type BackendStatus, type CellChildRecords, type BuildFacts, type BuildMod, type BuildOutcome,
   type Submodule, type SubmodulesCloned, type PluginFilesFlagged, type PluginFileToFlag,
   type ContainerChildSummary, type InteriorCellBlock, type LaunchOutcome, type LoadOrderOutcome,
-  type LoadOrderSnapshot, type MEditClient, type ReadCancellation, type RecordIndexChange, type RecordIndexProgress, type FilterCleared, type IndexOfPlugin,
+  type LoadOrderSnapshot, type MEditClient, type ProgramEnvironment, type ReadCancellation, type RecordIndexChange, type RecordIndexProgress, type FilterCleared, type IndexOfPlugin,
   type PluginDiagnosisReport, type PluginMetadata, type PluginRecordTypeCount, type PluginIndexedState, type PluginFilePaths, type PluginProblems, type RecordTypeChoice, type RenderedDocument, type CopyDocument, type DocumentName,
   type RebuildIndexOutcome, type CopyChangesOutcome, type CopyMode,
   type GridPosition, type RecordAt, type CreateChangesOutcome, type RecordEditChangesOutcome, type RecordPage, type DeleteChangesOutcome, type UnsavedDocumentChange, type RenameSourceChangesOutcome, type RenameSourceAsked,
@@ -217,9 +217,9 @@ class HttpMEditClient implements MEditClient {
 
   // ── lifecycle ────────────────────────────────────────────────────────────
 
-  programEnvironment(inherited: Readonly<Record<string, string | undefined>>): Record<string, string> | undefined {
+  programEnvironment(): ProgramEnvironment | undefined {
     const { port } = this.lifecycle;
-    return port === undefined ? undefined : programEnvironmentOf(this.scriptsFolder, port, inherited);
+    return port === undefined ? undefined : programEnvironmentOf(this.scriptsFolder, port);
   }
   onDidChangeProgramEnvironment(listener: () => void): () => void { return this.lifecycle.onPort(() => { listener(); }); }
   get status(): BackendStatus { return this.lifecycle.status; }

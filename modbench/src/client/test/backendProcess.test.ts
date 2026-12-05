@@ -33,10 +33,9 @@ function record(client: MEditClient): string[] {
   return statuses;
 }
 
-/** The mEdit port a program is handed, each time its environment changes. */
 function portsHeard(client: MEditClient): number[] {
   const heard: number[] = [];
-  client.onDidChangeProgramEnvironment(() => heard.push(Number(client.programEnvironment({})?.MEDIT_PORT)));
+  client.onDidChangeProgramEnvironment(() => heard.push(Number(client.programEnvironment()?.({}).MEDIT_PORT)));
   return heard;
 }
 
