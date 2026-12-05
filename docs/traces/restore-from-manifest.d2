@@ -4,17 +4,20 @@ shape: sequence_diagram
 driving: "Mods · Source Control · Toolbox" {class: driving}
 sourcecommands: @../../spec/architecture/target-architecture.modbench_core.sourcecommands
 sourcecommands.label: source commands
-manifestadapter: @../../spec/architecture/target-architecture.modbench_repositories.manifestadapter
-manifestadapter.label: Manifest adapter
-instance: @../../spec/architecture/target-architecture.modbench_data.instance
-instance.label: "Instance\nmods · downloaded files · the hash index · the manifests · submodules"
 instanceadapter: @../../spec/architecture/target-architecture.modbench_repositories.instanceadapter
 instanceadapter.label: Instance adapter
+instance: @../../spec/architecture/target-architecture.modbench_data.instance
+instance.label: "Instance\nmods · downloaded files · the hash index · the manifests · the mod manager's files · the repository · submodules"
+manifestadapter: @../../spec/architecture/target-architecture.modbench_repositories.manifestadapter
+manifestadapter.label: Manifest adapter
 nexus: @../../spec/architecture/target-architecture.modbench_repositories.nexus
 nexus.label: Nexus
 nexushost: @../../spec/architecture/target-architecture.modbench_data.nexus
 nexushost.label: "Nexus\nthe mods and files it hosts"
-tasks: "VS Code's tasks" {class: other}
+gamefolder: @../../spec/architecture/target-architecture.modbench_repositories.instanceadapter.gamefolder
+gamefolder.label: Game folder
+gamedata: @../../spec/architecture/target-architecture.modbench_data.gamedata
+gamedata.label: "Game folder\nthe game's own files"
 client: @../../spec/architecture/target-architecture.modbench_repositories.client
 client.label: mEdit client
 http: @../../spec/architecture/target-architecture.medit_driving.http
@@ -32,27 +35,29 @@ instanceloader.label: Instance loader
 views: "every view" {class: driving}
 
 driving -> sourcecommands: "restore from manifest: the mods" {class: compile}
+sourcecommands -> instanceadapter: "this machine's paths, in place of the path tokens" {class: compile}
+instanceadapter -> instance: "the mod manager's files · the repository's filters" {class: compile}
 sourcecommands -> manifestadapter: "get: each mod's manifest" {class: compile}
 instance -> manifestadapter: manifests {class: compile}
 manifestadapter -> sourcecommands: "each mod's manifest" {class: compile}
-sourcecommands -> instanceadapter: "get: each mod's files, hashed, and its metadata · each package, hashed · each submodule's pin" {class: compile}
-instance -> instanceadapter: "each mod's files · metadata · downloaded files · submodules" {class: compile}
-instanceadapter -> sourcecommands: "each mod's files, hashed, and its metadata · each package, hashed · each submodule's pin" {class: compile}
-sourcecommands -> driving: "the listing: what restore destroys" {class: compile}
-driving."the confirmation, when the listing holds anything"
-driving -> sourcecommands: "confirmed" {class: compile}
+sourcecommands -> instanceadapter: "get: each mod's files and installation files, hashed · each submodule's pin" {class: compile}
+instance -> instanceadapter: "each mod's files · downloaded files · submodules" {class: compile}
+instanceadapter -> sourcecommands: "each mod's files and installation files, hashed · each submodule's pin" {class: compile}
 
-download: "an installation file the downloads folder lacks, whose page on Nexus the manifest names" {
+download: "an installation file no downloaded file holds, whose page on Nexus the manifest names" {
   sourcecommands -> nexus: "the file's page" {class: compile}
   nexushost -> nexus: "the file · what Nexus knows of it" {class: compile}
   nexus -> sourcecommands: "the file · what Nexus knows of it" {class: compile}
   sourcecommands -> instanceadapter: "the downloaded file · its metadata" {class: compile}
   instanceadapter -> instance: "the downloaded file · its metadata" {class: compile}
-  instanceadapter -> sourcecommands: "the package, hashed" {class: compile}
+  instanceadapter -> sourcecommands: "the installation file, hashed" {class: compile}
 }
 
-sourcecommands -> tasks: "get: each task's label" {class: outside}
-tasks -> sourcecommands: "each task's label" {class: outside}
+sourcecommands -> instanceadapter: "get: the game files of each file no installation file holds" {class: compile}
+instanceadapter -> gamefolder: "get: the game files of each file no installation file holds" {class: compile}
+gamedata -> gamefolder: "the files of the game folder, the Steam install and each depot download" {class: compile}
+gamefolder -> instanceadapter: "the game files, hashed" {class: compile}
+instanceadapter -> sourcecommands: "the game files, hashed" {class: compile}
 sourcecommands -> instanceadapter: "each file whose bytes differ, from its package · each file no line names · each mod's metadata · the push check" {class: compile}
 instanceadapter -> instance: "the files · the trash · metadata · the push check" {class: compile}
 
@@ -64,7 +69,7 @@ modsource: "a mod source with a remote" {
   sourceadapter -> commands: "the commit" {class: compile}
   commands -> sourceadapter: "the pin" {class: compile}
   sourceadapter -> source: "the clone, when absent · the followed branch, when at the pin" {class: compile}
-  commands -> indexer: "read back each plugin whose source folder the load order names it cloned" {class: compile}
+  commands -> indexer: "each plugin of the load order whose source folder a clone made" {class: compile}
   indexer -> commands: "held, or why not" {class: compile}
   commands -> http: "cloned, or at another commit" {class: compile}
   http -> client: "cloned, or at another commit" {class: compile}
@@ -72,8 +77,6 @@ modsource: "a mod source with a remote" {
   sourcecommands."build-mod, or skipped when the submodule is at another commit"
 }
 
-sourcecommands -> tasks: "each step's task, with its arguments, in the mod's folder" {class: outside}
-tasks -> sourcecommands: "its exit code" {class: outside}
 sourcecommands -> driving: "the outcome" {class: compile}
 instanceadapter -> instanceloader: "the files it wrote, or that it cannot tell which" {class: signal}
 instanceloader -> views: value {class: loadorder}
