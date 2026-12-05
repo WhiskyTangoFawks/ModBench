@@ -88,10 +88,6 @@ ALLOWED = {
         'no read is in flight to pick the probe up: nothing in the Extension Host announces a loader at rest',
     (FRONTEND + 'test/pluginSyncLoop.test.ts', 'new Promise<typeof TIMED_OUT>((resolve) => setTimeout(() => resolve(TIMED_OUT), ms)),'):
         'no recompute follows: nothing announces a read the loader does not start',
-    (FRONTEND + 'programs/test/programOutput.test.ts', 'await new Promise((resolve) => setTimeout(resolve, 50));'):
-        'no program writes after its run was stopped: nothing announces a write that does not happen',
-    (FRONTEND + 'test/integration/extension.test.ts', 'await new Promise((r) => setTimeout(r, 100));'):
-        'no program writes after the build was stopped: nothing announces a write that does not happen',
 }
 
 

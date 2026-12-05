@@ -9,7 +9,6 @@ interface ProgramTree {
   readonly stop: (pid: number) => Promise<void>;
 }
 
-// taskkill follows each program's parent, so it reaches every program under one still running.
 async function taskkilled(pid: number): Promise<void> {
   const taskkill = spawn('taskkill', ['/pid', String(pid), '/t', '/f'], { stdio: 'ignore', windowsHide: true });
   await once(taskkill, 'close').catch(() => undefined);
@@ -19,7 +18,7 @@ const killed = (pid: number): void => {
   try {
     process.kill(pid, 'SIGKILL');
   } catch {
-    // It has ended.
+    // It has ended, or this user may not end it.
   }
 };
 
@@ -29,21 +28,23 @@ async function holding(mark: string): Promise<number[]> {
   return pids.filter((_, at) => marked[at]).map(Number);
 }
 
-// A program that leaves the process group, as Wine starts one with a console of its own, keeps the mark in its
-// environment. Each pass kills what started before the last one's kill.
+// A program can leave the process group, as Wine starts one with a console of its own, and start another while
+// /proc is read.
 async function groupAndMarkKilled(pid: number, mark: string): Promise<void> {
   killed(-pid);
   const sent = new Set<number>();
-  for (let found = await holding(mark); found.some((each) => !sent.has(each)); found = await holding(mark)) {
-    for (const each of found.filter((one) => !sent.has(one))) {
+  let unsent: number[];
+  do {
+    unsent = (await holding(mark)).filter((each) => !sent.has(each));
+    for (const each of unsent) {
       sent.add(each);
       killed(each);
     }
-  }
+  } while (unsent.length > 0);
 }
 
-/** On Windows the tree taskkill walks; elsewhere the program's own process group, and each program that holds the
- *  variable it hands down. */
+/** On Windows, the programs taskkill reaches through parents still running; elsewhere, the program's process group and
+ *  each program that holds the variable it hands down. */
 export function programTree(): ProgramTree {
   if (process.platform === 'win32') return { variables: {}, detached: false, stop: taskkilled };
   const [name, value] = ['MODBENCH_PROGRAM_TREE', randomUUID()];

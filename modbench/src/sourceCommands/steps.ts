@@ -30,10 +30,10 @@ export function commandSteps(programs: Programs, mEdit: Pick<MEditClient, 'progr
     { program, args }: CommandStep, { sourceFolder, folder }: StepMod, output: ProgramOutput, variables: ProgramEnvironment, stop: AbortSignal | undefined,
   ): Promise<string | undefined> => {
     const end = await output.run({ program, args: args.map((arg) => arg.replaceAll('${source}', sourceFolder)), folder, variables, stop });
-    const held = `its output is in '${output.file}'`;
-    if ('stopped' in end) return `The build was stopped during its step '${program}'; ${held}.`;
+    const outputIsIn = `its output is in '${output.file}'`;
+    if ('stopped' in end) return `The build was stopped during its step '${program}'; ${outputIsIn}.`;
     const why = whyEnded(end);
-    return why === undefined ? undefined : failedAt(program, `${why}; ${held}`);
+    return why === undefined ? undefined : failedAt(program, `${why}; ${outputIsIn}`);
   };
   return {
     whyStepFailed: (mod, stop) => {

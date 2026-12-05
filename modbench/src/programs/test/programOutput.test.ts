@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join, relative } from 'node:path';
 import { eventually } from '../../test/support/eventually';
 import { onPosix, onWindows } from '../../test/support/platform';
-import { WRITING_TREE, writtenIn } from '../../test/support/writingTree';
+import { WRITING_TREE, writingTree, writtenIn } from '../../test/support/writingTree';
 import { programsIn, type ProgramOutput } from '../programs';
 
 const folders: string[] = [];
@@ -84,18 +84,18 @@ describe('a program run into an output', () => {
   it.each([
     ['those that left its process group, as Wine\'s do', 'detached'],
     ['those started with an empty environment', 'emptied'],
+    ...(process.platform === 'win32' ? [] : [['those started, as the stop looks for them, by one that left its process group (taskkill on Windows looks once)', 'keeps']]),
   ])('stops, when its run is stopped, the program and every program under it, %s, so none writes after', async (_case, how) => {
-    const [folder, output, stop] = [aFolder(), await programsIn(aFolder()).output('Mod'), new AbortController()];
+    const [folder, output, stop, tree] = [aFolder(), await programsIn(aFolder()).output('Mod'), new AbortController(), await writingTree(how)];
     writeFileSync(join(folder, 'tree.js'), WRITING_TREE);
-    const running = output.run({ program: 'node', args: ['tree.js', '2', how], folder, variables: NO_VARIABLES, stop: stop.signal });
+    const running = output.run({ program: 'node', args: ['tree.js', ...tree.args], folder, variables: NO_VARIABLES, stop: stop.signal });
     expect(await eventually(() => writtenIn(folder).every((size) => size > 0))).toBe(true);
 
     stop.abort();
     const end = await running;
     const atEnd = writtenIn(folder);
-    await new Promise((resolve) => setTimeout(resolve, 50));
 
-    expect([end, writtenIn(folder)]).toEqual([{ stopped: true }, atEnd]);
+    expect([end, await eventually(tree.ended), writtenIn(folder)]).toEqual([{ stopped: true }, true, atEnd]);
   });
 
   onWindows.it('runs a batch file by its name on PATH, as Windows runs one, each argument reaching it as written through the line the batch file passes on', async () => {
