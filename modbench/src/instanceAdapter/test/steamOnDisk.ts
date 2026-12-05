@@ -42,9 +42,9 @@ export async function depotDownloadIn(base: string, platform: NodeJS.Platform, d
   return folder;
 }
 
-/** A depot download's state file recording the version whose manifest ID is `version`. */
+/** A depot download's state file recording the version whose manifest ID is `version`, in the layout `depotVersionAt` reads. */
 export const depotState = (version: bigint): Uint8Array => {
   const id = Buffer.alloc(8);
   id.writeBigUInt64LE(version);
-  return Buffer.concat([Buffer.from('MO42'), id]);
+  return Buffer.concat([Buffer.from('MO42'), Buffer.alloc(4, 0xff), id]);
 };
