@@ -1098,12 +1098,12 @@ describe('a mod\'s files that the game folder holds', () => {
     });
 
     it('names no version of a depot whose download alone holds some of the mod\'s files at a version it cannot tell, and notes why', async () => {
-      const game: Game = { place: steamWith(downloaded('2', { kind: 'unreadable', reason: 'state_377160_2.patch is missing' })), files: heldAt('/depot_2', { 'Fallout4.exe': 'HE' }) };
+      const game: Game = { place: steamWith(downloaded('2', { kind: 'unreadable', reason: 'state_377160_2.patch could not be read: ENOENT: no such file or directory' })), files: heldAt('/depot_2', { 'Fallout4.exe': 'HE' }) };
 
       const { manifest, notes } = await built({ 'Fallout4.exe': 'HE' }, { game });
 
       expect([manifest.packages, notes]).toEqual([
-        hostOf({ 1: '11' }), ['its manifest names no version of depot 2, though only its depot download holds the bytes of \'Fallout4.exe\': state_377160_2.patch is missing'],
+        hostOf({ 1: '11' }), ['its manifest names no version of depot 2, though only its depot download holds the bytes of \'Fallout4.exe\': state_377160_2.patch could not be read: ENOENT: no such file or directory'],
       ]);
     });
 
@@ -1118,6 +1118,15 @@ describe('a mod\'s files that the game folder holds', () => {
       const held: Manifest = { ...EMPTY, packages: hostOf({ 1: '11', 2: '22' }), files: holdingTags(files) };
 
       expect((await built(files, { game: twoVersions() }, held)).notes).toEqual([TWO_VERSIONS]);
+    });
+
+    it('keeps the held host\'s version of a depot whose download\'s state file is unreadable, noting nothing, while the files keep their bytes', async () => {
+      const game: Game = { place: steamWith(downloaded('2', { kind: 'unreadable', reason: 'EACCES' })), files: heldAt('/depot_2', { 'Fallout4.exe': 'HE' }) };
+      const held: Manifest = { ...EMPTY, packages: hostOf({ 1: '11', 2: '22' }), files: holdingTags({ 'Fallout4.exe': 'HE' }) };
+
+      const { manifest, notes } = await built({ 'Fallout4.exe': 'HE' }, { game }, held);
+
+      expect([manifest.packages, notes]).toEqual([hostOf({ 1: '11', 2: '22' }), []]);
     });
 
     it('names the depot download\'s version of a depot the held host leaves out, though the files keep their bytes', async () => {
