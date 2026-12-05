@@ -42,7 +42,7 @@ describe('the MO2 adapter\'s game files', () => {
     expect(found).toEqual({ files: [{ root: join(root, 'game'), path: 'Data/Meshes/A.nif', hash: HASH_OF_AAAA }], unreadable: {} });
   });
 
-  it('hands the Steam install\'s files beside the game folder\'s, each with the folder it is in', async () => {
+  it('hands the Steam install\'s files beside the game folder\'s, each with the folder it is in, and the install\'s as Steam\'s', async () => {
     const adapter = await instance();
     await put('game/Fallout4.exe', 'cccc');
     await put('steam/Data/Meshes/A.nif', 'aaaa');
@@ -55,27 +55,40 @@ describe('the MO2 adapter\'s game files', () => {
     expect(found.unreadable).toEqual({});
     expect(found.files).toHaveLength(4);
     expect(found.files).toEqual(expect.arrayContaining([
-      { root: join(root, 'steam'), path: 'Data/Meshes/A.nif', hash: HASH_OF_AAAA },
-      { root: join(root, 'steam'), path: 'Data/b.dds', hash: HASH_OF_BBBB },
+      { root: join(root, 'steam'), path: 'Data/Meshes/A.nif', hash: HASH_OF_AAAA, steam: { kind: 'install' } },
+      { root: join(root, 'steam'), path: 'Data/b.dds', hash: HASH_OF_BBBB, steam: { kind: 'install' } },
       { root: join(root, 'game'), path: 'Data/b.dds', hash: HASH_OF_CCCC },
       { root: join(root, 'game'), path: 'Fallout4.exe', hash: HASH_OF_CCCC },
     ]));
   });
 
-  it('hands each depot download\'s files beside the game folder\'s, each with the folder it is in', async () => {
+  it('hands the game folder\'s files as the Steam install\'s when it is the install', async () => {
+    const adapter = await instance();
+    await put('game/Fallout4.exe', 'cccc');
+
+    const found = await adapter.gameFiles({ ...gamePlace(), steamApp: 377160 }, ['Fallout4.exe']);
+
+    expect(found.files).toEqual([{ root: join(root, 'game'), path: 'Fallout4.exe', hash: HASH_OF_CCCC, steam: { kind: 'install' } }]);
+  });
+
+  it('hands each depot download\'s files beside the game folder\'s, each with the folder it is in, its depot, its version and the install\'s', async () => {
     const adapter = await instance();
     await put('game/Fallout4.exe', 'cccc');
     await put('depot_377162/Fallout4.exe', 'aaaa');
     await put('depot_377161/Data/b.dds', 'bbbb');
-    const place = { ...gamePlace(), depotDownloads: { kind: 'read', answer: ['377161', '377162'].map((depot) => ({ folder: join(root, `depot_${depot}`), app: 377160, depot, version: { kind: 'read', answer: '1' } } as const)) } } as const;
+    const version = { kind: 'read', answer: '1' } as const;
+    const place = {
+      ...gamePlace(), depots: [{ id: '377162', version: '2' }],
+      depotDownloads: { kind: 'read', answer: ['377161', '377162'].map((depot) => ({ folder: join(root, `depot_${depot}`), app: 377160, depot, version })) },
+    } as const;
 
     const found = await adapter.gameFiles(place, ['Data/b.dds', 'Fallout4.exe']);
 
     expect(found.unreadable).toEqual({});
     expect(found.files).toHaveLength(3);
     expect(found.files).toEqual(expect.arrayContaining([
-      { root: join(root, 'depot_377161'), path: 'Data/b.dds', hash: HASH_OF_BBBB },
-      { root: join(root, 'depot_377162'), path: 'Fallout4.exe', hash: HASH_OF_AAAA },
+      { root: join(root, 'depot_377161'), path: 'Data/b.dds', hash: HASH_OF_BBBB, steam: { kind: 'depotDownload', depot: '377161', version } },
+      { root: join(root, 'depot_377162'), path: 'Fallout4.exe', hash: HASH_OF_AAAA, steam: { kind: 'depotDownload', depot: '377162', version, installed: '2' } },
       { root: join(root, 'game'), path: 'Fallout4.exe', hash: HASH_OF_CCCC },
     ]));
   });

@@ -13,7 +13,7 @@ import { OVERWRITE_ORIGIN, type PluginAddress } from '../wire/pluginAddress';
 import type { FomodMove, FomodState, ReleaseImage } from '../wire/fomodPage';
 import type { FolderRefusal } from './foldersRefused';
 import type { FileStamp } from '../repositoriesLib/stampedReads';
-import type { FolderValue, PackagesAsked, Read, StatusValues } from '../repositoriesLib/statusValues';
+import type { FolderValue, PackagesAsked, Read, StatusValues, SteamHold } from '../repositoriesLib/statusValues';
 import type { DataFileReads } from './gameFolder/dataFileReads';
 import type { ProgramVersions } from './gameFolder/programVersions';
 import type { NonSteamPrefix } from './gameFolder/steamPrefix';
@@ -485,11 +485,13 @@ export interface HashedFile {
   readonly hash: string;
 }
 
-/** A game file by its forward-slash path under `root`, the game folder or Steam install that holds it, named as that folder names it, with its hash. */
+/** A game file by its forward-slash path under `root`, the folder that holds it, named as that folder names it, with its hash and
+ *  where Steam holds it; none when the game folder alone does. */
 export interface GameFile {
   readonly root: string;
   readonly path: string;
   readonly hash: string;
+  readonly steam?: SteamHold;
 }
 
 export interface GameFileTaken extends GameFile {

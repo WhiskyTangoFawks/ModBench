@@ -7,7 +7,8 @@ import { errorMessage } from '../../ports/errorMessage';
 import { exists, existsByStamp, get, GIT_DIR, ignoreSkippedLink, listDirByStamp, listFolders, readOrAbsent, listEntries, putIfChanged, remove, type ResolvedEntry } from '../files';
 import { ignoreLink, listOwnEntries } from '../gameFolder/ownEntries';
 import type { HashIndex } from '../fileContents/hashIndex';
-import { isBareName, type DeployedPath, type FileRead, type GameFile, type InstanceAdapter } from '../instanceAdapter';
+import { isBareName, type DeployedPath, type DepotDownload, type FileRead, type GameFile, type GamePlace, type InstanceAdapter } from '../instanceAdapter';
+import type { SteamHold } from '../../repositoriesLib/statusValues';
 import { DATA_FOLDER } from '../gameFolder/gameFolderResolver';
 import { isWithin } from '../gameFolder/pathWithin';
 import {
@@ -146,25 +147,41 @@ export function mo2Repository(context: Mo2Context, publisherFile: ConfigurationF
   };
 }
 
+const INSTALL: SteamHold = { kind: 'install' };
+
+// Each folder that holds the game's files, with where Steam holds them.
+function placesOf({ root, steamRoot, steamApp, depots }: GamePlace, downloads: readonly DepotDownload[]): { at: string; steam?: SteamHold }[] {
+  const downloaded = ({ folder, depot, version }: DepotDownload): { at: string; steam: SteamHold } => {
+    const installed = depots.find(({ id }) => id === depot)?.version;
+    return { at: folder, steam: { kind: 'depotDownload', depot, version, ...installed === undefined ? {} : { installed } } };
+  };
+  return [
+    steamRoot === undefined && steamApp !== undefined ? { at: root, steam: INSTALL } : { at: root },
+    ...steamRoot === undefined ? [] : [{ at: steamRoot, steam: INSTALL }],
+    ...downloads.map(downloaded),
+  ];
+}
+
 /** Which game files a mod's files take. */
 export function mo2GameFiles(
   { instanceRoot }: Mo2Context, { gameFileHash }: Pick<HashIndex, 'gameFileHash'>, deployedPath: DeployedPath,
 ): Pick<InstanceAdapter, 'gameFiles' | 'gameFilesTakenBy'> {
-  const gameFileIn = async (find: ReturnType<typeof caseBlindFinder>, root: string, modFilePath: string): Promise<FileRead<GameFile | undefined>> => {
+  const gameFileIn = async (find: ReturnType<typeof caseBlindFinder>, root: string, steam: SteamHold | undefined, modFilePath: string): Promise<FileRead<GameFile | undefined>> => {
     const found = await find(modFilePath);
     if (found.kind === 'unreadable' || found.answer === undefined) return found.kind === 'unreadable' ? found : { kind: 'read', answer: undefined };
     const path = found.answer.join('/');
     const hashed = await gameFileHash(join(root, ...found.answer));
-    return hashed.kind === 'unreadable' ? hashed : { kind: 'read', answer: { root, path, hash: hashed.answer.hash } };
+    return hashed.kind === 'unreadable' ? hashed : { kind: 'read', answer: { root, path, hash: hashed.answer.hash, ...steam === undefined ? {} : { steam } } };
   };
-  const gameFiles: InstanceAdapter['gameFiles'] = async ({ root, steamRoot, depotDownloads }, modFilePaths) => {
+  const gameFiles: InstanceAdapter['gameFiles'] = async (place, modFilePaths) => {
+    const { depotDownloads } = place;
     if (depotDownloads.kind === 'unreadable') return { files: [], unreadable: Object.fromEntries(modFilePaths.map((path) => [path, depotDownloads.reason])) };
-    const places = [root, ...steamRoot === undefined ? [] : [steamRoot], ...depotDownloads.answer.map(({ folder }) => folder)].map((at) => ({ at, find: caseBlindFinder(at) }));
+    const places = placesOf(place, depotDownloads.answer).map((one) => ({ ...one, find: caseBlindFinder(one.at) }));
     const files = new Map<string, GameFile>();
     const unreadable: Record<string, string> = {};
     for (const modFilePath of modFilePaths) {
       const reads = [];
-      for (const { at, find } of places) reads.push(await gameFileIn(find, at, modFilePath));
+      for (const { at, steam, find } of places) reads.push(await gameFileIn(find, at, steam, modFilePath));
       const failed = reads.find((read) => read.kind === 'unreadable');
       if (failed !== undefined) { unreadable[modFilePath] = failed.reason; continue; }
       for (const read of reads) if (read.kind === 'read' && read.answer !== undefined) files.set(`${read.answer.root}/${read.answer.path.toLowerCase()}`, read.answer);

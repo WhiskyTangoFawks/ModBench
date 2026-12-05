@@ -2,7 +2,7 @@
 // check both read.
 
 import { isManifestPath } from '../repositoriesLib/manifestPath';
-import type { FolderFile, FolderValue, HashedPath, StatusValues } from '../repositoriesLib/statusValues';
+import type { FolderFile, FolderValue, GameFileValue, HashedPath, Read, StatusValues } from '../repositoriesLib/statusValues';
 import type { BuildFileAgainst } from './buildFile';
 import type { Manifest, ManifestPackage } from './manifest';
 import type { ManifestAt } from './manifestFiles';
@@ -44,6 +44,8 @@ export interface ModStatus {
   readonly unpinned: readonly string[];
   /** Why this machine does not hold each package the manifest names, as a clause. */
   readonly packagesLacking: readonly string[];
+  /** Each depot the files need at two versions: the Steam install's for some, its download's for others. */
+  readonly depotsAtTwoVersions: readonly DepotDownloaded[];
   /** The manifest's path as the folder spells it; none when the folder holds none or it cannot be read. */
   readonly manifestFile?: string;
   /** Its source folder's build file against that folder; none when the mod has no source folder or its build file cannot be read. */
@@ -54,7 +56,7 @@ export interface ModStatus {
 }
 
 const nothing = (mod: string, over: Partial<ModStatus> = {}): ModStatus =>
-  ({ mod, packages: [], noManifest: false, differing: [], namedByNoLine: [], ignored: [], ignoreEntries: [], gone: [], notInPackage: [], otherBytes: [], unpackaged: [], noHost: [], unpinned: [], packagesLacking: [], ...over });
+  ({ mod, packages: [], noManifest: false, differing: [], namedByNoLine: [], ignored: [], ignoreEntries: [], gone: [], notInPackage: [], otherBytes: [], unpackaged: [], noHost: [], unpinned: [], packagesLacking: [], depotsAtTwoVersions: [], ...over });
 
 /** A mod whose whole folder git holds: git's, so it lists nothing. */
 export const heldWholeStatus = (mod: string, files: readonly string[]): ModStatus => nothing(mod, { heldWhole: true, unpackaged: ordered(files) });
@@ -129,6 +131,38 @@ export function filesNoPackageHolds(manifest: Manifest, packageFiles: readonly H
   const paths = new Set(packageFiles.map(({ path }) => folded(path)));
   const unheld = [...manifest.files].flatMap(([path, hash]) => (hash === null || hashes.has(hash) ? [] : [path]));
   return { notInPackage: ordered(unheld.filter((path) => !paths.has(folded(path)))), otherBytes: ordered(unheld.filter((path) => paths.has(folded(path)))) };
+}
+
+/** A depot whose download alone, of Steam's, holds the bytes of some files, by their paths: `only`; and `atInstall`, the files
+ *  whose bytes the Steam install holds of which the download holds a file of their path with other bytes. */
+export interface DepotDownloaded {
+  readonly depot: string;
+  /** The ID Steam gives the version downloaded. */
+  readonly version: Read<string>;
+  /** The ID of the version the Steam install records of the depot. */
+  readonly installed?: string;
+  readonly only: readonly string[];
+  readonly atInstall: readonly string[];
+}
+
+/** Each depot whose download alone, of Steam's, holds the bytes of some of `files`, in the order `gameFiles` first names it. */
+export function depotsDownloadsHold(files: readonly HashedPath[], gameFiles: readonly GameFileValue[]): DepotDownloaded[] {
+  const installHolds = (hash: string): boolean => gameFiles.some((one) => one.hash === hash && one.steam?.kind === 'install');
+  const downloads = new Map(gameFiles.flatMap(({ steam }) => (steam?.kind === 'depotDownload' ? [[steam.depot, steam] as const] : [])));
+  return [...downloads.values()].flatMap(({ depot, version, installed }) => {
+    const ofDepot = gameFiles.filter(({ steam }) => steam?.kind === 'depotDownload' && steam.depot === depot);
+    const only = files.filter(({ hash }) => !installHolds(hash) && ofDepot.some((one) => one.hash === hash)).map(({ path }) => path);
+    if (only.length === 0) return [];
+    const atInstall = files.filter(({ path, hash }) => installHolds(hash) && ofDepot.some((one) => folded(one.path) === folded(path) && one.hash !== hash)).map(({ path }) => path);
+    return [{ depot, version, ...installed === undefined ? {} : { installed }, only, atInstall }];
+  });
+}
+
+// Each depot the game folder package of `manifest` needs at two versions.
+function depotsAtTwoVersions(manifest: Manifest, gameFiles: readonly GameFileValue[] | undefined): DepotDownloaded[] {
+  if (gameFiles === undefined || !manifest.packages.some(({ kind }) => kind === 'gameFolder')) return [];
+  const files = [...manifest.files].flatMap(([path, hash]) => (hash === null ? [] : [{ path, hash }]));
+  return depotsDownloadsHold(files, gameFiles).filter(({ atInstall }) => atInstall.length > 0);
 }
 
 type ValuesRead = Extract<StatusValues, { kind: 'read' }>;
@@ -206,5 +240,6 @@ export function statusFrom(mod: ModAt, { read, file }: ManifestAt, values: Statu
     noHost: manifest.packages.flatMap((pkg) => packageWithoutHost(pkg, values.repositoryPin)),
     unpinned: manifest.packages.flatMap((pkg) => (pkg.kind === 'repository' && values.repositoryPin === 'unpinned' ? [repositoryNoun(pkg.name)] : [])),
     packagesLacking: held.lacking,
+    depotsAtTwoVersions: depotsAtTwoVersions(manifest, values.gameFiles),
   };
 }
