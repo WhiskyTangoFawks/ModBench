@@ -35,8 +35,8 @@ export async function programFile(name: string, folder: string, environment: Env
   return isPath ? { notStarted: `no file is at '${resolve(folder, name)}'` } : { notOnPath: true };
 }
 
-// cmd.exe reads the line twice: as it starts a batch file, each metacharacter escaped with ^ as cross-spawn escapes it,
-// and where the file passes its arguments on, each held in quotes by doubling each quote within, as Rust quotes one.
+// cmd.exe reads the line twice: as it starts a batch file, each metacharacter escaped with ^ as cross-spawn does, and
+// where the file passes its arguments on, each kept in quotes by doubling each quote within, as Rust does.
 const META = /([()\][%!^"`<>&|;, *?])/g;
 const escaped = (text: string): string => text.replace(META, '^$1');
 const quoted = (arg: string): string => `"${arg.replace(/(\\*)("|$)/g, (_, backslashes: string, end: string) => `${backslashes}${backslashes}${end === '"' ? '""' : ''}`)}"`;
