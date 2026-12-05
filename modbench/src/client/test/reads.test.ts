@@ -20,7 +20,7 @@ describe('HttpMEditClient — a read before mEdit has started', () => {
   it('fails as unreachable, and files the reason in the log alone', async () => {
     const log = leveledLog();
     const fetch = vi.fn();
-    const client = createMEditClient({ listenerThrows: IGNORED_THROWS, backendLog: fakeLogChannel(), fetch, log });
+    const client = createMEditClient({ listenerThrows: IGNORED_THROWS, backendLog: fakeLogChannel(), scriptsFolder: '/ext/scripts', fetch, log });
 
     await expect(client.getPlugins()).resolves.toEqual({ failed: 'unreachable' });
     expect(fetch).not.toHaveBeenCalled();

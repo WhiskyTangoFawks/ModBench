@@ -1,55 +1,58 @@
-import { delimiter } from 'node:path';
-import type { MEditClient } from '../client';
+import type { MEditClient, ProgramEnvironment } from '../client';
 import type { InstanceAdapter } from '../instanceAdapter/instanceAdapter';
 
 const LINE = /^(\s*(?:export\s+)?)(\w+)(\s*=\s*)(.*?)(\r?\n)?$/;
 const VALUE = /^(?:(["'])(.*?)\1|(.*?))(\s+#.*)?\s*$/;
 
-/** Writes PYTHONPATH and MEDIT_PORT into the file `python.envFile` names, for the launchers that read it.
- *  Only a window whose mEdit holds the record index writes: a second window's mEdit would capture the first's notebooks. */
+/** Writes the environment a program needs to reach mEdit into the file `python.envFile` names. Only a window whose
+ *  mEdit holds the record index writes: a second window's mEdit would capture the first's notebooks. */
 export function reachMEditFromEnvFile(options: {
-  client: Pick<MEditClient, 'onPort' | 'onDidChange' | 'onDidChangeRecordIndexProgress' | 'recordIndexProgress'>;
-  scriptsPath: string;
+  client: Pick<MEditClient, 'programEnvironment' | 'onDidChangeProgramEnvironment' | 'onDidChange' | 'onDidChangeRecordIndexProgress' | 'recordIndexProgress'>;
   /** Absent for a window with no instance. */
   envFile: Pick<InstanceAdapter['scriptEnvironmentFile'], 'read' | 'write'> | undefined;
   fail: (message: string, detail: string) => void;
 }): { dispose(): void } {
-  const { client, scriptsPath, envFile, fail } = options;
+  const { client, envFile, fail } = options;
   if (envFile === undefined) return { dispose: () => undefined };
-  let port: number | undefined;
   let writing = Promise.resolve();
   const write = () => {
     const { recordIndexProgress } = client;
-    if (port === undefined || recordIndexProgress === undefined || recordIndexProgress.refusal?.kind === 'heldElsewhere') return;
-    const reported = port;
+    const environment = client.programEnvironment();
+    if (environment === undefined || recordIndexProgress === undefined || recordIndexProgress.refusal?.kind === 'heldElsewhere') return;
     writing = writing.then(async () => {
       try {
         const held = await envFile.read();
-        const text = withOurLines(held, scriptsPath, reported);
+        const text = withOurLines(held, environment);
         if (text !== held) await envFile.write(text);
       } catch (err) {
         fail('Could not write the script environment file, so a notebook or a debug launch cannot import medit.', err instanceof Error ? err.message : String(err));
       }
     });
   };
-  const stopPort = client.onPort((now) => { port = now; write(); });
+  const stopHearing = client.onDidChangeProgramEnvironment(write);
   const changes = [client.onDidChange(write), client.onDidChangeRecordIndexProgress(write)];
-  return { dispose: () => { stopPort(); for (const change of changes) change.dispose(); } };
+  return { dispose: () => { stopHearing(); for (const change of changes) change.dispose(); } };
 }
 
-function withOurLines(text: string, scriptsPath: string, port: number): string {
+// The file's own values are what a launcher inherits.
+function withOurLines(text: string, environment: ProgramEnvironment): string {
   const lines = text.split(/(?<=\n)/).filter((line) => line !== '');
   const eol = /\r?\n/.exec(text)?.[0] ?? '\n';
-  setLine(lines, eol, 'PYTHONPATH', (held) => quoted([scriptsPath, ...entriesOf(held).filter((entry) => entry !== scriptsPath)].join(delimiter)));
-  setLine(lines, eol, 'MEDIT_PORT', () => String(port));
+  for (const [name, value] of Object.entries(environment(heldValues(lines)))) setLine(lines, eol, name, quoted(value));
   return lines.join('');
 }
 
-function setLine(lines: string[], eol: string, name: string, valueOf: (held: string | undefined) => string): void {
+// A later line wins.
+function heldValues(lines: readonly string[]): Record<string, string> {
+  return Object.fromEntries(lines.flatMap((line) => {
+    const match = LINE.exec(line);
+    return match?.[2] === undefined ? [] : [[match[2], splitValue(match[4] ?? '').value]];
+  }));
+}
+
+function setLine(lines: string[], eol: string, name: string, value: string): void {
   const parsed = lines.map((line) => LINE.exec(line));
   const at = parsed.flatMap((match, index) => match?.[2] === name ? [index] : []);
-  const last = parsed[at.at(-1) ?? -1];
-  const value = valueOf(last ? splitValue(last[4] ?? '').value : undefined);
   if (at.length === 0) {
     appendLine(lines, `${name}=${value}`, eol);
     return;
@@ -69,10 +72,6 @@ function appendLine(lines: string[], line: string, eol: string): void {
 function splitValue(raw: string): { value: string; comment: string } {
   const [, , quotedValue, bareValue, comment] = VALUE.exec(raw) ?? [];
   return { value: quotedValue ?? bareValue ?? '', comment: comment ?? '' };
-}
-
-function entriesOf(value: string | undefined): string[] {
-  return (value ?? '').split(delimiter).filter((entry) => entry !== '');
 }
 
 function quoted(value: string): string {

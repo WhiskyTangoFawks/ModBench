@@ -33,7 +33,7 @@ describe('the agent server, given an instance value', () => {
       programVersions: { kind: 'unresolved' },
     });
     const asked: string[] = [];
-    const { client } = await clientOf(new FakeInstance(value), undefined, undefined, {
+    const { client } = await clientOf(new FakeInstance(value), undefined, {
       folder: () => '/deploy',
       pluginsTxtPlace: (game, folder) => { asked.push(`${game}@${folder}`); return Promise.resolve({ folder: '/prefix/plugins' }); },
     });
@@ -56,7 +56,7 @@ describe('the agent server, given an instance value', () => {
   });
 
   it('reads no deployment folder as none, and asks nothing of where plugins.txt goes', async () => {
-    const { client } = await clientOf(new FakeInstance(VALUE), undefined, undefined, {
+    const { client } = await clientOf(new FakeInstance(VALUE), undefined, {
       folder: () => undefined, pluginsTxtPlace: () => Promise.reject(new Error('asked')),
     });
 

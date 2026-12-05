@@ -339,7 +339,7 @@ describe('HttpMEditClient — sendLoadOrder', () => {
         },
         pollIntervalMs: 3, pollTimeoutMs: 20, checkHealth: () => Promise.resolve(answered(true)),
       },
-      backendLog: fakeLogChannel(), fetch: routedFetch([['/notifications/stream', () => Promise.resolve(openStreamResponse())]]),
+      backendLog: fakeLogChannel(), scriptsFolder: '/ext/scripts', fetch: routedFetch([['/notifications/stream', () => Promise.resolve(openStreamResponse())]]),
     });
     await client.start();
     const exits: string[] = [];
@@ -369,7 +369,7 @@ describe('HttpMEditClient — sendLoadOrder', () => {
         freePort: () => Promise.resolve(5172), spawn: () => child, executablePath: '/x/backend',
         pollIntervalMs: 5, pollTimeoutMs: 20, checkHealth: () => Promise.resolve(answered(true)),
       },
-      backendLog: fakeLogChannel(), fetch,
+      backendLog: fakeLogChannel(), scriptsFolder: '/ext/scripts', fetch,
     });
     await client.start();
     const sent = client.sendLoadOrder(snapshot);

@@ -8,8 +8,8 @@ import { tsFiles } from '../support/tsFiles';
 
 const NEEDS_AN_INTERNAL: Readonly<Record<string, { readonly why: string; readonly imports: readonly string[] }>> = {
   'test/support/InMemoryMEditClient.ts': {
-    why: 'the client\'s second adapter: it sends the load order and tells lateness by the client\'s own rules, never a copy of them (ADR-0014)',
-    imports: ['client/lateness.ts', 'client/loadOrderSender.ts'],
+    why: 'the client\'s second adapter: it sends the load order, tells lateness and composes a program\'s environment by the client\'s own rules, never a copy of them (ADR-0014)',
+    imports: ['client/lateness.ts', 'client/loadOrderSender.ts', 'client/programEnvironment.ts'],
   },
   'agent/test/agentGestures.test.ts': {
     why: 'reads the agent\'s table of gestures against the gestures the spec catalogs',

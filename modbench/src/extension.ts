@@ -404,7 +404,7 @@ function start(context: vscode.ExtensionContext): void {
   context.subscriptions.push(outputChannel);
 
   // ADR-0002.
-  const meditClient = createMEditClient({ backend: { attachPort: attachPortOf((key) => vscode.workspace.getConfiguration('modbench').get(key)) }, backendLog: outputChannel, log: outputChannel, listenerThrows: toastOncePerFailure(makeReporter(outputChannel, 'notifications')) });
+  const meditClient = createMEditClient({ backend: { attachPort: attachPortOf((key) => vscode.workspace.getConfiguration('modbench').get(key)) }, backendLog: outputChannel, scriptsFolder: vscode.Uri.joinPath(context.extensionUri, 'scripts').fsPath, log: outputChannel, listenerThrows: toastOncePerFailure(makeReporter(outputChannel, 'notifications')) });
   context.subscriptions.push(registerArchiveFiles(meditClient));
   const focusedView = createFocusedView();
 
@@ -453,14 +453,13 @@ function start(context: vscode.ExtensionContext): void {
     sourceEditing,
   });
   const scriptEnvironmentFailures = toastOncePerFailure(reporterFor('scriptEnvironment'));
-  const scriptsPath = vscode.Uri.joinPath(context.extensionUri, 'scripts').fsPath;
   const asker = problemsAsker<PluginFilePaths, PluginProblems>(meditClient);
   const sourceLanguage = createSourceLanguage({
     client: meditClient, ask: asker, instance: views.instance, sourceFiles: (origin) => views.sourceFiles(origin), reporter: makeReporter(outputChannel, 'sourceLanguage'),
     pathStanding: views.pathStanding,
   });
   const symbols = symbolsOver({ meditClient, asker, outputChannel, reporterFor, opened, views, focusedRecord: editor.focusedRecord });
-  const agentServer = serveAgent({ port: agentPort(), instance: views.instance, copyReads: views.copyReads, archivedCopies: views.archivedCopies, symbols: symbols.symbols, problemsCaughtUp: () => sourceLanguage.problemsCaughtUp(), statuses: views.statuses, deployment: views.deployment, pluginsShown: views.pluginsShown, standing: { mEdit: () => plugins.standing.mEdit(), plugins: () => plugins.standing.plugins(), sortingRules: () => plugins.standing.sortingRules(), modList: () => views.modsLines(), sourceLanguage: () => sourceLanguage.messages(), unsavedSource: () => sourceLanguage.unsavedSourceMessages() }, mEdit: meditClient, terminalEnvironment: context.environmentVariableCollection, reporter: reporterFor('agent'), log: outputChannel });
+  const agentServer = serveAgent({ port: agentPort(), instance: views.instance, copyReads: views.copyReads, archivedCopies: views.archivedCopies, symbols: symbols.symbols, problemsCaughtUp: () => sourceLanguage.problemsCaughtUp(), statuses: views.statuses, deployment: views.deployment, pluginsShown: views.pluginsShown, standing: { mEdit: () => plugins.standing.mEdit(), plugins: () => plugins.standing.plugins(), sortingRules: () => plugins.standing.sortingRules(), modList: () => views.modsLines(), sourceLanguage: () => sourceLanguage.messages(), unsavedSource: () => sourceLanguage.unsavedSourceMessages() }, mEdit: meditClient, reporter: reporterFor('agent'), log: outputChannel });
   context.subscriptions.push(
     asker,
     views,
@@ -469,9 +468,9 @@ function start(context: vscode.ExtensionContext): void {
     agentServer,
     vscode.languages.registerCodeActionsProvider({ scheme: 'file' }, quickFixes, { providedCodeActionKinds: [vscode.CodeActionKind.QuickFix] }),
     offerToVsCodeChat(agentServer),
-    reachMEditFromTerminals(context.environmentVariableCollection, meditClient, scriptsPath),
+    reachMEditFromTerminals(context.environmentVariableCollection, meditClient),
     reachMEditFromEnvFile({
-      client: meditClient, scriptsPath, envFile: opened.scriptEnvironmentFile,
+      client: meditClient, envFile: opened.scriptEnvironmentFile,
       fail: (message, detail) => { scriptEnvironmentFailures.threw(scriptEnvironmentFailures, message, detail); },
     }),
     sourceLanguage,
