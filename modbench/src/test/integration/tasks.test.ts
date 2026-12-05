@@ -12,7 +12,6 @@ import { hostTasks } from '../../tasks';
 const TEST_NODE = present(process.env.MODBENCH_TEST_NODE, 'the node .vscode-test.mjs hands the run');
 const TEST_PORT = present(process.env.MODBENCH_TEST_PORT, 'the port .vscode-test.mjs hands the run');
 
-// Node stands in for Python, and no step runs a program.
 const tasksOver = () => stepTasks(
   hostTasks, { interpreter: () => Promise.resolve(TEST_NODE), defaultScript: () => Promise.resolve(undefined) }, programsIn(os.tmpdir()), { programEnvironment: () => undefined },
 );

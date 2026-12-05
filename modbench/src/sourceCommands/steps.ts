@@ -1,13 +1,13 @@
 import { join } from 'node:path';
-import type { MEditClient } from '../client';
+import type { MEditClient, ProgramEnvironment } from '../client';
 import type { CommandStep, RunStep, TaskStep } from '../manifestAdapter/manifestAdapter';
 import { errorMessage } from '../ports/errorMessage';
 import type { ScriptHost } from '../ports/scriptHost';
 import type { HostTasks } from '../ports/tasks';
 import type { ProgramEnd, ProgramOutput, Programs } from '../programs/programs';
 
-/** The mod a build runs steps for, its folder and its mod source's. */
-export interface StepMod {
+/** The mod a build runs steps for. */
+interface StepMod {
   readonly name: string;
   readonly sourceFolder: string;
   readonly folder: string;
@@ -18,13 +18,14 @@ export interface StepMod {
 export interface StepTasks {
   /** The label of each user task this machine has. */
   readonly labels: () => Promise<readonly string[]>;
-  /** Runs each step of one build of `mod` in its folder, and answers why it did not exit with code 0, or nothing when it did.
-   *  Every command step of the build writes its output to one file, which the build's first empties (story 21). */
+  /** Runs each step of one build of `mod` in its folder, answering why it did not exit with code 0. The build's command steps
+   *  write to one file, which its first empties (story 21). */
   readonly whyStepFailed: (mod: StepMod) => (step: RunStep) => Promise<string | undefined>;
 }
 
 const whyEnded = (end: ProgramEnd, program: string): string | undefined => {
-  if ('notOnPath' in end) return `found no program '${program}' on PATH`;
+  if ('notOnPath' in end) return 'found no program of that name on PATH';
+  if ('notStarted' in end) return `did not start: ${end.notStarted}`;
   if ('signal' in end) return `ended on signal ${end.signal}`;
   return end.exitCode === 0 ? undefined : `exited with code ${end.exitCode}`;
 };
@@ -47,8 +48,7 @@ export function stepTasks<Task, P extends Task, C extends Task, L extends Task, 
     if (script === undefined) return `Modbench ships no default script '${labelOf(step)}'`;
     return await exitCodeOf(host, host.scriptTask(labelOf(step), interpreter, [script, ...step.args], folder)) ?? 'it ended with no exit code';
   };
-  const runCommand = async ({ program, args }: CommandStep, { sourceFolder, folder }: StepMod, output: ProgramOutput): Promise<string | undefined> => {
-    const variables = mEdit.programEnvironment() ?? (() => ({}));
+  const runCommand = async ({ program, args }: CommandStep, { sourceFolder, folder }: StepMod, output: ProgramOutput, variables: ProgramEnvironment): Promise<string | undefined> => {
     const why = whyEnded(await output.run({ program, args: args.map((arg) => arg.replaceAll('${source}', sourceFolder)), folder, variables }), program);
     return why === undefined ? undefined : `step '${program}' ${why}; its output is in '${output.file}'`;
   };
@@ -59,7 +59,10 @@ export function stepTasks<Task, P extends Task, C extends Task, L extends Task, 
       let output: Promise<ProgramOutput> | undefined;
       return async (step) => {
         if (step.kind === 'command') {
-          return (output ??= programs.output(mod.name)).then((held) => runCommand(step, mod, held), (err: unknown) => `step '${step.program}' did not run: ${errorMessage(err)}`);
+          // scripts.md, Running a Modbench script, story 2: what the program inherits may name another window's mEdit.
+          const variables = mEdit.programEnvironment();
+          if (variables === undefined) return `step '${step.program}' did not run: mEdit has no port yet, so the program could not reach it`;
+          return (output ??= programs.output(mod.name)).then((held) => runCommand(step, mod, held, variables), (err: unknown) => `step '${step.program}' did not run: ${errorMessage(err)}`);
         }
         const label = labelOf(step);
         const end = await run(step, mod).catch((err: unknown) => `'${label}' could not run: ${errorMessage(err)}`);

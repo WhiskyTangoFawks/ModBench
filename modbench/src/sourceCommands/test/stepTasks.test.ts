@@ -3,7 +3,7 @@ import type { HostTasks } from '../../ports/tasks';
 import type { ScriptHost } from '../../ports/scriptHost';
 import { join } from 'node:path';
 import type { CommandStep, DefaultScriptStep, ScriptStep } from '../../manifestAdapter/manifestAdapter';
-import type { ProgramEnd, ProgramRun, Programs } from '../../programs/programs';
+import type { ProgramEnd, ProgramOutput, Programs } from '../../programs/programs';
 import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { stepTasks } from '../steps';
 
@@ -61,10 +61,9 @@ const NO_PYTHON = { interpreter: () => Promise.resolve(undefined), defaultScript
 
 const mod = { name: 'Mod', sourceFolder: '/src/Mod', folder: '/mods/Mod' };
 
-// Each output's file is under /logs, and a run answers the end `ends` gives its program, else exit code 0.
 function programsEnding(ends: Readonly<Record<string, ProgramEnd>> = {}) {
   const outputs: string[] = [];
-  const runs: (Omit<ProgramRun, 'variables'> & { readonly file: string; readonly variables: Record<string, string> })[] = [];
+  const runs: (Omit<Parameters<ProgramOutput['run']>[0], 'variables'> & { readonly file: string; readonly variables: Record<string, string> })[] = [];
   const programs: Programs = {
     output: (name) => {
       outputs.push(name);
@@ -180,30 +179,46 @@ describe('stepTasks', () => {
       return mEdit;
     };
 
-    it.each<[string, InMemoryMEditClient, Record<string, string>]>([
-      ['with what the mEdit client hands a program over what it inherits', claimed(5000), { PYTHONPATH: '/ext/scripts', MEDIT_PORT: '5000', PYTHONUNBUFFERED: '1' }],
-      ['with nothing over what it inherits while mEdit\'s port is unknown', NO_MEDIT, {}],
-    ])('runs its program in the mod\'s folder, each ${source} in an argument the mod source\'s folder, %s', async (_case, mEdit, variables) => {
+    it('runs its program in the mod\'s folder, each ${source} in an argument the mod source\'s folder, with what the mEdit client hands a program over what it inherits', async () => {
       const { programs, runs } = programsEnding();
 
-      expect(await stepTasks(hostEndingEachRunAsSaid([]).tasksHost, NO_PYTHON, programs, mEdit).whyStepFailed(mod)(STEP)).toBeUndefined();
+      expect(await stepTasks(hostEndingEachRunAsSaid([]).tasksHost, NO_PYTHON, programs, claimed(5000)).whyStepFailed(mod)(STEP)).toBeUndefined();
 
-      expect(runs).toEqual([{ file: '/logs/Mod.log', program: 'python', args: ['-m', 'clean', '/src/Mod/A.esp', '${sources}'], folder: '/mods/Mod', variables }]);
+      expect(runs).toEqual([{
+        file: '/logs/Mod.log', program: 'python', args: ['-m', 'clean', '/src/Mod/A.esp', '${sources}'], folder: '/mods/Mod',
+        variables: { PYTHONPATH: '/ext/scripts', MEDIT_PORT: '5000', PYTHONUNBUFFERED: '1' },
+      }]);
+    });
+
+    it('runs nothing while mEdit\'s port is unknown, so its program never reaches another window\'s mEdit (scripts.md, Running a Modbench script, story 2)', async () => {
+      const { programs, runs } = programsEnding();
+
+      expect(await stepTasks(hostEndingEachRunAsSaid([]).tasksHost, NO_PYTHON, programs, NO_MEDIT).whyStepFailed(mod)(STEP))
+        .toBe("step 'python' did not run: mEdit has no port yet, so the program could not reach it");
+      expect(runs).toEqual([]);
+    });
+
+    it('names why a step did not run when its output could not be made', async () => {
+      const programs: Programs = { output: () => Promise.reject(new Error('EACCES: permission denied')) };
+
+      expect(await stepTasks(hostEndingEachRunAsSaid([]).tasksHost, NO_PYTHON, programs, claimed(5000)).whyStepFailed(mod)(STEP))
+        .toBe("step 'python' did not run: EACCES: permission denied");
     });
 
     it.each<[string, ProgramEnd, string]>([
       ['exits with another code', { exitCode: 1 }, "step 'python' exited with code 1; its output is in '/logs/Mod.log'"],
       ['ends on a signal', { signal: 'SIGKILL' }, "step 'python' ended on signal SIGKILL; its output is in '/logs/Mod.log'"],
-      ['is not on PATH', { notOnPath: true }, "step 'python' found no program 'python' on PATH; its output is in '/logs/Mod.log'"],
+      ['is not on PATH', { notOnPath: true }, "step 'python' found no program of that name on PATH; its output is in '/logs/Mod.log'"],
+      ['does not start', { notStarted: 'spawn python EACCES' }, "step 'python' did not start: spawn python EACCES; its output is in '/logs/Mod.log'"],
     ])('names why a step whose program %s failed, and the file that holds its output', async (_case, end, why) => {
       const { programs } = programsEnding({ python: end });
 
-      expect(await stepTasks(hostEndingEachRunAsSaid([]).tasksHost, NO_PYTHON, programs, NO_MEDIT).whyStepFailed(mod)(STEP)).toBe(why);
+      expect(await stepTasks(hostEndingEachRunAsSaid([]).tasksHost, NO_PYTHON, programs, claimed(5000)).whyStepFailed(mod)(STEP)).toBe(why);
     });
 
     it('puts the output of each command step of one build in one file, emptied for the next build', async () => {
       const { programs, outputs, runs } = programsEnding();
-      const tasks = stepTasks(hostEndingEachRunAsSaid([]).tasksHost, NO_PYTHON, programs, NO_MEDIT);
+      const tasks = stepTasks(hostEndingEachRunAsSaid([]).tasksHost, NO_PYTHON, programs, claimed(5000));
       const build = tasks.whyStepFailed(mod);
       await build(STEP);
       await build({ kind: 'command', program: 'optimise', args: [] });

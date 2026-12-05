@@ -1,22 +1,22 @@
 import { spawn } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { access, mkdir, writeFile } from 'node:fs/promises';
 import { once } from 'node:events';
 import { join } from 'node:path';
 
-/** The environment a program inherits. */
-export type Inherited = Readonly<Record<string, string | undefined>>;
+type InheritedEnvironment = Readonly<Record<string, string | undefined>>;
 
-export interface ProgramRun {
+interface ProgramRun {
   /** Found on the machine's PATH. */
   readonly program: string;
   readonly args: readonly string[];
   readonly folder: string;
   /** The variables the program gets over the environment it inherits. */
-  readonly variables: (inherited: Inherited) => Record<string, string>;
+  readonly variables: (inherited: InheritedEnvironment) => Record<string, string>;
 }
 
-export type ProgramEnd = { readonly exitCode: number } | { readonly signal: string } | { readonly notOnPath: true };
+/** `notStarted`: why the program found on PATH, or its folder, could not start. */
+export type ProgramEnd = { readonly exitCode: number } | { readonly signal: string } | { readonly notOnPath: true } | { readonly notStarted: string };
 
 export interface ProgramOutput {
   readonly file: string;
@@ -31,13 +31,16 @@ export interface Programs {
 
 // No shell: the program and each argument reach the process as written.
 async function ran(file: string, { program, args, folder, variables }: ProgramRun): Promise<ProgramEnd> {
+  // A spawn in a folder that does not exist fails as one of a program not on PATH does.
+  const noFolder = await access(folder).then(() => undefined, (err: unknown) => (err instanceof Error ? err.message : String(err)));
+  if (noFolder !== undefined) return { notStarted: noFolder };
   const output = createWriteStream(file, { flags: 'a' });
   await once(output, 'open');
   try {
     return await new Promise<ProgramEnd>((resolve, reject) => {
       const child = spawn(program, args, { cwd: folder, env: { ...process.env, ...variables(process.env) }, stdio: ['ignore', output, output], windowsHide: true });
-      child.once('error', (err: NodeJS.ErrnoException) => { if (err.code === 'ENOENT') resolve({ notOnPath: true }); else reject(err); });
-      child.once('close', (exitCode, signal) => { resolve(signal === null ? { exitCode: exitCode ?? 0 } : { signal }); });
+      child.once('error', (err: NodeJS.ErrnoException) => { resolve(err.code === 'ENOENT' ? { notOnPath: true } : { notStarted: err.message }); });
+      child.once('close', (exitCode, signal) => { resolve(exitCode === null ? { signal: String(signal) } : { exitCode }); });
     });
   } finally {
     output.close();

@@ -11,9 +11,9 @@ import { ORDER_SENT } from '../../test/support/orderSent';
 import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { fakeInstanceAdapter, modFoldersIn, pluginFilesHeld, readingFixture, repositoriesOf, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { sourceCommands } from '../sourceCommands';
-import type { StepMod } from '../steps';
+import type { StepTasks } from '../steps';
 import { recordingTasks } from '../../test/support/recordingTasks';
-import { buildFileText, manifestIn, sourceModsOf, writeManifestIn, type BuildFile, type BuildStep, type Manifest, type RunStep, type TaskStep } from '../../manifestAdapter/manifestAdapter';
+import { buildFileText, manifestIn, sourceModsOf, writeManifestIn, type BuildFile, type BuildStep, type Manifest, type TaskStep } from '../../manifestAdapter/manifestAdapter';
 import { buildFileOf, writeBuildFile } from '../../test/support/buildFiles';
 import { BUILD_FILE } from '../../wire/sourceMod';
 import { isRefused, type ModToVersionInGit } from '../../client';
@@ -230,9 +230,9 @@ describe('sourceCommands build, in mod order', () => {
       return Promise.resolve({ landed: mods.map((mod) => builtOf(mod.name)), refused: [] });
     });
     const tasks = recordingTasks(['Patch']);
-    const logging = {
+    const logging: StepTasks = {
       ...tasks,
-      whyStepFailed: (mod: StepMod) => async (ran: RunStep) => {
+      whyStepFailed: (mod) => async (ran) => {
         log.push(`step in ${mod.folder === folderOf('ModB') ? 'ModB' : mod.folder} ${await recorded('ModB') === undefined ? 'before' : 'after'} its manifest`);
         return tasks.whyStepFailed(mod)(ran);
       },
@@ -655,7 +655,7 @@ async function aSourceMod(buildFile: Partial<BuildFile> = {}, made: readonly Mad
     return { landed: [{ mod: 'Mod', compiled: [], refused: [], archivesRefused: [], made: [...made] }], refused: [] };
   });
   const tasks = recordingTasks();
-  const stepping = { ...tasks, whyStepFailed: (mod: StepMod) => async (ran: RunStep) => {
+  const stepping: StepTasks = { ...tasks, whyStepFailed: (mod) => async (ran) => {
     await fileSystemClockMovedOn();
     const failed = await step();
     return typeof failed === 'string' ? failed : tasks.whyStepFailed(mod)(ran);

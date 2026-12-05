@@ -1006,9 +1006,9 @@ describe('a gesture the agent runs', () => {
     it('fails naming the file on this machine that holds what the program wrote (source.md, Build, story 21; agent.md, Reporting, story 1)', async () => {
       const answer = await building("process.stderr.write('the reason\\n'); process.exit(1)");
 
-      const built: unknown = JSON.parse(answer.text);
-      const failure: unknown = isRecord(built) && Array.isArray(built.landed) && isRecord(built.landed[0]) ? built.landed[0].failure : undefined;
-      const file = present(/its output is in '([^']+)'/.exec(String(failure))?.[1], `the output file in ${answer.text}`);
+      const quoted = present(/its output is in '([^']+)'/.exec(answer.text)?.[1], `the output file in ${answer.text}`);
+      const file: unknown = JSON.parse(`"${quoted}"`);
+      assert.ok(typeof file === 'string');
       assert.deepStrictEqual([file.startsWith(LOGS), readFileSync(file, 'utf8')], [true, 'the reason\n']);
     });
   });

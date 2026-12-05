@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { onPosix } from '../../test/support/platform';
@@ -44,6 +44,22 @@ describe('a program run into an output', () => {
     const output = await programsIn(aFolder()).output('Mod');
 
     expect(await output.run({ program: 'modbench-no-such-program', args: [], folder: aFolder(), variables: NO_VARIABLES })).toEqual({ notOnPath: true });
+  });
+
+  it('answers why it did not start in a folder that does not exist', async () => {
+    const output = await programsIn(aFolder()).output('Mod');
+    const folder = join(aFolder(), 'gone');
+
+    expect(await output.run({ program: 'node', args: [], folder, variables: NO_VARIABLES })).toEqual({ notStarted: expect.stringContaining(folder) as unknown });
+  });
+
+  onPosix.it('(Windows has no POSIX mode bits) answers why a program on PATH it may not run did not start', async () => {
+    const bin = aFolder();
+    writeFileSync(join(bin, 'modbench-not-executable'), '');
+    const output = await programsIn(aFolder()).output('Mod');
+
+    expect(await output.run({ program: 'modbench-not-executable', args: [], folder: aFolder(), variables: () => ({ PATH: bin }) }))
+      .toEqual({ notStarted: expect.stringContaining('EACCES') as unknown });
   });
 
   onPosix.it('answers the signal that ended it', async () => {
