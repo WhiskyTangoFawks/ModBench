@@ -89,6 +89,9 @@ const place = (files: Record<string, string>, installed: Partial<GamePlace> = {}
   files: Object.entries(files).map(([path, hash]) => ({ root: '/game', path, hash: hashOf(hash), pathInFolder: pathsInFolder[path] ?? path })),
 });
 
+const heldAt = (root: string, files: Record<string, string>): GameFileTaken[] =>
+  Object.entries(files).map(([path, hash]) => ({ root, path, hash: hashOf(hash), pathInFolder: path }));
+
 const holdingTags = (files: Record<string, string>): Manifest['files'] => new Map(Object.entries(files).map(([path, hash]) => [path, hashOf(hash)]));
 
 async function built(
@@ -1049,8 +1052,6 @@ describe('a mod\'s files that the game folder holds', () => {
   });
 
   describe('when the Steam install is not the game folder', () => {
-    const heldAt = (root: string, files: Record<string, string>): GameFileTaken[] =>
-      Object.entries(files).map(([path, hash]) => ({ root, path, hash: hashOf(hash), pathInFolder: path }));
     const steam: GamePlace = { root: '/game', steamRoot: '/steam', steamApp: 377160, depots: [{ id: '1', version: '11' }], depotProblems: [], depotDownloads: NO_DEPOT_DOWNLOAD };
     const named = { kind: 'gameFolder', host: { steam: { app: 377160, depots: { 1: '11' } } } };
 
@@ -1074,13 +1075,16 @@ describe('a mod\'s files that the game folder holds', () => {
   });
 
   describe('when a depot download holds a file (Update manifest, story 8)', () => {
-    const heldAt = (root: string, files: Record<string, string>): GameFileTaken[] =>
-      Object.entries(files).map(([path, hash]) => ({ root, path, hash: hashOf(hash), pathInFolder: path }));
     const downloaded = (depot: string, version: FileRead<string>) => ({ folder: `/depot_${depot}`, depot, version });
     const steamWith = (...downloads: ReturnType<typeof downloaded>[]): GamePlace => ({
       root: '/game', steamRoot: '/steam', steamApp: 377160, depots: [{ id: '1', version: '11' }, { id: '2', version: '21' }], depotProblems: [], depotDownloads: read(downloads),
     });
-    const hostOf = (depots: Record<string, string>) => [{ kind: 'gameFolder', host: { steam: { app: 377160, depots } } }];
+    const hostOf = (depots: Record<string, string>) => [{ kind: 'gameFolder' as const, host: { steam: { app: 377160, depots } } }];
+    const twoVersions = (): Game => ({
+      place: steamWith(downloaded('2', read('22'))),
+      files: [...heldAt('/steam', { 'Fallout4.exe': 'HX', 'Data/x.ba2': 'HB' }), ...heldAt('/depot_2', { 'Fallout4.exe': 'HE', 'Data/x.ba2': 'HY' })],
+    });
+    const TWO_VERSIONS = 'it needs depot 2 at two versions: the Steam install\'s, 21, holds the bytes of \'Data/x.ba2\', and its depot download\'s, 22, of \'Fallout4.exe\'; its manifest names 22';
 
     it('names each depot at the Steam install\'s version, and a depot at its download\'s when only that download holds the bytes of some of the mod\'s files', async () => {
       const game: Game = {
@@ -1104,17 +1108,23 @@ describe('a mod\'s files that the game folder holds', () => {
     });
 
     it('names the depot download\'s version, noting the files and both versions, when the mod needs one depot at two', async () => {
-      const game: Game = {
-        place: steamWith(downloaded('2', read('22'))),
-        files: [...heldAt('/steam', { 'Fallout4.exe': 'HX', 'Data/x.ba2': 'HB' }), ...heldAt('/depot_2', { 'Fallout4.exe': 'HE', 'Data/x.ba2': 'HY' })],
-      };
+      const { manifest, notes } = await built({ 'Fallout4.exe': 'HE', 'Data/x.ba2': 'HB' }, { game: twoVersions() });
 
-      const { manifest, notes } = await built({ 'Fallout4.exe': 'HE', 'Data/x.ba2': 'HB' }, { game });
+      expect([manifest.packages, notes]).toEqual([hostOf({ 1: '11', 2: '22' }), [TWO_VERSIONS]]);
+    });
 
-      expect([manifest.packages, notes]).toEqual([
-        hostOf({ 1: '11', 2: '22' }),
-        ['it needs depot 2 at two versions: the Steam install\'s, 21, holds the bytes of \'Data/x.ba2\', and its depot download\'s, 22, of \'Fallout4.exe\'; its manifest names 22'],
-      ]);
+    it('notes the two versions again while the held host stands', async () => {
+      const files = { 'Fallout4.exe': 'HE', 'Data/x.ba2': 'HB' };
+      const held: Manifest = { ...EMPTY, packages: hostOf({ 1: '11', 2: '22' }), files: holdingTags(files) };
+
+      expect((await built(files, { game: twoVersions() }, held)).notes).toEqual([TWO_VERSIONS]);
+    });
+
+    it('names the depot download\'s version of a depot the held host leaves out, though the files keep their bytes', async () => {
+      const game: Game = { place: steamWith(downloaded('2', read('22'))), files: heldAt('/depot_2', { 'Fallout4.exe': 'HE' }) };
+      const held: Manifest = { ...EMPTY, packages: hostOf({ 1: '11' }), files: holdingTags({ 'Fallout4.exe': 'HE' }) };
+
+      expect((await built({ 'Fallout4.exe': 'HE' }, { game }, held)).manifest.packages).toEqual(hostOf({ 1: '11', 2: '22' }));
     });
   });
 

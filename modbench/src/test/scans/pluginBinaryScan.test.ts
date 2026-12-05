@@ -109,9 +109,9 @@ const STEAM_SHORTCUTS_READ: ByteReader = {
 };
 
 const DEPOT_STATE_READ: ByteReader = {
-  imports: { 'node:fs/promises': new Set(['readFile']), '../../ports/errno': new Set(['errnoCode']) },
+  imports: { 'node:fs/promises': new Set(['readFile']) },
   exports: new Set(['depotVersionAt']),
-  exportReturns: 'Promise<string | undefined>',
+  exportReturns: 'Promise<string>',
 };
 
 const isExported = (node: ts.Node): boolean =>

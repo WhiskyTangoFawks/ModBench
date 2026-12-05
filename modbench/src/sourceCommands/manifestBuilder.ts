@@ -77,40 +77,56 @@ const holds = (files: readonly { readonly hash: string }[], file: HashedModFile)
 
 const rootsHolding = (game: GameHeld, file: HashedModFile): string[] => game.files.flatMap((one) => (one.hash === file.hash ? [one.root] : []));
 
+const steamInstallHolds = (game: GameHeld, file: HashedModFile): boolean => game.steamAt !== undefined && rootsHolding(game, file).includes(game.steamAt);
+
 const steamHolds = (game: GameHeld, file: HashedModFile): boolean => game.steamApp !== undefined
-  && rootsHolding(game, file).some((root) => root === game.steamAt || game.depotDownloads.some(({ folder }) => folder === root));
+  && (steamInstallHolds(game, file) || rootsHolding(game, file).some((root) => game.depotDownloads.some(({ folder }) => folder === root)));
 
-const named = (paths: readonly HashedModFile[]): string => paths.map(({ path }) => `'${path}'`).join(', ');
+const quoted = (files: readonly HashedModFile[]): string => files.map(({ path }) => `'${path}'`).join(', ');
 
-// The store that holds the game's files, none unless the Steam install or a depot download of its app holds the bytes of every
-// file taken; the held manifest's host while the files it takes from the game keep their bytes. Each depot is at the install's
-// version unless only its depot download holds some of the files taken.
-function gameFolderPackage(game: GameHeld, taken: readonly HashedModFile[], held: Manifest | undefined): { package: ManifestPackage; notes: string[] } {
-  if (game.steamApp === undefined || !taken.every((file) => steamHolds(game, file))) return { package: { kind: 'gameFolder' }, notes: [] };
-  const kept = held?.packages.find((pkg) => pkg.kind === 'gameFolder');
-  const sameFiles = taken.every(({ path, hash }) => held?.files.get(path) === hash);
-  if (kept?.kind === 'gameFolder' && kept.host !== undefined && sameFiles) return { package: kept, notes: [] };
-  const inSteam = (file: HashedModFile): boolean => rootsHolding(game, file).includes(game.steamAt ?? '');
+// Each depot at the Steam install's version unless only its depot download holds some of the files taken, the depots only a
+// depot download holds files of, and why a depot is at no version or the files taken need it at two.
+function depotsOf(game: GameHeld, taken: readonly HashedModFile[]): { depots: Map<string, string>; downloaded: string[]; notes: string[] } {
   const depots = new Map(game.depots.map(({ id, version }) => [id, version]));
+  const downloaded: string[] = [];
   const notes: string[] = [];
   for (const { folder, depot, version } of game.depotDownloads) {
-    const only = taken.filter((file) => !inSteam(file) && rootsHolding(game, file).includes(folder));
+    const only = taken.filter((file) => !steamInstallHolds(game, file) && rootsHolding(game, file).includes(folder));
     if (only.length === 0) continue;
     if (version.kind === 'unreadable') {
       depots.delete(depot);
-      notes.push(`its manifest names no version of depot ${depot}, though only its depot download holds the bytes of ${named(only)}: ${version.reason}`);
+      notes.push(`its manifest names no version of depot ${depot}, though only its depot download holds the bytes of ${quoted(only)}: ${version.reason}`);
       continue;
     }
     const otherBytes = (file: HashedModFile): boolean => game.files.some((one) =>
       one.root === folder && (one.pathInFolder ?? one.path).toLowerCase() === file.path.toLowerCase() && one.hash !== file.hash);
-    const installed = taken.filter((file) => inSteam(file) && otherBytes(file));
+    const installed = taken.filter((file) => steamInstallHolds(game, file) && otherBytes(file));
     if (installed.length > 0) {
       const installVersion = depots.has(depot) ? `, ${depots.get(depot)},` : '';
-      notes.push(`it needs depot ${depot} at two versions: the Steam install's${installVersion} holds the bytes of ${named(installed)}, and its depot download's, ${version.answer}, of ${named(only)}; its manifest names ${version.answer}`);
+      notes.push(`it needs depot ${depot} at two versions: the Steam install's${installVersion} holds the bytes of ${quoted(installed)}, and its depot download's, ${version.answer}, of ${quoted(only)}; its manifest names ${version.answer}`);
     }
     depots.set(depot, version.answer);
+    downloaded.push(depot);
   }
-  return { package: { kind: 'gameFolder', host: { steam: { app: game.steamApp, ...depots.size === 0 ? {} : { depots: Object.fromEntries(depots) } } } }, notes };
+  return { depots, downloaded, notes };
+}
+
+// The held manifest's host while the files taken keep their bytes and it names each depot in `downloaded`.
+function keptHost(held: Manifest | undefined, taken: readonly HashedModFile[], downloaded: readonly string[]): ManifestPackage | undefined {
+  const kept = held?.packages.find((pkg) => pkg.kind === 'gameFolder');
+  if (kept?.kind !== 'gameFolder' || kept.host === undefined) return undefined;
+  const depots = kept.host.steam.depots ?? {};
+  const keeps = taken.every(({ path, hash }) => held?.files.get(path) === hash) && downloaded.every((depot) => depots[depot] !== undefined);
+  return keeps ? kept : undefined;
+}
+
+// The store that holds the game's files, none unless the Steam install or a depot download of its app holds the bytes of every
+// file taken.
+function gameFolderPackage(game: GameHeld, taken: readonly HashedModFile[], held: Manifest | undefined): { package: ManifestPackage; notes: string[] } {
+  if (game.steamApp === undefined || !taken.every((file) => steamHolds(game, file))) return { package: { kind: 'gameFolder' }, notes: [] };
+  const { depots, downloaded, notes } = depotsOf(game, taken);
+  const host = { steam: { app: game.steamApp, ...depots.size === 0 ? {} : { depots: Object.fromEntries(depots) } } };
+  return { package: keptHost(held, taken, downloaded) ?? { kind: 'gameFolder', host }, notes };
 }
 
 export const packageKey = (pkg: ManifestPackage): string => (pkg.kind === 'installationFile' ? `installationFile:${pkg.name}` : pkg.kind);

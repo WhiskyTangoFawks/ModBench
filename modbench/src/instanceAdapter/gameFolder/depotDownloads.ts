@@ -6,11 +6,9 @@ import { depotVersionAt } from './depotState';
 
 const DEPOT = /^depot_(\d+)$/;
 
-// The state file Steam writes beside a depot download.
-async function versionIn(app: string, file: string): Promise<FileRead<string>> {
-  const read = await readOrReason(() => depotVersionAt(join(app, file)));
-  if (read.kind === 'unreadable') return { kind: 'unreadable', reason: `${file} could not be read: ${read.reason}` };
-  return read.answer === undefined ? { kind: 'unreadable', reason: `${file} is missing` } : { kind: 'read', answer: read.answer };
+async function versionIn(app: string, stateFile: string): Promise<FileRead<string>> {
+  const read = await readOrReason(() => depotVersionAt(join(app, stateFile)));
+  return read.kind === 'unreadable' ? { kind: 'unreadable', reason: `${stateFile} could not be read: ${read.reason}` } : read;
 }
 
 /** Each depot download of `appId` in `depotDownloadsFolder`, with its version, in the order of the depot IDs. */
