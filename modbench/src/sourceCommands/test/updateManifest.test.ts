@@ -1120,6 +1120,16 @@ describe('a mod\'s files that the game folder holds', () => {
       expect((await built(files, { game: twoVersions() }, held)).notes).toEqual([TWO_VERSIONS]);
     });
 
+    it('notes the two versions while the held host stands, though the depot download\'s state file is unreadable', async () => {
+      const files = { 'Fallout4.exe': 'HE', 'Data/x.ba2': 'HB' };
+      const held: Manifest = { ...EMPTY, packages: hostOf({ 1: '11', 2: '22' }), files: holdingTags(files) };
+      const game: Game = { ...twoVersions(), place: steamWith(downloaded('2', { kind: 'unreadable', reason: 'EACCES' })) };
+
+      expect((await built(files, { game }, held)).notes).toEqual([
+        'it needs depot 2 at two versions: the Steam install\'s, 21, holds the bytes of \'Data/x.ba2\', and its depot download\'s, at a version its state file does not tell, of \'Fallout4.exe\'; its manifest names 22',
+      ]);
+    });
+
     it('keeps the held host\'s version of a depot whose download\'s state file is unreadable, noting nothing, while the files keep their bytes', async () => {
       const game: Game = { place: steamWith(downloaded('2', { kind: 'unreadable', reason: 'EACCES' })), files: heldAt('/depot_2', { 'Fallout4.exe': 'HE' }) };
       const held: Manifest = { ...EMPTY, packages: hostOf({ 1: '11', 2: '22' }), files: holdingTags({ 'Fallout4.exe': 'HE' }) };
