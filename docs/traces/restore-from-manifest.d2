@@ -36,12 +36,12 @@ views: "every view" {class: driving}
 
 driving -> sourcecommands: "restore from manifest: the mods" {class: compile}
 sourcecommands -> instanceadapter: "this machine's paths, where the repository holds them portable" {class: compile}
-instanceadapter -> instance: "the mod manager's files · the repository's filters" {class: compile}
+instanceadapter -> instance: "the mod manager's files · the publisher's configuration · the repository's filters" {class: compile}
 sourcecommands -> instanceadapter: "get: each submodule's pin" {class: compile}
 instance -> instanceadapter: submodules {class: compile}
 instanceadapter -> sourcecommands: "each submodule's pin" {class: compile}
 
-modsource: "a mod source with a remote" {
+modsource: "each submodule the source folder lacks; again for each built mod, after its manifest" {
   sourcecommands -> client: "clone: the submodule and its pin" {class: compile}
   client -> http: envelope {class: compile}
   http -> commands: envelope {class: compile}
@@ -49,7 +49,7 @@ modsource: "a mod source with a remote" {
   sourceadapter -> commands: "the commit" {class: compile}
   commands -> sourceadapter: "the pin" {class: compile}
   sourceadapter -> source: "the clone, when absent · the followed branch, when at the pin" {class: compile}
-  commands -> indexer: "each plugin of the load order whose source folder a clone made" {class: compile}
+  commands -> indexer: "each plugin of the load order in a source folder at its pin" {class: compile}
   indexer -> commands: "held, or why not" {class: compile}
   commands -> http: "cloned, or at another commit" {class: compile}
   http -> client: "cloned, or at another commit" {class: compile}
