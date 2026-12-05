@@ -246,7 +246,7 @@ describe('where the game is, beside the Steam install', () => {
   });
 
   it.each([
-    ['the folder the Steam console writes depot downloads in', async () => undefined],
+    ['the folder the Steam console writes depot downloads in', () => Promise.resolve()],
     ['the app\'s folder in it', async (base: string) => { await depotDownloadIn(base, 'linux', '221', { app: '220' }); }],
   ])('holds no depot download when Steam has no %s', async (_case, arrange) => {
     const base = await mkdtemp(join(tmpdir(), 'medit-steamlib-'));

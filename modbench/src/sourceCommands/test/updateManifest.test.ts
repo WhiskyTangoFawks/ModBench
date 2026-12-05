@@ -1108,12 +1108,6 @@ describe('a mod\'s files that the game folder holds', () => {
       expect((await built({ 'Fallout4.exe': 'HE' }, { game })).manifest.packages).toEqual(hostOf({ 2: '22' }));
     });
 
-    it('names no version of a depot whose download alone holds some of the mod\'s files at a version it cannot tell, and notes why', async () => {
-      const { manifest, notes } = await built({ 'Fallout4.exe': 'HE' }, { game: { place: STEAM, files: atDownload('2', UNREADABLE, { 'Fallout4.exe': 'HE' }) } });
-
-      expect([manifest.packages, notes]).toEqual([hostOf({ 1: '11' }), ['its manifest names no version of depot 2, though only its depot download holds the bytes of \'Fallout4.exe\': EACCES']]);
-    });
-
     it('names the depot download\'s version when the mod needs one depot at two, the files only the install\'s version holds with other bytes (Reporting, story 1)', async () => {
       const game: Game = {
         place: STEAM,
@@ -1125,20 +1119,16 @@ describe('a mod\'s files that the game folder holds', () => {
       expect([manifest.packages, notes, otherBytes]).toEqual([hostOf({ 1: '11', 2: '22' }), [], ['Data/x.ba2']]);
     });
 
-    it('keeps the held host\'s version of a depot whose download\'s state file is unreadable, noting nothing, while the files keep their bytes', async () => {
-      const held: Manifest = { ...EMPTY, packages: hostOf({ 1: '11', 2: '22' }), files: holdingTags({ 'Fallout4.exe': 'HE' }) };
+    const heldHost = (depots: Record<string, string>): Manifest => ({ ...EMPTY, packages: hostOf(depots), files: holdingTags({ 'Fallout4.exe': 'HE' }) });
+    it.each<[string, FileRead<string>, Manifest | undefined, Record<string, string>, string[]]>([
+      ['names no version of a depot whose download alone holds some of the mod\'s files at a version it cannot tell, and notes why', UNREADABLE, undefined, { 1: '11' },
+        ['its manifest names no version of depot 2, though only its depot download holds the bytes of \'Fallout4.exe\': EACCES']],
+      ['keeps the held host\'s version of a depot whose download\'s state file is unreadable, noting nothing, while the files keep their bytes', UNREADABLE, heldHost({ 1: '11', 2: '22' }), { 1: '11', 2: '22' }, []],
+      ['names the depot download\'s version of a depot the held host leaves out, though the files keep their bytes', read('22'), heldHost({ 1: '11' }), { 1: '11', 2: '22' }, []],
+    ])('%s', async (_case, version, held, depots, expectedNotes) => {
+      const { manifest, notes } = await built({ 'Fallout4.exe': 'HE' }, { game: { place: STEAM, files: atDownload('2', version, { 'Fallout4.exe': 'HE' }) } }, held);
 
-      const { manifest, notes } = await built({ 'Fallout4.exe': 'HE' }, { game: { place: STEAM, files: atDownload('2', UNREADABLE, { 'Fallout4.exe': 'HE' }) } }, held);
-
-      expect([manifest.packages, notes]).toEqual([hostOf({ 1: '11', 2: '22' }), []]);
-    });
-
-    it('names the depot download\'s version of a depot the held host leaves out, though the files keep their bytes', async () => {
-      const held: Manifest = { ...EMPTY, packages: hostOf({ 1: '11' }), files: holdingTags({ 'Fallout4.exe': 'HE' }) };
-
-      const { manifest } = await built({ 'Fallout4.exe': 'HE' }, { game: { place: STEAM, files: atDownload('2', read('22'), { 'Fallout4.exe': 'HE' }) } }, held);
-
-      expect(manifest.packages).toEqual(hostOf({ 1: '11', 2: '22' }));
+      expect([manifest.packages, notes]).toEqual([hostOf(depots), expectedNotes]);
     });
   });
 

@@ -200,6 +200,10 @@ async function gameFilesFor(
   return { files, unreadable };
 }
 
+// Why the files `lacked` are, where a game folder that could not be read may hold their bytes.
+const lacks = (lacked: readonly string[], gameUnreadable: string | undefined): string[] => (gameUnreadable === undefined
+  ? lacked.map((path) => `no package it names holds the bytes of '${path}'`) : [`the game files could not be read: ${gameUnreadable}`]);
+
 // Where this machine holds the bytes of each file `manifest` names that `paths` asks for, found by hash in any package it
 // names, or why the mod is skipped.
 async function bytesFor(pass: FolderPass, manifest: Manifest, folder: string, paths: readonly string[], through: ModFolder | undefined): Promise<ReadonlyMap<string, PackageFile> | { readonly refusal: string }> {
@@ -217,10 +221,7 @@ async function bytesFor(pass: FolderPass, manifest: Manifest, folder: string, pa
   for (const { path, hash, from } of game.files) if (manifest.files.get(path) === hash && !fromTheGame.has(path)) fromTheGame.set(path, from);
   const sourceOf = (path: string): PackageFile | undefined => fromTheGame.get(path) ?? byHash.get(manifest.files.get(path) ?? '');
   const lacked = paths.filter((path) => sourceOf(path) === undefined);
-  // A folder that could not be read may hold the bytes of a file lacked.
-  const lacks = game.unreadable === undefined
-    ? lacked.map((path) => `no package it names holds the bytes of '${path}'`) : [`the game files could not be read: ${game.unreadable}`];
-  if (lacked.length > 0) return { refusal: skipped([...lacks, ...depotsNamed(manifest)].join('; ')) };
+  if (lacked.length > 0) return { refusal: skipped([...lacks(lacked, game.unreadable), ...depotsNamed(manifest)].join('; ')) };
   return new Map(paths.flatMap((path) => {
     const from = sourceOf(path);
     return from === undefined ? [] : [[path, from] as const];

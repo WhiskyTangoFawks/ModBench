@@ -147,6 +147,10 @@ export interface DepotDownloaded {
   readonly atInstall: readonly string[];
 }
 
+/** Why a manifest that names no version of the depot of `found` may not rebuild the mod, as a clause. */
+export const namesNoVersionOf = ({ depot, version, only }: DepotDownloaded): string =>
+  `names no version of depot ${depot}, though only its depot download holds the bytes of ${only.map((path) => `'${path}'`).join(', ')}${version.kind === 'unreadable' ? `: ${version.reason}` : ''}`;
+
 const installHolds = (gameFiles: readonly GameFileValue[], hash: string): boolean => gameFiles.some((one) => one.hash === hash && one.steam?.kind === 'install');
 
 /** Each depot whose download alone, of Steam's, holds the bytes of some of `files`, in the order `gameFiles` first names it. */
@@ -165,6 +169,13 @@ export function depotsDownloadsHold(files: readonly HashedPath[], gameFiles: rea
 function filesNoInstallationFileHolds(manifest: Manifest, held: ReturnType<typeof packagesHeld>): HashedPath[] {
   const entries = new Set(held.entries.map(({ hash }) => hash));
   return [...manifest.files].flatMap(([path, hash]) => (hash === null || entries.has(hash) ? [] : [{ path, hash }]));
+}
+
+// Why a folder that could hold the bytes of a file no installation file holds could not be read; none once the Steam install
+// holds the bytes of each, as then no folder unread changes which package holds them or a depot problem.
+function gameFilesUnread(manifest: Manifest, { gameFiles, gameFilesUnreadable }: ValuesRead, held: ReturnType<typeof packagesHeld>): string | undefined {
+  const installHoldsEach = filesNoInstallationFileHolds(manifest, held).every(({ hash }) => installHolds(gameFiles ?? [], hash));
+  return installHoldsEach ? undefined : gameFilesUnreadable;
 }
 
 // Judges only the files no installation file holds, and waits while this machine lacks a package, which could hold them.
@@ -240,11 +251,8 @@ export function statusFrom(mod: ModAt, { read, file }: ManifestAt, values: Statu
   const { manifest } = read;
   const { files, namedByNoLine, ignored } = folderAgainst(manifest, values.folder, flaggedHashes);
   const held = packagesHeld(manifest, values);
-  // Once the Steam install holds the bytes of each file only the game folder package could, no folder unread changes them.
-  const unread = values.gameFilesUnreadable;
-  if (unread !== undefined && !filesNoInstallationFileHolds(manifest, held).every(({ hash }) => installHolds(values.gameFiles ?? [], hash))) {
-    return nothing(mod.name, { unreadable: `a file could not be read: ${unread}` });
-  }
+  const unread = gameFilesUnread(manifest, values, held);
+  if (unread !== undefined) return nothing(mod.name, { unreadable: `a file could not be read: ${unread}` });
   const unheld = held.lacking.length === 0 ? filesNoPackageHolds(manifest, held.files) : undefined;
   const unheldPaths = new Set([...unheld?.notInPackage ?? [], ...unheld?.otherBytes ?? []].map(folded));
   const isUnheld = (path: string): boolean => unheldPaths.has(folded(path));
