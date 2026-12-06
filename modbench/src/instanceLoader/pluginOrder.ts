@@ -24,6 +24,14 @@ export function pluginOrderOf<R extends Placed, N extends PluginAddress>(
   return { loadedWithNoLine, fromLines, others: value.plugins.filter((p) => !placed.has(pluginAddressKey(p))) };
 }
 
+/** The plugins the game loads, as `value` says: those with no line, then each enabled line. */
+export function activePlugins(
+  { plugins, pluginsLoadedWithNoLine = [] }: { readonly plugins: readonly (Placed & { readonly enabled: boolean })[]; readonly pluginsLoadedWithNoLine?: readonly PluginAddress[] },
+): PluginAddress[] {
+  const { loadedWithNoLine, fromLines } = pluginOrderOf<Placed & { readonly enabled: boolean }, PluginAddress>({ plugins, pluginsLoadedWithNoLine }, unplaced);
+  return [...loadedWithNoLine, ...fromLines.filter((plugin) => plugin.enabled)].map(({ name, origin }) => ({ name, origin }));
+}
+
 /** The Plugins view's order, also the one mEdit is handed: the plugins the game loads with no line, then the lines.
  *  Where blueprint plugins load last, one with no line follows the last line that is not one. */
 export function viewOrder<R>(

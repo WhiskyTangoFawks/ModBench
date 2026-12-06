@@ -43,6 +43,33 @@ internal sealed class CountingTreeSource(ISourceAdapter inner) : DelegatingSourc
         set => Volatile.Write(ref _beforeEachNamedRead, value);
     }
 
+    private (PluginAddress Plugin, Action Act)? _afterNextStampsOf;
+    private readonly Lock _stampsOf = new();
+
+    /// <summary>Runs after the next read of <paramref name="plugin"/>'s document stamps.</summary>
+    public void AfterNextStampsOf(PluginAddress plugin, Action act)
+    {
+        lock (_stampsOf) _afterNextStampsOf = (plugin, act);
+    }
+
+    private Action? TakeStampsOf(PluginAddress plugin)
+    {
+        lock (_stampsOf)
+        {
+            if (_afterNextStampsOf is not { } next || !PluginAddress.Comparer.Equals(next.Plugin, plugin)) return null;
+            _afterNextStampsOf = null;
+            return next.Act;
+        }
+    }
+
+    private Action? _afterEachLocate;
+
+    /// <summary>Runs after each locate of a record's document.</summary>
+    public Action? AfterEachLocate
+    {
+        set => Volatile.Write(ref _afterEachLocate, value);
+    }
+
     /// <summary>The next read of named files throws.</summary>
     public void FailNextNamedRead() => Volatile.Write(ref _namedReadThrows, 1);
 
@@ -60,7 +87,9 @@ internal sealed class CountingTreeSource(ISourceAdapter inner) : DelegatingSourc
         public RecordStamps StampsOf(PluginAddress plugin)
         {
             Interlocked.Increment(ref owner._wholeReads);
-            return reads.StampsOf(plugin);
+            var stamps = reads.StampsOf(plugin);
+            owner.TakeStampsOf(plugin)?.Invoke();
+            return stamps;
         }
 
         public FilesStamp RepositoryStamp() => reads.RepositoryStamp();
@@ -109,7 +138,9 @@ internal sealed class CountingTreeSource(ISourceAdapter inner) : DelegatingSourc
         public Answer<DocumentFile?, SourceFailure> DocumentOf(PluginAddress plugin, RecordIdentity identity)
         {
             Interlocked.Increment(ref owner._locates);
-            return reads.DocumentOf(plugin, identity);
+            var located = reads.DocumentOf(plugin, identity);
+            Volatile.Read(ref owner._afterEachLocate)?.Invoke();
+            return located;
         }
 
         public Answer<string?, SourceFailure> RelativePathOf(PluginAddress plugin, RecordIdentity identity)

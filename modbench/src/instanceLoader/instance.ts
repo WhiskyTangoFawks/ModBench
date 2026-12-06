@@ -1,4 +1,5 @@
 import { lastGoodReadMessage } from '../wire/reasons';
+import { readStateOf } from '../ports/readState';
 import type { Log } from '../ports/log';
 import { FileConflictLookup, NO_GAME_FOLDER_ARCHIVED, type GameFolderArchived, type FileWinners, type StackedCopies } from './fileConflictIndex';
 import {
@@ -29,9 +30,8 @@ export type { LocatedDownloadedFileRow, DownloadedFileRow, UpgradeCandidate, Upg
 export type { PapyrusScript } from './papyrusScripts';
 export type { Covering, DownloadedFileStatus, PublisherTag, PublisherTagChange, TagPathProblem } from '../instanceAdapter/instanceAdapter';
 export type { GameFolder, ProgramVersion, Reread } from '../instanceAdapter/instanceAdapter';
-import type { FilesChanged } from './filesChanged';
+import type { FilesChanged, Touching } from './filesChanged';
 import { isFactOf, toldOf } from './told';
-import { present } from '../ports/present';
 
 // How long another tool's write takes to settle: the wait a burst coalesces into one re-read on.
 const SETTLE_MS = 200;
@@ -178,13 +178,19 @@ export interface InstanceValue {
 /** A subscriber that returns a promise holds `refresh` until it settles. */
 export type InstanceSubscriber<K extends keyof InstanceValue = keyof InstanceValue> = (value: Pick<InstanceValue, K>, sequence: number, told: Told<K>) => void | Promise<void>;
 
-/** What a subscriber is told with a value: what was read again, the value it was told last, and what changed of the
- *  origins' files since, so nothing above the read model works it out (ADR-0029, Consequences, bullet 4). */
+/** The facts keyed by name, of which a change names each key whose entry changed. */
+export type KeyedFact = 'filesByMod' | 'archiveContents' | 'flaggedHashes' | 'dataFolderFiles';
+
+/** What a subscriber is told with a value: what was read again, and what changed of the facts it reads since it was told
+ *  last, so nothing above the read model works it out (ADR-0029, Consequences, bullet 4). */
 export interface Told<K extends keyof InstanceValue = keyof InstanceValue> extends Reread {
-  /** The value the subscriber was told last, or the value when it subscribed. */
-  readonly before: Pick<InstanceValue, K>;
-  /** Each origin whose own files changed since `before`, or anything. */
-  changed(): FilesChanged;
+  /** Each fact it reads that changed. */
+  readonly facts: ReadonlySet<keyof InstanceValue>;
+  /** Each key whose entry changed of a fact keyed by name, or every key. */
+  keys(fact: K & KeyedFact): 'every' | readonly string[];
+  /** Each origin whose own files changed, or anything; anything too while another fact it reads changed, or, with `among`,
+   *  another of those. Asked only by a subscriber that reads every fact `TOUCHING_READ` names. */
+  changed(among?: Concerns<NoInfer<K> & keyof Touching>): FilesChanged;
 }
 
 /** The facts a subscriber reads, each named as a key. */
@@ -197,8 +203,6 @@ interface Subscribed {
   readonly subscriber: InstanceSubscriber;
   readonly concerns: readonly (keyof InstanceValue)[] | undefined;
   readonly readsFile: ReadsFile | undefined;
-  // The value it was told last, or the value when it subscribed, which the next change is told against.
-  told: InstanceValue;
 }
 
 
@@ -216,7 +220,7 @@ export type ListenerOutcomeListener = (outcome: ListenerOutcome) => void;
 
 /** The Instance as a tree reads it: the held value, sequence and read failure, plus the
  *  channels they move on. */
-export type InstanceView = Pick<Instance, 'value' | 'sequence' | 'readFailure' | 'subscribe' | 'onReadFailure'>;
+export type InstanceView = Pick<Instance, 'value' | 'sequence' | 'readFailure' | 'mayBeLate' | 'subscribe' | 'onReadFailure'>;
 
 /** The Instance as a subscriber that reads the facts `K` sees it. */
 export type InstanceOf<K extends keyof InstanceValue> = Omit<InstanceView, 'value'> & { readonly value: Pick<InstanceValue, K> };
@@ -250,14 +254,15 @@ export function managerRunningMessage({ managerRunning, managerNames: { manager 
 }
 
 /** The instance's read failure once rows have landed, the reason of story 6's line. */
-export function instanceLastGoodReadFailure({ sequence, readFailure }: Pick<InstanceView, 'sequence' | 'readFailure'>): string | undefined {
-  return sequence > 0 ? readFailure : undefined;
+export function instanceLastGoodReadFailure(view: Pick<InstanceView, 'sequence' | 'readFailure' | 'mayBeLate'>): string | undefined {
+  const state = readStateOf(view);
+  return state.kind === 'failedLater' ? state.reason : undefined;
 }
 
 /** What every view of the instance says on its message line (common.md, States), in order: the mod manager running
  *  (story 8), and a read that failed after rows landed (story 6), with the view's own `lastGood` reasons. */
 export function instanceMessages(
-  view: Pick<InstanceOf<keyof typeof MESSAGE_READS>, 'value' | 'sequence' | 'readFailure'>, lastGood: readonly string[] = [],
+  view: Pick<InstanceOf<keyof typeof MESSAGE_READS>, 'value' | 'sequence' | 'readFailure' | 'mayBeLate'>, lastGood: readonly string[] = [],
 ): (string | undefined)[] {
   const reason = instanceLastGoodReadFailure(view);
   return [managerRunningMessage(view.value), lastGoodReadMessage([...reason === undefined ? [] : [reason], ...lastGood])];
@@ -411,7 +416,7 @@ export class Instance implements Subscription {
   subscribe<K extends keyof InstanceValue>(
     subscriber: InstanceSubscriber<K>, concerns?: Concerns<K>, readsFile?: ReadsFile<K>,
   ): Subscription {
-    const subscribed: Subscribed = { subscriber, concerns: concerns && Object.keys(concerns).filter(isFactOf(this.current)), readsFile, told: this.current };
+    const subscribed: Subscribed = { subscriber, concerns: concerns && Object.keys(concerns).filter(isFactOf(this.current)), readsFile };
     this.subscribers.push(subscribed);
     return { dispose: () => { this.subscribers = this.subscribers.filter((s) => s !== subscribed); } };
   }
@@ -581,7 +586,8 @@ export class Instance implements Subscription {
     } catch (err) {
       this.setLate(this.heardSinceRun());
       const failure = errorMessage(err);
-      this.options.log.error(`[instance] Failed to read the instance: ${failure}`);
+      // One line per reason: the failure is held until a read lands, so the same failure again is not new.
+      if (failure !== this.failure) this.options.log.error(`[instance] Failed to read the instance: ${failure}`);
       this.failure = failure;
       this.unread = { named: new Set(run.named), disk: run.disk };
       return { settled: this.notify(this.failureListeners, 'read-failure', (listener) => listener()), failed: new Error(failure) };
@@ -605,14 +611,11 @@ export class Instance implements Subscription {
     if (this.workspaceMovedFrom(next)) void this.enqueue({ disk: false, tellsUnheard: false });
     const told = this.subscribers.filter(({ concerns, readsFile }) =>
       tellsEvery || concerns === undefined || concerns.some(changed) || (readsFile !== undefined && reread.named.some((path) => readsFile(path, next))));
-    const subscribedBy = new Map(told.map((subscribed) => [subscribed.subscriber, subscribed]));
+    // A subscriber left untold holds every fact it reads as `before` holds it, so what changed since it was told last is
+    // what changed since `before`.
+    const concernsOf = new Map(told.map(({ subscriber, concerns }) => [subscriber, concerns]));
     return {
-      settled: this.notify(told.map(({ subscriber }) => subscriber), 'value', (subscriber) => {
-        const subscribed = present(subscribedBy.get(subscriber), 'the subscriber told');
-        const before = subscribed.told;
-        subscribed.told = next;
-        return subscriber(next, this.seq, toldOf(before, next, reread, subscribed.concerns));
-      }),
+      settled: this.notify(told.map(({ subscriber }) => subscriber), 'value', (subscriber) => subscriber(next, this.seq, toldOf(before, next, reread, concernsOf.get(subscriber)))),
     };
   }
 

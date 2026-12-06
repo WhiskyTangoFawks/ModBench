@@ -12,6 +12,7 @@ import { surfaceManagerRunning, surfaceReadModel, surfaceRefusedWrites, type Man
 import { askQuestion } from './dialog';
 import { moveToTrash } from './trash';
 import { ambientWrites } from './instanceLoader/ambientWrites';
+import { activePlugins } from './instanceLoader/pluginOrder';
 import { diskCheckedBy, nameWrites, writesToldTo } from './repositoriesLib/writesTold';
 import { highlightFollowingFocus } from './drivingLib/highlightFollowsFocus';
 import { createFocusedView, type FocusedView } from './drivingLib/focusedView';
@@ -27,7 +28,7 @@ import { saveUnsavedUnder } from './textDocuments/saveUnsavedUnder';
 import { registerFilterCommands as registerNameFilterCommands } from './drivingLib/nameFilter';
 import { registerCopyValueCommand, type CopyValueAdapter } from './drivingLib/copyValue';
 import type { SourceEditing } from './textDocuments/sourceEditing';
-import { applyWorkspaceChanges } from './textDocuments/applyWorkspaceChanges';
+import { applyWorkspaceChanges, surfaceToldWrites } from './textDocuments/applyWorkspaceChanges';
 import { oneAtATime } from './textDocuments/oneAtATime';
 import { Instance, managerRunningMessage } from './instanceLoader/instance';
 import { factsOf, NO_INSTANCE_FACTS, type InstanceFacts } from './instanceLoader/instanceFacts';
@@ -250,7 +251,8 @@ function buildInstanceSide(own: Own, { instanceRoot, adapter, instance }: Opened
   }, STATUS_READS, (path, value) => modStatuses.readsFile(path, value)));
   const { modSync } = own(modSyncOn({ instance, syncMods: modSyncOver(adapter), channel: outputChannel }));
   own(registerModSyncCommand(modSync));
-  const commandsOfPlugins = pluginCommands({ adapter, client, placeMods: placeModsOver(adapter) });
+  const active = () => activePlugins(instance.value);
+  const commandsOfPlugins = pluginCommands({ adapter, client, placeMods: placeModsOver(adapter), activePlugins: active });
   own(trashSetAsideOn({ client, adapter, trash, reporter: reporterFor('plugin.setAside') }));
   const entryRenames = entryRenameCommands({ adapter, client });
   own(registerFollowRename(followRenames({
@@ -259,7 +261,7 @@ function buildInstanceSide(own: Own, { instanceRoot, adapter, instance }: Opened
     reporter: reporterFor('symbol.followRename'),
   })));
   const plugins = own(pluginsBox.onInstance({
-    instance, commands: commandsOfPlugins, syncPlugins: pluginSyncOver(adapter, askedOnceLoadOrderPut(client)), modStatuses,
+    instance, commands: commandsOfPlugins, syncPlugins: pluginSyncOver(adapter, askedOnceLoadOrderPut(client), active), modStatuses,
     fileReads: fileReadsOver(adapter, (path) => fileAt(instance.value, path)),
   }));
   const downloads = own(createDownloadsView({
@@ -419,7 +421,7 @@ function start(context: vscode.ExtensionContext): void {
     refreshSourceControlFor: sourceModRepositories.refreshSourceControlFor,
   };
   const reporterFor = (tag: string) => makeReporter(outputChannel, tag);
-  context.subscriptions.push(surfaceRefusedWrites({ reporter: reporterFor('write'), titles: commandTitles(context.extension.packageJSON) }));
+  context.subscriptions.push(surfaceRefusedWrites({ reporter: reporterFor('write'), titles: commandTitles(context.extension.packageJSON) }), surfaceToldWrites((paths) => meditClient.beginOwnWrite(paths)));
   context.subscriptions.push(surfaceReadModel({ handed: () => meditClient.loadOrdersHanded(), taken: () => meditClient.loadOrderApplied() }));
   context.subscriptions.push(surfaceManagerRunning({ reporter: reporterFor('write'), ...opened.managerRunning }));
   const plugins = createPlugins({

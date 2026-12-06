@@ -5,11 +5,13 @@ import { gameReleaseForGame } from '../tables/gamePaths';
 import type { EntryRef, FileOrigin, Mod, OriginFile, OriginFolder, Separator } from '../instanceLoader/instance';
 import { tagsHeldAt } from './tagsHeldAt';
 import { modNameOf } from '../instanceLoader/modName';
+import { TOUCHING_READ } from '../instanceLoader/filesChanged';
 import { fileOrderConflictOf, modOrigin, OVERWRITE_LABEL, RUNTIME_OUTPUT } from '../instanceLoader/fileConflictIndex';
 import { modEntryOf, originsTouched } from './originsTouched';
 import { instanceMessages, MESSAGE_READS, type InstanceOf, type ModGroup, type ModGroups, type Told } from '../instanceLoader/instance';
 import { gameFolderFileOver, unreadableArchiveReason } from './modFileStates';
 import { firstReadOf, type FirstRead } from '../drivingLib/instanceFirstRead';
+import { hasLanded, readStateOf } from '../ports/readState';
 import { ErrorNode } from '../drivingLib/errorNode';
 import { messageLine } from '../drivingLib/messageLine';
 import { dropMove, type DraggedRows } from './moveDrop';
@@ -38,9 +40,8 @@ function isDraggedRows(value: unknown): value is DraggedRows {
 }
 
 const TREE_READS = {
-  ...MESSAGE_READS, mods: true, modGroups: true, modNames: true, holdsRepository: true, gameName: true, dataFolderFiles: true, stackedCopies: true, plugins: true,
-  overwriteFiles: true, overwriteFolders: true, filesByMod: true, foldersByMod: true, listedSourceMods: true, paths: true, publisherConfiguration: true,
-  files: true, archiveContents: true, loadsArchive: true,
+  ...MESSAGE_READS, ...TOUCHING_READ, mods: true, modGroups: true, modNames: true, holdsRepository: true, gameName: true, dataFolderFiles: true, plugins: true,
+  listedSourceMods: true, paths: true, publisherConfiguration: true,
 } as const;
 
 type TreeInstance = InstanceOf<keyof typeof TREE_READS>;
@@ -297,7 +298,7 @@ export class ModListProvider
 
   /** The enabled mods over the listed mods, whatever the filter shows. */
   description(): string | undefined {
-    if (this.instance.sequence === 0) return undefined;
+    if (!hasLanded(readStateOf(this.instance))) return undefined;
     const mods = this.instanceValue.mods.filter((entry) => entry.kind === 'mod');
     return `${mods.filter((mod) => mod.enabled).length} / ${mods.length}`;
   }
@@ -325,7 +326,7 @@ export class ModListProvider
   /** The view's message line while no filter is active. Overwrite is always a row, so an empty
    *  list says so here, above it. */
   viewMessage(): string | undefined {
-    const empty = this.instance.sequence !== 0 && this.instanceValue.mods.length === 0 ? NO_MODS_MESSAGE : undefined;
+    const empty = hasLanded(readStateOf(this.instance)) && this.instanceValue.mods.length === 0 ? NO_MODS_MESSAGE : undefined;
     return messageLine(empty, this.standingMessage());
   }
 

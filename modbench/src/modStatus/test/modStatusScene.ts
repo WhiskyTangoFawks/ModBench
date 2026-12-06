@@ -107,3 +107,10 @@ export const hashEntries: HashEntries = (_gameName, archive, entries) => {
 };
 
 export const statusesLogging = (): ModStatuses => new ModStatuses(instance, (line) => { state.logged.push(line); }, hashEntries);
+
+type ByEntry = Parameters<NonNullable<Parameters<ModStatuses['derive']>[1]>['keys']>[0];
+
+/** A change as the Instance tells it: the files it names, each fact that changed, and each key that changed of those keyed by entry. */
+export const told = (named: string[], { disk = false, facts = [], keys = {} }: { disk?: boolean; facts?: (keyof StatusSource)[]; keys?: Partial<Record<ByEntry, string[]>> } = {}) => ({
+  named, disk, facts: new Set<string>([...facts, ...Object.keys(keys)]), keys: (fact: ByEntry) => keys[fact] ?? [],
+});

@@ -2,6 +2,7 @@
 // address of its own, so preview, an open tab and restore-after-reload are VS Code's.
 
 import { lastGoodReadMessage } from '../wire/reasons';
+import { hasLanded, readStateOf } from '../ports/readState';
 import * as vscode from 'vscode';
 import { WEBVIEW_SCRIPTS } from '../wire/webviewPages';
 import type { InstanceOf } from '../instanceLoader/instance';
@@ -39,9 +40,15 @@ const modOfUri = (uri: vscode.Uri): string => decodeURIComponent(uri.path.slice(
 // The table reads its mod's copies, and an origin's change reaches them only where it touches the mod.
 const TABLE_FOLLOWS = { ...CONFLICT_TABLE_READS, ...TOUCHING_READ } as const;
 
-type TableInstance = Pick<InstanceOf<keyof typeof TABLE_FOLLOWS>, 'value' | 'sequence' | 'subscribe'>;
+type TableInstance = Pick<InstanceOf<keyof typeof TABLE_FOLLOWS>, 'value' | 'sequence' | 'readFailure' | 'mayBeLate' | 'subscribe' | 'onReadFailure'>;
 
 type CopiesOf = (files: readonly FileToCompare[]) => Promise<FileCopies[]>;
+
+/** The reason of a later instance read failure, which the message line leads with (common.md, States, story 6). */
+const instanceReasons = (view: Pick<TableInstance, 'readFailure' | 'sequence' | 'mayBeLate'>): string[] => {
+  const state = readStateOf(view);
+  return state.kind === 'failedLater' ? [state.reason] : [];
+};
 
 class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider {
   constructor(
@@ -70,9 +77,9 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
         ? { type: CONFLICT_TABLE_SHOWN, table } : { type: CONFLICT_TABLE_SHOWN, table, notice };
       void panel.webview.postMessage(message);
     };
-    const show = async ({ value, sequence }: Pick<TableInstance, 'value' | 'sequence'>) => {
+    const show = async (instance: TableInstance) => {
       // The instance is live: its value moves on while the copies are read.
-      const view = { value, sequence };
+      const view = { value: instance.value, sequence: instance.sequence, readFailure: instance.readFailure, mayBeLate: instance.mayBeLate };
       const mine = ++newest;
       try {
         const files = copiesToRead(view.value, conflictPaths(view, mod));
@@ -88,26 +95,30 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
         }
         told = new Set(unreadable.map(({ key }) => key));
         const table = conflictTable(view, mod, copies, this.cellValue());
-        if (view.sequence > 0) lastGood = table;
-        post(table);
+        const state = readStateOf(view);
+        if (hasLanded(state)) lastGood = table;
+        post(table, state.kind === 'failedLater' ? lastGoodReadMessage([state.reason]) : undefined);
       } catch (err) {
         if (mine !== newest) return;
         const reason = errorMessage(err);
         this.reporter.shownOnSurface('error', `Failed to read the copies of "${mod}"'s conflicts.`, reason);
         if (lastGood === undefined) post({ kind: 'error', reason });
-        else post(lastGood, lastGoodReadMessage([reason]));
+        else post(lastGood, lastGoodReadMessage([...instanceReasons(view), reason]));
       }
     };
-    const subscription = this.instance.subscribe((value, sequence, told) => {
+    const subscription = this.instance.subscribe((value, _sequence, told) => {
       const { named, disk } = told;
       const touched = originsTouched(value, told);
       const readAgain = disk || named.some((path) => read.has(pathKey(path)));
-      if (touched === 'every' || readAgain || touched.some((origin) => sameOrigin(origin, modOrigin(mod)))) void show({ value, sequence });
+      if (touched === 'every' || readAgain || touched.some((origin) => sameOrigin(origin, modOrigin(mod)))) void show(this.instance);
     }, TABLE_FOLLOWS, (path) => read.has(pathKey(path)));
+    // A later read that fails leaves the rows and says so on the message line (common.md, States, story 6).
+    const failureSubscription = this.instance.onReadFailure(() => { void show(this.instance); });
     const setting = onSettingChange(this.settings.onDidChangeConfiguration, CELL_VALUE_SETTING, () => { void show(this.instance); });
     panel.onDidDispose(() => {
       subscription.dispose();
       setting.dispose();
+      failureSubscription.dispose();
     });
     panel.webview.onDidReceiveMessage((message: unknown) => {
       if (isConflictTableReady(message)) void show(this.instance);

@@ -4,7 +4,7 @@ using MEditService.LoadOrder;
 namespace MEditService.Commands.Edits;
 
 /// <summary>Copy's mode Option (commands.md, Record, `copy`): the record under its own FormKey, or a
-/// duplicate under the destination's next free one.</summary>
+/// duplicate under the FormKey a new record takes.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum CopyMode
 {

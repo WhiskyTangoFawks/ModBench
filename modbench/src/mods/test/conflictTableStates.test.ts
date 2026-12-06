@@ -84,6 +84,36 @@ describe('a mod\'s conflict table, open in a tab', () => {
 
     expect([tablesOf(panel), adapter.stamped]).toEqual([[{ kind: 'table', columns: [], rows: [] }], []]);
   });
+  it('says the last good read, failing later, on the rows it keeps', async () => {
+    const instance = new FakeInstance(await shared());
+    const { panel } = await readyOn(instance);
+
+    instance.fail('ENOENT modlist.txt');
+    await everyChainedPromiseSettled();
+
+    const [ready, failed] = tablesOf(panel);
+    expect(failed).toEqual(ready);
+    expect(shownOn(panel).at(-1)).toMatchObject({ notice: 'Showing the last good read: ENOENT modlist.txt' });
+  });
+  it('says both the instance\'s last good read and the copies\' failure on the rows it keeps', async () => {
+    const instance = new FakeInstance(await shared());
+    const { panel, copies } = await readyOn(instance);
+
+    instance.fail('ENOENT modlist.txt');
+    await everyChainedPromiseSettled();
+    copies.stampFailure = 'disk gone';
+    instance.fail('ENOENT modlist.txt');
+    await everyChainedPromiseSettled();
+
+    expect(shownOn(panel).at(-1)).toMatchObject({ notice: 'Showing the last good read: ENOENT modlist.txt; disk gone' });
+  });
+  it('shows the error table, asking for no copies, when the first read failed', async () => {
+    const instance = new FakeInstance(instanceValueFixture(), 0);
+    instance.readFailure = 'ENOENT modlist.txt';
+    const { panel, adapter } = await readyOn(instance);
+
+    expect([tablesOf(panel), adapter.stamped]).toEqual([[{ kind: 'error', reason: 'ENOENT modlist.txt' }], []]);
+  });
   it('follows the disk: each new instance value shows, until the tab closes', async () => {
     const instance = new FakeInstance(await shared());
     const { panel, adapter } = await openOn(instance);

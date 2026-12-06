@@ -13,6 +13,12 @@ public sealed class ArchitectureTests
         [.. ServiceProjects.Production(ServiceProjects.SolutionDirectory()).Select(Assembly.Load)];
 
     [Fact]
+    public void TheOnlyMarkTheServiceMakes_IsHeldWritesOwnWrite() =>
+        Assert.Equal(
+            ["MEditService.Commands.Edits.HeldWrites+OwnWrite"],
+            ProductionAssemblies.SelectMany(box => box.GetTypes()).Where(type => type.IsSubclassOf(typeof(OwnWriteMark))).Select(type => type.FullName));
+
+    [Fact]
     public void PluginIdentity_TravelsAsAPluginAddressOnEveryInterface_AndAsNameAndOriginTogetherOnEveryRecord()
     {
         var offenders = PluginIdentityOffenders(ProductionAssemblies.SelectMany(box => box.GetTypes()));

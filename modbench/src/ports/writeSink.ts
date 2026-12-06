@@ -1,3 +1,6 @@
+/** A write told before it touches the disk (ADR-0029); its end settles once the one told holds it. */
+export interface OwnWrite { end(): Promise<void> }
+
 export interface WriteSink {
   name(paths: readonly string[]): void;
   leaveUnnamed(): void;

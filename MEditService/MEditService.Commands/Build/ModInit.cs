@@ -19,7 +19,7 @@ internal sealed class ModInit(ILogger logger, ISourceAdapter source, IModFolderR
     /// <summary>The repository of <paramref name="toCommit"/>, holding the source of each of the mod's plugins but
     /// <paramref name="leftOut"/>, a repaired one's as its baseline, then its repair. Answers the plugins it holds.</summary>
     internal async Task<ItemAnswer<VersionInGitRefusal, IReadOnlyList<PluginAddress>>> InitAsync(
-        LoadOrderSnapshot loadOrder, ModToVersionInGit toCommit, IReadOnlySet<PluginAddress> leftOut,
+        OwnWriteMark mark, LoadOrderSnapshot loadOrder, ModToVersionInGit toCommit, IReadOnlySet<PluginAddress> leftOut,
         RepairedInInit? repair, Action<VersionInGitPhase> setPhase, CancellationToken cancel)
     {
         var provided = ProvidedBy(loadOrder, toCommit.Name);
@@ -76,7 +76,7 @@ internal sealed class ModInit(ILogger logger, ISourceAdapter source, IModFolderR
 
         setPhase(VersionInGitPhase.Committing);
         List<FileToCopy> assets = [.. toCommit.SourceFolder.Assets.Select(path => new FileToCopy(path, () => modFolders.OpenFile(toCommit.ModFolder, path)))];
-        if (Commit(toCommit, verified, assets, repair) is { } failure)
+        if (Commit(mark, toCommit, verified, assets, repair) is { } failure)
         {
             logger.LogWarning("Refused to version {Mod} in git: {Reason}", toCommit.Name, failure.Reason);
             return Refused(VersionInGitRefusal.CommitFailed, $"'{toCommit.Name}' was not put under git: {failure.Reason}");
@@ -94,7 +94,7 @@ internal sealed class ModInit(ILogger logger, ISourceAdapter source, IModFolderR
 
     // The adapter writes nothing when any of it fails (plugins.md, Version in git, story 5).
     private SourceFailure? Commit(
-        ModToVersionInGit toCommit, List<(IReadOnlyList<TreeFile> Tree, DecompiledPlugin Plugin)> verified, List<FileToCopy> assets, RepairedInInit? repair)
+        OwnWriteMark mark, ModToVersionInGit toCommit, List<(IReadOnlyList<TreeFile> Tree, DecompiledPlugin Plugin)> verified, List<FileToCopy> assets, RepairedInInit? repair)
     {
         var made = toCommit.SourceFolder;
         if (logger.IsEnabled(LogLevel.Information))
@@ -104,7 +104,7 @@ internal sealed class ModInit(ILogger logger, ISourceAdapter source, IModFolderR
         }
 
         return source.Init(
-            made.Path, made.BuildFile, verified, assets, toCommit.Commit, repair is { } repaired ? (repaired.Plugin.Key, repaired.Repaired) : null,
+            mark, made.Path, made.BuildFile, verified, assets, toCommit.Commit, repair is { } repaired ? (repaired.Plugin.Key, repaired.Repaired) : null,
             made.Manifest, made.Ignored ?? [], made.In, made.ModFolderManifest is { } linked ? new ModFolderManifest(toCommit.ModFolder, linked, made.ModFolderManifestInInit) : null);
     }
 }

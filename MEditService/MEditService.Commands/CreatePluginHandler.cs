@@ -18,15 +18,16 @@ public sealed class CreatePluginHandler
     private readonly LoadOrderHolder _holder;
     private readonly ISourceAdapter _source;
     private readonly PluginDecompiler _decompiler;
+    private readonly HeldWrites _held;
 
     // Internal so only CommandHandlers.AddCommandHandlers builds one, like every other handler.
     internal CreatePluginHandler(
-        IPluginAdapter adapter, LoadOrderHolder holder, ISourceAdapter source, SchemaReflector schemaReflector,
+        IPluginAdapter adapter, LoadOrderHolder holder, ISourceAdapter source, SchemaReflector schemaReflector, HeldWrites held,
         ILogger<CreatePluginHandler> logger) =>
-        (_adapter, _holder, _source, _decompiler) = (adapter, holder, source, new PluginDecompiler(logger, adapter, schemaReflector));
+        (_adapter, _holder, _source, _decompiler, _held) = (adapter, holder, source, new PluginDecompiler(logger, adapter, schemaReflector), held);
 
     private async Task<Answer<PluginAddress, PluginCreateRefused>> LandSourceIfCompiledPlugin(
-        LoadOrderSnapshot loadOrder, PluginAddress address, string folder, string? sourceFolder, string written)
+        OwnWriteMark mark, LoadOrderSnapshot loadOrder, PluginAddress address, string folder, string? sourceFolder, string written)
     {
         if (sourceFolder is null) return address;
 
@@ -38,21 +39,21 @@ public sealed class CreatePluginHandler
         var decompiled = await _decompiler.DecompileAsync(loadOrder, plugin, folder, onParsed: () => { }, default);
         var failure = decompiled.Source is { } source
             ? _source.OverFolder(mod, loadOrder.GameRelease)
-                .ReplaceSourceFrom(address, source.Files, source.BinarySha256)?.Reason
+                .ReplaceSourceFrom(mark, address, source.Files, source.BinarySha256)?.Reason
             : decompiled.Message;
         if (failure is null) return address;
 
         return new PluginCreateRefused(PluginCreateRefusal.WriteFailed,
-            $"Could not write {address.Name}'s source into {mod.SourceFolder}: {failure} {TakeBack(modKey, address.Name, folder, written)}");
+            $"Could not write {address.Name}'s source into {mod.SourceFolder}: {failure} {TakeBack(mark, modKey, address.Name, folder, written)}");
     }
 
     /// <summary>A new plugin as it will sit in <paramref name="mod"/>'s folder.</summary>
     internal static RegisteredPlugin RegisteredIn(IPluginAdapter adapter, PluginAddress address, PluginProvider.FromMod mod) =>
         new(address.Name, address.Origin, adapter.PathOfEmpty(ModKey.FromFileName(address.Name), mod.Folder), mod, Line: null, PluginStrings.None);
 
-    private string TakeBack(ModKey modKey, string name, string folder, string written)
+    private string TakeBack(OwnWriteMark mark, ModKey modKey, string name, string folder, string written)
     {
-        if (!_adapter.TakeBackEmpty(modKey, folder, written).Holds(out var takenBack, out var failure))
+        if (!_adapter.TakeBackEmpty(mark, modKey, folder, written).Holds(out var takenBack, out var failure))
             return $"{name} could not be taken back and is still in {folder}: {failure.Reason}";
         return takenBack switch
         {
@@ -107,12 +108,14 @@ public sealed class CreatePluginHandler
     public async Task<Answer<PluginCreated, PluginCreateRefused>> CreatePlugin(
         PluginAddress plugin, string folder, string? sourceFolder, IReadOnlyList<string>? flags = null)
     {
-        var (answer, written) = await WrittenFiles.Of(() => Created(plugin, folder, sourceFolder, flags));
+        // Its file and source are the new plugin's alone, so the mark names it; the gesture's read of the instance hands it on.
+        using var writing = _held.Writing([plugin]);
+        var (answer, written) = await WrittenFiles.Of(() => Created(writing, plugin, folder, sourceFolder, flags));
         return answer.Holds(out var created, out var refused) ? new PluginCreated(created, written) : refused;
     }
 
     private async Task<Answer<PluginAddress, PluginCreateRefused>> Created(
-        PluginAddress plugin, string folder, string? sourceFolder, IReadOnlyList<string>? flags)
+        OwnWriteMark mark, PluginAddress plugin, string folder, string? sourceFolder, IReadOnlyList<string>? flags)
     {
         if (_holder.Held is not { Snapshot: var loadOrder })
             return new PluginCreateRefused(PluginCreateRefusal.NoLoadOrder, NoLoadOrderException.DefaultMessage);
@@ -126,12 +129,12 @@ public sealed class CreatePluginHandler
                 PluginCreateRefusal.CompiledPlugin, $"'{sourceFolder}' already holds plugin source for {plugin.Name}, so it was not created.");
         }
 
-        if (!(await _adapter.CreateAndWriteAsync(modKey, folder, release, chosenFlags)).Holds(out var created, out var failure))
+        if (!(await _adapter.CreateAndWriteAsync(mark, modKey, folder, release, chosenFlags)).Holds(out var created, out var failure))
             return new PluginCreateRefused(PluginCreateRefusal.WriteFailed, $"Could not write {plugin.Name} into {folder}: {failure.Reason}");
 
         return created switch
         {
-            { Outcome: EmptyPluginWrite.Written } => await LandSourceIfCompiledPlugin(loadOrder, plugin, folder, sourceFolder, created.Written),
+            { Outcome: EmptyPluginWrite.Written } => await LandSourceIfCompiledPlugin(mark, loadOrder, plugin, folder, sourceFolder, created.Written),
             { Outcome: EmptyPluginWrite.FolderGone } => new PluginCreateRefused(PluginCreateRefusal.FolderGone,
                 $"The folder {folder} has gone, so {plugin.Name} was not created."),
             { Outcome: EmptyPluginWrite.FileExists, Held: var held } => new PluginCreateRefused(PluginCreateRefusal.FileExists,

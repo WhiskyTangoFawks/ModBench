@@ -21,10 +21,18 @@ import { found } from './viewScene';
 import { PLUGIN0, browsing, makeClient, makeRecord, oneSubBlock, rowsBeneath } from './recordScene';
 
 const COMPILED = { isCompiledPlugin: true };
-const MALFORMED = [{ plugin: 'Mu.esp', origin: 'ModE' }, { plugin: 'Nu.esp', origin: 'ModC' }, { plugin: 'Xi.esp', origin: 'Data/' }];
+const PI = { name: 'Pi.esp', origin: 'ModZ' };
+const RHO = { name: 'Rho.esp', origin: 'ModZ' };
+const diagnosed = ({ name, origin }: { name: string; origin: string }, repairedWith: { name: string; origin: string }[] | null) =>
+  ({ plugin: name, origin, text: 'short', repairedWith });
+const MALFORMED = [
+  diagnosed({ name: 'Mu.esp', origin: 'ModE' }, []), diagnosed({ name: 'Nu.esp', origin: 'ModC' }, []),
+  diagnosed({ name: 'Xi.esp', origin: 'Data/' }, null), diagnosed({ name: 'Omicron.esp', origin: 'ModC' }, null),
+  diagnosed(PI, [RHO]), diagnosed(RHO, [PI]),
+];
 
 type Named = 'alpha' | 'beta' | 'nonCompiledPlugin' | 'alsoNonCompiledPlugin' | 'inOverwrite' | 'compilable' | 'compiledPluginReadOnly'
-  | 'nonCompiledPluginInSourceMod' | 'malformedInASourceMod' | 'malformedInNoSourceMod' | 'malformedInTheGameFolder' | 'moving' | 'locked'
+  | 'nonCompiledPluginInSourceMod' | 'malformedInASourceMod' | 'malformedInNoSourceMod' | 'malformedInTheGameFolder' | 'malformedNoRepairAnswers' | 'repairedWithRho' | 'repairedWithPi' | 'moving' | 'locked'
   | 'weapons' | 'quests' | 'own' | 'immutable' | 'nonCompiledPluginRecord' | 'cell' | 'quest';
 
 let rowsNamed: Record<Named, unknown>;
@@ -61,7 +69,7 @@ async function participating(answers: InstanceAnswers = {}) {
 describe('what the Plugins palette entries and keys read off the selection', () => {
   beforeAll(async () => {
     const malformed = clientHoldingNothing();
-    malformed.setQueryAnswer('getDiagnoses', MALFORMED.map((at) => ({ ...at, text: 'short' })));
+    malformed.setQueryAnswer('getDiagnoses', MALFORMED);
     const made = await pluginsIndexedOver([
       { name: 'Alpha.esp', origin: 'ModA' },
       { name: 'Beta.esp', origin: 'ModB', enabled: false },
@@ -74,6 +82,8 @@ describe('what the Plugins palette entries and keys read off the selection', () 
       { name: 'Mu.esp', origin: 'ModE', ...COMPILED },
       { name: 'Nu.esp', origin: 'ModC' },
       { name: 'Xi.esp', origin: 'Data/' },
+      { name: 'Omicron.esp', origin: 'ModC' },
+      PI, RHO,
       { name: 'Mv.esp', origin: 'ModA' },
       { name: 'Last.esp', origin: 'ModA' },
     ], {
@@ -117,6 +127,9 @@ describe('what the Plugins palette entries and keys read off the selection', () 
       malformedInASourceMod: row('Mu.esp', 'ModE'),
       malformedInNoSourceMod: row('Nu.esp', 'ModC'),
       malformedInTheGameFolder: row('Xi.esp', 'Data/'),
+      malformedNoRepairAnswers: row('Omicron.esp', 'ModC'),
+      repairedWithRho: row(PI.name, PI.origin),
+      repairedWithPi: row(RHO.name, RHO.origin),
       moving: row('Mv.esp', 'ModA'),
       locked: row('Fallout4.esm', 'Data/'),
       weapons, quests,
@@ -154,11 +167,14 @@ describe('what the Plugins palette entries and keys read off the selection', () 
     ])('%s', reads);
   });
 
-  describe('decompile and repair sees a selection of malformed plugins in mods, every one', () => {
+  describe('decompile and repair sees a selection of malformed plugins it takes, each with every plugin mEdit says it must take beside it', () => {
     it.each<Case>([
-      ['malformed plugins of a source mod and of a mod with no repository', ['malformedInASourceMod', 'malformedInNoSourceMod'], { allMalformedInAMod: true }],
-      ['one beside a plugin not malformed', ['malformedInASourceMod', 'compilable'], { allMalformedInAMod: false }],
-      ['a malformed plugin in the game folder', ['malformedInTheGameFolder'], { allMalformedInAMod: false }],
+      ['malformed plugins of a source mod and of a mod with no repository', ['malformedInASourceMod', 'malformedInNoSourceMod'], { allRepairable: true }],
+      ['one beside a plugin not malformed', ['malformedInASourceMod', 'compilable'], { allRepairable: false }],
+      ['a malformed plugin in the game folder', ['malformedInTheGameFolder'], { allRepairable: false }],
+      ['one with a diagnosis no repair answers', ['malformedNoRepairAnswers'], { allRepairable: false }],
+      ['one without the plugin it must take beside it', ['repairedWithRho'], { allRepairable: false }],
+      ['two it must take together', ['repairedWithRho', 'repairedWithPi'], { allRepairable: true }],
     ])('%s', reads);
   });
 

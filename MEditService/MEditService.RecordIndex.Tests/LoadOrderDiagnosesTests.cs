@@ -30,7 +30,7 @@ public sealed class LoadOrderDiagnosesTests : IDisposable
 
     private LoadOrderEntry Clean(string name) => Plugin(name, malformed: false);
 
-    private PluginDiagnosisReport[] Diagnose(params LoadOrderEntry[] plugins)
+    private LoadOrderDiagnosis[] Diagnose(params LoadOrderEntry[] plugins)
     {
         using var index = Indexes.Reconciled(DataFolder, plugins);
         return [.. index.Queries.GetLoadOrderDiagnoses().Value()];
@@ -47,6 +47,17 @@ public sealed class LoadOrderDiagnosesTests : IDisposable
             $"{ShortRdatRegionPlugin.Anchor} — fixed-size-subrecord-short, repairable (lossless): "
             + "RDAT is 6 bytes; a REGN RDAT is always 8",
             report.Text);
+    }
+
+    [Fact]
+    public void EachDiagnosis_SaysWhetherARepairAnswersIt()
+    {
+        var plugin = Plugin(Malformed);
+        File.WriteAllBytes(plugin.Path, MalformationFixtures.ShortRegionBesideTwoUnansweredPerks.Bytes);
+
+        Assert.Equal(
+            [("PERK", false), ("PERK", false), ("REGN", true)],
+            Diagnose(plugin).Select(report => (report.Text[..4], report.Repairable)).Order());
     }
 
     [Fact]

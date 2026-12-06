@@ -38,7 +38,7 @@ public sealed class PluginFileHashesTests : IDisposable
         var claim = ClaimOf(PluginPath).Answered();
 
         Assert.Equal(Sha256Hex(File.ReadAllBytes(PluginPath)), claim.Hash);
-        Assert.Empty(claim.Diagnoses.Answered());
+        Assert.Empty(claim.Malformations.Answered());
     }
 
     [Fact]
@@ -47,7 +47,7 @@ public sealed class PluginFileHashesTests : IDisposable
         var whole = RawPlugin.Plugin(RawPlugin.Tes4(), RawPlugin.Group("MISC", RawPlugin.Misc(0x800, "Bottlecap")));
         File.WriteAllBytes(PluginPath, whole[..^4]);
 
-        Assert.IsType<PluginFailure.Unparsed>(ClaimOf(PluginPath).Answered().Diagnoses.Failure());
+        Assert.IsType<PluginFailure.Unparsed>(ClaimOf(PluginPath).Answered().Malformations.Failure());
     }
 
     [Fact]

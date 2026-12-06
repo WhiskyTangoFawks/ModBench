@@ -1,5 +1,4 @@
 using System.Security.Cryptography;
-using MEditService.Codec.Serialization;
 using MEditService.PluginAdapter.Repair;
 using MEditService.RepositoriesLib;
 using Mutagen.Bethesda;
@@ -51,9 +50,9 @@ internal static class PluginBinaryHash
             return new PluginFailure.Inaccessible(ex);
         }
 
-        return PluginAnswer.Of(new FileClaim(OfBytes(bytes), PluginFailure.Answer<IReadOnlyList<PluginDiagnosis>>(() => [.. Malformations.In(bytes, gameRelease).Select(found => found.Diagnosis)])));
+        return PluginAnswer.Of(new FileClaim(OfBytes(bytes), PluginFailure.Answer<IReadOnlyList<RepairPreview>>(() => [.. Malformations.In(bytes, gameRelease).Select(found => found.Preview)])));
     }
 }
 
 /// <summary>A plugin file's hash, and the malformed records the same read of it found.</summary>
-public sealed record FileClaim(string Hash, Answer<IReadOnlyList<PluginDiagnosis>, PluginFailure> Diagnoses);
+public sealed record FileClaim(string Hash, Answer<IReadOnlyList<RepairPreview>, PluginFailure> Malformations);

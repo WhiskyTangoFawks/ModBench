@@ -614,7 +614,7 @@ describe('modbench.record.copy, one command over the selection: the mode picked,
     expect(reporter.reports.map((r) => r.message)).toEqual(['Could not make 1 of 3 copies.']);
   });
 
-  it('never asks to replace a copy as new, which lands under a FormID of its own', async () => {
+  it('never asks to replace a copy as new, which lands under a FormKey of its own', async () => {
     const client = new InMemoryMEditClient();
     destinations(client);
     client.setCommandResult('getCopyChanges', { applied: [], refused: [] });
@@ -1143,13 +1143,19 @@ describe('modbench.record.openReference', () => {
 });
 
 describe('the mode pick', () => {
-  it('offers override and new, override first as xEdit\'s navigator does', async () => {
+  async function modesOffered(): Promise<readonly QuickPickItemLike[]> {
     let modes: readonly QuickPickItemLike[] = [];
     showQuickPick.mockImplementationOnce((items) => { modes = items; return Promise.resolve(undefined); });
-
     await copying(new InMemoryMEditClient()).copy([npc]);
+    return modes;
+  }
 
-    expect(modes.map((item) => item.mode)).toEqual(['Override', 'New']);
+  it('offers override and new, override first as xEdit\'s navigator does', async () => {
+    expect((await modesOffered()).map((item) => item.mode)).toEqual(['Override', 'New']);
+  });
+
+  it('describes new as taking the FormKey after the highest of the destination\'s own records (xedit.md, divergence 47)', async () => {
+    expect((await modesOffered()).find((item) => item.mode === 'New')?.detail).toContain('the FormKey after the highest');
   });
 });
 

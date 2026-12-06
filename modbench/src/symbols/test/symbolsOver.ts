@@ -1,6 +1,7 @@
 import { createSymbols, type SymbolRows } from '..';
 import type { Concerns, InstanceSubscriber, InstanceValue, ReadsFile } from '../../instanceLoader/instance';
 import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
+import { toldOver } from '../../test/support/fakeInstance';
 import { problemsAsker } from '../../drivingLib/problemsAsker';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { recordingReporter } from '../../test/support/surfacingDoubles';
@@ -27,7 +28,7 @@ export function instanceHolding(value: InstanceValue) {
     land: (next: InstanceValue, paths: readonly string[] = []) => {
       const before = instance.value;
       instance.value = next;
-      for (const { told, reads } of [...subscribers]) if (reads(before, paths)) void told(next, 1, { named: paths, disk: false, before, changed: () => 'every' });
+      for (const { told, reads } of [...subscribers]) if (reads(before, paths)) void told(next, 1, toldOver(before, next, { named: paths, disk: false }));
     },
   };
   return instance;

@@ -21,6 +21,28 @@ public class HandedWrites : DispatchProxy
 
     public IQueries Queries => (IQueries)(object)this;
 
+    private readonly List<string> _steps = [];
+
+    /// <summary>Each write begun, hand asked and write ended, in order, with the plugins each names.</summary>
+    public IReadOnlyList<string> Steps
+    {
+        get { lock (_steps) return [.. _steps]; }
+    }
+
+    /// <summary>Runs as a write begins.</summary>
+    public Action? WhenWriting { get; set; }
+
+    private void Step(string step, IEnumerable<PluginAddress>? plugins)
+    {
+        var named = plugins is null ? "every plugin" : string.Join(", ", plugins.Select(plugin => $"{plugin.Name} ({plugin.Origin})"));
+        lock (_steps) _steps.Add($"{step} {named}");
+    }
+
+    private sealed class Ended(Action end) : IDisposable
+    {
+        public void Dispose() => end();
+    }
+
     /// <summary>The plugin of each FormKey's winning copy; one it does not name no plugin holds.</summary>
     public Dictionary<string, PluginAddress> Owners { get; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -39,6 +61,9 @@ public class HandedWrites : DispatchProxy
     public IReadOnlyList<string> ChangedOutside(string origin) => _changedOutside.TryGetValue(origin, out var held) ? held : [];
 
     private static Answer<T, IndexRefused> Answered<T>(T value) => value;
+
+    /// <summary>What the malformed-plugin scan answers.</summary>
+    public IReadOnlyList<LoadOrderDiagnosis> Diagnoses { get; set; } = [];
 
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
     {
@@ -59,9 +84,18 @@ public class HandedWrites : DispatchProxy
                 formKey => formKey, formKey => (IReadOnlyList<PluginAddress>)(Owners.TryGetValue(formKey, out var owner) ? [owner] : []),
                 StringComparer.OrdinalIgnoreCase), Decision: 7));
         }
+        if (targetMethod?.Name == nameof(IQueries.GetLoadOrderDiagnoses)) return Answered(Diagnoses);
+        if (targetMethod?.Name == nameof(IQueries.Writing))
+        {
+            var plugins = (IReadOnlyCollection<PluginAddress>?)args.Require()[0];
+            Step("writing", plugins);
+            WhenWriting?.Invoke();
+            return new Ended(() => Step("written", plugins));
+        }
         if (targetMethod?.Name != nameof(IQueries.Hold)) throw new NotSupportedException($"The record index here serves no {targetMethod?.Name}.");
         var (written, cancel) = ((IReadOnlyList<HandedPlugin>?)args.Require()[0], (CancellationToken)args.Require()[1].Require());
         lock (_hands) _hands.Add(written);
+        Step("hand", written?.Select(handed => handed.Plugin));
         return Answer().WaitAsync(cancel);
     }
 }

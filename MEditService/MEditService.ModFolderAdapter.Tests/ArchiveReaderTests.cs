@@ -28,7 +28,7 @@ public sealed class ArchiveReaderTests : IDisposable
             new("meshes/actors/a.nif", () => new MemoryStream(Encoding.ASCII.GetBytes("mesh"))),
             new("scripts/a.pex", () => new MemoryStream(Encoding.ASCII.GetBytes("script"))),
         ];
-        Assert.Null(new ArchivePacker(new ModFolderRepository()).Pack(_scratch, $"Mod - Main.{format}", files, VariantNamed(format)));
+        Assert.Null(new ArchivePacker(new ModFolderRepository()).Pack(TestMarks.Unheld, _scratch, $"Mod - Main.{format}", files, VariantNamed(format)));
         var archive = Path.Combine(_scratch, $"Mod - Main.{format}");
 
         var contents = ArchiveReader.Contents(release, archive);
@@ -58,7 +58,7 @@ public sealed class ArchiveReaderTests : IDisposable
             new("meshes/actors/a.nif", () => new MemoryStream(Encoding.ASCII.GetBytes("mesh"))),
             new("scripts/a.pex", () => new MemoryStream(Encoding.ASCII.GetBytes("script"))),
         ];
-        Assert.Null(new ArchivePacker(new ModFolderRepository()).Pack(_scratch, $"Mod - Main.{format}", files, VariantNamed(format)));
+        Assert.Null(new ArchivePacker(new ModFolderRepository()).Pack(TestMarks.Unheld, _scratch, $"Mod - Main.{format}", files, VariantNamed(format)));
         var archive = Path.Combine(_scratch, $"Mod - Main.{format}");
 
         Assert.Equal("script"u8.ToArray(), ArchiveReader.FileBytes(release, archive, "scripts/a.pex"));
@@ -72,7 +72,7 @@ public sealed class ArchiveReaderTests : IDisposable
     public void ACopyInAnArchive_IsItsSize_AndTheDigestALooseCopyOfItsBytesHasWhenAskedFor_AndAFileItLacksIsNone(string format, GameRelease release)
     {
         ArchiveFile[] files = [new("scripts/a.pex", () => new MemoryStream(Encoding.ASCII.GetBytes("script")))];
-        Assert.Null(new ArchivePacker(new ModFolderRepository()).Pack(_scratch, $"Mod - Main.{format}", files, VariantNamed(format)));
+        Assert.Null(new ArchivePacker(new ModFolderRepository()).Pack(TestMarks.Unheld, _scratch, $"Mod - Main.{format}", files, VariantNamed(format)));
         var archive = Path.Combine(_scratch, $"Mod - Main.{format}");
 
         var sized = ArchiveReader.Copies(release, archive, ["Scripts/A.pex", "scripts/missing.pex"], hashed: false);
@@ -96,7 +96,7 @@ public sealed class ArchiveReaderTests : IDisposable
     {
         var file = variant is Ba2Variant { Contents: Ba2Contents.Textures } ? "textures/a_d.dds" : "meshes/a.nif";
         var bytes = variant is Ba2Variant { Contents: Ba2Contents.Textures } ? Dds.Dxt1(width: 8, height: 8, mips: 2).File : Encoding.ASCII.GetBytes(new string('n', 4000));
-        Assert.Null(new ArchivePacker(new ModFolderRepository()).Pack(_scratch, $"Mod - Main.{format}", [new ArchiveFile(file, () => new MemoryStream(bytes))], variant));
+        Assert.Null(new ArchivePacker(new ModFolderRepository()).Pack(TestMarks.Unheld, _scratch, $"Mod - Main.{format}", [new ArchiveFile(file, () => new MemoryStream(bytes))], variant));
         var archive = Path.Combine(_scratch, $"Mod - Main.{format}");
 
         var copy = Assert.Single(ArchiveReader.Copies(release, archive, [file], hashed: false));

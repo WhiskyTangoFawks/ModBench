@@ -4,9 +4,10 @@ import { FakeInstance } from '../../test/support/fakeInstance';
 const { executeCommand } = vi.hoisted(() => ({ executeCommand: vi.fn() }));
 vi.mock('vscode', () => ({ commands: { executeCommand } }));
 
-import { firstReadOf, markFirstReadLanded } from '../instanceFirstRead';
+import { firstReadOf, markFirstReadLanded, rowsOf } from '../instanceFirstRead';
 import { INSTANCE_READ_KEY } from '../../test/support/manifest';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { readStateOf } from '../../ports/readState';
 
 describe('a tree\'s first-render gate', () => {
   it('settles at once, with the failure, when the first read failed before the tree subscribed', async () => {
@@ -70,5 +71,16 @@ describe("the instance's first read", () => {
     markFirstReadLanded(instance).dispose();
     instance.publish(instanceValueFixture());
     expect(writesOfTheReadKey()).toEqual([]);
+  });
+});
+
+describe('the rows a view shows for its read', () => {
+  it.each([
+    ['no rows while unread', { sequence: 0, readFailure: undefined, mayBeLate: false }, []],
+    ['one error row when the first read failed', { sequence: 0, readFailure: 'ENOENT', mayBeLate: false }, ['error: ENOENT']],
+    ['the rows once landed', { sequence: 2, readFailure: undefined, mayBeLate: false }, ['row']],
+    ['the rows, staying, when a later read failed', { sequence: 2, readFailure: 'EACCES', mayBeLate: false }, ['row']],
+  ])('shows %s', (_name, facts, shown) => {
+    expect(rowsOf(readStateOf(facts), () => ['row'], (reason) => `error: ${reason}`)).toEqual(shown);
   });
 });

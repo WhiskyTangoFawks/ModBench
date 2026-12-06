@@ -3,7 +3,7 @@ import type { Instance } from '../instanceLoader/instance';
 import { registerAgentGesture, type AgentGesture, type GestureResult } from '../drivingLib/agentGesture';
 import { singularArgument } from '../drivingLib/gestureEntry';
 import { Refusal } from '../drivingLib/refusal';
-import type { OfferedMove } from '../pluginCommands/pluginOrder';
+import type { OfferedMove } from '../sortingRules/judgeOrder';
 import type { PluginCommands, PluginsDrop } from '../pluginCommands/plugins';
 import type { Reporter } from '../ports/reporter';
 import type { PluginAddress } from '../wire/pluginAddress';
