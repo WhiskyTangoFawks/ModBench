@@ -326,6 +326,26 @@ describe('what a record tab\'s webview posts', () => {
     expect(outputChannel.warn.mock.calls.filter(([line]) => line === `Failed to read ${GUN}: boom`)).toHaveLength(1);
   });
 
+  it('writes its line again when the same failure follows a read that landed in between', async () => {
+    const mEdit = new InMemoryMEditClient();
+    mEdit.setQueryAnswer('getPlugins', activeA);
+    mEdit.setQueryFailureOnce('getComparison', { failed: 'refused', refusal: 'boom' });
+    const { open, outputChannel } = makeEditor(mEdit);
+    const tab = open(GUN);
+    const boomLines = () => outputChannel.warn.mock.calls.filter(([line]) => line === `Failed to read ${GUN}: boom`);
+
+    tab.receive(loadRequest);
+    await settled(() => expect(boomLines()).toHaveLength(1));
+    mEdit.setQueryAnswer('getComparison', compare);
+    tab.receive({ ...loadRequest, requestId: 'r2' });
+    await settled(() => expect(loadAnswered(tab)).toHaveLength(2));
+    mEdit.setQueryFailureOnce('getComparison', { failed: 'refused', refusal: 'boom' });
+
+    tab.receive({ ...loadRequest, requestId: 'r3' });
+
+    await settled(() => expect(boomLines()).toHaveLength(2));
+  });
+
   it('a read that fails after one landed keeps the grid, and says the last good read with its reason', async () => {
     const mEdit = new InMemoryMEditClient();
     mEdit.setQueryAnswer('getPlugins', activeA);

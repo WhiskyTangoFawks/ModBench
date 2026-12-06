@@ -70,6 +70,8 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
     panel.title = `Conflicts: ${mod}`;
     let newest = 0;
     let told = new Set<string>();
+    // The reason of the copies failure last written, so a failure that persists is written once (common.md, States, story 2).
+    let failing: string | undefined;
     let lastGood: ConflictTable | undefined;
     let read: ReadonlySet<string> = new Set();
     let shown: Pick<ConflictTableShown, 'table' | 'notice'> | undefined;
@@ -89,6 +91,7 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
         read = new Set(files.flatMap(({ copies }) => copies.map(({ at }) => pathKey(at.kind === 'loose' ? at.path : at.archive))));
         const copies = await this.copiesOf(files);
         if (mine !== newest) return;
+        failing = undefined;
         const unreadable = copies.flatMap(({ relativePath, copies: each }) => each.flatMap((copy) =>
           (copy.kind === 'unreadable' ? [{ key: JSON.stringify([copy.origin, relativePath, copy.reason]), relativePath, copy }] : [])));
         for (const { key, relativePath, copy } of unreadable) {
@@ -104,7 +107,8 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
       } catch (err) {
         if (mine !== newest) return;
         const reason = errorMessage(err);
-        this.reporter.shownOnSurface('error', `Failed to read the copies of "${mod}"'s conflicts.`, reason);
+        if (reason !== failing) this.reporter.shownOnSurface('error', `Failed to read the copies of "${mod}"'s conflicts.`, reason);
+        failing = reason;
         if (lastGood === undefined) post({ kind: 'error', reason });
         else post(lastGood, lastGoodReadMessage([...instanceReasons(view), reason]));
       }

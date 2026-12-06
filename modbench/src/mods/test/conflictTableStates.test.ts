@@ -270,6 +270,23 @@ describe('a mod\'s conflict table, open in a tab', () => {
       });
     });
 
+    it('writes one Output line for a copies failure that persists, and again when its reason changes or a read lands between', async () => {
+      const instance = new FakeInstance(await shared());
+      const { reporter, copies } = await readyOn(instance);
+
+      copies.stampFailure = 'disk gone';
+      await publishedTo(instance, shared());
+      await publishedTo(instance, shared());
+      copies.stampFailure = 'disk full';
+      await publishedTo(instance, shared());
+      copies.stampFailure = undefined;
+      await publishedTo(instance, shared());
+      copies.stampFailure = 'disk full';
+      await publishedTo(instance, shared());
+
+      await settled(() => expect(reporter.shownFailures.map(({ detail }) => detail)).toEqual(['disk gone', 'disk full', 'disk full']));
+    });
+
     it('is, after a table, the rows staying under the message line, which the next good read clears', async () => {
       const instance = new FakeInstance(await shared());
       const { panel, reporter, copies } = await readyOn(instance);
