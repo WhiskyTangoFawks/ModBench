@@ -30,6 +30,8 @@ const CONFLICT_TABLE_VIEW_TYPE = 'modbench.conflicts';
 export const CELL_VALUE_SETTING = 'modbench.mods.conflictTable.cellValue';
 
 const SCHEME = 'modbench-conflicts';
+// The table a page shows before any read lands: empty, so "not read yet" never reads as "no conflicts" (common.md, States, story 1).
+const UNREAD_TABLE: ConflictTable = { kind: 'table', columns: [], rows: [] };
 const SUFFIX = '.modbench-conflicts';
 
 const conflictTableUri = (mod: string): vscode.Uri =>
@@ -74,9 +76,12 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
     let lastGood: ConflictTable | undefined;
     let read: ReadonlySet<string> = new Set();
     let shown: Pick<ConflictTableShown, 'table' | 'notice'> | undefined;
+    // The page starts not late, so nothing is sent until the instance may be late.
+    let sentLate = false;
     const post = (table: ConflictTable, notice?: string) => {
       shown = { table, notice };
       const late = readStateOf(this.instance).late;
+      sentLate = late;
       const message: ConflictTableShown = notice === undefined
         ? { type: CONFLICT_TABLE_SHOWN, table, late } : { type: CONFLICT_TABLE_SHOWN, table, notice, late };
       void panel.webview.postMessage(message);
@@ -85,6 +90,8 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
       // The instance is live: its value moves on while the copies are read.
       const view = { value: instance.value, sequence: instance.sequence, readFailure: instance.readFailure, mayBeLate: instance.mayBeLate };
       const mine = ++newest;
+      // The progress bar leads the copies read, so a late instance shows it before any table lands (common.md, States, story 11).
+      if (readStateOf(view).late !== sentLate) post(shown?.table ?? UNREAD_TABLE, shown?.notice);
       try {
         const files = copiesToRead(view.value, conflictPaths(view, mod));
         read = new Set(files.flatMap(({ copies }) => copies.map(({ at }) => pathKey(at.kind === 'loose' ? at.path : at.archive))));
@@ -121,7 +128,7 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
     // A later read that fails leaves the rows and says so on the message line (common.md, States, story 6).
     const failureSubscription = this.instance.onReadFailure(() => { void show(this.instance); });
     // The rows stay as they are; only the progress bar follows the instance's lateness (common.md, States, story 11).
-    const latenessSubscription = this.instance.onMayBeLate(() => { if (shown) post(shown.table, shown.notice); });
+    const latenessSubscription = this.instance.onMayBeLate(() => { post(shown?.table ?? UNREAD_TABLE, shown?.notice); });
     const setting = onSettingChange(this.settings.onDidChangeConfiguration, CELL_VALUE_SETTING, () => { void show(this.instance); });
     panel.onDidDispose(() => {
       subscription.dispose();

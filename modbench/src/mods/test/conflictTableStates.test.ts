@@ -85,6 +85,17 @@ describe('a mod\'s conflict table, open in a tab', () => {
     expect([tablesOf(panel), adapter.stamped]).toEqual([[{ kind: 'table', columns: [], rows: [] }], []]);
   });
 
+  it('draws the progress bar from the instance\'s lateness during the copies read, before any table lands', async () => {
+    const instance = new FakeInstance(await shared());
+    const held = shut();
+    const { panel } = await askedOn(instance, {}, { stampsHeldUntil: held.gate });
+
+    instance.setMayBeLate(true);
+    expect(shownOn(panel).at(-1)).toMatchObject({ late: true });
+
+    held.open();
+  });
+
   it('draws the progress bar while the instance may be late, and takes it away once the instance is read', async () => {
     const instance = new FakeInstance(await shared());
     const { panel } = await readyOn(instance);
