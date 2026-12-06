@@ -91,7 +91,8 @@ describe('a mod\'s conflict table, open in a tab', () => {
     instance.fail('ENOENT modlist.txt');
     await everyChainedPromiseSettled();
 
-    expect(tablesOf(panel).length).toBeGreaterThan(1);
+    const [ready, failed] = tablesOf(panel);
+    expect(failed).toEqual(ready);
     expect(shownOn(panel).at(-1)).toMatchObject({ notice: 'Showing the last good read: ENOENT modlist.txt' });
   });
   it('shows the error table, asking for no copies, when the first read failed', async () => {

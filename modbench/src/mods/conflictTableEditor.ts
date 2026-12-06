@@ -89,8 +89,8 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
         }
         told = new Set(unreadable.map(({ key }) => key));
         const table = conflictTable(view, mod, copies, this.cellValue());
-        if (hasLanded(readStateOf(view))) lastGood = table;
         const state = readStateOf(view);
+        if (hasLanded(state)) lastGood = table;
         post(table, state.kind === 'failedLater' ? lastGoodReadMessage([state.reason]) : undefined);
       } catch (err) {
         if (mine !== newest) return;
@@ -107,12 +107,12 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
       if (touched === 'every' || readAgain || touched.some((origin) => sameOrigin(origin, modOrigin(mod)))) void show(this.instance);
     }, TABLE_FOLLOWS, (path) => read.has(pathKey(path)));
     // A later read that fails leaves the rows and says so on the message line (common.md, States, story 6).
-    const failures = this.instance.onReadFailure(() => { void show(this.instance); });
+    const failureSubscription = this.instance.onReadFailure(() => { void show(this.instance); });
     const setting = onSettingChange(this.settings.onDidChangeConfiguration, CELL_VALUE_SETTING, () => { void show(this.instance); });
     panel.onDidDispose(() => {
       subscription.dispose();
       setting.dispose();
-      failures.dispose();
+      failureSubscription.dispose();
     });
     panel.webview.onDidReceiveMessage((message: unknown) => {
       if (isConflictTableReady(message)) void show(this.instance);

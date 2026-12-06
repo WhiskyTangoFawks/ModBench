@@ -94,6 +94,7 @@ function scopeOf(view: TableView, name: string): Scope {
   return files.length === 0 ? { shown: message('No file order conflicts.') } : { files };
 }
 
+/** Unread shows an empty table, so "not read yet" never reads as "no conflicts" (common.md, States, story 1). */
 export function conflictTable(view: TableView, name: string, copies: readonly FileCopies[], cellValue: ConflictCellValue): ConflictTable {
   const scope = scopeOf(view, name);
   if ('shown' in scope) return scope.shown;
