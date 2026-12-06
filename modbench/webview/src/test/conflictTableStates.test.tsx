@@ -1,7 +1,8 @@
 import { act, screen } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import { conflictTableHost } from '../vscode';
-import { CONFLICT_TABLE_LATE, CONFLICT_TABLE_READY } from '../../../src/wire/conflictTable';
+import { CONFLICT_TABLE_READY } from '../../../src/wire/conflictTable';
+import { EXTENSION_TO_WEBVIEW } from '../../../src/wire/messages';
 import '@testing-library/jest-dom';
 
 import { show, columns, tree, rowNames, inConflictTableTests } from './ConflictTableScene';
@@ -34,7 +35,7 @@ describe('the conflict table before and in place of a table', () => {
   it('a lateness flag alone sets the progress bar, and keeps the table it has', () => {
     show({ kind: 'table', columns, rows: tree }, undefined, false);
     const rowsBefore = rowNames();
-    act(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: CONFLICT_TABLE_LATE, late: true } })); });
+    act(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: EXTENSION_TO_WEBVIEW.MAY_BE_LATE, late: true } })); });
 
     expect(screen.getByRole('progressbar')).toBeInTheDocument();
     expect(rowsBefore.length).toBeGreaterThan(0);

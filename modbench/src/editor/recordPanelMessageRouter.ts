@@ -2,7 +2,7 @@ import type { PluginStanding } from '../instanceLoader/pluginStanding';
 import type { Instance } from '../instanceLoader/instance';
 import * as vscode from 'vscode';
 import {
-  EXTENSION_TO_WEBVIEW, WEBVIEW_TO_EXTENSION, parseWebviewToExtension,
+  EXTENSION_TO_WEBVIEW, WEBVIEW_TO_EXTENSION, mayBeLateMessage, parseWebviewToExtension,
   type ExtensionToWebview, type RecordRead, type ViewState, type WebviewToExtension,
 } from '../wire/messages';
 import type { RecordCopy } from '../wire/recordCopy';
@@ -80,7 +80,7 @@ export function routerDepsForTab(
 ): RouteRecordPanelMessageDeps {
   const reply = (m: ExtensionToWebview) => { tab.post(m); };
   let read = shared.modFacts.standingOf(document.plugin);
-  const lateMessage = (): ExtensionToWebview => ({ type: EXTENSION_TO_WEBVIEW.MAY_BE_LATE, late: shared.lateness.mayBeLate });
+  const lateMessage = (): ExtensionToWebview => mayBeLateMessage(shared.lateness.mayBeLate);
   tab.postOnceListening(lateMessage);
   tab.own(shared.lateness.onMayBeLate(() => { reply(lateMessage()); }));
   tab.own(shared.modFacts.onChange(() => {

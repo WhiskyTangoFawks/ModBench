@@ -280,6 +280,9 @@ export type ExtensionToWebview =
   | { type: typeof EXTENSION_TO_WEBVIEW.MAY_BE_LATE; late: boolean }
   | { type: typeof EXTENSION_TO_WEBVIEW.COLLAPSE_NO_CONFLICT; lens: 'off' | 'on' | 'again' };
 
+/** The record panel's and the conflict table's lateness flag (common.md, States, story 11). */
+export const mayBeLateMessage = (late: boolean): ExtensionToWebview => ({ type: EXTENSION_TO_WEBVIEW.MAY_BE_LATE, late });
+
 export function isString(value: unknown): value is string {
   return typeof value === 'string';
 }

@@ -8,7 +8,7 @@ import { ExpandArrow } from './ExpandArrow';
 import { baseCell, conflictStateName, focusedRowStyle, getCellStyle, headerCell, headerStyle, rowBackground } from './gridStyles';
 import { LateBar } from './LateBar';
 import {
-  CONFLICT_TABLE_READY, parseConflictTableLate, parseConflictTableShown,
+  CONFLICT_TABLE_READY, parseMayBeLate, parseConflictTableShown,
   type ConflictCell, type ConflictCellContext, type ConflictColumn, type ConflictColumnContext, type ConflictRow, type ConflictTable, type ConflictTableShown,
 } from '../../src/wire/conflictTable';
 
@@ -66,7 +66,7 @@ export function ConflictTableView() {
     const listener = (event: MessageEvent<unknown>) => {
       const shown = parseConflictTableShown(event.data);
       if (shown) setShown(shown);
-      const late = parseConflictTableLate(event.data);
+      const late = parseMayBeLate(event.data);
       if (late !== undefined) setShown(previous => ({ ...previous, late }));
     };
     window.addEventListener('message', listener);

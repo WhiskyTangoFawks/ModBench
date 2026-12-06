@@ -1,4 +1,4 @@
-import { EXTENSION_TO_WEBVIEW } from '../wire/messages';
+import { mayBeLateMessage } from '../wire/messages';
 import type { FailedReadLog } from '../ports/failedReadLog';
 // mods-conflicts.md, Opening and States: a mod's conflict table, a read-only custom editor over an
 // address of its own, so preview, an open tab and restore-after-reload are VS Code's.
@@ -80,6 +80,9 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
     let shown: Pick<ConflictTableShown, 'table' | 'notice'> | undefined;
     // The page starts not late, so nothing is sent until the instance may be late.
     let sentLate = false;
+    // The page hears a post only once it listens, so the flag waits for its ready message (common.md, States, story 11).
+    let pageListens: () => void = () => undefined;
+    const listening = new Promise<void>((resolve) => { pageListens = resolve; });
     const post = (table: ConflictTable, notice?: string) => {
       shown = { table, notice };
       const late = readStateOf(this.instance).late;
@@ -131,7 +134,7 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
     // The rows stay as they are; only the progress bar follows the instance's lateness (common.md, States, story 11).
     const latenessSubscription = this.instance.onMayBeLate(() => {
       sentLate = readStateOf(this.instance).late;
-      void panel.webview.postMessage({ type: EXTENSION_TO_WEBVIEW.MAY_BE_LATE, late: sentLate });
+      void listening.then(() => { void panel.webview.postMessage(mayBeLateMessage(sentLate)); });
     });
     const setting = onSettingChange(this.settings.onDidChangeConfiguration, CELL_VALUE_SETTING, () => { void show(this.instance); });
     panel.onDidDispose(() => {
@@ -141,7 +144,7 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
       latenessSubscription.dispose();
     });
     panel.webview.onDidReceiveMessage((message: unknown) => {
-      if (isConflictTableReady(message)) void show(this.instance);
+      if (isConflictTableReady(message)) { pageListens(); void show(this.instance); }
     });
     showWebviewPage(panel.webview, this.extensionUri, { script: WEBVIEW_SCRIPTS.CONFLICT_TABLE });
   }

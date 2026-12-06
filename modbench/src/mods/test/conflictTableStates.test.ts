@@ -3,8 +3,7 @@ import { everyChainedPromiseSettled, modsViewOn } from '../../test/support/modsV
 import type { FakeWebviewPanel } from '../../test/support/modsVscode';
 import { file, indexedValueOf, mod } from '../../test/support/indexedValue';
 import type { InstanceValue } from '../../instanceLoader/instance';
-import { CONFLICT_TABLE_SHOWN, parseConflictTableLate, parseConflictTableShown } from '../../wire/conflictTable';
-import { EXTENSION_TO_WEBVIEW } from '../../wire/messages';
+import { CONFLICT_TABLE_SHOWN, parseMayBeLate, parseConflictTableShown } from '../../wire/conflictTable';
 import { FakeInstance } from '../../test/support/fakeInstance';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { fakeInstanceAdapter, pluginFilesHeld, readingFixture, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
@@ -21,7 +20,7 @@ function shut(): { readonly gate: Promise<void>; readonly open: () => void } {
   return { gate, open };
 }
 
-const lateOn = (panel: FakeWebviewPanel) => panel.posted.flatMap((message) => parseConflictTableLate(message) ?? parseConflictTableShown(message)?.late ?? []);
+const lateOn = (panel: FakeWebviewPanel) => panel.posted.flatMap((message) => parseMayBeLate(message) ?? parseConflictTableShown(message)?.late ?? []);
 
 describe('the conflict table\'s states', () => {
   it('says a mod with no file order conflict has none', async () => {
@@ -94,6 +93,7 @@ describe('a mod\'s conflict table, open in a tab', () => {
     const { panel } = await askedOn(instance, {}, { stampsHeldUntil: held.gate });
 
     instance.setMayBeLate(true);
+    await everyChainedPromiseSettled();
     expect(lateOn(panel).at(-1)).toBe(true);
 
     held.open();
@@ -104,9 +104,11 @@ describe('a mod\'s conflict table, open in a tab', () => {
     const { panel } = await readyOn(instance);
 
     instance.setMayBeLate(true);
+    await everyChainedPromiseSettled();
     expect(lateOn(panel).at(-1)).toBe(true);
 
     instance.setMayBeLate(false);
+    await everyChainedPromiseSettled();
     expect(lateOn(panel).at(-1)).toBe(false);
   });
 
@@ -116,8 +118,22 @@ describe('a mod\'s conflict table, open in a tab', () => {
     const posted = panel.posted.length;
 
     instance.setMayBeLate(true);
+    await everyChainedPromiseSettled();
 
-    expect(panel.posted.slice(posted)).toEqual([{ type: EXTENSION_TO_WEBVIEW.MAY_BE_LATE, late: true }]);
+    expect(panel.posted.slice(posted)).toEqual([{ type: 'mayBeLate', late: true }]);
+  });
+
+  it('a flip before the page listens reaches the page once it listens (common.md, States, story 11)', async () => {
+    const instance = new FakeInstance(await shared());
+    const { panel } = await openOn(instance);
+
+    instance.setMayBeLate(true);
+    expect(lateOn(panel)).toEqual([]);
+
+    panel.receive(READY);
+    await everyChainedPromiseSettled();
+
+    expect(lateOn(panel).at(-1)).toBe(true);
   });
 
   it('says the last good read, failing later, on the rows it keeps', async () => {

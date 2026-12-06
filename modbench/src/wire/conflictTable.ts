@@ -65,8 +65,8 @@ export interface ConflictTableShown {
   readonly late?: boolean;
 }
 
-// A lateness flip sends the flag alone, never the table (ADR-0029, Consequences); the flag is the record panel's message.
-export function parseConflictTableLate(value: unknown): boolean | undefined {
+// The MAY_BE_LATE message a lateness flip sends alone (ADR-0029, Consequences).
+export function parseMayBeLate(value: unknown): boolean | undefined {
   if (!isObject(value) || Reflect.get(value, 'type') !== EXTENSION_TO_WEBVIEW.MAY_BE_LATE) return undefined;
   const late: unknown = Reflect.get(value, 'late');
   return typeof late === 'boolean' ? late : undefined;
