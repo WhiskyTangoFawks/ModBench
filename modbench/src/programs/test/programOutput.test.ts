@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { delimiter, join, relative } from 'node:path';
 import { eventually } from '../../test/support/eventually';
 import { onPosix, onWindows } from '../../test/support/platform';
-import { writingTree, writtenIn } from '../../test/support/writingTree';
+import { type How, writingTree, writtenIn } from '../../test/support/writingTree';
 import { programsIn, type ProgramOutput, type Programs } from '../programs';
 
 const folders: string[] = [];
@@ -81,22 +81,33 @@ describe('a program run into an output', () => {
     expect([end, existsSync(join(folder, 'ran.txt'))]).toEqual([{ stopped: true }, false]);
   });
 
+  const stoppedWhileWriting = async (folder: string, how: How) => {
+    const [output, stop, tree] = [await programsIn(aFolder()).output('Mod'), new AbortController(), await writingTree(folder, how)];
+    const running = output.run({ program: 'node', args: tree.args, folder, variables: NO_VARIABLES, stop: stop.signal });
+    expect(await eventually(() => writtenIn(folder).every((size) => size > 0))).toBe(true);
+    stop.abort();
+    return { end: await running, ended: tree.ended };
+  };
+
   it.each([
     ['those that left its process group, as Wine\'s do', 'detached'],
     ['those started with an empty environment', 'emptied'],
     ['those started, as the stop looks for them, by one that left its process group', 'keeps'],
     ['one whose parent has ended', 'orphans'],
   ] as const)('stops, when its run is stopped, the program and every program under it, %s, so none writes after', async (_case, how) => {
-    const [folder, output, stop] = [aFolder(), await programsIn(aFolder()).output('Mod'), new AbortController()];
-    const tree = await writingTree(folder, how);
-    const running = output.run({ program: 'node', args: tree.args, folder, variables: NO_VARIABLES, stop: stop.signal });
-    expect(await eventually(() => writtenIn(folder).every((size) => size > 0))).toBe(true);
-
-    stop.abort();
-    const end = await running;
+    const folder = aFolder();
+    const { end, ended } = await stoppedWhileWriting(folder, how);
     const atEnd = writtenIn(folder);
 
-    expect([end, await eventually(tree.ended), writtenIn(folder)]).toEqual([{ stopped: true }, true, atEnd]);
+    expect([end, await eventually(ended), writtenIn(folder)]).toEqual([{ stopped: true }, true, atEnd]);
+  });
+
+  onWindows.it('(only Windows keeps a folder in use from being deleted) answers that it was stopped only once every program of its run has ended, so its folder can be deleted then', async () => {
+    const folder = aFolder();
+    const { end } = await stoppedWhileWriting(folder, 'plain');
+    rmSync(folder, { recursive: true });
+
+    expect([end, existsSync(folder)]).toEqual([{ stopped: true }, false]);
   });
 
   it('leaves a run under another stop writing, when its run is stopped', async () => {

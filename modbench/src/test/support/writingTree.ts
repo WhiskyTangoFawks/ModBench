@@ -4,7 +4,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-type How = 'plain' | 'detached' | 'emptied' | 'keeps' | 'orphans' | 'leaves' | 'abandons';
+export type How = 'plain' | 'detached' | 'emptied' | 'keeps' | 'orphans' | 'leaves' | 'abandons';
 
 const FILES = ['0.txt', '1.txt', '2.txt'];
 
