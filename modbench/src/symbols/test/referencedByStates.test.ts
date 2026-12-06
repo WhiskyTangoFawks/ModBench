@@ -80,7 +80,7 @@ describe('the Referenced By list\'s failed read (common.md, States, story 2)', (
     expect(reporter.shownFailures).toEqual([{ severity: 'error', message: `Could not list what references ${TARGET}.`, detail: 'boom' }]);
   });
 
-  it('writes one line in the Output for the failed read, however many lists show it (common.md, States, story 2)', async () => {
+  it('writes one line in the Output when a second list asks the same failed read (common.md, States, story 2)', async () => {
     const { reporter, askedAgain } = await listOf((client) => {
       indexed([])(client);
       client.setQueryFailure('getReferencesInActiveOrCompiledPlugins', { failed: 'refused', refusal: 'boom' });
