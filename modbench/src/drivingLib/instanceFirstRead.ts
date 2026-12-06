@@ -1,8 +1,19 @@
 import * as vscode from 'vscode';
 import type { Instance } from '../instanceLoader/instance';
+import { readStateOf, type ReadState } from '../ports/readState';
 
 // A view's viewsWelcome reads it, so it stays unset until the first value lands.
 const INSTANCE_READ_KEY = 'modbench.instanceRead';
+
+/** The rows a view shows for its read's state (common.md, States, stories 1, 2 and 6). */
+export function rowsOf<T>(state: ReadState, rows: () => T[], errorRow: (reason: string) => T): T[] {
+  switch (state.kind) {
+    case 'unread': return [];
+    case 'failedFirst': return [errorRow(state.reason)];
+    case 'landed':
+    case 'failedLater': return rows();
+  }
+}
 
 /** A tree's first-render gate: `settled` resolves on the first landed value or the first failed
  *  read (common.md, States, stories 1 and 2). `failure` holds until a value lands. */
@@ -12,9 +23,9 @@ export interface FirstRead extends vscode.Disposable {
 }
 
 export function firstReadOf(
-  instance: Pick<Instance, 'sequence' | 'readFailure' | 'subscribe' | 'onReadFailure'>,
+  instance: Pick<Instance, 'sequence' | 'readFailure' | 'mayBeLate' | 'subscribe' | 'onReadFailure'>,
 ): FirstRead {
-  const unread = () => instance.sequence === 0;
+  const unread = () => readStateOf(instance).kind === 'unread';
   let resolve = () => {};
   const settled = unread() ? new Promise<void>((r) => { resolve = r; }) : Promise.resolve();
   // Constructed after the first read already failed: the failure is held, not just fired.
@@ -25,7 +36,10 @@ export function firstReadOf(
   ];
   return {
     settled,
-    get failure() { return unread() ? instance.readFailure : undefined; },
+    get failure() {
+      const state = readStateOf(instance);
+      return state.kind === 'failedFirst' ? state.reason : undefined;
+    },
     dispose: () => { for (const subscription of subscriptions) subscription.dispose(); },
   };
 }

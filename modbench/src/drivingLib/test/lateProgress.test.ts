@@ -16,6 +16,8 @@ beforeEach(() => {
 function lateInstance() {
   const listeners = new Set<() => void>();
   const instance = {
+    sequence: 1,
+    readFailure: undefined,
     mayBeLate: false,
     onMayBeLate: (listener: () => void) => {
       listeners.add(listener);

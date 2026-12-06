@@ -1,4 +1,5 @@
 import { lastGoodReadMessage } from '../wire/reasons';
+import { readStateOf } from '../ports/readState';
 import type { Log } from '../ports/log';
 import { FileConflictLookup, NO_GAME_FOLDER_ARCHIVED, type GameFolderArchived, type FileWinners, type StackedCopies } from './fileConflictIndex';
 import {
@@ -216,7 +217,7 @@ export type ListenerOutcomeListener = (outcome: ListenerOutcome) => void;
 
 /** The Instance as a tree reads it: the held value, sequence and read failure, plus the
  *  channels they move on. */
-export type InstanceView = Pick<Instance, 'value' | 'sequence' | 'readFailure' | 'subscribe' | 'onReadFailure'>;
+export type InstanceView = Pick<Instance, 'value' | 'sequence' | 'readFailure' | 'mayBeLate' | 'subscribe' | 'onReadFailure'>;
 
 /** The Instance as a subscriber that reads the facts `K` sees it. */
 export type InstanceOf<K extends keyof InstanceValue> = Omit<InstanceView, 'value'> & { readonly value: Pick<InstanceValue, K> };
@@ -250,14 +251,15 @@ export function managerRunningMessage({ managerRunning, managerNames: { manager 
 }
 
 /** The instance's read failure once rows have landed, the reason of story 6's line. */
-export function instanceLastGoodReadFailure({ sequence, readFailure }: Pick<InstanceView, 'sequence' | 'readFailure'>): string | undefined {
-  return sequence > 0 ? readFailure : undefined;
+export function instanceLastGoodReadFailure(view: Pick<InstanceView, 'sequence' | 'readFailure' | 'mayBeLate'>): string | undefined {
+  const state = readStateOf(view);
+  return state.kind === 'failedLater' ? state.reason : undefined;
 }
 
 /** What every view of the instance says on its message line (common.md, States), in order: the mod manager running
  *  (story 8), and a read that failed after rows landed (story 6), with the view's own `lastGood` reasons. */
 export function instanceMessages(
-  view: Pick<InstanceOf<keyof typeof MESSAGE_READS>, 'value' | 'sequence' | 'readFailure'>, lastGood: readonly string[] = [],
+  view: Pick<InstanceOf<keyof typeof MESSAGE_READS>, 'value' | 'sequence' | 'readFailure' | 'mayBeLate'>, lastGood: readonly string[] = [],
 ): (string | undefined)[] {
   const reason = instanceLastGoodReadFailure(view);
   return [managerRunningMessage(view.value), lastGoodReadMessage([...reason === undefined ? [] : [reason], ...lastGood])];
@@ -581,7 +583,8 @@ export class Instance implements Subscription {
     } catch (err) {
       this.setLate(this.heardSinceRun());
       const failure = errorMessage(err);
-      this.options.log.error(`[instance] Failed to read the instance: ${failure}`);
+      // One line per reason: the failure is held until a read lands, so the same failure again is not new.
+      if (failure !== this.failure) this.options.log.error(`[instance] Failed to read the instance: ${failure}`);
       this.failure = failure;
       this.unread = { named: new Set(run.named), disk: run.disk };
       return { settled: this.notify(this.failureListeners, 'read-failure', (listener) => listener()), failed: new Error(failure) };
