@@ -10,7 +10,9 @@ namespace MEditService.RecordIndex.Queries;
 /// failed is answered with the files that stopped it, and the links of rows its tree gave.</summary>
 internal static class ProblemsPanel
 {
-    public static IReadOnlyList<PluginProblems> Of(Indexer index, RelationReads reads, LoadOrderSnapshot snapshot, ISourceAdapter source, PluginAddress? only, RecordsAsked? asked, CancellationToken cancel)
+    public static IReadOnlyList<PluginProblems> Of(
+        Indexer index, RelationReads reads, LoadOrderSnapshot snapshot, ISourceAdapter source, Func<PluginAddress, bool> ownWriting, PluginAddress? only,
+        RecordsAsked? asked, CancellationToken cancel)
     {
         var keys = RecordResults.KeysOf(asked);
         keys?.Add("");
@@ -25,7 +27,7 @@ internal static class ProblemsPanel
         var missing = reads
             .GetReferencesToMissingRecordsOnFiles(only, keys, plugin => held.GetValueOrDefault(plugin) is { } registered
                 ? source.Over(registered, snapshot.GameRelease)
-                : null)
+                : null, ownWriting)
             .ToLookup(row => row.Reference.Plugin, PluginAddress.Comparer);
         List<PluginProblems> placed =
         [

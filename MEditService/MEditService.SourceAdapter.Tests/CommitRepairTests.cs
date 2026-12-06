@@ -26,7 +26,7 @@ public sealed class SourceRepositoryCommitRepairTests : IDisposable
     {
         var before = Head();
 
-        Assert.Null(Repository.CommitRepair(Address, Baseline, Repaired, Sha));
+        Assert.Null(Repository.CommitRepair(TestMarks.Unheld, Address, Baseline, Repaired, Sha));
 
         Assert.Equal(["Repair A.esp", "Decompile A.esp as it was"], Git("log", "-2", "--format=%s").TrimEnd('\n').Split('\n'));
         Assert.Equal(before, Git("rev-parse", "HEAD~2").Trim());
@@ -39,10 +39,10 @@ public sealed class SourceRepositoryCommitRepairTests : IDisposable
     [Fact]
     public void ARepairTheBranchAlreadyHolds_CommitsNothing()
     {
-        Assert.Null(Repository.CommitRepair(Address, Baseline, Repaired, Sha));
+        Assert.Null(Repository.CommitRepair(TestMarks.Unheld, Address, Baseline, Repaired, Sha));
         var repaired = Head();
 
-        Assert.Null(Repository.CommitRepair(Address, Baseline, Repaired, Sha));
+        Assert.Null(Repository.CommitRepair(TestMarks.Unheld, Address, Baseline, Repaired, Sha));
 
         Assert.Equal(repaired, Head());
         Assert.Empty(Git("status", "--porcelain"));
@@ -52,11 +52,11 @@ public sealed class SourceRepositoryCommitRepairTests : IDisposable
     [Fact]
     public void ARepairOverItsBaseline_CommitsOnlyTheRepair()
     {
-        Assert.Null(Repository.CommitRepair(Address, Baseline, Repaired, Sha));
+        Assert.Null(Repository.CommitRepair(TestMarks.Unheld, Address, Baseline, Repaired, Sha));
         Git("reset", "-q", "--hard", "HEAD~1");
         var baseline = Head();
 
-        Assert.Null(Repository.CommitRepair(Address, Baseline, Repaired, Sha));
+        Assert.Null(Repository.CommitRepair(TestMarks.Unheld, Address, Baseline, Repaired, Sha));
 
         Assert.Equal(baseline, Git("rev-parse", "HEAD~1").Trim());
         Assert.Equal("{\"repaired\":1}", Git("cat-file", "-p", $"HEAD:{Was}"));
@@ -69,7 +69,7 @@ public sealed class SourceRepositoryCommitRepairTests : IDisposable
         System.IO.File.WriteAllText(other, "{}");
         Git("add", "--", other);
 
-        Assert.Null(Repository.CommitRepair(Address, Baseline, Repaired, Sha));
+        Assert.Null(Repository.CommitRepair(TestMarks.Unheld, Address, Baseline, Repaired, Sha));
 
         Assert.Equal("A  plugin-source/B.esp/b.json", Git("status", "--porcelain").TrimEnd('\n'));
     }
@@ -80,7 +80,7 @@ public sealed class SourceRepositoryCommitRepairTests : IDisposable
         var before = Head();
         GitHooks.Write(_modFolder, "commit-msg", "grep -q Repair \"$1\" && exit 1\nexit 0");
 
-        Assert.IsType<SourceFailure.GitFailed>(Repository.CommitRepair(Address, Baseline, Repaired, Sha));
+        Assert.IsType<SourceFailure.GitFailed>(Repository.CommitRepair(TestMarks.Unheld, Address, Baseline, Repaired, Sha));
 
         Assert.Equal(before, Head());
         Assert.Empty(Git("status", "--porcelain"));
@@ -105,7 +105,7 @@ public sealed class CommitRepairAfterAnUncommittedInitTests : SourceModWithAnUnc
         var repaired = new TreeCommit([File("npc_/A.esp/000001.json", "{\"repaired\":1}")], "Repair A.esp");
         var baseline = new TreeCommit([File("npc_/A.esp/000001.json", "{\"baseline\":1}")], "Decompile A.esp as it was");
 
-        Assert.Null(Repository.CommitRepair(Address, baseline, repaired, Compiled));
+        Assert.Null(Repository.CommitRepair(TestMarks.Unheld, Address, baseline, repaired, Compiled));
 
         Assert.Equal(["Repair A.esp", "Decompile A.esp as it was"], Git("log", "--format=%s").TrimEnd('\n').Split('\n'));
         Assert.Equal("{\"repaired\":1}", Git("cat-file", "-p", $"HEAD:{Was}"));
@@ -120,7 +120,7 @@ public sealed class CommitRepairAfterAnUncommittedInitTests : SourceModWithAnUnc
         var repaired = new TreeCommit([File("npc_/A.esp/000001.json", "{\"repaired\":1}")], "Repair A.esp");
         var baseline = new TreeCommit([File("npc_/A.esp/000001.json", "{\"baseline\":1}")], "Decompile A.esp as it was");
 
-        Assert.IsType<SourceFailure.GitFailed>(Repository.CommitRepair(Address, baseline, repaired, Compiled));
+        Assert.IsType<SourceFailure.GitFailed>(Repository.CommitRepair(TestMarks.Unheld, Address, baseline, repaired, Compiled));
 
         Assert.Equal(string.Empty, Git("for-each-ref", "refs/heads"));
         Assert.Equal("{\"was\":1}", System.IO.File.ReadAllText(Path.Combine(_modFolder, Was)));
@@ -140,7 +140,7 @@ public sealed class CommitRepairInTheInstanceRepositoryTests : SourceModInTheIns
         var repaired = new TreeCommit([new TreeFile("npc_/A.esp/000001.json", "{\"repaired\":1}"u8.ToArray())], "Repair A.esp");
         var baseline = new TreeCommit([new TreeFile("npc_/A.esp/000001.json", "{\"baseline\":1}"u8.ToArray())], "Decompile A.esp as it was");
 
-        Assert.Null(TestAdapters.OpenSourceMod(_sourceFolder, GameRelease.Fallout4).CommitRepair(A, baseline, repaired, "ABCDEF"));
+        Assert.Null(TestAdapters.OpenSourceMod(_sourceFolder, GameRelease.Fallout4).CommitRepair(TestMarks.Unheld, A, baseline, repaired, "ABCDEF"));
 
         Assert.Equal(["Repair A.esp", "Decompile A.esp as it was"], Lines(Git("log", "-2", "--format=%s")));
         Assert.Equal("{\"repaired\":1}", Git("cat-file", "-p", $"HEAD:source/{TestMod.Name}/{Document}"));

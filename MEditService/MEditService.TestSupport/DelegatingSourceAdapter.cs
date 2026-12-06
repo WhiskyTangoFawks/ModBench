@@ -52,11 +52,11 @@ public abstract class DelegatingSourceAdapter(ISourceAdapter inner) : ISourceAda
 
     public virtual string ContentStamp(string text) => inner.ContentStamp(text);
 
-    public virtual SourceFailure? Init(
+    public virtual SourceFailure? Init(OwnWriteMark mark,
         string sourceFolder, byte[] buildFile, IReadOnlyList<(IReadOnlyList<TreeFile> Tree, DecompiledPlugin Plugin)> plugins,
         IReadOnlyList<FileToCopy> assets, bool commit, (PluginAddress Plugin, TreeCommit Commit)? repair, RootFile? manifest, IReadOnlyList<string> ignored,
         SourceModIn heldIn, ModFolderManifest? modFolderManifest) =>
-        inner.Init(sourceFolder, buildFile, plugins, assets, commit, repair, manifest, ignored, heldIn, modFolderManifest);
+        inner.Init(mark, sourceFolder, buildFile, plugins, assets, commit, repair, manifest, ignored, heldIn, modFolderManifest);
 
     public virtual string TextOf(string sourceFolder, string path) => inner.TextOf(sourceFolder, path);
 
@@ -67,10 +67,10 @@ public abstract class DelegatingSourceAdapter(ISourceAdapter inner) : ISourceAda
     public virtual Answer<SourceToBuild, SourceFailure> SourceToBuild(string sourceFolder, IReadOnlyList<string> read) =>
         inner.SourceToBuild(sourceFolder, read);
 
-    public virtual Answer<SubmoduleHead, SourceFailure> CommitAtHead(Submodule submodule, CancellationToken cancel) => inner.CommitAtHead(submodule, cancel);
+    public virtual Answer<SubmoduleHead, SourceFailure> CommitAtHead(OwnWriteMark mark, Submodule submodule, CancellationToken cancel) => inner.CommitAtHead(mark, submodule, cancel);
 
     public virtual Answer<SourceChanges, SourceFailure> ChangesToMoveSourceFolder(string sourceFolder, string movedTo, IReadOnlyList<SourceMove> files) =>
         inner.ChangesToMoveSourceFolder(sourceFolder, movedTo, files);
 
-    public virtual SourceFailure? FollowSourceFolderMove(string sourceFolder, string movedTo) => inner.FollowSourceFolderMove(sourceFolder, movedTo);
+    public virtual SourceFailure? FollowSourceFolderMove(OwnWriteMark mark, string sourceFolder, string movedTo) => inner.FollowSourceFolderMove(mark, sourceFolder, movedTo);
 }

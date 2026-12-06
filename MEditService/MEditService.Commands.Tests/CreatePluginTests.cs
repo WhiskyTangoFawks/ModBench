@@ -5,6 +5,7 @@ using MEditService.LoadOrder;
 using MEditService.PluginAdapter;
 using MEditService.RepositoriesLib;
 using MEditService.TestSupport;
+using Microsoft.Extensions.DependencyInjection;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Plugins;
 using Mutagen.Bethesda.Plugins.Records;
@@ -50,6 +51,20 @@ public sealed class CreatePluginHandlerTests : IDisposable
         Assert.Equal(["NewPlugin.esp"], Directory.EnumerateFileSystemEntries(folder).Select(Path.GetFileName));
         Assert.Empty(Directory.EnumerateFiles(
             _data.InstanceRoot, "plugins.txt", new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive, RecurseSubdirectories = true }));
+    }
+
+    [Fact]
+    public async Task CreatePlugin_HoldsThePluginAsWrittenFromBeforeItTouchesTheDisk()
+    {
+        var folder = ModFolder("QuietMod");
+        var index = HandedWrites.Create();
+        bool? fileWhenBegun = null;
+        index.WhenWriting = () => fileWhenBegun = File.Exists(Path.Combine(folder, "NewPlugin.esp"));
+
+        await TestEditService.Over(_holder, index: index.Queries).GetRequiredService<CreatePluginHandler>()
+            .CreatePlugin(new PluginAddress("NewPlugin.esp", "QuietMod"), folder, folder, []);
+
+        Assert.Equal(((bool?)false, "writing NewPlugin.esp (QuietMod) | written NewPlugin.esp (QuietMod)"), (fileWhenBegun, string.Join(" | ", index.Steps)));
     }
 
     private async Task<string> SourceModWith(string name, string existing)
@@ -193,8 +208,8 @@ public sealed class CreatePluginHandlerTests : IDisposable
             return Task.FromResult<Answer<PluginSource, PluginFailure>>(Unread);
         }
 
-        public override Answer<EmptyPluginTakeBack, PluginFailure> TakeBackEmpty(ModKey modKey, string folder, string written) =>
-            TakeBackFailure ?? base.TakeBackEmpty(modKey, folder, written);
+        public override Answer<EmptyPluginTakeBack, PluginFailure> TakeBackEmpty(OwnWriteMark mark, ModKey modKey, string folder, string written) =>
+            TakeBackFailure ?? base.TakeBackEmpty(mark, modKey, folder, written);
     }
 
     [Fact]
@@ -304,7 +319,7 @@ public sealed class CreatePluginHandlerTests : IDisposable
     private sealed class FailingWriteAdapter(PluginFailure failure) : DelegatingPluginAdapter(TestAdapters.Mutagen())
     {
         public override Task<Answer<EmptyPluginCreated, PluginFailure>> CreateAndWriteAsync(
-            ModKey modKey, string folder, GameRelease gameRelease, IReadOnlyCollection<HeaderFlag> flags) =>
+            OwnWriteMark mark, ModKey modKey, string folder, GameRelease gameRelease, IReadOnlyCollection<HeaderFlag> flags) =>
             Task.FromResult<Answer<EmptyPluginCreated, PluginFailure>>(failure);
     }
 }

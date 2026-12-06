@@ -11,7 +11,8 @@ import { fakeInstanceAdapter, fileIn, modFoldersIn, readingFixture } from '../..
 import { manifestedIn } from '../../test/support/modStatusFixture';
 import { renamedPlugin } from '../../test/support/renamedPlugin';
 import type { DataFolderPlugins } from '../../instanceAdapter/instanceAdapter';
-import { knowing, lines, NOT_INDEXED, PROFILE, synced, type Fact } from './pluginsScene';
+import { knowing, lines, linesDisabling, NOT_INDEXED, PROFILE, synced, type Fact } from './pluginsScene';
+import { NO_ACTIVE } from '../../test/support/pluginCommandsWith';
 
 describe('syncPlugins decides the lines plugins.txt converges on, from what the Instance adapter says is provided', () => {
   const inData = (...names: string[]): DataFolderPlugins => ({ kind: 'listed', names: new Set(names) });
@@ -27,26 +28,26 @@ describe('syncPlugins decides the lines plugins.txt converges on, from what the 
 
   interface Run {
     order?: readonly string[]; provided?: readonly string[]; inData?: DataFolderPlugins; gameRelease?: string; creationClubList?: readonly string[];
-    profile?: string; facts?: Fact[];
+    profile?: string; facts?: Fact[]; disabled?: readonly string[];
     repository?: { manifests: Readonly<Record<string, readonly string[] | 'unreadable'>> };
     otherMod?: { name: string; enabled: boolean };
   }
   const sync = async ({
     order = [], provided = [], inData: data = inData(), gameRelease = 'Fallout4', creationClubList = [], profile = PROFILE, repository, facts,
-    otherMod = { name: 'Unrestored', enabled: true },
+    otherMod = { name: 'Unrestored', enabled: true }, disabled = [],
   }: Run) => {
     for (const [mod, held] of Object.entries(repository?.manifests ?? {})) {
       await manifestedIn(join(mods, mod), held === 'unreadable' ? [] : held);
       if (held === 'unreadable') await writeFile(join(mods, mod, `${mod}.manifest.json`), '<<<<<<< HEAD\n');
     }
     const fake = fakeInstanceAdapter(readingFixture({
-      profile, gameRelease, creationClubList, pluginOrder: lines(...order), dataFolderPlugins: data,
+      profile, gameRelease, creationClubList, pluginOrder: linesDisabling(order, disabled), dataFolderPlugins: data,
       mods: [{ kind: 'mod', name: 'Provider', enabled: true }, { kind: 'mod', ...otherMod }], modFolders: modFoldersIn(mods, 'Provider', otherMod.name),
       modFiles: new Map([['Provider', { origin: 'Provider', folder: '/mods/Provider', files: provided.map((name) => fileIn('/mods/Provider', name)), folders: [], notes: [] }]]),
     }), { repositoryOnDisk: repository !== undefined });
     const asked: string[] = [];
     const reading = { ...fake.adapter, modValue: (...args: Parameters<typeof fake.adapter.modValue>) => { asked.push(basename(args[0])); return fake.adapter.modValue(...args); } };
-    const result = await pluginSyncOver(reading, facts === undefined ? NOT_INDEXED : knowing(...facts))();
+    const result = await pluginSyncOver(reading, facts === undefined ? NOT_INDEXED : knowing(...facts), NO_ACTIVE)();
     return { fake, result, asked };
   };
   const handedChanges = (fake: ReturnType<typeof fakeInstanceAdapter>) =>
@@ -78,9 +79,9 @@ describe('syncPlugins decides the lines plugins.txt converges on, from what the 
       modFiles: new Map([['Provider', { origin: 'Provider', folder: '/mods/Provider', files: [fileIn('/mods/Provider', 'MBDevLight.esl')], folders: [], notes: [] }]]),
     }), { repositoryOnDisk: true });
     await renamedPlugin(fake.adapter, { name: 'MBDevLight.esl', origin: 'Provider' }, 'temp.esp');
-    await pluginSyncOver(fake.adapter, NOT_INDEXED)();
+    await pluginSyncOver(fake.adapter, NOT_INDEXED, NO_ACTIVE)();
     await renamedPlugin(fake.adapter, { name: 'temp.esp', origin: 'Provider' }, 'MBDevLight.esl');
-    await pluginSyncOver(fake.adapter, NOT_INDEXED)();
+    await pluginSyncOver(fake.adapter, NOT_INDEXED, NO_ACTIVE)();
 
     let order: readonly string[] = [];
     await fake.adapter.changePluginOrder(PROFILE, (entries) => {
@@ -141,7 +142,7 @@ describe('syncPlugins decides the lines plugins.txt converges on, from what the 
       },
     };
 
-    const result = await pluginSyncOver(enablingLate, NOT_INDEXED)();
+    const result = await pluginSyncOver(enablingLate, NOT_INDEXED, NO_ACTIVE)();
 
     expect(result).toEqual({ applied: false, refusal: 'the manifest of "Late" was not read' });
   });
@@ -231,6 +232,35 @@ describe('syncPlugins decides the lines plugins.txt converges on, from what the 
       });
 
       expect(handedChanges(fake)).toEqual([{ kind: 'add', plugin: 'New.esm' }, { kind: 'move', plugins: ['New.esm'], toIndex: 0 }]);
+    });
+
+    it('lands past a disabled line, which the game does not load, before the first line the game loads after the plugin', async () => {
+      const { fake } = await sync({
+        order: ['Off.esp', 'Plain.esp'], provided: ['Off.esp', 'Plain.esp', 'New.esm'], disabled: ['Off.esp'],
+        facts: loading({ name: 'Off.esp' }, { name: 'Plain.esp' }),
+      });
+
+      expect(handedChanges(fake)).toEqual([{ kind: 'add', plugin: 'New.esm' }, { kind: 'move', plugins: ['New.esm'], toIndex: 1 }]);
+    });
+
+    it('lands where the game loads the plugin when its own master is hoisted wherever it lands', async () => {
+      const { fake } = await sync({
+        order: ['Base.esm', 'Other.esp', 'Dep.esp'], provided: ['Base.esm', 'Other.esp', 'Dep.esp', 'New.esm'],
+        facts: loading({ name: 'Base.esm', ...MASTER }, { name: 'Dep.esp' }, { name: 'Other.esp' }, { name: 'New.esm', ...MASTER, masters: ['Dep.esp'] }),
+      });
+
+      expect(handedChanges(fake)).toEqual([{ kind: 'add', plugin: 'New.esm' }, { kind: 'move', plugins: ['New.esm'], toIndex: 1 }]);
+    });
+
+    it('lands a master among five hundred lines within the ceiling (common.md, A gesture that writes, story 4)', async () => {
+      const plain = Array.from({ length: 500 }, (_, index) => `Plain${index}.esp`);
+
+      const { fake } = await sync({
+        order: ['Base.esm', ...plain], provided: ['Base.esm', ...plain, 'New.esm'],
+        facts: loading({ name: 'Base.esm', ...MASTER }, ...plain.map((name) => ({ name }))),
+      });
+
+      expect(handedChanges(fake)).toEqual([{ kind: 'add', plugin: 'New.esm' }, { kind: 'move', plugins: ['New.esm'], toIndex: 1 }]);
     });
   });
 

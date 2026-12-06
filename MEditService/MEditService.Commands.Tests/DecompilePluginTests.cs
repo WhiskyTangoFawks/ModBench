@@ -137,11 +137,17 @@ public sealed class DecompilePluginHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task Decompile_HandsTheRecordIndexEachPluginItWroteToReadBack_AndNoneItRefused()
+    public async Task Decompile_HoldsEachPluginAsWrittenFromBeforeItTouchesTheDisk_AndHandsEachItWroteToReadBack_AndNoneItRefused()
     {
+        bool? sourceWhenBegun = null;
+        _index.WhenWriting = () => sourceWhenBegun = Directory.Exists(Path.Combine(_sourceMod, "plugin-source", "Second.esp"));
+
         await Decompile(CompiledPlugin("Second.esp"), CompiledPlugin("Absent.esp"));
 
         Assert.Equal([HandedPlugin.ReadBackSource(CompiledPlugin("Second.esp"))], Assert.Single(_index.Hands).Require());
+        Assert.Equal(
+            ((bool?)false, "writing Second.esp (SourceMod), Absent.esp (SourceMod) | hand Second.esp (SourceMod) | written Second.esp (SourceMod), Absent.esp (SourceMod)"),
+            (sourceWhenBegun, string.Join(" | ", _index.Steps)));
     }
 
     [Fact]

@@ -19,7 +19,7 @@ const LOSING_END = { kind: 'losingEnd' } as const;
 const WINNING_END = { kind: 'winningEnd' } as const;
 const REFUSED = '"A.esp" is a master of "B.esp", so it must load before it.';
 const moved = (plugin: string, toIndex: number) => [{ verb: 'changePluginOrderOverProvided', profile: 'Default', changes: [{ kind: 'move', plugins: [plugin], toIndex }] }];
-const mastersOfB = { getPlugins: () => Promise.resolve([pluginMetadataFixture({ name: 'A.esp' }), pluginMetadataFixture({ name: 'B.esp', masters: ['A.esp'] }), pluginMetadataFixture({ name: 'C.esp' })]) };
+const mastersOfB = { getPlugins: () => Promise.resolve([pluginMetadataFixture({ name: 'A.esp', origin: 'ModA' }), pluginMetadataFixture({ name: 'B.esp', origin: 'ModA', masters: ['A.esp'] }), pluginMetadataFixture({ name: 'C.esp', origin: 'ModA' })]) };
 const indexing = { getPlugins: () => Promise.reject(new Error('mEdit is indexing')) };
 
 async function movingPlugins(masters: typeof indexing | typeof mastersOfB = indexing) {

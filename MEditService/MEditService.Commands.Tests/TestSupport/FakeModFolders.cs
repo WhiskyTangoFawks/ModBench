@@ -1,3 +1,4 @@
+using MEditService.LoadOrder;
 using MEditService.ModFolderAdapter;
 
 namespace MEditService.Commands.Tests.TestSupport;
@@ -39,8 +40,9 @@ internal sealed class FakeModFolders : IModFolderRepository
 
     public Dictionary<(string Folder, string Path), byte[]> Written { get; } = [];
 
-    public void WriteFile(string folder, string path, Action<Stream> write)
+    public void WriteFile(OwnWriteMark mark, string folder, string path, Action<Stream> write)
     {
+        mark.RequireFile(Path.Combine(folder, path));
         using var content = new MemoryStream();
         write(content);
         var bytes = content.ToArray();

@@ -1,3 +1,4 @@
+using MEditService.LoadOrder;
 using MEditService.ModFolderAdapter;
 
 namespace MEditService.Commands.Build;
@@ -5,7 +6,7 @@ namespace MEditService.Commands.Build;
 /// <summary>The writes of one build into a mod folder. An excluded path is written with the mod manager's exclusion mark on
 /// its name. An ignored path is not written.</summary>
 internal sealed class FolderWrite(
-    IModFolderRepository repository, string folder, IReadOnlyList<string> exclude, IReadOnlyList<string> ignore, string exclusionMark)
+    OwnWriteMark mark, IModFolderRepository repository, string folder, IReadOnlyList<string> exclude, IReadOnlyList<string> ignore, string exclusionMark)
 {
     private readonly HashSet<string> _excluded = exclude.ToHashSet(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _ignored = ignore.ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -30,5 +31,5 @@ internal sealed class FolderWrite(
         return path;
     }
 
-    public void Write(string path, Action<Stream> write) => repository.WriteFile(folder, PathOf(path), write);
+    public void Write(string path, Action<Stream> write) => repository.WriteFile(mark, folder, PathOf(path), write);
 }

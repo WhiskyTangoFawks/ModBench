@@ -96,7 +96,7 @@ internal sealed class PluginDecompiler(ILogger logger, IPluginAdapter adapter, S
         var written = PluginTreeFiles.Made(pluginName, source.Files, gameRelease).Holds(out var tree, out var ambiguous)
             ? tree.Files
             : throw new InvalidOperationException($"Expected the whole-mod door to write one document per container: {ambiguous.Reason}");
-        if (!(await adapter.WriteFromTreeAsync(written, scratch.PluginPath, source.Masters, loadOrder, cancel))
+        if (!(await adapter.WriteFromTreeAsync(written, scratch, source.Masters, loadOrder, cancel))
                 .Holds(out var recompiledPath, out var failure)
             || !(await adapter.CompareBytesAsync(originalPluginPath, recompiledPath, loadOrder, cancel)).Holds(out var comparison, out failure))
         {

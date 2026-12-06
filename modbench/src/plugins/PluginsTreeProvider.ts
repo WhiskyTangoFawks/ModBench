@@ -4,7 +4,7 @@ import type { Reporter } from '../ports/reporter';
 import type { PluginDiagnosisReport, PluginAddress, LoadOrderSnapshot } from '../client';
 import { originsOfLinesNotRestored } from '../pluginCommands/pluginsNotRestored';
 import { linesWithoutFile, modsWithManifests } from '../instanceLoader/linesNotRestored';
-import { instanceLastGoodReadFailure, managerRunningMessage, MESSAGE_READS, type Instance, type InstanceOf, type InstanceValue, type InstanceView } from '../instanceLoader/instance';
+import { instanceLastGoodReadFailure, managerRunningMessage, MESSAGE_READS, type Instance, type InstanceOf, type InstanceView, type Told } from '../instanceLoader/instance';
 import { messageLine } from '../drivingLib/messageLine';
 import type { SortDirection } from '../drivingLib/sortDirectionToggle';
 import { firstReadOf, type FirstRead } from '../drivingLib/instanceFirstRead';
@@ -24,11 +24,11 @@ import type { NamedPlugins } from './pluginAddress';
 import { blueprintLoadsLastIn } from '../tables/gamePaths';
 import { activeViewOrder, viewOrder, pluginOrderOf, unplaced } from '../instanceLoader/pluginOrder';
 import { fileAt, filePresence, filesPresent } from '../instanceLoader/filePresence';
-import { filesChanged, TOUCHING_READ } from '../instanceLoader/filesChanged';
-import { changedKeys, lastBuilt } from '../ports/lastBuilt';
+import { TOUCHING_READ } from '../instanceLoader/filesChanged';
+import { lastBuilt } from '../ports/lastBuilt';
 import { pathKey } from '../repositoriesLib/stampedReads';
 import { readFileFacts, type FileRead, type FileReads } from '../sortingRules/lootConditions';
-import { rulesReader, type ReadRules } from '../sortingRules/lootMetadata';
+import { readRules, type ReadRules } from '../sortingRules/lootMetadata';
 import type { RuleFileDiagnostic } from '../sortingRules/ruleFileDiagnostics';
 import { sortingRuleFileLines } from './sortingRuleFilesMessage';
 
@@ -56,14 +56,10 @@ const TREE_READS = {
 
 type TreeInstance = InstanceOf<keyof typeof TREE_READS | 'entryKey'>;
 
-type TreeRead = Pick<InstanceValue, keyof typeof TREE_READS>;
-
 const isTreeRead = (fact: string): fact is keyof typeof TREE_READS => fact in TREE_READS;
 
 // The files present answer the sorting rules' file conditions alone, so a change to them draws no row.
 const ROW_READS = Object.keys(TREE_READS).filter(isTreeRead).filter((fact) => !(fact in TOUCHING_READ) && fact !== 'dataFolderFiles');
-
-const rowsChanged = (before: TreeRead, after: TreeRead): boolean => ROW_READS.some((fact) => before[fact] !== after[fact]);
 
 interface PluginsTreeProviderOptions {
   fileReads: FileReads;
@@ -148,7 +144,6 @@ export class PluginsTreeProvider
   private readonly records: RecordBrowserFacet;
   private readonly modStatuses: LastModStatuses;
   private instanceValue: TreeInstance['value'];
-  private readonly readRules = rulesReader();
   private rules: ReadRules;
   private readonly subscriptions: vscode.Disposable[] = [];
   private readonly firstRead: FirstRead;
@@ -207,19 +202,17 @@ export class PluginsTreeProvider
       },
     });
     this.instanceValue = options.instance.value;
-    this.rules = this.readRules(this.instanceValue.sortingRuleFiles);
+    this.rules = readRules(this.instanceValue.sortingRuleFiles);
     this.firstRead = firstReadOf(options.instance);
     this.subscriptions.push(this.firstRead, options.instance.subscribe((_value, _sequence, told) => {
-      const { before } = told;
       const recovered = this.readFailed;
       this.instanceValue = options.instance.value;
       this.readFailed = false;
-      const rules = this.readRules(this.instanceValue.sortingRuleFiles);
+      const rulesChanged = told.facts.has('sortingRuleFiles');
+      if (rulesChanged) this.rules = readRules(this.instanceValue.sortingRuleFiles);
       const rewritten = told.disk || told.named.some((path) => this.readAt().has(pathKey(path)));
-      const rulesChanged = rules !== this.rules;
-      this.rules = rules;
-      if (rulesChanged || rewritten || this.judgedFilesChanged(before, this.instanceValue)) void this.facts.rejudge();
-      if (rowsChanged(before, this.instanceValue)) this.cache = undefined;
+      if (rulesChanged || rewritten || this.judgedFilesChanged(told)) void this.facts.rejudge();
+      if (ROW_READS.some((fact) => told.facts.has(fact))) this.cache = undefined;
       else if (!recovered) return;
       this._onDidChangeTreeData.fire(undefined);
     }, TREE_READS, (path) => this.readAt().has(pathKey(path))), options.instance.onReadFailure(() => {
@@ -245,15 +238,11 @@ export class PluginsTreeProvider
     return this.readAtOf(this.facts.judgedReads(), this.instanceValue.files, this.instanceValue.dataFolderFiles);
   }
 
-  // Whether the files present changed where the last judgement of the sorting rules read them. A Data folder that is not
-  // listed on both sides changed anywhere.
-  private judgedFilesChanged(before: TreeRead, after: TreeRead): boolean {
-    const [was, now] = [before.dataFolderFiles, after.dataFolderFiles];
-    if (was !== now) {
-      if (was.kind !== 'listed' || now.kind !== 'listed') return true;
-      if (changedKeys(now.files, was.files).some((key) => this.facts.judgesFile((now.files.get(key) ?? was.files.get(key))?.relativePath ?? key))) return true;
-    }
-    const changed = filesChanged<keyof typeof TOUCHING_READ>(before, after, TOUCHING_READ);
+  // Whether the files present changed where the last judgement of the sorting rules read them.
+  private judgedFilesChanged(told: Told<keyof typeof TREE_READS>): boolean {
+    const present = told.keys('dataFolderFiles');
+    if (present === 'every' || present.some((key) => this.facts.judgesFile(key))) return true;
+    const changed = told.changed(TOUCHING_READ);
     return changed === 'every' || changed.some(({ files }) => files.some(({ includedPath }) => this.facts.judgesFile(includedPath)));
   }
 

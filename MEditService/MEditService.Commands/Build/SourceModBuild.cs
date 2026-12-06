@@ -24,21 +24,21 @@ internal sealed class SourceModBuild
         (_compile, _loadOrder, _source, _modFolders, _plugins, _decompiler) = (compile, loadOrder, source, modFolders, plugins, decompiler);
 
     /// <summary>Against the held load order. Everything that refuses the mod is checked before the step's first write.</summary>
-    internal async Task<ItemAnswer<BuildRefusal, ModBuildOutcome>> BuildAsync(ModToBuild mod, InstanceToBuild instance)
+    internal async Task<ItemAnswer<BuildRefusal, ModBuildOutcome>> BuildAsync(OwnWriteMark mark, ModToBuild mod, InstanceToBuild instance)
     {
         if (_compile.WhyNoPluginCompiles() is { } none) return Refused(WholeCompileRefused(none.Refusal), none.Message);
         var loadOrder = _loadOrder.Require();
         if (!_source.SourceToBuild(mod.SourceFolder, PathsRead(mod.Step)).Holds(out var source, out var unread))
             return Refused(BuildRefusal.SourceUnreadable, unread.Reason);
 
-        var written = new FolderWrite(_modFolders, mod.Folder, mod.Exclude, mod.Ignore, instance.ExclusionMark);
+        var written = new FolderWrite(mark, _modFolders, mod.Folder, mod.Exclude, mod.Ignore, instance.ExclusionMark);
         var ran = mod.Step switch
         {
             BuildStep.Copy => ItemAnswer<BuildRefusal, ModBuildOutcome>.Landed(Copied(source.Files, written)),
-            BuildStep.Compile compile => ItemAnswer<BuildRefusal, ModBuildOutcome>.Landed(await CompiledAsync(loadOrder, mod, compile.Plugins, written)),
-            BuildStep.Pack pack => Packed(mod, pack.Archives, instance.Archives, written),
+            BuildStep.Compile compile => ItemAnswer<BuildRefusal, ModBuildOutcome>.Landed(await CompiledAsync(mark, loadOrder, mod, compile.Plugins, written)),
+            BuildStep.Pack pack => Packed(mark, mod, pack.Archives, instance.Archives, written),
             BuildStep.Unpack unpack => Unpacked(mod, unpack.Archives, loadOrder.GameRelease, written),
-            BuildStep.Decompile decompile => await DecompiledAsync(loadOrder, mod, decompile),
+            BuildStep.Decompile decompile => await DecompiledAsync(mark, loadOrder, mod, decompile),
             _ => throw new ArgumentOutOfRangeException(nameof(mod), mod.Step, "A build file names no other built-in step."),
         };
         return ran is ItemAnswer<BuildRefusal, ModBuildOutcome>.Wrote { Outcome: var outcome }
@@ -99,11 +99,11 @@ internal sealed class SourceModBuild
         };
     }
 
-    private async Task<ModBuildOutcome> CompiledAsync(LoadOrderSnapshot loadOrder, ModToBuild mod, IReadOnlyList<string> names, FolderWrite written)
+    private async Task<ModBuildOutcome> CompiledAsync(OwnWriteMark mark, LoadOrderSnapshot loadOrder, ModToBuild mod, IReadOnlyList<string> names, FolderWrite written)
     {
         var ignored = names.Where(written.Ignores).ToList();
         var plugins = Placed(loadOrder, mod, [.. names.Except(ignored)]);
-        var (landed, refused) = await CompileAsync(mod, plugins, path =>
+        var (landed, refused) = await CompileAsync(mark, mod, plugins, path =>
         {
             if (!written.Ignores(path)) return false;
             ignored.Add(path);
@@ -115,7 +115,7 @@ internal sealed class SourceModBuild
 
     // source.md, Build, story 2: the extension takes the loose files an archive packs out of the folder, so the game reads one copy.
     private ItemAnswer<BuildRefusal, ModBuildOutcome> Packed(
-        ModToBuild mod, IReadOnlyList<ArchiveToPack> archives, ArchiveVariants? variants, FolderWrite written)
+        OwnWriteMark mark, ModToBuild mod, IReadOnlyList<ArchiveToPack> archives, ArchiveVariants? variants, FolderWrite written)
     {
         var held = _modFolders.FilePaths(mod.Folder).ToLookup(path => path, StringComparer.OrdinalIgnoreCase);
         var ignored = archives.Where(archive => written.Ignores(archive.Path)).Select(archive => archive.Path).Order(StringComparer.Ordinal).ToList();
@@ -142,7 +142,7 @@ internal sealed class SourceModBuild
             var at = written.PathOf(archive.Path);
             var refusal = variants is null
                 ? new ArchiveStepRefusal(ArchiveRefusal.VariantNotWritten, "Modbench packs no archive for this game.")
-                : packer.Pack(mod.Folder, at, [.. archive.Files.Zip(loose, (file, path) => new ArchiveFile(file, () => _modFolders.OpenFile(mod.Folder, path)))],
+                : packer.Pack(mark, mod.Folder, at, [.. archive.Files.Zip(loose, (file, path) => new ArchiveFile(file, () => _modFolders.OpenFile(mod.Folder, path)))],
                     VariantOf(archive, variants));
             made.Add((at, refusal is null));
             if (refusal is null) takenOut.AddRange(loose);
@@ -196,7 +196,7 @@ internal sealed class SourceModBuild
     private static IArchiveVariant VariantOf(ArchiveToPack archive, ArchiveVariants variants) =>
         archive.Files.All(file => file.EndsWith(".dds", StringComparison.OrdinalIgnoreCase)) ? variants.Textures : variants.General;
 
-    private async Task<ItemAnswer<BuildRefusal, ModBuildOutcome>> DecompiledAsync(LoadOrderSnapshot loadOrder, ModToBuild mod, BuildStep.Decompile step)
+    private async Task<ItemAnswer<BuildRefusal, ModBuildOutcome>> DecompiledAsync(OwnWriteMark mark, LoadOrderSnapshot loadOrder, ModToBuild mod, BuildStep.Decompile step)
     {
         var provider = new PluginProvider.FromMod(mod.Name, mod.Folder, mod.SourceFolder);
         List<(RegisteredPlugin Plugin, PluginSource Source)> decompiled = [];
@@ -215,7 +215,7 @@ internal sealed class SourceModBuild
         List<PluginAddress> written = [];
         foreach (var (plugin, source) in decompiled)
         {
-            if (!repository.ReplaceSourceMovingAside(plugin.Key, source.Files, source.BinarySha256).Holds(out var aside, out var failure))
+            if (!repository.ReplaceSourceMovingAside(mark, plugin.Key, source.Files, source.BinarySha256).Holds(out var aside, out var failure))
             {
                 var why = $"The build stopped at its decompile, as {plugin.Name}'s plugin source could not be written: {failure.Reason}";
                 return ItemAnswer<BuildRefusal, ModBuildOutcome>.Landed(ModBuildOutcome.Stopped(why) with { Replaced = [.. replaced], Decompiled = written });
@@ -258,13 +258,13 @@ internal sealed class SourceModBuild
     }
 
     private async Task<(IReadOnlyList<ItemLanded<PluginAddress, IReadOnlyList<CompileDiagnostic>>> Landed, IReadOnlyList<ItemRefused<PluginAddress, CompileRefusal>> Refused)> CompileAsync(
-        ModToBuild mod, IReadOnlyList<RegisteredPlugin> plugins, Func<string, bool> leavesUnwritten)
+        OwnWriteMark mark, ModToBuild mod, IReadOnlyList<RegisteredPlugin> plugins, Func<string, bool> leavesUnwritten)
     {
         var twins = plugins.GroupBy(plugin => plugin.Name, StringComparer.OrdinalIgnoreCase).Where(named => named.Count() > 1).ToList();
         var untwinned = plugins.Except(twins.SelectMany(named => named)).ToList();
         var unsourced = untwinned.Where(plugin => _source.WhySourceDoesNotRead(plugin) is SourceFailure.NotCarried).ToList();
         List<RegisteredPlugin> compilable = [.. untwinned.Except(unsourced)];
-        var compiled = await _compile.CompileAsync(compilable, leavesUnwritten);
+        var compiled = await _compile.CompileAsync(mark, compilable, leavesUnwritten);
         return (compiled.Landed, [.. twins.SelectMany(TwinsRefused), .. unsourced.Select(plugin => UnsourcedRefused(mod, plugin)), .. compiled.Refused]);
     }
 

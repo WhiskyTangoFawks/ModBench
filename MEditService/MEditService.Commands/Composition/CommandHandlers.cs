@@ -20,12 +20,18 @@ public static class CommandHandlers
     public static IServiceCollection AddCommandHandlers(this IServiceCollection services)
     {
         // One instance each for the write side: they hold singletons and decide nothing per request.
-        services.AddSingleton(sp => new HeldWrites(sp.GetRequiredService<IQueries>(), sp.GetRequiredService<ILogger<HeldWrites>>()));
+        services.AddSingleton(sp => new HeldWrites(
+            sp.GetRequiredService<IQueries>(), sp.GetRequiredService<LoadOrderHolder>(), sp.GetRequiredService<ILogger<HeldWrites>>()));
 
         services.AddSingleton(sp => new LoadOrderResolution(
             sp.GetRequiredService<LoadOrderHolder>(),
             sp.GetRequiredService<IPluginAdapter>(),
             sp.GetRequiredService<SchemaReflector>(),
+            sp.GetRequiredService<ISourceAdapter>()));
+
+        services.AddSingleton(sp => new PluginDiagnoses(
+            sp.GetRequiredService<IQueries>(),
+            sp.GetRequiredService<LoadOrderHolder>(),
             sp.GetRequiredService<ISourceAdapter>()));
 
         services.AddSingleton(sp => new WriteTargets(
@@ -62,6 +68,13 @@ public static class CommandHandlers
             sp.GetRequiredService<ISourceAdapter>(),
             sp.GetRequiredService<LoadOrderHolder>(),
             sp.GetRequiredService<HeldWrites>()));
+
+        services.AddSingleton(sp => new ToldWrites(
+            sp.GetRequiredService<ISourceAdapter>(),
+            sp.GetRequiredService<LoadOrderHolder>(),
+            sp.GetRequiredService<HeldWrites>()));
+        services.AddSingleton(sp => new BeginOwnWriteHandler(sp.GetRequiredService<ToldWrites>()));
+        services.AddSingleton(sp => new EndOwnWriteHandler(sp.GetRequiredService<ToldWrites>()));
 
         services.AddSingleton(sp => new DeleteUnsavedDocumentHandler(
             sp.GetRequiredService<UnsavedDocuments>(),
@@ -156,7 +169,8 @@ public static class CommandHandlers
 
         services.AddSingleton(sp => new ScriptRenameSourceChangesHandler(sp.GetRequiredService<ISourceAdapter>()));
 
-        services.AddSingleton(sp => new MoveLastWrittenHandler(sp.GetRequiredService<LoadOrderHolder>(), sp.GetRequiredService<ISourceAdapter>()));
+        services.AddSingleton(sp => new MoveLastWrittenHandler(
+            sp.GetRequiredService<LoadOrderHolder>(), sp.GetRequiredService<ISourceAdapter>(), sp.GetRequiredService<HeldWrites>()));
 
         services.AddSingleton(sp => new CompilePluginHandler(
             new PluginCompileService(
@@ -190,7 +204,8 @@ public static class CommandHandlers
 
         services.AddSingleton(sp => new SourceFolderMoveChangesHandler(sp.GetRequiredService<ISourceAdapter>()));
 
-        services.AddSingleton(sp => new FollowSourceFolderMoveHandler(sp.GetRequiredService<ISourceAdapter>()));
+        services.AddSingleton(sp => new FollowSourceFolderMoveHandler(
+            sp.GetRequiredService<ISourceAdapter>(), sp.GetRequiredService<LoadOrderHolder>(), sp.GetRequiredService<HeldWrites>()));
 
         services.AddSingleton(sp => new SetPluginFileFlagsHandler(
             sp.GetRequiredService<IPluginAdapter>(), sp.GetRequiredService<LoadOrderHolder>(), sp.GetRequiredService<HeldWrites>()));
@@ -200,6 +215,7 @@ public static class CommandHandlers
             sp.GetRequiredService<LoadOrderHolder>(),
             sp.GetRequiredService<ISourceAdapter>(),
             sp.GetRequiredService<SchemaReflector>(),
+            sp.GetRequiredService<HeldWrites>(),
             sp.GetRequiredService<ILogger<CreatePluginHandler>>()));
 
         services.AddSingleton(sp => new CreatePluginInModHandler(

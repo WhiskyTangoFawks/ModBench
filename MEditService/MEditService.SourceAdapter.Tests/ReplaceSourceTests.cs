@@ -14,9 +14,19 @@ namespace MEditService.SourceAdapter.Tests;
 public sealed class ReplaceSourceTests : SourceModToReplace
 {
     [Fact]
+    public void AReplace_UnderAMarkThatDoesNotHoldItsPlugin_IsRefused_AndLeavesTheSourceAsItWas()
+    {
+        var before = FilesUnderRoot();
+
+        Assert.Throws<InvalidOperationException>(() => Repository.ReplaceSourceFrom(TestMarks.ForNone, Address, [File("npc_/A.esp/000002.json", "{}")], Sha));
+
+        Assert.Equal(before, FilesUnderRoot());
+    }
+
+    [Fact]
     public void AReplacedSource_IsExactlyTheNewFiles_AndTheBinaryAloneIsLastWritten()
     {
-        Repository.ReplaceSourceFrom(Address, [File("npc_/A.esp/000002.json", "{\"now\":2}")], Sha).Wrote();
+        Repository.ReplaceSourceFrom(TestMarks.Unheld, Address, [File("npc_/A.esp/000002.json", "{\"now\":2}")], Sha).Wrote();
 
         Assert.Equal(["npc_/A.esp/000002.json"], FilesUnderRoot());
         Assert.Equal([Sha], Repository.LastWrittenBinarySha256s(Address).Value());
@@ -26,7 +36,7 @@ public sealed class ReplaceSourceTests : SourceModToReplace
     [Fact]
     public void ASourceReplacedMovingItsTreeAside_IsTheNewFiles_AndAnswersWhereTheTreeNowIs_UnderItsOwnName()
     {
-        var aside = Repository.ReplaceSourceMovingAside(Address, [File("npc_/A.esp/000002.json", "{\"now\":2}")], Sha).Value();
+        var aside = Repository.ReplaceSourceMovingAside(TestMarks.Unheld, Address, [File("npc_/A.esp/000002.json", "{\"now\":2}")], Sha).Value();
 
         Assert.Equal(["npc_/A.esp/000002.json"], FilesUnderRoot());
         var moved = Assert.Single(aside);
@@ -39,7 +49,7 @@ public sealed class ReplaceSourceTests : SourceModToReplace
     [Fact]
     public void ATreeMovedAside_OutlivesALeftoverSweepOnceMEditRestarts()
     {
-        var aside = Assert.Single(Repository.ReplaceSourceMovingAside(Address, [File("npc_/A.esp/000002.json", "{}")], Sha).Value());
+        var aside = Assert.Single(Repository.ReplaceSourceMovingAside(TestMarks.Unheld, Address, [File("npc_/A.esp/000002.json", "{}")], Sha).Value());
         var afterARestart = TempLeftover.AsIfItsWriterExited(Path.Combine(_modFolder, aside.Aside.Split('/')[0]));
 
         TempName.RemoveLeftovers(_modFolder);
@@ -50,9 +60,9 @@ public sealed class ReplaceSourceTests : SourceModToReplace
     [Fact]
     public void ASourceReplacedMovingItsTreeAside_AlsoAnswersEachTreeAnEarlierOneLeftAside()
     {
-        var earlier = Assert.Single(Repository.ReplaceSourceMovingAside(Address, [File("npc_/A.esp/000002.json", "{}")], Sha).Value());
+        var earlier = Assert.Single(Repository.ReplaceSourceMovingAside(TestMarks.Unheld, Address, [File("npc_/A.esp/000002.json", "{}")], Sha).Value());
 
-        var aside = Repository.ReplaceSourceMovingAside(Address, [File("npc_/A.esp/000003.json", "{}")], Sha).Value();
+        var aside = Repository.ReplaceSourceMovingAside(TestMarks.Unheld, Address, [File("npc_/A.esp/000003.json", "{}")], Sha).Value();
 
         Assert.Equal(2, aside.Count);
         Assert.Equal(earlier, aside[0]);
@@ -66,7 +76,7 @@ public sealed class ReplaceSourceTests : SourceModToReplace
         Directory.CreateDirectory(Path.Combine(_modFolder, "plugin-source", "a.ESP"));
         System.IO.File.WriteAllText(Path.Combine(_modFolder, "plugin-source", "a.ESP", "twin.json"), "{}");
 
-        var aside = Repository.ReplaceSourceMovingAside(Address, [File("npc_/A.esp/000002.json", "{}")], Sha).Value();
+        var aside = Repository.ReplaceSourceMovingAside(TestMarks.Unheld, Address, [File("npc_/A.esp/000002.json", "{}")], Sha).Value();
 
         Assert.Equal([Plugin, "a.ESP"], aside.Select(tree => tree.Aside.Split('/')[^1]));
         Assert.Equal([Plugin], Directory.GetDirectories(Path.Combine(_modFolder, "plugin-source")).Select(Path.GetFileName));
@@ -77,7 +87,7 @@ public sealed class ReplaceSourceTests : SourceModToReplace
     {
         TreeFile[] secondFileNeedsADirectoryTheFirstOccupies = [File("npc_", "{}"), File("npc_/A.esp/000002.json", "{}")];
 
-        Assert.IsType<SourceFailure.Inaccessible>(Repository.ReplaceSourceMovingAside(Address, secondFileNeedsADirectoryTheFirstOccupies, Sha).Stopped());
+        Assert.IsType<SourceFailure.Inaccessible>(Repository.ReplaceSourceMovingAside(TestMarks.Unheld, Address, secondFileNeedsADirectoryTheFirstOccupies, Sha).Stopped());
 
         Assert.Equal(["npc_/A.esp/000001.json"], FilesUnderRoot());
         Assert.Equal(["plugin-source"], Directory.GetDirectories(_modFolder).Select(Path.GetFileName).Where(name => name != ".git"));
@@ -105,14 +115,14 @@ public sealed class ReplaceSourceTests : SourceModToReplace
     [Fact]
     public void ReplacingTheSource_WritesOnlyWhatDiffers_SoAnUnchangedFileKeepsItsStamp_AndAnEmptiedDirectoryGoes()
     {
-        Repository.ReplaceSourceFrom(
+        Repository.ReplaceSourceFrom(TestMarks.Unheld,
             Address, [File("npc_/A.esp/000001.json", "{\"was\":1}"), File("armo/A.esp/000003.json", "{\"a\":3}"), File("weap/A.esp/000004.json", "{}")], Sha).Wrote();
         var unchanged = Path.Combine(Root, "npc_", "A.esp", "000001.json");
         var rewritten = Path.Combine(Root, "armo", "A.esp", "000003.json");
         var longAgo = new DateTime(2000, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         System.IO.File.SetLastWriteTimeUtc(unchanged, longAgo);
 
-        Repository.ReplaceSourceFrom(
+        Repository.ReplaceSourceFrom(TestMarks.Unheld,
             Address, [File("npc_/A.esp/000001.json", "{\"was\":1}"), File("armo/A.esp/000003.json", "{\"a\":33}")], Sha).Wrote();
 
         Assert.Equal(longAgo, System.IO.File.GetLastWriteTimeUtc(unchanged));
@@ -164,7 +174,7 @@ public sealed class ReplaceSourceTests : SourceModToReplace
     [Fact]
     public void AFailedReplaceWhoseRollbackStepFails_StillPutsBackTheRest_AndKeepsTheCause()
     {
-        Repository.ReplaceSourceFrom(Address, [File("npc_/A.esp/000001.json", "{\"was\":1}"), File("npc_/A.esp/000002.json", "{\"was\":2}")], Sha).Wrote();
+        Repository.ReplaceSourceFrom(TestMarks.Unheld, Address, [File("npc_/A.esp/000001.json", "{\"was\":1}"), File("npc_/A.esp/000002.json", "{\"was\":2}")], Sha).Wrote();
         var first = Path.Combine(Root, "npc_", "A.esp", "000001.json");
         var second = Path.Combine(Root, "npc_", "A.esp", "000002.json");
 
@@ -182,7 +192,7 @@ public sealed class ReplaceSourceTests : SourceModToReplace
     private SourceFailure FailAfterWriting(string script, TreeFile[] files)
     {
         GitHooks.Write(_modFolder, "reference-transaction", $"[ \"$1\" = prepared ] || exit 0\n{script}\nexit 1");
-        return Repository.ReplaceSourceFrom(Address, files, Sha).Failed();
+        return Repository.ReplaceSourceFrom(TestMarks.Unheld, Address, files, Sha).Failed();
     }
 
     [Fact]
@@ -193,7 +203,7 @@ public sealed class ReplaceSourceTests : SourceModToReplace
         TreeFile[] secondFileNeedsADirectoryTheFirstOccupies = [File("npc_", "{}"), File("npc_/A.esp/000002.json", "{}")];
 
         Assert.IsType<SourceFailure.Inaccessible>(
-            Repository.ReplaceSourceFrom(Address, secondFileNeedsADirectoryTheFirstOccupies, Sha).Failed());
+            Repository.ReplaceSourceFrom(TestMarks.Unheld, Address, secondFileNeedsADirectoryTheFirstOccupies, Sha).Failed());
 
         Assert.Equal(["npc_/A.esp/000001.json"], FilesUnderRoot());
         Assert.Equal("{\"was\":1}", System.IO.File.ReadAllText(Path.Combine(Root, "npc_", "A.esp", "000001.json")));
@@ -207,7 +217,7 @@ public sealed class ReplaceSourceTests : SourceModToReplace
         var refs = Directory.CreateDirectory(Path.Combine(_modFolder, ".git", "refs", "medit", "last-compile")).FullName;
         System.IO.File.WriteAllText(Path.Combine(refs, "A.esp.lock"), string.Empty);
 
-        Assert.IsType<SourceFailure.GitFailed>(Repository.ReplaceSourceFrom(Address, [File("npc_/A.esp/000002.json", "{}")], Sha).Failed());
+        Assert.IsType<SourceFailure.GitFailed>(Repository.ReplaceSourceFrom(TestMarks.Unheld, Address, [File("npc_/A.esp/000002.json", "{}")], Sha).Failed());
 
         Assert.Equal(["npc_/A.esp/000001.json"], FilesUnderRoot());
         Assert.Equal("{\"was\":1}", System.IO.File.ReadAllText(Path.Combine(Root, "npc_", "A.esp", "000001.json")));
@@ -221,7 +231,7 @@ public sealed class ReplaceSourceTests : SourceModToReplace
         AnotherTool.Delete(_modFolder);
 
         var refused = Assert.IsType<SourceFailure.Inaccessible>(
-            repository.ReplaceSourceFrom(Address, [File("npc_/A.esp/000002.json", "{}")], Sha).Failed());
+            repository.ReplaceSourceFrom(TestMarks.Unheld, Address, [File("npc_/A.esp/000002.json", "{}")], Sha).Failed());
 
         Assert.Contains("is no source mod's source folder", refused.Reason, StringComparison.Ordinal);
         Assert.False(Directory.Exists(_modFolder));
@@ -253,7 +263,7 @@ public sealed class SourceRepositoryReplaceSourceWithoutGitTests : IDisposable
     {
         var repository = TestAdapters.OpenSourceMod(_modFolder, GameRelease.Fallout4);
 
-        var failure = GitOffPath.While(() => repository.ReplaceSourceFrom(
+        var failure = GitOffPath.While(() => repository.ReplaceSourceFrom(TestMarks.Unheld,
             new PluginAddress("A.esp", "TestMod"), [new TreeFile("npc_/A.esp/000002.json", "{}"u8.ToArray())], "ABCDEF0123"));
 
         Assert.IsType<SourceFailure.GitUnavailable>(failure.Failed());
@@ -272,7 +282,7 @@ public sealed class ReplaceSourceInTheInstanceRepositoryTests : SourceModInTheIn
         Assert.Null(InitInInstanceRepository(_sourceFolder, commit: true));
         var repository = TestAdapters.OpenSourceMod(_sourceFolder, GameRelease.Fallout4);
 
-        Assert.Null(repository.ReplaceSourceFrom(A, [new TreeFile("npc_/A.esp/000002.json", "{}"u8.ToArray())], "DECOMPILED"));
+        Assert.Null(repository.ReplaceSourceFrom(TestMarks.Unheld, A, [new TreeFile("npc_/A.esp/000002.json", "{}"u8.ToArray())], "DECOMPILED"));
 
         Assert.Equal(
             [$" D source/{TestMod.Name}/{Document}", $"?? source/{TestMod.Name}/plugin-source/A.esp/npc_/A.esp/000002.json"],
@@ -289,7 +299,7 @@ public sealed class ReplaceSourceOfAPluginNamedInAnotherCaseTests : TreeOfAPlugi
         MakeTwinOfTheTreeIn(Recased.Name);
         var lowered = new PluginAddress("fixture.esp", TestMod.Name);
 
-        var failure = Repository.ReplaceSourceFrom(lowered, [new TreeFile("RecordData.json", Encoding.UTF8.GetBytes("{}"))], "ABCDEF0123");
+        var failure = Repository.ReplaceSourceFrom(TestMarks.Unheld, lowered, [new TreeFile("RecordData.json", Encoding.UTF8.GetBytes("{}"))], "ABCDEF0123");
 
         var ambiguous = Assert.IsType<SourceFailure.TwinFolders>(failure);
         Assert.False(ambiguous.DecompileRepairs);

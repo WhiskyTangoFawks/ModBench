@@ -16,7 +16,7 @@ public sealed class SubmoduleFolderMoveTests : PinnedSourceSubmodule
         var moved = Path.Combine(_submodule.Instance, "source", "Renamed");
         Directory.Move(SourceFolder, moved);
 
-        Assert.Null(TestAdapters.Source().FollowSourceFolderMove(SourceFolder, moved));
+        Assert.Null(TestAdapters.Source().FollowSourceFolderMove(TestMarks.Unheld, SourceFolder, moved));
 
         Assert.Equal($"160000 {_commits["second"]} 0\tsource/Renamed\n", Git(_submodule.Instance, "ls-files", "-s", "--", "source"));
         var gitDir = Path.Combine(_submodule.Instance, ".git", "modules", _submodule.Name);
@@ -136,7 +136,7 @@ public sealed class SourceFolderMoveInTheInstanceRepositoryTests : SourceModInTh
         var renamed = SourceFolderOf("Renamed");
         Directory.Move(_sourceFolder, renamed);
 
-        var (failure, written) = WrittenFiles.Of(() => TestAdapters.Source().FollowSourceFolderMove(_sourceFolder, renamed));
+        var (failure, written) = WrittenFiles.Of(() => TestAdapters.Source().FollowSourceFolderMove(TestMarks.Unheld, _sourceFolder, renamed));
 
         Assert.Null(failure);
         Assert.Equal([Path.Combine(_instance, ".git")], written);
@@ -149,11 +149,11 @@ public sealed class SourceFolderMoveInTheInstanceRepositoryTests : SourceModInTh
     public void AMovedSourceFolder_KeepsTheBinaryLastWrittenForItsPlugin()
     {
         Assert.Null(InitInInstanceRepository(_sourceFolder, commit: true));
-        TestAdapters.Source().OverFolder(TestMod.In(_sourceFolder), GameRelease.Fallout4).WriteBinary(A, "WRITTEN", () => { }).Value();
+        TestAdapters.Source().OverFolder(TestMod.In(_sourceFolder), GameRelease.Fallout4).WriteBinary(TestMarks.Unheld, A, "WRITTEN", () => { }).Value();
         var renamed = SourceFolderOf("Renamed");
         Directory.Move(_sourceFolder, renamed);
 
-        Assert.Null(TestAdapters.Source().FollowSourceFolderMove(_sourceFolder, renamed));
+        Assert.Null(TestAdapters.Source().FollowSourceFolderMove(TestMarks.Unheld, _sourceFolder, renamed));
 
         var moved = TestAdapters.Source().OverFolder(new PluginProvider.FromMod("Renamed", renamed, renamed), GameRelease.Fallout4);
         Assert.Equal(["WRITTEN"], moved.LastWrittenBinarySha256s(A with { Origin = "Renamed" }).Value());

@@ -26,7 +26,7 @@ vi.mock('vscode', () => ({
   },
 }));
 
-import { applyWorkspaceChanges } from '../applyWorkspaceChanges';
+import { applyWorkspaceChanges, surfaceToldWrites } from '../applyWorkspaceChanges';
 
 const OWNER = '/mods/ModA/Cells/Cell.json';
 const FOLDER = '/mods/ModA/Npcs/Npc';
@@ -53,6 +53,19 @@ describe('applying workspace changes', () => {
     await applyWorkspaceChanges([changes], { writing }).catch(() => undefined);
 
     expect(writing.mock.calls).toEqual([[['/a/Old', '/a/New', '/a/Gone', '/a/New/A.json']]]);
+  });
+
+  it.each([true, false])('tells the surfaced read model of the write before VS Code applies, and ends it after, when VS Code applies: %s', async (lands) => {
+    h.applyLands = lands;
+    const steps: unknown[] = [];
+    const surfaced = surfaceToldWrites((paths) => {
+      steps.push(['begun', paths, h.applied.length]);
+      return Promise.resolve({ end: () => { steps.push(['ended', h.applied.length]); return Promise.resolve(); } });
+    });
+
+    await applyWorkspaceChanges([{ ...none, deletions: ['/a/Gone'] }]).catch(() => undefined).finally(() => { surfaced.dispose(); });
+
+    expect(steps).toEqual([['begun', ['/a/Gone'], 0], ['ended', 1]]);
   });
 
   it('tells the caller the moves before VS Code applies, and does not undo when VS Code applies', async () => {

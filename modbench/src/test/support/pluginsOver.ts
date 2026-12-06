@@ -7,6 +7,7 @@ import { InMemoryMEditClient } from './InMemoryMEditClient';
 import { FakeInstance } from './fakeInstance';
 import { instanceValueFixture } from './instanceValueFixture';
 import { pluginCommandsWith } from './pluginCommandsWith';
+import { activePlugins } from '../../instanceLoader/pluginOrder';
 import { fakeInstanceAdapter, readingFixture } from './fakeInstanceAdapter';
 import { pluginMetadataFixture, recordTypeCountFixture } from './fixtures';
 import type { loadFailuresOf, PluginAddress, PluginDiagnosisReport, PluginLoadFailure, PluginMetadata, LoadOrderRefusal } from '../../client';
@@ -53,7 +54,7 @@ const SYNCED: PluginSyncRun = () => Promise.resolve({ applied: true, wrote: fals
 /** The Plugins box in a fresh VS Code, over an instance holding `value` and an mEdit that holds nothing until scripted. */
 export function pluginsOver({
   value = instanceValueFixture(), instance = new FakeInstance(value), client = clientHoldingNothing(), adapter = fakeInstanceAdapter().adapter, commandsClient,
-  commands = pluginCommandsWith(adapter, commandsClient), syncPlugins = SYNCED, modStatuses = NO_MOD_STATUSES, fileReads = NO_FILE_READS, ...over
+  commands = pluginCommandsWith(adapter, commandsClient, undefined, () => activePlugins(instance.value)), syncPlugins = SYNCED, modStatuses = NO_MOD_STATUSES, fileReads = NO_FILE_READS, ...over
 }: Over = {}) {
   host.reset();
   const reporters = new Map<string, RecordingReporter>();

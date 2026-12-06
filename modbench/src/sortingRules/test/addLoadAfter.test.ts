@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { addLoadAfter } from '../lootMetadata';
-import { filesOf, readRules, text } from './rulesScene';
+import { addLoadAfter, readRules } from '../lootMetadata';
+import { filesOf, text } from './rulesScene';
 
 describe('a load after written into the userlist', () => {
   it('makes the userlist of an absent file', () => {
