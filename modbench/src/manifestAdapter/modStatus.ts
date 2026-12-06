@@ -44,7 +44,7 @@ export interface ModStatus {
   readonly unpinned: readonly string[];
   /** Why this machine does not hold each package the manifest names, as a clause. */
   readonly packagesLacking: readonly string[];
-  /** Each depot the files need at two versions: the Steam install's for some, its download's for others. */
+  /** Each depot the files need at more than one version: its download's for some, and the Steam install's or another download's for others. */
   readonly depotsAtTwoVersions: readonly DepotDownloaded[];
   /** Each depot whose download alone holds some of the files, and of which the game folder package's host names no version. */
   readonly depotsNamedAtNoVersion: readonly DepotDownloaded[];
@@ -157,15 +157,15 @@ export const namesNoVersionOf = ({ depot, version, only }: DepotDownloaded): str
 const installHolds = (gameFiles: readonly GameFileValue[], hash: string): boolean => gameFiles.some((one) => one.hash === hash && one.steam?.kind === 'install');
 
 type Downloaded = Extract<SteamHold, { kind: 'depotDownload' }>;
-type DownloadedFile = GameFileValue & { readonly steam: Downloaded };
-interface Version { readonly download: Downloaded; readonly at: readonly DownloadedFile[] }
+type DepotDownloadFile = GameFileValue & { readonly steam: Downloaded };
+interface Version { readonly download: Downloaded; readonly files: readonly DepotDownloadFile[] }
 
 // The downloads of one version of a depot are one, in whichever folders they are.
-function versionsOf(ofDepot: readonly DownloadedFile[]): Version[] {
+function versionsOf(ofDepot: readonly DepotDownloadFile[]): Version[] {
   const versions = new Map<string, Version>();
   for (const one of ofDepot) {
     const key = one.steam.version.kind === 'read' ? one.steam.version.answer : '';
-    versions.set(key, { download: one.steam, at: [...versions.get(key)?.at ?? [], one] });
+    versions.set(key, { download: one.steam, files: [...versions.get(key)?.files ?? [], one] });
   }
   return [...versions.values()];
 }
@@ -174,10 +174,10 @@ type Covering = Version & { readonly holds: readonly HashedPath[] };
 
 // The versions whose downloads hold the bytes of `needed`, each with those it holds: the one that holds most first, then each
 // that holds most of what those before it leave.
-function versionsCovering(needed: readonly HashedPath[], ofDepot: readonly DownloadedFile[]): [Covering, ...Covering[]] {
+function versionsCovering(needed: readonly HashedPath[], ofDepot: readonly DepotDownloadFile[]): [Covering, ...Covering[]] {
   const versions = versionsOf(ofDepot);
   const holdingMostOf = (left: readonly HashedPath[]): Covering => versions
-    .map((version) => ({ ...version, holds: left.filter(({ hash }) => version.at.some((one) => one.hash === hash)) }))
+    .map((version) => ({ ...version, holds: left.filter(({ hash }) => version.files.some((one) => one.hash === hash)) }))
     .reduce((best, one) => (one.holds.length > best.holds.length ? one : best));
   const covering: [Covering, ...Covering[]] = [holdingMostOf(needed)];
   for (let left = needed; ; ) {
@@ -195,7 +195,7 @@ export function depotsDownloadsHold(files: readonly HashedPath[], gameFiles: rea
     const ofDepot = gameFiles.flatMap((one) => (one.steam?.kind === 'depotDownload' && one.steam.depot === depot ? [{ ...one, steam: one.steam }] : []));
     const needed = files.filter(({ hash }) => !installHolds(gameFiles, hash) && ofDepot.some((one) => one.hash === hash));
     if (needed.length === 0) return [];
-    const [{ download: { version, installed }, at, holds }, ...others] = versionsCovering(needed, ofDepot);
+    const [{ download: { version, installed }, files: at, holds }, ...others] = versionsCovering(needed, ofDepot);
     const atInstall = files.filter(({ path, hash }) => installHolds(gameFiles, hash) && at.some((one) => folded(one.path) === folded(path) && one.hash !== hash)).map(({ path }) => path);
     const atOtherVersions = others.map((other) => ({ version: other.download.version, only: other.holds.map(({ path }) => path) }));
     return [{ depot, version, ...installed === undefined ? {} : { installed }, only: holds.map(({ path }) => path), atInstall, ...atOtherVersions.length === 0 ? {} : { atOtherVersions } }];

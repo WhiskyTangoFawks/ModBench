@@ -108,12 +108,14 @@ async function managerGamePath(managed: ManagerGamePath, machine: Machine): Prom
 
 const foundAt = (dataFolder: string): FoundGameFolder => ({ kind: 'found', root: dirname(dataFolder), dataFolder });
 
-// A folder the setting names that does not exist never reads as holding no depot download.
+// A folder the setting names that does not exist never reads as holding no depot download, and one that cannot be read names
+// the setting.
 async function depotDownloadsNamed(setting: DepotDownloadsSetting, found: readonly string[], appId: string): Promise<DepotDownloads> {
   const named = set(setting.value());
   if (named === undefined) return depotDownloadsIn(found, appId);
   const read = await depotDownloadsIn([named], appId);
-  return read.kind === 'read' && read.folders.length === 0 ? { kind: 'unreadable', reason: `${named}, the folder ${setting.id} names, does not exist` } : read;
+  if (read.kind === 'unreadable') return { kind: 'unreadable', reason: `${read.reason}, in the folder ${setting.id} names` };
+  return read.folders.length === 0 ? { kind: 'unreadable', reason: `${named}, the folder ${setting.id} names, does not exist` } : read;
 }
 
 /** The game's install in Steam's library, wherever the game folder is, and the depot downloads of its app, in the folder the

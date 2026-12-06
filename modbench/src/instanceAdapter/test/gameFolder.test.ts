@@ -261,6 +261,23 @@ describe('where the game is, beside the Steam install', () => {
     expect(place?.depotDownloads).toEqual({ kind: 'unreadable', reason: `${named}, the folder ${DEPOT_DOWNLOADS_SETTING_ID} names, does not exist` });
   });
 
+  onPosix.it.skipIf(process.getuid?.() === 0)('(Windows has no POSIX mode bits, and root reads every folder) holds why the depot downloads cannot be read, naming the setting, when the folder it names cannot be listed', async () => {
+    const base = await mkdtemp(join(tmpdir(), 'medit-steamlib-'));
+    dirs.push(base);
+    const machine = { ...await steamIn(base), platform: 'linux' as const };
+    const named = join(base, 'elsewhere');
+    await mkdir(named);
+    await chmod(named, 0o000);
+
+    try {
+      const { place } = await placeOf(machine, undefined, named);
+
+      expect(place?.depotDownloads).toEqual({ kind: 'unreadable', reason: expect.stringMatching(new RegExp(`could not be listed: EACCES.*the folder ${DEPOT_DOWNLOADS_SETTING_ID} names`)) as unknown });
+    } finally {
+      await chmod(named, 0o755);
+    }
+  });
+
   it.each<[string, Uint8Array | undefined, unknown]>([
     ['the version its state file records, as Steam names it', Buffer.from('4d4f34320000000068c545f7da982651', 'hex'), { kind: 'read', answer: '5847529232406005096' }],
     ['why its version is unknown when it has no state file', undefined, { kind: 'unreadable', reason: expect.stringMatching(/^state_377160_377162\.patch could not be read: ENOENT/) as unknown }],

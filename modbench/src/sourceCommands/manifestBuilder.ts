@@ -92,7 +92,7 @@ function keptHost(held: Manifest | undefined, taken: readonly HashedModFile[], f
 }
 
 // Steam, when its install or a depot download holds every file taken, each depot at the install's version unless only its
-// download holds some; `atOtherVersion`, the files only the install's version of a depot named at another holds.
+// download holds some; `atOtherVersion`, the files whose bytes only a version of a depot other than the one named holds.
 function gameFolderPackage(
   game: GameHeld, taken: readonly HashedModFile[], held: Manifest | undefined,
 ): { package: ManifestPackage; notes: string[]; atOtherVersion: readonly string[] } {
@@ -105,7 +105,8 @@ function gameFolderPackage(
   }
   const host = keptHost(held, taken, found) ?? { steam: { app: game.steamApp, ...depots.size === 0 ? {} : { depots: Object.fromEntries(depots) } } };
   const named = host.steam.depots ?? {};
-  const atOtherVersion = found.flatMap(({ depot, version, atInstall }) => (version.kind === 'read' && named[depot] === version.answer ? atInstall : []));
+  const atOtherVersion = found.flatMap(({ depot, version, atInstall, atOtherVersions = [] }) =>
+    (version.kind === 'read' && named[depot] === version.answer ? [...atInstall, ...atOtherVersions.flatMap(({ only }) => only)] : []));
   return { package: { kind: 'gameFolder', host }, notes: unnamedDepots(found, named), atOtherVersion };
 }
 
@@ -169,7 +170,7 @@ export function buildManifest(
   const packageFiles = [
     ...used.flatMap(({ file }) => file.entries),
     ...game === undefined || gameFolder === undefined ? [] : game.files.flatMap(({ pathInFolder, path, hash, steam }) =>
-      (steam?.kind === 'install' && gameFolder.atOtherVersion.includes(pathInFolder ?? path) ? [] : [{ path: pathInFolder ?? path, hash }])),
+      (steam !== undefined && gameFolder.atOtherVersion.includes(pathInFolder ?? path) && manifest.files.get(pathInFolder ?? path) === hash ? [] : [{ path: pathInFolder ?? path, hash }])),
     ...unplaced,
   ];
   const notes = [
