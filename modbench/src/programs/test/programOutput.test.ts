@@ -116,16 +116,21 @@ describe('a program run into an output', () => {
   onPosix.it('(Windows has no process groups) stops, when a later run under its stop is stopped, every program an earlier run left running in its process group with an empty environment',
     () => stopsWhatAnEarlierRunLeft('abandons'));
 
-  onWindows.it('answers that a program did not start while the PowerShell that would stop it cannot start, and runs it once that can', async () => {
-    vi.resetModules();
-    const { programsIn: freshPrograms } = await import('../programs');
-    const [output, stop] = [await freshPrograms(aFolder()).output('Mod'), new AbortController()];
-    const run = () => output.run({ program: process.execPath, args: ['-e', ''], folder: aFolder(), variables: NO_VARIABLES, stop: stop.signal });
-    vi.stubEnv('PATH', aFolder());
-    const refused = await run();
-    vi.unstubAllEnvs();
+  onWindows.describe('(only Windows stops programs through PowerShell)', () => {
+    it.each([
+      ['none being on PATH', () => { vi.stubEnv('PATH', aFolder()); }],
+      ['its Add-Type failing in a temporary folder under a file', () => { vi.stubEnv('TMP', join(process.execPath, 'temp')); }],
+    ])('answers that a program did not start while the PowerShell that would stop it cannot start, %s, and runs it once it can', async (_case, stub) => {
+      vi.resetModules();
+      const { programsIn: freshPrograms } = await import('../programs');
+      const [output, folder, stop] = [await freshPrograms(aFolder()).output('Mod'), aFolder(), new AbortController()];
+      const run = () => output.run({ program: process.execPath, args: ['-e', ''], folder, variables: NO_VARIABLES, stop: stop.signal });
+      stub();
+      const refused = await run();
+      vi.unstubAllEnvs();
 
-    expect([refused, await run()]).toEqual([{ notStarted: 'the PowerShell that stops its programs did not start' }, { exitCode: 0 }]);
+      expect([refused, await run()]).toEqual([{ notStarted: 'the PowerShell that stops its programs did not start' }, { exitCode: 0 }]);
+    });
   });
 
   onWindows.it('runs a batch file by its name on PATH, as Windows runs one, each argument reaching it as written through the line the batch file passes on', async () => {

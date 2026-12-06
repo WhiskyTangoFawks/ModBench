@@ -116,12 +116,20 @@ async function startedHolder(): Promise<JobHolder | undefined> {
   });
   const lines = createInterface({ input: shell.stdout });
   const answers = lines[Symbol.asyncIterator]();
-  shell.once('error', () => undefined).once('close', () => {
-    holder = undefined;
-    lines.close();
+  const closed = new Promise<void>((resolve) => {
+    shell.once('close', () => {
+      holder = undefined;
+      lines.close();
+      resolve();
+    });
   });
+  shell.once('error', () => undefined);
   shell.stdin.on('error', () => undefined);
-  if ((await answers.next()).value !== 'ready') return undefined;
+  if ((await answers.next()).value !== 'ready') {
+    // Its output ends before it closes, and the next run starts another only once it has.
+    await closed;
+    return undefined;
+  }
   return {
     assign: (job, pid) => { shell.stdin.write(`assign ${job} ${pid}\n`); },
     stop: async (job) => {
