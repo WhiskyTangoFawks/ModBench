@@ -651,7 +651,18 @@ public sealed class PluginReadStateTests : IDisposable
     }
 
     [Fact]
-    public void ACaseOnlyCollision_IsFailedInEveryAnswer()
+    public void AFailedReadQueriedInOtherCase_IsFailedToo()
+    {
+        File.WriteAllText(Named("Fine.esp").Path, "not a plugin");
+        using var index = Indexes.Reconciled(_fixture.DataFolder, _fixture.Plugins, _fixture.InstanceRoot);
+
+        var state = index.Queries.GetPluginIndexedAsOnDisk(new PluginAddress("fine.esp", "ModA")).Value();
+
+        Assert.Equal(PluginIndexing.ReadFailed, state.State);
+    }
+
+    [Fact]
+    public void ACaseOnlyCollision_IsReadFailedAsOnDisk_AndFailedInStatus()
     {
         using var index = Indexes.Reconciled(_fixture.DataFolder, [Named("Dup.esp"), Named("Fine.esp")], _fixture.InstanceRoot);
 

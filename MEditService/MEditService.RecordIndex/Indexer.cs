@@ -258,12 +258,22 @@ internal sealed class Indexer : IDisposable
     public PluginIndexedState IndexedState(PluginAddress key)
     {
         var scope = RequireScope();
-        if (RecordedFailureOf(scope, key) is { } failed)
+        bool indexed, collision;
+        PluginLoadFailure? failed;
+        (string? Path, string? Hash) at;
+        lock (_lock)
         {
-            return StillFailing(scope, key) ? new(PluginIndexing.ReadFailed, failed.Reason) : new(PluginIndexing.NotYet);
+            failed = RecordedFailures(scope).Find(failure => IsKeyOf(failure, key));
+            collision = _collisionFailures.Any(failure => IsKeyOf(failure, key));
+            at = _failedFileHashes.GetValueOrDefault(key);
+            indexed = _indexed.Exists(held => PluginAddress.Comparer.Equals(held, key));
         }
-        bool indexed;
-        lock (_lock) indexed = _indexed.Exists(held => PluginAddress.Comparer.Equals(held, key));
+        if (failed is not null)
+        {
+            // A read's failure stands while its file holds the bytes it failed on (ADR-0003); a collision stands on the names.
+            var stands = collision || at.Path is not null && at.Hash is not null && scope.Store.FileContentHash(at.Path) == at.Hash;
+            return stands ? new(PluginIndexing.ReadFailed, failed.Reason) : new(PluginIndexing.NotYet);
+        }
         if (!indexed) return new(PluginIndexing.NotYet);
         var asOnDisk = scope.Store.IndexedFile(key) is not { } claim || scope.Store.FileContentHash(claim.FilePath) == claim.ContentHash;
         return new(asOnDisk ? PluginIndexing.AsOnDisk : PluginIndexing.NotYet);
@@ -276,21 +286,10 @@ internal sealed class Indexer : IDisposable
     }
 
     private PluginLoadFailure? RecordedFailureOf(OpenScope scope, PluginAddress key) =>
-        RecordedFailures(scope).Find(failure => failure.Name == key.Name && failure.Origin == key.Origin);
+        RecordedFailures(scope).Find(failure => IsKeyOf(failure, key));
 
-    // A read's failure stands while the file it failed on holds the bytes it failed on (ADR-0003); a collision stands on
-    // the load order's names. The disk is asked, so this runs outside _lock.
-    private bool StillFailing(OpenScope scope, PluginAddress key)
-    {
-        (string? Path, string? Hash) at;
-        bool collision;
-        lock (_lock)
-        {
-            at = _failedFileHashes.GetValueOrDefault(key);
-            collision = _collisionFailures.Any(failure => failure.Name == key.Name && failure.Origin == key.Origin);
-        }
-        return collision || at.Path is not null && at.Hash is not null && scope.Store.FileContentHash(at.Path) == at.Hash;
-    }
+    private static bool IsKeyOf(PluginLoadFailure failure, PluginAddress key) =>
+        PluginAddress.Comparer.Equals(new PluginAddress(failure.Name, failure.Origin), key);
 
     /// <summary>Each plugin of the load order held, by what the reconcile has done with it.</summary>
     public IReadOnlyList<IndexOfPlugin> IndexOfPlugins(IReadOnlyCollection<PluginAddress>? named)
@@ -304,7 +303,7 @@ internal sealed class Indexer : IDisposable
             var failures = RecordedFailures(scope);
             return [.. plugins.Select(plugin =>
             {
-                var failure = failures.Find(f => f.Name == plugin.Name && f.Origin == plugin.Origin);
+                var failure = failures.Find(f => IsKeyOf(f, plugin.Key));
                 if (failure is not null) return new IndexOfPlugin(plugin.Name, plugin.Origin, IndexOfPluginState.Failed, failure.Reason, failure.Diagnosis);
                 var indexed = _indexed.Exists(held => PluginAddress.Comparer.Equals(held, plugin.Key));
                 return new IndexOfPlugin(plugin.Name, plugin.Origin, indexed ? IndexOfPluginState.Indexed : IndexOfPluginState.Pending);
