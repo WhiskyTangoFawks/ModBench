@@ -2,6 +2,7 @@
 // address of its own, so preview, an open tab and restore-after-reload are VS Code's.
 
 import { lastGoodReadMessage } from '../wire/reasons';
+import { hasLanded, readStateOf } from '../ports/readState';
 import * as vscode from 'vscode';
 import { WEBVIEW_SCRIPTS } from '../wire/webviewPages';
 import type { InstanceOf } from '../instanceLoader/instance';
@@ -39,7 +40,7 @@ const modOfUri = (uri: vscode.Uri): string => decodeURIComponent(uri.path.slice(
 // The table reads its mod's copies, and an origin's change reaches them only where it touches the mod.
 const TABLE_FOLLOWS = { ...CONFLICT_TABLE_READS, ...TOUCHING_READ } as const;
 
-type TableInstance = Pick<InstanceOf<keyof typeof TABLE_FOLLOWS>, 'value' | 'sequence' | 'readFailure' | 'mayBeLate' | 'subscribe'>;
+type TableInstance = Pick<InstanceOf<keyof typeof TABLE_FOLLOWS>, 'value' | 'sequence' | 'readFailure' | 'mayBeLate' | 'subscribe' | 'onReadFailure'>;
 
 type CopiesOf = (files: readonly FileToCompare[]) => Promise<FileCopies[]>;
 
@@ -88,8 +89,9 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
         }
         told = new Set(unreadable.map(({ key }) => key));
         const table = conflictTable(view, mod, copies, this.cellValue());
-        if (view.sequence > 0) lastGood = table;
-        post(table);
+        if (hasLanded(readStateOf(view))) lastGood = table;
+        const state = readStateOf(view);
+        post(table, state.kind === 'failedLater' ? lastGoodReadMessage([state.reason]) : undefined);
       } catch (err) {
         if (mine !== newest) return;
         const reason = errorMessage(err);
@@ -104,10 +106,13 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
       const readAgain = disk || named.some((path) => read.has(pathKey(path)));
       if (touched === 'every' || readAgain || touched.some((origin) => sameOrigin(origin, modOrigin(mod)))) void show(this.instance);
     }, TABLE_FOLLOWS, (path) => read.has(pathKey(path)));
+    // A later read that fails leaves the rows and says so on the message line (common.md, States, story 6).
+    const failures = this.instance.onReadFailure(() => { void show(this.instance); });
     const setting = onSettingChange(this.settings.onDidChangeConfiguration, CELL_VALUE_SETTING, () => { void show(this.instance); });
     panel.onDidDispose(() => {
       subscription.dispose();
       setting.dispose();
+      failures.dispose();
     });
     panel.webview.onDidReceiveMessage((message: unknown) => {
       if (isConflictTableReady(message)) void show(this.instance);

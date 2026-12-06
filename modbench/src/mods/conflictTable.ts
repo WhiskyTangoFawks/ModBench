@@ -94,7 +94,6 @@ function scopeOf(view: TableView, name: string): Scope {
   return files.length === 0 ? { shown: message('No file order conflicts.') } : { files };
 }
 
-/** Empty until the first read lands, so "not read yet" never reads as "no conflicts". */
 export function conflictTable(view: TableView, name: string, copies: readonly FileCopies[], cellValue: ConflictCellValue): ConflictTable {
   const scope = scopeOf(view, name);
   if ('shown' in scope) return scope.shown;

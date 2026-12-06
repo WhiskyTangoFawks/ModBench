@@ -84,6 +84,16 @@ describe('a mod\'s conflict table, open in a tab', () => {
 
     expect([tablesOf(panel), adapter.stamped]).toEqual([[{ kind: 'table', columns: [], rows: [] }], []]);
   });
+  it('says the last good read, failing later, on the rows it keeps', async () => {
+    const instance = new FakeInstance(await shared());
+    const { panel } = await readyOn(instance);
+
+    instance.fail('ENOENT modlist.txt');
+    await everyChainedPromiseSettled();
+
+    expect(tablesOf(panel).length).toBeGreaterThan(1);
+    expect(shownOn(panel).at(-1)).toMatchObject({ notice: 'Showing the last good read: ENOENT modlist.txt' });
+  });
   it('shows the error table, asking for no copies, when the first read failed', async () => {
     const instance = new FakeInstance(instanceValueFixture(), 0);
     instance.readFailure = 'ENOENT modlist.txt';
