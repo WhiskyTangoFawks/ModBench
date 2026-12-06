@@ -11,12 +11,14 @@ interface StepMod {
 
 /** A build file's command steps, which run outside mEdit (source.md, Build, story 13). */
 export interface CommandSteps {
-  /** Runs each command step of one build of `mod` in its folder, answering why it did not exit with code 0. The build's
-   *  command steps write to one file, which its first empties (story 21). */
-  readonly whyStepFailed: (mod: StepMod) => (step: CommandStep) => Promise<string | undefined>;
+  /** Runs each command step of one build of `mod` in its folder until `stop`, answering why the build stopped at it. The
+   *  build's command steps write to one file, which its first empties (story 21). */
+  readonly whyStepFailed: (mod: StepMod, stop?: AbortSignal) => (step: CommandStep) => Promise<string | undefined>;
 }
 
-const whyEnded = (end: ProgramEnd): string | undefined => {
+const failedAt = (program: string, why: string): string => `The build stopped as its step '${program}' ${why}.`;
+
+const whyEnded = (end: Exclude<ProgramEnd, { readonly stopped: true }>): string | undefined => {
   if ('notOnPath' in end) return 'found no program of that name on PATH';
   if ('notStarted' in end) return `did not start: ${end.notStarted}`;
   if ('signal' in end) return `ended on signal ${end.signal}`;
@@ -24,19 +26,24 @@ const whyEnded = (end: ProgramEnd): string | undefined => {
 };
 
 export function commandSteps(programs: Programs, mEdit: Pick<MEditClient, 'programEnvironment'>): CommandSteps {
-  const runCommand = async ({ program, args }: CommandStep, { sourceFolder, folder }: StepMod, output: ProgramOutput, variables: ProgramEnvironment): Promise<string | undefined> => {
-    const why = whyEnded(await output.run({ program, args: args.map((arg) => arg.replaceAll('${source}', sourceFolder)), folder, variables }));
-    return why === undefined ? undefined : `step '${program}' ${why}; its output is in '${output.file}'`;
+  const runCommand = async (
+    { program, args }: CommandStep, { sourceFolder, folder }: StepMod, output: ProgramOutput, variables: ProgramEnvironment, stop: AbortSignal | undefined,
+  ): Promise<string | undefined> => {
+    const end = await output.run({ program, args: args.map((arg) => arg.replaceAll('${source}', sourceFolder)), folder, variables, stop });
+    const outputIsIn = `its output is in '${output.file}'`;
+    if ('stopped' in end) return `The build was stopped during its step '${program}'; ${outputIsIn}.`;
+    const why = whyEnded(end);
+    return why === undefined ? undefined : failedAt(program, `${why}; ${outputIsIn}`);
   };
   return {
-    whyStepFailed: (mod) => {
+    whyStepFailed: (mod, stop) => {
       let output: Promise<ProgramOutput> | undefined;
       return (step) => {
         // scripts.md, Running a Modbench script, story 2: what the program inherits may name another window's mEdit.
         const variables = mEdit.programEnvironment();
-        if (variables === undefined) return Promise.resolve(`step '${step.program}' did not run: mEdit has no port yet, so the program could not reach it`);
-        return (output ??= programs.output(mod.name)).then((held) => runCommand(step, mod, held, variables))
-          .catch((err: unknown) => `step '${step.program}' did not run: ${errorMessage(err)}`);
+        if (variables === undefined) return Promise.resolve(failedAt(step.program, 'did not run: mEdit has no port yet, so the program could not reach it'));
+        return (output ??= programs.output(mod.name)).then((held) => runCommand(step, mod, held, variables, stop))
+          .catch((err: unknown) => failedAt(step.program, `did not run: ${errorMessage(err)}`));
       };
     },
   };

@@ -15,6 +15,7 @@ import { PLUGIN_SOURCE_GLOB } from '../../instanceAdapter/instanceAdapter';
 import { BUILD_FILE } from '../../wire/sourceMod';
 import { comparisonOf, fieldOf } from '../support/comparison';
 import { isRecord, requires } from '../support/manifest';
+import { writingTree, writtenIn } from '../support/writingTree';
 import { waitFor } from './waitFor';
 
 const MANIFEST: unknown = JSON.parse(readFileSync(path.join(__dirname, '..', '..', '..', 'package.json'), 'utf8'));
@@ -858,8 +859,8 @@ describe('a gesture the agent runs', () => {
   const agent = new Client({ name: 'integration', version: '0' });
   let original = '';
 
-  const callTool = async (name: string, args?: Record<string, unknown>) => {
-    const result = CallToolResultSchema.parse(await agent.callTool({ name, arguments: args }));
+  const callTool = async (name: string, args?: Record<string, unknown>, signal?: AbortSignal) => {
+    const result = CallToolResultSchema.parse(await agent.callTool({ name, arguments: args }, undefined, { signal }));
     const block = present(result.content[0], 'a content block');
     return { isError: result.isError === true, text: block.type === 'text' ? block.text : '' };
   };
@@ -978,10 +979,10 @@ describe('a gesture the agent runs', () => {
   describe('a build whose build file runs a command step', () => {
     const mod = 'Command Mod';
     const [modFolder, sourceFolder] = [path.join(root, 'mods', mod), path.join(root, 'source', mod)];
-    const building = async (command: readonly string[]) => {
+    const building = async (command: readonly string[], signal?: AbortSignal) => {
       writeFileSync(path.join(sourceFolder, BUILD_FILE), JSON.stringify({ version: 1, steps: [{ command }] }));
       return waitFor('the agent to build the source mod', async () => {
-        const answer = await callTool('mod_build', { argument: [{ name: mod }] });
+        const answer = await callTool('mod_build', { argument: [{ name: mod }] }, signal);
         return !answer.text.includes('no repository in the source folder builds it') && answer;
       });
     };
@@ -1023,6 +1024,22 @@ describe('a gesture the agent runs', () => {
       const file = outputFileOf(await building([PYTHON, '-m', 'clean']));
 
       assert.match(readFileSync(file, 'utf8'), /Usage: python -m clean PLUGIN \[MOD\]/);
+    });
+
+    it('stops every program its step started when the agent cancels it, so none writes to the mod\'s folder after (source.md, Build, story 22)', async () => {
+      const tree = await writingTree(sourceFolder);
+      const cancel = new AbortController();
+      const built = building(['node', ...tree.args], cancel.signal).catch(() => undefined);
+      await waitFor('the step\'s program, its child and its grandchild to write', () => writtenIn(modFolder).every((size) => size > 0));
+
+      cancel.abort();
+      await built;
+      const manifest = path.join(modFolder, `${mod}.manifest.json`);
+      await waitFor('the stopped build to record what its step wrote', () => existsSync(manifest) && readFileSync(manifest, 'utf8').includes('"0.txt":null'));
+      const atStop = writtenIn(modFolder);
+      await waitFor('every program the step started to end', tree.ended);
+
+      assert.deepStrictEqual(writtenIn(modFolder), atStop);
     });
   });
 

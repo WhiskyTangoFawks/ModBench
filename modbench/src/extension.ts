@@ -66,6 +66,7 @@ import { gameReleaseForGame, pluginCompanionRule } from './tables/gamePaths';
 import { hostGit } from './hostGit';
 import { commandSteps } from './sourceCommands/steps';
 import { programsIn, type Programs } from './programs/programs';
+import { stopEveryProgram } from './programs/programTree';
 import { registerModlistCommands } from './toolbox/modlistGestures';
 import { publishRepository } from './toolbox/repositoryContext';
 import { downloadOver } from './downloadedFileCommands/download';
@@ -485,5 +486,6 @@ function start(context: vscode.ExtensionContext): void {
 // tearing down — otherwise a reload's replacement client is structurally unable to ever clean up
 // this instance's spawned child.
 export async function deactivate(): Promise<void> {
+  await stopEveryProgram();
   await stopMEditClient();
 }
