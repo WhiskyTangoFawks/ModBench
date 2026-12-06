@@ -296,6 +296,96 @@ describe('what a record tab\'s webview posts', () => {
       expect(lastLoadAnswer(tab)).toMatchObject({ requestId: 'r2', ok: true });
     });
   });
+
+  const request = (requestId: string) => ({ ...loadRequest, requestId });
+
+  it('a first read that fails is answered with its reason, and the Output names the record and the reason', async () => {
+    const mEdit = new InMemoryMEditClient();
+    mEdit.setQueryAnswer('getPlugins', activeA);
+    mEdit.setQueryFailure('getComparison', { failed: 'refused', refusal: 'boom' });
+    const { open, outputChannel } = makeEditor(mEdit);
+    const tab = open(GUN);
+
+    tab.receive(request('r1'));
+
+    await settled(() => expect(loadAnswered(tab)).toEqual([expect.objectContaining({ requestId: 'r1', ok: false, reason: 'boom' })]));
+    expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${GUN}: boom`);
+  });
+
+  it('a read that fails after one landed keeps the grid, and says the last good read with its reason', async () => {
+    const mEdit = new InMemoryMEditClient();
+    mEdit.setQueryAnswer('getPlugins', activeA);
+    mEdit.setQueryAnswer('getComparison', compare);
+    const { open } = makeEditor(mEdit);
+    const tab = open(GUN);
+    tab.receive(request('r1'));
+    await settled(() => expect(loadAnswered(tab)).toHaveLength(1));
+    mEdit.setQueryFailure('getComparison', { failed: 'refused', refusal: 'boom' });
+
+    tab.receive(request('r2'));
+
+    await settled(() => expect(loadAnswered(tab).at(-1)).toEqual(expect.objectContaining({
+      requestId: 'r2', ok: false, reason: 'boom', message: 'Showing the last good read: boom',
+    })));
+  });
+
+  it('a read that fails after one landed says the last good read with the reason and every shown plugin\'s reason', async () => {
+    const mEdit = new InMemoryMEditClient();
+    mEdit.setQueryAnswer('getPlugins', activeA);
+    mEdit.setQueryAnswer('getComparison', comparisonOf(GUN, [
+      { plugin: 'A.esp', origin: 'Data/', isWinner: true, editorId: 'Gun' },
+      { plugin: 'B.esp', origin: 'Data/', isWinner: false, editorId: 'Gun' },
+    ]));
+    mEdit.setQueryAnswer('getPluginsIndexing', [
+      { name: 'A.esp', origin: 'Data/', state: 'Failed', reason: 'one', changedOutside: false },
+      { name: 'B.esp', origin: 'Data/', state: 'Failed', reason: 'two', changedOutside: false },
+    ]);
+    const { open } = makeEditor(mEdit);
+    const tab = open(GUN);
+    tab.receive(request('r1'));
+    await settled(() => expect(loadAnswered(tab)).toHaveLength(1));
+    mEdit.setQueryFailure('getComparison', { failed: 'refused', refusal: 'boom' });
+
+    tab.receive(request('r2'));
+
+    await settled(() => expect(loadAnswered(tab).at(-1)).toEqual(expect.objectContaining({
+      requestId: 'r2', ok: false, reason: 'boom', message: 'Showing the last good read: boom; "A.esp" (Data/): one; "B.esp" (Data/): two',
+    })));
+  });
+
+  it.each([
+    ['another origin\'s copy of the same filename', 'ModB', undefined],
+    ['the shown origin\'s copy of that filename', 'ModA', 'Showing the last good read: "Shared.esp" (ModA): truncated'],
+  ])('tells two plugins of one filename apart by origin: a failure of %s', async (_case, origin, message) => {
+    const mEdit = new InMemoryMEditClient();
+    mEdit.setQueryAnswer('getPlugins', activeA);
+    mEdit.setQueryAnswer('getComparison', comparisonOf(GUN, [{ plugin: 'Shared.esp', origin: 'ModA', isWinner: true, editorId: 'Gun' }]));
+    mEdit.setQueryAnswer('getPluginsIndexing', [{ name: 'Shared.esp', origin, state: 'Failed', reason: 'truncated', changedOutside: false }]);
+    const { open } = makeEditor(mEdit);
+    const tab = open(GUN);
+
+    tab.receive(request('r1'));
+
+    await settled(() => expect(loadAnswered(tab)).toEqual([expect.objectContaining({ requestId: 'r1', ok: true, message })]));
+  });
+
+  it('a read that lands says the last good read of the plugin the panel shows that mEdit cannot read, and of no plugin it shows no column for', async () => {
+    const mEdit = new InMemoryMEditClient();
+    mEdit.setQueryAnswer('getPlugins', activeA);
+    mEdit.setQueryAnswer('getComparison', compare);
+    mEdit.setQueryAnswer('getPluginsIndexing', [
+      { name: 'A.esp', origin: COPY_PLUGIN.origin, state: 'Failed', reason: 'truncated', changedOutside: false },
+      { name: 'B.esp', origin: COPY_PLUGIN.origin, state: 'Failed', reason: 'unseen', changedOutside: false },
+    ]);
+    const { open } = makeEditor(mEdit);
+    const tab = open(GUN);
+
+    tab.receive(request('r1'));
+
+    await settled(() => expect(loadAnswered(tab)).toEqual([expect.objectContaining({
+      requestId: 'r1', ok: true, message: `Showing the last good read: "A.esp" (${COPY_PLUGIN.origin}): truncated`,
+    })]));
+  });
 });
 
 describe('what a record tab\'s webview posts', () => {
@@ -593,102 +683,5 @@ describe('the copies a report changes, for the child documents and the carrier a
     report(client);
 
     expect({ children, carrier: carrierAsked() }).toEqual(changed);
-  });
-});
-
-describe('a record tab\'s read state (common.md, States, stories 2 and 6; editor.md, States, stories 2 and 6)', () => {
-  const GUN = '000801:A.esp';
-  const compare = comparisonOf(GUN, [{ plugin: 'A.esp', origin: COPY_PLUGIN.origin, isWinner: true, editorId: 'Gun' }]);
-  const request = (requestId: string) => ({ type: WEBVIEW_TO_EXTENSION.REQUEST_RECORD_LOAD, requestId, formKey: GUN, columns: [] });
-  const answers = (tab: FakePanel) => tab.webview.postMessage.mock.calls
-    .map((call: unknown[]) => call[0])
-    .filter((message) => typeof message === 'object' && message !== null && Reflect.get(message, 'type') === 'recordLoadAnswered');
-
-  it('a first read that fails is answered with its reason, and the Output names the record and the reason', async () => {
-    const mEdit = new InMemoryMEditClient();
-    mEdit.setQueryAnswer('getPlugins', activeA);
-    mEdit.setQueryFailure('getComparison', { failed: 'refused', refusal: 'boom' });
-    const { open, outputChannel } = makeEditor(mEdit);
-    const tab = open(GUN);
-
-    tab.receive(request('r1'));
-
-    await settled(() => expect(answers(tab)).toEqual([expect.objectContaining({ requestId: 'r1', ok: false, reason: 'boom' })]));
-    expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${GUN}: boom`);
-  });
-
-  it('a read that fails after one landed keeps the grid, and says the last good read with its reason', async () => {
-    const mEdit = new InMemoryMEditClient();
-    mEdit.setQueryAnswer('getPlugins', activeA);
-    mEdit.setQueryAnswer('getComparison', compare);
-    const { open } = makeEditor(mEdit);
-    const tab = open(GUN);
-    tab.receive(request('r1'));
-    await settled(() => expect(answers(tab)).toHaveLength(1));
-    mEdit.setQueryFailure('getComparison', { failed: 'refused', refusal: 'boom' });
-
-    tab.receive(request('r2'));
-
-    await settled(() => expect(answers(tab).at(-1)).toEqual(expect.objectContaining({
-      requestId: 'r2', ok: false, reason: 'boom', message: 'Showing the last good read: boom',
-    })));
-  });
-
-  it('a read that fails after one landed says the last good read with the reason and every shown plugin\'s reason', async () => {
-    const mEdit = new InMemoryMEditClient();
-    mEdit.setQueryAnswer('getPlugins', activeA);
-    mEdit.setQueryAnswer('getComparison', comparisonOf(GUN, [
-      { plugin: 'A.esp', origin: 'Data/', isWinner: true, editorId: 'Gun' },
-      { plugin: 'B.esp', origin: 'Data/', isWinner: false, editorId: 'Gun' },
-    ]));
-    mEdit.setQueryAnswer('getPluginsIndexing', [
-      { name: 'A.esp', origin: 'Data/', state: 'Failed', reason: 'one', changedOutside: false },
-      { name: 'B.esp', origin: 'Data/', state: 'Failed', reason: 'two', changedOutside: false },
-    ]);
-    const { open } = makeEditor(mEdit);
-    const tab = open(GUN);
-    tab.receive(request('r1'));
-    await settled(() => expect(answers(tab)).toHaveLength(1));
-    mEdit.setQueryFailure('getComparison', { failed: 'refused', refusal: 'boom' });
-
-    tab.receive(request('r2'));
-
-    await settled(() => expect(answers(tab).at(-1)).toEqual(expect.objectContaining({
-      requestId: 'r2', ok: false, reason: 'boom', message: 'Showing the last good read: boom; "A.esp" (Data/): one; "B.esp" (Data/): two',
-    })));
-  });
-
-  it.each([
-    ['another origin\'s copy of the same filename', 'ModB', undefined],
-    ['the shown origin\'s copy of that filename', 'ModA', 'Showing the last good read: "Shared.esp" (ModA): truncated'],
-  ])('tells two plugins of one filename apart by origin: a failure of %s', async (_case, origin, message) => {
-    const mEdit = new InMemoryMEditClient();
-    mEdit.setQueryAnswer('getPlugins', activeA);
-    mEdit.setQueryAnswer('getComparison', comparisonOf(GUN, [{ plugin: 'Shared.esp', origin: 'ModA', isWinner: true, editorId: 'Gun' }]));
-    mEdit.setQueryAnswer('getPluginsIndexing', [{ name: 'Shared.esp', origin, state: 'Failed', reason: 'truncated', changedOutside: false }]);
-    const { open } = makeEditor(mEdit);
-    const tab = open(GUN);
-
-    tab.receive(request('r1'));
-
-    await settled(() => expect(answers(tab)).toEqual([expect.objectContaining({ requestId: 'r1', ok: true, message })]));
-  });
-
-  it('a read that lands says the last good read of the plugin the panel shows that mEdit cannot read, and of no plugin it shows no column for', async () => {
-    const mEdit = new InMemoryMEditClient();
-    mEdit.setQueryAnswer('getPlugins', activeA);
-    mEdit.setQueryAnswer('getComparison', compare);
-    mEdit.setQueryAnswer('getPluginsIndexing', [
-      { name: 'A.esp', origin: COPY_PLUGIN.origin, state: 'Failed', reason: 'truncated', changedOutside: false },
-      { name: 'B.esp', origin: COPY_PLUGIN.origin, state: 'Failed', reason: 'unseen', changedOutside: false },
-    ]);
-    const { open } = makeEditor(mEdit);
-    const tab = open(GUN);
-
-    tab.receive(request('r1'));
-
-    await settled(() => expect(answers(tab)).toEqual([expect.objectContaining({
-      requestId: 'r1', ok: true, message: `Showing the last good read: "A.esp" (${COPY_PLUGIN.origin}): truncated`,
-    })]));
   });
 });
