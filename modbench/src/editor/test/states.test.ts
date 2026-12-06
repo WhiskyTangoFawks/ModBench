@@ -634,7 +634,23 @@ describe('a record tab\'s read state (common.md, States, stories 2 and 6; editor
     })));
   });
 
-  it('a read that lands says the last good read of each plugin the panel shows that mEdit cannot read, and of no other', async () => {
+  it.each([
+    ['another origin\'s copy of the same filename', 'ModB', undefined],
+    ['the shown origin\'s copy of that filename', 'ModA', 'Showing the last good read: "Shared.esp" (ModA): truncated'],
+  ])('tells two plugins of one filename apart by origin: a failure of %s', async (_case, origin, message) => {
+    const mEdit = new InMemoryMEditClient();
+    mEdit.setQueryAnswer('getPlugins', activeA);
+    mEdit.setQueryAnswer('getComparison', comparisonOf(GUN, [{ plugin: 'Shared.esp', origin: 'ModA', isWinner: true, editorId: 'Gun' }]));
+    mEdit.setQueryAnswer('getPluginsIndexing', [{ name: 'Shared.esp', origin, state: 'Failed', reason: 'truncated', changedOutside: false }]);
+    const { open } = makeEditor(mEdit);
+    const tab = open(GUN);
+
+    tab.receive(request('r1'));
+
+    await settled(() => expect(answers(tab)).toEqual([expect.objectContaining({ requestId: 'r1', ok: true, message })]));
+  });
+
+  it('a read that lands says the last good read of the plugin the panel shows that mEdit cannot read, and of no plugin it shows no column for', async () => {
     const mEdit = new InMemoryMEditClient();
     mEdit.setQueryAnswer('getPlugins', activeA);
     mEdit.setQueryAnswer('getComparison', compare);

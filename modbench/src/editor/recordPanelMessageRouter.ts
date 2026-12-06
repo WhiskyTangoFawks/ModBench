@@ -49,7 +49,7 @@ export interface RouteRecordPanelMessageDeps {
   // reasons of the plugins it shows that mEdit cannot read.
   readAnswered: (formKey: string, columns: readonly RecordCopy[], comparisonComplete: boolean, reasons: readonly string[]) => void;
   // A read that failed: the message the page shows above its grid (common.md, States, story 6).
-  readFailed: (reason: string) => string | undefined;
+  failureMessage: (reason: string) => string | undefined;
   // A refusal for want of a load order is not read yet while one is on its way.
   loadOrderComing: () => boolean;
   // The grid's place, which the tab an edit's move of the file opens shows again.
@@ -64,7 +64,7 @@ export interface RouteRecordPanelMessageDeps {
 
 /** What every panel's messages share: the rest is the panel's own. */
 export type SharedRecordPanelDeps = Omit<
-  RouteRecordPanelMessageDeps, 'formKeyPicker' | 'focusCell' | 'reply' | keyof TabDocument | 'keepViewState' | 'readAnswered' | 'readFailed' | 'originsShown'>;
+  RouteRecordPanelMessageDeps, 'formKeyPicker' | 'focusCell' | 'reply' | keyof TabDocument | 'keepViewState' | 'readAnswered' | 'failureMessage' | 'originsShown'>;
 
 /** What a tab's document gives its panel's messages. */
 export type TabDocument = Pick<RouteRecordPanelMessageDeps, 'titleFromRead' | 'plugin' | 'documentText'>;
@@ -92,7 +92,7 @@ export function routerDepsForTab(
     titleFromRead: (formKey, columns) => { if (tab.isOpen) document.titleFromRead(formKey, columns); },
     keepViewState: (state) => { tab.keepPlace(state); },
     readAnswered: (formKey, columns, complete, reasons) => { tab.answered(formKey, columns, complete, reasons); },
-    readFailed: (reason) => tab.failed(reason),
+    failureMessage: (reason) => tab.failureMessage(reason),
   };
 }
 
@@ -208,7 +208,6 @@ async function answerRecordLoad(
   tellAnswered(deps, m, read, listed, pluginActive, failures.status === 'fulfilled' ? failures.value : []);
 }
 
-// A read mEdit has no load order for is not read yet while one is on its way, and is no failure to write down.
 function answerFailed(
   deps: RouteRecordPanelMessageDeps,
   m: Extract<WebviewToExtension, { type: typeof WEBVIEW_TO_EXTENSION.REQUEST_RECORD_LOAD }>,
@@ -217,7 +216,7 @@ function answerFailed(
   if (read.failed === 'no-load-order' && deps.loadOrderComing()) return;
   const reason = failureReason(read);
   if (read.failed !== 'no-load-order') deps.channel.warn(`Failed to read ${m.formKey}: ${reason}`);
-  deps.reply({ type: EXTENSION_TO_WEBVIEW.RECORD_LOAD_ANSWERED, requestId: m.requestId, ok: false, reason, message: deps.readFailed(reason) });
+  deps.reply({ type: EXTENSION_TO_WEBVIEW.RECORD_LOAD_ANSWERED, requestId: m.requestId, ok: false, reason, message: deps.failureMessage(reason) });
 }
 
 function tellAnswered(

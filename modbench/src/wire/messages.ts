@@ -246,7 +246,7 @@ export type RecordLoadAnswer =
       ok: true;
       plugins: components['schemas']['PluginResponse'][] | null;
       comparisonComplete: boolean;
-      // The words above the grid: the last good read, when a shown plugin mEdit cannot read has one. Absent when there is none.
+      // The words above the grid: the last good read, when a shown plugin mEdit cannot read has one.
       message?: string;
       documentPlugin: PluginAddress;
       // The repository state of each origin in the comparison that names a mod, read from the
