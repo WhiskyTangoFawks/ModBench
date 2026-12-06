@@ -65,7 +65,7 @@ interface HttpMEditClientDeps {
   backend?: Omit<BackendLifecycleOptions, 'onOutput' | 'serilogLevelArgs' | 'log'>;
   /** Where the spawned backend's output goes, and whose level it is spawned at. */
   backendLog: BackendLogChannel;
-  /** The folder of the Python API and the default scripts, which a program's PYTHONPATH holds first. */
+  /** The folder of the Python API and the default scripts. */
   scriptsFolder: string;
   /** Overrides the production fetch (undici, unlimited timeouts) — a test scripts the backend's
    *  HTTP responses through this. */

@@ -1023,7 +1023,7 @@ describe('a gesture the agent runs', () => {
     it('runs a default script by its name (scripts.md, Default scripts, story 1)', async () => {
       const file = outputFileOf(await building([PYTHON, '-m', 'clean']));
 
-      assert.match(readFileSync(file, 'utf8'), /Usage: python -m clean PLUGIN \[MOD\]/);
+      assert.match(readFileSync(file, 'utf8'), /Usage: PYTHON -m clean PLUGIN \[MOD\]/);
     });
 
     it('stops every program its step started when the agent cancels it, so none writes to the mod\'s folder after (source.md, Build, story 22)', async () => {

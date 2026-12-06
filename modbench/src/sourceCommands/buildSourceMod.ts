@@ -155,7 +155,7 @@ async function stampsIn(adapter: Adapter, folder: string): Promise<ReadonlyMap<s
   return stamps;
 }
 
-// Build, story 3: each file a step that runs outside mEdit makes or changes is made by it.
+// source.md, Build, story 3: each file a command step makes or changes is made by it.
 async function stepRan(adapter: Adapter, mod: SourceModToBuild, whyFailed: () => Promise<string | undefined>, made: Map<string, Made>): Promise<string | undefined> {
   const before = await stampsIn(adapter, mod.folder);
   const failed = await whyFailed();
@@ -163,7 +163,7 @@ async function stepRan(adapter: Adapter, mod: SourceModToBuild, whyFailed: () =>
   return failed;
 }
 
-// Build, story 3: an archive packing a file a run made holds bytes that follow the run, so it is recorded by its path alone.
+// source.md, Build, story 3: an archive packing a file a command step made holds bytes that follow the step, so it is recorded by its path alone.
 function packedByARun(archives: readonly { readonly path: string; readonly files: readonly string[] }[], made: ReadonlyMap<string, Made>): Set<string> {
   const ran = [...made].filter(([, how]) => how === 'byARun').map(([path]) => path.toLowerCase());
   const packsARun = ({ files }: { readonly files: readonly string[] }): boolean =>

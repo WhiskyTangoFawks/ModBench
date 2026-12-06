@@ -1,6 +1,6 @@
 // spec/formats/build-file.md, version 1: the build file as its schema states it.
 
-/** A step that runs `program`, found on the machine's PATH, with `args`, in the mod's folder (source.md, Build, story 13). */
+/** A step that runs `program`, found as `ProgramRun` in programs/programs.ts says, with `args`, in the mod's folder (source.md, Build, story 13). */
 export interface CommandStep {
   readonly kind: 'command';
   readonly program: string;

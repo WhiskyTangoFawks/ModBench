@@ -19,8 +19,8 @@ function namesOf(name: string, environment: InheritedEnvironment): string[] {
 const isFile = (path: string): Promise<boolean> => stat(path).then((stats) => stats.isFile(), () => false);
 const mayRun = (path: string): Promise<boolean> => access(path, constants.X_OK).then(() => true, () => false);
 
-/** The file `name` names, from `folder` when it is a path, else on PATH: the first that may run, else the first there, which
- *  says why it does not run as it starts. */
+/** The file `name` names, found as `ProgramRun` says: the first that may run, else the first there, which says why it does
+ *  not run as it starts. */
 export async function programFile(name: string, folder: string, environment: InheritedEnvironment): Promise<{ readonly file: string } | { readonly notOnPath: true } | { readonly notStarted: string }> {
   const isPath = name.includes('/') || (WINDOWS && name.includes('\\'));
   const folders = isPath ? [''] : (variableOf(environment, 'PATH') ?? '').split(delimiter).filter((entry) => entry !== '');

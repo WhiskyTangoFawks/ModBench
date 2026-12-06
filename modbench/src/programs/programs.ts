@@ -8,7 +8,7 @@ import { programFile, startOf } from './programFile';
 import { hostEnding, treeOf } from './programTree';
 
 interface ProgramRun {
-  /** A name on PATH, or a path from the folder. */
+  /** A name, found on PATH, or a path, from `folder`. */
   readonly program: string;
   readonly args: readonly string[];
   readonly folder: string;
