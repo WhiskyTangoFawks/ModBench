@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
-import type { InheritedEnvironment, MEditClient } from '../client';
+import type { MEditClient } from '../client';
 import { onSettingChange } from '../drivingLib/setting';
+import type { InheritedEnvironment } from '../ports/programEnvironment';
 
 export function reachMEditFromTerminals(
   collection: Pick<vscode.GlobalEnvironmentVariableCollection, 'persistent' | 'replace' | 'clear'>,
@@ -8,7 +9,7 @@ export function reachMEditFromTerminals(
 ): vscode.Disposable {
   collection.persistent = false;
   const replace = () => {
-    for (const [name, value] of Object.entries(client.programEnvironment()?.(terminalsInherit()) ?? {})) collection.replace(name, value);
+    for (const [name, value] of Object.entries(variablesToReachMEdit(client))) collection.replace(name, value);
   };
   replace();
   const stopWatching = onTerminalEnvChange(replace);
@@ -16,8 +17,10 @@ export function reachMEditFromTerminals(
   return { dispose: () => { stopHearing(); stopWatching.dispose(); collection.clear(); } };
 }
 
-/** What a terminal of this window inherits, which the environment Modbench hands it builds on. */
-export function terminalsInherit(): InheritedEnvironment {
+/** The variables a terminal of this window gets to reach mEdit, over what it inherits; none until mEdit's port is known. */
+export const variablesToReachMEdit = (client: Pick<MEditClient, 'programEnvironment'>): Record<string, string> => client.programEnvironment()?.(terminalsInherit()) ?? {};
+
+function terminalsInherit(): InheritedEnvironment {
   const env = vscode.workspace.getConfiguration('terminal.integrated').get<Record<string, string | null>>(terminalEnvSetting());
   return { PYTHONPATH: env?.PYTHONPATH ?? process.env.PYTHONPATH };
 }

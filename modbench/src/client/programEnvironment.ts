@@ -1,5 +1,5 @@
 import { delimiter } from 'node:path';
-import type { ProgramEnvironment } from './MEditClient';
+import type { ProgramEnvironment } from '../ports/programEnvironment';
 
 /** PYTHONPATH holds the scripts folder first and no empty entry, which Python reads as the working directory.
  *  PYTHONUNBUFFERED makes a Python program's output reach its file as it runs. */

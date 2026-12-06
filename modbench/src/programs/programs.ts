@@ -3,7 +3,8 @@ import { access, mkdir, writeFile } from 'node:fs/promises';
 import { once } from 'node:events';
 import { join } from 'node:path';
 import { errorMessage } from '../ports/errorMessage';
-import { programFile, startOf, type Environment } from './programFile';
+import type { ProgramEnvironment } from '../ports/programEnvironment';
+import { programFile, startOf } from './programFile';
 import { hostEnding, treeOf } from './programTree';
 
 interface ProgramRun {
@@ -11,10 +12,9 @@ interface ProgramRun {
   readonly program: string;
   readonly args: readonly string[];
   readonly folder: string;
-  /** The variables the program gets over the environment it inherits. */
-  readonly variables: (inherited: Environment) => Record<string, string>;
-  /** Ends the programs the runs given it started, and those under them as programTree.ts finds them, even once their run
-   *  has ended; a run it ends answers `stopped`. */
+  readonly variables: ProgramEnvironment;
+  /** Ends the programs the runs given it started, and those under them as linuxTree.ts and windowsTree.ts find them, even
+   *  once their run has ended; a run it ends answers `stopped`. */
   readonly stop?: AbortSignal;
 }
 
@@ -34,7 +34,7 @@ export interface Programs {
 
 // No shell gives an argument more than its text. A spawn refuses some programs and arguments as it is called, and
 // the rest as an error after.
-async function ran(file: string, { program, args, folder, variables, stop }: ProgramRun): Promise<ProgramEnd> {
+async function runInto(file: string, { program, args, folder, variables, stop }: ProgramRun): Promise<ProgramEnd> {
   // A spawn in a folder that does not exist reads as one of a program that does not.
   const noFolder = await access(folder).then(() => undefined, errorMessage);
   if (noFolder !== undefined) return { notStarted: noFolder };
@@ -76,7 +76,7 @@ export function programsIn(folder: string): Programs {
       const file = join(folder, `${name}.log`);
       await mkdir(folder, { recursive: true });
       await writeFile(file, '');
-      return { file, run: (run) => ran(file, run) };
+      return { file, run: (run) => runInto(file, run) };
     },
   };
 }

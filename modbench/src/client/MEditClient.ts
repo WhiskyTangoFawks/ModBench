@@ -1,4 +1,5 @@
 import type { Message } from '../ports/phrase';
+import type { ProgramEnvironment } from '../ports/programEnvironment';
 import type { components } from '../wire/generated/api';
 import {
   type PluginMetadata, type PluginDiagnosisReport,
@@ -46,11 +47,6 @@ export interface RecordIndexProgress {
   /** Why mEdit refuses the load order, as a work-done report ends with its message. */
   readonly refusal?: LoadOrderRefusal;
 }
-
-/** The environment a program inherits. */
-export type InheritedEnvironment = Readonly<Record<string, string | undefined>>;
-/** The variables a program needs to reach mEdit, over the environment it inherits. */
-export type ProgramEnvironment = (inherited: InheritedEnvironment) => Record<string, string>;
 
 /** The backend process as the extension reports it: starting while it comes up, running while
  *  it answers, disconnected when it has gone, stopped when the extension took it down. */

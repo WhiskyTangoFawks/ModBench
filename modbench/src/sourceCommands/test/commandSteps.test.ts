@@ -36,7 +36,7 @@ describe('a command step', () => {
   it('runs its program in the mod\'s folder, each ${source} in an argument the mod source\'s folder, with what the mEdit client hands a program over what it inherits', async () => {
     const { programs, runs } = programsEnding();
 
-    expect(await commandSteps(programs, claimed(5000)).whyStepFailed(mod)(STEP)).toBeUndefined();
+    expect(await commandSteps(programs, claimed(5000)).stepRunnerOf(mod)(STEP)).toBeUndefined();
 
     expect(runs).toEqual([{
       file: '/logs/Mod.log', program: 'python', args: ['-m', 'clean', '/src/Mod/A.esp', '${sources}'], folder: '/mods/Mod',
@@ -47,7 +47,7 @@ describe('a command step', () => {
   it('runs nothing while mEdit\'s port is unknown, so its program never reaches another window\'s mEdit (scripts.md, Running a Modbench script, story 2)', async () => {
     const { programs, runs } = programsEnding();
 
-    expect(await commandSteps(programs, NO_MEDIT).whyStepFailed(mod)(STEP))
+    expect(await commandSteps(programs, NO_MEDIT).stepRunnerOf(mod)(STEP))
       .toBe("The build stopped as its step 'python' did not run: mEdit has no port yet, so the program could not reach it.");
     expect(runs).toEqual([]);
   });
@@ -55,7 +55,7 @@ describe('a command step', () => {
   it('names why a step did not run when its output could not be made', async () => {
     const programs: Programs = { output: () => Promise.reject(new Error('EACCES: permission denied')) };
 
-    expect(await commandSteps(programs, claimed(5000)).whyStepFailed(mod)(STEP))
+    expect(await commandSteps(programs, claimed(5000)).stepRunnerOf(mod)(STEP))
       .toBe("The build stopped as its step 'python' did not run: EACCES: permission denied.");
   });
 
@@ -67,26 +67,26 @@ describe('a command step', () => {
   ])('names why a step whose program %s failed, and the file that holds its output', async (_case, end, why) => {
     const { programs } = programsEnding({ python: end });
 
-    expect(await commandSteps(programs, claimed(5000)).whyStepFailed(mod)(STEP)).toBe(why);
+    expect(await commandSteps(programs, claimed(5000)).stepRunnerOf(mod)(STEP)).toBe(why);
   });
 
   it('stops its program when the build is stopped, naming the step the build was stopped during and the file that holds its output', async () => {
     const [{ programs }, stop] = [programsEnding(), new AbortController()];
     stop.abort();
 
-    expect(await commandSteps(programs, claimed(5000)).whyStepFailed(mod, stop.signal)(STEP))
+    expect(await commandSteps(programs, claimed(5000)).stepRunnerOf(mod, stop.signal)(STEP))
       .toBe("The build was stopped during its step 'python'; its output is in '/logs/Mod.log'.");
   });
 
   it('puts the output of each command step of one build in one file, emptied for the next build', async () => {
     const { programs, outputs, runs } = programsEnding();
     const steps = commandSteps(programs, claimed(5000));
-    const build = steps.whyStepFailed(mod);
+    const build = steps.stepRunnerOf(mod);
     await build(STEP);
     await build({ kind: 'command', program: 'optimise', args: [] });
     const ofOneBuild = [...outputs];
 
-    await steps.whyStepFailed(mod)(STEP);
+    await steps.stepRunnerOf(mod)(STEP);
 
     expect([ofOneBuild, outputs, runs.map(({ file }) => file)]).toEqual([['Mod'], ['Mod', 'Mod'], ['/logs/Mod.log', '/logs/Mod.log', '/logs/Mod.log']]);
   });
