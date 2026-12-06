@@ -103,10 +103,8 @@ internal static class ProblemsPanel
             .Where(problem => stopped.All(failure => failure.SourceRelativePath != problem.SourceRelativePath))
             .Select(problem => new SourceProblem(problem.FormKey, null, null, problem.SourceRelativePath, problem.Message));
 
-    // A held reason is the plugin file's problem, on the header's line, when its source tree places the header. It is the
-    // answer's failure too when its rows are the last good read's, and when no tree places it, it is the failure.
-    // A row that fails to place is a problem on the plugin file, naming why, since its file is not known; with no
-    // header placed, the failure is the answer's failure. A held reason is the plugin file's problem when a tree places the header.
+    // A failed row is a problem on the plugin file when a tree places the header, and its reason is the answer's failure
+    // otherwise. A held reason follows the same rule, so neither is dropped.
     private static PluginProblems ProblemsOf(
         PluginAddress plugin, GameRelease release, IReadOnlyList<SourceFileFailure>? laterReadFailure, string? heldFailure, bool hasIndexedRows,
         string? headerPath, List<SourceProblem> stoppedAt, List<MissingReferenceOnFile> rows, IReadOnlyDictionary<string, string> unreadable,
@@ -120,13 +118,16 @@ internal static class ProblemsPanel
             row.Reference.FormKey, row.Reference.TargetFormKey, row.Reference.FieldPath, headerPath, $"{row.Reference.FieldPath}: {row.Failure}")));
         if (headerPlacementFailure is not null) unfiled.Add(headerPlacementFailure);
         if (heldFailure is not null && headerPath is not null) problems.Add(new SourceProblem(null, null, null, headerPath, heldFailure));
+        var unplacedHeld = headerPath is null ? heldFailure : null;
 
-        if (laterReadFailure is { } files) return new(plugin, problems, ReadFailures.LaterRead(files), ProblemsFailureKind.LaterRead);
-        if (unfiled.Count > 0) return new(plugin, problems, string.Join(" ", unfiled), ProblemsFailureKind.Placement);
+        if (laterReadFailure is { } files) return new(plugin, problems, Say([ReadFailures.LaterRead(files), .. unfiled, unplacedHeld]), ProblemsFailureKind.LaterRead);
+        if (unfiled.Count > 0) return new(plugin, problems, Say([.. unfiled, unplacedHeld]), ProblemsFailureKind.Placement);
         if (heldFailure is null) return new(plugin, problems);
         if (hasIndexedRows) return new(plugin, problems, heldFailure, ProblemsFailureKind.LaterRead);
-        return new(plugin, problems, headerPath is null ? heldFailure : null);
+        return new(plugin, problems, unplacedHeld);
     }
+
+    private static string Say(params string?[] parts) => string.Join(" ", parts.OfType<string>());
 
     private static string? HeaderPathOf(RegisteredPlugin plugin, ISourceRepositoryReads? repository) =>
         repository is not null && repository.RelativePathOf(plugin.Key, PluginHeader.IdentityOf(plugin.Name)).Holds(out var placed, out _) ? placed : null;
