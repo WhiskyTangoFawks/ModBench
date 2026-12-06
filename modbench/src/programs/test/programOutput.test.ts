@@ -99,6 +99,18 @@ describe('a program run into an output', () => {
     expect([end, await eventually(tree.ended), writtenIn(folder)]).toEqual([{ stopped: true }, true, atEnd]);
   });
 
+  onWindows.it('(only Windows keeps a folder in use from being deleted) answers that it was stopped only once every program of its run has ended, so its folder can be deleted then', async () => {
+    const [folder, output, stop] = [aFolder(), await programsIn(aFolder()).output('Mod'), new AbortController()];
+    const running = output.run({ program: 'node', args: (await writingTree(folder)).args, folder, variables: NO_VARIABLES, stop: stop.signal });
+    expect(await eventually(() => writtenIn(folder).every((size) => size > 0))).toBe(true);
+
+    stop.abort();
+    const end = await running;
+    rmSync(folder, { recursive: true });
+
+    expect([end, existsSync(folder)]).toEqual([{ stopped: true }, false]);
+  });
+
   it('leaves a run under another stop writing, when its run is stopped', async () => {
     const [folder, other, output, stop, otherStop] = [aFolder(), aFolder(), await programsIn(aFolder()).output('Mod'), new AbortController(), new AbortController()];
     const [tree, otherTree] = [await writingTree(folder), await writingTree(other)];

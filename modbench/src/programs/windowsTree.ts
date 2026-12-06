@@ -14,19 +14,46 @@ public static class Jobs {
   [DllImport("kernel32.dll")] static extern IntPtr CreateJobObjectW(IntPtr attributes, IntPtr name);
   [DllImport("kernel32.dll")] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
   [DllImport("kernel32.dll")] static extern bool TerminateJobObject(IntPtr job, uint exitCode);
+  [DllImport("kernel32.dll")] static extern bool QueryInformationJobObject(IntPtr job, int infoClass, IntPtr info, int length, IntPtr returned);
   [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+  [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+  const int JobObjectBasicProcessIdList = 3;
+  const uint SYNCHRONIZE = 0x00100000, INFINITE = 0xFFFFFFFF;
   static readonly Dictionary<string, IntPtr> jobs = new Dictionary<string, IntPtr>();
+  // A job's process list holds two counts, then the ids of as many of its processes as fit.
+  static readonly int listSize = 8 + 1024 * IntPtr.Size;
+  static readonly IntPtr list = Marshal.AllocHGlobal(listSize);
   static void Assign(string name, int pid) {
     if (!jobs.ContainsKey(name)) jobs[name] = CreateJobObjectW(IntPtr.Zero, IntPtr.Zero);
     var process = OpenProcess(0x0101, false, pid);
     AssignProcessToJobObject(jobs[name], process);
     CloseHandle(process);
   }
+  static List<IntPtr> Opened(IntPtr job) {
+    Marshal.WriteInt64(list, 0);
+    QueryInformationJobObject(job, JobObjectBasicProcessIdList, list, listSize, IntPtr.Zero);
+    var opened = new List<IntPtr>();
+    for (var at = 0; at < Marshal.ReadInt32(list, 4); at++) {
+      var process = OpenProcess(SYNCHRONIZE, false, Marshal.ReadIntPtr(list, 8 + at * IntPtr.Size).ToInt32());
+      if (process != IntPtr.Zero) opened.Add(process);
+    }
+    return opened;
+  }
+  // TerminateJobObject only begins each program's end, and Windows keeps its folder and files in use until it has ended.
+  // A job lists no program once it begins to end, so each is opened first.
   static void Stop(string name) {
     IntPtr job;
     if (!jobs.TryGetValue(name, out job)) return;
-    TerminateJobObject(job, 1);
+    List<IntPtr> running;
+    do {
+      running = Opened(job);
+      TerminateJobObject(job, 1);
+      foreach (var process in running) {
+        WaitForSingleObject(process, INFINITE);
+        CloseHandle(process);
+      }
+    } while (running.Count > 0);
     CloseHandle(job);
     jobs.Remove(name);
   }
