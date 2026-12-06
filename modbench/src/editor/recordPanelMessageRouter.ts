@@ -216,9 +216,12 @@ async function answerRecordLoad(
     answerFailed(deps, m, read);
     return;
   }
-  deps.failedReads.landed(m.formKey);
+  deps.failedReads.landed(recordReadKey(deps.plugin, m.formKey));
   tellAnswered(deps, m, read, listed, pluginActive, isReadFailed(failuresRead) ? [] : failuresRead);
 }
+
+/** The key of a record read: the record in that plugin, and a plugin is its address (ADR-0012). */
+const recordReadKey = (plugin: PluginAddress, formKey: string): string => `${columnKey(plugin)} ${formKey}`;
 
 /** A settled read's answer, a rejection as a local failure; a failed one is logged under `key` (ADR-0019). */
 function settledRead<T>(
@@ -243,7 +246,7 @@ function answerFailed(
 ): void {
   if (read.failed === 'no-load-order' && deps.loadOrderComing()) return;
   const reason = failureReason(read);
-  deps.failedReads.failed(m.formKey, `Failed to read ${m.formKey}: ${reason}`, reason);
+  deps.failedReads.failed(recordReadKey(deps.plugin, m.formKey), `Failed to read ${m.formKey} in ${deps.plugin.name} (${deps.plugin.origin}): ${reason}`, reason);
   deps.reply({ type: EXTENSION_TO_WEBVIEW.RECORD_LOAD_ANSWERED, requestId: m.requestId, ok: false, reason, message: deps.lastGoodReadWhenFailed(reason) });
 }
 

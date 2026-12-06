@@ -256,7 +256,7 @@ describe('what a record tab\'s webview posts', () => {
       await readAnswered(tab);
 
       expect(lastLoadAnswer(tab)).toEqual({ type: 'recordLoadAnswered', requestId: 'r1', ok: false, reason: 'No load order has been received.' });
-      expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${GUN}: No load order has been received.`);
+      expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${GUN} in A.esp (ModA): No load order has been received.`);
     });
 
     it('reads again when Modbench declines to hand a load order, and is then failed', async () => {
@@ -270,7 +270,7 @@ describe('what a record tab\'s webview posts', () => {
       tab.receive({ ...loadRequest, requestId: 'r2' });
       await readAnswered(tab, 'r2');
       expect(lastLoadAnswer(tab)).toEqual({ type: 'recordLoadAnswered', requestId: 'r2', ok: false, reason: 'No load order has been received.' });
-      expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${GUN}: No load order has been received.`);
+      expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${GUN} in A.esp (ModA): No load order has been received.`);
     });
 
     it('reads again on a refusal status once no load order is coming', async () => {
@@ -313,7 +313,7 @@ describe('what a record tab\'s webview posts', () => {
     tab.receive(request('r1'));
 
     await settled(() => expect(loadAnswered(tab)).toEqual([expect.objectContaining({ requestId: 'r1', ok: false, reason: 'boom' })]));
-    expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${GUN}: boom`);
+    expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${GUN} in A.esp (ModA): boom`);
   });
 
   it('writes its line when the plugins\' load failures cannot be read, and still answers the record (ADR-0019)', async () => {
@@ -358,7 +358,7 @@ describe('what a record tab\'s webview posts', () => {
     second.receive(loadRequest);
 
     await settled(() => expect([loadAnswered(first), loadAnswered(second)]).toEqual([[expect.anything()], [expect.anything()]]));
-    expect(outputChannel.warn.mock.calls.filter(([line]) => line === `Failed to read ${GUN}: boom`)).toHaveLength(1);
+    expect(outputChannel.warn.mock.calls.filter(([line]) => line === `Failed to read ${GUN} in A.esp (ModA): boom`)).toHaveLength(1);
   });
 
   it('writes its line again when the same failure follows a read that landed in between', async () => {
@@ -367,7 +367,7 @@ describe('what a record tab\'s webview posts', () => {
     mEdit.setQueryFailureOnce('getComparison', { failed: 'refused', refusal: 'boom' });
     const { open, outputChannel } = makeEditor(mEdit);
     const tab = open(GUN);
-    const boomLines = () => outputChannel.warn.mock.calls.filter(([line]) => line === `Failed to read ${GUN}: boom`);
+    const boomLines = () => outputChannel.warn.mock.calls.filter(([line]) => line === `Failed to read ${GUN} in A.esp (ModA): boom`);
 
     tab.receive(loadRequest);
     await settled(() => expect(boomLines()).toHaveLength(1));
@@ -379,6 +379,23 @@ describe('what a record tab\'s webview posts', () => {
     tab.receive({ ...loadRequest, requestId: 'r3' });
 
     await settled(() => expect(boomLines()).toHaveLength(2));
+  });
+
+  it('writes a line for each plugin of one filename that fails the same record read, each naming its plugin (ADR-0012)', async () => {
+    const mEdit = new InMemoryMEditClient();
+    mEdit.setQueryAnswer('getPlugins', activeA);
+    mEdit.setQueryAnswer('getPluginsIndexing', []);
+    mEdit.setQueryFailure('getComparison', { failed: 'refused', refusal: 'boom' });
+    const { openDocument, outputChannel } = makeEditor(mEdit);
+    const modB = editorVscode.Uri.from({ scheme: 'modbench-rendered', path: '/ModB/A.esp/Gun.json', query: `formKey=${GUN.replace(':', '%3A')}&name=A.esp&origin=ModB` });
+    const [fromA, fromB] = [await openDocument(renderedUri(GUN, 'Gun.json'), { getText: () => '{}' }), await openDocument(modB, { getText: () => '{}' })];
+
+    fromA.receive(loadRequest);
+    fromB.receive(loadRequest);
+
+    await settled(() => expect(outputChannel.warn.mock.calls.map(([line]) => line)).toEqual([
+      `Failed to read ${GUN} in A.esp (ModA): boom`, `Failed to read ${GUN} in A.esp (ModB): boom`,
+    ]));
   });
 
   it.each([
@@ -700,7 +717,7 @@ describe('what a record tab\'s webview posts', () => {
       await readAnswered(tab);
 
       expect(loadAnswered(tab)).toEqual([{ type: 'recordLoadAnswered', requestId: 'r1', ok: false, reason: 'mEdit could not be reached.' }]);
-      expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${GUN}: mEdit could not be reached.`);
+      expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${GUN} in A.esp (ModA): mEdit could not be reached.`);
       expect(tab.title).toBe(GUN);
     });
   });
