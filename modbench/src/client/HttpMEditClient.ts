@@ -2,6 +2,7 @@ import { indexingMakesLate, trackLateness, trackProgress } from './lateness';
 import type { components } from '../wire/generated/api';
 import type { RecordEditEnvelope } from '../wire/messages';
 import { SILENT_LOG, type Log } from '../ports/log';
+import type { ProgramEnvironment } from '../ports/programEnvironment';
 import {
   createApiClient, errorText, isSettled, isTerminalLoadOrderStatusFor, openNotificationStream,
   toLoadOrderStatus, type ApiClient, type LoadOrderStatus, type CompareResult, type CompareRecordsAnswer, type CopyText,
@@ -26,7 +27,7 @@ import {
   type ArchiveContents, type BackendStatus, type CellChildRecords, type BuildFacts, type BuildMod, type BuildOutcome,
   type Submodule, type SubmodulesCloned, type PluginFilesFlagged, type PluginFileToFlag,
   type ContainerChildSummary, type InteriorCellBlock, type LaunchOutcome, type LoadOrderOutcome,
-  type LoadOrderSnapshot, type MEditClient, type ProgramEnvironment, type ReadCancellation, type RecordIndexChange, type RecordIndexProgress, type FilterCleared, type IndexOfPlugin,
+  type LoadOrderSnapshot, type MEditClient, type ReadCancellation, type RecordIndexChange, type RecordIndexProgress, type FilterCleared, type IndexOfPlugin,
   type PluginDiagnosisReport, type PluginMetadata, type PluginRecordTypeCount, type PluginIndexedState, type PluginFilePaths, type PluginProblems, type RecordTypeChoice, type RenderedDocument, type CopyDocument, type DocumentName,
   type RebuildIndexOutcome, type CopyChangesOutcome, type CopyMode,
   type GridPosition, type RecordAt, type CreateChangesOutcome, type RecordEditChangesOutcome, type RecordPage, type DeleteChangesOutcome, type UnsavedDocumentChange, type RenameSourceChangesOutcome, type RenameSourceAsked,

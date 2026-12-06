@@ -218,11 +218,11 @@ async function builtByItsSteps(deps: BuildDeps, mod: SourceModToBuild, pass: Bui
   const made = new Map<string, Made>();
   let outcome: ModBuilt = { mod: mod.name, compiled: [], refused: [], archivesRefused: [] };
   const ran = (failure?: string): Ran => ({ outcome, made, ...failure === undefined ? {} : { failure } });
-  const whyStepFailed = deps.steps.whyStepFailed(mod, pass.signal);
+  const runStep = deps.steps.stepRunnerOf(mod, pass.signal);
   for (const [at, step] of mod.buildFile.steps.entries()) {
     if (pass.signal?.aborted) return ran(`The build was stopped before its step ${at + 1}.`);
     if (step.kind === 'command') {
-      const failed = await stepRan(deps.adapter, mod, () => whyStepFailed(step), made);
+      const failed = await stepRan(deps.adapter, mod, () => runStep(step), made);
       if (failed !== undefined) return ran(failed);
       continue;
     }

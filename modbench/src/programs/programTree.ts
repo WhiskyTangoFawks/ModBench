@@ -1,9 +1,8 @@
-import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
-import { createInterface } from 'node:readline';
+import type { ChildProcess, SpawnOptions } from 'node:child_process';
+import { LINUX_TREES } from './linuxTree';
+import { WINDOWS_TREES } from './windowsTree';
 
-interface ProgramTree {
+export interface ProgramTree {
   /** Why no program may start in the tree, as nothing could stop it. */
   readonly refused: () => Promise<string | undefined>;
   readonly spawned: (command: string, args: readonly string[], options: SpawnOptions) => ChildProcess;
@@ -11,181 +10,18 @@ interface ProgramTree {
   readonly stopped: Promise<void>;
 }
 
+/** How a platform holds the programs of a run and those under them. */
+export interface PlatformTrees {
+  /** A tree that ends its programs once `stopping` settles. */
+  readonly treeOf: (stopping: Promise<void>) => ProgramTree;
+  /** Stops every program any tree holds. */
+  readonly stopEvery: () => Promise<void>;
+}
+
+const PLATFORM = process.platform === 'win32' ? WINDOWS_TREES : LINUX_TREES;
+
 const aborted = (stop: AbortSignal): Promise<void> =>
   stop.aborted ? Promise.resolve() : new Promise((resolve) => { stop.addEventListener('abort', () => { resolve(); }, { once: true }); });
-
-const killed = (pid: number): void => {
-  try {
-    process.kill(pid, 'SIGKILL');
-  } catch {
-    // It has ended, or this user may not end it.
-  }
-};
-
-// Signal 0 tests whether a signal would reach the group.
-const emptied = (group: number): boolean => {
-  try {
-    process.kill(-group, 0);
-    return false;
-  } catch {
-    return true;
-  }
-};
-
-async function holding(mark: string): Promise<number[]> {
-  const pids = (await readdir('/proc').catch(() => [])).filter((entry) => /^\d+$/.test(entry));
-  const marked = await Promise.all(pids.map(async (pid) =>
-    (await readFile(`/proc/${pid}/environ`, 'utf8').catch(() => '')).split('\0').some((variable) => variable.startsWith(mark))));
-  return pids.filter((_, at) => marked[at]).map(Number);
-}
-
-// Every tree's value starts with the extension host's, so one read of /proc finds a tree's programs or every tree's.
-const [NAME, HOST_PREFIX] = ['MODBENCH_PROGRAM_TREE', `${randomUUID()}/`];
-const treeOfGroup = new Map<number, string>();
-
-// A group's number goes to another program once the group is empty, so it is forgotten then. Pids are handed out in
-// turn, so a freed number seldom comes round within the quarter second before the next look.
-function forgottenOnceEmpty(group: number): void {
-  if (emptied(group)) treeOfGroup.delete(group);
-  else setTimeout(() => { forgottenOnceEmpty(group); }, 250).unref();
-}
-
-// A program can leave its process group, as Wine starts one with a console of its own, and start another while /proc
-// is read.
-async function killedUnder(value: string): Promise<void> {
-  for (const [group, tree] of treeOfGroup) if (tree.startsWith(value)) killed(-group);
-  const mark = `${NAME}=${value}`;
-  const sent = new Set<number>();
-  let unsent: number[];
-  do {
-    unsent = (await holding(mark)).filter((each) => !sent.has(each));
-    for (const each of unsent) {
-      sent.add(each);
-      killed(each);
-    }
-  } while (unsent.length > 0);
-}
-
-function markedTree(stop: AbortSignal): ProgramTree {
-  const value = `${HOST_PREFIX}${randomUUID()}`;
-  return {
-    refused: () => Promise.resolve(undefined),
-    spawned: (command, args, options) => {
-      const root = spawn(command, args, { ...options, env: { ...options.env, [NAME]: value }, detached: true });
-      const { pid } = root;
-      if (pid !== undefined) {
-        treeOfGroup.set(pid, value);
-        root.once('exit', () => { forgottenOnceEmpty(pid); });
-      }
-      return root;
-    },
-    stopped: aborted(stop).then(() => killedUnder(value)),
-  };
-}
-
-// Node reaches no job object, so one PowerShell holds every tree's. Its C# says `ready`, so a PowerShell whose Add-Type
-// failed never does.
-const HOLDER_SCRIPT = String.raw`
-Add-Type -TypeDefinition @'
-using System;
-using System.Collections.Generic;
-using System.Runtime.InteropServices;
-public static class Jobs {
-  [DllImport("kernel32.dll")] static extern IntPtr CreateJobObjectW(IntPtr attributes, IntPtr name);
-  [DllImport("kernel32.dll")] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr process);
-  [DllImport("kernel32.dll")] static extern bool TerminateJobObject(IntPtr job, uint exitCode);
-  [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
-  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
-  static readonly Dictionary<string, IntPtr> jobs = new Dictionary<string, IntPtr>();
-  static void Assign(string name, int pid) {
-    if (!jobs.ContainsKey(name)) jobs[name] = CreateJobObjectW(IntPtr.Zero, IntPtr.Zero);
-    var process = OpenProcess(0x0101, false, pid);
-    AssignProcessToJobObject(jobs[name], process);
-    CloseHandle(process);
-  }
-  static void Stop(string name) {
-    IntPtr job;
-    if (!jobs.TryGetValue(name, out job)) return;
-    TerminateJobObject(job, 1);
-    CloseHandle(job);
-    jobs.Remove(name);
-  }
-  public static void Serve() {
-    Console.Out.WriteLine("ready");
-    string line;
-    while ((line = Console.In.ReadLine()) != null) {
-      var words = line.Split(' ');
-      if (words[0] == "assign") Assign(words[1], int.Parse(words[2]));
-      else { Stop(words[1]); Console.Out.WriteLine("stopped"); }
-    }
-  }
-}
-'@
-[Jobs]::Serve()
-`;
-
-interface JobHolder {
-  readonly assign: (job: string, pid: number) => void;
-  readonly stop: (job: string) => Promise<void>;
-}
-
-let holder: Promise<JobHolder | undefined> | undefined;
-
-async function startedHolder(): Promise<JobHolder | undefined> {
-  const powershell = spawn('powershell', ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(HOLDER_SCRIPT, 'utf16le').toString('base64')], {
-    stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true,
-  });
-  const lines = createInterface({ input: powershell.stdout });
-  const answers = lines[Symbol.asyncIterator]();
-  const closed = new Promise<void>((resolve) => {
-    powershell.once('close', () => {
-      holder = undefined;
-      lines.close();
-      resolve();
-    });
-  });
-  powershell.once('error', () => undefined);
-  powershell.stdin.on('error', () => undefined);
-  if ((await answers.next()).value !== 'ready') {
-    // Its output ends before it closes, and the next run starts another only once it has.
-    await closed;
-    return undefined;
-  }
-  return {
-    assign: (job, pid) => { powershell.stdin.write(`assign ${job} ${pid}\n`); },
-    stop: async (job) => {
-      powershell.stdin.write(`stop ${job}\n`);
-      await answers.next();
-    },
-  };
-}
-
-const everyJob = new Set<string>();
-
-// A program joins its job only once it runs, so one it starts before that escapes; Windows loads a program more slowly
-// than the holder assigns it.
-function jobTree(stop: AbortSignal): ProgramTree {
-  const job = randomUUID();
-  const held = (): Promise<JobHolder | undefined> => (holder ??= startedHolder());
-  return {
-    refused: async () => (await held() === undefined ? 'the PowerShell that stops its programs did not start' : undefined),
-    spawned: (command, args, options) => {
-      const root = spawn(command, args, options);
-      const { pid } = root;
-      if (pid !== undefined) {
-        everyJob.add(job);
-        void held().then((jobs) => jobs?.assign(job, pid));
-      }
-      return root;
-    },
-    stopped: aborted(stop).then(async () => (await held())?.stop(job)),
-  };
-}
-
-async function jobsStopped(): Promise<void> {
-  const jobs = await holder;
-  for (const job of everyJob) await jobs?.stop(job);
-}
 
 let ending = false;
 
@@ -196,18 +32,17 @@ export const hostEnding = (): boolean => ending;
  *  (commands.md, A long gesture stops). */
 export function stopEveryProgram(): Promise<void> {
   ending = true;
-  return process.platform === 'win32' ? jobsStopped() : killedUnder(HOST_PREFIX);
+  return PLATFORM.stopEvery();
 }
 
 const NO_STOP = new AbortController().signal;
 const trees = new WeakMap<AbortSignal, ProgramTree>();
 
-/** Where the runs given `stop` put their programs: on Windows a job object; elsewhere each run's process group, and each
- *  program that holds the variable they hand down. */
+/** Where the runs given `stop` put their programs. */
 export function treeOf(stop: AbortSignal = NO_STOP): ProgramTree {
   let tree = trees.get(stop);
   if (tree === undefined) {
-    tree = process.platform === 'win32' ? jobTree(stop) : markedTree(stop);
+    tree = PLATFORM.treeOf(aborted(stop));
     trees.set(stop, tree);
   }
   return tree;

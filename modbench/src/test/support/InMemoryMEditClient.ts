@@ -1,13 +1,14 @@
 import { pluginAddressKey, type PluginAddress } from '../../wire/pluginAddress';
 import { EventEmitter, type Disposable } from '../../client/eventEmitter';
 import type {
-  MEditClient, ProgramEnvironment, RecordIndexChange, RecordIndexProgress, BackendStatus, LaunchOutcome, LoadOrderOutcome, LoadOrderSnapshot, UnsavedDocumentChange, WriteRefused,
+  MEditClient, RecordIndexChange, RecordIndexProgress, BackendStatus, LaunchOutcome, LoadOrderOutcome, LoadOrderSnapshot, UnsavedDocumentChange, WriteRefused,
   FilesSetAside,
 } from '../../client/MEditClient';
 import { createLoadOrderSender, type LoadOrderWire } from '../../client/loadOrderSender';
 import { isReadFailed, type ReadFailed } from '../../wire/readFailed';
 import { indexingMakesLate, trackLateness, trackProgress } from '../../client/lateness';
 import { programEnvironmentOf } from '../../client/programEnvironment';
+import type { ProgramEnvironment } from '../../ports/programEnvironment';
 
 // A change signal waits for the snapshots handed before it to be answered, so no test waits on the cap's clock.
 const LONGEST_TIMER_MS = 2 ** 31 - 1;

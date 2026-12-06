@@ -9,7 +9,7 @@ export function recordingSteps(failures: Readonly<Record<string, string>> = {}):
   const runs: StepRun[] = [];
   return {
     runs,
-    whyStepFailed: ({ folder }, stop) => (step) => {
+    stepRunnerOf: ({ folder }, stop) => (step) => {
       runs.push({ step, folder });
       return Promise.resolve(stop?.aborted === true ? `The build was stopped during its step '${step.program}'.` : failures[folder]);
     },

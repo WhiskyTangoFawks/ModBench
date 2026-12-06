@@ -1,5 +1,6 @@
-import type { MEditClient, ProgramEnvironment } from '../client';
+import type { MEditClient } from '../client';
 import type { InstanceAdapter } from '../instanceAdapter/instanceAdapter';
+import type { ProgramEnvironment } from '../ports/programEnvironment';
 
 const LINE = /^(\s*(?:export\s+)?)(\w+)(\s*=\s*)(.*?)(\r?\n)?$/;
 const VALUE = /^(?:(["'])(.*?)\1|(.*?))(\s+#.*)?\s*$/;

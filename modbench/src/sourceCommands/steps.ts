@@ -1,6 +1,7 @@
-import type { MEditClient, ProgramEnvironment } from '../client';
+import type { MEditClient } from '../client';
 import type { CommandStep } from '../manifestAdapter/manifestAdapter';
 import { errorMessage } from '../ports/errorMessage';
+import type { ProgramEnvironment } from '../ports/programEnvironment';
 import type { ProgramEnd, ProgramOutput, Programs } from '../programs/programs';
 
 interface StepMod {
@@ -11,9 +12,9 @@ interface StepMod {
 
 /** A build file's command steps, which run outside mEdit (source.md, Build, story 13). */
 export interface CommandSteps {
-  /** Runs each command step of one build of `mod` in its folder until `stop`, answering why the build stopped at it. The
-   *  build's command steps write to one file, which its first empties (story 21). */
-  readonly whyStepFailed: (mod: StepMod, stop?: AbortSignal) => (step: CommandStep) => Promise<string | undefined>;
+  /** What runs each command step of one build of `mod` in its folder until `stop`, answering why the build stopped at it.
+   *  The build's command steps write to one file, which its first empties (story 21). */
+  readonly stepRunnerOf: (mod: StepMod, stop?: AbortSignal) => (step: CommandStep) => Promise<string | undefined>;
 }
 
 const failedAt = (program: string, why: string): string => `The build stopped as its step '${program}' ${why}.`;
@@ -36,7 +37,7 @@ export function commandSteps(programs: Programs, mEdit: Pick<MEditClient, 'progr
     return why === undefined ? undefined : failedAt(program, `${why}; ${outputIsIn}`);
   };
   return {
-    whyStepFailed: (mod, stop) => {
+    stepRunnerOf: (mod, stop) => {
       let output: Promise<ProgramOutput> | undefined;
       return (step) => {
         // scripts.md, Running a Modbench script, story 2: what the program inherits may name another window's mEdit.

@@ -228,9 +228,9 @@ describe('sourceCommands build, in mod order', () => {
     });
     const steps = recordingSteps();
     const logging: CommandSteps = {
-      whyStepFailed: (mod) => async (ran) => {
+      stepRunnerOf: (mod) => async (ran) => {
         log.push(`step in ${mod.folder === folderOf('ModB') ? 'ModB' : mod.folder} ${await recorded('ModB') === undefined ? 'before' : 'after'} its manifest`);
-        return steps.whyStepFailed(mod)(ran);
+        return steps.stepRunnerOf(mod)(ran);
       },
     };
 
@@ -272,9 +272,9 @@ describe('sourceCommands build, in mod order', () => {
     await writeBuildFile(folders.sources.ModB, buildFileOf({ steps: [{ kind: 'command', program: 'optimise', args: [] }] }));
     const [client, stop, steps] = [new InMemoryMEditClient(), new AbortController(), recordingSteps()];
     buildingEach(client);
-    const stoppedDuring: CommandSteps = { whyStepFailed: (mod, signal) => (step) => {
+    const stoppedDuring: CommandSteps = { stepRunnerOf: (mod, signal) => (step) => {
       stop.abort();
-      return steps.whyStepFailed(mod, signal)(step);
+      return steps.stepRunnerOf(mod, signal)(step);
     } };
 
     const outcome = await sourceCommands({ client, adapter: winningFirst(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: stoppedDuring, trash: vi.fn() })
@@ -668,10 +668,10 @@ async function aSourceMod(buildFile: Partial<BuildFile> = {}, made: readonly Mad
     return { landed: [{ mod: 'Mod', compiled: [], refused: [], archivesRefused: [], made: [...made] }], refused: [] };
   });
   const steps = recordingSteps();
-  const stepping: CommandSteps = { whyStepFailed: (mod) => async (ran) => {
+  const stepping: CommandSteps = { stepRunnerOf: (mod) => async (ran) => {
     await fileSystemClockMovedOn();
     const failed = await step();
-    return typeof failed === 'string' ? failed : steps.whyStepFailed(mod)(ran);
+    return typeof failed === 'string' ? failed : steps.stepRunnerOf(mod)(ran);
   } };
   const trashed: string[] = [];
   const inTrash: Record<string, string> = {};
