@@ -49,7 +49,6 @@ export interface RouteRecordPanelMessageDeps {
   // The panel's read of `formKey` is answered, and the webview shows that record from then on, with the
   // reasons of the plugins it shows that mEdit cannot read.
   readAnswered: (formKey: string, columns: readonly RecordCopy[], comparisonComplete: boolean, reasons: readonly string[]) => void;
-  // The Output lines of failed reads, shared by every tab (common.md, States, story 2).
   // A read that failed: the message the page shows above its grid (common.md, States, story 6).
   lastGoodReadWhenFailed: (reason: string) => string | undefined;
   // A refusal for want of a load order is not read yet while one is on its way.

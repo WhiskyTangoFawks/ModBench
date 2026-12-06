@@ -332,17 +332,17 @@ describe('what a record tab\'s webview posts', () => {
 
   it('tells the tab it may be late while the record index may be, from the index\'s change (common.md, States 11)', async () => {
     let indexLate = false;
-    const indexListeners: ((late: boolean) => void)[] = [];
+    let fireIndexLate: (late: boolean) => void = () => undefined;
     const index = {
       get recordIndexMayBeLate() { return indexLate; },
-      onDidChangeRecordIndexMayBeLate: (listener: (late: boolean) => void) => { indexListeners.push(listener); return { dispose: () => undefined }; },
+      onDidChangeRecordIndexMayBeLate: (listener: (late: boolean) => void) => { fireIndexLate = listener; return { dispose: () => undefined }; },
     };
     const { openDocument } = makeEditor(client(), undefined, NO_MODS, undefined, mayBeLateOr(new FakeInstance(instanceValueFixture(), 1), index));
     const tab = await openDocument(renderedUri(GUN, 'Gun.json'), { getText: () => '{}' });
     const lateTold = () => answered(tab).filter((message) => typeof message === 'object' && message !== null && Reflect.get(message, 'type') === 'mayBeLate');
 
     indexLate = true;
-    indexListeners.forEach((listener) => { listener(true); });
+    fireIndexLate(true);
 
     expect(lateTold().at(-1)).toEqual({ type: 'mayBeLate', late: true });
   });
