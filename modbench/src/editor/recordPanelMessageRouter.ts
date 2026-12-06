@@ -59,7 +59,6 @@ export interface RouteRecordPanelMessageDeps {
   // Whether the record index may not yet hold what Modbench handed it.
   recordIndexMayBeLate: () => boolean;
   loadFailures: () => Promise<readonly PluginLoadFailure[] | ReadFailed>;
-  // The Output lines of failed reads (failedReadLog.ts).
   failedReads: FailedReadLog;
   modFacts: ModFacts;
   // Whether the panel may be late, which its progress bar follows (common.md, States 11).
