@@ -40,6 +40,13 @@ export interface GameFolderSetting {
   readonly changed: (listener: () => void) => Subscription;
 }
 
+/** The setting that names the folder of depot downloads in place of those Modbench finds: its id is what fixes a folder that
+ *  cannot be read, and its value is read fresh on each resolve. */
+export interface DepotDownloadsSetting {
+  readonly id: string;
+  readonly value: () => string | undefined;
+}
+
 export interface WatcherExclude {
   readonly value: () => Readonly<Record<string, boolean>>;
   readonly changed: (listener: () => void) => Subscription;
@@ -100,10 +107,12 @@ export interface DepotDownload {
   readonly version: FileRead<string>;
 }
 
-/** Each depot download of the game's Steam app. */
-export type DepotDownloads = FileRead<readonly DepotDownload[]>;
+/** Each depot download of the game's Steam app, and each folder of depot downloads it was read from. */
+export type DepotDownloads =
+  | { readonly kind: 'read'; readonly answer: readonly DepotDownload[]; readonly folders: readonly string[] }
+  | { readonly kind: 'unreadable'; readonly reason: string };
 
-export const NO_DEPOT_DOWNLOAD: DepotDownloads = { kind: 'read', answer: [] };
+export const NO_DEPOT_DOWNLOAD: DepotDownloads = { kind: 'read', answer: [], folders: [] };
 
 /** What Steam holds of the game: its install in Steam's library, and its depot downloads. */
 export interface SteamGame {

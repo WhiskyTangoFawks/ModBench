@@ -47,7 +47,7 @@ export interface ModStatus {
   /** Each depot the files need at two versions: the Steam install's for some, its download's for others. */
   readonly depotsAtTwoVersions: readonly DepotDownloaded[];
   /** Each depot whose download alone holds some of the files, and of which the game folder package's host names no version. */
-  readonly depotsNamedAtNoVersion: readonly DepotDownloaded[];
+  readonly depotVersionsUnnamed: readonly DepotDownloaded[];
   /** The manifest's path as the folder spells it; none when the folder holds none or it cannot be read. */
   readonly manifestFile?: string;
   /** Its source folder's build file against that folder; none when the mod has no source folder or its build file cannot be read. */
@@ -58,7 +58,7 @@ export interface ModStatus {
 }
 
 const nothing = (mod: string, over: Partial<ModStatus> = {}): ModStatus =>
-  ({ mod, packages: [], noManifest: false, differing: [], namedByNoLine: [], ignored: [], ignoreEntries: [], gone: [], notInPackage: [], otherBytes: [], unpackaged: [], noHost: [], unpinned: [], packagesLacking: [], depotsAtTwoVersions: [], depotsNamedAtNoVersion: [], ...over });
+  ({ mod, packages: [], noManifest: false, differing: [], namedByNoLine: [], ignored: [], ignoreEntries: [], gone: [], notInPackage: [], otherBytes: [], unpackaged: [], noHost: [], unpinned: [], packagesLacking: [], depotsAtTwoVersions: [], depotVersionsUnnamed: [], ...over });
 
 /** A mod whose whole folder git holds: git's, so it lists nothing. */
 export const heldWholeStatus = (mod: string, files: readonly string[]): ModStatus => nothing(mod, { heldWhole: true, unpackaged: ordered(files) });
@@ -143,21 +143,38 @@ export interface DepotDownloaded {
   readonly version: Read<string>;
   /** The ID of the version the Steam install records of the depot. */
   readonly installed?: string;
+  /** The version the manifest names of the depot, when it names another. */
+  readonly named?: string;
   readonly only: readonly string[];
   readonly atInstall: readonly string[];
 }
 
-/** Why a manifest that names no version of a depot its download alone holds files of may not rebuild the mod, as a clause. */
-export const namesNoVersionOf = ({ depot, version, only }: DepotDownloaded): string =>
-  `names no version of depot ${depot}, though only its depot download holds the bytes of ${only.map((path) => `'${path}'`).join(', ')}${version.kind === 'unreadable' ? `: ${version.reason}` : ''}`;
+/** Why a manifest that names no version of a depot its download alone holds files of, or another version, may not rebuild the
+ *  mod, as a clause. */
+export const namesNoVersionOf = ({ depot, version, named, only }: DepotDownloaded): string => {
+  const files = only.map((path) => `'${path}'`).join(', ');
+  if (named !== undefined && version.kind === 'read') return `names depot ${depot} at ${named}, though only its depot download, at ${version.answer}, holds the bytes of ${files}`;
+  return `names no version of depot ${depot}, though only its depot download holds the bytes of ${files}${version.kind === 'unreadable' ? `: ${version.reason}` : ''}`;
+};
+
+// `found`, with the version `depots` names of its depot when that is another; none when `depots` names its version.
+function unnamed(found: DepotDownloaded, depots: Readonly<Record<string, string>>): DepotDownloaded[] {
+  const named = depots[found.depot];
+  if (named === undefined) return [found];
+  return found.version.kind === 'read' && found.version.answer !== named ? [{ ...found, named }] : [];
+}
 
 const installHolds = (gameFiles: readonly GameFileValue[], hash: string): boolean => gameFiles.some((one) => one.hash === hash && one.steam?.kind === 'install');
 
-/** Each depot whose download alone, of Steam's, holds the bytes of some of `files`, in the order `gameFiles` first names it. */
+// One download of a depot at one version, in whichever folders hold it.
+const downloadKey = (depot: string, version: Read<string>): string => `${depot}@${version.kind === 'read' ? version.answer : ''}`;
+
+/** Each download of a depot at a version that alone, of Steam's, holds the bytes of some of `files`, in the order `gameFiles`
+ *  first names it. */
 export function depotsDownloadsHold(files: readonly HashedPath[], gameFiles: readonly GameFileValue[]): DepotDownloaded[] {
-  const downloads = new Map(gameFiles.flatMap(({ steam }) => (steam?.kind === 'depotDownload' ? [[steam.depot, steam] as const] : [])));
-  return [...downloads.values()].flatMap(({ depot, version, installed }) => {
-    const ofDepot = gameFiles.filter(({ steam }) => steam?.kind === 'depotDownload' && steam.depot === depot);
+  const downloads = new Map(gameFiles.flatMap(({ steam }) => (steam?.kind === 'depotDownload' ? [[downloadKey(steam.depot, steam.version), steam] as const] : [])));
+  return [...downloads.entries()].flatMap(([key, { depot, version, installed }]) => {
+    const ofDepot = gameFiles.filter(({ steam }) => steam?.kind === 'depotDownload' && downloadKey(steam.depot, steam.version) === key);
     const only = files.filter(({ hash }) => !installHolds(gameFiles, hash) && ofDepot.some((one) => one.hash === hash)).map(({ path }) => path);
     if (only.length === 0) return [];
     const atInstall = files.filter(({ path, hash }) => installHolds(gameFiles, hash) && ofDepot.some((one) => folded(one.path) === folded(path) && one.hash !== hash)).map(({ path }) => path);
@@ -181,14 +198,14 @@ function gameFilesUnread(manifest: Manifest, { gameFiles, gameFilesUnreadable }:
 // Judges only the files no installation file holds, and waits while this machine lacks a package, which could hold them.
 function depotProblems(
   manifest: Manifest, gameFiles: readonly GameFileValue[] | undefined, held: ReturnType<typeof packagesHeld>,
-): Pick<ModStatus, 'depotsAtTwoVersions' | 'depotsNamedAtNoVersion'> {
+): Pick<ModStatus, 'depotsAtTwoVersions' | 'depotVersionsUnnamed'> {
   const gameFolder = manifest.packages.find((pkg) => pkg.kind === 'gameFolder');
-  if (gameFiles === undefined || held.lacking.length > 0 || gameFolder === undefined) return { depotsAtTwoVersions: [], depotsNamedAtNoVersion: [] };
+  if (gameFiles === undefined || held.lacking.length > 0 || gameFolder === undefined) return { depotsAtTwoVersions: [], depotVersionsUnnamed: [] };
   const found = depotsDownloadsHold(filesNoInstallationFileHolds(manifest, held), gameFiles);
   const { host } = gameFolder;
   return {
     depotsAtTwoVersions: found.filter(({ atInstall }) => atInstall.length > 0),
-    depotsNamedAtNoVersion: host === undefined ? [] : found.filter(({ depot }) => host.steam.depots?.[depot] === undefined),
+    depotVersionsUnnamed: host === undefined ? [] : found.flatMap((one) => unnamed(one, host.steam.depots ?? {})),
   };
 }
 

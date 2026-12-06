@@ -1,4 +1,4 @@
-import { access, readFile } from 'node:fs/promises';
+import { access, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readOrAbsent } from '../files';
 import type { Machine } from '../instanceAdapter';
@@ -6,8 +6,8 @@ import type { Machine } from '../instanceAdapter';
 export interface GamePaths {
   /** None when no Steam library holds the game. */
   dataFolder: string | undefined;
-  /** Where the Steam console's `download_depot` writes each app's depots; none when Windows' registry names no Steam. */
-  depotDownloadsFolder: string | undefined;
+  /** Each folder a Steam client's `download_depot` may write an app's depots in; none when Windows' registry names no Steam. */
+  depotDownloadsFolders: readonly string[];
 }
 
 /** The per-release facts autodetection needs, already looked up from `tables/gamePaths.ts` —
@@ -63,6 +63,14 @@ export async function steamLibraries(steamRoot: string): Promise<string[]> {
   return [...new Set([steamRoot, ...libraryEntries(content).map(({ path }) => path)])];
 }
 
+// `download_depot` writes beside the client's binaries, which Steam keeps in its root or a folder of it, as Linux's
+// `ubuntu12_32` or `steamrt64`.
+async function depotDownloadsFolders(steamRoot: string): Promise<string[]> {
+  const below = await readOrAbsent(() => readdir(steamRoot, { withFileTypes: true }), []);
+  const clients = [steamRoot, ...below.filter((entry) => entry.isDirectory()).map(({ name }) => join(steamRoot, name)).sort()];
+  return clients.map((client) => join(client, 'steamapps', 'content'));
+}
+
 function findSteamLibrary(machine: Machine, steamAppId: string): Promise<string | undefined> {
   return findLibraryInVdfs([join(linuxSteamRoot(machine), 'config', 'libraryfolders.vdf')], steamAppId);
 }
@@ -75,7 +83,7 @@ async function dataFolderIn(library: string | undefined, game: GameAutodetect): 
 
 async function detectLinux(machine: Machine, game: GameAutodetect): Promise<GamePaths> {
   const dataFolder = await dataFolderIn(await findSteamLibrary(machine, game.steamAppId), game);
-  return { dataFolder, depotDownloadsFolder: join(linuxSteamRoot(machine), 'ubuntu12_32', 'steamapps', 'content') };
+  return { dataFolder, depotDownloadsFolders: await depotDownloadsFolders(linuxSteamRoot(machine)) };
 }
 
 /** The Proton prefix root (`steamapps/compatdata/<appid>/pfx`) for the release's Steam library,
@@ -89,7 +97,7 @@ const STEAM_KEY = 'HKCU\\Software\\Valve\\Steam';
 
 async function detectWindows(machine: Machine, game: GameAutodetect): Promise<GamePaths> {
   const steamPath = await machine.registryValue(STEAM_KEY, 'SteamPath').catch(() => undefined);
-  if (!steamPath) return { dataFolder: undefined, depotDownloadsFolder: undefined };
+  if (!steamPath) return { dataFolder: undefined, depotDownloadsFolders: [] };
   const dataFolder = await dataFolderIn((await findLibraryInVdfs(windowsVdfPaths(steamPath), game.steamAppId)) ?? steamPath, game);
-  return { dataFolder, depotDownloadsFolder: join(steamPath, 'steamapps', 'content') };
+  return { dataFolder, depotDownloadsFolders: await depotDownloadsFolders(steamPath) };
 }

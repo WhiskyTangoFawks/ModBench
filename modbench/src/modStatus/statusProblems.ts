@@ -49,7 +49,7 @@ export function statusProblems(status: ModStatus, folder: string): StatusProblem
     ...onManifest(status.unpinned.map((repository) => `${capitalised(repository)} is not pinned: the instance repository pins no commit for it until its gitlink is staged.`)),
     ...onManifest(status.packagesLacking.map((lacking) => `This machine does not hold a package it names: ${lacking}.`)),
     ...onManifest(status.depotsAtTwoVersions.map(twoVersions)),
-    ...onManifest(status.depotsNamedAtNoVersion.map((found) => sentence(namesNoVersionOf(found)))),
+    ...onManifest(status.depotVersionsUnnamed.map((found) => sentence(namesNoVersionOf(found)))),
   ];
 }
 

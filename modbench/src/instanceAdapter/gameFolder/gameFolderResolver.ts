@@ -3,12 +3,13 @@
 import { dirname, join, win32 } from 'node:path';
 import { gamePathInfoForRelease } from '../../tables/gamePaths';
 import { detectGamePaths, detectWinePrefix, type GameAutodetect } from './gamePathDetector';
-import { factsOf } from '../files';
+import { factsOf, readOrReason } from '../files';
+import { readdir } from 'node:fs/promises';
 import { present } from '../../ports/present';
 import { errorMessage } from '../../ports/errorMessage';
-import { NO_DEPOT_DOWNLOAD, type FoundGameFolder, type GameFolder, type GameFolderLook, type GameFolderSetting, type Machine, type SteamGame } from '../instanceAdapter';
+import { NO_DEPOT_DOWNLOAD, type DepotDownloads, type DepotDownloadsSetting, type FoundGameFolder, type GameFolder, type GameFolderLook, type GameFolderSetting, type Machine, type SteamGame } from '../instanceAdapter';
 import { installedDepots } from './steamAppManifest';
-import { depotDownloadsOf } from './depotDownloads';
+import { depotDownloadsIn } from './depotDownloads';
 
 export const DATA_FOLDER = 'Data';
 
@@ -108,13 +109,23 @@ async function managerGamePath(managed: ManagerGamePath, machine: Machine): Prom
 
 const foundAt = (dataFolder: string): FoundGameFolder => ({ kind: 'found', root: dirname(dataFolder), dataFolder });
 
-/** The game's install in Steam's library, wherever the game folder is, and the depot downloads of its app. */
-export function steamGameResolver(machine: Machine): SteamGameResolver {
+// A folder the setting names that cannot be read never reads as holding no depot download.
+async function depotDownloadsNamed(setting: DepotDownloadsSetting, found: readonly string[], appId: string): Promise<DepotDownloads> {
+  const named = set(setting.value());
+  if (named === undefined) return depotDownloadsIn(found, appId);
+  const listed = await readOrReason(() => readdir(named));
+  if (listed.kind === 'unreadable') return { kind: 'unreadable', reason: `${named}, the folder ${setting.id} names, could not be read: ${listed.reason}` };
+  return depotDownloadsIn([named], appId);
+}
+
+/** The game's install in Steam's library, wherever the game folder is, and the depot downloads of its app, in the folder the
+ *  setting names, else in those Steam writes them to. */
+export function steamGameResolver(machine: Machine, depotDownloadsSetting: DepotDownloadsSetting): SteamGameResolver {
   return async (release) => {
     const facts = autodetectFacts(release);
     if (facts === undefined) return { depotDownloads: NO_DEPOT_DOWNLOAD };
-    const { dataFolder, depotDownloadsFolder } = await detectGamePaths(machine, facts);
-    const depotDownloads = depotDownloadsFolder === undefined ? NO_DEPOT_DOWNLOAD : await depotDownloadsOf(depotDownloadsFolder, facts.steamAppId);
+    const { dataFolder, depotDownloadsFolders } = await detectGamePaths(machine, facts);
+    const depotDownloads = await depotDownloadsNamed(depotDownloadsSetting, depotDownloadsFolders, facts.steamAppId);
     if (dataFolder === undefined) return { depotDownloads };
     const install = foundAt(dataFolder);
     const { depots, problems } = await installedDepots(dirname(dirname(install.root)), facts.steamAppId);

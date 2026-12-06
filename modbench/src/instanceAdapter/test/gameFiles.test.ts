@@ -79,7 +79,7 @@ describe('the MO2 adapter\'s game files', () => {
     const version = { kind: 'read', answer: '1' } as const;
     const place = {
       ...gamePlace(), depots: [{ id: '377162', version: '2' }],
-      depotDownloads: { kind: 'read', answer: ['377161', '377162'].map((depot) => ({ folder: join(root, `depot_${depot}`), app: 377160, depot, version })) },
+      depotDownloads: { kind: 'read', answer: ['377161', '377162'].map((depot) => ({ folder: join(root, `depot_${depot}`), app: 377160, depot, version })), folders: [root] },
     } as const;
 
     const found = await adapter.gameFiles(place, ['Data/b.dds', 'Fallout4.exe']);
