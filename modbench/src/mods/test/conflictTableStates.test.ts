@@ -3,7 +3,8 @@ import { everyChainedPromiseSettled, modsViewOn } from '../../test/support/modsV
 import type { FakeWebviewPanel } from '../../test/support/modsVscode';
 import { file, indexedValueOf, mod } from '../../test/support/indexedValue';
 import type { InstanceValue } from '../../instanceLoader/instance';
-import { CONFLICT_TABLE_LATE, CONFLICT_TABLE_SHOWN, parseConflictTableLate, parseConflictTableShown } from '../../wire/conflictTable';
+import { CONFLICT_TABLE_SHOWN, parseConflictTableLate, parseConflictTableShown } from '../../wire/conflictTable';
+import { EXTENSION_TO_WEBVIEW } from '../../wire/messages';
 import { FakeInstance } from '../../test/support/fakeInstance';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { fakeInstanceAdapter, pluginFilesHeld, readingFixture, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
@@ -116,7 +117,7 @@ describe('a mod\'s conflict table, open in a tab', () => {
 
     instance.setMayBeLate(true);
 
-    expect(panel.posted.slice(posted)).toEqual([{ type: CONFLICT_TABLE_LATE, late: true }]);
+    expect(panel.posted.slice(posted)).toEqual([{ type: EXTENSION_TO_WEBVIEW.MAY_BE_LATE, late: true }]);
   });
 
   it('says the last good read, failing later, on the rows it keeps', async () => {

@@ -1,3 +1,4 @@
+import { EXTENSION_TO_WEBVIEW } from '../wire/messages';
 import type { FailedReadLog } from '../ports/failedReadLog';
 // mods-conflicts.md, Opening and States: a mod's conflict table, a read-only custom editor over an
 // address of its own, so preview, an open tab and restore-after-reload are VS Code's.
@@ -10,7 +11,7 @@ import type { InstanceOf } from '../instanceLoader/instance';
 import { onSettingChange } from '../drivingLib/setting';
 import { showWebviewPage } from '../drivingLib/webviewPage';
 import {
-  CONFLICT_CELL_VALUES, CONFLICT_TABLE_SHOWN, isConflictTableReady, modOfConflictColumn, type ConflictCellValue, type ConflictTable, type ConflictTableShown, CONFLICT_TABLE_LATE, type ConflictTableLate,
+  CONFLICT_CELL_VALUES, CONFLICT_TABLE_SHOWN, isConflictTableReady, modOfConflictColumn, type ConflictCellValue, type ConflictTable, type ConflictTableShown,
 } from '../wire/conflictTable';
 import { modOrigin, originLabel, sameOrigin } from '../instanceLoader/fileConflictIndex';
 import { originsTouched } from './originsTouched';
@@ -130,8 +131,7 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
     // The rows stay as they are; only the progress bar follows the instance's lateness (common.md, States, story 11).
     const latenessSubscription = this.instance.onMayBeLate(() => {
       sentLate = readStateOf(this.instance).late;
-      const flag: ConflictTableLate = { type: CONFLICT_TABLE_LATE, late: sentLate };
-      void panel.webview.postMessage(flag);
+      void panel.webview.postMessage({ type: EXTENSION_TO_WEBVIEW.MAY_BE_LATE, late: sentLate });
     });
     const setting = onSettingChange(this.settings.onDidChangeConfiguration, CELL_VALUE_SETTING, () => { void show(this.instance); });
     panel.onDidDispose(() => {

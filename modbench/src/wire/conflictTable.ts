@@ -1,7 +1,7 @@
 // mods-conflicts.md: the conflict table as Mods builds it, and the messages between the extension
 // and the table's webview.
 
-import type { ConflictAll, ConflictThis } from './messages';
+import { EXTENSION_TO_WEBVIEW, type ConflictAll, type ConflictThis } from './messages';
 
 /** Whose copies a column holds: a mod, by its name, or Overwrite, which a mod's name never names
  *  (ADR-0012). */
@@ -65,16 +65,9 @@ export interface ConflictTableShown {
   readonly late?: boolean;
 }
 
-// A lateness flip sends this alone, never the table (ADR-0029, Consequences).
-export const CONFLICT_TABLE_LATE = 'conflictTableLate';
-
-export interface ConflictTableLate {
-  readonly type: typeof CONFLICT_TABLE_LATE;
-  readonly late: boolean;
-}
-
+// A lateness flip sends the flag alone, never the table (ADR-0029, Consequences); the flag is the record panel's message.
 export function parseConflictTableLate(value: unknown): boolean | undefined {
-  if (!isObject(value) || Reflect.get(value, 'type') !== CONFLICT_TABLE_LATE) return undefined;
+  if (!isObject(value) || Reflect.get(value, 'type') !== EXTENSION_TO_WEBVIEW.MAY_BE_LATE) return undefined;
   const late: unknown = Reflect.get(value, 'late');
   return typeof late === 'boolean' ? late : undefined;
 }
