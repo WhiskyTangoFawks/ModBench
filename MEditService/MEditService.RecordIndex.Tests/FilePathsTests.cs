@@ -243,6 +243,34 @@ public sealed class PluginFilePathsTests : IDisposable
     }
 
     [Fact]
+    public void ARecordRefusedAndUnplaced_IsUnreadWithBothReasons_OnItsRecord()
+    {
+        FormKey misplacedKey = default;
+        using var fixture = new PluginFixtureBuilder("plugin-file-paths-both-reasons")
+            .WithPlugin(Compiled.Name, mod =>
+            {
+                var misplaced = mod.TextureSets.AddNew("Misplaced");
+                misplaced.Diffuse = @"Other\Stain_d.dds";
+                misplaced.NormalOrGloss = StainPath;
+                misplacedKey = misplaced.FormKey;
+            }, origin: Compiled.Origin)
+            .BuildScattered()
+            .CompiledPlugin();
+        var entry = fixture.Plugins.Single();
+        using (var live = Indexes.Reconciled(fixture.DataFolder, fixture.Plugins))
+            entry.HandEdit(live.DocumentOf(misplacedKey.ToString(), entry.Key), @"Other\\Stain_d.dds", "Data/Stain_d.dds");
+        using var index = Indexes.Reconciled(fixture.DataFolder, fixture.Plugins);
+        var holding = Directory.EnumerateFiles(PluginSourceRoot.In(entry.ModFolderOf(), entry.Name), "*.json", SearchOption.AllDirectories)
+            .Single(file => File.ReadAllText(file).Contains("\"Misplaced\"", StringComparison.Ordinal));
+        File.Delete(holding);
+
+        var answered = Assert.Single(index.Queries.GetFilePaths(Compiled, new RecordsAsked([misplacedKey.ToString()], [])).Value());
+
+        var record = Assert.Single(answered.Records ?? throw new InvalidOperationException("Expected the record's answer."));
+        Assert.Equal(2, record.Unread.Count);
+    }
+
+    [Fact]
     public void ARecordTheSourceCannotPlace_IsUnreadNamingWhy_AndItsFilesAreEmpty()
     {
         Build(compiled: true, Compiled);

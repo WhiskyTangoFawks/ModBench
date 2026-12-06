@@ -60,7 +60,7 @@ internal static class FilePathsPanel
             {
                 var line = $"{named}: {failure}";
                 unread.Add(line);
-                unreadOf[copy.Key] = [line];
+                unreadOf[copy.Key] = [.. unreadOf.GetValueOrDefault(copy.Key) ?? [], line];
                 continue;
             }
             foreach (var row in copy)

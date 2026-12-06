@@ -115,8 +115,8 @@ public sealed class HeldFailureInPanelsTests : IDisposable
 
         var problems = Assert.Single(index.Queries.GetProblems().Value());
 
-        Assert.StartsWith("Could not read this plugin", problems.Failure, StringComparison.Ordinal);
-        Assert.Null(problems.FailureKind);
+        Assert.Null(problems.Failure);
+        Assert.Contains(problems.Problems, problem => problem.Message.StartsWith("Could not read this plugin", StringComparison.Ordinal));
         Assert.Empty(index.Queries.GetFilePaths(null).Value());
     }
 
@@ -543,10 +543,11 @@ public sealed class ProblemsPanelTests : IDisposable
 
         var answer = Assert.Single(Ready(index));
 
-        Assert.Equivalent(new[] { document, backup }, answer.Problems.SkipLast(1).Select(p => p.SourceRelativePath), strict: true);
+        Assert.Equivalent(new[] { document, backup }, answer.Problems.SkipLast(2).Select(p => p.SourceRelativePath), strict: true);
         Assert.Equal(
             (Absent, Relative(Broken, SourceFileHolding(Broken, "Referrer"))),
-            (answer.Problems[^1].TargetFormKey, answer.Problems[^1].SourceRelativePath));
+            (answer.Problems[^2].TargetFormKey, answer.Problems[^2].SourceRelativePath));
+        Assert.EndsWith("RecordData.json", answer.Problems[^1].SourceRelativePath, StringComparison.Ordinal);
         Assert.Contains("Could not read this plugin", answer.Failure, StringComparison.Ordinal);
     }
 
@@ -559,7 +560,7 @@ public sealed class ProblemsPanelTests : IDisposable
         File.Delete(SourceFileHolding(Broken, "Referrer"));
 
         var answer = Assert.Single(Ready(index));
-        Assert.Equivalent(new[] { document, backup }, answer.Problems.Select(p => p.SourceRelativePath), strict: true);
+        Assert.Equivalent(new[] { Path.GetFileName(document), Path.GetFileName(backup), "RecordData.json" }, answer.Problems.Select(p => Path.GetFileName(p.SourceRelativePath)), strict: true);
         Assert.Contains(Broken.Referrer, answer.Failure, StringComparison.Ordinal);
         Assert.Equal(ProblemsFailureKind.Placement, answer.FailureKind);
     }
@@ -857,6 +858,28 @@ public sealed class ProblemsPanelTests : IDisposable
         Assert.Contains(gone.Referrer, failed.Failure, StringComparison.Ordinal);
         Assert.Equal(ProblemsFailureKind.Placement, failed.FailureKind);
         Assert.Single(Assert.Single(answer, p => p.Plugin == Entry(intact).Key).Problems);
+    }
+
+    [Fact]
+    public void APluginWhoseOneRecordCannotBePlaced_KeepsThePlacedRecordsProblems()
+    {
+        var builder = new PluginFixtureBuilder("plugin-problems-mixed");
+        builder.WithPlugin("Mixed.esp", mod =>
+        {
+            mod.Npcs.AddNew("Placed").Race.SetTo(FormKey.Factory("000ABC:Absent.esp"));
+            mod.Npcs.AddNew("Unplaced").Race.SetTo(FormKey.Factory("000ABC:Absent.esp"));
+        }, origin: "MixedMod");
+        _fixture = builder.BuildScattered();
+        SourceMods.Init(Fixture.Plugins.Single());
+        using var index = Indexes.Reconciled(Fixture);
+        var entry = Fixture.Plugins.Single();
+        File.Delete(Directory.EnumerateFiles(PluginSourceRoot.In(entry.ModFolderOf(), entry.Name), "*.json", SearchOption.AllDirectories)
+            .Single(file => File.ReadAllText(file).Contains("\"Unplaced\"", StringComparison.Ordinal)));
+
+        var answer = Assert.Single(Ready(index));
+
+        Assert.Equal(ProblemsFailureKind.Placement, answer.FailureKind);
+        Assert.Contains("Placed", Assert.Single(answer.Problems, problem => problem.FieldPath == "Race").SourceRelativePath, StringComparison.Ordinal);
     }
 
     [Fact]

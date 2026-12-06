@@ -41,9 +41,10 @@ internal static class ProblemsPanel
                     var headerProblems = linkedUnreadable.Count == 0 || !Asked(PluginHeader.IdentityOf(plugin.Name).FormKey.ToString())
                         ? new HeaderProblems([], null)
                         : NoLinkChecked(plugin, linkedUnreadable, source.Over(plugin, snapshot.GameRelease));
+                    var heldReason = heldReasons.GetValueOrDefault(plugin.Key);
                     return Placed(plugin, source, ProblemsOf(
                         plugin.Key, snapshot.GameRelease, index.LaterReadFailure(plugin.Key),
-                        heldReasons.GetValueOrDefault(plugin.Key), derivations.ContainsKey(plugin.Key),
+                        heldReason, derivations.ContainsKey(plugin.Key), heldReason is null ? null : HeaderPathOf(plugin, source.Over(plugin, snapshot.GameRelease)),
                         [.. stopped[plugin.Key].Where(failure => Asked(failure.FormKey)).Select(SourceProblem.StoppedAt), .. Found(found[plugin.Key].Select(held => held.Problem), stopped[plugin.Key]), .. headerProblems.Problems],
                         [.. missing[plugin.Key]], unreadable, headerProblems.PlacementFailure), cancel);
                 }),
@@ -100,17 +101,34 @@ internal static class ProblemsPanel
             .Where(problem => stopped.All(failure => failure.SourceRelativePath != problem.SourceRelativePath))
             .Select(problem => new SourceProblem(problem.FormKey, null, null, problem.SourceRelativePath, problem.Message));
 
+    // A held reason is the plugin file's problem, on the header's line, when its source tree places the header. It is the
+    // answer's failure too when its rows are the last good read's, and when no tree places it, it is the failure.
     private static PluginProblems ProblemsOf(
-        PluginAddress plugin, GameRelease release, IReadOnlyList<SourceFileFailure>? laterReadFailure, string? heldFailure, bool hasIndexedRows, List<SourceProblem> stoppedAt,
-        List<MissingReferenceOnFile> rows, IReadOnlyDictionary<string, string> unreadable, string? headerPlacementFailure)
+        PluginAddress plugin, GameRelease release, IReadOnlyList<SourceFileFailure>? laterReadFailure, string? heldFailure, bool hasIndexedRows,
+        string? heldPath, List<SourceProblem> stoppedAt, List<MissingReferenceOnFile> rows, IReadOnlyDictionary<string, string> unreadable,
+        string? headerPlacementFailure)
     {
-        if (FailureOf(laterReadFailure, rows, headerPlacementFailure) is var (failure, kind) && failure is not null)
-            return new(plugin, stoppedAt, failure, kind);
-        var problems = new PluginProblems(plugin, [.. stoppedAt, .. rows.Select(row => Problem(row, release, unreadable))]);
+        var held = heldFailure is not null && heldPath is not null ? [new SourceProblem(null, null, null, heldPath, heldFailure)] : new List<SourceProblem>();
+        var heldUnplaced = heldPath is null ? heldFailure : null;
+        if (laterReadFailure is { } files)
+            return new(plugin, [.. stoppedAt, .. held], Joined(ReadFailures.LaterRead(files), heldUnplaced), ProblemsFailureKind.LaterRead);
+        var placed = rows.Where(row => row.Failure is null).Select(row => Problem(row, release, unreadable));
+        var problems = new PluginProblems(plugin, [.. stoppedAt, .. placed, .. held]);
+        var placement = rows.FirstOrDefault(row => row.Failure is not null)?.Failure ?? headerPlacementFailure;
+        if (placement is not null) return problems with { Failure = Joined(placement, heldUnplaced), FailureKind = ProblemsFailureKind.Placement };
         if (heldFailure is null) return problems;
-        // A held failure of a plugin with no rows is its first read's, so no last good read stands behind it.
-        return problems with { Failure = heldFailure, FailureKind = hasIndexedRows ? ProblemsFailureKind.LaterRead : null };
+        if (hasIndexedRows) return problems with { Failure = heldFailure, FailureKind = ProblemsFailureKind.LaterRead };
+        return heldUnplaced is null ? problems : problems with { Failure = heldUnplaced };
     }
+
+    private static string? Joined(string? first, string? second)
+    {
+        if (first is null) return second;
+        return second is null ? first : $"{first} {second}";
+    }
+
+    private static string? HeaderPathOf(RegisteredPlugin plugin, ISourceRepositoryReads? repository) =>
+        repository is not null && repository.RelativePathOf(plugin.Key, PluginHeader.IdentityOf(plugin.Name)).Holds(out var placed, out _) ? placed : null;
 
     private sealed record HeaderProblems(IReadOnlyList<SourceProblem> Problems, string? PlacementFailure);
 
@@ -138,14 +156,6 @@ internal static class ProblemsPanel
             row.SourceRelativePath ?? throw new InvalidOperationException($"Expected {row.Reference.FormKey} to be placed."),
             $"{row.Reference.FieldPath}: {notChecked?.Message ?? Unresolved(target, release)}",
             notChecked?.Plugin);
-    }
-
-    private static (string? Failure, ProblemsFailureKind? Kind) FailureOf(
-        IReadOnlyList<SourceFileFailure>? laterReadFailure, List<MissingReferenceOnFile> rows, string? headerPlacementFailure)
-    {
-        if (laterReadFailure is { } files) return (ReadFailures.LaterRead(files), ProblemsFailureKind.LaterRead);
-        var placement = rows.FirstOrDefault(row => row.Failure is not null)?.Failure ?? headerPlacementFailure;
-        return (placement, placement is null ? null : ProblemsFailureKind.Placement);
     }
 
     // The grid's and compile's own wording for a link no record answers, from the same builder.
