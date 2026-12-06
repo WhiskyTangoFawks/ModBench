@@ -34,7 +34,6 @@ public static class Jobs {
   static readonly Dictionary<string, IntPtr> jobs = new Dictionary<string, IntPtr>();
   // A job's process list holds two counts, then the ids of as many of its processes as fit.
   static readonly int listSize = 8 + 1024 * IntPtr.Size;
-  static readonly IntPtr list = Marshal.AllocHGlobal(listSize);
   static void Assign(string name, int pid) {
     if (!jobs.ContainsKey(name)) jobs[name] = CreateJobObjectW(IntPtr.Zero, IntPtr.Zero);
     var process = OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, false, pid);
@@ -42,6 +41,7 @@ public static class Jobs {
     CloseHandle(process);
   }
   static List<IntPtr> Opened(IntPtr job) {
+    var list = Marshal.AllocHGlobal(listSize);
     Marshal.WriteInt64(list, 0);
     QueryInformationJobObject(job, JobObjectBasicProcessIdList, list, listSize, IntPtr.Zero);
     var opened = new List<IntPtr>();
@@ -49,27 +49,33 @@ public static class Jobs {
       var process = OpenProcess(SYNCHRONIZE, false, Marshal.ReadIntPtr(list, 8 + at * IntPtr.Size).ToInt32());
       if (process != IntPtr.Zero) opened.Add(process);
     }
+    Marshal.FreeHGlobal(list);
     return opened;
   }
   // TerminateJobObject only begins each program's end, and Windows keeps its folder and files in use until then. A job
   // lists no program once it begins to end, so each is opened first, once a limit bars new ones.
-  static void Stop(string name) {
-    IntPtr job;
-    var running = new List<IntPtr>();
-    if (jobs.TryGetValue(name, out job)) {
-      var oneProcess = new BasicLimits { LimitFlags = JOB_OBJECT_LIMIT_ACTIVE_PROCESS, ActiveProcessLimit = 1 };
-      SetInformationJobObject(job, JobObjectBasicLimitInformation, ref oneProcess, Marshal.SizeOf(oneProcess));
+  static void End(IntPtr job) {
+    var oneProcess = new BasicLimits { LimitFlags = JOB_OBJECT_LIMIT_ACTIVE_PROCESS, ActiveProcessLimit = 1 };
+    SetInformationJobObject(job, JobObjectBasicLimitInformation, ref oneProcess, Marshal.SizeOf(oneProcess));
+    List<IntPtr> running;
+    // TerminateJobObject ends only the programs the job holds as it runs, so the job is listed again until it holds none.
+    do {
       running = Opened(job);
       TerminateJobObject(job, 1);
-      CloseHandle(job);
-      jobs.Remove(name);
-    }
-    // Every run's lines come here, so they are read on while these programs end.
-    new Thread(() => {
       foreach (var process in running) {
         WaitForSingleObject(process, INFINITE);
         CloseHandle(process);
       }
+    } while (running.Count > 0);
+    CloseHandle(job);
+  }
+  static void Stop(string name) {
+    IntPtr job;
+    jobs.TryGetValue(name, out job);
+    jobs.Remove(name);
+    // Every run's lines come here, so they are read on while this job's programs end.
+    new Thread(() => {
+      if (job != IntPtr.Zero) End(job);
       Console.Out.WriteLine(name);
     }) { IsBackground = true }.Start();
   }
@@ -114,24 +120,22 @@ async function startHolder(): Promise<JobHolder | undefined> {
     await closed;
     return undefined;
   }
-  // It names each job whose programs have ended, in the order they end.
-  const ended = new Map<string, () => void>();
+  // The holder names a job once its programs have ended, and at once one it does not hold. A run's stop and the host's
+  // end can both stop a job, so the second awaits the first's answer.
+  const stopping = new Map<string, () => void>();
   void (async () => {
-    for (let answer = await answers.next(); answer.done !== true; answer = await answers.next()) ended.get(answer.value)?.();
+    for (let answer = await answers.next(); answer.done !== true; answer = await answers.next()) {
+      stopping.get(answer.value)?.();
+      stopping.delete(answer.value);
+    }
   })();
-  // A run's stop and the host's end can both stop a job, and the holder names at once a job it does not hold.
-  const stops = new Map<string, Promise<void>>();
   return {
     assign: (job, pid) => { powershell.stdin.write(`assign ${job} ${pid}\n`); },
-    stop: (job) => {
-      const stopped = stops.get(job) ?? Promise.race([closed, new Promise<void>((resolve) => { ended.set(job, resolve); })])
-        .finally(() => { stops.delete(job); });
-      if (!stops.has(job)) {
-        stops.set(job, stopped);
-        powershell.stdin.write(`stop ${job}\n`);
-      }
-      return stopped;
-    },
+    stop: (job) => Promise.race([closed, new Promise<void>((resolve) => {
+      const earlier = stopping.get(job);
+      stopping.set(job, () => { earlier?.(); resolve(); });
+      if (earlier === undefined) powershell.stdin.write(`stop ${job}\n`);
+    })]),
   };
 }
 
