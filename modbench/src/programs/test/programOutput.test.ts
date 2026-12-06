@@ -6,6 +6,7 @@ import { eventually } from '../../test/support/eventually';
 import { onPosix, onWindows } from '../../test/support/platform';
 import { writingTree, writtenIn } from '../../test/support/writingTree';
 import { programsIn, type ProgramOutput } from '../programs';
+import { stopEveryProgram } from '../programTree';
 
 const folders: string[] = [];
 const aFolder = (): string => {
@@ -115,6 +116,24 @@ describe('a program run into an output', () => {
 
   onPosix.it('(Windows has no process groups) stops, when a later run under its stop is stopped, every program an earlier run left running in its process group with an empty environment',
     () => stopsWhatAnEarlierRunLeft('abandons'));
+
+  const stopsAsTheHostEnds = async (how: 'leaves' | 'abandons'): Promise<void> => {
+    const [earlier, later, output] = [aFolder(), aFolder(), await programsIn(aFolder()).output('Mod')];
+    const [left, running] = [await writingTree(earlier, how), await writingTree(later)];
+    const ended = await output.run({ program: 'node', args: left.args, folder: earlier, variables: NO_VARIABLES, stop: new AbortController().signal });
+    const run = output.run({ program: 'node', args: running.args, folder: later, variables: NO_VARIABLES });
+    expect(await eventually(() => [...writtenIn(earlier), ...writtenIn(later)].every((size) => size > 0))).toBe(true);
+
+    await stopEveryProgram();
+    await run;
+
+    expect([ended, await eventually(() => left.ended() && running.ended())]).toEqual([{ exitCode: 0 }, true]);
+  };
+
+  it('stops, as the extension host ends, every program a run started or left running, given a stop or none', () => stopsAsTheHostEnds('leaves'));
+
+  onPosix.it('(Windows has no process groups) stops, as the extension host ends, every program a run left running in its process group with an empty environment',
+    () => stopsAsTheHostEnds('abandons'));
 
   onWindows.describe('(only Windows stops programs through PowerShell)', () => {
     it.each([

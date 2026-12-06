@@ -25,7 +25,8 @@ const killed = (pid: number): void => {
 
 async function holding(mark: string): Promise<number[]> {
   const pids = (await readdir('/proc').catch(() => [])).filter((entry) => /^\d+$/.test(entry));
-  const marked = await Promise.all(pids.map(async (pid) => (await readFile(`/proc/${pid}/environ`, 'utf8').catch(() => '')).split('\0').includes(mark)));
+  const marked = await Promise.all(pids.map(async (pid) =>
+    (await readFile(`/proc/${pid}/environ`, 'utf8').catch(() => '')).split('\0').some((variable) => variable.startsWith(mark))));
   return pids.filter((_, at) => marked[at]).map(Number);
 }
 
@@ -48,17 +49,24 @@ async function killedUnder(groups: readonly number[], mark: string): Promise<voi
 const groupsOf = (roots: ReadonlyMap<number, ChildProcess>): number[] =>
   [...roots].filter(([pid, root]) => (root.exitCode === null && root.signalCode === null) || !existsSync(`/proc/${pid}`)).map(([pid]) => pid);
 
+// Every tree's variable starts with one value for the extension host, so one read of /proc finds every tree's programs.
+const [NAME, HOST] = ['MODBENCH_PROGRAM_TREE', randomUUID()];
+const everyRoot = new Map<number, ChildProcess>();
+
 function markedTree(stop: AbortSignal): ProgramTree {
-  const [name, value] = ['MODBENCH_PROGRAM_TREE', randomUUID()];
+  const value = `${HOST}/${randomUUID()}`;
   const roots = new Map<number, ChildProcess>();
   return {
     refused: () => Promise.resolve(undefined),
     spawned: (command, args, options) => {
-      const root = spawn(command, args, { ...options, env: { ...options.env, [name]: value }, detached: true });
-      if (root.pid !== undefined) roots.set(root.pid, root);
+      const root = spawn(command, args, { ...options, env: { ...options.env, [NAME]: value }, detached: true });
+      if (root.pid !== undefined) {
+        roots.set(root.pid, root);
+        everyRoot.set(root.pid, root);
+      }
       return root;
     },
-    stopped: aborted(stop).then(() => killedUnder(groupsOf(roots), `${name}=${value}`)),
+    stopped: aborted(stop).then(() => killedUnder(groupsOf(roots), `${NAME}=${value}`)),
   };
 }
 
@@ -139,6 +147,8 @@ async function startedHolder(): Promise<JobHolder | undefined> {
   };
 }
 
+const everyJob = new Set<string>();
+
 // A program joins its job only once it runs, so one it starts before that escapes; Windows loads a program more slowly
 // than the holder assigns it.
 function jobTree(stop: AbortSignal): ProgramTree {
@@ -149,21 +159,32 @@ function jobTree(stop: AbortSignal): ProgramTree {
     spawned: (command, args, options) => {
       const root = spawn(command, args, options);
       const { pid } = root;
-      if (pid !== undefined) void held().then((shell) => shell?.assign(job, pid));
+      if (pid !== undefined) {
+        everyJob.add(job);
+        void held().then((shell) => shell?.assign(job, pid));
+      }
       return root;
     },
     stopped: aborted(stop).then(async () => (await held())?.stop(job)),
   };
 }
 
-const ALONE: ProgramTree = { refused: () => Promise.resolve(undefined), spawned: spawn, stopped: new Promise(() => undefined) };
+async function jobsStopped(): Promise<void> {
+  const shell = await holder;
+  for (const job of everyJob) await shell?.stop(job);
+}
 
+/** Stops every program a run started, and those under it, for `deactivate()`: closing the window stops a build
+ *  (commands.md, A long gesture stops). */
+export const stopEveryProgram = (): Promise<void> =>
+  (process.platform === 'win32' ? jobsStopped() : killedUnder(groupsOf(everyRoot), `${NAME}=${HOST}/`));
+
+const NO_STOP = new AbortController().signal;
 const trees = new WeakMap<AbortSignal, ProgramTree>();
 
 /** Where the runs given `stop` put their programs: on Windows a job object; elsewhere each run's process group, and each
  *  program that holds the variable they hand down. */
-export function treeOf(stop: AbortSignal | undefined): ProgramTree {
-  if (stop === undefined) return ALONE;
+export function treeOf(stop: AbortSignal = NO_STOP): ProgramTree {
   let tree = trees.get(stop);
   if (tree === undefined) {
     tree = process.platform === 'win32' ? jobTree(stop) : markedTree(stop);
