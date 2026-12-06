@@ -8,7 +8,7 @@ import { ACTIVATION_DECIDES_MESSAGE, ACTIVATION_DECIDES_SELECTORS } from '../../
 
 
 const ACTIVATION = 'extension.ts';
-const WINDOW_API_ADAPTERS_THE_ROOT_IMPLEMENTS = ['dialog.ts', 'hostGit.ts', 'problemsHost.ts', 'tasks.ts', 'trash.ts', 'watcherExcludeSetting.ts'];
+const WINDOW_API_ADAPTERS_THE_ROOT_IMPLEMENTS = ['dialog.ts', 'hostGit.ts', 'problemsHost.ts', 'trash.ts', 'watcherExcludeSetting.ts'];
 const ACTIVATION_EXPORTS = ['activate', 'deactivate'];
 
 const parse = (path: string, text = readFileSync(path, 'utf8')): ts.SourceFile =>

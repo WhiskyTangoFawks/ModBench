@@ -153,7 +153,7 @@ describe('the agent server, given an instance value', () => {
       [{ scheme: 'file', fsPath: '/elsewhere/two/deep/y.json' }, [problem]],
     ];
     const paths = { overwriteDir: '/i/overwrite', downloadsDir: undefined, modDirs: new Map([['A', '/i/mods/A']]), sourceDirs: new Map([['Rocks', '/s/Rocks']]) };
-    const { client } = await clientOf(new FakeInstance(instanceValueFixture({ paths })), undefined, undefined, { ...NO_DEPLOYMENT, folder: () => '/deploy' });
+    const { client } = await clientOf(new FakeInstance(instanceValueFixture({ paths })), undefined, { ...NO_DEPLOYMENT, folder: () => '/deploy' });
 
     const { isError, text } = await call(client, 'list_problems');
 

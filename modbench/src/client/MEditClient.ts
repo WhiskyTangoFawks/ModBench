@@ -1,4 +1,5 @@
 import type { Message } from '../ports/phrase';
+import type { ProgramEnvironment } from '../ports/programEnvironment';
 import type { components } from '../wire/generated/api';
 import {
   type PluginMetadata, type PluginDiagnosisReport,
@@ -478,8 +479,10 @@ export interface MEditClient {
   // status-changed event.
   readonly status: BackendStatus;
   onStatusChanged(listener: (status: BackendStatus) => void): () => void;
-  /** The port this window's mEdit answers on, heard as soon as it is known and again if it changes. */
-  onPort(listener: (port: number) => void): () => void;
+  /** How a program reaches this window's mEdit; undefined until mEdit's port is known. */
+  programEnvironment(): ProgramEnvironment | undefined;
+  /** Hears that `programEnvironment` answers anew: as soon as mEdit's port is known, at once if it already is, and again if it changes. */
+  onDidChangeProgramEnvironment(listener: () => void): () => void;
   /** commands.md, No lifecycle gestures for mEdit: it starts with the extension. Never rejects;
    *  a launch that fails leaves mEdit stopped, and `onLaunch` hears why. */
   start(): Promise<void>;

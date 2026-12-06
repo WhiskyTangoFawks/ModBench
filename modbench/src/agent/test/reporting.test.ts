@@ -48,7 +48,7 @@ describe('the agent server, given an instance value', () => {
       const mEdit = new InMemoryMEditClient();
       mEdit.setStatus('running');
       mEdit.setProgress({ done: 3, total: 10, version: 1, settled: false });
-      const { client } = await clientOf(new FakeInstance(VALUE), mEdit, undefined, undefined, { ...NO_STANDING, mEdit: () => [INDEXING] });
+      const { client } = await clientOf(new FakeInstance(VALUE), mEdit, undefined, { ...NO_STANDING, mEdit: () => [INDEXING] });
 
       const blocks = await blocksOf(client, tool);
 
@@ -91,7 +91,7 @@ describe('the agent server, given an instance value', () => {
       let said = ['modlist.txt is not synced'];
       const instance = new FakeInstance(VALUE);
       instance.fail('the modlist is unreadable');
-      const { client } = await clientOf(instance, undefined, undefined, undefined, { ...NO_STANDING, modList: () => said });
+      const { client } = await clientOf(instance, undefined, undefined, { ...NO_STANDING, modList: () => said });
 
       expect(await blocksOf(client, 'list_mods')).toEqual([LAST_GOOD_READ, 'modlist.txt is not synced']);
 
@@ -102,7 +102,7 @@ describe('the agent server, given an instance value', () => {
     it('leave out the sources the tool does not read', async () => {
       const instance = new FakeInstance(VALUE);
       instance.fail('the modlist is unreadable');
-      const { client } = await clientOf(instance, undefined, undefined, undefined, EVERY_SOURCE);
+      const { client } = await clientOf(instance, undefined, undefined, EVERY_SOURCE);
 
       expect(await blocksOf(client, 'list_profiles')).toEqual([LAST_GOOD_READ]);
     });
@@ -116,7 +116,7 @@ describe('the agent server, given an instance value', () => {
     ])('reach %s with its own sources, instance lines first', async (tool, own) => {
       const instance = new FakeInstance(VALUE);
       instance.fail('the modlist is unreadable');
-      const { client } = await clientOf(instance, undefined, undefined, undefined, EVERY_SOURCE);
+      const { client } = await clientOf(instance, undefined, undefined, EVERY_SOURCE);
 
       expect(await blocksOf(client, tool)).toEqual([LAST_GOOD_READ, ...own]);
     });
@@ -133,7 +133,7 @@ describe('the agent server, given an instance value', () => {
     it('say a line two sources raise once', async () => {
       const instance = new FakeInstance(VALUE);
       instance.fail('the modlist is unreadable');
-      const { client } = await clientOf(instance, undefined, undefined, undefined, { ...NO_STANDING, modList: () => [LAST_GOOD_READ] });
+      const { client } = await clientOf(instance, undefined, undefined, { ...NO_STANDING, modList: () => [LAST_GOOD_READ] });
 
       expect(await blocksOf(client, 'list_mods')).toEqual([LAST_GOOD_READ]);
     });

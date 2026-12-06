@@ -8,7 +8,7 @@ from collections.abc import Generator
 from unittest import mock
 
 import medit
-from default.clean import Cleaned, clean
+from clean import Cleaned, clean
 
 MASTER = medit.Plugin('Master.esm', 'Master Mod')
 PATCH = medit.Plugin('Patch.esp', 'Patch Mod')

@@ -126,19 +126,6 @@ describe('modbench.mod.build', () => {
     expect(reporter.landings).toEqual([]);
   });
 
-  it('offers Open User Tasks with a mod refused for a tool this machine has no task for, and opens them when clicked', async () => {
-    const { handler, reporter, row: modRow } = registered({
-      landed: [], refused: [{ item: 'ModA', reason: 'was not built: this machine has no task for its tool \'Zip\' (https://example.com/zip).', lacksATask: true }],
-    });
-
-    await handler(await modRow('ModA'));
-
-    const [report] = reporter.reports;
-    expect(report?.action?.title).toBe('Open User Tasks');
-    report?.action?.run();
-    expect(seen.executed).toContainEqual(['workbench.action.tasks.openUserTasks']);
-  });
-
   it('names a plugin no mod provides before a mod source commands refuse', async () => {
     const { handler, reporter, row: modRow } = registered({ landed: [built('ModA')], refused: [{ item: 'ModC', reason: 'no repository in the source folder builds it' }] });
     const rows = [await modRow('ModA'), await modRow('ModC'), row(LOOSE)];

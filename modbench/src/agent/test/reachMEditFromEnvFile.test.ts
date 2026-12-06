@@ -35,12 +35,12 @@ describe('the file the Python tooling reads to reach mEdit', () => {
       return Promise.resolve();
     },
   };
-  const reach = (client: InMemoryMEditClient, scriptsPath = SCRIPTS) => reachMEditFromEnvFile({
-    client, scriptsPath, envFile, fail: (message, detail) => { failures.push({ message, detail }); },
+  const reach = (client: InMemoryMEditClient) => reachMEditFromEnvFile({
+    client, envFile, fail: (message, detail) => { failures.push({ message, detail }); },
   });
   const windowHolding = async (port: number, scriptsPath = SCRIPTS) => {
-    const client = new InMemoryMEditClient();
-    const stop = reach(client, scriptsPath);
+    const client = new InMemoryMEditClient(scriptsPath);
+    const stop = reach(client);
     holdsLoadOrder(client, holding);
     client.claimedPort(port);
     await settled();
@@ -48,10 +48,10 @@ describe('the file the Python tooling reads to reach mEdit', () => {
   };
   beforeEach(() => { held = undefined; writes = 0; failure = undefined; failures = []; });
 
-  it('holds PYTHONPATH and MEDIT_PORT once the window holds the record index and the port is known', async () => {
+  it('holds the environment to reach mEdit once the window holds the record index and the port is known', async () => {
     await windowHolding(41000);
 
-    expect(held).toBe(`PYTHONPATH=${SCRIPTS}\nMEDIT_PORT=41000\n`);
+    expect(held).toBe(`PYTHONPATH=${SCRIPTS}\nMEDIT_PORT=41000\nPYTHONUNBUFFERED=1\n`);
   });
 
   it('rewrites the port line each time the backend reports its port, and holds one such line', async () => {
@@ -59,7 +59,7 @@ describe('the file the Python tooling reads to reach mEdit', () => {
     client.claimedPort(41001);
     await settled();
 
-    expect(held).toBe(`PYTHONPATH=${SCRIPTS}\nMEDIT_PORT=41001\n`);
+    expect(held).toBe(`PYTHONPATH=${SCRIPTS}\nMEDIT_PORT=41001\nPYTHONUNBUFFERED=1\n`);
   });
 
   it('writes the new port of a restarted mEdit at once, while its first reconcile is still running', async () => {
@@ -69,7 +69,7 @@ describe('the file the Python tooling reads to reach mEdit', () => {
     holdsLoadOrder(client, { settled: false });
     await settled();
 
-    expect(held).toBe(`PYTHONPATH=${SCRIPTS}\nMEDIT_PORT=41001\n`);
+    expect(held).toBe(`PYTHONPATH=${SCRIPTS}\nMEDIT_PORT=41001\nPYTHONUNBUFFERED=1\n`);
   });
 
   it('writes nothing while another window holds the record index', async () => {
@@ -113,15 +113,15 @@ describe('the file the Python tooling reads to reach mEdit', () => {
 
   it.each([
     ['leaves every other line as written, in its own line endings, mixed or not',
-      '# mine\r\nA=1\r\nMEDIT_PORT=1\nB="two words"\r\n', `# mine\r\nA=1\r\nMEDIT_PORT=41000\nB="two words"\r\nPYTHONPATH=${SCRIPTS}\r\n`],
+      '# mine\r\nA=1\r\nMEDIT_PORT=1\nB="two words"\r\n', `# mine\r\nA=1\r\nMEDIT_PORT=41000\nB="two words"\r\nPYTHONPATH=${SCRIPTS}\r\nPYTHONUNBUFFERED=1\r\n`],
     ['rewrites every duplicate of a line it owns, for a later one wins',
-      'MEDIT_PORT=1\nMEDIT_PORT=2\n', `MEDIT_PORT=41000\nMEDIT_PORT=41000\nPYTHONPATH=${SCRIPTS}\n`],
-    ['keeps export on a line it owns', 'export MEDIT_PORT=1\n', `export MEDIT_PORT=41000\nPYTHONPATH=${SCRIPTS}\n`],
-    ['ends a last line that has no line ending before it appends', 'A=1', `A=1\nPYTHONPATH=${SCRIPTS}\nMEDIT_PORT=41000\n`],
+      'MEDIT_PORT=1\nMEDIT_PORT=2\n', `MEDIT_PORT=41000\nMEDIT_PORT=41000\nPYTHONPATH=${SCRIPTS}\nPYTHONUNBUFFERED=1\n`],
+    ['keeps export on a line it owns', 'export MEDIT_PORT=1\n', `export MEDIT_PORT=41000\nPYTHONPATH=${SCRIPTS}\nPYTHONUNBUFFERED=1\n`],
+    ['ends a last line that has no line ending before it appends', 'A=1', `A=1\nPYTHONPATH=${SCRIPTS}\nMEDIT_PORT=41000\nPYTHONUNBUFFERED=1\n`],
     ['keeps the entries of a quoted PYTHONPATH, medit\'s folder in front',
-      `PYTHONPATH="/mine${delimiter}/yours"\n`, `PYTHONPATH=${SCRIPTS}${delimiter}/mine${delimiter}/yours\nMEDIT_PORT=41000\n`],
+      `PYTHONPATH="/mine${delimiter}/yours"\n`, `PYTHONPATH=${SCRIPTS}${delimiter}/mine${delimiter}/yours\nMEDIT_PORT=41000\nPYTHONUNBUFFERED=1\n`],
     ['keeps a trailing comment out of the entries and on the line',
-      `PYTHONPATH=/a # note\n`, `PYTHONPATH=${SCRIPTS}${delimiter}/a # note\nMEDIT_PORT=41000\n`],
+      `PYTHONPATH=/a # note\n`, `PYTHONPATH=${SCRIPTS}${delimiter}/a # note\nMEDIT_PORT=41000\nPYTHONUNBUFFERED=1\n`],
   ])('%s', async (_, before, after) => {
     held = before;
     await windowHolding(41000);
@@ -135,7 +135,7 @@ describe('the file the Python tooling reads to reach mEdit', () => {
     client.claimedPort(41001);
     await settled();
 
-    expect(held).toBe(`PYTHONPATH=${SCRIPTS}${delimiter}/mine\nMEDIT_PORT=41001\n`);
+    expect(held).toBe(`PYTHONPATH=${SCRIPTS}${delimiter}/mine\nMEDIT_PORT=41001\nPYTHONUNBUFFERED=1\n`);
   });
 
   it('quotes a PYTHONPATH that holds a space', async () => {

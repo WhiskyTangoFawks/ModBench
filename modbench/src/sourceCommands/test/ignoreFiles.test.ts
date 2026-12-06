@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { manifestIn, writeManifestIn, type Manifest } from '../../manifestAdapter/manifestAdapter';
 import { fakeInstanceAdapter, modFoldersIn, readingFixture, repositoriesOf, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { ORDER_SENT } from '../../test/support/orderSent';
-import { recordingTasks } from '../../test/support/recordingTasks';
+import { recordingSteps } from '../../test/support/recordingSteps';
 import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { hostWithoutGit } from '../../test/support/hostGitDouble';
 import { answeringFrom, nexusAnswering } from '../../test/support/nexusDouble';
@@ -40,7 +40,7 @@ function over(held: Partial<Manifest> | undefined, files: Record<string, string>
       if (held !== undefined) await writeManifestIn(folder, { ...EMPTY, ...held });
       return instanceRepositoryCommands({
         client: new InMemoryMEditClient(), adapter: fake.adapter, nexus: nexusAnswering(answeringFrom({})).nexus, instanceRoot: root,
-        hostGit: hostWithoutGit, trash: () => Promise.resolve(), loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(),
+        hostGit: hostWithoutGit, trash: () => Promise.resolve(), loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(),
       }).ignoreFiles(files_, ignore);
     },
     manifest: async () => {
