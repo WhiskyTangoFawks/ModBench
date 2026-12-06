@@ -1,6 +1,5 @@
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
 
@@ -40,10 +39,23 @@ async function holding(mark: string): Promise<number[]> {
   return pids.filter((_, at) => marked[at]).map(Number);
 }
 
+// Every tree's value starts with one for the extension host, so one look finds a tree's programs or every tree's.
+const [NAME, HOST_PREFIX] = ['MODBENCH_PROGRAM_TREE', `${randomUUID()}/`];
+// The tree of each root whose process group may still hold a program, by the group's number.
+const roots = new Map<number, string>();
+
+// A group's number goes to another program once the group is empty, so its root is forgotten then. A number comes round
+// only after every other pid has been used, far longer than a quarter second.
+function forgottenOnceEmpty(group: number): void {
+  if (emptied(group)) roots.delete(group);
+  else setTimeout(() => { forgottenOnceEmpty(group); }, 250).unref();
+}
+
 // A program can leave its process group, as Wine starts one with a console of its own, and start another while /proc
 // is read.
-async function killedUnder(groups: readonly number[], mark: string): Promise<void> {
-  for (const group of groups) killed(-group);
+async function killedUnder(value: string): Promise<void> {
+  for (const [group, tree] of roots) if (tree.startsWith(value)) killed(-group);
+  const mark = `${NAME}=${value}`;
   const sent = new Set<number>();
   let unsent: number[];
   do {
@@ -55,36 +67,20 @@ async function killedUnder(groups: readonly number[], mark: string): Promise<voi
   } while (unsent.length > 0);
 }
 
-// A group outlives its first program, and its number goes to another program only once the group is empty.
-const groupsOf = (roots: ReadonlyMap<number, ChildProcess>): number[] =>
-  [...roots].filter(([pid, root]) => (root.exitCode === null && root.signalCode === null) || !existsSync(`/proc/${pid}`)).map(([pid]) => pid);
-
-// Every tree's variable starts with one value for the extension host, so one read of /proc finds every tree's programs.
-const [NAME, HOST_ID] = ['MODBENCH_PROGRAM_TREE', randomUUID()];
-const everyRoot = new Map<number, ChildProcess>();
-
 function markedTree(stop: AbortSignal): ProgramTree {
-  const value = `${HOST_ID}/${randomUUID()}`;
-  const roots = new Map<number, ChildProcess>();
+  const value = `${HOST_PREFIX}${randomUUID()}`;
   return {
     refused: () => Promise.resolve(undefined),
     spawned: (command, args, options) => {
       const root = spawn(command, args, { ...options, env: { ...options.env, [NAME]: value }, detached: true });
       const { pid } = root;
       if (pid !== undefined) {
-        roots.set(pid, root);
-        everyRoot.set(pid, root);
-        // Once the group is empty, its number can go to another program's group, which no stop may signal.
-        root.once('exit', () => {
-          if (emptied(pid)) {
-            roots.delete(pid);
-            everyRoot.delete(pid);
-          }
-        });
+        roots.set(pid, value);
+        root.once('exit', () => { forgottenOnceEmpty(pid); });
       }
       return root;
     },
-    stopped: aborted(stop).then(() => killedUnder(groupsOf(roots), `${NAME}=${value}`)),
+    stopped: aborted(stop).then(() => killedUnder(value)),
   };
 }
 
@@ -201,7 +197,7 @@ export const hostEnding = (): boolean => ending;
  *  (commands.md, A long gesture stops). */
 export function stopEveryProgram(): Promise<void> {
   ending = true;
-  return process.platform === 'win32' ? jobsStopped() : killedUnder(groupsOf(everyRoot), `${NAME}=${HOST_ID}/`);
+  return process.platform === 'win32' ? jobsStopped() : killedUnder(HOST_PREFIX);
 }
 
 const NO_STOP = new AbortController().signal;
