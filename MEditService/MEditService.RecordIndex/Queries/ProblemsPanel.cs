@@ -108,17 +108,17 @@ internal static class ProblemsPanel
         string? heldPath, List<SourceProblem> stoppedAt, List<MissingReferenceOnFile> rows, IReadOnlyDictionary<string, string> unreadable,
         string? headerPlacementFailure)
     {
-        var held = heldFailure is not null && heldPath is not null ? [new SourceProblem(null, null, null, heldPath, heldFailure)] : new List<SourceProblem>();
-        var heldUnplaced = heldPath is null ? heldFailure : null;
+        var heldProblems = heldFailure is not null && heldPath is not null ? [new SourceProblem(null, null, null, heldPath, heldFailure)] : new List<SourceProblem>();
+        var unplacedHeldReason = heldPath is null ? heldFailure : null;
         var placed = rows.Where(row => row.Failure is null).Select(row => Problem(row, release, unreadable));
         if (laterReadFailure is { } files)
-            return new(plugin, [.. stoppedAt, .. placed, .. held], Joined(ReadFailures.LaterRead(files), heldUnplaced), ProblemsFailureKind.LaterRead);
-        var problems = new PluginProblems(plugin, [.. stoppedAt, .. placed, .. held]);
+            return new(plugin, [.. stoppedAt, .. placed, .. heldProblems], Joined(ReadFailures.LaterRead(files), unplacedHeldReason), ProblemsFailureKind.LaterRead);
+        var problems = new PluginProblems(plugin, [.. stoppedAt, .. placed, .. heldProblems]);
         var placement = rows.FirstOrDefault(row => row.Failure is not null)?.Failure ?? headerPlacementFailure;
-        if (placement is not null) return problems with { Failure = Joined(placement, heldUnplaced), FailureKind = ProblemsFailureKind.Placement };
+        if (placement is not null) return problems with { Failure = Joined(placement, unplacedHeldReason), FailureKind = ProblemsFailureKind.Placement };
         if (heldFailure is null) return problems;
         if (hasIndexedRows) return problems with { Failure = heldFailure, FailureKind = ProblemsFailureKind.LaterRead };
-        return heldUnplaced is null ? problems : problems with { Failure = heldUnplaced };
+        return unplacedHeldReason is null ? problems : problems with { Failure = unplacedHeldReason };
     }
 
     private static string? Joined(string? first, string? second)
