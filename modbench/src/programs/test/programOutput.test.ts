@@ -169,21 +169,20 @@ describe('a program run into an output', () => {
   });
 
   onPosix.it('(Windows has no process groups) signals, as the extension host ends, no group emptied after its first program ended, as its number may go to another program\'s group', async () => {
-    const host = await anotherHost();
-    const output = await host.programsIn(aFolder()).output('Mod');
-    const keepsItsGroup = "require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 5000)'], { stdio: 'ignore' }).unref()";
-    await output.run({ program: process.execPath, args: ['-e', `process.stdout.write(String(process.pid)); ${keepsItsGroup}`], folder: aFolder(), variables: NO_VARIABLES });
-    const group = -Number(readFileSync(output.file, 'utf8'));
+    const [host, folder] = [await anotherHost(), aFolder()];
+    const left = await writingTree(folder, 'abandons');
+    await (await host.programsIn(aFolder()).output('Mod')).run({ program: 'node', args: left.args, folder, variables: NO_VARIABLES });
+    expect(await eventually(() => writtenIn(folder).every((size) => size > 0))).toBe(true);
     const kill = vi.spyOn(process, 'kill');
-    const killedTheGroup = () => kill.mock.calls.some(([pid, signal]) => pid === group && signal === 'SIGKILL');
+    const groupsKilled = () => kill.mock.calls.filter(([pid, signal]) => pid < 0 && signal === 'SIGKILL').length;
     const ended = async () => { kill.mockClear(); await host.stopEveryProgram(); };
 
     await ended();
-    const whileHeld = killedTheGroup();
-    const onceEmptied = await eventually(() => !killedTheGroup(), ended);
+    const whileHeld = groupsKilled();
+    const onceEmptied = await eventually(() => groupsKilled() === 0, ended);
     kill.mockRestore();
 
-    expect([whileHeld, onceEmptied]).toEqual([true, true]);
+    expect([whileHeld, onceEmptied, await eventually(left.ended)]).toEqual([1, true, true]);
   });
 
   onWindows.describe('(only Windows stops programs through PowerShell)', () => {
