@@ -257,6 +257,10 @@ describe('a mod\'s status against its manifest', () => {
         [{ path: 'a.nif', hash: HELLO, steam: INSTALL }, { path: 'b.nif', hash: PACK, steam: downloaded(UNTOLD) }],
         { kind: 'gameFolder', host: { steam: { app: 1, depots: { 1: '11' } } } },
         { depotsNamedAtNoVersion: [{ depot: '2', version: UNTOLD, only: ['b.nif'], atInstall: [] }] }],
+      ['its files need at two versions: one download\'s for some, another\'s for others',
+        [{ path: 'a.nif', hash: EDITED, steam: INSTALL }, { path: 'a.nif', hash: HELLO, steam: downloaded(AT_22) }, { path: 'b.nif', hash: PACK, steam: downloaded({ kind: 'read', answer: '23' }) }],
+        { kind: 'gameFolder', host: { steam: { app: 1, depots: { 2: '22' } } } },
+        { depotsAtTwoVersions: [{ depot: '2', version: AT_22, only: ['a.nif', 'c.nif'], atInstall: [], atOtherVersions: [{ version: { kind: 'read', answer: '23' }, only: ['b.nif'] }] }] }],
     ])('names a depot %s (Status, story 2)', async (_case, held, gameFolder, problems) => {
       gameFiles = held;
       await write('a.nif', HELLO);

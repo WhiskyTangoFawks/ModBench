@@ -14,6 +14,13 @@ export const gameFolderSetting = {
   changed: (listener: () => void) => onSettingChange(vscode.workspace.onDidChangeConfiguration, `modbench.${GAME_FOLDER_SETTING_KEY}`, listener),
 };
 
+const DEPOT_DOWNLOADS_SETTING_KEY = 'mods.depotDownloadsFolder';
+
+export const depotDownloadsSetting = {
+  id: `modbench.${DEPOT_DOWNLOADS_SETTING_KEY}`,
+  value: () => meditConfig().get<string>(DEPOT_DOWNLOADS_SETTING_KEY),
+};
+
 const DEPLOYMENT_FOLDER_SETTING_KEY = 'deployment.folder';
 
 export const deploymentFolderSetting: DeploymentRowSetting = {

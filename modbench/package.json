@@ -204,6 +204,12 @@
           "scope": "resource",
           "description": "The game folder (the folder containing the game executable and Data/). A Steam install or a stock game folder. Leave blank to fall back to the mod manager's game path, then Steam auto-detect."
         },
+        "modbench.mods.depotDownloadsFolder": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "The folder Update manifest and Restore read Steam depot downloads from: the one holding the app_<id> folders that the Steam console's download_depot writes. Leave blank to read each folder Steam writes them to."
+        },
         "modbench.mods.conflictTable.cellValue": {
           "type": "string",
           "enum": ["size", "dateModified", "contents"],

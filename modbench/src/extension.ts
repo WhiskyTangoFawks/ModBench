@@ -41,7 +41,7 @@ import type { PluginsShown } from './drivingLib/pluginsShown';
 import { deploymentFolderOf } from './instanceCommands/deploy';
 import { offerToVsCodeChat } from './agent/vsCodeChat';
 import { agentPort } from './agent/agentPort';
-import { deploymentFolderSetting, gameFolderSetting } from './toolbox/workspaceSettings';
+import { deploymentFolderSetting, depotDownloadsSetting, gameFolderSetting } from './toolbox/workspaceSettings';
 import { watcherExcludeSetting } from './watcherExcludeSetting';
 import { registerPutLoadOrder } from './toolbox/putLoadOrderCommand';
 import { showProgressWhileLate } from './drivingLib/lateProgress';
@@ -211,7 +211,7 @@ function openFolderAsInstance(outputChannel: vscode.LogOutputChannel, own: Own, 
   return whenOpened<Opened>(openedFolder(isInstance, (line) => outputChannel.info(line)), {
     instance: (instanceRoot) => {
       const adapter = adapterForInstance({
-        instanceRoot, gameFolderSetting, watcherExclude: watcherExcludeSetting, hostGit, scriptEnvironmentFileSetting: scriptEnvironmentFileOf(instanceRoot), installationFileReader: downloadedFileReader, fileProblems: fileProblemsOver(problemsHostOver(own(vscode.languages.createDiagnosticCollection('modbench-unhashed'))), outputChannel), fomodEngine: fomodEngineIn(extensionUri, outputChannel), deployedPath, machine: thisMachine,
+        instanceRoot, gameFolderSetting, depotDownloadsSetting, watcherExclude: watcherExcludeSetting, hostGit, scriptEnvironmentFileSetting: scriptEnvironmentFileOf(instanceRoot), installationFileReader: downloadedFileReader, fileProblems: fileProblemsOver(problemsHostOver(own(vscode.languages.createDiagnosticCollection('modbench-unhashed'))), outputChannel), fomodEngine: fomodEngineIn(extensionUri, outputChannel), deployedPath, machine: thisMachine,
       });
       const instance = own(new Instance({
         adapter, gameFolderSettingId: gameFolderSetting.id, log: outputChannel, medit, workspace: workspaceFolders,

@@ -4,7 +4,7 @@
 import { existsSync } from 'node:fs';
 import { steamRootOn } from '../gameFolder/gamePathDetector';
 import { nonSteamPrefixRunning } from '../gameFolder/steamPrefix';
-import type { DeployedPath, GameFolder, InstallationFileReader, GameFolderSetting, Machine, WatcherExclude } from '../instanceAdapter';
+import type { DeployedPath, DepotDownloadsSetting, GameFolder, InstallationFileReader, GameFolderSetting, Machine, WatcherExclude } from '../instanceAdapter';
 import type { FomodEngine } from '../fomodInstaller/fomodInstaller';
 import type { ConfigurationFile, ManagerAdapter } from '../publisher';
 import { mo2Changes } from './mo2Changes';
@@ -53,6 +53,7 @@ export interface Mo2InstanceOptions {
   fomodEngine: FomodEngine;
   deployedPath: DeployedPath;
   gameFolderSetting: GameFolderSetting;
+  depotDownloadsSetting: DepotDownloadsSetting;
   watcherExclude: WatcherExclude;
   hostGit: HostGit<unknown>;
   machine: Machine;

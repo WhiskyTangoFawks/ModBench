@@ -2,7 +2,7 @@
 // check both read.
 
 import { isManifestPath } from '../repositoriesLib/manifestPath';
-import type { FolderFile, FolderValue, GameFileValue, HashedPath, Read, StatusValues } from '../repositoriesLib/statusValues';
+import type { FolderFile, FolderValue, GameFileValue, HashedPath, Read, StatusValues, SteamHold } from '../repositoriesLib/statusValues';
 import type { BuildFileAgainst } from './buildFile';
 import type { Manifest, ManifestPackage } from './manifest';
 import type { ManifestAt } from './manifestFiles';
@@ -44,7 +44,7 @@ export interface ModStatus {
   readonly unpinned: readonly string[];
   /** Why this machine does not hold each package the manifest names, as a clause. */
   readonly packagesLacking: readonly string[];
-  /** Each depot the files need at two versions: the Steam install's for some, its download's for others. */
+  /** Each depot the files need at more than one version: its download's for some, and the Steam install's or another download's for others. */
   readonly depotsAtTwoVersions: readonly DepotDownloaded[];
   /** Each depot whose download alone holds some of the files, and of which the game folder package's host names no version. */
   readonly depotsNamedAtNoVersion: readonly DepotDownloaded[];
@@ -145,6 +145,9 @@ export interface DepotDownloaded {
   readonly installed?: string;
   readonly only: readonly string[];
   readonly atInstall: readonly string[];
+  /** Each other version whose download alone holds the bytes of the files `only` the mod also needs; none when `version` holds
+   *  every one. */
+  readonly atOtherVersions?: readonly { readonly version: Read<string>; readonly only: readonly string[] }[];
 }
 
 /** Why a manifest that names no version of a depot its download alone holds files of may not rebuild the mod, as a clause. */
@@ -153,15 +156,49 @@ export const namesNoVersionOf = ({ depot, version, only }: DepotDownloaded): str
 
 const installHolds = (gameFiles: readonly GameFileValue[], hash: string): boolean => gameFiles.some((one) => one.hash === hash && one.steam?.kind === 'install');
 
-/** Each depot whose download alone, of Steam's, holds the bytes of some of `files`, in the order `gameFiles` first names it. */
+type Downloaded = Extract<SteamHold, { kind: 'depotDownload' }>;
+type DepotDownloadFile = GameFileValue & { readonly steam: Downloaded };
+interface Version { readonly download: Downloaded; readonly files: readonly DepotDownloadFile[] }
+
+// The downloads of one version of a depot are one, in whichever folders they are.
+function versionsOf(ofDepot: readonly DepotDownloadFile[]): Version[] {
+  const versions = new Map<string, Version>();
+  for (const one of ofDepot) {
+    const key = one.steam.version.kind === 'read' ? one.steam.version.answer : '';
+    versions.set(key, { download: one.steam, files: [...versions.get(key)?.files ?? [], one] });
+  }
+  return [...versions.values()];
+}
+
+type Covering = Version & { readonly holds: readonly HashedPath[] };
+
+// The versions whose downloads hold the bytes of `needed`, each with those it holds: the one that holds most first, then each
+// that holds most of what those before it leave.
+function versionsCovering(needed: readonly HashedPath[], ofDepot: readonly DepotDownloadFile[]): [Covering, ...Covering[]] {
+  const versions = versionsOf(ofDepot);
+  const holdingMostOf = (left: readonly HashedPath[]): Covering => versions
+    .map((version) => ({ ...version, holds: left.filter(({ hash }) => version.files.some((one) => one.hash === hash)) }))
+    .reduce((best, one) => (one.holds.length > best.holds.length ? one : best));
+  const covering: [Covering, ...Covering[]] = [holdingMostOf(needed)];
+  for (let left = needed; ; ) {
+    left = left.filter((file) => !covering.some(({ holds }) => holds.includes(file)));
+    if (left.length === 0) return covering;
+    covering.push(holdingMostOf(left));
+  }
+}
+
+/** Each depot whose downloads alone, of Steam's, hold the bytes of some of `files`, at the version whose download holds most of
+ *  them, in the order `gameFiles` first names it. */
 export function depotsDownloadsHold(files: readonly HashedPath[], gameFiles: readonly GameFileValue[]): DepotDownloaded[] {
-  const downloads = new Map(gameFiles.flatMap(({ steam }) => (steam?.kind === 'depotDownload' ? [[steam.depot, steam] as const] : [])));
-  return [...downloads.values()].flatMap(({ depot, version, installed }) => {
-    const ofDepot = gameFiles.filter(({ steam }) => steam?.kind === 'depotDownload' && steam.depot === depot);
-    const only = files.filter(({ hash }) => !installHolds(gameFiles, hash) && ofDepot.some((one) => one.hash === hash)).map(({ path }) => path);
-    if (only.length === 0) return [];
-    const atInstall = files.filter(({ path, hash }) => installHolds(gameFiles, hash) && ofDepot.some((one) => folded(one.path) === folded(path) && one.hash !== hash)).map(({ path }) => path);
-    return [{ depot, version, ...installed === undefined ? {} : { installed }, only, atInstall }];
+  const depots = new Set(gameFiles.flatMap(({ steam }) => (steam?.kind === 'depotDownload' ? [steam.depot] : [])));
+  return [...depots].flatMap((depot) => {
+    const ofDepot = gameFiles.flatMap((one) => (one.steam?.kind === 'depotDownload' && one.steam.depot === depot ? [{ ...one, steam: one.steam }] : []));
+    const needed = files.filter(({ hash }) => !installHolds(gameFiles, hash) && ofDepot.some((one) => one.hash === hash));
+    if (needed.length === 0) return [];
+    const [{ download: { version, installed }, files: ofVersion, holds }, ...others] = versionsCovering(needed, ofDepot);
+    const atInstall = files.filter(({ path, hash }) => installHolds(gameFiles, hash) && ofVersion.some((one) => folded(one.path) === folded(path) && one.hash !== hash)).map(({ path }) => path);
+    const atOtherVersions = others.map((other) => ({ version: other.download.version, only: other.holds.map(({ path }) => path) }));
+    return [{ depot, version, ...installed === undefined ? {} : { installed }, only: holds.map(({ path }) => path), atInstall, ...atOtherVersions.length === 0 ? {} : { atOtherVersions } }];
   });
 }
 
@@ -187,7 +224,7 @@ function depotProblems(
   const found = depotsDownloadsHold(filesNoInstallationFileHolds(manifest, held), gameFiles);
   const { host } = gameFolder;
   return {
-    depotsAtTwoVersions: found.filter(({ atInstall }) => atInstall.length > 0),
+    depotsAtTwoVersions: found.filter(({ atInstall, atOtherVersions }) => atInstall.length > 0 || atOtherVersions !== undefined),
     depotsNamedAtNoVersion: host === undefined ? [] : found.filter(({ depot }) => host.steam.depots?.[depot] === undefined),
   };
 }

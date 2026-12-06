@@ -20,10 +20,16 @@ const buildFileProblems = ({ buildFile }: ModStatus): StatusProblem[] =>
 
 const quoted = (paths: readonly string[]): string => paths.map((path) => `'${path}'`).join(', ');
 
-const twoVersions = ({ depot, version, installed, only, atInstall }: DepotDownloaded): string => {
-  const downloaded = version.kind === 'read' ? `, ${version.answer},` : ', at a version its state file does not tell,';
-  return `Needs depot ${depot} at two versions: the Steam install's${installed === undefined ? '' : `, ${installed},`} holds the bytes of ${quoted(atInstall)}, `
-    + `and its depot download's${downloaded} those of ${quoted(only)}.`;
+const downloaded = (version: DepotDownloaded['version']): string => `its depot download's${version.kind === 'read' ? `, ${version.answer},` : ', at a version its state file does not tell,'}`;
+
+const twoVersions = ({ depot, version, installed, only, atInstall, atOtherVersions = [] }: DepotDownloaded): string => {
+  const holders = [
+    ...atInstall.length === 0 ? [] : [{ at: `the Steam install's${installed === undefined ? '' : `, ${installed},`}`, files: atInstall }],
+    { at: downloaded(version), files: only },
+    ...atOtherVersions.map((other) => ({ at: downloaded(other.version), files: other.only })),
+  ];
+  const clauses = holders.map(({ at, files }, n) => `${n === holders.length - 1 ? 'and ' : ''}${at} ${n === 0 ? 'holds the bytes of' : 'those of'} ${quoted(files)}`);
+  return `Needs depot ${depot} at ${holders.length === 2 ? 'two' : holders.length} versions: ${clauses.join(', ')}.`;
 };
 
 /** Each unfinished state of a mod, on the file it concerns (instance-repository.md, Status, story 2). */

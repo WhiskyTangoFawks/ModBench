@@ -171,12 +171,19 @@ async function installationFilesFor(pass: FolderPass, manifest: Manifest): Promi
   return { held: named.flatMap(({ name }) => found.handed(name) ?? []) };
 }
 
+const lookedIn = (game: NamedGameFolder | string | undefined): string[] => {
+  const downloads = typeof game === 'object' ? game.place.depotDownloads : undefined;
+  if (downloads?.kind !== 'read') return [];
+  const { folders } = downloads;
+  return [folders.length === 0 ? 'Modbench found no folder of depot downloads' : `Modbench read depot downloads from ${folders.map((folder) => `'${folder}'`).join(' and ')}`];
+};
+
 // instance-repository.md, Restore from manifest, story 9.
-const depotsNamed = (manifest: Manifest): string[] => manifest.packages.flatMap((pkg) => {
+const depotsNamed = (manifest: Manifest, game?: NamedGameFolder | string): string[] => manifest.packages.flatMap((pkg) => {
   const steam = pkg.kind === 'gameFolder' ? pkg.host?.steam : undefined;
   const depots = Object.entries(steam?.depots ?? {});
   if (steam === undefined || depots.length === 0) return [];
-  return [`the Steam console fetches the depots its game folder package names with ${depots.map(([id, version]) => `'download_depot ${steam.app} ${id} ${version}'`).join(' and ')}`];
+  return [`the Steam console fetches the depots its game folder package names with ${depots.map(([id, version]) => `'download_depot ${steam.app} ${id} ${version}'`).join(' and ')}`, ...lookedIn(game)];
 });
 
 /** The mod folder whose files, by hash, stand for a source folder's. */
@@ -225,7 +232,7 @@ async function bytesFor(pass: FolderPass, manifest: Manifest, folder: string, pa
   for (const { path, hash, from } of game.files) if (manifest.files.get(path) === hash && !fromTheGame.has(path)) fromTheGame.set(path, from);
   const sourceOf = (path: string): PackageFile | undefined => fromTheGame.get(path) ?? byHash.get(manifest.files.get(path) ?? '');
   const lacked = paths.filter((path) => sourceOf(path) === undefined);
-  if (lacked.length > 0) return { refusal: skipped([...lackReasons(lacked, game.unreadable), ...depotsNamed(manifest)].join('; ')) };
+  if (lacked.length > 0) return { refusal: skipped([...lackReasons(lacked, game.unreadable), ...depotsNamed(manifest, pass.game)].join('; ')) };
   return new Map(paths.flatMap((path) => {
     const from = sourceOf(path);
     return from === undefined ? [] : [[path, from] as const];
