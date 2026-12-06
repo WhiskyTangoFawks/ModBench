@@ -14,6 +14,9 @@ export interface ReadFacts {
   readonly mayBeLate: boolean;
 }
 
+/** Whether a read has landed a value, so its rows are real: true for `landed` and `failedLater`. */
+export const hasLanded = (state: ReadState): boolean => state.kind === 'landed' || state.kind === 'failedLater';
+
 export function readStateOf({ sequence, readFailure, mayBeLate: late }: ReadFacts): ReadState {
   if (sequence === 0) return readFailure === undefined ? { kind: 'unread', late } : { kind: 'failedFirst', reason: readFailure, late };
   return readFailure === undefined ? { kind: 'landed', late } : { kind: 'failedLater', reason: readFailure, late };

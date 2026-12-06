@@ -5,8 +5,7 @@ import { readStateOf, type ReadState } from '../ports/readState';
 // A view's viewsWelcome reads it, so it stays unset until the first value lands.
 const INSTANCE_READ_KEY = 'modbench.instanceRead';
 
-/** The rows a view shows for its read's state (common.md, States, stories 1 and 2): none while unread,
- *  the error row while the first read failed, the rows once one has landed. */
+/** The rows a view shows for its read's state (common.md, States, stories 1, 2 and 6). */
 export function rowsOf<T>(state: ReadState, rows: () => T[], errorRow: (reason: string) => T): T[] {
   switch (state.kind) {
     case 'unread': return [];

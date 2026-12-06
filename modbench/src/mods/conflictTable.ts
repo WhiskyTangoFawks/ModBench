@@ -7,11 +7,12 @@ import type { ConflictCell, ConflictCellValue, ConflictColumn, ConflictRow, Conf
 import { byLevel, byName } from './fileTree';
 import { fileStates, worstCell, worstRow } from './conflictStates';
 import { present } from '../ports/present';
+import { readStateOf } from '../ports/readState';
 
 /** The facts a conflict table reads. */
 export const CONFLICT_TABLE_READS = { mods: true, stackedCopies: true } as const;
 
-type TableView = Pick<InstanceOf<keyof typeof CONFLICT_TABLE_READS>, 'value' | 'sequence'>;
+type TableView = Pick<InstanceOf<keyof typeof CONFLICT_TABLE_READS>, 'value' | 'sequence' | 'readFailure' | 'mayBeLate'>;
 
 type ReadCopy = Extract<Copy, { kind: 'read' }>;
 
@@ -81,8 +82,11 @@ const fileRowsIn = (rows: readonly ConflictRow[]): FileRow[] =>
 
 type Scope = { readonly shown: ConflictTable } | { readonly files: StackedFile[] };
 
-function scopeOf({ value, sequence }: TableView, name: string): Scope {
-  if (sequence === 0) return { shown: { kind: 'table', columns: [], rows: [] } };
+function scopeOf(view: TableView, name: string): Scope {
+  const state = readStateOf(view);
+  if (state.kind === 'unread') return { shown: { kind: 'table', columns: [], rows: [] } };
+  if (state.kind === 'failedFirst') return { shown: { kind: 'error', reason: state.reason } };
+  const { value } = view;
   const listed = value.mods.find((entry): entry is Mod => entry.kind === 'mod' && entry.name === name);
   if (listed === undefined) return { shown: message(`"${name}" is gone from the mod list.`) };
   if (!listed.enabled) return { shown: message('Disabled: its files take part in no conflict.') };

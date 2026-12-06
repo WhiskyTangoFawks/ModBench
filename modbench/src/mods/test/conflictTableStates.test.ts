@@ -84,6 +84,13 @@ describe('a mod\'s conflict table, open in a tab', () => {
 
     expect([tablesOf(panel), adapter.stamped]).toEqual([[{ kind: 'table', columns: [], rows: [] }], []]);
   });
+  it('shows the error table, asking for no copies, when the first read failed', async () => {
+    const instance = new FakeInstance(instanceValueFixture(), 0);
+    instance.readFailure = 'ENOENT modlist.txt';
+    const { panel, adapter } = await readyOn(instance);
+
+    expect([tablesOf(panel), adapter.stamped]).toEqual([[{ kind: 'error', reason: 'ENOENT modlist.txt' }], []]);
+  });
   it('follows the disk: each new instance value shows, until the tab closes', async () => {
     const instance = new FakeInstance(await shared());
     const { panel, adapter } = await openOn(instance);

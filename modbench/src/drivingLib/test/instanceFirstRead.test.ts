@@ -75,13 +75,12 @@ describe("the instance's first read", () => {
 });
 
 describe('the rows a view shows for its read', () => {
-  const rows = () => ['row'];
-  const errorRow = (reason: string) => `error: ${reason}`;
-
-  it('shows no rows while unread, one error row when the first read failed, and the rows otherwise', () => {
-    expect(rowsOf(readStateOf({ sequence: 0, readFailure: undefined, mayBeLate: false }), rows, errorRow)).toEqual([]);
-    expect(rowsOf(readStateOf({ sequence: 0, readFailure: 'ENOENT', mayBeLate: false }), rows, errorRow)).toEqual(['error: ENOENT']);
-    expect(rowsOf(readStateOf({ sequence: 2, readFailure: 'EACCES', mayBeLate: false }), rows, errorRow)).toEqual(['row']);
-    expect(rowsOf(readStateOf({ sequence: 2, readFailure: undefined, mayBeLate: false }), rows, errorRow)).toEqual(['row']);
+  it.each([
+    ['no rows while unread', { sequence: 0, readFailure: undefined, mayBeLate: false }, []],
+    ['one error row when the first read failed', { sequence: 0, readFailure: 'ENOENT', mayBeLate: false }, ['error: ENOENT']],
+    ['the rows once landed', { sequence: 2, readFailure: undefined, mayBeLate: false }, ['row']],
+    ['the rows, staying, when a later read failed', { sequence: 2, readFailure: 'EACCES', mayBeLate: false }, ['row']],
+  ])('shows %s', (_name, facts, shown) => {
+    expect(rowsOf(readStateOf(facts), () => ['row'], (reason) => `error: ${reason}`)).toEqual(shown);
   });
 });

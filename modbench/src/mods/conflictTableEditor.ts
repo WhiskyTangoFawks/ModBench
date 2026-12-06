@@ -39,7 +39,7 @@ const modOfUri = (uri: vscode.Uri): string => decodeURIComponent(uri.path.slice(
 // The table reads its mod's copies, and an origin's change reaches them only where it touches the mod.
 const TABLE_FOLLOWS = { ...CONFLICT_TABLE_READS, ...TOUCHING_READ } as const;
 
-type TableInstance = Pick<InstanceOf<keyof typeof TABLE_FOLLOWS>, 'value' | 'sequence' | 'subscribe'>;
+type TableInstance = Pick<InstanceOf<keyof typeof TABLE_FOLLOWS>, 'value' | 'sequence' | 'readFailure' | 'mayBeLate' | 'subscribe'>;
 
 type CopiesOf = (files: readonly FileToCompare[]) => Promise<FileCopies[]>;
 
@@ -70,9 +70,9 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
         ? { type: CONFLICT_TABLE_SHOWN, table } : { type: CONFLICT_TABLE_SHOWN, table, notice };
       void panel.webview.postMessage(message);
     };
-    const show = async ({ value, sequence }: Pick<TableInstance, 'value' | 'sequence'>) => {
+    const show = async (instance: TableInstance) => {
       // The instance is live: its value moves on while the copies are read.
-      const view = { value, sequence };
+      const view = { value: instance.value, sequence: instance.sequence, readFailure: instance.readFailure, mayBeLate: instance.mayBeLate };
       const mine = ++newest;
       try {
         const files = copiesToRead(view.value, conflictPaths(view, mod));
@@ -98,11 +98,11 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
         else post(lastGood, lastGoodReadMessage([reason]));
       }
     };
-    const subscription = this.instance.subscribe((value, sequence, told) => {
+    const subscription = this.instance.subscribe((value, _sequence, told) => {
       const { named, disk } = told;
       const touched = originsTouched(value, told);
       const readAgain = disk || named.some((path) => read.has(pathKey(path)));
-      if (touched === 'every' || readAgain || touched.some((origin) => sameOrigin(origin, modOrigin(mod)))) void show({ value, sequence });
+      if (touched === 'every' || readAgain || touched.some((origin) => sameOrigin(origin, modOrigin(mod)))) void show(this.instance);
     }, TABLE_FOLLOWS, (path) => read.has(pathKey(path)));
     const setting = onSettingChange(this.settings.onDidChangeConfiguration, CELL_VALUE_SETTING, () => { void show(this.instance); });
     panel.onDidDispose(() => {
