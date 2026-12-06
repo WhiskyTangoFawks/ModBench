@@ -105,6 +105,8 @@ internal static class ProblemsPanel
 
     // A held reason is the plugin file's problem, on the header's line, when its source tree places the header. It is the
     // answer's failure too when its rows are the last good read's, and when no tree places it, it is the failure.
+    private static string Say(params string?[] parts) => string.Join(" ", parts.OfType<string>());
+
     private static PluginProblems ProblemsOf(
         PluginAddress plugin, GameRelease release, IReadOnlyList<SourceFileFailure>? laterReadFailure, string? heldFailure, bool hasIndexedRows,
         string? heldPath, List<SourceProblem> stoppedAt, List<MissingReferenceOnFile> rows, IReadOnlyDictionary<string, string> unreadable,
@@ -113,11 +115,12 @@ internal static class ProblemsPanel
         var heldProblems = heldFailure is not null && heldPath is not null ? [new SourceProblem(null, null, null, heldPath, heldFailure)] : new List<SourceProblem>();
         var unplacedHeldReason = heldPath is null ? heldFailure : null;
         var placed = rows.Where(row => row.Failure is null).Select(row => Problem(row, release, unreadable));
+        // The held reason with no header to carry it is said in the answer's failure, never dropped.
         if (laterReadFailure is { } files)
-            return new(plugin, [.. stoppedAt, .. placed, .. heldProblems], ReadFailures.LaterRead(files), ProblemsFailureKind.LaterRead);
+            return new(plugin, [.. stoppedAt, .. placed, .. heldProblems], Say(ReadFailures.LaterRead(files), unplacedHeldReason), ProblemsFailureKind.LaterRead);
         var problems = new PluginProblems(plugin, [.. stoppedAt, .. placed, .. heldProblems]);
         var placements = rows.Select(row => row.Failure).OfType<string>().Concat(headerPlacementFailure is null ? [] : [headerPlacementFailure]).ToList();
-        if (placements.Count > 0) return problems with { Failure = string.Join(" ", placements), FailureKind = ProblemsFailureKind.Placement };
+        if (placements.Count > 0) return problems with { Failure = Say([.. placements, unplacedHeldReason]), FailureKind = ProblemsFailureKind.Placement };
         if (heldFailure is null) return problems;
         if (hasIndexedRows) return problems with { Failure = heldFailure, FailureKind = ProblemsFailureKind.LaterRead };
         return unplacedHeldReason is null ? problems : problems with { Failure = unplacedHeldReason };

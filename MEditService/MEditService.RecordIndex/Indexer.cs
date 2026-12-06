@@ -106,10 +106,9 @@ internal sealed class Indexer : IDisposable
     // only once Publish returns. _lock is reentrant, so this is safe from inside a lock a caller holds.
     private void PublishStatus()
     {
-        var (current, standing) = StandingNow();
+        var status = StatusNow();
         lock (_lock)
         {
-            var status = StatusWith(current, standing);
             _notifications?.Publish(new LoadOrderStatusNotification(status));
             _told = (status.Version, status.State, status.Message, status.Validating);
         }
@@ -118,12 +117,8 @@ internal sealed class Indexer : IDisposable
     // A status whose publish faulted is told by the next attempt's close.
     private bool Untold()
     {
-        var (current, standing) = StandingNow();
-        lock (_lock)
-        {
-            var status = StatusWith(current, standing);
-            return _told != (status.Version, status.State, status.Message, status.Validating);
-        }
+        var status = StatusNow();
+        lock (_lock) return _told != (status.Version, status.State, status.Message, status.Validating);
     }
 
     // Two mechanisms, because one is not enough: the token asks the reconcile loop to stop, the
@@ -251,7 +246,7 @@ internal sealed class Indexer : IDisposable
     }
 
     // The failure is of the bytes that were there (ADR-0003): a file rewritten since is not yet read again.
-    private bool RecordFailedBytes(OpenScope scope, PluginAddress key)
+    private bool RecordFailedBytesReportingChange(OpenScope scope, PluginAddress key)
     {
         var path = _holder.Held?.Snapshot.Plugins.FirstOrDefault(plugin => PluginAddress.Comparer.Equals(plugin.Key, key))?.Path;
         var hash = path is null ? null : scope.Store.FileContentHash(path);
@@ -351,16 +346,16 @@ internal sealed class Indexer : IDisposable
 
     /// <summary>Assembled from live state rather than cached, so it cannot drift from the reconcile
     /// it describes; its failures are the ones standing now (StandingFailures, ADR-0013).</summary>
-    public LoadOrderStatus Status
+    public LoadOrderStatus Status => StatusNow();
+
+    // Hashes files, so it runs under no lock: a change or a read may land while it runs (ADR-0029). The status it returns is
+    // a snapshot, and one taken a moment early is still correct.
+    private LoadOrderStatus StatusNow()
     {
-        get
-        {
-            var (current, standing) = StandingNow();
-            return StatusWith(current, standing);
-        }
+        var (current, standing) = StandingNow();
+        return StatusWith(current, standing);
     }
 
-    // The file hashes are read here, before any lock is taken (ADR-0029): a hash taken a moment early is the status's own snapshot.
     private (OpenScope? Scope, List<PluginLoadFailure> Standing) StandingNow()
     {
         OpenScope? current;
@@ -903,16 +898,17 @@ internal sealed class Indexer : IDisposable
             {
                 if (!superseded)
                 {
+                    bool swapped;
                     lock (_lock)
                     {
                         _validating = false;
-                        var swapped = Swap(standing => standing with
+                        swapped = Swap(standing => standing with
                         {
                             Version = Math.Max(standing.Version, version),
                             Failure = failure ?? standing.Failure,
                         });
-                        if (swapped || progressed || Untold()) PublishStatus();
                     }
+                    if (swapped || progressed || Untold()) PublishStatus();
                 }
             }
             finally { ExitExclusive(); }
@@ -1336,7 +1332,7 @@ internal sealed class Indexer : IDisposable
     private void FailRead(OpenScope scope, PluginAddress key, string reason, string? diagnosis = null)
     {
         if (scope.Store.Overtaken()) return;
-        var bytesChanged = RecordFailedBytes(scope, key);
+        var bytesChanged = RecordFailedBytesReportingChange(scope, key);
         if (scope.Held.SetFailure(key, reason, diagnosis) || bytesChanged) PublishStatus();
     }
 

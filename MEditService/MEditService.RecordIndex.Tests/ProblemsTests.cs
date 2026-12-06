@@ -900,6 +900,15 @@ public sealed class ProblemsPanelTests : IDisposable
         Assert.Contains("Placed", Assert.Single(answer.Problems, problem => problem.FieldPath == "Race").SourceRelativePath, StringComparison.Ordinal);
     }
 
+    private static void DeleteRecordFilesNamed(LoadOrderEntry entry, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            File.Delete(Directory.EnumerateFiles(PluginSourceRoot.In(entry.ModFolderOf(), entry.Name), "*.json", SearchOption.AllDirectories)
+                .Single(file => File.ReadAllText(file).Contains(name, StringComparison.Ordinal)));
+        }
+    }
+
     [Fact]
     public void APluginWhoseTwoRecordsCannotBePlaced_NamesEveryFailure()
     {
@@ -917,11 +926,7 @@ public sealed class ProblemsPanelTests : IDisposable
         SourceMods.Init(Fixture.Plugins.Single());
         using var index = Indexes.Reconciled(Fixture);
         var entry = Fixture.Plugins.Single();
-        foreach (var name in new[] { "\"FirstUnplaced\"", "\"SecondUnplaced\"" })
-        {
-            File.Delete(Directory.EnumerateFiles(PluginSourceRoot.In(entry.ModFolderOf(), entry.Name), "*.json", SearchOption.AllDirectories)
-                .Single(file => File.ReadAllText(file).Contains(name, StringComparison.Ordinal)));
-        }
+        DeleteRecordFilesNamed(entry, "\"FirstUnplaced\"", "\"SecondUnplaced\"");
 
         var answer = Assert.Single(Ready(index));
 
