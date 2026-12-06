@@ -89,7 +89,7 @@ public sealed class BuildModTraceTests : HostedTests
     public async Task BuildingAModWithAnArchiveToUnpack_WritesTheFileFromTheArchiveOfItsSourceFolderIntoItsFolder()
     {
         await LoadedWithOneModFolderAndCompiledPlugin();
-        var refusal = new ModFolder.ArchivePacker(new ModFolder.ModFolderRepository()).Pack(
+        var refusal = new ModFolder.ArchivePacker(new ModFolder.ModFolderRepository()).Pack(TestMarks.Unheld,
             Client.SourceFolderSentFor(Origin), "Base.ba2", [new ModFolder.ArchiveFile("meshes/a.nif", () => new MemoryStream("mesh"u8.ToArray()))],
             new ModFolder.Ba2Variant(1, ModFolder.Ba2Contents.General, Compressed: false));
         Assert.Null(refusal);

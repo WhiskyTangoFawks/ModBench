@@ -23,7 +23,7 @@ public sealed class EmptyPluginTests
 
         Assert.Equal(
             EmptyPluginWrite.Written,
-            (await Adapter.CreateAndWriteAsync(ModKey.FromFileName(PluginName), scratch, GameRelease.Fallout4, [])).Answered().Outcome);
+            (await Adapter.CreateAndWriteAsync(TestMarks.Unheld, ModKey.FromFileName(PluginName), scratch, GameRelease.Fallout4, [])).Answered().Outcome);
 
         using var reread = Fallout4Mod.CreateFromBinaryOverlay(
             new ModPath(ModKey.FromFileName(PluginName), path), Fallout4Release.Fallout4);
@@ -42,7 +42,7 @@ public sealed class EmptyPluginTests
 
         Assert.Equal(
             EmptyPluginWrite.Written,
-            (await Adapter.CreateAndWriteAsync(ModKey.FromFileName(PluginName), scratch, GameRelease.Fallout4, [])).Answered().Outcome);
+            (await Adapter.CreateAndWriteAsync(TestMarks.Unheld, ModKey.FromFileName(PluginName), scratch, GameRelease.Fallout4, [])).Answered().Outcome);
 
         Assert.False(File.Exists(leftover));
     }
@@ -53,7 +53,7 @@ public sealed class EmptyPluginTests
         using var scratch = new ScratchDirectory("medit-adapter-create-stuck-");
         using var stuck = TempLeftover.Undeletable(scratch);
 
-        Assert.IsType<PluginFailure.Inaccessible>((await Adapter.CreateAndWriteAsync(ModKey.FromFileName(PluginName), scratch, GameRelease.Fallout4, [])).Failure());
+        Assert.IsType<PluginFailure.Inaccessible>((await Adapter.CreateAndWriteAsync(TestMarks.Unheld, ModKey.FromFileName(PluginName), scratch, GameRelease.Fallout4, [])).Failure());
         Assert.False(File.Exists(Path.Combine(scratch, PluginName)));
     }
 
@@ -74,7 +74,7 @@ public sealed class EmptyPluginTests
         using var scratch = new ScratchDirectory("medit-adapter-create-flags-");
         var path = Path.Combine(scratch, name);
 
-        (await Adapter.CreateAndWriteAsync(ModKey.FromFileName(name), scratch, release, Flags(flags))).Answered();
+        (await Adapter.CreateAndWriteAsync(TestMarks.Unheld, ModKey.FromFileName(name), scratch, release, Flags(flags))).Answered();
 
         using var reread = ModFactory.ImportGetter(new ModPath(ModKey.FromFileName(name), path), release);
         Assert.Equal((master, light), (((IModFlagsGetter)reread).IsMaster, ((IModFlagsGetter)reread).IsSmallMaster));
@@ -97,7 +97,7 @@ public sealed class EmptyPluginTests
     {
         using var scratch = new ScratchDirectory("medit-adapter-create-medium-");
 
-        (await Adapter.CreateAndWriteAsync(ModKey.FromFileName("Medium.esm"), scratch, GameRelease.Starfield, [HeaderFlag.Master, HeaderFlag.Medium])).Answered();
+        (await Adapter.CreateAndWriteAsync(TestMarks.Unheld, ModKey.FromFileName("Medium.esm"), scratch, GameRelease.Starfield, [HeaderFlag.Master, HeaderFlag.Medium])).Answered();
 
         using var reread = ModFactory.ImportGetter(new ModPath(ModKey.FromFileName("Medium.esm"), Path.Combine(scratch, "Medium.esm")), GameRelease.Starfield);
         Assert.True(((IModFlagsGetter)reread).IsMediumMaster);
@@ -109,7 +109,7 @@ public sealed class EmptyPluginTests
         using var scratch = new ScratchDirectory("medit-adapter-create-gone-");
         var gone = Path.Combine(scratch, "GoneMod");
 
-        var written = await Adapter.CreateAndWriteAsync(ModKey.FromFileName(PluginName), gone, GameRelease.Fallout4, []);
+        var written = await Adapter.CreateAndWriteAsync(TestMarks.Unheld, ModKey.FromFileName(PluginName), gone, GameRelease.Fallout4, []);
 
         Assert.Equal(EmptyPluginWrite.FolderGone, written.Answered().Outcome);
         Assert.False(Directory.Exists(gone));
@@ -122,7 +122,7 @@ public sealed class EmptyPluginTests
         var path = Path.Combine(scratch, PluginName);
         File.WriteAllText(path, "another tool's file");
 
-        var written = await Adapter.CreateAndWriteAsync(ModKey.FromFileName(PluginName), scratch, GameRelease.Fallout4, []);
+        var written = await Adapter.CreateAndWriteAsync(TestMarks.Unheld, ModKey.FromFileName(PluginName), scratch, GameRelease.Fallout4, []);
 
         Assert.Equal(EmptyPluginWrite.FileExists, written.Answered().Outcome);
         Assert.Equal("another tool's file", File.ReadAllText(path));
@@ -135,7 +135,7 @@ public sealed class EmptyPluginTests
         using var scratch = new ScratchDirectory("medit-adapter-create-fails-");
         var directoryAtThePluginsOwnNameBlockingTheMoveOnEveryOs = Directory.CreateDirectory(Path.Combine(scratch, PluginName));
 
-        var written = await Adapter.CreateAndWriteAsync(ModKey.FromFileName(PluginName), scratch, GameRelease.Fallout4, []);
+        var written = await Adapter.CreateAndWriteAsync(TestMarks.Unheld, ModKey.FromFileName(PluginName), scratch, GameRelease.Fallout4, []);
 
         Assert.IsType<PluginFailure.Inaccessible>(written.Failure());
 

@@ -55,8 +55,6 @@ internal sealed class WriteJournal(string sourceFolder)
 
     private readonly List<IEntry> _entries = [];
 
-    internal int Mark => _entries.Count;
-
     internal void CreateDirectory(string directory)
     {
         var missing = new Stack<string>();

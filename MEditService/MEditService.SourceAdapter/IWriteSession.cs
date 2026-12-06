@@ -1,3 +1,4 @@
+using MEditService.LoadOrder;
 using MEditService.RepositoriesLib;
 
 namespace MEditService.SourceAdapter;
@@ -8,11 +9,11 @@ public interface IWriteSession
 {
     /// <summary>Makes <see cref="Changes"/> on the disk. A change reaching a file held unsaved refuses the write, naming
     /// the file, and writes nothing. A write the disk stops part way puts back what it wrote.</summary>
-    SourceFailure? Write();
+    SourceFailure? Write(OwnWriteMark mark);
 
     /// <summary><see cref="Write"/>, then <paramref name="following"/>. A failure <paramref name="following"/> answers puts back what
     /// this write made, and is the answer, so writes across folders land all together.</summary>
-    SourceFailure? WriteThen(Func<SourceFailure?> following);
+    SourceFailure? WriteThen(OwnWriteMark mark, Func<SourceFailure?> following);
 
     /// <summary>The documents <see cref="Write"/> wrote, each with the stamp its file took; a document whose stamp the file
     /// system did not answer is not among them.</summary>

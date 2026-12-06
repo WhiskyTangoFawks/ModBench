@@ -80,6 +80,7 @@ internal sealed class FailingQueries(StoreRebuildRefused? rebuildRefusal = null,
     public Answer<IReadOnlyList<DocumentName>, IndexRefused> GetPluginSourceNames(string? path, string text, int? at, CancellationToken cancel) => throw Failed();
 
     public Task<string?> Hold(IReadOnlyList<HandedPlugin>? written, CancellationToken cancel) => throw Failed();
+    public IDisposable Writing(IReadOnlyCollection<PluginAddress>? plugins) => throw Failed();
 
     public LoadOrderStatus GetStatus() => throw Failed();
 
@@ -118,7 +119,7 @@ internal sealed class FailingQueries(StoreRebuildRefused? rebuildRefusal = null,
     public Answer<IReadOnlyList<ContainerChildSummary>, IndexRefused> GetContainerChildren(
         PluginAddress plugin, string parentFormKey, CancellationToken cancel) => throw Failed();
 
-    public Answer<IReadOnlyList<PluginDiagnosisReport>, IndexRefused> GetLoadOrderDiagnoses(CancellationToken cancel) =>
+    public Answer<IReadOnlyList<LoadOrderDiagnosis>, IndexRefused> GetLoadOrderDiagnoses(CancellationToken cancel) =>
         throw Failed();
 
     public Answer<PluginDependants, IndexRefused> GetDependants(PluginAddress plugin, CancellationToken cancel) => throw Failed();

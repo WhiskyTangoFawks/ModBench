@@ -109,9 +109,9 @@ public sealed class PluginTreeReadTests
             .WithPlugin("Morph.esp", mod => mod.Npcs.Add(new Npc(mod) { EditorID = "Npc", FaceMorphs = [new NpcFaceMorph { Index = 7, Unknown = tail }] }))
             .Build();
         var files = await ReadTreeFiles(data, "Morph.esp");
-        var recompiledPath = Path.Combine(Directory.CreateDirectory(Path.Combine(data.DataFolder, "scratch")).FullName, "Morph.esp");
+        using var recompiled = ScratchPlugin.For("Morph.esp");
 
-        (await Adapter.WriteFromTreeAsync(files, recompiledPath, [], EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
+        var recompiledPath = (await Adapter.WriteFromTreeAsync(files, recompiled, [], EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
 
         using var written = Fallout4Mod.CreateFromBinaryOverlay(recompiledPath, Fallout4Release.Fallout4);
         Assert.Equal(tail, Assert.Single(written.Npcs.Single().FaceMorphs.Require()).Unknown.ToArray());
@@ -131,9 +131,9 @@ public sealed class PluginTreeReadTests
             .Build();
         var files = await ReadTreeFiles(data, "Patch.esp");
         var reversed = new[] { "BetaBase.esm", "AlphaBase.esm" };
-        var recompiledPath = Path.Combine(Directory.CreateDirectory(Path.Combine(data.DataFolder, "scratch")).FullName, "Patch.esp");
+        using var recompiled = ScratchPlugin.For("Patch.esp");
 
-        (await Adapter.WriteFromTreeAsync(files, recompiledPath, reversed, EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
+        var recompiledPath = (await Adapter.WriteFromTreeAsync(files, recompiled, reversed, EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
 
         var written = Adapter.ReadContent(
             new ModPath(ModKey.FromFileName("Patch.esp"), recompiledPath), EmptyLoadOrder.Of(GameRelease.Fallout4), PluginStrings.None).Answered();
@@ -155,9 +155,9 @@ public sealed class PluginTreeReadTests
                 writeParams: new BinaryWriteParameters { MastersListContent = MastersListContentOption.NoCheck })
             .Build();
         var files = await ReadTreeFiles(data, "Lower.esp");
-        var recompiledPath = Path.Combine(Directory.CreateDirectory(Path.Combine(data.DataFolder, "scratch")).FullName, "Lower.esp");
+        using var recompiled = ScratchPlugin.For("Lower.esp");
 
-        (await Adapter.WriteFromTreeAsync(files, recompiledPath, ["AlphaBase.esm"], EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
+        var recompiledPath = (await Adapter.WriteFromTreeAsync(files, recompiled, ["AlphaBase.esm"], EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
 
         var written = Adapter.ReadContent(
             new ModPath(ModKey.FromFileName("Lower.esp"), recompiledPath), EmptyLoadOrder.Of(GameRelease.Fallout4), PluginStrings.None).Answered();
@@ -175,9 +175,9 @@ public sealed class PluginTreeReadTests
             })
             .Build();
         var files = await ReadTreeFiles(data, "Order.esp");
-        var recompiledPath = Path.Combine(Directory.CreateDirectory(Path.Combine(data.DataFolder, "scratch")).FullName, "Order.esp");
+        using var recompiled = ScratchPlugin.For("Order.esp");
 
-        (await Adapter.WriteFromTreeAsync(files, recompiledPath, [], EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
+        var recompiledPath = (await Adapter.WriteFromTreeAsync(files, recompiled, [], EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
 
         using var written = Fallout4Mod.CreateFromBinaryOverlay(
             new ModPath(ModKey.FromFileName("Order.esp"), recompiledPath), Fallout4Release.Fallout4);
@@ -202,9 +202,9 @@ public sealed class PluginTreeReadTests
             })
             .Build();
         var files = await ReadTreeFiles(data, "Blocks.esp");
-        var recompiledPath = Path.Combine(Directory.CreateDirectory(Path.Combine(data.DataFolder, "scratch")).FullName, "Blocks.esp");
+        using var recompiled = ScratchPlugin.For("Blocks.esp");
 
-        (await Adapter.WriteFromTreeAsync(files, recompiledPath, [], EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
+        var recompiledPath = (await Adapter.WriteFromTreeAsync(files, recompiled, [], EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
 
         using var written = Fallout4Mod.CreateFromBinaryOverlay(
             new ModPath(ModKey.FromFileName("Blocks.esp"), recompiledPath), Fallout4Release.Fallout4);
@@ -225,9 +225,9 @@ public sealed class PluginTreeReadTests
                 writeParams: new BinaryWriteParameters { NextFormID = NextFormIDOption.NoCheck })
             .Build();
         var files = await ReadTreeFiles(data, "Counter.esp");
-        var recompiledPath = Path.Combine(Directory.CreateDirectory(Path.Combine(data.DataFolder, "scratch")).FullName, "Counter.esp");
+        using var recompiled = ScratchPlugin.For("Counter.esp");
 
-        (await Adapter.WriteFromTreeAsync(files, recompiledPath, [], EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
+        var recompiledPath = (await Adapter.WriteFromTreeAsync(files, recompiled, [], EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
 
         using var written = Fallout4Mod.CreateFromBinaryOverlay(
             new ModPath(ModKey.FromFileName("Counter.esp"), recompiledPath), Fallout4Release.Fallout4);
@@ -255,9 +255,9 @@ public sealed class PluginTreeReadTests
             })
             .Build();
         var files = await ReadTreeFiles(data, "Child.esp");
-        var recompiledPath = Path.Combine(Directory.CreateDirectory(Path.Combine(data.DataFolder, "scratch")).FullName, "Child.esp");
+        using var recompiled = ScratchPlugin.For("Child.esp");
 
-        (await Adapter.WriteFromTreeAsync(files, recompiledPath, ["Base.esm"], EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
+        var recompiledPath = (await Adapter.WriteFromTreeAsync(files, recompiled, ["Base.esm"], EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
 
         using var written = Fallout4Mod.CreateFromBinaryOverlay(
             new ModPath(ModKey.FromFileName("Child.esp"), recompiledPath), Fallout4Release.Fallout4);
@@ -270,28 +270,34 @@ public sealed class PluginTreeReadTests
         using var scratch = new ScratchDirectory("writetree-light-master");
         var loadOrder = LightMasterAndChild.LoadOrderIn(scratch);
         var source = (await Adapter.ReadSourceOfAsync(LightMasterAndChild.ChildIn(loadOrder), loadOrder)).Answered();
-        var recompiledPath = Path.Combine(Directory.CreateDirectory(Path.Combine(scratch, "recompiled")).FullName, LightMasterAndChild.Child.FileName);
+        using var recompiled = ScratchPlugin.For(LightMasterAndChild.Child.FileName);
 
-        (await Adapter.WriteFromTreeAsync(source.Files, recompiledPath, source.Masters, loadOrder)).Answered();
+        var recompiledPath = (await Adapter.WriteFromTreeAsync(source.Files, recompiled, source.Masters, loadOrder)).Answered();
 
         using var written = Adapter.OpenDocuments(
             new ModPath(LightMasterAndChild.Child, recompiledPath), loadOrder, SharedSchemaReflector.Instance.GetSchemas(GameRelease.Starfield), PluginStrings.None).Answered();
         Assert.Equal([LightMasterAndChild.Weapon.ToString()], written.Records.Select(record => record.FormKey));
     }
 
+    public static TheoryData<string> NamesThatArePaths => [Path.GetFullPath("Live.esp"), Path.Combine("..", "Live.esp")];
+
+    [Theory]
+    [MemberData(nameof(NamesThatArePaths))]
+    public void AScratchPlugin_NamedByMoreThanAFileName_IsRefused(string name) =>
+        Assert.Throws<ArgumentException>(() => ScratchPlugin.For(name));
+
     [Fact]
-    public async Task WriteFromTree_OfAStarfieldTree_WhoseMasterHeaderDoesNotRead_Fails_AndWritesNothing()
+    public async Task WriteFromTree_OfAStarfieldTree_WhoseMasterHeaderDoesNotRead_FailsNamingTheMaster()
     {
         using var scratch = new ScratchDirectory("writetree-unreadable-master");
         var loadOrder = LightMasterAndChild.LoadOrderIn(scratch);
         var source = (await Adapter.ReadSourceOfAsync(LightMasterAndChild.ChildIn(loadOrder), loadOrder)).Answered();
         File.WriteAllBytes(Path.Combine(scratch, LightMasterAndChild.Master.FileName), "not a plugin"u8.ToArray());
-        var recompiledPath = Path.Combine(Directory.CreateDirectory(Path.Combine(scratch, "recompiled")).FullName, LightMasterAndChild.Child.FileName);
+        using var recompiled = ScratchPlugin.For(LightMasterAndChild.Child.FileName);
 
-        var written = await Adapter.WriteFromTreeAsync(source.Files, recompiledPath, source.Masters, loadOrder);
+        var written = await Adapter.WriteFromTreeAsync(source.Files, recompiled, source.Masters, loadOrder);
 
         Assert.Equal(LightMasterAndChild.Master.FileName, Assert.IsType<PluginFailure.MasterUnreadable>(written.Failure()).Master);
-        Assert.False(File.Exists(recompiledPath));
     }
 }
 
@@ -521,7 +527,7 @@ public sealed class PluginWriterSaveTests
     {
         await TreeSaves.SaveAsync(pluginPath, prep =>
         {
-            prep.Commit(_ => false);
+            prep.Commit(TestMarks.Unheld, _ => false);
             return true;
         });
     }
@@ -564,7 +570,7 @@ public sealed class PluginWriterSaveTests
         var path = Path.Combine(data.DataFolder, "TestPlugin.esp");
         var before = Convert.ToHexString(await File.ReadAllBytesAsync(path));
 
-        var committed = await TreeSaves.SaveAsync(path, prep => prep.CommitOverNoFile());
+        var committed = await TreeSaves.SaveAsync(path, prep => prep.CommitOverNoFile(TestMarks.Unheld));
 
         Assert.Equal(("TestPlugin.esp", before), (committed, Convert.ToHexString(await File.ReadAllBytesAsync(path))));
     }
@@ -580,7 +586,7 @@ public sealed class PluginWriterSaveTests
         var why = await TreeSaves.SaveAsync(path, prep =>
         {
             Directory.Delete(Assert.Single(Directory.GetDirectories(data.DataFolder, ".medit_tmp_*")), recursive: true);
-            return prep.CommitSettingAside();
+            return prep.CommitSettingAside(TestMarks.Unheld);
         });
 
         Assert.Equal(
@@ -617,7 +623,7 @@ public sealed class PluginWriterSaveTests
             var added = FolderEntries.TheOneAddedTo(data.DataFolder, entriesBefore);
             File.Delete(Path.Combine(added, "TestPlugin.esp"));
 
-            return Assert.ThrowsAny<IOException>(() => prep.Commit(_ => false));
+            return Assert.ThrowsAny<IOException>(() => prep.Commit(TestMarks.Unheld, _ => false));
         });
 
         Assert.Equal(before, File.ReadAllBytes(pluginPath));
@@ -646,7 +652,7 @@ public sealed class PluginWriterSaveTests
 
         await TreeSaves.SaveAsync(patchPath, prep =>
         {
-            prep.Commit(_ => false);
+            prep.Commit(TestMarks.Unheld, _ => false);
             return true;
         }, reversed);
 
@@ -674,7 +680,7 @@ public sealed class PluginWriterSaveTests
 
         var saved = await tree.SaveAsync(pluginPath, ["Other.esm", "Fixture.esp"], ["Master.esm", "Other.esm"], save =>
         {
-            save.Commit(_ => false);
+            save.Commit(TestMarks.Unheld, _ => false);
             return true;
         });
 
@@ -702,7 +708,7 @@ public sealed class PluginWriterSaveTests
 
         (await tree.SaveAsync(childPath, [LightMasterAndChild.Master.FileName, "Unrelated.esm"], [LightMasterAndChild.Master.FileName], save =>
         {
-            save.Commit(_ => false);
+            save.Commit(TestMarks.Unheld, _ => false);
             return true;
         })).Answered();
     }
@@ -731,7 +737,7 @@ public sealed class PluginWriterSaveTests
 
         (await tree.SaveAsync(pluginPath, ["Upper.esp", "UPPER.ESP", "Fixture.esp"], ["UPPER.ESP"], save =>
         {
-            save.Commit(_ => false);
+            save.Commit(TestMarks.Unheld, _ => false);
             return true;
         })).Answered();
 
@@ -752,7 +758,7 @@ public sealed class PluginWriterSaveTests
         var drops = (await tree.SaveAsync(child.Path, source.Masters, source.Masters, save =>
         {
             var dropped = tree.DropsIn(save).Answered();
-            save.Commit(_ => false);
+            save.Commit(TestMarks.Unheld, _ => false);
             return dropped;
         })).Answered();
 
@@ -776,7 +782,7 @@ public sealed class PluginWriterSaveTests
 
         var saved = await tree.SaveAsync(child.Path, source.Masters, source.Masters, save =>
         {
-            save.Commit(_ => false);
+            save.Commit(TestMarks.Unheld, _ => false);
             return true;
         });
 
@@ -860,7 +866,7 @@ public sealed class PluginWriterStringsAtomicityTests : IDisposable
 
         await SaveModifiedAsync(prep =>
         {
-            prep.Commit(_ => false);
+            prep.Commit(TestMarks.Unheld, _ => false);
             return true;
         });
 
@@ -883,7 +889,7 @@ public sealed class PluginWriterStringsAtomicityTests : IDisposable
             var added = FolderEntries.TheOneAddedTo(_dataFolder, entriesBefore);
             File.Delete(Directory.GetFiles(Path.Combine(added, "Strings"))[0]);
 
-            return Assert.ThrowsAny<IOException>(() => prep.Commit(_ => false));
+            return Assert.ThrowsAny<IOException>(() => prep.Commit(TestMarks.Unheld, _ => false));
         });
 
         Assert.Equal(before, File.ReadAllBytes(_pluginPath));

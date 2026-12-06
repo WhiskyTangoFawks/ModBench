@@ -47,7 +47,7 @@ public sealed class ArchivePackerTests : IDisposable
     private (byte[]? Archive, ArchiveStepRefusal? Refusal) Pack(IArchiveVariant variant, IEnumerable<ArchiveFile> files)
     {
         var modFolder = Path.Combine(_scratch, Mod);
-        var refusal = new ArchivePacker(new ModFolderRepository()).Pack(modFolder, Archive, [.. files], variant);
+        var refusal = new ArchivePacker(new ModFolderRepository()).Pack(TestMarks.Unheld, modFolder, Archive, [.. files], variant);
         var written = Path.Combine(modFolder, Archive);
         return (File.Exists(written) ? File.ReadAllBytes(written) : null, refusal);
     }
@@ -426,7 +426,7 @@ public sealed class ArchivePackerBytesTests : IDisposable
     private byte[] Packed(IArchiveVariant variant, params (string Path, byte[] Bytes)[] files)
     {
         var refusal = new ArchivePacker(new ModFolderRepository())
-            .Pack(_scratch, "out.archive", [.. files.Select(file => new ArchiveFile(file.Path, () => new MemoryStream(file.Bytes)))], variant);
+            .Pack(TestMarks.Unheld, _scratch, "out.archive", [.. files.Select(file => new ArchiveFile(file.Path, () => new MemoryStream(file.Bytes)))], variant);
         Assert.Null(refusal);
         return File.ReadAllBytes(Path.Combine(_scratch, "out.archive"));
     }

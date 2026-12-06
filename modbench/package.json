@@ -1175,7 +1175,7 @@
         },
         {
           "command": "modbench.plugin.decompileAndRepair",
-          "when": "focusedView == modbench.pluginListTree && modbench.folder == instance && modbench.plugin.allMalformedInAMod"
+          "when": "focusedView == modbench.pluginListTree && modbench.folder == instance && modbench.plugin.allRepairable"
         },
         {
           "command": "modbench.mod.build",
@@ -1961,7 +1961,7 @@
         },
         {
           "command": "modbench.plugin.decompileAndRepair",
-          "when": "view == modbench.pluginListTree && viewItem =~ /\\bplugin\\b/ && viewItem =~ /\\bmalformed\\b/ && viewItem =~ /\\b(inSourceMod|inNonSourceMod)\\b/",
+          "when": "view == modbench.pluginListTree && viewItem =~ /\\bplugin\\b/ && viewItem =~ /\\brepairable\\b/",
           "group": "4_sourceControl@3"
         },
         {

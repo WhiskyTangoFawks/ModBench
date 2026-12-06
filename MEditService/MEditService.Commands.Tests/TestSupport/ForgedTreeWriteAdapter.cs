@@ -14,9 +14,11 @@ internal sealed class ForgedTreeWriteAdapter(Func<string, CancellationToken, Tas
     : DelegatingPluginAdapter(TestAdapters.Mutagen())
 {
     public override async Task<Answer<string, PluginFailure>> WriteFromTreeAsync(
-        IReadOnlyList<TreeFile> files, string destinationPath,
+        IReadOnlyList<TreeFile> files, ScratchPlugin destination,
         IReadOnlyList<string> masterOrder, LoadOrderSnapshot loadOrder, CancellationToken cancel = default)
     {
+        if (!(await base.WriteFromTreeAsync(files, destination, masterOrder, loadOrder, cancel)).Holds(out var destinationPath, out var failure))
+            return failure;
         using var scratchDir = new ScratchDirectory("medit-forged-writetree-");
         foreach (var file in files)
         {

@@ -157,8 +157,11 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
 
     public Answer<FileClaim, PluginFailure> ClaimOf(string pluginPath, GameRelease gameRelease) => PluginBinaryHash.ClaimOfFile(pluginPath, gameRelease);
 
-    public Answer<string, PluginFailure> SetLoadFlags(string pluginPath, IReadOnlyDictionary<string, bool> flags, GameRelease gameRelease) =>
-        PluginFailure.Answer(() => PluginLoadFlags.Set(pluginPath, flags, gameRelease, copy => FormIdsOutsideLimit(pluginPath, copy, gameRelease)));
+    public Answer<string, PluginFailure> SetLoadFlags(OwnWriteMark mark, string pluginPath, IReadOnlyDictionary<string, bool> flags, GameRelease gameRelease)
+    {
+        mark.RequireFile(Path.GetFullPath(pluginPath));
+        return PluginFailure.Answer(() => PluginLoadFlags.Set(pluginPath, flags, gameRelease, copy => FormIdsOutsideLimit(pluginPath, copy, gameRelease)));
+    }
 
     private static string? FormIdsOutsideLimit(string pluginPath, string flaggedCopy, GameRelease gameRelease)
     {
@@ -172,14 +175,14 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
     public Answer<IReadOnlyList<RepairPreview>, PluginFailure> RepairsOf(string pluginPath, GameRelease gameRelease) =>
         PluginFailure.Answer(() => PluginRepair.Preview(File.ReadAllBytes(pluginPath), gameRelease));
 
-    public Answer<RepairedPlugin, PluginFailure> WriteRepaired(string pluginPath, string destinationPath, GameRelease gameRelease)
+    public Answer<RepairedPlugin, PluginFailure> WriteRepaired(string pluginPath, ScratchPlugin destination, GameRelease gameRelease)
     {
         try
         {
             var original = File.ReadAllBytes(pluginPath);
             if (!PluginRepair.Repaired(original, gameRelease).Holds(out var repaired, out var refused)) return refused;
-            File.WriteAllBytes(destinationPath, repaired.Bytes);
-            return new RepairedPlugin(destinationPath, repaired.Made, original);
+            File.WriteAllBytes(destination.PluginPath, repaired.Bytes);
+            return new RepairedPlugin(destination.PluginPath, repaired.Made, original);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -275,9 +278,9 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
         PluginTrees.ReadTreeAsync(files, loadOrder, loadOrder.StringsLanguage, cancel);
 
     public Task<Answer<string, PluginFailure>> WriteFromTreeAsync(
-        IReadOnlyList<TreeFile> files, string destinationPath, IReadOnlyList<string> masterOrder, LoadOrderSnapshot loadOrder,
+        IReadOnlyList<TreeFile> files, ScratchPlugin destination, IReadOnlyList<string> masterOrder, LoadOrderSnapshot loadOrder,
         CancellationToken cancel = default) =>
-        PluginTrees.WriteFromTreeAsync(files, destinationPath, masterOrder, loadOrder, cancel);
+        PluginTrees.WriteFromTreeAsync(files, destination.PluginPath, masterOrder, loadOrder, cancel);
 
     public Task<Answer<PluginSource, PluginFailure>> ReadSourceOfAsync(
         RegisteredPlugin plugin, LoadOrderSnapshot loadOrder, CancellationToken cancel = default) =>
@@ -379,8 +382,10 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
         return plugin;
     }
 
-    public Answer<EmptyPluginTakeBack, PluginFailure> TakeBackEmpty(ModKey modKey, string folder, string written) =>
-        PluginFailure.Answer(() =>
+    public Answer<EmptyPluginTakeBack, PluginFailure> TakeBackEmpty(OwnWriteMark mark, ModKey modKey, string folder, string written)
+    {
+        mark.RequireFile(Path.GetFullPath(PathOfEmpty(modKey, folder)));
+        return PluginFailure.Answer(() =>
         {
             var path = PathOfEmpty(modKey, folder);
             if (!File.Exists(path)) return EmptyPluginTakeBack.Gone;
@@ -391,11 +396,13 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
             WrittenFiles.Name(path);
             return EmptyPluginTakeBack.TakenBack;
         });
+    }
 
-    public async Task<Answer<EmptyPluginCreated, PluginFailure>> CreateAndWriteAsync(
+    public async Task<Answer<EmptyPluginCreated, PluginFailure>> CreateAndWriteAsync(OwnWriteMark mark,
         ModKey modKey, string folder, GameRelease gameRelease, IReadOnlyCollection<HeaderFlag> flags)
     {
         var destinationPath = PathOfEmpty(modKey, folder);
+        mark.RequireFile(Path.GetFullPath(destinationPath));
         if (!Directory.Exists(folder)) return PluginAnswer.Of<EmptyPluginCreated>(EmptyPluginWrite.FolderGone);
         if (HeldAt(destinationPath) is { } held) return PluginAnswer.Of(new EmptyPluginCreated(EmptyPluginWrite.FileExists, Held: held));
 

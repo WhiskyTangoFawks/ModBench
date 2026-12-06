@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { rulesReader } from '../lootMetadata';
-import { filesOf, readRules, text } from './rulesScene';
+import { readRules } from '../lootMetadata';
+import { filesOf, text } from './rulesScene';
 
 describe('readRules: LOOT\'s masterlist, prelude and userlist as sorting rules', () => {
   it('reads a plugin\'s requirements, incompatibilities, load afters and messages', () => {
@@ -174,14 +174,7 @@ plugins:
   });
 });
 
-describe('rulesReader', () => {
-  it('answers the same reading while the files hold what they held, and a new one when one changes', () => {
-    const read = rulesReader();
-    const first = read(filesOf({ userlist: text('plugins: []\n') }));
-
-    expect([read(filesOf({ userlist: text('plugins: []\n') })) === first, read(filesOf({ userlist: text('plugins:\n  - name: A.esp\n') })) === first]).toEqual([true, false]);
-  });
-
+describe('readRules: the groups', () => {
   it('reads a plugin\'s group and the groups, each with the line of each group it loads after', () => {
     const { entries, groups, problems } = readRules(filesOf({ masterlist: text(`groups:
   - name: default

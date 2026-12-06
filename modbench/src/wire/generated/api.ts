@@ -54,6 +54,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/own-writes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Says that Modbench is about to change plugin source at the absolute paths named, as a language client says it will delete files, under an identity it chose. Until DELETE /own-writes/{id}, the record index reads the plugins they touch as written (ADR-0029). */
+        post: operations["BeginOwnWrite"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/own-writes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Says that the write POST /own-writes began is on disk, whether or not it landed whole. Answers once the record index holds the paths it named, and 404 when no write is open under the identity. */
+        delete: operations["EndOwnWrite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/load-order/status": {
         parameters: {
             query?: never;
@@ -1205,7 +1239,7 @@ export interface paths {
         put?: never;
         /**
          * The changes copying records into destination plugins makes to plugin source, writing nothing, each record into each destination on its own.
-         * @description Over the unsaved documents mEdit holds, each copy as the files and folders it deletes and the text each document it changes or creates holds afterwards, as an edit's are. Each item answers on the ones before it, and applying them in order leaves the records copied. Override: the source record's own text lands verbatim in the destination under the same FormKey, without its child records; the master dependency is derived at compile (ADR-0008). New: a duplicate without its child records under the destination's next free FormID, with an EditorID derived from the source's, and a self-reference follows the copy. A cell or a worldspace is refused as New. In every mode, a container the destination lacks is copied in as an override. Replace applies to Override only. Under Override, a destination that already holds the record is refused unless replace is given, and a replacement changes the record's own fields only, keeping the children the destination's copy carries. Each record and destination is applied or refused on its own, and the answer names both.
+         * @description Over the unsaved documents mEdit holds, each copy as the files and folders it deletes and the text each document it changes or creates holds afterwards, as an edit's are. Each item answers on the ones before it, and applying them in order leaves the records copied. Override: the source record's own text lands verbatim in the destination under the same FormKey, without its child records; the master dependency is derived at compile (ADR-0008). New: a duplicate without its child records under the FormKey after the highest of the destination's own records, with an EditorID derived from the source's, and a self-reference follows the copy. A cell or a worldspace is refused as New. In every mode, a container the destination lacks is copied in as an override. Replace applies to Override only. Under Override, a destination that already holds the record is refused unless replace is given, and a replacement changes the record's own fields only, keeping the children the destination's copy carries. Each record and destination is applied or refused on its own, and the answer names both.
          */
         post: operations["CopyRecordChanges"];
         delete?: never;
@@ -1933,6 +1967,11 @@ export interface components {
             folder?: string | null;
             setAside?: string[] | null;
         };
+        OwnWriteRequest: {
+            /** Format: uuid */
+            id: string;
+            paths?: string[] | null;
+        };
         PatchMade: {
             plugin: components["schemas"]["PluginAddress"];
             diagnostics: components["schemas"]["CompileDiagnostic"][];
@@ -1969,6 +2008,7 @@ export interface components {
             plugin: string;
             origin: string;
             text: string;
+            repairedWith?: components["schemas"]["PluginAddress"][] | null;
         };
         /** @enum {string} */
         PluginFileFlagRefusal: "None" | "NotAPlugin" | "UnknownFlag" | "FormIdOutsideFlagLimit";
@@ -2494,6 +2534,57 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    BeginOwnWrite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnWriteRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    EndOwnWrite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
         };
     };

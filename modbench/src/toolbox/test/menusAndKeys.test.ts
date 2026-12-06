@@ -4,7 +4,7 @@ vi.mock('vscode', async () => (await import('./toolboxCommandsVscode')).toolboxC
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { progressSteps } from '../../test/support/recordedProgress';
 import { runRegisteredTask, registered } from '../../test/support/taskDouble';
-import { FakeInstance } from '../../test/support/fakeInstance';
+import { FakeInstance, toldOver } from '../../test/support/fakeInstance';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { settled as until } from '../../test/support/eventually';
 import { recordingReporter, tagRecordingReporterFor } from '../../test/support/surfacingDoubles';
@@ -736,7 +736,7 @@ describe('the instance read that signalled', () => {
     const signalling = subscribers.at(-1);
     let settled = false;
 
-    void Promise.resolve(signalling?.(instanceValueFixture(), 1, { named: [], disk: true, before: instanceValueFixture(), changed: () => 'every' })).then(() => { settled = true; });
+    void Promise.resolve(signalling?.(instanceValueFixture(), 1, toldOver(instanceValueFixture(), instanceValueFixture(), { named: [], disk: true }))).then(() => { settled = true; });
     await Promise.resolve();
     expect(settled).toBe(false);
 

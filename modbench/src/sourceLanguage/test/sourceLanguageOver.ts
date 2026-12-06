@@ -3,6 +3,7 @@ import type { FilesChanged } from '../../instanceLoader/filesChanged';
 import type { InstanceSubscriber, InstanceValue } from '../../instanceLoader/instance';
 import { CHECK_THE_DISK } from '../../instanceAdapter/instanceAdapter';
 import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
+import { toldOver } from '../../test/support/fakeInstance';
 import { problemsAsker } from '../../drivingLib/problemsAsker';
 import { recordingReporter } from '../../test/support/surfacingDoubles';
 import { host } from './vscodeHost';
@@ -16,7 +17,7 @@ export const PATHS_STATUS = 'modbench.sourcePaths';
 
 export const sourceFolders: Deps['sourceFiles'] = (origin) => ({ file: (relativePath) => `/source/${origin}/${relativePath}` });
 
-/** An instance whose value the test lands, telling every subscriber that anything changed. */
+/** An instance whose value the test lands, telling every subscriber what changed. */
 export function instanceHolding(value: InstanceValue) {
   const subscribers = new Set<InstanceSubscriber>();
   const instance = {
@@ -29,7 +30,7 @@ export function instanceHolding(value: InstanceValue) {
     land: (next: InstanceValue) => {
       const before = instance.value;
       instance.value = next;
-      for (const subscriber of [...subscribers]) void subscriber(next, 1, { ...CHECK_THE_DISK, before, changed: () => 'every' });
+      for (const subscriber of [...subscribers]) void subscriber(next, 1, toldOver(before, next, CHECK_THE_DISK));
     },
   };
   return instance;

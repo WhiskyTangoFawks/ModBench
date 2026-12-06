@@ -230,7 +230,30 @@ internal sealed class Store : IDisposable
         }
     }
 
-    private StoreTransaction BeginTransaction() => new(StoreFaults.Translating(Connection.BeginTransaction));
+    private StoreTransaction BeginTransaction() => new(StoreFaults.Translating(Connection.BeginTransaction), _overtaken.Value);
+
+    // Flow-local, so it guards the one read that set it.
+    private readonly AsyncLocal<Func<bool>?> _overtaken = new();
+
+    /// <summary>Until disposed, a transaction <paramref name="overtaken"/> answers true for at its commit rolls back, so a read
+    /// commits nothing it read after an own write began. The read learns so from <paramref name="overtaken"/> itself.</summary>
+    internal IDisposable GuardedBy(Func<bool> overtaken)
+    {
+        var outer = _overtaken.Value;
+        _overtaken.Value = overtaken;
+        return new Restore(() => _overtaken.Value = outer);
+    }
+
+    /// <summary>Until disposed, every transaction commits: for a read whose commits all follow its reads.</summary>
+    internal IDisposable Unguarded() => GuardedBy(() => false);
+
+    /// <summary>Whether a transaction would roll back now.</summary>
+    internal bool Overtaken() => _overtaken.Value?.Invoke() == true;
+
+    private sealed class Restore(Action restore) : IDisposable
+    {
+        public void Dispose() => restore();
+    }
 
     internal IndexFaultException? Invalidation()
     {
@@ -628,19 +651,20 @@ internal sealed class Store : IDisposable
     // A scan that threw is logged and leaves no rows, never a refused ingest.
     private void StampDiagnoses(string plugin, string origin, FileClaim claim)
     {
-        if (!claim.Diagnoses.Holds(out var diagnoses, out var unscanned))
+        if (!claim.Malformations.Holds(out var malformations, out var unscanned))
         {
             _logger.LogWarning(unscanned.Error, "Could not scan {Plugin} ({Origin}) for malformed records: {Reason}", plugin, origin, unscanned.Reason);
             return;
         }
 
-        for (var ordinal = 0; ordinal < diagnoses.Count; ordinal++)
+        for (var ordinal = 0; ordinal < malformations.Count; ordinal++)
         {
-            var d = diagnoses[ordinal];
+            var malformation = malformations[ordinal];
+            var d = malformation.Diagnosis;
             DuckDbSql.Execute(Connection, $"""
-                INSERT INTO {PluginDiagnosisRelation} (plugin, origin, ordinal, anchor, defect_class, tail, message)
-                VALUES ($1, $2, $3, $4, $5, $6, $7)
-                """, plugin, origin, ordinal, d.Anchor, d.DefectClass, d.Tail, d.Message);
+                INSERT INTO {PluginDiagnosisRelation} (plugin, origin, ordinal, anchor, defect_class, tail, message, repairable)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                """, plugin, origin, ordinal, d.Anchor, d.DefectClass, d.Tail, d.Message, malformation.Repairable);
         }
     }
 
@@ -919,8 +943,10 @@ internal sealed class Store : IDisposable
 
     // Each step runs whatever threw before it. A later throw is logged rather than rethrown, which
     // would hide the first.
+    // The rows a read committed are its own, so their sweep and filter land whatever began since.
     private void Land(ExceptionDispatchInfo? first)
     {
+        using var unguarded = Unguarded();
         Action[] steps = [SweepWinners, () => _filterInForce.Reapply(this, OpenProjection.BumpOwed)];
         foreach (var step in steps)
         {

@@ -26,7 +26,7 @@ public abstract class PinnedSourceSubmodule : IDisposable
     protected RepositoriesLib.Answer<SubmoduleHead, SourceFailure> CommitAtHead(string pin, CancellationToken cancel = default)
     {
         _submodule.Pin(pin);
-        return TestAdapters.Source().CommitAtHead(new Submodule(SourceFolder, pin, _submodule.Branch), cancel);
+        return TestAdapters.Source().CommitAtHead(TestMarks.Unheld, new Submodule(SourceFolder, pin, _submodule.Branch), cancel);
     }
 
     protected static string Git(string folder, params string[] args) => PinnedSubmodule.Git(folder, args);

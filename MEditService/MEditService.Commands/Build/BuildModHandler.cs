@@ -1,6 +1,7 @@
 using MEditService.Commands.Edits;
 using MEditService.LoadOrder;
 using MEditService.Ports;
+using MEditService.RecordIndex.Queries;
 using MEditService.RepositoriesLib;
 using MEditService.SourceAdapter;
 
@@ -26,27 +27,28 @@ public sealed class BuildModHandler
     public async Task<Answer<BuildResult, SelectionRefusal<BuildRefusal>>> BuildAsync(
         IReadOnlyList<ModToBuild> mods, InstanceToBuild instance, CancellationToken cancel = default)
     {
-        if (_loadOrder.Held is null)
+        if (_loadOrder.Held is not { Snapshot: var loadOrder })
             return new SelectionRefusal<BuildRefusal>(BuildRefusal.NoLoadOrder, NoLoadOrderException.DefaultMessage);
         if (_source.WhyGitCannotRun() is { } gitMissing)
             return new SelectionRefusal<BuildRefusal>(BuildRefusal.GitUnavailable, gitMissing.Reason);
 
+        using var writing = _held.Writing(mods.SelectMany(mod => ModInit.ProvidedBy(loadOrder, mod.Name).Select(plugin => plugin.Key)));
         var (built, written) = await WrittenFiles.Of(() => ModByMod.OverAsync(
             mods, mod => mod.Name, progress => _notifications.Publish(new BuildProgressNotification(progress)),
-            (mod, _) => _build.BuildAsync(mod, instance), CancellationToken.None));
-        await ReadBack([.. built.Landed.Select(mod => mod.Outcome)], cancel);
+            (mod, _) => _build.BuildAsync(writing, mod, instance), CancellationToken.None));
+        await writing.Handed(ReadBack([.. built.Landed.Select(mod => mod.Outcome)]), cancel);
         return built.ToResult(
             landed => ModBuiltOf(landed.Item, landed.Outcome),
             refused => new BuildRefused(refused.Item, refused.Refusal, refused.Message),
             (applied, refused) => new BuildResult(applied, refused, written));
     }
 
-    private Task ReadBack(List<ModBuildOutcome> built, CancellationToken cancel) =>
+    private static List<HandedPlugin>? ReadBack(List<ModBuildOutcome> built) =>
         built.Exists(outcome => outcome.MadeFilesOf is null)
-            ? _held.Hand(null, cancel)
-            : _held.ReadBack(
+            ? null
+            : HeldWrites.ReadBackOf(
                 built.SelectMany(outcome => outcome.Compiled.Select(compiled => compiled.Item).Concat(outcome.MadeFilesOf ?? [])),
-                built.SelectMany(outcome => outcome.Decompiled), cancel);
+                built.SelectMany(outcome => outcome.Decompiled));
 
     private static ModBuilt ModBuiltOf(string mod, ModBuildOutcome built) => new(
         mod,

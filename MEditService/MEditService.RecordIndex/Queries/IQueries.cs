@@ -77,7 +77,7 @@ public interface IQueries
     Answer<IReadOnlyList<ContainerChildSummary>, IndexRefused> GetContainerChildren(
         PluginAddress plugin, string parentFormKey, CancellationToken cancel);
 
-    Answer<IReadOnlyList<PluginDiagnosisReport>, IndexRefused> GetLoadOrderDiagnoses(CancellationToken cancel);
+    Answer<IReadOnlyList<LoadOrderDiagnosis>, IndexRefused> GetLoadOrderDiagnoses(CancellationToken cancel);
     Answer<PluginDependants, IndexRefused> GetDependants(PluginAddress plugin, CancellationToken cancel);
     Answer<PluginIndexedState, IndexRefused> GetPluginIndexedAsOnDisk(PluginAddress plugin);
     // Null names every plugin.
@@ -88,6 +88,10 @@ public interface IQueries
     /// <summary>Null once the record index holds each plugin <paramref name="written"/> names, or once a check of the disk has
     /// read it when null; otherwise why not (ADR-0029).</summary>
     Task<string?> Hold(IReadOnlyList<HandedPlugin>? written, CancellationToken cancel);
+
+    /// <summary>A write about to touch <paramref name="plugins"/>, all when null (ADR-0029). Until disposed, their changes wait,
+    /// checks pass them by, reads commit nothing, and a copy whose file is gone is written away.</summary>
+    IDisposable Writing(IReadOnlyCollection<PluginAddress>? plugins);
 
     // Answered in every state, "no load order yet" included (ADR-0013).
     LoadOrderStatus GetStatus();

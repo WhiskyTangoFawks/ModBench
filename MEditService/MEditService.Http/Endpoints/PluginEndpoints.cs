@@ -53,8 +53,8 @@ internal static class PluginEndpoints
         // Every mutable plugin in the load order, diagnosed off its original bytes — the
         // session-load complement of init's refusal. With no load order applied the refusal is a
         // 503, never an unmapped 500.
-        app.MapGet("/plugins/diagnoses", (IQueries svc, CancellationToken cancel) =>
-            EndpointMapping.Ok(svc.GetLoadOrderDiagnoses(cancel)))
+        app.MapGet("/plugins/diagnoses", (PluginDiagnoses diagnoses, CancellationToken cancel) =>
+            EndpointMapping.Ok(diagnoses.Get(cancel)))
             .WithName("GetPluginDiagnoses")
             .WithTags(Tag)
             .Produces<IReadOnlyList<PluginDiagnosisReport>>()
