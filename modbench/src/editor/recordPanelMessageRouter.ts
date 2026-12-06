@@ -12,6 +12,7 @@ import type { Reporter } from '../ports/reporter';
 import { pickEnumValue } from './enumPicker';
 import { pickRecord, type RecordPickerDeps } from './recordPicker';
 import type { RecordTab } from './recordTab';
+import type { FailedReadLog } from './failedReadLog';
 import type { RecordTabs } from './recordTabs';
 import type { FocusedCellContext } from '../wire/messages';
 import { errorMessage } from '../ports/errorMessage';
@@ -57,7 +58,9 @@ export interface RouteRecordPanelMessageDeps {
   keepViewState: (state: ViewState) => void;
   // Whether the record index may not yet hold what Modbench handed it.
   recordIndexMayBeLate: () => boolean;
-  loadFailures: () => Promise<readonly PluginLoadFailure[]>;
+  loadFailures: () => Promise<readonly PluginLoadFailure[] | ReadFailed>;
+  // The Output lines of failed reads, one per read however many views show it (common.md, States, story 2).
+  failedReads: FailedReadLog;
   modFacts: ModFacts;
   // Whether the panel may be late, which its progress bar follows (common.md, States 11).
   lateness: Pick<Instance, 'mayBeLate' | 'onMayBeLate'>;
@@ -203,8 +206,9 @@ async function answerRecordLoad(
   m: Extract<WebviewToExtension, { type: typeof WEBVIEW_TO_EXTENSION.REQUEST_RECORD_LOAD }>,
 ): Promise<void> {
   const [plugins, failures] = await Promise.allSettled([deps.meditClient.getPlugins(), deps.loadFailures()]);
-  if (failures.status === 'rejected') deps.channel.warn(`Failed to read the plugins' load failures: ${errorMessage(failures.reason)}`);
-  const listed = plugins.status === 'fulfilled' && !isReadFailed(plugins.value) ? plugins.value : null;
+  const listedRead = settledRead(deps, 'plugins', 'the plugins', plugins);
+  const listed = isReadFailed(listedRead) ? null : listedRead;
+  const failuresRead = settledRead(deps, 'load failures', "the plugins' load failures", failures);
   const pluginActive = listed?.some((p) => p.inLoadOrder && samePluginAddress(p, deps.plugin)) ?? false;
   const [settled] = await Promise.allSettled([readRecord(deps, m, pluginActive)]);
   const read = settled.status === 'rejected' ? localFailure(errorMessage(settled.reason)) : settled.value;
@@ -212,7 +216,25 @@ async function answerRecordLoad(
     answerFailed(deps, m, read);
     return;
   }
-  tellAnswered(deps, m, read, listed, pluginActive, failures.status === 'fulfilled' ? failures.value : []);
+  deps.failedReads.landed(m.formKey);
+  tellAnswered(deps, m, read, listed, pluginActive, isReadFailed(failuresRead) ? [] : failuresRead);
+}
+
+/** A settled read's answer, a rejection as a local failure. A failed read reaches the Output under `key`, once per
+ *  failure, and a read that lands clears its key (common.md, States, story 2; ADR-0019). */
+function settledRead<T>(
+  deps: RouteRecordPanelMessageDeps, key: string, what: string, settled: PromiseSettledResult<T | ReadFailed>,
+): T | ReadFailed {
+  const read = settled.status === 'rejected' ? localFailure(errorMessage(settled.reason)) : settled.value;
+  if (!isReadFailed(read)) {
+    deps.failedReads.landed(key);
+    return read;
+  }
+  if (read.failed !== 'no-load-order' || !deps.loadOrderComing()) {
+    const reason = failureReason(read);
+    deps.failedReads.failed(key, `Failed to read ${what}: ${reason}`, reason);
+  }
+  return read;
 }
 
 function answerFailed(
@@ -222,7 +244,7 @@ function answerFailed(
 ): void {
   if (read.failed === 'no-load-order' && deps.loadOrderComing()) return;
   const reason = failureReason(read);
-  deps.channel.warn(`Failed to read ${m.formKey}: ${reason}`);
+  deps.failedReads.failed(m.formKey, `Failed to read ${m.formKey}: ${reason}`, reason);
   deps.reply({ type: EXTENSION_TO_WEBVIEW.RECORD_LOAD_ANSWERED, requestId: m.requestId, ok: false, reason, message: deps.lastGoodReadWhenFailed(reason) });
 }
 

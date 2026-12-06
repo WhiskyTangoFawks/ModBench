@@ -347,7 +347,7 @@ describe('what a record tab\'s webview posts', () => {
     expect(lateTold().at(-1)).toEqual({ type: 'mayBeLate', late: true });
   });
 
-  it('writes a line for each view\'s failed read, one per read (common.md, States, story 2)', async () => {
+  it('writes one Output line for a failed read, however many tabs show it (common.md, States, story 2)', async () => {
     const mEdit = new InMemoryMEditClient();
     mEdit.setQueryAnswer('getPlugins', activeA);
     mEdit.setQueryFailure('getComparison', { failed: 'refused', refusal: 'boom' });
@@ -358,22 +358,49 @@ describe('what a record tab\'s webview posts', () => {
     second.receive(loadRequest);
 
     await settled(() => expect([loadAnswered(first), loadAnswered(second)]).toEqual([[expect.anything()], [expect.anything()]]));
-    expect(outputChannel.warn.mock.calls.filter(([line]) => line === `Failed to read ${GUN}: boom`)).toHaveLength(2);
+    expect(outputChannel.warn.mock.calls.filter(([line]) => line === `Failed to read ${GUN}: boom`)).toHaveLength(1);
   });
 
-  it('writes a line for each failed read of one view, even when the same failure repeats', async () => {
+  it('writes its line again when the same failure follows a read that landed in between', async () => {
     const mEdit = new InMemoryMEditClient();
     mEdit.setQueryAnswer('getPlugins', activeA);
-    mEdit.setQueryFailure('getComparison', { failed: 'refused', refusal: 'boom' });
+    mEdit.setQueryFailureOnce('getComparison', { failed: 'refused', refusal: 'boom' });
     const { open, outputChannel } = makeEditor(mEdit);
     const tab = open(GUN);
     const boomLines = () => outputChannel.warn.mock.calls.filter(([line]) => line === `Failed to read ${GUN}: boom`);
 
     tab.receive(loadRequest);
     await settled(() => expect(boomLines()).toHaveLength(1));
+    mEdit.setQueryAnswer('getComparison', compare);
     tab.receive({ ...loadRequest, requestId: 'r2' });
+    await settled(() => expect(loadAnswered(tab)).toHaveLength(2));
+    mEdit.setQueryFailureOnce('getComparison', { failed: 'refused', refusal: 'boom' });
+
+    tab.receive({ ...loadRequest, requestId: 'r3' });
 
     await settled(() => expect(boomLines()).toHaveLength(2));
+  });
+
+  it('writes a line when mEdit refuses the plugin list (ADR-0019)', async () => {
+    const mEdit = new InMemoryMEditClient();
+    mEdit.setQueryAnswer('getComparison', compare);
+    mEdit.setQueryFailure('getPlugins', { failed: 'refused', refusal: 'no plugins' });
+    const { open, outputChannel } = makeEditor(mEdit);
+
+    open(GUN).receive(loadRequest);
+
+    await settled(() => expect(outputChannel.warn).toHaveBeenCalledWith('Failed to read the plugins: no plugins'));
+  });
+
+  it('writes a line when the plugin list rejects (ADR-0019)', async () => {
+    const mEdit = new InMemoryMEditClient();
+    mEdit.setQueryAnswer('getComparison', compare);
+    vi.spyOn(mEdit, 'getPlugins').mockRejectedValue(new Error('plugins gone'));
+    const { open, outputChannel } = makeEditor(mEdit);
+
+    open(GUN).receive(loadRequest);
+
+    await settled(() => expect(outputChannel.warn).toHaveBeenCalledWith('Failed to read the plugins: plugins gone'));
   });
 
   it('a read that fails after one landed keeps the grid, and says the last good read with its reason', async () => {

@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { loadFailuresOf, type MEditClient } from '../client';
 import { isReadFailed } from '../wire/readFailed';
+import { failedReadLog } from './failedReadLog';
 import { argumentOfKind, registerAgentGesture, type AgentGesture, type GestureResult } from '../drivingLib/agentGesture';
 import type { KindedRow } from '../drivingLib/gestureEntry';
 import { Refusal } from '../drivingLib/refusal';
@@ -72,9 +73,10 @@ export function registerEditorCommands(deps: EditorCommandDeps): vscode.Disposab
     loadOrderComing: () => deps.loadOrderComing.now(),
     loadFailures: async () => {
       const indexing = await meditClient.getPluginsIndexing();
-      return isReadFailed(indexing) ? [] : loadFailuresOf(indexing);
+      return isReadFailed(indexing) ? indexing : loadFailuresOf(indexing);
     },
     modFacts: deps.modFacts,
+    failedReads: failedReadLog(outputChannel),
     lateness: deps.lateness,
   };
   const recordEditorProvider = new RecordEditorProvider({ context, tabs, routerDeps, client: meditClient, channel: outputChannel });
