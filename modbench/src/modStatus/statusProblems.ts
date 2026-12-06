@@ -20,10 +20,18 @@ const buildFileProblems = ({ buildFile }: ModStatus): StatusProblem[] =>
 
 const quoted = (paths: readonly string[]): string => paths.map((path) => `'${path}'`).join(', ');
 
-const twoVersions = ({ depot, version, installed, only, atInstall }: DepotDownloaded): string => {
-  const downloaded = version.kind === 'read' ? `, ${version.answer},` : ', at a version its state file does not tell,';
-  return `Needs depot ${depot} at two versions: the Steam install's${installed === undefined ? '' : `, ${installed},`} holds the bytes of ${quoted(atInstall)}, `
-    + `and its depot download's${downloaded} those of ${quoted(only)}.`;
+const downloaded = (version: DepotDownloaded['version']): string => `its depot download's${version.kind === 'read' ? `, ${version.answer},` : ', at a version its state file does not tell,'}`;
+
+const VERSIONS = ['two', 'three'];
+
+const twoVersions = ({ depot, version, installed, only, atInstall, atOtherVersions = [] }: DepotDownloaded): string => {
+  const holders = [
+    ...atInstall.length === 0 ? [] : [{ at: `the Steam install's${installed === undefined ? '' : `, ${installed},`}`, files: atInstall }],
+    { at: downloaded(version), files: only },
+    ...atOtherVersions.map((other) => ({ at: downloaded(other.version), files: other.only })),
+  ];
+  const clauses = holders.map(({ at, files }, n) => `${n === holders.length - 1 ? 'and ' : ''}${at} ${n === 0 ? 'holds the bytes of' : 'those of'} ${quoted(files)}`);
+  return `Needs depot ${depot} at ${VERSIONS[holders.length - 2] ?? holders.length} versions: ${clauses.join(', ')}.`;
 };
 
 /** Each unfinished state of a mod, on the file it concerns (instance-repository.md, Status, story 2). */
@@ -49,7 +57,7 @@ export function statusProblems(status: ModStatus, folder: string): StatusProblem
     ...onManifest(status.unpinned.map((repository) => `${capitalised(repository)} is not pinned: the instance repository pins no commit for it until its gitlink is staged.`)),
     ...onManifest(status.packagesLacking.map((lacking) => `This machine does not hold a package it names: ${lacking}.`)),
     ...onManifest(status.depotsAtTwoVersions.map(twoVersions)),
-    ...onManifest(status.depotVersionsUnnamed.map((found) => sentence(namesNoVersionOf(found)))),
+    ...onManifest(status.depotsNamedAtNoVersion.map((found) => sentence(namesNoVersionOf(found)))),
   ];
 }
 

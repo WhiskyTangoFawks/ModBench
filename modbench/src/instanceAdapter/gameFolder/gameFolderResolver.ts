@@ -3,8 +3,7 @@
 import { dirname, join, win32 } from 'node:path';
 import { gamePathInfoForRelease } from '../../tables/gamePaths';
 import { detectGamePaths, detectWinePrefix, type GameAutodetect } from './gamePathDetector';
-import { factsOf, readOrReason } from '../files';
-import { readdir } from 'node:fs/promises';
+import { factsOf } from '../files';
 import { present } from '../../ports/present';
 import { errorMessage } from '../../ports/errorMessage';
 import { NO_DEPOT_DOWNLOAD, type DepotDownloads, type DepotDownloadsSetting, type FoundGameFolder, type GameFolder, type GameFolderLook, type GameFolderSetting, type Machine, type SteamGame } from '../instanceAdapter';
@@ -109,13 +108,12 @@ async function managerGamePath(managed: ManagerGamePath, machine: Machine): Prom
 
 const foundAt = (dataFolder: string): FoundGameFolder => ({ kind: 'found', root: dirname(dataFolder), dataFolder });
 
-// A folder the setting names that cannot be read never reads as holding no depot download.
+// A folder the setting names that does not exist never reads as holding no depot download.
 async function depotDownloadsNamed(setting: DepotDownloadsSetting, found: readonly string[], appId: string): Promise<DepotDownloads> {
   const named = set(setting.value());
   if (named === undefined) return depotDownloadsIn(found, appId);
-  const listed = await readOrReason(() => readdir(named));
-  if (listed.kind === 'unreadable') return { kind: 'unreadable', reason: `${named}, the folder ${setting.id} names, could not be read: ${listed.reason}` };
-  return depotDownloadsIn([named], appId);
+  const read = await depotDownloadsIn([named], appId);
+  return read.kind === 'read' && read.folders.length === 0 ? { kind: 'unreadable', reason: `${named}, the folder ${setting.id} names, does not exist` } : read;
 }
 
 /** The game's install in Steam's library, wherever the game folder is, and the depot downloads of its app, in the folder the

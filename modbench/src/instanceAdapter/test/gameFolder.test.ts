@@ -258,7 +258,7 @@ describe('where the game is, beside the Steam install', () => {
 
     const { place } = await placeOf(machine, undefined, named);
 
-    expect(place?.depotDownloads).toEqual({ kind: 'unreadable', reason: expect.stringContaining(`${named}, the folder ${DEPOT_DOWNLOADS_SETTING_ID} names, could not be read: ENOENT`) as unknown });
+    expect(place?.depotDownloads).toEqual({ kind: 'unreadable', reason: `${named}, the folder ${DEPOT_DOWNLOADS_SETTING_ID} names, does not exist` });
   });
 
   it.each<[string, Uint8Array | undefined, unknown]>([

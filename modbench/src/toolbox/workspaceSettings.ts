@@ -16,7 +16,6 @@ export const gameFolderSetting = {
 
 const DEPOT_DOWNLOADS_SETTING_KEY = 'mods.depotDownloadsFolder';
 
-/** The setting that names the folder of depot downloads, read fresh on each resolve. */
 export const depotDownloadsSetting = {
   id: `modbench.${DEPOT_DOWNLOADS_SETTING_KEY}`,
   value: () => meditConfig().get<string>(DEPOT_DOWNLOADS_SETTING_KEY),
