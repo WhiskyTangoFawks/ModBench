@@ -84,6 +84,7 @@ describe('a mod\'s conflict table, open in a tab', () => {
 
     expect([tablesOf(panel), adapter.stamped]).toEqual([[{ kind: 'table', columns: [], rows: [] }], []]);
   });
+
   it('draws the progress bar while the instance may be late, and takes it away once the instance is read', async () => {
     const instance = new FakeInstance(await shared());
     const { panel } = await readyOn(instance);

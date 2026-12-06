@@ -17,6 +17,20 @@ describe('the conflict table before and in place of a table', () => {
     expect(rowNames()).toEqual([]);
   });
 
+  it('draws the progress bar in every state the table shows, while the instance may be late', () => {
+    show({ kind: 'message', text: 'No file order conflicts.' }, undefined, true);
+    expect(screen.getByRole('progressbar')).toBeInTheDocument();
+
+    show({ kind: 'error', reason: 'disk gone' }, undefined, true);
+    expect(screen.getByRole('progressbar')).toBeInTheDocument();
+
+    show({ kind: 'table', columns, rows: tree }, undefined, true);
+    expect(screen.getByRole('progressbar')).toBeInTheDocument();
+
+    show({ kind: 'table', columns, rows: tree }, undefined, false);
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  });
+
   it('shows a message in place of the table', () => {
     show({ kind: 'table', columns, rows: tree });
     show({ kind: 'message', text: 'No file order conflicts.' });
