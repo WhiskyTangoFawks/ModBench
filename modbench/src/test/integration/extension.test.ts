@@ -15,7 +15,7 @@ import { PLUGIN_SOURCE_GLOB } from '../../instanceAdapter/instanceAdapter';
 import { BUILD_FILE } from '../../wire/sourceMod';
 import { comparisonOf, fieldOf } from '../support/comparison';
 import { isRecord, requires } from '../support/manifest';
-import { WRITING_TREE, writingTree, writtenIn } from '../support/writingTree';
+import { writingTree, writtenIn } from '../support/writingTree';
 import { waitFor } from './waitFor';
 
 const MANIFEST: unknown = JSON.parse(readFileSync(path.join(__dirname, '..', '..', '..', 'package.json'), 'utf8'));
@@ -1027,10 +1027,9 @@ describe('a gesture the agent runs', () => {
     });
 
     it('stops every program its step started when the agent cancels it, so none writes to the mod\'s folder after (source.md, Build, story 22)', async () => {
-      const tree = await writingTree();
-      writeFileSync(path.join(sourceFolder, 'tree.js'), WRITING_TREE);
+      const tree = await writingTree(sourceFolder);
       const cancel = new AbortController();
-      const built = building(['node', '${source}/tree.js', ...tree.args], cancel.signal).catch(() => undefined);
+      const built = building(['node', ...tree.args], cancel.signal).catch(() => undefined);
       await waitFor('the step\'s program, its child and its grandchild to write', () => writtenIn(modFolder).every((size) => size > 0));
 
       cancel.abort();

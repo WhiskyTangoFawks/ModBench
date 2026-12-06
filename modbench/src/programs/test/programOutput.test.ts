@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, relative } from 'node:path';
 import { eventually } from '../../test/support/eventually';
 import { onPosix, onWindows } from '../../test/support/platform';
-import { WRITING_TREE, writingTree, writtenIn } from '../../test/support/writingTree';
+import { writingTree, writtenIn } from '../../test/support/writingTree';
 import { programsIn, type ProgramOutput } from '../programs';
 
 const folders: string[] = [];
@@ -86,10 +86,10 @@ describe('a program run into an output', () => {
     ['those started with an empty environment', 'emptied'],
     ['those started, as the stop looks for them, by one that left its process group', 'keeps'],
     ['one whose parent has ended', 'orphans'],
-  ])('stops, when its run is stopped, the program and every program under it, %s, so none writes after', async (_case, how) => {
-    const [folder, output, stop, tree] = [aFolder(), await programsIn(aFolder()).output('Mod'), new AbortController(), await writingTree(how)];
-    writeFileSync(join(folder, 'tree.js'), WRITING_TREE);
-    const running = output.run({ program: 'node', args: ['tree.js', ...tree.args], folder, variables: NO_VARIABLES, stop: stop.signal });
+  ] as const)('stops, when its run is stopped, the program and every program under it, %s, so none writes after', async (_case, how) => {
+    const [folder, output, stop] = [aFolder(), await programsIn(aFolder()).output('Mod'), new AbortController()];
+    const tree = await writingTree(folder, how);
+    const running = output.run({ program: 'node', args: tree.args, folder, variables: NO_VARIABLES, stop: stop.signal });
     expect(await eventually(() => writtenIn(folder).every((size) => size > 0))).toBe(true);
 
     stop.abort();
@@ -99,18 +99,33 @@ describe('a program run into an output', () => {
     expect([end, await eventually(tree.ended), writtenIn(folder)]).toEqual([{ stopped: true }, true, atEnd]);
   });
 
-  it('stops, when a later run under its stop is stopped, every program an earlier run left running', async () => {
+  const stopsWhatAnEarlierRunLeft = async (how: 'leaves' | 'abandons'): Promise<void> => {
     const [earlier, later, output, stop] = [aFolder(), aFolder(), await programsIn(aFolder()).output('Mod'), new AbortController()];
-    const [left, running] = [await writingTree('leaves'), await writingTree()];
-    writeFileSync(join(earlier, 'tree.js'), WRITING_TREE);
-    writeFileSync(join(later, 'tree.js'), WRITING_TREE);
-    const ended = await output.run({ program: 'node', args: ['tree.js', ...left.args], folder: earlier, variables: NO_VARIABLES, stop: stop.signal });
-    const run = output.run({ program: 'node', args: ['tree.js', ...running.args], folder: later, variables: NO_VARIABLES, stop: stop.signal });
+    const [left, running] = [await writingTree(earlier, how), await writingTree(later)];
+    const ended = await output.run({ program: 'node', args: left.args, folder: earlier, variables: NO_VARIABLES, stop: stop.signal });
+    const run = output.run({ program: 'node', args: running.args, folder: later, variables: NO_VARIABLES, stop: stop.signal });
     expect(await eventually(() => [...writtenIn(earlier), ...writtenIn(later)].every((size) => size > 0))).toBe(true);
 
     stop.abort();
 
     expect([ended, await run, await eventually(() => left.ended() && running.ended())]).toEqual([{ exitCode: 0 }, { stopped: true }, true]);
+  };
+
+  it('stops, when a later run under its stop is stopped, every program an earlier run left running', () => stopsWhatAnEarlierRunLeft('leaves'));
+
+  onPosix.it('(Windows has no process groups) stops, when a later run under its stop is stopped, every program an earlier run left running in its process group with an empty environment',
+    () => stopsWhatAnEarlierRunLeft('abandons'));
+
+  onWindows.it('answers that a program did not start while the PowerShell that would stop it cannot start, and runs it once that can', async () => {
+    vi.resetModules();
+    const { programsIn: freshPrograms } = await import('../programs');
+    const [output, stop] = [await freshPrograms(aFolder()).output('Mod'), new AbortController()];
+    const run = () => output.run({ program: process.execPath, args: ['-e', ''], folder: aFolder(), variables: NO_VARIABLES, stop: stop.signal });
+    vi.stubEnv('PATH', aFolder());
+    const refused = await run();
+    vi.unstubAllEnvs();
+
+    expect([refused, await run()]).toEqual([{ notStarted: 'the PowerShell that stops its programs did not start' }, { exitCode: 0 }]);
   });
 
   onWindows.it('runs a batch file by its name on PATH, as Windows runs one, each argument reaching it as written through the line the batch file passes on', async () => {

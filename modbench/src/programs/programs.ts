@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
 import { access, mkdir, writeFile } from 'node:fs/promises';
 import { once } from 'node:events';
@@ -14,8 +13,8 @@ interface ProgramRun {
   readonly folder: string;
   /** The variables the program gets over the environment it inherits. */
   readonly variables: (inherited: Environment) => Record<string, string>;
-  /** Ends every program the runs given it started, and every program under those, even once their run has ended; a run
-   *  it ends answers `stopped`. */
+  /** Ends the programs the runs given it started, and those under them as programTree.ts finds them, even once their run
+   *  has ended; a run it ends answers `stopped`. */
   readonly stop?: AbortSignal;
 }
 
@@ -44,24 +43,21 @@ async function ran(file: string, { program, args, folder, variables, stop }: Pro
   if (!('file' in found)) return found;
   const start = startOf(found.file, args, environment);
   if ('refused' in start) return { notStarted: start.refused };
-  const tree = stop === undefined ? undefined : treeOf(stop);
-  const unready = await tree?.ready.then(() => undefined, errorMessage);
-  if (unready !== undefined) return { notStarted: unready };
+  const tree = treeOf(stop);
+  const refused = await tree.refused();
+  if (refused !== undefined) return { notStarted: refused };
   const output = createWriteStream(file, { flags: 'a' });
   await once(output, 'open');
   try {
     return await new Promise<ProgramEnd>((resolve) => {
       if (stop?.aborted) { resolve({ stopped: true }); return; }
       try {
-        const child = spawn(start.command, start.args, {
-          cwd: folder, env: { ...environment, ...tree?.variables }, stdio: ['ignore', output, output], windowsHide: true, windowsVerbatimArguments: start.verbatim, detached: tree?.detached,
+        const child = tree.spawned(start.command, start.args, {
+          cwd: folder, env: environment, stdio: ['ignore', output, output], windowsHide: true, windowsVerbatimArguments: start.verbatim,
         });
-        const { pid } = child;
-        if (pid !== undefined) tree?.started(pid);
         child.once('error', (err) => { resolve({ notStarted: err.message }); });
         child.once('close', (exitCode, signal) => {
-          if (pid !== undefined) tree?.ended(pid);
-          if (tree !== undefined && stop?.aborted === true) void tree.stopped.then(() => { resolve({ stopped: true }); });
+          if (stop?.aborted) void tree.stopped.then(() => { resolve({ stopped: true }); });
           else resolve(exitCode === null ? { signal: String(signal) } : { exitCode });
         });
       } catch (err) {
