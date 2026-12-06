@@ -247,7 +247,7 @@ internal sealed class Indexer : IDisposable
     }
 
     // The failure is of the bytes that were there (ADR-0003): a file rewritten since is not yet read again.
-    private bool RecordFailedBytes(OpenScope scope, PluginAddress key)
+    private bool RecordFailedBytesChanged(OpenScope scope, PluginAddress key)
     {
         var path = _holder.Held?.Snapshot.Plugins.FirstOrDefault(plugin => PluginAddress.Comparer.Equals(plugin.Key, key))?.Path;
         var hash = path is null ? null : scope.Store.FileContentHash(path);
@@ -360,7 +360,7 @@ internal sealed class Indexer : IDisposable
                 // EnsureScope holding nothing new, with State/Message overlaid rather than
                 // discarded, so a mid-reconcile unknown failure keeps reporting what had landed.
                 LoadOrderStatus held;
-                if (_scope is null)
+                if (current is null)
                 {
                     held = _closedForRebuild is { } rebuilding
                         ? new LoadOrderStatus(LoadOrderState.Reconciling, rebuilding.Planned, rebuilding.Active, [], false, [], Version: _standing.Version)
@@ -1225,7 +1225,7 @@ internal sealed class Indexer : IDisposable
     // A failure that says what the plugin already said publishes nothing.
     private void FailRead(OpenScope scope, PluginAddress key, string reason, string? diagnosis = null)
     {
-        var bytesChanged = RecordFailedBytes(scope, key);
+        var bytesChanged = RecordFailedBytesChanged(scope, key);
         if (scope.Held.SetFailure(key, reason, diagnosis) || bytesChanged) PublishStatus();
     }
 
