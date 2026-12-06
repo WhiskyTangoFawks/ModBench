@@ -195,8 +195,8 @@ export function depotsDownloadsHold(files: readonly HashedPath[], gameFiles: rea
     const ofDepot = gameFiles.flatMap((one) => (one.steam?.kind === 'depotDownload' && one.steam.depot === depot ? [{ ...one, steam: one.steam }] : []));
     const needed = files.filter(({ hash }) => !installHolds(gameFiles, hash) && ofDepot.some((one) => one.hash === hash));
     if (needed.length === 0) return [];
-    const [{ download: { version, installed }, files: at, holds }, ...others] = versionsCovering(needed, ofDepot);
-    const atInstall = files.filter(({ path, hash }) => installHolds(gameFiles, hash) && at.some((one) => folded(one.path) === folded(path) && one.hash !== hash)).map(({ path }) => path);
+    const [{ download: { version, installed }, files: ofVersion, holds }, ...others] = versionsCovering(needed, ofDepot);
+    const atInstall = files.filter(({ path, hash }) => installHolds(gameFiles, hash) && ofVersion.some((one) => folded(one.path) === folded(path) && one.hash !== hash)).map(({ path }) => path);
     const atOtherVersions = others.map((other) => ({ version: other.download.version, only: other.holds.map(({ path }) => path) }));
     return [{ depot, version, ...installed === undefined ? {} : { installed }, only: holds.map(({ path }) => path), atInstall, ...atOtherVersions.length === 0 ? {} : { atOtherVersions } }];
   });

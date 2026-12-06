@@ -108,8 +108,7 @@ async function managerGamePath(managed: ManagerGamePath, machine: Machine): Prom
 
 const foundAt = (dataFolder: string): FoundGameFolder => ({ kind: 'found', root: dirname(dataFolder), dataFolder });
 
-// A folder the setting names that does not exist never reads as holding no depot download, and one that cannot be read names
-// the setting.
+// A folder the setting names that does not exist never reads as holding no depot download.
 async function depotDownloadsNamed(setting: DepotDownloadsSetting, found: readonly string[], appId: string): Promise<DepotDownloads> {
   const named = set(setting.value());
   if (named === undefined) return depotDownloadsIn(found, appId);
