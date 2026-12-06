@@ -305,7 +305,7 @@ export function RecordPanel({ client }: Readonly<{ client: RecordPanelClient }>)
   if (gone) {
     return (
       <div style={containerStyle}>
-        {gone.records.join(', ')} {gone.records.length === 1 ? 'is' : 'are'} gone.{gone.copiesLacking.map(refusal => ` ${refusal}`)}{error && ` The last read failed: ${error}`}
+        {gone.records.join(', ')} {gone.records.length === 1 ? 'is' : 'are'} gone.{gone.copiesLacking.map(refusal => ` ${refusal}`)}{message && ` ${message}`}
       </div>
     );
   }

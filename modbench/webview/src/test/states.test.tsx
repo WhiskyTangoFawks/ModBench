@@ -262,16 +262,16 @@ describe('RecordPanel — states', () => {
     await waitFor(() => screen.getByText('000777:Column.esm is gone. 000778:Column.esm is not in B.esp (ModB).'));
   });
 
-  it('says the last read failed, beside the gone record, until a good read replaces it', async () => {
+  it('says the last good read, with the reason, beside the gone record, until a good read replaces it', async () => {
     const load = vi.fn()
       .mockResolvedValueOnce(goneRead())
-      .mockResolvedValueOnce({ ok: false, reason: 'mEdit could not read the record.' })
+      .mockResolvedValueOnce({ ok: false, reason: 'mEdit could not read the record.', message: 'Showing the last good read: mEdit could not read the record.' })
       .mockResolvedValue(loaded(compareResult));
     renderPanel(compareResult, { load });
     await waitFor(() => screen.getByText('000001:Fallout4.esm is gone.'));
 
     loadRecord();
-    await waitFor(() => screen.getByText('000001:Fallout4.esm is gone. The last read failed: mEdit could not read the record.'));
+    await waitFor(() => screen.getByText('000001:Fallout4.esm is gone. Showing the last good read: mEdit could not read the record.'));
 
     loadRecord();
     await waitFor(() => screen.getByText('Override Name'));

@@ -191,7 +191,7 @@ export class RecordEditorProvider implements vscode.CustomTextEditorProvider {
         const reason = failureReason(failure);
         if (reason === shownReason) return;
         shownReason = reason;
-        if (failure.failed !== 'no-load-order') this.deps.channel.warn(`Failed to read ${fsPath}: ${reason}`);
+        this.deps.channel.warn(`Failed to read ${fsPath}: ${reason}`);
         showWebviewPage(panel.webview, this.deps.context.extensionUri, { script: WEBVIEW_SCRIPTS.RECORD_PANEL, globals: { mEditLoadError: reason } satisfies RecordPageGlobals });
       };
       try {

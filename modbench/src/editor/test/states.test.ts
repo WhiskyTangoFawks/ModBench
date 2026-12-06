@@ -252,7 +252,7 @@ describe('what a record tab\'s webview posts', () => {
       await readAnswered(tab);
 
       expect(lastLoadAnswer(tab)).toEqual({ type: 'recordLoadAnswered', requestId: 'r1', ok: false, reason: 'No load order has been received.' });
-      expect(outputChannel.warn).not.toHaveBeenCalled();
+      expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${GUN}: No load order has been received.`);
     });
 
     it('reads again when Modbench declines to hand a load order, and is then failed', async () => {
@@ -266,7 +266,7 @@ describe('what a record tab\'s webview posts', () => {
       tab.receive({ ...loadRequest, requestId: 'r2' });
       await readAnswered(tab, 'r2');
       expect(lastLoadAnswer(tab)).toEqual({ type: 'recordLoadAnswered', requestId: 'r2', ok: false, reason: 'No load order has been received.' });
-      expect(outputChannel.warn).not.toHaveBeenCalled();
+      expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${GUN}: No load order has been received.`);
     });
 
     it('reads again on a refusal status once no load order is coming', async () => {
@@ -631,6 +631,30 @@ describe('a record tab\'s read state (common.md, States, stories 2 and 6; editor
 
     await settled(() => expect(answers(tab).at(-1)).toEqual(expect.objectContaining({
       requestId: 'r2', ok: false, reason: 'boom', message: 'Showing the last good read: boom',
+    })));
+  });
+
+  it('a read that fails after one landed says the last good read with the reason and every shown plugin\'s reason', async () => {
+    const mEdit = new InMemoryMEditClient();
+    mEdit.setQueryAnswer('getPlugins', activeA);
+    mEdit.setQueryAnswer('getComparison', comparisonOf(GUN, [
+      { plugin: 'A.esp', origin: 'Data/', isWinner: true, editorId: 'Gun' },
+      { plugin: 'B.esp', origin: 'Data/', isWinner: false, editorId: 'Gun' },
+    ]));
+    mEdit.setQueryAnswer('getPluginsIndexing', [
+      { name: 'A.esp', origin: 'Data/', state: 'Failed', reason: 'one', changedOutside: false },
+      { name: 'B.esp', origin: 'Data/', state: 'Failed', reason: 'two', changedOutside: false },
+    ]);
+    const { open } = makeEditor(mEdit);
+    const tab = open(GUN);
+    tab.receive(request('r1'));
+    await settled(() => expect(answers(tab)).toHaveLength(1));
+    mEdit.setQueryFailure('getComparison', { failed: 'refused', refusal: 'boom' });
+
+    tab.receive(request('r2'));
+
+    await settled(() => expect(answers(tab).at(-1)).toEqual(expect.objectContaining({
+      requestId: 'r2', ok: false, reason: 'boom', message: 'Showing the last good read: boom; "A.esp" (Data/): one; "B.esp" (Data/): two',
     })));
   });
 

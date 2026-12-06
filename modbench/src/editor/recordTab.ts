@@ -35,7 +35,7 @@ export class RecordTab {
   private readonly moves: Move[] = [];
   private clock = 0;
   private open = true;
-  // The reads answered so far: the rule's sequence.
+  // The reads answered so far, from 0: a read that fails before any lands has no last good read.
   private sequence = 0;
   private shownIncomplete = false;
   private heldReasons: readonly string[] = [];
@@ -171,9 +171,9 @@ export class RecordTab {
     }
   }
 
-  /** The tab's read of `formKey`, or of its record, failed with `reason`: the message the page shows above
-   *  its grid, which is the last good read's when a read has landed (common.md, States, story 6). */
-  failureMessage(reason: string): string | undefined {
+  /** The words above the grid for a read that failed with `reason`: the last good read's, once a read has
+   *  landed (common.md, States, story 6); none before that, where the reason itself replaces the grid. */
+  lastGoodReadWhenFailed(reason: string): string | undefined {
     const state = readStateOf({ sequence: this.sequence, readFailure: reason, mayBeLate: this.shownIncomplete });
     return state.kind === 'failedLater' ? lastGoodReadMessage([state.reason, ...this.heldReasons]) : undefined;
   }

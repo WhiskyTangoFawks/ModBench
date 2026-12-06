@@ -247,7 +247,7 @@ describe('a record file\'s tab', () => {
     await settled(() => expect(pageGlobal(tab, 'mEditFormKey')).toBe(GUN));
   });
 
-  it('shows "Failed to load:" and adds no Output line of its own when mEdit refuses and no load order is on its way', async () => {
+  it('shows "Failed to load:" and writes its line in the Output when mEdit refuses and no load order is on its way', async () => {
     state.loadOrder.coming = false;
     const client = fileClient();
     const refusal = { failed: 'no-load-order', refusal: 'No load order has been received.' } as const;
@@ -257,7 +257,7 @@ describe('a record file\'s tab', () => {
     const tab = await openFile(FILE);
 
     expect(pageGlobal(tab, 'mEditLoadError')).toEqual(refusal.refusal);
-    expect(outputChannel.warn).not.toHaveBeenCalled();
+    expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${FILE}: ${refusal.refusal}`);
   });
 
   it('empties the panel of an earlier failure when mEdit then refuses while a load order is on its way', async () => {

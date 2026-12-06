@@ -9,8 +9,6 @@ import { failureReason, isReadFailed } from '../wire/readFailed';
 import { pluginCanBeEdited } from '../wire/pluginEditable';
 import { messageLine } from '../drivingLib/messageLine';
 import { pluginAddressKey } from '../wire/pluginAddress';
-import { rowsOf } from '../drivingLib/instanceFirstRead';
-import { readStateOf } from '../ports/readState';
 import type { Reporter } from '../ports/reporter';
 
 function openCommand(row: { readonly argument: RecordArgument }): vscode.Command {
@@ -175,8 +173,7 @@ export async function readReferencedBy(
   if (isReadFailed(read)) {
     const reason = failureReason(read);
     reporter.shownOnSurface('error', `Could not list what references ${target}.`, reason);
-    const state = readStateOf({ sequence: 0, readFailure: reason, mayBeLate: indexing !== undefined });
-    return { provider: new ReferencedByTreeProvider(rowsOf(state, () => [], (why) => new ErrorNode(why))), message: indexing };
+    return { provider: new ReferencedByTreeProvider([new ErrorNode(reason)]), message: indexing };
   }
   const lookups = { list, conditionsOf: await editabilityFromPlugins(client), client };
   const referrers = (await Promise.all(groupBy(read, r => r.formKey).map(copies => referrerNode(lookups, copies))))
