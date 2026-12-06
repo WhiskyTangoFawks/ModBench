@@ -163,7 +163,7 @@ async function stepRan(adapter: Adapter, mod: SourceModToBuild, whyFailed: () =>
   return failed;
 }
 
-// Build, story 3: an archive packing a file a run made holds bytes that follow the run, so it is recorded by its path alone.
+// source.md, Build, story 3: an archive packing a file a command step made holds bytes that follow the step, so it is recorded by its path alone.
 function packedByARun(archives: readonly { readonly path: string; readonly files: readonly string[] }[], made: ReadonlyMap<string, Made>): Set<string> {
   const ran = [...made].filter(([, how]) => how === 'byARun').map(([path]) => path.toLowerCase());
   const packsARun = ({ files }: { readonly files: readonly string[] }): boolean =>
