@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { join } from 'node:path';
 import { errorMessage } from '../ports/errorMessage';
 import { programFile, startOf, type Environment } from './programFile';
-import { treeOf } from './programTree';
+import { hostEnding, treeOf } from './programTree';
 
 interface ProgramRun {
   /** A name on PATH, or a path from the folder. */
@@ -50,7 +50,7 @@ async function ran(file: string, { program, args, folder, variables, stop }: Pro
   await once(output, 'open');
   try {
     return await new Promise<ProgramEnd>((resolve) => {
-      if (stop?.aborted) { resolve({ stopped: true }); return; }
+      if (stop?.aborted || hostEnding()) { resolve({ stopped: true }); return; }
       try {
         const child = tree.spawned(start.command, start.args, {
           cwd: folder, env: environment, stdio: ['ignore', output, output], windowsHide: true, windowsVerbatimArguments: start.verbatim,

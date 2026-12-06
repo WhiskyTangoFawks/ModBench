@@ -23,6 +23,16 @@ const killed = (pid: number): void => {
   }
 };
 
+// Signal 0 tests whether a signal would reach the group.
+const emptied = (group: number): boolean => {
+  try {
+    process.kill(-group, 0);
+    return false;
+  } catch {
+    return true;
+  }
+};
+
 async function holding(mark: string): Promise<number[]> {
   const pids = (await readdir('/proc').catch(() => [])).filter((entry) => /^\d+$/.test(entry));
   const marked = await Promise.all(pids.map(async (pid) =>
@@ -50,19 +60,27 @@ const groupsOf = (roots: ReadonlyMap<number, ChildProcess>): number[] =>
   [...roots].filter(([pid, root]) => (root.exitCode === null && root.signalCode === null) || !existsSync(`/proc/${pid}`)).map(([pid]) => pid);
 
 // Every tree's variable starts with one value for the extension host, so one read of /proc finds every tree's programs.
-const [NAME, HOST] = ['MODBENCH_PROGRAM_TREE', randomUUID()];
+const [NAME, HOST_ID] = ['MODBENCH_PROGRAM_TREE', randomUUID()];
 const everyRoot = new Map<number, ChildProcess>();
 
 function markedTree(stop: AbortSignal): ProgramTree {
-  const value = `${HOST}/${randomUUID()}`;
+  const value = `${HOST_ID}/${randomUUID()}`;
   const roots = new Map<number, ChildProcess>();
   return {
     refused: () => Promise.resolve(undefined),
     spawned: (command, args, options) => {
       const root = spawn(command, args, { ...options, env: { ...options.env, [NAME]: value }, detached: true });
-      if (root.pid !== undefined) {
-        roots.set(root.pid, root);
-        everyRoot.set(root.pid, root);
+      const { pid } = root;
+      if (pid !== undefined) {
+        roots.set(pid, root);
+        everyRoot.set(pid, root);
+        // Once the group is empty, its number can go to another program's group, which no stop may signal.
+        root.once('exit', () => {
+          if (emptied(pid)) {
+            roots.delete(pid);
+            everyRoot.delete(pid);
+          }
+        });
       }
       return root;
     },
@@ -72,7 +90,7 @@ function markedTree(stop: AbortSignal): ProgramTree {
 
 // Node reaches no job object, so one PowerShell holds every tree's. Its C# says `ready`, so a PowerShell whose Add-Type
 // failed never does.
-const HOLDER = String.raw`
+const HOLDER_SCRIPT = String.raw`
 Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Generic;
@@ -119,29 +137,29 @@ interface JobHolder {
 let holder: Promise<JobHolder | undefined> | undefined;
 
 async function startedHolder(): Promise<JobHolder | undefined> {
-  const shell = spawn('powershell', ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(HOLDER, 'utf16le').toString('base64')], {
+  const powershell = spawn('powershell', ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(HOLDER_SCRIPT, 'utf16le').toString('base64')], {
     stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true,
   });
-  const lines = createInterface({ input: shell.stdout });
+  const lines = createInterface({ input: powershell.stdout });
   const answers = lines[Symbol.asyncIterator]();
   const closed = new Promise<void>((resolve) => {
-    shell.once('close', () => {
+    powershell.once('close', () => {
       holder = undefined;
       lines.close();
       resolve();
     });
   });
-  shell.once('error', () => undefined);
-  shell.stdin.on('error', () => undefined);
+  powershell.once('error', () => undefined);
+  powershell.stdin.on('error', () => undefined);
   if ((await answers.next()).value !== 'ready') {
     // Its output ends before it closes, and the next run starts another only once it has.
     await closed;
     return undefined;
   }
   return {
-    assign: (job, pid) => { shell.stdin.write(`assign ${job} ${pid}\n`); },
+    assign: (job, pid) => { powershell.stdin.write(`assign ${job} ${pid}\n`); },
     stop: async (job) => {
-      shell.stdin.write(`stop ${job}\n`);
+      powershell.stdin.write(`stop ${job}\n`);
       await answers.next();
     },
   };
@@ -161,7 +179,7 @@ function jobTree(stop: AbortSignal): ProgramTree {
       const { pid } = root;
       if (pid !== undefined) {
         everyJob.add(job);
-        void held().then((shell) => shell?.assign(job, pid));
+        void held().then((jobs) => jobs?.assign(job, pid));
       }
       return root;
     },
@@ -170,14 +188,21 @@ function jobTree(stop: AbortSignal): ProgramTree {
 }
 
 async function jobsStopped(): Promise<void> {
-  const shell = await holder;
-  for (const job of everyJob) await shell?.stop(job);
+  const jobs = await holder;
+  for (const job of everyJob) await jobs?.stop(job);
 }
+
+let ending = false;
+
+/** Whether the extension host has begun to end, after which no run starts a program. */
+export const hostEnding = (): boolean => ending;
 
 /** Stops every program a run started, and those under it, for `deactivate()`: closing the window stops a build
  *  (commands.md, A long gesture stops). */
-export const stopEveryProgram = (): Promise<void> =>
-  (process.platform === 'win32' ? jobsStopped() : killedUnder(groupsOf(everyRoot), `${NAME}=${HOST}/`));
+export function stopEveryProgram(): Promise<void> {
+  ending = true;
+  return process.platform === 'win32' ? jobsStopped() : killedUnder(groupsOf(everyRoot), `${NAME}=${HOST_ID}/`);
+}
 
 const NO_STOP = new AbortController().signal;
 const trees = new WeakMap<AbortSignal, ProgramTree>();

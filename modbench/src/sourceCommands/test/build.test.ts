@@ -270,17 +270,19 @@ describe('sourceCommands build, in mod order', () => {
 
   it('hands the build\'s stop to the command step in hand, and lands its mod with the step\'s reason, building no mod after it (source.md, Build, story 22)', async () => {
     await writeBuildFile(folders.sources.ModB, buildFileOf({ steps: [{ kind: 'command', program: 'optimise', args: [] }] }));
-    const [client, stop] = [new InMemoryMEditClient(), new AbortController()];
+    const [client, stop, steps] = [new InMemoryMEditClient(), new AbortController(), recordingSteps()];
     buildingEach(client);
-    const stoppedDuring: CommandSteps = { whyStepFailed: (_mod, signal) => () => {
+    const stoppedDuring: CommandSteps = { whyStepFailed: (mod, signal) => (step) => {
       stop.abort();
-      return Promise.resolve(signal?.aborted === true ? 'The build was stopped during its step.' : undefined);
+      return steps.whyStepFailed(mod, signal)(step);
     } };
 
     const outcome = await sourceCommands({ client, adapter: winningFirst(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: stoppedDuring, trash: vi.fn() })
       .build(['ModA', 'ModB'], false, stop.signal);
 
-    expect(outcome).toEqual({ landed: [{ ...landedOf('ModB'), failure: 'The build was stopped during its step.' }], refused: [{ item: 'ModA', reason: 'was not built: the build was stopped.' }] });
+    expect(outcome).toEqual({
+      landed: [{ ...landedOf('ModB'), failure: "The build was stopped during its step 'optimise'." }], refused: [{ item: 'ModA', reason: 'was not built: the build was stopped.' }],
+    });
   });
 
   it('stops a mod\'s build at a failed step, running no step after it (source.md, Build, story 18)', async () => {
