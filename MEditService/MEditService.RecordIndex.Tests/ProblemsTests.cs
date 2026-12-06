@@ -560,11 +560,12 @@ public sealed class ProblemsPanelTests : IDisposable
 
         var answer = Assert.Single(Ready(index));
 
-        Assert.Equivalent(new[] { document, backup }, answer.Problems.SkipLast(2).Select(p => p.SourceRelativePath), strict: true);
-        Assert.Equal(
-            (Absent, Relative(Broken, SourceFileHolding(Broken, "Referrer"))),
-            (answer.Problems[^2].TargetFormKey, answer.Problems[^2].SourceRelativePath));
-        Assert.EndsWith("RecordData.json", answer.Problems[^1].SourceRelativePath, StringComparison.Ordinal);
+        var referrer = Assert.Single(answer.Problems, problem => problem.TargetFormKey == Absent);
+        var header = Assert.Single(answer.Problems, problem => problem.SourceRelativePath.EndsWith("RecordData.json", StringComparison.Ordinal));
+        Assert.Equal(Relative(Broken, SourceFileHolding(Broken, "Referrer")), referrer.SourceRelativePath);
+        Assert.Equivalent(
+            new[] { document, backup },
+            answer.Problems.Where(problem => problem != referrer && problem != header).Select(problem => problem.SourceRelativePath), strict: true);
         Assert.Contains("Could not read this plugin", answer.Failure, StringComparison.Ordinal);
     }
 
@@ -897,6 +898,35 @@ public sealed class ProblemsPanelTests : IDisposable
 
         Assert.Equal(ProblemsFailureKind.Placement, answer.FailureKind);
         Assert.Contains("Placed", Assert.Single(answer.Problems, problem => problem.FieldPath == "Race").SourceRelativePath, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void APluginWhoseTwoRecordsCannotBePlaced_NamesEveryFailure()
+    {
+        var builder = new PluginFixtureBuilder("plugin-problems-two-unplaced");
+        var keys = new List<string>();
+        builder.WithPlugin("Two.esp", mod =>
+        {
+            var first = mod.Npcs.AddNew("FirstUnplaced");
+            first.Race.SetTo(FormKey.Factory("000ABC:Absent.esp"));
+            var second = mod.Npcs.AddNew("SecondUnplaced");
+            second.Race.SetTo(FormKey.Factory("000ABC:Absent.esp"));
+            keys.AddRange([first.FormKey.ToString(), second.FormKey.ToString()]);
+        }, origin: "TwoMod");
+        _fixture = builder.BuildScattered();
+        SourceMods.Init(Fixture.Plugins.Single());
+        using var index = Indexes.Reconciled(Fixture);
+        var entry = Fixture.Plugins.Single();
+        foreach (var name in new[] { "\"FirstUnplaced\"", "\"SecondUnplaced\"" })
+        {
+            File.Delete(Directory.EnumerateFiles(PluginSourceRoot.In(entry.ModFolderOf(), entry.Name), "*.json", SearchOption.AllDirectories)
+                .Single(file => File.ReadAllText(file).Contains(name, StringComparison.Ordinal)));
+        }
+
+        var answer = Assert.Single(Ready(index));
+
+        Assert.Equal(ProblemsFailureKind.Placement, answer.FailureKind);
+        Assert.All(keys, key => Assert.Contains(key, answer.Failure, StringComparison.Ordinal));
     }
 
     [Fact]

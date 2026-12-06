@@ -1644,7 +1644,7 @@ public sealed class UnsavedDocumentTests : IDisposable
 
     private string Relative(string path) => Path.GetRelativePath(_compiledPlugin.ModFolderOf(), path);
 
-    private PluginProblems ProblemsOfCompiledPlugin() => _index.Queries.GetProblems().Value().Single(p => p.Plugin.Name == CompiledPlugin);
+    private static PluginProblems ProblemsOfCompiledPlugin(OpenedIndex index) => index.Queries.GetProblems().Value().Single(p => p.Plugin.Name == CompiledPlugin);
 
     private IReadOnlyList<SourceProblem>? LaterReadFailureOfCompiledPlugin() => LaterReadFailureOf(_index);
 
@@ -1658,7 +1658,7 @@ public sealed class UnsavedDocumentTests : IDisposable
 
         Hand(new DocumentChange(_file, handed));
 
-        var problem = Assert.Single(ProblemsOfCompiledPlugin().Problems, p => p.TargetFormKey == Absent);
+        var problem = Assert.Single(ProblemsOfCompiledPlugin(_index).Problems, p => p.TargetFormKey == Absent);
         Assert.Equal(Relative(_file), problem.SourceRelativePath);
         var line = handed.Split('\n').ToList().FindIndex(l => l.Contains(Absent, StringComparison.Ordinal));
         Assert.Equal(line, problem.Range?.Start.Line);
@@ -1670,11 +1670,11 @@ public sealed class UnsavedDocumentTests : IDisposable
     {
         var good = "\n\n" + Typed(_race, Absent);
         Hand(new DocumentChange(_file, good));
-        Assert.Contains(ProblemsOfCompiledPlugin().Problems, p => p.TargetFormKey == Absent);
+        Assert.Contains(ProblemsOfCompiledPlugin(_index).Problems, p => p.TargetFormKey == Absent);
 
         HandUntil(PluginChanged(_compiledPlugin), new DocumentChange(_file, good + ",,"));
 
-        var problems = ProblemsOfCompiledPlugin();
+        var problems = ProblemsOfCompiledPlugin(_index);
         Assert.Contains(problems.Problems, p => p.TargetFormKey == Absent);
         var stop = Assert.Single(problems.Problems, p => p.TargetFormKey is null);
         Assert.Equal(Ranges.FirstLine, stop.Range);
@@ -1705,7 +1705,7 @@ public sealed class UnsavedDocumentTests : IDisposable
         var stop = Assert.Single(LaterReadFailureOfCompiledPlugin() ?? []);
         Assert.Equal(Relative(_file), stop.SourceRelativePath);
         Assert.Contains("is no record document", stop.Message, StringComparison.Ordinal);
-        var problems = ProblemsOfCompiledPlugin();
+        var problems = ProblemsOfCompiledPlugin(_index);
         Assert.Contains(stop.Message, problems.Failure, StringComparison.Ordinal);
         Assert.Equal(ProblemsFailureKind.LaterRead, problems.FailureKind);
         Assert.Contains(problems.Problems, problem => problem.SourceRelativePath == stop.SourceRelativePath && problem.Message == stop.Message);
@@ -1726,19 +1726,16 @@ public sealed class UnsavedDocumentTests : IDisposable
             .CompiledPlugin();
         var plugin = fixture.Plugins.Single(p => p.Name == CompiledPlugin);
         using var index = Indexes.Reconciled(fixture, fixture.InstanceRoot, notifications: _notifications);
-        Assert.Contains(ProblemsOf(index), problem => problem.FieldPath == "Race");
+        Assert.Contains(ProblemsOfCompiledPlugin(index).Problems, problem => problem.FieldPath == "Race");
         var file = plugin.SourceFileOf(index.DocumentOf(npc.ToString(), plugin.Key));
 
         var before = _notifications.Notifications.Count;
         index.TypeUnsaved(new DocumentChange(file, File.ReadAllText(file).Replace("\"Refers\"", "\"Typed", StringComparison.Ordinal)));
         Waits.Reached(() => _notifications.Since(before).Any(n => PluginChanged(plugin)(n)), "the hand-over's announcement");
 
-        Assert.Equal(ProblemsFailureKind.LaterRead, index.Queries.GetProblems().Value().Single(p => p.Plugin.Name == CompiledPlugin).FailureKind);
-        Assert.Contains(ProblemsOf(index), problem => problem.FieldPath == "Race");
+        Assert.Equal(ProblemsFailureKind.LaterRead, ProblemsOfCompiledPlugin(index).FailureKind);
+        Assert.Contains(ProblemsOfCompiledPlugin(index).Problems, problem => problem.FieldPath == "Race");
     }
-
-    private static IReadOnlyList<SourceProblem> ProblemsOf(OpenedIndex index) =>
-        index.Queries.GetProblems().Value().Single(p => p.Plugin.Name == CompiledPlugin).Problems;
 
     [Fact]
     public void AFailedReadWhoseReasonChangesAsITypeOn_IsOneLineInTheLog()
@@ -1757,7 +1754,7 @@ public sealed class UnsavedDocumentTests : IDisposable
         Hand(new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"TypedAgain\"")));
 
         Assert.Equal("TypedAgain", _index.DocumentOf(_npc, _compiledPlugin.Key).EditorId);
-        Assert.Null(ProblemsOfCompiledPlugin().Failure);
+        Assert.Null(ProblemsOfCompiledPlugin(_index).Failure);
         Assert.Null(LaterReadFailureOfCompiledPlugin());
     }
 

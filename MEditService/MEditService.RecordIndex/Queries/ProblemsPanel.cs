@@ -114,19 +114,13 @@ internal static class ProblemsPanel
         var unplacedHeldReason = heldPath is null ? heldFailure : null;
         var placed = rows.Where(row => row.Failure is null).Select(row => Problem(row, release, unreadable));
         if (laterReadFailure is { } files)
-            return new(plugin, [.. stoppedAt, .. placed, .. heldProblems], Joined(ReadFailures.LaterRead(files), unplacedHeldReason), ProblemsFailureKind.LaterRead);
+            return new(plugin, [.. stoppedAt, .. placed, .. heldProblems], ReadFailures.LaterRead(files), ProblemsFailureKind.LaterRead);
         var problems = new PluginProblems(plugin, [.. stoppedAt, .. placed, .. heldProblems]);
-        var placement = rows.FirstOrDefault(row => row.Failure is not null)?.Failure ?? headerPlacementFailure;
-        if (placement is not null) return problems with { Failure = Joined(placement, unplacedHeldReason), FailureKind = ProblemsFailureKind.Placement };
+        var placements = rows.Select(row => row.Failure).OfType<string>().Concat(headerPlacementFailure is null ? [] : [headerPlacementFailure]).ToList();
+        if (placements.Count > 0) return problems with { Failure = string.Join(" ", placements), FailureKind = ProblemsFailureKind.Placement };
         if (heldFailure is null) return problems;
         if (hasIndexedRows) return problems with { Failure = heldFailure, FailureKind = ProblemsFailureKind.LaterRead };
         return unplacedHeldReason is null ? problems : problems with { Failure = unplacedHeldReason };
-    }
-
-    private static string? Joined(string? first, string? second)
-    {
-        if (first is null) return second;
-        return second is null ? first : $"{first} {second}";
     }
 
     private static string? HeaderPathOf(RegisteredPlugin plugin, ISourceRepositoryReads? repository) =>

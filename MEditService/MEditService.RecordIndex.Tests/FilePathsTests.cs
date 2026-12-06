@@ -267,6 +267,8 @@ public sealed class PluginFilePathsTests : IDisposable
         var answered = Assert.Single(index.Queries.GetFilePaths(Compiled, new RecordsAsked([misplacedKey.ToString()], [])).Value());
 
         var record = Assert.Single(answered.Records ?? throw new InvalidOperationException("Expected the record's answer."));
+        Assert.Contains(record.Unread, line => line.Contains("Diffuse:", StringComparison.Ordinal));
+        Assert.Contains(record.Unread, line => line.Contains("source holds no file for", StringComparison.Ordinal));
         Assert.Equal(2, record.Unread.Count);
     }
 

@@ -106,9 +106,10 @@ internal sealed class Indexer : IDisposable
     // only once Publish returns. _lock is reentrant, so this is safe from inside a lock a caller holds.
     private void PublishStatus()
     {
+        var (current, standing) = StandingNow();
         lock (_lock)
         {
-            var status = Status;
+            var status = StatusWith(current, standing);
             _notifications?.Publish(new LoadOrderStatusNotification(status));
             _told = (status.Version, status.State, status.Message, status.Validating);
         }
@@ -117,9 +118,10 @@ internal sealed class Indexer : IDisposable
     // A status whose publish faulted is told by the next attempt's close.
     private bool Untold()
     {
+        var (current, standing) = StandingNow();
         lock (_lock)
         {
-            var status = Status;
+            var status = StatusWith(current, standing);
             return _told != (status.Version, status.State, status.Message, status.Validating);
         }
     }
@@ -249,7 +251,7 @@ internal sealed class Indexer : IDisposable
     }
 
     // The failure is of the bytes that were there (ADR-0003): a file rewritten since is not yet read again.
-    private bool RecordFailedBytesChanged(OpenScope scope, PluginAddress key)
+    private bool RecordFailedBytes(OpenScope scope, PluginAddress key)
     {
         var path = _holder.Held?.Snapshot.Plugins.FirstOrDefault(plugin => PluginAddress.Comparer.Equals(plugin.Key, key))?.Path;
         var hash = path is null ? null : scope.Store.FileContentHash(path);
@@ -353,33 +355,44 @@ internal sealed class Indexer : IDisposable
     {
         get
         {
-            OpenScope? current;
-            lock (_lock) current = _scope;
-            var standing = current is null ? [] : StandingFailures(current);
-            lock (_lock)
-            {
-                // Whatever this attempt still holds, usually nothing, since a refused open leaves
-                // EnsureScope holding nothing new, with State/Message overlaid rather than
-                // discarded, so a mid-reconcile unknown failure keeps reporting what had landed.
-                LoadOrderStatus held;
-                if (current is null)
-                {
-                    held = _closedForRebuild is { } rebuilding
-                        ? new LoadOrderStatus(LoadOrderState.Reconciling, rebuilding.Planned, rebuilding.Active, [], false, [], Version: _standing.Version)
-                        : LoadOrderStatus.None with { Version = _standing.Version };
-                }
-                else
-                {
-                    var state = _conflictsComputed && !_validating ? LoadOrderState.Ready : LoadOrderState.Reconciling;
-                    held = new LoadOrderStatus(state, _plannedCount, _activeCount, [.. _indexed], _conflictsComputed, standing, Version: _standing.Version, Validating: ValidationAsked());
-                }
+            var (current, standing) = StandingNow();
+            return StatusWith(current, standing);
+        }
+    }
 
-                if (_standing.HeldElsewhere is { } heldElsewhere)
-                    return held with { State = LoadOrderState.HeldElsewhere, Message = heldElsewhere };
-                if ((_standing.Failure ?? _standing.ReReadFailure) is { } failure)
-                    return held with { State = LoadOrderState.Failed, Message = failure };
-                return held;
+    // The file hashes are read here, before any lock is taken (ADR-0029): a hash taken a moment early is the status's own snapshot.
+    private (OpenScope? Scope, List<PluginLoadFailure> Standing) StandingNow()
+    {
+        OpenScope? current;
+        lock (_lock) current = _scope;
+        return (current, current is null ? [] : StandingFailures(current));
+    }
+
+    private LoadOrderStatus StatusWith(OpenScope? current, List<PluginLoadFailure> standing)
+    {
+        lock (_lock)
+        {
+            // Whatever this attempt still holds, usually nothing, since a refused open leaves
+            // EnsureScope holding nothing new, with State/Message overlaid rather than
+            // discarded, so a mid-reconcile unknown failure keeps reporting what had landed.
+            LoadOrderStatus held;
+            if (current is null)
+            {
+                held = _closedForRebuild is { } rebuilding
+                    ? new LoadOrderStatus(LoadOrderState.Reconciling, rebuilding.Planned, rebuilding.Active, [], false, [], Version: _standing.Version)
+                    : LoadOrderStatus.None with { Version = _standing.Version };
             }
+            else
+            {
+                var state = _conflictsComputed && !_validating ? LoadOrderState.Ready : LoadOrderState.Reconciling;
+                held = new LoadOrderStatus(state, _plannedCount, _activeCount, [.. _indexed], _conflictsComputed, standing, Version: _standing.Version, Validating: ValidationAsked());
+            }
+
+            if (_standing.HeldElsewhere is { } heldElsewhere)
+                return held with { State = LoadOrderState.HeldElsewhere, Message = heldElsewhere };
+            if ((_standing.Failure ?? _standing.ReReadFailure) is { } failure)
+                return held with { State = LoadOrderState.Failed, Message = failure };
+            return held;
         }
     }
 
@@ -1323,7 +1336,7 @@ internal sealed class Indexer : IDisposable
     private void FailRead(OpenScope scope, PluginAddress key, string reason, string? diagnosis = null)
     {
         if (scope.Store.Overtaken()) return;
-        var bytesChanged = RecordFailedBytesChanged(scope, key);
+        var bytesChanged = RecordFailedBytes(scope, key);
         if (scope.Held.SetFailure(key, reason, diagnosis) || bytesChanged) PublishStatus();
     }
 

@@ -79,7 +79,9 @@ internal sealed class FailedReads(Store.Store index, ISourceAdapter source, ILog
         {
             if (!_failed.TryGetValue(plugin.Key, out failure)) return false;
         }
-        return failure.Stands && failure.ReadFrom == ReadStateOf(plugin);
+        if (!failure.Stands || failure.ReadFrom is not { } then) return false;
+        var now = ReadStateOf(plugin);
+        return failure.Files.Count == 0 ? then.Binary == now.Binary : then == now;
     }
 
     /// <summary>Runs one read of <paramref name="plugin"/> over what it reads from, taken first, as a
