@@ -109,7 +109,7 @@ describe('a mod\'s conflict table, open in a tab', () => {
     expect(lateOn(panel).at(-1)).toBe(false);
   });
 
-  it('a lateness flip posts the flag alone, never the table, whatever the size of the table (ADR-0029, Consequences)', async () => {
+  it('a lateness flip posts the flag alone, never the table (ADR-0029, Consequences)', async () => {
     const instance = new FakeInstance(await shared());
     const { panel } = await readyOn(instance);
     const posted = panel.posted.length;

@@ -65,8 +65,7 @@ export interface ConflictTableShown {
   readonly late?: boolean;
 }
 
-// The instance's lateness changed and the table did not: only the flag crosses, so a flip costs one message whatever
-// the table's size (ADR-0029, Consequences).
+// A lateness flip sends this alone, never the table (ADR-0029, Consequences).
 export const CONFLICT_TABLE_LATE = 'conflictTableLate';
 
 export interface ConflictTableLate {
