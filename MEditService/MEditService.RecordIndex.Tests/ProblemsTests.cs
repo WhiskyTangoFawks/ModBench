@@ -570,7 +570,7 @@ public sealed class ProblemsPanelTests : IDisposable
     }
 
     [Fact]
-    public void APluginWhoseReadStopsAtAFile_AndWhoseLinksTheTreeCannotPlace_IsAnsweredWithThatFile_AndTheFailure()
+    public void APluginWhoseReadStopsAtAFile_AndWhoseLinksTheTreeCannotPlace_IsAnsweredWithThatFile_AndItsRowsProblem()
     {
         var (index, document, backup) = BrokenReadFromItsTree_ThenStoppedByAClaimedFormKey();
         using var _ = index;
@@ -896,6 +896,7 @@ public sealed class ProblemsPanelTests : IDisposable
         var answer = Assert.Single(Ready(index));
 
         Assert.Null(answer.FailureKind);
+        Assert.Null(answer.Failure);
         Assert.Contains("Placed", Assert.Single(answer.Problems, problem => problem.FieldPath == "Race" && problem.SourceRelativePath.Contains("Placed", StringComparison.Ordinal)).SourceRelativePath, StringComparison.Ordinal);
         Assert.Contains(answer.Problems, problem => problem.SourceRelativePath.EndsWith("RecordData.json", StringComparison.Ordinal) && problem.Message.Contains("holds no file", StringComparison.Ordinal));
     }
