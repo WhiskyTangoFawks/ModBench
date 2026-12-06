@@ -1675,8 +1675,8 @@ public sealed class UnsavedDocumentTests : IDisposable
         HandUntil(PluginChanged(_compiledPlugin), new DocumentChange(_file, good + ",,"));
 
         var problems = ProblemsOfCompiledPlugin();
-        var stop = Assert.Single(problems.Problems);
-        Assert.Null(stop.TargetFormKey);
+        Assert.Contains(problems.Problems, p => p.TargetFormKey == Absent);
+        var stop = Assert.Single(problems.Problems, p => p.TargetFormKey is null);
         Assert.Equal(Ranges.FirstLine, stop.Range);
         Assert.Equal(ProblemsFailureKind.LaterRead, problems.FailureKind);
     }
@@ -1710,6 +1710,35 @@ public sealed class UnsavedDocumentTests : IDisposable
         Assert.Equal(ProblemsFailureKind.LaterRead, problems.FailureKind);
         Assert.Contains(problems.Problems, problem => problem.SourceRelativePath == stop.SourceRelativePath && problem.Message == stop.Message);
     }
+
+    [Fact]
+    public void AHandedDocumentThatDoesNotRead_KeepsTheProblemsOfTheRowsItLeavesStanding()
+    {
+        FormKey npc = default;
+        using var fixture = new PluginFixtureBuilder("unsaved-rows-problems")
+            .WithPlugin(CompiledPlugin, mod =>
+            {
+                var added = mod.Npcs.AddNew("Refers");
+                added.Race.SetTo(FormKey.Factory(Absent));
+                npc = added.FormKey;
+            }, origin: "SourceMod")
+            .BuildScattered()
+            .CompiledPlugin();
+        var plugin = fixture.Plugins.Single(p => p.Name == CompiledPlugin);
+        using var index = Indexes.Reconciled(fixture, fixture.InstanceRoot, notifications: _notifications);
+        Assert.Contains(ProblemsOf(index), problem => problem.FieldPath == "Race");
+        var file = plugin.SourceFileOf(index.DocumentOf(npc.ToString(), plugin.Key));
+
+        var before = _notifications.Notifications.Count;
+        index.TypeUnsaved(new DocumentChange(file, File.ReadAllText(file).Replace("\"Refers\"", "\"Typed", StringComparison.Ordinal)));
+        Waits.Reached(() => _notifications.Since(before).Any(n => PluginChanged(plugin)(n)), "the hand-over's announcement");
+
+        Assert.Equal(ProblemsFailureKind.LaterRead, index.Queries.GetProblems().Value().Single(p => p.Plugin.Name == CompiledPlugin).FailureKind);
+        Assert.Contains(ProblemsOf(index), problem => problem.FieldPath == "Race");
+    }
+
+    private static IReadOnlyList<SourceProblem> ProblemsOf(OpenedIndex index) =>
+        index.Queries.GetProblems().Value().Single(p => p.Plugin.Name == CompiledPlugin).Problems;
 
     [Fact]
     public void AFailedReadWhoseReasonChangesAsITypeOn_IsOneLineInTheLog()

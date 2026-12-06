@@ -110,9 +110,9 @@ internal static class ProblemsPanel
     {
         var held = heldFailure is not null && heldPath is not null ? [new SourceProblem(null, null, null, heldPath, heldFailure)] : new List<SourceProblem>();
         var heldUnplaced = heldPath is null ? heldFailure : null;
-        if (laterReadFailure is { } files)
-            return new(plugin, [.. stoppedAt, .. held], Joined(ReadFailures.LaterRead(files), heldUnplaced), ProblemsFailureKind.LaterRead);
         var placed = rows.Where(row => row.Failure is null).Select(row => Problem(row, release, unreadable));
+        if (laterReadFailure is { } files)
+            return new(plugin, [.. stoppedAt, .. placed, .. held], Joined(ReadFailures.LaterRead(files), heldUnplaced), ProblemsFailureKind.LaterRead);
         var problems = new PluginProblems(plugin, [.. stoppedAt, .. placed, .. held]);
         var placement = rows.FirstOrDefault(row => row.Failure is not null)?.Failure ?? headerPlacementFailure;
         if (placement is not null) return problems with { Failure = Joined(placement, heldUnplaced), FailureKind = ProblemsFailureKind.Placement };
