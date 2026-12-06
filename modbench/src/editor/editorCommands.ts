@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { loadFailuresOf, type MEditClient } from '../client';
 import { isReadFailed } from '../wire/readFailed';
+import type { FailedReadLog } from '../ports/failedReadLog';
 import { argumentOfKind, registerAgentGesture, type AgentGesture, type GestureResult } from '../drivingLib/agentGesture';
 import type { KindedRow } from '../drivingLib/gestureEntry';
 import { Refusal } from '../drivingLib/refusal';
@@ -50,9 +51,13 @@ export interface EditorCommandDeps {
   selectionOf: (view: string) => readonly unknown[];
   recordWriteProgressView: string;
   instance: Pick<Instance, 'refresh'>;
+  // Whether the record panels may be late (common.md, States 11): their instance's, and the record index's.
+  lateness: Pick<Instance, 'mayBeLate' | 'onMayBeLate'>;
   sourceEditing: SourceEditing;
   // The instance's mods, which a column header reads for its mod's repository state.
   modFacts: ModFacts;
+  // The Output lines of failed reads, shared by every view that shows one (common.md, States, story 2).
+  failedReads: FailedReadLog;
   outputChannel: Pick<vscode.LogOutputChannel, 'debug' | 'info' | 'warn' | 'error'>;
   // Kernel ports the composition root implements (target-architecture.d2, Ports).
   reporterFor: (tag: string) => Reporter;
@@ -70,9 +75,11 @@ export function registerEditorCommands(deps: EditorCommandDeps): vscode.Disposab
     loadOrderComing: () => deps.loadOrderComing.now(),
     loadFailures: async () => {
       const indexing = await meditClient.getPluginsIndexing();
-      return isReadFailed(indexing) ? [] : loadFailuresOf(indexing);
+      return isReadFailed(indexing) ? indexing : loadFailuresOf(indexing);
     },
     modFacts: deps.modFacts,
+    failedReads: deps.failedReads,
+    lateness: deps.lateness,
   };
   const recordEditorProvider = new RecordEditorProvider({ context, tabs, routerDeps, client: meditClient, channel: outputChannel });
   const writeDeps: RecordWriteDeps = {

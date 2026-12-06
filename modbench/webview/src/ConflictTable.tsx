@@ -6,8 +6,9 @@ import { conflictTableHost } from './vscode';
 import { navigate, type NavRow } from './gridNavigation';
 import { ExpandArrow } from './ExpandArrow';
 import { baseCell, conflictStateName, focusedRowStyle, getCellStyle, headerCell, headerStyle, rowBackground } from './gridStyles';
+import { LateBar } from './LateBar';
 import {
-  CONFLICT_TABLE_READY, parseConflictTableShown,
+  CONFLICT_TABLE_READY, parseMayBeLate, parseConflictTableShown,
   type ConflictCell, type ConflictCellContext, type ConflictColumn, type ConflictColumnContext, type ConflictRow, type ConflictTable, type ConflictTableShown,
 } from '../../src/wire/conflictTable';
 
@@ -55,7 +56,7 @@ function shownRows(rows: readonly ConflictRow[], collapsed: ReadonlySet<string>,
 }
 
 export function ConflictTableView() {
-  const [{ table, notice }, setShown] = useState<Pick<ConflictTableShown, 'table' | 'notice'>>({ table: NOT_READ_YET });
+  const [{ table, notice, late }, setShown] = useState<Pick<ConflictTableShown, 'table' | 'notice' | 'late'>>({ table: NOT_READ_YET });
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [focused, setFocused] = useState<string | undefined>(undefined);
   const scroller = useRef<HTMLDivElement>(null);
@@ -65,6 +66,8 @@ export function ConflictTableView() {
     const listener = (event: MessageEvent<unknown>) => {
       const shown = parseConflictTableShown(event.data);
       if (shown) setShown(shown);
+      const late = parseMayBeLate(event.data);
+      if (late !== undefined) setShown(previous => ({ ...previous, late }));
     };
     window.addEventListener('message', listener);
     conflictTableHost.postMessage({ type: CONFLICT_TABLE_READY });
@@ -76,9 +79,10 @@ export function ConflictTableView() {
     scroller.current?.querySelector('tr[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
   }, [focused]);
 
-  if (table.kind === 'message') return <p>{table.text}</p>;
+  const bar = <LateBar late={late === true} />;
+  if (table.kind === 'message') return <>{bar}<p>{table.text}</p></>;
   if (table.kind === 'error') {
-    return <p title={table.reason}><span className="codicon codicon-error" aria-hidden /> Failed to load: {table.reason}</p>;
+    return <>{bar}<p title={table.reason}><span className="codicon codicon-error" aria-hidden /> Failed to load: {table.reason}</p></>;
   }
 
   const rows = shownRows(table.rows, collapsed, null, 0);
@@ -106,6 +110,7 @@ export function ConflictTableView() {
   return (
     <>
       {notice !== undefined && <p>{notice}</p>}
+      {bar}
       <div ref={scroller} style={{ overflow: 'auto', height: '100vh' }}>
         <table role="treegrid" tabIndex={0} onKeyDown={handleKey} style={{ borderCollapse: 'collapse' }}>
           <thead>

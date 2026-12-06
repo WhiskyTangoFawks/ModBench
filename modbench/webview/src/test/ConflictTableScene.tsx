@@ -6,8 +6,8 @@ import { required } from './fixtures';
 import { CONFLICT_TABLE_SHOWN, type ConflictColumn, type ConflictRow, type ConflictTable } from '../../../src/wire/conflictTable';
 import '@testing-library/jest-dom';
 
-export function show(table: ConflictTable, notice?: string): void {
-  act(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: CONFLICT_TABLE_SHOWN, table, notice } })); });
+export function show(table: ConflictTable, notice?: string, late?: boolean): void {
+  act(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: CONFLICT_TABLE_SHOWN, table, notice, late } })); });
 }
 
 export const modColumn = (name: string, opened = false, state: ConflictColumn['state'] = null): ConflictColumn => ({ name, origin: { kind: 'mod', name }, opened, state });

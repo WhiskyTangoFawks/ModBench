@@ -49,7 +49,7 @@ function inRecordPanelClientTests(): void {
 describe('RecordPanelClient, a record\'s read', () => {
   inRecordPanelClientTests();
 
-  const read = { ok: true, compare: { overrides: [], diffs: [], conflictAll: 'OnlyOne' }, plugins: [], comparisonComplete: true, loadFailures: [] };
+  const read = { ok: true, compare: { overrides: [], diffs: [], conflictAll: 'OnlyOne' }, plugins: [], comparisonComplete: true };
 
   it('asks the host for the record by its formKey', () => {
     void createRecordPanelClient().load('000001:A.esp');
@@ -61,7 +61,7 @@ describe('RecordPanelClient, a record\'s read', () => {
 
   it('reads a record held by no active plugin as a null result, not a failure', async () => {
     const promise = createRecordPanelClient().load('000001:A.esp');
-    answer(lastRequestId(), { ok: true, compare: null, gone: ['000002:A.esp'], copiesLacking: ['mEdit said so'], plugins: null, comparisonComplete: true, loadFailures: [] });
+    answer(lastRequestId(), { ok: true, compare: null, gone: ['000002:A.esp'], copiesLacking: ['mEdit said so'], plugins: null, comparisonComplete: true });
 
     expect(await promise).toMatchObject({ ok: true, result: null, gone: ['000002:A.esp'], copiesLacking: ['mEdit said so'] });
   });
@@ -80,8 +80,8 @@ describe('RecordPanelClient, a record\'s read', () => {
     ['that the file\'s copy is read with the others', { fileCopyAlone: false }],
     ['which mod overrides the file\'s plugin', { fileOverriddenBy: 'ModB' }],
     ['that no mod overrides the file\'s plugin', { fileOverriddenBy: null }],
-    ['the plugins mEdit cannot read', { loadFailures: [{ name: 'Bad.esp', origin: 'Mod', reason: 'truncated' }] }],
-    ['that mEdit reads every plugin', { loadFailures: [] }],
+    ['the words above the grid, when a plugin mEdit cannot read has a last good read', { message: 'Showing the last good read: "Bad.esp" (Mod): truncated' }],
+    ['no words above the grid, when mEdit reads every plugin', { message: undefined }],
     ['that the sweep is still outstanding', { comparisonComplete: false }],
     ['that the sweep has run', { comparisonComplete: true }],
     ['each column\'s status', { columnStatuses: { 'A.esp': { label: '(read-only)', reason: 'Why.' } } }],
@@ -107,9 +107,9 @@ describe('RecordPanelClient, a record\'s read', () => {
 
   it('fails the whole load when the host answers refused', async () => {
     const promise = createRecordPanelClient().load('000001:A.esp');
-    answer(lastRequestId(), { ok: false, failure: { failed: 'refused', refusal: 'No such record.' } });
+    answer(lastRequestId(), { ok: false, reason: 'No such record.' });
 
-    expect(await promise).toEqual({ ok: false, failure: { failed: 'refused', refusal: 'No such record.' } });
+    expect(await promise).toEqual({ ok: false, reason: 'No such record.' });
   });
 
   it('leaves plugins null when the host answers with a null plugin list', async () => {
@@ -316,10 +316,10 @@ describe('a record\'s read, asked of the host', () => {
     const requestId = postedRequestId(WEBVIEW_TO_EXTENSION.REQUEST_RECORD_LOAD);
 
     window.dispatchEvent(new MessageEvent('message', {
-      data: { type: EXTENSION_TO_WEBVIEW.RECORD_LOAD_ANSWERED, requestId, ok: false, failure: { failed: 'refused', refusal: 'No such record.' } },
+      data: { type: EXTENSION_TO_WEBVIEW.RECORD_LOAD_ANSWERED, requestId, ok: false, reason: 'No such record.' },
     }));
 
-    expect(await resultPromise).toEqual({ ok: false, failure: { failed: 'refused', refusal: 'No such record.' } });
+    expect(await resultPromise).toEqual({ ok: false, reason: 'No such record.' });
   });
 });
 

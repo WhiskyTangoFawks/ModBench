@@ -1,3 +1,4 @@
+import type { FailedReadLog } from '../ports/failedReadLog';
 import * as vscode from 'vscode';
 import type { MEditClient } from '../client';
 import type { Reporter } from '../ports/reporter';
@@ -12,9 +13,10 @@ const REFERENCED_BY_SOURCE = 'modbench.referencedBy';
 
 export interface RecordReferencedByDeps {
   client: ReferencedByClient & Pick<MEditClient, 'getComparison'>;
-  reporter: Pick<Reporter, 'report'>;
+  reporter: Pick<Reporter, 'report' | 'shownOnSurface'>;
   /** Where the list anchors: the record's FormKey in its winning copy; else why it has none. */
   anchorOf: (record: RecordNamed) => Promise<vscode.Location | { refused: string }>;
+  failedReads: FailedReadLog;
 }
 
 async function titleOf(client: RecordReferencedByDeps['client'], formKey: string): Promise<string> {
@@ -32,7 +34,7 @@ function referencedByInput(title: string, location: vscode.Location, resolve: ()
 
 /** `referenced by` on a record: the records that reference it, as a tree in VS Code's References view, anchored at its
  *  FormKey in its winning copy. */
-export function recordReferencedBy({ client, reporter, anchorOf }: RecordReferencedByDeps): (record: RecordNamed) => Promise<void> {
+export function recordReferencedBy({ client, reporter, anchorOf, failedReads }: RecordReferencedByDeps): (record: RecordNamed) => Promise<void> {
   let lists = 0;
   return async (record) => {
     const view = await referencesView();
@@ -46,7 +48,7 @@ export function recordReferencedBy({ client, reporter, anchorOf }: RecordReferen
         return;
       }
       const list = String(++lists);
-      view.setInput(referencedByInput(title, anchor, () => readReferencedBy(client, formKey, list)));
+      view.setInput(referencedByInput(title, anchor, () => readReferencedBy(client, formKey, list, reporter, failedReads)));
     });
   };
 }

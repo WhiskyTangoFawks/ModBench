@@ -1,7 +1,7 @@
 // mods-conflicts.md: the conflict table as Mods builds it, and the messages between the extension
 // and the table's webview.
 
-import type { ConflictAll, ConflictThis } from './messages';
+import { EXTENSION_TO_WEBVIEW, type ConflictAll, type ConflictThis } from './messages';
 
 /** Whose copies a column holds: a mod, by its name, or Overwrite, which a mod's name never names
  *  (ADR-0012). */
@@ -61,6 +61,15 @@ export interface ConflictTableShown {
   readonly table: ConflictTable;
   /** The message line above the table: the last read behind it failed. */
   readonly notice?: string;
+  /** The instance may be late: the page draws its progress bar (common.md, States, story 11). */
+  readonly late?: boolean;
+}
+
+// The MAY_BE_LATE message a lateness flip sends alone (common.md, States 11).
+export function parseMayBeLate(value: unknown): boolean | undefined {
+  if (!isObject(value) || Reflect.get(value, 'type') !== EXTENSION_TO_WEBVIEW.MAY_BE_LATE) return undefined;
+  const late: unknown = Reflect.get(value, 'late');
+  return typeof late === 'boolean' ? late : undefined;
 }
 
 export interface ConflictTableReady {
@@ -98,8 +107,11 @@ export function parseConflictTableShown(value: unknown): ConflictTableShown | un
   if (!isObject(value) || Reflect.get(value, 'type') !== CONFLICT_TABLE_SHOWN) return undefined;
   const table: unknown = Reflect.get(value, 'table');
   const notice: unknown = Reflect.get(value, 'notice');
+  const late: unknown = Reflect.get(value, 'late');
   if (!isConflictTable(table)) return undefined;
-  return typeof notice === 'string' ? { type: CONFLICT_TABLE_SHOWN, table, notice } : { type: CONFLICT_TABLE_SHOWN, table };
+  return {
+    type: CONFLICT_TABLE_SHOWN, table, ...(typeof notice === 'string' && { notice }), ...(typeof late === 'boolean' && { late }),
+  };
 }
 
 export const isConflictTableReady = (value: unknown): boolean =>

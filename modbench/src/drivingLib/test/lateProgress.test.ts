@@ -6,7 +6,7 @@ vi.mock('vscode', async () => {
 });
 
 import { progressSteps as steps } from '../../test/support/recordedProgress';
-import { showProgressWhileLate } from '../lateProgress';
+import { lateOr, showProgressWhileLate } from '../lateProgress';
 import { settled } from '../../test/support/eventually';
 
 beforeEach(() => {
@@ -33,6 +33,38 @@ function lateInstance() {
     listening: () => listeners.size,
   };
 }
+
+function lateIndex() {
+  const listeners = new Set<(late: boolean) => void>();
+  const index = {
+    recordIndexMayBeLate: false,
+    onDidChangeRecordIndexMayBeLate: (listener: (late: boolean) => void) => {
+      listeners.add(listener);
+      return { dispose: () => { listeners.delete(listener); } };
+    },
+  };
+  return {
+    index,
+    become: (late: boolean) => {
+      index.recordIndexMayBeLate = late;
+      for (const listener of listeners) listener(late);
+    },
+  };
+}
+
+describe('the referenced-by view\'s progress, late while either source may be', () => {
+  it('opens while the record index may be late, though the instance is not, and closes once it is not', async () => {
+    const { instance } = lateInstance();
+    const { index, become } = lateIndex();
+    showProgressWhileLate(lateOr(instance, index), ['references-view.tree']);
+
+    become(true);
+    expect(steps).toEqual(['progress opens on references-view.tree']);
+    become(false);
+
+    await settled(() => { expect(steps.slice(1)).toEqual(['progress closes']); });
+  });
+});
 
 describe('every view\'s progress while the instance may be late', () => {
   it('opens on each view when the instance may be late, and closes them when it is confirmed', async () => {

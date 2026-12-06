@@ -1,3 +1,4 @@
+import type { FailedReadLog } from '../ports/failedReadLog';
 import * as vscode from 'vscode';
 import type { MEditClient } from '../client';
 import { errorMessage } from '../ports/errorMessage';
@@ -22,13 +23,14 @@ interface RecordLanguageDeps {
   names: Pick<SourceNames, 'recordAt' | 'referenceTypedAt' | 'declarationIn' | 'formKeyIn'>;
   reporter: Pick<Reporter, 'shownOnSurface' | 'report'>;
   open: (uri: vscode.Uri) => PromiseLike<Pick<vscode.TextDocument, 'getText' | 'positionAt'>>;
+  failedReads: FailedReadLog;
 }
 
 const noActivePluginHolds = (formKey: string): string => `No active plugin holds ${formKey}.`;
 
 /** A record as a symbol: its FormKey in plugin source, and every answer from the active and the compiled plugins mEdit
  *  reads (symbols.md, The symbols, Record). */
-export function recordLanguage({ client, names, reporter, open }: RecordLanguageDeps): SymbolKind<RecordNamed> {
+export function recordLanguage({ client, names, reporter, open, failedReads }: RecordLanguageDeps): SymbolKind<RecordNamed> {
   const references = referencesToFormKey(client);
   const workspace = workspaceSymbolsOf({ client, reporter, open, declarationIn: names.declarationIn });
   /** Its FormKey member in the document it opens as. */
@@ -51,7 +53,7 @@ export function recordLanguage({ client, names, reporter, open }: RecordLanguage
     const [first] = owner.owners;
     return first ? anchorIn(formKey, first) : owner;
   };
-  const referencedBy = recordReferencedBy({ client, reporter, anchorOf });
+  const referencedBy = recordReferencedBy({ client, reporter, anchorOf, failedReads });
   return {
     async nameAt(document, offset, token) {
       const found = await names.recordAt(document.uri.fsPath, heldText(document), offset, token);
