@@ -31,7 +31,7 @@ internal static class ProblemsPanel
         [
             .. snapshot.Plugins
                 .Where(plugin => only is not { } one || PluginAddress.Comparer.Equals(plugin.Key, one))
-                .Where(plugin => derivations.TryGetValue(plugin.Key, out var derivedFrom) && derivedFrom.IsSourceMod() || stopped.Contains(plugin.Key) || heldReasons.ContainsKey(plugin.Key))
+                .Where(plugin => (derivations.TryGetValue(plugin.Key, out var derivedFrom) && derivedFrom.IsSourceMod()) || stopped.Contains(plugin.Key) || heldReasons.ContainsKey(plugin.Key))
                 .Select(plugin =>
                 {
                     var linkedUnreadable = unreadable
@@ -101,7 +101,7 @@ internal static class ProblemsPanel
             .Select(problem => new SourceProblem(problem.FormKey, null, null, problem.SourceRelativePath, problem.Message));
 
     private static PluginProblems ProblemsOf(
-        PluginAddress plugin, GameRelease release, IReadOnlyList<SourceFileFailure>? laterReadFailure, string? heldFailure, bool hasRows, List<SourceProblem> stoppedAt,
+        PluginAddress plugin, GameRelease release, IReadOnlyList<SourceFileFailure>? laterReadFailure, string? heldFailure, bool rowsStand, List<SourceProblem> stoppedAt,
         List<MissingReferenceOnFile> rows, IReadOnlyDictionary<string, string> unreadable, string? headerPlacementFailure)
     {
         if (FailureOf(laterReadFailure, rows, headerPlacementFailure) is var (failure, kind) && failure is not null)
@@ -109,7 +109,7 @@ internal static class ProblemsPanel
         var problems = new PluginProblems(plugin, [.. stoppedAt, .. rows.Select(row => Problem(row, release, unreadable))]);
         if (heldFailure is null) return problems;
         // A held failure of a plugin with no rows is its first read's, so no last good read stands behind it.
-        return problems with { Failure = heldFailure, FailureKind = hasRows ? ProblemsFailureKind.LaterRead : null };
+        return problems with { Failure = heldFailure, FailureKind = rowsStand ? ProblemsFailureKind.LaterRead : null };
     }
 
     private sealed record HeaderProblems(IReadOnlyList<SourceProblem> Problems, string? PlacementFailure);

@@ -247,8 +247,7 @@ internal sealed class Indexer : IDisposable
     }
 
     // The failure is of the bytes that were there (ADR-0003): a file rewritten since is not yet read again.
-    // True when the bytes the failure is of differ from the ones it was last recorded against.
-    private bool RememberFileFailedAt(OpenScope scope, PluginAddress key)
+    private bool RecordFailedBytes(OpenScope scope, PluginAddress key)
     {
         var path = _holder.Held?.Snapshot.Plugins.FirstOrDefault(plugin => PluginAddress.Comparer.Equals(plugin.Key, key))?.Path;
         var hash = path is null ? null : scope.Store.FileContentHash(path);
@@ -264,7 +263,7 @@ internal sealed class Indexer : IDisposable
     public PluginIndexedState IndexedState(PluginAddress key)
     {
         var scope = RequireScope();
-        if (StandingFailures(scope).Find(failure => IsKeyOf(failure, key)) is { } failed) return new(PluginIndexing.ReadFailed, failed.Reason);
+        if (StandingFailureOf(scope, key) is { } failed) return new(PluginIndexing.ReadFailed, failed.Reason);
         bool indexed;
         lock (_lock) indexed = _indexed.Exists(held => PluginAddress.Comparer.Equals(held, key));
         if (!indexed) return new(PluginIndexing.NotYet);
@@ -290,6 +289,9 @@ internal sealed class Indexer : IDisposable
 
     private static bool IsKeyOf(PluginLoadFailure failure, PluginAddress key) =>
         PluginAddress.Comparer.Equals(new PluginAddress(failure.Name, failure.Origin), key);
+
+    private PluginLoadFailure? StandingFailureOf(OpenScope scope, PluginAddress key) =>
+        StandingFailures(scope).Find(failure => IsKeyOf(failure, key));
 
     /// <summary>Each plugin of the load order held, by what the reconcile has done with it.</summary>
     public IReadOnlyList<IndexOfPlugin> IndexOfPlugins(IReadOnlyCollection<PluginAddress>? named)
@@ -344,13 +346,14 @@ internal sealed class Indexer : IDisposable
     }
 
     /// <summary>Assembled from live state rather than cached, so it cannot drift from the reconcile
-    /// it describes; failures come straight off the held plugins' own list rather than a second
-    /// place that could disagree (ADR-0013).</summary>
+    /// it describes; its failures are the ones standing now (StandingFailures, ADR-0013).</summary>
     public LoadOrderStatus Status
     {
         get
         {
-            var standing = _scope is { } current ? StandingFailures(current) : [];
+            OpenScope? current;
+            lock (_lock) current = _scope;
+            var standing = current is null ? [] : StandingFailures(current);
             lock (_lock)
             {
                 // Whatever this attempt still holds, usually nothing, since a refused open leaves
@@ -663,7 +666,7 @@ internal sealed class Indexer : IDisposable
                 ? $"{plugin.Name} ({plugin.Origin}): {unreadable.Reason}"
                 : $"the load order names no plugin source of {plugin.Name} ({plugin.Origin}), so its rows are read from its binary.";
         }
-        if (StandingFailures(scope).Find(failure => IsKeyOf(failure, plugin)) is { } failed) return $"{plugin.Name} ({plugin.Origin}): {failed.Reason}";
+        if (StandingFailureOf(scope, plugin) is { } failed) return $"{plugin.Name} ({plugin.Origin}): {failed.Reason}";
         if (scope.Failed.WhyTreeStopped(plugin) is { } stopped) return $"{plugin.Name} ({plugin.Origin}): {stopped.Reason}";
         return read.Contains(plugin) ? null : $"{plugin.Name} ({plugin.Origin}) was not read.";
     }
@@ -1222,7 +1225,7 @@ internal sealed class Indexer : IDisposable
     // A failure that says what the plugin already said publishes nothing.
     private void FailRead(OpenScope scope, PluginAddress key, string reason, string? diagnosis = null)
     {
-        var bytesChanged = RememberFileFailedAt(scope, key);
+        var bytesChanged = RecordFailedBytes(scope, key);
         if (scope.Held.SetFailure(key, reason, diagnosis) || bytesChanged) PublishStatus();
     }
 

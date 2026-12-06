@@ -243,7 +243,7 @@ public sealed class PluginFilePathsTests : IDisposable
     }
 
     [Fact]
-    public void ARecordTheSourceCannotPlace_IsAPlacementFailureOfThatPlugin_AndItsFilesAreEmpty()
+    public void ARecordTheSourceCannotPlace_IsUnreadNamingWhy_AndItsFilesAreEmpty()
     {
         Build(compiled: true, Compiled);
         using var index = Indexes.Reconciled(Fixture);
@@ -257,7 +257,7 @@ public sealed class PluginFilePathsTests : IDisposable
     }
 
     [Fact]
-    public void APluginWhosePluginSourceIsUnreadable_IsAFailureNamingWhy_AndItsFilesAreEmpty()
+    public void APluginWhosePluginSourceIsUnreadable_IsUnreadNamingWhy_AndItsFilesAreEmpty()
     {
         Build(compiled: true, Compiled);
         CopyToClaimTheFormKey(Compiled, "Other");
@@ -306,7 +306,7 @@ public sealed class PluginFilePathsTests : IDisposable
     }
 
     [Fact]
-    public void AskedBeforeASnapshotNoModProvidesACompiledPluginIn_IsReconciled_TheFilesAnswerThatPluginWithAFailure()
+    public void AskedBeforeASnapshotNoModProvidesACompiledPluginIn_IsReconciled_TheFilesAnswerThatPluginUnread()
     {
         Build(compiled: true, Compiled);
         var holder = new LoadOrderHolder();

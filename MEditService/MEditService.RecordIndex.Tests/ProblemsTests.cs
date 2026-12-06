@@ -115,7 +115,7 @@ public sealed class HeldFailureInPanelsTests : IDisposable
 
         var problems = Assert.Single(index.Queries.GetProblems().Value());
 
-        Assert.NotNull(problems.Failure);
+        Assert.StartsWith("Could not read this plugin", problems.Failure, StringComparison.Ordinal);
         Assert.Null(problems.FailureKind);
         Assert.Empty(index.Queries.GetFilePaths(null).Value());
     }

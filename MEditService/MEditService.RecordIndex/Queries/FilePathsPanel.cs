@@ -58,7 +58,9 @@ internal static class FilePathsPanel
             if (copy.All(row => row.Refusal is not null)) continue;
             if (!SourceFilePlacement.Places(plugin.Key, new RecordIdentity(first.FormKey, first.RecordType, first.EditorId), repository, out var file, out var failure))
             {
-                unread.Add($"{named}: {failure}");
+                var line = $"{named}: {failure}";
+                unread.Add(line);
+                unreadOf[copy.Key] = [line];
                 continue;
             }
             foreach (var row in copy)
