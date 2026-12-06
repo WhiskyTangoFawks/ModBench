@@ -1,4 +1,4 @@
-export const SETUP_GUIDE = `Setting up an instance works like setting up a project on a new machine. The toolchain is the user's to setup: the game, the mod manager, and the programs on PATH that build steps run. The instance repository is the project, and its manifests are the lockfiles. mod_restore_from_manifest is the install step that fetches and builds every dependency.
+export const SETUP_GUIDE = `Setting up an instance works like setting up a project on a new machine. The toolchain is the user's to setup: the game, the mod manager, VS Code tasks and their tools. The instance repository is the project, and its manifests are the lockfiles. mod_restore_from_manifest is the install step that fetches and builds every dependency.
 
 - Help the user install the toolchain as they choose.
 - Modbench serves you once the workspace is an instance: a trusted folder that holds ModOrganizer.ini, mods/ and profiles/. A fresh clone qualifies before the mod manager's own files are in it.

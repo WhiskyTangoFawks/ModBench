@@ -155,7 +155,7 @@ async function stampsIn(adapter: Adapter, folder: string): Promise<ReadonlyMap<s
   return stamps;
 }
 
-// Build, story 3: each file a step that runs outside mEdit makes or changes is made by it.
+// source.md, Build, story 3: each file a command step makes or changes is made by it.
 async function stepRan(adapter: Adapter, mod: SourceModToBuild, whyFailed: () => Promise<string | undefined>, made: Map<string, Made>): Promise<string | undefined> {
   const before = await stampsIn(adapter, mod.folder);
   const failed = await whyFailed();

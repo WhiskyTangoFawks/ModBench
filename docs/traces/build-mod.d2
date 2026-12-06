@@ -66,6 +66,9 @@ builtin: "each built-in step, a decompile, compile, copy or pack, in build-file 
 }
 
 command: "each command step, in build-file order among the built-in steps" {
+  sourcecommands -> client: "get: the program's environment" {class: compile}
+  client -> sourcecommands: "the variables that reach mEdit, or none before mEdit has a port" {class: compile}
+  sourcecommands."none: the step fails, its program not run"
   sourcecommands -> programs: "run: the step's program, with its arguments, in the mod's folder" {class: compile}
   programs -> sourcecommands: "how it ended · the file that holds its output" {class: compile}
 }
