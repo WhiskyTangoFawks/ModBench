@@ -6,6 +6,7 @@ import { conflictTableHost } from './vscode';
 import { navigate, type NavRow } from './gridNavigation';
 import { ExpandArrow } from './ExpandArrow';
 import { baseCell, conflictStateName, focusedRowStyle, getCellStyle, headerCell, headerStyle, rowBackground } from './gridStyles';
+import { LateBar } from './LateBar';
 import {
   CONFLICT_TABLE_READY, parseConflictTableShown,
   type ConflictCell, type ConflictCellContext, type ConflictColumn, type ConflictColumnContext, type ConflictRow, type ConflictTable, type ConflictTableShown,
@@ -55,7 +56,7 @@ function shownRows(rows: readonly ConflictRow[], collapsed: ReadonlySet<string>,
 }
 
 export function ConflictTableView() {
-  const [{ table, notice }, setShown] = useState<Pick<ConflictTableShown, 'table' | 'notice'>>({ table: NOT_READ_YET });
+  const [{ table, notice, late }, setShown] = useState<Pick<ConflictTableShown, 'table' | 'notice' | 'late'>>({ table: NOT_READ_YET });
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [focused, setFocused] = useState<string | undefined>(undefined);
   const scroller = useRef<HTMLDivElement>(null);
@@ -106,6 +107,7 @@ export function ConflictTableView() {
   return (
     <>
       {notice !== undefined && <p>{notice}</p>}
+      <LateBar late={late === true} />
       <div ref={scroller} style={{ overflow: 'auto', height: '100vh' }}>
         <table role="treegrid" tabIndex={0} onKeyDown={handleKey} style={{ borderCollapse: 'collapse' }}>
           <thead>

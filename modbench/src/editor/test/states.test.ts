@@ -312,6 +312,20 @@ describe('what a record tab\'s webview posts', () => {
     expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${GUN}: boom`);
   });
 
+  it('writes one Output line for a failed read, however many tabs show it (common.md, States, story 2)', async () => {
+    const mEdit = new InMemoryMEditClient();
+    mEdit.setQueryAnswer('getPlugins', activeA);
+    mEdit.setQueryFailure('getComparison', { failed: 'refused', refusal: 'boom' });
+    const { open, outputChannel } = makeEditor(mEdit);
+    const [first, second] = [open(GUN), open(GUN)];
+
+    first.receive(loadRequest);
+    second.receive(loadRequest);
+
+    await settled(() => expect([loadAnswered(first), loadAnswered(second)]).toEqual([[expect.anything()], [expect.anything()]]));
+    expect(outputChannel.warn.mock.calls.filter(([line]) => line === `Failed to read ${GUN}: boom`)).toHaveLength(1);
+  });
+
   it('a read that fails after one landed keeps the grid, and says the last good read with its reason', async () => {
     const mEdit = new InMemoryMEditClient();
     mEdit.setQueryAnswer('getPlugins', activeA);

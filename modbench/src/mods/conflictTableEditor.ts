@@ -40,7 +40,7 @@ const modOfUri = (uri: vscode.Uri): string => decodeURIComponent(uri.path.slice(
 // The table reads its mod's copies, and an origin's change reaches them only where it touches the mod.
 const TABLE_FOLLOWS = { ...CONFLICT_TABLE_READS, ...TOUCHING_READ } as const;
 
-type TableInstance = Pick<InstanceOf<keyof typeof TABLE_FOLLOWS>, 'value' | 'sequence' | 'readFailure' | 'mayBeLate' | 'subscribe' | 'onReadFailure'>;
+type TableInstance = Pick<InstanceOf<keyof typeof TABLE_FOLLOWS>, 'value' | 'sequence' | 'readFailure' | 'mayBeLate' | 'subscribe' | 'onReadFailure' | 'onMayBeLate'>;
 
 type CopiesOf = (files: readonly FileToCompare[]) => Promise<FileCopies[]>;
 
@@ -72,9 +72,12 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
     let told = new Set<string>();
     let lastGood: ConflictTable | undefined;
     let read: ReadonlySet<string> = new Set();
+    let shown: Pick<ConflictTableShown, 'table' | 'notice'> | undefined;
     const post = (table: ConflictTable, notice?: string) => {
+      shown = { table, notice };
+      const late = readStateOf(this.instance).late;
       const message: ConflictTableShown = notice === undefined
-        ? { type: CONFLICT_TABLE_SHOWN, table } : { type: CONFLICT_TABLE_SHOWN, table, notice };
+        ? { type: CONFLICT_TABLE_SHOWN, table, late } : { type: CONFLICT_TABLE_SHOWN, table, notice, late };
       void panel.webview.postMessage(message);
     };
     const show = async (instance: TableInstance) => {
@@ -114,11 +117,14 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
     }, TABLE_FOLLOWS, (path) => read.has(pathKey(path)));
     // A later read that fails leaves the rows and says so on the message line (common.md, States, story 6).
     const failureSubscription = this.instance.onReadFailure(() => { void show(this.instance); });
+    // The rows stay as they are; only the progress bar follows the instance's lateness (common.md, States, story 11).
+    const latenessSubscription = this.instance.onMayBeLate(() => { if (shown) post(shown.table, shown.notice); });
     const setting = onSettingChange(this.settings.onDidChangeConfiguration, CELL_VALUE_SETTING, () => { void show(this.instance); });
     panel.onDidDispose(() => {
       subscription.dispose();
       setting.dispose();
       failureSubscription.dispose();
+      latenessSubscription.dispose();
     });
     panel.webview.onDidReceiveMessage((message: unknown) => {
       if (isConflictTableReady(message)) void show(this.instance);

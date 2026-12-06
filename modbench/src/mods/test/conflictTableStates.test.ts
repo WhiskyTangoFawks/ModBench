@@ -84,6 +84,17 @@ describe('a mod\'s conflict table, open in a tab', () => {
 
     expect([tablesOf(panel), adapter.stamped]).toEqual([[{ kind: 'table', columns: [], rows: [] }], []]);
   });
+  it('draws the progress bar while the instance may be late, and takes it away once the instance is read', async () => {
+    const instance = new FakeInstance(await shared());
+    const { panel } = await readyOn(instance);
+
+    instance.setMayBeLate(true);
+    expect(shownOn(panel).at(-1)).toMatchObject({ late: true });
+
+    instance.setMayBeLate(false);
+    expect(shownOn(panel).at(-1)).toMatchObject({ late: false });
+  });
+
   it('says the last good read, failing later, on the rows it keeps', async () => {
     const instance = new FakeInstance(await shared());
     const { panel } = await readyOn(instance);
@@ -252,7 +263,7 @@ describe('a mod\'s conflict table, open in a tab', () => {
 
       await settled(() => {
         expect([shownOn(panel), reporter.shownFailures, reporter.reports]).toEqual([
-          [{ type: CONFLICT_TABLE_SHOWN, table: { kind: 'error', reason: 'disk gone' } }],
+          [{ type: CONFLICT_TABLE_SHOWN, table: { kind: 'error', reason: 'disk gone' }, late: false }],
           [{ severity: 'error', message: 'Failed to read the copies of "High"\'s conflicts.', detail: 'disk gone' }],
           [],
         ]);

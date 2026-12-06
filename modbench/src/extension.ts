@@ -239,7 +239,7 @@ function buildInstanceSide(own: Own, { instanceRoot, adapter, instance }: Opened
   own(markFirstReadLanded(instance));
   own(reportSubscriberThrows(instance, reporterFor));
   own(reportUnwatchedFolders(instance, reporterFor('instance')));
-  own(showProgressWhileLate(instance, [TOOLBOX_VIEW, MODS_KEY_ARGS.view, PLUGINS_KEY_ARGS.view, DOWNLOADS_KEY_ARGS.view]));
+  own(showProgressWhileLate(instance, [TOOLBOX_VIEW, MODS_KEY_ARGS.view, PLUGINS_KEY_ARGS.view, DOWNLOADS_KEY_ARGS.view, 'references-view.tree']));
   const commands = instanceCommands({ adapter, client, instanceRoot });
   const steps = commandSteps(deps.programs, client);
   const instanceRepository = instanceRepositoryCommands({ client, adapter, nexus: deps.nexus, instanceRoot, hostGit, trash, steps, loadOrderSnapshot: () => instance.value.loadOrderSnapshot });

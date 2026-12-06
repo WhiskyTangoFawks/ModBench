@@ -22,6 +22,7 @@ import { withMasterCellStates } from './masterCellStates';
 import { columnKey, copyColumnKey } from '../wire/columnKey';
 import { lastGoodReadMessage, pluginReason } from '../wire/reasons';
 import { failureReason, isReadFailed, localFailure, type ReadFailed } from '../wire/readFailed';
+import type { FailedReadLog } from './failedReadLog';
 
 type TitleFromRead = (formKey: string, columns: readonly TitledColumn[] | undefined) => void;
 
@@ -48,6 +49,8 @@ export interface RouteRecordPanelMessageDeps {
   // The panel's read of `formKey` is answered, and the webview shows that record from then on, with the
   // reasons of the plugins it shows that mEdit cannot read.
   readAnswered: (formKey: string, columns: readonly RecordCopy[], comparisonComplete: boolean, reasons: readonly string[]) => void;
+  // The Output lines of failed reads, shared by every tab (common.md, States, story 2).
+  failedReads: FailedReadLog;
   // A read that failed: the message the page shows above its grid (common.md, States, story 6).
   lastGoodReadWhenFailed: (reason: string) => string | undefined;
   // A refusal for want of a load order is not read yet while one is on its way.
@@ -205,6 +208,7 @@ async function answerRecordLoad(
     answerFailed(deps, m, read);
     return;
   }
+  deps.failedReads.landed(m.formKey);
   tellAnswered(deps, m, read, listed, pluginActive, failures.status === 'fulfilled' ? failures.value : []);
 }
 
@@ -215,7 +219,7 @@ function answerFailed(
 ): void {
   if (read.failed === 'no-load-order' && deps.loadOrderComing()) return;
   const reason = failureReason(read);
-  deps.channel.warn(`Failed to read ${m.formKey}: ${reason}`);
+  deps.failedReads.failed(m.formKey, `Failed to read ${m.formKey}: ${reason}`, reason);
   deps.reply({ type: EXTENSION_TO_WEBVIEW.RECORD_LOAD_ANSWERED, requestId: m.requestId, ok: false, reason, message: deps.lastGoodReadWhenFailed(reason) });
 }
 

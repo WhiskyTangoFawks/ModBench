@@ -133,6 +133,18 @@ describe('RecordPanel — incomplete-comparison banner', () => {
     await waitFor(() => screen.getByText(incompleteMessage));
   });
 
+  it('draws a progress bar while the comparison is incomplete, and none once it is complete', async () => {
+    const load = vi.fn()
+      .mockResolvedValueOnce(loaded(compareResult, { comparisonComplete: false }))
+      .mockResolvedValue(loaded(compareResult));
+    renderPanel(compareResult, { load });
+    await waitFor(() => screen.getByRole('progressbar'));
+
+    loadRecord();
+
+    await waitFor(() => expect(screen.queryByRole('progressbar')).not.toBeInTheDocument());
+  });
+
   it('a panel already open when the sweep lands reads again and reflects settled data, not just clears its banner over stale content', async () => {
     const load = vi.fn()
       .mockResolvedValueOnce(loaded(compareResult, { plugins: pluginsResponse, comparisonComplete: false }))

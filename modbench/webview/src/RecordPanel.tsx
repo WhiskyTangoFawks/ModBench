@@ -18,6 +18,7 @@ import { EXTENSION_TO_WEBVIEW, type ColumnStatus, type ModRepository, type ViewS
 import type { RecordCopy } from '../../src/wire/recordCopy';
 import type { RecordPanelClient } from './RecordPanelClient';
 import { recordPanelIncompleteMessage } from './recordPanelIncompleteMessage';
+import { LateBar } from './LateBar';
 import { RecordHeaderRow, FormIdRow } from './RecordHeaderRows';
 import { CollapsedRun } from './CollapsedRun';
 import { collapseRuns, quietColumns } from './noConflictRuns';
@@ -387,6 +388,7 @@ export function RecordPanel({ client }: Readonly<{ client: RecordPanelClient }>)
       {/* See recordPanelIncompleteMessage. Clears itself with no user action once refresh() next
           lands a settled `comparisonComplete`. */}
       {incompleteMessage && <div style={messageStyle}>{incompleteMessage}</div>}
+      <LateBar late={incompleteMessage !== undefined} />
       {fileCopyAlone && <div style={messageStyle}>This file's plugin is not active: no other copy is compared.</div>}
       {/* flex:1 + minHeight:0 lets this wrapper shrink to the remaining viewport space (the
           flex-item default of min-height:auto would defeat that). overflow:auto then keeps the

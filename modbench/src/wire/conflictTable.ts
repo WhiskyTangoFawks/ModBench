@@ -61,6 +61,8 @@ export interface ConflictTableShown {
   readonly table: ConflictTable;
   /** The message line above the table: the last read behind it failed. */
   readonly notice?: string;
+  /** The instance may be late: the page draws its progress bar (common.md, States, story 11). */
+  readonly late?: boolean;
 }
 
 export interface ConflictTableReady {
@@ -98,8 +100,11 @@ export function parseConflictTableShown(value: unknown): ConflictTableShown | un
   if (!isObject(value) || Reflect.get(value, 'type') !== CONFLICT_TABLE_SHOWN) return undefined;
   const table: unknown = Reflect.get(value, 'table');
   const notice: unknown = Reflect.get(value, 'notice');
+  const late: unknown = Reflect.get(value, 'late');
   if (!isConflictTable(table)) return undefined;
-  return typeof notice === 'string' ? { type: CONFLICT_TABLE_SHOWN, table, notice } : { type: CONFLICT_TABLE_SHOWN, table };
+  return {
+    type: CONFLICT_TABLE_SHOWN, table, ...(typeof notice === 'string' && { notice }), ...(typeof late === 'boolean' && { late }),
+  };
 }
 
 export const isConflictTableReady = (value: unknown): boolean =>
