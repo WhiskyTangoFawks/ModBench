@@ -65,6 +65,21 @@ export interface ConflictTableShown {
   readonly late?: boolean;
 }
 
+// The instance's lateness changed and the table did not: only the flag crosses, so a flip costs one message whatever
+// the table's size (ADR-0029, Consequences).
+export const CONFLICT_TABLE_LATE = 'conflictTableLate';
+
+export interface ConflictTableLate {
+  readonly type: typeof CONFLICT_TABLE_LATE;
+  readonly late: boolean;
+}
+
+export function parseConflictTableLate(value: unknown): boolean | undefined {
+  if (!isObject(value) || Reflect.get(value, 'type') !== CONFLICT_TABLE_LATE) return undefined;
+  const late: unknown = Reflect.get(value, 'late');
+  return typeof late === 'boolean' ? late : undefined;
+}
+
 export interface ConflictTableReady {
   readonly type: typeof CONFLICT_TABLE_READY;
 }

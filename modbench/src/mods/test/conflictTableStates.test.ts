@@ -3,7 +3,7 @@ import { everyChainedPromiseSettled, modsViewOn } from '../../test/support/modsV
 import type { FakeWebviewPanel } from '../../test/support/modsVscode';
 import { file, indexedValueOf, mod } from '../../test/support/indexedValue';
 import type { InstanceValue } from '../../instanceLoader/instance';
-import { CONFLICT_TABLE_SHOWN } from '../../wire/conflictTable';
+import { CONFLICT_TABLE_LATE, CONFLICT_TABLE_SHOWN, parseConflictTableLate, parseConflictTableShown } from '../../wire/conflictTable';
 import { FakeInstance } from '../../test/support/fakeInstance';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { fakeInstanceAdapter, pluginFilesHeld, readingFixture, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
@@ -19,6 +19,8 @@ function shut(): { readonly gate: Promise<void>; readonly open: () => void } {
   const gate = new Promise<void>((resolve) => { open = resolve; });
   return { gate, open };
 }
+
+const lateOn = (panel: FakeWebviewPanel) => panel.posted.flatMap((message) => parseConflictTableLate(message) ?? parseConflictTableShown(message)?.late ?? []);
 
 describe('the conflict table\'s states', () => {
   it('says a mod with no file order conflict has none', async () => {
@@ -91,7 +93,7 @@ describe('a mod\'s conflict table, open in a tab', () => {
     const { panel } = await askedOn(instance, {}, { stampsHeldUntil: held.gate });
 
     instance.setMayBeLate(true);
-    expect(shownOn(panel).at(-1)).toMatchObject({ late: true });
+    expect(lateOn(panel).at(-1)).toBe(true);
 
     held.open();
   });
@@ -101,10 +103,20 @@ describe('a mod\'s conflict table, open in a tab', () => {
     const { panel } = await readyOn(instance);
 
     instance.setMayBeLate(true);
-    expect(shownOn(panel).at(-1)).toMatchObject({ late: true });
+    expect(lateOn(panel).at(-1)).toBe(true);
 
     instance.setMayBeLate(false);
-    expect(shownOn(panel).at(-1)).toMatchObject({ late: false });
+    expect(lateOn(panel).at(-1)).toBe(false);
+  });
+
+  it('a lateness flip posts the flag alone, never the table, whatever the size of the table (ADR-0029, Consequences)', async () => {
+    const instance = new FakeInstance(await shared());
+    const { panel } = await readyOn(instance);
+    const posted = panel.posted.length;
+
+    instance.setMayBeLate(true);
+
+    expect(panel.posted.slice(posted)).toEqual([{ type: CONFLICT_TABLE_LATE, late: true }]);
   });
 
   it('says the last good read, failing later, on the rows it keeps', async () => {

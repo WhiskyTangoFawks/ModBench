@@ -10,7 +10,7 @@ import type { InstanceOf } from '../instanceLoader/instance';
 import { onSettingChange } from '../drivingLib/setting';
 import { showWebviewPage } from '../drivingLib/webviewPage';
 import {
-  CONFLICT_CELL_VALUES, CONFLICT_TABLE_SHOWN, isConflictTableReady, modOfConflictColumn, type ConflictCellValue, type ConflictTable, type ConflictTableShown,
+  CONFLICT_CELL_VALUES, CONFLICT_TABLE_SHOWN, isConflictTableReady, modOfConflictColumn, type ConflictCellValue, type ConflictTable, type ConflictTableShown, CONFLICT_TABLE_LATE, type ConflictTableLate,
 } from '../wire/conflictTable';
 import { modOrigin, originLabel, sameOrigin } from '../instanceLoader/fileConflictIndex';
 import { originsTouched } from './originsTouched';
@@ -128,7 +128,11 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
     // A later read that fails leaves the rows and says so on the message line (common.md, States, story 6).
     const failureSubscription = this.instance.onReadFailure(() => { void show(this.instance); });
     // The rows stay as they are; only the progress bar follows the instance's lateness (common.md, States, story 11).
-    const latenessSubscription = this.instance.onMayBeLate(() => { post(shown?.table ?? UNREAD_TABLE, shown?.notice); });
+    const latenessSubscription = this.instance.onMayBeLate(() => {
+      sentLate = readStateOf(this.instance).late;
+      const flag: ConflictTableLate = { type: CONFLICT_TABLE_LATE, late: sentLate };
+      void panel.webview.postMessage(flag);
+    });
     const setting = onSettingChange(this.settings.onDidChangeConfiguration, CELL_VALUE_SETTING, () => { void show(this.instance); });
     panel.onDidDispose(() => {
       subscription.dispose();
