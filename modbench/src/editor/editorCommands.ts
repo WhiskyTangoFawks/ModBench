@@ -32,7 +32,6 @@ import { copyDocument, ownerOf, type OwnerRefused } from '../textDocuments/recor
 import type { RecordCopy } from '../wire/recordCopy';
 import type { PluginAddress } from '../wire/pluginAddress';
 import type { ModFacts } from './modsByOrigin';
-import { failedReadLog } from './failedReadLog';
 import type { LoadOrderComing } from './loadOrderComing';
 
 export interface EditorCommandDeps {
@@ -75,7 +74,6 @@ export function registerEditorCommands(deps: EditorCommandDeps): vscode.Disposab
     },
     modFacts: deps.modFacts,
     instance: deps.instance,
-    failedReads: failedReadLog(outputChannel),
   };
   const recordEditorProvider = new RecordEditorProvider({ context, tabs, routerDeps, client: meditClient, channel: outputChannel });
   const writeDeps: RecordWriteDeps = {

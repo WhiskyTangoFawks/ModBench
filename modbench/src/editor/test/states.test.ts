@@ -205,6 +205,7 @@ describe('what a record tab\'s webview posts', () => {
     const client = new InMemoryMEditClient();
     client.setQueryAnswer('getComparison', compare);
     client.setQueryAnswer('getPlugins', activeA);
+    client.setQueryAnswer('getPluginsIndexing', []);
     return client;
   }
 
@@ -314,7 +315,21 @@ describe('what a record tab\'s webview posts', () => {
     expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${GUN}: boom`);
   });
 
-  it('writes one Output line for a failed read, however many tabs show it (common.md, States, story 2)', async () => {
+  it('writes its line when the plugins\' load failures cannot be read, and still answers the record (ADR-0019)', async () => {
+    const mEdit = new InMemoryMEditClient();
+    mEdit.setQueryAnswer('getPlugins', activeA);
+    mEdit.setQueryAnswer('getComparison', compare);
+    vi.spyOn(mEdit, 'getPluginsIndexing').mockRejectedValue(new Error('indexing gone'));
+    const { open, outputChannel } = makeEditor(mEdit);
+    const tab = open(GUN);
+
+    tab.receive(loadRequest);
+
+    await settled(() => expect(loadAnswered(tab)).toEqual([expect.objectContaining({ ok: true })]));
+    expect(outputChannel.warn).toHaveBeenCalledWith('Failed to read the plugins\' load failures: indexing gone');
+  });
+
+  it('writes a line for each view\'s failed read, one per read (common.md, States, story 2)', async () => {
     const mEdit = new InMemoryMEditClient();
     mEdit.setQueryAnswer('getPlugins', activeA);
     mEdit.setQueryFailure('getComparison', { failed: 'refused', refusal: 'boom' });
@@ -325,25 +340,20 @@ describe('what a record tab\'s webview posts', () => {
     second.receive(loadRequest);
 
     await settled(() => expect([loadAnswered(first), loadAnswered(second)]).toEqual([[expect.anything()], [expect.anything()]]));
-    expect(outputChannel.warn.mock.calls.filter(([line]) => line === `Failed to read ${GUN}: boom`)).toHaveLength(1);
+    expect(outputChannel.warn.mock.calls.filter(([line]) => line === `Failed to read ${GUN}: boom`)).toHaveLength(2);
   });
 
-  it('writes its line again when the same failure follows a read that landed in between', async () => {
+  it('writes a line for each failed read of one view, even when the same failure repeats', async () => {
     const mEdit = new InMemoryMEditClient();
     mEdit.setQueryAnswer('getPlugins', activeA);
-    mEdit.setQueryFailureOnce('getComparison', { failed: 'refused', refusal: 'boom' });
+    mEdit.setQueryFailure('getComparison', { failed: 'refused', refusal: 'boom' });
     const { open, outputChannel } = makeEditor(mEdit);
     const tab = open(GUN);
     const boomLines = () => outputChannel.warn.mock.calls.filter(([line]) => line === `Failed to read ${GUN}: boom`);
 
     tab.receive(loadRequest);
     await settled(() => expect(boomLines()).toHaveLength(1));
-    mEdit.setQueryAnswer('getComparison', compare);
     tab.receive({ ...loadRequest, requestId: 'r2' });
-    await settled(() => expect(loadAnswered(tab)).toHaveLength(2));
-    mEdit.setQueryFailureOnce('getComparison', { failed: 'refused', refusal: 'boom' });
-
-    tab.receive({ ...loadRequest, requestId: 'r3' });
 
     await settled(() => expect(boomLines()).toHaveLength(2));
   });
