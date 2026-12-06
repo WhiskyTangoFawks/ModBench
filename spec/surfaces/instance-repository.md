@@ -60,6 +60,7 @@ As a user, I want:
 1. Update manifest and restore from manifest to run where I run them: on the folders I select, or with none selected on every manifest in the instance, not only those the Mods view shows.
 2. A separator in a selection to stand for its mods, so a collapsed group acts whole. Cites: mods.md, The tree, story 2
 3. Progress by mod, with Cancel. Cancel stops after the mod in hand, and the mods that landed stay. Cites: VS Code's progress notification
+4. Update manifest and restore to read depot downloads from the folder a setting of this machine names, else from those Modbench finds, so they find a depot download however I set up Steam. Cites: Never silently wrong; commands.md, Refuse, do not repair
 
 ## Update manifest
 
@@ -86,7 +87,7 @@ As a user, I want:
 6. A mod source's repository cloned when it is absent, and never moved when it is at another commit than the one the modlist pins, since my repository is mine to move. Cites: ADR-0003
 7. A package this machine lacks whose host is an address, named with that address, so I fetch it by hand. Cites: Deferred, item 2
 8. A flag my manifest sets whose FormID range the plugin's records exceed refused, naming why, while the rest of the restore lands. Cites: source.md, Build, story 8; Never silently wrong
-9. A game file this machine lacks named with the Steam console command that fetches each depot its package names, at the version it names, and taken from any depot download that holds its bytes, so I fetch it by hand and restore again. Cites: Restore from manifest, story 4; Deferred, item 2
+9. A game file this machine lacks named with the Steam console command that fetches each depot its package names, at the version it names, and with each place Modbench looked, and taken from any depot download that holds its bytes, so I fetch it by hand and restore again. Cites: Restore from manifest, story 4; Deferred, item 2; Every mod, story 4
 
 ## Menus and keys
 
