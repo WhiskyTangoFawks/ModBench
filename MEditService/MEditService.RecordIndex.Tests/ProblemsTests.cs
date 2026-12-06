@@ -101,6 +101,23 @@ public sealed class HeldFailureInPanelsTests : IDisposable
         Assert.NotEmpty(problems.Problems);
         Assert.Equal(namingAFile, paths.Unread.Any(file => file.Contains(StoppedAtFile, StringComparison.Ordinal)));
         Assert.Equal(namingAFile, problems.Problems.Any(problem => problem.Message.Contains(StoppedAtFile, StringComparison.Ordinal)));
+        Assert.Contains(problems.Problems, problem => problem.FieldPath == "Race");
+    }
+
+    [Fact]
+    public void APluginWithNoTreeThatFailedToRead_IsItsFailureInTheProblemsPanel()
+    {
+        using var fixture = new PluginFixtureBuilder("held-no-tree").WithPlugin("Binary.esp", mod => mod.Npcs.AddNew("Lone")).BuildScattered();
+        var holder = new LoadOrderHolder();
+        using var index = Indexes.Open(holder, new FailsToOpen(PluginFailures.Unparsed(), atOpen: _ => true));
+        index.Reconcile(holder, fixture.DataFolder, fixture.Plugins, GameRelease.Fallout4, fixture.InstanceRoot);
+        Waits.Reached(() => index.Status.Failures.Any(f => f.Name == "Binary.esp"), "the plugin's failure");
+
+        var answer = Assert.Single(index.Queries.GetProblems().Value());
+
+        Assert.Empty(answer.Problems);
+        Assert.Equal(index.Status.Failures.Single().Reason, answer.Failure);
+        Assert.Null(answer.FailureKind);
     }
 
     [Fact]
