@@ -673,13 +673,15 @@ public sealed class PluginReadStateTests : IDisposable
     }
 
     [Fact]
-    public void AFailureWhoseBytesChanged_IsNotReadFailedAsOnDisk()
+    public void AFailureWhoseBytesChanged_IsPendingUntilItIsReadAgain()
     {
         File.WriteAllText(Named("Fine.esp").Path, "not a plugin");
         using var index = Indexes.Reconciled(_fixture.DataFolder, _fixture.Plugins, _fixture.InstanceRoot);
         File.WriteAllText(Named("Fine.esp").Path, "another thing that is not a plugin");
 
+        Assert.Equal(IndexOfPluginState.Pending, ListedState(index, "Fine.esp"));
         Assert.Equal(PluginIndexing.NotYet, AsOnDisk(index, Named("Fine.esp")));
+        Assert.DoesNotContain(index.Status.Failures, failure => failure.Name == "Fine.esp");
     }
 }
 
@@ -1470,9 +1472,10 @@ public sealed class UnreadableBinaryTests : IDisposable
 
         File.WriteAllText(_pluginPath, "still not a plugin");
         _index.NextCheckThatMayFailUntil(
-            () => _notifications.Since(before).OfType<LoadOrderStatusNotification>().Any(), "the status naming the failure again");
+            () => _notifications.Since(before).OfType<LoadOrderStatusNotification>().Any(n => n.Status.Failures.Any(f => f.Name == PluginName)),
+            "the status naming the failure again");
 
-        var published = _notifications.Notifications.Skip(before).OfType<LoadOrderStatusNotification>().Last();
+        var published = _notifications.Since(before).OfType<LoadOrderStatusNotification>().Last(n => n.Status.Failures.Any(f => f.Name == PluginName));
         Assert.Contains(published.Status.Failures, f => f.Name == PluginName);
     }
 }

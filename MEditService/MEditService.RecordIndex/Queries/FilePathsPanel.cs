@@ -27,11 +27,11 @@ internal static class FilePathsPanel
                 {
                     cancel.ThrowIfCancellationRequested();
                     if (index.LaterReadFailure(plugin.Key) is { } later)
-                        return RecordResults.Of(Failed(plugin, ReadFailures.LaterRead(later), ProblemsFailureKind.LaterRead), NoUnread, asked);
+                        return RecordResults.Of(Failed(plugin, ReadFailures.LaterRead(later)), NoUnread, asked);
                     if (derivations[plugin.Key] == DerivedFrom.BinaryForUnreadableSource)
-                        return RecordResults.Of(Failed(plugin, whyUnreadable(plugin).Reason, ProblemsFailureKind.Placement), NoUnread, asked);
+                        return RecordResults.Of(Unplaced(plugin, whyUnreadable(plugin).Reason), NoUnread, asked);
                     if (source.Over(plugin, snapshot.GameRelease) is not { } repository)
-                        return RecordResults.Of(Failed(plugin, ReadFailures.NoModFolder(plugin.Name), ProblemsFailureKind.Placement), NoUnread, asked);
+                        return RecordResults.Of(Unplaced(plugin, ReadFailures.NoModFolder(plugin.Name)), NoUnread, asked);
                     var (paths, unreadOf) = PathsOf(plugin, named[plugin.Key], stopped[plugin.Key], repository, held.GetValueOrDefault(plugin.Key));
                     return RecordResults.Of(paths, unreadOf, asked);
                 }),
@@ -57,7 +57,10 @@ internal static class FilePathsPanel
             var first = copy.First();
             if (copy.All(row => row.Refusal is not null)) continue;
             if (!SourceFilePlacement.Places(plugin.Key, new RecordIdentity(first.FormKey, first.RecordType, first.EditorId), repository, out var file, out var failure))
-                return (Failed(plugin, failure, ProblemsFailureKind.Placement), NoUnread);
+            {
+                unread.Add($"{named}: {failure}");
+                continue;
+            }
             foreach (var row in copy)
             {
                 if (row.Refusal is not null || row.Name is not { } name) continue;
@@ -71,6 +74,9 @@ internal static class FilePathsPanel
             : new(plugin.Key, paths, scripts, unread, heldFailure, ProblemsFailureKind.LaterRead), unreadOf);
     }
 
-    private static PluginFilePaths Failed(RegisteredPlugin plugin, string failure, ProblemsFailureKind kind) =>
-        new(plugin.Key, [], [], [], failure, kind);
+    private static PluginFilePaths Failed(RegisteredPlugin plugin, string failure) =>
+        new(plugin.Key, [], [], [], failure, ProblemsFailureKind.LaterRead);
+
+    // A plugin whose records cannot be placed names why on its unread list, as each record that cannot be placed does.
+    private static PluginFilePaths Unplaced(RegisteredPlugin plugin, string reason) => new(plugin.Key, [], [], [reason]);
 }

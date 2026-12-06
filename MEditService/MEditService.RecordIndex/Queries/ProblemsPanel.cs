@@ -31,7 +31,7 @@ internal static class ProblemsPanel
         [
             .. snapshot.Plugins
                 .Where(plugin => only is not { } one || PluginAddress.Comparer.Equals(plugin.Key, one))
-                .Where(plugin => derivations.TryGetValue(plugin.Key, out var derivedFrom) && derivedFrom.IsSourceMod() || stopped.Contains(plugin.Key))
+                .Where(plugin => derivations.TryGetValue(plugin.Key, out var derivedFrom) && derivedFrom.IsSourceMod() || stopped.Contains(plugin.Key) || heldReasons.ContainsKey(plugin.Key))
                 .Select(plugin =>
                 {
                     var linkedUnreadable = unreadable
@@ -43,7 +43,7 @@ internal static class ProblemsPanel
                         : NoLinkChecked(plugin, linkedUnreadable, source.Over(plugin, snapshot.GameRelease));
                     return Placed(plugin, source, ProblemsOf(
                         plugin.Key, snapshot.GameRelease, index.LaterReadFailure(plugin.Key),
-                        derivations.ContainsKey(plugin.Key) ? heldReasons.GetValueOrDefault(plugin.Key) : null,
+                        heldReasons.GetValueOrDefault(plugin.Key), derivations.ContainsKey(plugin.Key),
                         [.. stopped[plugin.Key].Where(failure => Asked(failure.FormKey)).Select(SourceProblem.StoppedAt), .. Found(found[plugin.Key].Select(held => held.Problem), stopped[plugin.Key]), .. headerProblems.Problems],
                         [.. missing[plugin.Key]], unreadable, headerProblems.PlacementFailure), cancel);
                 }),
@@ -101,13 +101,15 @@ internal static class ProblemsPanel
             .Select(problem => new SourceProblem(problem.FormKey, null, null, problem.SourceRelativePath, problem.Message));
 
     private static PluginProblems ProblemsOf(
-        PluginAddress plugin, GameRelease release, IReadOnlyList<SourceFileFailure>? laterReadFailure, string? heldFailure, List<SourceProblem> stoppedAt,
+        PluginAddress plugin, GameRelease release, IReadOnlyList<SourceFileFailure>? laterReadFailure, string? heldFailure, bool hasRows, List<SourceProblem> stoppedAt,
         List<MissingReferenceOnFile> rows, IReadOnlyDictionary<string, string> unreadable, string? headerPlacementFailure)
     {
         if (FailureOf(laterReadFailure, rows, headerPlacementFailure) is var (failure, kind) && failure is not null)
             return new(plugin, stoppedAt, failure, kind);
         var problems = new PluginProblems(plugin, [.. stoppedAt, .. rows.Select(row => Problem(row, release, unreadable))]);
-        return heldFailure is null ? problems : problems with { Failure = heldFailure, FailureKind = ProblemsFailureKind.LaterRead };
+        if (heldFailure is null) return problems;
+        // A held failure of a plugin with no rows is its first read's, so no last good read stands behind it.
+        return problems with { Failure = heldFailure, FailureKind = hasRows ? ProblemsFailureKind.LaterRead : null };
     }
 
     private sealed record HeaderProblems(IReadOnlyList<SourceProblem> Problems, string? PlacementFailure);

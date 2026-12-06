@@ -115,7 +115,8 @@ public sealed class HeldFailureInPanelsTests : IDisposable
 
         var problems = Assert.Single(index.Queries.GetProblems().Value());
 
-        Assert.Equal((null, null), (problems.Failure, problems.FailureKind));
+        Assert.NotNull(problems.Failure);
+        Assert.Null(problems.FailureKind);
         Assert.Empty(index.Queries.GetFilePaths(null).Value());
     }
 
@@ -728,7 +729,7 @@ public sealed class ProblemsPanelTests : IDisposable
         using var index = ReconciledWithPoisoned(
             Unreadable, new Plugin(Unreadable, CompiledPlugin: false), new Plugin("Refers.esp", RefersTo: $"000800:{Unreadable}"));
 
-        var answer = Assert.Single(Ready(index));
+        var answer = Assert.Single(Ready(index), p => p.Plugin.Name == "Refers.esp");
 
         var link = Assert.Single(answer.Problems, p => p.FieldPath == "Race");
         Assert.StartsWith($"Race: {Unreadable} could not be read, so this link was not checked: ", link.Message, StringComparison.Ordinal);
@@ -740,7 +741,7 @@ public sealed class ProblemsPanelTests : IDisposable
     {
         using var index = ReconciledWithPoisoned(Unreadable, new Plugin(Unreadable, CompiledPlugin: false), new Plugin("Refers.esp"));
 
-        var answer = Assert.Single(Ready(index));
+        var answer = Assert.Single(Ready(index), p => p.Plugin.Name == "Refers.esp");
 
         var link = Assert.Single(answer.Problems, p => p.FieldPath == "Race");
         Assert.Contains("Could not be resolved", link.Message, StringComparison.Ordinal);
@@ -773,7 +774,7 @@ public sealed class ProblemsPanelTests : IDisposable
         var plugin = new Plugin("Refers.esp", RefersTo: refersTo);
         using var index = ReconciledWithPoisoned(Unreadable, new Plugin(Unreadable, CompiledPlugin: false), plugin);
 
-        var answer = Assert.Single(Ready(index));
+        var answer = Assert.Single(Ready(index), p => p.Plugin.Name == "Refers.esp");
 
         Assert.Collection(
             answer.Problems,
@@ -806,7 +807,7 @@ public sealed class ProblemsPanelTests : IDisposable
             holder, Fixture.DataFolder, [.. Fixture.Plugins.Select(entry => entry.Name == plugin.Name ? entry with { NamedProvider = PluginProvider.NoMod } : entry)], GameRelease.Fallout4);
 
         Assert.NotNull(answered);
-        var unprovided = Assert.Single(answered);
+        var unprovided = Assert.Single(answered, p => p.Plugin.Name == "Unprovided.esp");
         Assert.Empty(unprovided.Problems);
         Assert.Equal(ProblemsFailureKind.Placement, unprovided.FailureKind);
     }
@@ -817,7 +818,7 @@ public sealed class ProblemsPanelTests : IDisposable
         using var index = ReconciledWithPoisoned(
             Unreadable, new Plugin(Unreadable, Enabled: false, CompiledPlugin: false), new Plugin("Refers.esp", RefersTo: $"000800:{Unreadable}"));
 
-        var answer = Assert.Single(Ready(index));
+        var answer = Assert.Single(Ready(index), p => p.Plugin.Name == "Refers.esp");
 
         var link = Assert.Single(answer.Problems);
         Assert.Contains("Could not be resolved", link.Message, StringComparison.Ordinal);
@@ -835,7 +836,7 @@ public sealed class ProblemsPanelTests : IDisposable
         SourceMods.Init(Fixture.Plugins.Single(entry => entry.Name == "Refers.esp"));
         using var index = Indexes.Reconciled(Fixture, adapter: Poisoning(Unreadable));
 
-        var answer = Assert.Single(Ready(index));
+        var answer = Assert.Single(Ready(index), p => p.Plugin.Name == "Refers.esp");
 
         var link = Assert.Single(answer.Problems, p => p.FieldPath == "Race");
         Assert.Equal(Unreadable, link.UncheckedBecause);

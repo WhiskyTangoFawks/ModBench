@@ -247,46 +247,46 @@ internal sealed class Indexer : IDisposable
     }
 
     // The failure is of the bytes that were there (ADR-0003): a file rewritten since is not yet read again.
-    private void RememberFileFailedAt(OpenScope scope, PluginAddress key)
+    // True when the bytes the failure is of differ from the ones it was last recorded against.
+    private bool RememberFileFailedAt(OpenScope scope, PluginAddress key)
     {
         var path = _holder.Held?.Snapshot.Plugins.FirstOrDefault(plugin => PluginAddress.Comparer.Equals(plugin.Key, key))?.Path;
         var hash = path is null ? null : scope.Store.FileContentHash(path);
-        lock (_lock) _failedFileHashes[key] = (path, hash);
+        lock (_lock)
+        {
+            var changed = !_failedFileHashes.TryGetValue(key, out var before) || before != (path, hash);
+            _failedFileHashes[key] = (path, hash);
+            return changed;
+        }
     }
 
     /// <summary>Asked of the file now on disk, not the last snapshot (ADR-0003); a plugin nothing on disk backs is as it was read.</summary>
     public PluginIndexedState IndexedState(PluginAddress key)
     {
         var scope = RequireScope();
-        bool indexed, collision;
-        PluginLoadFailure? failed;
-        (string? Path, string? Hash) at;
-        lock (_lock)
-        {
-            failed = RecordedFailures(scope).Find(failure => IsKeyOf(failure, key));
-            collision = _collisionFailures.Any(failure => IsKeyOf(failure, key));
-            at = _failedFileHashes.GetValueOrDefault(key);
-            indexed = _indexed.Exists(held => PluginAddress.Comparer.Equals(held, key));
-        }
-        if (failed is not null)
-        {
-            // A read's failure stands while its file holds the bytes it failed on (ADR-0003); a collision stands on the names.
-            var stands = collision || at.Path is not null && at.Hash is not null && scope.Store.FileContentHash(at.Path) == at.Hash;
-            return stands ? new(PluginIndexing.ReadFailed, failed.Reason) : new(PluginIndexing.NotYet);
-        }
+        if (StandingFailures(scope).Find(failure => IsKeyOf(failure, key)) is { } failed) return new(PluginIndexing.ReadFailed, failed.Reason);
+        bool indexed;
+        lock (_lock) indexed = _indexed.Exists(held => PluginAddress.Comparer.Equals(held, key));
         if (!indexed) return new(PluginIndexing.NotYet);
         var asOnDisk = scope.Store.IndexedFile(key) is not { } claim || scope.Store.FileContentHash(claim.FilePath) == claim.ContentHash;
         return new(asOnDisk ? PluginIndexing.AsOnDisk : PluginIndexing.NotYet);
     }
 
-    // Every failure recorded for the load order: a read's, and a case-only collision's (plugins.md, A row, Plugin).
-    private List<PluginLoadFailure> RecordedFailures(OpenScope scope)
+    // The failures standing now (plugins.md, A row, Plugin): a read's while the file it failed on holds the bytes it
+    // failed on (ADR-0003), and a case-only collision's, which stands on the load order's names. It asks the disk,
+    // so it is never called under _lock.
+    private List<PluginLoadFailure> StandingFailures(OpenScope scope)
     {
-        lock (_lock) return [.. scope.Held.Failures, .. _collisionFailures];
+        List<PluginLoadFailure> standing = [];
+        foreach (var failure in scope.Held.Failures)
+        {
+            (string? Path, string? Hash) at;
+            lock (_lock) at = _failedFileHashes.GetValueOrDefault(new PluginAddress(failure.Name, failure.Origin));
+            if (at.Path is null || at.Hash is null || scope.Store.FileContentHash(at.Path) == at.Hash) standing.Add(failure);
+        }
+        lock (_lock) standing.AddRange(_collisionFailures);
+        return standing;
     }
-
-    private PluginLoadFailure? RecordedFailureOf(OpenScope scope, PluginAddress key) =>
-        RecordedFailures(scope).Find(failure => IsKeyOf(failure, key));
 
     private static bool IsKeyOf(PluginLoadFailure failure, PluginAddress key) =>
         PluginAddress.Comparer.Equals(new PluginAddress(failure.Name, failure.Origin), key);
@@ -297,10 +297,12 @@ internal sealed class Indexer : IDisposable
         var held = _holder.Held?.Snapshot.Plugins ?? throw new NoLoadOrderException();
         var asked = named is null ? null : new HashSet<PluginAddress>(named, PluginAddress.Comparer);
         var plugins = held.Where(plugin => asked?.Contains(plugin.Key) ?? true).ToList();
+        OpenScope? current;
+        lock (_lock) current = _scope;
+        if (current is not { } scope) return [.. plugins.Select(plugin => new IndexOfPlugin(plugin.Name, plugin.Origin, IndexOfPluginState.Pending))];
+        var failures = StandingFailures(scope);
         lock (_lock)
         {
-            if (_scope is not { } scope) return [.. plugins.Select(plugin => new IndexOfPlugin(plugin.Name, plugin.Origin, IndexOfPluginState.Pending))];
-            var failures = RecordedFailures(scope);
             return [.. plugins.Select(plugin =>
             {
                 var failure = failures.Find(f => IsKeyOf(f, plugin.Key));
@@ -348,6 +350,7 @@ internal sealed class Indexer : IDisposable
     {
         get
         {
+            var standing = _scope is { } current ? StandingFailures(current) : [];
             lock (_lock)
             {
                 // Whatever this attempt still holds, usually nothing, since a refused open leaves
@@ -363,7 +366,7 @@ internal sealed class Indexer : IDisposable
                 else
                 {
                     var state = _conflictsComputed && !_validating ? LoadOrderState.Ready : LoadOrderState.Reconciling;
-                    held = new LoadOrderStatus(state, _plannedCount, _activeCount, [.. _indexed], _conflictsComputed, [.. _scope.Held.Failures, .. _collisionFailures], Version: _standing.Version, Validating: ValidationAsked());
+                    held = new LoadOrderStatus(state, _plannedCount, _activeCount, [.. _indexed], _conflictsComputed, standing, Version: _standing.Version, Validating: ValidationAsked());
                 }
 
                 if (_standing.HeldElsewhere is { } heldElsewhere)
@@ -660,7 +663,7 @@ internal sealed class Indexer : IDisposable
                 ? $"{plugin.Name} ({plugin.Origin}): {unreadable.Reason}"
                 : $"the load order names no plugin source of {plugin.Name} ({plugin.Origin}), so its rows are read from its binary.";
         }
-        if (RecordedFailureOf(scope, plugin) is { } failed) return $"{plugin.Name} ({plugin.Origin}): {failed.Reason}";
+        if (StandingFailures(scope).Find(failure => IsKeyOf(failure, plugin)) is { } failed) return $"{plugin.Name} ({plugin.Origin}): {failed.Reason}";
         if (scope.Failed.WhyTreeStopped(plugin) is { } stopped) return $"{plugin.Name} ({plugin.Origin}): {stopped.Reason}";
         return read.Contains(plugin) ? null : $"{plugin.Name} ({plugin.Origin}) was not read.";
     }
@@ -1219,8 +1222,8 @@ internal sealed class Indexer : IDisposable
     // A failure that says what the plugin already said publishes nothing.
     private void FailRead(OpenScope scope, PluginAddress key, string reason, string? diagnosis = null)
     {
-        RememberFileFailedAt(scope, key);
-        if (scope.Held.SetFailure(key, reason, diagnosis)) PublishStatus();
+        var bytesChanged = RememberFileFailedAt(scope, key);
+        if (scope.Held.SetFailure(key, reason, diagnosis) || bytesChanged) PublishStatus();
     }
 
     private void FailRead(OpenScope scope, PluginAddress key, LoadFailure failure) =>

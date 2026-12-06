@@ -252,8 +252,8 @@ public sealed class PluginFilePathsTests : IDisposable
 
         var answered = Assert.Single(index.Queries.GetFilePaths(null).Value());
         Assert.Empty(answered.Paths);
-        Assert.Contains(_holder.ToString(), answered.Failure, StringComparison.Ordinal);
-        Assert.Equal(ProblemsFailureKind.Placement, answered.FailureKind);
+        Assert.Contains(answered.Unread, line => line.Contains(_holder.ToString(), StringComparison.Ordinal));
+        Assert.Null(answered.Failure);
     }
 
     [Fact]
@@ -267,7 +267,8 @@ public sealed class PluginFilePathsTests : IDisposable
         var answered = Assert.Single(index.Queries.GetFilePaths(null).Value());
 
         Assert.Empty(answered.Paths);
-        Assert.Equal((why.Reason, ProblemsFailureKind.Placement), (answered.Failure, answered.FailureKind));
+        Assert.Equal([why.Reason], answered.Unread);
+        Assert.Null(answered.Failure);
     }
 
     [Fact]
@@ -325,7 +326,7 @@ public sealed class PluginFilePathsTests : IDisposable
 
         var unprovided = Assert.Single(answered ?? throw new InvalidOperationException("Expected the answer to be taken."));
         Assert.Empty(unprovided.Paths);
-        Assert.Contains("no mod folder provides it", unprovided.Failure, StringComparison.Ordinal);
-        Assert.Equal(ProblemsFailureKind.Placement, unprovided.FailureKind);
+        Assert.Contains("no mod folder provides it", Assert.Single(unprovided.Unread), StringComparison.Ordinal);
+        Assert.Null(unprovided.Failure);
     }
 }
