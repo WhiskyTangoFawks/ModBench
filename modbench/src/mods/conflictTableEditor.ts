@@ -44,6 +44,12 @@ type TableInstance = Pick<InstanceOf<keyof typeof TABLE_FOLLOWS>, 'value' | 'seq
 
 type CopiesOf = (files: readonly FileToCompare[]) => Promise<FileCopies[]>;
 
+/** The reason of a later instance read failure, which the message line leads with (common.md, States, story 6). */
+const instanceReasons = (view: Pick<TableInstance, 'readFailure' | 'sequence' | 'mayBeLate'>): string[] => {
+  const state = readStateOf(view);
+  return state.kind === 'failedLater' ? [state.reason] : [];
+};
+
 class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider {
   constructor(
     private readonly instance: TableInstance, private readonly copiesOf: CopiesOf, private readonly extensionUri: vscode.Uri, private readonly reporter: Reporter,
@@ -97,7 +103,7 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
         const reason = errorMessage(err);
         this.reporter.shownOnSurface('error', `Failed to read the copies of "${mod}"'s conflicts.`, reason);
         if (lastGood === undefined) post({ kind: 'error', reason });
-        else post(lastGood, lastGoodReadMessage([reason]));
+        else post(lastGood, lastGoodReadMessage([...instanceReasons(view), reason]));
       }
     };
     const subscription = this.instance.subscribe((value, _sequence, told) => {
