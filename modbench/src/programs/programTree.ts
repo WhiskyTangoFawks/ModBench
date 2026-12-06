@@ -39,7 +39,7 @@ async function holding(mark: string): Promise<number[]> {
   return pids.filter((_, at) => marked[at]).map(Number);
 }
 
-// Every tree's value starts with one for the extension host, so one look finds a tree's programs or every tree's.
+// Every tree's value starts with the extension host's, so one read of /proc finds a tree's programs or every tree's.
 const [NAME, HOST_PREFIX] = ['MODBENCH_PROGRAM_TREE', `${randomUUID()}/`];
 const treeOfGroup = new Map<number, string>();
 
