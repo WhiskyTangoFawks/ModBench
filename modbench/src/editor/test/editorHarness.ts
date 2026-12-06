@@ -1,3 +1,4 @@
+import { failedReadLog } from '../../ports/failedReadLog';
 import { vi } from 'vitest';
 import type { RecordEditChangesOutcome } from '../../client';
 import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
@@ -86,7 +87,7 @@ export function register({
   const focusedView = createFocusedView();
   const outputChannel = outputChannelDouble();
   const editor = createEditor({
-    context: { extensionUri: Uri.file('/ext') },
+    context: { extensionUri: Uri.file('/ext') }, failedReads: failedReadLog(),
     meditClient,
     loadOrderComing: loadOrder,
     outputChannel,

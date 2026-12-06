@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { loadFailuresOf, type MEditClient } from '../client';
 import { isReadFailed } from '../wire/readFailed';
-import { failedReadLog } from './failedReadLog';
+import type { FailedReadLog } from '../ports/failedReadLog';
 import { argumentOfKind, registerAgentGesture, type AgentGesture, type GestureResult } from '../drivingLib/agentGesture';
 import type { KindedRow } from '../drivingLib/gestureEntry';
 import { Refusal } from '../drivingLib/refusal';
@@ -56,6 +56,8 @@ export interface EditorCommandDeps {
   sourceEditing: SourceEditing;
   // The instance's mods, which a column header reads for its mod's repository state.
   modFacts: ModFacts;
+  // The Output lines of failed reads, shared by every view that shows one (common.md, States, story 2).
+  failedReads: FailedReadLog;
   outputChannel: Pick<vscode.LogOutputChannel, 'debug' | 'info' | 'warn' | 'error'>;
   // Kernel ports the composition root implements (target-architecture.d2, Ports).
   reporterFor: (tag: string) => Reporter;
@@ -76,7 +78,7 @@ export function registerEditorCommands(deps: EditorCommandDeps): vscode.Disposab
       return isReadFailed(indexing) ? indexing : loadFailuresOf(indexing);
     },
     modFacts: deps.modFacts,
-    failedReads: failedReadLog(outputChannel),
+    failedReads: deps.failedReads,
     lateness: deps.lateness,
   };
   const recordEditorProvider = new RecordEditorProvider({ context, tabs, routerDeps, client: meditClient, channel: outputChannel });

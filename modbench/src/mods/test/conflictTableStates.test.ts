@@ -282,6 +282,19 @@ describe('a mod\'s conflict table, open in a tab', () => {
       });
     });
 
+    it('writes one Output line for a copies failure every conflict table of the mod shows (common.md, States, story 2)', async () => {
+      const instance = new FakeInstance(await shared());
+      const opened = await readyOn(instance);
+      const second = await openedOn(opened, 'High');
+      second.receive(READY);
+
+      opened.copies.stampFailure = 'disk gone';
+      await publishedTo(instance, shared());
+      await new Promise((resolve) => { setTimeout(resolve, 0); });
+
+      expect(opened.reporter.shownFailures.filter(({ detail }) => detail === 'disk gone')).toHaveLength(1);
+    });
+
     it('writes one Output line for a copies failure that persists, and again when its reason changes or a read lands between', async () => {
       const instance = new FakeInstance(await shared());
       const { reporter, copies } = await readyOn(instance);

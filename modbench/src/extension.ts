@@ -32,6 +32,7 @@ import { applyWorkspaceChanges, surfaceToldWrites } from './textDocuments/applyW
 import { oneAtATime } from './textDocuments/oneAtATime';
 import { Instance, managerRunningMessage } from './instanceLoader/instance';
 import { factsOf, instanceOrNone, NO_INSTANCE_FACTS, type InstanceFacts } from './instanceLoader/instanceFacts';
+import { failedReadLog, type FailedReadLog } from './ports/failedReadLog';
 import { sourceFiles, NO_SOURCE_FILES, type SourceFilesOf } from './instanceLoader/loadOrderSnapshot';
 import { downloadedFileReader, isPluginSourcePath, type InstanceAdapter, type EntryRef } from './instanceAdapter/instanceAdapter';
 import type { CopyReads } from './mods/sameCopies';
@@ -126,6 +127,7 @@ interface ViewsDeps {
   plugins: Plugins;
   registerRepositories: () => Promise<void>;
   reporterFor: (tag: string) => Reporter;
+  failedReads: FailedReadLog;
   ask: AskQuestion;
   trash: MoveToTrash;
   extensionId: string;
@@ -274,7 +276,7 @@ function buildInstanceSide(own: Own, { instanceRoot, adapter, instance }: Opened
   const placeForGame: PluginsTxtPlaceOf = (gameName, folder) => placeOfPluginsTxt(gameReleaseForGame(gameName), folder);
   const toolbox = own(createToolboxView({ instance, channel: outputChannel, deploymentFolder: deploymentFolderSetting, pluginsTxtPlace: placeForGame }));
   const mods = own(createModsView({
-    instance, commands: modCommands(adapter), renames: entryRenames, source: deps.sourceEditing, copyReads: adapter, channel: outputChannel, modSync, reporterFor, ask, trash,
+    instance, commands: modCommands(adapter), renames: entryRenames, source: deps.sourceEditing, copyReads: adapter, channel: outputChannel, modSync, reporterFor, failedReads: deps.failedReads, ask, trash,
     extensionUri: deps.extensionUri,
     downloadsView: DOWNLOADS_KEY_ARGS.view, focusedView: deps.focusedView,
     sourceGestures: {
@@ -375,6 +377,7 @@ function buildViews(opened: Opened, { own, dispose }: ReturnType<typeof ownershi
 
 interface SymbolsDeps {
   meditClient: MEditClient;
+  failedReads: FailedReadLog;
   asker: Parameters<typeof createSymbols>[0]['asker'];
   outputChannel: vscode.LogOutputChannel;
   reporterFor: (tag: string) => Reporter;
@@ -383,10 +386,10 @@ interface SymbolsDeps {
   focusedRecord: Parameters<typeof createSymbols>[0]['focusedRecord'];
 }
 
-function symbolsOver({ meditClient, asker, outputChannel, reporterFor, opened, views, focusedRecord }: SymbolsDeps) {
+function symbolsOver({ meditClient, asker, outputChannel, reporterFor, failedReads, opened, views, focusedRecord }: SymbolsDeps) {
   const sourceNames = pluginSourceNames(meditClient, isPluginSourcePath);
   return createSymbols({
-    client: meditClient, asker, names: sourceNames, instance: views.instance, reporter: makeReporter(outputChannel, 'symbols'), reporterFor, rows: views.symbolRows,
+    client: meditClient, asker, names: sourceNames, instance: views.instance, reporter: makeReporter(outputChannel, 'symbols'), reporterFor, failedReads, rows: views.symbolRows,
     focusedRecord,
     sourceFiles: (origin) => views.sourceFiles(origin),
     savedText: (path) => savedText(vscode.Uri.file(path)),
@@ -424,6 +427,8 @@ function start(context: vscode.ExtensionContext): void {
     refreshSourceControlFor: sourceModRepositories.refreshSourceControlFor,
   };
   const reporterFor = (tag: string) => makeReporter(outputChannel, tag);
+  // One Output line per failed read, however many views show it (common.md, States, story 2).
+  const failedReads = failedReadLog();
   context.subscriptions.push(surfaceRefusedWrites({ reporter: reporterFor('write'), titles: commandTitles(context.extension.packageJSON) }), surfaceToldWrites((paths) => meditClient.beginOwnWrite(paths)));
   context.subscriptions.push(surfaceReadModel({ handed: () => meditClient.loadOrdersHanded(), taken: () => meditClient.loadOrderApplied() }));
   context.subscriptions.push(surfaceManagerRunning({ reporter: reporterFor('write'), ...opened.managerRunning }));
@@ -435,7 +440,7 @@ function start(context: vscode.ExtensionContext): void {
     context, meditClient, outputChannel,
     loadOrderComing: loadOrderComing(
       opened.instance, meditClient),
-    reporterFor,
+    reporterFor, failedReads,
     ask: askQuestion,
     focusedView,
     recordViewIds: [PLUGINS_KEY_ARGS.view],
@@ -447,7 +452,7 @@ function start(context: vscode.ExtensionContext): void {
   });
   const views = buildViews(opened, ownedByViews, {
     outputChannel, client: meditClient,
-    reporterFor,
+    reporterFor, failedReads,
     ask: askQuestion,
     trash: moveToTrash,
     plugins, registerRepositories: sourceModRepositories.registerRepositories,
@@ -468,7 +473,7 @@ function start(context: vscode.ExtensionContext): void {
     client: meditClient, ask: asker, instance: views.instance, sourceFiles: (origin) => views.sourceFiles(origin), reporter: makeReporter(outputChannel, 'sourceLanguage'),
     pathStanding: views.pathStanding,
   });
-  const symbols = symbolsOver({ meditClient, asker, outputChannel, reporterFor, opened, views, focusedRecord: editor.focusedRecord });
+  const symbols = symbolsOver({ meditClient, asker, outputChannel, reporterFor, failedReads, opened, views, focusedRecord: editor.focusedRecord });
   const agentServer = serveAgent({ port: agentPort(), instance: views.instance, copyReads: views.copyReads, archivedCopies: views.archivedCopies, symbols: symbols.symbols, problemsCaughtUp: () => sourceLanguage.problemsCaughtUp(), statuses: views.statuses, deployment: views.deployment, pluginsShown: views.pluginsShown, standing: { mEdit: () => plugins.standing.mEdit(), plugins: () => plugins.standing.plugins(), sortingRules: () => plugins.standing.sortingRules(), modList: () => views.modsLines(), sourceLanguage: () => sourceLanguage.messages(), unsavedSource: () => sourceLanguage.unsavedSourceMessages() }, mEdit: meditClient, reporter: reporterFor('agent'), log: outputChannel });
   context.subscriptions.push(
     asker,

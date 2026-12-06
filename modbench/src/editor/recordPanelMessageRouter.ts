@@ -12,7 +12,7 @@ import type { Reporter } from '../ports/reporter';
 import { pickEnumValue } from './enumPicker';
 import { pickRecord, type RecordPickerDeps } from './recordPicker';
 import type { RecordTab } from './recordTab';
-import type { FailedReadLog } from './failedReadLog';
+import type { FailedReadLog } from '../ports/failedReadLog';
 import type { RecordTabs } from './recordTabs';
 import type { FocusedCellContext } from '../wire/messages';
 import { errorMessage } from '../ports/errorMessage';
@@ -234,7 +234,7 @@ function settledRead<T>(
   }
   if (read.failed !== 'no-load-order' || !deps.loadOrderComing()) {
     const reason = failureReason(read);
-    deps.failedReads.failed(key, `Failed to read ${what}: ${reason}`, reason);
+    deps.failedReads.failed(key, reason, () => { deps.channel.warn(`Failed to read ${what}: ${reason}`); });
   }
   return read;
 }
@@ -246,7 +246,9 @@ function answerFailed(
 ): void {
   if (read.failed === 'no-load-order' && deps.loadOrderComing()) return;
   const reason = failureReason(read);
-  deps.failedReads.failed(recordReadKey(deps.plugin, m.formKey), `Failed to read ${m.formKey} in ${deps.plugin.name} (${deps.plugin.origin}): ${reason}`, reason);
+  deps.failedReads.failed(recordReadKey(deps.plugin, m.formKey), reason, () => {
+    deps.channel.warn(`Failed to read ${m.formKey} in ${deps.plugin.name} (${deps.plugin.origin}): ${reason}`);
+  });
   deps.reply({ type: EXTENSION_TO_WEBVIEW.RECORD_LOAD_ANSWERED, requestId: m.requestId, ok: false, reason, message: deps.lastGoodReadWhenFailed(reason) });
 }
 

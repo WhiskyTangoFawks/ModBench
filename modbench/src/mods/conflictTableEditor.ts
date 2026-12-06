@@ -1,3 +1,4 @@
+import type { FailedReadLog } from '../ports/failedReadLog';
 // mods-conflicts.md, Opening and States: a mod's conflict table, a read-only custom editor over an
 // address of its own, so preview, an open tab and restore-after-reload are VS Code's.
 
@@ -55,7 +56,7 @@ const instanceReasons = (view: Pick<TableInstance, 'readFailure' | 'sequence' | 
 class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider {
   constructor(
     private readonly instance: TableInstance, private readonly copiesOf: CopiesOf, private readonly extensionUri: vscode.Uri, private readonly reporter: Reporter,
-    private readonly settings: WorkspaceSettings,
+    private readonly failedReads: FailedReadLog, private readonly settings: WorkspaceSettings,
   ) {}
 
   private cellValue(): ConflictCellValue {
@@ -70,9 +71,9 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
   resolveCustomEditor({ uri }: vscode.CustomDocument, panel: vscode.WebviewPanel): void {
     const mod = modOfUri(uri);
     panel.title = `Conflicts: ${mod}`;
+    const copiesKey = `conflicts ${mod}`;
     let newest = 0;
     let told = new Set<string>();
-    let lastWritten: string | undefined;
     let lastGood: ConflictTable | undefined;
     let read: ReadonlySet<string> = new Set();
     let shown: Pick<ConflictTableShown, 'table' | 'notice'> | undefined;
@@ -97,7 +98,7 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
         read = new Set(files.flatMap(({ copies }) => copies.map(({ at }) => pathKey(at.kind === 'loose' ? at.path : at.archive))));
         const copies = await this.copiesOf(files);
         if (mine !== newest) return;
-        lastWritten = undefined;
+        this.failedReads.landed(copiesKey);
         const unreadable = copies.flatMap(({ relativePath, copies: each }) => each.flatMap((copy) =>
           (copy.kind === 'unreadable' ? [{ key: JSON.stringify([copy.origin, relativePath, copy.reason]), relativePath, copy }] : [])));
         for (const { key, relativePath, copy } of unreadable) {
@@ -113,8 +114,7 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
       } catch (err) {
         if (mine !== newest) return;
         const reason = errorMessage(err);
-        if (reason !== lastWritten) this.reporter.shownOnSurface('error', `Failed to read the copies of "${mod}"'s conflicts.`, reason);
-        lastWritten = reason;
+        this.failedReads.failed(copiesKey, reason, () => { this.reporter.shownOnSurface('error', `Failed to read the copies of "${mod}"'s conflicts.`, reason); });
         if (lastGood === undefined) post({ kind: 'error', reason });
         else post(lastGood, lastGoodReadMessage([...instanceReasons(view), reason]));
       }
@@ -147,11 +147,11 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
  *  selected mod. */
 export function registerConflictTable(
   instance: TableInstance, copiesOf: CopiesOf, extensionUri: vscode.Uri, viewSelection: () => readonly ModlistNode[], reporter: Reporter,
-  settings: WorkspaceSettings,
+  failedReads: FailedReadLog, settings: WorkspaceSettings,
 ): vscode.Disposable[] {
   return [
     vscode.window.registerCustomEditorProvider(
-      CONFLICT_TABLE_VIEW_TYPE, new ConflictTableEditorProvider(instance, copiesOf, extensionUri, reporter, settings),
+      CONFLICT_TABLE_VIEW_TYPE, new ConflictTableEditorProvider(instance, copiesOf, extensionUri, reporter, failedReads, settings),
       { webviewOptions: { retainContextWhenHidden: true, enableFindWidget: true } }),
     vscode.commands.registerCommand('modbench.mod.openConflicts', async (clicked?: unknown, selected?: readonly ModlistNode[]) => {
       const mod = modOfConflictColumn(clicked)

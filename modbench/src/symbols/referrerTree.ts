@@ -1,3 +1,4 @@
+import type { FailedReadLog } from '../ports/failedReadLog';
 import * as vscode from 'vscode';
 import type { MEditClient, PluginAddress, ReferenceResult } from '../client';
 import type { CopyValueAdapter } from '../drivingLib/copyValue';
@@ -166,15 +167,17 @@ async function editabilityFromPlugins(client: Pick<MEditClient, 'getPlugins'>): 
 /** What references `target` in the active and compiled plugins, read once (editor-referenced-by.md, Asking, story 4); `list` tells this list from every other asked for.
  *  A failed read is one error row and one Output line (common.md, States, story 2). */
 export async function readReferencedBy(
-  client: ReferencedByClient, target: string, list: string, reporter: Pick<Reporter, 'shownOnSurface'>,
+  client: ReferencedByClient, target: string, list: string, reporter: Pick<Reporter, 'shownOnSurface'>, failedReads: FailedReadLog,
 ): Promise<ReferencedByList> {
   const read = await client.getReferencesInActiveOrCompiledPlugins(target);
   const indexing = client.recordIndexMayBeLate ? INDEXING_MESSAGE : undefined;
+  const key = `referenced-by ${target}`;
   if (isReadFailed(read)) {
     const reason = failureReason(read);
-    reporter.shownOnSurface('error', `Could not list what references ${target}.`, reason);
+    failedReads.failed(key, reason, () => { reporter.shownOnSurface('error', `Could not list what references ${target}.`, reason); });
     return { provider: new ReferencedByTreeProvider([new ErrorNode(reason)]), message: indexing };
   }
+  failedReads.landed(key);
   const lookups = { list, conditionsOf: await editabilityFromPlugins(client), client };
   const referrers = (await Promise.all(groupBy(read, r => r.formKey).map(copies => referrerNode(lookups, copies))))
     .flatMap(referrer => referrer ?? []).sort(byTypeThenLabel);
