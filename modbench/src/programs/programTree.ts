@@ -62,9 +62,9 @@ function markedTree(stop: AbortSignal): ProgramTree {
   };
 }
 
-// Node reaches no job object, so one PowerShell holds every tree's.
+// Node reaches no job object, so one PowerShell holds every tree's. Its C# says `ready`, so a PowerShell whose Add-Type
+// failed never does.
 const HOLDER = String.raw`
-$ErrorActionPreference = 'Stop'
 Add-Type -TypeDefinition @'
 using System;
 using System.Collections.Generic;
@@ -76,26 +76,31 @@ public static class Jobs {
   [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
   static readonly Dictionary<string, IntPtr> jobs = new Dictionary<string, IntPtr>();
-  public static void Assign(string name, int pid) {
+  static void Assign(string name, int pid) {
     if (!jobs.ContainsKey(name)) jobs[name] = CreateJobObjectW(IntPtr.Zero, IntPtr.Zero);
     var process = OpenProcess(0x0101, false, pid);
     AssignProcessToJobObject(jobs[name], process);
     CloseHandle(process);
   }
-  public static void Stop(string name) {
+  static void Stop(string name) {
     IntPtr job;
     if (!jobs.TryGetValue(name, out job)) return;
     TerminateJobObject(job, 1);
     CloseHandle(job);
     jobs.Remove(name);
   }
+  public static void Serve() {
+    Console.Out.WriteLine("ready");
+    string line;
+    while ((line = Console.In.ReadLine()) != null) {
+      var words = line.Split(' ');
+      if (words[0] == "assign") Assign(words[1], int.Parse(words[2]));
+      else { Stop(words[1]); Console.Out.WriteLine("stopped"); }
+    }
+  }
 }
 '@
-[Console]::Out.WriteLine('ready')
-while ($null -ne ($line = [Console]::In.ReadLine())) {
-  $command, $job, $id = $line.Split(' ')
-  if ($command -eq 'assign') { [Jobs]::Assign($job, [int]$id) } else { [Jobs]::Stop($job); [Console]::Out.WriteLine('stopped') }
-}
+[Jobs]::Serve()
 `;
 
 interface JobHolder {

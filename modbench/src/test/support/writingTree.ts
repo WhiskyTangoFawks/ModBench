@@ -9,7 +9,7 @@ type How = 'plain' | 'detached' | 'emptied' | 'keeps' | 'orphans' | 'leaves' | '
 const FILES = ['0.txt', '1.txt', '2.txt'];
 
 // `node tree.js DEPTH HOW PIPE` starts `tree.js DEPTH-1` under it as HOW says, connects to PIPE, then writes `DEPTH.txt`
-// every 5 ms for 30 s.
+// every 5 ms.
 const WRITING_TREE = [
   'const [depth, how, pipe] = [Number(process.argv[2]), process.argv[3], process.argv[4]];',
   "const { spawn } = require('child_process');",
