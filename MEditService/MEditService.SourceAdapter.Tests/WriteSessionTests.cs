@@ -458,7 +458,7 @@ public sealed class WriteSessionTests : IDisposable
         ];
         var oneAfterAnother = TreeTheWritesLeaveOneAfterAnother(writes);
 
-        SessionAfter(writes).Write().Wrote();
+        SessionAfter(writes).Write(TestMarks.Unheld).Wrote();
 
         Assert.Equal(oneAfterAnother, TreeSnapshot.Of(_modFolder));
     }
@@ -490,7 +490,7 @@ public sealed class WriteSessionTests : IDisposable
         Assert.Null(Write(session, changes));
         var before = TreeSnapshot.Of(_modFolder);
 
-        var refused = session.Write().Failed();
+        var refused = session.Write(TestMarks.Unheld).Failed();
 
         Assert.IsType<SourceFailure.Unsaved>(refused);
         Assert.Contains(FullPath(held), refused.Reason, StringComparison.Ordinal);
@@ -506,7 +506,7 @@ public sealed class WriteSessionTests : IDisposable
         Assert.Null(Write(later, repository => repository.ChangesToRemove(Plugin, Identity(_ref1, "refr"))));
         var before = TreeSnapshot.Of(_modFolder);
 
-        Assert.IsType<SourceFailure.Unsaved>(session.WriteThen(later.Write));
+        Assert.IsType<SourceFailure.Unsaved>(session.WriteThen(TestMarks.Unheld, () => later.Write(TestMarks.Unheld)));
 
         Assert.Equal(before, TreeSnapshot.Of(_modFolder));
     }
@@ -517,7 +517,7 @@ public sealed class WriteSessionTests : IDisposable
         var session = Session(new DocumentChange(FullPath(RoomPath), UnsavedRoom()));
         Assert.Null(Write(session, repository => repository.ChangesToRemove(Plugin, Identity(_exteriorCell, "cell"))));
 
-        session.Write().Wrote();
+        session.Write(TestMarks.Unheld).Wrote();
 
         Assert.False(File.Exists(FullPath(ExteriorCellPath)));
     }
@@ -533,7 +533,7 @@ public sealed class WriteSessionTests : IDisposable
         Directory.CreateDirectory(FullPath(RoomPath));
         var before = TreeSnapshot.Of(_modFolder);
 
-        var failed = session.Write().Failed();
+        var failed = session.Write(TestMarks.Unheld).Failed();
 
         Assert.IsType<SourceFailure.Inaccessible>(failed);
         Assert.Equal(before, TreeSnapshot.Of(_modFolder));
@@ -550,10 +550,10 @@ public sealed class WriteSessionTests : IDisposable
     private static Action VerbOn(ISourceRepository repository, DiskVerb verb, Action onWrite) =>
         verb switch
         {
-            DiskVerb.ReplaceSourceFrom => () => repository.ReplaceSourceFrom(Plugin, [], "ABCDEF0123"),
-            DiskVerb.CommitRepair => () => repository.CommitRepair(Plugin, new TreeCommit([], "Baseline"), new TreeCommit([], "Repaired"), "ABCDEF0123"),
-            DiskVerb.MoveLastWrittenTo => () => repository.MoveLastWrittenTo(Plugin.Name, "Renamed.esp"),
-            DiskVerb.WriteBinary => () => repository.WriteBinary(Plugin, "ABCDEF0123", onWrite),
+            DiskVerb.ReplaceSourceFrom => () => repository.ReplaceSourceFrom(TestMarks.Unheld, Plugin, [], "ABCDEF0123"),
+            DiskVerb.CommitRepair => () => repository.CommitRepair(TestMarks.Unheld, Plugin, new TreeCommit([], "Baseline"), new TreeCommit([], "Repaired"), "ABCDEF0123"),
+            DiskVerb.MoveLastWrittenTo => () => repository.MoveLastWrittenTo(TestMarks.Unheld, Plugin.Name, "Renamed.esp"),
+            DiskVerb.WriteBinary => () => repository.WriteBinary(TestMarks.Unheld, Plugin, "ABCDEF0123", onWrite),
             _ => throw new ArgumentOutOfRangeException(nameof(verb), verb, null),
         };
 

@@ -92,6 +92,7 @@ internal sealed class FailedReads(Store.Store index, ISourceAdapter source, ILog
         {
             state = ReadStateOf(plugin);
             var outcome = read(state);
+            if (index.Overtaken()) return outcome;
             Settle(plugin.Key, FailureAfter(plugin.Key, state, outcome));
             NoteProblems(plugin.Key, state.Stamps?.Problems ?? []);
             return outcome;

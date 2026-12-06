@@ -16,14 +16,14 @@ internal sealed class PluginCompileService(
 {
     private readonly TreeCompile _compile = new(schemaReflector, adapter, logger);
 
-    public async Task<PluginCompileOutcome> CompileAsync(PluginAddress plugin) =>
+    public async Task<PluginCompileOutcome> CompileAsync(OwnWriteMark mark, PluginAddress plugin) =>
         loadOrderHolder.Current.Plugin(plugin) is { } registered
-            ? await CompileAsync(registered)
+            ? await CompileAsync(mark, registered)
             : PluginCompileOutcome.Refused(CompileRefusal.PluginNotInLoadOrder, $"{plugin.Name} is not in the load order.");
 
     /// <summary>The plugin compiled to its path, which the load order need not hold yet, as a fresh clone's build's does
     /// not (source.md, Build, story 7). A strings file <paramref name="leavesUnwritten"/> names is left.</summary>
-    public async Task<PluginCompileOutcome> CompileAsync(RegisteredPlugin registered, Func<string, bool>? leavesUnwritten = null)
+    public async Task<PluginCompileOutcome> CompileAsync(OwnWriteMark mark, RegisteredPlugin registered, Func<string, bool>? leavesUnwritten = null)
     {
         var plugin = registered.Key;
         var loadOrder = loadOrderHolder.Current;
@@ -60,7 +60,7 @@ internal sealed class PluginCompileService(
         }
 
         return await _compile.CompileAsync(registered, tree, loadOrder, save =>
-            repository.WriteBinary(plugin, save.BinarySha256(), () => save.Commit(leavesUnwritten ?? (_ => false))).Holds(out var recorded, out var unwritten)
+            repository.WriteBinary(mark, plugin, save.BinarySha256(), () => save.Commit(mark, leavesUnwritten ?? (_ => false))).Holds(out var recorded, out var unwritten)
                 ? recorded
                 : TreeCompile.WriteFailed(plugin, unwritten.Reason));
     }

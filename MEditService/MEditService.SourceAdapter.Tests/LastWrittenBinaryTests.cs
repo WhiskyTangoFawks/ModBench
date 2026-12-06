@@ -26,10 +26,10 @@ public sealed class SourceRepositoryLastWrittenBinaryTests
     {
         using var modFolder = new ScratchDirectory("medit-last-written-");
         var repository = SourceModOver(modFolder);
-        repository.WriteBinary(Test, "FIRST", () => { }).Value();
+        repository.WriteBinary(TestMarks.Unheld, Test, "FIRST", () => { }).Value();
 
         IReadOnlyList<string>? during = null;
-        repository.WriteBinary(Test, "SECOND", () => during = repository.LastWrittenBinarySha256s(Test).Value()).Value();
+        repository.WriteBinary(TestMarks.Unheld, Test, "SECOND", () => during = repository.LastWrittenBinarySha256s(Test).Value()).Value();
 
         Assert.Equal(["SECOND", "FIRST"], during);
         Assert.Equal(["SECOND"], repository.LastWrittenBinarySha256s(Test).Value());
@@ -40,9 +40,9 @@ public sealed class SourceRepositoryLastWrittenBinaryTests
     {
         using var modFolder = new ScratchDirectory("medit-last-written-");
         var repository = SourceModOver(modFolder);
-        repository.WriteBinary(Test, "FIRST", () => { }).Value();
+        repository.WriteBinary(TestMarks.Unheld, Test, "FIRST", () => { }).Value();
 
-        Assert.IsType<SourceFailure.Inaccessible>(repository.WriteBinary(Test, "SECOND", () => throw new IOException("disk full")).Stopped());
+        Assert.IsType<SourceFailure.Inaccessible>(repository.WriteBinary(TestMarks.Unheld, Test, "SECOND", () => throw new IOException("disk full")).Stopped());
 
         Assert.Equal(["SECOND", "FIRST"], repository.LastWrittenBinarySha256s(Test).Value());
     }
@@ -52,10 +52,10 @@ public sealed class SourceRepositoryLastWrittenBinaryTests
     {
         using var modFolder = new ScratchDirectory("medit-last-written-");
         var repository = SourceModOver(modFolder);
-        repository.WriteBinary(Test, "FIRST", () => { }).Value();
+        repository.WriteBinary(TestMarks.Unheld, Test, "FIRST", () => { }).Value();
         var written = false;
 
-        var recorded = repository.WriteBinary(Test, "SECOND", () =>
+        var recorded = repository.WriteBinary(TestMarks.Unheld, Test, "SECOND", () =>
         {
             written = true;
             GitHooks.RefuseRefUpdates(modFolder);
@@ -71,11 +71,11 @@ public sealed class SourceRepositoryLastWrittenBinaryTests
     {
         using var modFolder = new ScratchDirectory("medit-last-written-");
         var repository = SourceModOver(modFolder);
-        repository.WriteBinary(Test, "FIRST", () => { }).Value();
+        repository.WriteBinary(TestMarks.Unheld, Test, "FIRST", () => { }).Value();
         GitHooks.RefuseRefUpdates(modFolder);
         var written = false;
 
-        var failure = Assert.IsType<SourceFailure.GitFailed>(repository.WriteBinary(Test, "SECOND", () => written = true).Stopped());
+        var failure = Assert.IsType<SourceFailure.GitFailed>(repository.WriteBinary(TestMarks.Unheld, Test, "SECOND", () => written = true).Stopped());
 
         Assert.False(written);
         Assert.DoesNotContain(modFolder, failure.Reason, StringComparison.Ordinal);
@@ -89,7 +89,7 @@ public sealed class SourceRepositoryLastWrittenBinaryTests
         var repository = SourceModOver(modFolder);
         Assert.Empty(repository.LastWrittenBinarySha256s(Test).Value());
 
-        repository.WriteBinary(Test, "FOR-TEST", () => { }).Value();
+        repository.WriteBinary(TestMarks.Unheld, Test, "FOR-TEST", () => { }).Value();
 
         Assert.Equal(["FOR-TEST"], repository.LastWrittenBinarySha256s(Test).Value());
         Assert.Equal([OthersSourceModBinary], repository.LastWrittenBinarySha256s(Other).Value());
@@ -110,7 +110,7 @@ public sealed class SourceRepositoryLastWrittenBinaryTests
         SourceModOver(modFolder);
         var repository = TestAdapters.Source().OverFolder(new PluginProvider.FromMod("TESTMOD", modFolder, modFolder), GameRelease.Fallout4);
 
-        repository.WriteBinary(Test, "ABC", () => { }).Value();
+        repository.WriteBinary(TestMarks.Unheld, Test, "ABC", () => { }).Value();
 
         Assert.Equal(["ABC"], repository.LastWrittenBinarySha256s(Test).Value());
     }
@@ -150,7 +150,7 @@ public sealed class SourceRepositoryRefEncodingTests
         var repository = SourceModOver(modFolder, plugin);
         var address = new PluginAddress(plugin, "TestMod");
 
-        repository.WriteBinary(address, "DEADBEEF", () => { }).Value();
+        repository.WriteBinary(TestMarks.Unheld, address, "DEADBEEF", () => { }).Value();
 
         Assert.Equal(["DEADBEEF"], repository.LastWrittenBinarySha256s(address).Value());
     }
@@ -164,8 +164,8 @@ public sealed class SourceRepositoryRefEncodingTests
         var spaced = new PluginAddress("A B.esp", "TestMod");
         var underscored = new PluginAddress("A_B.esp", "TestMod");
 
-        repository.WriteBinary(spaced, "SPACED", () => { }).Value();
-        repository.WriteBinary(underscored, "UNDERSCORED", () => { }).Value();
+        repository.WriteBinary(TestMarks.Unheld, spaced, "SPACED", () => { }).Value();
+        repository.WriteBinary(TestMarks.Unheld, underscored, "UNDERSCORED", () => { }).Value();
 
         Assert.Equal(["SPACED"], repository.LastWrittenBinarySha256s(spaced).Value());
         Assert.Equal(["UNDERSCORED"], repository.LastWrittenBinarySha256s(underscored).Value());
@@ -192,8 +192,8 @@ public sealed class LastWrittenBinaryInTheInstanceRepositoryTests : SourceModInT
         var ours = TestAdapters.Source().OverFolder(TestMod.In(_sourceFolder), GameRelease.Fallout4);
         var theirs = TestAdapters.Source().OverFolder(new PluginProvider.FromMod("Other", other, other), GameRelease.Fallout4);
 
-        ours.WriteBinary(A, "OURS", () => { }).Value();
-        theirs.WriteBinary(A with { Origin = "Other" }, "THEIRS", () => { }).Value();
+        ours.WriteBinary(TestMarks.Unheld, A, "OURS", () => { }).Value();
+        theirs.WriteBinary(TestMarks.Unheld, A with { Origin = "Other" }, "THEIRS", () => { }).Value();
 
         Assert.Equal(["OURS"], ours.LastWrittenBinarySha256s(A).Value());
         Assert.Equal(["THEIRS"], theirs.LastWrittenBinarySha256s(A with { Origin = "Other" }).Value());
@@ -211,7 +211,7 @@ public sealed class LastWrittenBinaryBesideTheUsersGitTests : SourceModBesideThe
 
         var repository = TestAdapters.Source().OverFolder(TestMod.In(modFolder), GameRelease.Fallout4);
         var address = new PluginAddress(Plugin, "TestMod");
-        repository.WriteBinary(address, "DEADBEEF", () => { }).Value();
+        repository.WriteBinary(TestMarks.Unheld, address, "DEADBEEF", () => { }).Value();
         Assert.Equal(["DEADBEEF"], repository.LastWrittenBinarySha256s(address).Value());
         Assert.True(File.Exists(usersLock), "the user's own lock is theirs to release");
     }
@@ -243,9 +243,9 @@ public sealed class LastWrittenBinaryOfAnotherModsPluginTests : SourceModOfAFlat
             Verb.RecordByFormKey => () => repository.RecordByFormKey(TheSameNameFromAnotherMod, NpcFormKey),
             Verb.Put => () => repository.Put(TheSameNameFromAnotherMod, new SourceDocument(NpcFormKey, "npc_", "Theirs", NpcBody)),
             Verb.Remove => () => repository.Remove(TheSameNameFromAnotherMod, Npc),
-            Verb.WriteBinary => () => repository.WriteBinary(TheSameNameFromAnotherMod, "ABC", () => { }),
+            Verb.WriteBinary => () => repository.WriteBinary(TestMarks.Unheld, TheSameNameFromAnotherMod, "ABC", () => { }),
             Verb.LastWrittenBinarySha256s => () => repository.LastWrittenBinarySha256s(TheSameNameFromAnotherMod),
-            Verb.ReplaceSourceFrom => () => repository.ReplaceSourceFrom(TheSameNameFromAnotherMod, [], "ABC"),
+            Verb.ReplaceSourceFrom => () => repository.ReplaceSourceFrom(TestMarks.Unheld, TheSameNameFromAnotherMod, [], "ABC"),
             _ => throw new ArgumentOutOfRangeException(nameof(verb), verb, null),
         };
 
@@ -268,13 +268,13 @@ public sealed class LastWrittenBinaryOfAPluginNamedInAnotherCaseTests : TreeOfAP
     public void MovingTheLastWrittenToTheTreeNameTheRenameAnswered_MovesWhatWasWrittenUnderTheTreesSpelling()
     {
         const string sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
-        Repository.WriteBinary(AsTreeNamesIt, sha256, () => { }).Value();
+        Repository.WriteBinary(TestMarks.Unheld, AsTreeNamesIt, sha256, () => { }).Value();
         var renamed = new PluginAddress("Renamed.esp", TestMod.Name);
         var treeName = Repository.TreeNameOf(Recased);
         var changes = Repository.ChangesToRenameSource(Recased, renamed.Name).Value().Require();
         Repository.SaveChanges(SourceAnswer.Of(changes)).Wrote();
 
-        Assert.Null(Repository.MoveLastWrittenTo(treeName, renamed.Name));
+        Assert.Null(Repository.MoveLastWrittenTo(TestMarks.Unheld, treeName, renamed.Name));
 
         Assert.Equal(TreeName, treeName);
         Assert.Equal([sha256], Repository.LastWrittenBinarySha256s(renamed).Value());
@@ -289,7 +289,7 @@ public sealed class LastWrittenBinaryAcrossARenameTests : SourceModToRename
     {
         Rename("New.esp");
 
-        Assert.Null(Repository.MoveLastWrittenTo(Old.Name, "New.esp"));
+        Assert.Null(Repository.MoveLastWrittenTo(TestMarks.Unheld, Old.Name, "New.esp"));
 
         Assert.Equal([LastWritten], Repository.LastWrittenBinarySha256s(Old with { Name = "New.esp" }).Value());
         Assert.Empty(Repository.LastWrittenBinarySha256s(Old).Value());
@@ -300,7 +300,7 @@ public sealed class LastWrittenBinaryAcrossARenameTests : SourceModToRename
     {
         GitHooks.RefuseRecordingUnder(_modFolder, "New.esp");
 
-        Assert.IsType<SourceFailure.GitFailed>(Repository.MoveLastWrittenTo(Old.Name, "New.esp"));
+        Assert.IsType<SourceFailure.GitFailed>(Repository.MoveLastWrittenTo(TestMarks.Unheld, Old.Name, "New.esp"));
 
         Assert.Equal([LastWritten], Repository.LastWrittenBinarySha256s(Old).Value());
     }
@@ -314,7 +314,7 @@ public sealed class LastWrittenBinaryInARemovedModFolderTests : SourceModToRepla
         var repository = Repository;
         AnotherTool.Delete(_modFolder);
 
-        var failure = Assert.IsType<SourceFailure.Inaccessible>(repository.WriteBinary(Address, Sha, () => { }).Stopped());
+        var failure = Assert.IsType<SourceFailure.Inaccessible>(repository.WriteBinary(TestMarks.Unheld, Address, Sha, () => { }).Stopped());
 
         Assert.Contains(_modFolder, failure.Reason, StringComparison.Ordinal);
     }
@@ -325,7 +325,7 @@ public sealed class LastWrittenBinaryAfterAnUncommittedInitTests : SourceModWith
     [Fact]
     public void ACompile_OverItsPlugin_Succeeds_AndTheBinaryItWroteIsTheLastWritten()
     {
-        Assert.True(Repository.WriteBinary(Address, Compiled, () => { }).Value());
+        Assert.True(Repository.WriteBinary(TestMarks.Unheld, Address, Compiled, () => { }).Value());
 
         Assert.Equal([Compiled], Repository.LastWrittenBinarySha256s(Address).Value());
     }

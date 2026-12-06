@@ -346,6 +346,18 @@ public sealed class BuildModHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task AFreshClone_WhoseLoadOrderHoldsNoneOfItsPlugins_CompilesEachPluginFromItsSource()
+    {
+        await InitializedWithALocalizedPlugin();
+        Directory.Delete(ModFolder, recursive: true);
+        _holder.Apply(SnapshotPlugins.Snapshot(_root, _root, GameRelease.Fallout4, []));
+
+        var built = await Landed(Compile());
+
+        Assert.Equal([Plugin], built.Compiled.Select(plugin => plugin.Name));
+    }
+
+    [Fact]
     public async Task ADecompile_ReplacesThePluginSourceOfAPluginInTheSourceFolder_AnsweringWhereItMovedTheOld_AndTheCompileAfterBuildsIt()
     {
         await InitializedWithALocalizedPlugin();
@@ -363,14 +375,24 @@ public sealed class BuildModHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task ADecompile_HandsTheRecordIndexEachPluginItWroteToReadBack()
+    public async Task ADecompile_HoldsEachPluginOfTheModAsWrittenFromBeforeItTouchesTheDisk_AndHandsEachItWroteToReadBack()
     {
         await InitializedWithALocalizedPlugin();
         new Fallout4Mod(ModKey.FromFileName(Plugin), Fallout4Release.Fallout4).WriteToBinary(Path.Combine(SourceFolder, Plugin));
+        var steps = _index.Steps.Count;
+        var tree = Path.Combine(SourceFolder, "plugin-source", Plugin);
+        string[] Files() => [.. Directory.EnumerateFiles(tree, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)];
+        var before = Files();
+        string[]? treeWhenBegun = null;
+        _index.WhenWriting = () => treeWhenBegun = Files();
 
         await Landed(new ModToBuild(ModName, SourceFolder, ModFolder, new BuildStep.Decompile([Plugin])));
 
         Assert.Equal([HandedPlugin.ReadBackSource(new PluginAddress(Plugin, ModName))], Assert.Single(_index.Hands).Require());
+        var plugin = $"{Plugin} ({ModName})";
+        Assert.Equal($"writing {plugin} | hand {plugin} | written {plugin}", string.Join(" | ", _index.Steps.Skip(steps)));
+        Assert.Equal(before, treeWhenBegun);
+        Assert.NotEqual(before, Files());
     }
 
     [Fact]
@@ -446,7 +468,7 @@ public sealed class BuildModHandlerTests : IDisposable
 
     private void ArchiveInSource(string path, params (string Path, string Text)[] files)
     {
-        var refusal = new ArchivePacker(new ModFolderRepository()).Pack(
+        var refusal = new ArchivePacker(new ModFolderRepository()).Pack(TestMarks.Unheld,
             SourceFolder, path, [.. files.Select(file => new ArchiveFile(file.Path, () => new MemoryStream(Encoding.UTF8.GetBytes(file.Text))))],
             new Ba2Variant(1, Ba2Contents.General, Compressed: false));
         Assert.Null(refusal);

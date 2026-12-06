@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { indexingMakesLate, trackLateness, trackProgress } from './lateness';
 import type { components } from '../wire/generated/api';
 import type { RecordEditEnvelope } from '../wire/messages';
@@ -13,7 +14,7 @@ import { rowsOf } from './selectedRows';
 import { bundledBackendPath, spawnPiped } from './bundledBackend';
 import { backendLogLevelArgs, makeBackendLogForwarder, type BackendLogChannel } from './backendLog';
 import { BackendLifecycle, type BackendLifecycleOptions } from './backendLifecycle';
-import { SseNotificationSubscriber, type ListenerThrows } from './notificationStream';
+import { DEFAULT_RECONNECT_DELAY_MS, delay, SseNotificationSubscriber, type ListenerThrows } from './notificationStream';
 import { createLoadOrderSender, type LoadOrderSender, type SweepEnd } from './loadOrderSender';
 import { createUnsavedHandOver, type UnsavedHandOver } from './unsavedHandOver';
 import { keepLoadOrderStatus, type LoadOrderStatusKeeper } from './loadOrderStatusKeeper';
@@ -32,7 +33,7 @@ import {
   type RebuildIndexOutcome, type CopyChangesOutcome, type CopyMode,
   type GridPosition, type RecordAt, type CreateChangesOutcome, type RecordEditChangesOutcome, type RecordPage, type DeleteChangesOutcome, type UnsavedDocumentChange, type RenameSourceChangesOutcome, type RenameSourceAsked,
   type SourceChanges, type SourceMove, type RecordFilter, type ReferenceResult, type PlacedReferences, type NameQuery, type NamedObject, type PluginAddress, type PluginToRepair, type ModToVersionInGit, type VersionInGitOutcome, type VersionInGitProgress, type KindedOutcome, type DecompileOutcome, type DecompileAndRepairOutcome,
-  type WorkingTreeStatesBeneath, type WorldspaceBlocks, type WorldspaceSummary, type WriteRefused, type RowsRead, type FilesSetAside, isRefused,
+  type WorkingTreeStatesBeneath, type WorldspaceBlocks, type WorldspaceSummary, type WriteRefused, type RowsRead, type FilesSetAside, type OwnWrite, isRefused,
 } from './MEditClient';
 import { errorMessage } from '../ports/errorMessage';
 import { leaveWritesUnnamed, nameWrites } from '../repositoriesLib/writesTold';
@@ -44,6 +45,7 @@ import type { ItemRefusal } from '../ports/selectionOutcome';
 // A write has no limit: the writer finishes its own write.
 const DEFAULT_FETCH_TIMEOUT_MS = 30_000;
 const SIGNAL_WAIT_CAP_MS = 10_000;
+const NO_OWN_WRITE: OwnWrite = { end: () => Promise.resolve() };
 
 // The call answers the changes a write makes, which Modbench makes itself; or it writes files, which its answer names.
 type Writes<T> = { readonly answersChanges: true } | { readonly written: (answer: T) => readonly string[] };
@@ -73,6 +75,7 @@ interface HttpMEditClientDeps {
   log?: Log;
   listenerThrows: ListenerThrows;
   timeoutMs?: number;
+  /** Between tries to reach mEdit again, as its notification stream and a told write's end do. */
   reconnectDelayMs?: number;
 }
 
@@ -135,6 +138,7 @@ class HttpMEditClient implements MEditClient {
   private readonly problemsHeld = heldResults(problemsDivision);
   private readonly filePathsHeld = heldResults(filePathsDivision);
   private readonly timeoutMs: number;
+  private readonly retryMs: number;
   private readonly scriptsFolder: string;
   private readonly lifecycle: BackendLifecycle;
   private readonly notifications: SseNotificationSubscriber;
@@ -150,6 +154,7 @@ class HttpMEditClient implements MEditClient {
   constructor(deps: HttpMEditClientDeps) {
     this.log = deps.log ?? SILENT_LOG;
     this.timeoutMs = deps.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
+    this.retryMs = deps.reconnectDelayMs ?? DEFAULT_RECONNECT_DELAY_MS;
     this.scriptsFolder = deps.scriptsFolder;
     this.fetchImpl = deps.fetch ?? createUnlimitedFetch();
     this.notifications = new SseNotificationSubscriber({
@@ -255,6 +260,43 @@ class HttpMEditClient implements MEditClient {
   loadOrderApplied(): Promise<boolean> { return this.loadOrder.applied(); }
   loadOrdersHanded(): number { return this.loadOrder.handed(); }
   signalChange(paths: readonly string[]): Promise<void> { return this.loadOrder.signalChange(paths); }
+
+  // The identity is Modbench's, so a begin whose answer is lost is still ended: mEdit answers 404 for one it never opened.
+  async beginOwnWrite(paths: readonly string[]): Promise<OwnWrite> {
+    const api = this.startedApiClient;
+    if (api === undefined) return NO_OWN_WRITE;
+    const id = randomUUID();
+    try {
+      const { error, response } = await api.POST('/own-writes', { body: { id, paths: [...paths] } });
+      if (!response.ok) this.log.error(`[HttpMEditClient] beginOwnWrite failed (${response.status}): ${errorText(error)}`);
+    } catch (e) {
+      this.log.error(`[HttpMEditClient] beginOwnWrite threw: ${errorMessage(e)}`);
+    }
+    return {
+      end: async () => {
+        const unheard = await this.endUnheard(api, id);
+        if (unheard === undefined) return;
+        this.log.error(`[HttpMEditClient] endOwnWrite: ${unheard}; trying again while mEdit runs`);
+        void this.endOwnWriteAgain(api, id);
+      },
+    };
+  }
+
+  // mEdit holds the write's plugins until it hears the end, so an end that does not reach it is tried again, without the
+  // gesture waiting, until Modbench stops that mEdit or mEdit restarts on another port.
+  private async endOwnWriteAgain(api: ApiClient, id: string): Promise<void> {
+    do await delay(this.retryMs);
+    while (this.startedApiClient === api && this.lifecycle.status !== 'stopped' && await this.endUnheard(api, id) !== undefined);
+  }
+
+  private async endUnheard(api: ApiClient, id: string): Promise<string | undefined> {
+    try {
+      const { error, response } = await api.DELETE('/own-writes/{id}', { params: { path: { id } } });
+      return response.ok || response.status === 404 ? undefined : `failed (${response.status}): ${errorText(error)}`;
+    } catch (e) {
+      return `threw: ${errorMessage(e)}`;
+    }
+  }
 
   handUnsavedDocument(change: UnsavedDocumentChange): void { this.handOver.hand(change); }
   onUnsavedHandOver(listener: (failure: WriteRefused | undefined) => void): () => void { return this.handOver.onSettled(listener); }

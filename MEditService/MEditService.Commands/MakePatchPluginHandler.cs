@@ -52,17 +52,18 @@ public sealed class MakePatchPluginHandler
             return Refused(TreeCompile.RecordsDoNotParse(plugin, unmade));
 
         PatchRefused.AsCreate? landedAtPath = null;
+        using var writing = _held.Writing([plugin]);
         var made = await _compile.CompileAsync(registered, tree, loadOrder, save =>
         {
-            if (replace) return save.CommitSettingAside() is { } why ? TreeCompile.NotWritten(plugin, why) : (Answer<bool, PluginCompileOutcome>)true;
-            if (save.CommitOverNoFile() is not { } landed) return true;
+            if (replace) return save.CommitSettingAside(writing) is { } why ? TreeCompile.NotWritten(plugin, why) : (Answer<bool, PluginCompileOutcome>)true;
+            if (save.CommitOverNoFile(writing) is not { } landed) return true;
             landedAtPath = new(PluginCreateRefusal.FileExists, FileAt(place, landed, name));
             return TreeCompile.NotWritten(plugin, landedAtPath.Message);
         });
         if (landedAtPath is { } refused) return refused;
         if (!made.Succeeded) return Refused(made);
 
-        await _held.ReadBack([plugin], cancel);
+        await writing.ReadBack([plugin], cancel);
         if (_adapter.SetAsideIn(place.Folder) is { Count: > 0 } setAside) _notifications.Publish(new FilesSetAsideNotification(place.Folder, setAside));
         return new PatchMade(plugin, made.Diagnostics);
     }

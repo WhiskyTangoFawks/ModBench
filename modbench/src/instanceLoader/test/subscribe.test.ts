@@ -5,7 +5,7 @@ import { fileIn, modFoldersOf } from '../../test/support/fakeInstanceAdapter';
 import { disposeLoaded, loader } from './loader';
 import { GAME_FOUND, STAMPED, filesOfMod, mod } from './instanceScene';
 import { FileConflictLookup, modOrigin, RUNTIME_OUTPUT, type StackedFile } from '../fileConflictIndex';
-import { filesChanged, type FilesChanged } from '../filesChanged';
+import { filesChanged, TOUCHING_READ, type FilesChanged } from '../filesChanged';
 import type { InstanceValue } from '../instance';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 
@@ -121,6 +121,60 @@ describe('Instance — what a read tells', () => {
   });
 });
 
+describe('Instance — what a change names (ADR-0029, Consequences, bullet 4)', () => {
+  const MODLIST = '/instance/profiles/Default/modlist.txt';
+  const dataFile = (relativePath: string) => [relativePath, { relativePath, path: `/game/Data/${relativePath}` }] as const;
+  const [dll, otherDll] = [dataFile('f4se/a.dll'), dataFile('f4se/b.dll')];
+  const [a, b] = [filesOfMod('A', 'a.dds'), filesOfMod('B', 'b.dds')];
+
+  it('names each fact the subscriber reads that changed since it was told last', async () => {
+    const { instance, fake } = loader({ mods: [mod('A')] });
+    const facts: string[][] = [];
+    instance.subscribe((_value, _sequence, told) => { facts.push([...told.facts]); }, { mods: true, profiles: true });
+    await instance.refresh([MODLIST]);
+
+    fake.read({ profiles: ['Default', 'Other'], gameName: 'Skyrim' });
+    await instance.refresh([MODLIST]);
+    fake.read({ gameName: 'Starfield' });
+    await instance.refresh([MODLIST]);
+    fake.read({ mods: [mod('A'), mod('B')] });
+    await instance.refresh([MODLIST]);
+
+    expect(facts.slice(1)).toEqual([['profiles'], ['mods']]);
+  });
+
+  it.each([
+    ['each mod whose files changed', 'filesByMod' as const, { modFiles: new Map([['A', a], ['B', filesOfMod('B', 'b.dds', 'c.dds')]]) }, ['B']],
+    ['each file the Data folder gained or lost', 'dataFolderFiles' as const, { dataFolderFiles: { kind: 'listed' as const, files: new Map([dll, otherDll]) } }, ['f4se/b.dll']],
+    ['every file of the Data folder while it is not listed', 'dataFolderFiles' as const, { dataFolderFiles: { kind: 'unresolved' as const } }, 'every'],
+  ])('names, of a fact keyed by name, %s', async (_what, fact, change, keys) => {
+    const { instance, fake } = loader({
+      ...GAME_FOUND, mods: [mod('A'), mod('B')], modFiles: new Map([['A', a], ['B', b]]), dataFolderFiles: { kind: 'listed', files: new Map([dll]) },
+    });
+    const heard: ('every' | readonly string[])[] = [];
+    instance.subscribe((_value, _sequence, told) => { heard.push(told.keys(fact)); }, { filesByMod: true, dataFolderFiles: true });
+    await instance.refresh();
+
+    fake.read(change);
+    await instance.refresh([MODLIST]);
+
+    expect(heard.slice(1)).toEqual([keys]);
+  });
+
+  it('names the origins whose own files changed among the facts asked, though a fact the subscriber reads beside them changed too', async () => {
+    const { instance, fake } = loader({ mods: [mod('A'), mod('B')], modFiles: new Map([['A', a], ['B', b]]) });
+    const heard: FilesChanged[][] = [];
+    instance.subscribe((_value, _sequence, told) => { heard.push([told.changed(), told.changed(TOUCHING_READ)]); }, { ...TOUCHING_READ, profiles: true });
+    await instance.refresh();
+
+    const gained = fileIn('/instance/mods/B', 'c.dds');
+    fake.read({ profiles: ['Default', 'Other'], modFiles: new Map([['A', a], ['B', { ...b, files: [...b.files, gained] }]]) });
+    await instance.refresh([MODLIST]);
+
+    expect(heard.at(-1)).toEqual(['every', [{ origin: modOrigin('B'), files: [gained], gained: [gained] }]]);
+  });
+});
+
 describe('Instance — what a change reads', () => {
   it('reads no file of a mod a change leaves as it was, a loose file added to the mod beside it (ADR-0029)', async () => {
     let looked = 0;
@@ -140,20 +194,20 @@ describe('Instance — what a change reads', () => {
 
 const file = (relativePath: string) => fileIn('/mods/Mod', relativePath);
 
-const READS_NAMING_NO_ARCHIVE = { filesByMod: true, foldersByMod: true, overwriteFiles: true, overwriteFolders: true, files: true, stackedCopies: true, mods: true } as const;
+const READS_NAMING_NO_ARCHIVE = { filesByMod: true, foldersByMod: true, overwriteFiles: true, overwriteFolders: true, files: true, stackedCopies: true, profiles: true } as const;
 const kept = file('a.dds');
 const before = instanceValueFixture({ filesByMod: new Map([['Mod', [kept]]]) });
 const gained = { ...before, filesByMod: new Map([['Mod', [kept, file('B.dds')]]]) };
 
 describe('what a new value changed of the origins\' files (ADR-0029, Consequences, bullet 5)', () => {
-  it.each<[string, InstanceValue | undefined, InstanceValue, FilesChanged]>([
+  it.each<[string, InstanceValue, InstanceValue, FilesChanged]>([
     ['a mod gains a file: that mod, with the file it gained alone', before, gained, [{ origin: modOrigin('Mod'), files: [file('B.dds')], gained: [file('B.dds')] }]],
     ['Overwrite gains a file: Overwrite', before, { ...before, overwriteFiles: [fileIn('/overwrite', 'o.dds')] }, [{ origin: RUNTIME_OUTPUT, files: [fileIn('/overwrite', 'o.dds')], gained: [fileIn('/overwrite', 'o.dds')] }]],
     ['a mod gains a file while an archive starts to load, though the reader names no archive: anything', before, { ...gained, loadsArchive: () => true }, 'every'],
-    ['a mod gains a file while a fact the reader reads changes: anything', before, { ...gained, mods: [] }, 'every'],
+    ['a mod gains a file while a fact the reader reads changes: anything', before, { ...gained, profiles: ['Other'] }, 'every'],
+    ['a mod gains a file while the stack and the mod order change, which the reader does not read: anything', before, { ...gained, mods: [mod('Other')], stackedCopies: new FileConflictLookup<StackedFile>() }, 'every'],
     ['the stack changes, and no origin\'s files: anything', before, { ...before, stackedCopies: new FileConflictLookup<StackedFile>() }, 'every'],
     ['nothing changes: nothing', before, { ...before }, []],
-    ['there is no value before it: anything', undefined, before, 'every'],
   ])('tells, when %s', (_case, was, now, changed) => {
     expect(filesChanged<keyof typeof READS_NAMING_NO_ARCHIVE>(was, now, READS_NAMING_NO_ARCHIVE)).toEqual(changed);
   });

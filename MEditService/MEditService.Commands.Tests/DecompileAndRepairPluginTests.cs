@@ -84,17 +84,23 @@ public sealed class DecompileAndRepairPluginHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task DecompileAndRepair_InAModWithNoRepository_HandsTheRecordIndexThePluginAndEachOtherPluginItsSourceFolderHolds_ToReadBack()
+    public async Task DecompileAndRepair_InAModWithNoRepository_HoldsEachPluginOfTheModAsWrittenFromBeforeItTouchesTheDisk_AndHandsEachItsSourceFolderHolds_ToReadBack()
     {
         var plugin = AddToNewMod(Lossless.Malformed);
         WriteCleanPlugin(_newMod, "Clean.esp");
         Load(Entry(_newMod, Malformed), Entry(_newMod, "Clean.esp"));
+        bool? repositoryWhenBegun = null;
+        _index.WhenWriting = () => repositoryWhenBegun = Directory.Exists(Path.Combine(_newMod, ".git"));
 
         await Repair(ToRepair(plugin));
 
         Assert.Equal(
             [HandedPlugin.ReadBackSource(new PluginAddress("Clean.esp", NewModName)), HandedPlugin.ReadBackSource(plugin)],
             Assert.Single(_index.Hands).Require().OrderBy(handed => handed.Plugin.Name, StringComparer.Ordinal));
+        var (malformed, clean) = ($"{Malformed} ({NewModName})", $"Clean.esp ({NewModName})");
+        Assert.Equal(
+            ((bool?)false, $"writing {malformed}, {clean} | hand {malformed}, {clean} | written {malformed}, {clean}"),
+            (repositoryWhenBegun, string.Join(" | ", _index.Steps)));
     }
 
     [Fact]
@@ -321,6 +327,34 @@ public sealed class DecompileAndRepairPluginHandlerTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(_newMod, ".git")));
     }
 
+    [Fact]
+    public void TheDiagnoses_NameThePluginsDecompileAndRepairMustTakeBesideEachPlugin_AndNoneWhereItRefusesThePluginWhateverIsNamed()
+    {
+        Load(
+            Entry(_sourceMod, "First.esp"), Entry(_sourceMod, "Sibling.esp"),
+            Entry(_newMod, "Repairable.esp"), Entry(_newMod, "NoRepair.esp"), Entry(_newMod, "Clean.esp"),
+            Entry(_dataFolder, "Loose.esp") with { Origin = PluginOrigin.DataDirectory });
+        _index.Diagnoses =
+        [
+            Diagnosis("First.esp", SourceModName), Diagnosis("Sibling.esp", SourceModName),
+            Diagnosis("Repairable.esp", NewModName), Diagnosis("NoRepair.esp", NewModName), Diagnosis("NoRepair.esp", NewModName, repairable: false),
+            Diagnosis("Loose.esp", PluginOrigin.DataDirectory),
+        ];
+
+        Assert.True(TestEditService.Over(_holder, index: _index.Queries).GetRequiredService<PluginDiagnoses>().Get(CancellationToken.None)
+            .Holds(out var diagnoses, out var refused), refused?.Message);
+
+        Assert.Equal(
+            [
+                ("First.esp", "[]"), ("Sibling.esp", "[]"),
+                ("Repairable.esp", "[NoRepair.esp]"), ("NoRepair.esp", "none"), ("NoRepair.esp", "none"),
+                ("Loose.esp", "none"),
+            ],
+            diagnoses.Select(diagnosis => (diagnosis.Plugin, diagnosis.RepairedWith is { } with ? $"[{string.Join(", ", with.Select(plugin => plugin.Name))}]" : "none")));
+    }
+
+    private static LoadOrderDiagnosis Diagnosis(string plugin, string origin, bool repairable = true) => new(plugin, origin, "short", repairable);
+
     private static MalformationFixture Lossless => MalformationFixtures.ShortRegion;
 
     private static MalformationFixture NoRepairFixture => MalformationFixtures.All.Single(f => f.Malformation == "EntryPointParameterOfAnotherType");
@@ -433,10 +467,10 @@ public sealed class DecompileAndRepairPluginHandlerTests : IDisposable
 
     private sealed class LeavingTheRepairUnmade(IPluginAdapter inner) : DelegatingPluginAdapter(inner)
     {
-        public override Answer<RepairedPlugin, PluginFailure> WriteRepaired(string pluginPath, string destinationPath, GameRelease gameRelease)
+        public override Answer<RepairedPlugin, PluginFailure> WriteRepaired(string pluginPath, ScratchPlugin destination, GameRelease gameRelease)
         {
-            var written = base.WriteRepaired(pluginPath, destinationPath, gameRelease);
-            File.Copy(pluginPath, destinationPath, overwrite: true);
+            var written = base.WriteRepaired(pluginPath, destination, gameRelease);
+            if (written.Holds(out var repaired, out _)) File.Copy(pluginPath, repaired.Path, overwrite: true);
             return written;
         }
 
@@ -445,12 +479,13 @@ public sealed class DecompileAndRepairPluginHandlerTests : IDisposable
 
     private sealed class RepairWrittenWithAnUnplannedRecord(IPluginAdapter inner) : DelegatingPluginAdapter(inner)
     {
-        public override Answer<RepairedPlugin, PluginFailure> WriteRepaired(string pluginPath, string destinationPath, GameRelease gameRelease)
+        public override Answer<RepairedPlugin, PluginFailure> WriteRepaired(string pluginPath, ScratchPlugin destination, GameRelease gameRelease)
         {
-            var written = base.WriteRepaired(pluginPath, destinationPath, gameRelease);
-            var mod = Fallout4Mod.CreateFromBinary(new ModPath(destinationPath), Fallout4Release.Fallout4);
+            var written = base.WriteRepaired(pluginPath, destination, gameRelease);
+            if (!written.Holds(out var repaired, out _)) return written;
+            var mod = Fallout4Mod.CreateFromBinary(new ModPath(repaired.Path), Fallout4Release.Fallout4);
             mod.Npcs.AddNew("Unplanned");
-            mod.WriteToBinary(destinationPath);
+            mod.WriteToBinary(repaired.Path);
             return written;
         }
     }

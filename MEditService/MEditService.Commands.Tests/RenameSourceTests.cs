@@ -263,6 +263,17 @@ public sealed class RenameSourceHandlerTests : IDisposable
     }
 
     [Fact]
+    public void MoveLastWritten_HoldsThePluginsOfItsRepositoryAsWritten_WhileItMovesTheRefs()
+    {
+        var index = HandedWrites.Create();
+
+        TestEditService.Over(_holder, index: index.Queries).GetRequiredService<MoveLastWrittenHandler>().MoveLastWritten(Old, Old.Name, "New.esp");
+
+        const string SourceMod = "Old.esp (SourceMod), Patch.esp (SourceMod), Loose.esp (SourceMod)";
+        Assert.Equal($"writing {SourceMod} | written {SourceMod}", string.Join(" | ", index.Steps));
+    }
+
+    [Fact]
     public void MoveLastWritten_WhenGitRefusesTheRefUpdate_RefusesIt()
     {
         GitHooks.RefuseRefUpdates(_sourceMod);

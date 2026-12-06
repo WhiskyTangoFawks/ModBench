@@ -47,29 +47,24 @@ public sealed class CloneSubmodulesHandler
     /// a clone made.</summary>
     public async Task<CloneSubmodulesResult> Clone(IReadOnlyList<Submodule> submodules, CancellationToken cancel)
     {
-        var ((cloned, refused), written) = WrittenFiles.Of(() => CloneEach(submodules, cancel));
+        using var writing = _held.Writing(submodules.SelectMany(submodule => SourcedFrom(submodule.Folder)));
+        var ((cloned, refused), written) = WrittenFiles.Of(() => CloneEach(writing, submodules, cancel));
         var sourcing = cloned.ToDictionary(submodule => submodule.Folder, submodule => SourcedFrom(submodule.Folder));
         foreach (var folder in sourcing.Where(sourced => sourced.Value.Count == 0).Select(sourced => sourced.Key))
             _held.Unread($"the load order names no plugin source in {folder}, so its plugins' rows are read from their binaries.");
-        await _held.ReadBackSource(sourcing.Values.SelectMany(plugins => plugins), cancel);
+        await writing.ReadBackSource(sourcing.Values.SelectMany(plugins => plugins), cancel);
         return new CloneSubmodulesResult(cloned, refused, written);
     }
 
-    private List<PluginAddress> SourcedFrom(string folder) =>
-        [.. _loadOrder.Current.Plugins
-            .Where(plugin => plugin.Provider is PluginProvider.FromMod { SourceFolder: { } sourceFolder }
-                && string.Equals(Unslashed(folder), Unslashed(sourceFolder), FilePaths.Comparison))
-            .Select(plugin => plugin.Key)];
+    private List<PluginAddress> SourcedFrom(string folder) => HandedPlugins.SourcedFrom(_loadOrder.Current, folder);
 
-    private static string Unslashed(string folder) => folder.TrimEnd('/', '\\');
-
-    private (List<SubmoduleCloned> Cloned, List<SubmoduleNotCloned> Refused) CloneEach(IReadOnlyList<Submodule> submodules, CancellationToken cancel)
+    private (List<SubmoduleCloned> Cloned, List<SubmoduleNotCloned> Refused) CloneEach(OwnWriteMark mark, IReadOnlyList<Submodule> submodules, CancellationToken cancel)
     {
         List<SubmoduleCloned> cloned = [];
         List<SubmoduleNotCloned> refused = [];
         foreach (var submodule in submodules)
         {
-            if (!_source.CommitAtHead(submodule, cancel).Holds(out var head, out var failure))
+            if (!_source.CommitAtHead(mark, submodule, cancel).Holds(out var head, out var failure))
                 refused.Add(new SubmoduleNotCloned(submodule.Folder, CloneRefusal.NotCloned, failure.Reason));
             else if (head.Commit != submodule.Pin)
                 refused.Add(new SubmoduleNotCloned(

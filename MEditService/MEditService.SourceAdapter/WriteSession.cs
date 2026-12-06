@@ -70,13 +70,15 @@ internal sealed class WriteSession : IWriteSession, ISourceFiles
         }
     }
 
-    public SourceFailure? Write() => WriteThen(() => null);
+    public SourceFailure? Write(OwnWriteMark mark) => WriteThen(mark, () => null);
 
-    public SourceFailure? WriteThen(Func<SourceFailure?> following)
+    public SourceFailure? WriteThen(OwnWriteMark mark, Func<SourceFailure?> following)
     {
         if (_writing) throw new InvalidOperationException("Write waits for Atomically to end: the changes inside it may still be put back.");
         var (moves, deletions, documents) = Changes;
-        var held = moves.SelectMany(move => new[] { move.From, move.To }).Concat(deletions).Concat(documents.Select(document => document.Path))
+        List<string> paths = [.. moves.SelectMany(move => new[] { move.From, move.To }), .. deletions, .. documents.Select(document => document.Path)];
+        foreach (var path in paths) _repository.RequireWritten(mark, path);
+        var held = paths
             .SelectMany(_unsaved.HeldAtOrUnder)
             .Distinct(StringComparer.Ordinal)
             .ToList();

@@ -18,7 +18,7 @@ import { modSyncOn } from '../mods/modSync';
 import { createPlugins, PLUGINS_KEY_ARGS } from '../plugins';
 import { modSyncOver } from '../modCommands/modCommands';
 import { fileReadsOver, pluginSyncOver } from '../pluginCommands/plugins';
-import { pluginCommandsWith } from './support/pluginCommandsWith';
+import { pluginCommandsWith, NO_ACTIVE } from './support/pluginCommandsWith';
 import { NO_MOD_STATUSES } from './support/noModStatuses';
 import { adapterOver } from './support/adapterOver';
 import { fakeWorkspace } from './support/fakeWorkspace';
@@ -376,7 +376,7 @@ export async function costOf(mods: number, gesture: Gesture): Promise<Cost & {
   const pluginsView = pluginsBox.onInstance({
     instance: pluginsInstance, commands: pluginCommandsWith(adapter), modStatuses: NO_MOD_STATUSES,
     fileReads: pending.tracked(fileReadsOver(adapter, (path) => fileAt(instance.value, path))),
-    syncPlugins: pending.tracked({ run: pluginSyncOver(adapter, counted) }).run,
+    syncPlugins: pending.tracked({ run: pluginSyncOver(adapter, counted, NO_ACTIVE) }).run,
   });
   const pluginsTree = present(treeViews.mock.calls.find(([id]) => id === PLUGINS_KEY_ARGS.view), 'the Plugins view')[1].treeDataProvider;
   const owned = [landingSubscription, statusing, statuses, open, modsTree, ...decorations, ...conflictTable, pluginsView, pluginsBox];

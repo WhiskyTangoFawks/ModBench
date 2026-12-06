@@ -17,19 +17,19 @@ export type OriginsChange = 'every' | {
   readonly own: Exclude<FilesChanged, 'every'>;
 };
 
-// The change a new value makes, from what the Instance told of the origins' files since `before`: each origin whose own files
-// changed, and each that provides a path they gained or lost.
-function changeOf(before: Touching | undefined, after: Touching, own: FilesChanged): OriginsChange {
-  if (own === 'every' || before === undefined) return 'every';
+// Each origin whose own files changed, and each that provides a path they gained or lost. Any other provided it before too,
+// as the Instance tells a change of the mod order with the stack as anything.
+function changeOf(after: Touching, own: FilesChanged): OriginsChange {
+  if (own === 'every') return 'every';
   const touched = new Map(own.map(({ origin }) => [originKey(origin), origin]));
   const paths = new Set(own.flatMap(({ files }) => files.map(({ relativePath }) => relativePath)));
-  for (const path of paths) for (const origin of [before, after].flatMap((value) => providersAt(value, path))) touched.set(originKey(origin), origin);
+  for (const path of paths) for (const origin of providersAt(after, path)) touched.set(originKey(origin), origin);
   return { origins: [...touched.values()], paths, own };
 }
 
 /** The origins whose rows a told value changes, as `changeOf` tells them. */
-export function originsTouched(after: Touching, { before, changed }: Pick<Told<keyof Touching>, 'before' | 'changed'>): 'every' | readonly FileOrigin[] {
-  const change = changeOf(before, after, changed());
+export function originsTouched(after: Touching, { changed }: Pick<Told<keyof Touching>, 'changed'>): 'every' | readonly FileOrigin[] {
+  const change = changeOf(after, changed());
   return change === 'every' ? 'every' : change.origins;
 }
 
@@ -104,7 +104,7 @@ export function rowsFollowing<D, K extends keyof InstanceValue>(
 ): { readonly subscription: { dispose(): unknown }; readonly held: () => RowsByOwner<D> } {
   let derived = false;
   const subscription = instance.subscribe((value, _sequence, told) => {
-    const change = derived ? changeOf(told.before, value, told.changed()) : 'every';
+    const change = derived ? changeOf(value, told.changed()) : 'every';
     if (change === 'every') rows.clear();
     derived = true;
     const changed = rows.hold(ownedAgain(value, change));

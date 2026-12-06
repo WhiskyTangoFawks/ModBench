@@ -47,17 +47,17 @@ function ownChanged(origin: FileOrigin, was: readonly OriginFile[], now: readonl
 }
 
 /** What a new value changed of the origins' files. Anything while the archives or another fact `reads` names changed, or
- *  the stack changed with no origin's files. */
+ *  the stack changed with no origin's files or with the mod order. */
 export function filesChanged<K extends keyof InstanceValue>(
-  before: Pick<InstanceValue, K> & Touching | undefined, after: Pick<InstanceValue, K> & Touching, reads: Readonly<Partial<Record<K, true>>>,
+  before: Pick<InstanceValue, K | 'mods'> & Touching, after: Pick<InstanceValue, K | 'mods'> & Touching, reads: Readonly<Partial<Record<K, true>>>,
 ): FilesChanged {
-  if (before === undefined || changedBeyond(before, after, reads)) return 'every';
+  if (changedBeyond(before, after, reads)) return 'every';
   const mods = [...new Set([...changedKeys(after.filesByMod, before.filesByMod), ...changedKeys(after.foldersByMod, before.foldersByMod)])];
   const overwrite = before.overwriteFiles !== after.overwriteFiles || before.overwriteFolders !== after.overwriteFolders;
   const own = [
     ...mods.map((name) => ownChanged(modOrigin(name), before.filesByMod.get(name) ?? [], after.filesByMod.get(name) ?? [])),
     ...overwrite ? [ownChanged(RUNTIME_OUTPUT, before.overwriteFiles, after.overwriteFiles)] : [],
   ];
-  if (own.length > 0) return own;
-  return before.files === after.files && before.stackedCopies === after.stackedCopies ? [] : 'every';
+  const stackAsItWas = before.files === after.files && before.stackedCopies === after.stackedCopies;
+  return stackAsItWas || (own.length > 0 && before.mods === after.mods) ? own : 'every';
 }

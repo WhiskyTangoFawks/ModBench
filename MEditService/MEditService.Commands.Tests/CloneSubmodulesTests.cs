@@ -50,7 +50,7 @@ public sealed class CloneSubmodulesHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task AClone_HandsTheRecordIndexEachPluginWhoseSourceFolderItMade_ToReadBack()
+    public async Task AClone_HoldsEachPluginOfTheFolderAsWrittenFromBeforeItTouchesTheDisk_AndHandsEachWhoseSourceFolderItMade_ToReadBack()
     {
         var pin = _submodule.Commit(("build.json", "{\"files\": []}"));
         _submodule.Pin(pin);
@@ -62,10 +62,13 @@ public sealed class CloneSubmodulesHandlerTests : IDisposable
                 NamedProvider: new PluginProvider.FromMod("Cloned", modFolder, _submodule.Folder)),
         ]));
         var index = HandedWrites.Create();
+        bool? clonedWhenBegun = null;
+        index.WhenWriting = () => clonedWhenBegun = File.Exists(Path.Combine(_submodule.Folder, "build.json"));
 
         await TestEditService.CloneSubmodulesHandler(holder, index.Queries).Clone([new Submodule(_submodule.Folder, pin, null)], CancellationToken.None);
 
         Assert.Equal([HandedPlugin.ReadBackSource(new PluginAddress("Cloned.esp", "Cloned"))], Assert.Single(index.Hands).Require());
+        Assert.Equal(((bool?)false, "writing Cloned.esp (Cloned) | hand Cloned.esp (Cloned) | written Cloned.esp (Cloned)"), (clonedWhenBegun, string.Join(" | ", index.Steps)));
     }
 
     [Fact]

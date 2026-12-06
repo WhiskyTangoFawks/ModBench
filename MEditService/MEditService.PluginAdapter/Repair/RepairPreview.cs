@@ -6,7 +6,10 @@ namespace MEditService.PluginAdapter.Repair;
 public sealed record MalformationScan(IReadOnlyList<RepairPreview> AtFailure, IReadOnlyList<RepairPreview> Elsewhere);
 
 /// <summary>A diagnosis of a malformed record, and the change that repairs it; null when no repair answers it.</summary>
-public sealed record RepairPreview(PluginDiagnosis Diagnosis, RepairChange? Change);
+public sealed record RepairPreview(PluginDiagnosis Diagnosis, RepairChange? Change)
+{
+    public bool Repairable => Change is not null;
+}
 
 /// <summary>What a repair changes in its record, naming any data it drops.</summary>
 public sealed record RepairChange(string Description);

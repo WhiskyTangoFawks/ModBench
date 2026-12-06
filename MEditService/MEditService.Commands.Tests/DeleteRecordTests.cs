@@ -137,4 +137,18 @@ public sealed class ScriptRecordDeleteTests
         var handed = Assert.Single(Assert.Single(mod.Index.Hands).Require());
         Assert.Equal((mod.Plugin, file, 0), (handed.Plugin, Assert.Single(handed.Files.Require()), handed.Documents.Count));
     }
+
+    [Fact]
+    public void ADelete_HoldsItsPluginAsWritten_FromBeforeItTouchesTheDisk_UntilItsHandIsAsked()
+    {
+        using var mod = SourceEditFixture.CompiledPlugin();
+        var file = Path.Combine(mod.ModFolder, mod.DocumentFile(mod.Npc.ToString()).Require());
+        bool? fileWhenBegun = null;
+        mod.Index.WhenWriting = () => fileWhenBegun = File.Exists(file);
+
+        Delete(mod, mod.Npc.ToString());
+
+        var plugin = $"{mod.Plugin.Name} ({mod.Plugin.Origin})";
+        Assert.Equal(((bool?)true, $"writing {plugin} | hand {plugin} | written {plugin}"), (fileWhenBegun, string.Join(" | ", mod.Index.Steps)));
+    }
 }

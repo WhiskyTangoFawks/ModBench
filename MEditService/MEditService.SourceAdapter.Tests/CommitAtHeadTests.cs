@@ -19,7 +19,7 @@ public sealed class SourceCloneUnderUserGitConfigTests : IDisposable
         submodule.Pin(release);
 
         UserGitConfig.With("clone.defaultRemoteName", "upstream", () =>
-            TestAdapters.Source().CommitAtHead(new Submodule(submodule.Folder, release, null), CancellationToken.None).Value());
+            TestAdapters.Source().CommitAtHead(TestMarks.Unheld, new Submodule(submodule.Folder, release, null), CancellationToken.None).Value());
 
         Assert.Equal(release, PinnedSubmodule.Git(submodule.Folder, "rev-parse", "main").Trim());
     }
@@ -34,7 +34,7 @@ public sealed class CommitAtHeadOfASubmoduleTests : PinnedSourceSubmodule
         Directory.CreateDirectory(SourceFolder);
         Assert.Null(TestAdapters.Source().Init(SourceFolder, SourceInits.BuildFile, [], [], commit: false));
 
-        var failure = TestAdapters.Source().CommitAtHead(new Submodule(SourceFolder, _commits["first"], null), CancellationToken.None).Stopped();
+        var failure = TestAdapters.Source().CommitAtHead(TestMarks.Unheld, new Submodule(SourceFolder, _commits["first"], null), CancellationToken.None).Stopped();
 
         Assert.Equal($"'{SourceFolder}' holds no commit.", Assert.IsType<SourceFailure.Unreadable>(failure).Reason);
     }

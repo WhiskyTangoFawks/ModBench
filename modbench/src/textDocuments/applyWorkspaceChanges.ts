@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import type { OwnWrite } from '../ports/writeSink';
 
 /** A file or folder a change moves. */
 export interface FileMove { from: vscode.Uri; to: vscode.Uri }
@@ -11,6 +12,16 @@ export interface WorkspaceChanges {
 }
 
 const within = (path: string, folder: string) => path === folder || path.startsWith(`${folder}/`) || path.startsWith(`${folder}\\`);
+
+type TellWrite = (paths: readonly string[]) => Promise<OwnWrite>;
+
+let tellWrite: TellWrite | undefined;
+
+/** Sets whom every workspace change tells of its write before VS Code applies it, as a language client tells its server. */
+export function surfaceToldWrites(tell: TellWrite): { dispose: () => void } {
+  tellWrite = tell;
+  return { dispose: () => { tellWrite = undefined; } };
+}
 
 /** Applies the changes as one workspace edit, a refactoring: VS Code saves as it does for any other. A document keeps its last text; one a later item deletes is not written. `moving` answers its undo. */
 export async function applyWorkspaceChanges(
@@ -41,15 +52,18 @@ export async function applyWorkspaceChanges(
     }
   });
 
-  options.writing?.(items.flatMap(({ moves, deletions, documents }) => [
+  const paths = items.flatMap(({ moves, deletions, documents }) => [
     ...moves.flatMap(({ from, to }) => [from, to]), ...deletions, ...documents.map(({ path }) => path),
-  ]));
+  ]);
+  options.writing?.(paths);
+  const told = await tellWrite?.(paths);
   const notMoving = options.moving?.(moves);
   let applied = false;
   try {
     applied = await vscode.workspace.applyEdit(changes, { isRefactoring: true });
   } finally {
     if (!applied) notMoving?.();
+    await told?.end();
   }
   if (!applied) throw new Error('VS Code did not apply the changes.');
 }

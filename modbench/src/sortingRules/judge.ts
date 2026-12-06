@@ -1,16 +1,38 @@
 import type { SuggestedMove } from './suggestedMove';
 import type { RuleLevel, RuleSource } from './lootMetadata';
 
-interface PluginFacts {
+export interface PluginFacts {
   origin: string;
   masters: readonly string[];
   blueprint: boolean;
   /** Whether the game loads it as a master, by its master flag or its extension. */
   master: boolean;
+  description: string;
 }
 
 /** `undefined` while mEdit cannot say, and a rule that needs the answer is not judged. */
 export type PluginFactsOf = (filename: string) => PluginFacts | undefined;
+
+/** A plugin mEdit has read, by its file name. */
+export type ReadPlugin = PluginFacts & { readonly filename: string };
+
+/** ADR-0026, over `read`: the active plugin of a name is the one of the origin `activeOrigin` gives. With none active, the
+ *  only plugin of the name. */
+export function judgedFacts(read: Iterable<ReadPlugin>, activeOrigin: (filename: string) => string | undefined): PluginFactsOf {
+  const copiesOf = new Map<string, ReadPlugin[]>();
+  for (const plugin of read) {
+    const copies = copiesOf.get(fold(plugin.filename)) ?? [];
+    copies.push(plugin);
+    copiesOf.set(fold(plugin.filename), copies);
+  }
+  return (filename) => {
+    const copies = copiesOf.get(fold(filename)) ?? [];
+    const origin = activeOrigin(filename);
+    if (origin !== undefined) return copies.find((copy) => fold(copy.origin) === fold(origin));
+    const [only, ...more] = copies;
+    return more.length === 0 ? only : undefined;
+  };
+}
 
 export interface PluginRef {
   origin: string;
@@ -32,7 +54,7 @@ export interface BrokenRule {
 }
 
 // ADR-0012: the game compares a plugin's filename without case.
-const fold = (filename: string): string => filename.toLowerCase();
+export const fold = (filename: string): string => filename.toLowerCase();
 
 const refOf = (filename: string, facts: PluginFacts): PluginRef => ({ origin: facts.origin, filename });
 
@@ -41,24 +63,18 @@ const isBlueprintMaster = (facts: PluginFacts | undefined): boolean => facts?.ma
 
 const lists = (facts: PluginFacts | undefined, master: string): boolean => facts?.masters.some((name) => fold(name) === fold(master)) === true;
 
-interface Reading {
-  factsOf: PluginFactsOf;
-  /** Whether the game loads it: a line that is not active is judged where it would load, and moves no other plugin. */
-  loads: (filename: string) => boolean;
-}
-
 // libloadorder's read of plugins.txt (load_order/mutable.rs). A plugin mEdit has not read loads as one that is no master.
-function gameOrder(loadedWithNoLine: readonly string[], lines: readonly string[], { factsOf, loads }: Reading): { order: string[]; hoistedBy: Map<string, string> } {
+function gameOrder(loadedWithNoLine: readonly string[], lines: readonly string[], factsOf: PluginFactsOf): { order: string[]; hoistedBy: Map<string, string> } {
   const order = [...loadedWithNoLine.filter((name) => !isBlueprintMaster(factsOf(name))), ...loadedWithNoLine.filter((name) => isBlueprintMaster(factsOf(name)))];
   const hoistedBy = new Map<string, string>();
   for (const line of lines) {
     const canHoist = isBlueprintMaster(factsOf(line)) ? isBlueprintMaster : isMasterFile;
-    const at = order.findIndex((other) => loads(other) && canHoist(factsOf(other)) && lists(factsOf(other), line));
+    const at = order.findIndex((other) => canHoist(factsOf(other)) && lists(factsOf(other), line));
     const by = order[at];
     if (by !== undefined) hoistedBy.set(line, by);
     order.splice(by === undefined ? insertionIndex(order, line, factsOf) : at, 0, line);
   }
-  for (const [hoisted, by] of hoistMasters(order, { factsOf, loads })) hoistedBy.set(hoisted, by);
+  for (const [hoisted, by] of hoistMasters(order, factsOf)) hoistedBy.set(hoisted, by);
   return { order, hoistedBy };
 }
 
@@ -73,11 +89,11 @@ function insertionIndex(order: readonly string[], plugin: string, factsOf: Plugi
   return first(isBlueprintMaster);
 }
 
-function hoistMasters(order: string[], { factsOf, loads }: Reading): [hoisted: string, by: string][] {
+function hoistMasters(order: string[], factsOf: PluginFactsOf): [hoisted: string, by: string][] {
   const moves = new Map<number, { to: number; by: string }>();
   order.forEach((plugin, index) => {
     const facts = factsOf(plugin);
-    if (!loads(plugin) || !isMasterFile(facts)) return;
+    if (!isMasterFile(facts)) return;
     for (const master of facts?.masters ?? []) {
       const at = order.findIndex((other) => fold(other) === fold(master) && (isBlueprintMaster(facts) || !isBlueprintMaster(factsOf(other))));
       if (at > index && !moves.has(at)) moves.set(at, { to: index, by: plugin });
@@ -97,12 +113,12 @@ const NOT_LISTED_THERE = 'not where plugins.txt lists it.';
 
 // A plugin that is not a blueprint master passes a blueprint master only as that blueprint master moves to load last.
 function brokenGameMoves(
-  loadedWithNoLine: readonly string[], lines: readonly string[], { order, hoistedBy }: ReturnType<typeof gameOrder>, { factsOf, loads }: Reading,
+  loadedWithNoLine: readonly string[], lines: readonly string[], { order, hoistedBy }: ReturnType<typeof gameOrder>, factsOf: PluginFactsOf,
 ): BrokenRule[] {
   const listed = [...loadedWithNoLine, ...lines];
   const loadedAt = new Map(order.map((name, index) => [name, index] as const));
   const loadsBefore = (a: string, b: string): boolean => (loadedAt.get(a) ?? -1) < (loadedAt.get(b) ?? -1);
-  const passable = (other: string): boolean => loads(other) && factsOf(other) !== undefined;
+  const passable = (other: string): boolean => factsOf(other) !== undefined;
   return lines.flatMap((plugin, index): BrokenRule[] => {
     const facts = factsOf(plugin);
     if (facts === undefined) return [];
@@ -126,8 +142,8 @@ function brokenGameMoves(
 }
 
 // A plugin that is not a blueprint master holds no master rule against a blueprint master, which the game loads last.
-function brokenMasters(order: readonly string[], { factsOf, loads }: Reading): BrokenRule[] {
-  const at = new Map(order.flatMap((filename, index) => (loads(filename) ? [[fold(filename), index] as const] : [])));
+function brokenMasters(order: readonly string[], factsOf: PluginFactsOf): BrokenRule[] {
+  const at = new Map(order.map((filename, index) => [fold(filename), index] as const));
   return order.flatMap((plugin, index): BrokenRule[] => {
     const facts = factsOf(plugin);
     if (facts === undefined) return [];
@@ -143,8 +159,6 @@ function brokenMasters(order: readonly string[], { factsOf, loads }: Reading): B
       const masterFacts = factsOf(master);
       if (masterFacts === undefined || masterAt < index) return [];
       if (isBlueprintMaster(masterFacts) && !isBlueprintMaster(facts)) return [];
-      // Were it active, the game would hoist its masters above a master that is not.
-      if (!loads(plugin) && isMasterFile(facts)) return [];
       return [{
         rule: 'master', level: 'error', plugins: [refOf(master, masterFacts), refOf(plugin, facts)],
         reason: `"${master}" is a master of "${plugin}", so it must load before it.`,
@@ -153,13 +167,9 @@ function brokenMasters(order: readonly string[], { factsOf, loads }: Reading): B
   });
 }
 
-/** The order the game loads the plugins it loads with no line, then plugins.txt's `lines`, in, and the game's sorting rules
- *  that order breaks. The game loads a line only while it is active. */
-export function judge(
-  loadedWithNoLine: readonly string[], lines: readonly string[], factsOf: PluginFactsOf, isActive: (filename: string) => boolean = () => true,
-): { order: string[]; broken: BrokenRule[] } {
-  const noLine = new Set(loadedWithNoLine);
-  const reading: Reading = { factsOf, loads: (filename) => noLine.has(filename) || isActive(filename) };
-  const game = gameOrder(loadedWithNoLine, lines, reading);
-  return { order: game.order, broken: [...brokenMasters(game.order, reading), ...brokenGameMoves(loadedWithNoLine, lines, game, reading)] };
+/** The order the game loads the plugins it loads with no line, then `lines`, the plugins.txt lines it loads, in, and the
+ *  game's sorting rules that order breaks. */
+export function judge(loadedWithNoLine: readonly string[], lines: readonly string[], factsOf: PluginFactsOf): { order: string[]; broken: BrokenRule[] } {
+  const game = gameOrder(loadedWithNoLine, lines, factsOf);
+  return { order: game.order, broken: [...brokenMasters(game.order, factsOf), ...brokenGameMoves(loadedWithNoLine, lines, game, factsOf)] };
 }

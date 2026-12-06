@@ -5,6 +5,7 @@ import { gameReleaseForGame } from '../tables/gamePaths';
 import type { EntryRef, FileOrigin, Mod, OriginFile, OriginFolder, Separator } from '../instanceLoader/instance';
 import { tagsHeldAt } from './tagsHeldAt';
 import { modNameOf } from '../instanceLoader/modName';
+import { TOUCHING_READ } from '../instanceLoader/filesChanged';
 import { fileOrderConflictOf, modOrigin, OVERWRITE_LABEL, RUNTIME_OUTPUT } from '../instanceLoader/fileConflictIndex';
 import { modEntryOf, originsTouched } from './originsTouched';
 import { instanceMessages, MESSAGE_READS, type InstanceOf, type ModGroup, type ModGroups, type Told } from '../instanceLoader/instance';
@@ -39,9 +40,8 @@ function isDraggedRows(value: unknown): value is DraggedRows {
 }
 
 const TREE_READS = {
-  ...MESSAGE_READS, mods: true, modGroups: true, modNames: true, holdsRepository: true, gameName: true, dataFolderFiles: true, stackedCopies: true, plugins: true,
-  overwriteFiles: true, overwriteFolders: true, filesByMod: true, foldersByMod: true, listedSourceMods: true, paths: true, publisherConfiguration: true,
-  files: true, archiveContents: true, loadsArchive: true,
+  ...MESSAGE_READS, ...TOUCHING_READ, mods: true, modGroups: true, modNames: true, holdsRepository: true, gameName: true, dataFolderFiles: true, plugins: true,
+  listedSourceMods: true, paths: true, publisherConfiguration: true,
 } as const;
 
 type TreeInstance = InstanceOf<keyof typeof TREE_READS>;

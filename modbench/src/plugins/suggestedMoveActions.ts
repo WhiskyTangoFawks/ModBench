@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import type { OfferedMove } from '../pluginCommands/pluginOrder';
+import type { OfferedMove } from '../sortingRules/judgeOrder';
 import { chosenMoveOf } from './applySuggestedMoveCommand';
 
 interface SuggestedMoveActionsDeps {
