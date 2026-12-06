@@ -58,7 +58,8 @@ public static class Jobs {
     var oneProcess = new BasicLimits { LimitFlags = JOB_OBJECT_LIMIT_ACTIVE_PROCESS, ActiveProcessLimit = 1 };
     SetInformationJobObject(job, JobObjectBasicLimitInformation, ref oneProcess, Marshal.SizeOf(oneProcess));
     List<IntPtr> running;
-    // TerminateJobObject ends only the programs the job holds as it runs, so the job is listed again until it holds none.
+    // The limit bars a program only while the job counts one, and a terminate may leave it counting none as a start is
+    // under way, so the job is listed again until it holds none.
     do {
       running = Opened(job);
       TerminateJobObject(job, 1);
