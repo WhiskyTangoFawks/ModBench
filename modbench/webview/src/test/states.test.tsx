@@ -160,6 +160,13 @@ describe('RecordPanel — incomplete-comparison banner', () => {
     expect(screen.getByRole('progressbar')).toBeInTheDocument();
   });
 
+  it('draws the bar on the gone branch while the comparison is incomplete', async () => {
+    renderPanel(compareResult, { load: vi.fn().mockResolvedValue(loaded(null, { gone: ['000001:Fallout4.esm'], comparisonComplete: false })) });
+
+    await waitFor(() => screen.getByText(/is gone/));
+    expect(screen.getByRole('progressbar')).toBeInTheDocument();
+  });
+
   it('a panel already open when the sweep lands reads again and reflects settled data, not just clears its banner over stale content', async () => {
     const load = vi.fn()
       .mockResolvedValueOnce(loaded(compareResult, { plugins: pluginsResponse, comparisonComplete: false }))

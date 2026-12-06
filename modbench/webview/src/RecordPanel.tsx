@@ -58,7 +58,6 @@ export function RecordPanel({ client }: Readonly<{ client: RecordPanelClient }>)
   const [comparisonComplete, setComparisonComplete] = useState(true);
   // The words above the grid, as the host gave them with the last read it answered.
   const [message, setMessage] = useState<string | undefined>(undefined);
-  // The instance may be late, which the progress bar follows on every branch (common.md, States 11).
   const [instanceLate, setInstanceLate] = useState(false);
   const [fileColumn, setFileColumn] = useState<ColumnKey | undefined>(undefined);
   const [fileCopyAlone, setFileCopyAlone] = useState(false);
@@ -310,7 +309,7 @@ export function RecordPanel({ client }: Readonly<{ client: RecordPanelClient }>)
     return (
       <div style={containerStyle}>
         {gone.records.join(', ')} {gone.records.length === 1 ? 'is' : 'are'} gone.{gone.copiesLacking.map(refusal => ` ${refusal}`)}{message && ` ${message}`}
-        <LateBar late={instanceLate} />
+        <LateBar late={instanceLate || !comparisonComplete} />
       </div>
     );
   }
