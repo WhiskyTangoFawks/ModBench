@@ -611,7 +611,9 @@ describe('several records opened at once', () => {
     changeNamesPlugin(client, { name: 'C.esp', origin: 'ModC' }, [KNIFE]);
     changeNamesPlugin(client, { name: 'B.esp', origin: 'ModB' }, [AMMO]);
 
-    expect(tab.webview.postMessage.mock.calls).toEqual([[expect.objectContaining({ type: 'recordLoadAnswered' })], [{ type: 'loadRecord', formKey: GUN }]]);
+    expect(tab.webview.postMessage.mock.calls).toEqual([
+      [{ type: 'instanceLate', late: false }], [expect.objectContaining({ type: 'recordLoadAnswered' })], [{ type: 'loadRecord', formKey: GUN }],
+    ]);
   });
 
   describe('refused for a copy no plugin gives', () => {

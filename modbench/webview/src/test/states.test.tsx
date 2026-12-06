@@ -145,6 +145,21 @@ describe('RecordPanel — incomplete-comparison banner', () => {
     await waitFor(() => expect(screen.queryByRole('progressbar')).not.toBeInTheDocument());
   });
 
+  it('draws a progress bar while the instance may be late, on the record, the gone and the empty branches (common.md, States 11)', async () => {
+    const load = vi.fn().mockResolvedValueOnce(loaded(compareResult)).mockResolvedValue(goneRead());
+    renderPanel(compareResult, { load });
+    tellPanel({ type: EXTENSION_TO_WEBVIEW.INSTANCE_LATE, late: true });
+    await waitFor(() => screen.getByRole('progressbar'));
+    tellPanel({ type: EXTENSION_TO_WEBVIEW.INSTANCE_LATE, late: false });
+    await waitFor(() => expect(screen.queryByRole('progressbar')).not.toBeInTheDocument());
+
+    tellPanel({ type: EXTENSION_TO_WEBVIEW.INSTANCE_LATE, late: true });
+    loadRecord();
+
+    await waitFor(() => screen.getByText(/is gone/));
+    expect(screen.getByRole('progressbar')).toBeInTheDocument();
+  });
+
   it('a panel already open when the sweep lands reads again and reflects settled data, not just clears its banner over stale content', async () => {
     const load = vi.fn()
       .mockResolvedValueOnce(loaded(compareResult, { plugins: pluginsResponse, comparisonComplete: false }))

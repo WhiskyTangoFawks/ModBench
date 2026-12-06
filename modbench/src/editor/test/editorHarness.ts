@@ -78,7 +78,7 @@ export function register({
   selection = () => [], meditClient = new InMemoryMEditClient(),
   recordViewIds = ['test.view'], modFacts = NO_MODS,
   loadOrder = { now: () => true, onChanged: () => ({ dispose: () => undefined }) },
-  reporterOf = reporter, ask = vi.fn(), instance = { refresh: () => Promise.resolve(undefined) },
+  reporterOf = reporter, ask = vi.fn(), instance = { refresh: () => Promise.resolve(undefined), mayBeLate: false, onMayBeLate: () => ({ dispose: () => undefined }) },
   sourceEditing = { applyWorkspaceChanges: () => Promise.resolve(), oneAtATime: (job) => job(), refreshSourceControlFor: () => undefined },
 }: Registered = {}) {
   const focusedView = createFocusedView();

@@ -103,8 +103,9 @@ export class RecordTab {
   /** The page asked its first read. */
   listens(): void { this.pageListens(); }
 
-  postOnceListening(message: ExtensionToWebview): void {
-    void this.listening.then(() => { this.post(message); });
+  /** Posts what `message` gives once the page listens, so a value that changed before it listened is not stale. */
+  postOnceListening(message: () => ExtensionToWebview): void {
+    void this.listening.then(() => { this.post(message()); });
   }
 
   /** The tab's gate when it shows the record `address` names, as of now. Having moved the record,

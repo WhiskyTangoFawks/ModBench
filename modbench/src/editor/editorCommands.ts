@@ -50,7 +50,7 @@ export interface EditorCommandDeps {
   // The rows selected in the view `view` names, which a key bound in that view acts on.
   selectionOf: (view: string) => readonly unknown[];
   recordWriteProgressView: string;
-  instance: Pick<Instance, 'refresh'>;
+  instance: Pick<Instance, 'refresh' | 'mayBeLate' | 'onMayBeLate'>;
   sourceEditing: SourceEditing;
   // The instance's mods, which a column header reads for its mod's repository state.
   modFacts: ModFacts;
@@ -74,6 +74,7 @@ export function registerEditorCommands(deps: EditorCommandDeps): vscode.Disposab
       return isReadFailed(indexing) ? [] : loadFailuresOf(indexing);
     },
     modFacts: deps.modFacts,
+    instance: deps.instance,
     failedReads: failedReadLog(outputChannel),
   };
   const recordEditorProvider = new RecordEditorProvider({ context, tabs, routerDeps, client: meditClient, channel: outputChannel });

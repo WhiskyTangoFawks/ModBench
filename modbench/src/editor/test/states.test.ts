@@ -10,6 +10,8 @@ import { holdsLoadOrder, changeNamesPlugin } from '../../test/support/says';
 import { settled } from '../../test/support/eventually';
 import { loadOrderComing } from '..';
 import type { RecordIndexProgress } from '../../client';
+import { FakeInstance } from '../../test/support/fakeInstance';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { activeA, aMacrotask, comparisonsAsked, COPY_PLUGIN, inactiveA, makeEditor, readAnswered, state } from './editorScene';
 
 vi.mock('vscode', () => editorVscode);
@@ -621,6 +623,22 @@ describe('what a record tab\'s webview posts', () => {
       changed.forEach((listener) => { listener(); });
 
       expect(told()).toEqual([{ type: 'modsChanged', modsByOrigin: { ModB: 'sourceMod' } }]);
+    });
+
+    it('tells the tab the instance\'s lateness the page listens to, and each change after', async () => {
+      const instance = new FakeInstance(instanceValueFixture(), 1);
+      const { openDocument } = makeEditor(client(), undefined, NO_MODS, instance);
+      const tab = await openDocument(renderedUri(GUN, 'Gun.json'), { getText: () => '{}' });
+      const lateTold = () => answered(tab).filter((message) => typeof message === 'object' && message !== null && Reflect.get(message, 'type') === 'instanceLate');
+      instance.setMayBeLate(true);
+
+      tab.receive(loadRequest);
+      await readAnswered(tab);
+      await aMacrotask();
+      expect(lateTold().at(-1)).toEqual({ type: 'instanceLate', late: true });
+      instance.setMayBeLate(false);
+
+      expect(lateTold().at(-1)).toEqual({ type: 'instanceLate', late: false });
     });
 
     it('is failed, naming the record in the Output and leaving the tab\'s title, when the comparison fails', async () => {

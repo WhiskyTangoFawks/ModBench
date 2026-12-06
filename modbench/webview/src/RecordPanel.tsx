@@ -58,6 +58,8 @@ export function RecordPanel({ client }: Readonly<{ client: RecordPanelClient }>)
   const [comparisonComplete, setComparisonComplete] = useState(true);
   // The words above the grid, as the host gave them with the last read it answered.
   const [message, setMessage] = useState<string | undefined>(undefined);
+  // The instance may be late, which the progress bar follows on every branch (common.md, States 11).
+  const [instanceLate, setInstanceLate] = useState(false);
   const [fileColumn, setFileColumn] = useState<ColumnKey | undefined>(undefined);
   const [fileCopyAlone, setFileCopyAlone] = useState(false);
   const [fileOverriddenBy, setFileOverriddenBy] = useState<string | null>(null);
@@ -259,6 +261,7 @@ export function RecordPanel({ client }: Readonly<{ client: RecordPanelClient }>)
         }
       }
       if (msg.type === EXTENSION_TO_WEBVIEW.MODS_CHANGED) setModsByOrigin(msg.modsByOrigin);
+      if (msg.type === EXTENSION_TO_WEBVIEW.INSTANCE_LATE) setInstanceLate(msg.late);
       if (msg.type === EXTENSION_TO_WEBVIEW.PASTE_INTO_CELL) pasteIntoFocused(msg.text);
       if (msg.type === EXTENSION_TO_WEBVIEW.OPEN_CELL_EDITOR) {
         const cell = scroller.current?.querySelector<HTMLElement>('[data-focused-cell]');
@@ -307,6 +310,7 @@ export function RecordPanel({ client }: Readonly<{ client: RecordPanelClient }>)
     return (
       <div style={containerStyle}>
         {gone.records.join(', ')} {gone.records.length === 1 ? 'is' : 'are'} gone.{gone.copiesLacking.map(refusal => ` ${refusal}`)}{message && ` ${message}`}
+        <LateBar late={instanceLate} />
       </div>
     );
   }
@@ -314,6 +318,7 @@ export function RecordPanel({ client }: Readonly<{ client: RecordPanelClient }>)
     return (
       <div style={{ ...containerStyle, color: error ? 'var(--vscode-errorForeground, #f44)' : fg }}>
         {error && `Failed to load: ${error}`}
+        <LateBar late={instanceLate} />
       </div>
     );
   }
@@ -388,7 +393,7 @@ export function RecordPanel({ client }: Readonly<{ client: RecordPanelClient }>)
       {/* See recordPanelIncompleteMessage. Clears itself with no user action once refresh() next
           lands a settled `comparisonComplete`. */}
       {incompleteMessage && <div style={messageStyle}>{incompleteMessage}</div>}
-      <LateBar late={incompleteMessage !== undefined} />
+      <LateBar late={instanceLate || incompleteMessage !== undefined} />
       {fileCopyAlone && <div style={messageStyle}>This file's plugin is not active: no other copy is compared.</div>}
       {/* flex:1 + minHeight:0 lets this wrapper shrink to the remaining viewport space (the
           flex-item default of min-height:auto would defeat that). overflow:auto then keeps the

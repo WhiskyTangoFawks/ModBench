@@ -21,6 +21,8 @@ export const EXTENSION_TO_WEBVIEW = {
   SHOW_COLUMNS: 'showColumns',
   // A mod's repository state changed in the instance: the origins the tab showed, read again.
   MODS_CHANGED: 'modsChanged',
+  // The instance may be late (common.md, States 11): the record panel draws its progress bar while it is.
+  INSTANCE_LATE: 'instanceLate',
   // The lens Collapse No Conflict is in, for every record panel (editor.md, Menus and keys).
   COLLAPSE_NO_CONFLICT: 'collapseNoConflict',
 } as const;
@@ -275,6 +277,7 @@ export type ExtensionToWebview =
   | { type: typeof EXTENSION_TO_WEBVIEW.PASTE_INTO_CELL; text: string }
   | { type: typeof EXTENSION_TO_WEBVIEW.SHOW_COLUMNS; columns: RecordCopy[] }
   | { type: typeof EXTENSION_TO_WEBVIEW.MODS_CHANGED; modsByOrigin: Record<string, ModRepository> }
+  | { type: typeof EXTENSION_TO_WEBVIEW.INSTANCE_LATE; late: boolean }
   | { type: typeof EXTENSION_TO_WEBVIEW.COLLAPSE_NO_CONFLICT; lens: 'off' | 'on' | 'again' };
 
 export function isString(value: unknown): value is string {
