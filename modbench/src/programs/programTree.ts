@@ -11,7 +11,7 @@ export interface ProgramTree {
 }
 
 /** How a platform holds the programs of a run and those under them. */
-export interface ProgramTrees {
+export interface PlatformTrees {
   /** A tree that ends its programs once `stopping` settles. */
   readonly treeOf: (stopping: Promise<void>) => ProgramTree;
   /** Stops every program any tree holds. */

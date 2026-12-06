@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
-import type { ProgramTree, ProgramTrees } from './programTree';
+import type { ProgramTree, PlatformTrees } from './programTree';
 
 const kill = (pid: number): void => {
   try {
@@ -73,4 +73,4 @@ function markedTree(stopping: Promise<void>): ProgramTree {
 }
 
 /** Each run's process group, and each program that holds the variable the run hands down. */
-export const LINUX_TREES: ProgramTrees = { treeOf: markedTree, stopEvery: () => killUnder(HOST_PREFIX) };
+export const LINUX_TREES: PlatformTrees = { treeOf: markedTree, stopEvery: () => killUnder(HOST_PREFIX) };

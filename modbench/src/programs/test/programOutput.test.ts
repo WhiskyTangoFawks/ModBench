@@ -52,14 +52,12 @@ describe('a program run into an output', () => {
     expect([held, next.file, readFileSync(next.file, 'utf8')]).toEqual(['first\nsecond\n', first.file, '']);
   });
 
-  const here = (folder: string): string => folder;
   it.each([
-    ['that no program of its name is on PATH', 'modbench-no-such-program', [], here, () => ({ notOnPath: true })],
-    ['why it did not start in a folder that does not exist', 'node', [], (folder: string) => join(folder, 'gone'),
-      (folder: string) => ({ notStarted: expect.stringContaining(folder) as unknown })],
-    ['why it did not start with an argument no process can take', 'node', ['a\0b'], here, () => ({ notStarted: expect.stringContaining('null bytes') as unknown })],
-  ])('answers %s', async (_case, program, args, folderOf, end) => {
-    const [folder, output] = [folderOf(aFolder()), await programsIn(aFolder()).output('Mod')];
+    ['that no program of its name is on PATH', 'modbench-no-such-program', [], '', () => ({ notOnPath: true })],
+    ['why it did not start in a folder that does not exist', 'node', [], 'gone', (folder: string) => ({ notStarted: expect.stringContaining(folder) as unknown })],
+    ['why it did not start with an argument no process can take', 'node', ['a\0b'], '', () => ({ notStarted: expect.stringContaining('null bytes') as unknown })],
+  ])('answers %s', async (_case, program, args, under, end) => {
+    const [folder, output] = [join(aFolder(), under), await programsIn(aFolder()).output('Mod')];
 
     expect(await output.run({ program, args, folder, variables: NO_VARIABLES })).toEqual(end(folder));
   });

@@ -13,7 +13,7 @@ interface ProgramRun {
   readonly args: readonly string[];
   readonly folder: string;
   readonly variables: ProgramEnvironment;
-  /** Ends the programs the runs given it started, and those under them as linuxTree.ts and windowsTree.ts find them, even
+  /** Ends the programs the runs given it started, and those under them as the platform's `PlatformTrees` finds them, even
    *  once their run has ended; a run it ends answers `stopped`. */
   readonly stop?: AbortSignal;
 }

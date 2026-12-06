@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
-import type { ProgramTree, ProgramTrees } from './programTree';
+import type { ProgramTree, PlatformTrees } from './programTree';
 
 // Node reaches no job object, so one PowerShell holds every tree's. Its C# says `ready`, so a PowerShell whose Add-Type
 // failed never does.
@@ -51,7 +51,7 @@ interface JobHolder {
 
 let holder: Promise<JobHolder | undefined> | undefined;
 
-async function startedHolder(): Promise<JobHolder | undefined> {
+async function startHolder(): Promise<JobHolder | undefined> {
   const powershell = spawn('powershell', ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(HOLDER_SCRIPT, 'utf16le').toString('base64')], {
     stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true,
   });
@@ -86,7 +86,7 @@ const everyJob = new Set<string>();
 // than the holder assigns it.
 function jobTree(stopping: Promise<void>): ProgramTree {
   const job = randomUUID();
-  const held = (): Promise<JobHolder | undefined> => (holder ??= startedHolder());
+  const held = (): Promise<JobHolder | undefined> => (holder ??= startHolder());
   return {
     refused: async () => (await held() === undefined ? 'the PowerShell that stops its programs did not start' : undefined),
     spawned: (command, args, options) => {
@@ -108,4 +108,4 @@ async function stopEveryJob(): Promise<void> {
 }
 
 /** A job object for each run's stop. */
-export const WINDOWS_TREES: ProgramTrees = { treeOf: jobTree, stopEvery: stopEveryJob };
+export const WINDOWS_TREES: PlatformTrees = { treeOf: jobTree, stopEvery: stopEveryJob };
