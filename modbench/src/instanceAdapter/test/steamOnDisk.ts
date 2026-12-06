@@ -32,8 +32,8 @@ export const steamGameIn = (base: string, folder = 'Fallout 4'): string => join(
 /** The Proton prefix the library of Steam in `base` holds for `appId`. */
 export const steamPrefixIn = (base: string, appId = FO4_APP_ID): string => join(base, 'library', 'steamapps', 'compatdata', appId, 'pfx');
 
-/** A depot download of `depot` of `app` by Steam in `base`, where the Steam console's `download_depot` writes it on `platform`,
- *  or by the Steam client in `client`, with `state` as the state file beside it; none when `state` is undefined. */
+/** A depot download of `depot` of `app` by Steam in `base`, where `download_depot` writes it on `platform` or from the client
+ *  folder `client`, with `state` as its state file; none when `state` is undefined. */
 export async function depotDownloadIn(
   base: string, platform: NodeJS.Platform, depot: string, { app = FO4_APP_ID, state, client }: { app?: string; state?: Uint8Array; client?: string } = {},
 ): Promise<string> {
