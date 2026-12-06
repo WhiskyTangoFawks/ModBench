@@ -11,6 +11,7 @@ export class FakeInstance {
   // of the sequence === 0 ("not read yet") guard passes 0 explicitly.
   sequence: number;
   readFailure: string | undefined;
+  mayBeLate = false;
   private subscribers: { readonly subscriber: InstanceSubscriber; readonly concerns: readonly (keyof InstanceValue)[] | undefined; told: InstanceValue }[] = [];
   private failureListeners: (() => void)[] = [];
   constructor(initial: InstanceValue, sequence = 1) {
