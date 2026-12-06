@@ -381,26 +381,18 @@ describe('what a record tab\'s webview posts', () => {
     await settled(() => expect(boomLines()).toHaveLength(2));
   });
 
-  it('writes a line when mEdit refuses the plugin list (ADR-0019)', async () => {
+  it.each([
+    ['mEdit refuses the plugin list', (mEdit: InMemoryMEditClient) => mEdit.setQueryFailure('getPlugins', { failed: 'refused', refusal: 'no plugins' }), 'no plugins'],
+    ['the plugin list rejects', (mEdit: InMemoryMEditClient) => { vi.spyOn(mEdit, 'getPlugins').mockRejectedValue(new Error('plugins gone')); }, 'plugins gone'],
+  ])('writes a line when %s (ADR-0019)', async (_case, fail, reason) => {
     const mEdit = new InMemoryMEditClient();
     mEdit.setQueryAnswer('getComparison', compare);
-    mEdit.setQueryFailure('getPlugins', { failed: 'refused', refusal: 'no plugins' });
+    fail(mEdit);
     const { open, outputChannel } = makeEditor(mEdit);
 
     open(GUN).receive(loadRequest);
 
-    await settled(() => expect(outputChannel.warn).toHaveBeenCalledWith('Failed to read the plugins: no plugins'));
-  });
-
-  it('writes a line when the plugin list rejects (ADR-0019)', async () => {
-    const mEdit = new InMemoryMEditClient();
-    mEdit.setQueryAnswer('getComparison', compare);
-    vi.spyOn(mEdit, 'getPlugins').mockRejectedValue(new Error('plugins gone'));
-    const { open, outputChannel } = makeEditor(mEdit);
-
-    open(GUN).receive(loadRequest);
-
-    await settled(() => expect(outputChannel.warn).toHaveBeenCalledWith('Failed to read the plugins: plugins gone'));
+    await settled(() => expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read the plugins: ${reason}`));
   });
 
   it('a read that fails after one landed keeps the grid, and says the last good read with its reason', async () => {

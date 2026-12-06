@@ -59,7 +59,7 @@ export interface RouteRecordPanelMessageDeps {
   // Whether the record index may not yet hold what Modbench handed it.
   recordIndexMayBeLate: () => boolean;
   loadFailures: () => Promise<readonly PluginLoadFailure[] | ReadFailed>;
-  // The Output lines of failed reads, one per read however many views show it (common.md, States, story 2).
+  // The Output lines of failed reads (failedReadLog.ts).
   failedReads: FailedReadLog;
   modFacts: ModFacts;
   // Whether the panel may be late, which its progress bar follows (common.md, States 11).
@@ -220,8 +220,7 @@ async function answerRecordLoad(
   tellAnswered(deps, m, read, listed, pluginActive, isReadFailed(failuresRead) ? [] : failuresRead);
 }
 
-/** A settled read's answer, a rejection as a local failure. A failed read reaches the Output under `key`, once per
- *  failure, and a read that lands clears its key (common.md, States, story 2; ADR-0019). */
+/** A settled read's answer, a rejection as a local failure; a failed one is logged under `key` (ADR-0019). */
 function settledRead<T>(
   deps: RouteRecordPanelMessageDeps, key: string, what: string, settled: PromiseSettledResult<T | ReadFailed>,
 ): T | ReadFailed {
