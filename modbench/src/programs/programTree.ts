@@ -41,20 +41,19 @@ async function holding(mark: string): Promise<number[]> {
 
 // Every tree's value starts with one for the extension host, so one look finds a tree's programs or every tree's.
 const [NAME, HOST_PREFIX] = ['MODBENCH_PROGRAM_TREE', `${randomUUID()}/`];
-// The tree of each root whose process group may still hold a program, by the group's number.
-const roots = new Map<number, string>();
+const treeOfGroup = new Map<number, string>();
 
-// A group's number goes to another program once the group is empty, so its root is forgotten then. A number comes round
-// only after every other pid has been used, far longer than a quarter second.
+// A group's number goes to another program once the group is empty, so it is forgotten then. Pids are handed out in
+// turn, so a freed number seldom comes round within the quarter second before the next look.
 function forgottenOnceEmpty(group: number): void {
-  if (emptied(group)) roots.delete(group);
+  if (emptied(group)) treeOfGroup.delete(group);
   else setTimeout(() => { forgottenOnceEmpty(group); }, 250).unref();
 }
 
 // A program can leave its process group, as Wine starts one with a console of its own, and start another while /proc
 // is read.
 async function killedUnder(value: string): Promise<void> {
-  for (const [group, tree] of roots) if (tree.startsWith(value)) killed(-group);
+  for (const [group, tree] of treeOfGroup) if (tree.startsWith(value)) killed(-group);
   const mark = `${NAME}=${value}`;
   const sent = new Set<number>();
   let unsent: number[];
@@ -75,7 +74,7 @@ function markedTree(stop: AbortSignal): ProgramTree {
       const root = spawn(command, args, { ...options, env: { ...options.env, [NAME]: value }, detached: true });
       const { pid } = root;
       if (pid !== undefined) {
-        roots.set(pid, value);
+        treeOfGroup.set(pid, value);
         root.once('exit', () => { forgottenOnceEmpty(pid); });
       }
       return root;

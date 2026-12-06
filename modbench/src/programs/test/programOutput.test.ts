@@ -103,7 +103,7 @@ describe('a program run into an output', () => {
     expect([end, await eventually(tree.ended), writtenIn(folder)]).toEqual([{ stopped: true }, true, atEnd]);
   });
 
-  it('leaves running, when its run is stopped, every program a run under another stop started', async () => {
+  it('leaves a run under another stop writing, when its run is stopped', async () => {
     const [folder, other, output, stop, otherStop] = [aFolder(), aFolder(), await programsIn(aFolder()).output('Mod'), new AbortController(), new AbortController()];
     const [tree, otherTree] = [await writingTree(folder), await writingTree(other)];
     const run = output.run({ program: 'node', args: tree.args, folder, variables: NO_VARIABLES, stop: stop.signal });
