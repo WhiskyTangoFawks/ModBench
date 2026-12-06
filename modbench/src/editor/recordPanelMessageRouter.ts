@@ -60,8 +60,8 @@ export interface RouteRecordPanelMessageDeps {
   recordIndexMayBeLate: () => boolean;
   loadFailures: () => Promise<readonly PluginLoadFailure[]>;
   modFacts: ModFacts;
-  // The instance's lateness, which the panel's progress bar follows (common.md, States 11).
-  instance: Pick<Instance, 'mayBeLate' | 'onMayBeLate'>;
+  // Whether the panel may be late, which its progress bar follows (common.md, States 11).
+  lateness: Pick<Instance, 'mayBeLate' | 'onMayBeLate'>;
   // The origins the panel's last read showed, which it is told the state of when the instance changes.
   originsShown: (origins: readonly string[]) => void;
 }
@@ -79,9 +79,9 @@ export function routerDepsForTab(
 ): RouteRecordPanelMessageDeps {
   const reply = (m: ExtensionToWebview) => { tab.post(m); };
   let read = shared.modFacts.standingOf(document.plugin);
-  const lateMessage = (): ExtensionToWebview => ({ type: EXTENSION_TO_WEBVIEW.INSTANCE_LATE, late: shared.instance.mayBeLate });
+  const lateMessage = (): ExtensionToWebview => ({ type: EXTENSION_TO_WEBVIEW.MAY_BE_LATE, late: shared.lateness.mayBeLate });
   tab.postOnceListening(lateMessage);
-  tab.own(shared.instance.onMayBeLate(() => { reply(lateMessage()); }));
+  tab.own(shared.lateness.onMayBeLate(() => { reply(lateMessage()); }));
   tab.own(shared.modFacts.onChange(() => {
     reply({ type: EXTENSION_TO_WEBVIEW.MODS_CHANGED, modsByOrigin: modsByOrigin(tab.origins, shared.modFacts) });
     const now = shared.modFacts.standingOf(document.plugin);

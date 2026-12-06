@@ -45,7 +45,7 @@ import { agentPort } from './agent/agentPort';
 import { deploymentFolderSetting, depotDownloadsSetting, gameFolderSetting } from './toolbox/workspaceSettings';
 import { watcherExcludeSetting } from './watcherExcludeSetting';
 import { registerPutLoadOrder } from './toolbox/putLoadOrderCommand';
-import { lateOr, showProgressWhileLate } from './drivingLib/lateProgress';
+import { lateOr, mayBeLateOr, showProgressWhileLate } from './drivingLib/lateProgress';
 import { reportUnwatchedFolders } from './drivingLib/unwatchedFolders';
 import { createPlugins, PLUGINS_KEY_ARGS, type Plugins } from './plugins';
 import { ArchivedCopies, hashesOfEntries } from './mods/archivedCopies';
@@ -441,6 +441,7 @@ function start(context: vscode.ExtensionContext): void {
     recordViewIds: [PLUGINS_KEY_ARGS.view],
     recordWriteProgressView: PLUGINS_KEY_ARGS.view,
     instance: instanceOrNone(opened.instance),
+    lateness: mayBeLateOr(instanceOrNone(opened.instance), meditClient),
     sourceEditing,
     modFacts: opened.facts,
   });

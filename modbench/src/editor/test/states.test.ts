@@ -11,6 +11,7 @@ import { settled } from '../../test/support/eventually';
 import { loadOrderComing } from '..';
 import type { RecordIndexProgress } from '../../client';
 import { FakeInstance } from '../../test/support/fakeInstance';
+import { mayBeLateOr } from '../../drivingLib/lateProgress';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { activeA, aMacrotask, comparisonsAsked, COPY_PLUGIN, inactiveA, makeEditor, readAnswered, state } from './editorScene';
 
@@ -329,6 +330,23 @@ describe('what a record tab\'s webview posts', () => {
     expect(outputChannel.warn).toHaveBeenCalledWith('Failed to read the plugins\' load failures: indexing gone');
   });
 
+  it('tells the tab it may be late while the record index may be, from the index\'s change (common.md, States 11)', async () => {
+    let indexLate = false;
+    const indexListeners: ((late: boolean) => void)[] = [];
+    const index = {
+      get recordIndexMayBeLate() { return indexLate; },
+      onDidChangeRecordIndexMayBeLate: (listener: (late: boolean) => void) => { indexListeners.push(listener); return { dispose: () => undefined }; },
+    };
+    const { openDocument } = makeEditor(client(), undefined, NO_MODS, undefined, mayBeLateOr(new FakeInstance(instanceValueFixture(), 1), index));
+    const tab = await openDocument(renderedUri(GUN, 'Gun.json'), { getText: () => '{}' });
+    const lateTold = () => answered(tab).filter((message) => typeof message === 'object' && message !== null && Reflect.get(message, 'type') === 'mayBeLate');
+
+    indexLate = true;
+    indexListeners.forEach((listener) => { listener(true); });
+
+    expect(lateTold().at(-1)).toEqual({ type: 'mayBeLate', late: true });
+  });
+
   it('writes a line for each view\'s failed read, one per read (common.md, States, story 2)', async () => {
     const mEdit = new InMemoryMEditClient();
     mEdit.setQueryAnswer('getPlugins', activeA);
@@ -637,18 +655,18 @@ describe('what a record tab\'s webview posts', () => {
 
     it('tells the tab the instance\'s lateness the page listens to, and each change after', async () => {
       const instance = new FakeInstance(instanceValueFixture(), 1);
-      const { openDocument } = makeEditor(client(), undefined, NO_MODS, instance);
+      const { openDocument } = makeEditor(client(), undefined, NO_MODS, instance, instance);
       const tab = await openDocument(renderedUri(GUN, 'Gun.json'), { getText: () => '{}' });
-      const lateTold = () => answered(tab).filter((message) => typeof message === 'object' && message !== null && Reflect.get(message, 'type') === 'instanceLate');
+      const lateTold = () => answered(tab).filter((message) => typeof message === 'object' && message !== null && Reflect.get(message, 'type') === 'mayBeLate');
       instance.setMayBeLate(true);
 
       tab.receive(loadRequest);
       await readAnswered(tab);
       await aMacrotask();
-      expect(lateTold().at(-1)).toEqual({ type: 'instanceLate', late: true });
+      expect(lateTold().at(-1)).toEqual({ type: 'mayBeLate', late: true });
       instance.setMayBeLate(false);
 
-      expect(lateTold().at(-1)).toEqual({ type: 'instanceLate', late: false });
+      expect(lateTold().at(-1)).toEqual({ type: 'mayBeLate', late: false });
     });
 
     it('is failed, naming the record in the Output and leaving the tab\'s title, when the comparison fails', async () => {

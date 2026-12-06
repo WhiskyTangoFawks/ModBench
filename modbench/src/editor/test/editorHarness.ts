@@ -71,6 +71,7 @@ interface Registered {
   ask?: EditorDeps['ask'];
   sourceEditing?: EditorDeps['sourceEditing'];
   instance?: EditorDeps['instance'];
+  lateness?: EditorDeps['lateness'];
 }
 
 /** Creates the Editor with the view `test.view` selecting `selection`. */
@@ -78,7 +79,8 @@ export function register({
   selection = () => [], meditClient = new InMemoryMEditClient(),
   recordViewIds = ['test.view'], modFacts = NO_MODS,
   loadOrder = { now: () => true, onChanged: () => ({ dispose: () => undefined }) },
-  reporterOf = reporter, ask = vi.fn(), instance = { refresh: () => Promise.resolve(undefined), mayBeLate: false, onMayBeLate: () => ({ dispose: () => undefined }) },
+  reporterOf = reporter, ask = vi.fn(), instance = { refresh: () => Promise.resolve(undefined) },
+  lateness = { mayBeLate: false, onMayBeLate: () => ({ dispose: () => undefined }) },
   sourceEditing = { applyWorkspaceChanges: () => Promise.resolve(), oneAtATime: (job) => job(), refreshSourceControlFor: () => undefined },
 }: Registered = {}) {
   const focusedView = createFocusedView();
@@ -95,6 +97,7 @@ export function register({
     modFacts,
     recordWriteProgressView: 'test.view',
     instance,
+    lateness,
     sourceEditing,
   });
   focusedView.follow('test.view', {

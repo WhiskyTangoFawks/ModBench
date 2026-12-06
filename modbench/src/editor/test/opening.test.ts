@@ -612,7 +612,7 @@ describe('several records opened at once', () => {
     changeNamesPlugin(client, { name: 'B.esp', origin: 'ModB' }, [AMMO]);
 
     expect(tab.webview.postMessage.mock.calls).toEqual([
-      [{ type: 'instanceLate', late: false }], [expect.objectContaining({ type: 'recordLoadAnswered' })], [{ type: 'loadRecord', formKey: GUN }],
+      [{ type: 'mayBeLate', late: false }], [expect.objectContaining({ type: 'recordLoadAnswered' })], [{ type: 'loadRecord', formKey: GUN }],
     ]);
   });
 
