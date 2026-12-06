@@ -12,7 +12,7 @@ const REFERENCED_BY_SOURCE = 'modbench.referencedBy';
 
 export interface RecordReferencedByDeps {
   client: ReferencedByClient & Pick<MEditClient, 'getComparison'>;
-  reporter: Pick<Reporter, 'report'>;
+  reporter: Pick<Reporter, 'report' | 'shownOnSurface'>;
   /** Where the list anchors: the record's FormKey in its winning copy; else why it has none. */
   anchorOf: (record: RecordNamed) => Promise<vscode.Location | { refused: string }>;
 }
@@ -46,7 +46,7 @@ export function recordReferencedBy({ client, reporter, anchorOf }: RecordReferen
         return;
       }
       const list = String(++lists);
-      view.setInput(referencedByInput(title, anchor, () => readReferencedBy(client, formKey, list)));
+      view.setInput(referencedByInput(title, anchor, () => readReferencedBy(client, formKey, list, reporter)));
     });
   };
 }

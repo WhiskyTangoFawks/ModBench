@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('vscode', () => import('./vscodeHost'));
 
-import { reference, indexed, listOf } from './referrerListScene';
+import { reference, indexed, listOf, TARGET } from './referrerListScene';
 import { referencedBy, reading, placesListed, PLACES_UNREAD } from './referencedByScene';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 
@@ -67,5 +67,16 @@ describe('the line above the list, read again (common.md, States, story 3)', () 
     instance.land(instanceValueFixture({ mods: [] }));
 
     expect([(await placesListed())?.message, reporter.reports.map(({ detail }) => detail)]).toEqual(['No references found in the files that could be read.', ['Mods lists no mod named Base Mod.']]);
+  });
+});
+
+describe('the Referenced By list\'s failed read (common.md, States, story 2)', () => {
+  it('writes one line in the Output naming the record and the reason, as the list shows it', async () => {
+    const { reporter } = await listOf((client) => {
+      indexed([])(client);
+      client.setQueryFailure('getReferencesInActiveOrCompiledPlugins', { failed: 'refused', refusal: 'boom' });
+    });
+
+    expect(reporter.shownFailures).toEqual([{ severity: 'error', message: `Could not list what references ${TARGET}.`, detail: 'boom' }]);
   });
 });

@@ -2,7 +2,6 @@ import type { components } from './generated/api';
 import type { PluginAddress } from './pluginAddress';
 import type { ArgumentOf } from './argument';
 import type { ColumnKey } from './columnKey';
-import type { ReadFailed } from './readFailed';
 
 export const EXTENSION_TO_WEBVIEW = {
   LOAD_RECORD: 'loadRecord',
@@ -247,8 +246,8 @@ export type RecordLoadAnswer =
       ok: true;
       plugins: components['schemas']['PluginResponse'][] | null;
       comparisonComplete: boolean;
-      // The plugins mEdit cannot read, as the Plugins tree is told them.
-      loadFailures: components['schemas']['PluginLoadFailure'][];
+      // The words above the grid: the last good read, when a shown plugin mEdit cannot read has one. Absent when there is none.
+      message?: string;
       documentPlugin: PluginAddress;
       // The repository state of each origin in the comparison that names a mod, read from the
       // instance. An origin in no mod is absent.
@@ -259,7 +258,7 @@ export type RecordLoadAnswer =
       // Each column that has a status, by its column key; a column the game uses and the user can edit has none.
       columnStatuses: Record<string, ColumnStatus>;
     } & RecordRead)
-  | { ok: false; failure: ReadFailed };
+  | { ok: false; reason: string; message?: string };
 
 /** What the read gave: the comparison, or the records held by no plugin at all (editor.md, States, story 4)
  *  with mEdit's word on each copy only the plugin it names lacks (story 2). */

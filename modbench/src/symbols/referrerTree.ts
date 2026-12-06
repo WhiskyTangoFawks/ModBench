@@ -9,6 +9,9 @@ import { failureReason, isReadFailed } from '../wire/readFailed';
 import { pluginCanBeEdited } from '../wire/pluginEditable';
 import { messageLine } from '../drivingLib/messageLine';
 import { pluginAddressKey } from '../wire/pluginAddress';
+import { rowsOf } from '../drivingLib/instanceFirstRead';
+import { readStateOf } from '../ports/readState';
+import type { Reporter } from '../ports/reporter';
 
 function openCommand(row: { readonly argument: RecordArgument }): vscode.Command {
   return { command: 'modbench.record.open', title: 'Open Record', arguments: [{ argument: row.argument }] };
@@ -162,14 +165,18 @@ async function editabilityFromPlugins(client: Pick<MEditClient, 'getPlugins'>): 
   return (plugin) => ({ editable: editable.has(pluginAddressKey(plugin)) });
 }
 
-/** What references `target` in the active and compiled plugins, read once (editor-referenced-by.md, Asking, story 4); `list` tells this list from every other asked for. */
+/** What references `target` in the active and compiled plugins, read once (editor-referenced-by.md, Asking, story 4); `list` tells this list from every other asked for.
+ *  A failed read is one error row and one Output line (common.md, States, story 2). */
 export async function readReferencedBy(
-  client: ReferencedByClient, target: string, list: string,
+  client: ReferencedByClient, target: string, list: string, reporter: Pick<Reporter, 'shownOnSurface'>,
 ): Promise<ReferencedByList> {
   const read = await client.getReferencesInActiveOrCompiledPlugins(target);
   const indexing = client.recordIndexMayBeLate ? INDEXING_MESSAGE : undefined;
   if (isReadFailed(read)) {
-    return { provider: new ReferencedByTreeProvider([new ErrorNode(failureReason(read))]), message: indexing };
+    const reason = failureReason(read);
+    reporter.shownOnSurface('error', `Could not list what references ${target}.`, reason);
+    const state = readStateOf({ sequence: 0, readFailure: reason, mayBeLate: indexing !== undefined });
+    return { provider: new ReferencedByTreeProvider(rowsOf(state, () => [], (why) => new ErrorNode(why))), message: indexing };
   }
   const lookups = { list, conditionsOf: await editabilityFromPlugins(client), client };
   const referrers = (await Promise.all(groupBy(read, r => r.formKey).map(copies => referrerNode(lookups, copies))))

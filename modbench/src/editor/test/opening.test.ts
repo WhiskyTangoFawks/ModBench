@@ -218,7 +218,7 @@ describe('a record file\'s tab', () => {
     await settled(() => expect(tab.title).toBe('Gun'));
   });
 
-  it('shows "Failed to load:" and mEdit\'s reason when mEdit refuses the file, and adds no Output line of its own', async () => {
+  it('shows "Failed to load:" and mEdit\'s reason when mEdit refuses the file, and writes its line in the Output', async () => {
     const client = fileClient();
     const why = `${FILE} declares no FormKey, so it is no record's document.`;
     client.setQueryFailure('getRecordOfFile', { failed: 'refused', refusal: why });
@@ -226,9 +226,9 @@ describe('a record file\'s tab', () => {
 
     const tab = await openFile(FILE);
 
-    expect(pageGlobal(tab, 'mEditLoadError')).toEqual({ failed: 'refused', refusal: why });
+    expect(pageGlobal(tab, 'mEditLoadError')).toEqual(why);
     expect(pageGlobal(tab, 'mEditFormKey')).toBeUndefined();
-    expect(outputChannel.warn).not.toHaveBeenCalled();
+    expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${FILE}: ${why}`);
   });
 
   it('shows the empty panel, and no line in the Output, when mEdit refuses while a load order is on its way, then the record once it arrives', async () => {
@@ -256,7 +256,7 @@ describe('a record file\'s tab', () => {
 
     const tab = await openFile(FILE);
 
-    expect(pageGlobal(tab, 'mEditLoadError')).toEqual(refusal);
+    expect(pageGlobal(tab, 'mEditLoadError')).toEqual(refusal.refusal);
     expect(outputChannel.warn).not.toHaveBeenCalled();
   });
 
@@ -266,7 +266,7 @@ describe('a record file\'s tab', () => {
     client.setQueryFailure('getRecordOfFile', { failed: 'no-load-order', refusal: 'No load order has been received.' });
     const { openFile } = makeEditor(client);
     const tab = await openFile(FILE);
-    expect(pageGlobal(tab, 'mEditLoadError')).toEqual({ failed: 'unreachable' });
+    expect(pageGlobal(tab, 'mEditLoadError')).toEqual('mEdit could not be reached.');
 
     client.change(undefined);
 
@@ -279,7 +279,7 @@ describe('a record file\'s tab', () => {
     client.setQueryAnswer('getRecordOfFile', holding(GUN));
     const { openFile } = makeEditor(client);
     const tab = await openFile(FILE);
-    expect(pageGlobal(tab, 'mEditLoadError')).toEqual({ failed: 'unreachable' });
+    expect(pageGlobal(tab, 'mEditLoadError')).toEqual('mEdit could not be reached.');
 
     client.change(undefined);
 
@@ -632,7 +632,7 @@ describe('several records opened at once', () => {
       const { tab, client } = await loadWithAColumn(missing(AMMO, 'NotInPlugin'));
 
       expect(tab.webview.postMessage).toHaveBeenCalledWith(
-        { type: 'recordLoadAnswered', requestId: 'r1', ok: false, failure: { failed: 'refused', refusal: `${AMMO} is not in B.esp (ModB).` } });
+        { type: 'recordLoadAnswered', requestId: 'r1', ok: false, reason: `${AMMO} is not in B.esp (ModB).` });
       expect(comparisonsAsked(client)).toEqual([]);
     });
 

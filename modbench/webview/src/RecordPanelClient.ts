@@ -1,4 +1,4 @@
-import type { ColumnKey, CompareResult, PluginLoadFailure } from './types';
+import type { ColumnKey, CompareResult } from './types';
 import { columnKey, copyColumnKey } from '../../src/wire/columnKey';
 import { pluginAddressOf, samePluginAddress } from '../../src/wire/pluginAddress';
 import { pageGlobals, requestRecordLoad } from './nativeBridge';
@@ -6,14 +6,13 @@ import { tabState } from './vscode';
 import { isColumnCopies, type ColumnStatus, type ModRepository } from '../../src/wire/messages';
 import type { RecordCopy } from '../../src/wire/recordCopy';
 import { pluginCanBeEdited } from '../../src/wire/pluginEditable';
-import type { ReadFailed } from '../../src/wire/readFailed';
 
 // `load` asks the host for compare, plugins and status in one round trip: a compare failure fails
 // the whole load, while a plugins/status failure comes back as `null` so the panel leaves that
 // slice of state untouched.
 type LoadResult =
   | (LoadedPanel & PanelRead)
-  | { ok: false; failure: ReadFailed };
+  | { ok: false; reason: string; message?: string };
 
 // Null is records held by no plugin at all, which `gone` names (editor.md, States, story 4).
 type PanelRead =
@@ -31,7 +30,8 @@ interface LoadedPanel {
   modsByOrigin: Record<string, ModRepository>;
   // Whether mEdit's record index may not be late (editor.md, States, story 3).
   comparisonComplete: boolean;
-  loadFailures: PluginLoadFailure[];
+  // The words above the grid, as the host turned the read's state into them.
+  message?: string;
   // The column of the copy the tab's document holds; undefined when the read holds no such copy.
   fileColumn: ColumnKey | undefined;
   fileCopyAlone: boolean;
@@ -64,7 +64,7 @@ export function createRecordPanelClient(): RecordPanelClient {
     showColumns: keepColumns,
     async load(formKey) {
       const answer = await requestRecordLoad(formKey, keptColumns() ?? []);
-      if (!answer.ok) return { ok: false, failure: answer.failure };
+      if (!answer.ok) return { ok: false, reason: answer.reason, message: answer.message };
       // Keyed by compound identity (ADR-0012), so one origin's mutability never wins for another
       // origin's plugin of the same filename.
       const pluginList = answer.plugins;
@@ -82,7 +82,7 @@ export function createRecordPanelClient(): RecordPanelClient {
         columnStatuses: answer.columnStatuses,
         modsByOrigin: answer.modsByOrigin,
         comparisonComplete: answer.comparisonComplete,
-        loadFailures: answer.loadFailures,
+        message: answer.message,
         fileColumn: fileCopy && copyColumnKey(fileCopy),
         fileCopyAlone: answer.fileCopyAlone,
         fileOverriddenBy: answer.fileOverriddenBy,

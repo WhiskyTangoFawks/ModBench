@@ -6,7 +6,6 @@ import { EXTENSION_TO_WEBVIEW, WEBVIEW_TO_EXTENSION } from '../../../src/wire/me
 import { recordPanelIncompleteMessage } from '../recordPanelIncompleteMessage';
 import { compareOverride, compareResultFixture, diffNode, fieldMeta, loaded, panelClient, required, tellPanel, type PanelOpts } from './fixtures';
 import { type CompareResult } from '../types';
-import { recordPanelLastGoodReadMessage } from '../recordPanelLastGoodReadMessage';
 import '@testing-library/jest-dom';
 
 import { strMeta, compareResult, pluginsResponse, structCompareResult, loadRecord, renderPanel, goneRead, deferred } from './RecordPanelScene';
@@ -53,8 +52,6 @@ function inCellShowsTheReadTests(): void {
   });
   afterEach(() => { vi.unstubAllGlobals(); });
 }
-
-const failure = (name: string, origin: string, reason: string) => ({ name, origin, reason });
 
 describe('RecordPanel — a file whose plugin is disabled, or in a disabled mod', () => {
   const NOT_ACTIVE = 'This file\'s plugin is not active: no other copy is compared.';
@@ -107,13 +104,13 @@ describe('RecordPanel — a plugin mEdit cannot read', () => {
   });
 
   it('says it shows the last good read, with the reason, when a plugin the panel shows cannot be read', async () => {
-    renderPanel(compareResult, { loadFailures: [{ name: 'MyMod.esp', origin: 'Data/', reason: 'truncated' }] });
+    renderPanel(compareResult, { message: 'Showing the last good read: "MyMod.esp" (Data/): truncated' });
     await waitFor(() => screen.getByText('Showing the last good read: "MyMod.esp" (Data/): truncated'));
   });
 
   it('goes once a read lands with the plugin readable again', async () => {
     const load = vi.fn()
-      .mockResolvedValueOnce(loaded(compareResult, { loadFailures: [{ name: 'MyMod.esp', origin: 'Data/', reason: 'truncated' }] }))
+      .mockResolvedValueOnce(loaded(compareResult, { message: 'Showing the last good read: "MyMod.esp" (Data/): truncated' }))
       .mockResolvedValue(loaded(compareResult));
     renderPanel(compareResult, { load });
     await waitFor(() => screen.getByText(/Showing the last good read/));
@@ -158,7 +155,7 @@ describe('RecordPanel — LOAD_RECORD state management', () => {
 
   it('clears error and shows data after a successful refresh following a load failure', async () => {
     const load = vi.fn()
-      .mockResolvedValueOnce({ ok: false, failure: { failed: 'refused', refusal: 'mEdit could not read the record.' } })
+      .mockResolvedValueOnce({ ok: false, reason: 'mEdit could not read the record.' })
       .mockResolvedValue(loaded(compareResult, { plugins: pluginsResponse }));
     renderPanel(compareResult, { load });
     await waitFor(() => expect(screen.getByText('Failed to load: mEdit could not read the record.')).toBeInTheDocument());
@@ -171,7 +168,7 @@ describe('RecordPanel — LOAD_RECORD state management', () => {
 
   it('shows "Failed to load:" and the reason the page was given when no record could be read for its tab, and reads nothing', () => {
     vi.stubGlobal('mEditFormKey', undefined);
-    vi.stubGlobal('mEditLoadError', { failed: 'refused', refusal: 'Gun.json declares no FormKey.' });
+    vi.stubGlobal('mEditLoadError', 'Gun.json declares no FormKey.');
     const { client } = renderPanel(compareResult);
 
     expect(screen.getByText('Failed to load: Gun.json declares no FormKey.')).toBeInTheDocument();
@@ -268,7 +265,7 @@ describe('RecordPanel — states', () => {
   it('says the last read failed, beside the gone record, until a good read replaces it', async () => {
     const load = vi.fn()
       .mockResolvedValueOnce(goneRead())
-      .mockResolvedValueOnce({ ok: false, failure: { failed: 'refused', refusal: 'mEdit could not read the record.' } })
+      .mockResolvedValueOnce({ ok: false, reason: 'mEdit could not read the record.' })
       .mockResolvedValue(loaded(compareResult));
     renderPanel(compareResult, { load });
     await waitFor(() => screen.getByText('000001:Fallout4.esm is gone.'));
@@ -296,7 +293,7 @@ describe('RecordPanel — states', () => {
   it('keeps the rows and says "Showing the last good read:" when a later read fails, until the next good one', async () => {
     const load = vi.fn()
       .mockResolvedValueOnce(loaded(compareResult))
-      .mockResolvedValueOnce({ ok: false, failure: { failed: 'refused', refusal: 'mEdit could not read the record.' } })
+      .mockResolvedValueOnce({ ok: false, reason: 'mEdit could not read the record.', message: 'Showing the last good read: mEdit could not read the record.' })
       .mockResolvedValue(loaded(compareResult));
     renderPanel(compareResult, { load });
     await waitFor(() => screen.getByText('Override Name'));
@@ -389,27 +386,5 @@ describe('the incomplete-comparison message, gated on `comparisonComplete` alone
 
   it('clears once the sweep completes, so the statement disappears with no user action', () => {
     expect(recordPanelIncompleteMessage(true)).toBeUndefined();
-  });
-});
-
-describe('the message saying the panel shows the last good read', () => {
-  it.each([
-    ['says nothing while mEdit can read the record and every plugin the panel shows', null, [], [{ plugin: 'A.esp', origin: 'Data/' }], undefined],
-    ['names the last good read, the plugin by filename and origin, and the reason for a shown plugin mEdit cannot read',
-      null, [failure('A.esp', 'Data/', 'truncated')], [{ plugin: 'A.esp', origin: 'Data/' }], 'Showing the last good read: "A.esp" (Data/): truncated'],
-    ['says nothing of a plugin the panel shows no column for',
-      null, [failure('B.esp', 'Data/', 'truncated')], [{ plugin: 'A.esp', origin: 'Data/' }], undefined],
-    ['tells two plugins of one filename apart by origin',
-      null, [failure('Shared.esp', 'ModB', 'truncated')], [{ plugin: 'Shared.esp', origin: 'ModA' }], undefined],
-    ['gives every shown plugin\'s reason',
-      null, [failure('A.esp', 'Data/', 'one'), failure('B.esp', 'Data/', 'two')],
-      [{ plugin: 'A.esp', origin: 'Data/' }, { plugin: 'B.esp', origin: 'Data/' }], 'Showing the last good read: "A.esp" (Data/): one; "B.esp" (Data/): two'],
-    ['names the reason the panel\'s own read failed', 'mEdit is stopped.', [], [{ plugin: 'A.esp', origin: 'Data/' }],
-      'Showing the last good read: mEdit is stopped.'],
-    ['says it once when the panel\'s own read and a shown plugin\'s both failed',
-      'mEdit is stopped', [failure('A.esp', 'Data/', 'truncated')], [{ plugin: 'A.esp', origin: 'Data/' }],
-      'Showing the last good read: mEdit is stopped; "A.esp" (Data/): truncated'],
-  ])('%s', (_case, readFailure, failures, shown, message) => {
-    expect(recordPanelLastGoodReadMessage(readFailure, failures, shown)).toBe(message);
   });
 });

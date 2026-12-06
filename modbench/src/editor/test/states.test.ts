@@ -251,7 +251,7 @@ describe('what a record tab\'s webview posts', () => {
       const { tab, outputChannel } = await refusedTab();
       await readAnswered(tab);
 
-      expect(lastLoadAnswer(tab)).toEqual({ type: 'recordLoadAnswered', requestId: 'r1', ok: false, failure: refusal });
+      expect(lastLoadAnswer(tab)).toEqual({ type: 'recordLoadAnswered', requestId: 'r1', ok: false, reason: 'No load order has been received.' });
       expect(outputChannel.warn).not.toHaveBeenCalled();
     });
 
@@ -265,7 +265,7 @@ describe('what a record tab\'s webview posts', () => {
       await settled(() => expect(loadRecordPosts(tab)).toHaveLength(postsBefore + 1));
       tab.receive({ ...loadRequest, requestId: 'r2' });
       await readAnswered(tab, 'r2');
-      expect(lastLoadAnswer(tab)).toEqual({ type: 'recordLoadAnswered', requestId: 'r2', ok: false, failure: refusal });
+      expect(lastLoadAnswer(tab)).toEqual({ type: 'recordLoadAnswered', requestId: 'r2', ok: false, reason: 'No load order has been received.' });
       expect(outputChannel.warn).not.toHaveBeenCalled();
     });
 
@@ -329,7 +329,7 @@ describe('what a record tab\'s webview posts', () => {
 
       expect(loadAnswered(tab)).toEqual([{
         type: 'recordLoadAnswered', requestId: 'r1', ok: true, compare, plugins: activeA, comparisonComplete: true,
-        loadFailures: [failure], documentPlugin: COPY_PLUGIN, modsByOrigin: {}, fileCopyAlone: false, fileOverriddenBy: null,
+        documentPlugin: COPY_PLUGIN, modsByOrigin: {}, fileCopyAlone: false, fileOverriddenBy: null,
         columnStatuses: { 'A.esp|ModA': { label: '(read-only)', reason: expect.stringContaining('Version in Git') as unknown } },
       }]);
       expect(comparisonsAsked(mEdit)).toEqual([[GUN, undefined]]);
@@ -426,7 +426,7 @@ describe('what a record tab\'s webview posts', () => {
       it('is answered gone, naming it, when no registered plugin holds it', async () => {
         const { tab, outputChannel } = await answeredFor({ compare: null, missing: [gone] });
 
-        expect(loadAnswered(tab)).toEqual([expect.objectContaining({ ok: true, compare: null, gone: [GUN], copiesLacking: [], loadFailures: [] })]);
+        expect(loadAnswered(tab)).toEqual([expect.objectContaining({ ok: true, compare: null, gone: [GUN], copiesLacking: [] })]);
         expect(outputChannel.warn).toHaveBeenCalledWith(expect.stringContaining(GUN));
       });
 
@@ -439,7 +439,7 @@ describe('what a record tab\'s webview posts', () => {
       it('is refused, not gone, when only a plugin other than the tab\'s holds it', async () => {
         const { tab } = await answeredFor({ compare: null, missing: [{ ...gone, reason: 'NotInPlugin', message: `${GUN} is not in A.esp (ModA).` }] });
 
-        expect(tab.webview.postMessage).toHaveBeenCalledWith(expect.objectContaining({ ok: false, failure: { failed: 'refused', refusal: `${GUN} is not in A.esp (ModA).` } }));
+        expect(tab.webview.postMessage).toHaveBeenCalledWith(expect.objectContaining({ ok: false, reason: `${GUN} is not in A.esp (ModA).` }));
       });
     });
 
@@ -510,8 +510,8 @@ describe('what a record tab\'s webview posts', () => {
       tab.receive(loadRequest);
       await readAnswered(tab);
 
-      expect(loadAnswered(tab)).toEqual([{ type: 'recordLoadAnswered', requestId: 'r1', ok: false, failure: { failed: 'unreachable' } }]);
-      expect(outputChannel.warn).not.toHaveBeenCalled();
+      expect(loadAnswered(tab)).toEqual([{ type: 'recordLoadAnswered', requestId: 'r1', ok: false, reason: 'mEdit could not be reached.' }]);
+      expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${GUN}: mEdit could not be reached.`);
       expect(tab.title).toBe(GUN);
     });
   });
@@ -593,5 +593,62 @@ describe('the copies a report changes, for the child documents and the carrier a
     report(client);
 
     expect({ children, carrier: carrierAsked() }).toEqual(changed);
+  });
+});
+
+describe('a record tab\'s read state (common.md, States, stories 2 and 6; editor.md, States, stories 2 and 6)', () => {
+  const GUN = '000801:A.esp';
+  const compare = comparisonOf(GUN, [{ plugin: 'A.esp', origin: COPY_PLUGIN.origin, isWinner: true, editorId: 'Gun' }]);
+  const request = (requestId: string) => ({ type: WEBVIEW_TO_EXTENSION.REQUEST_RECORD_LOAD, requestId, formKey: GUN, columns: [] });
+  const answers = (tab: FakePanel) => tab.webview.postMessage.mock.calls
+    .map((call: unknown[]) => call[0])
+    .filter((message) => typeof message === 'object' && message !== null && Reflect.get(message, 'type') === 'recordLoadAnswered');
+
+  it('a first read that fails is answered with its reason, and the Output names the record and the reason', async () => {
+    const mEdit = new InMemoryMEditClient();
+    mEdit.setQueryAnswer('getPlugins', activeA);
+    mEdit.setQueryFailure('getComparison', { failed: 'refused', refusal: 'boom' });
+    const { open, outputChannel } = makeEditor(mEdit);
+    const tab = open(GUN);
+
+    tab.receive(request('r1'));
+
+    await settled(() => expect(answers(tab)).toEqual([expect.objectContaining({ requestId: 'r1', ok: false, reason: 'boom' })]));
+    expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${GUN}: boom`);
+  });
+
+  it('a read that fails after one landed keeps the grid, and says the last good read with its reason', async () => {
+    const mEdit = new InMemoryMEditClient();
+    mEdit.setQueryAnswer('getPlugins', activeA);
+    mEdit.setQueryAnswer('getComparison', compare);
+    const { open } = makeEditor(mEdit);
+    const tab = open(GUN);
+    tab.receive(request('r1'));
+    await settled(() => expect(answers(tab)).toHaveLength(1));
+    mEdit.setQueryFailure('getComparison', { failed: 'refused', refusal: 'boom' });
+
+    tab.receive(request('r2'));
+
+    await settled(() => expect(answers(tab).at(-1)).toEqual(expect.objectContaining({
+      requestId: 'r2', ok: false, reason: 'boom', message: 'Showing the last good read: boom',
+    })));
+  });
+
+  it('a read that lands says the last good read of each plugin the panel shows that mEdit cannot read, and of no other', async () => {
+    const mEdit = new InMemoryMEditClient();
+    mEdit.setQueryAnswer('getPlugins', activeA);
+    mEdit.setQueryAnswer('getComparison', compare);
+    mEdit.setQueryAnswer('getPluginsIndexing', [
+      { name: 'A.esp', origin: COPY_PLUGIN.origin, state: 'Failed', reason: 'truncated', changedOutside: false },
+      { name: 'B.esp', origin: COPY_PLUGIN.origin, state: 'Failed', reason: 'unseen', changedOutside: false },
+    ]);
+    const { open } = makeEditor(mEdit);
+    const tab = open(GUN);
+
+    tab.receive(request('r1'));
+
+    await settled(() => expect(answers(tab)).toEqual([expect.objectContaining({
+      requestId: 'r1', ok: true, message: `Showing the last good read: "A.esp" (${COPY_PLUGIN.origin}): truncated`,
+    })]));
   });
 });
