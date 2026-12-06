@@ -617,6 +617,61 @@ public sealed class HeldPluginsTests
     }
 }
 
+public sealed class PluginReadStateTests : IDisposable
+{
+    private readonly ScatteredFixtureData _fixture = new PluginFixtureBuilder("plugin-read-states")
+        .WithPlugin("Dup.esp", mod => mod.Npcs.AddNew("FromDup"), origin: "ModA")
+        .WithPlugin("Fine.esp", mod => mod.Npcs.AddNew("FromFine"), origin: "ModA")
+        .BuildScattered();
+
+    public void Dispose() => _fixture.Dispose();
+
+    private LoadOrderEntry Named(string name) => _fixture.Plugins.Single(p => p.Name == name);
+
+    private LoadOrderEntry Twin => Named("Dup.esp") with { Name = "dup.esp", Winning = false };
+
+    private void Arrive(OpenedIndex index, params LoadOrderEntry[] plugins) =>
+        index.Reconcile(index.Holder, _fixture.DataFolder, plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
+
+    private static IndexOfPluginState ListedState(OpenedIndex index, string name) =>
+        index.Queries.GetPluginsIndexing(null).Value().Single(plugin => plugin.Name == name).State;
+
+    private static PluginIndexing AsOnDisk(OpenedIndex index, LoadOrderEntry plugin) =>
+        index.Queries.GetPluginIndexedAsOnDisk(plugin.Key).Value().State;
+
+    [Fact]
+    public void APluginThatFailedToOpen_IsFailedInEveryAnswer()
+    {
+        File.WriteAllText(Named("Fine.esp").Path, "not a plugin");
+        using var index = Indexes.Reconciled(_fixture.DataFolder, _fixture.Plugins, _fixture.InstanceRoot);
+
+        Assert.Equal(IndexOfPluginState.Failed, ListedState(index, "Fine.esp"));
+        Assert.Equal(PluginIndexing.ReadFailed, AsOnDisk(index, Named("Fine.esp")));
+        Assert.Contains(index.Status.Failures, failure => failure.Name == "Fine.esp");
+    }
+
+    [Fact]
+    public void ACaseOnlyCollision_IsFailedInEveryAnswer()
+    {
+        using var index = Indexes.Reconciled(_fixture.DataFolder, [Named("Dup.esp"), Named("Fine.esp")], _fixture.InstanceRoot);
+
+        Arrive(index, Named("Dup.esp"), Twin, Named("Fine.esp"));
+
+        Assert.Equal(PluginIndexing.ReadFailed, AsOnDisk(index, Named("Dup.esp")));
+        Assert.Contains(index.Status.Failures, failure => failure.Name == "Dup.esp");
+    }
+
+    [Fact]
+    public void AFailureWhoseBytesChanged_IsNotReadFailedAsOnDisk()
+    {
+        File.WriteAllText(Named("Fine.esp").Path, "not a plugin");
+        using var index = Indexes.Reconciled(_fixture.DataFolder, _fixture.Plugins, _fixture.InstanceRoot);
+        File.WriteAllText(Named("Fine.esp").Path, "another thing that is not a plugin");
+
+        Assert.Equal(PluginIndexing.NotYet, AsOnDisk(index, Named("Fine.esp")));
+    }
+}
+
 public sealed class IncompleteBinaryReadTests : IDisposable
 {
     private const string PluginName = "Incomplete.esp";
