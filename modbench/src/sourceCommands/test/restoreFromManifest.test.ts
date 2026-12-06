@@ -15,7 +15,7 @@ import type { Nexus } from '../../nexus/nexus';
 import { answeringFrom, FILE_78, nexusAnswering, nexusServing, servingFile78 } from '../../test/support/nexusDouble';
 import { fakeInstanceAdapter, modFoldersIn, pluginFilesHeld, readingFixture, refusing, repositoriesOf, type AdapterCall, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { GAME_FOLDER_NOT_FOUND } from '../../test/support/gameFolderNotFound';
-import { recordingTasks } from '../../test/support/recordingTasks';
+import { recordingSteps } from '../../test/support/recordingSteps';
 import { instanceRepositoryCommands, type RestoreStatus } from '../instanceRepositoryCommands';
 import { hostWithoutGit } from '../../test/support/hostGitDouble';
 import { holdsLoadOrder } from '../../test/support/says';
@@ -23,6 +23,7 @@ import { settled } from '../../test/support/eventually';
 import { fakeInstallationFileReader } from '../../test/support/fakeInstallationFileReader';
 import { adapterOver } from '../../test/support/adapterOver';
 import { onDisk, put } from './onDiskScene';
+import { depotDownloadIn, steamGameIn, steamIn } from '../../instanceAdapter/test/steamOnDisk';
 
 const HA = 'AAAAAAAAAAA=';
 const HB = 'BBBBBBBBBBA=';
@@ -42,7 +43,7 @@ const holding = (files: Record<string, string | null>): Manifest['files'] => new
 const fromTheZip = (files: Record<string, string>, over: Partial<Manifest> = {}): Manifest => ({ ...EMPTY, packages: [MOD_7Z], files: holding(files), ...over });
 const read = <T>(answer: T): FileRead<T> => ({ kind: 'read', answer });
 const takenFromTheGame = (...files: [string, string, string, string?][]): InstanceAnswers['gameFilesTaken'] =>
-  new Map([['ModA', read({ gameFiles: files.map(([path, hash, pathInFolder, root = '/game']) => ({ root, path, hash, pathInFolder })), notes: [] })]]);
+  new Map([['ModA', { gameFiles: files.map(([path, hash, pathInFolder, root = '/game']) => ({ root, path, hash, pathInFolder })), notes: [], unreadable: {} }]]);
 
 let root: string;
 let modsDir: string;
@@ -61,13 +62,11 @@ interface Setup {
   readonly sourceFolders?: Record<string, string>;
   readonly reading?: Partial<InstanceReading>;
   readonly gameFolder?: GameFolder;
-  readonly tasks?: readonly string[];
-  readonly failures?: Readonly<Record<string, string>>;
   readonly nexus?: Nexus;
   readonly foldersOutsideMods?: Readonly<Record<string, Readonly<Record<string, string>>>>;
 }
 
-async function over({ files = {}, manifests = {}, answers = {}, sourceFolders = {}, reading = {}, gameFolder = FOUND, tasks = [], failures = {}, nexus, foldersOutsideMods = {} }: Setup = {}) {
+async function over({ files = {}, manifests = {}, answers = {}, sourceFolders = {}, reading = {}, gameFolder = FOUND, nexus, foldersOutsideMods = {} }: Setup = {}) {
   const mods = [...new Set([...Object.keys(files), ...Object.keys(manifests)])];
   for (const mod of mods) await mkdir(join(modsDir, mod), { recursive: true });
   for (const [mod, manifest] of Object.entries(manifests)) await writeManifestIn(join(modsDir, mod), manifest);
@@ -78,11 +77,10 @@ async function over({ files = {}, manifests = {}, answers = {}, sourceFolders = 
     readingFixture({ gameFolder, sourceModFolders: repositoriesOf(sourceFolders), modFolders: modFoldersIn(modsDir, ...mods), ...reading }),
     { folderFiles: new Map(inFolders.map(([folder, inFolder]) => [folder, Object.keys(inFolder)])), hashes, ...answers });
   const client = new InMemoryMEditClient();
-  const steps = recordingTasks(tasks, failures);
-  const deps = { client, adapter: fake.adapter, nexus: nexus ?? nexusAnswering(answeringFrom({})).nexus, trash: () => Promise.resolve(), loadOrderSnapshot: ORDER_SENT, tasks: steps };
+  const deps = { client, adapter: fake.adapter, nexus: nexus ?? nexusAnswering(answeringFrom({})).nexus, trash: () => Promise.resolve(), loadOrderSnapshot: ORDER_SENT, steps: recordingSteps() };
   const commands = instanceRepositoryCommands({ ...deps, instanceRoot: root, hostGit: hostWithoutGit });
   return {
-    fake, client, hashes, steps, deps, commands,
+    fake, client, hashes, deps, commands,
     restore: (asked: readonly string[], options: Parameters<typeof commands.restoreFromManifest>[1] = {}) => commands.restoreFromManifest(asked, options, false),
   };
 }
@@ -243,6 +241,23 @@ describe('restore from manifest', () => {
         { verb: 'writeFilesIn', folder: folderOf('ModA'), files: [{ path: 'a.nif', from: { kind: 'gameFile', root: '/steam', path: 'Data/A.nif' } }] },
       ]);
     });
+
+    it.each<[string, [string, string][], unknown]>([
+      ['takes each file from the folder that holds its bytes', [['a.nif', HA], ['b.nif', HB]], { landed: [{ mod: 'ModA', written: ['a.nif', 'b.nif'], namedByNoLine: [] }], refused: [] }],
+      ['is skipped, naming why of each file no folder it read holds the bytes of', [], {
+        landed: [], refused: [{ item: 'ModA', reason: "was skipped: no package it names holds the bytes of 'a.nif'; a folder that may hold the game file of 'b.nif' could not be read: EACCES." }],
+      }],
+    ])('%s, though a folder that may hold one could not be read', async (_case, held, expected) => {
+      const gameFiles = held.map(([path, hash]) => ({ root: '/game', path: `Data/${path}`, hash, pathInFolder: path }));
+      const { restore } = await over({
+        manifests: { ModA: { ...EMPTY, packages: [{ kind: 'gameFolder' }], files: holding({ 'a.nif': HA, 'b.nif': HB }) } },
+        answers: { gameFilesTaken: new Map([['ModA', { gameFiles, notes: [], unreadable: { 'b.nif': 'EACCES' } }]]) },
+      });
+
+      const { landed, refused } = await restore(['ModA']);
+
+      expect({ landed, refused }).toEqual(expected);
+    });
   });
 
   it.each<[string, Setup, string]>([
@@ -264,9 +279,15 @@ describe('restore from manifest', () => {
     ['it names no package',
       { manifests: { ModA: { ...EMPTY, files: holding({ 'mine.txt': HA }) } } },
       "was skipped: no package it names holds the bytes of 'mine.txt'."],
-    ['the game folder holds no game file with its bytes, naming the depots of its package',
-      { manifests: { ModA: { ...EMPTY, packages: [{ kind: 'gameFolder', host: { steam: { app: 377160, depots: { 377162: '2222' } } } }], files: holding({ 'a.nif': HA }) } } },
-      "was skipped: no package it names holds the bytes of 'a.nif'; its game folder package names depot 377162 at version 2222."],
+    ['the game folder holds no game file with its bytes, naming the Steam console command that fetches each depot of its package, and that no folder of depot downloads was found',
+      { manifests: { ModA: { ...EMPTY, packages: [{ kind: 'gameFolder', host: { steam: { app: 377160, depots: { 377161: '1111', 377162: '2222' } } } }], files: holding({ 'a.nif': HA }) } } },
+      "was skipped: no package it names holds the bytes of 'a.nif'; the Steam console fetches the depots its game folder package names with 'download_depot 377160 377161 1111' and 'download_depot 377160 377162 2222'; Modbench found no folder of depot downloads."],
+    ['no depot download holds a game file with its bytes, naming each folder of depot downloads Modbench read',
+      {
+        manifests: { ModA: { ...EMPTY, packages: [{ kind: 'gameFolder', host: { steam: { app: 377160, depots: { 377161: '1111' } } } }], files: holding({ 'a.nif': HA }) } },
+        answers: { place: { root: '/game', depots: [], depotProblems: [], depotDownloads: { kind: 'read', answer: [], folders: ['/steam/steamrt64/steamapps/content', '/steam/ubuntu12_32/steamapps/content'] } } },
+      },
+      "was skipped: no package it names holds the bytes of 'a.nif'; the Steam console fetches the depots its game folder package names with 'download_depot 377160 377161 1111'; Modbench read depot downloads from '/steam/steamrt64/steamapps/content' and '/steam/ubuntu12_32/steamapps/content'."],
     ['the game folder was not found',
       { manifests: { ModA: { ...EMPTY, packages: [{ kind: 'gameFolder' }], files: holding({ 'a.nif': HA }) } }, gameFolder: GAME_FOLDER_NOT_FOUND },
       'was skipped: the game folder was not found.'],
@@ -517,15 +538,24 @@ describe('restore from manifest', () => {
         expect([client.calls.map(({ method }) => method), outcome.refused]).toEqual([['cloneSubmodules', 'build'], []]);
       });
 
+      const gameFileLaidOut = { manifest: { ...EMPTY, packages: [{ kind: 'gameFolder' } as const], files: holding({ 'assets/x.nif': HA }) }, files: {}, heldByGit: [], modFiles: { 'x.nif': HA } };
+
       it('writes a game file its manifest names at the layout\'s path from the game folder, as the mod folder holds it', async () => {
-        const named = { manifest: { packages: [{ kind: 'gameFolder' } as const], exclude: [], ignore: [], flags: new Map(), files: holding({ 'assets/x.nif': HA }) }, files: {}, heldByGit: [], modFiles: { 'x.nif': HA } };
-        const { restore, fake } = await sourceMod({ gameFilesTaken: takenFromTheGame(['Data/x.nif', HA, 'x.nif']) }, [], named);
+        const { restore, fake } = await sourceMod({ gameFilesTaken: takenFromTheGame(['Data/x.nif', HA, 'x.nif']) }, [], gameFileLaidOut);
 
         await restore(['ModA']);
 
         expect(writes(fake.calls).filter((call) => 'folder' in call && call.folder === source())).toEqual([
           { verb: 'writeFilesIn', folder: source(), files: [{ path: 'assets/x.nif', from: { kind: 'gameFile', root: '/game', path: 'Data/x.nif' } }] },
         ]);
+      });
+
+      it('is skipped, naming why at the layout\'s path, when a folder that may hold a game file the mod folder holds could not be read', async () => {
+        const { restore } = await sourceMod({ gameFilesTaken: new Map([['ModA', { gameFiles: [], notes: [], unreadable: { 'x.nif': 'EACCES' } }]]) }, [], gameFileLaidOut);
+
+        const { refused } = await restore(['ModA']);
+
+        expect(refused.map(({ reason }) => reason)).toEqual(["was skipped: a folder that may hold the game file of 'assets/x.nif' could not be read: EACCES."]);
       });
 
       it('reports the files restored in its source folder with the mod\'s, under the folder\'s name', async () => {
@@ -824,10 +854,18 @@ async function stampsBelow(folder: string): Promise<Record<string, bigint>> {
   return Object.fromEntries(await Promise.all(files.map(async (file) => [relative(folder, file), (await stat(file, { bigint: true })).ctimeNs] as const)));
 }
 
-async function aModFromADownloadedFileAndTheGameFolder() {
+async function anInstanceOfMod(): Promise<void> {
   onDisk.root = await mkdtemp(join(tmpdir(), 'modbench-restore-'));
   await put('ModOrganizer.ini', '[General]\r\ngameName=Fallout 4\r\nselected_profile=@ByteArray(Default)\r\n');
   await put('profiles/Default/modlist.txt', '# This file was automatically generated by Mod Organizer.\r\n+Mod\r\n');
+}
+
+const commandsOver = (adapter: ReturnType<typeof adapterOver>, trash: (path: string) => Promise<void>) => instanceRepositoryCommands({
+  client: new InMemoryMEditClient(), adapter, nexus: nexusAnswering(answeringFrom({})).nexus, trash, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), instanceRoot: onDisk.root, hostGit: hostWithoutGit,
+});
+
+async function aModFromADownloadedFileAndTheGameFolder() {
+  await anInstanceOfMod();
   await put('downloads/Mod.7z', 'the downloaded file');
   await put('mods/Mod/meta.ini', '[General]\r\ngameName=Fallout 4\r\ninstallationFile=Mod.7z\r\n');
   await put('mods/Mod/a.nif', 'bytes of a.nif');
@@ -840,9 +878,7 @@ async function aModFromADownloadedFileAndTheGameFolder() {
   });
   const inTrash: Record<string, string> = {};
   const trash = async (path: string): Promise<void> => { inTrash[relative(join(onDisk.root, 'mods'), path).replaceAll('\\', '/')] = await readFile(path, 'utf8'); await rm(path); };
-  const commands = instanceRepositoryCommands({
-    client: new InMemoryMEditClient(), adapter, nexus: nexusAnswering(answeringFrom({})).nexus, trash, loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), instanceRoot: onDisk.root, hostGit: hostWithoutGit,
-  });
+  const commands = commandsOver(adapter, trash);
   return {
     update: () => commands.updateManifest(['Mod'], {}, false, []),
     restore: () => commands.restoreFromManifest(['Mod'], {}, false),
@@ -887,5 +923,25 @@ describe('restore from manifest over an instance on disk', () => {
     expect(await textsBelow(join(onDisk.root, 'downloads'))).toEqual({
       'Mod.7z': 'the downloaded file', 'Mod.7z.meta': '[General]\r\nmodID=7\r\n', 'Renamed-copy.7z': 'the downloaded file', 'Renamed-copy.7z.meta': '[General]\r\nmodID=7\r\n',
     });
+  });
+});
+
+describe('restore from manifest over an instance on disk (instance-repository.md, Restore from manifest, story 9)', () => {
+  it('writes a game file from the depot download that holds its pinned bytes, though the Steam install holds other bytes', async () => {
+    await anInstanceOfMod();
+    await put('mods/Mod/meta.ini', '[General]\r\ngameName=Fallout 4\r\n');
+    const base = join(onDisk.root, 'machine');
+    const machine = { ...await steamIn(base), platform: 'linux' as const };
+    await writeFile(join(steamGameIn(base), 'Data', 'a.ba2'), 'new a.ba2');
+    const download = await depotDownloadIn(base, 'linux', '377162');
+    await mkdir(join(download, 'Data'));
+    await writeFile(join(download, 'Data', 'a.ba2'), 'old a.ba2');
+    const adapter = adapterOver(onDisk.root, { gameFolderSettingValue: steamGameIn(base), machine });
+    const steam = { app: 377160, depots: { 377162: '5847529232406005096' } };
+    await writeManifestIn(join(onDisk.root, 'mods', 'Mod'), { ...EMPTY, packages: [{ kind: 'gameFolder', host: { steam } }], files: holding({ 'a.ba2': await adapter.textHash('old a.ba2') }) });
+
+    const outcome = await commandsOver(adapter, (path) => rm(path)).restoreFromManifest(['Mod'], {}, false);
+
+    expect([outcome.refused, await readFile(join(onDisk.root, 'mods', 'Mod', 'a.ba2'), 'utf8')]).toEqual([[], 'old a.ba2']);
   });
 });

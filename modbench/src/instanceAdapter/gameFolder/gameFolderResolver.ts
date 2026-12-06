@@ -6,8 +6,9 @@ import { detectGamePaths, detectWinePrefix, type GameAutodetect } from './gamePa
 import { factsOf } from '../files';
 import { present } from '../../ports/present';
 import { errorMessage } from '../../ports/errorMessage';
-import type { FoundGameFolder, GameFolder, GameFolderLook, GameFolderSetting, Machine, SteamInstall } from '../instanceAdapter';
+import { NO_DEPOT_DOWNLOAD, type DepotDownloads, type DepotDownloadsSetting, type FoundGameFolder, type GameFolder, type GameFolderLook, type GameFolderSetting, type Machine, type SteamGame } from '../instanceAdapter';
 import { installedDepots } from './steamAppManifest';
+import { depotDownloadsIn } from './depotDownloads';
 
 export const DATA_FOLDER = 'Data';
 
@@ -24,7 +25,7 @@ export interface ManagerGamePath {
  *  read, so a resolution can never come from a different generation than the value it lands in. */
 export type GameFolderResolver = (managed: ManagerGamePath) => Promise<GameFolder>;
 
-export type SteamInstallResolver = (release: string | undefined) => Promise<SteamInstall | undefined>;
+export type SteamGameResolver = (release: string | undefined) => Promise<SteamGame>;
 
 type DetectWinePrefix = () => Promise<string | null>;
 
@@ -105,19 +106,29 @@ async function managerGamePath(managed: ManagerGamePath, machine: Machine): Prom
   return (await hasDataFolder(root)) ? { found: root } : noDataFolder(place, root);
 }
 
-async function steamInstall(facts: GameAutodetect, machine: Machine): Promise<FoundGameFolder | undefined> {
-  const detected = await detectGamePaths(machine, facts);
-  return detected ? { kind: 'found', root: dirname(detected.dataFolder), dataFolder: detected.dataFolder } : undefined;
+const foundAt = (dataFolder: string): FoundGameFolder => ({ kind: 'found', root: dirname(dataFolder), dataFolder });
+
+// A folder the setting names that does not exist never reads as holding no depot download.
+async function depotDownloadsNamed(setting: DepotDownloadsSetting, found: readonly string[], appId: string): Promise<DepotDownloads> {
+  const named = set(setting.value());
+  if (named === undefined) return depotDownloadsIn(found, appId);
+  const read = await depotDownloadsIn([named], appId);
+  if (read.kind === 'unreadable') return { kind: 'unreadable', reason: `${read.reason}, in the folder ${setting.id} names` };
+  return read.folders.length === 0 ? { kind: 'unreadable', reason: `${named}, the folder ${setting.id} names, does not exist` } : read;
 }
 
-/** The game's install in Steam's library, wherever the game folder is. */
-export function steamInstallResolver(machine: Machine): SteamInstallResolver {
+/** The game's install in Steam's library, wherever the game folder is, and the depot downloads of its app, in the folder the
+ *  setting names, else in those Steam writes them to. */
+export function steamGameResolver(machine: Machine, depotDownloadsSetting: DepotDownloadsSetting): SteamGameResolver {
   return async (release) => {
     const facts = autodetectFacts(release);
-    const install = facts ? await steamInstall(facts, machine) : undefined;
-    if (facts === undefined || install === undefined) return undefined;
+    if (facts === undefined) return { depotDownloads: NO_DEPOT_DOWNLOAD };
+    const { dataFolder, depotDownloadsFolders } = await detectGamePaths(machine, facts);
+    const depotDownloads = await depotDownloadsNamed(depotDownloadsSetting, depotDownloadsFolders, facts.steamAppId);
+    if (dataFolder === undefined) return { depotDownloads };
+    const install = foundAt(dataFolder);
     const { depots, problems } = await installedDepots(dirname(dirname(install.root)), facts.steamAppId);
-    return { ...install, steamApp: Number(facts.steamAppId), depots, depotProblems: problems };
+    return { install: { ...install, steamApp: Number(facts.steamAppId), depots, depotProblems: problems }, depotDownloads };
   };
 }
 
@@ -148,8 +159,8 @@ export function gameFolderResolver(setting: GameFolderSetting, machine: Machine)
       return notFound();
     }
     // Last, because a detection reads Steam's library file and runs `reg query` on Windows.
-    const detected = await steamInstall(facts, machine);
-    if (detected) return detected;
+    const { dataFolder } = await detectGamePaths(machine, facts);
+    if (dataFolder !== undefined) return foundAt(dataFolder);
     looked.push({ place: STEAM_PLACE, answer: 'the game is in no Steam library' });
     return notFound();
   };

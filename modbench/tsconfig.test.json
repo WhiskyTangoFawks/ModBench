@@ -26,6 +26,7 @@
     { "path": "./src/sourceCommands" },
     { "path": "./src/downloadedFileCommands" },
     { "path": "./src/client" },
+    { "path": "./src/programs" },
     { "path": "./src/nexus" },
     { "path": "./src/lootMetadata" },
     { "path": "./src/deployment" },

@@ -294,6 +294,24 @@ describe('a mod\'s unfinished states, each on the file it concerns (instance-rep
     ['a package with no host', { noHost: ['the game folder'] }, 'The game folder has no host.'],
     ['a repository with no pin', { unpinned: ["repository 'Mod'"] }, "Repository 'Mod' is not pinned: the instance repository pins no commit for it until its gitlink is staged."],
     ['a package this machine lacks', { packagesLacking: ['the game folder was not found'] }, 'This machine does not hold a package it names: the game folder was not found.'],
+    ['a depot its files need at two versions', {
+      depotsAtTwoVersions: [{ depot: '2', version: { kind: 'read' as const, answer: '22' }, installed: '21', only: ['Fallout4.exe'], atInstall: ['Data/x.ba2', 'Data/y.ba2'] }],
+    }, "Needs depot 2 at two versions: the Steam install's, 21, holds the bytes of 'Data/x.ba2', 'Data/y.ba2', and its depot download's, 22, those of 'Fallout4.exe'."],
+    ['a depot its files need at the versions of two downloads', {
+      depotsAtTwoVersions: [{ depot: '2', version: { kind: 'read' as const, answer: '22' }, only: ['a.nif'], atInstall: [], atOtherVersions: [{ version: { kind: 'read' as const, answer: '23' }, only: ['b.nif'] }] }],
+    }, "Needs depot 2 at two versions: its depot download's, 22, holds the bytes of 'a.nif', and its depot download's, 23, those of 'b.nif'."],
+    ['a depot its files need at more than two versions', {
+      depotsAtTwoVersions: [{ depot: '2', version: { kind: 'read' as const, answer: '22' }, installed: '21', only: ['a.nif'], atInstall: ['x.ba2'], atOtherVersions: [{ version: { kind: 'unreadable' as const, reason: 'EACCES' }, only: ['b.nif'] }] }],
+    }, "Needs depot 2 at 3 versions: the Steam install's, 21, holds the bytes of 'x.ba2', its depot download's, 22, those of 'a.nif', and its depot download's, at a version its state file does not tell, those of 'b.nif'."],
+    ['a depot its host names no version of, though only its download holds some of its files', {
+      depotsNamedAtNoVersion: [{ depot: '2', version: { kind: 'unreadable' as const, reason: 'EACCES' }, only: ['Fallout4.exe'], atInstall: [] }],
+    }, "Names no version of depot 2, though only its depot download holds the bytes of 'Fallout4.exe': EACCES."],
+    ['a depot its host names no version of, though its download\'s version is known', {
+      depotsNamedAtNoVersion: [{ depot: '2', version: { kind: 'read' as const, answer: '22' }, only: ['Fallout4.exe'], atInstall: [] }],
+    }, "Names no version of depot 2, though only its depot download holds the bytes of 'Fallout4.exe'."],
+    ['a depot its files need at two versions, neither of which Steam records', {
+      depotsAtTwoVersions: [{ depot: '2', version: { kind: 'unreadable' as const, reason: 'EACCES' }, only: ['Fallout4.exe'], atInstall: ['Data/x.ba2'] }],
+    }, "Needs depot 2 at two versions: the Steam install's holds the bytes of 'Data/x.ba2', and its depot download's, at a version its state file does not tell, those of 'Fallout4.exe'."],
   ])('puts %s on the manifest, as the folder spells it', (_state, over, message) => {
     expect(statusProblems(held(over), modFolder)).toEqual([{ file: manifestFile, message }]);
   });

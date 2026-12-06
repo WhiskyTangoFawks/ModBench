@@ -47,7 +47,6 @@ export const running: AgentServer[] = [];
 const blockers: Server[] = [];
 export const clients: Client[] = [];
 
-const NO_ENVIRONMENT = { forEach: () => undefined };
 export const TOO_LARGE = 'The reply passes the 50000 characters that one reply holds.';
 export const NO_TOOLBOX = {
   game: { name: 'Fallout 4', folder: GAME_FOLDER_NOT_FOUND, versions: { kind: 'unresolved' } },
@@ -88,14 +87,14 @@ const symbols: SymbolIndex = {
 
 export const feeds = { caughtUp: (): Promise<void> => Promise.resolve() };
 
-export async function serve(instance: FakeInstance | undefined, port = 0, mEdit = new InMemoryMEditClient(), terminalEnvironment: AgentServerOptions['terminalEnvironment'] = NO_ENVIRONMENT, deployment: AgentServerOptions['deployment'] = NO_DEPLOYMENT, standing: AgentServerOptions['standing'] = NO_STANDING) {
+export async function serve(instance: FakeInstance | undefined, port = 0, mEdit = new InMemoryMEditClient(), deployment: AgentServerOptions['deployment'] = NO_DEPLOYMENT, standing: AgentServerOptions['standing'] = NO_STANDING) {
   const reporter = recordingReporter();
   const lines: string[] = [];
   const warned: string[] = [];
   const errored: string[] = [];
   const copyReads = fakeInstanceAdapter(readingFixture(), copyAnswers).adapter;
   const server = serveAgent({
-    port, instance, copyReads, archivedCopies: new ArchivedCopies(mEdit, (path) => copyReads.fileStamp(path)), mEdit, symbols, problemsCaughtUp: () => feeds.caughtUp(), terminalEnvironment, reporter, statuses, deployment, standing, pluginsShown,
+    port, instance, copyReads, archivedCopies: new ArchivedCopies(mEdit, (path) => copyReads.fileStamp(path)), mEdit, symbols, problemsCaughtUp: () => feeds.caughtUp(), reporter, statuses, deployment, standing, pluginsShown,
     log: { ...SILENT_LOG, info: (line) => lines.push(line), warn: (line) => { lines.push(line); warned.push(line); }, error: (line) => { lines.push(line); errored.push(line); } },
   });
   running.push(server);
@@ -103,8 +102,8 @@ export async function serve(instance: FakeInstance | undefined, port = 0, mEdit 
   return { reporter, lines, warned, errored, address, bound: address?.port };
 }
 
-export async function clientOf(instance: FakeInstance | undefined, mEdit = new InMemoryMEditClient(), terminalEnvironment?: AgentServerOptions['terminalEnvironment'], deployment: AgentServerOptions['deployment'] = NO_DEPLOYMENT, standing: AgentServerOptions['standing'] = NO_STANDING) {
-  const { bound, ...heard } = await serve(instance, 0, mEdit, terminalEnvironment, deployment, standing);
+export async function clientOf(instance: FakeInstance | undefined, mEdit = new InMemoryMEditClient(), deployment: AgentServerOptions['deployment'] = NO_DEPLOYMENT, standing: AgentServerOptions['standing'] = NO_STANDING) {
+  const { bound, ...heard } = await serve(instance, 0, mEdit, deployment, standing);
   const client = new Client({ name: 'test', version: '0' });
   await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${present(bound, 'a bound port')}/mcp`)));
   clients.push(client);

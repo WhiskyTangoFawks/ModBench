@@ -231,6 +231,9 @@ A game folder that is Wabbajack's Stock Game: one outside Steam's management.
 
 Avoid: game copy, vanilla folder
 
+# Depot download
+A Steam depot at one version, fetched by hand with the Steam console's `download_depot`.
+
 # Deployment
 A load order written where the game reads it: the mod order's winning files into a folder the user picks, and the plugin order into the game's `plugins.txt`.
 

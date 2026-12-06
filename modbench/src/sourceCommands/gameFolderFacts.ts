@@ -32,8 +32,9 @@ export async function gameToHand(adapter: GameAdapter, sourceMods: SourceMods): 
 /** The game folder with the files it holds of a mod's, none when the game folder was not found. */
 export function gameHeld(folder: NamedGameFolder | string, files: HeldGameFiles): GameHeld | undefined {
   if (typeof folder === 'string') return undefined;
-  const { depots, steamApp, root, steamRoot = root } = folder.place;
-  return { files, depots, ...steamApp === undefined ? {} : { steamApp, steamAt: steamRoot } };
+  const { depots, steamApp, depotDownloads } = folder.place;
+  const app = steamApp ?? (depotDownloads.kind === 'read' ? depotDownloads.answer[0]?.app : undefined);
+  return { files, depots, ...app === undefined ? {} : { steamApp: app } };
 }
 
 export async function gameFilesOf(
@@ -43,9 +44,10 @@ export async function gameFilesOf(
   if (typeof game.folder === 'string') {
     return { gameFiles: NONE_HELD, notes: installed ? [] : [`${game.folder}, so its manifest cannot name the game folder as its package`] };
   }
-  const taken = await adapter.gameFilesTakenBy(game.folder.place, folder);
-  if (taken.kind === 'unreadable') {
-    return installed ? { gameFiles: NONE_HELD, notes: [`the game files its files may be could not be read: ${taken.reason}`] } : { refusal: taken.reason };
+  const { gameFiles, notes, unreadable: byPath } = await adapter.gameFilesTakenBy(game.folder.place, folder);
+  const [unreadable] = Object.values(byPath);
+  if (unreadable !== undefined) {
+    return installed ? { gameFiles: NONE_HELD, notes: [`the game files its files may be could not be read: ${unreadable}`] } : { refusal: unreadable };
   }
-  return { gameFiles: taken.answer.gameFiles, notes: taken.answer.notes };
+  return { gameFiles, notes };
 }

@@ -60,6 +60,7 @@ As a user, I want:
 1. Update manifest and restore from manifest to run where I run them: on the folders I select, or with none selected on every manifest in the instance, not only those the Mods view shows.
 2. A separator in a selection to stand for its mods, so a collapsed group acts whole. Cites: mods.md, The tree, story 2
 3. Progress by mod, with Cancel. Cancel stops after the mod in hand, and the mods that landed stay. Cites: VS Code's progress notification
+4. Update manifest and restore to read depot downloads from the folder a setting of this machine names, else from those Modbench finds, so they find a depot download however I set up Steam. Cites: Never silently wrong; commands.md, Refuse, do not repair
 
 ## Update manifest
 
@@ -72,6 +73,7 @@ As a user, I want:
 5. A mod refused, and its manifest left as it was, when telling which package holds a file's bytes needs a package missing from this machine, so a missing downloaded file never reads as files no package holds. Cites: Never silently wrong; Update manifest, story 2
 6. Each file of a mod to come from whichever downloaded file holds its bytes, so an installation file the mod manager names that is missing or unreadable never refuses the mod. Cites: Status, story 7
 7. Update manifest to keep a package its manifest names until git holds the files the package holds, since committing them makes them the repository's. Cites: ADR-0022
+8. The game folder package to name each depot at the Steam install's version, or at a depot download's when only it holds the bytes of some of my mod's files, so a clone fetches a version that rebuilds the mod. Cites: The manifest, stories 4 and 7; Never silently wrong
 
 ## Restore from manifest
 
@@ -85,6 +87,7 @@ As a user, I want:
 6. A mod source's repository cloned when it is absent, and never moved when it is at another commit than the one the modlist pins, since my repository is mine to move. Cites: ADR-0003
 7. A package this machine lacks whose host is an address, named with that address, so I fetch it by hand. Cites: Deferred, item 2
 8. A flag my manifest sets whose FormID range the plugin's records exceed refused, naming why, while the rest of the restore lands. Cites: source.md, Build, story 8; Never silently wrong
+9. A game file this machine lacks named with the Steam console command that fetches each depot its package names, at the version it names, and with each place Modbench looked, and taken from any depot download that holds its bytes, so I fetch it by hand and restore again. Cites: Restore from manifest, story 4; Deferred, item 2; Every mod, story 4
 
 ## Menus and keys
 
@@ -118,3 +121,4 @@ What I expect to need and choose not to build yet, each with why.
 6. A count in the status bar of the folders that differ from their manifests, each named in its tooltip, so a folder that is not a mod shows that it differs. A mod's row already says so, and no goal yet needs the rest.
 7. Restore as a VS Code task. No chain of mine runs it (commands.md, A task is an entry point for a chain).
 8. A build run outside VS Code, for a CI job that publishes the built mod. It needs a host spec/architecture/ does not draw, a load order with no Mod Management to hand it over, and each master's header, which a public runner cannot hold.
+9. Telling which depot holds a game file, so update manifest warns when a depot version it names lacks a file my mod takes from the Steam install. A modlist pinned to an old game version is common, but I check such a mod by hand, and a clone's restore names each file the named version lacks.

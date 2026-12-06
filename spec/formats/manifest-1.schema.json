@@ -185,7 +185,7 @@
           "minimum": 1
         },
         "depots": {
-          "description": "Each depot the game folder holds, by its depot ID, with the ID Steam gives the depot's version.",
+          "description": "Each depot of the game, by its depot ID, with the ID Steam gives the version that holds the bytes of the folder's files.",
           "type": "object",
           "propertyNames": { "pattern": "^[0-9]+$" },
           "additionalProperties": {

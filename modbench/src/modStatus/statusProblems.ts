@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { repositoryOf, type BuildFileLack, type ModStatus } from '../manifestAdapter/manifestAdapter';
+import { namesNoVersionOf, repositoryOf, type BuildFileLack, type DepotDownloaded, type ModStatus } from '../manifestAdapter/manifestAdapter';
 import type { ManifestPackage } from '../manifestAdapter/manifest';
 
 /** A problem on the file it concerns. */
@@ -17,6 +17,20 @@ const sentence = (clause: string): string => `${capitalised(clause)}.`;
 
 const buildFileProblems = ({ buildFile }: ModStatus): StatusProblem[] =>
   (buildFile === undefined ? [] : [...buildFile.lacks.map(lackMessage), ...buildFile.unreadable.map(sentence)].map((message) => ({ file: buildFile.file, message })));
+
+const quoted = (paths: readonly string[]): string => paths.map((path) => `'${path}'`).join(', ');
+
+const downloaded = (version: DepotDownloaded['version']): string => `its depot download's${version.kind === 'read' ? `, ${version.answer},` : ', at a version its state file does not tell,'}`;
+
+const twoVersions = ({ depot, version, installed, only, atInstall, atOtherVersions = [] }: DepotDownloaded): string => {
+  const holders = [
+    ...atInstall.length === 0 ? [] : [{ at: `the Steam install's${installed === undefined ? '' : `, ${installed},`}`, files: atInstall }],
+    { at: downloaded(version), files: only },
+    ...atOtherVersions.map((other) => ({ at: downloaded(other.version), files: other.only })),
+  ];
+  const clauses = holders.map(({ at, files }, n) => `${n === holders.length - 1 ? 'and ' : ''}${at} ${n === 0 ? 'holds the bytes of' : 'those of'} ${quoted(files)}`);
+  return `Needs depot ${depot} at ${holders.length === 2 ? 'two' : holders.length} versions: ${clauses.join(', ')}.`;
+};
 
 /** Each unfinished state of a mod, on the file it concerns (instance-repository.md, Status, story 2). */
 export function statusProblems(status: ModStatus, folder: string): StatusProblem[] {
@@ -40,6 +54,8 @@ export function statusProblems(status: ModStatus, folder: string): StatusProblem
     ...onManifest(status.noHost.map((pkg) => `${capitalised(pkg)} has no host.`)),
     ...onManifest(status.unpinned.map((repository) => `${capitalised(repository)} is not pinned: the instance repository pins no commit for it until its gitlink is staged.`)),
     ...onManifest(status.packagesLacking.map((lacking) => `This machine does not hold a package it names: ${lacking}.`)),
+    ...onManifest(status.depotsAtTwoVersions.map(twoVersions)),
+    ...onManifest(status.depotsNamedAtNoVersion.map((found) => sentence(namesNoVersionOf(found)))),
   ];
 }
 

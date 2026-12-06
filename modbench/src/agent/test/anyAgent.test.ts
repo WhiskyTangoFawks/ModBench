@@ -1,13 +1,16 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('vscode', async () => (await import('./agentVscode')).agentVscode());
 
 import { request, type OutgoingHttpHeaders } from 'node:http';
+import { delimiter } from 'node:path';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { FakeInstance } from '../../test/support/fakeInstance';
 import { present } from '../../ports/present';
 import { fired } from './agentVscode';
 import { CONFLICTED, CONFLICTED_WITH_DOWNLOADED_FILES, PORT_SETTING, VALUE, call, clientOf, inAgentTests, read, serve, takenPort } from './agentScene';
 
 inAgentTests();
+afterEach(() => { vi.unstubAllEnvs(); });
 
 describe('the agent server, given an instance value', () => {
   it('lists each read as a tool', async () => {
@@ -36,12 +39,13 @@ describe('the agent server, given an instance value', () => {
     expect(client.getInstructions()?.length).toBeLessThanOrEqual(2048);
   });
 
-  it('hands a shell the variables the terminals of its window hold, as they are now', async () => {
-    const held = new Map([['MEDIT_PORT', { value: '5172' }], ['PYTHONPATH', { value: '/ext/scripts' }]]);
-    const { client } = await clientOf(new FakeInstance(VALUE), undefined, { forEach: (each) => { held.forEach((mutator, name) => { each(name, mutator); }); } });
-    held.set('MEDIT_PORT', { value: '6001' });
+  it('hands a shell the environment a terminal of its window is handed, as it is now', async () => {
+    vi.stubEnv('PYTHONPATH', '/host');
+    const mEdit = new InMemoryMEditClient();
+    const { client } = await clientOf(new FakeInstance(VALUE), mEdit);
+    mEdit.claimedPort(6001);
 
-    expect(await read(client, 'script_environment')).toEqual({ MEDIT_PORT: '6001', PYTHONPATH: '/ext/scripts' });
+    expect(await read(client, 'script_environment')).toEqual({ MEDIT_PORT: '6001', PYTHONPATH: `/ext/scripts${delimiter}/host`, PYTHONUNBUFFERED: '1' });
   });
 });
 

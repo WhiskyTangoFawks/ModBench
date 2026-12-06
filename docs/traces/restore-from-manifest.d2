@@ -4,17 +4,10 @@ shape: sequence_diagram
 driving: "Mods · Source Control · Toolbox" {class: driving}
 sourcecommands: @../../spec/architecture/target-architecture.modbench_core.sourcecommands
 sourcecommands.label: source commands
-manifestadapter: @../../spec/architecture/target-architecture.modbench_repositories.manifestadapter
-manifestadapter.label: Manifest adapter
-instance: @../../spec/architecture/target-architecture.modbench_data.instance
-instance.label: "Instance\nmods · downloaded files · the hash index · the manifests · submodules"
 instanceadapter: @../../spec/architecture/target-architecture.modbench_repositories.instanceadapter
 instanceadapter.label: Instance adapter
-nexus: @../../spec/architecture/target-architecture.modbench_repositories.nexus
-nexus.label: Nexus
-nexushost: @../../spec/architecture/target-architecture.modbench_data.nexus
-nexushost.label: "Nexus\nthe mods and files it hosts"
-tasks: "VS Code's tasks" {class: other}
+instance: @../../spec/architecture/target-architecture.modbench_data.instance
+instance.label: "Instance\nmods · downloaded files · the hash index · the manifests · the mod manager's files · the publisher's configuration · the repository · the source folder"
 client: @../../spec/architecture/target-architecture.modbench_repositories.client
 client.label: mEdit client
 http: @../../spec/architecture/target-architecture.medit_driving.http
@@ -29,34 +22,30 @@ indexer: @../../spec/architecture/target-architecture.medit_readmodel.recordinde
 indexer.label: Indexer
 instanceloader: @../../spec/architecture/target-architecture.modbench_readmodel.instanceloader
 instanceloader.label: Instance loader
+manifestadapter: @../../spec/architecture/target-architecture.modbench_repositories.manifestadapter
+manifestadapter.label: Manifest adapter
+pluginadapter: @../../spec/architecture/target-architecture.medit_repositories.pluginadapter
+pluginadapter.label: Plugin adapter
+plugin: @../../spec/architecture/target-architecture.medit_data.plugin
+plugin.label: Plugin files
+nexus: @../../spec/architecture/target-architecture.modbench_repositories.nexus
+nexus.label: Nexus
+nexushost: @../../spec/architecture/target-architecture.modbench_data.nexus
+nexushost.label: "Nexus\nthe mods and files it hosts"
+gamefolder: @../../spec/architecture/target-architecture.modbench_repositories.instanceadapter.gamefolder
+gamefolder.label: Game folder
+gamedata: @../../spec/architecture/target-architecture.modbench_data.gamedata
+gamedata.label: "Game folder\nthe game's own files"
 views: "every view" {class: driving}
 
 driving -> sourcecommands: "restore from manifest: the mods" {class: compile}
-sourcecommands -> manifestadapter: "get: each mod's manifest" {class: compile}
-instance -> manifestadapter: manifests {class: compile}
-manifestadapter -> sourcecommands: "each mod's manifest" {class: compile}
-sourcecommands -> instanceadapter: "get: each mod's files, hashed, and its metadata · each package, hashed · each submodule's pin" {class: compile}
-instance -> instanceadapter: "each mod's files · metadata · downloaded files · submodules" {class: compile}
-instanceadapter -> sourcecommands: "each mod's files, hashed, and its metadata · each package, hashed · each submodule's pin" {class: compile}
-sourcecommands -> driving: "the listing: what restore destroys" {class: compile}
-driving."the confirmation, when the listing holds anything"
-driving -> sourcecommands: "confirmed" {class: compile}
+sourcecommands -> instanceadapter: "this machine's paths, where the repository holds them portable" {class: compile}
+instanceadapter -> instance: "the mod manager's files · the publisher's configuration · the repository's filters" {class: compile}
+sourcecommands -> instanceadapter: "get: each submodule's pin" {class: compile}
+instance -> instanceadapter: submodules {class: compile}
+instanceadapter -> sourcecommands: "each submodule's pin" {class: compile}
 
-download: "an installation file the downloads folder lacks, whose page on Nexus the manifest names" {
-  sourcecommands -> nexus: "the file's page" {class: compile}
-  nexushost -> nexus: "the file · what Nexus knows of it" {class: compile}
-  nexus -> sourcecommands: "the file · what Nexus knows of it" {class: compile}
-  sourcecommands -> instanceadapter: "the downloaded file · its metadata" {class: compile}
-  instanceadapter -> instance: "the downloaded file · its metadata" {class: compile}
-  instanceadapter -> sourcecommands: "the package, hashed" {class: compile}
-}
-
-sourcecommands -> tasks: "get: each task's label" {class: outside}
-tasks -> sourcecommands: "each task's label" {class: outside}
-sourcecommands -> instanceadapter: "each file whose bytes differ, from its package · each file no line names · each mod's metadata · the push check" {class: compile}
-instanceadapter -> instance: "the files · the trash · metadata · the push check" {class: compile}
-
-modsource: "a mod source with a remote" {
+modsource: "each submodule the source folder lacks; again for each built mod, after its manifest" {
   sourcecommands -> client: "clone: the submodule and its pin" {class: compile}
   client -> http: envelope {class: compile}
   http -> commands: envelope {class: compile}
@@ -64,16 +53,81 @@ modsource: "a mod source with a remote" {
   sourceadapter -> commands: "the commit" {class: compile}
   commands -> sourceadapter: "the pin" {class: compile}
   sourceadapter -> source: "the clone, when absent · the followed branch, when at the pin" {class: compile}
-  commands -> indexer: "read back each plugin whose source folder the load order names it cloned" {class: compile}
+  commands -> indexer: "each plugin of the load order in a mod source at its pin" {class: compile}
   indexer -> commands: "held, or why not" {class: compile}
   commands -> http: "cloned, or at another commit" {class: compile}
   http -> client: "cloned, or at another commit" {class: compile}
   client -> sourcecommands: "cloned, or at another commit" {class: compile}
-  sourcecommands."build-mod, or skipped when the submodule is at another commit"
 }
 
-sourcecommands -> tasks: "each step's task, with its arguments, in the mod's folder" {class: outside}
-tasks -> sourcecommands: "its exit code" {class: outside}
+indexed: "each built mod, for the mods restored before it" {
+  sourcecommands -> client: "get: whether the record index holds each of their plugins in the load order as on disk" {class: query}
+  client -> http: envelope {class: query}
+  http -> indexer: envelope {class: query}
+  indexer -> http: "as on disk, not yet, or why its read failed" {class: query}
+  http -> client: "as on disk, not yet, or why its read failed" {class: query}
+  client -> sourcecommands: "as on disk, not yet, or why its read failed" {class: query}
+  instanceloader -> sourcecommands: "value: the load order handed to mEdit, or why none was" {class: loadorder}
+}
+
+sourcecommands -> manifestadapter: "get: each mod's manifest" {class: compile}
+instance -> manifestadapter: manifests {class: compile}
+manifestadapter -> sourcecommands: "each mod's manifest" {class: compile}
+sourcecommands -> instanceadapter: "get: each mod's files, hashed" {class: compile}
+instance -> instanceadapter: "each mod's files" {class: compile}
+instanceadapter -> sourcecommands: "each mod's files, hashed" {class: compile}
+
+flagsheld: "a manifest that sets flags" {
+  sourcecommands -> client: "get: each flagged plugin's hashes, at each value its flags may have held" {class: compile}
+  client -> http: envelope {class: compile}
+  http -> pluginadapter: envelope {class: compile}
+  plugin -> pluginadapter: "the plugin files" {class: compile}
+  pluginadapter -> http: "each plugin's hashes, or why it could not be read" {class: compile}
+  http -> client: "each plugin's hashes, or why it could not be read" {class: compile}
+  client -> sourcecommands: "each plugin's hashes, or why it could not be read" {class: compile}
+}
+
+sourcecommands -> instanceadapter: "get: each mod's installation files, hashed" {class: compile}
+instance -> instanceadapter: "downloaded files" {class: compile}
+instanceadapter -> sourcecommands: "each mod's installation files, hashed" {class: compile}
+
+download: "an installation file this machine lacks, whose page on Nexus the manifest names" {
+  sourcecommands -> nexus: "the file's page" {class: compile}
+  nexushost -> nexus: "the file · what Nexus knows of it" {class: compile}
+  nexus -> sourcecommands: "the file · what Nexus knows of it" {class: compile}
+  sourcecommands -> instanceadapter: "the downloaded file · its metadata" {class: compile}
+  instanceadapter -> instance: "the downloaded file · its metadata" {class: compile}
+  instanceadapter -> sourcecommands: "the installation file, hashed" {class: compile}
+}
+
+sourcecommands -> instanceadapter: "get: the game files at the path of each file no installation file holds" {class: compile}
+instanceadapter -> gamefolder: "get: the game files at the path of each file no installation file holds" {class: compile}
+gamedata -> gamefolder: "the files of the stock game folder, the Steam install and each depot download" {class: compile}
+gamefolder -> instanceadapter: "the game files, hashed" {class: compile}
+instanceadapter -> sourcecommands: "the game files, hashed" {class: compile}
+sourcecommands -> instanceadapter: "each file whose bytes differ, from its package" {class: compile}
+instanceadapter -> instance: "the files · the trash" {class: compile}
+
+flagsset: "a plugin written whose flags its manifest sets" {
+  sourcecommands -> client: "each plugin written, with the flags its manifest sets" {class: compile}
+  client -> http: envelope {class: compile}
+  http -> commands: envelope {class: compile}
+  commands -> pluginadapter: "each plugin and its flags" {class: compile}
+  pluginadapter -> plugin: "the plugin files, flagged" {class: compile}
+  pluginadapter -> commands: "each plugin's hash, or why its flags were not set" {class: compile}
+  commands -> indexer: "each plugin written that the load order holds" {class: compile}
+  indexer -> commands: "held, or why not" {class: compile}
+  commands -> http: "each plugin's hash, or why its flags were not set" {class: compile}
+  http -> client: "each plugin's hash, or why its flags were not set" {class: compile}
+  client -> sourcecommands: "each plugin's hash, or why its flags were not set" {class: compile}
+}
+
+sourcecommands -> instanceadapter: "each file no line names · each mod's metadata" {class: compile}
+instanceadapter -> instance: "the trash · metadata" {class: compile}
+sourcecommands."each built mod: build-mod, or skipped when its submodule is at another commit"
+
+sourcecommands -> instanceadapter: "the hook that refuses a push of a pin its mod source's remote lacks, when the instance holds a repository" {class: compile}
+instanceadapter -> instance: "the hook that refuses a push of a pin its mod source's remote lacks" {class: compile}
 sourcecommands -> driving: "the outcome" {class: compile}
 instanceadapter -> instanceloader: "the files it wrote, or that it cannot tell which" {class: signal}
 instanceloader -> views: value {class: loadorder}

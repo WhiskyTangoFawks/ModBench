@@ -20,23 +20,21 @@ describe('buildFileAgainst', () => {
   const file = () => join(mod.folder, BUILD_FILE);
 
   it('names each path a step reads from the source folder that names nothing there, by its step', async () => {
-    await holding(['textures/a.dds', 'Held.ba2', 'Held.esp', `${PLUGIN_SOURCE_FOLDER}/Built.esp/npc_/1.json`, 'scripts/held.py']);
+    await holding(['textures/a.dds', 'Held.ba2', 'Held.esp', `${PLUGIN_SOURCE_FOLDER}/Built.esp/npc_/1.json`]);
     await building([
       { kind: 'copy', paths: ['textures', 'meshes'] },
       { kind: 'unpack', archives: [{ path: 'Held.ba2', files: ['a.nif'] }, { path: 'Gone.ba2', files: ['b.nif'] }] },
       { kind: 'decompile', paths: ['Held.esp', 'Gone.esp'] },
       { kind: 'compile', paths: ['Built.esp', 'Renamed.esp'] },
       { kind: 'pack', archives: [{ path: 'Packed.ba2', files: ['made.nif'] }] },
-      { kind: 'script', script: 'scripts/held.py', args: [] },
-      { kind: 'script', script: 'scripts/gone.py', args: [] },
-      { kind: 'task', task: 'Zip', args: ['out.zip'] },
+      { kind: 'command', program: 'zip', args: ['out.zip'] },
     ]);
 
     expect(await buildFileAgainst(mod.folder)).toEqual({
       file: file(),
       lacks: [
         { step: 'copy', path: 'meshes' }, { step: 'unpack', path: 'Gone.ba2' }, { step: 'decompile', path: 'Gone.esp' },
-        { step: 'compile', path: 'Renamed.esp' }, { step: 'script', path: 'scripts/gone.py' },
+        { step: 'compile', path: 'Renamed.esp' },
       ],
       unreadable: [],
     });

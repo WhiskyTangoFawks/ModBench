@@ -13,7 +13,7 @@ import { OVERWRITE_ORIGIN, type PluginAddress } from '../wire/pluginAddress';
 import type { FomodMove, FomodState, ReleaseImage } from '../wire/fomodPage';
 import type { FolderRefusal } from './foldersRefused';
 import type { FileStamp } from '../repositoriesLib/stampedReads';
-import type { FolderValue, PackagesAsked, Read, StatusValues } from '../repositoriesLib/statusValues';
+import type { FolderValue, PackagesAsked, Read, StatusValues, SteamHold } from '../repositoriesLib/statusValues';
 import type { DataFileReads } from './gameFolder/dataFileReads';
 import type { ProgramVersions } from './gameFolder/programVersions';
 import type { NonSteamPrefix } from './gameFolder/steamPrefix';
@@ -38,6 +38,13 @@ export interface GameFolderSetting {
   readonly id: string;
   readonly value: () => string | undefined;
   readonly changed: (listener: () => void) => Subscription;
+}
+
+/** The setting that names the folder of depot downloads in place of those Modbench finds: its id is what fixes a folder that
+ *  cannot be read, and its value is read fresh on each resolve. */
+export interface DepotDownloadsSetting {
+  readonly id: string;
+  readonly value: () => string | undefined;
 }
 
 export interface WatcherExclude {
@@ -91,11 +98,31 @@ interface PlaceDepots {
   readonly depotProblems: readonly string[];
 }
 
-/** The game's install in Steam's library. */
-export type SteamInstall = FoundGameFolder & PlaceDepots;
+/** A depot download of the game's Steam app: the folder that holds the depot's files where the game folder holds them, the
+ *  app's and the depot's IDs, and the ID Steam gives the version downloaded. */
+export interface DepotDownload {
+  readonly folder: string;
+  readonly app: number;
+  readonly depot: string;
+  readonly version: FileRead<string>;
+}
 
-/** The game folder Modbench points at, and the Steam install when that is another folder, with the depots of the Steam install. */
-export type GamePlace = PlaceDepots & { readonly root: string; readonly steamRoot?: string };
+/** Each depot download of the game's Steam app, and each folder of depot downloads it was read from. */
+export type DepotDownloads =
+  | { readonly kind: 'read'; readonly answer: readonly DepotDownload[]; readonly folders: readonly string[] }
+  | { readonly kind: 'unreadable'; readonly reason: string };
+
+export const NO_DEPOT_DOWNLOAD: DepotDownloads = { kind: 'read', answer: [], folders: [] };
+
+/** What Steam holds of the game: its install in Steam's library, and its depot downloads. */
+export interface SteamGame {
+  readonly install?: FoundGameFolder & PlaceDepots;
+  readonly depotDownloads: DepotDownloads;
+}
+
+/** The game folder Modbench points at, and the Steam install when that is another folder, with the depots of the Steam install
+ *  and the game's depot downloads. */
+export type GamePlace = PlaceDepots & { readonly root: string; readonly steamRoot?: string; readonly depotDownloads: DepotDownloads };
 
 /** Where deploy puts a mod's file in the game folder, none for a file it does not deploy. */
 export type DeployedPath = (pathInMod: string) => string | undefined;
@@ -467,11 +494,13 @@ export interface HashedFile {
   readonly hash: string;
 }
 
-/** A game file by its forward-slash path under `root`, the game folder or Steam install that holds it, named as that folder names it, with its hash. */
+/** A game file by its forward-slash path under `root`, the folder that holds it, named as that folder names it, with its hash and
+ *  where Steam holds it; none when the game folder alone does. */
 export interface GameFile {
   readonly root: string;
   readonly path: string;
   readonly hash: string;
+  readonly steam?: SteamHold;
 }
 
 export interface GameFileTaken extends GameFile {
@@ -483,10 +512,12 @@ interface GameFilesRead {
   readonly unreadable: Readonly<Record<string, string>>;
 }
 
-// The game files a mod's files take, and each entry of its folder the listing skipped, one line apiece.
+// The game files a mod's files take, each entry its folder's listing skipped, and by a file's path in the folder, why a
+// folder that may hold more of its game files could not be read.
 interface GameFilesTaken {
   readonly gameFiles: readonly GameFileTaken[];
   readonly notes: readonly string[];
+  readonly unreadable: Readonly<Record<string, string>>;
 }
 
 /** Where a package holds a file's bytes: an entry, by its path inside a downloaded file, or a game file, by its path under a
@@ -788,12 +819,12 @@ export interface InstanceAdapter extends DataFileReads {
   writeModMetadata(mod: string, metadata: ModMetadata, trash: MoveToTrash): Promise<void>;
   /** The files in every mod's folder where the mod manager keeps its metadata, by path in it, which no build makes. */
   readonly metadataFilesInModFolder: readonly string[];
-  /** The game files of `place`, in its game folder and its Steam install, at `paths`, each with its hash. A path either
-   *  folder could not read is `unreadable`, with why, and no file of it is handed. */
+  /** The game files of `place`, in its game folder, Steam install and depot downloads, at `paths`, each with its hash. A path
+   *  a folder could not read is `unreadable`, with why, beside the files the others hold. */
   gameFiles(place: GamePlace, paths: readonly string[]): Promise<GameFilesRead>;
   /** The game files of `place` that the files below `folder` may be: a mod's file where deploy puts it, any other at its own path.
    *  `paths`: the files asked for; else every file the folder holds. */
-  gameFilesTakenBy(place: GamePlace, folder: string, paths?: readonly string[]): Promise<FileRead<GameFilesTaken>>;
+  gameFilesTakenBy(place: GamePlace, folder: string, paths?: readonly string[]): Promise<GameFilesTaken>;
   /** Writes the instance repository's ignore list: a whitelist of what the repository holds, after the lines of an ignore
    *  list already there. Answers the call that takes back what it wrote. */
   writeIgnoreList(): Promise<() => Promise<void>>;

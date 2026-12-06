@@ -35,7 +35,7 @@ function record(client: MEditClient): string[] {
 
 function portsHeard(client: MEditClient): number[] {
   const heard: number[] = [];
-  client.onPort((port) => heard.push(port));
+  client.onDidChangeProgramEnvironment(() => heard.push(Number(client.programEnvironment()?.({}).MEDIT_PORT)));
   return heard;
 }
 
@@ -224,13 +224,13 @@ describe('starting a backend', () => {
     expect(spawned).toHaveLength(1);
   });
 
-  it('tells a port listener the attached port as it subscribes', () => {
+  it('hands a program the attached port as its listener subscribes', () => {
     const client = clientOver({ attachPort: 5172 });
 
     expect(portsHeard(client)).toEqual([5172]);
   });
 
-  it('tells a port listener the spawned backend\'s port once claimed, before the backend answers', async () => {
+  it('hands a program the spawned backend\'s port once claimed, before the backend answers', async () => {
     const { client } = spawning({ freePort: () => Promise.resolve(41000), pollTimeoutMs: 0, checkHealth: () => Promise.resolve(answered(false)) });
     const heard = portsHeard(client);
     expect(heard).toEqual([]);
@@ -240,14 +240,14 @@ describe('starting a backend', () => {
     expect(heard).toEqual([41000]);
   });
 
-  it('tells no port listener once it has unsubscribed', async () => {
+  it('tells no listener of the program environment once it has unsubscribed', async () => {
     const { client } = spawning({ freePort: () => Promise.resolve(41000), pollTimeoutMs: 0, checkHealth: () => Promise.resolve(answered(false)) });
-    const heard: number[] = [];
-    client.onPort((port) => heard.push(port))();
+    let heard = 0;
+    client.onDidChangeProgramEnvironment(() => { heard += 1; })();
 
     await client.start();
 
-    expect(heard).toEqual([]);
+    expect(heard).toBe(0);
   });
 });
 
@@ -684,7 +684,7 @@ describe('HttpMEditClient, the backend process it hides', () => {
         freePort: () => Promise.resolve(5172), pollIntervalMs: 5, spawn, executablePath: '/x/backend',
         checkHealth: () => Promise.resolve(answered(state.healthy)),
       },
-      backendLog: channel,
+      backendLog: channel, scriptsFolder: '/ext/scripts',
       fetch: neverFetch(),
     });
 

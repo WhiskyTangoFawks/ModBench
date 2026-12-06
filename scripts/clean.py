@@ -137,7 +137,7 @@ def clean(plugin: medit.Plugin) -> Cleaned:
 
 def main(arguments: list[str]) -> None:
     if not 1 <= len(arguments) <= 2:
-        raise SystemExit('Usage: clean.py PLUGIN [MOD]')
+        raise SystemExit('Usage: PYTHON -m clean PLUGIN [MOD]')
     [named] = medit.resolve(arguments[0] if len(arguments) == 1 else (arguments[0], arguments[1]))
     if not isinstance(named, medit.Plugin):
         raise SystemExit(f'{arguments[0]} is not a plugin.')

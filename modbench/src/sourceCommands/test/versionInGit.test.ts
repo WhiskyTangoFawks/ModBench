@@ -10,18 +10,18 @@ import { ORDER_SENT } from '../../test/support/orderSent';
 import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { fakeInstanceAdapter, modFoldersIn, readingFixture, repositoriesOf, type AdapterCall, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { sourceCommands } from '../sourceCommands';
-import { recordingTasks } from '../../test/support/recordingTasks';
+import { recordingSteps } from '../../test/support/recordingSteps';
 import { manifestIn, manifestText, writeManifestIn, type Manifest } from '../../manifestAdapter/manifestAdapter';
 import type { Message } from '../../ports/phrase';
 import { isRefused, type ModToVersionInGit } from '../../client';
 import { forAgent } from '../../ports/phrase';
-import type { InstallationFileReader } from '../../instanceAdapter/instanceAdapter';
+import { NO_DEPOT_DOWNLOAD, type InstallationFileReader } from '../../instanceAdapter/instanceAdapter';
 import { adapterOver } from '../../test/support/adapterOver';
 import { EXCLUSION_MARK, folderOf, folders, inSourceFolders, savedAll } from './sourceFoldersScene';
 import { onDisk, pathsIn, put, readManifest, REPOSITORY } from './onDiskScene';
 
 const textOf = (outcome: object) => ('message' in outcome ? { ...outcome, message: String(outcome.message) } : outcome);
-const GAME_PLACE = { root: '/game', depots: [], depotProblems: [] };
+const GAME_PLACE = { root: '/game', depots: [], depotProblems: [], depotDownloads: NO_DEPOT_DOWNLOAD };
 
 describe('sourceCommands versionInGit', () => {
   inSourceFolders();
@@ -46,7 +46,7 @@ describe('sourceCommands versionInGit', () => {
       installations: new Map([['ModA', { kind: 'read', answer: pack }]]), metadata: new Map([['ModA', { version: '1.2.3' }]]),
     });
 
-    await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), trash: vi.fn() }).versionInGit(['ModA'], { where: 'NewRepository', commit: true });
+    await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).versionInGit(['ModA'], { where: 'NewRepository', commit: true });
 
     const [mod] = handed;
     expect(mod).toMatchObject({ name: 'ModA', sourceFolder: { path: '/source/ModA', assets: ['scripts/b.pex'] } });
@@ -57,7 +57,7 @@ describe('sourceCommands versionInGit', () => {
     const { client, handed } = committing();
     const adapter = modsAt(hashed({ 'ModA.esp': 'P', [path]: 'X' }));
 
-    const outcome = await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), trash: vi.fn() }).versionInGit(['ModA'], { where: 'NewRepository', commit: true });
+    const outcome = await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).versionInGit(['ModA'], { where: 'NewRepository', commit: true });
 
     expect([handed, outcome.refused]).toEqual([[], [{ item: 'ModA', reason: `its '${path.split('/')[0] ?? path}' is where its source folder holds its own` }]]);
   });
@@ -81,7 +81,7 @@ describe('sourceCommands versionInGit', () => {
       landingA(client, log);
       const logging = { ...fake.adapter, writeSourceModLines: (letIn?: readonly string[]) => { log.push(`writeSourceModLines ${JSON.stringify(letIn ?? [])}`); return fake.adapter.writeSourceModLines(letIn); } };
 
-      await sourceCommands({ client, adapter: logging, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), trash: vi.fn() }).versionInGit(['ModA'], inInstanceRepository);
+      await sourceCommands({ client, adapter: logging, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).versionInGit(['ModA'], inInstanceRepository);
 
       expect(log).toEqual(['writeSourceModLines ["ModA"]', 'versionInGit', 'writeSourceModLines []']);
     });
@@ -90,7 +90,7 @@ describe('sourceCommands versionInGit', () => {
       const fake = fakeInstanceAdapter(readingFixture({ sourceModFolders: repositoriesOf(folders.sources) }), { ...hashed({ 'ModA.esp': 'P' }), repositoryOnDisk: true });
       const { client } = committing();
 
-      await sourceCommands({ client, adapter: fake.adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), trash: vi.fn() }).versionInGit(['ModA'], inInstanceRepository);
+      await sourceCommands({ client, adapter: fake.adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).versionInGit(['ModA'], inInstanceRepository);
 
       expect(ignoreListWrites(fake.calls)).toEqual([{ verb: 'writeSourceModLines', letIn: ['ModA'] }, { verb: 'writeSourceModLines', letIn: [] }]);
     });
@@ -99,7 +99,7 @@ describe('sourceCommands versionInGit', () => {
       const { client, handed } = committing();
       const fake = fakeInstanceAdapter(readingFixture({ sourceModFolders: repositoriesOf(folders.sources) }), hashed({ 'ModA.esp': 'P' }));
 
-      const outcome = await sourceCommands({ client, adapter: fake.adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), trash: vi.fn() }).versionInGit(['ModA'], inInstanceRepository);
+      const outcome = await sourceCommands({ client, adapter: fake.adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).versionInGit(['ModA'], inInstanceRepository);
 
       expect([handed, ignoreListWrites(fake.calls), textOf(outcome)]).toEqual([[], [], { refused: true, message: 'The instance holds no repository to put a mod in: git init makes one.' }]);
       expect(isRefused<Message>(outcome) ? forAgent(outcome.message, (command) => `<${command}>`) : outcome).toBe('The instance holds no repository to put a mod in: <modbench.modlist.gitInit> makes one.');
@@ -116,7 +116,7 @@ describe('sourceCommands versionInGit', () => {
       landingA(client, log);
       const logging = { ...fake.adapter, writeSourceModLines: () => { log.push('writeSourceModLines'); return fake.adapter.writeSourceModLines(); } };
 
-      await sourceCommands({ client, adapter: logging, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), trash: vi.fn() }).versionInGit(['ModA'], inNewRepository);
+      await sourceCommands({ client, adapter: logging, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).versionInGit(['ModA'], inNewRepository);
 
       expect(log).toEqual(['versionInGit', 'writeSourceModLines']);
     });
@@ -125,7 +125,7 @@ describe('sourceCommands versionInGit', () => {
       const fake = fakeInstanceAdapter(readingFixture({ sourceModFolders: repositoriesOf(folders.sources) }), hashed({ 'ModA.esp': 'P' }));
       const { client } = committing();
 
-      await sourceCommands({ client, adapter: fake.adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), trash: vi.fn() }).versionInGit(['ModA'], inNewRepository);
+      await sourceCommands({ client, adapter: fake.adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).versionInGit(['ModA'], inNewRepository);
 
       expect(ignoreListWrites(fake.calls)).toEqual([]);
     });
@@ -137,7 +137,7 @@ describe('sourceCommands versionInGit', () => {
       const client = new InMemoryMEditClient();
       landingA(client);
 
-      const outcome = await sourceCommands({ client, adapter: fake.adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), trash: vi.fn() }).versionInGit(['ModA'], inNewRepository);
+      const outcome = await sourceCommands({ client, adapter: fake.adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).versionInGit(['ModA'], inNewRepository);
 
       expect(outcome).toMatchObject({
         landed: [{ mod: 'ModA' }],
@@ -160,7 +160,7 @@ describe('sourceCommands versionInGit', () => {
       { repositoryOnDisk: true, ...answers },
     );
     const versioned = (client: InMemoryMEditClient, fake: ReturnType<typeof over>, mods: string[], commit = true) =>
-      sourceCommands({ client, adapter: fake.adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), trash: vi.fn() }).versionInGit(mods, wholeFolder(commit));
+      sourceCommands({ client, adapter: fake.adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).versionInGit(mods, wholeFolder(commit));
 
     it('lets the folder into the repository, sends the mod\'s manifest to the trash, then commits the folder as Init <mod>, handing mEdit nothing', async () => {
       await modWithManifest('ModC');
@@ -285,7 +285,7 @@ describe('sourceCommands versionInGit', () => {
       const fake = over();
       const phases: (string | null | undefined)[] = [];
 
-      await sourceCommands({ client: committing().client, adapter: fake.adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), trash: vi.fn() })
+      await sourceCommands({ client: committing().client, adapter: fake.adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() })
         .versionInGit(['ModC'], { ...wholeFolder(true), onProgress: (status) => { phases.push(status.phase); } });
 
       expect(phases).toEqual([undefined, 'Committing']);
@@ -300,7 +300,7 @@ describe('sourceCommands versionInGit', () => {
     const adapter = fakeInstanceAdapter(
       readingFixture({ modFolders: modFoldersIn(join(folders.root, 'mods'), 'ModA') }), { metadata: new Map([['ModA', { version: '1.2.3' }]]), repositoryOnDisk: true }).adapter;
 
-    await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), trash: vi.fn() }).versionInGit(['ModA'], { where: 'InstanceRepository', commit: true });
+    await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).versionInGit(['ModA'], { where: 'InstanceRepository', commit: true });
 
     const linked: Manifest = { packages: [{ kind: 'repository', name: 'ModA' }], exclude: [], ignore: [], flags: new Map(), files: new Map() };
     expect(handed[0]?.sourceFolder).toMatchObject({ modFolderManifestFile: 'ModA.manifest.json', modFolderManifest: manifestText(linked), modFolderManifestInInit: true });
@@ -313,7 +313,7 @@ describe('sourceCommands versionInGit', () => {
     client.setCommandHandler('versionInGit', (mods) => { handed.push(...mods); return Promise.resolve({ landed: [{ mod: 'ModA', plugins: [] }], refused: [] }); });
     const adapter = modsAt({ outOfReach: new Set([FOLDER]), repositoryOnDisk: true });
 
-    const outcome = await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), trash: vi.fn() }).versionInGit(['ModA'], { where: 'InstanceRepository', commit });
+    const outcome = await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).versionInGit(['ModA'], { where: 'InstanceRepository', commit });
 
     expect(handed[0]?.sourceFolder).toMatchObject({ modFolderManifestFile: 'ModA.manifest.json', modFolderManifestInInit: false });
     expect(outcome).toEqual({ landed: [{ mod: 'ModA', plugins: [] }], refused: [{
@@ -324,7 +324,7 @@ describe('sourceCommands versionInGit', () => {
   it('asks mEdit for no Init in the instance repository to hold the mod folder\'s manifest of a mod in a new repository', async () => {
     const { client, handed } = committing();
 
-    await sourceCommands({ client, adapter: modsAt(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), trash: vi.fn() }).versionInGit(['ModA'], { where: 'NewRepository', commit: true });
+    await sourceCommands({ client, adapter: modsAt(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).versionInGit(['ModA'], { where: 'NewRepository', commit: true });
 
     expect(handed[0]?.sourceFolder.modFolderManifestInInit).toBe(false);
   });
@@ -337,7 +337,7 @@ describe('sourceCommands versionInGit', () => {
   ])('refuses a mod %s, handing mEdit nothing', async (_case, answers, reason) => {
     const { client, handed } = committing();
 
-    const outcome = await sourceCommands({ client, adapter: modsAt(answers), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), trash: vi.fn() }).versionInGit(['ModA'], { where: 'NewRepository', commit: true });
+    const outcome = await sourceCommands({ client, adapter: modsAt(answers), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).versionInGit(['ModA'], { where: 'NewRepository', commit: true });
 
     expect([handed, outcome]).toEqual([[], { landed: [], refused: [{ item: 'ModA', reason }] }]);
   });
@@ -347,7 +347,7 @@ describe('sourceCommands versionInGit', () => {
     const { client, handed } = committing();
     const adapter = fakeInstanceAdapter(readingFixture({ modFolders: modFoldersIn(join(folders.root, 'mods'), 'ModA') })).adapter;
 
-    await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), trash: vi.fn() }).versionInGit(['ModA'], { where: 'NewRepository', commit: true });
+    await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).versionInGit(['ModA'], { where: 'NewRepository', commit: true });
 
     expect(handed[0]?.sourceFolder.modFolderManifestFile).toBe('Old ModA.manifest.json');
   });
@@ -360,7 +360,7 @@ describe('sourceCommands versionInGit', () => {
     });
     const adapter = modsAt({ sourceFolders: new Map([['ModA', folders.sources.ModA]]) });
 
-    const outcome = await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), trash: vi.fn() }).versionInGit(['ModA'], { where: 'NewRepository', commit });
+    const outcome = await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).versionInGit(['ModA'], { where: 'NewRepository', commit });
 
     expect(outcome).toMatchObject({ landed: [{ mod: 'ModA' }], refused: [{
       item: 'ModA', reason: expect.stringMatching(new RegExp(`^was ${done}, but its manifest names its repository, and its source folder could not be restored from it: .*not valid JSON`)) as unknown,
@@ -372,7 +372,7 @@ describe('sourceCommands versionInGit', () => {
     const pack = { path: '/downloads/Pack.7z', page: undefined, size: 7, hash: hashOf('H'), entries: [{ path: 'textures/a.dds', hash: hashOf('A') }] };
     const adapter = modsAt({ ...hashed({ 'textures/a.dds': 'edited' }), installations: new Map([['ModA', { kind: 'read', answer: pack }]]) });
 
-    await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), trash: vi.fn() }).versionInGit(['ModA'], { where: 'NewRepository', commit: true });
+    await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).versionInGit(['ModA'], { where: 'NewRepository', commit: true });
 
     expect(handed[0]?.sourceFolder.assets).toEqual(['textures/a.dds']);
   });
@@ -383,22 +383,22 @@ describe('sourceCommands versionInGit', () => {
     const adapter = modsAt({
       ...hashed({ 'textures/a.dds': 'G', 'scripts/b.pex': 'B' }, '/instance/mods/ModC'),
       place: GAME_PLACE,
-      gameFilesTaken: new Map([['ModC', { kind: 'read', answer: { gameFiles: [file], notes: [] } }]]),
+      gameFilesTaken: new Map([['ModC', { gameFiles: [file], notes: [], unreadable: {} }]]),
     });
 
-    await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), trash: vi.fn() }).versionInGit(['ModC'], { where: 'NewRepository', commit: true });
+    await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).versionInGit(['ModC'], { where: 'NewRepository', commit: true });
 
     expect(handed[0]?.sourceFolder.assets).toEqual(['scripts/b.pex']);
   });
 
-  it.each<[string, { kind: 'unreadable'; reason: string } | { kind: 'read'; answer: { gameFiles: []; notes: string[] } }, string]>([
-    ['cannot be read', { kind: 'unreadable', reason: 'EACCES' }, 'EACCES'],
-    ['come with a note', { kind: 'read', answer: { gameFiles: [], notes: ['a game file differs in case'] } }, 'a game file differs in case'],
+  it.each<[string, { gameFiles: []; notes: string[]; unreadable: Record<string, string> }, string]>([
+    ['cannot be read', { gameFiles: [], notes: [], unreadable: { 'a.nif': 'EACCES' } }, 'EACCES'],
+    ['come with a note', { gameFiles: [], notes: ['a game file differs in case'], unreadable: {} }, 'a game file differs in case'],
   ])('refuses a mod whose game files %s, naming why, and commits the rest', async (_case, taken, reason) => {
     const { client, handed } = committing();
     const adapter = modsAt({ place: GAME_PLACE, gameFilesTaken: new Map([['ModC', taken]]) });
 
-    const outcome = await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), trash: vi.fn() }).versionInGit(['ModC', 'ModF'], { where: 'NewRepository', commit: true });
+    const outcome = await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).versionInGit(['ModC', 'ModF'], { where: 'NewRepository', commit: true });
 
     expect(handed).toMatchObject([{ name: 'ModF' }]);
     expect(outcome).toMatchObject({ refused: [{ item: 'ModC', reason }] });
@@ -409,7 +409,7 @@ describe('sourceCommands versionInGit', () => {
   ])('refuses a mod %s, naming why, and commits the rest', async (_case, answers, reason) => {
     const { client, handed } = committing();
 
-    const outcome = await sourceCommands({ client, adapter: modsAt(answers), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), trash: vi.fn() }).versionInGit(['ModA', 'ModB'], { where: 'NewRepository', commit: true });
+    const outcome = await sourceCommands({ client, adapter: modsAt(answers), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).versionInGit(['ModA', 'ModB'], { where: 'NewRepository', commit: true });
 
     expect(handed).toMatchObject([{ name: 'ModB' }]);
     expect(outcome).toMatchObject({ refused: [{ item: 'ModA', reason }] });
@@ -419,7 +419,7 @@ describe('sourceCommands versionInGit', () => {
     const { client, handed } = committing();
     const adapter = modsAt({ ...hashed({ 'ModA.esp': 'P', 'scripts/b.pex': 'B' }), installations: new Map([['ModA', { kind: 'unreadable', reason: 'EACCES' }]]) });
 
-    const outcome = await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), trash: vi.fn() }).versionInGit(['ModA'], { where: 'NewRepository', commit: true });
+    const outcome = await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).versionInGit(['ModA'], { where: 'NewRepository', commit: true });
 
     expect([handed[0]?.sourceFolder.assets, outcome.refused]).toEqual([['scripts/b.pex'], []]);
   });
@@ -427,7 +427,7 @@ describe('sourceCommands versionInGit', () => {
   it.each([true, false])('hands mEdit the mod\'s folder and, given commit %s, that commit (plugins.md, Version in git, stories 1 and 3)', async (commit) => {
     const { client, handed } = committing();
 
-    await sourceCommands({ client, adapter: modsAt(hashed({ 'a.ini': 'I' })), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), trash: vi.fn() })
+    await sourceCommands({ client, adapter: modsAt(hashed({ 'a.ini': 'I' })), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() })
       .versionInGit(['ModA'], { where: 'NewRepository', commit });
 
     expect(handed).toMatchObject([{ name: 'ModA', modFolder: '/instance/mods/ModA', commit }]);
@@ -436,7 +436,7 @@ describe('sourceCommands versionInGit', () => {
   it('refuses a mod whose name gives it no source folder, naming why', async () => {
     const client = new InMemoryMEditClient();
 
-    const outcome = await sourceCommands({ client, adapter: modsAt({ unsourcedMods: new Set(['Mods/ModA']) }), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), trash: vi.fn() }).versionInGit(['Mods/ModA'], { where: 'NewRepository', commit: true });
+    const outcome = await sourceCommands({ client, adapter: modsAt({ unsourcedMods: new Set(['Mods/ModA']) }), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).versionInGit(['Mods/ModA'], { where: 'NewRepository', commit: true });
 
     expect(client.calls).toEqual([]);
     expect(outcome).toEqual({ landed: [], refused: [{ item: 'Mods/ModA', reason: 'its name gives it no source folder' }] });
@@ -446,7 +446,7 @@ describe('sourceCommands versionInGit', () => {
     const { client } = committing();
     const heard: unknown[] = [];
 
-    await sourceCommands({ client, adapter: modsAt(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), trash: vi.fn() })
+    await sourceCommands({ client, adapter: modsAt(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() })
       .versionInGit(['ModA', 'ModB'], { where: 'NewRepository', commit: true, onProgress: (status) => { heard.push(status); } });
 
     expect(heard).toEqual([
@@ -466,7 +466,7 @@ describe('version in git over an instance on disk', () => {
     await put('mods/Mod/a.nif', 'mine');
     await writeManifestIn(join(onDisk.root, 'mods', 'Mod'), { packages: [], exclude: [], ignore: [], flags: new Map(), files: new Map([['a.nif', 'AAAAAAAAAAA=']]), ...manifest });
     const client = new InMemoryMEditClient();
-    const commands = sourceCommands({ client, adapter: adapterOver(onDisk.root), saveUnsaved: () => Promise.resolve([]), loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), trash: vi.fn() });
+    const commands = sourceCommands({ client, adapter: adapterOver(onDisk.root), saveUnsaved: () => Promise.resolve([]), loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() });
     return { client, versionInGit: () => commands.versionInGit(['Mod'], { where: 'NewRepository', commit: true }) };
   }
 
@@ -525,7 +525,7 @@ describe('version in git of a mod several downloaded files yield, over an instan
     });
     const adapter = adapterOver(onDisk.root, { installationFileReader: readerOfEachFile });
     const noting = { ...adapter, downloadedFilesHashed: async () => ({ ...await adapter.downloadedFilesHashed(), notes }) };
-    const outcome = await sourceCommands({ client, adapter: noting, saveUnsaved: () => Promise.resolve([]), loadOrderSnapshot: ORDER_SENT, tasks: recordingTasks(), trash: vi.fn() }).versionInGit(['Multi'], { where: 'NewRepository', commit: true });
+    const outcome = await sourceCommands({ client, adapter: noting, saveUnsaved: () => Promise.resolve([]), loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).versionInGit(['Multi'], { where: 'NewRepository', commit: true });
     const repository = handed[0]?.sourceFolder;
     const manifest = await readManifest(repository?.manifest ?? '');
     return { outcome, assets: repository?.assets, packages: manifest.packages.map((pkg) => 'name' in pkg ? pkg.name : pkg.kind).sort(), yielded: pathsIn(manifest) };

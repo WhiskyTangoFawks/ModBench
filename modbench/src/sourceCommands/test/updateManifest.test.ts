@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { FileRead, FoundGameFolder, GameFileTaken, GamePlace, InstallationFile, InstanceAdapter } from '../../instanceAdapter/instanceAdapter';
+import { NO_DEPOT_DOWNLOAD, type FileRead, type FoundGameFolder, type GameFileTaken, type GamePlace, type InstallationFile, type InstanceAdapter } from '../../instanceAdapter/instanceAdapter';
 import { manifestIn, writeManifestIn, type Manifest } from '../../manifestAdapter/manifestAdapter';
 import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { fakeInstanceAdapter, modFoldersIn, readingFixture, refusing, repositoriesOf, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
@@ -16,6 +16,8 @@ import { adapterOver } from '../../test/support/adapterOver';
 import { fakeInstallationFileReader } from '../../test/support/fakeInstallationFileReader';
 import { statusNow } from './statusNow';
 import { onDisk, put } from './onDiskScene';
+import { depotDownloadIn, depotState, steamGameIn, steamIn } from '../../instanceAdapter/test/steamOnDisk';
+import { INSTALLED_DEPOT, writeAppManifestOfDepot } from '../../instanceAdapter/test/steamAppManifestFixture';
 
 const HA = 'AAAAAAAAAAA=';
 const HB = 'BBBBBBBBBBA=';
@@ -83,9 +85,19 @@ const download = (name: string, entries: Record<string, string>, metadata: Parti
 interface Game { readonly place: GamePlace; readonly files: readonly GameFileTaken[] }
 
 const place = (files: Record<string, string>, installed: Partial<GamePlace> = {}, pathsInFolder: Record<string, string> = {}): Game => ({
-  place: { root: '/game', depots: [], depotProblems: [], ...installed },
+  place: { root: '/game', depots: [], depotProblems: [], depotDownloads: NO_DEPOT_DOWNLOAD, ...installed },
   files: Object.entries(files).map(([path, hash]) => ({ root: '/game', path, hash: hashOf(hash), pathInFolder: pathsInFolder[path] ?? path })),
 });
+
+type SteamHold = NonNullable<GameFileTaken['steam']>;
+
+const INSTALL = { kind: 'install' } as const;
+
+const heldAt = (root: string, files: Record<string, string>, steam?: SteamHold): GameFileTaken[] =>
+  Object.entries(files).map(([path, hash]) => ({ root, path, hash: hashOf(hash), pathInFolder: path, ...steam === undefined ? {} : { steam } }));
+
+const steamInstall = (files: Record<string, string>, depots: GamePlace['depots'] = []): Game =>
+  ({ place: place({}, { steamApp: 377160, depots }).place, files: heldAt('/game', files, INSTALL) });
 
 const holdingTags = (files: Record<string, string>): Manifest['files'] => new Map(Object.entries(files).map(([path, hash]) => [path, hashOf(hash)]));
 
@@ -98,12 +110,12 @@ async function built(
     answers: {
       installations: new Map(installationFile === undefined ? [] : [['ModA', read(installationFile)]]),
       downloadedFilesHashed: { files: [...downloads, ...installationFile === undefined ? [] : [installationFile]], notes: [] },
-      ...game === undefined ? {} : { place: game.place, gameFilesTaken: new Map([['ModA', read({ gameFiles: game.files, notes: [] })]]) },
+      ...game === undefined ? {} : { place: game.place, gameFilesTaken: new Map([['ModA', { gameFiles: game.files, notes: [], unreadable: {} }]]) },
     },
   });
   if (held !== undefined) await writeManifestIn(join(modsDir, 'ModA'), held);
-  const [landed] = (await update(['ModA'])).landed;
-  return { manifest: await manifestHeld('ModA'), notInPackage: landed?.notInPackage, otherBytes: landed?.otherBytes };
+  const { landed: [landed], notes } = await update(['ModA']);
+  return { manifest: await manifestHeld('ModA'), notInPackage: landed?.notInPackage, otherBytes: landed?.otherBytes, notes: notes.map(({ note }) => note) };
 }
 
 async function heldIn(folder: string): Promise<Manifest> {
@@ -414,7 +426,7 @@ describe('update manifest', () => {
     });
 
     it('whose game files cannot be read', async () => {
-      const { result } = await refusedBy({ answers: { gameFilesTaken: new Map([['ModA', { kind: 'unreadable', reason: 'EACCES' }]]) } });
+      const { result } = await refusedBy({ answers: { gameFilesTaken: new Map([['ModA', { gameFiles: [], notes: [], unreadable: { 'a.nif': 'EACCES' } }]]) } });
 
       expect([result.refused, result.landed.map(({ mod }) => mod)]).toEqual([[{ item: 'ModA', reason: 'EACCES' }], ['ModB']]);
     });
@@ -430,7 +442,7 @@ describe('update manifest', () => {
         files: { ModA: { 'a.nif': HA } },
         answers: {
           installations: new Map(), downloadedFilesHashed: { files: [INSTALLED], notes: [] },
-          gameFilesTaken: new Map([['ModA', read({ gameFiles: [{ root: '/game', path: 'Data/a.nif', hash: HA, pathInFolder: 'a.nif' }], notes: [] })]]),
+          gameFilesTaken: new Map([['ModA', { gameFiles: [{ root: '/game', path: 'Data/a.nif', hash: HA, pathInFolder: 'a.nif' }], notes: [], unreadable: {} }]]),
         },
       });
       await writeManifestIn(join(modsDir, 'ModA'), held);
@@ -592,8 +604,8 @@ describe('update manifest', () => {
   });
 
   describe('a mod that takes files from the game folder', () => {
-    const taken = (path: string, hash: string): InstanceAnswers['gameFilesTaken'] =>
-      new Map([['ModA', read({ gameFiles: [{ root: '/game', path: `Data/${path}`, hash, pathInFolder: path }], notes: [] })]]);
+    const taken = (path: string, hash: string, steam?: SteamHold): InstanceAnswers['gameFilesTaken'] =>
+      new Map([['ModA', { gameFiles: [{ root: '/game', path: `Data/${path}`, hash, pathInFolder: path, ...steam === undefined ? {} : { steam } }], notes: [], unreadable: {} }]]);
 
     it('names the game folder as its package, with no host where no store installed the game', async () => {
       const { update, manifestOf } = await over({ files: { ModA: { 'meshes/a.nif': HA } }, answers: { gameFilesTaken: taken('meshes/a.nif', HA) } });
@@ -606,8 +618,8 @@ describe('update manifest', () => {
     });
 
     it('names Steam as the game folder\'s host, with its depots, and notes why the install gave fewer depots than it holds', async () => {
-      const place: GamePlace = { root: '/game', steamApp: 377160, depots: [{ id: '1', version: '11' }], depotProblems: ['appmanifest_377160.acf records no installed depot'] };
-      const { update, manifestHeld } = await over({ files: { ModA: { 'a.nif': HA } }, answers: { place, gameFilesTaken: taken('a.nif', HA) } });
+      const place: GamePlace = { root: '/game', steamApp: 377160, depots: [{ id: '1', version: '11' }], depotProblems: ['appmanifest_377160.acf records no installed depot'], depotDownloads: NO_DEPOT_DOWNLOAD };
+      const { update, manifestHeld } = await over({ files: { ModA: { 'a.nif': HA } }, answers: { place, gameFilesTaken: taken('a.nif', HA, INSTALL) } });
 
       const result = await update(['ModA']);
 
@@ -617,9 +629,9 @@ describe('update manifest', () => {
     });
 
     it('names Steam as the host of files only the Steam install holds, though the game folder is a stock one', async () => {
-      const place: GamePlace = { root: '/game', steamRoot: '/steam', steamApp: 377160, depots: [{ id: '1', version: '11' }], depotProblems: [] };
-      const gameFiles = [{ root: '/steam', path: 'Data/a.nif', hash: HA, pathInFolder: 'a.nif' }];
-      const { update, manifestHeld } = await over({ files: { ModA: { 'a.nif': HA } }, answers: { place, gameFilesTaken: new Map([['ModA', read({ gameFiles, notes: [] })]]) } });
+      const place: GamePlace = { root: '/game', steamRoot: '/steam', steamApp: 377160, depots: [{ id: '1', version: '11' }], depotProblems: [], depotDownloads: NO_DEPOT_DOWNLOAD };
+      const gameFiles = [{ root: '/steam', path: 'Data/a.nif', hash: HA, pathInFolder: 'a.nif', steam: INSTALL }];
+      const { update, manifestHeld } = await over({ files: { ModA: { 'a.nif': HA } }, answers: { place, gameFilesTaken: new Map([['ModA', { gameFiles, notes: [], unreadable: {} }]]) } });
 
       await update(['ModA']);
 
@@ -627,7 +639,7 @@ describe('update manifest', () => {
     });
 
     it('notes no depot problem when no mod of the update takes a file from the game', async () => {
-      const place: GamePlace = { root: '/game', depots: [], depotProblems: ['appmanifest_377160.acf records no installed depot'] };
+      const place: GamePlace = { root: '/game', depots: [], depotProblems: ['appmanifest_377160.acf records no installed depot'], depotDownloads: NO_DEPOT_DOWNLOAD };
       const { update } = await over({ answers: { place } });
 
       expect((await update(['ModA'])).repositoryNotes).toEqual([]);
@@ -635,7 +647,7 @@ describe('update manifest', () => {
 
     it('is noted, when its installation file yields its bytes, why its game files could not be read', async () => {
       const { update } = await over({
-        files: { ModA: { 'a.nif': HA } }, answers: { installations: new Map([['ModA', read(INSTALLED)]]), gameFilesTaken: new Map([['ModA', { kind: 'unreadable', reason: 'EACCES' }]]) },
+        files: { ModA: { 'a.nif': HA } }, answers: { installations: new Map([['ModA', read(INSTALLED)]]), gameFilesTaken: new Map([['ModA', { gameFiles: [], notes: [], unreadable: { 'a.nif': 'EACCES' } }]]) },
       });
 
       const result = await update(['ModA']);
@@ -691,7 +703,7 @@ describe('update manifest', () => {
     });
 
     it('gives the submodules of every source mod to the Instance adapter when it acts on every mod, though a mod was refused', async () => {
-      const { update, fake } = await over({ answers: { gameFilesTaken: new Map([['ModB', { kind: 'unreadable', reason: 'EACCES' }]]) } });
+      const { update, fake } = await over({ answers: { gameFilesTaken: new Map([['ModB', { gameFiles: [], notes: [], unreadable: { 'a.nif': 'EACCES' } }]]) } });
 
       const result = await update(['ModA', 'ModB'], {}, true);
 
@@ -767,7 +779,7 @@ describe('update manifest', () => {
     });
 
     it('answers every refusal of a call that no mod can be updated in, with the paths still shown', async () => {
-      const { update } = await over({ answers: { gameFilesTaken: new Map([['ModA', { kind: 'unreadable', reason: 'EACCES' }]]) } });
+      const { update } = await over({ answers: { gameFilesTaken: new Map([['ModA', { gameFiles: [], notes: [], unreadable: { 'a.nif': 'EACCES' } }]]) } });
 
       expect(await update(['ModA'])).toEqual({ landed: [], refused: [{ item: 'ModA', reason: 'EACCES' }], notes: [], repositoryNotes: [] });
     });
@@ -929,13 +941,13 @@ describe('a mod\'s manifest from its files', () => {
     const held: Manifest = { ...EMPTY, packages: [{ kind: 'installationFile', name: 'Gone.7z', size: 10, hash: hashOf('Gone.7z') }], files: holdingTags({ 'a.nif': 'HA' }) };
 
     it('keeps the held package and takes no game folder though the game holds the bytes', async () => {
-      const { manifest } = await built({ 'a.nif': 'HA' }, { game: place({ 'a.nif': 'HA' }, { steamApp: 377160 }) }, held);
+      const { manifest } = await built({ 'a.nif': 'HA' }, { game: steamInstall({ 'a.nif': 'HA' }) }, held);
 
       expect(manifest.packages).toEqual(held.packages);
     });
 
     it('takes a changed file from a newly added download, with no game folder', async () => {
-      const { manifest } = await built({ 'a.nif': 'HB' }, { game: place({ 'a.nif': 'HA' }, { steamApp: 377160 }), downloads: [download('Added.7z', { 'a.nif': 'HB' })] }, held);
+      const { manifest } = await built({ 'a.nif': 'HB' }, { game: steamInstall({ 'a.nif': 'HA' }), downloads: [download('Added.7z', { 'a.nif': 'HB' })] }, held);
 
       expect(namesOf(manifest)).toEqual(['Added.7z']);
     });
@@ -1047,27 +1059,112 @@ describe('a mod\'s files that the game folder holds', () => {
   });
 
   describe('when the Steam install is not the game folder', () => {
-    const heldAt = (root: string, files: Record<string, string>): GameFileTaken[] =>
-      Object.entries(files).map(([path, hash]) => ({ root, path, hash: hashOf(hash), pathInFolder: path }));
-    const steam: GamePlace = { root: '/game', steamRoot: '/steam', steamApp: 377160, depots: [{ id: '1', version: '11' }], depotProblems: [] };
+    const steam: GamePlace = { root: '/game', steamRoot: '/steam', steamApp: 377160, depots: [{ id: '1', version: '11' }], depotProblems: [], depotDownloads: NO_DEPOT_DOWNLOAD };
     const named = { kind: 'gameFolder', host: { steam: { app: 377160, depots: { 1: '11' } } } };
 
     it('name Steam as the host of files the Steam install holds byte for byte, though the game folder holds the file too', async () => {
-      const game: Game = { place: steam, files: [...heldAt('/game', { 'a.nif': 'HA' }), ...heldAt('/steam', { 'a.nif': 'HA' })] };
+      const game: Game = { place: steam, files: [...heldAt('/game', { 'a.nif': 'HA' }), ...heldAt('/steam', { 'a.nif': 'HA' }, INSTALL)] };
 
       expect((await built({ 'a.nif': 'HA' }, { game })).manifest.packages).toEqual([named]);
     });
 
     it('name no host when the game folder alone holds the bytes of a file taken', async () => {
-      const game: Game = { place: steam, files: [...heldAt('/game', { 'a.nif': 'HA', 'b.nif': 'HB' }), ...heldAt('/steam', { 'a.nif': 'HA', 'b.nif': 'HX' })] };
+      const game: Game = { place: steam, files: [...heldAt('/game', { 'a.nif': 'HA', 'b.nif': 'HB' }), ...heldAt('/steam', { 'a.nif': 'HA', 'b.nif': 'HX' }, INSTALL)] };
 
       expect((await built({ 'a.nif': 'HA', 'b.nif': 'HB' }, { game })).manifest.packages).toEqual([{ kind: 'gameFolder' }]);
     });
 
     it('are with other bytes when the Steam install holds a file of their name with other bytes', async () => {
-      const game: Game = { place: steam, files: heldAt('/steam', { 'a.nif': 'HX', 'c.nif': 'HC' }) };
+      const game: Game = { place: steam, files: heldAt('/steam', { 'a.nif': 'HX', 'c.nif': 'HC' }, INSTALL) };
 
       expect((await built({ 'a.nif': 'HA', 'c.nif': 'HC' }, { game })).otherBytes).toEqual(['a.nif']);
+    });
+  });
+
+  describe('when a depot download holds a file (Update manifest, story 8)', () => {
+    const STEAM: GamePlace = {
+      root: '/game', steamRoot: '/steam', steamApp: 377160, depots: [{ id: '1', version: '11' }, { id: '2', version: '21' }], depotProblems: [], depotDownloads: NO_DEPOT_DOWNLOAD,
+    };
+    const UNREADABLE = { kind: 'unreadable', reason: 'EACCES' } as const;
+    const atDownload = (depot: string, version: FileRead<string>, files: Record<string, string>): GameFileTaken[] =>
+      heldAt(`/depot_${depot}`, files, { kind: 'depotDownload', depot, version });
+    const hostOf = (depots: Record<string, string>) => [{ kind: 'gameFolder' as const, host: { steam: { app: 377160, depots } } }];
+
+    it('names each depot at the Steam install\'s version, and a depot at its download\'s when only that download holds the bytes of some of the mod\'s files', async () => {
+      const game: Game = {
+        place: STEAM,
+        files: [...heldAt('/steam', { 'a.nif': 'HA', 'Fallout4.exe': 'HX' }, INSTALL), ...atDownload('1', read('10'), { 'a.nif': 'HA' }), ...atDownload('2', read('22'), { 'Fallout4.exe': 'HE' })],
+      };
+
+      const { manifest, notes } = await built({ 'a.nif': 'HA', 'Fallout4.exe': 'HE' }, { game });
+
+      expect([manifest.packages, notes]).toEqual([hostOf({ 1: '11', 2: '22' }), []]);
+    });
+
+    it('names a depot at the version of the download that holds the mod\'s bytes, when another folder holds a download of it at another version', async () => {
+      const game: Game = {
+        place: STEAM,
+        files: [...heldAt('/steam', { 'Fallout4.exe': 'HX' }, INSTALL), ...atDownload('2', read('22'), { 'Fallout4.exe': 'HE' }), ...heldAt('/other/depot_2', { 'Fallout4.exe': 'HO' }, { kind: 'depotDownload', depot: '2', version: read('23') })],
+      };
+
+      const { manifest, notes } = await built({ 'Fallout4.exe': 'HE' }, { game });
+
+      expect([manifest.packages, notes]).toEqual([hostOf({ 1: '11', 2: '22' }), []]);
+    });
+
+    it('names a depot at the first version whose download holds the mod\'s bytes, when downloads at two versions hold the same bytes', async () => {
+      const game: Game = {
+        place: STEAM,
+        files: [...heldAt('/steam', { 'Fallout4.exe': 'HX' }, INSTALL), ...atDownload('2', read('22'), { 'Fallout4.exe': 'HE' }), ...heldAt('/other/depot_2', { 'Fallout4.exe': 'HE' }, { kind: 'depotDownload', depot: '2', version: read('23') })],
+      };
+
+      const { manifest, notes } = await built({ 'Fallout4.exe': 'HE' }, { game });
+
+      expect([manifest.packages, notes]).toEqual([hostOf({ 1: '11', 2: '22' }), []]);
+    });
+
+    it('names a depot at one download\'s version when the mod needs it at two, the files only the other\'s holds with other bytes (Reporting, story 1)', async () => {
+      const game: Game = {
+        place: STEAM,
+        files: [
+          ...heldAt('/steam', { 'Fallout4.exe': 'HX' }, INSTALL), ...atDownload('2', read('22'), { 'Fallout4.exe': 'HE', 'b.nif': 'HO' }),
+          ...heldAt('/other/depot_2', { 'b.nif': 'HB' }, { kind: 'depotDownload', depot: '2', version: read('23') }),
+        ],
+      };
+
+      const { manifest, notes, otherBytes } = await built({ 'Fallout4.exe': 'HE', 'b.nif': 'HB' }, { game });
+
+      expect([manifest.packages, notes, otherBytes]).toEqual([hostOf({ 1: '11', 2: '22' }), [], ['b.nif']]);
+    });
+
+    it('names Steam, with each depot at its download\'s version, when depot downloads hold every file and Steam holds no install of the game', async () => {
+      const place: GamePlace = { root: '/game', depots: [], depotProblems: [], depotDownloads: { kind: 'read', answer: [{ folder: '/depot_2', app: 377160, depot: '2', version: read('22') }], folders: ['/'] } };
+      const game: Game = { place, files: [...heldAt('/game', { 'Fallout4.exe': 'HE' }), ...atDownload('2', read('22'), { 'Fallout4.exe': 'HE' })] };
+
+      expect((await built({ 'Fallout4.exe': 'HE' }, { game })).manifest.packages).toEqual(hostOf({ 2: '22' }));
+    });
+
+    it('names the depot download\'s version when the mod needs one depot at two, the files only the install\'s version holds with other bytes (Reporting, story 1)', async () => {
+      const game: Game = {
+        place: STEAM,
+        files: [...heldAt('/steam', { 'Fallout4.exe': 'HX', 'Data/x.ba2': 'HB' }, INSTALL), ...atDownload('2', read('22'), { 'Fallout4.exe': 'HE', 'Data/x.ba2': 'HY' })],
+      };
+
+      const { manifest, notes, otherBytes } = await built({ 'Fallout4.exe': 'HE', 'Data/x.ba2': 'HB' }, { game });
+
+      expect([manifest.packages, notes, otherBytes]).toEqual([hostOf({ 1: '11', 2: '22' }), [], ['Data/x.ba2']]);
+    });
+
+    const heldHost = (depots: Record<string, string>): Manifest => ({ ...EMPTY, packages: hostOf(depots), files: holdingTags({ 'Fallout4.exe': 'HE' }) });
+    it.each<[string, FileRead<string>, Manifest | undefined, Record<string, string>, string[]]>([
+      ['names no version of a depot whose download alone holds some of the mod\'s files at a version it cannot tell, and notes why', UNREADABLE, undefined, { 1: '11' },
+        ['its manifest names no version of depot 2, though only its depot download holds the bytes of \'Fallout4.exe\': EACCES']],
+      ['keeps the held host\'s version of a depot whose download\'s state file is unreadable, noting nothing, while the files keep their bytes', UNREADABLE, heldHost({ 1: '11', 2: '22' }), { 1: '11', 2: '22' }, []],
+      ['names the depot download\'s version of a depot the held host leaves out, though the files keep their bytes', read('22'), heldHost({ 1: '11' }), { 1: '11', 2: '22' }, []],
+    ])('%s', async (_case, version, held, depots, expectedNotes) => {
+      const { manifest, notes } = await built({ 'Fallout4.exe': 'HE' }, { game: { place: STEAM, files: atDownload('2', version, { 'Fallout4.exe': 'HE' }) } }, held);
+
+      expect([manifest.packages, notes]).toEqual([hostOf(depots), expectedNotes]);
     });
   });
 
@@ -1076,7 +1173,7 @@ describe('a mod\'s files that the game folder holds', () => {
     const heldGame = (files: Record<string, string>): Manifest => ({ ...EMPTY, packages: [{ kind: 'gameFolder', host: heldHost }], files: holdingTags(files) });
 
     it('keeps it while the files taken keep their bytes, though the Steam install records other depots', async () => {
-      const { manifest } = await built({ 'a.nif': 'HA' }, { game: place({ 'a.nif': 'HA' }, { steamApp: 377160, depots: [{ id: '1', version: '13' }] }) }, heldGame({ 'a.nif': 'HA' }));
+      const { manifest } = await built({ 'a.nif': 'HA' }, { game: steamInstall({ 'a.nif': 'HA' }, [{ id: '1', version: '13' }]) }, heldGame({ 'a.nif': 'HA' }));
 
       expect(manifest.packages).toEqual([{ kind: 'gameFolder', host: heldHost }]);
     });
@@ -1088,7 +1185,7 @@ describe('a mod\'s files that the game folder holds', () => {
     });
 
     it('takes the store of the Steam install when the files taken changed', async () => {
-      const { manifest } = await built({ 'a.nif': 'HA' }, { game: place({ 'a.nif': 'HA' }, { steamApp: 377160, depots: [{ id: '2', version: '13' }] }) }, heldGame({ 'a.nif': 'HX' }));
+      const { manifest } = await built({ 'a.nif': 'HA' }, { game: steamInstall({ 'a.nif': 'HA' }, [{ id: '2', version: '13' }]) }, heldGame({ 'a.nif': 'HX' }));
 
       expect(manifest.packages).toEqual([{ kind: 'gameFolder', host: { steam: { app: 377160, depots: { 2: '13' } } } }]);
     });
@@ -1144,6 +1241,46 @@ describe('update manifest over an instance on disk', () => {
     const status = await statusNow(next, { name: 'Mod', folder: join(onDisk.root, 'mods', 'Mod') });
 
     expect(status.differing).toEqual([]);
+  });
+});
+
+describe('update manifest over an instance on disk, with a depot download beside the Steam install', () => {
+  async function aModTakingFromBothVersions() {
+    onDisk.root = await mkdtemp(join(tmpdir(), 'modbench-update-manifest-'));
+    await put('ModOrganizer.ini', '[General]\r\ngameName=Fallout 4\r\nselected_profile=@ByteArray(Default)\r\n');
+    await put('profiles/Default/modlist.txt', '# This file was automatically generated by Mod Organizer.\r\n+Mod\r\n');
+    await put('mods/Mod/a.ba2', 'old a.ba2');
+    await put('mods/Mod/c.ba2', 'c.ba2');
+    const base = join(onDisk.root, 'machine');
+    const machine = { ...await steamIn(base), platform: 'linux' as const };
+    await writeAppManifestOfDepot(join(base, 'library'));
+    await writeFile(join(steamGameIn(base), 'Data', 'a.ba2'), 'new a.ba2');
+    await writeFile(join(steamGameIn(base), 'Data', 'c.ba2'), 'c.ba2');
+    const download = await depotDownloadIn(base, 'linux', INSTALLED_DEPOT.id, { state: depotState(5847529232406005096n) });
+    await mkdir(join(download, 'Data'));
+    await writeFile(join(download, 'Data', 'a.ba2'), 'old a.ba2');
+    await writeFile(join(download, 'Data', 'c.ba2'), 'old c.ba2');
+    const adapter = adapterOver(onDisk.root, { gameFolderSettingValue: steamGameIn(base), machine });
+    await updateManifest({ adapter }, ['Mod'], {}, false, []);
+    return { adapter, folder: join(onDisk.root, 'mods', 'Mod') };
+  }
+
+  it('names the depot download\'s version of a depot only it holds the bytes of a file of', async () => {
+    const { folder } = await aModTakingFromBothVersions();
+
+    expect((await heldIn(folder)).packages).toEqual([
+      { kind: 'gameFolder', host: { steam: { app: 377160, depots: { [INSTALLED_DEPOT.id]: '5847529232406005096' } } } },
+    ]);
+  });
+
+  it('leaves a status that names the depot the mod needs at two versions, with the files of each (Status, story 2)', async () => {
+    const { adapter, folder } = await aModTakingFromBothVersions();
+
+    const status = await statusNow(adapter, { name: 'Mod', folder });
+
+    expect(status.depotsAtTwoVersions).toEqual([{
+      depot: INSTALLED_DEPOT.id, version: { kind: 'read', answer: '5847529232406005096' }, installed: INSTALLED_DEPOT.version, only: ['a.ba2'], atInstall: ['c.ba2'],
+    }]);
   });
 });
 

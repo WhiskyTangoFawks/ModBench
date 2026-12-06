@@ -24,6 +24,8 @@ export interface AdapterAnswers {
   /** The setting that names the game's folder, or what it holds at each read. */
   gameFolderSettingValue?: string | (() => string | undefined);
   gameFolderSettingChanged?: (listener: () => void) => Subscription;
+  /** The setting that names the folder of depot downloads; none unless a test fixes one. */
+  depotDownloadsSettingValue?: string;
   /** What the machine answers in place of `fakeMachine`'s. */
   machine?: Partial<Machine>;
   fileProblems?: FileProblems;
@@ -33,6 +35,8 @@ export interface AdapterAnswers {
   fomodEngine?: FomodEngine;
 }
 
+export const DEPOT_DOWNLOADS_SETTING_ID = 'modbench.mods.depotDownloadsFolder';
+
 /** The adapter the build composes over `root`, with what `answers` fix. */
 export const adapterOver = (root: string, answers: AdapterAnswers = {}): InstanceAdapter => adapterForInstance({
   instanceRoot: root,
@@ -41,6 +45,7 @@ export const adapterOver = (root: string, answers: AdapterAnswers = {}): Instanc
   fomodEngine: answers.fomodEngine ?? FOMOD_ENGINE,
   deployedPath: DEPLOYED_PATH,
   gameFolderSetting: fixedGameFolderSetting(answers.gameFolderSettingValue, answers.gameFolderSettingChanged),
+  depotDownloadsSetting: { id: DEPOT_DOWNLOADS_SETTING_ID, value: () => answers.depotDownloadsSettingValue },
   watcherExclude: answers.watcherExclude ?? watcherExcluding(),
   hostGit: answers.hostGit ?? hostWithoutGit,
   machine: fakeMachine(answers.machine),
