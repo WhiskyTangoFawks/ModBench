@@ -578,9 +578,9 @@ public sealed class ProblemsPanelTests : IDisposable
         File.Delete(SourceFileHolding(Broken, "Referrer"));
 
         var answer = Assert.Single(Ready(index));
-        Assert.Equivalent(new[] { Path.GetFileName(document), Path.GetFileName(backup), "RecordData.json" }, answer.Problems.Select(p => Path.GetFileName(p.SourceRelativePath)), strict: true);
-        Assert.Contains(Broken.Referrer, answer.Failure, StringComparison.Ordinal);
-        Assert.Equal(ProblemsFailureKind.Placement, answer.FailureKind);
+        Assert.Equivalent(new[] { Path.GetFileName(document), Path.GetFileName(backup), "RecordData.json", "RecordData.json" }, answer.Problems.Select(p => Path.GetFileName(p.SourceRelativePath)), strict: true);
+        Assert.Contains(answer.Problems, problem => problem.Message.Contains(Broken.Referrer, StringComparison.Ordinal));
+        Assert.Equal(ProblemsFailureKind.LaterRead, answer.FailureKind);
     }
 
     [Fact]
@@ -862,7 +862,7 @@ public sealed class ProblemsPanelTests : IDisposable
     }
 
     [Fact]
-    public void APluginWhoseReferrerTheTreeCannotPlace_IsAFailureOfThatPluginAlone_NotOfTheAnswer()
+    public void APluginWhoseReferrerTheTreeCannotPlace_IsAProblemOnThePluginFile_AndNotOfTheAnswer()
     {
         var gone = new Plugin("Gone.esp");
         var intact = new Plugin("Intact.esp");
@@ -872,9 +872,8 @@ public sealed class ProblemsPanelTests : IDisposable
 
         var answer = Ready(index);
         var failed = Assert.Single(answer, p => p.Plugin == Entry(gone).Key);
-        Assert.Empty(failed.Problems);
-        Assert.Contains(gone.Referrer, failed.Failure, StringComparison.Ordinal);
-        Assert.Equal(ProblemsFailureKind.Placement, failed.FailureKind);
+        Assert.Contains(gone.Referrer, Assert.Single(failed.Problems).Message, StringComparison.Ordinal);
+        Assert.Null(failed.Failure);
         Assert.Single(Assert.Single(answer, p => p.Plugin == Entry(intact).Key).Problems);
     }
 
@@ -896,8 +895,36 @@ public sealed class ProblemsPanelTests : IDisposable
 
         var answer = Assert.Single(Ready(index));
 
-        Assert.Equal(ProblemsFailureKind.Placement, answer.FailureKind);
-        Assert.Contains("Placed", Assert.Single(answer.Problems, problem => problem.FieldPath == "Race").SourceRelativePath, StringComparison.Ordinal);
+        Assert.Null(answer.FailureKind);
+        Assert.Contains("Placed", Assert.Single(answer.Problems, problem => problem.FieldPath == "Race" && problem.SourceRelativePath.Contains("Placed", StringComparison.Ordinal)).SourceRelativePath, StringComparison.Ordinal);
+        Assert.Contains(answer.Problems, problem => problem.SourceRelativePath.EndsWith("RecordData.json", StringComparison.Ordinal) && problem.Message.Contains("holds no file", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void APluginWithOneFailedRow_ShowsThatRowsProblemOnThePluginFile()
+    {
+        var builder = new PluginFixtureBuilder("plugin-problems-one-failed-row");
+        var key = string.Empty;
+        builder.WithPlugin("Lone.esp", mod =>
+        {
+            mod.Npcs.AddNew("Placed").Race.SetTo(FormKey.Factory("000ABC:Absent.esp"));
+            var unplaced = mod.Npcs.AddNew("LoneUnplaced");
+            unplaced.Race.SetTo(FormKey.Factory("000ABC:Absent.esp"));
+            key = unplaced.FormKey.ToString();
+        }, origin: "LoneMod");
+        _fixture = builder.BuildScattered();
+        SourceMods.Init(Fixture.Plugins.Single());
+        using var index = Indexes.Reconciled(Fixture);
+        var entry = Fixture.Plugins.Single();
+        DeleteRecordFilesNamed(entry, "\"LoneUnplaced\"");
+
+        var answer = Assert.Single(Ready(index));
+
+        var problem = Assert.Single(answer.Problems, problem => problem.FormKey == key);
+        Assert.Equal("Race", problem.FieldPath);
+        Assert.EndsWith("RecordData.json", problem.SourceRelativePath, StringComparison.Ordinal);
+        Assert.Contains("holds no file for", problem.Message, StringComparison.Ordinal);
+        Assert.Null(answer.Failure);
     }
 
     private static void DeleteRecordFilesNamed(LoadOrderEntry entry, params string[] names)
@@ -930,8 +957,8 @@ public sealed class ProblemsPanelTests : IDisposable
 
         var answer = Assert.Single(Ready(index));
 
-        Assert.Equal(ProblemsFailureKind.Placement, answer.FailureKind);
-        Assert.All(keys, key => Assert.Contains(key, answer.Failure, StringComparison.Ordinal));
+        Assert.Null(answer.FailureKind);
+        Assert.All(keys, key => Assert.Contains(answer.Problems, problem => problem.FormKey == key));
     }
 
     [Fact]
