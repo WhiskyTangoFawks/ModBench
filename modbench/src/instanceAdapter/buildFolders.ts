@@ -38,9 +38,8 @@ async function heldIn(temp: string): Promise<{ readonly building: boolean; reado
   return asides === undefined ? undefined : { building: names.some((name) => !isOwnTemp(name)), asides };
 }
 
-// Puts back the folder a gone build's swap set aside when it was cut off before the build took its place, as the build did
-// not finish (source.md, Build, story 10); answers whether the temp then holds none of the mod folder's files. One cut
-// off later, or with a folder in the place again, is kept.
+// A swap cut off before the build took the place puts the folder set aside back, as the build did not finish (source.md,
+// Build, story 10). Answers whether the temp then holds none of the mod folder's files.
 async function removableOncePutBack(temp: string): Promise<boolean> {
   const held = await heldIn(temp);
   if (held === undefined || held.asides.length > 1) return false;
@@ -51,9 +50,8 @@ async function removableOncePutBack(temp: string): Promise<boolean> {
   return renameOver(fsRename, aside, place).then(() => true, () => false);
 }
 
-/** Puts back each folder a build cut off in its swap left set aside, in `mods`, the folder of mod folders, or beside the
- *  folder a link in it names, and removes each temp there a process now gone left with none of its files. A folder it
- *  cannot read is left to the reading, which names it. */
+/** Recovers the temps gone builds left in `mods`, the folder of mod folders, and beside each folder a link in it names, as
+ *  `buildFolderBeside` does. A folder it cannot read is left to the reading, which names it. */
 export async function buildsRecoveredIn(mods: string): Promise<void> {
   const entries = await readdir(mods, { withFileTypes: true }).catch(() => []);
   const links = entries.filter((entry) => entry.isSymbolicLink());

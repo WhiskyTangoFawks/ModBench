@@ -733,9 +733,8 @@ export interface TakenNames {
 }
 
 export interface InstanceAdapter extends DataFileReads {
-  /** The instance in one generation, reading again what `reread` asks for. An empty mod order is read again after a settle,
-   *  as another tool may be mid-write. Each fact is held against `landed`, what the value last landed from. The first
-   *  puts back each mod folder a build, cut off in its swap, left set aside (ADR-0003). */
+  /** The instance in one generation, reading again what `reread` asks for, held against `landed`. An empty mod order is
+   *  read again after a settle. The first puts back each mod folder a cut-off swap set aside (ADR-0003). */
   reading(reread?: Reread, landed?: InstanceReading): Promise<InstanceReading>;
   /** The profile the mod manager's configuration selects now. */
   activeProfile(): Promise<string>;
@@ -975,12 +974,11 @@ export interface InstanceAdapter extends DataFileReads {
   /** Writes each file at its forward-slash path in `folder`, a folder a manifest builds, with its package's bytes, trashing
    *  the file it replaces. Rejects a path out of the folder, links resolved; a failed write keeps those before. */
   writeFilesIn(folder: string, files: readonly { readonly path: string; readonly from: PackageFile }[], trash: MoveToTrash): Promise<void>;
-  /** An empty folder named as `modFolder` to build it in, beside the folder it names through any link, so on its file system,
-   *  hidden from the instance's watch, index, git, publisher and mod manager. It first puts back a folder there that a
-   *  build, cut off in its swap, left set aside. */
+  /** An empty folder named as `modFolder` to build it in, beside the folder a link names, hidden from the instance's watch,
+   *  index, git, publisher and mod manager. It first puts back what a cut-off swap set aside. */
   buildFolderFor(modFolder: string): Promise<string>;
   /** Puts `built` in place of `modFolder`, the mod manager's files and each at `kept` moved in, then moves each at
-   *  `unchanged` over its copy. Answers the old folder, under its own name, when it holds a file, or why not. */
+   *  `unchanged` over its copy. Answers the old folder, under its name, when it holds a file, or why not. */
   swapFolder(modFolder: string, built: string, kept: readonly string[], unchanged: readonly string[]): Promise<{ readonly aside?: string } | { readonly refused: string; readonly strandedAt?: string }>;
   /** Removes a folder `buildFolderFor` made, and all it holds. */
   removeBuildFolder(built: string): Promise<void>;

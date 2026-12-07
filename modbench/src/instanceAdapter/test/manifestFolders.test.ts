@@ -184,8 +184,7 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     expect((await readdir(dirname(folder))).includes(basename(left))).toBe(true);
   });
 
-  // The cut: the swap's process is gone once `renames` of its renames went through, and none after.
-  const cutOff = async (adapter: InstanceAdapter, folder: string, renames: number): Promise<string> => {
+  const cutOffAfter = async (adapter: InstanceAdapter, folder: string, renames: number): Promise<string> => {
     const built = await adapter.buildFolderFor(folder);
     await writeFile(join(built, 'Mod.esp'), 'new');
     for (let i = 0; i < renames; i++) vi.mocked(rename).mockImplementationOnce(renamed);
@@ -203,7 +202,7 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
 
   it.each(NEXT)('puts the mod folder back as it was at %s, when a build that is gone was cut off between its swap\'s two renames', async (_, next) => {
     const { adapter, folder } = building();
-    const left = await cutOff(adapter, folder, 1);
+    const left = await cutOffAfter(adapter, folder, 1);
 
     await next(adapter, folder);
 
@@ -216,7 +215,7 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     await mkdir(dirname(stored));
     await renamed(folder, stored);
     await symlink(stored, folder, 'junction');
-    const left = await cutOff(adapter, folder, 1);
+    const left = await cutOffAfter(adapter, folder, 1);
 
     await next(adapter, folder);
 
@@ -225,7 +224,7 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
 
   it('keeps the mod folder set aside by a swap cut off between its renames once a folder is in its place again', async () => {
     const { adapter, folder } = building();
-    const left = await cutOff(adapter, folder, 1);
+    const left = await cutOffAfter(adapter, folder, 1);
     await mkdir(folder);
 
     await adapter.buildFolderFor(folder);
@@ -235,7 +234,7 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
 
   it('keeps a folder whose swap was cut off as it moved the mod folder\'s files into the build in its place', async () => {
     const { adapter, folder } = building();
-    const left = await cutOff(adapter, folder, 3);
+    const left = await cutOffAfter(adapter, folder, 3);
 
     await adapter.buildFolderFor(folder);
 
