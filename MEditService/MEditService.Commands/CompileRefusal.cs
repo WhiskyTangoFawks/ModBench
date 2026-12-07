@@ -39,7 +39,8 @@ public enum CompileRefusal
     /// Mutagen writes no bytes for, or would not read back; the way out is editing what the refusal names.</summary>
     SourceValueDropped,
 
-    /// <summary>Two source files claim one FormKey; which to keep is the user's call.</summary>
+    /// <summary>Two records given, or two source files the record index's read lets through, claim one FormKey; which to keep is
+    /// the user's call.</summary>
     FormKeyCollision,
 
     /// <summary>A plugin whose header flag, light or medium, limits its FormIDs holds a native FormID outside

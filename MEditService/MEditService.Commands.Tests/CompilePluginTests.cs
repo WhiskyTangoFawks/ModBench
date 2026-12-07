@@ -156,23 +156,29 @@ public sealed class CompilePluginHandlerTests : IDisposable
         Assert.Equal(before, File.ReadAllBytes(pluginPath));
     }
 
-    // source.md, Build, story 9: what the record index cannot read is unreadable whatever the codec would say of it.
-    [Theory]
-    [InlineData("no document")]
-    [InlineData(null)]
-    public async Task APluginWhoseSourceTheRecordIndexCannotRead_IsRefusedAsUnreadable_NamingItAndWhy(string? text)
+    [Fact]
+    public async Task APluginWhoseSourceHoldsADocumentTheRecordIndexCannotRead_IsRefusedAsUnreadable_NamingIt()
     {
         var document = TreeTampering.FileOf(_mod.ModFolder, _mod.Plugin, _mod.NpcIdentity);
-        var named = Path.Combine(Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(document).Require(), "Backup")).FullName, Path.GetFileName(document));
-        if (text is null) File.Copy(document, named);
-        else File.WriteAllText(named = document, text);
+        File.WriteAllText(document, "no document");
 
-        var result = (await _mod.CompileHandler.CompileAsync([_mod.Plugin])).Value();
+        var refused = Assert.Single((await _mod.CompileHandler.CompileAsync([_mod.Plugin])).Value().Refused);
 
-        var refused = Assert.Single(result.Refused);
         Assert.Equal(CompileRefusal.PluginSourceUnreadable, refused.Refusal);
         Assert.StartsWith($"{CompileFixture.PluginName}'s plugin source is unreadable, so it cannot be compiled: ", refused.Message, StringComparison.Ordinal);
-        Assert.Contains(Path.GetRelativePath(_mod.ModFolder, named), refused.Message, StringComparison.Ordinal);
+        Assert.Contains(Path.GetRelativePath(_mod.ModFolder, document), refused.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task APluginWhoseSourceHoldsAStrayFileTheRecordIndexCannotRead_IsRefusedAsUnreadable_NamingIt()
+    {
+        var stray = Path.Combine(PluginSourceRoot.In(_mod.ModFolder, CompileFixture.PluginName), "Notes.json");
+        File.WriteAllText(stray, """{"FormKey":"zzz"}""");
+
+        var refused = Assert.Single((await _mod.CompileHandler.CompileAsync([_mod.Plugin])).Value().Refused);
+
+        Assert.Equal(CompileRefusal.PluginSourceUnreadable, refused.Refusal);
+        Assert.Contains("Notes.json", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact, Kind(Kinds.Posix)]
