@@ -44,7 +44,7 @@ public sealed class ModFolderRepository : IModFolderRepository
     {
         var files = paths.Select(path => Path.GetFullPath(Path.Combine(folder, path))).ToList();
         foreach (var file in files) mark.RequireFile(file);
-        var root = Path.GetFullPath(folder);
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
         foreach (var file in files)
         {
             File.Delete(file);

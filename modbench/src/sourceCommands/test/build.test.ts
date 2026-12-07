@@ -323,7 +323,7 @@ describe('sourceCommands build, in mod order', () => {
     expect([outcome, client.calls.length]).toEqual([expected, calls]);
   });
 
-  it('stops after a step that refused a plugin when a step comes after it, and lands the mod with the plugin refused', async () => {
+  it('stops after a step that refused a plugin when a step comes after it, and fails the mod, naming the plugin refused', async () => {
     await writeBuildFile(folders.sources.ModA, buildFileOf({ steps: [COMPILE, { kind: 'copy', paths: ['textures'] }] }));
     const client = new InMemoryMEditClient();
     const refused = [{ item: { name: 'A.esp', origin: 'ModA' }, reason: 'A.esp was not compiled.', refusal: 'WriteFailed' as const }];

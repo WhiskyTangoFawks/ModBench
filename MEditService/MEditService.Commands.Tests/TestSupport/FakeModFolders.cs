@@ -50,10 +50,7 @@ internal sealed class FakeModFolders : IModFolderRepository
 
     public void RemoveFiles(OwnWriteMark mark, string folder, IReadOnlyList<string> paths)
     {
-        foreach (var path in paths)
-        {
-            mark.RequireFile(Path.Combine(folder, path));
-            _files.Remove((folder, path));
-        }
+        foreach (var path in paths) mark.RequireFile(Path.Combine(folder, path));
+        foreach (var path in paths) _files.Remove((folder, path));
     }
 }

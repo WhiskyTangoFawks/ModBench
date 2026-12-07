@@ -413,6 +413,21 @@ public sealed class BuildModHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task ADecompileOfALocalizedPluginMissingItsStrings_NamesTheSourceFolderItLookedIn_NotTheBuildsFolder()
+    {
+        await InitializedWithALocalizedPlugin();
+        var replacement = new Fallout4Mod(ModKey.FromFileName(Plugin), Fallout4Release.Fallout4) { UsingLocalization = true };
+        replacement.Doors.AddNew("ReplacingDoor").Name = new TranslatedString(Language.English, "The Other Door");
+        replacement.WriteToBinary(Path.Combine(SourceFolder, Plugin));
+        Directory.Delete(Path.Combine(SourceFolder, "Strings"), recursive: true);
+
+        var refused = Assert.Single((await Build(new ModToBuild(ModName, SourceFolder, BuildFolder, new BuildStep.Decompile([Plugin])))).Refused);
+
+        Assert.Equal(BuildRefusal.NotDecompiled, refused.Refusal);
+        Assert.EndsWith($"among the files the game loads or in {SourceFolder}. Restore the file, then try again.", refused.Message);
+    }
+
+    [Fact]
     public async Task ADecompileRefusingItsSecondPlugin_WritesNoPluginSource()
     {
         await InitializedWithALocalizedPlugin();

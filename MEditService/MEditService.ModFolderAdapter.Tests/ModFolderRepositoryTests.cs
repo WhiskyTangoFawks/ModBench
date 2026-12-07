@@ -159,6 +159,16 @@ public sealed class ModFolderRepositoryTests : IDisposable
     }
 
     [Fact]
+    public void FilesTakenOut_LeaveTheFolderHanded_ThoughItsPathEndsInASeparator()
+    {
+        Write("meshes/c.nif", "c");
+
+        _repository.RemoveFiles(TestMarks.Unheld, _root + Path.DirectorySeparatorChar, ["meshes/c.nif"]);
+
+        Assert.True(Directory.Exists(_root));
+    }
+
+    [Fact]
     public void TakingOutAFile_UnderAMarkThatDoesNotHoldIt_IsRefused_AndRemovesNothing()
     {
         Write("a.txt", "a");

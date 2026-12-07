@@ -239,11 +239,15 @@ internal sealed class SourceModBuild
     private List<RegisteredPlugin> Placed(LoadOrderSnapshot loadOrder, ModToBuild mod, IReadOnlyList<string> names)
     {
         var provider = new PluginProvider.FromMod(mod.Name, mod.Folder, mod.SourceFolder);
-        return
-        [
-            .. names.Select(name => (loadOrder.Plugin(new PluginAddress(name, mod.Name)) ?? new RegisteredPlugin(name, mod.Name, "", provider, Line: null, PluginStrings.None))
-                with { Provider = provider, Path = _plugins.PathOfEmpty(ModKey.FromFileName(name), mod.Folder) }),
-        ];
+        return [.. names.Select(PlacedIn)];
+
+        RegisteredPlugin PlacedIn(string name)
+        {
+            var path = _plugins.PathOfEmpty(ModKey.FromFileName(name), mod.Folder);
+            return loadOrder.Plugin(new PluginAddress(name, mod.Name)) is { } registered
+                ? registered with { Provider = provider, Path = path }
+                : new RegisteredPlugin(name, mod.Name, path, provider, Line: null, PluginStrings.None);
+        }
     }
 
     private async Task<(IReadOnlyList<ItemLanded<PluginAddress, IReadOnlyList<CompileDiagnostic>>> Landed, IReadOnlyList<ItemRefused<PluginAddress, CompileRefusal>> Refused)> CompileAsync(
