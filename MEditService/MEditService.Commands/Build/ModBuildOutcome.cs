@@ -23,16 +23,16 @@ public abstract record BuildStep
     /// <summary>Each plugin at the root of the source folder decompiled into its plugin source, by its name.</summary>
     public sealed record Decompile(IReadOnlyList<string> Plugins) : BuildStep;
 
-    /// <summary>Each plugin compiled from its plugin source into the mod's folder, by its name.</summary>
+    /// <summary>Each plugin compiled from its plugin source into the folder the build works in, by its name.</summary>
     public sealed record Compile(IReadOnlyList<string> Plugins) : BuildStep;
 
-    /// <summary>Each file or folder copied from the source folder into the mod's folder, by its path in both.</summary>
+    /// <summary>Each file or folder copied from the source folder into the folder the build works in, by its path in both.</summary>
     public sealed record Copy(IReadOnlyList<string> Paths) : BuildStep;
 
-    /// <summary>Each archive packed from the loose files of the mod's folder.</summary>
+    /// <summary>Each archive packed from the loose files of the folder the build works in.</summary>
     public sealed record Pack(IReadOnlyList<ArchiveToPack> Archives) : BuildStep;
 
-    /// <summary>Each archive in the source folder unpacked into the mod's folder, a file at a time.</summary>
+    /// <summary>Each archive in the source folder unpacked into the folder the build works in, a file at a time.</summary>
     public sealed record Unpack(IReadOnlyList<ArchiveToUnpack> Archives) : BuildStep;
 }
 

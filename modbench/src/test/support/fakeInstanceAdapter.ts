@@ -682,7 +682,7 @@ export function fakeInstanceAdapter(reading: InstanceReading = readingFixture(),
         if (outside !== undefined) throw new Error(`Not a file of "${folder}": "${outside.path}"`);
       }),
     buildFolderFor: buildFolderBeside,
-    swapFolder: (modFolder, built, kept) => swapFolder(modFolder, built, ['meta.ini', ...kept]),
+    swapFolder: (modFolder, built, kept, unchanged) => swapFolder(modFolder, built, ['meta.ini', ...kept], unchanged),
     removeBuildFolder,
     install: (installed, target, _trash, fomod) =>
       record<InstallOutcome>({ verb: 'install', package: installed, target, ...(fomod && { fomod }) }, answers.installed ?? { landed: true }),

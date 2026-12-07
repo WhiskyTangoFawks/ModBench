@@ -1,6 +1,6 @@
 import { afterEach, assert, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { cp, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
@@ -488,9 +488,12 @@ describe('sourceCommands build over a folder that cannot take the mod folder\'s 
 
   it('names why it did not finish when the mod folder cannot be read once its steps finish, and keeps no folder of its own', async () => {
     const client = new InMemoryMEditClient();
-    buildingEach(client);
+    const sent: BuildMod[] = [];
+    buildingEach(client, sent);
+    const reading = fakeAdapter();
+    const unreadable = (folder: string) => (sent.length > 0 && folder === folderOf('ModA') ? Promise.reject(new Error('EACCES')) : reading.folderValue(folder));
 
-    expect(await madeIn(() => building(client, { filesIn: () => Promise.reject(new Error('EACCES')) })))
+    expect(await madeIn(() => building(client, { folderValue: unreadable })))
       .toEqual([{ landed: [{ ...landedOf('ModA'), failure: 'The mod folder could not be read: EACCES.' }], refused: [] }, 0]);
   });
 
@@ -688,6 +691,14 @@ async function textsBelow(folder: string): Promise<Record<string, string>> {
   const entries = await readdir(folder, { recursive: true, withFileTypes: true });
   const files = entries.filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name));
   return Object.fromEntries(await Promise.all(files.map(async (file) => [relative(folder, file).replaceAll('\\', '/'), await readFile(file, 'utf8')] as const)));
+}
+
+async function inodesBelow(folder: string): Promise<Record<string, bigint>> {
+  const entries = (await readdir(folder, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile());
+  return Object.fromEntries(await Promise.all(entries.map(async (entry) => {
+    const file = join(entry.parentPath, entry.name);
+    return [relative(folder, file).replaceAll('\\', '/'), (await stat(file, { bigint: true })).ino] as const;
+  })));
 }
 
 const ASSETS = ['b.nif', 'textures/c.dds'];
@@ -993,6 +1004,30 @@ describe('build over an instance on disk', () => {
     await build();
 
     expect(await readFile(join(onDisk.root, 'mods', 'Mod', 'Mod.manifest.json'), 'utf8')).toBe(first);
+  });
+
+  it('writes nothing, tells mEdit of no write and leaves no folder of its own when it comes out as the folder holds it (commands.md, Doing nothing is not an error)', async () => {
+    const { build, client, inTrash } = await aSourceMod();
+    await build();
+    const before = [await instanceHolds(), await inodesBelow(modFolder())];
+    client.calls.length = 0;
+    inTrash.length = 0;
+
+    const outcome = await build();
+
+    expect([outcome, client.calls.filter(({ method }) => method !== 'build'), inTrash, await instanceHolds(), await inodesBelow(modFolder())])
+      .toEqual([{ landed: [landedOf('Mod')], refused: [] }, [], [], ...before]);
+  });
+
+  it('sends to the trash only the files whose bytes it changed, when it changes one file of many (source.md, Build, story 20)', async () => {
+    const { build, inTrash } = await aSourceMod();
+    await build();
+    await put('source/Mod/b.nif', 'changed');
+    inTrash.length = 0;
+
+    await build();
+
+    expect([inTrash, (await textsBelow(modFolder()))['b.nif']]).toEqual([[{ 'b.nif': 'bytes of b.nif', 'Mod.manifest.json': expect.any(String) as unknown }], 'changed']);
   });
 
   it('makes the folder exactly its output and the mod manager\'s files, sending the folder it held to the trash as one (source.md, Build, story 20)', async () => {
