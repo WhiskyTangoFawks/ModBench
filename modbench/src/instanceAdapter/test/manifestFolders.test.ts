@@ -14,7 +14,7 @@ import { onWindows } from '../../test/support/platform';
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
-  return { ...actual, realpath: vi.fn(actual.realpath), rename: vi.fn(actual.rename) };
+  return { ...actual, mkdir: vi.fn(actual.mkdir), realpath: vi.fn(actual.realpath), rename: vi.fn(actual.rename) };
 });
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -159,13 +159,22 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     expect(execFileSync('attrib', [temp], { encoding: 'utf8' }).split(temp)[0]).toContain('H');
   });
 
-  it('is made once each build\'s folder whose process is gone is removed', async () => {
+  it('is made beside each folder a build left, which it keeps, as one cut off can hold the mod folder\'s files', async () => {
     const { adapter, folder } = building();
-    await mkdir(join(dirname(folder), '.medit_tmp_2000000000_build-x', 'Mod'), { recursive: true });
+    const left = join(dirname(folder), '.medit_tmp_2000000000_build-x');
+    await mkdir(join(left, 'Mod'), { recursive: true });
 
-    const built = await adapter.buildFolderFor(folder);
+    await adapter.buildFolderFor(folder);
 
-    expect((await readdir(dirname(folder))).filter(isOwnTemp)).toEqual([basename(dirname(built))]);
+    expect(await readdir(left)).toEqual(['Mod']);
+  });
+
+  it('leaves nothing beside the mod folder when it cannot be made', async () => {
+    const { adapter, folder } = building();
+    vi.mocked(mkdir).mockRejectedValueOnce(new Error('EACCES'));
+
+    await expect(adapter.buildFolderFor(folder)).rejects.toThrow('EACCES');
+    expect((await readdir(dirname(folder))).filter(isOwnTemp)).toEqual([]);
   });
 
   it('swaps in as the mod folder, the mod manager\'s file and each file kept moved into it as they are, and answers the folder, named as the mod folder, that holds the rest', async () => {

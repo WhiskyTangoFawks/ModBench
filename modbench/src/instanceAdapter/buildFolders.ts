@@ -2,28 +2,42 @@
 // Node has no call that exchanges two folders, so each platform swaps in two renames.
 
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, rename as fsRename, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rename as fsRename, rm } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { errnoCode } from '../ports/errno';
 import { errorMessage } from '../ports/errorMessage';
 import { isOwnTemp, ownTempPrefix, renameOver } from '../repositoriesLib/wholeWrites';
 import { toldAfter } from '../repositoriesLib/writesTold';
-import { removeStaleTempsFor } from './files';
 import type { InstanceAdapter } from './instanceAdapter';
 
-// Windows hides a folder by its attribute, not its name, and MO2 lists every folder of its mods it does not hide as a mod.
+// Windows hides a folder by its attribute, not its name, and a mod manager lists each folder of its mods it does not hide.
 const hidden = async (folder: string): Promise<void> => {
   if (process.platform === 'win32') await promisify(execFile)('attrib', ['+h', folder]);
 };
 
-/** `InstanceAdapter.buildFolderFor`. It first removes each temp beside `modFolder` that a process now gone left. */
+// The folder `modFolder` names, through any link to another file system, or itself before a source mod's first build.
+async function realFolder(modFolder: string): Promise<string> {
+  try {
+    return await realpath(modFolder);
+  } catch (err) {
+    if (errnoCode(err) === 'ENOENT') return modFolder;
+    throw err;
+  }
+}
+
+/** `InstanceAdapter.buildFolderFor`. A temp a build left is kept: one cut off can hold the mod folder's files. */
 export async function buildFolderBeside(modFolder: string): Promise<string> {
-  await removeStaleTempsFor(modFolder);
-  const temp = await mkdtemp(ownTempPrefix(dirname(modFolder), 'build-'));
-  await hidden(temp);
+  const real = await realFolder(modFolder);
+  const temp = await mkdtemp(ownTempPrefix(dirname(real), 'build-'));
   const folder = join(temp, basename(modFolder));
-  await mkdir(folder);
+  try {
+    await hidden(temp);
+    await mkdir(folder);
+  } catch (err) {
+    await rm(temp, { recursive: true, force: true });
+    throw err;
+  }
   return folder;
 }
 
@@ -59,10 +73,11 @@ async function whyNotUndone(moves: readonly Moved[]): Promise<string | undefined
 export const swapFolder = (modFolder: string, built: string, carried: readonly string[]): ReturnType<InstanceAdapter['swapFolder']> => toldAfter([modFolder], async () => {
   const moves: Moved[] = [];
   try {
-    for (const path of carried) await movedIfThere(join(modFolder, path), join(built, path), moves);
+    const real = await realFolder(modFolder);
+    for (const path of carried) await movedIfThere(join(real, path), join(built, path), moves);
     const aside = join(await mkdtemp(ownTempPrefix(dirname(built), 'old-')), basename(modFolder));
-    const held = await movedIfThere(modFolder, aside, moves);
-    await renameOver(fsRename, built, modFolder);
+    const held = await movedIfThere(real, aside, moves);
+    await renameOver(fsRename, built, real);
     return held ? { aside } : {};
   } catch (err) {
     const back = await whyNotUndone(moves);

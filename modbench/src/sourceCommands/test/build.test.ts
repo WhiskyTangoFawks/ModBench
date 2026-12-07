@@ -1,6 +1,6 @@
 import { afterEach, assert, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
@@ -473,8 +473,8 @@ describe('sourceCommands build over a folder that cannot take the mod folder\'s 
 
   it.each<[string, Swap, Swap, string, number]>([
     ['its swap is refused', { refused: 'EBUSY' }, {}, "The build could not take the mod folder's place: EBUSY.", 0],
-    ['its swap could not put the mod folder\'s files back', { refused: "EBUSY; the mod folder's files could not be put back, and are at '/aside/ModA': EPERM", strandedAt: '/aside/ModA' }, {},
-      "The build could not take the mod folder's place: EBUSY; the mod folder's files could not be put back, and are at '/aside/ModA': EPERM.", 1],
+    ['its swap could not put the mod folder\'s files back', { refused: "EBUSY; the mod folder's files could not all be put back, and are in '/temp': EPERM", strandedAt: '/temp' }, {},
+      "The build could not take the mod folder's place: EBUSY; the mod folder's files could not all be put back, and are in '/temp': EPERM.", 1],
     ['the trash refuses the folder it held, which cannot be put back', { aside: '/aside/ModA' }, { refused: 'EPERM' },
       "The build took the mod folder's place, but its old folder could not be moved to the trash: EBUSY, nor put back, so it is at '/aside/ModA': EPERM.", 1],
   ])('names why it did not finish when %s, and keeps the folder it was built in only while that holds the mod folder\'s files', async (_, swap, back, failure, kept) => {
@@ -733,9 +733,12 @@ async function aSourceMod(buildFile: Partial<BuildFile> = {}, made: readonly str
     return typeof failed === 'string' ? failed : steps.stepRunnerOf(mod, signal)(ran);
   } };
   const inTrash: Record<string, string>[] = [];
-  let trashRefusal: string | undefined;
+  let trashRefusal: { readonly why: string; readonly meanwhile: () => Promise<unknown> } | undefined;
   const trash = async (path: string): Promise<void> => {
-    if (trashRefusal !== undefined) throw new Error(trashRefusal);
+    if (trashRefusal !== undefined) {
+      await trashRefusal.meanwhile();
+      throw new Error(trashRefusal.why);
+    }
     inTrash.push(await textsBelow(path));
     await rm(path, { recursive: true });
   };
@@ -745,7 +748,7 @@ async function aSourceMod(buildFile: Partial<BuildFile> = {}, made: readonly str
     const read = await manifestIn(join(onDisk.root, 'mods', 'Mod'));
     return read === undefined || 'refused' in read ? undefined : read.manifest;
   };
-  const refuseTrash = (why: string): void => { trashRefusal = why; };
+  const refuseTrash = (why: string, meanwhile = (): Promise<unknown> => Promise.resolve()): void => { trashRefusal = { why, meanwhile }; };
   return { client, build: () => commands.build(['Mod']), sent, status, recorded, commands, adapter, inTrash, refuseTrash };
 }
 
@@ -886,6 +889,16 @@ describe('build over an instance on disk', () => {
     expect(await instanceHolds()).toEqual(before);
   });
 
+  it('keeps a file its manifest ignores, written while the trash refused the old folder, as it puts that folder back (The manifest, story 11)', async () => {
+    const { build, refuseTrash } = await aSourceMod();
+    await writeManifestIn(modFolder(), { packages: [REPOSITORY], exclude: [], ignore: ['logs'], flags: new Map(), files: new Map() });
+    refuseTrash('EBUSY', () => put('mods/Mod/logs/run.log', 'written while the trash refused'));
+
+    await build();
+
+    expect((await textsBelow(modFolder()))['logs/run.log']).toBe('written while the trash refused');
+  });
+
   onPosix.it('names as gone a file the folder held in another case than the build makes it, as the folder\'s file system tells the two apart', async () => {
     const { build, recorded } = await aSourceMod();
     await put('mods/Mod/Textures/C.dds', 'an earlier build');
@@ -925,6 +938,26 @@ describe('build over an instance on disk', () => {
     await build();
 
     expect([(await textsBelow(modFolder()))[path], inTrash.map((trashed) => trashed[path])]).toEqual(['written while it built', [undefined]]);
+  });
+
+  it('names as gone each file written to the mod folder while it ran that it does not make (source.md, Build, story 20)', async () => {
+    const { build } = await aSourceMod(WITH_STEP, MADE, () => put('mods/Mod/stray.txt', 'written while it built'));
+
+    expect(await build()).toMatchObject({ landed: [{ mod: 'Mod', trashed: ['stray.txt'] }], refused: [] });
+  });
+
+  onPosix.it('builds a mod whose folder is a link to another file system, and keeps the link (source.md, Build, story 10)', async () => {
+    const { build } = await aSourceMod();
+    const elsewhere = await mkdtemp(join('/dev/shm', 'modbench-mod-'));
+    onTestFinished(() => rm(elsewhere, { recursive: true, force: true }));
+    await cp(modFolder(), elsewhere, { recursive: true });
+    await rm(modFolder(), { recursive: true });
+    await symlink(elsewhere, modFolder());
+
+    const outcome = await build();
+
+    expect([outcome, (await lstat(modFolder())).isSymbolicLink(), Object.keys(await textsBelow(elsewhere)).sort()])
+      .toEqual([{ landed: [landedOf('Mod')], refused: [] }, true, ['Mod.esp', 'Mod.manifest.json', 'b.nif', 'meta.ini', 'textures/c.dds']]);
   });
 
   onPosix.it('builds a mod whose folder is on another file system than the instance folder, as MO2 can keep its mods (source.md, Build, story 10)', async () => {

@@ -110,10 +110,9 @@ function filesOf(ownPath: Adapter['ownPath'], made: ReadonlyMap<string, Made>, f
   return files;
 }
 
-const notMadeIn = (made: ReadonlyMap<string, Made>, folder: FolderValue, ignore: readonly string[]): string[] => {
+const notMadeIn = (made: ReadonlyMap<string, Made>, paths: readonly string[], ignoresCase: boolean): string[] => {
   const named = new Set([...made.keys()].map((path) => path.toLowerCase()));
-  return [...folder.files].filter(([path, file]) => !made.has(path) && !(folder.ignoresCase && named.has(path.toLowerCase())) && !isUnderAny(ignore, file.path))
-    .map(([path]) => path).sort();
+  return paths.filter((path) => !made.has(path) && !(ignoresCase && named.has(path.toLowerCase()))).sort();
 };
 
 type Built = { readonly landed: ModBuilt } | { readonly refusal: ItemRefusal<string> } | WriteRefused;
@@ -224,11 +223,6 @@ async function builtByItsSteps(deps: BuildDeps, mod: SourceModToBuild, pass: Bui
   return ran();
 }
 
-// instance-repository.md, The manifest, story 11: the files of the mod folder its manifest ignores move into the build's folder
-// as they are when it finishes, neither written nor trashed.
-const keptIn = async ({ adapter }: BuildDeps, mod: SourceModToBuild): Promise<string[]> =>
-  (await adapter.filesIn(mod.folder)).filter((pathInFolder) => isUnderAny(mod.ignore, adapter.ownPath(pathInFolder)));
-
 type Swapped = Awaited<ReturnType<Adapter['swapFolder']>>;
 
 // ADR-0029: the swap is told to mEdit as the write it is, so the record index reads back each plugin the mod folder holds.
@@ -257,12 +251,16 @@ async function finished(deps: BuildDeps, mod: SourceModToBuild, built: string, b
   } catch (err) {
     return unfinished(`The build could not write its manifest: ${errorMessage(err)}`);
   }
-  let kept: string[];
+  let held: readonly string[];
   try {
-    kept = await keptIn(deps, mod);
+    held = await deps.adapter.filesIn(mod.folder);
   } catch (err) {
     return unfinished(`The mod folder could not be read: ${errorMessage(err)}`);
   }
+  // instance-repository.md, The manifest, story 11: the files its manifest ignores move into the build's folder as they are
+  // when it finishes, neither written nor trashed; the rest, as they are then, go to the trash with the old folder.
+  const ignored = (pathInFolder: string): boolean => isUnderAny(mod.ignore, deps.adapter.ownPath(pathInFolder));
+  const kept = held.filter(ignored);
   const swap = await swapped(deps, mod.folder, built, kept);
   if ('refused' in swap) return unfinished(`The build could not take the mod folder's place: ${swap.refused}`, swap.strandedAt);
   if (swap.aside !== undefined) {
@@ -270,12 +268,14 @@ async function finished(deps: BuildDeps, mod: SourceModToBuild, built: string, b
       await deps.trash(swap.aside);
     } catch (err) {
       const why = `its old folder could not be moved to the trash: ${errorMessage(err).replace(/\.$/, '')}`;
-      const back = await swapped(deps, mod.folder, swap.aside, kept);
+      // A file its manifest ignores, written while the trash refused, goes back with the old folder.
+      const keptNow = await deps.adapter.filesIn(mod.folder).then((files) => files.filter(ignored), () => kept);
+      const back = await swapped(deps, mod.folder, swap.aside, keptNow);
       if ('refused' in back) return unfinished(`The build took the mod folder's place, but ${why}, nor put back, so it is at '${swap.aside}': ${back.refused}`, swap.aside);
       return unfinished(`The build was not put in the mod folder's place, as ${why}`);
     }
   }
-  const trashed = notMadeIn(made, before, mod.ignore);
+  const trashed = notMadeIn(made, held.filter((path) => !ignored(path)), before.ignoresCase);
   return { landed: { ...outcome, ...trashed.length === 0 ? {} : { trashed } } };
 }
 
