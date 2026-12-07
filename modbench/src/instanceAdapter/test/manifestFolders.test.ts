@@ -228,6 +228,19 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     expect([swapped, await filesUnder(folder), (await stat(join(folder, 'Mod.esp'), { bigint: true })).ino]).toEqual([{}, AS_IT_WAS, ino]);
   });
 
+  it('leaves in the folder it answers a file at unchanged that cannot move back, and keeps its copy swapped in', async () => {
+    const { adapter, folder } = building();
+    const built = await adapter.buildFolderFor(folder);
+    await writeFile(join(built, 'Mod.esp'), 'old');
+    vi.mocked(rename).mockImplementationOnce(renamed).mockImplementationOnce(renamed).mockImplementationOnce(renamed).mockImplementationOnce(renamed)
+      .mockRejectedValueOnce(new Error('EIO'));
+
+    const swapped = await adapter.swapFolder(folder, built, ['logs/run.log'], ['Mod.esp']);
+
+    assert('aside' in swapped && swapped.aside !== undefined, JSON.stringify(swapped));
+    expect([await filesUnder(folder), await filesUnder(swapped.aside)]).toEqual([AS_IT_WAS, { 'Mod.esp': 'old' }]);
+  });
+
   it('leaves the mod folder as it was, each file kept moved back, when the build cannot take its place, naming why', async () => {
     const { adapter, folder } = building();
     const built = await adapter.buildFolderFor(folder);

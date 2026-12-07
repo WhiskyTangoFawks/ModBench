@@ -241,14 +241,15 @@ interface Finished {
   readonly strandedAt?: string;
 }
 
-// The build's folder once its manifest is written, and the mod folder then, or why one could not be read.
-interface AtTheEnd {
+// What the build made and what the mod folder holds once the steps finish, so what the swap changes: each folder's
+// files, which hold no manifest, and whether the mod folder holds the manifest the build wrote.
+interface OutputAndHeld {
   readonly output: FolderValue;
   readonly held: FolderValue;
   readonly manifestHeld: boolean;
 }
 
-async function atTheEnd(deps: BuildDeps, mod: SourceModToBuild, built: string, made: ReadonlyMap<string, Made>): Promise<AtTheEnd | { readonly why: string }> {
+async function outputAndHeld(deps: BuildDeps, mod: SourceModToBuild, built: string, made: ReadonlyMap<string, Made>): Promise<OutputAndHeld | { readonly why: string }> {
   let output: FolderValue;
   let manifest: Manifest;
   try {
@@ -275,14 +276,17 @@ const hashIn = (folder: FolderValue, path: string): string | undefined => {
 async function finished(deps: BuildDeps, mod: SourceModToBuild, built: string, { outcome, made }: Ran): Promise<Finished> {
   const unfinished = (why: string, strandedAt?: string): Finished =>
     ({ landed: { ...outcome, failure: `${why.replace(/\.$/, '')}.` }, ...strandedAt === undefined ? {} : { strandedAt } });
-  const end = await atTheEnd(deps, mod, built, made);
-  if ('why' in end) return unfinished(end.why);
-  const { output, held, manifestHeld } = end;
+  const read = await outputAndHeld(deps, mod, built, made);
+  if ('why' in read) return unfinished(read.why);
+  const { output, held, manifestHeld } = read;
   // instance-repository.md, The manifest, story 11: the files its manifest ignores move into the build's folder as they are
   // when it finishes, neither written nor trashed.
   const ignored = (pathInFolder: string): boolean => isUnderAny(mod.ignore, deps.adapter.ownPath(pathInFolder));
   const kept = [...held.files.keys()].filter(ignored);
-  const unchanged = [...output.files.keys()].filter((path) => hashIn(output, path) !== undefined && hashIn(output, path) === hashIn(held, path));
+  const unchanged = [...output.files.keys()].filter((path) => {
+    const hash = hashIn(output, path);
+    return hash !== undefined && hash === hashIn(held, path);
+  });
   const stays = new Set([...kept, ...unchanged]);
   // commands.md: a build that comes out as the folder holds it writes nothing.
   if (manifestHeld && [...held.files.keys(), ...output.files.keys()].every((path) => stays.has(path))) return { landed: outcome };

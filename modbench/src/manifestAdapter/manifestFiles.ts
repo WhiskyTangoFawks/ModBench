@@ -127,7 +127,7 @@ export async function writeManifestIn(folder: string, manifest: Manifest): Promi
 /** Whether `folder` holds `manifest` as its one manifest, named for it, as `writeManifestIn` writes it in a new folder. */
 export async function holdsManifest(folder: string, manifest: Manifest): Promise<boolean> {
   const names = await manifestsIn(folder);
-  return names.length === 1 && names[0] === manifestNameOf(folder) && await readFile(join(folder, manifestNameOf(folder)), 'utf8') === manifestText(manifest);
+  return names.length === 1 && names[0] === manifestNameOf(folder) && await textAt(join(folder, manifestNameOf(folder))) === manifestText(manifest);
 }
 
 /** The build file at the root of the source mod's repository in `sourceFolder`, as text, its unsaved text when `held`

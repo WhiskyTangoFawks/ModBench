@@ -687,19 +687,15 @@ describe('sourceCommands build, between mods', () => {
 });
 
 
-async function textsBelow(folder: string): Promise<Record<string, string>> {
+async function eachBelow<T>(folder: string, read: (file: string) => Promise<T>): Promise<Record<string, T>> {
   const entries = await readdir(folder, { recursive: true, withFileTypes: true });
   const files = entries.filter((entry) => entry.isFile()).map((entry) => join(entry.parentPath, entry.name));
-  return Object.fromEntries(await Promise.all(files.map(async (file) => [relative(folder, file).replaceAll('\\', '/'), await readFile(file, 'utf8')] as const)));
+  return Object.fromEntries(await Promise.all(files.map(async (file) => [relative(folder, file).replaceAll('\\', '/'), await read(file)] as const)));
 }
 
-async function inodesBelow(folder: string): Promise<Record<string, bigint>> {
-  const entries = (await readdir(folder, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile());
-  return Object.fromEntries(await Promise.all(entries.map(async (entry) => {
-    const file = join(entry.parentPath, entry.name);
-    return [relative(folder, file).replaceAll('\\', '/'), (await stat(file, { bigint: true })).ino] as const;
-  })));
-}
+const textsBelow = (folder: string): Promise<Record<string, string>> => eachBelow(folder, (file) => readFile(file, 'utf8'));
+
+const inodesBelow = (folder: string): Promise<Record<string, bigint>> => eachBelow(folder, async (file) => (await stat(file, { bigint: true })).ino);
 
 const ASSETS = ['b.nif', 'textures/c.dds'];
 
