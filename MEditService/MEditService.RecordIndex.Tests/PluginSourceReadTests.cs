@@ -716,14 +716,13 @@ public sealed class PluginSourceUnreadableTests : IDisposable
     private OpenedIndex Reconciled() => Indexes.Reconciled(_fixture, _fixture.InstanceRoot);
 
     [Fact]
-    public void APluginInASourceModWithNoPluginSource_ReadsItsPluginFile_MarkedAsSuch()
+    public void APluginItsBuiltModsPluginSourceHoldsNoFolderFor_ReadsItsPluginFile_WithNoFailure()
     {
         Directory.Delete(SourceRoot, recursive: true);
 
         using var index = Reconciled();
 
         Assert.Equal(NpcEditorId, index.DocumentOf(_npc, Plugin).EditorId);
-        Assert.True(index.ReadFromItsPluginFileForItsUnreadableSource(Plugin));
         Assert.Empty(index.Status.Failures);
     }
 
@@ -758,7 +757,7 @@ public sealed class PluginSourceUnreadableTests : IDisposable
     [Fact]
     public void ACopyInAPluginThatIsNotActiveAndWhoseSourceIsUnreadable_IsRenderedFromItsPluginFile()
     {
-        Directory.Delete(SourceRoot, recursive: true);
+        BackupOfTheNpcDocumentClaimingItsFormKeyAgain();
         using var index = Indexes.Reconciled(_fixture.DataFolder, [_entry with { Enabled = false }], _fixture.InstanceRoot);
 
         var rendered = index.Queries.GetRenderedDocument(Plugin, _npc).Value();

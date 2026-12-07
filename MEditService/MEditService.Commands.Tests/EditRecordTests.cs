@@ -829,7 +829,7 @@ public sealed class FormIdEditTests
     }
 
     [Fact]
-    public void EditingAPluginItsSourceModsPluginSourceHoldsNoFolderFor_RefusesAsNonCompiledPlugin()
+    public void EditingAPluginItsBuiltModsPluginSourceHoldsNoFolderFor_RefusesAsAPluginWithNoPluginSource()
     {
         using var mod = SourceEditFixture.CompiledPlugin();
         Directory.Delete(PluginSourceRoot.In(mod.ModFolder, mod.Plugin.Name), recursive: true);
@@ -837,6 +837,7 @@ public sealed class FormIdEditTests
         var result = mod.EditHandler.SetFormId(mod.Plugin, mod.Npc.ToString(), FreeFormKey);
 
         Assert.Equal(RecordEditRefusal.PluginNotCompiledPlugin, result.Refusal);
+        Assert.Contains("Decompile it", result.Message, StringComparison.Ordinal);
     }
 }
 

@@ -77,30 +77,6 @@ public sealed class MakePatchPluginApiTests : HostedTests
     }
 
     [Fact]
-    public async Task APatchMadeInASourceMod_IsReadAsAPluginWithNoPluginSource_AndNoFilePathsAnswerNamesIt()
-    {
-        var fx = Owned(new PluginFixtureBuilder("api-make-patch-source-mod").WithPlugin(Base).WithPlugin("Compiled.esp", origin: Mod).BuildScattered());
-        var compiled = fx.Plugins.Single(plugin => plugin.Origin == Mod);
-        var modFolder = Path.GetDirectoryName(compiled.Path).Require();
-        Task<HttpResponseMessage> Put(IEnumerable<LoadOrderEntry> plugins) => Client.PutLoadOrderAndAwaitReady(SnapshotPlugins.Body(
-            fx.DataFolder, fx.InstanceRoot, plugins, places: new[] { new { name = Mod, folder = modFolder, sourceFolder = modFolder } }));
-        (await Put(fx.Plugins)).EnsureSuccessStatusCode();
-        (await Client.VersionInGit(Mod)).EnsureSuccessStatusCode();
-        await Client.PluginReportsCompiledPlugin(compiled.Name);
-        (await Make(Patch, [])).EnsureSuccessStatusCode();
-
-        (await Put([.. fx.Plugins, compiled with { Name = Patch, Path = Path.Combine(modFolder, Patch), Line = fx.Plugins.Max(plugin => plugin.Line) + 1 }])).EnsureSuccessStatusCode();
-
-        var made = await Client.Plugin(Patch);
-        Assert.Equal(
-            (false, JsonValueKind.Null),
-            (made.GetProperty("isCompiledPlugin").GetBoolean(), made.GetProperty("pluginSourceUnreadable").ValueKind));
-        Assert.DoesNotContain(
-            (await Client.Asked("/plugins/file-paths")).EnumerateArray(),
-            answer => answer.GetProperty("plugin").GetProperty("name").GetString() == Patch);
-    }
-
-    [Fact]
     public async Task ARecordNamingNoFormKey_Is400_AndWritesNothing()
     {
         await Loaded();

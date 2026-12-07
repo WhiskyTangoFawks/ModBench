@@ -123,18 +123,17 @@ internal sealed class WriteTargets(
         }
 
         if (source.SourceReads(registered)) return null;
-        return source.HasPluginSource(registered) ? RefuseSourceUnreadable(plugin) : RefuseNonCompiledPlugin(plugin, registered.Provider);
+        if (source.HasPluginSource(registered)) return RefuseSourceUnreadable(plugin);
+        return RefuseNonCompiledPlugin(plugin, registered.Provider, source.IsSourceMod(registered) ? "Decompile it" : "Run version in git on its mod");
     }
 
     // Two refusals, because there are two different ways out and a message that named neither
     // would be silent dead UI.
-    private static RecordEditResult RefuseNonCompiledPlugin(PluginAddress plugin, PluginProvider provider) =>
+    private static RecordEditResult RefuseNonCompiledPlugin(PluginAddress plugin, PluginProvider provider, string wayOut) =>
         provider is not PluginProvider.FromMod
             ? RecordEditResult.Refused(RecordEditRefusal.PluginHasNoModFolder, NoModFolderMessage(plugin, provider))
             : RecordEditResult.Refused(
-                RecordEditRefusal.PluginNotCompiledPlugin,
-                $"{plugin.Name} is not a compiled plugin, so it is read-only. " +
-                "Run version in git on its mod to start editing.");
+                RecordEditRefusal.PluginNotCompiledPlugin, $"{plugin.Name} has no plugin source, so it is read-only. {wayOut} to start editing.");
 
     private static RecordEditResult RefuseSourceUnreadable(PluginAddress plugin) =>
         RecordEditResult.Refused(

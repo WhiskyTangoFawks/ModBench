@@ -414,7 +414,7 @@ public sealed class CompiledPluginRowTests(TwoNpcsAndBuiltPlugins.TwoNpcs shared
     }
 
     [Fact]
-    public void APluginItsSourceModsPluginSourceHoldsNoFolderFor_HasNoPluginSource()
+    public void APluginItsBuiltModsPluginSourceHoldsNoFolderFor_HasNoPluginSource()
     {
         var fixture = Built(TwoNpcsPlugin());
         var entry = fixture.Plugins.Single();
@@ -425,7 +425,7 @@ public sealed class CompiledPluginRowTests(TwoNpcsAndBuiltPlugins.TwoNpcs shared
     }
 
     [Fact, Kind(Kinds.Posix)]
-    public void APluginWhoseFolderInItsPluginSourceDoesNotRead_IsACompiledPlugin_WhoseSourceIsUnreadable()
+    public void APluginWhoseFolderInItsPluginSourceDoesNotRead_HasPluginSource_ThatIsUnreadable()
     {
         var fixture = Built(TwoNpcsPlugin());
         var entry = fixture.Plugins.Single();

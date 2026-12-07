@@ -60,12 +60,8 @@ public sealed class RenameSourceApiTests : HostedTests
     public async Task ARenameWhoseFileWriteFailed_LeavesTheOldFileReadAsAPluginWithNoPluginSource()
     {
         await CompiledPlugin();
-        var changes = await (await RenameSource(Plugin, Origin, "Renamed.esp")).Body();
 
-        foreach (var move in changes.GetProperty("moves").EnumerateArray())
-            Directory.Move(move.GetProperty("from").GetString().Require(), move.GetProperty("to").GetString().Require());
-        foreach (var document in changes.GetProperty("documents").EnumerateArray())
-            File.WriteAllText(document.GetProperty("path").GetString().Require(), document.GetProperty("text").GetString());
+        (await Client.SaveRenameSource(Plugin, Origin, "Renamed.esp")).EnsureSuccessStatusCode();
         await Client.NextCheck(_instance);
 
         var old = await Client.Plugin(Plugin);

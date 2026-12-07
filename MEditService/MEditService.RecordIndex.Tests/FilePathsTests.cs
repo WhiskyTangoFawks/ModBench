@@ -204,7 +204,7 @@ public sealed class PluginFilePathsTests : IDisposable
     }
 
     [Fact]
-    public void APluginItsSourceModsPluginSourceHoldsNoFolderFor_IsNotAnswered()
+    public void APluginItsBuiltModsPluginSourceHoldsNoFolderFor_IsNotAnswered()
     {
         Build(compiled: true, Compiled);
         Directory.Delete(PluginSourceRoot.In(Fixture.Plugins.Single().ModFolderOf(), Compiled.Name), recursive: true);

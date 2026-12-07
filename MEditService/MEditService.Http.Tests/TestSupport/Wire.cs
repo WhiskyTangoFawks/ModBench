@@ -155,6 +155,17 @@ internal static class Wire
         return response;
     }
 
+    /// <summary>A rename's plugin source as Modbench renames it: mEdit answers the changes, and each move, deletion and document
+    /// is saved. The answer is mEdit's.</summary>
+    internal static async Task<HttpResponseMessage> SaveRenameSource(this HttpClient client, string name, string origin, string newName)
+    {
+        var response = await client.PostAsJsonAsync("/plugins/rename-source-changes", new { origin, name, newName, namedByFileName = true });
+        if (!response.IsSuccessStatusCode) return response;
+
+        Save(await Changes(response));
+        return response;
+    }
+
     // Read as text, which the content keeps, so the caller can still read the answer.
     private static async Task<JsonElement> Changes(HttpResponseMessage response) =>
         JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
