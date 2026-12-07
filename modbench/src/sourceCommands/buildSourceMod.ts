@@ -271,8 +271,8 @@ const hashIn = (folder: FolderValue, path: string): string | undefined => {
   return read?.kind === 'read' ? read.answer.hash : undefined;
 };
 
-// source.md, Build, stories 10 and 20: the build's folder takes the mod folder's place at once, and what the old folder
-// holds that the build did not make again with its bytes goes to the trash as one, or back when the trash refuses it.
+// source.md, Build, stories 10 and 20: the build's folder takes the mod folder's place at once, and the old files it
+// replaced or removed go to the trash as one.
 async function finished(deps: BuildDeps, mod: SourceModToBuild, built: string, { outcome, made }: Ran): Promise<Finished> {
   const unfinished = (why: string, strandedAt?: string): Finished =>
     ({ landed: { ...outcome, failure: `${why.replace(/\.$/, '')}.` }, ...strandedAt === undefined ? {} : { strandedAt } });
