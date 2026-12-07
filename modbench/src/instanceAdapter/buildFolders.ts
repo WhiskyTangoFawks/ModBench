@@ -66,8 +66,16 @@ async function whyNotUndone(moves: readonly Moved[]): Promise<string | undefined
   return undefined;
 }
 
+// An unchanged file that cannot move back stays in the old folder, as its copy holds its bytes. Neither this nor the
+// look below rejects, so neither undoes a swap that is done.
+const movedBack = (aside: string, real: string, path: string): Promise<void> =>
+  renameOver(fsRename, join(aside, path), join(real, path)).catch(() => undefined);
+
+const holdsAFile = (folder: string): Promise<boolean> =>
+  readdir(folder, { recursive: true, withFileTypes: true }).then((entries) => entries.some((entry) => !entry.isDirectory()), () => true);
+
 /** `InstanceAdapter.swapFolder`, moving each file at `carried`. */
-export const swapFolder = (modFolder: string, built: string, carried: readonly string[]): ReturnType<InstanceAdapter['swapFolder']> => toldAfter([modFolder], async () => {
+export const swapFolder = (modFolder: string, built: string, carried: readonly string[], unchanged: readonly string[]): ReturnType<InstanceAdapter['swapFolder']> => toldAfter([modFolder], async () => {
   const moves: Moved[] = [];
   try {
     const aside = join(await mkdtemp(ownTempPrefix(dirname(built), 'old-')), basename(modFolder));
@@ -75,7 +83,9 @@ export const swapFolder = (modFolder: string, built: string, carried: readonly s
     for (const path of carried) await movedIfThere(join(real, path), join(built, path), moves);
     const held = await movedIfThere(real, aside, moves);
     await renameOver(fsRename, built, real);
-    return held ? { aside } : {};
+    if (!held) return {};
+    for (const path of unchanged) await movedBack(aside, real, path);
+    return await holdsAFile(aside) ? { aside } : {};
   } catch (err) {
     const back = await whyNotUndone(moves);
     if (back === undefined) return { refused: errorMessage(err) };

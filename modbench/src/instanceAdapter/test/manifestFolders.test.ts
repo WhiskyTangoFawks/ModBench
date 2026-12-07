@@ -1,5 +1,5 @@
 import { afterAll, assert, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { mkdir, mkdtemp, realpath, rename, rm, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rename, rm, readdir, readFile, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { execFileSync, spawn } from 'node:child_process';
 import { basename, dirname, join, relative, sep } from 'node:path';
@@ -187,7 +187,7 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     const { adapter, folder } = building();
     const built = await adapter.buildFolderFor(folder);
     vi.mocked(rename).mockImplementationOnce(renamed).mockRejectedValueOnce(new Error('EBUSY')).mockRejectedValueOnce(new Error('EPERM'));
-    await adapter.swapFolder(folder, built, ['logs/run.log']);
+    await adapter.swapFolder(folder, built, ['logs/run.log'], []);
     const left = join(dirname(folder), basename(dirname(built)).replace(String(process.pid), '2000000000'));
     await renamed(dirname(built), left);
 
@@ -210,11 +210,35 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     await writeFile(join(built, 'Mod.esp'), 'new');
     await writeFile(join(folder, 'logs/run.log'), 'the game wrote this meanwhile');
 
-    const swapped = await adapter.swapFolder(folder, built, ['logs/run.log', 'logs/gone.log']);
+    const swapped = await adapter.swapFolder(folder, built, ['logs/run.log', 'logs/gone.log'], []);
 
     assert('aside' in swapped && swapped.aside !== undefined, JSON.stringify(swapped));
     expect([await filesUnder(folder), basename(swapped.aside), await filesUnder(swapped.aside)])
       .toEqual([{ 'meta.ini': 'the mod manager wrote this', 'Mod.esp': 'new', 'logs/run.log': 'the game wrote this meanwhile' }, 'Mod', { 'Mod.esp': 'old' }]);
+  });
+
+  it('moves each file at unchanged back over its copy once it is swapped in, and answers no folder when the old one then holds no file (source.md, Build, story 20)', async () => {
+    const { adapter, folder } = building();
+    const built = await adapter.buildFolderFor(folder);
+    await writeFile(join(built, 'Mod.esp'), 'old');
+    const { ino } = await stat(join(folder, 'Mod.esp'), { bigint: true });
+
+    const swapped = await adapter.swapFolder(folder, built, ['logs/run.log'], ['Mod.esp']);
+
+    expect([swapped, await filesUnder(folder), (await stat(join(folder, 'Mod.esp'), { bigint: true })).ino]).toEqual([{}, AS_IT_WAS, ino]);
+  });
+
+  it('leaves in the folder it answers a file at unchanged that cannot move back, and keeps its copy swapped in', async () => {
+    const { adapter, folder } = building();
+    const built = await adapter.buildFolderFor(folder);
+    await writeFile(join(built, 'Mod.esp'), 'old');
+    vi.mocked(rename).mockImplementationOnce(renamed).mockImplementationOnce(renamed).mockImplementationOnce(renamed).mockImplementationOnce(renamed)
+      .mockRejectedValueOnce(new Error('EIO'));
+
+    const swapped = await adapter.swapFolder(folder, built, ['logs/run.log'], ['Mod.esp']);
+
+    assert('aside' in swapped && swapped.aside !== undefined, JSON.stringify(swapped));
+    expect([await filesUnder(folder), await filesUnder(swapped.aside)]).toEqual([AS_IT_WAS, { 'Mod.esp': 'old' }]);
   });
 
   it('leaves the mod folder as it was, each file kept moved back, when the build cannot take its place, naming why', async () => {
@@ -222,7 +246,7 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     const built = await adapter.buildFolderFor(folder);
     vi.mocked(rename).mockImplementationOnce(renamed).mockImplementationOnce(renamed).mockImplementationOnce(renamed).mockRejectedValueOnce(new Error('EBUSY'));
 
-    const swapped = await adapter.swapFolder(folder, built, ['logs/run.log']);
+    const swapped = await adapter.swapFolder(folder, built, ['logs/run.log'], []);
 
     expect([swapped, await filesUnder(folder)]).toEqual([{ refused: 'EBUSY' }, AS_IT_WAS]);
   });
@@ -232,7 +256,7 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     const built = await adapter.buildFolderFor(folder);
     vi.mocked(rename).mockImplementationOnce(renamed).mockImplementationOnce(renamed).mockRejectedValueOnce(new Error('EBUSY')).mockRejectedValueOnce(new Error('EPERM'));
 
-    const swapped = await adapter.swapFolder(folder, built, []);
+    const swapped = await adapter.swapFolder(folder, built, [], []);
 
     expect([swapped, Object.values(await filesUnder(dirname(built))).sort()]).toEqual([
       { refused: `EBUSY; the mod folder's files could not all be put back, and are in '${dirname(built)}': EPERM`, strandedAt: dirname(built) },
@@ -247,7 +271,7 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     const running = spawn(process.execPath, ['-e', 'process.stdin.resume()'], { cwd: join(folder, 'logs') });
     onTestFinished(() => { running.kill(); });
 
-    const swapped = await adapter.swapFolder(folder, built, ['logs/run.log']);
+    const swapped = await adapter.swapFolder(folder, built, ['logs/run.log'], []);
 
     expect(['refused' in swapped, await filesUnder(folder), await filesUnder(built)]).toEqual([true, AS_IT_WAS, { 'Mod.esp': 'new' }]);
   });
