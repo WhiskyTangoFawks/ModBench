@@ -319,6 +319,26 @@ public sealed class BuildModHandlerTests : IDisposable
         Assert.Equal(["Mod - Main.ba2", "logs/run.log"], FilesIn(ModFolder).Select(file => file.Path));
     }
 
+    [Fact, Kind(Kinds.Posix)]
+    public async Task APack_WhoseLooseFileCannotBeTakenOut_StopsTheBuild_NamingIt()
+    {
+        WriteInFolder("meshes/c.nif", "c");
+        var held = Path.Combine(ModFolder, "meshes");
+        FileModes.Set(held, "500");
+        ModBuilt built;
+        try
+        {
+            built = await Landed(Pack(new ArchiveToPack("Mod - Main.ba2", ["meshes/c.nif"])), Packing);
+        }
+        finally
+        {
+            FileModes.Set(held, "700");
+        }
+
+        Assert.StartsWith("The build stopped at its pack, as a loose file it packed could not be taken out: ", built.Failure, StringComparison.Ordinal);
+        Assert.Contains("c.nif", built.Failure, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task ACompiledPlugin_AndItsStrings_AreMade()
     {

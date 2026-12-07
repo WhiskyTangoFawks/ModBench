@@ -83,7 +83,7 @@ sourcecommands -> client: "own write: the mod's folder" {class: compile}
 client -> http: "own write: the mod's folder" {class: compile}
 http -> indexer: "hold each plugin the mod's folder holds" {class: edit}
 sourcecommands -> instanceadapter: "swap: the build's folder in place of the mod's" {class: compile}
-instanceadapter -> instance: "two renames: the mod's folder aside, the build's folder in its place" {class: compile}
+instanceadapter -> instance: "two renames: the mod's folder aside, if there is one, the build's folder in its place · each file it copied in, moved back over its copy" {class: compile}
 sourcecommands -> client: "end the own write" {class: compile}
 client -> http: "end the own write" {class: compile}
 http -> indexer: "read back each plugin the mod's folder holds" {class: edit}

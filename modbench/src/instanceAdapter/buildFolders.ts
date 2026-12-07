@@ -26,23 +26,41 @@ export async function buildFolderIn(place: string, modFolder: string, carried: r
   return folder;
 }
 
-export const swapFolder: InstanceAdapter['swapFolder'] = (modFolder, built) => toldAfter([modFolder], async () => {
+// The folder, named as `modFolder`, that its files moved to; none when it is not there, as before a source mod's first build.
+async function movedAside(modFolder: string, built: string): Promise<string | undefined> {
   const aside = join(await mkdtemp(ownTempPrefix(dirname(built), 'old-')), basename(modFolder));
   try {
     await renameOver(fsRename, modFolder, aside);
+    return aside;
   } catch (err) {
-    return { refused: errorMessage(err) };
+    if (errnoCode(err) === 'ENOENT') return undefined;
+    throw err;
   }
+}
+
+// instance-repository.md, The manifest, story 11: a file the build carried goes back as it was, neither written nor trashed.
+// One that cannot move keeps the build's copy, and goes with the old folder.
+async function carriedBack(aside: string, modFolder: string, carried: readonly string[]): Promise<void> {
+  for (const path of carried) await renameOver(fsRename, join(aside, path), join(modFolder, path)).catch(() => undefined);
+}
+
+/** `InstanceAdapter.swapFolder`, carrying back each file at `carried`. */
+export const swapFolder = (modFolder: string, built: string, carried: readonly string[]): ReturnType<InstanceAdapter['swapFolder']> => toldAfter([modFolder], async () => {
+  let aside: string | undefined;
   try {
+    aside = await movedAside(modFolder, built);
     await renameOver(fsRename, built, modFolder);
   } catch (err) {
+    if (aside === undefined) return { refused: errorMessage(err) };
     try {
       await renameOver(fsRename, aside, modFolder);
+      return { refused: errorMessage(err) };
     } catch (back) {
-      throw new Error(`${errorMessage(err)}; the mod folder's files could not be put back, and are at '${aside}': ${errorMessage(back)}`, { cause: err });
+      return { refused: `${errorMessage(err)}; the mod folder's files could not be put back, and are at '${aside}': ${errorMessage(back)}`, strandedAt: aside };
     }
-    return { refused: errorMessage(err) };
   }
+  if (aside === undefined) return {};
+  await carriedBack(aside, modFolder, carried);
   return { aside };
 });
 

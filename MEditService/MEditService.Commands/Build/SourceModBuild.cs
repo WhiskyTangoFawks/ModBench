@@ -132,7 +132,16 @@ internal sealed class SourceModBuild
             }
             else refused.Add(new ItemRefused<string, ArchiveRefusal>(archive.Path, refusal.Reason, $"'{archive.Path}' was not packed: {refusal.Message}"));
         }
-        _modFolders.RemoveFiles(mark, mod.Folder, [.. takenOut.Distinct(StringComparer.Ordinal)]);
+        try
+        {
+            _modFolders.RemoveFiles(mark, mod.Folder, [.. takenOut.Distinct(StringComparer.Ordinal)]);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return ItemAnswer<BuildRefusal, ModBuildOutcome>.Landed(
+                ModBuildOutcome.Stopped($"The build stopped at its pack, as a loose file it packed could not be taken out: {e.Message}"));
+        }
+
         return ItemAnswer<BuildRefusal, ModBuildOutcome>.Landed(new ModBuildOutcome([], [], refused, null) { Made = MadeOf(made), Ignored = ignored });
     }
 

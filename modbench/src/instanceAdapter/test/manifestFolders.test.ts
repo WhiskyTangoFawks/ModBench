@@ -159,16 +159,17 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     expect((await readdir(root)).filter(isOwnTemp)).toEqual([relative(root, built).split(sep)[0]]);
   });
 
-  it('swaps in as the mod folder, answering the folder, named as the mod folder, that holds what it held', async () => {
+  it('swaps in as the mod folder, the mod manager\'s files and each file kept put back as they were, answering the folder, named as the mod folder, that holds the rest of what it held', async () => {
     const { adapter, folder } = building();
-    const built = await adapter.buildFolderFor(folder, []);
+    const built = await adapter.buildFolderFor(folder, ['logs/run.log']);
     await writeFile(join(built, 'Mod.esp'), 'new');
+    await writeFile(join(folder, 'logs/run.log'), 'the game wrote this meanwhile');
 
-    const swapped = await adapter.swapFolder(folder, built);
+    const swapped = await adapter.swapFolder(folder, built, ['logs/run.log']);
 
-    assert('aside' in swapped, JSON.stringify(swapped));
+    assert('aside' in swapped && swapped.aside !== undefined, JSON.stringify(swapped));
     expect([await filesUnder(folder), basename(swapped.aside), await filesUnder(swapped.aside)])
-      .toEqual([{ 'meta.ini': 'the mod manager wrote this', 'Mod.esp': 'new' }, 'Mod', { 'meta.ini': 'the mod manager wrote this', 'Mod.esp': 'old', 'logs/run.log': 'the game wrote this' }]);
+      .toEqual([{ 'meta.ini': 'the mod manager wrote this', 'Mod.esp': 'new', 'logs/run.log': 'the game wrote this meanwhile' }, 'Mod', { 'Mod.esp': 'old' }]);
   });
 
   it('leaves the mod folder as it was when the build cannot take its place, naming why', async () => {
@@ -176,7 +177,7 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     const built = await adapter.buildFolderFor(folder, []);
     await rm(built, { recursive: true });
 
-    const swapped = await adapter.swapFolder(folder, built);
+    const swapped = await adapter.swapFolder(folder, built, []);
 
     expect(['refused' in swapped, await filesUnder(folder)]).toEqual([true, { 'meta.ini': 'the mod manager wrote this', 'Mod.esp': 'old', 'logs/run.log': 'the game wrote this' }]);
   });
@@ -188,7 +189,7 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     const running = spawn(process.execPath, ['-e', 'process.stdin.resume()'], { cwd: join(folder, 'logs') });
     onTestFinished(() => { running.kill(); });
 
-    const swapped = await adapter.swapFolder(folder, built);
+    const swapped = await adapter.swapFolder(folder, built, []);
 
     expect(['refused' in swapped, await filesUnder(folder), await filesUnder(built)])
       .toEqual([true, { 'meta.ini': 'the mod manager wrote this', 'Mod.esp': 'old', 'logs/run.log': 'the game wrote this' }, { 'meta.ini': 'the mod manager wrote this', 'Mod.esp': 'new' }]);

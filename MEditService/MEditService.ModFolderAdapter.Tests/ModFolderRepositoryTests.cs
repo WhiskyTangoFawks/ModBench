@@ -146,7 +146,7 @@ public sealed class ModFolderRepositoryTests : IDisposable
     }
 
     [Fact]
-    public void RemoveFiles_RemovesEachFile_AndEachFolderItLeavesEmpty()
+    public void FilesTakenOut_LeaveNoFolderTheyEmptied()
     {
         Write("meshes/deep/c.nif", "c");
         Write("meshes/d.nif", "d");
@@ -159,7 +159,7 @@ public sealed class ModFolderRepositoryTests : IDisposable
     }
 
     [Fact]
-    public void RemoveFiles_UnderAMarkThatDoesNotHoldAFile_IsRefused_AndRemovesNothing()
+    public void TakingOutAFile_UnderAMarkThatDoesNotHoldIt_IsRefused_AndRemovesNothing()
     {
         Write("a.txt", "a");
 
