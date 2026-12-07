@@ -210,14 +210,16 @@ public sealed class SourceModsOfAPluginNamedInAnotherCaseTests : TreeOfAPluginNa
     }
 
     [Fact, Kind(Kinds.Posix)]
-    public void APluginSourceThatCannotBeListed_HoldsPluginSourceForThePlugin_SinceItCannotSayItHoldsNone()
+    public void APluginSourceThatCannotBeListed_HoldsPluginSourceForThePlugin_SinceItCannotSayItHoldsNone_AndItsPlaceSaysWhy()
     {
         var sources = Path.Combine(_modFolder, "plugin-source");
         FileModes.Set(sources, "000");
         try
         {
             Assert.True(TestAdapters.Source().HasPluginSource(Registered(AsTreeNamesIt)));
-            Assert.Equal([TestMod.Name], TestAdapters.Source().PlacesHoldingPluginSourceOf([new PluginPlace(TestMod.Name, _modFolder, _modFolder)], TreeName));
+            var held = Assert.Single(TestAdapters.Source().PlacesHoldingPluginSourceOf([new PluginPlace(TestMod.Name, _modFolder, _modFolder)], TreeName));
+            Assert.Equal(TestMod.Name, held.Place);
+            Assert.Contains(sources, held.WhyUnreadable, StringComparison.Ordinal);
         }
         finally
         {
@@ -265,7 +267,7 @@ public sealed class SourceModsOfAPluginNamedInAnotherCaseTests : TreeOfAPluginNa
     {
         MakeTwinOfTheTreeIn(Recased.Name);
 
-        Assert.Equal([TestMod.Name], TestAdapters.Source().PlacesHoldingPluginSourceOf([new PluginPlace(TestMod.Name, _modFolder, _modFolder)], "fixture.esp"));
+        Assert.Equal([new PluginSourceHeld(TestMod.Name, null)], TestAdapters.Source().PlacesHoldingPluginSourceOf([new PluginPlace(TestMod.Name, _modFolder, _modFolder)], "fixture.esp"));
     }
 
     [Fact, Kind(Kinds.Posix)]

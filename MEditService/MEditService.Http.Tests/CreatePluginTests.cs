@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using MEditService.Http.Tests.TestSupport;
+using MEditService.SourceAdapter;
 using MEditService.TestSupport;
 using Mutagen.Bethesda;
 
@@ -61,9 +62,9 @@ public sealed class CreatePluginApiTests : HostedTests
         (await PutWithPlaces(
             fx, fx.Plugins.Where(plugin => plugin.Origin != Origin), new { name = Origin, folder = modFolder, sourceFolder = modFolder })).EnsureSuccessStatusCode();
 
-        var held = await Client.GetFromJsonAsync<string[]>($"/plugins/places-holding-plugin-source?name={Held}");
+        var held = await Client.GetFromJsonAsync<PluginSourceHeld[]>($"/plugins/places-holding-plugin-source?name={Held}");
 
-        Assert.Equal([Origin], held.Require());
+        Assert.Equal([new PluginSourceHeld(Origin, null)], held.Require());
     }
 
     [Fact]

@@ -21,9 +21,9 @@ public interface ISourceAdapter
     /// cannot be listed to say it holds none (plugins.md, A row, Plugin).</summary>
     bool HasPluginSource(RegisteredPlugin plugin);
 
-    /// <summary>Of <paramref name="places"/>, the name of each whose plugin source holds <paramref name="pluginFileName"/> by the rule of
+    /// <summary>Of <paramref name="places"/>, each whose plugin source holds <paramref name="pluginFileName"/> by the rule of
     /// <see cref="HasPluginSource"/>, compared without case, with or without its plugin file.</summary>
-    IReadOnlyList<string> PlacesHoldingPluginSourceOf(IReadOnlyList<PluginPlace> places, string pluginFileName);
+    IReadOnlyList<PluginSourceHeld> PlacesHoldingPluginSourceOf(IReadOnlyList<PluginPlace> places, string pluginFileName);
 
     /// <summary>Why the plugin's source does not read though its mod is a source mod: no folder, twin folders, or an unlistable plugin
     /// source. Null when it reads, and when its mod is not a source mod.</summary>
@@ -106,3 +106,6 @@ public interface ISourceAdapter
     /// its index entries, staged as they were, and a submodule's work tree.</summary>
     SourceFailure? FollowSourceFolderMove(OwnWriteMark mark, string sourceFolder, string movedTo);
 }
+
+/// <summary>A place whose plugin source holds a plugin's, and why it cannot be listed when it cannot (Never silently wrong).</summary>
+public sealed record PluginSourceHeld(string Place, string? WhyUnreadable);

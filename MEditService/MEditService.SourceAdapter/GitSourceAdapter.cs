@@ -19,9 +19,8 @@ public sealed class GitSourceAdapter(UnsavedDocuments unsaved, TimeProvider time
 
     public bool HasPluginSource(RegisteredPlugin plugin) => SourceRepository.HasPluginSource(plugin);
 
-    public IReadOnlyList<string> PlacesHoldingPluginSourceOf(IReadOnlyList<PluginPlace> places, string pluginFileName) =>
-        [.. places.Where(place => place.SourceFolder is { } sourceFolder && SourceRepository.HoldsPluginSourceNamed(sourceFolder, pluginFileName))
-            .Select(place => place.Name)];
+    public IReadOnlyList<PluginSourceHeld> PlacesHoldingPluginSourceOf(IReadOnlyList<PluginPlace> places, string pluginFileName) =>
+        [.. places.Select(place => SourceRepository.PluginSourceIn(place, pluginFileName)).OfType<PluginSourceHeld>()];
 
     public SourceFailure? WhySourceDoesNotRead(RegisteredPlugin plugin) => SourceRepository.WhySourceDoesNotRead(plugin);
 

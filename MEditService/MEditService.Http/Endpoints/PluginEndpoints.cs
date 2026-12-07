@@ -239,8 +239,8 @@ internal static class PluginEndpoints
             .WithTags(Tag)
             .WithDescription(
                 "Each place of the held load order, by its origin, whose plugin source holds the plugin of that name, compared without " +
-                "case, with or without its file: a create there refuses.")
-            .Produces<IReadOnlyList<string>>()
+                "case, with or without its file, or cannot be listed to say, and then why: a create there refuses.")
+            .Produces<IReadOnlyList<PluginSourceHeld>>()
             .ProducesProblem(400)
             .ProducesProblem(503);
 

@@ -124,6 +124,9 @@ export type LaunchOutcome = { outcome: 'running' } | { outcome: 'stopped' } | { 
 /** An archive's files, by their paths in it, or none and why it cannot be read. */
 export type ArchiveContents = components['schemas']['ArchiveContents'];
 
+/** A place whose plugin source holds a plugin's, and why Modbench cannot read it when it cannot. */
+export type PluginSourceHeld = components['schemas']['PluginSourceHeld'];
+
 /** A plugin of the load order and how far the record index has come with it. */
 export type IndexOfPlugin = components['schemas']['IndexOfPlugin'];
 
@@ -360,8 +363,9 @@ export interface MEditClient {
   getCreatablePluginExtensions(token?: ReadCancellation): Promise<string[] | ReadFailed>;
   /** The header flag combinations a new plugin of the file name's extension may take. */
   getCreatablePluginFlags(name: string, token?: ReadCancellation): Promise<string[][] | ReadFailed>;
-  /** Each place, by its origin, whose plugin source holds the plugin `name`, with or without its file: a create there refuses. */
-  getPlacesHoldingPluginSource(name: string, token?: ReadCancellation): Promise<string[] | ReadFailed>;
+  /** Each place, by its origin, whose plugin source holds the plugin `name`, with or without its file, or cannot be read to say: a
+   *  create there refuses. */
+  getPlacesHoldingPluginSource(name: string, token?: ReadCancellation): Promise<PluginSourceHeld[] | ReadFailed>;
   /** What each archive holds, by its absolute path; the release says which game's format a BSA is read as. */
   getArchiveContents(gameRelease: string, archives: readonly string[], token?: ReadCancellation): Promise<ArchiveContents[] | ReadFailed>;
   /** The bytes of one file in an archive, by its path there. */
