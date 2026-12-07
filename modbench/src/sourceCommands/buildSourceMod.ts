@@ -269,7 +269,8 @@ async function finished(deps: BuildDeps, mod: SourceModToBuild, built: string, b
     } catch (err) {
       const why = `its old folder could not be moved to the trash: ${errorMessage(err).replace(/\.$/, '')}`;
       // A file its manifest ignores, written while the trash refused, goes back with the old folder; one the build made does not.
-      const keptNow = await deps.adapter.filesIn(mod.folder).then((files) => files.filter((path) => ignored(path) && (kept.includes(path) || !made.has(path))), () => kept);
+      const keptNow = await deps.adapter.filesIn(mod.folder)
+        .then((files) => [...new Set([...kept, ...notMadeIn(made, files.filter(ignored), before.ignoresCase)])], () => kept);
       const back = await swapped(deps, mod.folder, swap.aside, keptNow);
       if ('refused' in back) return unfinished(`The build took the mod folder's place, but ${why}, nor put back, so it is at '${swap.aside}': ${back.refused}`, swap.aside);
       return unfinished(`The build was not put in the mod folder's place, as ${why}`);

@@ -153,8 +153,8 @@ export async function realPathIfThere(path: string): Promise<string | undefined>
   }
 }
 
-// `path` itself when it names no symlink, or a missing path; its resolved real file otherwise —
-// a write must land on what a symlink points at, not replace the link with a plain file.
+/** `path` with every link in it resolved, or itself when it is missing: a write must land on what a symlink points at, not
+ *  replace the link with a plain file. */
 export async function writeTargetOf(path: string): Promise<string> {
   try {
     return await realpath(path);

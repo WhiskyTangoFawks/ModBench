@@ -18,9 +18,11 @@ const hidden = async (folder: string): Promise<void> => {
 };
 
 // A build's temp holds only what it built until its swap makes the temp the old folder goes to, before it moves a file.
-const beforeItsSwap = async (temp: string): Promise<boolean> => !(await readdir(temp).catch(() => [])).some(isOwnTemp);
+// One it cannot read is kept; a file is no build's temp.
+const beforeItsSwap = (temp: string): Promise<boolean> =>
+  readdir(temp).then((names) => !names.some(isOwnTemp), (err: unknown) => errnoCode(err) === 'ENOTDIR' || errnoCode(err) === 'ENOENT');
 
-/** `InstanceAdapter.buildFolderFor`. It first removes each build's temp beside it a process now gone left before its swap. */
+/** `InstanceAdapter.buildFolderFor`. It first removes each temp beside it a process now gone left, bar one a swap began in. */
 export async function buildFolderBeside(modFolder: string): Promise<string> {
   const real = await writeTargetOf(modFolder);
   await removeStaleTempsFor(real, beforeItsSwap);

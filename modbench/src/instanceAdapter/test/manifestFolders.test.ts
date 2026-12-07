@@ -14,7 +14,7 @@ import { onWindows } from '../../test/support/platform';
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
-  return { ...actual, mkdir: vi.fn(actual.mkdir), realpath: vi.fn(actual.realpath), rename: vi.fn(actual.rename) };
+  return { ...actual, mkdir: vi.fn(actual.mkdir), readdir: vi.fn(actual.readdir), realpath: vi.fn(actual.realpath), rename: vi.fn(actual.rename) };
 });
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -170,6 +170,17 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     await adapter.buildFolderFor(folder);
 
     expect((await readdir(dirname(folder))).includes(basename(left))).toBe(kept);
+  });
+
+  it('keeps a folder a build that is gone left, which it cannot read', async () => {
+    const { adapter, folder } = building();
+    const left = join(dirname(folder), '.medit_tmp_2000000000_build-x');
+    await mkdir(join(left, 'Mod'), { recursive: true });
+    vi.mocked(readdir).mockImplementationOnce((await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')).readdir).mockRejectedValueOnce(Object.assign(new Error('EACCES'), { code: 'EACCES' }));
+
+    await adapter.buildFolderFor(folder);
+
+    expect((await readdir(dirname(folder))).includes(basename(left))).toBe(true);
   });
 
   it('keeps a folder whose swap was cut off as it moved the mod folder\'s files into it', async () => {
