@@ -827,6 +827,17 @@ public sealed class FormIdEditTests
         Assert.Equal(RecordEditRefusal.PluginSourceUnreadable, result.Refusal);
         Assert.Equal(before, SourceModTree.Records(mod.ModFolder, mod.Plugin));
     }
+
+    [Fact]
+    public void EditingAPluginItsSourceModsPluginSourceHoldsNoFolderFor_RefusesAsNonCompiledPlugin()
+    {
+        using var mod = SourceEditFixture.CompiledPlugin();
+        Directory.Delete(PluginSourceRoot.In(mod.ModFolder, mod.Plugin.Name), recursive: true);
+
+        var result = mod.EditHandler.SetFormId(mod.Plugin, mod.Npc.ToString(), FreeFormKey);
+
+        Assert.Equal(RecordEditRefusal.PluginNotCompiledPlugin, result.Refusal);
+    }
 }
 
 public sealed class HeaderFlagEditTests : CompiledPluginHeader

@@ -122,8 +122,8 @@ internal sealed class WriteTargets(
                 $"{plugin.Name} from '{plugin.Origin}' is not in the load order, so nothing can be written to it.");
         }
 
-        if (!source.IsSourceMod(registered)) return RefuseNonCompiledPlugin(plugin, registered.Provider);
-        return source.SourceReads(registered) ? null : RefuseSourceUnreadable(plugin);
+        if (source.SourceReads(registered)) return null;
+        return source.HasPluginSource(registered) ? RefuseSourceUnreadable(plugin) : RefuseNonCompiledPlugin(plugin, registered.Provider);
     }
 
     // Two refusals, because there are two different ways out and a message that named neither

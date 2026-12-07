@@ -17,6 +17,10 @@ public interface ISourceAdapter
     /// repository of its own whose <c>main</c> exists, or none, in a repository whose index holds the build file.</summary>
     bool IsSourceMod(string sourceFolder);
 
+    /// <summary>Whether the plugin has plugin source, read or not: its source mod's plugin source holds a folder for it, or
+    /// cannot be listed to say it holds none (plugins.md, A row, Plugin).</summary>
+    bool HasPluginSource(RegisteredPlugin plugin);
+
     /// <summary>Of <paramref name="places"/>, the name of each whose plugin source holds <paramref name="pluginFileName"/>, compared without
     /// case, with or without its plugin file.</summary>
     IReadOnlyList<string> PlacesHoldingPluginSourceOf(IReadOnlyList<PluginPlace> places, string pluginFileName);
