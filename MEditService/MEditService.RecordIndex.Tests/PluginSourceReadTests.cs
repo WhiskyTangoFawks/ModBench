@@ -716,13 +716,14 @@ public sealed class PluginSourceUnreadableTests : IDisposable
     private OpenedIndex Reconciled() => Indexes.Reconciled(_fixture, _fixture.InstanceRoot);
 
     [Fact]
-    public void APluginItsBuiltModsPluginSourceHoldsNoFolderFor_ReadsItsPluginFile_WithNoFailure()
+    public void APluginItsBuiltModsPluginSourceHoldsNoFolderFor_ReadsItsPluginFile_AsAPluginWithNoPluginSource()
     {
         Directory.Delete(SourceRoot, recursive: true);
 
         using var index = Reconciled();
 
         Assert.Equal(NpcEditorId, index.DocumentOf(_npc, Plugin).EditorId);
+        Assert.True(index.ReadAsAPluginWithNoPluginSource(Plugin));
         Assert.Empty(index.Status.Failures);
     }
 
@@ -757,7 +758,7 @@ public sealed class PluginSourceUnreadableTests : IDisposable
     [Fact]
     public void ACopyInAPluginThatIsNotActiveAndWhoseSourceIsUnreadable_IsRenderedFromItsPluginFile()
     {
-        BackupOfTheNpcDocumentClaimingItsFormKeyAgain();
+        File.Delete(Path.Combine(_entry.ModFolderOf(), PluginSourceRoot.HeaderDocument(PluginName)));
         using var index = Indexes.Reconciled(_fixture.DataFolder, [_entry with { Enabled = false }], _fixture.InstanceRoot);
 
         var rendered = index.Queries.GetRenderedDocument(Plugin, _npc).Value();
@@ -791,7 +792,7 @@ public sealed class PluginSourceUnreadableTests : IDisposable
         var aside = Path.Combine(_fixture.InstanceRoot, "aside");
         Directory.Move(SourceRoot, aside);
         using var index = Reconciled();
-        Assert.True(index.ReadFromItsPluginFileForItsUnreadableSource(Plugin));
+        Assert.True(index.ReadAsAPluginWithNoPluginSource(Plugin));
 
         Directory.Move(aside, SourceRoot);
 
@@ -799,7 +800,7 @@ public sealed class PluginSourceUnreadableTests : IDisposable
     }
 
     [Fact]
-    public void APluginSourceRenamedAwayFromItsPluginFile_ReadsThePluginFile_MarkedAsSuch()
+    public void APluginSourceRenamedAwayFromItsPluginFile_ReadsThePluginFile_AsAPluginWithNoPluginSource()
     {
         using var index = Reconciled();
         var npc = index.DocumentOf(_npc, Plugin);
@@ -808,7 +809,7 @@ public sealed class PluginSourceUnreadableTests : IDisposable
         Directory.Move(SourceRoot, PluginSourceRoot.In(_entry.ModFolderOf(), "Renamed.esp"));
 
         index.NextCheckUntil(
-            () => index.ReadFromItsPluginFileForItsUnreadableSource(Plugin), "the plugin file read in its place");
+            () => index.ReadAsAPluginWithNoPluginSource(Plugin), "the plugin file read in its place");
         Assert.Equal(NpcEditorId, index.DocumentOf(_npc, Plugin).EditorId);
     }
 }
