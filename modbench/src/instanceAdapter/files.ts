@@ -155,7 +155,7 @@ export async function realPathIfThere(path: string): Promise<string | undefined>
 
 // `path` itself when it names no symlink, or a missing path; its resolved real file otherwise —
 // a write must land on what a symlink points at, not replace the link with a plain file.
-async function writeTargetOf(path: string): Promise<string> {
+export async function writeTargetOf(path: string): Promise<string> {
   try {
     return await realpath(path);
   } catch (err) {
@@ -183,9 +183,9 @@ const isRunning = (pid: number): boolean => {
   }
 };
 
-/** Removes the temps in `target`'s folder whose writing process is gone; a write sweeps them before
- *  starting its own. A temp with no process id in its name is kept. */
-export async function removeStaleTempsFor(target: string): Promise<void> {
+/** Removes the temps in `target`'s folder whose writing process is gone and that `removable` lets go; a write sweeps them
+ *  before starting its own. A temp with no process id in its name is kept. */
+export async function removeStaleTempsFor(target: string, removable = (_temp: string): Promise<boolean> => Promise.resolve(true)): Promise<void> {
   const dir = dirname(target);
   let names: string[];
   try {
@@ -196,7 +196,7 @@ export async function removeStaleTempsFor(target: string): Promise<void> {
   }
   await Promise.all(
     names.filter((name) => isOwnTemp(name) && !isRunning(tempOwner(name) ?? process.pid))
-      .map((name) => rm(join(dir, name), { recursive: true, force: true })),
+      .map(async (name) => { if (await removable(join(dir, name))) await rm(join(dir, name), { recursive: true, force: true }); }),
   );
 }
 

@@ -148,7 +148,7 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     const built = await adapter.buildFolderFor(folder);
 
     expect([basename(built), dirname(dirname(built)), isOwnTemp(basename(dirname(built))), await filesUnder(built), await filesUnder(folder)])
-      .toEqual(['Mod', dirname(folder), true, {}, AS_IT_WAS]);
+      .toEqual(['Mod', await realpath(dirname(folder)), true, {}, AS_IT_WAS]);
   });
 
   onWindows.it('is hidden from a mod manager that lists the folders beside it as mods', async () => {
@@ -159,14 +159,30 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     expect(execFileSync('attrib', [temp], { encoding: 'utf8' }).split(temp)[0]).toContain('H');
   });
 
-  it('is made beside each folder a build left, which it keeps, as one cut off can hold the mod folder\'s files', async () => {
+  it.each([
+    ['removes each folder a build that is gone left before its swap, which holds only what it built', 'Mod', false],
+    ['keeps each folder a build that is gone left in its swap, which can hold the mod folder\'s files', '.medit_tmp_2000000000_old-y/Mod', true],
+  ])('is made once it %s', async (_, inside, kept) => {
     const { adapter, folder } = building();
     const left = join(dirname(folder), '.medit_tmp_2000000000_build-x');
-    await mkdir(join(left, 'Mod'), { recursive: true });
+    await mkdir(join(left, inside), { recursive: true });
 
     await adapter.buildFolderFor(folder);
 
-    expect(await readdir(left)).toEqual(['Mod']);
+    expect((await readdir(dirname(folder))).includes(basename(left))).toBe(kept);
+  });
+
+  it('keeps a folder whose swap was cut off as it moved the mod folder\'s files into it', async () => {
+    const { adapter, folder } = building();
+    const built = await adapter.buildFolderFor(folder);
+    vi.mocked(rename).mockImplementationOnce(renamed).mockRejectedValueOnce(new Error('EBUSY')).mockRejectedValueOnce(new Error('EPERM'));
+    await adapter.swapFolder(folder, built, ['logs/run.log']);
+    const left = join(dirname(folder), basename(dirname(built)).replace(String(process.pid), '2000000000'));
+    await renamed(dirname(built), left);
+
+    await adapter.buildFolderFor(folder);
+
+    expect(await filesUnder(left)).toMatchObject({ 'Mod/meta.ini': 'the mod manager wrote this' });
   });
 
   it('leaves nothing beside the mod folder when it cannot be made', async () => {

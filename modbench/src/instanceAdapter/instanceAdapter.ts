@@ -974,8 +974,8 @@ export interface InstanceAdapter extends DataFileReads {
   /** Writes each file at its forward-slash path in `folder`, a folder a manifest builds, with its package's bytes, trashing
    *  the file it replaces. Rejects a path out of the folder, links resolved; a failed write keeps those before. */
   writeFilesIn(folder: string, files: readonly { readonly path: string; readonly from: PackageFile }[], trash: MoveToTrash): Promise<void>;
-  /** An empty folder to build `modFolder` in, named as the folder it names through any link and beside that, so on its file
-   *  system, where no watch, index, git, publisher or mod manager reads. */
+  /** An empty folder named as `modFolder` to build it in, beside the folder it names through any link, so on its file system,
+   *  hidden from the instance's watch, index, git, publisher and mod manager. */
   buildFolderFor(modFolder: string): Promise<string>;
   /** Moves the mod manager's files and each at `kept` into `built`, puts it in place of `modFolder`, and answers the folder,
    *  named as it, holding the rest, if any. Or why not: both as they were, or in `strandedAt`. */

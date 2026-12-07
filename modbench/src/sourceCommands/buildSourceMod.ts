@@ -258,7 +258,7 @@ async function finished(deps: BuildDeps, mod: SourceModToBuild, built: string, b
     return unfinished(`The mod folder could not be read: ${errorMessage(err)}`);
   }
   // instance-repository.md, The manifest, story 11: the files its manifest ignores move into the build's folder as they are
-  // when it finishes, neither written nor trashed; the rest, as they are then, go to the trash with the old folder.
+  // when it finishes, neither written nor trashed; the rest go to the trash with the old folder.
   const ignored = (pathInFolder: string): boolean => isUnderAny(mod.ignore, deps.adapter.ownPath(pathInFolder));
   const kept = held.filter(ignored);
   const swap = await swapped(deps, mod.folder, built, kept);
@@ -268,8 +268,8 @@ async function finished(deps: BuildDeps, mod: SourceModToBuild, built: string, b
       await deps.trash(swap.aside);
     } catch (err) {
       const why = `its old folder could not be moved to the trash: ${errorMessage(err).replace(/\.$/, '')}`;
-      // A file its manifest ignores, written while the trash refused, goes back with the old folder.
-      const keptNow = await deps.adapter.filesIn(mod.folder).then((files) => files.filter(ignored), () => kept);
+      // A file its manifest ignores, written while the trash refused, goes back with the old folder; one the build made does not.
+      const keptNow = await deps.adapter.filesIn(mod.folder).then((files) => files.filter((path) => ignored(path) && (kept.includes(path) || !made.has(path))), () => kept);
       const back = await swapped(deps, mod.folder, swap.aside, keptNow);
       if ('refused' in back) return unfinished(`The build took the mod folder's place, but ${why}, nor put back, so it is at '${swap.aside}': ${back.refused}`, swap.aside);
       return unfinished(`The build was not put in the mod folder's place, as ${why}`);
