@@ -329,6 +329,17 @@ describe('the MO2 Instance adapter', () => {
       expect(signals).toBe(0);
     });
 
+    it('hears nothing of what a build does in its folder beside the mods', async () => {
+      const watched = adapterOver(root);
+      let signals = 0;
+      watched.subscribe(() => { signals++; });
+      await watched.reading();
+      signals = 0;
+
+      expect(fire(root, 'mods/.medit_tmp_2147483646_build-abc/Harder VATS/x.esp', 'mods/medit_tmp_2147483646_build-abc/Harder VATS/x.esp')).toBe(true);
+      expect(signals).toBe(0);
+    });
+
     it('hears a .git a mod\'s folder holds at its first level, which is the mod\'s content', async () => {
       const watched = adapterOver(root);
       let signals = 0;

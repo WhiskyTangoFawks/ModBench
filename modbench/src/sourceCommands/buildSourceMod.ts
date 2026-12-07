@@ -1,10 +1,10 @@
-// source.md, Build: the build file's steps run in order, mEdit running each built-in one, and the extension records in the mod's
-// manifest what the build made (ADR-0016, ADR-0027).
+// source.md, Build: the steps run in a folder of the build's own, mEdit running the built-in ones. With its manifest, the
+// folder takes the mod folder's place once they finish (ADR-0016, ADR-0027).
 
 import { basename, join } from 'node:path';
 import { isRefused, type BuildFacts, type BuildMod, type BuildOutcome, type MEditClient, type PluginAddress, type WriteRefused } from '../client';
 import type { InstanceAdapter } from '../instanceAdapter/instanceAdapter';
-import { exclusionsOfFiles, folderAgainst, isUnderAny, manifestIn, writeManifestIn, type BuildFile, type BuildStep, type CommandStep, type Manifest } from '../manifestAdapter/manifestAdapter';
+import { exclusionsOfFiles, isUnderAny, writeManifestIn, type BuildFile, type BuildStep, type CommandStep, type Manifest } from '../manifestAdapter/manifestAdapter';
 import { gestureName, phrase, withRemedy, type Message } from '../ports/phrase';
 import { errorMessage } from '../ports/errorMessage';
 import type { ItemRefusal } from '../ports/selectionOutcome';
@@ -12,12 +12,12 @@ import type { MoveToTrash } from '../ports/trash';
 import { archiveFormatsOf, type ArchiveFormat } from '../tables/gamePaths';
 import type { CommandSteps } from './steps';
 
-type Adapter = Pick<InstanceAdapter, 'pathInFolder' | 'ownPath' | 'writeFilesIn' | 'filesIn' | 'originFileHash' | 'folderValue' | 'trashFileIn' | 'trashingReplaced' | 'fileStamp'>;
+type Adapter = Pick<InstanceAdapter, 'ownPath' | 'filesIn' | 'folderValue' | 'trashFileIn' | 'fileStamp' | 'buildFolderFor' | 'swapFolder' | 'removeBuildFolder'>;
 
 type FolderValue = Awaited<ReturnType<InstanceAdapter['folderValue']>>;
 
 export interface BuildDeps {
-  readonly client: Pick<MEditClient, 'build'>;
+  readonly client: Pick<MEditClient, 'build' | 'beginOwnWrite'>;
   readonly adapter: Adapter;
   readonly steps: CommandSteps;
   readonly trash: MoveToTrash;
@@ -60,22 +60,10 @@ export function archiveVariants(gameRelease: string): BuildFacts['archives'] {
 
 const notBuilt = (why: string): string => `was not built: ${why.replace(/\.$/, '')}.`;
 
-const heldManifest = async (folder: string): Promise<Manifest | undefined> => {
-  const read = await manifestIn(folder);
-  return read !== undefined && 'manifest' in read ? read.manifest : undefined;
-};
-
 // A manifest names only the exclusions of the files it names (formats/manifest.md).
 function sourceModManifest(mod: SourceModToBuild, files: ReadonlyMap<string, string | null>): Manifest {
   const exclude = exclusionsOfFiles(mod.exclude, files.keys());
   return { packages: [{ kind: 'repository', name: basename(mod.sourceFolder) }], exclude, ignore: mod.ignore, flags: new Map(), files };
-}
-
-// source.md, Build, story 20: each file whose bytes its manifest does not record, which no build can make again.
-async function unrecordedIn(adapter: Adapter, mod: SourceModToBuild): Promise<string[]> {
-  const files = (await heldManifest(mod.folder))?.files ?? new Map<string, string | null>();
-  const against = folderAgainst({ files, exclude: mod.exclude, ignore: mod.ignore, flags: new Map() }, await adapter.folderValue(mod.folder), new Map());
-  return [...against.files.flatMap(({ pathInFolder, holdsItsBytes }) => (holdsItsBytes === false && pathInFolder !== undefined ? [pathInFolder] : [])), ...against.namedByNoLine];
 }
 
 /** Why one of `paths` in `folder` could not be moved to the trash, or a folder that left empty removed, if one could not. */
@@ -93,9 +81,8 @@ export async function whyNotTrashed(
   return undefined;
 }
 
-// Build, stories 3 and 8: how a step made a file. A run's is recorded by its path alone, and a file mEdit left as it was
-// keeps its recorded hash while the folder holds those bytes.
-type Made = 'vouched' | 'leftAsItWas' | 'byARun';
+// source.md, Build, story 3: how a step made a file. A run's is recorded by its path alone.
+type Made = 'builtIn' | 'byARun';
 
 // Each file of the folder by the path it holds it at, matched in any case where the file system ignores it.
 function heldAt(folder: FolderValue): (pathInFolder: string) => { readonly hash?: string; readonly unreadable?: string } | undefined {
@@ -109,29 +96,23 @@ function heldAt(folder: FolderValue): (pathInFolder: string) => { readonly hash?
 }
 
 // Each file the folder holds that the build made, by the path the build gives it.
-function filesOf(
-  ownPath: Adapter['ownPath'], made: ReadonlyMap<string, Made>, folder: FolderValue, previous: ReadonlyMap<string, string | null>, ignore: readonly string[],
-): Map<string, string | null> {
+function filesOf(ownPath: Adapter['ownPath'], made: ReadonlyMap<string, Made>, folder: FolderValue, ignore: readonly string[]): Map<string, string | null> {
   const at = heldAt(folder);
   const files = new Map<string, string | null>();
   for (const [pathInFolder, how] of made) {
     const held = at(pathInFolder);
     const path = ownPath(pathInFolder);
-    const recorded = previous.get(path);
     if (held === undefined || isUnderAny(ignore, path)) continue;
     if (how === 'byARun') files.set(path, null);
-    else if (how === 'leftAsItWas') {
-      if (recorded !== undefined && recorded !== null && held.hash === recorded) files.set(path, recorded);
-    } else if (held.hash === undefined) throw new Error(`'${pathInFolder}' could not be read: ${held.unreadable ?? ''}`);
+    else if (held.hash === undefined) throw new Error(`'${pathInFolder}' could not be read: ${held.unreadable ?? ''}`);
     else files.set(path, held.hash);
   }
   return files;
 }
 
-const notMadeIn = (made: ReadonlyMap<string, Made>, folder: FolderValue, ignore: readonly string[]): string[] => {
+const notMadeIn = (made: ReadonlyMap<string, Made>, paths: readonly string[], ignoresCase: boolean): string[] => {
   const named = new Set([...made.keys()].map((path) => path.toLowerCase()));
-  return [...folder.files].filter(([path, file]) => !made.has(path) && !(folder.ignoresCase && named.has(path.toLowerCase())) && !isUnderAny(ignore, file.path))
-    .map(([path]) => path).sort();
+  return paths.filter((path) => !made.has(path) && !(ignoresCase && named.has(path.toLowerCase()))).sort();
 };
 
 type Built = { readonly landed: ModBuilt } | { readonly refusal: ItemRefusal<string> } | WriteRefused;
@@ -186,12 +167,10 @@ async function builtByMEdit(deps: BuildDeps, mod: SourceModToBuild, pass: BuildP
   return answer.landed[0] ?? { why: 'mEdit answered nothing for it' };
 }
 
-// source.md, Build, stories 17 and 20: what a step moved aside, the plugin source a decompile replaced and
-// the loose files a pack packed, goes to the trash.
-async function whyAsideNotTrashed(deps: BuildDeps, mod: SourceModToBuild, { replaced, packed }: StepBuilt): Promise<string | undefined> {
-  const packedNotIgnored = (packed ?? []).filter((path) => !isUnderAny(mod.ignore, deps.adapter.ownPath(path)));
+// source.md, Build, story 17: the plugin source a decompile replaced goes to the trash, as the path it had.
+async function whyAsideNotTrashed(deps: BuildDeps, mod: SourceModToBuild, { replaced }: StepBuilt): Promise<string | undefined> {
   const pathsHad = new Map((replaced ?? []).map(({ aside, path }) => [aside, path]));
-  return await whyNotTrashed(deps.adapter, deps.trash, mod.sourceFolder, [...pathsHad.keys()], (aside) => pathsHad.get(aside)) ?? whyNotTrashed(deps.adapter, deps.trash, mod.folder, packedNotIgnored);
+  return whyNotTrashed(deps.adapter, deps.trash, mod.sourceFolder, [...pathsHad.keys()], (aside) => pathsHad.get(aside));
 }
 
 const refusedPlugin = withRemedy<PluginAddress, StepBuilt['refused'][number]['refusal']>({
@@ -205,10 +184,11 @@ const joined = (outcome: ModBuilt, { compiled, refused, archivesRefused, ignored
   ...uncommitted === true ? { uncommitted } : {}, ...unpushed === true ? { unpushed } : {},
 });
 
-// A step that refused a plugin or an archive stops the steps after it.
-function whyStoppedAfter({ failure, refused, archivesRefused }: StepBuilt, at: number, steps: number): string | undefined {
+// source.md, Build, stories 8 and 9: a step that refused a plugin or an archive leaves the build unfinished, the step's other
+// files made, so it reports every file the step refused.
+function whyStoppedAfter({ failure, refused, archivesRefused }: StepBuilt, at: number): string | undefined {
   const refusedHere = refused.length + archivesRefused.length;
-  if (failure !== undefined || refusedHere === 0 || at === steps - 1) return failure;
+  if (failure !== undefined || refusedHere === 0) return failure;
   return `The build stopped after its step ${at + 1}, which refused ${refusedHere === 1 ? 'a file' : `${refusedHere} files`}.`;
 }
 
@@ -233,77 +213,112 @@ async function builtByItsSteps(deps: BuildDeps, mod: SourceModToBuild, pass: Bui
       return isRefused(built) ? built : refusedAs(mod.name, why);
     }
     const packsARun = step.kind === 'pack' ? packedByARun(step.archives, made) : new Set<string>();
-    for (const { path, vouchedFor } of built.made) made.set(path, packsARun.has(path.toLowerCase()) ? 'byARun' : vouchedFor ? 'vouched' : 'leftAsItWas');
+    for (const path of built.made) made.set(path, packsARun.has(path.toLowerCase()) ? 'byARun' : 'builtIn');
     outcome = joined(outcome, built, step.kind === 'unpack');
     const notTrashed = await whyAsideNotTrashed(deps, mod, built);
     if (notTrashed !== undefined) return ran(`The build stopped at its step ${at + 1}, as ${notTrashed}.`);
-    const stopped = whyStoppedAfter(built, at, mod.buildFile.steps.length);
+    const stopped = whyStoppedAfter(built, at);
     if (stopped !== undefined) return ran(stopped);
   }
   return ran();
 }
 
-// source.md, Build, story 10: a build that stops records each file it wrote, and keeps every other line its manifest held.
-async function whyNotRecorded({ adapter }: BuildDeps, mod: SourceModToBuild, made: ReadonlyMap<string, Made>): Promise<string | undefined> {
+type Swapped = Awaited<ReturnType<Adapter['swapFolder']>>;
+
+// ADR-0029: the swap is told to mEdit as the write it is, so the record index reads back each plugin the mod folder holds.
+async function swapped({ client, adapter }: BuildDeps, modFolder: string, built: string, kept: readonly string[]): Promise<Swapped> {
+  const told = await client.beginOwnWrite([modFolder]);
   try {
-    const folder = await adapter.folderValue(mod.folder);
-    const previous = (await heldManifest(mod.folder))?.files ?? new Map<string, string | null>();
-    await writeManifestIn(mod.folder, sourceModManifest(mod, new Map([...previous, ...filesOf(adapter.ownPath, made, folder, previous, mod.ignore)])));
-    return undefined;
-  } catch (err) {
-    return `Its manifest could not record what it wrote: ${errorMessage(err)}`;
+    return await adapter.swapFolder(modFolder, built, kept);
+  } finally {
+    await told.end();
   }
 }
 
-async function stoppedAs(deps: BuildDeps, mod: SourceModToBuild, made: ReadonlyMap<string, Made>, failure: string): Promise<string> {
-  const why = await whyNotRecorded(deps, mod, made);
-  return why === undefined ? failure : `${failure} ${why}`;
+// What the end of a build answers, and where the mod folder's files are while the folder it was built in holds them.
+interface Finished {
+  readonly landed: ModBuilt;
+  readonly strandedAt?: string;
 }
 
-// source.md, Build, stories 8 and 9: a step that refused a file left it as it was, so the build did not finish and stops
-// as story 10 says.
-async function recordedAsStopped(deps: BuildDeps, mod: SourceModToBuild, { outcome, made }: Ran): Promise<ModBuilt> {
-  const why = await whyNotRecorded(deps, mod, made);
-  return why === undefined ? outcome : { ...outcome, failure: why };
-}
-
-// ADR-0027: each file the folder holds that no step made goes to the trash, and the manifest names the repository and each
-// file the build made.
-async function finished(deps: BuildDeps, mod: SourceModToBuild, { outcome, made }: Ran): Promise<ModBuilt> {
-  const { adapter } = deps;
-  let folder: FolderValue;
+// source.md, Build, stories 10 and 20: the build's folder takes the mod folder's place at once, and the old folder goes to
+// the trash whole, or back when the trash refuses it.
+async function finished(deps: BuildDeps, mod: SourceModToBuild, built: string, before: FolderValue, { outcome, made }: Ran): Promise<Finished> {
+  const unfinished = (why: string, strandedAt?: string): Finished =>
+    ({ landed: { ...outcome, failure: `${why.replace(/\.$/, '')}.` }, ...strandedAt === undefined ? {} : { strandedAt } });
   try {
-    folder = await adapter.folderValue(mod.folder);
+    await writeManifestIn(built, sourceModManifest(mod, filesOf(deps.adapter.ownPath, made, await deps.adapter.folderValue(built), mod.ignore)));
   } catch (err) {
-    return { ...outcome, failure: await stoppedAs(deps, mod, made, `The build stopped after its steps, as its folder could not be read: ${errorMessage(err)}`) };
+    return unfinished(`The build could not write its manifest: ${errorMessage(err)}`);
   }
-  const trashed = notMadeIn(made, folder, mod.ignore);
-  const withTrashed: ModBuilt = { ...outcome, ...trashed.length === 0 ? {} : { trashed } };
-  const why = await whyNotTrashed(adapter, deps.trash, mod.folder, trashed);
-  if (why !== undefined) return { ...withTrashed, failure: await stoppedAs(deps, mod, made, `The build stopped as ${why}.`) };
+  let held: readonly string[];
   try {
-    const previous = (await heldManifest(mod.folder))?.files ?? new Map<string, string | null>();
-    await writeManifestIn(mod.folder, sourceModManifest(mod, filesOf(adapter.ownPath, made, folder, previous, mod.ignore)));
-    return withTrashed;
+    held = await deps.adapter.filesIn(mod.folder);
   } catch (err) {
-    return { ...withTrashed, failure: `The build could not write its manifest: ${errorMessage(err)}` };
+    return unfinished(`The mod folder could not be read: ${errorMessage(err)}`);
   }
+  // instance-repository.md, The manifest, story 11: the files its manifest ignores move into the build's folder as they are
+  // when it finishes, neither written nor trashed; the rest go to the trash with the old folder.
+  const ignored = (pathInFolder: string): boolean => isUnderAny(mod.ignore, deps.adapter.ownPath(pathInFolder));
+  const kept = held.filter(ignored);
+  const swap = await swapped(deps, mod.folder, built, kept);
+  if ('refused' in swap) return unfinished(`The build could not take the mod folder's place: ${swap.refused}`, swap.strandedAt);
+  if (swap.aside !== undefined) {
+    try {
+      await deps.trash(swap.aside);
+    } catch (err) {
+      const why = `its old folder could not be moved to the trash: ${errorMessage(err).replace(/\.$/, '')}`;
+      // A file its manifest ignores, written while the trash refused, goes back with the old folder; one the build made does not.
+      const keptNow = await deps.adapter.filesIn(mod.folder)
+        .then((files) => [...new Set([...kept, ...notMadeIn(made, files.filter(ignored), before.ignoresCase)])], () => kept);
+      const back = await swapped(deps, mod.folder, swap.aside, keptNow);
+      if ('refused' in back) return unfinished(`The build took the mod folder's place, but ${why}, nor put back, so it is at '${swap.aside}': ${back.refused}`, swap.aside);
+      return unfinished(`The build was not put in the mod folder's place, as ${why}`);
+    }
+  }
+  const trashed = notMadeIn(made, held.filter((path) => !ignored(path)), before.ignoresCase);
+  return { landed: { ...outcome, ...trashed.length === 0 ? {} : { trashed } } };
 }
 
-/** The mod built, refused before anything was written, or mEdit's refusal of the whole call. */
+// What the build answers once it has its folder, and where the mod folder's files are while that folder holds them.
+async function builtIn(deps: BuildDeps, mod: SourceModToBuild, built: string, before: FolderValue, pass: BuildPass): Promise<Built | Finished> {
+  const ran = await builtByItsSteps(deps, { ...mod, folder: built }, pass);
+  if (!('made' in ran)) return ran;
+  if (ran.failure !== undefined) return { landed: { ...ran.outcome, failure: ran.failure } };
+  return finished(deps, mod, built, before, ran);
+}
+
+// A build that does not finish can leave what its steps made in the folder it was built in, so it names that folder.
+function leftBehind(answer: Built, why: string): Built {
+  if (isRefused(answer)) return { ...answer, message: `${answer.message} ${why}` };
+  if ('refusal' in answer) return { refusal: { ...answer.refusal, reason: `${answer.refusal.reason} ${why}` } };
+  return answer.landed.failure === undefined ? answer : { landed: { ...answer.landed, failure: `${answer.landed.failure} ${why}` } };
+}
+
+/** The mod built, refused before anything was written, or mEdit's refusal of the whole call. A build that does not finish
+ *  leaves the mod folder as it was. */
 export async function buildSourceMod(deps: BuildDeps, mod: SourceModToBuild, pass: BuildPass): Promise<Built> {
-  let unrecorded: string[];
+  let before: FolderValue;
   try {
-    unrecorded = await unrecordedIn(deps.adapter, mod);
+    before = await deps.adapter.folderValue(mod.folder);
   } catch (err) {
     return refusedAs(mod.name, `its folder could not be read: ${errorMessage(err)}`);
   }
-  // source.md, Build, story 20: what no manifest records goes to the trash before anything is written.
-  const ran = await deps.adapter.trashingReplaced(mod.folder, unrecorded, deps.trash, () => builtByItsSteps(deps, mod, pass));
-  if ('notTrashed' in ran) return refusedAs(mod.name, ran.notTrashed);
-  const { answer } = ran;
-  if (!('made' in answer)) return answer;
-  if (answer.failure !== undefined) return { landed: { ...answer.outcome, failure: await stoppedAs(deps, mod, answer.made, answer.failure) } };
-  if (answer.outcome.refused.length + answer.outcome.archivesRefused.length > 0) return { landed: await recordedAsStopped(deps, mod, answer) };
-  return { landed: await finished(deps, mod, answer) };
+  let built: string;
+  try {
+    built = await deps.adapter.buildFolderFor(mod.folder);
+  } catch (err) {
+    return refusedAs(mod.name, `the folder to build it in could not be made: ${errorMessage(err)}`);
+  }
+  const answer = await builtIn(deps, mod, built, before, pass).catch(async (err: unknown) => {
+    await deps.adapter.removeBuildFolder(built).catch(() => undefined);
+    throw err;
+  });
+  if ('strandedAt' in answer) return { landed: answer.landed };
+  try {
+    await deps.adapter.removeBuildFolder(built);
+    return answer;
+  } catch (err) {
+    return leftBehind(answer, `The folder it was built in, '${built}', could not be removed: ${errorMessage(err).replace(/\.$/, '')}.`);
+  }
 }

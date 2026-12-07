@@ -1,5 +1,11 @@
 using MEditService.Commands.Tests.TestSupport;
+using MEditService.LoadOrder;
+using MEditService.RecordIndex.Queries;
 using MEditService.TestSupport;
+using Microsoft.Extensions.DependencyInjection;
+using Mutagen.Bethesda;
+using Mutagen.Bethesda.Fallout4;
+using Mutagen.Bethesda.Plugins;
 
 namespace MEditService.Commands.Tests;
 
@@ -19,6 +25,27 @@ public sealed class BeginAndEndOwnWriteHandlerTests
 
         var plugin = $"{mod.Plugin.Name} ({mod.Plugin.Origin})";
         Assert.Equal((1, true, $"writing {plugin} | hand {plugin} | written {plugin}"), (begun, ended, string.Join(" | ", mod.Index.Steps)));
+    }
+
+    [Fact]
+    public async Task AToldWriteOfAModFolder_HoldsThePluginsItHoldsAsWritten_UntilItsEndReadsEachBackWhole()
+    {
+        using var root = new ScratchDirectory("medit-own-writes-");
+        var modFolder = Directory.CreateDirectory(Path.Combine(root, "mods", "Mod")).FullName;
+        var path = Path.Combine(modFolder, "Fixture.esp");
+        new Fallout4Mod(ModKey.FromFileName("Fixture.esp"), Fallout4Release.Fallout4).WriteToBinary(path);
+        var holder = new LoadOrderHolder();
+        holder.Apply(SnapshotPlugins.Snapshot(root, root, GameRelease.Fallout4,
+            [new LoadOrderEntry("Fixture.esp", path, "Mod", 0, Enabled: true, Winning: true, NamedProvider: new PluginProvider.FromMod("Mod", modFolder, Path.Combine(root, "source", "Mod")))]));
+        var index = HandedWrites.Create();
+        var services = TestEditService.Over(holder, index: index.Queries);
+        var id = Guid.NewGuid();
+
+        services.GetRequiredService<BeginOwnWriteHandler>().Begin(id, [modFolder]);
+        await services.GetRequiredService<EndOwnWriteHandler>().End(id, CancellationToken.None);
+
+        Assert.Equal("writing Fixture.esp (Mod) | hand Fixture.esp (Mod) | written Fixture.esp (Mod)", string.Join(" | ", index.Steps));
+        Assert.Equal([HandedPlugin.ReadBack(new PluginAddress("Fixture.esp", "Mod"))], Assert.Single(index.Hands).Require());
     }
 
     [Fact]

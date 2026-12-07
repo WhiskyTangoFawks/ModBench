@@ -20,9 +20,9 @@ internal static class ChangeSignalEndpoints
             .WithName("BeginOwnWrite")
             .WithTags("LoadOrder")
             .WithDescription(
-                "Says that Modbench is about to change plugin source at the absolute paths named, as a language client says it will " +
-                "delete files, under an identity it chose. Until DELETE /own-writes/{id}, the record index reads the plugins they " +
-                "touch as written (ADR-0029).")
+                "Says that Modbench is about to change plugin source, or plugin files or a folder that holds them, at the absolute " +
+                "paths named, as a language client says it will delete files, under an identity it chose. Until DELETE /own-writes/{id}, " +
+                "the record index reads the plugins they touch as written (ADR-0029).")
             .Produces(204);
 
         app.MapDelete("/own-writes/{id:guid}", EndOwnWrite)

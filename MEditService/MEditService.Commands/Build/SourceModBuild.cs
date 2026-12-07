@@ -42,28 +42,8 @@ internal sealed class SourceModBuild
             _ => throw new ArgumentOutOfRangeException(nameof(mod), mod.Step, "A build file names no other built-in step."),
         };
         return ran is ItemAnswer<BuildRefusal, ModBuildOutcome>.Wrote { Outcome: var outcome }
-            ? ItemAnswer<BuildRefusal, ModBuildOutcome>.Landed(outcome with
-            {
-                Uncommitted = source.Uncommitted,
-                Unpushed = source.Unpushed,
-                MadeFilesOf = PluginsOf(loadOrder, outcome.Made.Select(made => _modFolders.FullPathOf(mod.Folder, made.Path))),
-            })
+            ? ItemAnswer<BuildRefusal, ModBuildOutcome>.Landed(outcome with { Uncommitted = source.Uncommitted, Unpushed = source.Unpushed })
             : ran;
-    }
-
-    // A copy can place a plugin, and an unpack or a pack its strings.
-    private List<PluginAddress>? PluginsOf(LoadOrderSnapshot loadOrder, IEnumerable<string> paths)
-    {
-        List<PluginAddress> plugins = [];
-        foreach (var path in paths)
-        {
-            switch (_plugins.Touching(loadOrder, path))
-            {
-                case PathAnswer.Unnamed: return null;
-                case PathAnswer.Touches touches: plugins.AddRange(touches.Plugins.Select(plugin => plugin.Key)); break;
-            }
-        }
-        return plugins;
     }
 
     private static IReadOnlyList<string> PathsRead(BuildStep step) => step switch
@@ -94,7 +74,7 @@ internal sealed class SourceModBuild
         }
         return new ModBuildOutcome([], [], [], null)
         {
-            Made = MadeOf(files.Select(file => (written.PathOf(file.Path), true))),
+            Made = MadeOf(files.Select(file => written.PathOf(file.Path))),
             Ignored = [.. ignored.Select(file => file.Path).Order(StringComparer.Ordinal)],
         };
     }
@@ -109,11 +89,12 @@ internal sealed class SourceModBuild
             ignored.Add(path);
             return true;
         });
-        var made = CompiledFiles(loadOrder, mod, plugins, landed).Where(file => !written.Ignores(file.Path));
+        var made = CompiledFiles(loadOrder, mod, plugins, landed).Where(file => !written.Ignores(file));
         return new ModBuildOutcome(landed, refused, [], null) { Made = MadeOf(made), Ignored = [.. ignored.Order(StringComparer.Ordinal)] };
     }
 
-    // source.md, Build, story 2: the extension takes the loose files an archive packs out of the folder, so the game reads one copy.
+    // source.md, Build, story 2: the loose files an archive packs leave the folder, so the game reads one copy. A file the manifest
+    // ignores is not the build's to take.
     private ItemAnswer<BuildRefusal, ModBuildOutcome> Packed(
         OwnWriteMark mark, ModToBuild mod, IReadOnlyList<ArchiveToPack> archives, ArchiveVariants? variants, FolderWrite written)
     {
@@ -135,7 +116,7 @@ internal sealed class SourceModBuild
 
         var packer = new ArchivePacker(_modFolders);
         List<ItemRefused<string, ArchiveRefusal>> refused = [];
-        List<(string, bool)> made = [];
+        List<string> made = [];
         List<string> takenOut = [];
         foreach (var (archive, loose) in packed)
         {
@@ -144,18 +125,31 @@ internal sealed class SourceModBuild
                 ? new ArchiveStepRefusal(ArchiveRefusal.VariantNotWritten, "Modbench packs no archive for this game.")
                 : packer.Pack(mark, mod.Folder, at, [.. archive.Files.Zip(loose, (file, path) => new ArchiveFile(file, () => _modFolders.OpenFile(mod.Folder, path)))],
                     VariantOf(archive, variants));
-            made.Add((at, refusal is null));
-            if (refusal is null) takenOut.AddRange(loose);
+            if (refusal is null)
+            {
+                made.Add(at);
+                takenOut.AddRange(archive.Files.Zip(loose).Where(file => !written.Ignores(file.First)).Select(file => file.Second));
+            }
             else refused.Add(new ItemRefused<string, ArchiveRefusal>(archive.Path, refusal.Reason, $"'{archive.Path}' was not packed: {refusal.Message}"));
         }
-        return ItemAnswer<BuildRefusal, ModBuildOutcome>.Landed(new ModBuildOutcome([], [], refused, null) { Made = MadeOf(made), Packed = takenOut, Ignored = ignored });
+        try
+        {
+            _modFolders.RemoveFiles(mark, mod.Folder, [.. takenOut.Distinct(StringComparer.Ordinal)]);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return ItemAnswer<BuildRefusal, ModBuildOutcome>.Landed(
+                ModBuildOutcome.Stopped($"The build stopped at its pack, as a loose file it packed could not be taken out: {e.Message}"));
+        }
+
+        return ItemAnswer<BuildRefusal, ModBuildOutcome>.Landed(new ModBuildOutcome([], [], refused, null) { Made = MadeOf(made), Ignored = ignored });
     }
 
     private ItemAnswer<BuildRefusal, ModBuildOutcome> Unpacked(
         ModToBuild mod, IReadOnlyList<ArchiveToUnpack> archives, GameRelease release, FolderWrite written)
     {
         List<ItemRefused<string, ArchiveRefusal>> refused = [];
-        List<(string Path, bool Vouched)> made = [];
+        List<string> made = [];
         List<string> ignored = [];
         try
         {
@@ -180,7 +174,7 @@ internal sealed class SourceModBuild
                         using var content = file.Open();
                         content.CopyTo(output);
                     });
-                    made.Add((written.PathOf(file.Path), true));
+                    made.Add(written.PathOf(file.Path));
                 }
             }
         }
@@ -205,7 +199,7 @@ internal sealed class SourceModBuild
             var at = _source.FileIn(mod.SourceFolder, name);
             if (!_plugins.Exists(at)) return Refused(BuildRefusal.NotDecompiled, $"'{mod.SourceFolder}' holds no '{name}' to decompile.");
             var plugin = new RegisteredPlugin(name, mod.Name, at, provider, Line: null, PluginStrings.None);
-            var read = await _decompiler.DecompileAsync(loadOrder, plugin, mod.Folder, onParsed: () => { }, CancellationToken.None);
+            var read = await _decompiler.DecompileAsync(loadOrder, plugin, mod.SourceFolder, onParsed: () => { }, CancellationToken.None);
             if (read.Source is not { } source) return Refused(BuildRefusal.NotDecompiled, read.Message);
             decompiled.Add((plugin, source));
         }
@@ -226,35 +220,34 @@ internal sealed class SourceModBuild
         return ItemAnswer<BuildRefusal, ModBuildOutcome>.Landed(new ModBuildOutcome([], [], [], null) { Replaced = [.. replaced], Decompiled = written });
     }
 
-    private static IReadOnlyList<MadeFile> MadeOf(IEnumerable<(string Path, bool Vouched)> files)
-    {
-        Dictionary<string, bool> made = new(StringComparer.OrdinalIgnoreCase);
-        foreach (var (path, vouched) in files) made[path] = vouched;
-        return [.. made.Select(file => new MadeFile(file.Key, file.Value)).OrderBy(file => file.Path, StringComparer.Ordinal)];
-    }
+    // One path for each file however many times a step wrote it, in any case.
+    private static IReadOnlyList<string> MadeOf(IEnumerable<string> files) =>
+        [.. files.Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.Ordinal)];
 
-    // Each file compile writes for the mod's plugins that the folder holds, as this build made it when its plugin compiled.
-    private IEnumerable<(string Path, bool Vouched)> CompiledFiles(
+    // Each file compile writes for the mod's plugins that compiled, that the folder holds.
+    private IEnumerable<string> CompiledFiles(
         LoadOrderSnapshot loadOrder, ModToBuild mod, IReadOnlyList<RegisteredPlugin> plugins,
         IReadOnlyList<ItemLanded<PluginAddress, IReadOnlyList<CompileDiagnostic>>> landed)
     {
         var inFolder = _modFolders.FilePaths(mod.Folder);
         var compiled = landed.Select(item => item.Item).ToHashSet(PluginAddress.Comparer);
-        return plugins.Where(plugin => _plugins.Exists(plugin.Path))
-            .SelectMany(plugin => _plugins.WrittenByCompile(plugin, inFolder, loadOrder.GameRelease).Select(path => (path, compiled.Contains(plugin.Key))));
+        return plugins.Where(plugin => compiled.Contains(plugin.Key)).SelectMany(plugin => _plugins.WrittenByCompile(plugin, inFolder, loadOrder.GameRelease));
     }
 
-    // A plugin's file is in the mod's folder whether or not the load order holds it yet, as a fresh clone's does not
-    // (source.md, Build, story 7). Its source folder is the one this build reads.
+    // A plugin compiles into the folder handed, wherever the load order holds it, or whether it holds it at all, as for a
+    // fresh clone (source.md, Build, story 7). Its source folder is this build's.
     private List<RegisteredPlugin> Placed(LoadOrderSnapshot loadOrder, ModToBuild mod, IReadOnlyList<string> names)
     {
         var provider = new PluginProvider.FromMod(mod.Name, mod.Folder, mod.SourceFolder);
-        return
-        [
-            .. names.Select(name => loadOrder.Plugin(new PluginAddress(name, mod.Name)) is { } registered
-                ? registered with { Provider = provider }
-                : new RegisteredPlugin(name, mod.Name, _plugins.PathOfEmpty(ModKey.FromFileName(name), mod.Folder), provider, Line: null, PluginStrings.None)),
-        ];
+        return [.. names.Select(PlacedIn)];
+
+        RegisteredPlugin PlacedIn(string name)
+        {
+            var path = _plugins.PathOfEmpty(ModKey.FromFileName(name), mod.Folder);
+            return loadOrder.Plugin(new PluginAddress(name, mod.Name)) is { } registered
+                ? registered with { Provider = provider, Path = path }
+                : new RegisteredPlugin(name, mod.Name, path, provider, Line: null, PluginStrings.None);
+        }
     }
 
     private async Task<(IReadOnlyList<ItemLanded<PluginAddress, IReadOnlyList<CompileDiagnostic>>> Landed, IReadOnlyList<ItemRefused<PluginAddress, CompileRefusal>> Refused)> CompileAsync(

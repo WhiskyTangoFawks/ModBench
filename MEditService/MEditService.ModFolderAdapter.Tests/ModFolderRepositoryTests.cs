@@ -145,6 +145,39 @@ public sealed class ModFolderRepositoryTests : IDisposable
         Assert.Empty(Directory.GetFileSystemEntries(_root));
     }
 
+    [Fact]
+    public void FilesTakenOut_LeaveNoFolderTheyEmptied()
+    {
+        Write("meshes/deep/c.nif", "c");
+        Write("meshes/d.nif", "d");
+        Write("textures/a.dds", "a");
+
+        _repository.RemoveFiles(TestMarks.Unheld, _root, ["meshes/deep/c.nif", "textures/a.dds"]);
+
+        Assert.Equal(["meshes/d.nif"], _repository.FilePaths(_root));
+        Assert.Equal(["meshes"], Directory.GetDirectories(_root).Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public void FilesTakenOut_LeaveTheFolderHanded_ThoughItsPathEndsInASeparator()
+    {
+        Write("meshes/c.nif", "c");
+
+        _repository.RemoveFiles(TestMarks.Unheld, _root + Path.DirectorySeparatorChar, ["meshes/c.nif"]);
+
+        Assert.True(Directory.Exists(_root));
+    }
+
+    [Fact]
+    public void TakingOutAFile_UnderAMarkThatDoesNotHoldIt_IsRefused_AndRemovesNothing()
+    {
+        Write("a.txt", "a");
+
+        Assert.Throws<InvalidOperationException>(() => _repository.RemoveFiles(TestMarks.ForNone, _root, ["a.txt"]));
+
+        Assert.True(File.Exists(Path.Combine(_root, "a.txt")));
+    }
+
     private void Write(string relative, string text)
     {
         var path = Path.Combine(_root, relative);

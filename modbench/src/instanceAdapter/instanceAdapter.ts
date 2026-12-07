@@ -974,11 +974,14 @@ export interface InstanceAdapter extends DataFileReads {
   /** Writes each file at its forward-slash path in `folder`, a folder a manifest builds, with its package's bytes, trashing
    *  the file it replaces. Rejects a path out of the folder, links resolved; a failed write keeps those before. */
   writeFilesIn(folder: string, files: readonly { readonly path: string; readonly from: PackageFile }[], trash: MoveToTrash): Promise<void>;
-  /** Trashes each file at the forward-slash `paths` in `folder`, a copy taking its place, then runs `write`. A file the
-   *  trash refuses is named with why, and `write` does not run. */
-  trashingReplaced<T>(folder: string, paths: readonly string[], trash: MoveToTrash, write: () => Promise<T>): Promise<
-    { readonly answer: T } | { readonly notTrashed: string }
-  >;
+  /** An empty folder named as `modFolder` to build it in, beside the folder it names through any link, so on its file system,
+   *  hidden from the instance's watch, index, git, publisher and mod manager. */
+  buildFolderFor(modFolder: string): Promise<string>;
+  /** Moves the mod manager's files and each at `kept` into `built`, puts it in place of `modFolder`, and answers the folder,
+   *  named as it, holding the rest, if any. Or why not: both as they were, or in `strandedAt`. */
+  swapFolder(modFolder: string, built: string, kept: readonly string[]): Promise<{ readonly aside?: string } | { readonly refused: string; readonly strandedAt?: string }>;
+  /** Removes a folder `buildFolderFor` made, and all it holds. */
+  removeBuildFolder(built: string): Promise<void>;
   /** Puts the package's files, a FOMOD's as `fomod` answers it, in a new folder or the mod's own, trashing each file an
    *  upgrade replaces or removes. Rejects with why: a new folder goes; an upgrade stays. */
   install(installed: InstallPackage, target: InstallTarget, trash: MoveToTrash, fomod?: FomodAnswer): Promise<InstallOutcome>;

@@ -1,16 +1,20 @@
-import { afterAll, beforeAll, describe, expect, it, vi, afterEach, beforeEach } from 'vitest';
-import { mkdir, mkdtemp, realpath, rm, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
+import { afterAll, assert, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { mkdir, mkdtemp, realpath, rename, rm, readdir, readFile, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { execFileSync, spawn } from 'node:child_process';
+import { basename, dirname, join, relative, sep } from 'node:path';
+import type { PathLike } from 'node:fs';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import type { InstanceAdapter } from '../instanceAdapter';
 import { adapterOver } from '../../test/support/adapterOver';
 import { fakeInstallationFileReader } from '../../test/support/fakeInstallationFileReader';
-import { mo2InstanceHolding, instanceOnDisk } from '../../test/support/instanceOnDisk';
+import { mo2InstanceHolding } from '../../test/support/instanceOnDisk';
+import { isOwnTemp } from '../../repositoriesLib/wholeWrites';
+import { onWindows } from '../../test/support/platform';
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
-  return { ...actual, realpath: vi.fn(actual.realpath) };
+  return { ...actual, mkdir: vi.fn(actual.mkdir), readdir: vi.fn(actual.readdir), realpath: vi.fn(actual.realpath), rename: vi.fn(actual.rename) };
 });
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -126,49 +130,134 @@ describe('writing files from their packages', () => {
   });
 });
 
-let instance: string;
-let adapter: InstanceAdapter;
+describe('a build\'s folder, which changes the mod folder all at once (source.md, Build, story 10)', () => {
+  const filesUnder = async (folder: string): Promise<Record<string, string>> => Object.fromEntries(await Promise.all(
+    (await readdir(folder, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile())
+      .map(async (entry) => [relative(folder, join(entry.parentPath, entry.name)).split(sep).join('/'), await readFile(join(entry.parentPath, entry.name), 'utf8')] as const),
+  ));
+  const building = () => {
+    const instance = mo2InstanceHolding({ 'mods/Mod/meta.ini': 'the mod manager wrote this', 'mods/Mod/Mod.esp': 'old', 'mods/Mod/logs/run.log': 'the game wrote this' });
+    return { ...instance, folder: join(instance.root, 'mods', 'Mod') };
+  };
+  const AS_IT_WAS = { 'meta.ini': 'the mod manager wrote this', 'Mod.esp': 'old', 'logs/run.log': 'the game wrote this' };
+  const renamed = async (from: PathLike, to: PathLike): Promise<void> => (await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')).rename(from, to);
 
-let folder: string;
-let inTrash: Record<string, string>;
-const trash = async (path: string): Promise<void> => { inTrash[relative(folder, path)] = await readFile(path, 'utf8'); await rm(path); };
-const refusing = (): Promise<void> => Promise.reject(new Error('EBUSY'));
+  it('is an empty folder named as the mod folder, in a temp beside it, so on its file system', async () => {
+    const { adapter, folder } = building();
 
-const filesIn = async (): Promise<string[]> =>
-  (await readdir(folder, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile()).map((entry) => relative(folder, join(entry.parentPath, entry.name))).sort();
+    const built = await adapter.buildFolderFor(folder);
 
-describe('trashing what a write may replace', () => {
-  beforeAll(async () => {
-    instance = await instanceOnDisk();
-    adapter = adapterOver(instance);
-  });
-  afterAll(() => rm(instance, { recursive: true, force: true }));
-  beforeEach(async () => {
-    folder = await mkdtemp(join(tmpdir(), 'modbench-trashing-replaced-'));
-    inTrash = {};
-    await mkdir(join(folder, 'textures'));
-    await writeFile(join(folder, 'Mod.esp'), 'mine');
-    await writeFile(join(folder, 'textures', 'a.dds'), 'my texture');
-  });
-  afterEach(() => rm(folder, { recursive: true, force: true }));
-
-  it('sends each file to the trash from its own path before the write runs, keeps a copy in its place, and answers what the write answered', async () => {
-    const write = vi.fn(async () => ({
-      trashed: { ...inTrash }, held: await Promise.all(['Mod.esp', join('textures', 'a.dds')].map((path) => readFile(join(folder, path), 'utf8'))),
-    }));
-
-    const ran = await adapter.trashingReplaced(folder, ['Mod.esp', 'textures/a.dds', 'gone.txt'], trash, write);
-
-    expect(ran).toEqual({ answer: { trashed: { 'Mod.esp': 'mine', [join('textures', 'a.dds')]: 'my texture' }, held: ['mine', 'my texture'] } });
-    expect(await filesIn()).toEqual(['Mod.esp', join('textures', 'a.dds')].sort());
+    expect([basename(built), dirname(dirname(built)), isOwnTemp(basename(dirname(built))), await filesUnder(built), await filesUnder(folder)])
+      .toEqual(['Mod', await realpath(dirname(folder)), true, {}, AS_IT_WAS]);
   });
 
-  it('runs no write when the trash refuses a file, names it, and leaves it in place with no copy beside it', async () => {
-    const write = vi.fn(() => Promise.resolve('written'));
+  onWindows.it('is hidden from a mod manager that lists the folders beside it as mods', async () => {
+    const { adapter, folder } = building();
 
-    const ran = await adapter.trashingReplaced(folder, ['Mod.esp'], refusing, write);
+    const temp = dirname(await adapter.buildFolderFor(folder));
 
-    expect([ran, write.mock.calls, await filesIn(), await readFile(join(folder, 'Mod.esp'), 'utf8')])
-      .toEqual([{ notTrashed: "'Mod.esp' could not be moved to the trash: EBUSY" }, [], ['Mod.esp', join('textures', 'a.dds')].sort(), 'mine']);
+    expect(execFileSync('attrib', [temp], { encoding: 'utf8' }).split(temp)[0]).toContain('H');
+  });
+
+  it.each([
+    ['removes each folder a build that is gone left before its swap, which holds only what it built', 'Mod', false],
+    ['keeps each folder a build that is gone left in its swap, which can hold the mod folder\'s files', '.medit_tmp_2000000000_old-y/Mod', true],
+  ])('is made once it %s', async (_, inside, kept) => {
+    const { adapter, folder } = building();
+    const left = join(dirname(folder), '.medit_tmp_2000000000_build-x');
+    await mkdir(join(left, inside), { recursive: true });
+
+    await adapter.buildFolderFor(folder);
+
+    expect((await readdir(dirname(folder))).includes(basename(left))).toBe(kept);
+  });
+
+  it('keeps a folder a build that is gone left, which it cannot read', async () => {
+    const { adapter, folder } = building();
+    const left = join(dirname(folder), '.medit_tmp_2000000000_build-x');
+    await mkdir(join(left, 'Mod'), { recursive: true });
+    vi.mocked(readdir).mockImplementationOnce((await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')).readdir).mockRejectedValueOnce(Object.assign(new Error('EACCES'), { code: 'EACCES' }));
+
+    await adapter.buildFolderFor(folder);
+
+    expect((await readdir(dirname(folder))).includes(basename(left))).toBe(true);
+  });
+
+  it('keeps a folder whose swap was cut off as it moved the mod folder\'s files into it', async () => {
+    const { adapter, folder } = building();
+    const built = await adapter.buildFolderFor(folder);
+    vi.mocked(rename).mockImplementationOnce(renamed).mockRejectedValueOnce(new Error('EBUSY')).mockRejectedValueOnce(new Error('EPERM'));
+    await adapter.swapFolder(folder, built, ['logs/run.log']);
+    const left = join(dirname(folder), basename(dirname(built)).replace(String(process.pid), '2000000000'));
+    await renamed(dirname(built), left);
+
+    await adapter.buildFolderFor(folder);
+
+    expect(await filesUnder(left)).toMatchObject({ 'Mod/meta.ini': 'the mod manager wrote this' });
+  });
+
+  it('leaves nothing beside the mod folder when it cannot be made', async () => {
+    const { adapter, folder } = building();
+    vi.mocked(mkdir).mockRejectedValueOnce(new Error('EACCES'));
+
+    await expect(adapter.buildFolderFor(folder)).rejects.toThrow('EACCES');
+    expect((await readdir(dirname(folder))).filter(isOwnTemp)).toEqual([]);
+  });
+
+  it('swaps in as the mod folder, the mod manager\'s file and each file kept moved into it as they are, and answers the folder, named as the mod folder, that holds the rest', async () => {
+    const { adapter, folder } = building();
+    const built = await adapter.buildFolderFor(folder);
+    await writeFile(join(built, 'Mod.esp'), 'new');
+    await writeFile(join(folder, 'logs/run.log'), 'the game wrote this meanwhile');
+
+    const swapped = await adapter.swapFolder(folder, built, ['logs/run.log', 'logs/gone.log']);
+
+    assert('aside' in swapped && swapped.aside !== undefined, JSON.stringify(swapped));
+    expect([await filesUnder(folder), basename(swapped.aside), await filesUnder(swapped.aside)])
+      .toEqual([{ 'meta.ini': 'the mod manager wrote this', 'Mod.esp': 'new', 'logs/run.log': 'the game wrote this meanwhile' }, 'Mod', { 'Mod.esp': 'old' }]);
+  });
+
+  it('leaves the mod folder as it was, each file kept moved back, when the build cannot take its place, naming why', async () => {
+    const { adapter, folder } = building();
+    const built = await adapter.buildFolderFor(folder);
+    vi.mocked(rename).mockImplementationOnce(renamed).mockImplementationOnce(renamed).mockImplementationOnce(renamed).mockRejectedValueOnce(new Error('EBUSY'));
+
+    const swapped = await adapter.swapFolder(folder, built, ['logs/run.log']);
+
+    expect([swapped, await filesUnder(folder)]).toEqual([{ refused: 'EBUSY' }, AS_IT_WAS]);
+  });
+
+  it('names where the mod folder\'s files are when it cannot take its place nor put them back', async () => {
+    const { adapter, folder } = building();
+    const built = await adapter.buildFolderFor(folder);
+    vi.mocked(rename).mockImplementationOnce(renamed).mockImplementationOnce(renamed).mockRejectedValueOnce(new Error('EBUSY')).mockRejectedValueOnce(new Error('EPERM'));
+
+    const swapped = await adapter.swapFolder(folder, built, []);
+
+    expect([swapped, Object.values(await filesUnder(dirname(built))).sort()]).toEqual([
+      { refused: `EBUSY; the mod folder's files could not all be put back, and are in '${dirname(built)}': EPERM`, strandedAt: dirname(built) },
+      ['old', 'the game wrote this', 'the mod manager wrote this'],
+    ]);
+  });
+
+  onWindows.it('leaves both folders as they were while a program runs in the mod folder, naming why', async () => {
+    const { adapter, folder } = building();
+    const built = await adapter.buildFolderFor(folder);
+    await writeFile(join(built, 'Mod.esp'), 'new');
+    const running = spawn(process.execPath, ['-e', 'process.stdin.resume()'], { cwd: join(folder, 'logs') });
+    onTestFinished(() => { running.kill(); });
+
+    const swapped = await adapter.swapFolder(folder, built, ['logs/run.log']);
+
+    expect(['refused' in swapped, await filesUnder(folder), await filesUnder(built)]).toEqual([true, AS_IT_WAS, { 'Mod.esp': 'new' }]);
+  });
+
+  it('is removed with the temp it was made in', async () => {
+    const { adapter, folder } = building();
+    const built = await adapter.buildFolderFor(folder);
+
+    await adapter.removeBuildFolder(built);
+
+    expect((await readdir(dirname(folder))).filter(isOwnTemp)).toEqual([]);
   });
 });

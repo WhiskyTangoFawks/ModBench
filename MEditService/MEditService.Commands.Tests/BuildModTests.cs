@@ -19,7 +19,6 @@ public sealed class BuildModHandlerTests : IDisposable
     private const string ModName = "Mod";
     private const string Plugin = "Fixture.esp";
     private const string ExclusionMark = ".excluded";
-    private const string MetaIni = "meta.ini";
     private const string Remote = "https://example.com/mod.git";
 
     private static readonly InstanceToBuild NoArchives = new(ExclusionMark, Archives: null);
@@ -31,6 +30,8 @@ public sealed class BuildModHandlerTests : IDisposable
     public void Dispose() => _root.Dispose();
 
     private string ModFolder => Path.Combine(_root, "mods", ModName);
+
+    private string BuildFolder => Path.Combine(_root, "build", ModName);
 
     private const string SourceFolderName = "Mod Source";
 
@@ -59,7 +60,7 @@ public sealed class BuildModHandlerTests : IDisposable
 
         Assert.Equal([("F4SE/Plugins/Game.mem", "the game wrote this"), ("meshes/c.nif", "c")], FilesIn(ModFolder));
         Assert.Equal(["F4SE/Plugins/Game.mem", "logs/run.log"], built.Ignored);
-        Assert.Equal([new MadeFile("meshes/c.nif", VouchedFor: true)], built.Made);
+        Assert.Equal(["meshes/c.nif"], built.Made);
     }
 
     [Fact]
@@ -72,9 +73,9 @@ public sealed class BuildModHandlerTests : IDisposable
         var built = await Landed(Pack(new ArchiveToPack("Mod - Main.ba2", ["meshes/c.nif"]), new ArchiveToPack("Mod - Extra.ba2", ["meshes/d.nif"])) with { Ignore = ["Mod - Main.ba2"] }, Packing);
 
         Assert.Equal(["Mod - Main.ba2"], built.Ignored);
-        Assert.Equal(["meshes/d.nif"], built.Packed);
+        Assert.Equal(["Mod - Extra.ba2", "Mod - Main.ba2", "meshes/c.nif"], FilesIn(ModFolder).Select(file => file.Path));
         Assert.Equal("the game's own", File.ReadAllText(Path.Combine(ModFolder, "Mod - Main.ba2")));
-        Assert.Equal([new MadeFile("Mod - Extra.ba2", VouchedFor: true)], built.Made);
+        Assert.Equal(["Mod - Extra.ba2"], built.Made);
     }
 
     [Fact]
@@ -85,7 +86,7 @@ public sealed class BuildModHandlerTests : IDisposable
         var built = await Landed(Unpack(new ArchiveToUnpack("Mod - Main.ba2", ["meshes/c.nif", "scripts/a.pex"])));
 
         Assert.Equal([("meshes/c.nif", "c"), ("scripts/a.pex", "a")], FilesIn(ModFolder));
-        Assert.Equal([new MadeFile("meshes/c.nif", VouchedFor: true), new MadeFile("scripts/a.pex", VouchedFor: true)], built.Made);
+        Assert.Equal(["meshes/c.nif", "scripts/a.pex"], built.Made);
         Assert.Null(built.Failure);
     }
 
@@ -146,15 +147,14 @@ public sealed class BuildModHandlerTests : IDisposable
         await InitializedWithALocalizedPlugin();
         var strings = Directory.GetFiles(Path.Combine(ModFolder, "Strings")).Select(file => $"Strings/{Path.GetFileName(file)}").Order(StringComparer.Ordinal).ToList();
         var kept = Assert.Single(strings, path => path.EndsWith(".STRINGS", StringComparison.OrdinalIgnoreCase));
-        WriteInFolder(kept, "the game wrote this");
-        File.Delete(Path.Combine(ModFolder, Plugin));
+        Write(BuildFolder, kept, Encoding.UTF8.GetBytes("the game wrote this"));
 
-        var built = await Landed(Compile() with { Ignore = [kept] });
+        var built = await Landed(Compile() with { Folder = BuildFolder, Ignore = [kept] });
 
-        Assert.Equal("the game wrote this", File.ReadAllText(Path.Combine(ModFolder, kept)));
-        Assert.True(File.Exists(Path.Combine(ModFolder, Plugin)));
+        Assert.Equal("the game wrote this", File.ReadAllText(Path.Combine(BuildFolder, kept)));
+        Assert.True(File.Exists(Path.Combine(BuildFolder, Plugin)));
         Assert.Equal([kept], built.Ignored);
-        Assert.DoesNotContain(built.Made, file => file.Path == kept);
+        Assert.DoesNotContain(kept, built.Made);
     }
 
     [Fact]
@@ -224,7 +224,7 @@ public sealed class BuildModHandlerTests : IDisposable
     {
         await InitializedWithALocalizedPlugin();
 
-        var built = await Landed(new ModToBuild(ModName, SourceFolder, ModFolder, new BuildStep.Compile([Plugin, "Other.esp"])));
+        var built = await Landed(new ModToBuild(ModName, SourceFolder, BuildFolder, new BuildStep.Compile([Plugin, "Other.esp"])));
 
         var refused = Assert.Single(built.Refused);
         Assert.Equal(
@@ -279,7 +279,7 @@ public sealed class BuildModHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task APack_PacksEachArchiveFromTheLooseFilesInItsFolder_TexturesAsTheTexturesVariant_AnsweringEachLooseFileItPacked()
+    public async Task APack_PacksEachArchiveFromTheLooseFilesInItsFolder_TexturesAsTheTexturesVariant_AndTakesOutEachLooseFileItPacked()
     {
         WriteInFolder("meshes/c.nif", "c");
         WriteInFolder("readme.txt", "loose");
@@ -288,9 +288,9 @@ public sealed class BuildModHandlerTests : IDisposable
         var built = await Landed(Pack(new ArchiveToPack("Mod - Main.ba2", ["Meshes/C.nif"]), new ArchiveToPack("Mod - Textures.ba2", ["textures/a.dds"])), Packing);
 
         Assert.Empty(built.ArchivesRefused);
-        Assert.Equal(["Mod - Main.ba2", "Mod - Textures.ba2", "meshes/c.nif", "readme.txt", "textures/a.dds"], FilesIn(ModFolder).Select(file => file.Path));
-        Assert.Equal([new MadeFile("Mod - Main.ba2", VouchedFor: true), new MadeFile("Mod - Textures.ba2", VouchedFor: true)], built.Made);
-        Assert.Equal(["meshes/c.nif", "textures/a.dds"], built.Packed);
+        Assert.Equal(["Mod - Main.ba2", "Mod - Textures.ba2", "readme.txt"], FilesIn(ModFolder).Select(file => file.Path));
+        Assert.Empty(Directory.GetDirectories(ModFolder));
+        Assert.Equal(["Mod - Main.ba2", "Mod - Textures.ba2"], built.Made);
         Assert.Equal("GNRL", Encoding.ASCII.GetString(File.ReadAllBytes(Path.Combine(ModFolder, "Mod - Main.ba2")), 8, 4));
         Assert.Equal("DX10", Encoding.ASCII.GetString(File.ReadAllBytes(Path.Combine(ModFolder, "Mod - Textures.ba2")), 8, 4));
     }
@@ -305,44 +305,61 @@ public sealed class BuildModHandlerTests : IDisposable
         var refused = Assert.Single(built.ArchivesRefused);
         Assert.Equal(("Mod - Main.ba2", ArchiveRefusal.VariantNotWritten), (refused.Item, refused.Refusal));
         Assert.Equal([("meshes/c.nif", "c")], FilesIn(ModFolder));
-        Assert.Equal([new MadeFile("Mod - Main.ba2", VouchedFor: false)], built.Made);
-        Assert.Empty(built.Packed);
+        Assert.Empty(built.Made);
     }
 
     [Fact]
-    public async Task ACompiledPlugin_AndItsStrings_AreMade_VouchedForByItsSource()
+    public async Task APack_LeavesInItsFolderALooseFileItPacksAtAPathTheManifestIgnores()
+    {
+        WriteInFolder("meshes/c.nif", "c");
+        WriteInFolder("logs/run.log", "the game wrote this");
+
+        await Landed(Pack(new ArchiveToPack("Mod - Main.ba2", ["meshes/c.nif", "logs/run.log"])) with { Ignore = ["logs"] }, Packing);
+
+        Assert.Equal(["Mod - Main.ba2", "logs/run.log"], FilesIn(ModFolder).Select(file => file.Path));
+    }
+
+    [Fact, Kind(Kinds.Posix)]
+    public async Task APack_WhoseLooseFileCannotBeTakenOut_StopsTheBuild_NamingIt()
+    {
+        WriteInFolder("meshes/c.nif", "c");
+        var held = Path.Combine(ModFolder, "meshes");
+        FileModes.Set(held, "500");
+        ModBuilt built;
+        try
+        {
+            built = await Landed(Pack(new ArchiveToPack("Mod - Main.ba2", ["meshes/c.nif"])), Packing);
+        }
+        finally
+        {
+            FileModes.Set(held, "700");
+        }
+
+        Assert.StartsWith("The build stopped at its pack, as a loose file it packed could not be taken out: ", built.Failure, StringComparison.Ordinal);
+        Assert.Contains("c.nif", built.Failure, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ACompiledPlugin_AndItsStrings_AreMade()
     {
         await InitializedWithALocalizedPlugin();
 
-        var built = await Landed(Compile());
+        var built = await Landed(Compile() with { Folder = BuildFolder });
 
-        var stringsFiles = Directory.GetFiles(Path.Combine(ModFolder, "Strings")).Select(file => $"Strings/{Path.GetFileName(file)}");
+        var stringsFiles = Directory.GetFiles(Path.Combine(BuildFolder, "Strings")).Select(file => $"Strings/{Path.GetFileName(file)}");
         Assert.Equal(
-            [.. new[] { Plugin }.Concat(stringsFiles).Order(StringComparer.Ordinal).Select(path => new MadeFile(path, VouchedFor: true))],
+            [.. new[] { Plugin }.Concat(stringsFiles).Order(StringComparer.Ordinal)],
             built.Made);
     }
 
     [Fact]
-    public async Task ACompile_HandsTheRecordIndexEachPluginItWroteToReadBack()
+    public async Task ACompileIntoAFolderOfItsOwn_HoldsNoPluginAsWritten_AndHandsTheRecordIndexNothing()
     {
         await InitializedWithALocalizedPlugin();
 
-        await Landed(Compile());
+        await Landed(Compile() with { Folder = BuildFolder });
 
-        Assert.Equal([HandedPlugin.ReadBack(new PluginAddress(Plugin, ModName))], Assert.Single(_index.Hands).Require());
-    }
-
-    [Fact]
-    public async Task AFreshClone_WithNoPluginFile_CompilesEachPluginFromItsSource()
-    {
-        await InitializedWithALocalizedPlugin();
-        Directory.Delete(ModFolder, recursive: true);
-        WriteInFolder(MetaIni, "[General]");
-
-        var built = await Landed(Compile());
-
-        Assert.Equal([Plugin], built.Compiled.Select(plugin => plugin.Name));
-        Assert.True(File.Exists(Path.Combine(ModFolder, Plugin)));
+        Assert.Equal(("writing  | written ", 0), (string.Join(" | ", _index.Steps), _index.Hands.Count));
     }
 
     [Fact]
@@ -365,12 +382,12 @@ public sealed class BuildModHandlerTests : IDisposable
         replacement.Doors.AddNew("ReplacingDoor");
         replacement.WriteToBinary(Path.Combine(SourceFolder, Plugin));
 
-        var decompiled = await Landed(new ModToBuild(ModName, SourceFolder, ModFolder, new BuildStep.Decompile([Plugin])));
-        await Landed(Compile());
+        var decompiled = await Landed(new ModToBuild(ModName, SourceFolder, BuildFolder, new BuildStep.Decompile([Plugin])));
+        await Landed(Compile() with { Folder = BuildFolder });
 
         var replaced = Assert.Single(decompiled.Replaced);
         Assert.Equal(($"plugin-source/{Plugin}", Plugin), (replaced.Path, Path.GetFileName(replaced.Aside)));
-        using var compiled = Fallout4Mod.CreateFromBinaryOverlay(new ModPath(ModKey.FromFileName(Plugin), Path.Combine(ModFolder, Plugin)), Fallout4Release.Fallout4);
+        using var compiled = Fallout4Mod.CreateFromBinaryOverlay(new ModPath(ModKey.FromFileName(Plugin), Path.Combine(BuildFolder, Plugin)), Fallout4Release.Fallout4);
         Assert.Equal(["ReplacingDoor"], compiled.Doors.Select(door => door.EditorID));
     }
 
@@ -396,14 +413,18 @@ public sealed class BuildModHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task ACopyThatPlacesAPlugin_HandsTheRecordIndexThePluginToReadBack()
+    public async Task ADecompileOfALocalizedPluginMissingItsStrings_NamesTheSourceFolderItLookedIn_NotTheBuildsFolder()
     {
         await InitializedWithALocalizedPlugin();
-        new Fallout4Mod(ModKey.FromFileName(Plugin), Fallout4Release.Fallout4).WriteToBinary(Path.Combine(SourceFolder, Plugin));
+        var replacement = new Fallout4Mod(ModKey.FromFileName(Plugin), Fallout4Release.Fallout4) { UsingLocalization = true };
+        replacement.Doors.AddNew("ReplacingDoor").Name = new TranslatedString(Language.English, "The Other Door");
+        replacement.WriteToBinary(Path.Combine(SourceFolder, Plugin));
+        Directory.Delete(Path.Combine(SourceFolder, "Strings"), recursive: true);
 
-        await Landed(new ModToBuild(ModName, SourceFolder, ModFolder, new BuildStep.Copy([Plugin])));
+        var refused = Assert.Single((await Build(new ModToBuild(ModName, SourceFolder, BuildFolder, new BuildStep.Decompile([Plugin])))).Refused);
 
-        Assert.Equal([HandedPlugin.ReadBack(new PluginAddress(Plugin, ModName))], Assert.Single(_index.Hands).Require());
+        Assert.Equal(BuildRefusal.NotDecompiled, refused.Refusal);
+        Assert.EndsWith($"among the files the game loads or in {SourceFolder}. Restore the file, then try again.", refused.Message);
     }
 
     [Fact]
@@ -434,14 +455,14 @@ public sealed class BuildModHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task ACompile_NamesThePluginAndStringsItWrote()
+    public async Task ACompile_WritesThePluginAndItsStringsIntoTheFolderHanded_ThoughTheLoadOrderHoldsThePluginElsewhere_NamingEach()
     {
         await InitializedWithALocalizedPlugin();
 
-        var result = await Build(Compile());
+        var result = await Build(Compile() with { Folder = BuildFolder });
 
-        WrittenPaths.Cover(result.Written, [Path.Combine(ModFolder, Plugin), .. Directory.GetFiles(Path.Combine(ModFolder, "Strings"))]);
-        WrittenPaths.Within(result.Written, ModFolder);
+        WrittenPaths.Cover(result.Written, [Path.Combine(BuildFolder, Plugin), .. Directory.GetFiles(Path.Combine(BuildFolder, "Strings"))]);
+        WrittenPaths.Within(result.Written, BuildFolder);
     }
 
     private string[] SourceFilesOf(string plugin) =>

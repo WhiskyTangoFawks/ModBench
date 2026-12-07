@@ -14,8 +14,9 @@ public interface IModFolderRepository
     /// seekable stream, under a mark holding the plugin it is. A throwing write, or bytes already there, leave the folder be.</summary>
     void WriteFile(OwnWriteMark mark, string folder, string path, Action<Stream> write);
 
-    /// <summary>The full path of the file at <paramref name="path"/> under <paramref name="folder"/>.</summary>
-    string FullPathOf(string folder, string path);
+    /// <summary>Removes each file at its forward-slash path in <paramref name="folder"/>, and each folder that leaves empty,
+    /// under a mark holding the plugin each is.</summary>
+    void RemoveFiles(OwnWriteMark mark, string folder, IReadOnlyList<string> paths);
 
     bool DataFolderExists(string dataFolder);
 

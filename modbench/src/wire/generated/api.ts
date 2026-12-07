@@ -63,7 +63,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Says that Modbench is about to change plugin source at the absolute paths named, as a language client says it will delete files, under an identity it chose. Until DELETE /own-writes/{id}, the record index reads the plugins they touch as written (ADR-0029). */
+        /** @description Says that Modbench is about to change plugin source, or plugin files or a folder that holds them, at the absolute paths named, as a language client says it will delete files, under an identity it chose. Until DELETE /own-writes/{id}, the record index reads the plugins they touch as written (ADR-0029). */
         post: operations["BeginOwnWrite"];
         delete?: never;
         options?: never;
@@ -193,7 +193,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Runs one built-in step of each source mod's build file: a decompile of plugins in its source folder into their plugin source, a compile of plugins into its folder, a copy of files or folders from its source folder into its folder, or a pack of loose files of its folder into archives, answering each loose file it packed. A file written under an excluded path is written under the exclusion mark. A mod is refused before it writes, or lands naming what failed when a read or write stopped it part way, and each file it made with whether the source vouches for it. Progress is the build-progress notification. */
+        /** @description Runs one built-in step of each source mod's build file in the folder handed, the one its build works in: a decompile of plugins in its source folder into their plugin source, a compile of plugins into the folder, a copy of files or folders from its source folder into the folder, an unpack of archives of its source folder into the folder, or a pack of loose files of the folder into archives, taking out each loose file it packed. A file written under an excluded path is written under the exclusion mark. A mod is refused before it writes, or lands naming what failed when a read or write stopped it part way, and each file it made. Progress is the build-progress notification. */
         post: operations["BuildMod"];
         delete?: never;
         options?: never;
@@ -1864,10 +1864,6 @@ export interface components {
             version: number;
             validating: boolean;
         };
-        MadeFile: {
-            path: string;
-            vouchedFor: boolean;
-        };
         MakePatchRequest: {
             origin: string;
             name: string;
@@ -1887,8 +1883,7 @@ export interface components {
             failure?: string | null;
             uncommitted: boolean;
             unpushed: boolean;
-            made: components["schemas"]["MadeFile"][];
-            packed: string[];
+            made: string[];
             replaced: components["schemas"]["ReplacedTree"][];
             ignored: string[];
         };

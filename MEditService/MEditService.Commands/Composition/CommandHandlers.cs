@@ -71,6 +71,7 @@ public static class CommandHandlers
 
         services.AddSingleton(sp => new ToldWrites(
             sp.GetRequiredService<ISourceAdapter>(),
+            sp.GetRequiredService<IPluginAdapter>(),
             sp.GetRequiredService<LoadOrderHolder>(),
             sp.GetRequiredService<HeldWrites>()));
         services.AddSingleton(sp => new BeginOwnWriteHandler(sp.GetRequiredService<ToldWrites>()));

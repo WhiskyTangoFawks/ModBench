@@ -62,7 +62,7 @@ async function buildMods(deps: BuildDeps, { mods, refusedRows, invokedFrom, ever
     return {
       applied: true,
       outcome: { landed: outcome.landed, refused: [...refusedRows, ...outcome.refused] },
-      partial: [...partlyBuilt(outcome), ...buildWarnings(outcome), ...refusedInMods(outcome)],
+      partial: [...unfinishedBuilds(outcome), ...buildWarnings(outcome), ...refusedInMods(outcome)],
     };
   });
 }
@@ -84,17 +84,19 @@ function reportBuilt(reporter: Reporter, outcome: BuildOutcome): void {
   const refusedPlugins = outcome.landed.flatMap((built) => built.refused);
   const refusedArchives = outcome.landed.flatMap(({ mod, archivesRefused }) =>
     archivesRefused.map(({ item, reason }) => ({ item: inMod(item, mod), reason })));
+  // source.md, Build, story 10: a mod whose build did not finish was not built.
+  const refusedMods = [...outcome.refused, ...outcome.landed.flatMap(({ mod, failure }) => (failure === undefined ? [] : [{ item: mod, reason: failure }]))];
   const diagnostics = compiled.reduce((sum, plugin) => sum + plugin.diagnostics.filter(onAFile).length, 0);
-  if (outcome.refused.length + refusedPlugins.length + refusedArchives.length > 0) {
+  if (refusedMods.length + refusedPlugins.length + refusedArchives.length > 0) {
     const counts = [
-      ...(outcome.refused.length > 0 ? [`${outcome.refused.length} of ${outcome.landed.length + outcome.refused.length} mods`] : []),
+      ...(refusedMods.length > 0 ? [`${refusedMods.length} of ${outcome.landed.length + outcome.refused.length} mods`] : []),
       ...(refusedPlugins.length > 0 ? [`${refusedPlugins.length} of ${compiled.length + refusedPlugins.length} plugins`] : []),
       ...(refusedArchives.length > 0 ? [`${refusedArchives.length} ${refusedArchives.length === 1 ? 'archive' : 'archives'}`] : []),
     ];
     const rest = diagnostics > 0 ? ` The rest compiled with ${diagnosticsWords(diagnostics)}` : '';
     reporter.selectionOutcome(`Could not build ${counts.join(' and ')}.${rest}`, {
-      landed: outcome.landed.map((built) => built.mod),
-      refused: [...outcome.refused, ...refusedPlugins.map(({ item, reason }) => ({ item: pluginRowName(item), reason })), ...refusedArchives],
+      landed: outcome.landed.filter(({ failure }) => failure === undefined).map((built) => built.mod),
+      refused: [...refusedMods, ...refusedPlugins.map(({ item, reason }) => ({ item: pluginRowName(item), reason })), ...refusedArchives],
     }, (name) => name);
     return;
   }
@@ -109,7 +111,7 @@ export const builtWhole = (outcome: BuildOutcome): string[] =>
   outcome.landed.filter(({ failure, refused, archivesRefused }) => failure === undefined && refused.length + archivesRefused.length === 0).map(({ mod }) => mod);
 
 /** The parts of a landed build that did not land whole. */
-export const buildFailures = (outcome: BuildOutcome): PartialFailure[] => [...partlyBuilt(outcome), ...refusedInMods(outcome)];
+export const buildFailures = (outcome: BuildOutcome): PartialFailure[] => [...unfinishedBuilds(outcome), ...refusedInMods(outcome)];
 
 /** What a landed build says and the build still succeeded. */
 export const buildWarnings = (outcome: BuildOutcome): PartialFailure[] =>
@@ -123,11 +125,11 @@ function builtWithFaults(outcome: BuildOutcome): PartialFailure[] {
     diagnostics.filter((diagnostic) => !onAFile(diagnostic)).map(({ message }) => ({ message: 'A plugin compiled with a fault of the build.', detail: message, severity: 'warning' as const }))));
 }
 
-// common.md, Reporting: a mod whose build stopped after it began writing landed, and the part that failed is named.
-function partlyBuilt(outcome: BuildOutcome): PartialFailure[] {
-  const partly = outcome.landed.flatMap(({ mod, failure }) => (failure === undefined ? [] : [`"${mod}" (${failure})`]));
-  return partly.length === 0 ? [] : [{
-    message: `Built ${partly.length} mod${partly.length === 1 ? '' : 's'} only in part.`, detail: partly.join(', '), severity: 'warning',
+// source.md, Build, story 10: a mod whose build did not finish is named with why; its folder is as it was.
+function unfinishedBuilds(outcome: BuildOutcome): PartialFailure[] {
+  const unfinished = outcome.landed.flatMap(({ mod, failure }) => (failure === undefined ? [] : [`"${mod}" (${failure})`]));
+  return unfinished.length === 0 ? [] : [{
+    message: `Could not finish building ${unfinished.length} mod${unfinished.length === 1 ? '' : 's'}.`, detail: unfinished.join(', '), severity: 'log',
   }];
 }
 

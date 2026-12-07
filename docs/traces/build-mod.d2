@@ -1,4 +1,4 @@
-# Build, orange: a built mod's folder written from its mod source, then recorded in its manifest.
+# Build, orange: a mod built in a folder of its own from its mod source, recorded in its manifest, then put in place of the mod's folder.
 ...@../../spec/architecture/styles
 shape: sequence_diagram
 driving: "Source · Editor" {class: driving}
@@ -44,10 +44,10 @@ instance -> manifestadapter: "build files · manifests" {class: compile}
 manifestadapter -> sourcecommands: "each mod's build file · its manifest, naming its repository" {class: compile}
 sourcecommands -> instanceadapter: "get: each mod's folder" {class: compile}
 instanceadapter -> sourcecommands: "each mod's folder" {class: compile}
-sourcecommands -> driving: "confirm: each file I changed, and each file the build does not make" {class: compile}
-driving -> sourcecommands: "yes" {class: compile}
-builtin: "each built-in step, a decompile, compile, copy or pack, in build-file order" {
-  sourcecommands -> client: "build: the mod's folder · its step" {class: compile}
+sourcecommands -> instanceadapter: "make: the build's folder" {class: compile}
+instanceadapter -> instance: "an empty folder named as the mod's, beside the folder it names through any link, so on its file system, where no watch, index, git, publisher or mod manager reads" {class: compile}
+builtin: "each built-in step, a decompile, compile, copy, pack or unpack, in build-file order" {
+  sourcecommands -> client: "build: the build's folder · its step" {class: compile}
   client -> http: envelope {class: compile}
   http -> engine: envelope {class: compile}
   source -> sourceadapter: "the mod source's files · plugin source" {class: compile}
@@ -55,33 +55,44 @@ builtin: "each built-in step, a decompile, compile, copy or pack, in build-file 
   engine -> commands: "compile-plugin, per plugin a compile names" {class: compile}
   engine -> sourceadapter: "the plugin source a decompile makes, once every plugin of it decompiled" {class: compile}
   sourceadapter -> engine: "each plugin source folder it moved aside, in this build or one before" {class: compile}
-  engine -> modfolderadapter: "the files a copy writes · the archives a pack makes" {class: compile}
-  modfolderadapter -> modfolder: "the folder" {class: compile}
-  engine -> indexer: "read back each plugin compiled or decompiled, or whose file or strings a step made" {class: compile}
+  engine -> modfolderadapter: "the files a step writes · the archives a pack makes · the loose files it packed, taken out" {class: compile}
+  modfolderadapter -> modfolder: "the build's folder" {class: compile}
+  engine -> indexer: "read back each plugin a decompile read" {class: compile}
   indexer -> engine: "held, or why not" {class: compile}
-  engine -> http: "the files it made · what it moved aside or packed" {class: compile}
-  http -> client: "the files it made · what it moved aside or packed" {class: compile}
-  client -> sourcecommands: "the files it made · what it moved aside or packed" {class: compile}
-  sourcecommands -> instanceadapter: "trash: the plugin source moved aside · the loose files packed" {class: compile}
+  engine -> http: "the files it made · what it moved aside" {class: compile}
+  http -> client: "the files it made · what it moved aside" {class: compile}
+  client -> sourcecommands: "the files it made · what it moved aside" {class: compile}
+  sourcecommands -> instanceadapter: "trash: the plugin source moved aside" {class: compile}
 }
 
 command: "each command step, in build-file order among the built-in steps" {
   sourcecommands -> client: "get: the program's environment" {class: compile}
   client -> sourcecommands: "the variables that reach mEdit, or none before mEdit has a port" {class: compile}
   sourcecommands."none: the step fails, its program not run"
-  sourcecommands -> programs: "run: the step's program, with its arguments, in the mod's folder" {class: compile}
+  sourcecommands -> programs: "run: the step's program, with its arguments, in the build's folder" {class: compile}
   programs -> sourcecommands: "how it ended · the file that holds its output" {class: compile}
 }
 
-sourcecommands."a failed step stops the mod's build"
+sourcecommands."a failed step, or one that refused a file, stops the mod's build: the mod's folder stays as it was"
 
 sourcecommands -> instanceadapter: "get: the files the build made, hashed" {class: compile}
-instance -> instanceadapter: "each mod's files" {class: compile}
 instanceadapter -> sourcecommands: "the files, hashed" {class: compile}
-sourcecommands -> instanceadapter: "trash: each file the folder holds that the build did not make" {class: compile}
+sourcecommands -> manifestadapter: "the manifest: its repository and each file the build made, with its hash" {class: compile}
+manifestadapter -> instance: "the manifest, in the build's folder" {class: compile}
+sourcecommands -> instanceadapter: "get: the files of the mod's folder" {class: compile}
+instanceadapter -> sourcecommands: "the files" {class: compile}
+sourcecommands -> client: "own write: the mod's folder" {class: compile}
+client -> http: "own write: the mod's folder" {class: compile}
+http -> indexer: "hold each plugin the mod's folder holds" {class: edit}
+sourcecommands -> instanceadapter: "swap: the build's folder in place of the mod's, with each file of it the manifest ignores" {class: compile}
+instanceadapter -> instance: "renames: the mod manager's files and each the manifest ignores into the build's folder, the mod's folder aside, if there is one, the build's folder in its place" {class: compile}
+sourcecommands -> client: "end the own write" {class: compile}
+client -> http: "end the own write" {class: compile}
+http -> indexer: "read back each plugin the mod's folder holds" {class: edit}
+sourcecommands -> instanceadapter: "trash: the folder set aside, as one" {class: compile}
 instanceadapter -> instance: "the trash" {class: compile}
-sourcecommands -> manifestadapter: "each mod's manifest: its repository and each file the build made, with its hash" {class: compile}
-manifestadapter -> instance: "the manifest, in the mod's folder" {class: compile}
+sourcecommands."a trash that refuses it swaps it back: the build does not finish"
+sourcecommands -> instanceadapter: "remove: the build's folder" {class: compile}
 sourcecommands -> driving: "the outcome" {class: compile}
 instanceadapter -> instanceloader: "the files it wrote, or that it cannot tell which" {class: signal}
 instanceloader -> views: value {class: loadorder}

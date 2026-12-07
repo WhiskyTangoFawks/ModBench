@@ -238,10 +238,9 @@ export type BuildMod = components['schemas']['BuildModRequest'];
 export type BuildFacts = Omit<components['schemas']['BuildRequest'], 'mods'>;
 
 // The generated mod, with each refusal as `ItemRefusal`, a plugin's with the kind mEdit named, and each unset flag absent: mEdit sends null and false.
-type BuiltMod = Omit<components['schemas']['ModBuilt'], 'refused' | 'archivesRefused' | 'failure' | 'uncommitted' | 'unpushed' | 'packed' | 'replaced' | 'ignored'> & {
+type BuiltMod = Omit<components['schemas']['ModBuilt'], 'refused' | 'archivesRefused' | 'failure' | 'uncommitted' | 'unpushed' | 'replaced' | 'ignored'> & {
   refused: readonly KindedRefusal<PluginAddress, components['schemas']['CompileRefusal']>[];
   archivesRefused: readonly (ItemRefusal<string> & { readonly unpacking?: true })[];
-  packed?: readonly string[];
   replaced?: readonly components['schemas']['ReplacedTree'][];
   ignored?: readonly string[];
   failure?: string;
