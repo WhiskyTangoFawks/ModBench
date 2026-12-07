@@ -26,6 +26,8 @@ public abstract class DelegatingSourceAdapter(ISourceAdapter inner) : ISourceAda
 
     public virtual SourceFailure? WhySourceDoesNotRead(RegisteredPlugin plugin) => inner.WhySourceDoesNotRead(plugin);
 
+    public virtual string? PluginSourceFolderOf(RegisteredPlugin plugin) => inner.PluginSourceFolderOf(plugin);
+
 
     public virtual ISourceRepository OverFolder(PluginProvider.FromMod provider, GameRelease release) => inner.OverFolder(provider, release);
 

@@ -34,16 +34,10 @@ internal sealed class PluginCompileService(
             return PluginCompileOutcome.Refused(
                 CompileRefusal.NoSource, $"{plugin.Name} has no plugin source, so it cannot be compiled. Decompile it to make its plugin source.");
         }
-        if (source.WhySourceDoesNotRead(registered) is { } why)
-        {
-            return PluginCompileOutcome.Refused(
-                why.DecompileRepairs ? CompileRefusal.SourceRegenerable : CompileRefusal.PluginSourceUnreadable,
-                $"{plugin.Name}'s plugin source is unreadable, so it cannot be compiled: {why.Reason}");
-        }
+        if (source.WhySourceDoesNotRead(registered) is { } why) return Unreadable(plugin, why.Reason);
 
-        // One repository for the whole pass, so the tree it answers from is read once.
         var repository = source.OverFolder(mod, loadOrder.GameRelease);
-        if (!repository.TreeOf(plugin).Holds(out var tree, out var unread)) return TreeCompile.SourceDoesNotParse(plugin, unread);
+        if (!repository.TreeOf(plugin).Holds(out var tree, out var unread)) return Unreadable(plugin, unread.Reason);
 
         // A document the read could not open is content this compile does not have, and compiling the
         // rest would write a binary missing that record with nothing left to notice it
@@ -56,14 +50,24 @@ internal sealed class PluginCompileService(
                 "Another program may be holding it; close it and compile again.");
         }
 
-        if (tree.Files.Count == 0)
-        {
-            return PluginCompileOutcome.Refused(
-                CompileRefusal.SourceRegenerable,
-                $"{plugin.Name}'s source folder holds no files, so there is nothing to compile.");
-        }
+        if (WhyTheRecordIndexStops(repository, plugin) is { } stopped) return Unreadable(plugin, stopped.Reason);
 
         return await _compile.CompileAsync(registered, tree, loadOrder, save =>
             save.Commit(mark, leavesUnwritten ?? (_ => false)) is { } why ? TreeCompile.WriteFailed(plugin, why) : null);
     }
+
+    // Projector.Ingest's read of the tree: what stops it shows the plugin source as unreadable, so compile refuses as that
+    // whatever the codec would say of it.
+    private static SourceFailure? WhyTheRecordIndexStops(ISourceRepository repository, PluginAddress plugin)
+    {
+        var readToTheEnd = repository.ReadDocuments(plugin, documents => documents.Records.Prepend(documents.Header).Count());
+        if (!readToTheEnd.Holds(out _, out var stopped)) return stopped;
+        return repository.ChangedSinceLastCommit(plugin).Holds(out _, out stopped) ? null : stopped;
+    }
+
+    // source.md, Build, story 9: the way out is fixing what does not read, never decompile, which would replace every
+    // working-tree change in the plugin source to repair one file.
+    private static PluginCompileOutcome Unreadable(PluginAddress plugin, string why) =>
+        PluginCompileOutcome.Refused(
+            CompileRefusal.PluginSourceUnreadable, $"{plugin.Name}'s plugin source is unreadable, so it cannot be compiled: {why}");
 }
