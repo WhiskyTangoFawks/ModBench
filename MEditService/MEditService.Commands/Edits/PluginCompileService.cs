@@ -36,7 +36,6 @@ internal sealed class PluginCompileService(
         }
         if (source.WhySourceDoesNotRead(registered) is { } why) return Unreadable(plugin, why.Reason);
 
-        // One repository for the whole pass.
         var repository = source.OverFolder(mod, loadOrder.GameRelease);
         if (!repository.TreeOf(plugin).Holds(out var tree, out var unread)) return Unreadable(plugin, unread.Reason);
 
