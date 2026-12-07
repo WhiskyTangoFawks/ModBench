@@ -497,7 +497,7 @@ internal sealed class RecordQueries(
 
     private Answer<CopyDocument?, SourceFailure> CopyDocumentOf(PluginAddress plugin, RecordIdentity identity)
     {
-        if (TreeOf(plugin) is not { } tree)
+        if (DocumentTreeOf(plugin) is not { } tree)
         {
             return RenderedFileName(plugin, identity, identity)
                 .Then(name => SourceAnswer.Of<CopyDocument?>(new CopyDocument(CopyDocumentKind.Rendered, name)));
@@ -513,16 +513,18 @@ internal sealed class RecordQueries(
     private Answer<string, SourceFailure> RenderedFileName(PluginAddress plugin, RecordIdentity identity, RecordIdentity carrying)
     {
         var release = _loadOrder.Require().GameRelease;
-        if (TreeOf(plugin) is not { } tree) return source.FileNameOf(identity, release);
+        if (DocumentTreeOf(plugin) is not { } tree) return source.FileNameOf(identity, release);
         return tree.FileNameOf(plugin, carrying).Then(name => SourceAnswer.Of(name ?? source.FileNameOf(identity, release)));
     }
 
-    // A tree that stopped the read is not the copy's document: its rows came from the plugin (editor.md, The document, story 9).
     private ISourceRepositoryReads? TreeOf(PluginAddress plugin)
     {
         var snapshot = _loadOrder.Require();
-        return snapshot.Plugin(plugin) is { } registered && _index.WhyTreeStopped(plugin) is null ? source.TreeOf(registered, snapshot.GameRelease) : null;
+        return snapshot.Plugin(plugin) is { } registered ? source.TreeOf(registered, snapshot.GameRelease) : null;
     }
+
+    // A tree that stopped the read holds no copy's document: its rows came from the plugin (editor.md, The document, story 9).
+    private ISourceRepositoryReads? DocumentTreeOf(PluginAddress plugin) => _index.WhyTreeStopped(plugin) is null ? TreeOf(plugin) : null;
 
     public Answer<RecordOfFileAnswer, IndexRefused> GetRecordOfFile(string path) =>
         _answer.Of(() => source.RecordOfFile(_loadOrder.Require(), path));

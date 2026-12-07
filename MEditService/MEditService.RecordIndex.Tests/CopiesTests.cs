@@ -1677,7 +1677,7 @@ public sealed class CopyDocumentQueryTests : IDisposable
     }
 
     [Fact]
-    public void ACopyInAPluginWhoseSourceDoesNotRead_ForTwoDocumentsHoldIt_IsRenderedUnderTheLayoutsName()
+    public void ACopyInAPluginWhosePluginSourceDoesNotRead_ForTwoDocumentsHoldIt_IsRenderedUnderTheLayoutsName()
     {
         SourceMods.Init(Entry);
         File.Copy(NpcFile, Path.Combine(Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(NpcFile).Require(), "Backup")).FullName, Path.GetFileName(NpcFile)));

@@ -130,6 +130,18 @@ public sealed class CompilePluginHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task APluginInAModThatIsNotABuiltMod_IsRefusedAsHavingNoPluginSource()
+    {
+        File.Delete(Path.Combine(_mod.ModFolder, "build.json"));
+
+        var refused = Assert.Single((await _mod.CompileHandler.CompileAsync([_mod.Plugin])).Value().Refused);
+
+        Assert.Equal(
+            (CompileRefusal.PluginNotCompiledPlugin, $"{CompileFixture.PluginName} has no plugin source, so it cannot be compiled."),
+            (refused.Refusal, refused.Message));
+    }
+
+    [Fact]
     public async Task APluginItsBuiltModsPluginSourceHoldsNoFolderFor_IsRefusedBeforeAnyWrite_AsHavingNoPluginSource_NamingDecompile()
     {
         var pluginPath = Path.Combine(_mod.ModFolder, CompileFixture.PluginName);
