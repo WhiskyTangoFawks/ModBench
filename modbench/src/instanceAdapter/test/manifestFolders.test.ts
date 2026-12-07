@@ -186,11 +186,12 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     expect([(await readdir(dirname(folder))).includes(basename(left)), problems.get(left)?.[0]?.message]).toEqual([true, expect.stringContaining('EACCES')]);
   });
 
-  // The swap's process is gone once `renames` of its renames went through, its id now its parent's, which runs.
-  const cutOffAfter = async (adapter: InstanceAdapter, folder: string, renames: number): Promise<string> => {
+  const TO_ASIDE = (): unknown => vi.mocked(rename).mockImplementationOnce(renamed);
+  const TO_A_FILE_IN_PLACE = (): unknown => vi.mocked(rename).mockImplementationOnce(renamed).mockImplementationOnce(renamed).mockImplementationOnce(renamed);
+  const cutOffAfter = async (adapter: InstanceAdapter, folder: string, renamesThrough: () => unknown): Promise<string> => {
     const built = await adapter.buildFolderFor(folder);
     await writeFile(join(built, 'Mod.esp'), 'new');
-    for (let i = 0; i < renames; i++) vi.mocked(rename).mockImplementationOnce(renamed);
+    renamesThrough();
     vi.mocked(rename).mockRejectedValueOnce(new Error('cut off')).mockRejectedValueOnce(new Error('cut off'));
     const swapped = await adapter.swapFolder(folder, built, ['logs/run.log'], []);
     assert('strandedAt' in swapped, JSON.stringify(swapped));
@@ -209,7 +210,7 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
 
   it.each(NEXT)('puts the mod folder back as it was at %s, when a build that is gone was cut off between its swap\'s two renames', async (_, next) => {
     const { adapter, folder } = building();
-    const left = await cutOffAfter(adapter, folder, 1);
+    const left = await cutOffAfter(adapter, folder, TO_ASIDE);
 
     await next(adapter, folder);
 
@@ -222,7 +223,7 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     await mkdir(dirname(stored));
     await renamed(folder, stored);
     await symlink(stored, folder, 'junction');
-    const left = await cutOffAfter(adapter, folder, 1);
+    const left = await cutOffAfter(adapter, folder, TO_ASIDE);
 
     await next(adapter, folder);
 
@@ -231,11 +232,21 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
 
   it.each(NEXT)('puts the mod folder back as it was at %s, when a build that is gone was cut off once it took the folder\'s place, as it moved the mod manager\'s files in', async (_, next) => {
     const { adapter, folder } = building();
-    const left = await cutOffAfter(adapter, folder, 3);
+    const left = await cutOffAfter(adapter, folder, TO_A_FILE_IN_PLACE);
 
     await next(adapter, folder);
 
     expect([await filesUnder(folder), await leftIn(folder, left)]).toEqual([AS_IT_WAS, false]);
+  });
+
+  it('keeps in the mod folder a file another program wrote into the build once in its place, when it puts back what a swap cut off set aside', async () => {
+    const { adapter, folder } = building();
+    const left = await cutOffAfter(adapter, folder, TO_A_FILE_IN_PLACE);
+    await writeFile(join(folder, 'logs/new.log'), 'the game wrote this meanwhile');
+
+    await adapter.buildFolderFor(folder);
+
+    expect([await filesUnder(folder), await leftIn(folder, left)]).toEqual([{ ...AS_IT_WAS, 'logs/new.log': 'the game wrote this meanwhile' }, false]);
   });
 
   it('puts the mod folder back as it was when a build that is gone swapped it, each file unchanged moved back, before its old folder reached the trash', async () => {
@@ -256,7 +267,7 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     ['keeps what it set aside while its build runs', 'this one', {}, true],
   ])('%s, as told by more than its id', async (_, runningAs, folderHolds, kept) => {
     const { adapter, folder, problems } = building({ processIdentity: (pid) => Promise.resolve(pid === process.pid ? 'this one' : runningAs) });
-    const left = await cutOffAfter(adapter, folder, 1);
+    const left = await cutOffAfter(adapter, folder, TO_ASIDE);
 
     await adapter.buildFolderFor(folder);
 
@@ -266,9 +277,10 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
   it.each<[string, (folder: string) => Promise<unknown>, Partial<Machine>, string]>([
     ['a folder is in its place again', (folder) => mkdir(folder), {}, 'a folder is at'],
     ['it cannot tell whether the build runs', () => Promise.resolve(), { processIdentity: (pid) => (pid === process.pid ? Promise.resolve(undefined) : Promise.reject(new Error('tasklist failed'))) }, 'tasklist failed'],
+    ['a process runs as the build and its swap names none', () => Promise.resolve(), { processIdentity: (pid) => (pid === process.pid ? Promise.reject(new Error('tasklist failed')) : Promise.resolve('another')) }, 'not on record'],
   ])('keeps what a swap cut off set aside when %s, and names the folder that holds it in the Problems panel', async (_, meanwhile, machine, why) => {
     const { adapter, folder, problems } = building(machine);
-    const left = await cutOffAfter(adapter, folder, 1);
+    const left = await cutOffAfter(adapter, folder, TO_ASIDE);
     await meanwhile(folder);
 
     await adapter.buildFolderFor(folder);
@@ -276,7 +288,20 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     expect([Object.values(await filesUnder(left)), problems.get(left)?.[0]?.message]).toEqual([expect.arrayContaining(['old']), expect.stringContaining(why)]);
   });
 
-  it('puts the old folder back in the mod folder\'s place, each file the swap moved and each it is told moved back into it', async () => {
+  it('takes the problem off the folder a swap cut off set aside at the next reading once it is gone', async () => {
+    const { adapter, folder, problems } = building();
+    const left = await cutOffAfter(adapter, folder, TO_ASIDE);
+    await mkdir(folder);
+    await adapter.reading();
+    const shown = problems.has(left);
+    await rm(left, { recursive: true });
+
+    await adapter.reading();
+
+    expect([shown, problems.has(left)]).toEqual([true, false]);
+  });
+
+  it('puts the old folder back in the mod folder\'s place, each file the swap moved and each the build did not make back in it', async () => {
     const { adapter, folder } = building();
     const built = await adapter.buildFolderFor(folder);
     await writeFile(join(built, 'Mod.esp'), 'new');
@@ -284,7 +309,7 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     assert('aside' in swapped && swapped.aside !== undefined, JSON.stringify(swapped));
     await writeFile(join(folder, 'logs/new.log'), 'the game wrote this meanwhile');
 
-    const why = await adapter.unswapFolder(folder, swapped.aside, ['logs/new.log']);
+    const why = await adapter.unswapFolder(folder, swapped.aside);
 
     expect([why, await filesUnder(folder), await filesUnder(built)]).toEqual([undefined, { ...AS_IT_WAS, 'logs/new.log': 'the game wrote this meanwhile' }, { 'Mod.esp': 'new' }]);
   });
@@ -296,7 +321,7 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     const swapped = await adapter.swapFolder(folder, built, ['logs/run.log'], []);
     assert('aside' in swapped && swapped.aside !== undefined, JSON.stringify(swapped));
     vi.mocked(rename).mockImplementationOnce(renamed).mockImplementationOnce(renamed).mockRejectedValueOnce(new Error('cut off'));
-    expect(await adapter.unswapFolder(folder, swapped.aside, [])).toBe('cut off');
+    expect(await adapter.unswapFolder(folder, swapped.aside)).toBe('cut off');
     const left = await leftByAGoneBuild(built);
 
     await adapter.buildFolderFor(folder);
@@ -350,12 +375,12 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
   });
 
   it.each([
-    ['the build cannot take its place', 1],
-    ['a file kept cannot move into the build once in its place', 3],
-  ])('leaves the mod folder as it was, each file kept in it, when %s, naming why', async (_, renames) => {
+    ['the build cannot take its place', TO_ASIDE],
+    ['a file kept cannot move into the build once in its place', TO_A_FILE_IN_PLACE],
+  ])('leaves the mod folder as it was, each file kept in it, when %s, naming why', async (_, renamesThrough) => {
     const { adapter, folder } = building();
     const built = await adapter.buildFolderFor(folder);
-    for (let i = 0; i < renames; i++) vi.mocked(rename).mockImplementationOnce(renamed);
+    renamesThrough();
     vi.mocked(rename).mockRejectedValueOnce(new Error('EBUSY'));
 
     const swapped = await adapter.swapFolder(folder, built, ['logs/run.log'], []);

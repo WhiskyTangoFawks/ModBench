@@ -76,12 +76,13 @@ export function mo2InstanceAdapter(options: Mo2InstanceOptions, publisherFile: C
   const showUnfiltered = unfilteredShown(context, publisherFile, fileProblems);
   const followSourceModLines = sourceModLinesFollowed(instanceRoot, fileProblems);
   const followPathTokens = pathTokensFollowed(context, gameFolder, publisherFile);
-  const { recoveredIn, ...buildFolders } = buildFoldersOn(machine, fileProblems, [MOD_META_FILE_NAME]);
+  const { recoveredIn, shownWhileThere, ...buildFolders } = buildFoldersOn(machine, fileProblems, [MOD_META_FILE_NAME]);
   let recovered: Promise<void> | undefined;
   const adapter: ManagerAdapter = {
     names: source.names,
     reading: async (reread, landed) => {
       await (recovered ??= recoveredIn(modsDir(instanceRoot)));
+      await shownWhileThere();
       const reading = await readInstance(source, reread, landed);
       await reading.trustingKept(() => Promise.all([showUnfiltered(), followPathTokens(), followSourceModLines()]));
       return reading;

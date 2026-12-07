@@ -223,23 +223,12 @@ async function builtByItsSteps(deps: BuildDeps, mod: SourceModToBuild, pass: Bui
   return ran();
 }
 
-type Swapped = Awaited<ReturnType<Adapter['swapFolder']>>;
-
-// ADR-0029: the swap is told to mEdit as the write it is, so the record index reads back each plugin the mod folder holds.
-async function swapped({ client, adapter }: BuildDeps, modFolder: string, built: string, kept: readonly string[], unchanged: readonly string[]): Promise<Swapped> {
+// ADR-0029: the swap, and its undoing, is told to mEdit as the write it is, so the record index reads back each plugin
+// the mod folder holds.
+async function ownWrite<T>({ client }: BuildDeps, modFolder: string, write: () => Promise<T>): Promise<T> {
   const told = await client.beginOwnWrite([modFolder]);
   try {
-    return await adapter.swapFolder(modFolder, built, kept, unchanged);
-  } finally {
-    await told.end();
-  }
-}
-
-// The swap undone, told as `swapped` tells it; why not.
-async function unswapped({ client, adapter }: BuildDeps, modFolder: string, aside: string, also: readonly string[]): Promise<string | undefined> {
-  const told = await client.beginOwnWrite([modFolder]);
-  try {
-    return await adapter.unswapFolder(modFolder, aside, also);
+    return await write();
   } finally {
     await told.end();
   }
@@ -301,17 +290,16 @@ async function finished(deps: BuildDeps, mod: SourceModToBuild, built: string, {
   // commands.md: a build that comes out as the folder holds it writes nothing.
   if (manifestHeld && [...held.files.keys(), ...output.files.keys()].every((path) => stays.has(path))) return { landed: outcome };
   const movedBack = manifestHeld ? [...unchanged, manifestNameOf(mod.folder)] : unchanged;
-  const swap = await swapped(deps, mod.folder, built, kept, movedBack);
+  const swap = await ownWrite(deps, mod.folder, () => deps.adapter.swapFolder(mod.folder, built, kept, movedBack));
   if ('refused' in swap) return unfinished(`The build could not take the mod folder's place: ${swap.refused}`, swap.strandedAt);
-  if (swap.aside !== undefined) {
+  const { aside } = swap;
+  if (aside !== undefined) {
     try {
-      await deps.trash(swap.aside);
+      await deps.trash(aside);
     } catch (err) {
       const why = `its old folder could not be moved to the trash: ${errorMessage(err).replace(/\.$/, '')}`;
-      // A file its manifest ignores, written while the trash refused, goes back with the old folder; one the build made does not.
-      const writtenSince = await deps.adapter.filesIn(mod.folder).then((files) => notMadeIn(made, files.filter(ignored), held.ignoresCase), () => []);
-      const back = await unswapped(deps, mod.folder, swap.aside, writtenSince);
-      if (back !== undefined) return unfinished(`The build took the mod folder's place, but ${why}, nor put back, so it is at '${swap.aside}': ${back}`, swap.aside);
+      const back = await ownWrite(deps, mod.folder, () => deps.adapter.unswapFolder(mod.folder, aside));
+      if (back !== undefined) return unfinished(`The build took the mod folder's place, but ${why}, nor put back, so it is at '${aside}': ${back}`, aside);
       return unfinished(`The build was not put in the mod folder's place, as ${why}`);
     }
   }

@@ -3,7 +3,7 @@
 
 import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, readdir, readFile, readlink, rename as fsRename, rm, writeFile } from 'node:fs/promises';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { errnoCode } from '../ports/errno';
 import { errorMessage } from '../ports/errorMessage';
@@ -40,6 +40,8 @@ interface SwapRecord {
   readonly built: string;
   /** Each file the swap moves into the build once in place. */
   readonly moved: readonly string[];
+  /** Each file of the build's folder, so a file another program writes into it once in place goes back with the old. */
+  readonly made: readonly string[];
 }
 
 const RECORD = '.medit_swap.json';
@@ -77,23 +79,32 @@ async function whyNotUndone(moves: readonly Moved[]): Promise<string | undefined
 const movedBack = (aside: string, place: string, path: string): Promise<void> =>
   renameOver(fsRename, join(aside, path), join(place, path)).catch(() => undefined);
 
+// Each file below `folder`, by its forward-slash path in it.
+const filesBelow = async (folder: string): Promise<string[]> =>
+  (await readdir(folder, { recursive: true, withFileTypes: true })).filter((entry) => !entry.isDirectory())
+    .map((entry) => relative(folder, join(entry.parentPath, entry.name)).split(sep).join('/'));
+
 const holdsAFile = (folder: string): Promise<boolean> =>
   readdir(folder, { recursive: true, withFileTypes: true }).then((entries) => entries.some((entry) => !entry.isDirectory()), () => true);
 
-// Puts the folder set aside back at `place`, each file the swap moved and each at `also` back in it, and the build back
-// in its temp. A step done is skipped, so a revert cut off runs again.
-async function reverted(aside: string, place: string, record: SwapRecord, also: readonly string[]): Promise<void> {
+// Puts the folder set aside back at `place`, each file the swap moved and each the build did not make back in it, and
+// the build back in its temp. A step done is skipped, so a revert cut off runs again.
+async function reverted(aside: string, place: string, record: SwapRecord): Promise<void> {
   if (await exists(place)) {
-    for (const path of [...record.moved, ...also]) if (!(await exists(join(aside, path)))) await movedIfThere(join(place, path), join(aside, path));
+    const made = new Set(record.made);
+    const back = [...record.moved, ...(await filesBelow(place)).filter((path) => !made.has(path))];
+    for (const path of back) if (!(await exists(join(aside, path)))) await movedIfThere(join(place, path), join(aside, path));
     await renameOver(fsRename, place, join(dirname(dirname(aside)), record.built));
   }
   await renameOver(fsRename, aside, place);
 }
 
+const isPaths = (value: unknown): value is string[] => Array.isArray(value) && value.every((path: unknown) => typeof path === 'string');
+
 const isRecord = (value: unknown): value is SwapRecord =>
   typeof value === 'object' && value !== null && (!('owner' in value) || typeof value.owner === 'string')
   && 'built' in value && typeof value.built === 'string'
-  && 'moved' in value && Array.isArray(value.moved) && value.moved.every((path: unknown) => typeof path === 'string');
+  && 'moved' in value && isPaths(value.moved) && 'made' in value && isPaths(value.made);
 
 async function recordAt(path: string): Promise<SwapRecord> {
   const record: unknown = JSON.parse(await readFile(path, 'utf8'));
@@ -111,36 +122,35 @@ async function swapIn(temp: string): Promise<{ readonly aside: string; readonly 
   return { aside: join(temp, old, aside), record: await recordAt(join(temp, old, RECORD)) };
 }
 
-const RUNS = 'its build runs';
+// What keeps a temp whose build runs, and no problem says.
+const RUNS = Symbol('its build runs');
 
 // A build has not finished until its old folder is in the trash, so a swap cut off is undone (source.md, Build,
-// stories 10 and 20). Answers why the temp is kept.
-async function whyKept(machine: Pick<Machine, 'processIdentity'>, temp: string, pid: number): Promise<string | undefined> {
+// stories 10 and 20). A process that runs as the build's id is the build only when the record names it.
+async function whyKept(machine: Pick<Machine, 'processIdentity'>, temp: string, pid: number): Promise<string | typeof RUNS | undefined> {
   const identity = await machine.processIdentity(pid);
-  const swap = await swapIn(temp).catch((err: unknown) => {
-    if (identity === undefined) throw err;
-    return undefined;
-  });
-  if (identity !== undefined && (swap?.record.owner === undefined || swap.record.owner === identity)) return RUNS;
+  const swap = await swapIn(temp);
+  if (identity !== undefined && (swap === undefined || swap.record.owner === identity)) return RUNS;
   if (swap === undefined) return undefined;
+  if (identity !== undefined && swap.record.owner === undefined) return 'the process that swapped is not on record, and another may run as it';
   const { aside, record } = swap;
   const place = join(dirname(temp), basename(aside));
   if (await exists(place) && await exists(join(temp, record.built))) return `a folder is at '${place}' again`;
-  await reverted(aside, place, record, []);
+  await reverted(aside, place, record);
   return undefined;
 }
 
-/** The recovery of the temps another process left: each is removed once it holds none of the mod folder's files, and
- *  else is a problem in the Problems panel while it holds. */
+// The recovery of the temps other processes left. One whose build is gone goes once it holds none of the mod folder's
+// files; one recovery cannot settle is a problem in the Problems panel while it is there.
 function recoveryOn(machine: Pick<Machine, 'processIdentity'>, problems: FileProblems) {
   const reported = new Set<string>();
-  const told = (temp: string, why: string | undefined): void => {
-    if (why === undefined || why === RUNS) {
-      if (reported.delete(temp)) problems.set(temp, []);
+  const shown = (path: string, why: string | typeof RUNS | undefined): void => {
+    if (typeof why !== 'string') {
+      if (reported.delete(path)) problems.set(path, []);
       return;
     }
-    reported.add(temp);
-    problems.set(temp, [{ line: 1, message: `A build cut off as it swapped a mod's folder left this folder, and Modbench could not put the mod's files back: ${why}.` }]);
+    reported.add(path);
+    problems.set(path, [{ line: 1, message: `Modbench could not tell whether this holds a mod folder that a build cut off as it swapped set aside, nor put one back: ${why}.` }]);
   };
 
   // Each temp in `folder` another process left.
@@ -149,13 +159,11 @@ function recoveryOn(machine: Pick<Machine, 'processIdentity'>, problems: FilePro
     for (const temp of temps) {
       const why = await whyKept(machine, temp, tempOwner(basename(temp)) ?? process.pid).catch(errorMessage);
       if (why === undefined) await rm(temp, { recursive: true, force: true });
-      told(temp, why);
+      shown(temp, why);
     }
-    for (const temp of reported) if (dirname(temp) === folder && !temps.includes(temp)) told(temp, undefined);
   }
 
-  /** Recovers the temps in `mods`, the folder of mod folders, and beside each folder a link in it names. A folder it
-   *  cannot read is left to the reading, which names it. */
+  /** Recovers the temps in `mods`, the folder of mod folders, and beside each folder a link in it names. */
   async function recoveredIn(mods: string): Promise<void> {
     const entries = await readdir(mods, { withFileTypes: true }).catch(() => []);
     const links = entries.filter((entry) => entry.isSymbolicLink());
@@ -164,16 +172,21 @@ function recoveryOn(machine: Pick<Machine, 'processIdentity'>, problems: FilePro
       ...entries.some((entry) => isOwnTemp(entry.name)) ? [mods] : [],
       ...places.flatMap((place) => (place === undefined ? [] : [dirname(place)])),
     ]);
-    for (const folder of folders) await recovered(folder).catch(() => undefined);
+    for (const folder of folders) shown(folder, await recovered(folder).then(() => undefined, errorMessage));
   }
 
-  return { recovered, recoveredIn };
+  /** Takes each problem off a temp that is gone. */
+  async function shownWhileThere(): Promise<void> {
+    for (const path of reported) if (!(await exists(path).catch(() => true))) shown(path, undefined);
+  }
+
+  return { recovered, recoveredIn, shownWhileThere };
 }
 
 /** A build's folders and its swap, which a later start or build undoes when it was cut off. */
 export function buildFoldersOn(machine: Pick<Machine, 'processIdentity'>, problems: FileProblems, managerFiles: readonly string[]) {
   let ownIdentity: Promise<string | undefined> | undefined;
-  const { recovered, recoveredIn } = recoveryOn(machine, problems);
+  const { recovered, recoveredIn, shownWhileThere } = recoveryOn(machine, problems);
 
   /** `InstanceAdapter.buildFolderFor`. It first recovers the temps beside it another process left. */
   async function buildFolderFor(modFolder: string): Promise<string> {
@@ -199,8 +212,9 @@ export function buildFoldersOn(machine: Pick<Machine, 'processIdentity'>, proble
       const place = await placeOf(modFolder);
       const old = await mkdtemp(ownTempPrefix(dirname(built), 'old-'));
       const carried = [...managerFiles, ...kept];
-      const owner = await (ownIdentity ??= machine.processIdentity(process.pid).catch(() => undefined));
-      await writeFile(join(old, RECORD), JSON.stringify({ owner, built: basename(built), moved: [...carried, ...unchanged] } satisfies SwapRecord));
+      const owner = await (ownIdentity ??= machine.processIdentity(process.pid)).catch(() => { ownIdentity = undefined; });
+      const record: SwapRecord = { ...owner === undefined ? {} : { owner }, built: basename(built), moved: [...carried, ...unchanged], made: await filesBelow(built) };
+      await writeFile(join(old, RECORD), JSON.stringify(record));
       const aside = join(old, basename(place));
       const held = await movedIfThere(place, aside, moves);
       await renameOver(fsRename, built, place);
@@ -217,11 +231,11 @@ export function buildFoldersOn(machine: Pick<Machine, 'processIdentity'>, proble
     }
   });
 
-  const unswapFolder: InstanceAdapter['unswapFolder'] = (modFolder, aside, also) => toldAfter([modFolder], async () => {
+  const unswapFolder: InstanceAdapter['unswapFolder'] = (modFolder, aside) => toldAfter([modFolder], async () => {
     try {
       const swap = await swapIn(dirname(dirname(aside)));
       if (swap === undefined) return `'${aside}' is no folder a swap set aside`;
-      await reverted(aside, await placeOf(modFolder), swap.record, also);
+      await reverted(aside, await placeOf(modFolder), swap.record);
       return undefined;
     } catch (err) {
       return errorMessage(err);
@@ -234,5 +248,5 @@ export function buildFoldersOn(machine: Pick<Machine, 'processIdentity'>, proble
     return rm(made, { recursive: true, force: true });
   };
 
-  return { buildFolderFor, swapFolder, unswapFolder, removeBuildFolder, recoveredIn };
+  return { buildFolderFor, swapFolder, unswapFolder, removeBuildFolder, recoveredIn, shownWhileThere };
 }
