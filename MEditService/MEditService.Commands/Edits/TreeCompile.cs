@@ -65,8 +65,8 @@ internal sealed class TreeCompile(SchemaReflector schemaReflector, IPluginAdapte
         var loadOrderNames = loadOrder.InJudgedOrder().Select(c => c.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
         var saved = await compiled.SaveAsync(registered.Path, loadOrderNames, content.Masters, save => Land(save, compiled, plugin, tree, words, write));
-        if (!saved.Holds(out var unwritten, out var failure)) return RefusedFor(plugin, failure, words);
-        if (unwritten is not null) return unwritten;
+        if (!saved.Holds(out var refused, out var failure)) return RefusedFor(plugin, failure, words);
+        if (refused is not null) return refused;
 
         if (logger.IsEnabled(LogLevel.Information))
         {

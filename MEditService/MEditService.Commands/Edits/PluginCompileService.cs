@@ -64,16 +64,6 @@ internal sealed class PluginCompileService(
         }
 
         return await _compile.CompileAsync(registered, tree, loadOrder, save =>
-        {
-            try
-            {
-                save.Commit(mark, leavesUnwritten ?? (_ => false));
-                return null;
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                return TreeCompile.WriteFailed(plugin, ex.Message);
-            }
-        });
+            save.Commit(mark, leavesUnwritten ?? (_ => false)) is { } why ? TreeCompile.WriteFailed(plugin, why) : null);
     }
 }

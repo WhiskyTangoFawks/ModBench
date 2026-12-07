@@ -31,7 +31,6 @@ public sealed class GitSourceAdapter(UnsavedDocuments unsaved, TimeProvider time
     public ISourceRepositoryReads? TreeOf(RegisteredPlugin plugin, GameRelease release) =>
         SourceReads(plugin) ? Over(plugin, release) : null;
 
-
     public ISourceRepository OverFolder(PluginProvider.FromMod provider, GameRelease release) => SourceRepository.Over(provider, release, _memory);
 
     public IWriteSession WriteSessionOver(PluginProvider.FromMod provider, GameRelease release, IReadOnlyList<DocumentChange> held) =>

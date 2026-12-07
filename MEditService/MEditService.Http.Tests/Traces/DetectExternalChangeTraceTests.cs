@@ -30,13 +30,8 @@ public sealed class DetectExternalChangeTraceTests : HostedTests
         await Client.SignalChange(path);
 
         await stream.EventsUntil("plugin-changed", NamesThePlugin);
-        await Waits.ReachedAsync(async () => Math.Abs(await HeightMaxOf(formKey) - 0.9) < 0.001, "the plugin read anew");
+        await Waits.ReachedAsync(async () => Math.Abs(await Client.HeightMax(formKey) - 0.9) < 0.001, "the plugin read anew");
     }
-
-    private async Task<double> HeightMaxOf(string formKey) =>
-        (await Client.Record(formKey)).GetProperty("fields").EnumerateArray()
-            .Single(f => f.GetProperty("metadata").GetProperty("name").GetString() == "HeightMax")
-            .GetProperty("value").GetDouble();
 
     private static bool NamesThePlugin(JsonElement change) =>
         change.GetProperty("plugin").GetString() == Plugin && change.GetProperty("origin").GetString() == Origin;

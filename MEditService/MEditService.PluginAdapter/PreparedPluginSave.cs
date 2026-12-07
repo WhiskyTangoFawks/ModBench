@@ -34,21 +34,29 @@ public sealed class PreparedPluginSave : IDisposable
     internal IMod Reread(ModKey plugin, GameRelease release, Language language) =>
         MutagenPluginAdapter.OpenForWrite(new ModPath(plugin, _tmpPath), release, new PluginStrings([], [.. _stringsFiles.Select(file => new StampedFile(file.TempPath, Stamp: ""))]), _masterStyles, language);
 
-    /// <summary>The strings first, the binary last, each by one rename over the old file, so an interrupted commit leaves the
-    /// old binary or the new one (plugins.md, Compile, story 5). <c>leaves</c> keeps a strings file.</summary>
-    public void Commit(OwnWriteMark mark, Func<string, bool> leaves)
+    /// <summary>The strings first, the binary last, each renamed over the old, so an interrupted commit leaves the old
+    /// binary or the new (plugins.md, Compile, story 5). <c>leaves</c> keeps a strings file. Answers why it failed.</summary>
+    public string? Commit(OwnWriteMark mark, Func<string, bool> leaves)
     {
         mark.RequireFile(Path.GetFullPath(_finalPath));
-        foreach (var (tempStringsPath, finalStringsPath) in _stringsFiles)
+        try
         {
-            if (leaves($"Strings/{Path.GetFileName(finalStringsPath)}")) continue;
-            WrittenFiles.CreateDirectory(Path.GetDirectoryName(finalStringsPath)
-                ?? throw new InvalidOperationException($"Expected '{finalStringsPath}' to have a parent directory."));
-            File.Move(tempStringsPath, finalStringsPath, overwrite: true);
-            WrittenFiles.Name(finalStringsPath);
+            foreach (var (tempStringsPath, finalStringsPath) in _stringsFiles)
+            {
+                if (leaves($"Strings/{Path.GetFileName(finalStringsPath)}")) continue;
+                WrittenFiles.CreateDirectory(Path.GetDirectoryName(finalStringsPath)
+                    ?? throw new InvalidOperationException($"Expected '{finalStringsPath}' to have a parent directory."));
+                File.Move(tempStringsPath, finalStringsPath, overwrite: true);
+                WrittenFiles.Name(finalStringsPath);
+            }
+            File.Move(_tmpPath, _finalPath, overwrite: true);
+            WrittenFiles.Name(_finalPath);
+            return null;
         }
-        File.Move(_tmpPath, _finalPath, overwrite: true);
-        WrittenFiles.Name(_finalPath);
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return ex.Message;
+        }
     }
 
     /// <summary>The binary put in place over no file, its name compared without case, as a plugin with no strings is: null,

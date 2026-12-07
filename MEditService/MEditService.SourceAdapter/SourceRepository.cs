@@ -40,7 +40,8 @@ internal sealed class SourceRepository : ISourceRepository
     /// <summary>This repository read through <paramref name="files"/>.</summary>
     internal SourceRepository Over(ISourceFiles files) => new(_sourceFolder, _release, _modName, files, _memory);
 
-    /// <summary>The repository over a mod's source folder.</summary>
+    /// <summary>The repository over a mod's source folder, which refuses a plugin another mod provides (ADR-0012): a
+    /// repository knows only its folder.</summary>
     internal static SourceRepository Over(PluginProvider.FromMod mod, GameRelease release, SourceTreeMemory memory) =>
         new(mod.SourceFolder ?? throw new InvalidOperationException($"'{mod.Name}' is not a source mod, so it has no source folder."),
             release, mod.Name, DiskFiles.Instance, memory);

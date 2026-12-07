@@ -1,6 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { MEditClient, RecordEditEnvelope } from '../MEditClient';
-import type { PluginAddress } from '../../wire/pluginAddress';
 import { answerOf as read, isReadFailed } from '../../wire/readFailed';
 import { diskCheckedBy } from '../../repositoriesLib/writesTold';
 import { jsonResponse } from './fakeMEdit';
@@ -558,21 +557,19 @@ describe('HttpMEditClient — searchRecords', () => {
   });
 });
 
-describe.each([
-  ['getPlugins', (c: MEditClient, asked?: readonly PluginAddress[]) => c.getPlugins(asked), '/plugins/facts', '/plugins'],
-] as const)('HttpMEditClient — %s', (_read, asking, namedPath, everyPath) => {
+describe('HttpMEditClient — getPlugins', () => {
   it('asks for only the plugins named, each by name and origin', async () => {
     const asked = [{ name: 'Shared.esp', origin: 'ModB' }];
-    const { result, request } = await exchange((c) => asking(c, asked), () => Promise.resolve(jsonResponse(200, [])));
+    const { result, request } = await exchange((c) => c.getPlugins(asked), () => Promise.resolve(jsonResponse(200, [])));
 
     expect(result).toEqual([]);
-    expect([request.method, new URL(request.url).pathname, await request.json()]).toEqual(['POST', namedPath, { plugins: asked }]);
+    expect([request.method, new URL(request.url).pathname, await request.json()]).toEqual(['POST', '/plugins/facts', { plugins: asked }]);
   });
 
   it('asks for every plugin when none are named', async () => {
-    const { request } = await exchange((c) => asking(c), () => Promise.resolve(jsonResponse(200, [])));
+    const { request } = await exchange((c) => c.getPlugins(), () => Promise.resolve(jsonResponse(200, [])));
 
-    expect([request.method, new URL(request.url).pathname]).toEqual(['GET', everyPath]);
+    expect([request.method, new URL(request.url).pathname]).toEqual(['GET', '/plugins']);
   });
 });
 

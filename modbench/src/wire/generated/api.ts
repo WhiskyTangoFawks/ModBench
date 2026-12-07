@@ -244,7 +244,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Once a source folder has moved, what git holds of it follows: each entry the instance repository's index holds under it, the refs naming what Modbench last wrote there, and a submodule's work tree. Answers each file it wrote. */
+        /** @description Once a source folder has moved, what git holds of it follows: each entry the instance repository's index holds under it, and a submodule's work tree. Answers each file it wrote. */
         post: operations["FollowSourceFolderMove"];
         delete?: never;
         options?: never;
