@@ -1,22 +1,33 @@
 import { join } from 'node:path';
 import { namesNoVersionOf, repositoryOf, type BuildFileLack, type DepotDownloaded, type ModStatus } from '../manifestAdapter/manifestAdapter';
 import type { ManifestPackage } from '../manifestAdapter/manifest';
+import { samePluginAddress, type PluginAddress } from '../wire/pluginAddress';
 
-/** A problem on the file it concerns. */
+/** A problem on the file it concerns; `decompile`, the plugin whose decompile is its quick fix. */
 export interface StatusProblem {
   readonly file: string;
   readonly message: string;
+  readonly decompile?: PluginAddress;
 }
 
 const lackMessage = ({ step, path }: BuildFileLack): string =>
   `Its ${step} step names '${path}', ${step === 'compile' ? 'whose plugin source' : 'which'} the source folder lacks.`;
 
+// source.md, The build file, story 2: offered only where the mod's folder holds the plugin to decompile.
+const lackProblem = (file: string, mod: string, plugins: readonly PluginAddress[]) => (lack: BuildFileLack): StatusProblem => {
+  const decompile = lack.step === 'compile' ? plugins.find((plugin) => samePluginAddress(plugin, { name: lack.path, origin: mod })) : undefined;
+  return { file, message: lackMessage(lack), ...decompile && { decompile: { name: decompile.name, origin: decompile.origin } } };
+};
+
 const capitalised = (clause: string): string => `${clause.charAt(0).toUpperCase()}${clause.slice(1)}`;
 
 const sentence = (clause: string): string => `${capitalised(clause)}.`;
 
-const buildFileProblems = ({ buildFile }: ModStatus): StatusProblem[] =>
-  (buildFile === undefined ? [] : [...buildFile.lacks.map(lackMessage), ...buildFile.unreadable.map(sentence)].map((message) => ({ file: buildFile.file, message })));
+const buildFileProblems = ({ buildFile, mod }: ModStatus, plugins: readonly PluginAddress[]): StatusProblem[] =>
+  (buildFile === undefined ? [] : [
+    ...buildFile.lacks.map(lackProblem(buildFile.file, mod, plugins)),
+    ...buildFile.unreadable.map((clause) => ({ file: buildFile.file, message: sentence(clause) })),
+  ]);
 
 const quoted = (paths: readonly string[]): string => paths.map((path) => `'${path}'`).join(', ');
 
@@ -32,11 +43,12 @@ const twoVersions = ({ depot, version, installed, only, atInstall, atOtherVersio
   return `Needs depot ${depot} at ${holders.length === 2 ? 'two' : holders.length} versions: ${clauses.join(', ')}.`;
 };
 
-/** Each unfinished state of a mod, on the file it concerns (instance-repository.md, Status, story 2). */
-export function statusProblems(status: ModStatus, folder: string): StatusProblem[] {
+/** Each unfinished state of a mod, on the file it concerns (instance-repository.md, Status, story 2); `plugins`, those
+ *  the instance holds. */
+export function statusProblems(status: ModStatus, folder: string, plugins: readonly PluginAddress[] = []): StatusProblem[] {
   const outsideManifest = [
     ...status.installationFileProblem === undefined ? [] : [{ file: folder, message: status.installationFileProblem }],
-    ...buildFileProblems(status),
+    ...buildFileProblems(status, plugins),
   ];
   if (status.noManifest) return [{ file: folder, message: 'No manifest.' }, ...outsideManifest];
   const onFiles = (paths: readonly string[], message: string): StatusProblem[] => paths.map((path) => ({ file: join(folder, path), message }));

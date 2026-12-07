@@ -332,4 +332,13 @@ describe('a mod\'s unfinished states, each on the file it concerns (instance-rep
       { file, message: "'locked' could not be read: EACCES." },
     ]);
   });
+
+  it('offers decompile on a compile step\'s missing plugin source only where the mod\'s folder holds that plugin (source.md, The build file, story 2)', () => {
+    const file = join('/instance', 'source', 'Mod', 'build.json');
+    const lacks = [{ step: 'compile', path: 'old.ESP' }, { step: 'compile', path: 'Gone.esp' }, { step: 'copy', path: 'Old.esp' }] as const;
+    const plugins = [{ name: 'Old.esp', origin: 'Mod' }, { name: 'Gone.esp', origin: 'Other' }];
+
+    expect(statusProblems({ ...held({}), buildFile: { file, lacks, unreadable: [] } }, modFolder, plugins).map(({ decompile }) => decompile))
+      .toEqual([{ name: 'Old.esp', origin: 'Mod' }, undefined, undefined]);
+  });
 });
