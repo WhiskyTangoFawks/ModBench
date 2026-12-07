@@ -47,7 +47,6 @@ async function nextUnhandledRejection(trigger: () => Promise<unknown>): Promise<
 }
 
 const diagnosis = (text: string, address = A, repairedWith: PluginAddress[] | null = []): PluginDiagnosisReport => ({ plugin: address.name, origin: address.origin, text, repairedWith });
-const CHANGED_TEXT = 'Changed outside Modbench: its bytes differ from what Modbench last wrote.';
 const LOAD_AFTER_LINE = 'Warning: "A.esp" loads before "B.esp", and should load after it.';
 const A_AFTER_B = "plugins:\n  - name: 'A.esp'\n    after: ['B.esp']\n";
 const nothing: RowScene = [[A], () => Promise.resolve()];
@@ -58,7 +57,6 @@ const loadsBeforeB: RowScene = [[A, B], (facts) => facts.reconciled([held(), hel
 const unreadable = reconciledWith({ hasParseFailure: true });
 const sourceUnreadable = reconciledWith({ pluginSourceUnreadable: { reason: 'Its folder is gone.', decompileRepairs: true } });
 const sourceUnreadableForGood = reconciledWith({ pluginSourceUnreadable: { reason: 'Twin folders.', decompileRepairs: false } });
-const changed: RowScene = [[A], (facts) => facts.reconciled([held()], { changedOutside: [A] })];
 const malformed: RowScene = [[A], (facts) => facts.reconciled([held()], { diagnoses: [diagnosis('first'), diagnosis('second')] })];
 
 describe('the facts mEdit answers of each plugin, read at a reconcile', () => {
@@ -136,20 +134,6 @@ describe('the facts mEdit answers of each plugin, read at a reconcile', () => {
 });
 
 describe('the facts read again as mEdit\'s change event names plugins', () => {
-  it('reads and publishes again only the changed outside standing and unreadable source of the plugins named', async () => {
-    const facts = factsOver([A, B]);
-    const unreadable = { pluginSourceUnreadable: { reason: 'Its folder is gone.', decompileRepairs: true } };
-    await facts.reconciled([heldA(unreadable), heldA({ name: 'B.esp', ...unreadable })], { changedOutside: [A, B] });
-    facts.client.calls.length = 0;
-
-    await facts.changed([heldA(unreadable)], [A], [A]);
-
-    expect(facts.client.calls.filter(({ method, args }) => method === 'getPluginsIndexing' && args.length > 0).map(({ args }) => args)).toEqual([[[A]]]);
-    expect([sourceOf(host.problems('modbench-changed-outside')), sourceOf(host.problems('modbench-source-unreadable'))]).toEqual([
-      ['/mods/SomeMod/A.esp', '/mods/SomeMod/B.esp'], ['/mods/SomeMod/A.esp', '/mods/SomeMod/B.esp'],
-    ]);
-  });
-
   it('asks again only for the plugins named, and keeps what it holds of the others', async () => {
     const facts = factsOver([A, B]);
     await facts.reconciled([heldA({ isCompiledPlugin: true }), heldA({ name: 'B.esp', isCompiledPlugin: true })]);
@@ -273,27 +257,6 @@ describe('the facts read again as mEdit\'s change event names plugins', () => {
     await read(facts, [heldA({ pluginSourceUnreadable: { reason: 'Its folder is gone.', decompileRepairs: true } })]);
 
     expect(sourceOf(host.problems('modbench-source-unreadable'))).toEqual(['/mods/SomeMod/A.esp']);
-  });
-
-  it('publishes a plugin mEdit never opened and says changed outside, which no row of its facts names', async () => {
-    const never = { name: 'Never.esp', origin: 'SomeMod' };
-    const facts = factsOver([never]);
-    await facts.indexed({ failures: [{ ...never, reason: 'truncated' }] });
-
-    await facts.changed([], undefined, [never]);
-
-    expect(sourceOf(host.problems('modbench-changed-outside'))).toEqual(['/mods/SomeMod/Never.esp']);
-  });
-
-  it.each([
-    ['a facts re-read', async (facts: Facts) => { await facts.indexed({ indexed: [A] }); await facts.changed([heldA()], undefined, [A]); }],
-    ['a reconcile', (facts: Facts) => facts.reconciled([heldA()], { changedOutside: [A] })],
-  ])('publishes the plugin mEdit says changed outside, to the Problems panel on %s', async (_what, read) => {
-    const facts = factsOver([A]);
-
-    await read(facts);
-
-    expect(sourceOf(host.problems('modbench-changed-outside'))).toEqual(['/mods/SomeMod/A.esp']);
   });
 });
 
@@ -459,7 +422,6 @@ describe('the status table (plugins.md, A row, Plugin)', () => {
       ['read-only', 'Plugin source unreadable: Its folder is gone. Its records are those of its plugin file, until decompile writes its source.']],
     ['plugin source unreadable that decompile does not repair', sourceUnreadableForGood, 'error', 'plugin source unreadable',
       ['read-only', 'Plugin source unreadable: Twin folders. Its records are those of its plugin file.']],
-    ['changed outside Modbench', changed, 'warning', 'changed outside Modbench', [CHANGED_TEXT]],
     ['malformed', malformed, 'warning', 'malformed', ['Malformed: first; second']],
   ])('%s', async (_label, scene, icon, words, tooltipLines) => {
     const facts = await over(scene);
@@ -481,10 +443,10 @@ describe('the status table (plugins.md, A row, Plugin)', () => {
     await facts.reconciled([
       held({ isMaster: true, masters: ['Ghost.esm'], hasParseFailure: true, pluginSourceUnreadable: { reason: 'Its folder is gone.', decompileRepairs: true } }),
       held(B),
-    ], { failures: [failure('Malformed record')], changedOutside: [A], diagnoses: [diagnosis('first'), diagnosis('second')] });
+    ], { failures: [failure('Malformed record')], diagnoses: [diagnosis('first'), diagnosis('second')] });
 
     expect((await rowOf(facts)).description)
-      .toBe('failed to read, 2 errors, unreadable records, plugin source unreadable, changed outside Modbench, malformed, 1 warning');
+      .toBe('failed to read, 2 errors, unreadable records, plugin source unreadable, malformed, 1 warning');
   });
 
   it('names a master that loads after its dependant on both plugins', async () => {
@@ -540,7 +502,7 @@ describe('the status table (plugins.md, A row, Plugin)', () => {
     const facts = factsOver([A, address]);
 
     await facts.reconciled([held({ masters: ['Ghost.esm'], hasParseFailure: true })], {
-      failures: [failure('Malformed record')], changedOutside: [A], diagnoses: [diagnosis('first')],
+      failures: [failure('Malformed record')], diagnoses: [diagnosis('first')],
     });
 
     expect((await rowOf(facts, address)).description).toBeUndefined();
@@ -623,16 +585,6 @@ describe('which statuses stay and which land (plugins.md, A row, bullets)', () =
 
     expect([scanned, (await rowOf(facts)).description]).toEqual(['malformed', undefined]);
   });
-
-  it('replaces what a plugin\'s last read said with its next, and leaves other plugins\' alone', async () => {
-    const C = { name: 'C.esp', origin: 'OtherMod' };
-    const facts = factsOver([A, C]);
-    await facts.reconciled([held(), held(C)], { changedOutside: [A, C] });
-
-    await facts.changed([held(), held(C)], undefined, [C]);
-
-    expect([(await rowOf(facts)).description, (await rowOf(facts, C)).description]).toEqual([undefined, 'changed outside Modbench']);
-  });
 });
 
 describe('what a row states about its plugin', () => {
@@ -701,7 +653,6 @@ describe('a name under two origins reads its own plugin', () => {
     ['unreadable records', [MOD_A, MOD_B], bothHeld({ hasParseFailure: true }), {}],
     ['a diagnosis', [MOD_A, MOD_B], bothHeld({}, { diagnoses: [diagnosis('ModB is malformed', MOD_B)] }), {}],
     ['a failure to read', [MOD_A, MOD_B], (facts) => facts.reconciled([sharedAt('ModA')], { failures: [failure('Malformed record', MOD_B)] }), {}],
-    ['a change outside Modbench', [MOD_A, MOD_B], bothHeld({}, { changedOutside: [MOD_B] }), {}],
     ['its own failure to read, the other plugin loaded', [MOD_A, MOD_B], (facts) => facts.reconciled([sharedAt('ModB')], { failures: [failure('Malformed record', MOD_A)] }),
       { description: 'failed to read', icon: 'error', tooltip: ['Shared.esp', 'ModA', 'Failed to read: Malformed record'], editable: false, expansion: errorOf('Malformed record') }],
     ['only the other plugin held', [MOD_A, MOD_B], (facts) => facts.reconciled([sharedAt('ModB')]), { editable: false, expansion: INDEXING }],
@@ -733,13 +684,12 @@ describe('what a row shows of its plugin, as data for the agent (agent.md, Any a
   it('is each status\'s words and tooltip line, whether it is read-only, whether it is a compiled plugin, and its masters', async () => {
     const facts = factsOver([A]);
 
-    await facts.reconciled([held({ isImmutable: true, masters: ['Ghost.esm'] })], { failures: [failure('Malformed record')], changedOutside: [A] });
+    await facts.reconciled([held({ isImmutable: true, masters: ['Ghost.esm'] })], { failures: [failure('Malformed record')] });
 
     expect(facts.agent.shown(A)).toEqual({
       statuses: [
         { status: 'failed to read', tooltip: 'Failed to read: Malformed record' },
         { status: '1 error', tooltip: `Error: ${missingMaster('Ghost.esm')}` },
-        { status: 'changed outside Modbench', tooltip: CHANGED_TEXT },
       ],
       readOnly: true, compiled: true, masters: ['Ghost.esm'],
     });

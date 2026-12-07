@@ -216,19 +216,18 @@ public sealed class IndexedAsOnDiskTests
     }
 
     [Fact]
-    public void EveryPluginsIndexState_NamesAPluginMEditFailedToRead_WithItsReason_AndThatItWasChangedOutside()
+    public void EveryPluginsIndexState_NamesAPluginMEditFailedToRead_WithItsReason()
     {
         var holder = new LoadOrderHolder();
-        using var data = new PluginFixtureBuilder("index-of-plugins-changed-outside").WithPlugin("Patch.esp").Build();
+        using var data = new PluginFixtureBuilder("index-of-plugins-failed").WithPlugin("Patch.esp").Build();
         using var index = Indexes.Open(holder, new FailsToRead());
         index.Reconcile(holder, data.DataFolder, data.Plugins, GameRelease.Fallout4, data.InstanceRoot);
-        index.Queries.SetChangedOutside(Patch.Origin, [Patch.Name]);
 
         var plugin = Assert.Single(index.Queries.GetPluginsIndexing().Value());
 
         Assert.Equal(
-            ("Patch.esp", IndexOfPluginState.Failed, index.Status.Failures.Single().Reason, true),
-            (plugin.Name, plugin.State, plugin.Reason, plugin.ChangedOutside));
+            ("Patch.esp", IndexOfPluginState.Failed, index.Status.Failures.Single().Reason),
+            (plugin.Name, plugin.State, plugin.Reason));
     }
 
     [Fact]

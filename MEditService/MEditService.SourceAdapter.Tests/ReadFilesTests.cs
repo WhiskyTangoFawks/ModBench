@@ -25,7 +25,7 @@ public sealed class NamedFilesReadAloneTests : IDisposable
     public NamedFilesReadAloneTests()
     {
         PluginBaselines.InitWithNoRecords(_modFolder);
-        _repository = TestAdapters.Source(_clock).Open(TestMod.In(_modFolder), GameRelease.Fallout4).Require();
+        _repository = TestAdapters.Source(_clock).OverFolder(TestMod.In(_modFolder), GameRelease.Fallout4);
         _repository.Put(Plugin, new SourceDocument(NpcFormKey, "npc_", "FixtureNpc", NpcBody(NpcFormKey))).Wrote();
         _repository.Put(Plugin, new SourceDocument(CellFormKey, "cell", "FixtureCell", RecordTextCodec.SerializeToText(
             new Cell(FormKey.Factory(CellFormKey), Fallout4Release.Fallout4) { EditorID = "FixtureCell" }, GameRelease.Fallout4))).Wrote();

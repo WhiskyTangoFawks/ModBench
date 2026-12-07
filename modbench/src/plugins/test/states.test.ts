@@ -2,10 +2,10 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('vscode', () => import('../../test/support/vscodeHost'));
 
-import { settle, clientHoldingNothing, pluginsOver, indexedOver, pluginsOf, factsOver } from '../../test/support/pluginsOver';
+import { settle, clientHoldingNothing, pluginsOver, pluginsOf, factsOver } from '../../test/support/pluginsOver';
 import type { PutLoadOrderResult } from '../../instanceCommands/loadOrder';
 import type { PluginMetadata } from '../../client';
-import { holdsLoadOrder, changeNamesPlugin, holdsNoLoadOrder, type Holds } from '../../test/support/says';
+import { holdsLoadOrder, holdsNoLoadOrder, type Holds } from '../../test/support/says';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { host } from '../../test/support/vscodeHost';
 import { EMPTY_SNAPSHOT, pluginMetadataFixture, recordTypeCountFixture } from '../../test/support/fixtures';
@@ -365,7 +365,7 @@ describe('the Plugins view following mEdit\'s own state', () => {
 
   it.each([
     ['answers every plugin pending', (client: InMemoryMEditClient) => {
-      client.setQueryAnswer('getPluginsIndexing', [{ name: 'A.esp', origin: 'ModA', state: 'Pending', changedOutside: false }]);
+      client.setQueryAnswer('getPluginsIndexing', [{ name: 'A.esp', origin: 'ModA', state: 'Pending' }]);
     }],
     ['cannot be reached', (client: InMemoryMEditClient) => { client.setQueryFailure('getPluginsIndexing', { failed: 'unreachable' }); }],
   ])('hands a refusal to the rows, and ends a put\'s wait on its version, whichever way the read of the index state goes: it %s', async (_how, script) => {
@@ -492,18 +492,6 @@ describe('a reconcile that reached Ready, reported and then applied whoever star
     await made.tell({ total: 42, indexed: [AOfModA, BOfModA], failures: [BAD] });
 
     await settled(() => { expect(made.handOffs()).toEqual(['[loadOrder] applying reconciled load order to tree: 2 in the load order, 1 failed, of 42 plugins']); });
-  });
-});
-
-describe('a change that names plugins (ADR-0029, Consequences, bullet 5)', () => {
-  it('reads the index state of the plugins it names, and of no other', async () => {
-    const { client } = await indexedOver(['A.esp', 'B.esp']);
-    client.calls.length = 0;
-
-    changeNamesPlugin(client, AOfModA);
-    await settle();
-
-    expect(client.calls.filter(({ method }) => method === 'getPluginsIndexing').map(({ args }) => args)).toEqual([[[AOfModA]]]);
   });
 });
 

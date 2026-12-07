@@ -6,9 +6,6 @@ using MEditService.LoadOrder;
 
 namespace MEditService.SourceAdapter;
 
-/// <summary>A plugin whose source init writes, and the hash of the binary it was decompiled from.</summary>
-public sealed record DecompiledPlugin(PluginAddress Address, string? BinarySha256);
-
 /// <summary>A file to copy, by its forward-slash path in the folder it is copied into.</summary>
 public sealed record FileToCopy(string Path, Func<Stream> Open);
 
@@ -38,7 +35,7 @@ public enum SourceModIn
 internal static class GitInit
 {
     internal static void Init(
-        string sourceFolder, byte[] buildFile, IReadOnlyList<(IReadOnlyList<TreeFile> Tree, DecompiledPlugin Plugin)> plugins,
+        string sourceFolder, byte[] buildFile, IReadOnlyList<(IReadOnlyList<TreeFile> Tree, PluginAddress Plugin)> plugins,
         IReadOnlyList<FileToCopy> assets, bool commit, (PluginAddress Plugin, TreeCommit Commit)? repair, RootFile? manifest,
         IReadOnlyList<string> ignored, SourceModIn heldIn, ModFolderManifest? modFolderManifest)
     {
@@ -63,7 +60,7 @@ internal static class GitInit
             journal.Write(Path.Combine(sourceFolder, SourceRepositoryLayout.BuildFileName), buildFile);
             if (manifest is not null) journal.Write(Path.Combine(sourceFolder, manifest.Name), manifest.Content);
             if (modFolderManifest is not null) journal.Write(modFolderManifest.Path, modFolderManifest.File.Content);
-            Track(git, journal, sourceFolder, commit, plugins, repair);
+            Track(git, journal, sourceFolder, commit, repair);
             git.FinishInit();
         }
         catch (Exception ex)
@@ -74,8 +71,7 @@ internal static class GitInit
     }
 
     private static void Track(
-        SourceRepositoryGit git, WriteJournal journal, string sourceFolder, bool commit,
-        IReadOnlyList<(IReadOnlyList<TreeFile> Tree, DecompiledPlugin Plugin)> plugins, (PluginAddress Plugin, TreeCommit Commit)? repair)
+        SourceRepositoryGit git, WriteJournal journal, string sourceFolder, bool commit, (PluginAddress Plugin, TreeCommit Commit)? repair)
     {
         var paths = git.FolderPaths;
         git.Run(["add", "-A", .. paths]);
@@ -89,24 +85,20 @@ internal static class GitInit
                 git.Run(["commit", "-q", "-m", repairCommit.Message, .. paths]);
             }
         }
-        foreach (var (_, plugin) in plugins)
-        {
-            if (plugin.BinarySha256 is { } binarySha256) git.ParkDecompiled(plugin.Address.Name, binarySha256);
-        }
     }
 
     private static void WriteEachPlugin(
-        string workTree, IReadOnlyList<(IReadOnlyList<TreeFile> Tree, DecompiledPlugin Plugin)> plugins, WriteJournal journal)
+        string workTree, IReadOnlyList<(IReadOnlyList<TreeFile> Tree, PluginAddress Plugin)> plugins, WriteJournal journal)
     {
         foreach (var (tree, plugin) in plugins)
         {
             try
             {
-                journal.WriteAll(tree.Select(file => SourceRepositoryLayout.PlacedFileOf(plugin.Address.Name, file)), workTree);
+                journal.WriteAll(tree.Select(file => SourceRepositoryLayout.PlacedFileOf(plugin.Name, file)), workTree);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
-                throw new IOException($"{plugin.Address.Name}'s source could not be written: {ex.Message}", ex);
+                throw new IOException($"{plugin.Name}'s source could not be written: {ex.Message}", ex);
             }
         }
     }

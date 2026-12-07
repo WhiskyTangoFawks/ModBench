@@ -71,7 +71,7 @@ public sealed class DecompilePluginHandler
         var decompiled = await _decompiler.DecompileAsync(loadOrder, plugin, mod.Folder, onParsed: () => { }, CancellationToken.None);
         if (decompiled.Source is not { } source) return ItemAnswer<DecompileRefusal, NoOutcome>.Refused(decompiled.Refusal, decompiled.Message);
 
-        return repository.ReplaceSourceFrom(mark, key, source.Files, source.BinarySha256) switch
+        return repository.ReplaceSourceFrom(mark, key, source.Files) switch
         {
             null => ItemAnswer<DecompileRefusal, NoOutcome>.Landed(default),
             SourceFailure.GitUnavailable gitMissing => ItemAnswer<DecompileRefusal, NoOutcome>.Refused(DecompileRefusal.GitUnavailable, gitMissing.Reason),

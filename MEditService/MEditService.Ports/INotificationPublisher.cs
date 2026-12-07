@@ -18,7 +18,7 @@ public sealed record RowsChangedNotification(PluginAddress Plugin, IReadOnlyList
     : INotification;
 
 /// <summary>A validation changed a plugin as a whole (ADR-0003): re-derived or removed it, its read failed or
-/// recovered while its rows stood, or its changed-outside standing flipped. It names the plugin, not rows.</summary>
+/// recovered while its rows stood. It names the plugin, not rows.</summary>
 public sealed record PluginChangedNotification(PluginAddress Plugin, long Sequence)
     : INotification;
 

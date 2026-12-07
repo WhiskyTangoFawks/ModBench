@@ -262,10 +262,13 @@ internal static class Wire
             [new LoadOrderEntry(plugin, copied, "ReadingMod", Line: 0, Enabled: true, Winning: true)]))
             .EnsureSuccessStatusCode();
 
-        return (await client.Record(formKey)).GetProperty("fields").EnumerateArray()
+        return await client.HeightMax(formKey);
+    }
+
+    internal static async Task<double> HeightMax(this HttpClient client, string formKey) =>
+        (await client.Record(formKey)).GetProperty("fields").EnumerateArray()
             .Single(f => f.GetProperty("metadata").GetProperty("name").GetString() == "HeightMax")
             .GetProperty("value").GetDouble();
-    }
 
     internal static async Task<JsonElement> Body(this HttpResponseMessage response) =>
         await response.Content.ReadFromJsonAsync<JsonElement>();
@@ -296,10 +299,6 @@ internal static class Wire
         var status = await client.GetFromJsonAsync<JsonElement>("/load-order/status");
         await client.AwaitTerminalLoadOrderStatus(status.GetProperty("version").GetInt64());
     }
-
-    internal static async Task<bool> ChangedOutside(this HttpClient client, string name) =>
-        (await client.GetFromJsonAsync<JsonElement>("/plugins/indexing")).EnumerateArray()
-            .Any(plugin => plugin.GetProperty("name").GetString() == name && plugin.GetProperty("changedOutside").GetBoolean());
 
     internal static Task<long> Sequence(this HttpClient client) =>
         client.GetFromJsonAsync<long>("/load-order/sequence");

@@ -1,3 +1,4 @@
+using MEditService.LoadOrder;
 using MEditService.PluginAdapter;
 using MEditService.SourceAdapter;
 using Mutagen.Bethesda;
@@ -15,6 +16,10 @@ public static class TestAdapters
     public static ISourceAdapter Source(TimeProvider time) => new GitSourceAdapter(new UnsavedDocuments(), time);
 
     public static ISourceRepository OpenSourceMod(string modFolder, GameRelease release) =>
-        Source().Open(TestMod.In(modFolder), release)
+        SourceModOf(TestMod.In(modFolder), release)
         ?? throw new InvalidOperationException($"Expected '{modFolder}' to already be a source mod.");
+
+    /// <summary>The repository over <paramref name="provider"/>'s source folder, or null when it is no source mod.</summary>
+    public static ISourceRepository? SourceModOf(PluginProvider.FromMod provider, GameRelease release) =>
+        provider.SourceFolder is { } folder && Source().IsSourceMod(folder) ? Source().OverFolder(provider, release) : null;
 }

@@ -131,7 +131,7 @@ internal static class EndpointMapping
         refusal, RenameSourceRefusal.NoLoadOrder, message,
         r => r switch
         {
-            RenameSourceRefusal.NotAPluginFile or RenameSourceRefusal.TreeNameNotThePlugins => 400,
+            RenameSourceRefusal.NotAPluginFile => 400,
             RenameSourceRefusal.PluginNotLoaded => 404,
             // The request is sound; the plugin's present state refuses it until that state changes.
             RenameSourceRefusal.NotInAMod or RenameSourceRefusal.NameTaken => 409,
@@ -306,14 +306,6 @@ internal static class EndpointMapping
                 LogRefusal(logger, gesture, refusal, message, plugin);
                 return Refusal(refusal, message);
             });
-
-    internal static IResult Answered(string gesture, ILogger logger, PluginAddress plugin, MoveLastWrittenResult result)
-    {
-        if (result.Refusal is not { } refusal) return Results.Ok(new FilesWritten(result.Written));
-
-        LogRefusal(logger, gesture, refusal, result.Message, plugin);
-        return Refusal(refusal, result.Message);
-    }
 
     internal static IResult Answered<T>(string gesture, ILogger logger, string sourceFolder, Answer<T, SourceFolderMoveRefused> answer)
     {

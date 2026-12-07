@@ -302,11 +302,9 @@ export interface MEditClient {
   createPlugin(
     plugin: PluginAddress, folder: string, sourceFolder: string | undefined, flags: readonly string[] | undefined,
   ): Promise<PluginAddress | WriteRefused>;
-  // The changes renaming the plugin source makes over the unsaved documents mEdit holds, and the name its tree is
-  // filed under. A WriteRefused is the call failing or mEdit refusing. Nothing is written.
+  // The changes renaming the plugin source makes over the unsaved documents mEdit holds. A WriteRefused is the call
+  // failing or mEdit refusing. Nothing is written.
   getRenameSourceChanges(plugin: PluginAddress, newName: string, asked: RenameSourceAsked): Promise<RenameSourceChangesOutcome | WriteRefused>;
-  // Moves what Modbench last wrote, filed under `treeName`, to the plugin's new name, once the source rename is applied and saved.
-  moveLastWritten(plugin: PluginAddress, treeName: string, newName: string): Promise<{ moved: true } | WriteRefused>;
   // The source folder's move to `movedTo`, then each of `files` it holds, relative to it, as a rename of its mod moves them. Nothing is written.
   getSourceFolderMoveChanges(sourceFolder: string, movedTo: string, files: readonly SourceMove[]): Promise<SourceChanges | WriteRefused>;
   // What git holds of the source folder follows it, once the move is applied.
@@ -435,7 +433,7 @@ export interface MEditClient {
   clearFilter(): Promise<string | null>;
   getActiveFilter(token?: ReadCancellation): Promise<RecordFilter | null | ReadFailed>;
   /** Every plugin of the load order held, and whether the record index holds its rows yet, or failed to read it. */
-  getPluginsIndexing(plugins?: readonly PluginAddress[], token?: ReadCancellation): Promise<IndexOfPlugin[] | ReadFailed>;
+  getPluginsIndexing(token?: ReadCancellation): Promise<IndexOfPlugin[] | ReadFailed>;
   /** Null when mEdit did not clear the filter. */
   getFilterCleared(token?: ReadCancellation): Promise<FilterCleared | null | ReadFailed>;
 

@@ -623,7 +623,7 @@ public sealed class PluginWriterSaveTests
             var added = FolderEntries.TheOneAddedTo(data.DataFolder, entriesBefore);
             File.Delete(Path.Combine(added, "TestPlugin.esp"));
 
-            return Assert.ThrowsAny<IOException>(() => prep.Commit(TestMarks.Unheld, _ => false));
+            return Assert.IsType<string>(prep.Commit(TestMarks.Unheld, _ => false));
         });
 
         Assert.Equal(before, File.ReadAllBytes(pluginPath));
@@ -889,7 +889,7 @@ public sealed class PluginWriterStringsAtomicityTests : IDisposable
             var added = FolderEntries.TheOneAddedTo(_dataFolder, entriesBefore);
             File.Delete(Directory.GetFiles(Path.Combine(added, "Strings"))[0]);
 
-            return Assert.ThrowsAny<IOException>(() => prep.Commit(TestMarks.Unheld, _ => false));
+            return Assert.IsType<string>(prep.Commit(TestMarks.Unheld, _ => false));
         });
 
         Assert.Equal(before, File.ReadAllBytes(_pluginPath));

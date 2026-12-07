@@ -73,7 +73,7 @@ internal sealed class FakeSourceAdapter : ISourceAdapter
     public string ContentStamp(string text) => throw Unreached();
 
     public SourceFailure? Init(OwnWriteMark mark,
-        string sourceFolder, byte[] buildFile, IReadOnlyList<(IReadOnlyList<TreeFile> Tree, DecompiledPlugin Plugin)> plugins,
+        string sourceFolder, byte[] buildFile, IReadOnlyList<(IReadOnlyList<TreeFile> Tree, PluginAddress Plugin)> plugins,
         IReadOnlyList<FileToCopy> assets, bool commit, (PluginAddress Plugin, TreeCommit Commit)? repair, RootFile? manifest, IReadOnlyList<string> ignored,
         SourceModIn heldIn, ModFolderManifest? modFolderManifest)
     {
@@ -187,8 +187,6 @@ internal sealed class FakeSourceAdapter : ISourceAdapter
         public Answer<SourceChanges, SourceFailure> ChangesToRewrite(PluginAddress plugin, SourceDocument document) =>
             SourceAnswer.Of(new SourceChanges([], [], [new DocumentChange(PathOf(plugin, document.FormKey), document.Body)]));
 
-        public string TreeNameOf(PluginAddress plugin) => plugin.Name;
-
         private static string PathOf(PluginAddress plugin, string formKey) => Path.Combine(plugin.Name, $"{formKey}.json");
 
         public RecordStamps StampsOf(PluginAddress plugin) => throw Unreached();
@@ -252,18 +250,12 @@ internal sealed class FakeSourceAdapter : ISourceAdapter
 
         public Answer<SourceChanges?, SourceFailure> ChangesToMoveFiles(IReadOnlyList<SourceMove> moves) => throw Unreached();
 
-        public SourceFailure? ReplaceSourceFrom(OwnWriteMark mark, PluginAddress plugin, IReadOnlyList<TreeFile> tree, string binarySha256) =>
+        public SourceFailure? ReplaceSourceFrom(OwnWriteMark mark, PluginAddress plugin, IReadOnlyList<TreeFile> tree) =>
             throw Unreached();
 
-        public Answer<IReadOnlyList<AsideTree>, SourceFailure> ReplaceSourceMovingAside(OwnWriteMark mark, PluginAddress plugin, IReadOnlyList<TreeFile> tree, string binarySha256) =>
+        public Answer<IReadOnlyList<AsideTree>, SourceFailure> ReplaceSourceMovingAside(OwnWriteMark mark, PluginAddress plugin, IReadOnlyList<TreeFile> tree) =>
             throw Unreached();
 
-        public SourceFailure? CommitRepair(OwnWriteMark mark, PluginAddress plugin, TreeCommit baseline, TreeCommit repaired, string binarySha256) => throw Unreached();
-
-        public SourceFailure? MoveLastWrittenTo(OwnWriteMark mark, string treeName, string newName) => throw Unreached();
-
-        public Answer<bool, SourceFailure> WriteBinary(OwnWriteMark mark, PluginAddress plugin, string binarySha256, Action write) => throw Unreached();
-
-        public Answer<IReadOnlyList<string>, SourceFailure> LastWrittenBinarySha256s(PluginAddress plugin) => throw Unreached();
+        public SourceFailure? CommitRepair(OwnWriteMark mark, PluginAddress plugin, TreeCommit baseline, TreeCommit repaired) => throw Unreached();
     }
 }

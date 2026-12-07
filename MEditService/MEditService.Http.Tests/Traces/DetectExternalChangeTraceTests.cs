@@ -16,20 +16,13 @@ public sealed class DetectExternalChangeTraceTests : HostedTests
             .WithPlugin(Plugin, mod => mod.Npcs.AddNew(Npc).HeightMax = 0.5f, origin: Origin)
             .BuildScattered();
 
-    private async Task<ScatteredFixtureData> CompiledPlugin()
+    [Fact]
+    public async Task APluginAnotherToolRewrote_IsNamedOnTheStream_AndReadAnew_WhenTheChangeNamesItsFile()
     {
         var fx = Owned(OneMod());
         (await Client.PutLoadOrder(fx)).EnsureSuccessStatusCode();
-        (await Client.VersionInGit(Origin)).EnsureSuccessStatusCode();
         await Client.NextCheck(fx);
-        await Client.PluginReportsCompiledPlugin(Plugin);
-        return fx;
-    }
-
-    [Fact]
-    public async Task APluginAnotherToolRewrote_IsNamedOnTheStream_AndReadAsChangedOutside_WhenTheChangeNamesItsFile()
-    {
-        var fx = await CompiledPlugin();
+        var formKey = await Client.FirstFormKey(Plugin, Origin);
         using var stream = await Client.NotificationStream();
         var path = fx.Plugins.Single(p => p.Origin == Origin).Path;
 
@@ -37,7 +30,7 @@ public sealed class DetectExternalChangeTraceTests : HostedTests
         await Client.SignalChange(path);
 
         await stream.EventsUntil("plugin-changed", NamesThePlugin);
-        await Waits.ReachedAsync(async () => await Client.ChangedOutside(Plugin), "the plugin read as changed outside");
+        await Waits.ReachedAsync(async () => Math.Abs(await Client.HeightMax(formKey) - 0.9) < 0.001, "the plugin read anew");
     }
 
     private static bool NamesThePlugin(JsonElement change) =>

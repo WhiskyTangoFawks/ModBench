@@ -23,7 +23,6 @@ internal sealed class RecordQueries(
 {
     private readonly ILogger _logger = logger;
     private readonly Indexer _index = index;
-    private readonly ChangedOutside _changedOutside = new();
     private readonly IndexAnswer _answer = new(index.RecoverFromInvalidation);
     private readonly LoadOrderHolder _loadOrder = loadOrder;
     private readonly SchemaReflector _schemaReflector = schemaReflector;
@@ -581,8 +580,7 @@ internal sealed class RecordQueries(
             return Dependants.Of(plugin, _loadOrder.Require(), opened);
         });
 
-    public Answer<IReadOnlyList<IndexOfPlugin>, IndexRefused> GetPluginsIndexing(IReadOnlyCollection<PluginAddress>? plugins) =>
-        _answer.Of(() => (IReadOnlyList<IndexOfPlugin>)[.. _index.IndexOfPlugins(plugins).Select(plugin => plugin with { ChangedOutside = _changedOutside.Holds(new PluginAddress(plugin.Name, plugin.Origin)) })]);
+    public Answer<IReadOnlyList<IndexOfPlugin>, IndexRefused> GetPluginsIndexing() => _answer.Of(_index.IndexOfPlugins);
 
     public Answer<PluginIndexedState, IndexRefused> GetPluginIndexedAsOnDisk(PluginAddress plugin) =>
         _answer.Of(() => _index.IndexedState(plugin));
@@ -613,8 +611,6 @@ internal sealed class RecordQueries(
 
     public Answer<RecordFilter?, IndexRefused> GetFilter(CancellationToken cancel) =>
         _answer.Of(() => Reading(_ => filter.Current, cancel));
-
-    public IReadOnlyList<PluginAddress> SetChangedOutside(string origin, IReadOnlyList<string> plugins) => _changedOutside.Replace(origin, plugins);
 
     public FilterCleared? GetFilterCleared() => filter.Cleared;
 

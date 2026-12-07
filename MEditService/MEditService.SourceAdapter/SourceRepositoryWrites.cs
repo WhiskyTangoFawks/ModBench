@@ -194,7 +194,7 @@ internal sealed class SourceRepositoryWrites(
 
     private DocumentChange Document(string fullPath, string text) => new(Path.GetRelativePath(_sourceFolder, fullPath), text);
 
-    internal void ReplaceSourceFrom(string pluginFileName, IReadOnlyList<TreeFile> files, string binarySha256)
+    internal void ReplaceSourceFrom(string pluginFileName, IReadOnlyList<TreeFile> files)
     {
         // A source folder another tool removed is not written back into being.
         if (!SourceRepositoryGit.HoldsSourceMod(_sourceFolder))
@@ -203,11 +203,7 @@ internal sealed class SourceRepositoryWrites(
         var journal = new WriteJournal(_sourceFolder);
         try
         {
-            journal.PutBackOnFailure(() =>
-            {
-                ReplaceTree(journal, _sourceFolder, pluginFileName, files);
-                git.ParkDecompiled(pluginFileName, binarySha256);
-            });
+            journal.PutBackOnFailure(() => ReplaceTree(journal, _sourceFolder, pluginFileName, files));
         }
         finally
         {
@@ -217,7 +213,7 @@ internal sealed class SourceRepositoryWrites(
 
     /// <summary>Moves each of <paramref name="trees"/> into one new folder at the source folder's root, then writes the
     /// plugin's tree; answers each tree's place now and path before, after those an earlier write left aside.</summary>
-    internal IReadOnlyList<AsideTree> ReplaceSourceMovingAside(string pluginFileName, IReadOnlyList<string> trees, IReadOnlyList<TreeFile> files, string binarySha256)
+    internal IReadOnlyList<AsideTree> ReplaceSourceMovingAside(string pluginFileName, IReadOnlyList<string> trees, IReadOnlyList<TreeFile> files)
     {
         if (!SourceRepositoryGit.HoldsSourceMod(_sourceFolder))
             throw SourceStopException.Inaccessible($"'{_sourceFolder}' is no source mod's source folder, so {pluginFileName}'s source has nowhere to go.");
@@ -232,7 +228,6 @@ internal sealed class SourceRepositoryWrites(
                 if (trees.Count > 0) journal.CreateDirectory(aside);
                 foreach (var tree in trees) journal.Move(SourceRepositoryLayout.RootIn(_sourceFolder, tree), Path.Combine(aside, tree));
                 ReplaceTree(journal, _sourceFolder, pluginFileName, files);
-                git.ParkDecompiled(pluginFileName, binarySha256);
             });
         }
         finally
@@ -244,7 +239,7 @@ internal sealed class SourceRepositoryWrites(
 
     /// <summary>Decompile and repair's commits of the plugin's source alone, the baseline then the repair, each unless the
     /// branch holds it, all or nothing: what else is staged stays staged.</summary>
-    internal void CommitRepair(string pluginFileName, TreeCommit baseline, TreeCommit repaired, string binarySha256)
+    internal void CommitRepair(string pluginFileName, TreeCommit baseline, TreeCommit repaired)
     {
         if (!SourceRepositoryGit.HoldsSourceMod(_sourceFolder))
             throw SourceStopException.Inaccessible($"'{_sourceFolder}' is no source mod's source folder, so {pluginFileName}'s source has nowhere to go.");
@@ -272,7 +267,6 @@ internal sealed class SourceRepositoryWrites(
                         if (AnyStaged()) git.Run("commit", "-q", "-m", commit.Message, "--", source);
                     }
                 }
-                git.ParkDecompiled(pluginFileName, binarySha256);
             });
         }
         finally
@@ -400,8 +394,6 @@ internal sealed class SourceRepositoryWrites(
         }
         return moves;
     }
-
-    internal void MoveLastWritten(string from, string to) => git.MoveLastWritten(from, to);
 
     private readonly record struct LeafMoves(IReadOnlyList<(string From, string To)> Moves, string Written);
 

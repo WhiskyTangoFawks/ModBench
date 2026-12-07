@@ -918,6 +918,53 @@ public sealed class FlatRecordDocumentsTests : SourceModOfAFlatRecord
             _modFolder, files);
 }
 
+public sealed class DocumentsOfAnotherModsPluginTests : SourceModOfAFlatRecord
+{
+    [Theory]
+    [InlineData(Verb.RecordByFormKey)]
+    [InlineData(Verb.Put)]
+    [InlineData(Verb.Remove)]
+    [InlineData(Verb.ReplaceSourceFrom)]
+    public void AVerbOnAPluginAnotherModProvides_IsRefusedAndWritesNothing(Verb verb)
+    {
+        var repository = Opened();
+        var before = TreeSnapshot.Of(_modFolder);
+
+        Assert.Throws<ArgumentException>(OnTheOtherModsPlugin(repository, verb));
+
+        Assert.Equal(before, TreeSnapshot.Of(_modFolder));
+    }
+
+    [Fact]
+    public void ARepositoryOpenedForAMod_AnswersThePluginsOfThatMod_ItsNameComparedWithoutCase()
+    {
+        Opened();
+        var repository = TestAdapters.Source().OverFolder(new PluginProvider.FromMod(TestMod.Name.ToUpperInvariant(), _modFolder, _modFolder), GameRelease.Fallout4);
+
+        Assert.Equal(NpcBody, repository.RecordByFormKey(Plugin, NpcFormKey).Value()?.Body);
+    }
+
+    private static Action OnTheOtherModsPlugin(ISourceRepository repository, Verb verb) =>
+        verb switch
+        {
+            Verb.RecordByFormKey => () => repository.RecordByFormKey(TheSameNameFromAnotherMod, NpcFormKey),
+            Verb.Put => () => repository.Put(TheSameNameFromAnotherMod, new SourceDocument(NpcFormKey, "npc_", "Theirs", NpcBody)),
+            Verb.Remove => () => repository.Remove(TheSameNameFromAnotherMod, Npc),
+            Verb.ReplaceSourceFrom => () => repository.ReplaceSourceFrom(TestMarks.Unheld, TheSameNameFromAnotherMod, []),
+            _ => throw new ArgumentOutOfRangeException(nameof(verb), verb, null),
+        };
+
+    private static readonly PluginAddress TheSameNameFromAnotherMod = Plugin with { Origin = "OtherMod" };
+
+    public enum Verb
+    {
+        RecordByFormKey,
+        Put,
+        Remove,
+        ReplaceSourceFrom,
+    }
+}
+
 public sealed class DocumentsOfAPluginNamedInAnotherCaseTests : TreeOfAPluginNamedInAnotherCase
 {
     [Fact]

@@ -357,15 +357,7 @@ function createMockBackend(): http.Server {
         const asked: unknown = JSON.parse(body);
         if (!isRecord(asked) || typeof asked.name !== 'string') throw new Error(`expected a rename body naming a plugin, got: ${body}`);
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ treeName: asked.name, moves: [], deletions: [], documents: [], leftBehind: [] }));
-      });
-      return;
-    }
-    if (method === 'POST' && url === '/plugins/move-last-written') {
-      req.on('data', () => {});
-      req.on('end', () => {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ written: [] }));
+        res.end(JSON.stringify({ moves: [], deletions: [], documents: [], leftBehind: [] }));
       });
       return;
     }

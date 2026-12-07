@@ -36,12 +36,8 @@ public interface ISourceAdapter
     /// <summary>The reads over <paramref name="plugin"/>'s source tree; null when it has none that reads.</summary>
     ISourceRepositoryReads? TreeOf(RegisteredPlugin plugin, GameRelease release);
 
-    /// <summary>The repository over <paramref name="provider"/>'s source folder, or null when the folder is not a source mod and so
-    /// has no source tree to answer from.</summary>
-    ISourceRepository? Open(PluginProvider.FromMod provider, GameRelease release);
-
-    /// <summary>The repository over <paramref name="provider"/>'s source folder, source mod or not. It refuses the last-written
-    /// record of a plugin another mod provides (ADR-0012): a repository knows only its folder.</summary>
+    /// <summary>The repository over <paramref name="provider"/>'s source folder, source mod or not. It refuses a plugin
+    /// another mod provides (ADR-0012): a repository knows only its folder.</summary>
     ISourceRepository OverFolder(PluginProvider.FromMod provider, GameRelease release);
 
     /// <summary>A session over <paramref name="provider"/>'s source folder, reading each of <paramref name="held"/>'s texts in
@@ -78,7 +74,7 @@ public interface ISourceAdapter
     /// <summary>A source folder in the repository <paramref name="heldIn"/> names, and the mod folder's manifest: one commit,
     /// <c>Init &lt;mod&gt;</c>, of the source folder, and in the instance repository that manifest, then any repair.</summary>
     SourceFailure? Init(OwnWriteMark mark,
-        string sourceFolder, byte[] buildFile, IReadOnlyList<(IReadOnlyList<TreeFile> Tree, DecompiledPlugin Plugin)> plugins,
+        string sourceFolder, byte[] buildFile, IReadOnlyList<(IReadOnlyList<TreeFile> Tree, PluginAddress Plugin)> plugins,
         IReadOnlyList<FileToCopy> assets, bool commit, (PluginAddress Plugin, TreeCommit Commit)? repair, RootFile? manifest, IReadOnlyList<string> ignored,
         SourceModIn heldIn, ModFolderManifest? modFolderManifest);
 
@@ -107,6 +103,6 @@ public interface ISourceAdapter
     Answer<SourceChanges, SourceFailure> ChangesToMoveSourceFolder(string sourceFolder, string movedTo, IReadOnlyList<SourceMove> files);
 
     /// <summary>What git holds of the source folder <paramref name="sourceFolder"/> follows it to <paramref name="movedTo"/>:
-    /// its index entries, staged as they were, the refs of what Modbench last wrote, and a submodule's work tree.</summary>
+    /// its index entries, staged as they were, and a submodule's work tree.</summary>
     SourceFailure? FollowSourceFolderMove(OwnWriteMark mark, string sourceFolder, string movedTo);
 }

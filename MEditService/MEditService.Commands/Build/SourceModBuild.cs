@@ -215,7 +215,7 @@ internal sealed class SourceModBuild
         List<PluginAddress> written = [];
         foreach (var (plugin, source) in decompiled)
         {
-            if (!repository.ReplaceSourceMovingAside(mark, plugin.Key, source.Files, source.BinarySha256).Holds(out var aside, out var failure))
+            if (!repository.ReplaceSourceMovingAside(mark, plugin.Key, source.Files).Holds(out var aside, out var failure))
             {
                 var why = $"The build stopped at its decompile, as {plugin.Name}'s plugin source could not be written: {failure.Reason}";
                 return ItemAnswer<BuildRefusal, ModBuildOutcome>.Landed(ModBuildOutcome.Stopped(why) with { Replaced = [.. replaced], Decompiled = written });

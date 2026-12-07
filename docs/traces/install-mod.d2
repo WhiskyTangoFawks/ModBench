@@ -34,7 +34,7 @@ modcommands -> downloads: applied or refusal {class: loadorder}
 instanceadapter -> instanceloader: "the files it wrote, or that it cannot tell which" {class: signal}
 instanceloader -> views: value {class: loadorder}
 instanceloader."mod sync: update-load-order-file"
-instanceloader."the next snapshot: index-load-order; in a built mod, detect-external-change"
+instanceloader."the next value: mod-status · the next snapshot: index-load-order"
 
 refused: "refused, before any write" {
   modcommands -> downloads: "the refusal" {class: loadorder}

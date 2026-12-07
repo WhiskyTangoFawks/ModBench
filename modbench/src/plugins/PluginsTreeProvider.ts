@@ -72,9 +72,6 @@ interface PluginsTreeProviderOptions {
   /** The malformed-plugin scan's other surface, the Problems panel, which needs an instance root
    *  this provider has no business knowing. */
   publishDiagnoses: (reports: PluginDiagnosisReport[]) => void;
-  /** The Changed outside Modbench status's other surface, the Problems panel: a warning for every
-   *  such plugin of those `named`, or of all. */
-  publishChangedOutside: (warnings: readonly PluginProblem[], named?: NamedPlugins) => void;
   /** The Failed to read status's other surface, the Problems panel, for a read a defect in the
    *  plugin's bytes stopped. */
   publishFailedToRead: (errors: readonly PluginProblem[]) => void;
@@ -184,7 +181,6 @@ export class PluginsTreeProvider
       activePlugins: () => this.builtRows().filter((row) => row.kind === 'implicitMaster' || row.plugin.enabled).map(addressOfRow),
       lines: () => this.builtRows().flatMap((row) => (row.kind === 'plugin' ? [addressOfRow(row)] : [])),
       publishDiagnoses: options.publishDiagnoses,
-      publishChangedOutside: options.publishChangedOutside,
       publishFailedToRead: options.publishFailedToRead,
       publishSourceUnreadable: options.publishSourceUnreadable,
       publishSortingErrors: options.publishSortingErrors,

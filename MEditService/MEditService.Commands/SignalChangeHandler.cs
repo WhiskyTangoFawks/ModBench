@@ -4,30 +4,23 @@ using MEditService.SourceAdapter;
 
 namespace MEditService.Commands;
 
-/// <summary>Tells the record index's reader of the plugins the changed paths touch and the source files they name, and
-/// checks their mods for an outside change (ADR-0003). A path none can name checks the disk.</summary>
+/// <summary>Tells the record index's reader of the plugins the changed paths touch and the source files they name
+/// (ADR-0003). A path none can name checks the disk.</summary>
 public sealed class SignalChangeHandler
 {
     private readonly LoadOrderHolder _holder;
     private readonly ISourceAdapter _source;
     private readonly IPluginAdapter _plugins;
-    private readonly ExternalChangeCheck _externalChanges;
 
     // Internal so only CommandHandlers.AddCommandHandlers builds one, like every other handler.
-    internal SignalChangeHandler(LoadOrderHolder holder, ISourceAdapter source, IPluginAdapter plugins, ExternalChangeCheck externalChanges) =>
-        (_holder, _source, _plugins, _externalChanges) = (holder, source, plugins, externalChanges);
+    internal SignalChangeHandler(LoadOrderHolder holder, ISourceAdapter source, IPluginAdapter plugins) =>
+        (_holder, _source, _plugins) = (holder, source, plugins);
 
     public void Signal(IReadOnlyList<string> paths)
     {
-        if (_holder.Held is not { Snapshot: var snapshot })
+        if (_holder.Held is not { Snapshot: var snapshot } || Touched(snapshot, paths) is not { } touched)
         {
             _source.SignalChange(null);
-            return;
-        }
-        if (Touched(snapshot, paths) is not { } touched)
-        {
-            _source.SignalChange(null);
-            _externalChanges.Check(snapshot, snapshot.Plugins);
             return;
         }
         // A plugin's own files read it whole; its source reads the files named.
@@ -40,7 +33,6 @@ public sealed class SignalChangeHandler
                 .Select(plugin => new PluginChange(plugin.Key, [.. plugin.Select(named => named.Path)])),
         ];
         if (changes.Count > 0) _source.SignalChange(changes);
-        _externalChanges.Check(snapshot, touched.Files);
     }
 
     private (List<(RegisteredPlugin Plugin, string Path)> Source, List<RegisteredPlugin> Files)? Touched(LoadOrderSnapshot snapshot, IReadOnlyList<string> paths)

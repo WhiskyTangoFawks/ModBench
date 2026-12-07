@@ -389,7 +389,7 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
         {
             var path = PathOfEmpty(modKey, folder);
             if (!File.Exists(path)) return EmptyPluginTakeBack.Gone;
-            if (PluginBinaryHash.TrailerFormOf(File.ReadAllBytes(path)) != written)
+            if (PluginBinaryHash.OfBytes(File.ReadAllBytes(path)) != written)
                 return EmptyPluginTakeBack.Changed;
 
             File.Delete(path);
@@ -416,7 +416,7 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
         {
             TempName.RemoveLeftovers(folder);
             await WriteAsync(plugin, tempPath, noModKeySync: true);
-            var written = PluginBinaryHash.TrailerFormOf(await File.ReadAllBytesAsync(tempPath));
+            var written = PluginBinaryHash.OfBytes(await File.ReadAllBytesAsync(tempPath));
             File.Move(tempPath, destinationPath, overwrite: false);
             WrittenFiles.Name(destinationPath);
             return PluginAnswer.Of(new EmptyPluginCreated(EmptyPluginWrite.Written, written));

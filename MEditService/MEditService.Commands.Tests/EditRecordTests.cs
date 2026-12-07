@@ -1402,7 +1402,7 @@ public sealed class PersistentAcrossCellsTests : IDisposable
     private static List<string> Group(JsonObject cell, string group) =>
         [.. (cell[group] as JsonArray ?? []).Select(placed => placed.Require()["EditorID"].Require().GetValue<string>())];
 
-    private ISourceRepository Tree => TestAdapters.Source().Open(TestMod.Of(Address(Override), _plugins.FolderOf(Override)), GameRelease.Fallout4).Require();
+    private ISourceRepository Tree => TestAdapters.SourceModOf(TestMod.Of(Address(Override), _plugins.FolderOf(Override)), GameRelease.Fallout4).Require();
 
     private DocumentChange MastersUnsaved(FormKey formKey, string respelled, string with)
     {

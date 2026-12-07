@@ -31,8 +31,6 @@ public sealed class GitSourceAdapter(UnsavedDocuments unsaved, TimeProvider time
     public ISourceRepositoryReads? TreeOf(RegisteredPlugin plugin, GameRelease release) =>
         SourceReads(plugin) ? Over(plugin, release) : null;
 
-    public ISourceRepository? Open(PluginProvider.FromMod provider, GameRelease release) => SourceRepository.Open(provider, release, _memory);
-
     public ISourceRepository OverFolder(PluginProvider.FromMod provider, GameRelease release) => SourceRepository.Over(provider, release, _memory);
 
     public IWriteSession WriteSessionOver(PluginProvider.FromMod provider, GameRelease release, IReadOnlyList<DocumentChange> held) =>
@@ -56,11 +54,11 @@ public sealed class GitSourceAdapter(UnsavedDocuments unsaved, TimeProvider time
     public string ContentStamp(string text) => SourceTreeMemory.ContentStamp(text);
 
     public SourceFailure? Init(OwnWriteMark mark,
-        string sourceFolder, byte[] buildFile, IReadOnlyList<(IReadOnlyList<TreeFile> Tree, DecompiledPlugin Plugin)> plugins,
+        string sourceFolder, byte[] buildFile, IReadOnlyList<(IReadOnlyList<TreeFile> Tree, PluginAddress Plugin)> plugins,
         IReadOnlyList<FileToCopy> assets, bool commit, (PluginAddress Plugin, TreeCommit Commit)? repair, RootFile? manifest, IReadOnlyList<string> ignored,
         SourceModIn heldIn, ModFolderManifest? modFolderManifest)
     {
-        foreach (var (_, plugin) in plugins) mark.RequirePlugin(plugin.Address);
+        foreach (var (_, plugin) in plugins) mark.RequirePlugin(plugin);
         if (repair is { Plugin: var repaired }) mark.RequirePlugin(repaired);
         return SourceFailure.Answer(() => GitInit.Init(sourceFolder, buildFile, plugins, assets, commit, repair, manifest, ignored, heldIn, modFolderManifest));
     }

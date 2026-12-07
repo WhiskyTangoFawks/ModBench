@@ -25,7 +25,7 @@ public sealed class SourceRepositoryStampsTests : IDisposable
     public SourceRepositoryStampsTests()
     {
         PluginBaselines.Init(_modFolder, [PluginBaselines.MetaFor(PluginName)]);
-        _repository = TestAdapters.Source(_clock).Open(TestMod.In(_modFolder), GameRelease.Fallout4).Require();
+        _repository = TestAdapters.Source(_clock).OverFolder(TestMod.In(_modFolder), GameRelease.Fallout4);
         _repository.Put(Plugin, new SourceDocument(NpcFormKey, "npc_", "FixtureNpc", NpcBody)).Wrote();
     }
 

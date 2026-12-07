@@ -128,7 +128,7 @@ public abstract class TestInstance : IDisposable
     /// <summary>The repository over the mod providing <paramref name="plugin"/>, or null when its
     /// folder is not a source mod.</summary>
     public ISourceRepository? RepositoryOf(PluginAddress plugin) =>
-        LoadOrder.ProviderOf(plugin) is PluginProvider.FromMod mod ? TestAdapters.Source().Open(mod, _release) : null;
+        LoadOrder.ProviderOf(plugin) is PluginProvider.FromMod mod ? TestAdapters.SourceModOf(mod, _release) : null;
 
     private void Init(string origin)
     {

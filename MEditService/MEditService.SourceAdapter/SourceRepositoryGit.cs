@@ -7,13 +7,9 @@ using MEditService.RepositoriesLib;
 namespace MEditService.SourceAdapter;
 
 /// <summary>The git repository holding one source folder (ADR-0007), its own or the instance repository: whether it is a
-/// source mod, what it committed, and the refs naming the binary Modbench last wrote.</summary>
+/// source mod, and what it committed.</summary>
 internal abstract class SourceRepositoryGit
 {
-    private const string BinaryTrailer = "Binary-SHA256";
-    private const string EarlierBinaryTrailer = "Earlier-Binary-SHA256";
-    private const string EmptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-
     private readonly string _sourceFolder;
     private readonly string _workTree;
     private readonly string _gitDir;
@@ -59,13 +55,6 @@ internal abstract class SourceRepositoryGit
             entries.Append(CultureInfo.InvariantCulture, $"0 {removed}\t{path}\0{info}\t{to}{path[from.Length..]}\0");
         }
         if (entries.Length > 0) GitCli.RunFed(_gitDir, _workTree, _sourceFolder, entries.ToString(), "update-index", "-z", "--index-info");
-
-        var (fromRefs, toRefs) = (LastCompileRefsOf(from), LastCompileRefsOf(to));
-        foreach (var gitRef in Run("for-each-ref", "--format=%(refname)", fromRefs.TrimEnd('/')).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            SetRef(toRefs + gitRef[fromRefs.Length..], CommitOf(gitRef));
-            SetRef(gitRef, null);
-        }
     }
 
     private protected abstract string SourceFolderInWorkTree { get; }
@@ -359,126 +348,6 @@ internal abstract class SourceRepositoryGit
         return entries;
     }
 
-    internal IReadOnlyList<string> LastWrittenBinarySha256s(string pluginFileName)
-    {
-        if (!HoldsSourceMod(_sourceFolder)) return [];
-
-        if (!TryRun(out var body, "log", "-1", "--format=%B", LastCompileRef(pluginFileName)))
-            return [];
-
-        return [.. ReadTrailers(body, BinaryTrailer), .. ReadTrailers(body, EarlierBinaryTrailer)];
-    }
-
-    internal bool WriteBinary(string pluginFileName, string binarySha256, Action write)
-    {
-        var headSha = HeadCommit();
-        var earlier = LastWrittenBinarySha256s(pluginFileName);
-        ParkTrailers("Compile", pluginFileName, headSha, [$"{BinaryTrailer}: {binarySha256}",
-            .. earlier.Select(sha => $"{EarlierBinaryTrailer}: {sha}")]);
-
-        write();
-
-        // The binary is on disk, so a git failure from here is a record left unfinished, never a
-        // write that did not happen. The ref keeps naming the old and the new binary (ADR-0003).
-        try
-        {
-            ParkTrailers("Compile", pluginFileName, headSha, [$"{BinaryTrailer}: {binarySha256}"]);
-            return true;
-        }
-        catch (SourceStopException)
-        {
-            return false;
-        }
-    }
-
-    /// <summary>The working tree now answers to this binary, as after a landed compile: the plugin it was decompiled
-    /// from, or the malformed plugin it repairs.</summary>
-    internal void ParkDecompiled(string pluginFileName, string binarySha256)
-    {
-        var headSha = HeadCommit();
-        ParkTrailers("Decompile", pluginFileName, headSha, [$"{BinaryTrailer}: {binarySha256}"]);
-    }
-
-    /// <summary>What Modbench last wrote for <paramref name="from"/> becomes <paramref name="to"/>'s, and
-    /// <paramref name="from"/> has none.</summary>
-    internal void MoveLastWritten(string from, string to)
-    {
-        var fromRef = LastCompileRef(from);
-        SetRef(LastCompileRef(to), CommitOf(fromRef));
-        SetRef(fromRef, null);
-    }
-
     private string? CommitOf(string gitRef) =>
         TryRun(out var sha, "rev-parse", "--verify", "--quiet", gitRef) ? sha.Trim() : null;
-
-    // A ref already as asked is left untouched, so a put-back over a move that never reached it does
-    // not need its lock.
-    private void SetRef(string gitRef, string? commitSha)
-    {
-        if (CommitOf(gitRef) == commitSha) return;
-        if (commitSha is not null) Run("update-ref", gitRef, commitSha);
-        else Run("update-ref", "-d", gitRef);
-    }
-
-    // commit-tree is plumbing with no --trailer flag, so the trailer block is hand-written. The
-    // subject names the gesture that made the record. Only the trailers are read, so the commit holds
-    // git's empty tree.
-    private void ParkTrailers(string gesture, string pluginFileName, string? parent, IEnumerable<string> trailers)
-    {
-        var message = string.Join('\n', [$"{gesture}: {pluginFileName}", "", .. trailers]);
-        string[] parentArgs = parent is null ? [] : ["-p", parent];
-        Park(pluginFileName, Run(["commit-tree", EmptyTree, .. parentArgs, "-m", message]).Trim());
-    }
-
-    // The one place the last-compile ref moves.
-    private void Park(string pluginFileName, string commitSha) =>
-        Run("update-ref", LastCompileRef(pluginFileName), commitSha);
-
-    private static IEnumerable<string> ReadTrailers(string body, string key)
-    {
-        var prefix = $"{key}: ";
-        return body.Split('\n')
-            .Where(line => line.StartsWith(prefix, StringComparison.Ordinal))
-            .Select(line => line[prefix.Length..].Trim());
-    }
-
-    // The one place the last-compile ref is built, under the source folder's path, since one repository's source
-    // folders can each hold a plugin of one name (ADR-0012). Each component is percent-encoded, which keeps it injective.
-    private string LastCompileRef(string plugin)
-    {
-        // An empty name is an upstream bug: encoding it would yield a ref ending in "/", which git rejects
-        // too.
-        if (string.IsNullOrEmpty(plugin))
-            throw new ArgumentException("Plugin filename must not be empty.", nameof(plugin));
-
-        return $"{LastCompileRefsOf(SourceFolderInWorkTree)}{EncodeRefComponent(plugin)}";
-    }
-
-    private static string LastCompileRefsOf(string folderInWorkTree) =>
-        $"refs/medit/last-compile/{string.Concat(folderInWorkTree.Split('/', StringSplitOptions.RemoveEmptyEntries).Select(segment => $"{EncodeRefComponent(segment)}/"))}";
-
-    // Percent-encodes every byte outside ASCII alnum/-/_, plus '.' where a literal one would make a
-    // component git rejects (leading, trailing, "..", trailing ".lock"). '%' is always escaped, which
-    // keeps this injective.
-    private static string EncodeRefComponent(string component)
-    {
-        var bytes = System.Text.Encoding.UTF8.GetBytes(component);
-        var endsWithDotLock = bytes.Length >= 5
-            && bytes[^5] == (byte)'.' && bytes[^4] == (byte)'l' && bytes[^3] == (byte)'o'
-            && bytes[^2] == (byte)'c' && bytes[^1] == (byte)'k';
-
-        var sb = new System.Text.StringBuilder(bytes.Length);
-        for (var i = 0; i < bytes.Length; i++)
-        {
-            var b = bytes[i];
-            var isDot = b == (byte)'.';
-            var dotIsSafe = isDot && i != 0 && i != bytes.Length - 1 && bytes[i - 1] != (byte)'.'
-                && !(endsWithDotLock && i == bytes.Length - 5);
-            var safe = (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')
-                || b == '-' || b == '_' || dotIsSafe;
-            if (safe) sb.Append((char)b);
-            else sb.Append('%').Append(b.ToString("X2", System.Globalization.CultureInfo.InvariantCulture));
-        }
-        return sb.ToString();
-    }
 }

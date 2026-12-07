@@ -32,22 +32,11 @@ internal static class PluginEndpoints
             .ProducesProblem(503);
 
         app.MapGet("/plugins/indexing", (IQueries svc) =>
-            EndpointMapping.Ok(svc.GetPluginsIndexing(null)))
+            EndpointMapping.Ok(svc.GetPluginsIndexing()))
             .WithName("GetPluginsIndexing")
             .WithTags(Tag)
             .WithDescription("Every plugin of the load order held, and whether the record index holds its rows yet, or failed to read it with the reason: GET /plugins lists only the plugins opened.")
             .Produces<IReadOnlyList<IndexOfPlugin>>()
-            .ProducesProblem(503);
-
-        app.MapPost("/plugins/indexing", (NamedPluginsRequest request, IQueries svc) =>
-            request.Plugins is not { } plugins || plugins.Any(Unnamed)
-                ? EndpointMapping.BadRequest("Name the plugins, each with a name and an origin.")
-                : EndpointMapping.Ok(svc.GetPluginsIndexing(plugins)))
-            .WithName("GetNamedPluginsIndexing")
-            .WithTags(Tag)
-            .WithDescription("GET /plugins/indexing for only the plugins named, each by name and origin: a cost that follows the plugins named.")
-            .Produces<IReadOnlyList<IndexOfPlugin>>()
-            .ProducesProblem(400)
             .ProducesProblem(503);
 
         // Every mutable plugin in the load order, diagnosed off its original bytes — the
@@ -317,22 +306,8 @@ internal static class PluginEndpoints
                 "moves and the text each document it changes holds afterwards: every FormKey of the plugin follows, in its " +
                 "own source and in every other plugin source. Moves come first, then deletions, then documents, and every " +
                 "path is absolute. Each other plugin source that cannot follow is left behind, saying why. The plugin " +
-                "file, its plugins.txt lines and what Modbench last wrote stay as they are.")
+                "file and its plugins.txt lines stay as they are.")
             .Produces<RenameSourceChanges>()
-            .ProducesProblem(400)
-            .ProducesProblem(404)
-            .ProducesProblem(409)
-            .ProducesProblem(422)
-            .ProducesProblem(500)
-            .ProducesProblem(503);
-
-        app.MapPost("/plugins/move-last-written", MoveLastWritten)
-            .WithName("MoveLastWritten")
-            .WithDescription(
-                "Moves what Modbench last wrote for a plugin to the plugin's new name, once the source rename is applied and saved. " +
-                "Answers each file it wrote.")
-            .WithTags(Tag)
-            .Produces<FilesWritten>()
             .ProducesProblem(400)
             .ProducesProblem(404)
             .ProducesProblem(409)
@@ -452,17 +427,6 @@ internal static class PluginEndpoints
             "Rename source", loggerFactory.CreateLogger(nameof(PluginEndpoints)), plugin, rename.RenameSource(plugin, req.NewName ?? string.Empty, req.NamedByFileName, req.SourceFiles ?? []));
     }
 
-    internal static IResult MoveLastWritten(
-        MoveLastWrittenRequest req, MoveLastWrittenHandler move, ILoggerFactory loggerFactory)
-    {
-        if (RenamedPlugin(req.Name, req.Origin) is not { } plugin || string.IsNullOrWhiteSpace(req.TreeName))
-            return EndpointMapping.BadRequest("Plugin name, origin and tree name are required.");
-
-        return EndpointMapping.Answered(
-            "Move last written", loggerFactory.CreateLogger(nameof(PluginEndpoints)), plugin,
-            move.MoveLastWritten(plugin, req.TreeName, req.NewName ?? string.Empty));
-    }
-
     private static PluginAddress? RenamedPlugin(string? name, string? origin) =>
         string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(origin) ? null : new PluginAddress(name, origin);
 
@@ -560,9 +524,6 @@ internal sealed record MakePatchRequest(
 /// name to this copy, and each file of its source folder a build reads by its name.</summary>
 internal sealed record RenameSourceChangesRequest(
     string Origin, string Name, string NewName, bool NamedByFileName, IReadOnlyList<SourceMove>? SourceFiles = null);
-
-/// <summary>The plugin, the name its tree was filed under before the rename, and the file name its source took.</summary>
-internal sealed record MoveLastWrittenRequest(string Origin, string Name, string TreeName, string NewName);
 
 internal sealed record DecompileRequest(IReadOnlyList<PluginAddress> Plugins, bool Force);
 
