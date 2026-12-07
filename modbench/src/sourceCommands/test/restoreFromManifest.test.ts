@@ -598,7 +598,7 @@ describe('restore from manifest', () => {
       expect([client.calls.map(({ method }) => method), outcome.landed.map(({ mod }) => mod)]).toEqual([BUILT_AND_SWAPPED, ['ModA']]);
     });
 
-    it('is built over the paths its manifest ignores, which its build sends to the trash no more than it records (The manifest, story 11)', async () => {
+    it('is built over the paths its manifest ignores, which restore itself neither writes nor trashes (The manifest, story 11)', async () => {
       const { restore, client, fake } = await sourceMod({}, [], undefined, ['mine.txt']);
 
       const outcome = await restore(['ModA']);
