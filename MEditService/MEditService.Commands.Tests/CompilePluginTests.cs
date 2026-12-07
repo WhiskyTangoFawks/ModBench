@@ -156,6 +156,25 @@ public sealed class CompilePluginHandlerTests : IDisposable
         Assert.Equal(before, File.ReadAllBytes(pluginPath));
     }
 
+    // source.md, Build, story 9: what the record index cannot read is unreadable whatever the codec would say of it.
+    [Theory]
+    [InlineData("no document")]
+    [InlineData(null)]
+    public async Task APluginWhoseSourceTheRecordIndexCannotRead_IsRefusedAsUnreadable_NamingItAndWhy(string? text)
+    {
+        var document = TreeTampering.FileOf(_mod.ModFolder, _mod.Plugin, _mod.NpcIdentity);
+        var named = Path.Combine(Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(document).Require(), "Backup")).FullName, Path.GetFileName(document));
+        if (text is null) File.Copy(document, named);
+        else File.WriteAllText(named = document, text);
+
+        var result = (await _mod.CompileHandler.CompileAsync([_mod.Plugin])).Value();
+
+        var refused = Assert.Single(result.Refused);
+        Assert.Equal(CompileRefusal.PluginSourceUnreadable, refused.Refusal);
+        Assert.StartsWith($"{CompileFixture.PluginName}'s plugin source is unreadable, so it cannot be compiled: ", refused.Message, StringComparison.Ordinal);
+        Assert.Contains(Path.GetRelativePath(_mod.ModFolder, named), refused.Message, StringComparison.Ordinal);
+    }
+
     [Fact, Kind(Kinds.Posix)]
     public async Task APluginWhoseSourceHasTwinFolders_IsRefusedNamingThem_AsUnreadable()
     {
@@ -182,7 +201,7 @@ public sealed class CompilePluginHandlerTests : IDisposable
 
         var result = (await _mod.CompileHandler.CompileAsync([_mod.Plugin])).Value();
 
-        Assert.Equal(CompileRefusal.SourceRegenerable, Assert.Single(result.Refused).Refusal);
+        Assert.Equal(CompileRefusal.PluginSourceUnreadable, Assert.Single(result.Refused).Refusal);
         Assert.Equal(before, File.ReadAllBytes(pluginPath));
     }
 }
