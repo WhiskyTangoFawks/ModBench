@@ -65,6 +65,9 @@ export interface Machine {
   documentsFolder(): Promise<string>;
   /** The name of each running process, as the platform names it. */
   processes(): Promise<string[]>;
+  /** What tells the process running as `pid` from every other that ran as it, undefined when none runs as it; rejects
+   *  when the platform does not say. */
+  processIdentity(pid: number): Promise<string | undefined>;
 }
 
 /** One place Modbench looked for the game folder, and what it found there. */
@@ -980,6 +983,9 @@ export interface InstanceAdapter extends DataFileReads {
   /** Puts `built` in place of `modFolder`, the mod manager's files and each at `kept` moved in, then moves each at
    *  `unchanged` over its copy. Answers the old folder, under its name, when it holds a file, or why not. */
   swapFolder(modFolder: string, built: string, kept: readonly string[], unchanged: readonly string[]): Promise<{ readonly aside?: string } | { readonly refused: string; readonly strandedAt?: string }>;
+  /** Puts the old folder `swapFolder` answered back in place of `modFolder`, with each file the swap moved and each at
+   *  `also`; answers why not. */
+  unswapFolder(modFolder: string, aside: string, also: readonly string[]): Promise<string | undefined>;
   /** Removes a folder `buildFolderFor` made, and all it holds. */
   removeBuildFolder(built: string): Promise<void>;
   /** Puts the package's files, a FOMOD's as `fomod` answers it, in a new folder or the mod's own, trashing each file an

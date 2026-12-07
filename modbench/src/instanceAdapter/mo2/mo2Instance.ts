@@ -35,7 +35,7 @@ import { hashIndexDir, modlistFile, modsDir, profilesDir, settingsFile } from '.
 import { MOD_META_FILE_NAME } from './codecs/metaIni';
 import { parseModlist } from './codecs/modlistText';
 import { textByStamp } from '../files';
-import { buildFolderBeside, buildsRecoveredIn, removeBuildFolder, swapFolder } from '../buildFolders';
+import { buildFoldersOn } from '../buildFolders';
 import { gamePlaceOf } from '../gameFolder/gamePlace';
 import { overlappedGameRoot } from '../gameFolder/pathWithin';
 import type { HostGit } from '../../ports/repository';
@@ -76,11 +76,12 @@ export function mo2InstanceAdapter(options: Mo2InstanceOptions, publisherFile: C
   const showUnfiltered = unfilteredShown(context, publisherFile, fileProblems);
   const followSourceModLines = sourceModLinesFollowed(instanceRoot, fileProblems);
   const followPathTokens = pathTokensFollowed(context, gameFolder, publisherFile);
+  const { recoveredIn, ...buildFolders } = buildFoldersOn(machine, fileProblems, [MOD_META_FILE_NAME]);
   let recovered: Promise<void> | undefined;
   const adapter: ManagerAdapter = {
     names: source.names,
     reading: async (reread, landed) => {
-      await (recovered ??= buildsRecoveredIn(modsDir(instanceRoot)));
+      await (recovered ??= recoveredIn(modsDir(instanceRoot)));
       const reading = await readInstance(source, reread, landed);
       await reading.trustingKept(() => Promise.all([showUnfiltered(), followPathTokens(), followSourceModLines()]));
       return reading;
@@ -103,9 +104,7 @@ export function mo2InstanceAdapter(options: Mo2InstanceOptions, publisherFile: C
     foldersInReach: (folders) => foldersInReach(instanceRoot, folders),
     filesHeldByGit: (folders) => filesHeldByGit(instanceRoot, folders),
     unheldFolderValue: async (folder) => unheldFolderValueOver(adapter, (await filesHeldByGit(instanceRoot, [folder])).get(folder) ?? [], folder),
-    buildFolderFor: buildFolderBeside,
-    swapFolder: (modFolder, built, kept, unchanged) => swapFolder(modFolder, built, [MOD_META_FILE_NAME, ...kept], unchanged),
-    removeBuildFolder,
+    ...buildFolders,
     modValue: (folder, asked, heldByGit) => modValueOver(adapter, folder, asked, heldByGit),
     subscribe: (listener) => context.watch.subscribe(listener),
   };

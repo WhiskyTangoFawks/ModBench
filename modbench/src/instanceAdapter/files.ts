@@ -183,9 +183,10 @@ const isRunning = (pid: number): boolean => {
   }
 };
 
-/** Removes the temps in `dir` whose writing process is gone and that `removable` lets go. A temp with no process id in
- *  its name is kept. */
-export async function removeStaleTempsIn(dir: string, removable = (_temp: string): Promise<boolean> => Promise.resolve(true)): Promise<void> {
+/** Removes the temps in `target`'s folder whose writing process is gone; a write sweeps them before
+ *  starting its own. A temp with no process id in its name is kept. */
+export async function removeStaleTempsFor(target: string): Promise<void> {
+  const dir = dirname(target);
   let names: string[];
   try {
     names = await readdir(dir);
@@ -195,12 +196,9 @@ export async function removeStaleTempsIn(dir: string, removable = (_temp: string
   }
   await Promise.all(
     names.filter((name) => isOwnTemp(name) && !isRunning(tempOwner(name) ?? process.pid))
-      .map(async (name) => { if (await removable(join(dir, name))) await rm(join(dir, name), { recursive: true, force: true }); }),
+      .map((name) => rm(join(dir, name), { recursive: true, force: true })),
   );
 }
-
-/** Removes the stale temps beside `target`, as a write does before starting its own. */
-export const removeStaleTempsFor = (target: string): Promise<void> => removeStaleTempsIn(dirname(target));
 
 // `err`'s message, with the temp path swapped for `target` — the path the caller asked for and
 // the only one it ever saw.
