@@ -111,8 +111,8 @@ async function whyNotUndone(moves: readonly Moved[]): Promise<string | undefined
 
 // An unchanged file that cannot move back stays in the old folder, as its copy holds its bytes. Neither this nor the
 // look below rejects, so neither undoes a swap that is done.
-const movedBack = (aside: string, real: string, path: string): Promise<void> =>
-  renameOver(fsRename, join(aside, path), join(real, path)).catch(() => undefined);
+const movedBack = (aside: string, place: string, path: string): Promise<void> =>
+  renameOver(fsRename, join(aside, path), join(place, path)).catch(() => undefined);
 
 const holdsAFile = (folder: string): Promise<boolean> =>
   readdir(folder, { recursive: true, withFileTypes: true }).then((entries) => entries.some((entry) => !entry.isDirectory()), () => true);
