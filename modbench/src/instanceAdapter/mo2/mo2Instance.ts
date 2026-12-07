@@ -76,7 +76,6 @@ export function mo2InstanceAdapter(options: Mo2InstanceOptions, publisherFile: C
   const showUnfiltered = unfilteredShown(context, publisherFile, fileProblems);
   const followSourceModLines = sourceModLinesFollowed(instanceRoot, fileProblems);
   const followPathTokens = pathTokensFollowed(context, gameFolder, publisherFile);
-  // A build cut off in its swap is recovered at start, before the first reading.
   let recovered: Promise<void> | undefined;
   const adapter: ManagerAdapter = {
     names: source.names,

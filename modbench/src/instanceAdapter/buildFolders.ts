@@ -38,9 +38,9 @@ async function heldIn(temp: string): Promise<{ readonly building: boolean; reado
   return asides === undefined ? undefined : { building: names.some((name) => !isOwnTemp(name)), asides };
 }
 
-// Whether a gone build's temp holds none of the mod folder's files. The swap sets the folder aside, then renames the build
-// into its place: cut off between the two, the folder goes back, as the build did not finish (source.md, Build, story 10).
-// Cut off later, or with a folder in its place again, the temp is kept.
+// Puts back the folder a gone build's swap set aside when it was cut off before the build took its place, as the build did
+// not finish (source.md, Build, story 10); answers whether the temp then holds none of the mod folder's files. One cut
+// off later, or with a folder in the place again, is kept.
 async function removableOncePutBack(temp: string): Promise<boolean> {
   const held = await heldIn(temp);
   if (held === undefined || held.asides.length > 1) return false;
@@ -117,19 +117,19 @@ const movedBack = (aside: string, real: string, path: string): Promise<void> =>
 const holdsAFile = (folder: string): Promise<boolean> =>
   readdir(folder, { recursive: true, withFileTypes: true }).then((entries) => entries.some((entry) => !entry.isDirectory()), () => true);
 
-/** `InstanceAdapter.swapFolder`, moving each file at `carried`. The folder in place goes aside whole, so one cut off
- *  between its two renames has the folder to put back. */
+/** `InstanceAdapter.swapFolder`, moving each file at `carried` once the build is in place, so the folder set aside is whole
+ *  until then. */
 export const swapFolder = (modFolder: string, built: string, carried: readonly string[], unchanged: readonly string[]): ReturnType<InstanceAdapter['swapFolder']> => toldAfter([modFolder], async () => {
   const moves: Moved[] = [];
   try {
-    const real = await placeOf(modFolder);
-    const aside = join(await mkdtemp(ownTempPrefix(dirname(built), 'old-')), basename(real));
-    const held = await movedIfThere(real, aside, moves);
-    await renameOver(fsRename, built, real);
-    moves.push({ from: built, to: real });
+    const place = await placeOf(modFolder);
+    const aside = join(await mkdtemp(ownTempPrefix(dirname(built), 'old-')), basename(place));
+    const held = await movedIfThere(place, aside, moves);
+    await renameOver(fsRename, built, place);
+    moves.push({ from: built, to: place });
     if (!held) return {};
-    for (const path of carried) await movedIfThere(join(aside, path), join(real, path), moves);
-    for (const path of unchanged) await movedBack(aside, real, path);
+    for (const path of carried) await movedIfThere(join(aside, path), join(place, path), moves);
+    for (const path of unchanged) await movedBack(aside, place, path);
     return await holdsAFile(aside) ? { aside } : {};
   } catch (err) {
     const back = await whyNotUndone(moves);

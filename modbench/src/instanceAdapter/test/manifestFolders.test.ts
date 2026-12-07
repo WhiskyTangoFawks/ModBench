@@ -233,7 +233,7 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     expect(Object.values(await filesUnder(left))).toContain('old');
   });
 
-  it('keeps a folder whose swap was cut off as it moved the mod folder\'s files into the build', async () => {
+  it('keeps a folder whose swap was cut off as it moved the mod folder\'s files into the build in its place', async () => {
     const { adapter, folder } = building();
     const left = await cutOff(adapter, folder, 3);
 
@@ -287,10 +287,14 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     expect([await filesUnder(folder), await filesUnder(swapped.aside)]).toEqual([AS_IT_WAS, { 'Mod.esp': 'old' }]);
   });
 
-  it('leaves the mod folder as it was, each file kept moved back, when the build cannot take its place, naming why', async () => {
+  it.each([
+    ['the build cannot take its place', 1],
+    ['a file kept cannot move into the build once in its place', 3],
+  ])('leaves the mod folder as it was, each file kept in it, when %s, naming why', async (_, renames) => {
     const { adapter, folder } = building();
     const built = await adapter.buildFolderFor(folder);
-    vi.mocked(rename).mockImplementationOnce(renamed).mockImplementationOnce(renamed).mockImplementationOnce(renamed).mockRejectedValueOnce(new Error('EBUSY'));
+    for (let i = 0; i < renames; i++) vi.mocked(rename).mockImplementationOnce(renamed);
+    vi.mocked(rename).mockRejectedValueOnce(new Error('EBUSY'));
 
     const swapped = await adapter.swapFolder(folder, built, ['logs/run.log'], []);
 
@@ -300,7 +304,7 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
   it('names where the mod folder\'s files are when it cannot take its place nor put them back', async () => {
     const { adapter, folder } = building();
     const built = await adapter.buildFolderFor(folder);
-    vi.mocked(rename).mockImplementationOnce(renamed).mockImplementationOnce(renamed).mockRejectedValueOnce(new Error('EBUSY')).mockRejectedValueOnce(new Error('EPERM'));
+    vi.mocked(rename).mockImplementationOnce(renamed).mockRejectedValueOnce(new Error('EBUSY')).mockRejectedValueOnce(new Error('EPERM'));
 
     const swapped = await adapter.swapFolder(folder, built, [], []);
 
