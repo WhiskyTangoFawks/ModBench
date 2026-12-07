@@ -11,7 +11,7 @@ import { fakeInstallationFileReader } from '../../test/support/fakeInstallationF
 import { mo2InstanceHolding } from '../../test/support/instanceOnDisk';
 import { isOwnTemp } from '../../repositoriesLib/wholeWrites';
 import { fileProblemsFake } from '../../test/support/fileProblemsFake';
-import { onWindows } from '../../test/support/platform';
+import { onPosix, onWindows } from '../../test/support/platform';
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
@@ -138,8 +138,10 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
   ));
   const building = (machine: Partial<Machine> = {}) => {
     const problems = fileProblemsFake();
-    const instance = mo2InstanceHolding({ 'mods/Mod/meta.ini': 'the mod manager wrote this', 'mods/Mod/Mod.esp': 'old', 'mods/Mod/logs/run.log': 'the game wrote this' }, { machine, fileProblems: problems });
-    return { ...instance, folder: join(instance.root, 'mods', 'Mod'), problems: problems.held };
+    const logged: string[] = [];
+    const log = { info: (line: string) => { logged.push(line); }, warn: () => {}, error: () => {} };
+    const instance = mo2InstanceHolding({ 'mods/Mod/meta.ini': 'the mod manager wrote this', 'mods/Mod/Mod.esp': 'old', 'mods/Mod/logs/run.log': 'the game wrote this' }, { machine, fileProblems: problems, log });
+    return { ...instance, folder: join(instance.root, 'mods', 'Mod'), problems: problems.held, logged };
   };
   const AS_IT_WAS = { 'meta.ini': 'the mod manager wrote this', 'Mod.esp': 'old', 'logs/run.log': 'the game wrote this' };
   const renamed = async (from: PathLike, to: PathLike): Promise<void> => (await vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')).rename(from, to);
@@ -188,15 +190,17 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
 
   const TO_ASIDE = (): unknown => vi.mocked(rename).mockImplementationOnce(renamed);
   const TO_A_FILE_IN_PLACE = (): unknown => vi.mocked(rename).mockImplementationOnce(renamed).mockImplementationOnce(renamed).mockImplementationOnce(renamed);
-  const cutOffAfter = async (adapter: InstanceAdapter, folder: string, renamesThrough: () => unknown): Promise<string> => {
+  const cutOff = async (adapter: InstanceAdapter, folder: string, renamesThrough: () => unknown): Promise<string> => {
     const built = await adapter.buildFolderFor(folder);
     await writeFile(join(built, 'Mod.esp'), 'new');
     renamesThrough();
     vi.mocked(rename).mockRejectedValueOnce(new Error('cut off')).mockRejectedValueOnce(new Error('cut off'));
     const swapped = await adapter.swapFolder(folder, built, ['logs/run.log'], []);
     assert('strandedAt' in swapped, JSON.stringify(swapped));
-    return leftByAGoneBuild(built);
+    return dirname(built);
   };
+  const cutOffAfter = async (adapter: InstanceAdapter, folder: string, renamesThrough: () => unknown): Promise<string> =>
+    leftByAGoneBuild(join(await cutOff(adapter, folder, renamesThrough), 'Mod'));
   const leftByAGoneBuild = async (built: string): Promise<string> => {
     const left = join(dirname(dirname(built)), basename(dirname(built)).replace(String(process.pid), String(process.ppid)));
     await renamed(dirname(built), left);
@@ -247,6 +251,56 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     await adapter.buildFolderFor(folder);
 
     expect([await filesUnder(folder), await leftIn(folder, left)]).toEqual([{ ...AS_IT_WAS, 'logs/new.log': 'the game wrote this meanwhile' }, false]);
+  });
+
+  it('keeps what a swap cut off set aside when another program changed a file the build made in its place, naming the file in the Problems panel', async () => {
+    const { adapter, folder, problems } = building();
+    const left = await cutOffAfter(adapter, folder, TO_A_FILE_IN_PLACE);
+    await writeFile(join(folder, 'Mod.esp'), 'the user edited this');
+
+    await adapter.buildFolderFor(folder);
+
+    expect([(await filesUnder(folder))['Mod.esp'], await leftIn(folder, left), problems.get(left)?.[0]?.message])
+      .toEqual(['the user edited this', true, expect.stringContaining("'Mod.esp'")]);
+  });
+
+  it('puts the mod folder back when this process runs as the build that is gone, as after a restart', async () => {
+    let identity = 'before the restart';
+    const { adapter, folder } = building({ processIdentity: () => Promise.resolve(identity) });
+    const left = await cutOff(adapter, folder, TO_ASIDE);
+    identity = 'after the restart';
+
+    await adapter.buildFolderFor(folder);
+
+    expect([await filesUnder(folder), await leftIn(folder, left)]).toEqual([AS_IT_WAS, false]);
+  });
+
+  it('says in the Output which mod folder it put back', async () => {
+    const { adapter, folder, logged } = building();
+    await cutOffAfter(adapter, folder, TO_ASIDE);
+
+    await adapter.reading();
+
+    expect(logged).toEqual([expect.stringContaining(`'${await realpath(folder)}'`)]);
+  });
+
+  it('puts the mod folder back once when a build and a reading both meet what a swap cut off set aside', async () => {
+    const { adapter, folder, problems } = building();
+    await cutOffAfter(adapter, folder, TO_ASIDE);
+
+    await Promise.all([adapter.reading(), adapter.buildFolderFor(folder)]);
+
+    expect([await filesUnder(folder), problems.size]).toEqual([AS_IT_WAS, 0]);
+  });
+
+  onPosix.it('names in the Problems panel a link among the mods it cannot follow to recover beside its folder', async () => {
+    const { adapter, root, problems } = building();
+    const link = join(root, 'mods', 'Loop');
+    await symlink(link, link);
+
+    await adapter.reading();
+
+    expect(problems.get(link)?.[0]?.message).toContain('ELOOP');
   });
 
   it('puts the mod folder back as it was when a build that is gone swapped it, each file unchanged moved back, before its old folder reached the trash', async () => {

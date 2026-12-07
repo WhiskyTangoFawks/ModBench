@@ -2,6 +2,7 @@ import { basename, join } from 'node:path';
 import { buildFoldersOn } from '../../instanceAdapter/buildFolders';
 import { fakeMachine } from './fakeMachine';
 import { fileProblemsFake } from './fileProblemsFake';
+import { SILENT_LOG } from '../../ports/log';
 import { isManifestPath } from '../../repositoriesLib/manifestPath';
 import { textHash } from '../../instanceAdapter/fileContents/contentDigest';
 import { pluginKey } from '../../loadOrderFileCodec/pluginsText';
@@ -309,7 +310,7 @@ export function fakeInstanceAdapter(reading: InstanceReading = readingFixture(),
   const rereads: Reread[] = [];
   let readings = 0;
   let readingFailure: string | undefined;
-  const buildFolders = buildFoldersOn(fakeMachine(), fileProblemsFake(), ['meta.ini']);
+  const buildFolders = buildFoldersOn(fakeMachine(), fileProblemsFake(), SILENT_LOG, ['meta.ini']);
 
   const write = <T>(call: AdapterCall, run: () => T): Promise<T> => {
     calls.push(call);

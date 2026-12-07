@@ -206,10 +206,10 @@ describe('the machine Modbench runs on', () => {
   it('tells a running process from this one, and from none once it exits, though another may then run as its id', async () => {
     const program = await runningProgram('program.exe');
 
-    const running = await Promise.all([thisMachine.processIdentity(program.pid), thisMachine.processIdentity(process.pid)]);
+    const [first, again, own] = await Promise.all([program.pid, program.pid, process.pid].map((pid) => thisMachine.processIdentity(pid)));
     await program.stop();
 
-    expect([running[0] !== undefined && running[0] !== running[1], await thisMachine.processIdentity(program.pid)]).toEqual([true, undefined]);
+    expect([first !== undefined && first === again && first !== own, await thisMachine.processIdentity(program.pid)]).toEqual([true, undefined]);
   });
 
   it.each([

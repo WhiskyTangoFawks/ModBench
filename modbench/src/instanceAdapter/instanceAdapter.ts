@@ -737,7 +737,7 @@ export interface TakenNames {
 
 export interface InstanceAdapter extends DataFileReads {
   /** The instance in one generation, reading again what `reread` asks for, held against `landed`. An empty mod order is
-   *  read again after a settle. The first puts back each mod folder a cut-off swap set aside (ADR-0003). */
+   *  read again after a settle. The first, and each while a problem stands, recovers cut-off swaps (ADR-0003). */
   reading(reread?: Reread, landed?: InstanceReading): Promise<InstanceReading>;
   /** The profile the mod manager's configuration selects now. */
   activeProfile(): Promise<string>;
@@ -983,8 +983,8 @@ export interface InstanceAdapter extends DataFileReads {
   /** Puts `built` in place of `modFolder`, the mod manager's files and each at `kept` moved in, then moves each at
    *  `unchanged` over its copy. Answers the old folder, under its name, when it holds a file, or why not. */
   swapFolder(modFolder: string, built: string, kept: readonly string[], unchanged: readonly string[]): Promise<{ readonly aside?: string } | { readonly refused: string; readonly strandedAt?: string }>;
-  /** Puts the old folder `swapFolder` answered back in place of `modFolder`, with each file the swap moved and each the
-   *  build did not make; answers why not. */
+  /** Puts the old folder `swapFolder` answered back in place of `modFolder`, with each file in its place the build did
+   *  not make as it made it; answers why not. */
   unswapFolder(modFolder: string, aside: string): Promise<string | undefined>;
   /** Removes a folder `buildFolderFor` made, and all it holds. */
   removeBuildFolder(built: string): Promise<void>;

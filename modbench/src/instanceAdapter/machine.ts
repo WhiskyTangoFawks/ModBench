@@ -61,7 +61,7 @@ async function linuxProcessIdentity(pid: number): Promise<string | undefined> {
 }
 
 const windowsProcessIdentity = async (pid: number): Promise<string | undefined> => {
-  const script = `$p = Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}'; if ($p) { $p.CreationDate.ToFileTimeUtc() }`;
+  const script = `$p = Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}' -ErrorAction Stop; if ($p) { $p.CreationDate.ToFileTimeUtc() }`;
   const { stdout } = await execFileAsync('powershell', ['-NoProfile', '-Command', script], { windowsHide: true });
   return stdout.trim() || undefined;
 };
