@@ -101,7 +101,7 @@ describe('RecordPanel — the file\'s column', () => {
 
   it('opens no editor in its own column when its plugin\'s copy cannot be written', async () => {
     renderPanel(twoCompiledPlugin, {
-      plugins: bothCompiledPlugin.map(p => ({ ...p, pluginSourceUnreadable: { reason: 'Its folder is gone.', decompileRepairs: true } })),
+      plugins: bothCompiledPlugin.map(p => ({ ...p, pluginSourceUnreadable: { reason: 'Twin folders.', paths: ['/source/plugin-source/A.esp'] } })),
       fileColumn: 'MyMod.esp|ModA',
     });
     await waitFor(() => expect(screen.getByText('File Name')).toBeInTheDocument());

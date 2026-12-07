@@ -93,8 +93,6 @@ internal sealed class TreeCompile(SchemaReflector schemaReflector, IPluginAdapte
         internal static Words Of(PluginTreeFiles tree) => tree.OnDisk ? Compile : Make;
     }
 
-    internal static PluginCompileOutcome SourceDoesNotParse(PluginAddress plugin, SourceFailure unread) => Unparsed(plugin, unread, Words.Compile);
-
     private static PluginCompileOutcome Unparsed(PluginAddress plugin, SourceFailure unread, Words words) =>
         PluginCompileOutcome.Refused(
             unread.DecompileRepairs ? words.Regenerable : CompileRefusal.SourceDoesNotParse,

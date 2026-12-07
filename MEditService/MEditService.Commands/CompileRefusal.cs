@@ -14,10 +14,10 @@ public enum CompileRefusal
     /// <summary>The plugin is in no source mod, so it has no source; the way out is init.</summary>
     PluginNotCompiledPlugin,
 
-    /// <summary>The plugin's source cannot be read, and regenerating it would not clear that.</summary>
+    /// <summary>The plugin's source cannot be read; the way out is fixing what does not read.</summary>
     PluginSourceUnreadable,
 
-    /// <summary>The plugin's source cannot be read or is refused, and regenerating it from the plugin would clear that.</summary>
+    /// <summary>Compile refuses the plugin's source, and regenerating it from the plugin would clear that.</summary>
     SourceRegenerable,
 
     /// <summary>Another plugin source of the mod has the same name but for case, which one mod folder cannot hold on
@@ -39,7 +39,8 @@ public enum CompileRefusal
     /// Mutagen writes no bytes for, or would not read back; the way out is editing what the refusal names.</summary>
     SourceValueDropped,
 
-    /// <summary>Two source files claim one FormKey; which to keep is the user's call.</summary>
+    /// <summary>Two records given, or two source files the record index's read lets through, claim one FormKey; which to keep is
+    /// the user's call.</summary>
     FormKeyCollision,
 
     /// <summary>A plugin whose header flag, light or medium, limits its FormIDs holds a native FormID outside

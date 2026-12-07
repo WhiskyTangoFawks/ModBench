@@ -34,5 +34,6 @@ public sealed record LoadOrderStatusNotification(LoadOrderStatus Status) : INoti
 /// client to trash. The next make there names again each one still aside.</summary>
 public sealed record FilesSetAsideNotification(string Folder, IReadOnlyList<string> Paths) : INotification;
 
-/// <summary>Why a compiled plugin's source does not read, and whether decompile gets past it.</summary>
-public sealed record UnreadableSource(string Reason, bool DecompileRepairs);
+/// <summary>Why a plugin's source does not read, and where that is: the absolute paths of the documents the reason names, else
+/// of the plugin's folder in its plugin source (plugins.md, A row, Plugin).</summary>
+public sealed record UnreadableSource(string Reason, IReadOnlyList<string> Paths);

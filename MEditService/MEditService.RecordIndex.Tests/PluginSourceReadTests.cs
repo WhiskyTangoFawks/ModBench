@@ -356,11 +356,11 @@ public sealed class FailedReadStateTests : IDisposable
     }
 
     [Theory]
-    [InlineData(typeof(InvalidOperationException), "the codec broke", "the codec broke", true)]
-    [InlineData(typeof(InvalidOperationException), "", "could not be read", true)]
-    [InlineData(typeof(IOException), "the file is held", "the file is held", false)]
-    [InlineData(typeof(UnauthorizedAccessException), "the file is held", "the file is held", false)]
-    public void ATreeWhoseReadThrows_SaysWhy_NeverBlank_AndWhetherDecompileRepairsIt(Type thrown, string message, string expected, bool repairs)
+    [InlineData(typeof(InvalidOperationException), "the codec broke", "the codec broke")]
+    [InlineData(typeof(InvalidOperationException), "", "could not be read")]
+    [InlineData(typeof(IOException), "the file is held", "the file is held")]
+    [InlineData(typeof(UnauthorizedAccessException), "the file is held", "the file is held")]
+    public void ATreeWhoseReadThrows_SaysWhy_NeverBlank_OnThePluginsFolder(Type thrown, string message, string expected)
     {
         SourceMods.Init(Plugin);
         void Throw()
@@ -374,7 +374,7 @@ public sealed class FailedReadStateTests : IDisposable
 
         var unreadable = index.PluginResponseOf(Plugin.Key)?.PluginSourceUnreadable.Require();
         Assert.Contains(expected, unreadable?.Reason, StringComparison.Ordinal);
-        Assert.Equal(repairs, unreadable?.DecompileRepairs);
+        Assert.Equal([PluginSourceRoot.In(Plugin.ModFolderOf(), Plugin.Name)], unreadable?.Paths);
     }
 
     [Fact]
@@ -739,20 +739,23 @@ public sealed class PluginSourceUnreadableTests : IDisposable
         var unreadable = index.PluginResponseOf(Plugin)?.PluginSourceUnreadable.Require();
         Assert.Contains(PluginName.ToUpperInvariant(), unreadable?.Reason, StringComparison.Ordinal);
         Assert.Contains(PluginName.ToLowerInvariant(), unreadable?.Reason, StringComparison.Ordinal);
-        Assert.False(unreadable?.DecompileRepairs);
+        Assert.Equal([SourceRoot], unreadable?.Paths);
         var unread = await index.Queries.Hold([HandedPlugin.ReadBackSource(Plugin)], CancellationToken.None);
         Assert.Contains(PluginName.ToUpperInvariant(), unread, StringComparison.Ordinal);
         Assert.Contains(PluginName.ToLowerInvariant(), unread, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void APluginSourceThatFailsItsRead_SaysWhichFileStoppedIt()
+    public void APluginSourceThatFailsItsRead_SaysWhichFileStoppedIt_OnEachFile()
     {
+        var document = NpcDocument;
         var backup = BackupOfTheNpcDocumentClaimingItsFormKeyAgain();
 
         using var index = Reconciled();
 
-        Assert.Contains(Path.GetFileName(backup), index.PluginResponseOf(Plugin)?.PluginSourceUnreadable?.Reason, StringComparison.Ordinal);
+        var unreadable = index.PluginResponseOf(Plugin)?.PluginSourceUnreadable;
+        Assert.Contains(Path.GetFileName(backup), unreadable?.Reason, StringComparison.Ordinal);
+        Assert.Equivalent(new[] { document, backup }, unreadable?.Paths, strict: true);
     }
 
     [Fact]
