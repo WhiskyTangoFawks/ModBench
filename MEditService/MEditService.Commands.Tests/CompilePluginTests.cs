@@ -130,7 +130,7 @@ public sealed class CompilePluginHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task APluginWhoseSourceIsUnreadable_IsRefusedBeforeAnyWrite_AsRegenerable()
+    public async Task APluginItsBuiltModsPluginSourceHoldsNoFolderFor_IsRefusedBeforeAnyWrite_AsHavingNoPluginSource_NamingDecompile()
     {
         var pluginPath = Path.Combine(_mod.ModFolder, CompileFixture.PluginName);
         var before = File.ReadAllBytes(pluginPath);
@@ -139,11 +139,8 @@ public sealed class CompilePluginHandlerTests : IDisposable
         var result = (await _mod.CompileHandler.CompileAsync([_mod.Plugin])).Value();
 
         var refused = Assert.Single(result.Refused);
-        Assert.Equal(CompileRefusal.SourceRegenerable, refused.Refusal);
-        Assert.Equal(
-            $"{CompileFixture.PluginName}'s plugin source is unreadable, so it cannot be compiled: " +
-            $"plugin-source holds no folder for {CompileFixture.PluginName}.",
-            refused.Message);
+        Assert.Equal(CompileRefusal.NoSource, refused.Refusal);
+        Assert.Equal($"{CompileFixture.PluginName} has no plugin source, so it cannot be compiled. Decompile it to make its plugin source.", refused.Message);
         Assert.Equal(before, File.ReadAllBytes(pluginPath));
     }
 

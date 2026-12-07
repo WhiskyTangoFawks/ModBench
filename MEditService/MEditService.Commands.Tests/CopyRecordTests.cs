@@ -1214,16 +1214,13 @@ public sealed class UnreadableCopySourceTests : IDisposable
     }
 }
 
-public sealed class UnreadablePluginSourceTests
+public sealed class NoPluginSourceCopyTests
 {
-    private static void DeleteTheSourceOf(string modFolder, string pluginFileName) =>
-        Directory.Delete(PluginSourceRoot.In(modFolder, pluginFileName), recursive: true);
-
     [Fact]
-    public void CopyingFromAPlugin_WhoseSourceIsUnreadable_ReadsItsPluginFile()
+    public void CopyingFromAPlugin_ItsBuiltModsPluginSourceHoldsNoFolderFor_ReadsItsPluginFile()
     {
         using var mod = ContainerCopyFixture.CreateWithCompiledPluginSource();
-        DeleteTheSourceOf(mod.SourceModFolder, ContainerCopyFixture.SourcePluginName);
+        Directory.Delete(PluginSourceRoot.In(mod.SourceModFolder, ContainerCopyFixture.SourcePluginName), recursive: true);
 
         var result = mod.CopyHandler.CopySync([new RecordAt(mod.SourcePlugin, mod.FlatNpc.ToString())], CopyMode.Override, [mod.DestinationPlugin], replace: false);
 

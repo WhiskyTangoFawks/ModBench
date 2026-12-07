@@ -30,11 +30,15 @@ internal sealed class PluginCompileService(
         if (registered.Provider is not PluginProvider.FromMod mod || !source.IsSourceMod(registered))
             return PluginCompileOutcome.Refused(CompileRefusal.PluginNotCompiledPlugin, $"{plugin.Name} is not a compiled plugin, so there is no source to compile.");
 
-        if (source.WhySourceDoesNotRead(registered) is { } why)
+        switch (source.WhySourceDoesNotRead(registered))
         {
-            return PluginCompileOutcome.Refused(
-                why.DecompileRepairs ? CompileRefusal.SourceRegenerable : CompileRefusal.PluginSourceUnreadable,
-                $"{plugin.Name}'s plugin source is unreadable, so it cannot be compiled: {why.Reason}");
+            case SourceFailure.NotCarried:
+                return PluginCompileOutcome.Refused(
+                    CompileRefusal.NoSource, $"{plugin.Name} has no plugin source, so it cannot be compiled. Decompile it to make its plugin source.");
+            case { } why:
+                return PluginCompileOutcome.Refused(
+                    why.DecompileRepairs ? CompileRefusal.SourceRegenerable : CompileRefusal.PluginSourceUnreadable,
+                    $"{plugin.Name}'s plugin source is unreadable, so it cannot be compiled: {why.Reason}");
         }
 
         // One repository for the whole pass, so the tree it answers from is read once.

@@ -758,12 +758,14 @@ public sealed class PluginSourceUnreadableTests : IDisposable
     [Fact]
     public void ACopyInAPluginThatIsNotActiveAndWhoseSourceIsUnreadable_IsRenderedFromItsPluginFile()
     {
-        File.Delete(Path.Combine(_entry.ModFolderOf(), PluginSourceRoot.HeaderDocument(PluginName)));
+        File.WriteAllText(NpcDocument, File.ReadAllText(NpcDocument).Replace(NpcEditorId, "EditedInTheTree", StringComparison.Ordinal));
+        BackupOfTheNpcDocumentClaimingItsFormKeyAgain();
         using var index = Indexes.Reconciled(_fixture.DataFolder, [_entry with { Enabled = false }], _fixture.InstanceRoot);
 
         var rendered = index.Queries.GetRenderedDocument(Plugin, _npc).Value();
 
         Assert.Contains(NpcEditorId, rendered?.Text);
+        Assert.DoesNotContain("EditedInTheTree", rendered?.Text);
     }
 
     [Fact]

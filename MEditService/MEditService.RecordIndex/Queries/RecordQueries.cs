@@ -508,23 +508,20 @@ internal sealed class RecordQueries(
     internal static CopyDocument CopyDocumentAt(DocumentFile file) =>
         new(file.IsContainersDocument ? CopyDocumentKind.ContainersFile : CopyDocumentKind.OwnFile, file.Path);
 
-    // A compiled plugin copy's file may have been renamed outside Modbench (ADR-0003), so its name is the tree's: the
+    // A copy read from its tree may have its file renamed outside Modbench (ADR-0003), so its name is the tree's: the
     // name of its carrying record's document.
     private Answer<string, SourceFailure> RenderedFileName(PluginAddress plugin, RecordIdentity identity, RecordIdentity carrying)
     {
-        var snapshot = _loadOrder.Require();
-        if (snapshot.Plugin(plugin) is not { } registered || !source.IsSourceMod(registered)
-            || source.Over(registered, snapshot.GameRelease) is not { } compiledPlugin)
-        {
-            return source.FileNameOf(identity, snapshot.GameRelease);
-        }
-        return compiledPlugin.FileNameOf(plugin, carrying).Then(name => SourceAnswer.Of(name ?? source.FileNameOf(identity, snapshot.GameRelease)));
+        var release = _loadOrder.Require().GameRelease;
+        if (TreeOf(plugin) is not { } tree) return source.FileNameOf(identity, release);
+        return tree.FileNameOf(plugin, carrying).Then(name => SourceAnswer.Of(name ?? source.FileNameOf(identity, release)));
     }
 
+    // A tree that stopped the read is not the copy's document: its rows came from the plugin (editor.md, The document, story 9).
     private ISourceRepositoryReads? TreeOf(PluginAddress plugin)
     {
         var snapshot = _loadOrder.Require();
-        return snapshot.Plugin(plugin) is { } registered ? source.TreeOf(registered, snapshot.GameRelease) : null;
+        return snapshot.Plugin(plugin) is { } registered && _index.WhyTreeStopped(plugin) is null ? source.TreeOf(registered, snapshot.GameRelease) : null;
     }
 
     public Answer<RecordOfFileAnswer, IndexRefused> GetRecordOfFile(string path) =>
