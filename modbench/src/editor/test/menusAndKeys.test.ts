@@ -1165,7 +1165,7 @@ describe('the destination pick', () => {
     plugin('Patch.esp', 'PatchMod', 5),
     plugin('NonCompiledPlugin.esp', 'NonSourceMod', 6, { isCompiledPlugin: false }),
     plugin('ReadOnly.esp', 'ReadOnlyMod', 7, { isImmutable: true }),
-    plugin('Unreadable.esp', 'UnreadableMod', 8, { pluginSourceUnreadable: { reason: 'Its folder is gone.', decompileRepairs: true } }),
+    plugin('Unreadable.esp', 'UnreadableMod', 8, { pluginSourceUnreadable: { reason: 'Twin folders.', paths: ['/source/plugin-source/A.esp'] } }),
     plugin('Other.esp', 'OtherMod', 9),
   ];
   const labels = async (asked: Promise<readonly QuickPickItemLike[]>) => (await asked).map(({ label }) => label);

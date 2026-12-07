@@ -14,7 +14,7 @@ public enum CompileRefusal
     /// <summary>The plugin is in no source mod, so it has no source; the way out is init.</summary>
     PluginNotCompiledPlugin,
 
-    /// <summary>The plugin's source cannot be read, and regenerating it would not clear that.</summary>
+    /// <summary>The plugin's source cannot be read; the way out is fixing what does not read.</summary>
     PluginSourceUnreadable,
 
     /// <summary>The plugin's source cannot be read or is refused, and regenerating it from the plugin would clear that.</summary>

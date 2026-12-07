@@ -55,8 +55,7 @@ const failed: RowScene = [[A], (facts) => facts.reconciled([], { failures: [fail
 const lackingMasters = (...ghosts: string[]): RowScene => [[A], (facts) => facts.reconciled([held({ masters: ghosts })])];
 const loadsBeforeB: RowScene = [[A, B], (facts) => facts.reconciled([held(), held(B)]), A_AFTER_B];
 const unreadable = reconciledWith({ hasParseFailure: true });
-const sourceUnreadable = reconciledWith({ pluginSourceUnreadable: { reason: 'Its folder is gone.', decompileRepairs: true } });
-const sourceUnreadableForGood = reconciledWith({ pluginSourceUnreadable: { reason: 'Twin folders.', decompileRepairs: false } });
+const sourceUnreadable = reconciledWith({ pluginSourceUnreadable: { reason: 'Twin folders.', paths: ['/source/plugin-source/A.esp'] } });
 const malformed: RowScene = [[A], (facts) => facts.reconciled([held()], { diagnoses: [diagnosis('first'), diagnosis('second')] })];
 
 describe('the facts mEdit answers of each plugin, read at a reconcile', () => {
@@ -254,9 +253,9 @@ describe('the facts read again as mEdit\'s change event names plugins', () => {
   ])('publishes a plugin whose plugin source is unreadable to the Problems panel on %s', async (_what, read) => {
     const facts = factsOver([A]);
 
-    await read(facts, [heldA({ pluginSourceUnreadable: { reason: 'Its folder is gone.', decompileRepairs: true } })]);
+    await read(facts, [heldA({ pluginSourceUnreadable: { reason: 'Twin folders.', paths: ['/source/plugin-source/A.esp'] } })]);
 
-    expect(sourceOf(host.problems('modbench-source-unreadable'))).toEqual(['/mods/SomeMod/A.esp']);
+    expect(sourceOf(host.problems('modbench-source-unreadable'))).toEqual(['/source/plugin-source/A.esp']);
   });
 });
 
@@ -419,9 +418,7 @@ describe('the status table (plugins.md, A row, Plugin)', () => {
     ['one sorting warning', loadsBeforeB, 'warning', '1 warning', [LOAD_AFTER_LINE]],
     ['unreadable records', unreadable, 'error', 'unreadable records', ['This plugin holds a record that could not be read into its document.']],
     ['plugin source unreadable', sourceUnreadable, 'error', 'plugin source unreadable',
-      ['read-only', 'Plugin source unreadable: Its folder is gone. Its records are those of its plugin file, until decompile writes its source.']],
-    ['plugin source unreadable that decompile does not repair', sourceUnreadableForGood, 'error', 'plugin source unreadable',
-      ['read-only', 'Plugin source unreadable: Twin folders. Its records are those of its plugin file.']],
+      ['read-only', 'Plugin source unreadable: Twin folders. Its records are those of its plugin file until its plugin source reads.']],
     ['malformed', malformed, 'warning', 'malformed', ['Malformed: first; second']],
   ])('%s', async (_label, scene, icon, words, tooltipLines) => {
     const facts = await over(scene);
@@ -441,7 +438,7 @@ describe('the status table (plugins.md, A row, Plugin)', () => {
     const facts = factsOver([B, A], { masterlist: A_AFTER_B });
 
     await facts.reconciled([
-      held({ isMaster: true, masters: ['Ghost.esm'], hasParseFailure: true, pluginSourceUnreadable: { reason: 'Its folder is gone.', decompileRepairs: true } }),
+      held({ isMaster: true, masters: ['Ghost.esm'], hasParseFailure: true, pluginSourceUnreadable: { reason: 'Twin folders.', paths: ['/source/plugin-source/A.esp'] } }),
       held(B),
     ], { failures: [failure('Malformed record')], diagnoses: [diagnosis('first'), diagnosis('second')] });
 
@@ -702,13 +699,13 @@ describe('what a row shows of its plugin, as data for the agent (agent.md, Any a
 
 describe('an answer for named plugins changes only theirs (ADR-0029, Consequences, bullet 5)', () => {
   it('drops the unreadable source of a named plugin mEdit\'s answer leaves out, and keeps the others\'', async () => {
-    const sourceGone = (name: string) => held({ name, pluginSourceUnreadable: { reason: 'Its folder is gone.', decompileRepairs: false } });
+    const sourceGone = (name: string) => held({ name, pluginSourceUnreadable: { reason: 'Twin folders.', paths: [`/source/plugin-source/${name}`] } });
     const facts = factsOver([A, B]);
     await facts.reconciled([sourceGone('A.esp'), sourceGone('B.esp')]);
 
     await facts.changed([], [A]);
 
-    expect(host.problems('modbench-source-unreadable').map(([path]) => path)).toEqual(['/mods/SomeMod/B.esp']);
+    expect(host.problems('modbench-source-unreadable').map(([path]) => path)).toEqual(['/source/plugin-source/B.esp']);
   });
 
   it('takes the masters of a named plugin and keeps the others\'', async () => {

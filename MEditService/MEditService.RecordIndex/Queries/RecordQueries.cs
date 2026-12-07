@@ -71,8 +71,8 @@ internal sealed class RecordQueries(
     }
 
     private UnreadableSource WhyUnreadable(RegisteredPlugin plugin) =>
-        source.WhySourceDoesNotRead(plugin) is { } failure ? UnreadableSources.Of(failure)
-        : _index.WhyTreeStopped(plugin.Key) ?? UnreadableSources.Unknown;
+        source.WhySourceDoesNotRead(plugin) is { } failure ? UnreadableSources.Of(failure, plugin, source)
+        : _index.WhyTreeStopped(plugin.Key) ?? UnreadableSources.Unknown(plugin, source);
 
     // The header is not a browsable record type: it stays a schemas.Keys entry so GetCompare
     // resolves it by FormKey, but both browse paths below exclude it.

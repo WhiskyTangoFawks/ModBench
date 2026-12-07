@@ -2349,7 +2349,7 @@ export interface components {
         };
         UnreadableSource: {
             reason: string;
-            decompileRepairs: boolean;
+            paths: string[];
         };
         UnsavedDocumentRequest: {
             path: string;

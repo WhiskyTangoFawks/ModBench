@@ -455,7 +455,7 @@ public sealed class CompilePluginRefusalTests : IDisposable
     }
 
     [Fact]
-    public async Task Compile_WithAContainerDirectoryHoldingTwoDocumentsNoneNamedForIt_RefusesNamingTheDirectory()
+    public async Task Compile_WithAContainerDirectoryHoldingTwoDocumentsNoneNamedForIt_IsRefusedAsUnreadable_NamingTheDirectory()
     {
         using var mod = SourceModFixture.CompiledPlugin("Cells.esp", "CellsMod", plugin =>
         {
@@ -472,12 +472,13 @@ public sealed class CompilePluginRefusalTests : IDisposable
         var answer = (await mod.CompileHandler.CompileAsync([mod.Plugin])).Value();
 
         var refused = Assert.Single(answer.Refused);
-        Assert.Equal(CompileRefusal.SourceRegenerable, refused.Refusal);
+        Assert.Equal(CompileRefusal.PluginSourceUnreadable, refused.Refusal);
+        Assert.StartsWith("Cells.esp's plugin source is unreadable", refused.Message, StringComparison.Ordinal);
         Assert.Contains(Path.GetRelativePath(mod.ModFolder, directory), refused.Message, StringComparison.Ordinal);
     }
 
     [Fact, Kind(Kinds.Posix)]
-    public async Task Compile_WithAFolderOfItsSourceItCannotList_IsRefusedAsNotParsing()
+    public async Task Compile_WithAFolderOfItsSourceItCannotList_IsRefusedAsUnreadable()
     {
         var folder = Path.GetDirectoryName(TreeTampering.FileOf(_mod.ModFolder, _mod.Plugin, _mod.NpcIdentity)).Require();
         FileModes.Set(folder, "000");
@@ -486,7 +487,7 @@ public sealed class CompilePluginRefusalTests : IDisposable
             var answer = (await _mod.CompileHandler.CompileAsync([_mod.Plugin])).Value();
 
             var refused = Assert.Single(answer.Refused);
-            Assert.Equal(CompileRefusal.SourceDoesNotParse, refused.Refusal);
+            Assert.Equal(CompileRefusal.PluginSourceUnreadable, refused.Refusal);
         }
         finally
         {

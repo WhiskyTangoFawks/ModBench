@@ -29,6 +29,10 @@ public interface ISourceAdapter
     /// source. Null when it reads, and when its mod is not a source mod.</summary>
     SourceFailure? WhySourceDoesNotRead(RegisteredPlugin plugin);
 
+    /// <summary>The plugin's folder in its mod source's plugin source, as the load order spells it, there or not; null when no
+    /// mod source provides it.</summary>
+    string? PluginSourceFolderOf(RegisteredPlugin plugin);
+
     /// <summary>The reads over the source folder of the mod providing <paramref name="plugin"/>, tree or not; null
     /// when no source mod provides it. One serves a batch, so what it learns of the tree is learned once.</summary>
     ISourceRepositoryReads? Over(RegisteredPlugin plugin, GameRelease release);

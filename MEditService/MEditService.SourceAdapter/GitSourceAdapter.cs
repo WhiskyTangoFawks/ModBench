@@ -24,6 +24,9 @@ public sealed class GitSourceAdapter(UnsavedDocuments unsaved, TimeProvider time
 
     public SourceFailure? WhySourceDoesNotRead(RegisteredPlugin plugin) => SourceRepository.WhySourceDoesNotRead(plugin);
 
+    public string? PluginSourceFolderOf(RegisteredPlugin plugin) =>
+        plugin.Provider is PluginProvider.FromMod { SourceFolder: { } sourceFolder } ? SourceRepositoryLayout.RootIn(sourceFolder, plugin.Name) : null;
+
     public ISourceRepositoryReads? Over(RegisteredPlugin plugin, GameRelease release) =>
         plugin.Provider is PluginProvider.FromMod { SourceFolder: not null } mod ? SourceRepository.Over(mod, release, _memory).Over(Files()) : null;
 

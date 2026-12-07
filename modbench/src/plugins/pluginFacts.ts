@@ -14,7 +14,8 @@ import type { PluginShown } from '../drivingLib/pluginsShown';
 /** A diagnostic on one plugin's file, as the Problems panel shows it. */
 export type PluginProblem = Pick<PluginDiagnosisReport, 'plugin' | 'origin' | 'text'>;
 
-export type SourceUnreadableProblem = PluginProblem & { decompileRepairs: boolean };
+/** Why a plugin source does not read, on the files that say where (plugins.md, A row, Plugin). */
+export type SourceUnreadableProblem = PluginProblem & { paths: readonly string[] };
 
 export type StatusKind = 'notRestored' | 'failedToRead' | 'sortingErrors' | 'unreadableRecords' | 'sourceUnreadable' | 'malformed' | 'sortingWarnings';
 
@@ -75,7 +76,7 @@ interface PluginRead {
 
 const sourceUnreadableOf = (p: PluginMetadata): SourceUnreadableProblem | undefined => p.pluginSourceUnreadable == null ? undefined : {
   plugin: p.name, origin: p.origin, text: `Plugin source unreadable: ${p.pluginSourceUnreadable.reason}`,
-  decompileRepairs: p.pluginSourceUnreadable.decompileRepairs,
+  paths: p.pluginSourceUnreadable.paths,
 };
 
 const laterFailureOf = (p: PluginMetadata): string | undefined => p.laterReadFailure == null ? undefined
@@ -116,8 +117,7 @@ const unreadableRecords = (held: boolean): PluginStatus | undefined => !held ? u
 const sourceUnreadable = (unreadable: UnreadableSource | undefined): PluginStatus | undefined => unreadable === undefined ? undefined
   : {
     kind: 'sourceUnreadable', words: 'plugin source unreadable',
-    tooltipLine: `Plugin source unreadable: ${unreadable.reason} Its records are those of its plugin file`
-      + (unreadable.decompileRepairs ? ', until decompile writes its source.' : '.'),
+    tooltipLine: `Plugin source unreadable: ${unreadable.reason} Its records are those of its plugin file until its plugin source reads.`,
   };
 
 const malformed = (diagnoses: readonly PluginDiagnosisReport[]): PluginStatus | undefined => diagnoses.length === 0 ? undefined

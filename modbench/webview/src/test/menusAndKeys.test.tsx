@@ -65,7 +65,7 @@ describe('RecordPanel — column header native right-click menu', () => {
   it.each([
     ['an editable compiled plugin in a source mod', { isCompiledPlugin: true, isImmutable: false }, { ModA: 'sourceMod' }, { editable: true, inMod: 'sourceMod' }],
     ['a compiled plugin whose plugin source is unreadable, in a non-source mod',
-      { isCompiledPlugin: true, pluginSourceUnreadable: { reason: 'Its folder is gone.', decompileRepairs: true } }, { ModA: 'nonSourceMod' },
+      { isCompiledPlugin: true, pluginSourceUnreadable: { reason: 'Twin folders.', paths: ['/source/plugin-source/A.esp'] as string[] } }, { ModA: 'nonSourceMod' },
       { editable: false, inMod: 'nonSourceMod' }],
     ['a plugin the game provides', { isCompiledPlugin: false, isImmutable: true }, {}, { editable: false, inMod: 'none' }],
   ] as const)('the header of %s carries whether delete applies and the repository state of its origin\'s mod', async (_what, facts, modsByOrigin, expected) => {

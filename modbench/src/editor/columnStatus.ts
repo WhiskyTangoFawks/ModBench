@@ -29,10 +29,6 @@ export interface Standing {
 const versionInGit = gestureName('modbench.mod.versionInGit', '“Version in Git”');
 const decompile = gestureName('modbench.plugin.decompile', '“Decompile Plugin”');
 
-const unreadableReason = ({ reason, decompileRepairs }: UnreadableSource): Message =>
-  (decompileRepairs
-    ? phrase`${reason} Its records are its plugin file’s. ${decompile}${viewOnly(', in this header’s menu,')} makes it editable.`
-    : `${reason} Its records are its plugin file’s.`);
 
 export const NO_STANDING: Standing = { overriddenBy: null, notActive: false };
 
@@ -60,7 +56,7 @@ export function copyStatusMessage(copy: CopyFacts, plugin: PluginFacts | undefin
   if (unreadable != null) {
     return {
       label: '(read-only)',
-      reason: unreadableReason(unreadable),
+      reason: `${unreadable.reason} Its records are its plugin file’s until its plugin source reads.`,
     };
   }
   return null;
