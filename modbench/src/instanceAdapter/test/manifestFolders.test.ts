@@ -161,6 +161,7 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
 
   it.each([
     ['removes each folder a build that is gone left before its swap, which holds only what it built', 'Mod', false],
+    ['removes each folder a build that is gone left before its swap set the mod folder aside', '.medit_tmp_2000000000_old-y', false],
     ['keeps each folder a build that is gone left in its swap, which can hold the mod folder\'s files', '.medit_tmp_2000000000_old-y/Mod', true],
   ])('is made once it %s', async (_, inside, kept) => {
     const { adapter, folder } = building();
@@ -183,17 +184,62 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     expect((await readdir(dirname(folder))).includes(basename(left))).toBe(true);
   });
 
-  it('keeps a folder whose swap was cut off as it moved the mod folder\'s files into it', async () => {
-    const { adapter, folder } = building();
+  // The cut: the swap's process is gone once `renames` of its renames went through, and none after.
+  const cutOff = async (adapter: InstanceAdapter, folder: string, renames: number): Promise<string> => {
     const built = await adapter.buildFolderFor(folder);
-    vi.mocked(rename).mockImplementationOnce(renamed).mockRejectedValueOnce(new Error('EBUSY')).mockRejectedValueOnce(new Error('EPERM'));
-    await adapter.swapFolder(folder, built, ['logs/run.log'], []);
-    const left = join(dirname(folder), basename(dirname(built)).replace(String(process.pid), '2000000000'));
+    await writeFile(join(built, 'Mod.esp'), 'new');
+    for (let i = 0; i < renames; i++) vi.mocked(rename).mockImplementationOnce(renamed);
+    vi.mocked(rename).mockRejectedValueOnce(new Error('cut off')).mockRejectedValueOnce(new Error('cut off'));
+    const swapped = await adapter.swapFolder(folder, built, ['logs/run.log'], []);
+    assert('strandedAt' in swapped, JSON.stringify(swapped));
+    const left = join(dirname(dirname(built)), basename(dirname(built)).replace(String(process.pid), '2000000000'));
     await renamed(dirname(built), left);
+    return left;
+  };
+  const NEXT: [string, (adapter: InstanceAdapter, folder: string) => Promise<unknown>][] = [
+    ['the next build', (adapter, folder) => adapter.buildFolderFor(folder)],
+    ['the next start', (adapter) => adapter.reading()],
+  ];
+
+  it.each(NEXT)('puts the mod folder back as it was at %s, when a build that is gone was cut off between its swap\'s two renames', async (_, next) => {
+    const { adapter, folder } = building();
+    const left = await cutOff(adapter, folder, 1);
+
+    await next(adapter, folder);
+
+    expect([await filesUnder(folder), (await readdir(dirname(folder))).includes(basename(left))]).toEqual([AS_IT_WAS, false]);
+  });
+
+  it.each(NEXT)('puts back at %s the folder a link names, cut off as it swapped, under the name it had', async (_, next) => {
+    const { adapter, folder, root } = building();
+    const stored = join(root, 'elsewhere', 'Stored');
+    await mkdir(dirname(stored));
+    await renamed(folder, stored);
+    await symlink(stored, folder, 'junction');
+    const left = await cutOff(adapter, folder, 1);
+
+    await next(adapter, folder);
+
+    expect([await filesUnder(stored), (await readdir(dirname(stored))).includes(basename(left))]).toEqual([AS_IT_WAS, false]);
+  });
+
+  it('keeps the mod folder set aside by a swap cut off between its renames once a folder is in its place again', async () => {
+    const { adapter, folder } = building();
+    const left = await cutOff(adapter, folder, 1);
+    await mkdir(folder);
 
     await adapter.buildFolderFor(folder);
 
-    expect(await filesUnder(left)).toMatchObject({ 'Mod/meta.ini': 'the mod manager wrote this' });
+    expect(Object.values(await filesUnder(left))).toContain('old');
+  });
+
+  it('keeps a folder whose swap was cut off as it moved the mod folder\'s files into the build', async () => {
+    const { adapter, folder } = building();
+    const left = await cutOff(adapter, folder, 3);
+
+    await adapter.buildFolderFor(folder);
+
+    expect(Object.values(await filesUnder(left))).toContain('the game wrote this');
   });
 
   it('leaves nothing beside the mod folder when it cannot be made', async () => {

@@ -35,7 +35,7 @@ import { hashIndexDir, modlistFile, modsDir, profilesDir, settingsFile } from '.
 import { MOD_META_FILE_NAME } from './codecs/metaIni';
 import { parseModlist } from './codecs/modlistText';
 import { textByStamp } from '../files';
-import { buildFolderBeside, removeBuildFolder, swapFolder } from '../buildFolders';
+import { buildFolderBeside, buildsRecoveredIn, removeBuildFolder, swapFolder } from '../buildFolders';
 import { gamePlaceOf } from '../gameFolder/gamePlace';
 import { overlappedGameRoot } from '../gameFolder/pathWithin';
 import type { HostGit } from '../../ports/repository';
@@ -76,9 +76,12 @@ export function mo2InstanceAdapter(options: Mo2InstanceOptions, publisherFile: C
   const showUnfiltered = unfilteredShown(context, publisherFile, fileProblems);
   const followSourceModLines = sourceModLinesFollowed(instanceRoot, fileProblems);
   const followPathTokens = pathTokensFollowed(context, gameFolder, publisherFile);
+  // A build cut off in its swap is recovered at start, before the first reading.
+  let recovered: Promise<void> | undefined;
   const adapter: ManagerAdapter = {
     names: source.names,
     reading: async (reread, landed) => {
+      await (recovered ??= buildsRecoveredIn(modsDir(instanceRoot)));
       const reading = await readInstance(source, reread, landed);
       await reading.trustingKept(() => Promise.all([showUnfiltered(), followPathTokens(), followSourceModLines()]));
       return reading;
