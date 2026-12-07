@@ -62,8 +62,8 @@ internal sealed class SourceRepository : ISourceRepository
     internal static bool HasPluginSource(RegisteredPlugin plugin) =>
         plugin.Provider is PluginProvider.FromMod mod && PluginSourceIn(new PluginPlace(mod.Name, mod.Folder, mod.SourceFolder), plugin.Name) is not null;
 
-    /// <summary>The plugin source a source mod's <paramref name="place"/> holds for <paramref name="pluginFileName"/>: a tree spelled as
-    /// it without case, read or not, or a plugin source that cannot be listed to say it holds none. Null when it holds none.</summary>
+    /// <summary>What a source mod's <paramref name="place"/> holds for <paramref name="pluginFileName"/>: a tree spelled as it without
+    /// case, read or not, or its plugin source, when that cannot be listed to say it holds none.</summary>
     internal static PluginSourceHeld? PluginSourceIn(PluginPlace place, string pluginFileName)
     {
         if (place.SourceFolder is not { } sourceFolder || !IsSourceMod(sourceFolder)) return null;
