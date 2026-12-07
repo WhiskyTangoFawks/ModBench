@@ -60,14 +60,17 @@ internal sealed class SourceRepository : ISourceRepository
         plugin.Provider is PluginProvider.FromMod { SourceFolder: { } sourceFolder } && HoldsTreeFor(sourceFolder, plugin.Name);
 
     internal static bool HasPluginSource(RegisteredPlugin plugin) =>
-        plugin.Provider is PluginProvider.FromMod { SourceFolder: { } sourceFolder } && HoldsPluginSourceNamed(sourceFolder, plugin.Name);
+        plugin.Provider is PluginProvider.FromMod mod && PluginSourceIn(new PluginPlace(mod.Name, mod.Folder, mod.SourceFolder), plugin.Name) is not null;
 
-    /// <summary>Whether a source mod's plugin source holds a tree spelled as <paramref name="pluginFileName"/> without case, one that
-    /// reads or not; true when its plugin source cannot be listed to say it holds none (Never silently wrong).</summary>
-    internal static bool HoldsPluginSourceNamed(string sourceFolder, string pluginFileName) =>
-        IsSourceMod(sourceFolder)
-        && (!SourceFailure.Answer<IReadOnlyList<string>>(() => SourceRepositoryLayout.TreesNamedIn(sourceFolder, pluginFileName)).Holds(out var named, out _)
-            || named.Count > 0);
+    /// <summary>The plugin source a source mod's <paramref name="place"/> holds for <paramref name="pluginFileName"/>: a tree spelled as
+    /// it without case, read or not, or a plugin source that cannot be listed to say it holds none. Null when it holds none.</summary>
+    internal static PluginSourceHeld? PluginSourceIn(PluginPlace place, string pluginFileName)
+    {
+        if (place.SourceFolder is not { } sourceFolder || !IsSourceMod(sourceFolder)) return null;
+        if (!SourceFailure.Answer(() => SourceRepositoryLayout.TreesNamedIn(sourceFolder, pluginFileName)).Holds(out var named, out var unlisted))
+            return new PluginSourceHeld(place.Name, unlisted.Reason);
+        return named.Count > 0 ? new PluginSourceHeld(place.Name, null) : null;
+    }
 
     internal static bool HoldsTreeFor(string sourceFolder, string pluginFileName) =>
         IsSourceMod(sourceFolder) && SourceRepositoryLayout.TreeNameIn(sourceFolder, pluginFileName).Holds(out _, out _);

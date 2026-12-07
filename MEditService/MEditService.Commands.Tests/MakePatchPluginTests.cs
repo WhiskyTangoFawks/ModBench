@@ -314,7 +314,7 @@ public sealed class MakePatchPluginHandlerTests : IDisposable
     }
 
     [Fact, Kind(Kinds.Posix)]
-    public async Task APatchInABuiltModWhosePluginSourceCannotBeListed_IsRefusedAsOneWithPluginSource()
+    public async Task APatchInABuiltModWhosePluginSourceCannotBeListed_IsRefused_SayingModbenchCannotReadIt_AndWhy()
     {
         using var compiled = new CompileFixture();
         var holder = new LoadOrderHolder();
@@ -329,7 +329,10 @@ public sealed class MakePatchPluginHandlerTests : IDisposable
                 .Make(CompileFixture.Origin, Patch, [], []);
 
             Assert.False(made.Holds(out _, out var refused));
-            Assert.Equal(PluginCreateRefusal.CompiledPlugin, Assert.IsType<PatchRefused.AsCreate>(refused).Refusal);
+            var asCreate = Assert.IsType<PatchRefused.AsCreate>(refused);
+            Assert.Equal(PluginCreateRefusal.CompiledPlugin, asCreate.Refusal);
+            Assert.StartsWith($"Modbench cannot read the plugin source of '{compiled.ModFolder}', so {Patch} was not made: ", asCreate.Message, StringComparison.Ordinal);
+            Assert.Contains(pluginSource, asCreate.Message, StringComparison.Ordinal);
             Assert.False(File.Exists(Path.Combine(compiled.ModFolder, Patch)));
         }
         finally

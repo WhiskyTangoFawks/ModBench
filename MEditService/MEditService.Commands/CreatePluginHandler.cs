@@ -123,10 +123,13 @@ public sealed class CreatePluginHandler
         var release = loadOrder.GameRelease;
         if (!HeaderOf(plugin.Name, release, flags).Holds(out var header, out var refused)) return refused;
         var (modKey, chosenFlags) = header;
-        if (_source.PlacesHoldingPluginSourceOf([new PluginPlace(plugin.Origin, folder, sourceFolder)], plugin.Name).Count > 0)
+        if (_source.PlacesHoldingPluginSourceOf([new PluginPlace(plugin.Origin, folder, sourceFolder)], plugin.Name) is [{ WhyUnreadable: var why }])
         {
             return new PluginCreateRefused(
-                PluginCreateRefusal.CompiledPlugin, $"'{sourceFolder}' already holds plugin source for {plugin.Name}, so it was not created.");
+                PluginCreateRefusal.CompiledPlugin,
+                why is null
+                    ? $"'{sourceFolder}' already holds plugin source for {plugin.Name}, so it was not created."
+                    : $"Modbench cannot read the plugin source of '{sourceFolder}', so {plugin.Name} was not created: {why}");
         }
 
         if (!(await _adapter.CreateAndWriteAsync(mark, modKey, folder, release, chosenFlags)).Holds(out var created, out var failure))

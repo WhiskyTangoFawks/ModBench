@@ -335,7 +335,7 @@ internal sealed class RecordQueries(
                 : new IndexRefused(IndexRefusal.NameRefused, $"{name} is not a plugin file name.");
         });
 
-    public Answer<IReadOnlyList<string>, IndexRefused> GetPlacesHoldingPluginSource(string name) =>
+    public Answer<IReadOnlyList<PluginSourceHeld>, IndexRefused> GetPlacesHoldingPluginSource(string name) =>
         _answer.Of(() => source.PlacesHoldingPluginSourceOf(_loadOrder.Require().Places, name));
 
     public Answer<IReadOnlyList<RecordTypeChoice>?, IndexRefused> GetChildRecordTypes(

@@ -118,6 +118,27 @@ public sealed class CreatePluginHandlerTests : IDisposable
             (result, string.Join(", ", SourceModTree.Records(folder, first)), File.Exists(Path.Combine(folder, name))));
     }
 
+    [Fact, Kind(Kinds.Posix)]
+    public async Task CreatePlugin_InASourceModWhosePluginSourceCannotBeListed_IsRefused_SayingModbenchCannotReadIt_AndWhy()
+    {
+        var folder = await SourceModWith("UnlistedMod", "First.esp");
+        var pluginSource = Path.Combine(folder, "plugin-source");
+        FileModes.Set(pluginSource, "000");
+        try
+        {
+            var result = (await Create("Second.esp", folder, "UnlistedMod")).Refused();
+
+            Assert.Equal(PluginCreateRefusal.CompiledPlugin, result.Refusal);
+            Assert.StartsWith($"Modbench cannot read the plugin source of '{folder}', so Second.esp was not created: ", result.Message, StringComparison.Ordinal);
+            Assert.Contains(pluginSource, result.Message, StringComparison.Ordinal);
+            Assert.False(File.Exists(Path.Combine(folder, "Second.esp")));
+        }
+        finally
+        {
+            FileModes.Set(pluginSource, "700");
+        }
+    }
+
     [Fact]
     public async Task CreatePlugin_WhoseSourceCannotBeWritten_TakesBackTheFileItWrote_AndWritesNothing()
     {

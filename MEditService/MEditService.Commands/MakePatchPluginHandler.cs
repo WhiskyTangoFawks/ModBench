@@ -39,11 +39,13 @@ public sealed class MakePatchPluginHandler
 
         var plugin = new PluginAddress(name, place.Name);
         var registered = CreatePluginHandler.RegisteredIn(_adapter, plugin, new PluginProvider.FromMod(place.Name, place.Folder, place.SourceFolder));
-        if (_source.PlacesHoldingPluginSourceOf([place], name).Count > 0)
+        if (_source.PlacesHoldingPluginSourceOf([place], name) is [{ WhyUnreadable: var why }])
         {
             return new PatchRefused.AsCreate(
                 PluginCreateRefusal.CompiledPlugin,
-                $"'{place.SourceFolder}' holds plugin source for {name}, and its next compile would overwrite the plugin, so {name} was not made.");
+                why is null
+                    ? $"'{place.SourceFolder}' holds plugin source for {name}, and its next compile would overwrite the plugin, so {name} was not made."
+                    : $"Modbench cannot read the plugin source of '{place.SourceFolder}', so {name} was not made: {why}");
         }
         if (!replace && _adapter.HeldAt(registered.Path) is { } held) return new PatchRefused.AsCreate(PluginCreateRefusal.FileExists, FileAt(place, held, name));
 

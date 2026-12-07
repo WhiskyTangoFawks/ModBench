@@ -715,7 +715,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Each place of the held load order, by its origin, whose plugin source holds the plugin of that name, compared without case, with or without its file: a create there refuses. */
+        /** @description Each place of the held load order, by its origin, whose plugin source holds the plugin of that name, compared without case, with or without its file, or cannot be listed to say, and then why: a create there refuses. */
         get: operations["GetPlacesHoldingPluginSource"];
         put?: never;
         post?: never;
@@ -2071,6 +2071,10 @@ export interface components {
             laterReadFailure?: components["schemas"]["SourceProblem"][] | null;
             description?: string | null;
             rowsFrom?: components["schemas"]["DerivedFrom"] | null;
+        };
+        PluginSourceHeld: {
+            place: string;
+            whyUnreadable?: string | null;
         };
         PluginSourceNamesRequest: {
             text: string;
@@ -4138,7 +4142,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": string[];
+                    "application/json": components["schemas"]["PluginSourceHeld"][];
                 };
             };
             /** @description Bad Request */

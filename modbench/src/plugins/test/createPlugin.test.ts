@@ -41,8 +41,10 @@ const EXTENSIONS_QUERY = { method: 'getCreatablePluginExtensions', args: [] };
 const FLAGS_QUERY = { method: 'getCreatablePluginFlags', args: ['MyPatch.esp'] };
 const PLACES_QUERY = { method: 'getPlacesHoldingPluginSource', args: ['MyPatch.esp'] };
 const PLACES = 'Where should the new plugin live?';
+const DENIED = "Access to the path '/instance/source/Winning Mod/plugin-source' is denied.";
 
-interface Creating { value?: InstanceValue; extensions?: string[]; flags?: string[][]; heldAsPluginSource?: string[] }
+interface Held { place: string; whyUnreadable?: string }
+interface Creating { value?: InstanceValue; extensions?: string[]; flags?: string[][]; heldAsPluginSource?: Held[] }
 
 function creating({ value = VALUE, extensions = ['.esm', '.esl', '.esp'], flags = [['Master']], heldAsPluginSource = [] }: Creating = {}) {
   const client = clientHoldingNothing();
@@ -67,7 +69,7 @@ function namesThenPicks(name: string | undefined, place?: string, flags?: string
 
 describe('modbench.plugin.create', () => {
   it.each([
-    ['whose plugin source mEdit says holds the name, whatever the case of its name', 'MyPatch.esp', ['winning mod'], ['Losing Mod', 'Overwrite']],
+    ['whose plugin source mEdit says holds the name, whatever the case of its name', 'MyPatch.esp', [{ place: 'winning mod' }], ['Losing Mod', 'Overwrite']],
     ['that holds a plugin of that name, whatever its case', 'mypatch.ESP', [], ['Winning Mod', 'Losing Mod', 'Overwrite']],
   ])('offers the enabled mods, then Overwrite, leaving out a place %s', async (_case, name, heldAsPluginSource, offered) => {
     const { run, places } = creating({ heldAsPluginSource });
@@ -200,6 +202,39 @@ describe('modbench.plugin.create', () => {
 
     expect(host.quickPicks).toEqual([]);
     expect(reporter.reports).toEqual([{ severity: 'error', message: 'Overwrite and every enabled mod already hold "MyPatch.esp".', detail: undefined }]);
+  });
+
+  it('leaves out a mod whose plugin source Modbench cannot read, and says so and why', async () => {
+    const { run, places, reporter } = creating({ heldAsPluginSource: [{ place: 'Winning Mod', whyUnreadable: DENIED }] });
+    namesThenPicks('MyPatch.esp');
+
+    await run();
+
+    expect(places()).toEqual([['Losing Mod', 'Overwrite']]);
+    expect(reporter.reports).toEqual([{
+      severity: 'warning', message: 'Modbench cannot read the plugin source of "Winning Mod", so the pick leaves it out.', detail: `"Winning Mod" (${DENIED})`,
+    }]);
+  });
+
+  it('says it cannot read a mod\'s plugin source, not that every place holds the name, when that mod is the one left', async () => {
+    const { run, reporter } = creating({
+      value: {
+        ...VALUE,
+        mods: [{ kind: 'mod', name: 'Holding Mod', enabled: true }, { kind: 'mod', name: 'Winning Mod', enabled: true }],
+        plugins: [...VALUE.plugins, plugin('MyPatch.esp', 'overwrite/', '/instance/overwrite/MyPatch.esp')],
+      },
+      heldAsPluginSource: [{ place: 'Winning Mod', whyUnreadable: DENIED }],
+    });
+    namesThenPicks('MyPatch.esp');
+
+    await run();
+
+    expect(host.quickPicks).toEqual([]);
+    expect(reporter.reports).toEqual([{
+      severity: 'error',
+      message: 'No place can take "MyPatch.esp": Modbench cannot read the plugin source of "Winning Mod", and Overwrite and every other enabled mod already hold it.',
+      detail: `"Winning Mod" (${DENIED})`,
+    }]);
   });
 });
 
