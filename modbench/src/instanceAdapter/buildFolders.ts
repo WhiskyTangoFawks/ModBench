@@ -2,6 +2,7 @@
 // Node has no call that exchanges two folders, so each platform swaps in two renames.
 
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, readFile, readlink, rename as fsRename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
@@ -39,7 +40,7 @@ interface SwapRecord {
   readonly owner?: string;
   /** The build's folder, by its name in its temp. */
   readonly built: string;
-  /** Each file the swap moves into the build once in place. */
+  /** Each file of the mod folder the swap moves into the build once in place. */
   readonly moved: readonly string[];
   /** Each file of the build's folder by its stamp, so a file another program writes into it once in place is told apart. */
   readonly made: Readonly<Record<string, string>>;
@@ -127,8 +128,10 @@ async function recordAt(path: string): Promise<SwapRecord> {
   return record;
 }
 
+interface Swap { readonly aside: string; readonly record: SwapRecord }
+
 // The folder a build's temp holds set aside, with its record; none before the swap or once the trash took it.
-async function swapIn(temp: string): Promise<{ readonly aside: string; readonly record: SwapRecord } | undefined> {
+async function swapIn(temp: string): Promise<Swap | undefined> {
   const [old, ...more] = (await namesIn(temp)).filter(isOwnTemp);
   const names = old === undefined ? [] : await namesIn(join(temp, old));
   const [aside, ...others] = names.filter((name) => name !== RECORD);
@@ -142,10 +145,15 @@ const RUNS = Symbol('its build runs');
 
 type Recovery = typeof RUNS | { readonly why: string; readonly at?: string } | { readonly putBack?: string; readonly at?: string };
 
-// Reverts the swap in `temp` once it is renamed to this process's name, so of two Modbench processes on one instance
-// one recovers it; nothing is left to when the other took it first.
-async function revertedFrom(temp: string, aside: string, place: string, record: SwapRecord): Promise<Recovery> {
-  const at = tempOwner(basename(temp)) === process.pid ? temp : `${ownTempPrefix(dirname(temp), 'recover')}${basename(temp)}`;
+// A temp a recovery took is named for the process that took it, by a digest of its identity, so another tells whether
+// it still runs.
+const CLAIMED = /^[^-]*?_recover-([0-9a-f]{12})-/;
+
+const digestOf = (identity: string): string => createHash('sha256').update(identity).digest('hex').slice(0, 12);
+
+// Reverts the swap in `temp` from `at`, the name this process takes it under, so of two Modbench processes on one
+// instance one recovers it; nothing is left to when the other took it first.
+async function revertedFrom(temp: string, at: string, swap: Swap, place: string): Promise<Recovery> {
   try {
     if (at !== temp) await renameOver(fsRename, temp, at);
   } catch (err) {
@@ -153,30 +161,51 @@ async function revertedFrom(temp: string, aside: string, place: string, record: 
     throw err;
   }
   try {
-    await reverted(join(at, relative(temp, aside)), place, record);
+    await reverted(join(at, relative(temp, swap.aside)), place, swap.record);
   } catch (err) {
     return { why: errorMessage(err), at };
   }
   return { putBack: place, at };
 }
 
+type Identity = () => Promise<string | undefined>;
+
+// The name this process takes `temp` under, the one it has when this process took it already.
+async function takenAs(temp: string, ownIdentity: Identity): Promise<string> {
+  const own = await ownIdentity();
+  if (own === undefined) throw new Error('this process cannot tell its own identity');
+  const claim = `recover-${digestOf(own)}-`;
+  if (basename(temp).startsWith(basename(ownTempPrefix('', claim)))) return temp;
+  return `${ownTempPrefix(dirname(temp), claim)}${basename(temp).replace(CLAIMED, '')}`;
+}
+
+// Whether another process's recovery took the temp and runs, as its name tells.
+const takenAndRunning = (temp: string, pid: number, identity: string | undefined): boolean =>
+  pid !== process.pid && identity !== undefined && CLAIMED.exec(basename(temp))?.[1] === digestOf(identity);
+
+// Why a temp no recovery took stays: a process on its id runs as the build its record names, or as one it cannot tell.
+function heldBy(temp: string, identity: string | undefined, swap: Swap | undefined): Recovery | undefined {
+  if (identity === undefined || CLAIMED.test(basename(temp))) return undefined;
+  if (swap === undefined || swap.record.owner === identity) return RUNS;
+  return swap.record.owner === undefined ? { why: 'the process that swapped is not on record, and another may run as it' } : undefined;
+}
+
 // A build is unfinished until its old folder is in the trash, so a cut-off swap is undone (source.md, Build, story 10).
-// A process on the build's id is the build only if the record names it.
-async function recoveryOf(machine: Pick<Machine, 'processIdentity'>, temp: string, pid: number): Promise<Recovery> {
+async function recoveryOf(machine: Pick<Machine, 'processIdentity'>, ownIdentity: Identity, temp: string, pid: number): Promise<Recovery> {
   const identity = await machine.processIdentity(pid);
+  if (takenAndRunning(temp, pid, identity)) return RUNS;
   const swap = await swapIn(temp);
-  if (identity !== undefined && (swap === undefined || swap.record.owner === identity)) return RUNS;
+  const held = heldBy(temp, identity, swap);
+  if (held !== undefined) return held;
   if (swap === undefined) return {};
-  if (identity !== undefined && swap.record.owner === undefined) return { why: 'the process that swapped is not on record, and another may run as it' };
-  const { aside, record } = swap;
-  const place = join(dirname(temp), basename(aside));
-  if (await exists(place) && await exists(join(temp, record.built))) return { why: `a folder is at '${place}' again` };
-  return revertedFrom(temp, aside, place, record);
+  const place = join(dirname(temp), basename(swap.aside));
+  if (await exists(place) && await exists(join(temp, swap.record.built))) return { why: `a folder is at '${place}' again` };
+  return revertedFrom(temp, await takenAs(temp, ownIdentity), swap, place);
 }
 
 // Recovers the temps builds left, one at a time. One recovery cannot settle is a problem in the Problems panel while
 // it is there.
-function recoveryOn(machine: Pick<Machine, 'processIdentity'>, problems: FileProblems, log: Log) {
+function recoveryOn(machine: Pick<Machine, 'processIdentity'>, ownIdentity: Identity, problems: FileProblems, log: Log) {
   const reported = new Set<string>();
   const shown = (path: string, why: string | undefined): void => {
     if (why === undefined) {
@@ -197,7 +226,7 @@ function recoveryOn(machine: Pick<Machine, 'processIdentity'>, problems: FilePro
   async function recovered(folder: string): Promise<readonly string[]> {
     const putBack: string[] = [];
     for (const temp of (await namesIn(folder)).filter(isOwnTemp).map((name) => join(folder, name))) {
-      const recovery = await recoveryOf(machine, temp, tempOwner(basename(temp)) ?? process.pid).catch((err: unknown): Recovery => ({ why: errorMessage(err) }));
+      const recovery = await recoveryOf(machine, ownIdentity, temp, tempOwner(basename(temp)) ?? process.pid).catch((err: unknown): Recovery => ({ why: errorMessage(err) }));
       if (recovery === RUNS) {
         shown(temp, undefined);
         continue;
@@ -249,8 +278,12 @@ function recoveryOn(machine: Pick<Machine, 'processIdentity'>, problems: FilePro
 
 /** A build's folders and its swap, which a later start or build undoes when it was cut off. */
 export function buildFoldersOn(machine: Pick<Machine, 'processIdentity'>, problems: FileProblems, log: Log, managerFiles: readonly string[]) {
-  let ownIdentity: Promise<string | undefined> | undefined;
-  const { recovered, recoveredIn } = recoveryOn(machine, problems, log);
+  let identity: Promise<string | undefined> | undefined;
+  const ownIdentity = (): Promise<string | undefined> => (identity ??= machine.processIdentity(process.pid).catch((err: unknown) => {
+    identity = undefined;
+    throw err;
+  }));
+  const { recovered, recoveredIn } = recoveryOn(machine, ownIdentity, problems, log);
 
   /** `InstanceAdapter.buildFolderFor`. It first recovers the temps beside it, telling each folder it put back. */
   async function buildFolderFor(modFolder: string): Promise<string> {
@@ -276,8 +309,10 @@ export function buildFoldersOn(machine: Pick<Machine, 'processIdentity'>, proble
       const place = await placeOf(modFolder);
       const old = await mkdtemp(ownTempPrefix(dirname(built), 'old-'));
       const carried = [...managerFiles, ...kept];
-      const owner = await (ownIdentity ??= machine.processIdentity(process.pid)).catch(() => { ownIdentity = undefined; });
-      const record: SwapRecord = { ...owner === undefined ? {} : { owner }, built: basename(built), moved: [...carried, ...unchanged], made: await stampsBelow(built) };
+      const owner = await ownIdentity().catch(() => undefined);
+      const moved = [...carried, ...unchanged];
+      const there = await Promise.all(moved.map((path) => exists(join(place, path))));
+      const record: SwapRecord = { ...owner === undefined ? {} : { owner }, built: basename(built), moved: moved.filter((_, at) => there[at]), made: await stampsBelow(built) };
       await writeFile(join(old, RECORD), JSON.stringify(record));
       const aside = join(old, basename(place));
       const held = await movedIfThere(place, aside, moves);

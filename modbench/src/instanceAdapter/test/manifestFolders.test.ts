@@ -15,7 +15,7 @@ import { onPosix, onWindows } from '../../test/support/platform';
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
-  return { ...actual, mkdir: vi.fn(actual.mkdir), readdir: vi.fn(actual.readdir), realpath: vi.fn(actual.realpath), rename: vi.fn(actual.rename) };
+  return { ...actual, mkdir: vi.fn(actual.mkdir), readdir: vi.fn(actual.readdir), realpath: vi.fn(actual.realpath), rename: vi.fn(actual.rename), rm: vi.fn(actual.rm) };
 });
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -306,6 +306,52 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     await adapter.buildFolderFor(folder);
 
     expect([Object.values(await filesUnder(taken)), problems.size]).toEqual([expect.arrayContaining(['old']), 0]);
+  });
+
+  it.each([
+    ['leaves to another Modbench process that took it to recover, while that runs,', 'the other', {}],
+    ['recovers once another Modbench process that took it to recover is gone', undefined, AS_IT_WAS],
+  ])('%s what a swap cut off set aside', async (_, takerRuns, folderHolds) => {
+    const { adapter, folder, root } = building({ processIdentity: (pid) => Promise.resolve(pid === process.pid ? 'the other' : undefined) });
+    await cutOffAfter(adapter, folder, TO_ASIDE);
+    vi.mocked(rename).mockImplementationOnce(renamed).mockRejectedValueOnce(new Error('cut off'));
+    await adapter.buildFolderFor(folder);
+    const [taken = ''] = (await readdir(dirname(folder))).filter((name) => name.includes('_recover-'));
+    await renamed(join(dirname(folder), taken), join(dirname(folder), taken.replace(String(process.pid), String(process.ppid))));
+
+    await adapterOver(root, { machine: { processIdentity: (pid) => Promise.resolve(pid === process.ppid ? takerRuns : 'this one') } }).buildFolderFor(folder);
+
+    expect(await filesUnder(folder).catch(() => ({}))).toEqual(folderHolds);
+  });
+
+  it('names in the Problems panel the folder it put the mod folder back from when it cannot remove it', async () => {
+    const { adapter, folder, problems } = building();
+    await cutOffAfter(adapter, folder, TO_ASIDE);
+    vi.mocked(rm).mockRejectedValueOnce(Object.assign(new Error('EBUSY'), { code: 'EBUSY' }));
+
+    await adapter.buildFolderFor(folder);
+
+    const [at = ''] = problems.keys();
+    expect([await filesUnder(folder), basename(at), problems.get(at)?.[0]?.message]).toEqual([AS_IT_WAS, expect.stringContaining('_recover-'), expect.stringContaining('EBUSY')]);
+  });
+
+  it('answers a reading asked while another recovers once the mod folder is back', async () => {
+    const { adapter, folder } = building();
+    await cutOffAfter(adapter, folder, TO_ASIDE);
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    vi.mocked(rename).mockImplementationOnce(async (from, to) => {
+      await held;
+      await renamed(from, to);
+    });
+    const first = adapter.reading();
+    const second = adapter.reading().then(() => filesUnder(folder));
+
+    const before = await Promise.race([second.then(() => 'read'), new Promise((resolve) => { setTimeout(() => { resolve('waiting'); }, 50); })]);
+    release();
+    await first;
+
+    expect([before, await second]).toEqual(['waiting', AS_IT_WAS]);
   });
 
   it('keeps the problem on what a swap cut off set aside while it is there, though the link that led to it is gone', async () => {
