@@ -121,31 +121,31 @@ async function placesHoldingPluginSource(
 
 const PLACES = 'Where should the new plugin live?';
 
-// A mod whose plugin source cannot be read is out of the pick, which says so, and the Output says why (Never silently wrong).
+// Never silently wrong: the pick names each mod it leaves out unread, and the Output says why.
 function placesPick(
   value: InstanceValue, name: string, held: readonly PluginSourceHeld[], reporter: Reporter,
 ): { places: PluginPlace[]; placeHolder: string } | undefined {
-  const heldIn = (place: PluginPlace) => held.find((h) => samePluginAddress({ name, origin: h.place }, { name, origin: place.name }));
-  const candidates = pluginPlaces(value, name);
-  const places = candidates.filter((place) => heldIn(place) === undefined);
-  const unread = candidates.flatMap((place) => {
-    const why = heldIn(place)?.whyUnreadable;
-    return why ? [{ label: placeLabel(place.name), why }] : [];
-  });
+  const places: PluginPlace[] = [];
+  const unread: { label: string; reason: string }[] = [];
+  for (const place of pluginPlaces(value, name)) {
+    const holding = held.find((h) => samePluginAddress({ name, origin: h.place }, { name, origin: place.name }));
+    if (!holding) places.push(place);
+    else if (holding.whyUnreadable) unread.push({ label: placeLabel(place.name), reason: holding.whyUnreadable });
+  }
   if (unread.length === 0) {
     if (places.length > 0) return { places, placeHolder: PLACES };
     reporter.report('error', `Overwrite and every enabled mod already hold "${name}".`);
     return undefined;
   }
   const cannotRead = `Modbench cannot read the plugin source of ${unread.map(({ label }) => `"${label}"`).join(', ')}`;
-  const why = unread.map(({ label, why: reason }) => `"${label}" (${reason})`).join(', ');
+  const why = unread.map(({ label, reason }) => `"${label}" (${reason})`).join(', ');
   if (places.length === 0) {
     reporter.report('error', `No place can take "${name}": ${cannotRead}, and Overwrite and every other enabled mod already hold it.`, why);
     return undefined;
   }
   const left = `${cannotRead}, so the pick leaves ${unread.length === 1 ? 'it' : 'them'} out.`;
   reporter.shownOnSurface('warning', left, why);
-  return { places, placeHolder: `${PLACES} ${left}` };
+  return { places, placeHolder: `${left} ${PLACES}` };
 }
 
 async function pickFlags(

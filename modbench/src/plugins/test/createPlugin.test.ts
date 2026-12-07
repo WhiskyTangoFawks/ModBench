@@ -211,7 +211,7 @@ describe('modbench.plugin.create', () => {
     await run();
 
     const left = 'Modbench cannot read the plugin source of "Winning Mod", so the pick leaves it out.';
-    expect(host.quickPicks[0]).toMatchObject({ items: ['Losing Mod', 'Overwrite'], placeHolder: `${PLACES} ${left}` });
+    expect(host.quickPicks[0]).toMatchObject({ items: ['Losing Mod', 'Overwrite'], placeHolder: `${left} ${PLACES}` });
     expect(reporter.shownFailures).toEqual([{ severity: 'warning', message: left, detail: `"Winning Mod" (${DENIED})` }]);
     expect(reporter.reports).toEqual([]);
   });
