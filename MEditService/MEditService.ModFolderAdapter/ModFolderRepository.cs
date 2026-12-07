@@ -12,8 +12,6 @@ public sealed class ModFolderRepository : IModFolderRepository
             ? [.. Directory.EnumerateFiles(modFolder, "*", SearchOption.AllDirectories).Select(file => PathIn(modFolder, file)).Where(path => !TempName.HoldsTemp(path))]
             : [];
 
-    public string FullPathOf(string folder, string path) => Path.GetFullPath(Path.Combine(folder, path));
-
     public bool DataFolderExists(string dataFolder) => Directory.Exists(dataFolder);
 
     public string ExcludedName(string name, string exclusionMark) => name + exclusionMark;
@@ -39,6 +37,20 @@ public sealed class ModFolderRepository : IModFolderRepository
         finally
         {
             File.Delete(partial);
+        }
+    }
+
+    public void RemoveFiles(OwnWriteMark mark, string folder, IReadOnlyList<string> paths)
+    {
+        var files = paths.Select(path => Path.GetFullPath(Path.Combine(folder, path))).ToList();
+        foreach (var file in files) mark.RequireFile(file);
+        var root = Path.GetFullPath(folder);
+        foreach (var file in files)
+        {
+            File.Delete(file);
+            for (var emptied = Path.GetDirectoryName(file); emptied is not null && emptied != root && !Directory.EnumerateFileSystemEntries(emptied).Any();
+                emptied = Path.GetDirectoryName(emptied))
+                Directory.Delete(emptied);
         }
     }
 

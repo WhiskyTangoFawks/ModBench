@@ -112,12 +112,12 @@ public sealed class WriteWaitsApiTests : HostedTests
     }
 
     [Fact]
-    public async Task ABuild_Answers_OnlyOnceTheRecordIndexHasReadIt()
+    public async Task ABuildThatDecompiles_Answers_OnlyOnceTheRecordIndexHasReadIt()
     {
         var fx = await Loaded();
         var folder = Path.GetDirectoryName(fx.Plugins.Single(plugin => plugin.Name == Plugin).Path).Require();
 
-        await AssertTheWriteWaitsForTheIndex(Client.Build([(Origin, folder)], new { compile = new[] { Plugin } }));
+        await AssertTheWriteWaitsForTheIndex(Client.Build([(Origin, folder)], new { decompile = new[] { Plugin } }));
     }
 
     [Fact]

@@ -1,4 +1,5 @@
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { buildFolderIn, removeBuildFolder, swapFolder } from '../../instanceAdapter/buildFolders';
 import { isManifestPath } from '../../repositoriesLib/manifestPath';
 import { textHash } from '../../instanceAdapter/fileContents/contentDigest';
 import { pluginKey } from '../../loadOrderFileCodec/pluginsText';
@@ -680,7 +681,9 @@ export function fakeInstanceAdapter(reading: InstanceReading = readingFixture(),
         const outside = files.find(({ path }) => reachesOut(path));
         if (outside !== undefined) throw new Error(`Not a file of "${folder}": "${outside.path}"`);
       }),
-    trashingReplaced: async (_folder, _paths, _trash, run) => ({ answer: await run() }),
+    buildFolderFor: (modFolder, kept) => buildFolderIn(dirname(dirname(modFolder)), modFolder, ['meta.ini', ...kept]),
+    swapFolder,
+    removeBuildFolder,
     install: (installed, target, _trash, fomod) =>
       record<InstallOutcome>({ verb: 'install', package: installed, target, ...(fomod && { fomod }) }, answers.installed ?? { landed: true }),
     writeInstalledFrom: (folder, packages) => write({ verb: 'writeInstalledFrom', folder, packages }, () => undefined),

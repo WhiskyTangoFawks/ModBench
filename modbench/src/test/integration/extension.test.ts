@@ -1018,20 +1018,21 @@ describe('a gesture the agent runs', () => {
       assert.match(readFileSync(file, 'utf8'), /Usage: PYTHON -m clean PLUGIN \[MOD\]/);
     });
 
-    it('stops every program its step started when the agent cancels it, so none writes to the mod\'s folder after (source.md, Build, story 22)', async () => {
+    it('stops every program its step started when the agent cancels it, and leaves the mod\'s folder as it was (source.md, Build, stories 10 and 22)', async () => {
       const tree = await writingTree(sourceFolder);
+      const modFolderHolds = () => (existsSync(modFolder) ? readdirSync(modFolder).sort() : []);
+      const before = modFolderHolds();
       const cancel = new AbortController();
       const built = building(['node', ...tree.args], cancel.signal).catch(() => undefined);
-      await waitFor('the step\'s program, its child and its grandchild to write', () => writtenIn(modFolder).every((size) => size > 0));
+      const buildFolder = await waitFor('the step\'s program, its child and its grandchild to write in the folder its build works in', () =>
+        readdirSync(root).map((name) => path.join(root, name, mod)).find((folder) => folder !== modFolder && writtenIn(folder).every((size) => size > 0)));
 
       cancel.abort();
       await built;
-      const manifest = path.join(modFolder, `${mod}.manifest.json`);
-      await waitFor('the stopped build to record what its step wrote', () => existsSync(manifest) && readFileSync(manifest, 'utf8').includes('"0.txt":null'));
-      const atStop = writtenIn(modFolder);
+      await waitFor('the stopped build to remove the folder it worked in', () => !existsSync(buildFolder));
       await waitFor('every program the step started to end', tree.ended);
 
-      assert.deepStrictEqual(writtenIn(modFolder), atStop);
+      assert.deepStrictEqual([modFolderHolds(), existsSync(buildFolder)], [before, false]);
     });
   });
 

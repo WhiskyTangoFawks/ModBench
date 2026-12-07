@@ -18,11 +18,11 @@ import type { CommandSteps } from './steps';
 import { whyNotIndexed, type LoadOrderSnapshot } from './whyNotIndexed';
 
 interface SourceCommandsDeps {
-  client: Pick<MEditClient, 'build' | 'versionInGit' | 'getPluginIndexing' | 'onDidChange'>;
+  client: Pick<MEditClient, 'build' | 'beginOwnWrite' | 'versionInGit' | 'getPluginIndexing' | 'onDidChange'>;
   adapter: Pick<InstanceAdapter,
     'reading' | 'modOrder' | 'entryKey' | 'downloadedFile' | 'downloadedFilesHashed' | 'downloadedFileHolding' | 'installationFile' | 'metadataFilesInModFolder' | 'sourceFolder' | 'sourceModFolders'
     | 'gameRelease' | 'modFolderPath' | 'exclusionMark' | 'pathInFolder' | 'ownPath' | 'nexusFileAt' | 'gamePlace' | 'gameFiles' | 'gameFilesTakenBy' | 'textHash' | 'filesIn'
-    | 'originFileHash' | 'folderValue' | 'writeFilesIn' | 'trashFileIn' | 'trashingReplaced' | 'fileStamp' | 'copyDownloadedFile' | 'putDownloadedFile' | 'unheldFolderValue' | 'filesHeldByGit'
+    | 'originFileHash' | 'folderValue' | 'writeFilesIn' | 'trashFileIn' | 'fileStamp' | 'buildFolderFor' | 'swapFolder' | 'removeBuildFolder' | 'copyDownloadedFile' | 'putDownloadedFile' | 'unheldFolderValue' | 'filesHeldByGit'
     | 'repositoryOnDisk' | 'writeSourceModLines' | 'writeHeldWholeLines' | 'commitFolder' | 'foldersHeldWhole' | 'foldersInReach'>;
   /** Saves the unsaved documents under a folder that `picked` picks, as Text documents holds them; answers the paths VS
    *  Code left unsaved. */
@@ -117,7 +117,7 @@ export function sourceCommands({ client, adapter, saveUnsaved, loadOrderSnapshot
       const pass: BuildPass = {
         facts: { exclusionMark: adapter.exclusionMark, archives: archiveVariants(await adapter.gameRelease()) }, signal,
       };
-      let landed: ModBuilt[] = [];
+      const landed: ModBuilt[] = [];
       const refused: ItemRefusal<string>[] = [];
       const ordered = await inModOrder(adapter, mods);
       let previous: string | undefined;
@@ -132,7 +132,6 @@ export function sourceCommands({ client, adapter, saveUnsaved, loadOrderSnapshot
         const why = previous === undefined ? undefined : (await whyNotIndexed({ client, adapter, loadOrderSnapshot }, [previous], signal)).get(previous);
         if (previous !== undefined && why !== undefined) {
           const waited = previous;
-          landed = landed.map((built) => (built.mod === waited ? { ...built, failure: built.failure ?? `Its ${why}, so the mods after it were not built.` } : built));
           refused.push(...ordered.slice(at).map((item) => ({ item, reason: `was not built: ${waited}'s ${why}` })));
           break;
         }

@@ -63,8 +63,8 @@ describe('An agent call', () => {
   });
 
   describe('restore from manifest', () => {
-    it('answers what it restored, the mods it would not restore refused with why, and what it could not record as a part that failed', async () => {
-      const landed = restoredMod({ mod: 'ModA', notes: ['disk full'] });
+    it('answers what it restored, the mods it would not restore refused with why, and each warning as a part that failed', async () => {
+      const landed = restoredMod({ mod: 'ModA', leftDetached: 'it is left detached at the pin' });
       restoreFromManifest.mockResolvedValueOnce({ landed: [landed], refused: [{ item: 'ModB', reason: 'its name gives it no folder' }] });
       const { run } = await register();
 
@@ -74,7 +74,7 @@ describe('An agent call', () => {
       expect(answer).toEqual({
         applied: true,
         outcome: { landed: [landed], refused: [{ item: 'ModB', reason: 'its name gives it no folder' }] },
-        partial: [{ message: 'Restore from manifest:', detail: 'ModA: disk full', severity: 'warning' }],
+        partial: [{ message: 'Restore from manifest:', detail: 'ModA: it is left detached at the pin', severity: 'warning' }],
       });
     });
 

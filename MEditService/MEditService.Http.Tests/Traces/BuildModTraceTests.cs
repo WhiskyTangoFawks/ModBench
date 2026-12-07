@@ -38,7 +38,7 @@ public sealed class BuildModTraceTests : HostedTests
     }
 
     [Fact]
-    public async Task BuildingAMod_CompilesEveryPluginOfItFromItsSource_AndReportsItsProgress()
+    public async Task BuildingAMod_CompilesEveryPluginOfItFromItsSourceIntoTheFolderHanded_AndReportsItsProgress()
     {
         await LoadedWithOneModFolderAndCompiledPlugin();
         var formKey = await Client.FirstFormKey(Plugin, Origin);
@@ -47,20 +47,20 @@ public sealed class BuildModTraceTests : HostedTests
         (await Client.Edit(otherFormKey, SecondPlugin, Origin, "HeightMax", 0.5)).EnsureSuccessStatusCode();
         using var stream = await Client.NotificationStream();
 
-        var answer = await Answer(await Client.Build([(Origin, _builtFolder)], new { compile = new[] { Plugin, SecondPlugin } }));
+        var buildFolder = Path.Combine(Path.GetDirectoryName(_builtFolder).Require(), $"{Origin} build");
+
+        var answer = await Answer(await Client.Build([(Origin, buildFolder)], new { compile = new[] { Plugin, SecondPlugin } }));
 
         Assert.Empty(answer.GetProperty("refused").EnumerateArray());
         var built = Assert.Single(answer.GetProperty("applied").EnumerateArray());
         Assert.Equal(Origin, built.GetProperty("mod").GetString());
         Assert.Empty(built.GetProperty("refused").EnumerateArray());
-        Assert.Equal(
-            [(SecondPlugin, true), (Plugin, true)],
-            built.GetProperty("made").EnumerateArray().Select(file => (file.GetProperty("path").GetString(), file.GetProperty("vouchedFor").GetBoolean())).Order());
+        Assert.Equal([SecondPlugin, Plugin], built.GetProperty("made").EnumerateArray().Select(file => file.GetString()).Order());
         Assert.Equal(
             [SecondPlugin, Plugin],
             built.GetProperty("compiled").EnumerateArray().Select(p => p.GetProperty("name").GetString()).Order());
-        Assert.Equal(0.75, await HeightMaxInTheBytesAt(Path.Combine(_builtFolder, Plugin), formKey), 3);
-        Assert.Equal(0.5, await HeightMaxInTheBytesAt(Path.Combine(_builtFolder, SecondPlugin), otherFormKey), 3);
+        Assert.Equal(0.75, await HeightMaxInTheBytesAt(Path.Combine(buildFolder, Plugin), formKey), 3);
+        Assert.Equal(0.5, await HeightMaxInTheBytesAt(Path.Combine(buildFolder, SecondPlugin), otherFormKey), 3);
 
         var progress = await stream.EventsUntil(
             "build-progress", e => e.GetProperty("modlistProgress").GetProperty("mod").ValueKind == JsonValueKind.Null);
@@ -68,7 +68,7 @@ public sealed class BuildModTraceTests : HostedTests
     }
 
     [Fact]
-    public async Task BuildingAModWithAnArchiveToPack_PacksItsLooseFileAsTheRequestsVariantSays()
+    public async Task BuildingAModWithAnArchiveToPack_PacksItsLooseFileAsTheRequestsVariantSays_AndTakesItOut()
     {
         await LoadedWithOneModFolderAndCompiledPlugin();
         Directory.CreateDirectory(Path.Combine(_builtFolder, "meshes"));
@@ -80,7 +80,7 @@ public sealed class BuildModTraceTests : HostedTests
 
         var built = Assert.Single(answer.GetProperty("applied").EnumerateArray());
         Assert.Empty(built.GetProperty("archivesRefused").EnumerateArray());
-        Assert.Equal(["meshes/a.nif"], built.GetProperty("packed").EnumerateArray().Select(path => path.GetString()));
+        Assert.False(File.Exists(Path.Combine(_builtFolder, "meshes", "a.nif")));
         Assert.Equal("BTDX", System.Text.Encoding.ASCII.GetString(File.ReadAllBytes(Path.Combine(_builtFolder, "Main.ba2")), 0, 4));
     }
 
@@ -98,7 +98,7 @@ public sealed class BuildModTraceTests : HostedTests
 
         var built = Assert.Single(answer.GetProperty("applied").EnumerateArray());
         Assert.Empty(built.GetProperty("archivesRefused").EnumerateArray());
-        Assert.Equal(["meshes/a.nif"], built.GetProperty("made").EnumerateArray().Select(file => file.GetProperty("path").GetString()));
+        Assert.Equal(["meshes/a.nif"], built.GetProperty("made").EnumerateArray().Select(file => file.GetString()));
         Assert.Equal("mesh", File.ReadAllText(Path.Combine(_builtFolder, "meshes", "a.nif")));
     }
 }

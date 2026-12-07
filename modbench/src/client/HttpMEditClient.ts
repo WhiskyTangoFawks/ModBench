@@ -688,7 +688,6 @@ class HttpMEditClient implements MEditClient {
           mod: m.mod, compiled: m.compiled,
           refused: m.refused.map(({ item, refusal, message }) => ({ item, refusal, reason: message })), archivesRefused: itemRefusals(m.archivesRefused),
           made: m.made,
-          ...(m.packed.length > 0 ? { packed: m.packed } : {}),
           ...(m.replaced.length > 0 ? { replaced: m.replaced } : {}),
           ...(m.ignored.length > 0 ? { ignored: m.ignored } : {}),
           ...(m.failure ? { failure: m.failure } : {}),
