@@ -24,7 +24,7 @@ public enum CompileRefusal
     /// Windows; the way out is renaming or removing one.</summary>
     TwinPluginSources,
 
-    /// <summary>A build file compiles a plugin the source folder holds no plugin source for.</summary>
+    /// <summary>The plugin's mod source holds no plugin source for it; the way out is decompile.</summary>
     NoSource,
 
     /// <summary>A source document could not be opened, as another program holds it; the way out is

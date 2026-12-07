@@ -57,6 +57,20 @@ public sealed class RenameSourceApiTests : HostedTests
     }
 
     [Fact]
+    public async Task ARenameWhoseFileWriteFailed_LeavesTheOldFileReadAsAPluginWithNoPluginSource()
+    {
+        await CompiledPlugin();
+
+        (await Client.SaveRenameSource(Plugin, Origin, "Renamed.esp")).EnsureSuccessStatusCode();
+        await Client.NextCheck(_instance);
+
+        var old = await Client.Plugin(Plugin);
+        Assert.Equal(
+            (false, JsonValueKind.Null),
+            (old.GetProperty("isCompiledPlugin").GetBoolean(), old.GetProperty("pluginSourceUnreadable").ValueKind));
+    }
+
+    [Fact]
     public async Task MovingWhatWasLastWritten_Is200_NamingTheRepositoryItWrote()
     {
         await CompiledPlugin();

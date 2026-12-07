@@ -313,6 +313,31 @@ public sealed class MakePatchPluginHandlerTests : IDisposable
             (refused, string.Join(", ", Directory.GetFiles(compiled.ModFolder))));
     }
 
+    [Fact, Kind(Kinds.Posix)]
+    public async Task APatchInABuiltModWhosePluginSourceCannotBeListed_IsRefusedAsOneWithPluginSource()
+    {
+        using var compiled = new CompileFixture();
+        var holder = new LoadOrderHolder();
+        holder.Apply(SnapshotPlugins.Snapshot(
+            compiled.DataFolder, null, GameRelease.Fallout4, compiled.Entries,
+            [new PluginPlace(CompileFixture.Origin, compiled.ModFolder, compiled.ModFolder)]));
+        var pluginSource = Path.Combine(compiled.ModFolder, "plugin-source");
+        FileModes.Set(pluginSource, "000");
+        try
+        {
+            var made = await TestEditService.Over(holder, index: compiled.Index.Queries).GetRequiredService<MakePatchPluginHandler>()
+                .Make(CompileFixture.Origin, Patch, [], []);
+
+            Assert.False(made.Holds(out _, out var refused));
+            Assert.Equal(PluginCreateRefusal.CompiledPlugin, Assert.IsType<PatchRefused.AsCreate>(refused).Refusal);
+            Assert.False(File.Exists(Path.Combine(compiled.ModFolder, Patch)));
+        }
+        finally
+        {
+            FileModes.Set(pluginSource, "700");
+        }
+    }
+
     [Fact]
     public async Task AFileAtItsPathSpelledInAnotherCase_RefusesTheMake_NamingTheFileAsItIsSpelled()
     {

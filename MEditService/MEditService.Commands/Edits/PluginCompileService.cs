@@ -28,8 +28,12 @@ internal sealed class PluginCompileService(
         var plugin = registered.Key;
         var loadOrder = loadOrderHolder.Current;
         if (registered.Provider is not PluginProvider.FromMod mod || !source.IsSourceMod(registered))
-            return PluginCompileOutcome.Refused(CompileRefusal.PluginNotCompiledPlugin, $"{plugin.Name} is not a compiled plugin, so there is no source to compile.");
-
+            return PluginCompileOutcome.Refused(CompileRefusal.PluginNotCompiledPlugin, $"{plugin.Name} has no plugin source, so it cannot be compiled.");
+        if (!source.HasPluginSource(registered))
+        {
+            return PluginCompileOutcome.Refused(
+                CompileRefusal.NoSource, $"{plugin.Name} has no plugin source, so it cannot be compiled. Decompile it to make its plugin source.");
+        }
         if (source.WhySourceDoesNotRead(registered) is { } why)
         {
             return PluginCompileOutcome.Refused(

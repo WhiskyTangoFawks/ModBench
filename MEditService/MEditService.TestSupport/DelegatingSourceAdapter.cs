@@ -22,6 +22,8 @@ public abstract class DelegatingSourceAdapter(ISourceAdapter inner) : ISourceAda
 
     public virtual bool IsSourceMod(string sourceFolder) => inner.IsSourceMod(sourceFolder);
 
+    public virtual bool HasPluginSource(RegisteredPlugin plugin) => inner.HasPluginSource(plugin);
+
     public virtual SourceFailure? WhySourceDoesNotRead(RegisteredPlugin plugin) => inner.WhySourceDoesNotRead(plugin);
 
     public virtual ISourceRepository? Open(PluginProvider.FromMod provider, GameRelease release) => inner.Open(provider, release);

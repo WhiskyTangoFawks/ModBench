@@ -414,12 +414,24 @@ public sealed class CompiledPluginRowTests(TwoNpcsAndBuiltPlugins.TwoNpcs shared
     }
 
     [Fact]
-    public void ACompiledPluginWhoseTreeIsGone_IsACompiledPlugin_WhoseSourceIsUnreadable()
+    public void APluginItsBuiltModsPluginSourceHoldsNoFolderFor_HasNoPluginSource()
     {
         var fixture = Built(TwoNpcsPlugin());
         var entry = fixture.Plugins.Single();
         SourceMods.Init(entry);
         Directory.Delete(PluginSourceRoot.In(entry.ModFolderOf(), PluginName), recursive: true);
+
+        Assert.Equal(new CompiledPluginRow(IsCompiledPlugin: false, PluginSourceUnreadable: false), PluginRowOf(fixture));
+    }
+
+    [Fact, Kind(Kinds.Posix)]
+    public void APluginWhoseFolderInItsPluginSourceDoesNotRead_HasPluginSource_ThatIsUnreadable()
+    {
+        var fixture = Built(TwoNpcsPlugin());
+        var entry = fixture.Plugins.Single();
+        SourceMods.Init(entry);
+        Directory.Move(PluginSourceRoot.In(entry.ModFolderOf(), PluginName), PluginSourceRoot.In(entry.ModFolderOf(), PluginName.ToUpperInvariant()));
+        Directory.CreateDirectory(PluginSourceRoot.In(entry.ModFolderOf(), PluginName.ToLowerInvariant()));
 
         Assert.Equal(new CompiledPluginRow(IsCompiledPlugin: true, PluginSourceUnreadable: true), PluginRowOf(fixture));
     }
