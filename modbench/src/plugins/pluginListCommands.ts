@@ -9,7 +9,7 @@ import {
 import type { RowOf } from '../drivingLib/gestureEntry';
 import { viewCopyValueText } from '../drivingLib/copyValue';
 import { placeFolder, pluginPlaces } from './pluginPlaces';
-import { OVERWRITE_ORIGIN, type PluginAddress, type PluginPlace } from '../wire/pluginAddress';
+import { OVERWRITE_ORIGIN, samePluginAddress, type PluginAddress, type PluginPlace } from '../wire/pluginAddress';
 import { OVERWRITE_LABEL } from '../instanceLoader/fileConflictIndex';
 import { argumentOfKind, registerAgentGesture, type AgentCall, type AgentGesture } from '../drivingLib/agentGesture';
 import { runWritingGesture } from '../drivingLib/writingGesture';
@@ -119,23 +119,33 @@ async function placesHoldingPluginSource(
   }
 }
 
-// The places the pick offers, reporting each mod left out because its plugin source cannot be read, and why (Never silently
-// wrong); undefined, reported, when none is left.
-function offeredPlaces(
+const PLACES = 'Where should the new plugin live?';
+
+// A mod whose plugin source cannot be read is out of the pick, which says so, and the Output says why (Never silently wrong).
+function placesPick(
   value: InstanceValue, name: string, held: readonly PluginSourceHeld[], reporter: Reporter,
-): PluginPlace[] | undefined {
-  const places = pluginPlaces(value, name, held.map(({ place }) => place));
-  const unread = held.filter(({ whyUnreadable }) => whyUnreadable);
-  const cannotRead = `Modbench cannot read the plugin source of ${unread.map(({ place }) => `"${placeLabel(place)}"`).join(', ')}`;
-  const why = unread.length === 0 ? undefined : unread.map(({ place, whyUnreadable }) => `"${placeLabel(place)}" (${whyUnreadable})`).join(', ');
-  if (places.length === 0) {
-    reporter.report('error', why === undefined
-      ? `Overwrite and every enabled mod already hold "${name}".`
-      : `No place can take "${name}": ${cannotRead}, and Overwrite and every other enabled mod already hold it.`, why);
+): { places: PluginPlace[]; placeHolder: string } | undefined {
+  const heldIn = (place: PluginPlace) => held.find((h) => samePluginAddress({ name, origin: h.place }, { name, origin: place.name }));
+  const candidates = pluginPlaces(value, name);
+  const places = candidates.filter((place) => heldIn(place) === undefined);
+  const unread = candidates.flatMap((place) => {
+    const why = heldIn(place)?.whyUnreadable;
+    return why ? [{ label: placeLabel(place.name), why }] : [];
+  });
+  if (unread.length === 0) {
+    if (places.length > 0) return { places, placeHolder: PLACES };
+    reporter.report('error', `Overwrite and every enabled mod already hold "${name}".`);
     return undefined;
   }
-  if (why !== undefined) reporter.report('warning', `${cannotRead}, so the pick leaves ${unread.length === 1 ? 'it' : 'them'} out.`, why);
-  return places;
+  const cannotRead = `Modbench cannot read the plugin source of ${unread.map(({ label }) => `"${label}"`).join(', ')}`;
+  const why = unread.map(({ label, why: reason }) => `"${label}" (${reason})`).join(', ');
+  if (places.length === 0) {
+    reporter.report('error', `No place can take "${name}": ${cannotRead}, and Overwrite and every other enabled mod already hold it.`, why);
+    return undefined;
+  }
+  const left = `${cannotRead}, so the pick leaves ${unread.length === 1 ? 'it' : 'them'} out.`;
+  reporter.shownOnSurface('warning', left, why);
+  return { places, placeHolder: `${PLACES} ${left}` };
 }
 
 async function pickFlags(
@@ -182,10 +192,10 @@ export function registerCreatePluginCommand(
 
       const heldAsPluginSource = await placesHoldingPluginSource(client, reporter, name);
       if (!heldAsPluginSource) return undefined;
-      const places = offeredPlaces(instance.value, name, heldAsPluginSource, reporter);
-      if (!places) return undefined;
-      const items = places.map(({ name: origin }) => ({ label: placeLabel(origin), origin }));
-      const picked = await vscode.window.showQuickPick(items, { placeHolder: 'Where should the new plugin live?' });
+      const pick = placesPick(instance.value, name, heldAsPluginSource, reporter);
+      if (!pick) return undefined;
+      const items = pick.places.map(({ name: origin }) => ({ label: placeLabel(origin), origin }));
+      const picked = await vscode.window.showQuickPick(items, { placeHolder: pick.placeHolder });
       if (!picked) return undefined;
 
       const made = placed(instance.value, name, picked);
