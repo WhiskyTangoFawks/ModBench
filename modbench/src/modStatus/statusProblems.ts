@@ -13,10 +13,10 @@ export interface StatusProblem {
 const lackMessage = ({ step, path }: BuildFileLack): string =>
   `Its ${step} step names '${path}', ${step === 'compile' ? 'whose plugin source' : 'which'} the source folder lacks.`;
 
-// source.md, The build file, story 2: offered only where the mod's folder holds the plugin to decompile.
+// source.md, The build file, story 2.
 const lackProblem = (file: string, mod: string, plugins: readonly PluginAddress[]) => (lack: BuildFileLack): StatusProblem => {
-  const decompile = lack.step === 'compile' ? plugins.find((plugin) => samePluginAddress(plugin, { name: lack.path, origin: mod })) : undefined;
-  return { file, message: lackMessage(lack), ...decompile && { decompile: { name: decompile.name, origin: decompile.origin } } };
+  const held = lack.step === 'compile' ? plugins.find((plugin) => samePluginAddress(plugin, { name: lack.path, origin: mod })) : undefined;
+  return { file, message: lackMessage(lack), ...held && { decompile: { name: held.name, origin: held.origin } } };
 };
 
 const capitalised = (clause: string): string => `${clause.charAt(0).toUpperCase()}${clause.slice(1)}`;

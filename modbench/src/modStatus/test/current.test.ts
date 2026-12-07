@@ -333,12 +333,14 @@ describe('a mod\'s unfinished states, each on the file it concerns (instance-rep
     ]);
   });
 
-  it('offers decompile on a compile step\'s missing plugin source only where the mod\'s folder holds that plugin (source.md, The build file, story 2)', () => {
-    const file = join('/instance', 'source', 'Mod', 'build.json');
-    const lacks = [{ step: 'compile', path: 'old.ESP' }, { step: 'compile', path: 'Gone.esp' }, { step: 'copy', path: 'Old.esp' }] as const;
+  it.each([
+    ['the mod\'s folder holds, by its name in any case', { step: 'compile', path: 'old.ESP' }, { name: 'Old.esp', origin: 'Mod' }],
+    ['only another mod holds', { step: 'compile', path: 'Gone.esp' }, undefined],
+    ['a copy step names', { step: 'copy', path: 'Old.esp' }, undefined],
+  ] as const)('carries the plugin to decompile on a missing plugin source that %s, or none (source.md, The build file, story 2)', (_case, lack, decompile) => {
+    const buildFile = { file: join('/instance', 'source', 'Mod', 'build.json'), lacks: [lack], unreadable: [] };
     const plugins = [{ name: 'Old.esp', origin: 'Mod' }, { name: 'Gone.esp', origin: 'Other' }];
 
-    expect(statusProblems({ ...held({}), buildFile: { file, lacks, unreadable: [] } }, modFolder, plugins).map(({ decompile }) => decompile))
-      .toEqual([{ name: 'Old.esp', origin: 'Mod' }, undefined, undefined]);
+    expect(statusProblems({ ...held({}), buildFile }, modFolder, plugins)[0]?.decompile).toEqual(decompile);
   });
 });
