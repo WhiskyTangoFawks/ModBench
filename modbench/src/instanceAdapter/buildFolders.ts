@@ -38,14 +38,7 @@ async function movedAside(modFolder: string, built: string): Promise<string | un
   }
 }
 
-// instance-repository.md, The manifest, story 11: a file the build carried goes back as it was, neither written nor trashed.
-// One that cannot move keeps the build's copy, and goes with the old folder.
-async function carriedBack(aside: string, modFolder: string, carried: readonly string[]): Promise<void> {
-  for (const path of carried) await renameOver(fsRename, join(aside, path), join(modFolder, path)).catch(() => undefined);
-}
-
-/** `InstanceAdapter.swapFolder`, carrying back each file at `carried`. */
-export const swapFolder = (modFolder: string, built: string, carried: readonly string[]): ReturnType<InstanceAdapter['swapFolder']> => toldAfter([modFolder], async () => {
+export const swapFolder: InstanceAdapter['swapFolder'] = (modFolder, built) => toldAfter([modFolder], async () => {
   let aside: string | undefined;
   try {
     aside = await movedAside(modFolder, built);
@@ -59,9 +52,7 @@ export const swapFolder = (modFolder: string, built: string, carried: readonly s
       return { refused: `${errorMessage(err)}; the mod folder's files could not be put back, and are at '${aside}': ${errorMessage(back)}`, strandedAt: aside };
     }
   }
-  if (aside === undefined) return {};
-  await carriedBack(aside, modFolder, carried);
-  return { aside };
+  return aside === undefined ? {} : { aside };
 });
 
 export const removeBuildFolder: InstanceAdapter['removeBuildFolder'] = (built) => {

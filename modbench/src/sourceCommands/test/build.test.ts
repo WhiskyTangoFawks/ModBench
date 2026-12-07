@@ -16,7 +16,7 @@ import { recordingSteps } from '../../test/support/recordingSteps';
 import { buildFileText, manifestIn, sourceModsOf, writeManifestIn, type BuildFile, type BuildStep, type CommandStep, type Manifest } from '../../manifestAdapter/manifestAdapter';
 import { buildFileOf, writeBuildFile } from '../../test/support/buildFiles';
 import { BUILD_FILE } from '../../wire/sourceMod';
-import { isRefused, type ModToVersionInGit } from '../../client';
+import { isRefused, type BuildOutcome, type ModToVersionInGit, type WriteRefused } from '../../client';
 import { gestureName, phrase } from '../../ports/phrase';
 import type { BuildMod } from '../../client/MEditClient';
 import { fakeInstallationFileReader } from '../../test/support/fakeInstallationFileReader';
@@ -471,17 +471,16 @@ describe('sourceCommands build over a folder that cannot take the mod folder\'s 
     return [outcome, (await readdir(folders.root)).filter((name) => !before.includes(name)).length];
   };
 
-  it.each<[string, Swap[], string, number]>([
-    ['its swap is refused', [{ refused: 'EBUSY' }], "The build could not take the mod folder's place: EBUSY.", 0],
-    ['its swap could not put the mod folder\'s files back', [{ refused: "EBUSY; the mod folder's files could not be put back, and are at '/aside/ModA': EPERM", strandedAt: '/aside/ModA' }],
+  it.each<[string, Swap, Swap, string, number]>([
+    ['its swap is refused', { refused: 'EBUSY' }, {}, "The build could not take the mod folder's place: EBUSY.", 0],
+    ['its swap could not put the mod folder\'s files back', { refused: "EBUSY; the mod folder's files could not be put back, and are at '/aside/ModA': EPERM", strandedAt: '/aside/ModA' }, {},
       "The build could not take the mod folder's place: EBUSY; the mod folder's files could not be put back, and are at '/aside/ModA': EPERM.", 1],
-    ['the trash refuses the folder it held, which cannot be put back', [{ aside: '/aside/ModA' }, { refused: 'EPERM' }],
+    ['the trash refuses the folder it held, which cannot be put back', { aside: '/aside/ModA' }, { refused: 'EPERM' },
       "The build took the mod folder's place, but its old folder could not be moved to the trash: EBUSY, nor put back, so it is at '/aside/ModA': EPERM.", 1],
-  ])('names why it did not finish when %s, and keeps the folder it was built in only while that holds the mod folder\'s files', async (_, swaps, failure, kept) => {
+  ])('names why it did not finish when %s, and keeps the folder it was built in only while that holds the mod folder\'s files', async (_, swap, back, failure, kept) => {
     const client = new InMemoryMEditClient();
     buildingEach(client);
-    const swapFolder = vi.fn<() => Promise<Swap>>();
-    for (const swap of swaps) swapFolder.mockResolvedValueOnce(swap);
+    const swapFolder = vi.fn<() => Promise<Swap>>().mockResolvedValueOnce(swap).mockResolvedValueOnce(back);
 
     expect(await madeIn(() => building(client, { swapFolder }, vi.fn().mockRejectedValue(new Error('EBUSY')))))
       .toEqual([{ landed: [{ ...landedOf('ModA'), failure }], refused: [] }, kept]);
@@ -495,8 +494,8 @@ describe('sourceCommands build over a folder that cannot take the mod folder\'s 
     expect([outcome, client.calls]).toEqual([{ landed: [], refused: [{ item: 'ModA', reason: 'was not built: the folder to build it in could not be made: ENOSPC.' }] }, []]);
   });
 
-  it.each<[string, unknown, unknown]>([
-    ['mEdit refuses the call', { refused: true, message: 'mEdit stopped.' }, { refused: true, message: expect.stringMatching(/^mEdit stopped\. The folder it was built in, '.+ModA', could not be removed: EBUSY\.$/) as unknown }],
+  it.each<[string, BuildOutcome | WriteRefused, unknown]>([
+    ['mEdit refuses the call', { refused: true as const, message: 'mEdit stopped.' }, { refused: true, message: expect.stringMatching(/^mEdit stopped\. The folder it was built in, '.+ModA', could not be removed: EBUSY\.$/) as unknown }],
     ['mEdit refuses the mod', { landed: [], refused: [{ item: 'ModA', reason: 'its source is gone.' }] },
       { landed: [], refused: [{ item: 'ModA', reason: expect.stringMatching(/^was not built: its source is gone\. The folder it was built in, '.+ModA', could not be removed: EBUSY\.$/) as unknown }] }],
     ['the build does not finish', { landed: [{ ...builtOf('ModA'), failure: 'The build stopped.' }], refused: [] },
@@ -908,19 +907,6 @@ describe('build over an instance on disk', () => {
     expect([outcome, Object.keys(await textsBelow(modFolder())).sort()]).toEqual([{ landed: [landedOf('Mod')], refused: [] }, ['Mod.esp', 'Mod.manifest.json', 'b.nif', 'textures/c.dds']]);
   });
 
-  it.each([
-    ['the mod manager\'s file', 'meta.ini', []],
-    ['a file its manifest ignores', 'logs/run.log', ['logs']],
-  ])('keeps %s as it is when the build ends, though written while it ran, and sends none of it to the trash (source.md, Build, story 20; The manifest, story 11)', async (_, path, ignore) => {
-    const { build, inTrash } = await aSourceMod(WITH_STEP, MADE, () => put(`mods/Mod/${path}`, 'written while it built'));
-    await writeManifestIn(modFolder(), { packages: [REPOSITORY], exclude: [], ignore, flags: new Map(), files: new Map() });
-    await put(`mods/Mod/${path}`, 'before it built');
-
-    await build();
-
-    expect([(await textsBelow(modFolder()))[path], inTrash.map((trashed) => trashed[path])]).toEqual(['written while it built', [undefined]]);
-  });
-
   it('rewrites its manifest byte for byte when it comes out the same', async () => {
     const { build } = await aSourceMod();
     await build();
@@ -940,7 +926,7 @@ describe('build over an instance on disk', () => {
     await build();
 
     expect(await readFile(join(onDisk.root, 'mods', 'Mod', 'b.nif'), 'utf8')).toBe('bytes of b.nif');
-    expect(inTrash).toEqual([{ 'b.nif': 'my edit', 'docs/old.txt': 'old', 'mine.txt': 'mine' }]);
+    expect(inTrash).toEqual([{ 'meta.ini': '[General]\r\nversion=1.2\r\n', 'b.nif': 'my edit', 'docs/old.txt': 'old', 'mine.txt': 'mine' }]);
     expect(Object.keys(await textsBelow(join(onDisk.root, 'mods', 'Mod'))).sort()).toEqual(['b.nif', 'meta.ini', 'Mod.esp', 'Mod.manifest.json', 'textures/c.dds'].sort());
     expect(await status()).toMatchObject({ differing: [], namedByNoLine: [] });
   });

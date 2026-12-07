@@ -977,9 +977,9 @@ export interface InstanceAdapter extends DataFileReads {
   /** A folder to build `modFolder` in, named as it is, on its file system, where no watch, index, git or publisher reads.
    *  It holds a copy of the mod manager's files and of each file at `kept`. */
   buildFolderFor(modFolder: string, kept: readonly string[]): Promise<string>;
-  /** Puts `built` in place of `modFolder`, with the mod manager's files and each at `kept` put back, answering a folder named
-   *  as it holding the rest. Or why not, both as they were, unless its files are at `strandedAt`. */
-  swapFolder(modFolder: string, built: string, kept: readonly string[]): Promise<{ readonly aside?: string } | { readonly refused: string; readonly strandedAt?: string }>;
+  /** Puts `built` in place of `modFolder`, answering the folder, named as `modFolder`, that holds what it held, if it was
+   *  there. Or why not, both as they were, unless `modFolder`'s files could not go back and are at `strandedAt`. */
+  swapFolder(modFolder: string, built: string): Promise<{ readonly aside?: string } | { readonly refused: string; readonly strandedAt?: string }>;
   /** Removes a folder `buildFolderFor` made, and all it holds. */
   removeBuildFolder(built: string): Promise<void>;
   /** Puts the package's files, a FOMOD's as `fomod` answers it, in a new folder or the mod's own, trashing each file an

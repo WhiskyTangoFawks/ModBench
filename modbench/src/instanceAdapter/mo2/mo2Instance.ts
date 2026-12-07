@@ -102,7 +102,7 @@ export function mo2InstanceAdapter(options: Mo2InstanceOptions, publisherFile: C
     filesHeldByGit: (folders) => filesHeldByGit(instanceRoot, folders),
     unheldFolderValue: async (folder) => unheldFolderValueOver(adapter, (await filesHeldByGit(instanceRoot, [folder])).get(folder) ?? [], folder),
     buildFolderFor: (modFolder, kept) => buildFolderIn(instanceRoot, modFolder, [MOD_META_FILE_NAME, ...kept]),
-    swapFolder: (modFolder, built, kept) => swapFolder(modFolder, built, [MOD_META_FILE_NAME, ...kept]),
+    swapFolder,
     removeBuildFolder,
     modValue: (folder, asked, heldByGit) => modValueOver(adapter, folder, asked, heldByGit),
     subscribe: (listener) => context.watch.subscribe(listener),
