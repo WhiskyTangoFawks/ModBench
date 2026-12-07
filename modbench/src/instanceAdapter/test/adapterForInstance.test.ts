@@ -203,7 +203,7 @@ describe('the machine Modbench runs on', () => {
     expect(await thisMachine.documentsFolder()).toBe('C:\\Users\\José\\Документы');
   });
 
-  it('tells a running process from this one, and from none once it exits, though another may then run as its id', async () => {
+  it('tells a running process the same at each ask, apart from this one, and answers none for it once it exits', async () => {
     const program = await runningProgram('program.exe');
 
     const [first, again, own] = await Promise.all([program.pid, program.pid, process.pid].map((pid) => thisMachine.processIdentity(pid)));
