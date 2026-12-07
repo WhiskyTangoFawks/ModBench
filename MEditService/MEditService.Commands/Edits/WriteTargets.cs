@@ -138,8 +138,7 @@ internal sealed class WriteTargets(
     private static RecordEditResult RefuseSourceUnreadable(PluginAddress plugin) =>
         RecordEditResult.Refused(
             RecordEditRefusal.PluginSourceUnreadable,
-            $"{plugin.Name}'s plugin source is unreadable, so it is read-only. " +
-            "Decompile the plugin to regenerate the source.");
+            $"{plugin.Name}'s plugin source is unreadable, so it is read-only until it reads. The Problems panel says why.");
 
     // Neither origin's way out is the other's.
     private static string NoModFolderMessage(PluginAddress plugin, PluginProvider provider) =>

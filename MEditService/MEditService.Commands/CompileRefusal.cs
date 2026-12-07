@@ -17,7 +17,7 @@ public enum CompileRefusal
     /// <summary>The plugin's source cannot be read; the way out is fixing what does not read.</summary>
     PluginSourceUnreadable,
 
-    /// <summary>The plugin's source cannot be read or is refused, and regenerating it from the plugin would clear that.</summary>
+    /// <summary>Compile refuses the plugin's source, and regenerating it from the plugin would clear that.</summary>
     SourceRegenerable,
 
     /// <summary>Another plugin source of the mod has the same name but for case, which one mod folder cannot hold on

@@ -4,8 +4,7 @@ using MEditService.SourceAdapter;
 
 namespace MEditService.RecordIndex;
 
-/// <summary>Why a plugin's source does not read, on the documents the reason names, else on the plugin's folder in its plugin
-/// source.</summary>
+/// <summary>Builds each <see cref="UnreadableSource"/>.</summary>
 internal static class UnreadableSources
 {
     private const string Unsaid = "The plugin source could not be read.";
@@ -19,10 +18,10 @@ internal static class UnreadableSources
 
     private static UnreadableSource At(string reason, RegisteredPlugin plugin, ISourceAdapter source, IReadOnlyList<string> named)
     {
-        if (plugin.Provider is not PluginProvider.FromMod { SourceFolder: { } sourceFolder } || source.PluginSourceFolderOf(plugin) is not { } folder)
-            throw new InvalidOperationException($"Expected a mod source to provide {plugin.Name} ({plugin.Origin}), whose source was read.");
-        return new(
-            string.IsNullOrWhiteSpace(reason) ? Unsaid : reason,
-            named.Count > 0 ? [.. named.Distinct().Select(path => Path.Combine(sourceFolder, path))] : [folder]);
+        var said = string.IsNullOrWhiteSpace(reason) ? Unsaid : reason;
+        if (named.Count > 0 && plugin.Provider is PluginProvider.FromMod { SourceFolder: { } sourceFolder })
+            return new(said, [.. named.Select(path => source.FileIn(sourceFolder, path))]);
+        return new(said, [source.PluginSourceFolderOf(plugin)
+            ?? throw new InvalidOperationException($"Expected a mod source to provide {plugin.Name} ({plugin.Origin}), whose source was read.")]);
     }
 }

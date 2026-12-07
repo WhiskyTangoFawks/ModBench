@@ -7,9 +7,8 @@ import { exactPluginAddressKey } from '../wire/pluginAddress';
 import { STATUS_SEVERITY, type PluginProblem, type StatusKind } from './pluginFacts';
 import type { RuleFileDiagnostic } from '../sortingRules/ruleFileDiagnostics';
 
-/** Puts each entry on the files `filesOf` answers for it: the plugin binary itself for a malformed plugin's diagnoses and a
- *  failed read's diagnosis, its plugin source for why that does not read. One call answers for the plugins `named`, or for
- *  the whole load order. */
+/** Puts each entry on the files `filesOf` answers for it. One call answers for the plugins `named`, or for the whole load
+ *  order. */
 export function publishPluginProblems<T extends PluginProblem>(
   collection: vscode.DiagnosticCollection,
   filesOf: (plugin: PluginAddress, entry: T) => readonly string[],

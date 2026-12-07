@@ -2177,14 +2177,14 @@ public sealed class EditGatesOverAFakeSourceTests : PluginOverAFakeSource
     }
 
     [Fact]
-    public void EditingAPlugin_WhoseSourceIsUnreadable_IsRefused_NamingDecompile()
+    public void EditingAPlugin_WhoseSourceIsUnreadable_IsRefused_PointingAtWhyItDoesNotRead()
     {
         var source = new FakeSourceAdapter().WithUnreadableSourceMod(ModFolder);
 
         var result = SetHeight(Over(source), Npc).Outcome;
 
         Assert.Equal(RecordEditRefusal.PluginSourceUnreadable, result.Refusal);
-        Assert.Contains("Decompile the plugin", result.Message, StringComparison.Ordinal);
+        Assert.EndsWith("plugin source is unreadable, so it is read-only until it reads. The Problems panel says why.", result.Message, StringComparison.Ordinal);
     }
 
     [Fact]

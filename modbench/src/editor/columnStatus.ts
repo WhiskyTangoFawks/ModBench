@@ -29,7 +29,6 @@ export interface Standing {
 const versionInGit = gestureName('modbench.mod.versionInGit', '“Version in Git”');
 const decompile = gestureName('modbench.plugin.decompile', '“Decompile Plugin”');
 
-
 export const NO_STANDING: Standing = { overriddenBy: null, notActive: false };
 
 /** editor.md, A column's header, the Status table: the first row that applies. No plugin facts read as a plugin that is
