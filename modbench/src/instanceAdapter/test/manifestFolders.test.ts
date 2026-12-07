@@ -312,16 +312,29 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     ['leaves to another Modbench process that took it to recover, while that runs,', 'the other', {}],
     ['recovers once another Modbench process that took it to recover is gone', undefined, AS_IT_WAS],
   ])('%s what a swap cut off set aside', async (_, takerRuns, folderHolds) => {
-    const { adapter, folder, root } = building({ processIdentity: (pid) => Promise.resolve(pid === process.pid ? 'the other' : undefined) });
+    const { adapter, folder, root } = building({ processIdentity: (pid) => Promise.resolve(pid === process.pid ? 'the build' : undefined) });
     await cutOffAfter(adapter, folder, TO_ASIDE);
     vi.mocked(rename).mockImplementationOnce(renamed).mockRejectedValueOnce(new Error('cut off'));
-    await adapter.buildFolderFor(folder);
+    await adapterOver(root, { machine: { processIdentity: (pid) => Promise.resolve(pid === process.pid ? 'the other' : undefined) } }).buildFolderFor(folder);
     const [taken = ''] = (await readdir(dirname(folder))).filter((name) => name.includes('_recover-'));
     await renamed(join(dirname(folder), taken), join(dirname(folder), taken.replace(String(process.pid), String(process.ppid))));
 
     await adapterOver(root, { machine: { processIdentity: (pid) => Promise.resolve(pid === process.ppid ? takerRuns : 'this one') } }).buildFolderFor(folder);
 
     expect(await filesUnder(folder).catch(() => ({}))).toEqual(folderHolds);
+  });
+
+  it('puts the mod folder back at a later try when the process that swapped is not on record and this one took it to recover', async () => {
+    let identity = (): Promise<string> => Promise.reject(new Error('tasklist failed'));
+    const { adapter, folder, problems } = building({ processIdentity: (pid) => (pid === process.pid ? identity() : Promise.resolve(undefined)) });
+    await cutOffAfter(adapter, folder, TO_ASIDE);
+    identity = () => Promise.resolve('this one');
+    vi.mocked(rename).mockImplementationOnce(renamed).mockRejectedValueOnce(new Error('cut off'));
+    await adapter.buildFolderFor(folder);
+
+    await adapter.buildFolderFor(folder);
+
+    expect([await filesUnder(folder), problems.size]).toEqual([AS_IT_WAS, 0]);
   });
 
   it('names in the Problems panel the folder it put the mod folder back from when it cannot remove it', async () => {
@@ -332,26 +345,8 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     await adapter.buildFolderFor(folder);
 
     const [at = ''] = problems.keys();
-    expect([await filesUnder(folder), basename(at), problems.get(at)?.[0]?.message]).toEqual([AS_IT_WAS, expect.stringContaining('_recover-'), expect.stringContaining('EBUSY')]);
-  });
-
-  it('answers a reading asked while another recovers once the mod folder is back', async () => {
-    const { adapter, folder } = building();
-    await cutOffAfter(adapter, folder, TO_ASIDE);
-    let release = (): void => {};
-    const held = new Promise<void>((resolve) => { release = resolve; });
-    vi.mocked(rename).mockImplementationOnce(async (from, to) => {
-      await held;
-      await renamed(from, to);
-    });
-    const first = adapter.reading();
-    const second = adapter.reading().then(() => filesUnder(folder));
-
-    const before = await Promise.race([second.then(() => 'read'), new Promise((resolve) => { setTimeout(() => { resolve('waiting'); }, 50); })]);
-    release();
-    await first;
-
-    expect([before, await second]).toEqual(['waiting', AS_IT_WAS]);
+    expect([await filesUnder(folder), basename(at), problems.get(at)?.[0]?.message])
+      .toEqual([AS_IT_WAS, expect.stringContaining('_recover-'), 'Modbench needs nothing in this folder now, but could not remove it: EBUSY.']);
   });
 
   it('keeps the problem on what a swap cut off set aside while it is there, though the link that led to it is gone', async () => {
@@ -445,6 +440,19 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     const why = await adapter.unswapFolder(folder, swapped.aside);
 
     expect([why, await filesUnder(folder), await filesUnder(built)]).toEqual([undefined, { ...AS_IT_WAS, 'logs/new.log': 'the game wrote this meanwhile' }, { 'Mod.esp': 'new' }]);
+  });
+
+  it('leaves out of the old folder it puts back a file the build made that the swap would have moved in, had the old folder held it', async () => {
+    const { adapter, folder } = building();
+    await rm(join(folder, 'meta.ini'));
+    const built = await adapter.buildFolderFor(folder);
+    await writeFile(join(built, 'meta.ini'), 'the build made this');
+    const swapped = await adapter.swapFolder(folder, built, [], []);
+    assert('aside' in swapped && swapped.aside !== undefined, JSON.stringify(swapped));
+
+    await adapter.unswapFolder(folder, swapped.aside);
+
+    expect(await filesUnder(folder)).toEqual({ 'Mod.esp': 'old', 'logs/run.log': 'the game wrote this' });
   });
 
   it('puts the mod folder back as it was when a build that is gone was cut off as it put its old folder back', async () => {

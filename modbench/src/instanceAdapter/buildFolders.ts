@@ -175,7 +175,7 @@ async function takenAs(temp: string, ownIdentity: Identity): Promise<string> {
   const own = await ownIdentity();
   if (own === undefined) throw new Error('this process cannot tell its own identity');
   const claim = `recover-${digestOf(own)}-`;
-  if (basename(temp).startsWith(basename(ownTempPrefix('', claim)))) return temp;
+  if (basename(temp).startsWith(ownTempPrefix('', claim))) return temp;
   return `${ownTempPrefix(dirname(temp), claim)}${basename(temp).replace(CLAIMED, '')}`;
 }
 
@@ -207,14 +207,15 @@ async function recoveryOf(machine: Pick<Machine, 'processIdentity'>, ownIdentity
 // it is there.
 function recoveryOn(machine: Pick<Machine, 'processIdentity'>, ownIdentity: Identity, problems: FileProblems, log: Log) {
   const reported = new Set<string>();
-  const shown = (path: string, why: string | undefined): void => {
-    if (why === undefined) {
+  const shown = (path: string, message: string | undefined): void => {
+    if (message === undefined) {
       if (reported.delete(path)) problems.set(path, []);
       return;
     }
     reported.add(path);
-    problems.set(path, [{ line: 1, message: `Modbench could not put back what a build cut off as it swapped may have set aside here: ${why}.` }]);
+    problems.set(path, [{ line: 1, message }]);
   };
+  const unsettled = (why: string): string => `Modbench could not put back what a build cut off as it swapped may have set aside here: ${why}.`;
   let queue = Promise.resolve();
   const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
     const done = queue.then(work);
@@ -232,8 +233,14 @@ function recoveryOn(machine: Pick<Machine, 'processIdentity'>, ownIdentity: Iden
         continue;
       }
       const at = recovery.at ?? temp;
-      const why = 'why' in recovery ? recovery.why : await rm(at, { recursive: true, force: true }).then(() => undefined, errorMessage);
-      shown(at, why);
+      if ('why' in recovery) {
+        shown(at, unsettled(recovery.why));
+        continue;
+      }
+      shown(at, await rm(at, { recursive: true, force: true }).then(
+        () => undefined,
+        (err: unknown) => `Modbench needs nothing in this folder now, but could not remove it: ${errorMessage(err)}.`,
+      ));
       if ('putBack' in recovery && recovery.putBack !== undefined) {
         log.info(`Put the mod folder '${recovery.putBack}' back as it was before a build cut off as it swapped.`);
         putBack.push(recovery.putBack);
@@ -247,7 +254,7 @@ function recoveryOn(machine: Pick<Machine, 'processIdentity'>, ownIdentity: Iden
     const stale = new Set(reported);
     const settled = (path: string, work: () => Promise<unknown>): Promise<void> => work().then(
       () => { shown(path, undefined); },
-      (err: unknown) => { shown(path, errorMessage(err)); },
+      (err: unknown) => { shown(path, unsettled(errorMessage(err))); },
     ).finally(() => stale.delete(path));
     const folders = new Set<string>();
     await settled(mods, async () => {
