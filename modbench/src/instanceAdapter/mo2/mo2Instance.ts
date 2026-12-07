@@ -35,7 +35,7 @@ import { hashIndexDir, modlistFile, modsDir, profilesDir, settingsFile } from '.
 import { MOD_META_FILE_NAME } from './codecs/metaIni';
 import { parseModlist } from './codecs/modlistText';
 import { textByStamp } from '../files';
-import { buildFolderIn, removeBuildFolder, swapFolder } from '../buildFolders';
+import { buildFolderBeside, removeBuildFolder, swapFolder } from '../buildFolders';
 import { gamePlaceOf } from '../gameFolder/gamePlace';
 import { overlappedGameRoot } from '../gameFolder/pathWithin';
 import type { HostGit } from '../../ports/repository';
@@ -101,8 +101,8 @@ export function mo2InstanceAdapter(options: Mo2InstanceOptions, publisherFile: C
     foldersInReach: (folders) => foldersInReach(instanceRoot, folders),
     filesHeldByGit: (folders) => filesHeldByGit(instanceRoot, folders),
     unheldFolderValue: async (folder) => unheldFolderValueOver(adapter, (await filesHeldByGit(instanceRoot, [folder])).get(folder) ?? [], folder),
-    buildFolderFor: (modFolder, kept) => buildFolderIn(instanceRoot, modFolder, [MOD_META_FILE_NAME, ...kept]),
-    swapFolder,
+    buildFolderFor: buildFolderBeside,
+    swapFolder: (modFolder, built, kept) => swapFolder(modFolder, built, [MOD_META_FILE_NAME, ...kept]),
     removeBuildFolder,
     modValue: (folder, asked, heldByGit) => modValueOver(adapter, folder, asked, heldByGit),
     subscribe: (listener) => context.watch.subscribe(listener),

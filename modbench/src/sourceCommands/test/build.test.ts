@@ -1,6 +1,6 @@
-import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, assert, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative } from 'node:path';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
@@ -466,9 +466,9 @@ describe('sourceCommands build over a folder that cannot take the mod folder\'s 
   const building = (client: InMemoryMEditClient, adapter: Partial<ReturnType<typeof fakeAdapter>>, trash = vi.fn()) =>
     sourceCommands({ client, adapter: { ...fakeAdapter(), ...adapter }, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash }).build(['ModA']);
   const madeIn = async (act: () => Promise<unknown>): Promise<[unknown, number]> => {
-    const before = await readdir(folders.root);
+    const before = await readdir(dirname(folderOf('ModA')));
     const outcome = await act();
-    return [outcome, (await readdir(folders.root)).filter((name) => !before.includes(name)).length];
+    return [outcome, (await readdir(dirname(folderOf('ModA')))).filter((name) => !before.includes(name)).length];
   };
 
   it.each<[string, Swap, Swap, string, number]>([
@@ -484,6 +484,14 @@ describe('sourceCommands build over a folder that cannot take the mod folder\'s 
 
     expect(await madeIn(() => building(client, { swapFolder }, vi.fn().mockRejectedValue(new Error('EBUSY')))))
       .toEqual([{ landed: [{ ...landedOf('ModA'), failure }], refused: [] }, kept]);
+  });
+
+  it('names why it did not finish when the mod folder cannot be read once its steps finish, and keeps no folder of its own', async () => {
+    const client = new InMemoryMEditClient();
+    buildingEach(client);
+
+    expect(await madeIn(() => building(client, { filesIn: () => Promise.reject(new Error('EACCES')) })))
+      .toEqual([{ landed: [{ ...landedOf('ModA'), failure: 'The mod folder could not be read: EACCES.' }], refused: [] }, 0]);
   });
 
   it('refuses the mod before mEdit builds when the folder to build it in cannot be made, naming why', async () => {
@@ -693,7 +701,7 @@ async function putIn(folder: string, path: string, text: string): Promise<void> 
   await writeFile(join(folder, path), text);
 }
 
-const instanceHolds = async (): Promise<unknown[]> => [await textsBelow(modFolder()), (await readdir(onDisk.root)).sort()];
+const instanceHolds = async (): Promise<unknown[]> => [await textsBelow(modFolder()), (await readdir(dirname(modFolder()))).sort()];
 
 const COMPILE_MOD: BuildStep = { kind: 'compile', paths: ['Mod.esp'] };
 
@@ -907,6 +915,32 @@ describe('build over an instance on disk', () => {
     expect([outcome, Object.keys(await textsBelow(modFolder())).sort()]).toEqual([{ landed: [landedOf('Mod')], refused: [] }, ['Mod.esp', 'Mod.manifest.json', 'b.nif', 'textures/c.dds']]);
   });
 
+  it.each([
+    ['the mod manager\'s file', 'meta.ini', []],
+    ['a file its manifest ignores', 'logs/run.log', ['logs']],
+  ])('keeps %s as it is when the build ends, though written while it ran, and sends none of it to the trash (source.md, Build, story 20; The manifest, story 11)', async (_, path, ignore) => {
+    const { build, inTrash } = await aSourceMod(WITH_STEP, MADE, () => put(`mods/Mod/${path}`, 'written while it built'));
+    await writeManifestIn(modFolder(), { packages: [REPOSITORY], exclude: [], ignore, flags: new Map(), files: new Map() });
+
+    await build();
+
+    expect([(await textsBelow(modFolder()))[path], inTrash.map((trashed) => trashed[path])]).toEqual(['written while it built', [undefined]]);
+  });
+
+  onPosix.it('builds a mod whose folder is on another file system than the instance folder, as MO2 can keep its mods (source.md, Build, story 10)', async () => {
+    const { build } = await aSourceMod();
+    const elsewhere = await mkdtemp(join('/dev/shm', 'modbench-mods-'));
+    onTestFinished(() => rm(elsewhere, { recursive: true, force: true }));
+    await cp(join(onDisk.root, 'mods'), elsewhere, { recursive: true });
+    await rm(join(onDisk.root, 'mods'), { recursive: true });
+    await symlink(elsewhere, join(onDisk.root, 'mods'));
+
+    const outcome = await build();
+
+    expect([outcome, Object.keys(await textsBelow(join(elsewhere, 'Mod'))).sort()])
+      .toEqual([{ landed: [landedOf('Mod')], refused: [] }, ['Mod.esp', 'Mod.manifest.json', 'b.nif', 'meta.ini', 'textures/c.dds']]);
+  });
+
   it('rewrites its manifest byte for byte when it comes out the same', async () => {
     const { build } = await aSourceMod();
     await build();
@@ -926,7 +960,7 @@ describe('build over an instance on disk', () => {
     await build();
 
     expect(await readFile(join(onDisk.root, 'mods', 'Mod', 'b.nif'), 'utf8')).toBe('bytes of b.nif');
-    expect(inTrash).toEqual([{ 'meta.ini': '[General]\r\nversion=1.2\r\n', 'b.nif': 'my edit', 'docs/old.txt': 'old', 'mine.txt': 'mine' }]);
+    expect(inTrash).toEqual([{ 'b.nif': 'my edit', 'docs/old.txt': 'old', 'mine.txt': 'mine' }]);
     expect(Object.keys(await textsBelow(join(onDisk.root, 'mods', 'Mod'))).sort()).toEqual(['b.nif', 'meta.ini', 'Mod.esp', 'Mod.manifest.json', 'textures/c.dds'].sort());
     expect(await status()).toMatchObject({ differing: [], namedByNoLine: [] });
   });

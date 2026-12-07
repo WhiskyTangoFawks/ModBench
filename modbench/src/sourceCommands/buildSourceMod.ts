@@ -224,17 +224,18 @@ async function builtByItsSteps(deps: BuildDeps, mod: SourceModToBuild, pass: Bui
   return ran();
 }
 
-// The files of the mod folder the build keeps: those its manifest ignores (instance-repository.md, The manifest, story 11).
-const keptIn = (folder: FolderValue, ignore: readonly string[]): string[] =>
-  [...folder.files].filter(([, { path }]) => isUnderAny(ignore, path)).map(([pathInFolder]) => pathInFolder);
+// instance-repository.md, The manifest, story 11: the files of the mod folder its manifest ignores move into the build's folder
+// as they are when it finishes, neither written nor trashed.
+const keptIn = async ({ adapter }: BuildDeps, mod: SourceModToBuild): Promise<string[]> =>
+  (await adapter.filesIn(mod.folder)).filter((pathInFolder) => isUnderAny(mod.ignore, adapter.ownPath(pathInFolder)));
 
 type Swapped = Awaited<ReturnType<Adapter['swapFolder']>>;
 
 // ADR-0029: the swap is told to mEdit as the write it is, so the record index reads back each plugin the mod folder holds.
-async function swapped({ client, adapter }: BuildDeps, modFolder: string, built: string): Promise<Swapped> {
+async function swapped({ client, adapter }: BuildDeps, modFolder: string, built: string, kept: readonly string[]): Promise<Swapped> {
   const told = await client.beginOwnWrite([modFolder]);
   try {
-    return await adapter.swapFolder(modFolder, built);
+    return await adapter.swapFolder(modFolder, built, kept);
   } finally {
     await told.end();
   }
@@ -256,14 +257,20 @@ async function finished(deps: BuildDeps, mod: SourceModToBuild, built: string, b
   } catch (err) {
     return unfinished(`The build could not write its manifest: ${errorMessage(err)}`);
   }
-  const swap = await swapped(deps, mod.folder, built);
+  let kept: string[];
+  try {
+    kept = await keptIn(deps, mod);
+  } catch (err) {
+    return unfinished(`The mod folder could not be read: ${errorMessage(err)}`);
+  }
+  const swap = await swapped(deps, mod.folder, built, kept);
   if ('refused' in swap) return unfinished(`The build could not take the mod folder's place: ${swap.refused}`, swap.strandedAt);
   if (swap.aside !== undefined) {
     try {
       await deps.trash(swap.aside);
     } catch (err) {
       const why = `its old folder could not be moved to the trash: ${errorMessage(err).replace(/\.$/, '')}`;
-      const back = await swapped(deps, mod.folder, swap.aside);
+      const back = await swapped(deps, mod.folder, swap.aside, kept);
       if ('refused' in back) return unfinished(`The build took the mod folder's place, but ${why}, nor put back, so it is at '${swap.aside}': ${back.refused}`, swap.aside);
       return unfinished(`The build was not put in the mod folder's place, as ${why}`);
     }
@@ -298,7 +305,7 @@ export async function buildSourceMod(deps: BuildDeps, mod: SourceModToBuild, pas
   }
   let built: string;
   try {
-    built = await deps.adapter.buildFolderFor(mod.folder, keptIn(before, mod.ignore));
+    built = await deps.adapter.buildFolderFor(mod.folder);
   } catch (err) {
     return refusedAs(mod.name, `the folder to build it in could not be made: ${errorMessage(err)}`);
   }

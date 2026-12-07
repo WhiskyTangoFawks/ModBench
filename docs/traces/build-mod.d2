@@ -44,8 +44,8 @@ instance -> manifestadapter: "build files · manifests" {class: compile}
 manifestadapter -> sourcecommands: "each mod's build file · its manifest, naming its repository" {class: compile}
 sourcecommands -> instanceadapter: "get: each mod's folder" {class: compile}
 instanceadapter -> sourcecommands: "each mod's folder" {class: compile}
-sourcecommands -> instanceadapter: "make: the build's folder, with a copy of the mod manager's files and each file the manifest ignores" {class: compile}
-instanceadapter -> instance: "a folder named as the mod's, on its file system, where no watch, index, git or publisher reads" {class: compile}
+sourcecommands -> instanceadapter: "make: the build's folder" {class: compile}
+instanceadapter -> instance: "an empty folder named as the mod's, beside it, so on its file system, where no watch, index, git, publisher or mod manager reads" {class: compile}
 builtin: "each built-in step, a decompile, compile, copy, pack or unpack, in build-file order" {
   sourcecommands -> client: "build: the build's folder · its step" {class: compile}
   client -> http: envelope {class: compile}
@@ -79,11 +79,13 @@ sourcecommands -> instanceadapter: "get: the files the build made, hashed" {clas
 instanceadapter -> sourcecommands: "the files, hashed" {class: compile}
 sourcecommands -> manifestadapter: "the manifest: its repository and each file the build made, with its hash" {class: compile}
 manifestadapter -> instance: "the manifest, in the build's folder" {class: compile}
+sourcecommands -> instanceadapter: "get: the files of the mod's folder" {class: compile}
+instanceadapter -> sourcecommands: "the files" {class: compile}
 sourcecommands -> client: "own write: the mod's folder" {class: compile}
 client -> http: "own write: the mod's folder" {class: compile}
 http -> indexer: "hold each plugin the mod's folder holds" {class: edit}
-sourcecommands -> instanceadapter: "swap: the build's folder in place of the mod's" {class: compile}
-instanceadapter -> instance: "two renames: the mod's folder aside, if there is one, the build's folder in its place" {class: compile}
+sourcecommands -> instanceadapter: "swap: the build's folder in place of the mod's, with each file of it the manifest ignores" {class: compile}
+instanceadapter -> instance: "renames: the mod manager's files and each the manifest ignores into the build's folder, the mod's folder aside, if there is one, the build's folder in its place" {class: compile}
 sourcecommands -> client: "end the own write" {class: compile}
 client -> http: "end the own write" {class: compile}
 http -> indexer: "read back each plugin the mod's folder holds" {class: edit}

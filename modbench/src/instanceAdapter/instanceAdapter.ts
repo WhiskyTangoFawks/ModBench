@@ -974,12 +974,12 @@ export interface InstanceAdapter extends DataFileReads {
   /** Writes each file at its forward-slash path in `folder`, a folder a manifest builds, with its package's bytes, trashing
    *  the file it replaces. Rejects a path out of the folder, links resolved; a failed write keeps those before. */
   writeFilesIn(folder: string, files: readonly { readonly path: string; readonly from: PackageFile }[], trash: MoveToTrash): Promise<void>;
-  /** A folder to build `modFolder` in, named as it is, on its file system, where no watch, index, git or publisher reads.
-   *  It holds a copy of the mod manager's files and of each file at `kept`. */
-  buildFolderFor(modFolder: string, kept: readonly string[]): Promise<string>;
-  /** Puts `built` in place of `modFolder`, answering the folder, named as `modFolder`, that holds what it held, if it was
-   *  there. Or why not, both as they were, unless `modFolder`'s files could not go back and are at `strandedAt`. */
-  swapFolder(modFolder: string, built: string): Promise<{ readonly aside?: string } | { readonly refused: string; readonly strandedAt?: string }>;
+  /** An empty folder to build `modFolder` in, named as it is, beside it, so on its file system, where no watch, index, git,
+   *  publisher or mod manager reads. */
+  buildFolderFor(modFolder: string): Promise<string>;
+  /** Moves the mod manager's files and each at `kept` into `built`, puts it in place of `modFolder`, and answers the folder,
+   *  named as it, holding the rest, if any. Or why not: both as they were, or in `strandedAt`. */
+  swapFolder(modFolder: string, built: string, kept: readonly string[]): Promise<{ readonly aside?: string } | { readonly refused: string; readonly strandedAt?: string }>;
   /** Removes a folder `buildFolderFor` made, and all it holds. */
   removeBuildFolder(built: string): Promise<void>;
   /** Puts the package's files, a FOMOD's as `fomod` answers it, in a new folder or the mod's own, trashing each file an

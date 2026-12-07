@@ -1025,7 +1025,7 @@ describe('a gesture the agent runs', () => {
       const cancel = new AbortController();
       const built = building(['node', ...tree.args], cancel.signal).catch(() => undefined);
       const buildFolder = await waitFor('the step\'s program, its child and its grandchild to write in the folder its build works in', () =>
-        readdirSync(root).map((name) => path.join(root, name, mod)).find((folder) => folder !== modFolder && writtenIn(folder).every((size) => size > 0)));
+        readdirSync(path.dirname(modFolder)).map((name) => path.join(path.dirname(modFolder), name, mod)).find((folder) => folder !== modFolder && writtenIn(folder).every((size) => size > 0)));
 
       cancel.abort();
       await built;

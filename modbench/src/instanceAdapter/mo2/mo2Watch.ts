@@ -1,13 +1,15 @@
 // MO2's watch, armed while anyone listens: VS Code's file watcher on the instance, the downloads folder and the game
 // folder's files Mod Management reads; the game-folder setting; VS Code's git.
 
+import { relative, sep } from 'node:path';
+import { isOwnTemp } from '../../repositoriesLib/wholeWrites';
 import { heldFolderWatchFor, type HeldFolderWatch } from '../heldFolders';
 import { watchFiles } from '../watchFiles';
 import type { ChangeListener, Subscription, UnwatchedFolder, WatcherExclude } from '../instanceAdapter';
 import { exclusionOf } from '../watcherExclusion';
 import { followedFolders } from './followedFolders';
 import { distinct, EXCLUDED, listedExclusions } from './listedExclusions';
-import { FIRST_LEVEL, instanceWatches, sourceRootDir } from './layout';
+import { FIRST_LEVEL, instanceWatches, modsDir, sourceRootDir } from './layout';
 
 type FollowedFolder = 'downloadedFiles' | 'dataFolder' | 'programs' | 'creationClubList' | 'defaultIni' | 'myGamesInis' | 'gameFolderArchives' | 'profileFolders' | 'excludedFolders' | 'pushCheck';
 
@@ -20,6 +22,11 @@ function isRepositoryChange(path: string): boolean {
   if (first === undefined || first === 'refs') return true;
   return rest.length === 0 && (first === 'HEAD' || first === 'packed-refs');
 }
+
+// A build works in a temp beside the mods, and the mod folder it swaps in is the change.
+const outsideBuilds = (mods: string, listener: ChangeListener): ChangeListener => (path) => {
+  if (path === undefined || !isOwnTemp(relative(mods, path).split(sep)[0] ?? '')) listener(path);
+};
 
 export interface Mo2Watch {
   subscribe(listener: ChangeListener): Subscription;
@@ -41,9 +48,9 @@ export function mo2Watch(
   const held = new Map<string, HeldFolderWatch | undefined>();
   const sources = sourceRootDir(instanceRoot);
 
-  const changed: ChangeListener = (path) => {
+  const changed = outsideBuilds(modsDir(instanceRoot), (path) => {
     for (const listener of [...listeners]) listener(path);
-  };
+  });
   const checkDue = (): void => { changed(undefined); };
   const onSourceChange = (path: string): void => {
     if (isRepositoryChange(path)) changed(path);
