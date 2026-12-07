@@ -201,19 +201,6 @@ public sealed class VersionInGitShapeTests : IDisposable
     public void Dispose() => _root.Dispose();
 
     [Fact]
-    public async Task Init_ParksTheHashOfTheBytesEachPluginsSourceWasReadFrom()
-    {
-        WritePlugin("First.esp", "FirstNpc");
-
-        await Init(new ReadingAs("READ-FROM"));
-
-        Assert.Equal(
-            ["READ-FROM"],
-            TestAdapters.Source().OverFolder(new PluginProvider.FromMod(ModName, _modFolder, _modFolder), GameRelease.Fallout4)
-                .LastWrittenBinarySha256s(new PluginAddress("First.esp", ModName)).Value());
-    }
-
-    [Fact]
     public async Task Init_IntoAFolderThatHoldsAnotherRepository_RefusesTheMod_AndInitsNothing()
     {
         WritePlugin("First.esp", "FirstNpc");

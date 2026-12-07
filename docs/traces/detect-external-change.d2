@@ -22,6 +22,8 @@ pluginadapter: @../../spec/architecture/target-architecture.medit_repositories.p
 pluginadapter.label: Plugin adapter
 sourceadapter: @../../spec/architecture/target-architecture.medit_repositories.sourceadapter
 sourceadapter.label: Source adapter
+indexer: @../../spec/architecture/target-architecture.medit_readmodel.recordindex.indexer
+indexer.label: Indexer
 port: @../../spec/architecture/target-architecture.medit_kernel.ports
 port.label: Ports
 plugins: @../../spec/architecture/target-architecture.modbench_driving.plugins
@@ -35,10 +37,12 @@ activation -> instancecommands: "signal change: the paths, or none" {class: sign
 instancecommands -> client: "the paths, or none" {class: signal}
 client -> http: "the paths, or none" {class: signal}
 http -> commands: signal change {class: signal}
-pluginadapter -> commands: "for each path: the plugins whose file or strings it is, plugins it cannot name, or nothing · each changed compiled plugin's hash" {class: query}
-sourceadapter -> commands: "for each path: plugins it cannot name, or not · what Modbench last wrote · which plugins hold plugin source" {class: query}
-commands."in each mod whose plugin files a path touches, or every mod when no path, or one read for plugins no adapter names: each changed compiled plugin's hash against what Modbench last wrote"
-commands -> port: "plugin changed: each plugin whose changed-outside standing flipped · plugins whose plugin source is unreadable" {class: push}
+pluginadapter -> commands: "for each path: the plugins whose file or strings it is, plugins it cannot name, or nothing" {class: query}
+sourceadapter -> commands: "for each path: the plugins whose plugin source holds it, plugins it cannot name, or nothing" {class: query}
+commands -> sourceadapter: "the plugins named, or none to check the disk" {class: signal}
+sourceadapter -> indexer: "the plugins named, or none to check the disk" {class: signal}
+indexer."re-read each plugin named, or every plugin"
+indexer -> port: "plugin changed: the plugin, sequence" {class: push}
 port -> http: publish {class: push}
 http -> client: stream {class: push}
-client -> plugins: "plugin changed · plugins whose plugin source is unreadable" {class: push}
+client -> plugins: plugin changed {class: push}

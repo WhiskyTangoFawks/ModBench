@@ -15,7 +15,7 @@ import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 const PLUGIN = { name: 'Patch Mod.esp', origin: 'Patch Mod' };
 
 const CHANGES = {
-  treeName: 'Patch Mod.esp', moves: [{ from: '/m/plugin-source/Patch Mod.esp', to: '/m/plugin-source/Renamed Patch.esp' }], deletions: [], documents: [], leftBehind: [],
+  moves: [{ from: '/m/plugin-source/Patch Mod.esp', to: '/m/plugin-source/Renamed Patch.esp' }], deletions: [], documents: [], leftBehind: [],
 };
 
 describe('renamePlugin — every box whose files name the plugin carries the rename (ADR-0028)', () => {
@@ -46,7 +46,6 @@ describe('renamePlugin — every box whose files name the plugin carries the ren
     sourceFolder = await mkdtemp(join(tmpdir(), 'renamePlugin-'));
     client = new InMemoryMEditClient();
     client.setCommandResult('getRenameSourceChanges', CHANGES);
-    client.setCommandResult('moveLastWritten', { moved: true });
     client.setQueryAnswer('getCreatablePluginExtensions', ['.esm', '.esl', '.esp']);
     client.setQueryAnswer('getPluginNameReferences', []);
     applied = [];
@@ -54,7 +53,7 @@ describe('renamePlugin — every box whose files name the plugin carries the ren
   });
   afterEach(() => rm(sourceFolder, { recursive: true, force: true }));
 
-  it('applies mEdit\'s changes and the build file\'s as one edit, moves what was last written, then renames the file and its lines', async () => {
+  it('applies mEdit\'s changes and the build file\'s as one edit, then renames the file and its lines', async () => {
     await writeFile(join(sourceFolder, BUILD_FILE), '{"version":1,"steps":[{"compile":["Patch Mod.esp"]}]}');
 
     const { fake, result } = rename('Renamed Patch.esp');

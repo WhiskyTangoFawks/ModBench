@@ -72,7 +72,7 @@ describe('HttpMEditClient — what each verb sends and reads', () => {
     { name: 'createPlugin', verb: (c) => c.createPlugin(newPlugin, '/mods/ModA', '/source/ModA', ['Small']), answer: { plugin: newPlugin, written: WRITTEN }, reads: newPlugin,
       path: '/plugins/create', body: { origin: 'ModA', name: 'New.esp', folder: '/mods/ModA', sourceFolder: '/source/ModA', flags: ['Small'] } },
     { name: 'getRenameSourceChanges', verb: (c) => c.getRenameSourceChanges({ name: 'Old.esp', origin: 'ModA' }, 'New.esp', { namedByFileName: false, sourceFiles: [{ from: 'Old.esp', to: 'New.esp' }] }),
-      ...same({ treeName: 'Old.esp', ...editChanges }),
+      ...same(editChanges),
       path: '/plugins/rename-source-changes', body: { origin: 'ModA', name: 'Old.esp', newName: 'New.esp', namedByFileName: false, sourceFiles: [{ from: 'Old.esp', to: 'New.esp' }] } },
     { name: 'getSourceFolderMoveChanges', verb: (c) => c.getSourceFolderMoveChanges('/source/Old', '/source/New', [{ from: 'Old.manifest.json', to: 'New.manifest.json' }]),
       ...same({ moves: [{ from: '/source/Old', to: '/source/New' }], deletions: [], documents: [] }),
@@ -123,9 +123,6 @@ describe('HttpMEditClient — what each verb sends and reads', () => {
       answer: { formKey: '000800:MyPatch.esp', path: 'FormKey', moves: [], deletions: [], documents: [], newFormKey: '000900:MyPatch.esp' },
       reads: { applied: true, moves: [], deletions: [], documents: [], newFormKey: '000900:MyPatch.esp' },
       path: '/records/000800%3AMyPatch.esp/edit-changes', body: { edit: { plugin: 'MyPatch.esp', origin: 'ModA', ...formKeyEdit } } },
-    { name: 'moveLastWritten', verb: (c) => c.moveLastWritten({ name: 'Old.esp', origin: 'ModA' }, 'OLD.esp', 'New.esp'),
-      answer: { written: WRITTEN }, reads: { moved: true },
-      path: '/plugins/move-last-written', body: { origin: 'ModA', name: 'Old.esp', treeName: 'OLD.esp', newName: 'New.esp' } },
     { name: 'followSourceFolderMove', verb: (c) => c.followSourceFolderMove('/source/Old', '/source/New'),
       answer: { written: WRITTEN }, reads: { followed: true }, path: '/source-folders/follow-move', body: { sourceFolder: '/source/Old', movedTo: '/source/New' } },
     { name: 'resolveNames', verb: (c) => c.resolveNames([{ name: 'Shared.esp', origin: 'ModA' }, { name: 'SharedNpc' }]),
@@ -563,7 +560,6 @@ describe('HttpMEditClient — searchRecords', () => {
 
 describe.each([
   ['getPlugins', (c: MEditClient, asked?: readonly PluginAddress[]) => c.getPlugins(asked), '/plugins/facts', '/plugins'],
-  ['getPluginsIndexing', (c: MEditClient, asked?: readonly PluginAddress[]) => c.getPluginsIndexing(asked), '/plugins/indexing', '/plugins/indexing'],
 ] as const)('HttpMEditClient — %s', (_read, asking, namedPath, everyPath) => {
   it('asks for only the plugins named, each by name and origin', async () => {
     const asked = [{ name: 'Shared.esp', origin: 'ModB' }];

@@ -34,9 +34,6 @@ public sealed class PreparedPluginSave : IDisposable
     internal IMod Reread(ModKey plugin, GameRelease release, Language language) =>
         MutagenPluginAdapter.OpenForWrite(new ModPath(plugin, _tmpPath), release, new PluginStrings([], [.. _stringsFiles.Select(file => new StampedFile(file.TempPath, Stamp: ""))]), _masterStyles, language);
 
-    /// <summary>The hash of the binary Commit puts in place, spelled as the commit trailers spell it.</summary>
-    public string BinarySha256() => PluginBinaryHash.TrailerFormOfFile(_tmpPath);
-
     /// <summary>The strings first, the binary last, each by one rename over the old file, so an interrupted commit leaves the
     /// old binary or the new one (plugins.md, Compile, story 5). <c>leaves</c> keeps a strings file.</summary>
     public void Commit(OwnWriteMark mark, Func<string, bool> leaves)

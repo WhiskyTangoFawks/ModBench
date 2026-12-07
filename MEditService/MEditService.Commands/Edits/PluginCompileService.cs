@@ -64,8 +64,16 @@ internal sealed class PluginCompileService(
         }
 
         return await _compile.CompileAsync(registered, tree, loadOrder, save =>
-            repository.WriteBinary(mark, plugin, save.BinarySha256(), () => save.Commit(mark, leavesUnwritten ?? (_ => false))).Holds(out var recorded, out var unwritten)
-                ? recorded
-                : TreeCompile.WriteFailed(plugin, unwritten.Reason));
+        {
+            try
+            {
+                save.Commit(mark, leavesUnwritten ?? (_ => false));
+                return null;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return TreeCompile.WriteFailed(plugin, ex.Message);
+            }
+        });
     }
 }

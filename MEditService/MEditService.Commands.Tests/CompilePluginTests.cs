@@ -514,43 +514,23 @@ public sealed class CompilePluginTests : IDisposable
     }
 }
 
-public sealed class CompileRecordingTheLastWriteTests : IDisposable
+public sealed class CompileWriteTests : IDisposable
 {
     private readonly CompileFixture _mod = new();
 
     public void Dispose() => _mod.Dispose();
 
     [Fact]
-    public async Task Compile_ThatCannotFinishItsRecord_Lands_AndSaysSo()
+    public async Task Compile_WhoseWriteTheFileSystemRefuses_IsRefusedAsAFailedWrite()
     {
         var pluginPath = Path.Combine(_mod.ModFolder, CompileFixture.PluginName);
-        var before = File.ReadAllBytes(pluginPath);
-        _mod.Rewrite<Npc>(_mod.Npc, CompileFixture.NpcRecordType, CompileFixture.NpcEditorId, npc => npc.HeightMax = 0.75f);
-        LastWriteRecord.RefuseRefUpdatesAfterTheFirst(_mod.ModFolder);
+        File.Delete(pluginPath);
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(pluginPath).FullName, "held.txt"), "");
 
         var answer = (await _mod.CompileHandler.CompileAsync([_mod.Plugin])).Value();
 
-        Assert.Empty(answer.Refused);
-        var diagnostics = Assert.Single(answer.Applied).Diagnostics;
-        Assert.NotEqual(before, File.ReadAllBytes(pluginPath));
-        var unfinished = Assert.Single(diagnostics, d => d.Message.Contains("could not be finished", StringComparison.Ordinal));
-        Assert.Null(unfinished.SourceRelativePath);
-    }
-
-    [Fact]
-    public async Task Compile_ThatCannotParkItsRecord_IsRefusedAsAFailedWrite_AndLeavesTheOldBinary()
-    {
-        var pluginPath = Path.Combine(_mod.ModFolder, CompileFixture.PluginName);
-        var before = File.ReadAllBytes(pluginPath);
-        _mod.Rewrite<Npc>(_mod.Npc, CompileFixture.NpcRecordType, CompileFixture.NpcEditorId, npc => npc.HeightMax = 0.75f);
-        GitHooks.RefuseRefUpdates(_mod.ModFolder);
-
-        var answer = (await _mod.CompileHandler.CompileAsync([_mod.Plugin])).Value();
-
-        var refused = Assert.Single(answer.Refused);
-        Assert.Equal(CompileRefusal.WriteFailed, refused.Refusal);
-        Assert.DoesNotContain(_mod.ModFolder, refused.Message, StringComparison.Ordinal);
-        Assert.Equal(before, File.ReadAllBytes(pluginPath));
+        Assert.Equal(CompileRefusal.WriteFailed, Assert.Single(answer.Refused).Refusal);
+        Assert.True(Directory.Exists(pluginPath));
     }
 }
 

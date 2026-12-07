@@ -13,7 +13,7 @@ import { fakeInstanceAdapter, pluginFilesHeld, readingFixture, refusing, type In
 
 const held = (name: string, origin: string) => ({ name, origin: { kind: 'mod', name: origin } }) as const;
 const PLUGIN = { name: 'Patch.esp', origin: 'ModA' };
-const CHANGES = { treeName: 'Patch.esp', moves: [{ from: '/m/plugin-source/Patch.esp', to: '/m/plugin-source/Renamed.esp' }], deletions: [], documents: [], leftBehind: [] };
+const CHANGES = { moves: [{ from: '/m/plugin-source/Patch.esp', to: '/m/plugin-source/Renamed.esp' }], deletions: [], documents: [], leftBehind: [] };
 const NO_CHANGES = { moves: [], deletions: [], documents: [] };
 const MOVED = '/m/plugin-source/Patch.esp moved to /m/plugin-source/Renamed.esp.';
 const RENAMED = [{ verb: 'renamePlugin', origin: { kind: 'mod', name: 'ModA' }, from: 'Patch.esp', to: 'Renamed.esp' }];
@@ -22,7 +22,6 @@ async function renaming() {
   const client = clientHoldingNothing();
   client.setQueryAnswer('getCreatablePluginExtensions', ['.esm', '.esl', '.esp']);
   client.setCommandResult('getRenameSourceChanges', CHANGES);
-  client.setCommandResult('moveLastWritten', { moved: true });
   client.setQueryAnswer('getPluginNameReferences', []);
   const instanceAnswers: InstanceAnswers = {};
   const fake = fakeInstanceAdapter(readingFixture({
@@ -135,7 +134,7 @@ describe('modbench.plugin.rename', () => {
   });
 
   it('names the rename and the plugin when VS Code cannot apply the changes, writing no file', async () => {
-    const { fake, reporter, apply, run, asked, row } = await renaming();
+    const { fake, reporter, apply, run, row } = await renaming();
     host.types(() => 'Renamed.esp');
     apply.mockRejectedValueOnce(new Error('EEXIST'));
 
@@ -145,7 +144,6 @@ describe('modbench.plugin.rename', () => {
       severity: 'error',
       message: 'Could not rename "Patch.esp" (ModA): its references may be partly changed, and its files and folders partly moved.',
     }]);
-    expect(asked('moveLastWritten')).toEqual([]);
     expect(fake.calls).toEqual([]);
   });
 

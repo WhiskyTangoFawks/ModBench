@@ -57,7 +57,6 @@ public sealed class DecompileAndRepairPluginHandlerTests : IDisposable
         Assert.Contains(fixture.Change.Require(), Git(_sourceMod, "log", "-1", "--format=%B"), StringComparison.Ordinal);
         AssertTheRepairChangesOnlyThePlaceholders(_sourceMod);
         Assert.Empty(Git(_sourceMod, "status", "--porcelain"));
-        Assert.Empty(ExternalChanges.NamedBy(_holder.Current));
         await AssertCompilesAsync(plugin);
     }
 
@@ -79,7 +78,6 @@ public sealed class DecompileAndRepairPluginHandlerTests : IDisposable
         Assert.True(TreeHolds(_newMod, "HEAD~1", Lossless.Diagnosis), "the init commit holds no placeholder");
         AssertTheRepairChangesOnlyThePlaceholders(_newMod);
         Assert.Empty(Git(_newMod, "status", "--porcelain"));
-        Assert.Empty(ExternalChanges.NamedBy(_holder.Current));
         await AssertCompilesAsync(plugin);
     }
 

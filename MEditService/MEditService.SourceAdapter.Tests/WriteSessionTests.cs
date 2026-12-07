@@ -543,34 +543,26 @@ public sealed class WriteSessionTests : IDisposable
     {
         ReplaceSourceFrom,
         CommitRepair,
-        MoveLastWrittenTo,
-        WriteBinary,
     }
 
-    private static Action VerbOn(ISourceRepository repository, DiskVerb verb, Action onWrite) =>
+    private static Action VerbOn(ISourceRepository repository, DiskVerb verb) =>
         verb switch
         {
-            DiskVerb.ReplaceSourceFrom => () => repository.ReplaceSourceFrom(TestMarks.Unheld, Plugin, [], "ABCDEF0123"),
-            DiskVerb.CommitRepair => () => repository.CommitRepair(TestMarks.Unheld, Plugin, new TreeCommit([], "Baseline"), new TreeCommit([], "Repaired"), "ABCDEF0123"),
-            DiskVerb.MoveLastWrittenTo => () => repository.MoveLastWrittenTo(TestMarks.Unheld, Plugin.Name, "Renamed.esp"),
-            DiskVerb.WriteBinary => () => repository.WriteBinary(TestMarks.Unheld, Plugin, "ABCDEF0123", onWrite),
+            DiskVerb.ReplaceSourceFrom => () => repository.ReplaceSourceFrom(TestMarks.Unheld, Plugin, []),
+            DiskVerb.CommitRepair => () => repository.CommitRepair(TestMarks.Unheld, Plugin, new TreeCommit([], "Baseline"), new TreeCommit([], "Repaired")),
             _ => throw new ArgumentOutOfRangeException(nameof(verb), verb, null),
         };
 
     [Theory]
     [InlineData(DiskVerb.ReplaceSourceFrom)]
     [InlineData(DiskVerb.CommitRepair)]
-    [InlineData(DiskVerb.MoveLastWrittenTo)]
-    [InlineData(DiskVerb.WriteBinary)]
     public void AVerbThatWritesTheDiskItself_RefusesOnASessionsRepository_AndWritesNothing(DiskVerb verb)
     {
         var before = TreeSnapshot.Of(_modFolder);
         var session = Session();
-        var wrote = false;
 
-        Assert.Throws<InvalidOperationException>(VerbOn(session.Repository, verb, () => wrote = true));
+        Assert.Throws<InvalidOperationException>(VerbOn(session.Repository, verb));
 
-        Assert.False(wrote);
         Assert.Equal(before, TreeSnapshot.Of(_modFolder));
     }
 }

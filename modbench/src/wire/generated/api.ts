@@ -46,7 +46,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Says that the disk changed at the paths named, or, naming none, that mEdit is to check it. A path that the record index reads for plugins mEdit cannot name, such as a build file or an archive, checks the disk; one it reads nothing of is dropped. Answers once the mods of the plugins whose files are touched, or every mod at a check, are checked for a change made outside Modbench, which GET /plugins/indexing then says of each plugin; the record index validates the plugins touched, or every plugin, after, and announces what it re-read. */
+        /** @description Says that the disk changed at the paths named, or, naming none, that mEdit is to check it. A path that the record index reads for plugins mEdit cannot name, such as a build file or an archive, checks the disk; one it reads nothing of is dropped. The record index validates the plugins touched, or every plugin, after the answer, and announces what it re-read. */
         post: operations["SignalChange"];
         delete?: never;
         options?: never;
@@ -381,7 +381,7 @@ export interface paths {
         put?: never;
         /**
          * The changes renaming a plugin makes to plugin source, writing nothing.
-         * @description Over the unsaved documents mEdit holds, the files and folders renaming the plugin's source moves and the text each document it changes holds afterwards: every FormKey of the plugin follows, in its own source and in every other plugin source. Moves come first, then deletions, then documents, and every path is absolute. Each other plugin source that cannot follow is left behind, saying why. The plugin file, its plugins.txt lines and what Modbench last wrote stay as they are.
+         * @description Over the unsaved documents mEdit holds, the files and folders renaming the plugin's source moves and the text each document it changes holds afterwards: every FormKey of the plugin follows, in its own source and in every other plugin source. Moves come first, then deletions, then documents, and every path is absolute. Each other plugin source that cannot follow is left behind, saying why. The plugin file and its plugins.txt lines stay as they are.
          */
         post: operations["RenameSourceChanges"];
         delete?: never;
@@ -433,8 +433,7 @@ export interface paths {
         /** @description Every plugin of the load order held, and whether the record index holds its rows yet, or failed to read it with the reason: GET /plugins lists only the plugins opened. */
         get: operations["GetPluginsIndexing"];
         put?: never;
-        /** @description GET /plugins/indexing for only the plugins named, each by name and origin: a cost that follows the plugins named. */
-        post: operations["GetNamedPluginsIndexing"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -790,23 +789,6 @@ export interface paths {
         put?: never;
         /** @description Writes each malformed plugin's source as two commits: its malformed records flagged, then repaired. */
         post: operations["DecompileAndRepairPlugin"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/plugins/move-last-written": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** @description Moves what Modbench last wrote for a plugin to the plugin's new name, once the source rename is applied and saved. Answers each file it wrote. */
-        post: operations["MoveLastWritten"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1822,7 +1804,6 @@ export interface components {
             state: components["schemas"]["IndexOfPluginState"];
             reason?: string | null;
             diagnosis?: string | null;
-            changedOutside: boolean;
         };
         /** @enum {string} */
         IndexOfPluginState: "Pending" | "Indexed" | "Failed";
@@ -1923,12 +1904,6 @@ export interface components {
             modsDone: number;
             /** Format: int32 */
             modsTotal: number;
-        };
-        MoveLastWrittenRequest: {
-            origin: string;
-            name: string;
-            treeName: string;
-            newName: string;
         };
         NameQuery: {
             name: string;
@@ -2237,7 +2212,6 @@ export interface components {
             editorId?: string | null;
         };
         RenameSourceChanges: {
-            treeName: string;
             moves: components["schemas"]["SourceMove"][];
             deletions: string[];
             documents: components["schemas"]["DocumentChange"][];
@@ -3448,48 +3422,6 @@ export interface operations {
             };
         };
     };
-    GetNamedPluginsIndexing: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NamedPluginsRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IndexOfPlugin"][];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
     GetPluginDiagnoses: {
         parameters: {
             query?: never;
@@ -4451,84 +4383,6 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    MoveLastWritten: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MoveLastWrittenRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FilesWritten"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
                 headers: {
                     [name: string]: unknown;
                 };

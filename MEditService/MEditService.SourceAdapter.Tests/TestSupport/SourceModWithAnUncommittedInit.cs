@@ -9,15 +9,13 @@ namespace MEditService.SourceAdapter.Tests.TestSupport;
 public abstract class SourceModWithAnUncommittedInit : IDisposable
 {
     private const string Plugin = "A.esp";
-    protected const string Sha = "ABCDEF0123";
-    protected const string Compiled = "0123456789";
     protected const string Was = "plugin-source/A.esp/npc_/A.esp/000001.json";
     protected static readonly PluginAddress Address = new(Plugin, "TestMod");
     private protected readonly ScratchDirectory _modFolder = new("medit-uncommitted-init-");
 
     protected SourceModWithAnUncommittedInit() =>
         Assert.Null(TestAdapters.Source().Init(
-            _modFolder, SourceInits.BuildFile, [([File("npc_/A.esp/000001.json", "{\"was\":1}")], PluginBaselines.Decompiled(Plugin, Sha))],
+            _modFolder, SourceInits.BuildFile, [([File("npc_/A.esp/000001.json", "{\"was\":1}")], PluginBaselines.Decompiled(Plugin))],
             [new FileToCopy("textures/a.dds", () => new MemoryStream(Encoding.UTF8.GetBytes("texture")))], commit: false));
 
     public void Dispose() => _modFolder.Dispose();

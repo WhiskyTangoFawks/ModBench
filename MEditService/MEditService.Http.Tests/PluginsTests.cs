@@ -11,10 +11,8 @@ namespace MEditService.Http.Tests;
 
 public sealed class NamedPluginsApiTests : HostedTests
 {
-    [Theory]
-    [InlineData("/plugins/facts")]
-    [InlineData("/plugins/indexing")]
-    public async Task PluginsNamedByNameAndOrigin_AreTheOnlyPluginsAnswered(string path)
+    [Fact]
+    public async Task PluginsNamedByNameAndOrigin_AreTheOnlyPluginsAnswered()
     {
         var fx = Owned(new PluginFixtureBuilder("api-plugin-facts")
             .WithPlugin("Shared.esp", mod => mod.Npcs.AddNew("A"), origin: "ModA")
@@ -22,7 +20,7 @@ public sealed class NamedPluginsApiTests : HostedTests
             .BuildScattered());
         (await Client.PutLoadOrder(fx)).EnsureSuccessStatusCode();
 
-        var response = await Client.PostAsJsonAsync(path, new { plugins = new[] { new { name = "Shared.esp", origin = "ModB" } } });
+        var response = await Client.PostAsJsonAsync("/plugins/facts", new { plugins = new[] { new { name = "Shared.esp", origin = "ModB" } } });
 
         var answered = Assert.Single((await response.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray());
         Assert.Equal("ModB", answered.GetProperty("origin").GetString());

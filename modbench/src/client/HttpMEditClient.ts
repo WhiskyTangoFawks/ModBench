@@ -397,16 +397,6 @@ class HttpMEditClient implements MEditClient {
     });
   }
 
-  async moveLastWritten(plugin: PluginAddress, treeName: string, newName: string): Promise<{ moved: true } | WriteRefused> {
-    const answer = await this.mutate({
-      op: `moveLastWritten(${plugin.name}, ${plugin.origin})`,
-      failMsg: `Could not move what Modbench last wrote for "${plugin.name}"`,
-      post: () => this.apiClient.POST('/plugins/move-last-written', { body: { origin: plugin.origin, name: plugin.name, treeName, newName } }),
-      written: writtenOf,
-    });
-    return isRefused(answer) ? answer : { moved: true };
-  }
-
   async getSourceFolderMoveChanges(sourceFolder: string, movedTo: string, files: readonly SourceMove[]): Promise<SourceChanges | WriteRefused> {
     return this.mutate<SourceChanges>({
       op: `getSourceFolderMoveChanges(${sourceFolder})`,
@@ -1094,10 +1084,7 @@ class HttpMEditClient implements MEditClient {
       { token, absent: { status: 204, answers: null } });
   }
 
-  getPluginsIndexing(plugins?: readonly PluginAddress[], token?: ReadCancellation): Promise<IndexOfPlugin[] | ReadFailed> {
-    if (plugins) {
-      return this.read('POST /plugins/indexing', (api, signal) => api.POST('/plugins/indexing', { body: { plugins: [...plugins] }, signal }), (data) => data ?? [], { token });
-    }
+  getPluginsIndexing(token?: ReadCancellation): Promise<IndexOfPlugin[] | ReadFailed> {
     return this.read('getPluginsIndexing', (api, signal) => api.GET('/plugins/indexing', { signal }), (data) => data ?? [], { token });
   }
 

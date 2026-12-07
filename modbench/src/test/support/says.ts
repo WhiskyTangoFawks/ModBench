@@ -15,8 +15,8 @@ export interface Holds {
 export function holdsLoadOrder(client: InMemoryMEditClient, holds: Holds = {}): void {
   const { settled = true, version = 1, indexed = [], failures = [], refusal } = holds;
   client.setQueryAnswer('getPluginsIndexing', [
-    ...indexed.map(({ name, origin }) => ({ name, origin, state: 'Indexed' as const, changedOutside: false })),
-    ...failures.map(({ name, origin, reason, diagnosis }) => ({ name, origin, state: 'Failed' as const, reason, diagnosis, changedOutside: false })),
+    ...indexed.map(({ name, origin }) => ({ name, origin, state: 'Indexed' as const })),
+    ...failures.map(({ name, origin, reason, diagnosis }) => ({ name, origin, state: 'Failed' as const, reason, diagnosis })),
   ]);
   client.setProgress({
     done: indexed.length + failures.length, total: holds.total ?? indexed.length + failures.length, version, settled: settled && refusal === undefined,

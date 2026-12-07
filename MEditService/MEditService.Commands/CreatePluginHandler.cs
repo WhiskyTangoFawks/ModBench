@@ -39,7 +39,7 @@ public sealed class CreatePluginHandler
         var decompiled = await _decompiler.DecompileAsync(loadOrder, plugin, folder, onParsed: () => { }, default);
         var failure = decompiled.Source is { } source
             ? _source.OverFolder(mod, loadOrder.GameRelease)
-                .ReplaceSourceFrom(mark, address, source.Files, source.BinarySha256)?.Reason
+                .ReplaceSourceFrom(mark, address, source.Files)?.Reason
             : decompiled.Message;
         if (failure is null) return address;
 

@@ -433,9 +433,8 @@ public sealed record PluginIndexedState(PluginIndexing State, string? Reason = n
 public enum IndexOfPluginState { Pending, Indexed, Failed }
 
 /// <summary>A plugin of the load order and how far the record index has come with it. Reason and Diagnosis are set only when
-/// it failed. ChangedOutside says its bytes are not the ones Modbench last wrote (ADR-0003).</summary>
-public sealed record IndexOfPlugin(
-    string Name, string Origin, IndexOfPluginState State, string? Reason = null, string? Diagnosis = null, bool ChangedOutside = false);
+/// it failed.</summary>
+public sealed record IndexOfPlugin(string Name, string Origin, IndexOfPluginState State, string? Reason = null, string? Diagnosis = null);
 
 /// <summary>Why the filter was cleared, until another is set or cleared on purpose: it could not apply again. Reason is the
 /// database's; Sequence is the Index's projection sequence right after.</summary>

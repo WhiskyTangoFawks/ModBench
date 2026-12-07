@@ -22,14 +22,11 @@ public sealed record MadeRepair(PluginDiagnosis Diagnosis, RepairChange Change);
 public sealed class RepairedPlugin
 {
     internal RepairedPlugin(string path, IReadOnlyList<MadeRepair> repairs, byte[] original) =>
-        (Path, Repairs, Original, OriginalSha256) = (path, repairs, original, PluginBinaryHash.TrailerFormOf(original));
+        (Path, Repairs, Original) = (path, repairs, original);
 
     public string Path { get; }
 
     public IReadOnlyList<MadeRepair> Repairs { get; }
-
-    /// <summary>The hash of the bytes it was made from, spelled as the last-compile ref records a binary.</summary>
-    public string OriginalSha256 { get; }
 
     internal byte[] Original { get; }
 }

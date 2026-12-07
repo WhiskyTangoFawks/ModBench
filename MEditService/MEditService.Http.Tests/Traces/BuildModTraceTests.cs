@@ -38,14 +38,13 @@ public sealed class BuildModTraceTests : HostedTests
     }
 
     [Fact]
-    public async Task BuildingAMod_CompilesEveryPluginOfItFromItsSource_NamesThePluginChangedOutsideModbench_AndReportsItsProgress()
+    public async Task BuildingAMod_CompilesEveryPluginOfItFromItsSource_AndReportsItsProgress()
     {
         await LoadedWithOneModFolderAndCompiledPlugin();
         var formKey = await Client.FirstFormKey(Plugin, Origin);
         var otherFormKey = await Client.FirstFormKey(SecondPlugin, Origin);
         (await Client.Edit(formKey, Plugin, Origin, "HeightMax", 0.75)).EnsureSuccessStatusCode();
         (await Client.Edit(otherFormKey, SecondPlugin, Origin, "HeightMax", 0.5)).EnsureSuccessStatusCode();
-        File.AppendAllText(Path.Combine(_builtFolder, Plugin), "changed outside Modbench");
         using var stream = await Client.NotificationStream();
 
         var answer = await Answer(await Client.Build([(Origin, _builtFolder)], new { compile = new[] { Plugin, SecondPlugin } }));

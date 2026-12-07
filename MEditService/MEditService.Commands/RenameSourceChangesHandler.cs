@@ -5,8 +5,7 @@ using MEditService.SourceAdapter;
 namespace MEditService.Commands;
 
 /// <summary>Rename source, the first write of renaming a plugin: its source takes the new name, and every other plugin
-/// source follows it, as changes VS Code applies and saves. What Modbench last wrote follows through
-/// <see cref="MoveLastWrittenHandler"/>.</summary>
+/// source follows it, as changes VS Code applies and saves.</summary>
 public sealed class RenameSourceChangesHandler
 {
     private readonly LoadOrderHolder _loadOrder;
@@ -44,7 +43,7 @@ public sealed class RenameSourceChangesHandler
                 if (!SourceFilesMoved(target, sourceFiles, RepositoryOf).Holds(out var files, out var refusal)) return refusal;
                 var (followed, leftBehind) = namedByFileName ? Following(loadOrder, target.Plugin, newName, RepositoryOf) : (SourceChanges.None, []);
                 return RenameSourceResult.Landed(
-                    new SourceChanges(landed.Moves, landed.Deletions, landed.Documents).Then(files).Then(followed), landed.TreeName, leftBehind);
+                    new SourceChanges(landed.Moves, landed.Deletions, landed.Documents).Then(files).Then(followed), leftBehind);
             },
             RenameSourceResult.Refused);
     }
@@ -73,7 +72,7 @@ public sealed class RenameSourceChangesHandler
         {
             return _source.WhySourceDoesNotRead(loaded) is { } why and not SourceFailure.NotCarried
                 ? Unreadable(plugin, why)
-                : RenameSourceResult.Landed(SourceChanges.None, plugin.Name, []);
+                : RenameSourceResult.Landed(SourceChanges.None, []);
         }
 
         var repository = repositoryOf(mod);
@@ -92,7 +91,7 @@ public sealed class RenameSourceChangesHandler
                 $"{mod.Name} already holds a plugin source named {newName}, so {plugin.Name}'s source was not renamed.");
         }
 
-        return RenameSourceResult.Landed(changes.Under(repository.SourceFolder), repository.TreeNameOf(plugin), []);
+        return RenameSourceResult.Landed(changes.Under(repository.SourceFolder), []);
     }
 
     // Each other plugin source with the renamed plugin's FormKeys under the new name.

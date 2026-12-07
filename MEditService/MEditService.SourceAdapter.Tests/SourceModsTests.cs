@@ -337,15 +337,6 @@ public sealed class SourceModsInTheInstanceRepositoryTests : SourceModInTheInsta
     }
 }
 
-public sealed class FolderThatIsNoSourceModTests : SourceModOfAFlatRecord
-{
-    [Fact]
-    public void AFolderThatIsNoSourceMod_OpensNoRepository()
-    {
-        Assert.Null(TestAdapters.Source().Open(TestMod.In(_modFolder), GameRelease.Fallout4));
-    }
-}
-
 public sealed class SourceModsWithAnUncommittedInitTests : SourceModWithAnUncommittedInit
 {
     [Fact]

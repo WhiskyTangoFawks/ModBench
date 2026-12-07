@@ -54,7 +54,7 @@ client -> plugins: applied or refusal {class: edit}
 instanceadapter -> instanceloader: "the files it wrote, or that it cannot tell which" {class: signal}
 instanceloader -> activation: value {class: loadorder}
 activation -> plugincommands: "plugin sync: update-load-order-file" {class: loadorder}
-instanceloader."the next snapshot: index-load-order; in a built mod, detect-external-change"
+instanceloader."the next snapshot: index-load-order; in a built mod, mod-status"
 
 refused: "refused, before any write" {
   commands -> http: "the refusal" {class: edit}

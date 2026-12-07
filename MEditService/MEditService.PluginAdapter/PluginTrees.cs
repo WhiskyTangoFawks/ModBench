@@ -23,9 +23,6 @@ internal static class PluginTrees
         var gameRelease = loadOrder.GameRelease;
         try
         {
-            // Hashed before the read: bytes another tool writes after it are then named as an external
-            // change, never taken for the bytes this tree came from.
-            var binarySha256 = PluginBinaryHash.TrailerFormOfFile(modPath.Path);
             var mod = MutagenPluginAdapter.OpenForWrite(modPath, gameRelease, strings, loadOrder, language);
 
             // Refuse by name before any serialize: TranslatedString.TryLookup returns false for a missing
@@ -40,7 +37,7 @@ internal static class PluginTrees
                     : new PluginFailure.HeaderFormKeyHeld(signature, objectIdZero.FormKey);
             }
             return PluginAnswer.Of(new PluginSource(
-                await SerializeTree(mod, cancel), [.. mod.MasterReferences.Select(reference => reference.Master.FileName.ToString())], binarySha256));
+                await SerializeTree(mod, cancel), [.. mod.MasterReferences.Select(reference => reference.Master.FileName.ToString())]));
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

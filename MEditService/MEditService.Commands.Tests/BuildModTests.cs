@@ -434,14 +434,14 @@ public sealed class BuildModHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task ACompile_NamesThePluginAndStringsItWrote_AndTheRepositoryItParkedTheirSourceIn()
+    public async Task ACompile_NamesThePluginAndStringsItWrote()
     {
         await InitializedWithALocalizedPlugin();
 
         var result = await Build(Compile());
 
-        WrittenPaths.Cover(result.Written, [Path.Combine(ModFolder, Plugin), Path.Combine(SourceFolder, ".git"), .. Directory.GetFiles(Path.Combine(ModFolder, "Strings"))]);
-        WrittenPaths.Within(result.Written, ModFolder, SourceFolder);
+        WrittenPaths.Cover(result.Written, [Path.Combine(ModFolder, Plugin), .. Directory.GetFiles(Path.Combine(ModFolder, "Strings"))]);
+        WrittenPaths.Within(result.Written, ModFolder);
     }
 
     private string[] SourceFilesOf(string plugin) =>

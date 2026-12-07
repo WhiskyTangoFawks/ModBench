@@ -99,7 +99,6 @@ export function createPluginsView(deps: PluginsViewDeps): PluginsView {
   const loadOrderPut = reportSyncFailures('put load order', 'The load order is not sent', (line) => channel.error(`[loadOrder] ${line}`));
   const pluginFile = (plugin: PluginAddress) => tree.pluginFile(plugin);
   const loadDiagnostics = vscode.languages.createDiagnosticCollection('modbench-diagnosis');
-  const changedOutsideDiagnostics = vscode.languages.createDiagnosticCollection('modbench-changed-outside');
   const failedToReadDiagnostics = vscode.languages.createDiagnosticCollection('modbench-failed-to-read');
   const sortingErrorDiagnostics = vscode.languages.createDiagnosticCollection('modbench-sorting-errors');
   const sortingWarningDiagnostics = vscode.languages.createDiagnosticCollection('modbench-sorting-warnings');
@@ -116,7 +115,6 @@ export function createPluginsView(deps: PluginsViewDeps): PluginsView {
     log: (message) => log('error', `[loadOrder] ${message}`),
     publishDiagnoses: (reports) => publishPluginProblems(loadDiagnostics, pluginFile, reports, problemSeverity('malformed'),
       (plugin) => decompileAndRepairLink(plugin, tree.facts.rows.repairable(plugin))),
-    publishChangedOutside: (warnings, named) => publishPluginProblems(changedOutsideDiagnostics, pluginFile, warnings, problemSeverity('changedOutside'), undefined, named),
     publishFailedToRead: (errors) => publishPluginProblems(failedToReadDiagnostics, pluginFile, errors, problemSeverity('failedToRead')),
     publishSortingErrors: (errors) => publishPluginProblems(sortingErrorDiagnostics, pluginFile, errors, problemSeverity('sortingErrors')),
     publishSortingWarnings: (warnings) => publishPluginProblems(sortingWarningDiagnostics, pluginFile, warnings, problemSeverity('sortingWarnings')),
@@ -186,7 +184,7 @@ export function createPluginsView(deps: PluginsViewDeps): PluginsView {
     registerApplySuggestedMoveCommand({
       commands, instance, reporter: reporterFor('pluginListTree.applySuggestedMove'), movesOf: (plugin) => tree.facts.rows.suggestedMovesOf(plugin),
     }, selected.rows),
-    selected, view, tree, changedOutsideDiagnostics, failedToReadDiagnostics, sourceUnreadableDiagnostics, loadDiagnostics,
+    selected, view, tree, failedToReadDiagnostics, sourceUnreadableDiagnostics, loadDiagnostics,
   );
   return {
     view, nameFilter,
