@@ -1,5 +1,5 @@
 import { afterAll, assert, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { mkdir, mkdtemp, realpath, rename, rm, readdir, readFile, stat, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rename, rm, readdir, readFile, stat, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { execFileSync, spawn } from 'node:child_process';
 import { basename, dirname, join, relative, sep } from 'node:path';
@@ -255,13 +255,14 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
 
   it('keeps what a swap cut off set aside when another program changed a file the build made in its place, naming the file in the Problems panel', async () => {
     const { adapter, folder, problems } = building();
-    const left = await cutOffAfter(adapter, folder, TO_A_FILE_IN_PLACE);
+    await cutOffAfter(adapter, folder, TO_A_FILE_IN_PLACE);
     await writeFile(join(folder, 'Mod.esp'), 'the user edited this');
 
     await adapter.buildFolderFor(folder);
 
-    expect([(await filesUnder(folder))['Mod.esp'], await leftIn(folder, left), problems.get(left)?.[0]?.message])
-      .toEqual(['the user edited this', true, expect.stringContaining("'Mod.esp'")]);
+    const [at = ''] = problems.keys();
+    expect([(await filesUnder(folder))['Mod.esp'], Object.values(await filesUnder(at)), problems.get(at)?.[0]?.message])
+      .toEqual(['the user edited this', expect.arrayContaining(['old']), expect.stringContaining("'Mod.esp'")]);
   });
 
   it('puts the mod folder back when this process runs as the build that is gone, as after a restart', async () => {
@@ -293,6 +294,36 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     expect([await filesUnder(folder), problems.size]).toEqual([AS_IT_WAS, 0]);
   });
 
+  it('leaves what a swap cut off set aside to another Modbench process that took it first to recover', async () => {
+    const { adapter, folder, problems } = building();
+    const left = await cutOffAfter(adapter, folder, TO_ASIDE);
+    const taken = join(dirname(left), '.medit_tmp_1_recover');
+    vi.mocked(rename).mockImplementationOnce(async (from) => {
+      await renamed(from, taken);
+      throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+    });
+
+    await adapter.buildFolderFor(folder);
+
+    expect([Object.values(await filesUnder(taken)), problems.size]).toEqual([expect.arrayContaining(['old']), 0]);
+  });
+
+  it('keeps the problem on what a swap cut off set aside while it is there, though the link that led to it is gone', async () => {
+    const { adapter, folder, root, problems } = building();
+    const stored = join(root, 'elsewhere', 'Stored');
+    await mkdir(dirname(stored));
+    await renamed(folder, stored);
+    await symlink(stored, folder, 'junction');
+    const left = await cutOffAfter(adapter, folder, TO_ASIDE);
+    await mkdir(stored);
+    await adapter.reading();
+    await rm(folder);
+
+    await adapter.reading();
+
+    expect(problems.get(left)?.[0]?.message).toContain('a folder is at');
+  });
+
   onPosix.it('names in the Problems panel a link among the mods it cannot follow to recover beside its folder', async () => {
     const { adapter, root, problems } = building();
     const link = join(root, 'mods', 'Loop');
@@ -307,6 +338,8 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     const { adapter, folder } = building();
     const built = await adapter.buildFolderFor(folder);
     await writeFile(join(built, 'Mod.esp'), 'old');
+    const copied = new Date('2026-01-01');
+    await Promise.all([utimes(join(folder, 'Mod.esp'), copied, copied), utimes(join(built, 'Mod.esp'), copied, copied)]);
     await writeFile(join(built, 'b.nif'), 'new');
     await adapter.swapFolder(folder, built, ['logs/run.log'], ['Mod.esp']);
     const left = await leftByAGoneBuild(built);
