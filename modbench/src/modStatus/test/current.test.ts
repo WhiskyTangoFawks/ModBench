@@ -261,30 +261,30 @@ describe('a mod\'s unfinished states, each on the file it concerns (instance-rep
   const held = (over: Partial<ModStatus>): ModStatus => status('Mod', { manifestFile, ...over });
 
   it('has none for a folder that matches its manifest', () => {
-    expect(statusProblems(held({}), modFolder)).toEqual([]);
+    expect(statusProblems(held({}), modFolder, [])).toEqual([]);
   });
 
   it('puts a manifest that cannot be read on the manifest, saying why', () => {
-    expect(statusProblems(held({ unreadable: "its manifest flags 'a.txt', which is no plugin" }), modFolder))
+    expect(statusProblems(held({ unreadable: "its manifest flags 'a.txt', which is no plugin" }), modFolder, []))
       .toEqual([{ file: manifestFile, message: "Its manifest flags 'a.txt', which is no plugin." }]);
   });
 
   it('puts a mod with no manifest on its folder, and nothing else', () => {
-    expect(statusProblems(status('Mod', { noManifest: true }), modFolder)).toEqual([{ file: modFolder, message: 'No manifest.' }]);
+    expect(statusProblems(status('Mod', { noManifest: true }), modFolder, [])).toEqual([{ file: modFolder, message: 'No manifest.' }]);
   });
 
   it.each([
     ['with a manifest', held({ installationFileProblem: 'this machine does not hold A.7z, the file it is installed from' })],
     ['with none', status('Mod', { noManifest: true, installationFileProblem: 'this machine does not hold A.7z, the file it is installed from' })],
   ])('puts an installation file the mod manager names that is missing or unreadable on the folder, %s', (_manifest, mod) => {
-    expect(statusProblems(mod, modFolder)).toContainEqual({ file: modFolder, message: 'this machine does not hold A.7z, the file it is installed from' });
+    expect(statusProblems(mod, modFolder, [])).toContainEqual({ file: modFolder, message: 'this machine does not hold A.7z, the file it is installed from' });
   });
 
   it.each([
     ['a file that differs', { differing: ['a.nif'] }, 'a.nif', 'Differs from its manifest.'],
     ['a file no line names', { namedByNoLine: ['mine.txt'] }, 'mine.txt', 'No line of the mod\'s manifest names this file.'],
   ])('puts %s on that file', (_state, over, path, message) => {
-    expect(statusProblems(held(over), modFolder)).toEqual([{ file: join(modFolder, path), message }]);
+    expect(statusProblems(held(over), modFolder, [])).toEqual([{ file: join(modFolder, path), message }]);
   });
 
   it.each([
@@ -313,7 +313,7 @@ describe('a mod\'s unfinished states, each on the file it concerns (instance-rep
       depotsAtTwoVersions: [{ depot: '2', version: { kind: 'unreadable' as const, reason: 'EACCES' }, only: ['Fallout4.exe'], atInstall: ['Data/x.ba2'] }],
     }, "Needs depot 2 at two versions: the Steam install's holds the bytes of 'Data/x.ba2', and its depot download's, at a version its state file does not tell, those of 'Fallout4.exe'."],
   ])('puts %s on the manifest, as the folder spells it', (_state, over, message) => {
-    expect(statusProblems(held(over), modFolder)).toEqual([{ file: manifestFile, message }]);
+    expect(statusProblems(held(over), modFolder, [])).toEqual([{ file: manifestFile, message }]);
   });
 
   it.each([
@@ -326,7 +326,7 @@ describe('a mod\'s unfinished states, each on the file it concerns (instance-rep
       file, lacks: [{ step: 'compile', path: 'Old.esp' }, { step: 'copy', path: 'meshes' }] as const, unreadable: ["'locked' could not be read: EACCES"],
     };
 
-    expect(statusProblems({ ...mod, buildFile }, modFolder).filter((problem) => problem.file === file)).toEqual([
+    expect(statusProblems({ ...mod, buildFile }, modFolder, []).filter((problem) => problem.file === file)).toEqual([
       { file, message: "Its compile step names 'Old.esp', whose plugin source the source folder lacks." },
       { file, message: "Its copy step names 'meshes', which the source folder lacks." },
       { file, message: "'locked' could not be read: EACCES." },

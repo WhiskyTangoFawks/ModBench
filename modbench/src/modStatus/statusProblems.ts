@@ -45,7 +45,7 @@ const twoVersions = ({ depot, version, installed, only, atInstall, atOtherVersio
 
 /** Each unfinished state of a mod, on the file it concerns (instance-repository.md, Status, story 2); `plugins`, those
  *  the instance holds. */
-export function statusProblems(status: ModStatus, folder: string, plugins: readonly PluginAddress[] = []): StatusProblem[] {
+export function statusProblems(status: ModStatus, folder: string, plugins: readonly PluginAddress[]): StatusProblem[] {
   const outsideManifest = [
     ...status.installationFileProblem === undefined ? [] : [{ file: folder, message: status.installationFileProblem }],
     ...buildFileProblems(status, plugins),
