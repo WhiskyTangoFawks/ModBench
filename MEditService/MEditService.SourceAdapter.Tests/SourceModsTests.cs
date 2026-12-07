@@ -210,13 +210,14 @@ public sealed class SourceModsOfAPluginNamedInAnotherCaseTests : TreeOfAPluginNa
     }
 
     [Fact, Kind(Kinds.Posix)]
-    public void APluginSourceThatCannotBeListed_HasPluginSource_SinceItCannotSayItHoldsNone()
+    public void APluginSourceThatCannotBeListed_HoldsPluginSourceForThePlugin_SinceItCannotSayItHoldsNone()
     {
         var sources = Path.Combine(_modFolder, "plugin-source");
         FileModes.Set(sources, "000");
         try
         {
             Assert.True(TestAdapters.Source().HasPluginSource(Registered(AsTreeNamesIt)));
+            Assert.Equal([TestMod.Name], TestAdapters.Source().PlacesHoldingPluginSourceOf([new PluginPlace(TestMod.Name, _modFolder, _modFolder)], TreeName));
         }
         finally
         {

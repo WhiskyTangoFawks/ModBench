@@ -21,8 +21,8 @@ public interface ISourceAdapter
     /// cannot be listed to say it holds none (plugins.md, A row, Plugin).</summary>
     bool HasPluginSource(RegisteredPlugin plugin);
 
-    /// <summary>Of <paramref name="places"/>, the name of each whose plugin source holds <paramref name="pluginFileName"/>, compared without
-    /// case, with or without its plugin file, or cannot be listed to say it holds none: the rule <see cref="HasPluginSource"/> answers by.</summary>
+    /// <summary>Of <paramref name="places"/>, the name of each whose plugin source holds <paramref name="pluginFileName"/> by the rule of
+    /// <see cref="HasPluginSource"/>, compared without case, with or without its plugin file.</summary>
     IReadOnlyList<string> PlacesHoldingPluginSourceOf(IReadOnlyList<PluginPlace> places, string pluginFileName);
 
     /// <summary>Why the plugin's source does not read though its mod is a source mod: no folder, twin folders, or an unlistable plugin
