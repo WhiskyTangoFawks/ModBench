@@ -1,8 +1,7 @@
 import { afterAll, assert, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { mkdir, mkdtemp, realpath, rename, rm, readdir, readFile, stat, symlink, utimes, writeFile } from 'node:fs/promises';
-import { once } from 'node:events';
 import { tmpdir } from 'node:os';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { basename, dirname, join, relative, sep } from 'node:path';
 import type { PathLike } from 'node:fs';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
@@ -13,6 +12,7 @@ import { mo2InstanceHolding } from '../../test/support/instanceOnDisk';
 import { isOwnTemp } from '../../repositoriesLib/wholeWrites';
 import { fileProblemsFake } from '../../test/support/fileProblemsFake';
 import { onPosix, onWindows } from '../../test/support/platform';
+import { runningProgram } from './runningProgram';
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
@@ -632,13 +632,8 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     const { adapter, folder } = building();
     const built = await adapter.buildFolderFor(folder);
     await writeFile(join(built, 'Mod.esp'), 'new');
-    const running = spawn(process.execPath, ['-e', 'process.stdout.write(\'running\'); process.stdin.resume()'], { cwd: join(folder, 'logs') });
-    const exited = once(running, 'exit');
-    onTestFinished(async () => {
-      running.kill();
-      await exited;
-    });
-    await once(running.stdout, 'data');
+    const program = await runningProgram('program.exe', join(folder, 'logs'));
+    onTestFinished(program.stop);
 
     const swapped = await adapter.swapFolder(folder, built, ['logs/run.log'], []);
 
