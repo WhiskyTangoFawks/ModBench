@@ -524,6 +524,33 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
       .toEqual([{ 'meta.ini': 'the mod manager wrote this', 'Mod.esp': 'new', 'logs/run.log': 'the game wrote this meanwhile' }, 'Mod', { 'Mod.esp': 'old' }]);
   });
 
+  it('keeps the build in the mod folder\'s place at the next start once its old files are in the trash, though the build was gone before it removed its folder (source.md, Build, story 10)', async () => {
+    const { adapter, folder } = building();
+    const built = await adapter.buildFolderFor(folder);
+    await writeFile(join(built, 'Mod.esp'), 'new');
+    const swapped = await adapter.swapFolder(folder, built, ['logs/run.log'], []);
+    assert('aside' in swapped && swapped.aside !== undefined, JSON.stringify(swapped));
+    expect(await adapter.trashAside(folder, swapped.aside, (path) => rm(path, { recursive: true }))).toBeUndefined();
+    await leftByAGoneBuild(built);
+
+    await adapter.reading();
+
+    expect(await filesUnder(folder)).toEqual({ ...AS_IT_WAS, 'Mod.esp': 'new' });
+  });
+
+  it('names where the build\'s copy of a file is when it sent the old one to the trash and cannot put the copy back', async () => {
+    const { adapter, folder } = building();
+    const built = await adapter.buildFolderFor(folder);
+    await writeFile(join(built, 'Mod.esp'), 'new');
+    const swapped = await adapter.swapFolder(folder, built, ['logs/run.log'], []);
+    assert('aside' in swapped && swapped.aside !== undefined, JSON.stringify(swapped));
+    vi.mocked(rename).mockImplementationOnce(renamed).mockImplementationOnce(renamed).mockRejectedValueOnce(new Error('EBUSY'));
+
+    const why = await adapter.trashAside(folder, swapped.aside, (path) => rm(path, { recursive: true }));
+
+    expect(why).toMatch(/^'.+Mod\.esp' was moved to the trash, but the tree that stood there could not be put back and is at .+: EBUSY$/);
+  });
+
   it('moves each file at unchanged back over its copy once it is swapped in, and answers no folder when the old one then holds no file (source.md, Build, story 20)', async () => {
     const { adapter, folder } = building();
     const built = await adapter.buildFolderFor(folder);

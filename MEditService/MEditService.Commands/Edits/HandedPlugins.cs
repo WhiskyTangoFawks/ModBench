@@ -23,7 +23,7 @@ internal static class HandedPlugins
         ISourceAdapter source, LoadOrderSnapshot loadOrder, IEnumerable<string> paths, IReadOnlyList<WrittenDocument> written)
     {
         if (PathAnswer.TouchedBy(paths, path => source.Touching(loadOrder, path)) is not { } touched) return null;
-        return [.. touched.GroupBy(named => named.Plugin.Key, named => named.Path, PluginAddress.Comparer).Select(named => new HandedPlugin(
-            named.Key, [.. named], [.. written.Where(document => named.Contains(document.Path, StringComparer.Ordinal))]))];
+        return [.. touched.GroupBy(named => named.Plugin.Key, named => named.Path, PluginAddress.Comparer).Select(plugin => new HandedPlugin(
+            plugin.Key, [.. plugin], [.. written.Where(document => plugin.Contains(document.Path, StringComparer.Ordinal))]))];
     }
 }

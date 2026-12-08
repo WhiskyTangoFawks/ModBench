@@ -105,7 +105,7 @@ public sealed class CreatePluginHandler
 
     /// <summary>Why <paramref name="name"/> is not <paramref name="made"/> at <paramref name="place"/>: its mod source holds plugin
     /// source for it, as <paramref name="holds"/> says, or cannot be listed to say it does not. Null when it holds none.</summary>
-    internal static PluginCreateRefused? WhyPluginSourceStops(ISourceAdapter source, PluginPlace place, string name, string made, string holds)
+    internal static PluginCreateRefused? PluginSourceHeldAt(ISourceAdapter source, PluginPlace place, string name, string made, string holds)
     {
         if (source.PlacesHoldingPluginSourceOf([place], name) is not [{ WhyUnreadable: var why }]) return null;
         return new(PluginCreateRefusal.HoldsPluginSource,
@@ -132,7 +132,7 @@ public sealed class CreatePluginHandler
         var release = loadOrder.GameRelease;
         if (!HeaderOf(plugin.Name, release, flags).Holds(out var header, out var refused)) return refused;
         var (modKey, chosenFlags) = header;
-        if (WhyPluginSourceStops(_source, new PluginPlace(plugin.Origin, folder, sourceFolder), plugin.Name, "created",
+        if (PluginSourceHeldAt(_source, new PluginPlace(plugin.Origin, folder, sourceFolder), plugin.Name, "created",
             $"'{sourceFolder}' already holds plugin source for {plugin.Name}, so it was not created.") is { } sourceHeld) return sourceHeld;
 
         if (!(await _adapter.CreateAndWriteAsync(mark, modKey, folder, release, chosenFlags)).Holds(out var created, out var failure))

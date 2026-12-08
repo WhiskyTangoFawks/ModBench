@@ -284,8 +284,9 @@ async function whyNotSwappedIn(
   const swap = await adapter.swapFolder(modFolder, built, kept, unchanged);
   if ('refused' in swap) return { why: `The build could not take the mod folder's place: ${swap.refused}`, ...swap.strandedAt === undefined ? {} : { strandedAt: swap.strandedAt } };
   const { aside } = swap;
-  const notTrashed = aside === undefined ? undefined : await adapter.trashAside(modFolder, aside, trash);
-  if (aside === undefined || notTrashed === undefined) return undefined;
+  if (aside === undefined) return undefined;
+  const notTrashed = await adapter.trashAside(modFolder, aside, trash);
+  if (notTrashed === undefined) return undefined;
   const back = await adapter.unswapFolder(modFolder, aside);
   if (back === undefined) return { why: `The build was not put in the mod folder's place, as ${notTrashed}` };
   return { why: `The build took the mod folder's place, but ${clause(notTrashed)}, nor its old folder put back, so it is at '${aside}': ${back}`, strandedAt: aside };

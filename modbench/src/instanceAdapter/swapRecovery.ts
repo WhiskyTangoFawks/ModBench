@@ -25,7 +25,7 @@ const CLAIMED = /^[^-]*?_recover-([0-9a-f]{12})-/;
 const digestOf = (identity: string): string => createHash('sha256').update(identity).digest('hex').slice(0, 12);
 
 /** This process's identity, as `Machine.processIdentity` tells it. */
-export type Identity = () => Promise<string | undefined>;
+type Identity = () => Promise<string | undefined>;
 
 // Claims `temp` under `claim`, then reverts its swap, so of two Modbench processes on one instance one recovers it;
 // nothing is left to when the other claimed it first.

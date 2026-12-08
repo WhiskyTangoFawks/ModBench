@@ -33,8 +33,8 @@ async function whyNotUndone(moves: readonly Moved[]): Promise<string | undefined
   return undefined;
 }
 
-// Moves an unchanged file back over its copy. One that cannot move stays in the old folder, as its copy holds the same
-// bytes: the swap is done by then, so this never rejects, nor does the look below.
+// An unchanged file that cannot move back stays in the old folder, as its copy holds the same bytes: the swap is done by
+// then, so this never rejects, nor does the look below.
 const movedBack = (aside: string, place: string, path: string): Promise<void> =>
   renameOver(fsRename, join(aside, path), join(place, path)).catch(() => undefined);
 
@@ -42,8 +42,8 @@ const holdsAFile = (folder: string): Promise<boolean> => filesBelow(folder).then
 
 const isFolder = (path: string): Promise<boolean> => lstat(path).then((entry) => entry.isDirectory(), () => false);
 
-// Sends what `aside` holds below `path` to the trash from its path in `place`, a folder that place lacks whole, adding
-// each sent to `sent`. Answers why one could not go.
+// Sends each file below `path` in `aside` to the trash from the same path in `place`, and a folder `place` lacks whole.
+// Answers why one could not go, naming each in `sent`, those that went before it.
 async function whyNotTrashedAs(aside: string, place: string, trash: MoveToTrash, sent: string[], path = ''): Promise<string | undefined> {
   for (const name of (await readdir(join(aside, path))).sort()) {
     const at = path === '' ? name : `${path}/${name}`;
@@ -112,9 +112,17 @@ export function buildFoldersOn(machine: Pick<Machine, 'processIdentity'>, proble
     }
   });
 
-  /** `InstanceAdapter.trashAside`. */
-  const trashAside: InstanceAdapter['trashAside'] = (modFolder, aside, trash) => toldAfter([modFolder], async () =>
-    whyNotTrashedAs(aside, await placeOf(modFolder), trash, []).catch(errorMessage));
+  /** `InstanceAdapter.trashAside`. Once the old files are in the trash, their folder and its record go, so no recovery
+   *  undoes the swap. */
+  const trashAside: InstanceAdapter['trashAside'] = (modFolder, aside, trash) => toldAfter([modFolder], async () => {
+    try {
+      const why = await whyNotTrashedAs(aside, await placeOf(modFolder), trash, []);
+      if (why === undefined) await rm(dirname(aside), { recursive: true, force: true });
+      return why;
+    } catch (err) {
+      return errorMessage(err);
+    }
+  });
 
   const unswapFolder: InstanceAdapter['unswapFolder'] = (modFolder, aside) => toldAfter([modFolder], async () => {
     try {

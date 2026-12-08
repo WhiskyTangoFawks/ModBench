@@ -39,7 +39,7 @@ public sealed class MakePatchPluginHandler
 
         var plugin = new PluginAddress(name, place.Name);
         var registered = CreatePluginHandler.RegisteredIn(_adapter, plugin, new PluginProvider.FromMod(place.Name, place.Folder, place.SourceFolder));
-        if (CreatePluginHandler.WhyPluginSourceStops(_source, place, name, "made",
+        if (CreatePluginHandler.PluginSourceHeldAt(_source, place, name, "made",
             $"'{place.SourceFolder}' holds plugin source for {name}, and its next compile would overwrite the plugin, so {name} was not made.") is { } sourceHeld)
         {
             return Refused(sourceHeld);

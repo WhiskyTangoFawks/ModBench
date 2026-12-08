@@ -45,11 +45,11 @@ export function workspaceSymbolsOf<Document extends { getText(): string }>({ cli
     try {
       return answerOf(await client.getPlugins());
     } catch (error) {
-      reporter.shownOnSurface('error', `${gesture} cannot list the compiled plugins.`, errorMessage(error));
+      reporter.shownOnSurface('error', `${gesture} cannot list the plugins with plugin source.`, errorMessage(error));
       return undefined;
     }
   };
-  const compiledOutsideTheLoadOrder = (plugins: readonly PluginMetadata[]) => plugins.filter((plugin) => plugin.hasPluginSource && !plugin.inLoadOrder);
+  const withPluginSourceOutsideTheLoadOrder = (plugins: readonly PluginMetadata[]) => plugins.filter((plugin) => plugin.hasPluginSource && !plugin.inLoadOrder);
   const listed = (plugins: readonly PluginMetadata[], searches: readonly (RecordPage | string)[], gesture: string, kept: (row: RecordSummary) => boolean = () => true) => {
     const found: RecordSymbol[] = [];
     const leftOut = searches.filter((page) => typeof page === 'string');
@@ -69,7 +69,7 @@ export function workspaceSymbolsOf<Document extends { getText(): string }>({ cli
     const plugins = await pluginsListed(gesture);
     if (plugins === undefined || cancelled()) return { found: [], isIncomplete: false };
     const searches = await Promise.all([
-      searched(query, types), ...compiledOutsideTheLoadOrder(plugins).map((plugin) => searched(query, types, plugin)),
+      searched(query, types), ...withPluginSourceOutsideTheLoadOrder(plugins).map((plugin) => searched(query, types, plugin)),
     ]);
     const pages = searches.filter((page) => typeof page !== 'string');
     const items = pages.flatMap((page) => page.items);

@@ -91,6 +91,14 @@ const isRecord = (value: unknown): value is SwapRecord =>
   typeof value === 'object' && value !== null && (!('owner' in value) || typeof value.owner === 'string')
   && 'built' in value && typeof value.built === 'string' && 'moved' in value && isPaths(value.moved) && 'made' in value && isStamps(value.made);
 
+const parsed = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+};
+
 export interface Swap { readonly aside: string; readonly record: SwapRecord }
 
 /** The folder a build's temp holds set aside, with its record; none before the swap or once the trash took it. */
@@ -101,6 +109,6 @@ export async function swapIn(temp: string): Promise<Swap | { readonly why: strin
   if (more.length > 0 || others.length > 0) return { why: 'it holds more than one folder set aside' };
   if (old === undefined || aside === undefined) return undefined;
   const at = join(temp, old, RECORD);
-  const record: unknown = JSON.parse(await readFile(at, 'utf8'));
+  const record = parsed(await readFile(at, 'utf8'));
   return isRecord(record) ? { aside: join(temp, old, aside), record } : { why: `'${at}' is no record of a swap` };
 }

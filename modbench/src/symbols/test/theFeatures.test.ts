@@ -934,7 +934,7 @@ describe('Go to Symbol in Workspace (symbols.md, The features, story 4)', () => 
 
     expect(await listedFor('Rusty')).toEqual([]);
     expect(reporter.shownFailures).toEqual([
-      { severity: 'error', message: 'Go to Symbol in Workspace cannot list the compiled plugins.', detail: 'mEdit is down.' },
+      { severity: 'error', message: 'Go to Symbol in Workspace cannot list the plugins with plugin source.', detail: 'mEdit is down.' },
     ]);
   });
 });
