@@ -488,13 +488,46 @@ public sealed class TreeDocumentsTests : SourceModOfOneNpcAndAHeader
 
     private static string HeaderFormKey => PluginHeader.FormKeyFor(ModKey.FromFileName(PluginName));
 
-    private ISourceRepository SourceModWithHeader()
+    private ISourceRepository SourceModWithHeader(string headerBody = HeaderBody, string npcBody = NpcBody)
     {
         PluginBaselines.Init(
             _modFolder,
-            [new TreeFile(HeaderRelativePath, Encoding.UTF8.GetBytes(HeaderBody)),
-             new TreeFile(NpcRelativePathSpelledBeforeAnyRepositoryExistsToAsk, Encoding.UTF8.GetBytes(NpcBody))]);
+            [new TreeFile(HeaderRelativePath, Encoding.UTF8.GetBytes(headerBody)),
+             new TreeFile(NpcRelativePathSpelledBeforeAnyRepositoryExistsToAsk, Encoding.UTF8.GetBytes(npcBody))]);
         return TestAdapters.OpenSourceMod(_modFolder, Release);
+    }
+
+    // Committed, so the comparison with the last commit reads past it and only the documents' read can stop at it.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ReadingTheSourceWhole_StopsAtACommittedDocumentTheCallersReadLeft(bool headerUnreadable)
+    {
+        var repository = headerUnreadable ? SourceModWithHeader(headerBody: "no document") : SourceModWithHeader(npcBody: "no document");
+
+        var stopped = repository.ReadWhole(Plugin, documents => _ = headerUnreadable ? documents.Records.Count() : documents.Header.Text.Length);
+
+        Assert.Equal(
+            headerUnreadable ? HeaderRelativePath : NpcRelativePathSpelledBeforeAnyRepositoryExistsToAsk,
+            Assert.IsType<SourceFailure.Unreadable>(stopped.Stopped()).File?.SourceRelativePath);
+    }
+
+    [Fact]
+    public void ReadingTheSourceWhole_StopsAtAStrayFileTheDocumentsNeverRead()
+    {
+        var repository = SourceModWithHeader();
+        File.WriteAllText(Path.Combine(PluginSourceRoot.In(_modFolder, PluginName), "Notes.json"), """{"FormKey":"zzz"}""");
+
+        Assert.Contains("Notes.json", repository.ReadWhole(Plugin).Stopped().Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReadingTheSourceWhole_AnswersEachRecordChangedSinceTheLastCommit()
+    {
+        var repository = SourceModWithHeader();
+        File.WriteAllText(Path.Combine(_modFolder, NpcRelativePathSpelledBeforeAnyRepositoryExistsToAsk), EditedBody);
+
+        Assert.Equal(RecordChange.Modified, Assert.Single(repository.ReadWhole(Plugin).Value()).Value);
     }
 
     [Fact]
