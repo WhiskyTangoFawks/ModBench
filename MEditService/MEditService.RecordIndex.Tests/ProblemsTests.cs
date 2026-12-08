@@ -584,6 +584,20 @@ public sealed class ProblemsPanelTests : IDisposable
     }
 
     [Fact]
+    public void AFailedPluginWhoseProblemFileCannotBeReadToPlaceIt_NamesBothFailures()
+    {
+        var (index, _, backup) = BrokenReadFromItsTree_ThenStoppedByAClaimedFormKey();
+        using var _ = index;
+
+        File.Delete(Path.Combine(Entry(Broken).ModFolderOf(), backup));
+
+        var answer = Assert.Single(Ready(index));
+        Assert.Contains("Could not read this plugin", answer.Failure, StringComparison.Ordinal);
+        Assert.Contains("could not be read to place its problems", answer.Failure, StringComparison.Ordinal);
+        Assert.Equal(ProblemsFailureKind.LaterRead, answer.FailureKind);
+    }
+
+    [Fact]
     public void APluginWhosePluginSourceIsUnreadable_IsAnsweredWithTheFilesItsReadStoppedAt_AndNoLinkOfItsPluginFile()
     {
         var plugin = new Plugin("FellBack.esp");

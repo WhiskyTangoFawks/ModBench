@@ -683,6 +683,50 @@ public sealed class PluginReadStateTests : IDisposable
         Assert.Equal(PluginIndexing.NotYet, AsOnDisk(index, Named("Fine.esp")));
         Assert.DoesNotContain(index.Status.Failures, failure => failure.Name == "Fine.esp");
     }
+
+    [Fact]
+    public void AStatusHashingAFailedFile_HoldsBackNoOtherStatus()
+    {
+        File.WriteAllText(Named("Fine.esp").Path, "not a plugin");
+        using var hashes = new HashParksOnce(Named("Fine.esp").Path);
+        using var index = Indexes.Reconciled(_fixture.DataFolder, _fixture.Plugins, _fixture.InstanceRoot, adapter: hashes);
+
+        hashes.Arm();
+        var parked = Task.Run(() => index.Status);
+        Waits.Signalled(hashes.Arrived.Wait, "the first status's hash");
+        var second = Task.Run(() => index.Status);
+
+        Waits.Signalled(second.Wait, "the second status, while the first one hashes");
+        hashes.Released.Release();
+        Waits.Signalled(parked.Wait, "the first status");
+    }
+
+    private sealed class HashParksOnce(string path) : DelegatingPluginAdapter(TestAdapters.Mutagen()), IDisposable
+    {
+        private int _armed;
+
+        public SemaphoreSlim Arrived { get; } = new(0, 1);
+
+        public SemaphoreSlim Released { get; } = new(0, 1);
+
+        public void Arm() => Volatile.Write(ref _armed, 1);
+
+        public override string? HashOf(string pluginPath)
+        {
+            if (pluginPath == path && Interlocked.Exchange(ref _armed, 0) == 1)
+            {
+                Arrived.Release();
+                Waits.Signalled(Released.Wait, "the test's release of the hash");
+            }
+            return base.HashOf(pluginPath);
+        }
+
+        public void Dispose()
+        {
+            Arrived.Dispose();
+            Released.Dispose();
+        }
+    }
 }
 
 public sealed class IncompleteBinaryReadTests : IDisposable
@@ -1461,6 +1505,17 @@ public sealed class UnreadableBinaryTests : IDisposable
         Assert.Contains(_index.Status.Failures, f => f.Name == PluginName && f.Origin == Origin);
         Assert.Contains(_index.ListedIn(new PluginAddress("Other.esp", PluginOrigin.DataDirectory)),
             row => row.EditorId == "OtherNpc");
+    }
+
+    [Fact]
+    public void AReDerivationThatCannotReadTheBinary_IsALaterReadFailureInTheProblemsPanel()
+    {
+        NonCompiledPluginOverAnUnreadableBinary();
+
+        var answer = Assert.Single(_index.Queries.GetProblems(Entry.Key).Value());
+
+        Assert.Equal(_index.Status.Failures.Single(f => f.Name == PluginName).Reason, answer.Failure);
+        Assert.Equal(ProblemsFailureKind.LaterRead, answer.FailureKind);
     }
 
     [Fact]

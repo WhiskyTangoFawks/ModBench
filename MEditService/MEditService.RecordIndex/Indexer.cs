@@ -103,7 +103,7 @@ internal sealed class Indexer : IDisposable
     private (long Version, LoadOrderState State, string? Message, bool Validating) _told;
 
     // Every site that changes what Status reports calls this after. A status counts as told
-    // only once Publish returns. _lock is reentrant, so this is safe from inside a lock a caller holds.
+    // only once Publish returns. Its status hashes files, so it is never called under _lock.
     private void PublishStatus()
     {
         var status = StatusNow();

@@ -128,7 +128,7 @@ internal static class ProblemsPanel
         return new(plugin, problems, unplacedHeld);
     }
 
-    private static string JoinFailures(params string?[] parts) => string.Join(" ", parts.OfType<string>());
+    private static string JoinFailures(IEnumerable<string?> parts) => string.Join(" ", parts.OfType<string>());
 
     private static string? HeaderPathOf(RegisteredPlugin plugin, ISourceRepositoryReads? repository) =>
         repository is not null && repository.RelativePathOf(plugin.Key, PluginHeader.IdentityOf(plugin.Name)).Holds(out var placed, out _) ? placed : null;
