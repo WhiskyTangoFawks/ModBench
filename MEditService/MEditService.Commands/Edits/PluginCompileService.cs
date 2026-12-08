@@ -50,7 +50,7 @@ internal sealed class PluginCompileService(
                 "Another program may be holding it; close it and compile again.");
         }
 
-        if (!repository.ReadWhole(plugin).Holds(out _, out var stopped)) return Unreadable(plugin, stopped.Reason);
+        if (!repository.ReadPluginSource(plugin).Holds(out _, out var stopped)) return Unreadable(plugin, stopped.Reason);
 
         return await _compile.CompileAsync(registered, tree, loadOrder, save =>
             save.Commit(mark, leavesUnwritten ?? (_ => false)) is { } why ? TreeCompile.WriteFailed(plugin, why) : null);

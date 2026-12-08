@@ -4,14 +4,13 @@ using MEditService.RepositoriesLib;
 
 namespace MEditService.SourceAdapter;
 
-/// <summary>What makes a plugin source unreadable, asked of any repository: the record index and compile stop
-/// at the same thing.</summary>
-public static class WholeRead
+/// <summary>What makes a plugin source unreadable, asked of any repository.</summary>
+public static class PluginSourceRead
 {
     /// <summary>The plugin's source read whole, each document streamed through <paramref name="read"/> and the rest read
     /// after it, then compared with the last commit: each record that differs from it, or what made the plugin source
     /// unreadable.</summary>
-    public static Answer<IReadOnlyDictionary<string, RecordChange>, SourceFailure> ReadWhole(
+    public static Answer<IReadOnlyDictionary<string, RecordChange>, SourceFailure> ReadPluginSource(
         this ISourceRepositoryReads repository, PluginAddress plugin, Action<IPluginDocuments>? read = null) =>
         repository.ReadDocuments(plugin, documents =>
         {

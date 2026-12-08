@@ -157,7 +157,7 @@ public sealed class CompilePluginHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task APluginWhoseSourceHoldsADocumentTheRecordIndexCannotRead_IsRefusedAsUnreadable_NamingIt()
+    public async Task APluginWhoseSourceHoldsADocumentThatDoesNotRead_IsRefusedAsUnreadable_NamingIt()
     {
         var document = TreeTampering.FileOf(_mod.ModFolder, _mod.Plugin, _mod.NpcIdentity);
         File.WriteAllText(document, "no document");

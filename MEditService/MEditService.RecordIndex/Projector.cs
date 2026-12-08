@@ -38,7 +38,7 @@ internal sealed class Projector(
 
         var timer = Stopwatch.StartNew();
         var indexMs = 0L;
-        if (!repository.ReadWhole(plugin.Key, documents =>
+        if (!repository.ReadPluginSource(plugin.Key, documents =>
             {
                 index.IndexTree(documents, plugin, plugin.Path, cancel);
                 indexMs = timer.ElapsedMilliseconds;
