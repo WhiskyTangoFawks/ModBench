@@ -157,7 +157,7 @@ public sealed class CompilePluginHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task APluginWhoseSourceHoldsADocumentTheRecordIndexCannotRead_IsRefusedAsUnreadable_NamingIt()
+    public async Task APluginWhoseSourceHoldsADocumentThatDoesNotRead_IsRefusedAsUnreadable_NamingIt()
     {
         var document = TreeTampering.FileOf(_mod.ModFolder, _mod.Plugin, _mod.NpcIdentity);
         File.WriteAllText(document, "no document");
@@ -167,18 +167,6 @@ public sealed class CompilePluginHandlerTests : IDisposable
         Assert.Equal(CompileRefusal.PluginSourceUnreadable, refused.Refusal);
         Assert.StartsWith($"{CompileFixture.PluginName}'s plugin source is unreadable, so it cannot be compiled: ", refused.Message, StringComparison.Ordinal);
         Assert.Contains(Path.GetRelativePath(_mod.ModFolder, document), refused.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task APluginWhoseSourceHoldsAStrayFileTheRecordIndexCannotRead_IsRefusedAsUnreadable_NamingIt()
-    {
-        var stray = Path.Combine(PluginSourceRoot.In(_mod.ModFolder, CompileFixture.PluginName), "Notes.json");
-        File.WriteAllText(stray, """{"FormKey":"zzz"}""");
-
-        var refused = Assert.Single((await _mod.CompileHandler.CompileAsync([_mod.Plugin])).Value().Refused);
-
-        Assert.Equal(CompileRefusal.PluginSourceUnreadable, refused.Refusal);
-        Assert.Contains("Notes.json", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact, Kind(Kinds.Posix)]

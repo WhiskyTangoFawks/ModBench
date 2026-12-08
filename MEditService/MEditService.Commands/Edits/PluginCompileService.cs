@@ -50,19 +50,10 @@ internal sealed class PluginCompileService(
                 "Another program may be holding it; close it and compile again.");
         }
 
-        if (WhyTheRecordIndexStops(repository, plugin) is { } stopped) return Unreadable(plugin, stopped.Reason);
+        if (!repository.ReadPluginSource(plugin).Holds(out _, out var stopped)) return Unreadable(plugin, stopped.Reason);
 
         return await _compile.CompileAsync(registered, tree, loadOrder, save =>
             save.Commit(mark, leavesUnwritten ?? (_ => false)) is { } why ? TreeCompile.WriteFailed(plugin, why) : null);
-    }
-
-    // Projector.Ingest's read of the tree: what stops it shows the plugin source as unreadable, so compile refuses as that
-    // whatever the codec would say of it.
-    private static SourceFailure? WhyTheRecordIndexStops(ISourceRepository repository, PluginAddress plugin)
-    {
-        var readToTheEnd = repository.ReadDocuments(plugin, documents => documents.Records.Prepend(documents.Header).Count());
-        if (!readToTheEnd.Holds(out _, out var stopped)) return stopped;
-        return repository.ChangedSinceLastCommit(plugin).Holds(out _, out stopped) ? null : stopped;
     }
 
     // source.md, Build, story 9: the way out is fixing what does not read, never decompile, which would replace every
