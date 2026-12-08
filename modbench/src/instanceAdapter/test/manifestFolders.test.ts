@@ -1,5 +1,5 @@
 import { afterAll, assert, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
-import { mkdir, mkdtemp, realpath, rename, rm, readdir, readFile, stat, symlink, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rename, rm, readdir, readFile, stat, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { basename, dirname, join, relative, sep } from 'node:path';
@@ -396,22 +396,6 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     expect(problems.get(link)?.[0]?.message).toContain('ELOOP');
   });
 
-  it('puts the mod folder back as it was when a build that is gone swapped it, each file unchanged moved back, before its old folder reached the trash', async () => {
-    const { adapter, folder } = building();
-    await writeFile(join(folder, 'gone.txt'), 'the build does not make this');
-    const built = await adapter.buildFolderFor(folder);
-    await writeFile(join(built, 'Mod.esp'), 'old');
-    const copied = new Date('2026-01-01');
-    await Promise.all([utimes(join(folder, 'Mod.esp'), copied, copied), utimes(join(built, 'Mod.esp'), copied, copied)]);
-    await writeFile(join(built, 'b.nif'), 'new');
-    await adapter.swapFolder(folder, built, ['logs/run.log'], ['Mod.esp']);
-    const left = await leftByAGoneBuild(built);
-
-    await adapter.buildFolderFor(folder);
-
-    expect([await filesUnder(folder), await leftIn(folder, left)]).toEqual([{ ...AS_IT_WAS, 'gone.txt': 'the build does not make this' }, false]);
-  });
-
   it.each([
     ['puts the mod folder back once another process runs as the build that is gone', 'another', AS_IT_WAS, false],
     ['keeps what it set aside while its build runs', 'this one', {}, true],
@@ -464,45 +448,19 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     expect([shown, problems.has(left)]).toEqual([true, false]);
   });
 
-  it('puts the old folder back in the mod folder\'s place, each file the swap moved and each the build did not make back in it', async () => {
-    const { adapter, folder } = building();
-    const built = await adapter.buildFolderFor(folder);
-    await writeFile(join(built, 'Mod.esp'), 'new');
-    const swapped = await adapter.swapFolder(folder, built, ['logs/run.log'], []);
-    assert('aside' in swapped && swapped.aside !== undefined, JSON.stringify(swapped));
-    await writeFile(join(folder, 'logs/new.log'), 'the game wrote this meanwhile');
-
-    const why = await adapter.unswapFolder(folder, swapped.aside);
-
-    expect([why, await filesUnder(folder), await filesUnder(built)]).toEqual([undefined, { ...AS_IT_WAS, 'logs/new.log': 'the game wrote this meanwhile' }, { 'Mod.esp': 'new' }]);
-  });
-
-  it('leaves out of the old folder it puts back a file the build made that the swap would have moved in, had the old folder held it', async () => {
+  it('leaves out of the mod folder it puts back a file the build made that the swap would have moved in, had the old folder held it', async () => {
     const { adapter, folder } = building();
     await rm(join(folder, 'meta.ini'));
     const built = await adapter.buildFolderFor(folder);
     await writeFile(join(built, 'meta.ini'), 'the build made this');
-    const swapped = await adapter.swapFolder(folder, built, [], []);
-    assert('aside' in swapped && swapped.aside !== undefined, JSON.stringify(swapped));
-
-    await adapter.unswapFolder(folder, swapped.aside);
-
-    expect(await filesUnder(folder)).toEqual({ 'Mod.esp': 'old', 'logs/run.log': 'the game wrote this' });
-  });
-
-  it('puts the mod folder back as it was when a build that is gone was cut off as it put its old folder back', async () => {
-    const { adapter, folder } = building();
-    const built = await adapter.buildFolderFor(folder);
-    await writeFile(join(built, 'Mod.esp'), 'new');
-    const swapped = await adapter.swapFolder(folder, built, ['logs/run.log'], []);
-    assert('aside' in swapped && swapped.aside !== undefined, JSON.stringify(swapped));
-    vi.mocked(rename).mockImplementationOnce(renamed).mockImplementationOnce(renamed).mockRejectedValueOnce(new Error('cut off'));
-    expect(await adapter.unswapFolder(folder, swapped.aside)).toBe('cut off');
-    const left = await leftByAGoneBuild(built);
+    TO_A_FILE_IN_PLACE();
+    vi.mocked(rename).mockRejectedValueOnce(new Error('cut off')).mockRejectedValueOnce(new Error('cut off'));
+    await adapter.swapFolder(folder, built, ['logs/run.log'], []);
+    await leftByAGoneBuild(built);
 
     await adapter.buildFolderFor(folder);
 
-    expect([await filesUnder(folder), await leftIn(folder, left)]).toEqual([AS_IT_WAS, false]);
+    expect(await filesUnder(folder)).toEqual({ 'Mod.esp': 'old', 'logs/run.log': 'the game wrote this' });
   });
 
   it('leaves nothing beside the mod folder when it cannot be made', async () => {
@@ -532,7 +490,7 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     await writeFile(join(built, 'Mod.esp'), 'new');
     const swapped = await adapter.swapFolder(folder, built, ['logs/run.log'], []);
     assert('aside' in swapped && swapped.aside !== undefined, JSON.stringify(swapped));
-    expect(await adapter.trashAside(folder, swapped.aside, (path) => rm(path, { recursive: true }))).toBeUndefined();
+    await rm(swapped.aside, { recursive: true });
     await leftByAGoneBuild(built);
 
     await adapter.reading();
@@ -553,28 +511,42 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     expect(await filesUnder(folder)).toEqual({ ...AS_IT_WAS, 'b.nif': 'new' });
   });
 
-  it('answers why it sent nothing to the trash when it cannot tell where the mod folder is', async () => {
-    const { adapter, folder } = building();
+  it('keeps in the build\'s place at the next start the old files of a build that is gone that did not reach the trash, naming the folder that holds them in the Problems panel (Never silently wrong)', async () => {
+    const { adapter, folder, problems } = building();
     const built = await adapter.buildFolderFor(folder);
     await writeFile(join(built, 'Mod.esp'), 'new');
-    const swapped = await adapter.swapFolder(folder, built, ['logs/run.log'], []);
-    assert('aside' in swapped && swapped.aside !== undefined, JSON.stringify(swapped));
-    vi.mocked(realpath).mockRejectedValueOnce(Object.assign(new Error('EACCES'), { code: 'EACCES' }));
+    await adapter.swapFolder(folder, built, ['logs/run.log'], []);
+    const left = await leftByAGoneBuild(built);
 
-    expect(await adapter.trashAside(folder, swapped.aside, () => Promise.reject(new Error('not asked')))).toBe('EACCES');
+    await adapter.reading();
+
+    expect([await filesUnder(folder), Object.values(await filesUnder(left)), problems.get(left)?.[0]?.message]).toEqual([
+      { ...AS_IT_WAS, 'Mod.esp': 'new' }, expect.arrayContaining(['old']),
+      'A build took the mod folder\'s place, but the files it replaced did not reach the trash. They are here.',
+    ]);
   });
 
-  it('names where the build\'s copy of a file is when it sent the old one to the trash and cannot put the copy back', async () => {
+  it.each(NEXT)('leaves alone at %s, naming no problem, a folder the user restored from the trash beside the mod folder', async (_, next) => {
+    const { adapter, folder, problems } = building();
+    const restored = join(dirname(folder), `.medit_tmp_${process.ppid}_build-a`, `.medit_tmp_${process.ppid}_old-b`, 'Mod');
+    await mkdir(restored, { recursive: true });
+    await writeFile(join(restored, 'Mod.esp'), 'restored');
+
+    await next(adapter, folder);
+
+    expect([await filesUnder(restored), problems.size]).toEqual([{ 'Mod.esp': 'restored' }, 0]);
+  });
+
+  it('is undone whole, each unchanged file moved back out of the mod folder, when it cannot record that the build took the mod folder\'s place', async () => {
     const { adapter, folder } = building();
     const built = await adapter.buildFolderFor(folder);
-    await writeFile(join(built, 'Mod.esp'), 'new');
-    const swapped = await adapter.swapFolder(folder, built, ['logs/run.log'], []);
-    assert('aside' in swapped && swapped.aside !== undefined, JSON.stringify(swapped));
-    vi.mocked(rename).mockImplementationOnce(renamed).mockImplementationOnce(renamed).mockRejectedValueOnce(new Error('EBUSY'));
+    await writeFile(join(built, 'Mod.esp'), 'old');
+    vi.mocked(rename).mockImplementationOnce(renamed).mockImplementationOnce(renamed).mockImplementationOnce(renamed).mockImplementationOnce(renamed)
+      .mockImplementationOnce(renamed).mockRejectedValueOnce(new Error('EIO'));
 
-    const why = await adapter.trashAside(folder, swapped.aside, (path) => rm(path, { recursive: true }));
+    const swapped = await adapter.swapFolder(folder, built, ['logs/run.log'], ['Mod.esp']);
 
-    expect(why).toMatch(/^'.+Mod\.esp' was moved to the trash, but the tree that stood there could not be put back and is at .+: EBUSY$/);
+    expect([swapped, await filesUnder(folder)]).toEqual([{ refused: 'EIO' }, AS_IT_WAS]);
   });
 
   it('moves each file at unchanged back over its copy once it is swapped in, and answers no folder when the old one then holds no file (source.md, Build, story 20)', async () => {

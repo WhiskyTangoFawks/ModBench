@@ -2,17 +2,16 @@
 // Node has no call that exchanges two folders, so each platform swaps in two renames.
 
 import { execFile } from 'node:child_process';
-import { lstat, mkdir, mkdtemp, readdir, rename as fsRename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rename as fsRename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 import { errorMessage } from '../ports/errorMessage';
 import type { FileProblems } from '../ports/fileProblems';
 import type { Log } from '../ports/log';
-import type { MoveToTrash } from '../ports/trash';
 import { isOwnTemp, ownTempPrefix, renameOver } from '../repositoriesLib/wholeWrites';
 import { told, toldAfter } from '../repositoriesLib/writesTold';
-import { filesBelow, movedIfThere, placeOf, RECORD, reverted, stampsBelow, swapIn, type Moved, type SwapRecord } from './buildSwap';
-import { exists, trashedAs } from './files';
+import { filesBelow, movedIfThere, placeOf, RECORD, stampsBelow, SWAPPED, type Moved, type SwapRecord } from './buildSwap';
+import { exists } from './files';
 import type { InstanceAdapter, Machine } from './instanceAdapter';
 import { swapRecovery } from './swapRecovery';
 
@@ -33,30 +32,14 @@ async function whyNotUndone(moves: readonly Moved[]): Promise<string | undefined
   return undefined;
 }
 
-// An unchanged file that cannot move back stays in the old folder, as its copy holds the same bytes: the swap is done by
-// then, so this never rejects, nor does the look below.
-const movedBack = (aside: string, place: string, path: string): Promise<void> =>
-  renameOver(fsRename, join(aside, path), join(place, path)).catch(() => undefined);
+// An unchanged file that cannot move back stays in the old folder, as its copy holds the same bytes.
+async function movedBack(aside: string, place: string, path: string, moves: Moved[]): Promise<void> {
+  const from = join(aside, path);
+  const to = join(place, path);
+  if (await renameOver(fsRename, from, to).then(() => true, () => false)) moves.push({ from, to });
+}
 
 const holdsAFile = (folder: string): Promise<boolean> => filesBelow(folder).then((files) => files.length > 0, () => true);
-
-const isFolder = (path: string): Promise<boolean> => lstat(path).then((entry) => entry.isDirectory(), () => false);
-
-// Sends each file below `path` in `aside` to the trash from the same path in `place`, and a folder `place` lacks whole.
-// Answers why one could not go, naming each in `sent`, those that went before it.
-async function whyNotTrashedAs(aside: string, place: string, trash: MoveToTrash, sent: string[], path = ''): Promise<string | undefined> {
-  for (const name of (await readdir(join(aside, path))).sort()) {
-    const at = path === '' ? name : `${path}/${name}`;
-    const why = await isFolder(join(aside, at)) && await isFolder(join(place, at))
-      ? await whyNotTrashedAs(aside, place, trash, sent, at)
-      : await trashedAs(join(aside, at), join(place, at), trash).then((stranded) => {
-        sent.push(at);
-        return stranded;
-      }, (err: unknown) => `${sent.length === 0 ? `'${at}' could not be moved to the trash` : `'${sent.join("', '")}' went to the trash, but '${at}' could not`}: ${errorMessage(err)}`);
-    if (why !== undefined) return why;
-  }
-  return undefined;
-}
 
 /** A build's folders and its swap, which a later start or build undoes when it was cut off. */
 export function buildFoldersOn(machine: Pick<Machine, 'processIdentity'>, problems: FileProblems, log: Log, managerFiles: readonly string[]) {
@@ -102,7 +85,8 @@ export function buildFoldersOn(machine: Pick<Machine, 'processIdentity'>, proble
       moves.push({ from: built, to: place });
       if (!held) return {};
       for (const path of carried) await movedIfThere(join(aside, path), join(place, path), moves);
-      for (const path of unchanged) await movedBack(aside, place, path);
+      for (const path of unchanged) await movedBack(aside, place, path, moves);
+      await renameOver(fsRename, join(old, RECORD), join(old, SWAPPED));
       return await holdsAFile(aside) ? { aside } : {};
     } catch (err) {
       const back = await whyNotUndone(moves);
@@ -112,26 +96,11 @@ export function buildFoldersOn(machine: Pick<Machine, 'processIdentity'>, proble
     }
   });
 
-  /** `InstanceAdapter.trashAside`. */
-  const trashAside: InstanceAdapter['trashAside'] = (modFolder, aside, trash) => toldAfter([modFolder], () =>
-    placeOf(modFolder).then((place) => whyNotTrashedAs(aside, place, trash, [])).catch(errorMessage));
-
-  const unswapFolder: InstanceAdapter['unswapFolder'] = (modFolder, aside) => toldAfter([modFolder], async () => {
-    try {
-      const swap = await swapIn(dirname(dirname(aside)));
-      if (swap === undefined) return `'${aside}' is no folder a swap set aside`;
-      if ('why' in swap) return swap.why;
-      return await reverted(aside, await placeOf(modFolder), swap.record);
-    } catch (err) {
-      return errorMessage(err);
-    }
-  });
-
   const removeBuildFolder: InstanceAdapter['removeBuildFolder'] = (built) => {
     const made = dirname(built);
     if (!isOwnTemp(basename(made))) return Promise.reject(new Error(`'${built}' is no build's folder`));
     return rm(made, { recursive: true, force: true });
   };
 
-  return { buildFolderFor, swapFolder, trashAside, unswapFolder, removeBuildFolder, recoveredIn };
+  return { buildFolderFor, swapFolder, removeBuildFolder, recoveredIn };
 }

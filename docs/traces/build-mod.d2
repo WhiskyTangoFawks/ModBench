@@ -48,7 +48,7 @@ sourcecommands -> instanceadapter: "get: each mod's folder" {class: compile}
 instanceadapter -> sourcecommands: "each mod's folder" {class: compile}
 sourcecommands -> instanceadapter: "make: the cache folder" {class: compile}
 instanceadapter -> instance: "renames: each mod's folder a cut-off swap set aside, back in its place" {class: compile}
-instanceadapter -> ports: "a problem on each it cannot put back" {class: compile}
+instanceadapter -> ports: "a problem on each it cannot put back, and on the old files of each done swap the trash did not take" {class: compile}
 instanceadapter -> instance: "an empty cache folder, beside the mod's folder" {class: compile}
 builtin: "each built-in step, a decompile, compile, copy, pack or unpack, in build-file order" {
   sourcecommands -> client: "build: the cache folder · its step" {class: compile}
@@ -95,15 +95,15 @@ sourcecommands -> client: "own write: the mod's folder" {class: compile}
 client -> http: "own write: the mod's folder" {class: compile}
 http -> indexer: "hold each plugin the mod's folder holds" {class: edit}
 sourcecommands -> instanceadapter: "swap: the cache folder in place of the mod's, with each file of it the manifest ignores, and each the build made again with its bytes" {class: compile}
-instanceadapter -> instance: "renames: the mod's folder set aside, with a record of the swap; the cache folder in its place; the files the swap keeps, into it" {class: compile}
-sourcecommands -> instanceadapter: "trash: each file of the folder set aside, from its path in the mod's folder" {class: compile}
-instanceadapter -> instance: "the trash" {class: compile}
-sourcecommands."a file the trash refuses puts the folder set aside back, as the record of the swap says: the build does not finish"
+instanceadapter -> instance: "renames: the mod's folder set aside, with a record of the swap; the cache folder in its place; the files the swap keeps, into it; the record, marked done" {class: compile}
 sourcecommands -> client: "end the own write" {class: compile}
 client -> http: "end the own write" {class: compile}
 http -> indexer: "read back each plugin the mod's folder holds" {class: edit}
-sourcecommands."a swap or put-back that fails part way leaves the mod's files where they are, and the outcome names where: nothing is removed"
-sourcecommands -> instanceadapter: "remove: the cache folder, or after a swap the folder set aside and the record of the swap" {class: compile}
+sourcecommands."a swap that fails part way leaves the mod's files where they are, and the outcome names where: nothing is removed"
+sourcecommands -> instanceadapter: "trash: the folder set aside, from the cache folder, so the mod's folder changes once" {class: compile}
+instanceadapter -> instance: "the trash" {class: compile}
+sourcecommands."a trash that refuses leaves the folder set aside where it is, and the outcome names where: nothing is removed"
+sourcecommands -> instanceadapter: "remove: the cache folder, once the trash took the folder set aside" {class: compile}
 sourcecommands -> driving: "the outcome" {class: compile}
 instanceadapter -> instanceloader: "the files it wrote, or that it cannot tell which" {class: signal}
 instanceloader -> views: value {class: loadorder}

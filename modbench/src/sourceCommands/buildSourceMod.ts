@@ -12,7 +12,7 @@ import type { MoveToTrash } from '../ports/trash';
 import { archiveFormatsOf, type ArchiveFormat } from '../tables/gamePaths';
 import type { CommandSteps } from './steps';
 
-type Adapter = Pick<InstanceAdapter, 'ownPath' | 'filesIn' | 'folderValue' | 'trashFileIn' | 'fileStamp' | 'buildFolderFor' | 'swapFolder' | 'trashAside' | 'unswapFolder' | 'removeBuildFolder'>;
+type Adapter = Pick<InstanceAdapter, 'ownPath' | 'filesIn' | 'folderValue' | 'trashFileIn' | 'fileStamp' | 'buildFolderFor' | 'swapFolder' | 'removeBuildFolder'>;
 
 type FolderValue = Awaited<ReturnType<InstanceAdapter['folderValue']>>;
 
@@ -226,8 +226,8 @@ async function builtByItsSteps(deps: BuildDeps, mod: SourceModToBuild, pass: Bui
   return ran();
 }
 
-// ADR-0029: the swap, with its trash or its undoing, is told to mEdit as the one write it is, so the record index
-// reads back each plugin the mod folder holds.
+// ADR-0029: the swap is told to mEdit as the write it is, so the record index reads back each plugin the mod folder
+// holds.
 async function ownWrite<T>({ client }: BuildDeps, modFolder: string, write: () => Promise<T>): Promise<T> {
   const told = await client.beginOwnWrite([modFolder]);
   try {
@@ -276,24 +276,8 @@ const hashIn = (folder: FolderValue, path: string): string | undefined => {
   return read?.kind === 'read' ? read.answer.hash : undefined;
 };
 
-// Swaps the build in, then trashes each old file, or puts the old folder back when one cannot go; answers why it did
-// not finish, and where the mod folder's files are when stranded.
-async function whyNotSwappedIn(
-  { adapter, trash }: BuildDeps, modFolder: string, built: string, kept: readonly string[], unchanged: readonly string[],
-): Promise<{ readonly why: string; readonly strandedAt?: string } | undefined> {
-  const swap = await adapter.swapFolder(modFolder, built, kept, unchanged);
-  if ('refused' in swap) return { why: `The build could not take the mod folder's place: ${swap.refused}`, ...swap.strandedAt === undefined ? {} : { strandedAt: swap.strandedAt } };
-  const { aside } = swap;
-  if (aside === undefined) return undefined;
-  const notTrashed = await adapter.trashAside(modFolder, aside, trash);
-  if (notTrashed === undefined) return undefined;
-  const back = await adapter.unswapFolder(modFolder, aside);
-  if (back === undefined) return { why: `The build was not put in the mod folder's place, as ${notTrashed}` };
-  return { why: `The build took the mod folder's place, but ${clause(notTrashed)}, nor its old folder put back, so it is at '${aside}': ${back}`, strandedAt: aside };
-}
-
-// source.md, Build, stories 10 and 20: the build's folder takes the mod folder's place at once, and each old file it
-// replaced or removed goes to the trash from where the mod folder held it.
+// source.md, Build, stories 10 and 20: the build's folder takes the mod folder's place at once, then the old files it
+// replaced or removed go to the trash from the cache folder, so the mod folder changes once.
 async function finished(deps: BuildDeps, mod: SourceModToBuild, built: string, { outcome, made }: Ran): Promise<Finished> {
   const unfinished = (why: string, strandedAt?: string): Finished =>
     ({ landed: { ...outcome, failure: `${clause(why)}.` }, ...strandedAt === undefined ? {} : { strandedAt } });
@@ -312,8 +296,15 @@ async function finished(deps: BuildDeps, mod: SourceModToBuild, built: string, {
   // commands.md: a build that comes out as the folder holds it writes nothing.
   if (manifestHeld && [...held.files.keys(), ...output.files.keys()].every((path) => stays.has(path))) return { landed: outcome };
   const movedBack = manifestHeld ? [...unchanged, manifestNameOf(mod.folder)] : unchanged;
-  const notSwapped = await ownWrite(deps, mod.folder, () => whyNotSwappedIn(deps, mod.folder, built, kept, movedBack));
-  if (notSwapped !== undefined) return unfinished(notSwapped.why, notSwapped.strandedAt);
+  const swap = await ownWrite(deps, mod.folder, () => deps.adapter.swapFolder(mod.folder, built, kept, movedBack));
+  if ('refused' in swap) return unfinished(`The build could not take the mod folder's place: ${swap.refused}`, swap.strandedAt);
+  if (swap.aside !== undefined) {
+    try {
+      await deps.trash(swap.aside);
+    } catch (err) {
+      return unfinished(`The build took the mod folder's place, but the files it replaced could not be moved to the trash, so they are in '${swap.aside}': ${errorMessage(err)}`, swap.aside);
+    }
+  }
   const trashed = notMadeIn(made, [...held.files.keys()].filter((path) => !ignored(path)), held.ignoresCase);
   return { landed: { ...outcome, ...trashed.length === 0 ? {} : { trashed } } };
 }
