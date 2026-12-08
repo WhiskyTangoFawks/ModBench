@@ -68,7 +68,7 @@ describe('RecordPanelClient, a record\'s read', () => {
 
   it('returns a composite view on success', async () => {
     const promise = createRecordPanelClient().load('000001:A.esp');
-    answer(lastRequestId(), { ...read, plugins: [{ name: 'A.esp', origin: 'Data/', isCompiledPlugin: true, loadOrderIndex: 0 }] });
+    answer(lastRequestId(), { ...read, plugins: [{ name: 'A.esp', origin: 'Data/', hasPluginSource: true, loadOrderIndex: 0 }] });
 
     expect(await promise).toMatchObject({
       ok: true, result: { conflictAll: 'OnlyOne' }, editableSet: new Set([columnKey({ name: 'A.esp', origin: 'Data/' })]),
@@ -97,8 +97,8 @@ describe('RecordPanelClient, a record\'s read', () => {
     answer(lastRequestId(), {
       ...read,
       plugins: [
-        { name: 'Shared.esp', isCompiledPlugin: true, loadOrderIndex: 0, origin: 'ModA' },
-        { name: 'Shared.esp', isCompiledPlugin: false, loadOrderIndex: 1, origin: 'ModB' },
+        { name: 'Shared.esp', hasPluginSource: true, loadOrderIndex: 0, origin: 'ModA' },
+        { name: 'Shared.esp', hasPluginSource: false, loadOrderIndex: 1, origin: 'ModB' },
       ],
     });
 

@@ -279,13 +279,13 @@ describe('the conditions a record row reads are its plugin row\'s', () => {
     await made.reconciled([heldNamed('A.esp')]);
     const before = (await beneath(made, await made.rowNamed('A.esp'))).record.contextValue;
 
-    await made.reconciled([heldNamed('A.esp', { isCompiledPlugin: true })]);
+    await made.reconciled([heldNamed('A.esp', { hasPluginSource: true })]);
 
     expect([before, (await beneath(made, await made.rowNamed('A.esp'))).record.contextValue]).toEqual(['record', 'record editable']);
   });
 
   const DATA_COPY = heldNamed('Fallout4.esm', { origin: 'Data/', isImmutable: true });
-  const MOD_COPY = heldNamed('Fallout4.esm', { origin: 'ModA', isCompiledPlugin: true });
+  const MOD_COPY = heldNamed('Fallout4.esm', { origin: 'ModA', hasPluginSource: true });
   const locked = (modCopyWins: boolean) => scene(
     valueOf([{ name: 'Fallout4.esm', line: null, origin: 'ModA', winning: modCopyWins }, { name: 'A.esp', line: 0 }],
       { noLine: [{ name: 'Fallout4.esm', origin: modCopyWins ? 'ModA' : 'Data/' }] }),

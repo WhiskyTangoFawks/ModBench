@@ -23,7 +23,6 @@ internal sealed class RecordQueries(
 {
     private readonly ILogger _logger = logger;
     private readonly Indexer _index = index;
-    private readonly ChangedOutside _changedOutside = new();
     private readonly IndexAnswer _answer = new(index.RecoverFromInvalidation);
     private readonly LoadOrderHolder _loadOrder = loadOrder;
     private readonly SchemaReflector _schemaReflector = schemaReflector;
@@ -54,7 +53,7 @@ internal sealed class RecordQueries(
             return new(plugin.Name, plugin.Path, loadOrderIndex, content.IsLight, content.IsMaster, content.IsBlueprint,
                 content.Masters, IsImmutable: snapshot.ProviderOf(plugin.Key) == PluginProvider.Game, plugin.Origin,
                 InLoadOrder: loadOrderIndex is not null, hasMatchingRecords,
-                IsCompiledPlugin: derivedFrom?.IsSourceMod() ?? false,
+                HasPluginSource: derivedFrom?.HasPluginSource() ?? false,
                 HasParseFailure: parseFailures.Contains(plugin.Key),
                 PluginSourceUnreadable: derivedFrom == DerivedFrom.BinaryForUnreadableSource ? WhyUnreadable(plugin) : null,
                 _index.LaterReadFailure(plugin.Key)?.Select(SourceProblem.StoppedAt).ToList(),
@@ -72,8 +71,8 @@ internal sealed class RecordQueries(
     }
 
     private UnreadableSource WhyUnreadable(RegisteredPlugin plugin) =>
-        source.WhySourceDoesNotRead(plugin) is { } failure ? UnreadableSources.Of(failure)
-        : _index.WhyTreeStopped(plugin.Key) ?? UnreadableSources.Unknown;
+        source.WhySourceDoesNotRead(plugin) is { } failure ? UnreadableSources.Of(failure, plugin, source)
+        : _index.WhyTreeStopped(plugin.Key) ?? UnreadableSources.Unknown(plugin, source);
 
     // The header is not a browsable record type: it stays a schemas.Keys entry so GetCompare
     // resolves it by FormKey, but both browse paths below exclude it.
@@ -336,7 +335,7 @@ internal sealed class RecordQueries(
                 : new IndexRefused(IndexRefusal.NameRefused, $"{name} is not a plugin file name.");
         });
 
-    public Answer<IReadOnlyList<string>, IndexRefused> GetPlacesHoldingPluginSource(string name) =>
+    public Answer<IReadOnlyList<PluginSourceHeld>, IndexRefused> GetPlacesHoldingPluginSource(string name) =>
         _answer.Of(() => source.PlacesHoldingPluginSourceOf(_loadOrder.Require().Places, name));
 
     public Answer<IReadOnlyList<RecordTypeChoice>?, IndexRefused> GetChildRecordTypes(
@@ -497,7 +496,7 @@ internal sealed class RecordQueries(
 
     private Answer<CopyDocument?, SourceFailure> CopyDocumentOf(PluginAddress plugin, RecordIdentity identity)
     {
-        if (TreeOf(plugin) is not { } tree)
+        if (DocumentTreeOf(plugin) is not { } tree)
         {
             return RenderedFileName(plugin, identity, identity)
                 .Then(name => SourceAnswer.Of<CopyDocument?>(new CopyDocument(CopyDocumentKind.Rendered, name)));
@@ -508,17 +507,13 @@ internal sealed class RecordQueries(
     internal static CopyDocument CopyDocumentAt(DocumentFile file) =>
         new(file.IsContainersDocument ? CopyDocumentKind.ContainersFile : CopyDocumentKind.OwnFile, file.Path);
 
-    // A compiled plugin copy's file may have been renamed outside Modbench (ADR-0003), so its name is the tree's: the
+    // A copy read from its tree may have its file renamed outside Modbench (ADR-0003), so its name is the tree's: the
     // name of its carrying record's document.
     private Answer<string, SourceFailure> RenderedFileName(PluginAddress plugin, RecordIdentity identity, RecordIdentity carrying)
     {
-        var snapshot = _loadOrder.Require();
-        if (snapshot.Plugin(plugin) is not { } registered || !source.IsSourceMod(registered)
-            || source.Over(registered, snapshot.GameRelease) is not { } compiledPlugin)
-        {
-            return source.FileNameOf(identity, snapshot.GameRelease);
-        }
-        return compiledPlugin.FileNameOf(plugin, carrying).Then(name => SourceAnswer.Of(name ?? source.FileNameOf(identity, snapshot.GameRelease)));
+        var release = _loadOrder.Require().GameRelease;
+        if (DocumentTreeOf(plugin) is not { } tree) return source.FileNameOf(identity, release);
+        return tree.FileNameOf(plugin, carrying).Then(name => SourceAnswer.Of(name ?? source.FileNameOf(identity, release)));
     }
 
     private ISourceRepositoryReads? TreeOf(PluginAddress plugin)
@@ -526,6 +521,9 @@ internal sealed class RecordQueries(
         var snapshot = _loadOrder.Require();
         return snapshot.Plugin(plugin) is { } registered ? source.TreeOf(registered, snapshot.GameRelease) : null;
     }
+
+    // A tree that stopped the read holds no copy's document: its rows came from the plugin (editor.md, The document, story 9).
+    private ISourceRepositoryReads? DocumentTreeOf(PluginAddress plugin) => _index.WhyTreeStopped(plugin) is null ? TreeOf(plugin) : null;
 
     public Answer<RecordOfFileAnswer, IndexRefused> GetRecordOfFile(string path) =>
         _answer.Of(() => source.RecordOfFile(_loadOrder.Require(), path));
@@ -582,8 +580,7 @@ internal sealed class RecordQueries(
             return Dependants.Of(plugin, _loadOrder.Require(), opened);
         });
 
-    public Answer<IReadOnlyList<IndexOfPlugin>, IndexRefused> GetPluginsIndexing(IReadOnlyCollection<PluginAddress>? plugins) =>
-        _answer.Of(() => (IReadOnlyList<IndexOfPlugin>)[.. _index.IndexOfPlugins(plugins).Select(plugin => plugin with { ChangedOutside = _changedOutside.Holds(new PluginAddress(plugin.Name, plugin.Origin)) })]);
+    public Answer<IReadOnlyList<IndexOfPlugin>, IndexRefused> GetPluginsIndexing() => _answer.Of(_index.IndexOfPlugins);
 
     public Answer<PluginIndexedState, IndexRefused> GetPluginIndexedAsOnDisk(PluginAddress plugin) =>
         _answer.Of(() => _index.IndexedState(plugin));
@@ -614,8 +611,6 @@ internal sealed class RecordQueries(
 
     public Answer<RecordFilter?, IndexRefused> GetFilter(CancellationToken cancel) =>
         _answer.Of(() => Reading(_ => filter.Current, cancel));
-
-    public IReadOnlyList<PluginAddress> SetChangedOutside(string origin, IReadOnlyList<string> plugins) => _changedOutside.Replace(origin, plugins);
 
     public FilterCleared? GetFilterCleared() => filter.Cleared;
 

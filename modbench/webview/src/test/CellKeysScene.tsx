@@ -48,7 +48,7 @@ export const record = compareResultFixture({
 
 export const plugins = [
   { name: 'Fallout4.esm', isImmutable: true },
-  { name: 'MyMod.esp', isCompiledPlugin: true },
+  { name: 'MyMod.esp', hasPluginSource: true },
 ];
 
 export const posted = () => vi.mocked(vscode.postMessage).mock.calls.map(([m]) => m);

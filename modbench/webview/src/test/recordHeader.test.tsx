@@ -53,7 +53,7 @@ describe('RecordPanel — the Record Header', () => {
       diffNode({ fieldName: 'Name', values: { 'MyMod.esp': 'A Name' }, winnerColumn: 'MyMod.esp' }),
     ],
   });
-  const compiledPlugin = [{ name: 'MyMod.esp', isImmutable: false, isCompiledPlugin: true }];
+  const compiledPlugin = [{ name: 'MyMod.esp', isImmutable: false, hasPluginSource: true }];
 
   const rows = (container: HTMLElement) => Array.from(container.querySelectorAll('tbody tr'));
   const rowLabels = (container: HTMLElement) =>
@@ -155,8 +155,8 @@ describe('RecordPanel — the Record Header', () => {
       ],
     });
   const stampPlugins = [
-    { name: 'Base.esm', isImmutable: false, isCompiledPlugin: true },
-    { name: 'MyMod.esp', isImmutable: false, isCompiledPlugin: true },
+    { name: 'Base.esm', isImmutable: false, hasPluginSource: true },
+    { name: 'MyMod.esp', isImmutable: false, hasPluginSource: true },
   ];
   const stampCells = (container: HTMLElement) =>
     Array.from(required(rows(container).find(tr => tr.querySelector('td')?.textContent === 'Version Control Info 1'),

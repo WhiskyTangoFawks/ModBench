@@ -576,6 +576,54 @@ public sealed class PluginWriterSaveTests
     }
 
     [Fact]
+    public async Task ACommitReplacing_OfTheFileOfItsNameSpelledOtherwise_LeavesThePluginAloneUnderItsOwnName() =>
+        Assert.Equal(((string?)null, "TestPlugin.esp", "TES4"), await CommittedReplacing((path, otherwise) => File.Move(path, otherwise)));
+
+    [Fact]
+    public async Task ACommitReplacing_OfItsNameHeldSpelledTwoWays_LeavesThePluginAlone() =>
+        Assert.Equal(((string?)null, "TestPlugin.esp", "TES4"), await CommittedReplacing((_, otherwise) => File.WriteAllText(otherwise, "held")));
+
+    [Theory]
+    [InlineData("testplugin.ESP")]
+    [InlineData("TestPlugin.esp")]
+    public async Task ACommitReplacing_UnderAMarkNotHoldingAFileItReplaces_Throws_AndRemovesNothing(string unheld)
+    {
+        using var data = new PluginFixtureBuilder("pw-save-replacing-unheld").WithPlugin("TestPlugin.esp").Build();
+        var path = Path.Combine(data.DataFolder, "TestPlugin.esp");
+        var otherwise = Path.GetFullPath(Path.Combine(data.DataFolder, "testplugin.ESP"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => TreeSaves.SaveAsync(path, prep =>
+        {
+            File.Move(path, otherwise);
+            return prep.CommitReplacing(new HoldingAllBut(Path.GetFullPath(Path.Combine(data.DataFolder, unheld))));
+        }));
+
+        Assert.True(File.Exists(otherwise));
+    }
+
+    private sealed class HoldingAllBut(string unheld) : OwnWriteMark
+    {
+        protected override bool Covers(PluginAddress plugin) => true;
+
+        protected override bool CoversFile(string path) => path != unheld;
+
+        protected override bool CoversSourceFolder(string sourceFolder) => true;
+    }
+
+    private static async Task<(string? Why, string Spellings, string FirstBytes)> CommittedReplacing(Action<string, string> arrange)
+    {
+        using var data = new PluginFixtureBuilder("pw-save-replacing").WithPlugin("TestPlugin.esp").Build();
+        var path = Path.Combine(data.DataFolder, "TestPlugin.esp");
+        var why = await TreeSaves.SaveAsync(path, prep =>
+        {
+            arrange(path, Path.Combine(data.DataFolder, "testplugin.ESP"));
+            return prep.CommitReplacing(TestMarks.Unheld);
+        });
+        return (why, string.Join(", ", FolderEntries.Of(data.DataFolder).Where(entry => string.Equals(entry, "TestPlugin.esp", StringComparison.OrdinalIgnoreCase))),
+            System.Text.Encoding.ASCII.GetString((await File.ReadAllBytesAsync(path))[..4]));
+    }
+
+    [Fact]
     public async Task ACommitSettingAside_ThatCannotPutThePluginInPlace_PutsTheFileItSetAsideBack_AndSaysWhy()
     {
         using var data = new PluginFixtureBuilder("pw-save-setting-aside").WithPlugin("TestPlugin.esp").Build();
@@ -623,7 +671,7 @@ public sealed class PluginWriterSaveTests
             var added = FolderEntries.TheOneAddedTo(data.DataFolder, entriesBefore);
             File.Delete(Path.Combine(added, "TestPlugin.esp"));
 
-            return Assert.ThrowsAny<IOException>(() => prep.Commit(TestMarks.Unheld, _ => false));
+            return Assert.IsType<string>(prep.Commit(TestMarks.Unheld, _ => false));
         });
 
         Assert.Equal(before, File.ReadAllBytes(pluginPath));
@@ -889,7 +937,7 @@ public sealed class PluginWriterStringsAtomicityTests : IDisposable
             var added = FolderEntries.TheOneAddedTo(_dataFolder, entriesBefore);
             File.Delete(Directory.GetFiles(Path.Combine(added, "Strings"))[0]);
 
-            return Assert.ThrowsAny<IOException>(() => prep.Commit(TestMarks.Unheld, _ => false));
+            return Assert.IsType<string>(prep.Commit(TestMarks.Unheld, _ => false));
         });
 
         Assert.Equal(before, File.ReadAllBytes(_pluginPath));

@@ -204,6 +204,16 @@ public sealed class PluginFilePathsTests : IDisposable
     }
 
     [Fact]
+    public void APluginItsBuiltModsPluginSourceHoldsNoFolderFor_IsNotAnswered()
+    {
+        Build(compiled: true, Compiled);
+        Directory.Delete(PluginSourceRoot.In(Fixture.Plugins.Single().ModFolderOf(), Compiled.Name), recursive: true);
+        using var index = Indexes.Reconciled(Fixture);
+
+        Assert.Empty(index.Queries.GetFilePaths(null).Value());
+    }
+
+    [Fact]
     public void AskedForOnePlugin_AnswersThatPluginAlone()
     {
         Build(compiled: true, Compiled, Beside);

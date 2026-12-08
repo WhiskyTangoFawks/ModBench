@@ -46,7 +46,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Says that the disk changed at the paths named, or, naming none, that mEdit is to check it. A path that the record index reads for plugins mEdit cannot name, such as a build file or an archive, checks the disk; one it reads nothing of is dropped. Answers once the mods of the plugins whose files are touched, or every mod at a check, are checked for a change made outside Modbench, which GET /plugins/indexing then says of each plugin; the record index validates the plugins touched, or every plugin, after, and announces what it re-read. */
+        /** @description Says that the disk changed at the paths named, or, naming none, that mEdit is to check it. A path that the record index reads for plugins mEdit cannot name, such as a build file or an archive, checks the disk; one it reads nothing of is dropped. The record index validates the plugins touched, or every plugin, after the answer, and announces what it re-read. */
         post: operations["SignalChange"];
         delete?: never;
         options?: never;
@@ -63,7 +63,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Says that Modbench is about to change plugin source at the absolute paths named, as a language client says it will delete files, under an identity it chose. Until DELETE /own-writes/{id}, the record index reads the plugins they touch as written (ADR-0029). */
+        /** @description Says that Modbench is about to change plugin source, or plugin files or a folder that holds them, at the absolute paths named, as a language client says it will delete files, under an identity it chose. Until DELETE /own-writes/{id}, the record index reads the plugins they touch as written (ADR-0029). */
         post: operations["BeginOwnWrite"];
         delete?: never;
         options?: never;
@@ -193,7 +193,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Runs one built-in step of each source mod's build file: a decompile of plugins in its source folder into their plugin source, a compile of plugins into its folder, a copy of files or folders from its source folder into its folder, or a pack of loose files of its folder into archives, answering each loose file it packed. A file written under an excluded path is written under the exclusion mark. A mod is refused before it writes, or lands naming what failed when a read or write stopped it part way, and each file it made with whether the source vouches for it. Progress is the build-progress notification. */
+        /** @description Runs one built-in step of each source mod's build file in the folder handed, the one its build works in: a decompile of plugins in its source folder into their plugin source, a compile of plugins into the folder, a copy of files or folders from its source folder into the folder, an unpack of archives of its source folder into the folder, or a pack of loose files of the folder into archives, taking out each loose file it packed. A file written under an excluded path is written under the exclusion mark. A mod is refused before it writes, or lands naming what failed when a read or write stopped it part way, and each file it made. Progress is the build-progress notification. */
         post: operations["BuildMod"];
         delete?: never;
         options?: never;
@@ -244,7 +244,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Once a source folder has moved, what git holds of it follows: each entry the instance repository's index holds under it, the refs naming what Modbench last wrote there, and a submodule's work tree. Answers each file it wrote. */
+        /** @description Once a source folder has moved, what git holds of it follows: each entry the instance repository's index holds under it, and a submodule's work tree. Answers each file it wrote. */
         post: operations["FollowSourceFolderMove"];
         delete?: never;
         options?: never;
@@ -381,7 +381,7 @@ export interface paths {
         put?: never;
         /**
          * The changes renaming a plugin makes to plugin source, writing nothing.
-         * @description Over the unsaved documents mEdit holds, the files and folders renaming the plugin's source moves and the text each document it changes holds afterwards: every FormKey of the plugin follows, in its own source and in every other plugin source. Moves come first, then deletions, then documents, and every path is absolute. Each other plugin source that cannot follow is left behind, saying why. The plugin file, its plugins.txt lines and what Modbench last wrote stay as they are.
+         * @description Over the unsaved documents mEdit holds, the files and folders renaming the plugin's source moves and the text each document it changes holds afterwards: every FormKey of the plugin follows, in its own source and in every other plugin source. Moves come first, then deletions, then documents, and every path is absolute. Each other plugin source that cannot follow is left behind, saying why. The plugin file and its plugins.txt lines stay as they are.
          */
         post: operations["RenameSourceChanges"];
         delete?: never;
@@ -433,8 +433,7 @@ export interface paths {
         /** @description Every plugin of the load order held, and whether the record index holds its rows yet, or failed to read it with the reason: GET /plugins lists only the plugins opened. */
         get: operations["GetPluginsIndexing"];
         put?: never;
-        /** @description GET /plugins/indexing for only the plugins named, each by name and origin: a cost that follows the plugins named. */
-        post: operations["GetNamedPluginsIndexing"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -716,7 +715,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Each place of the held load order, by its origin, whose plugin source holds the plugin of that name, compared without case, with or without its file: a create there refuses. */
+        /** @description Each place of the held load order, by its origin, whose plugin source holds the plugin of that name, compared without case, with or without its file, or cannot be listed to say, and then why: a create there refuses. */
         get: operations["GetPlacesHoldingPluginSource"];
         put?: never;
         post?: never;
@@ -754,7 +753,7 @@ export interface paths {
         put?: never;
         /**
          * Writes a generated patch plugin from records: a script's patch, with no plugin source.
-         * @description Writes a plugin holding each record given, a document as plugin source holds it, into the folder of an enabled mod or Overwrite the held load order names, by its origin. A record lands in the container its winning copy sits in, and a container not given lands by its winning copy's own fields. A record no active or compiled plugin holds needs its record type, and one that lives in a container goes inside its container's document. Refused, writing nothing, as compile refuses, where its mod's plugin source compiles to it, and over a file at its path, its name compared without case, unless replace, which sets the file aside and names it on the notification stream for the client to trash. Answers compile's diagnostics.
+         * @description Writes a plugin holding each record given, a document as plugin source holds it, into the folder of an enabled mod or Overwrite the held load order names, by its origin. A record lands in the container its winning copy sits in, and a container not given lands by its winning copy's own fields. A record no active or compiled plugin holds needs its record type, and one that lives in a container goes inside its container's document. Refused, writing nothing, as compile refuses, where its mod's plugin source compiles to it, and over a file at its path, its name compared without case, unless replace, which sets the file aside and names it on the notification stream for the client to trash. Written into the folder build names when build names its origin's mod, as that build's output, which the record index reads once the build puts it in place; there replace replaces each file of its name in any case, as the build's own output, setting nothing aside. Answers compile's diagnostics.
          */
         post: operations["MakePatchPlugin"];
         delete?: never;
@@ -790,23 +789,6 @@ export interface paths {
         put?: never;
         /** @description Writes each malformed plugin's source as two commits: its malformed records flagged, then repaired. */
         post: operations["DecompileAndRepairPlugin"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/plugins/move-last-written": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** @description Moves what Modbench last wrote for a plugin to the plugin's new name, once the source rename is applied and saved. Answers each file it wrote. */
-        post: operations["MoveLastWritten"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1518,7 +1500,7 @@ export interface components {
             message: string;
         };
         /** @enum {string} */
-        CompileRefusal: "None" | "PluginNotInLoadOrder" | "PluginNotCompiledPlugin" | "PluginSourceUnreadable" | "SourceRegenerable" | "TwinPluginSources" | "NoSource" | "SourceFileHeld" | "SourceDoesNotParse" | "SourceValueDropped" | "FormKeyCollision" | "FormIdOutsideFlagLimit" | "FormIdUnmappable" | "MasterNotInLoadOrder" | "MasterUnreadable" | "WriteFailed" | "GitUnavailable" | "NoLoadOrder";
+        CompileRefusal: "None" | "PluginNotInLoadOrder" | "PluginNotBuiltPlugin" | "PluginSourceUnreadable" | "SourceRegenerable" | "TwinPluginSources" | "NoSource" | "SourceFileHeld" | "SourceDoesNotParse" | "SourceValueDropped" | "FormKeyCollision" | "FormIdOutsideFlagLimit" | "FormIdUnmappable" | "MasterNotInLoadOrder" | "MasterUnreadable" | "WriteFailed" | "GitUnavailable" | "NoLoadOrder";
         CompileRefused: {
             item: components["schemas"]["PluginAddress"];
             refusal: components["schemas"]["CompileRefusal"];
@@ -1822,7 +1804,6 @@ export interface components {
             state: components["schemas"]["IndexOfPluginState"];
             reason?: string | null;
             diagnosis?: string | null;
-            changedOutside: boolean;
         };
         /** @enum {string} */
         IndexOfPluginState: "Pending" | "Indexed" | "Failed";
@@ -1883,20 +1864,21 @@ export interface components {
             version: number;
             validating: boolean;
         };
-        MadeFile: {
-            path: string;
-            vouchedFor: boolean;
-        };
         MakePatchRequest: {
             origin: string;
             name: string;
             records?: components["schemas"]["GivenRecord"][] | null;
             flags?: string[] | null;
             replace: boolean;
+            build?: components["schemas"]["ModBuilding"] | null;
         };
         MemberReferences: {
             copies: components["schemas"]["CopyNamingAtMembers"][];
             unread: string[];
+        };
+        ModBuilding: {
+            mod: string;
+            folder: string;
         };
         ModBuilt: {
             mod: string;
@@ -1906,8 +1888,7 @@ export interface components {
             failure?: string | null;
             uncommitted: boolean;
             unpushed: boolean;
-            made: components["schemas"]["MadeFile"][];
-            packed: string[];
+            made: string[];
             replaced: components["schemas"]["ReplacedTree"][];
             ignored: string[];
         };
@@ -1923,12 +1904,6 @@ export interface components {
             modsDone: number;
             /** Format: int32 */
             modsTotal: number;
-        };
-        MoveLastWrittenRequest: {
-            origin: string;
-            name: string;
-            treeName: string;
-            newName: string;
         };
         NameQuery: {
             name: string;
@@ -2090,12 +2065,16 @@ export interface components {
             origin: string;
             inLoadOrder: boolean;
             hasMatchingRecords: boolean;
-            isCompiledPlugin: boolean;
+            hasPluginSource: boolean;
             hasParseFailure: boolean;
             pluginSourceUnreadable?: components["schemas"]["UnreadableSource"] | null;
             laterReadFailure?: components["schemas"]["SourceProblem"][] | null;
             description?: string | null;
             rowsFrom?: components["schemas"]["DerivedFrom"] | null;
+        };
+        PluginSourceHeld: {
+            place: string;
+            whyUnreadable?: string | null;
         };
         PluginSourceNamesRequest: {
             text: string;
@@ -2173,7 +2152,7 @@ export interface components {
             edit: components["schemas"]["RecordEditRequest"];
         };
         /** @enum {string} */
-        RecordEditRefusal: "None" | "PluginNotCompiledPlugin" | "PluginSourceUnreadable" | "PluginHasNoModFolder" | "PluginNotInLoadOrder" | "RecordNotFound" | "FieldNotFound" | "FieldReadOnly" | "InvalidFormLink" | "RecordTypeNotFound" | "ContainerCannotHoldType" | "FormKeyCollision" | "NotNativeRecord" | "FormKeySpaceExhausted" | "HeldInAnotherRecordNotYetSupported" | "SourceUnitNotFound" | "SourceAccessFailed" | "UnsavedChanges" | "AmbiguousSourceUnit" | "FormIdOutsideFlagLimit" | "PartialFormFieldReadOnly" | "TemplatedFieldReadOnly" | "CannotBePartialForm" | "SyntheticMemberIndirectWrite" | "PersistentOnDeletedRecord" | "PersistentMoveDestinationUnknown" | "CopyAsNewRecordDisallowedForType" | "UnderrideDestination" | "DestinationHoldsRecord" | "ChildSlotHeldByAnotherRecord" | "ContainerUnknown" | "HeaderDeleteNotSupported" | "InvalidEnvelope" | "DiscriminatorInvalid" | "HexLengthMismatch" | "AlphaNotHeld" | "CodecRejected" | "CodecDroppedValue" | "NoTextInStringsLanguage" | "RecordParseFailed" | "GitUnavailable" | "NoLoadOrder";
+        RecordEditRefusal: "None" | "PluginNotBuiltPlugin" | "PluginSourceUnreadable" | "PluginHasNoModFolder" | "PluginNotInLoadOrder" | "RecordNotFound" | "FieldNotFound" | "FieldReadOnly" | "InvalidFormLink" | "RecordTypeNotFound" | "ContainerCannotHoldType" | "FormKeyCollision" | "NotNativeRecord" | "FormKeySpaceExhausted" | "HeldInAnotherRecordNotYetSupported" | "SourceUnitNotFound" | "SourceAccessFailed" | "UnsavedChanges" | "AmbiguousSourceUnit" | "FormIdOutsideFlagLimit" | "PartialFormFieldReadOnly" | "TemplatedFieldReadOnly" | "CannotBePartialForm" | "SyntheticMemberIndirectWrite" | "PersistentOnDeletedRecord" | "PersistentMoveDestinationUnknown" | "CopyAsNewRecordDisallowedForType" | "UnderrideDestination" | "DestinationHoldsRecord" | "ChildSlotHeldByAnotherRecord" | "ContainerUnknown" | "HeaderDeleteNotSupported" | "InvalidEnvelope" | "DiscriminatorInvalid" | "HexLengthMismatch" | "AlphaNotHeld" | "CodecRejected" | "CodecDroppedValue" | "NoTextInStringsLanguage" | "RecordParseFailed" | "GitUnavailable" | "NoLoadOrder";
         RecordEditRequest: {
             plugin: string;
             origin: string;
@@ -2237,7 +2216,6 @@ export interface components {
             editorId?: string | null;
         };
         RenameSourceChanges: {
-            treeName: string;
             moves: components["schemas"]["SourceMove"][];
             deletions: string[];
             documents: components["schemas"]["DocumentChange"][];
@@ -2376,7 +2354,7 @@ export interface components {
         };
         UnreadableSource: {
             reason: string;
-            decompileRepairs: boolean;
+            paths: string[];
         };
         UnsavedDocumentRequest: {
             path: string;
@@ -3448,48 +3426,6 @@ export interface operations {
             };
         };
     };
-    GetNamedPluginsIndexing: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NamedPluginsRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["IndexOfPlugin"][];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
     GetPluginDiagnoses: {
         parameters: {
             query?: never;
@@ -4206,7 +4142,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": string[];
+                    "application/json": components["schemas"]["PluginSourceHeld"][];
                 };
             };
             /** @description Bad Request */
@@ -4451,84 +4387,6 @@ export interface operations {
             };
             /** @description Bad Request */
             400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Internal Server Error */
-            500: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Service Unavailable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-        };
-    };
-    MoveLastWritten: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["MoveLastWrittenRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FilesWritten"];
-                };
-            };
-            /** @description Bad Request */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Not Found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Conflict */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemDetails"];
-                };
-            };
-            /** @description Unprocessable Content */
-            422: {
                 headers: {
                     [name: string]: unknown;
                 };

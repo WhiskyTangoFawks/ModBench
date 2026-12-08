@@ -2,7 +2,7 @@ import { ORDER_SENT } from '../../test/support/orderSent';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, relative } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
@@ -477,7 +477,8 @@ describe('restore from manifest', () => {
   describe('a source mod with a remote', () => {
     const source = (): string => join(root, 'source', 'ModA');
     const pinned = (): { folder: string; pin: string; branch: string } => ({ folder: source(), pin: 'abc', branch: 'main' });
-    const BUILT = { mod: 'ModA', compiled: [], refused: [], archivesRefused: [], made: [{ path: 'a.esp', vouchedFor: true }, { path: 'b.nif', vouchedFor: true }] };
+    const BUILT = { mod: 'ModA', compiled: [], refused: [], archivesRefused: [], made: ['a.esp', 'b.nif'] };
+    const BUILT_AND_SWAPPED = ['build', 'beginOwnWrite', 'endOwnWrite'];
 
     async function sourceMod(answers: InstanceAnswers = {}, exclude: string[] = [], sourceFolderHolds?: { manifest: Manifest; files: Record<string, string>; heldByGit: string[]; modFiles?: Record<string, string> }, ignore: string[] = []) {
       await mkdir(source(), { recursive: true });
@@ -490,11 +491,13 @@ describe('restore from manifest', () => {
         answers: { downloadedFiles: new Map([['ModA.7z', read(DOWNLOADED)]]), pins: new Map([['ModA', pinned()]]), heldByGit: new Map([[source(), sourceFolderHolds?.heldByGit ?? []]]), ...answers },
       });
       setup.client.setCommandResult('cloneSubmodules', { applied: [{ folder: source(), leftDetached: "its branch 'main' is at def" }], refused: [] });
-      setup.client.setCommandHandler('build', () => {
+      const builtIn: string[] = [];
+      setup.client.setCommandHandler('build', ([mod]: readonly { folder: string }[]) => {
+        builtIn.push(mod?.folder ?? '');
         setup.hashes.set(join(folderOf('ModA'), 'a.esp'), { size: 1, hash: HC });
         return Promise.resolve({ landed: [BUILT], refused: [] });
       });
-      return setup;
+      return { ...setup, builtIn };
     }
 
     it('is built although its mod folder is one git holds whole, since the build makes that folder', async () => {
@@ -502,19 +505,20 @@ describe('restore from manifest', () => {
 
       const outcome = await restore(['ModA']);
 
-      expect([outcome.refused, outcome.landed.map(({ mod }) => mod), client.calls.map(({ method }) => method)]).toEqual([[], ['ModA'], ['cloneSubmodules', 'build']]);
+      expect([outcome.refused, outcome.landed.map(({ mod }) => mod), client.calls.map(({ method }) => method)]).toEqual([[], ['ModA'], ['cloneSubmodules', ...BUILT_AND_SWAPPED]]);
     });
 
-    it('is built by mEdit at the commit the instance repository pins, reading only its source folder, and its files the build does not make sent to the trash', async () => {
-      const { restore, client, fake } = await sourceMod();
+    it('is built by mEdit at the commit the instance repository pins, reading only its source folder, naming each file the build does not make', async () => {
+      const { restore, client, fake, builtIn } = await sourceMod();
 
       const outcome = await restore(['ModA']);
 
-      expect(client.calls.map(({ method, args }) => [method, args[0]])).toEqual([
+      expect(client.calls.slice(0, 2).map(({ method, args }) => [method, args[0]])).toEqual([
         ['cloneSubmodules', [pinned()]],
-        ['build', [{ name: 'ModA', sourceFolder: source(), folder: folderOf('ModA'), exclude: [], ignore: [], step: { compile: ['A.esp'] } }]],
+        ['build', [{ name: 'ModA', sourceFolder: source(), folder: builtIn[0], exclude: [], ignore: [], step: { compile: ['A.esp'] } }]],
       ]);
-      expect(writes(fake.calls)).toMatchObject([{ verb: 'trashFileIn' }]);
+      expect([basename(builtIn[0] ?? ''), builtIn[0] === folderOf('ModA')]).toEqual(['ModA', false]);
+      expect(writes(fake.calls)).toEqual([]);
       expect(outcome).toEqual({ landed: [{ mod: 'ModA', written: ['a.esp'], namedByNoLine: ['mine.txt'], leftDetached: "its branch 'main' is at def" }], refused: [] });
     });
 
@@ -535,7 +539,7 @@ describe('restore from manifest', () => {
           { verb: 'writeFilesIn', folder: source(), files: [{ path: 'a.nif', from: entry }] },
           { verb: 'trashFileIn', folder: source(), relativePath: 'junk.txt' },
         ]);
-        expect([client.calls.map(({ method }) => method), outcome.refused]).toEqual([['cloneSubmodules', 'build'], []]);
+        expect([client.calls.map(({ method }) => method), outcome.refused]).toEqual([['cloneSubmodules', ...BUILT_AND_SWAPPED], []]);
       });
 
       const gameFileLaidOut = { manifest: { ...EMPTY, packages: [{ kind: 'gameFolder' } as const], files: holding({ 'assets/x.nif': HA }) }, files: {}, heldByGit: [], modFiles: { 'x.nif': HA } };
@@ -591,10 +595,10 @@ describe('restore from manifest', () => {
 
       const outcome = await restore(['ModA']);
 
-      expect([client.calls.map(({ method }) => method), outcome.landed.map(({ mod }) => mod)]).toEqual([['build'], ['ModA']]);
+      expect([client.calls.map(({ method }) => method), outcome.landed.map(({ mod }) => mod)]).toEqual([BUILT_AND_SWAPPED, ['ModA']]);
     });
 
-    it('is built over the paths its manifest ignores, which its build sends to the trash no more than it records (The manifest, story 11)', async () => {
+    it('is built over the paths its manifest ignores, which restore itself neither writes nor trashes (The manifest, story 11)', async () => {
       const { restore, client, fake } = await sourceMod({}, [], undefined, ['mine.txt']);
 
       const outcome = await restore(['ModA']);
@@ -629,21 +633,16 @@ describe('restore from manifest', () => {
       expect((await restore(['ModA'])).refused).toEqual([{ item: 'ModA', reason: "was skipped: its submodule could not be cloned or read: its remote holds no commit abc." }]);
     });
 
-    it('is not finished when its build left a plugin as it was', async () => {
+    it.each([
+      ['a plugin it could not compile', 'A.esp was not compiled: it holds an error.', 'WriteFailed'],
+      ['a plugin\'s flag, naming the flag (instance-repository.md, Restore from manifest, story 8)', 'A.esp holds FormIDs outside the range its light flag allows.', 'FormIdOutsideFlagLimit'],
+    ] as const)('is not finished, naming why, when its build refused %s', async (_case, why, refusal) => {
       const { restore, client } = await sourceMod();
-      client.setCommandHandler('build', () => Promise.resolve({ landed: [{ ...BUILT, refused: [{ item: { name: 'A.esp', origin: 'ModA' }, reason: 'A.esp was not compiled: it holds an error.', refusal: 'WriteFailed' as const }] }], refused: [] }));
-
-      expect((await restore(['ModA'])).refused).toEqual([{ item: 'ModA', reason: 'was not finished: A.esp was not compiled: it holds an error.' }]);
-    });
-
-    it('is restored, naming the flag it refused and why, when its build refused a plugin\'s flag', async () => {
-      const { restore, client } = await sourceMod();
-      const why = 'A.esp holds FormIDs outside the range its light flag allows.';
-      client.setCommandHandler('build', () => Promise.resolve({ landed: [{ ...BUILT, refused: [{ item: { name: 'A.esp', origin: 'ModA' }, reason: why, refusal: 'FormIdOutsideFlagLimit' as const }] }], refused: [] }));
+      client.setCommandHandler('build', () => Promise.resolve({ landed: [{ ...BUILT, refused: [{ item: { name: 'A.esp', origin: 'ModA' }, reason: why, refusal }] }], refused: [] }));
 
       const outcome = await restore(['ModA']);
 
-      expect([outcome.refused, outcome.landed.map(({ mod, notes }) => ({ mod, notes }))]).toEqual([[], [{ mod: 'ModA', notes: [why] }]]);
+      expect([outcome.refused, outcome.landed]).toEqual([[{ item: 'ModA', reason: `was not finished: The build stopped after its step 1, which refused a file; ${why}` }], []]);
     });
 
     it('is skipped with its build\'s reason when the build refused it', async () => {

@@ -6,7 +6,7 @@ Each story cites what decides it. A story that cites nothing is owned here.
 
 ## Plugin source
 
-The plugin source is a compiled plugin's text, and compile makes the plugin from it ([ADR-0006](../adr/0006-a-compiled-plugins-truth-is-its-plugin-source.md)). Version in git, and decompile, write it into the mod source ([ADR-0007](../adr/0007-plugin-edits-are-git-working-tree-changes.md)), under `plugin-source/`, and I read, diff and edit it as I would any source code. Its format is Spriggit's JSON format ([ADR-0030](../adr/0030-the-plugin-source-is-spriggits-json-format.md)).
+The plugin source is a plugin's text, and compile makes the plugin from it ([ADR-0006](../adr/0006-a-compiled-plugins-truth-is-its-plugin-source.md)). Version in git, and decompile, write it into the mod source ([ADR-0007](../adr/0007-plugin-edits-are-git-working-tree-changes.md)), under `plugin-source/`, and I read, diff and edit it as I would any source code. Its format is Spriggit's JSON format ([ADR-0030](../adr/0030-the-plugin-source-is-spriggits-json-format.md)).
 
 ### The tree
 
@@ -52,7 +52,7 @@ Plugin source names symbols, and [symbols.md](symbols.md) says how the language 
 
 As a user, I want:
 
-1. The Problems panel to carry, on the plugin source of every compiled plugin, active or not, each refusal and warning compile would give that file, a reference to a record that neither its plugin nor an active plugin holds, and a path field that names no file the game gets or its plugin's mod holds. A path field that no file in the workspace holds is not judged while the game gets files from outside it, and the language status says so. A problem appears as I type and clears the same way (ADR-0001). When mEdit cannot answer, the problems stay, and the language status says so, as common, States, story 6 says of a view. Cites: Changes outside Modbench, stories 2 and 3; ADR-0012; common, States, story 6; ADR-0019; VS Code's language status
+1. The Problems panel to carry, on every plugin source, its plugin active or not, each refusal and warning compile would give that file, a reference to a record that neither its plugin nor an active plugin holds, and a path field that names no file the game gets or its plugin's mod holds. A path field that no file in the workspace holds is not judged while the game gets files from outside it, and the language status says so. A problem appears as I type and clears the same way (ADR-0001). When mEdit cannot answer, the problems stay, and the language status says so, as common, States, story 6 says of a view. Cites: Changes outside Modbench, stories 2 and 3; ADR-0012; common, States, story 6; ADR-0019; VS Code's language status
 2. Completion inside an enum field to offer its values. Cites: VS Code; ADR-0001
 
 ## Menus and keys
@@ -74,12 +74,12 @@ As a user, I want:
 5. Build to save the mod's unsaved plugin source and build file first, without asking, as Run Build Task saves before it builds, so the plugins are built from what I see. A file VS Code does not save refuses build, naming it. Cites: VS Code's save before run; ADR-0001; Never silently wrong
 6. A notification when it lands, pointing at the Problems panel when it left diagnostics. The diagnostics sit on the plugin source files.
 7. From the palette with no mod, a pick of every mod source, one with no mod yet included, so a clone builds its mods back. Cites: commands.md, The entry point supplies what it knows
-8. A plugin whose header flag limits its FormIDs, light or medium, refused when its records fall outside that range, naming the records, what limits the plugin, and what lifts that limit. The step's other plugins compile, and the refused plugin is left as it was.
-9. A plugin whose plugin source is unreadable refused the same way, naming it and pointing at decompile. Cites: Never silently wrong
-10. An interrupted build to leave each file old or new, and none to read as changed outside Modbench. A localized plugin can be left with its strings written without its binary. Building again fixes it.
+8. A plugin whose header flag limits its FormIDs, light or medium, refused when its records fall outside that range, naming the records, what limits the plugin, and what lifts that limit. The step's other plugins still compile, so one build reports every refused plugin.
+9. A plugin whose plugin source is unreadable refused the same way, naming it and why. Cites: Never silently wrong
+10. Build to make its output in a cache folder and put that folder in the mod folder's place once it finishes, all at once, so nothing outside the build meets a step's intermediate files or a half-built mod. A build that does not finish leaves the mod folder as it was. Cites: Usable first; Never silently wrong
 11. A patcher to be a built mod whose build step runs its patching script on my load order, the script from its repository or an installation file. Its output joins the load order, so the next patcher reads it there.
 12. Mods built in mod order, the winning mod last, when build or restore builds more than one, so a patcher reads every mod before it, the patchers before it included.
-13. A command step to run any program, such as a texture optimiser or a Modbench script, by its name on my PATH and its arguments, in the mod's folder, so a build file holds no path on my machine. An argument can name a file the mod source holds. Cites: Existing tools; instance-repository.md, The repository, story 3
+13. A command step to run any program, such as a texture optimiser or a Modbench script, by its name on my PATH and its arguments, in the build's cache folder (story 10), so a build file holds no path on my machine. An argument can name a file the mod source holds. Cites: Existing tools; instance-repository.md, The repository, story 3
 14. Build as a task, so my chain builds before it deploys or publishes. Cites: commands.md, A task is an entry point for a chain
 15. A build from uncommitted or unpushed changes to land, with a warning that a clone does not rebuild it. Cites: Respect the user; Never silently wrong
 16. A step to be a built-in step or a command step, so what goes in the mod is only what my build file says. Cites: Respect the user
@@ -95,3 +95,4 @@ As a user, I want:
 As a user, I want:
 
 1. A build file checked against its schema as I type, with completion and each value's meaning on hover, as VS Code checks any JSON file with a schema. Cites: Existing tools; formats/build-file.md
+2. Decompile as the quick fix of a compile step that names a plugin whose plugin source the mod source lacks, so the plugin its last build made gives the plugin source back. Cites: instance-repository.md, Status, story 2

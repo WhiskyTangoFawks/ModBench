@@ -71,7 +71,7 @@ const record = compareResultFixture({
 
 const plugins = [
   { name: 'Fallout4.esm', isImmutable: true },
-  { name: 'MyMod.esp', isCompiledPlugin: true },
+  { name: 'MyMod.esp', hasPluginSource: true },
 ];
 
 const LABEL_COLUMN = 0;
@@ -184,7 +184,7 @@ describe('RecordPanel — a drop on a compiled plugin column that is not the fil
   it('changes nothing, as the file\'s column alone is edited', async () => {
     vi.stubGlobal('mEditFormKey', '000001:Fallout4.esm');
     vi.mocked(vscode.postMessage).mockClear();
-    const bothCompiledPlugin = [{ name: 'Fallout4.esm', isCompiledPlugin: true }, { name: 'MyMod.esp', isCompiledPlugin: true }];
+    const bothCompiledPlugin = [{ name: 'Fallout4.esm', hasPluginSource: true }, { name: 'MyMod.esp', hasPluginSource: true }];
     render(<RecordPanel client={panelClient(() => record, { plugins: bothCompiledPlugin, fileColumn: 'MyMod.esp' })} />);
 
     const { landed } = drag(await cellOf('Level', MOD), await cellOf('Level', MASTER));

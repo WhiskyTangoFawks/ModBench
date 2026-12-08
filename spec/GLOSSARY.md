@@ -147,10 +147,10 @@ A plugin that another plugin's header lists, for the records it overrides or ref
 
 Avoid: parent plugin (an override's plugin is not its child)
 
-## Compiled plugin
-A plugin in a built mod that a build compiles from its plugin source, which is its truth. Treat it as a build artifact.
+## Built plugin
+A plugin that a built mod's build makes.
 
-Avoid: source plugin (that reads as plugin source), tracked plugin (git's tracked is a file in the index)
+Avoid: compiled plugin (compile is one step), source plugin (that reads as plugin source), tracked plugin (git's tracked is a file in the index)
 
 # Vanilla
 The base game's own plugins and files.

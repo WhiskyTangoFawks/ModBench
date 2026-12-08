@@ -98,14 +98,14 @@ public sealed class DeleteRecordChangesHandlerTests
     }
 
     [Fact]
-    public void ADeleteInANonCompiledPlugin_IsRefusedAsPluginNotCompiledPlugin()
+    public void ADeleteInAPluginWithNoPluginSource_IsRefusedAsPluginNotBuiltPlugin()
     {
         using var mod = SourceEditFixture.NonCompiledPlugin();
 
         var result = mod.DeleteHandler.DeleteRecordsSync([new RecordAt(mod.Plugin, mod.Npc.ToString())]);
 
         var refused = Assert.Single(result.Refused);
-        Assert.Equal(RecordEditRefusal.PluginNotCompiledPlugin, refused.Refusal);
+        Assert.Equal(RecordEditRefusal.PluginNotBuiltPlugin, refused.Refusal);
     }
 
     [Fact]

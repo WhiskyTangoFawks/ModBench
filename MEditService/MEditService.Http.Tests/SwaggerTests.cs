@@ -67,7 +67,6 @@ public sealed class SwaggerSchemaTests
     [InlineData("post", "/plugins/create", RefusalKind.PluginCreate)]
     [InlineData("post", "/plugins/create-in-mod", RefusalKind.PluginCreate)]
     [InlineData("post", "/plugins/rename-source-changes", RefusalKind.RenameSource)]
-    [InlineData("post", "/plugins/move-last-written", RefusalKind.RenameSource)]
     [InlineData("post", "/records/{formKey}/edit", RefusalKind.RecordEdit)]
     [InlineData("post", "/records/{formKey}/edit-changes", RefusalKind.RecordEdit)]
     [InlineData("post", "/records/copy", RefusalKind.RecordEdit)]
@@ -212,7 +211,7 @@ public sealed class SwaggerSchemaTests
         {
             "name", "path", "isLight", "isMaster", "isBlueprint", "masters", "isImmutable",
             "origin", "inLoadOrder",
-            "hasMatchingRecords", "isCompiledPlugin", "hasParseFailure",
+            "hasMatchingRecords", "hasPluginSource", "hasParseFailure",
         })]
     [InlineData("CellSummary", new[] { "formKey", "isPersistentWorldspaceCell", "hasParseFailure", "hasChildren", "workingTreeState" })]
     public async Task NonNullableProperties_AreRequired_AndNullableOnesAreNot_BecauseSwashbuckleIgnoresNullableReferenceTypeAnnotations(

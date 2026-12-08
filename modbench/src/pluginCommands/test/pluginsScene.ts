@@ -8,7 +8,7 @@ export type Fact = { name: string; masters?: string[]; isBlueprint?: boolean; is
 export const knowing = (...facts: Fact[]) => ({
   getPlugins: () => Promise.resolve(facts.map((f): PluginMetadata => ({
     path: `/data/${f.name}`, isLight: false, isMaster: false, isImmutable: false, inLoadOrder: true,
-    hasMatchingRecords: false, isCompiledPlugin: false, hasParseFailure: false, pluginSourceUnreadable: null, masters: [], isBlueprint: false, origin: 'SomeMod', ...f,
+    hasMatchingRecords: false, hasPluginSource: false, hasParseFailure: false, pluginSourceUnreadable: null, masters: [], isBlueprint: false, origin: 'SomeMod', ...f,
   }))),
 });
 export const moving = (...names: string[]) => names.map((name) => ({ name, origin: 'SomeMod' }));

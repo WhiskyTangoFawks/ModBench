@@ -54,7 +54,7 @@ Deploy hardlinks the active profile's load order into a deployment folder you pi
 
 ### External changes
 
-Modbench picks up a change another tool makes, such as MO2, xEdit or a git checkout, through VS Code's file watchers. When another tool changes a plugin a build wrote, Modbench tells you.
+Modbench picks up a change another tool makes, such as MO2, xEdit or a git checkout, through VS Code's file watchers. A built mod whose files another tool changed shows that it differs from its manifest, as any mod does.
 
 ### MCP server
 

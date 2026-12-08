@@ -37,10 +37,10 @@ As a user, I want:
 
 As a user, I want:
 
-1. My agent to read any record the record index holds, in a compiled plugin or not: each plugin's copy, and the copy that wins. Cites: editor.md; editor-conflicts.md
+1. My agent to read any record the record index holds: each plugin's copy, and the copy that wins. Cites: editor.md; editor-conflicts.md
 2. My agent to find a record by its EditorID or FormKey. Cites: symbols.md, The features, story 4
 3. My agent to query the record index with one SQL SELECT. Cites: scripts.md, Reading, story 1; catalog, Record, `filter`
-4. My agent to edit a compiled plugin by editing its source, so each edit is a working-tree change I review, commit or discard in Source Control. Cites: ADR-0007; Any agent, story 2
+4. My agent to edit a plugin with plugin source by editing its plugin source, so each edit is a working-tree change I review, commit or discard in Source Control. Cites: ADR-0007; Any agent, story 2
 5. My agent to see the problems I see in the Problems panel for the source it changed. Cites: source.md, Editing plugin source, story 1
 6. My agent never to edit a plugin with no plugin source. Editing needs plugin source, for my agent as for me. Cites: ADR-0007
 7. My agent to open a record in an editor tab, to show me what it found. Cites: catalog, Record, `open`

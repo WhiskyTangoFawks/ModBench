@@ -135,6 +135,22 @@ public sealed class MakePatchPluginHandlerTests : IDisposable
         Assert.Equal(((bool?)false, $"writing {plugin} | hand {plugin} | written {plugin}"), (writtenWhenBegun, string.Join(" | ", _index.Steps)));
     }
 
+    [Theory]
+    [InlineData("PATCHMOD", true, false, 0)]
+    [InlineData("AnotherMod", false, true, 1)]
+    public async Task APatch_LandsAsItsModsPlugin_InTheFolderABuildOfItsModMakesItIn_ElseInItsModFolder_AndReadBack(
+        string built, bool inBuildFolder, bool inModFolder, int readBacks)
+    {
+        var buildFolder = Directory.CreateDirectory(Path.Combine(_data.InstanceRoot, ".medit_tmp_build")).FullName;
+
+        var made = await Handler.Make(Mod, Patch, [], [Given(_npc)], building: new ModBuilding(built, buildFolder));
+
+        Assert.True(made.Holds(out var patch, out var refused), refused?.Message);
+        Assert.Equal(
+            (new PluginAddress(Patch, Mod), inBuildFolder, inModFolder, readBacks),
+            (patch.Plugin, File.Exists(Path.Combine(buildFolder, Patch)), File.Exists(PatchPath), _index.Hands.Count));
+    }
+
     [Fact]
     public async Task ARefInAPersistentCellInAGridBlock_LandsInAPartialFormOfTheCell_ThatKeepsItsGrid()
     {
@@ -277,6 +293,41 @@ public sealed class MakePatchPluginHandlerTests : IDisposable
                 string.Join(", ", Directory.GetFiles(_folder).Select(Path.GetFileName))));
     }
 
+    [Theory]
+    [InlineData(Patch)]
+    [InlineData("Patch.ESP")]
+    public async Task Replacing_ThePatchAnEarlierMakeOfTheSameBuildMade_LeavesOnlyTheNewPatchInTheBuildsFolder_AndPushesNothing(string named)
+    {
+        var buildFolder = Directory.CreateDirectory(Path.Combine(_data.InstanceRoot, ".medit_tmp_build")).FullName;
+        var building = new ModBuilding(Mod, buildFolder);
+        var renamed = _npc.DeepCopy();
+        renamed.EditorID = "PatchedNpc";
+        Assert.True((await Handler.Make(Mod, named, [], [Given(_npc)], building: building)).Holds(out _, out var first), first?.Message);
+
+        var made = await Handler.Make(Mod, named, [], [Given(renamed)], replace: true, building: building);
+
+        Assert.True(made.Holds(out _, out var refused), refused?.Message);
+        using var written = Fallout4Mod.CreateFromBinaryOverlay(new ModPath(ModKey.FromFileName(Patch), Path.Combine(buildFolder, Patch)), Fallout4Release.Fallout4);
+        Assert.Equal(
+            (Patch, "PatchedNpc", 0),
+            (string.Join(", ", Directory.GetFileSystemEntries(buildFolder).Select(Path.GetFileName)), written.Npcs.Single().EditorID, _pushed.Notifications.Count));
+    }
+
+    [Fact]
+    public async Task Replacing_InABuild_AFileSpelledInAnotherCase_ReplacesIt_LeavingThePatchAlone_AndPushingNothing()
+    {
+        var buildFolder = Directory.CreateDirectory(Path.Combine(_data.InstanceRoot, ".medit_tmp_build")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(buildFolder, "patch.ESP"), "held");
+
+        var made = await Handler.Make(Mod, Patch, [], [Given(_npc)], replace: true, building: new ModBuilding(Mod, buildFolder));
+
+        Assert.True(made.Holds(out _, out var refused), refused?.Message);
+        Assert.Equal(
+            (Patch, "TES4", 0),
+            (string.Join(", ", Directory.GetFileSystemEntries(buildFolder).Select(Path.GetFileName)),
+                System.Text.Encoding.ASCII.GetString((await File.ReadAllBytesAsync(Path.Combine(buildFolder, Patch)))[..4]), _pushed.Notifications.Count));
+    }
+
     [Fact]
     public async Task AFileSetAsideByAnEarlierMake_IsNamedAgainByTheNextMakeInItsFolder()
     {
@@ -307,10 +358,38 @@ public sealed class MakePatchPluginHandlerTests : IDisposable
         Assert.False(made.Holds(out _, out var refused));
         Assert.Equal(
             (new PatchRefused.AsCreate(
-                PluginCreateRefusal.CompiledPlugin,
+                PluginCreateRefusal.HoldsPluginSource,
                 $"'{compiled.ModFolder}' holds plugin source for {name}, and its next compile would overwrite the plugin, so {name} was not made."),
                 heldBefore),
             (refused, string.Join(", ", Directory.GetFiles(compiled.ModFolder))));
+    }
+
+    [Fact, Kind(Kinds.Posix)]
+    public async Task APatchInABuiltModWhosePluginSourceCannotBeListed_IsRefused_SayingModbenchCannotReadIt_AndWhy()
+    {
+        using var compiled = new CompileFixture();
+        var holder = new LoadOrderHolder();
+        holder.Apply(SnapshotPlugins.Snapshot(
+            compiled.DataFolder, null, GameRelease.Fallout4, compiled.Entries,
+            [new PluginPlace(CompileFixture.Origin, compiled.ModFolder, compiled.ModFolder)]));
+        var pluginSource = Path.Combine(compiled.ModFolder, "plugin-source");
+        FileModes.Set(pluginSource, "000");
+        try
+        {
+            var made = await TestEditService.Over(holder, index: compiled.Index.Queries).GetRequiredService<MakePatchPluginHandler>()
+                .Make(CompileFixture.Origin, Patch, [], []);
+
+            Assert.False(made.Holds(out _, out var refused));
+            var asCreate = Assert.IsType<PatchRefused.AsCreate>(refused);
+            Assert.Equal(PluginCreateRefusal.HoldsPluginSource, asCreate.Refusal);
+            Assert.StartsWith($"Modbench cannot read the plugin source of '{compiled.ModFolder}', so {Patch} was not made: ", asCreate.Message, StringComparison.Ordinal);
+            Assert.Contains(pluginSource, asCreate.Message, StringComparison.Ordinal);
+            Assert.False(File.Exists(Path.Combine(compiled.ModFolder, Patch)));
+        }
+        finally
+        {
+            FileModes.Set(pluginSource, "700");
+        }
     }
 
     [Fact]

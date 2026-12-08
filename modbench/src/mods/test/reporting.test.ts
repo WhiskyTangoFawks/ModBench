@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { modsViewOn } from '../../test/support/modsViewOn';
-import { DiagnosticSeverity, Uri, Range, type FakeDiagnosticCollection } from '../../test/support/vscodeMock';
+import { DiagnosticSeverity, Uri, Range, uriParse, type FakeDiagnosticCollection } from '../../test/support/vscodeMock';
 import type { ModStatus } from '../../manifestAdapter/manifestAdapter';
 import type { InstanceValue } from '../../instanceLoader/instance';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
@@ -145,6 +145,16 @@ describe('the Problems panel follows Mod status (instance-repository.md, Status,
 
     await settled(() => { expect(collection.has(Uri.file(FOLDER))).toBe(true); });
     expect(collection.has(Uri.file('/instance/mods/Ghost'))).toBe(false);
+  });
+
+  it.each([
+    ['offers decompile on the plugin the mod\'s folder holds', 'ModA', { value: 'decompile', target: uriParse(`command:modbench.plugin.decompile?${encodeURIComponent(JSON.stringify([{ name: 'A.esp', origin: 'ModA' }]))}`) }],
+    ['offers nothing where only another mod holds the plugin', 'ModB', undefined],
+  ])('%s, on a compile step whose plugin source the mod source lacks (source.md, The build file, story 2)', async (_case, origin, code) => {
+    const buildFile = { file: '/instance/source/ModA/build.json', lacks: [{ step: 'compile' as const, path: 'A.esp' }], unreadable: [] };
+    const { collection } = over([packaged('ModA', { buildFile })], [{ name: 'A.esp', path: `/instance/mods/${origin}/A.esp`, origin, line: 0, enabled: true, winning: true }]);
+
+    await settled(() => { expect(collection.get(Uri.file(buildFile.file))?.map((problem) => problem.code)).toEqual([code]); });
   });
 
   describe('a mod with several packages (Status, story 6)', () => {

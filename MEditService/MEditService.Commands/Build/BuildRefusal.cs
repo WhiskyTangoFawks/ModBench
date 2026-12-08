@@ -17,7 +17,7 @@ public enum BuildRefusal
     /// <summary>The source folder cannot be read, lacks a path a copy names, or holds files one mod folder cannot hold.</summary>
     SourceUnreadable,
 
-    /// <summary>An archive takes a loose file its mod's folder does not hold.</summary>
+    /// <summary>An archive takes a loose file the folder the build works in does not hold.</summary>
     ArchiveFileNotInFolder,
 
     /// <summary>A plugin a decompile names is not in the source folder, or does not decompile.</summary>

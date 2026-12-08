@@ -3,18 +3,17 @@ using MEditService.SourceAdapter;
 
 namespace MEditService.Commands;
 
-/// <summary>The changes renaming a plugin makes to plugin source and the name its tree was filed under, or why nothing
-/// changed.</summary>
+/// <summary>The changes renaming a plugin makes to plugin source, or why nothing changed.</summary>
 public abstract record RenameSourceResult
 {
     private RenameSourceResult()
     {
     }
 
-    internal static RenameSourceResult Landed(SourceChanges changes, string treeName, IReadOnlyList<SourceLeftBehind> leftBehind)
+    internal static RenameSourceResult Landed(SourceChanges changes, IReadOnlyList<SourceLeftBehind> leftBehind)
     {
         var (moves, deletions, documents) = changes;
-        return new LandedResult(new RenameSourceChanges(treeName, moves, deletions, documents, leftBehind));
+        return new LandedResult(new RenameSourceChanges(moves, deletions, documents, leftBehind));
     }
 
     internal static RenameSourceResult Refused(RenameSourceRefusal refusal, string message) => new RefusedResult(refusal, message);
@@ -36,20 +35,13 @@ public abstract record RenameSourceResult
 }
 
 public sealed record RenameSourceChanges(
-    string TreeName, IReadOnlyList<SourceMove> Moves, IReadOnlyList<string> Deletions, IReadOnlyList<DocumentChange> Documents,
+    IReadOnlyList<SourceMove> Moves, IReadOnlyList<string> Deletions, IReadOnlyList<DocumentChange> Documents,
     IReadOnlyList<SourceLeftBehind> LeftBehind);
 
 /// <summary>Another plugin's source that may name the renamed plugin and cannot follow it, and why.</summary>
 public sealed record SourceLeftBehind(PluginAddress Plugin, string Reason);
 
-/// <summary>Whether what Modbench last wrote moved, or why it did not.</summary>
-public sealed record MoveLastWrittenResult(RenameSourceRefusal? Refusal = null, string? Message = null)
-{
-    /// <summary>Each file the write wrote, or a folder holding them (ADR-0029).</summary>
-    public IReadOnlyList<string> Written { get; init; } = [];
-}
-
-/// <summary>Why a step of renaming a plugin's source wrote nothing (ADR-0019): each value is a different way out.</summary>
+/// <summary>Why renaming a plugin's source wrote nothing (ADR-0019): each value is a different way out.</summary>
 public enum RenameSourceRefusal
 {
     /// <summary>The new name does not end <c>.esp</c>, <c>.esm</c> or <c>.esl</c>.</summary>
@@ -66,9 +58,6 @@ public enum RenameSourceRefusal
 
     /// <summary>A file of the plugin source is no JSON document, or the source folder holds its folder twice; the way out is mending it.</summary>
     UnreadableSource,
-
-    /// <summary>The tree name sent is not a spelling of the plugin's file name, compared without case.</summary>
-    TreeNameNotThePlugins,
 
     /// <summary>git is not on PATH (ADR-0007).</summary>
     GitUnavailable,

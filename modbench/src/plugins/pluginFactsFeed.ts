@@ -11,10 +11,10 @@ import { judgingReads } from '../sortingRules/lootJudge';
 
 type JudgingReads = ReturnType<typeof judgingReads>;
 import type { ReadRules } from '../sortingRules/lootMetadata';
-import { answerOf, isReadFailed, ReadFailedError } from '../wire/readFailed';
+import { answerOf, ReadFailedError } from '../wire/readFailed';
 
 /** The mEdit reads every plugin-keyed fact comes from. */
-export type PluginFactsClient = Pick<MEditClient, 'getPlugins' | 'getDiagnoses' | 'getPluginsIndexing' | 'recordIndexProgress'>;
+export type PluginFactsClient = Pick<MEditClient, 'getPlugins' | 'getDiagnoses' | 'recordIndexProgress'>;
 
 export interface PluginFactsFeedDeps {
   client: PluginFactsClient;
@@ -31,9 +31,6 @@ export interface PluginFactsFeedDeps {
   fileFacts: (reads: readonly FileRead[], trusted: boolean) => Promise<FileFacts>;
   /** The malformed-plugin scan's other surface, the Problems panel. */
   publishDiagnoses: (reports: PluginDiagnosisReport[]) => void;
-  /** The Changed outside Modbench status's other surface, the Problems panel. */
-  /** The warnings of the plugins `named`, replacing theirs, or of every plugin. */
-  publishChangedOutside: (warnings: readonly PluginProblem[], named?: NamedPlugins) => void;
   /** A failed read's diagnosis, the defect in the plugin's bytes that stopped it: an error in the Problems panel. */
   publishFailedToRead: (errors: readonly PluginProblem[]) => void;
   /** The Plugin source unreadable status's other surface, the Problems panel: the errors of the plugins `named`,
@@ -127,20 +124,12 @@ export class PluginFactsFeed implements vscode.Disposable {
     this.deps.publishFailedToRead(this.facts.problems().failedToRead);
     this.publishSorting();
     this.deps.publishSourceUnreadable(this.facts.problems().sourceUnreadable);
-    await this.readChangedOutside();
-    if (generation !== this.generation) return undefined;
     // Diagnoses stay as the last scan left them (no blink) until the scan lands a fresh answer.
     this.changed.fire(undefined);
     // Fire-and-forget: the hand-off must not wait on a whole-load-order scan. A failed scan is
     // ADR-0019's background tier, and retries at the next reconcile.
     void this.scanDiagnoses(generation);
     return { held: plugins.length, active: active.length, rowsGone };
-  }
-
-  private async readChangedOutside(named?: NamedPlugins): Promise<void> {
-    const indexing = await this.deps.client.getPluginsIndexing(named);
-    if (!isReadFailed(indexing)) this.facts.changedOutsideAre(indexing.filter(({ changedOutside }) => changedOutside).map(({ name, origin }) => ({ name, origin })), named);
-    this.deps.publishChangedOutside(this.facts.problemsOf(named).changedOutside, named);
   }
 
   private publishSorting(): void {
@@ -227,9 +216,7 @@ export class PluginFactsFeed implements vscode.Disposable {
     if (generation !== this.generation) return;
     if ('failure' in plugins) return this.factsFailed(plugins.failure);
     const sortingChanged = this.facts.refreshed(plugins, named);
-    this.deps.publishSourceUnreadable(this.facts.problemsOf(named).sourceUnreadable, named);
-    await this.readChangedOutside(named);
-    if (generation !== this.generation) return;
+    this.deps.publishSourceUnreadable(this.facts.sourceUnreadableOf(named), named);
     if (this.facts.judgedOrder() !== undefined && sortingChanged) await this.rejudgeAnnouncing(named);
     else this.changed.fire(named);
   }

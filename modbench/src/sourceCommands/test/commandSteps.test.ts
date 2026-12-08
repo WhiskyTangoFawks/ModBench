@@ -33,14 +33,14 @@ describe('a command step', () => {
     return mEdit;
   };
 
-  it('runs its program in the mod\'s folder, each ${source} in an argument the mod source\'s folder, with what the mEdit client hands a program over what it inherits', async () => {
+  it('runs its program in the mod\'s folder, each ${source} in an argument the mod source\'s folder, with what the mEdit client hands a program over what it inherits, and the mod and the folder it builds in', async () => {
     const { programs, runs } = programsEnding();
 
     expect(await commandSteps(programs, claimed(5000)).stepRunnerOf(mod)(STEP)).toBeUndefined();
 
     expect(runs).toEqual([{
       file: '/logs/Mod.log', program: 'python', args: ['-m', 'clean', '/src/Mod/A.esp', '${sources}'], folder: '/mods/Mod',
-      variables: { PYTHONPATH: '/ext/scripts', MEDIT_PORT: '5000', PYTHONUNBUFFERED: '1' },
+      variables: { PYTHONPATH: '/ext/scripts', MEDIT_PORT: '5000', PYTHONUNBUFFERED: '1', MEDIT_BUILD_MOD: 'Mod', MEDIT_BUILD_FOLDER: '/mods/Mod' },
     }]);
   });
 

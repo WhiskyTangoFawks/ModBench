@@ -37,6 +37,23 @@ public sealed class IndexLoadOrderTraceTests : HostedTests
     }
 
     [Fact]
+    public async Task APluginAnotherToolRewrote_IsNamedOnTheStream_AndReadAnew_WhenTheChangeNamesItsFile()
+    {
+        var fx = Owned(OneMod());
+        (await Client.PutLoadOrder(fx)).EnsureSuccessStatusCode();
+        await Client.NextCheck(fx);
+        var formKey = await Client.FirstFormKey(Plugin, Origin);
+        using var stream = await Client.NotificationStream();
+        var path = fx.Plugins.Single(p => p.Origin == Origin).Path;
+
+        OtherTool.WritesThePlugin(path, mod => mod.Npcs.AddNew(Npc).HeightMax = 0.9f);
+        await Client.SignalChange(path);
+
+        await stream.EventsUntil("plugin-changed", NamesThePlugin);
+        await Waits.ReachedAsync(async () => Math.Abs(await Client.HeightMax(formKey) - 0.9) < 0.001, "the plugin read anew");
+    }
+
+    [Fact]
     public async Task ARecordFilterThatCannotApplyAgainAfterASnapshot_IsToldAsEverythingChanged_AndReadClearedWithItsSourceAndReason()
     {
         using var fx = new PluginFixtureBuilder("trace-filter-cleared")
@@ -57,4 +74,7 @@ public sealed class IndexLoadOrderTraceTests : HostedTests
         Assert.Equal("sevens.sql", cleared.GetProperty("source").GetString());
         Assert.Contains("NotANumber", cleared.GetProperty("reason").GetString(), StringComparison.Ordinal);
     }
+
+    private static bool NamesThePlugin(JsonElement change) =>
+        change.GetProperty("plugin").GetString() == Plugin && change.GetProperty("origin").GetString() == Origin;
 }

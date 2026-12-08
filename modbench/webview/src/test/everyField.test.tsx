@@ -57,7 +57,7 @@ describe('RecordPanel — editing an absent member', () => {
 
 describe('RecordPanel — a field the schema marks read-only, the reason coming from the field\'s own metadata with nothing in the panel deciding it', () => {
   const reason = 'a known upstream defect';
-  const compiledPlugin = [{ name: 'MyMod.esp', isImmutable: false, isCompiledPlugin: true }];
+  const compiledPlugin = [{ name: 'MyMod.esp', isImmutable: false, hasPluginSource: true }];
   const lockedName = fieldMeta({ name: 'Name', type: 'string', readOnlyReason: reason });
   const compare = compareResultFixture({
     overrides: [

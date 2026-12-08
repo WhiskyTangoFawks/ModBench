@@ -31,7 +31,7 @@ public abstract class VersionedDeletedReference : IDisposable
 
     protected string SourceText()
     {
-        var repository = TestAdapters.Source().Open(new PluginProvider.FromMod(ModName, _modFolder, _modFolder), GameRelease.Fallout4).Require();
+        var repository = TestAdapters.SourceModOf(new PluginProvider.FromMod(ModName, _modFolder, _modFolder), GameRelease.Fallout4).Require();
         return string.Concat(TreeDocuments.Of(repository, Fixture).Select(document => document.Body).Order(StringComparer.Ordinal));
     }
 }

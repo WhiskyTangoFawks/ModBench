@@ -456,7 +456,7 @@ public sealed class SourceRepositoryInitCleanupTests : IDisposable
         return path;
     }
 
-    private static (IReadOnlyList<TreeFile> Files, DecompiledPlugin Plugin) BaselineWhoseSecondFileNeedsADirectoryTheFirstFileOccupies(string plugin) =>
+    private static (IReadOnlyList<TreeFile> Files, PluginAddress Plugin) BaselineWhoseSecondFileNeedsADirectoryTheFirstFileOccupies(string plugin) =>
         ([
             new TreeFile("npc_", "{}"u8.ToArray()),
             new TreeFile($"npc_/{plugin}/000001.json", "{}"u8.ToArray()),
@@ -539,7 +539,7 @@ public sealed class SourceRepositoryInitGitUnavailableTests
 
 public sealed class SourceRepositoryInitGitignoreTests
 {
-    private static readonly (IReadOnlyList<TreeFile> Tree, DecompiledPlugin Plugin) Plugin = PluginBaselines.OneRecordOf("Test.esp");
+    private static readonly (IReadOnlyList<TreeFile> Tree, PluginAddress Plugin) Plugin = PluginBaselines.OneRecordOf("Test.esp");
 
     private static string[] CommittedPaths(string sourceFolder) =>
         GitProbe.Run(Path.Combine(sourceFolder, ".git"), sourceFolder, "ls-tree", "-r", "--name-only", "main")

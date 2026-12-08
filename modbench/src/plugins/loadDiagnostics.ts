@@ -7,12 +7,11 @@ import { exactPluginAddressKey } from '../wire/pluginAddress';
 import { STATUS_SEVERITY, type PluginProblem, type StatusKind } from './pluginFacts';
 import type { RuleFileDiagnostic } from '../sortingRules/ruleFileDiagnostics';
 
-/** Targets the plugin binary itself, which is where a malformed plugin's diagnoses, a change
- *  outside Modbench and a failed read's diagnosis all live. One call answers for the plugins `named`,
- *  or for the whole load order. */
+/** Puts each entry on the files `filesOf` answers for it. One call answers for the plugins `named`, or for the whole load
+ *  order. */
 export function publishPluginProblems<T extends PluginProblem>(
   collection: vscode.DiagnosticCollection,
-  pluginFile: (plugin: PluginAddress) => string | undefined,
+  filesOf: (plugin: PluginAddress, entry: T) => readonly string[],
   entries: readonly T[],
   severity: vscode.DiagnosticSeverity,
   codeOf?: (plugin: PluginAddress, entry: T) => vscode.Diagnostic['code'],
@@ -22,30 +21,27 @@ export function publishPluginProblems<T extends PluginProblem>(
   const byUri = new Map<string, vscode.Diagnostic[]>();
   for (const r of entries) {
     const plugin = { name: r.plugin, origin: r.origin };
-    // A plugin that vanished between scan and publish has no file to point at.
-    const fsPath = pluginFile(plugin);
-    if (fsPath === undefined) continue;
-    setAt.set(exactPluginAddressKey(plugin), fsPath);
-    const list = byUri.get(fsPath) ?? [];
-    const diagnostic = modbenchDiagnostic(new vscode.Range(0, 0, 0, 0), r.text, severity);
-    if (codeOf !== undefined) diagnostic.code = codeOf(plugin, r);
-    list.push(diagnostic);
-    byUri.set(fsPath, list);
+    const fsPaths = filesOf(plugin, r);
+    setAt.set(exactPluginAddressKey(plugin), fsPaths);
+    for (const fsPath of fsPaths) {
+      const diagnostic = modbenchDiagnostic(new vscode.Range(0, 0, 0, 0), r.text, severity);
+      if (codeOf !== undefined) diagnostic.code = codeOf(plugin, r);
+      byUri.set(fsPath, [...byUri.get(fsPath) ?? [], diagnostic]);
+    }
   }
   for (const [fsPath, list] of byUri) collection.set(vscode.Uri.file(fsPath), list);
 }
 
 // Where each plugin's diagnostics stand in each collection, so a plugin that has no file now is cleared there too.
-const standing = new WeakMap<vscode.DiagnosticCollection, Map<string, string>>();
+const standing = new WeakMap<vscode.DiagnosticCollection, Map<string, readonly string[]>>();
 
 // Clears the diagnostics of the plugins `named`, or every plugin's, and answers where the rest stand.
-function clearOf(collection: vscode.DiagnosticCollection, named: NamedPlugins): Map<string, string> {
-  const setAt = (named && standing.get(collection)) ?? new Map<string, string>();
+function clearOf(collection: vscode.DiagnosticCollection, named: NamedPlugins): Map<string, readonly string[]> {
+  const setAt = (named && standing.get(collection)) ?? new Map<string, readonly string[]>();
   standing.set(collection, setAt);
   if (named === undefined) collection.clear();
   for (const key of named?.map(exactPluginAddressKey) ?? []) {
-    const fsPath = setAt.get(key);
-    if (fsPath !== undefined) collection.delete(vscode.Uri.file(fsPath));
+    for (const fsPath of setAt.get(key) ?? []) collection.delete(vscode.Uri.file(fsPath));
     setAt.delete(key);
   }
   return setAt;
@@ -71,11 +67,4 @@ export function publishRuleFileDiagnostics(collection: vscode.DiagnosticCollecti
 export const decompileAndRepairLink = (plugin: PluginAddress, repairable: boolean): vscode.Diagnostic['code'] =>
   repairable
     ? commandLink('decompile and repair', 'modbench.plugin.decompileAndRepair', [plugin])
-    : undefined;
-
-/** source.md, Decompile: a Plugin source unreadable entry's link in the Problems panel, which fires the gesture on its
- *  plugin. Offered only where decompile writes the plugin source. */
-export const decompileLink = (plugin: PluginAddress, decompileRepairs: boolean): vscode.Diagnostic['code'] =>
-  decompileRepairs
-    ? commandLink('decompile', 'modbench.plugin.decompile', [plugin])
     : undefined;

@@ -164,6 +164,15 @@ class Writing(unittest.TestCase):
             'records': [{'text': json.dumps(RECIPE)}, {'text': json.dumps(RECIPE), 'recordType': 'cobj'}]})])
         self.assertEqual(patch, medit.Patch(PLUGIN, [medit.Diagnostic(FORM_KEY, 'Unresolved link.')]))
 
+    def test_makes_a_patch_in_a_build_naming_the_mod_and_the_folder_the_build_sets_so_it_lands_as_the_builds_output(self) -> None:
+        build = {'mod': PLUGIN.origin, 'folder': '/mods/.build'}
+        with (
+                mock.patch.dict(os.environ, {'MEDIT_BUILD_MOD': build['mod'], 'MEDIT_BUILD_FOLDER': build['folder']}),
+                medit_answering({'plugin': ADDRESS, 'diagnostics': []}) as sent):
+            medit.make_patch_plugin(PLUGIN.name, PLUGIN.origin, [RECIPE], flags=[])
+        self.assertEqual(sent, [Sent('POST', '/plugins/make-patch', {
+            **ADDRESS, 'flags': [], 'replace': False, 'records': [{'text': json.dumps(RECIPE)}], 'build': build})])
+
     def test_creates_a_record_in_the_plugin_resolved_at_its_container_and_grid_position_and_answers_its_form_key(self) -> None:
         with medit_answering(RESOLVED, {'formKey': FORM_KEY}) as sent:
             created = medit.create_record(PLUGIN.name, 'cell', container='000801:My Mod.esp', position=(1, -2))

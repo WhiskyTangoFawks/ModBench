@@ -130,7 +130,19 @@ public sealed class CompilePluginHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task APluginWhoseSourceIsUnreadable_IsRefusedBeforeAnyWrite_AsRegenerable()
+    public async Task APluginInAModThatIsNotABuiltMod_IsRefusedAsHavingNoPluginSource()
+    {
+        File.Delete(Path.Combine(_mod.ModFolder, "build.json"));
+
+        var refused = Assert.Single((await _mod.CompileHandler.CompileAsync([_mod.Plugin])).Value().Refused);
+
+        Assert.Equal(
+            (CompileRefusal.PluginNotBuiltPlugin, $"{CompileFixture.PluginName} has no plugin source, so it cannot be compiled."),
+            (refused.Refusal, refused.Message));
+    }
+
+    [Fact]
+    public async Task APluginItsBuiltModsPluginSourceHoldsNoFolderFor_IsRefusedBeforeAnyWrite_AsHavingNoPluginSource_NamingDecompile()
     {
         var pluginPath = Path.Combine(_mod.ModFolder, CompileFixture.PluginName);
         var before = File.ReadAllBytes(pluginPath);
@@ -139,12 +151,22 @@ public sealed class CompilePluginHandlerTests : IDisposable
         var result = (await _mod.CompileHandler.CompileAsync([_mod.Plugin])).Value();
 
         var refused = Assert.Single(result.Refused);
-        Assert.Equal(CompileRefusal.SourceRegenerable, refused.Refusal);
-        Assert.Equal(
-            $"{CompileFixture.PluginName}'s plugin source is unreadable, so it cannot be compiled: " +
-            $"plugin-source holds no folder for {CompileFixture.PluginName}.",
-            refused.Message);
+        Assert.Equal(CompileRefusal.NoSource, refused.Refusal);
+        Assert.Equal($"{CompileFixture.PluginName} has no plugin source, so it cannot be compiled. Decompile it to make its plugin source.", refused.Message);
         Assert.Equal(before, File.ReadAllBytes(pluginPath));
+    }
+
+    [Fact]
+    public async Task APluginWhoseSourceHoldsADocumentThatDoesNotRead_IsRefusedAsUnreadable_NamingIt()
+    {
+        var document = TreeTampering.FileOf(_mod.ModFolder, _mod.Plugin, _mod.NpcIdentity);
+        File.WriteAllText(document, "no document");
+
+        var refused = Assert.Single((await _mod.CompileHandler.CompileAsync([_mod.Plugin])).Value().Refused);
+
+        Assert.Equal(CompileRefusal.PluginSourceUnreadable, refused.Refusal);
+        Assert.StartsWith($"{CompileFixture.PluginName}'s plugin source is unreadable, so it cannot be compiled: ", refused.Message, StringComparison.Ordinal);
+        Assert.Contains(Path.GetRelativePath(_mod.ModFolder, document), refused.Message, StringComparison.Ordinal);
     }
 
     [Fact, Kind(Kinds.Posix)]
@@ -163,7 +185,7 @@ public sealed class CompilePluginHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task ASourceFolderThatHoldsNoFiles_IsRefusedBeforeAnyWrite_AsHoldingNoFiles()
+    public async Task ASourceFolderThatHoldsNoFiles_IsRefusedBeforeAnyWrite_AsUnreadable()
     {
         var pluginPath = Path.Combine(_mod.ModFolder, CompileFixture.PluginName);
         var before = File.ReadAllBytes(pluginPath);
@@ -173,7 +195,7 @@ public sealed class CompilePluginHandlerTests : IDisposable
 
         var result = (await _mod.CompileHandler.CompileAsync([_mod.Plugin])).Value();
 
-        Assert.Equal(CompileRefusal.SourceRegenerable, Assert.Single(result.Refused).Refusal);
+        Assert.Equal(CompileRefusal.PluginSourceUnreadable, Assert.Single(result.Refused).Refusal);
         Assert.Equal(before, File.ReadAllBytes(pluginPath));
     }
 }
@@ -446,7 +468,7 @@ public sealed class CompilePluginRefusalTests : IDisposable
     }
 
     [Fact]
-    public async Task Compile_WithAContainerDirectoryHoldingTwoDocumentsNoneNamedForIt_RefusesNamingTheDirectory()
+    public async Task Compile_WithAContainerDirectoryHoldingTwoDocumentsNoneNamedForIt_IsRefusedAsUnreadable_NamingTheDirectory()
     {
         using var mod = SourceModFixture.CompiledPlugin("Cells.esp", "CellsMod", plugin =>
         {
@@ -463,12 +485,13 @@ public sealed class CompilePluginRefusalTests : IDisposable
         var answer = (await mod.CompileHandler.CompileAsync([mod.Plugin])).Value();
 
         var refused = Assert.Single(answer.Refused);
-        Assert.Equal(CompileRefusal.SourceRegenerable, refused.Refusal);
+        Assert.Equal(CompileRefusal.PluginSourceUnreadable, refused.Refusal);
+        Assert.StartsWith("Cells.esp's plugin source is unreadable", refused.Message, StringComparison.Ordinal);
         Assert.Contains(Path.GetRelativePath(mod.ModFolder, directory), refused.Message, StringComparison.Ordinal);
     }
 
     [Fact, Kind(Kinds.Posix)]
-    public async Task Compile_WithAFolderOfItsSourceItCannotList_IsRefusedAsNotParsing()
+    public async Task Compile_WithAFolderOfItsSourceItCannotList_IsRefusedAsUnreadable()
     {
         var folder = Path.GetDirectoryName(TreeTampering.FileOf(_mod.ModFolder, _mod.Plugin, _mod.NpcIdentity)).Require();
         FileModes.Set(folder, "000");
@@ -477,7 +500,7 @@ public sealed class CompilePluginRefusalTests : IDisposable
             var answer = (await _mod.CompileHandler.CompileAsync([_mod.Plugin])).Value();
 
             var refused = Assert.Single(answer.Refused);
-            Assert.Equal(CompileRefusal.SourceDoesNotParse, refused.Refusal);
+            Assert.Equal(CompileRefusal.PluginSourceUnreadable, refused.Refusal);
         }
         finally
         {
@@ -505,43 +528,23 @@ public sealed class CompilePluginTests : IDisposable
     }
 }
 
-public sealed class CompileRecordingTheLastWriteTests : IDisposable
+public sealed class CompileWriteTests : IDisposable
 {
     private readonly CompileFixture _mod = new();
 
     public void Dispose() => _mod.Dispose();
 
     [Fact]
-    public async Task Compile_ThatCannotFinishItsRecord_Lands_AndSaysSo()
+    public async Task Compile_WhoseWriteTheFileSystemRefuses_IsRefusedAsAFailedWrite()
     {
         var pluginPath = Path.Combine(_mod.ModFolder, CompileFixture.PluginName);
-        var before = File.ReadAllBytes(pluginPath);
-        _mod.Rewrite<Npc>(_mod.Npc, CompileFixture.NpcRecordType, CompileFixture.NpcEditorId, npc => npc.HeightMax = 0.75f);
-        LastWriteRecord.RefuseRefUpdatesAfterTheFirst(_mod.ModFolder);
+        File.Delete(pluginPath);
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(pluginPath).FullName, "held.txt"), "");
 
         var answer = (await _mod.CompileHandler.CompileAsync([_mod.Plugin])).Value();
 
-        Assert.Empty(answer.Refused);
-        var diagnostics = Assert.Single(answer.Applied).Diagnostics;
-        Assert.NotEqual(before, File.ReadAllBytes(pluginPath));
-        var unfinished = Assert.Single(diagnostics, d => d.Message.Contains("could not be finished", StringComparison.Ordinal));
-        Assert.Null(unfinished.SourceRelativePath);
-    }
-
-    [Fact]
-    public async Task Compile_ThatCannotParkItsRecord_IsRefusedAsAFailedWrite_AndLeavesTheOldBinary()
-    {
-        var pluginPath = Path.Combine(_mod.ModFolder, CompileFixture.PluginName);
-        var before = File.ReadAllBytes(pluginPath);
-        _mod.Rewrite<Npc>(_mod.Npc, CompileFixture.NpcRecordType, CompileFixture.NpcEditorId, npc => npc.HeightMax = 0.75f);
-        GitHooks.RefuseRefUpdates(_mod.ModFolder);
-
-        var answer = (await _mod.CompileHandler.CompileAsync([_mod.Plugin])).Value();
-
-        var refused = Assert.Single(answer.Refused);
-        Assert.Equal(CompileRefusal.WriteFailed, refused.Refusal);
-        Assert.DoesNotContain(_mod.ModFolder, refused.Message, StringComparison.Ordinal);
-        Assert.Equal(before, File.ReadAllBytes(pluginPath));
+        Assert.Equal(CompileRefusal.WriteFailed, Assert.Single(answer.Refused).Refusal);
+        Assert.True(Directory.Exists(pluginPath));
     }
 }
 

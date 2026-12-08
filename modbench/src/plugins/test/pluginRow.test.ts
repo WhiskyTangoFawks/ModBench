@@ -47,7 +47,6 @@ async function nextUnhandledRejection(trigger: () => Promise<unknown>): Promise<
 }
 
 const diagnosis = (text: string, address = A, repairedWith: PluginAddress[] | null = []): PluginDiagnosisReport => ({ plugin: address.name, origin: address.origin, text, repairedWith });
-const CHANGED_TEXT = 'Changed outside Modbench: its bytes differ from what Modbench last wrote.';
 const LOAD_AFTER_LINE = 'Warning: "A.esp" loads before "B.esp", and should load after it.';
 const A_AFTER_B = "plugins:\n  - name: 'A.esp'\n    after: ['B.esp']\n";
 const nothing: RowScene = [[A], () => Promise.resolve()];
@@ -56,16 +55,15 @@ const failed: RowScene = [[A], (facts) => facts.reconciled([], { failures: [fail
 const lackingMasters = (...ghosts: string[]): RowScene => [[A], (facts) => facts.reconciled([held({ masters: ghosts })])];
 const loadsBeforeB: RowScene = [[A, B], (facts) => facts.reconciled([held(), held(B)]), A_AFTER_B];
 const unreadable = reconciledWith({ hasParseFailure: true });
-const sourceUnreadable = reconciledWith({ pluginSourceUnreadable: { reason: 'Its folder is gone.', decompileRepairs: true } });
-const sourceUnreadableForGood = reconciledWith({ pluginSourceUnreadable: { reason: 'Twin folders.', decompileRepairs: false } });
-const changed: RowScene = [[A], (facts) => facts.reconciled([held()], { changedOutside: [A] })];
+const twinFolders = (name: string) => ({ reason: 'Twin folders.', paths: [`/source/plugin-source/${name}`] });
+const sourceUnreadable = reconciledWith({ pluginSourceUnreadable: twinFolders('A.esp') });
 const malformed: RowScene = [[A], (facts) => facts.reconciled([held()], { diagnoses: [diagnosis('first'), diagnosis('second')] })];
 
 describe('the facts mEdit answers of each plugin, read at a reconcile', () => {
   it('takes the facts of the plugins it shows, and counts them in the Output', async () => {
     const facts = factsOver([A]);
 
-    await facts.reconciled([heldA({ isCompiledPlugin: true }), heldA({ name: 'Unshown.esp' })]);
+    await facts.reconciled([heldA({ hasPluginSource: true }), heldA({ name: 'Unshown.esp' })]);
 
     expect(await compiled(facts)).toBe(true);
     expect(facts.output.filter((line) => line.includes('applying reconciled load order'))).toEqual([
@@ -113,7 +111,7 @@ describe('the facts mEdit answers of each plugin, read at a reconcile', () => {
     const whileTheHandOffReads = handOffs(facts);
 
     await facts.indexed();
-    answer.resolve([heldA({ isCompiledPlugin: true })]);
+    answer.resolve([heldA({ hasPluginSource: true })]);
     await settle();
 
     expect([whileTheHandOffReads, await compiled(facts)]).toEqual([0, false]);
@@ -124,11 +122,11 @@ describe('the facts mEdit answers of each plugin, read at a reconcile', () => {
     const answer = deferred<PluginMetadata[]>();
     facts.client.setQueryAnswerOnce('getPlugins', Promise.resolve([]));
     facts.client.setQueryAnswerOnce('getPlugins', answer.promise);
-    await facts.reconciled([heldA({ isCompiledPlugin: true })]);
+    await facts.reconciled([heldA({ hasPluginSource: true })]);
 
-    await facts.changed([heldA({ isCompiledPlugin: true })]);
+    await facts.changed([heldA({ hasPluginSource: true })]);
     const whileTheHandOffReads = handOffs(facts);
-    answer.resolve([heldA({ isCompiledPlugin: true })]);
+    answer.resolve([heldA({ hasPluginSource: true })]);
     await settle();
 
     expect([whileTheHandOffReads, handOffs(facts), await compiled(facts)]).toEqual([0, 1, true]);
@@ -136,26 +134,12 @@ describe('the facts mEdit answers of each plugin, read at a reconcile', () => {
 });
 
 describe('the facts read again as mEdit\'s change event names plugins', () => {
-  it('reads and publishes again only the changed outside standing and unreadable source of the plugins named', async () => {
-    const facts = factsOver([A, B]);
-    const unreadable = { pluginSourceUnreadable: { reason: 'Its folder is gone.', decompileRepairs: true } };
-    await facts.reconciled([heldA(unreadable), heldA({ name: 'B.esp', ...unreadable })], { changedOutside: [A, B] });
-    facts.client.calls.length = 0;
-
-    await facts.changed([heldA(unreadable)], [A], [A]);
-
-    expect(facts.client.calls.filter(({ method, args }) => method === 'getPluginsIndexing' && args.length > 0).map(({ args }) => args)).toEqual([[[A]]]);
-    expect([sourceOf(host.problems('modbench-changed-outside')), sourceOf(host.problems('modbench-source-unreadable'))]).toEqual([
-      ['/mods/SomeMod/A.esp', '/mods/SomeMod/B.esp'], ['/mods/SomeMod/A.esp', '/mods/SomeMod/B.esp'],
-    ]);
-  });
-
   it('asks again only for the plugins named, and keeps what it holds of the others', async () => {
     const facts = factsOver([A, B]);
-    await facts.reconciled([heldA({ isCompiledPlugin: true }), heldA({ name: 'B.esp', isCompiledPlugin: true })]);
+    await facts.reconciled([heldA({ hasPluginSource: true }), heldA({ name: 'B.esp', hasPluginSource: true })]);
     facts.client.calls.length = 0;
 
-    await facts.changed([heldA({ isCompiledPlugin: false })], [A]);
+    await facts.changed([heldA({ hasPluginSource: false })], [A]);
 
     expect([factsAsked(facts), await compiled(facts), await compiled(facts, B)]).toEqual([[[[A]]], false, true]);
   });
@@ -172,7 +156,7 @@ describe('the facts read again as mEdit\'s change event names plugins', () => {
 
   it('forgets a named plugin the answer does not hold', async () => {
     const facts = factsOver([A, B]);
-    await facts.reconciled([heldA(), heldA({ name: 'B.esp', isCompiledPlugin: true })]);
+    await facts.reconciled([heldA(), heldA({ name: 'B.esp', hasPluginSource: true })]);
 
     await facts.changed([], [B]);
 
@@ -197,12 +181,12 @@ describe('the facts read again as mEdit\'s change event names plugins', () => {
 
   it('asks for every plugin after a failed read, so a plugin the failed read named is not left stale', async () => {
     const facts = factsOver([A, B]);
-    await facts.reconciled([heldA({ isCompiledPlugin: false }), heldA(B)]);
+    await facts.reconciled([heldA({ hasPluginSource: false }), heldA(B)]);
     facts.client.setQueryFailureOnce('getPlugins', UNREACHABLE);
-    await facts.changed([heldA({ isCompiledPlugin: false }), heldA(B)], [A]);
+    await facts.changed([heldA({ hasPluginSource: false }), heldA(B)], [A]);
     facts.client.calls.length = 0;
 
-    await facts.changed([heldA({ isCompiledPlugin: true }), heldA(B)], [B]);
+    await facts.changed([heldA({ hasPluginSource: true }), heldA(B)], [B]);
 
     expect([factsAsked(facts), await compiled(facts)]).toEqual([[[]], true]);
   });
@@ -210,9 +194,9 @@ describe('the facts read again as mEdit\'s change event names plugins', () => {
   it('keeps apart two plugins whose names differ only in case', async () => {
     const lower = { name: 'a.esp', origin: 'SomeMod' };
     const facts = factsOver([A, lower]);
-    await facts.reconciled([heldA({ isCompiledPlugin: true }), heldA({ name: 'a.esp', isCompiledPlugin: false })]);
+    await facts.reconciled([heldA({ hasPluginSource: true }), heldA({ name: 'a.esp', hasPluginSource: false })]);
 
-    await facts.changed([heldA({ name: 'a.esp', isCompiledPlugin: false })], [lower]);
+    await facts.changed([heldA({ name: 'a.esp', hasPluginSource: false })], [lower]);
 
     expect(await compiled(facts)).toBe(true);
   });
@@ -256,9 +240,9 @@ describe('the facts read again as mEdit\'s change event names plugins', () => {
     const earlier = deferred<PluginMetadata[]>();
     facts.client.setQueryAnswerOnce('getPlugins', earlier.promise);
 
-    await facts.changed([heldA({ isCompiledPlugin: false })]);
-    await facts.changed([heldA({ isCompiledPlugin: false })]);
-    earlier.resolve([heldA({ isCompiledPlugin: true })]);
+    await facts.changed([heldA({ hasPluginSource: false })]);
+    await facts.changed([heldA({ hasPluginSource: false })]);
+    earlier.resolve([heldA({ hasPluginSource: true })]);
     await settle();
 
     expect(await compiled(facts)).toBe(false);
@@ -270,30 +254,9 @@ describe('the facts read again as mEdit\'s change event names plugins', () => {
   ])('publishes a plugin whose plugin source is unreadable to the Problems panel on %s', async (_what, read) => {
     const facts = factsOver([A]);
 
-    await read(facts, [heldA({ pluginSourceUnreadable: { reason: 'Its folder is gone.', decompileRepairs: true } })]);
+    await read(facts, [heldA({ pluginSourceUnreadable: twinFolders('A.esp') })]);
 
-    expect(sourceOf(host.problems('modbench-source-unreadable'))).toEqual(['/mods/SomeMod/A.esp']);
-  });
-
-  it('publishes a plugin mEdit never opened and says changed outside, which no row of its facts names', async () => {
-    const never = { name: 'Never.esp', origin: 'SomeMod' };
-    const facts = factsOver([never]);
-    await facts.indexed({ failures: [{ ...never, reason: 'truncated' }] });
-
-    await facts.changed([], undefined, [never]);
-
-    expect(sourceOf(host.problems('modbench-changed-outside'))).toEqual(['/mods/SomeMod/Never.esp']);
-  });
-
-  it.each([
-    ['a facts re-read', async (facts: Facts) => { await facts.indexed({ indexed: [A] }); await facts.changed([heldA()], undefined, [A]); }],
-    ['a reconcile', (facts: Facts) => facts.reconciled([heldA()], { changedOutside: [A] })],
-  ])('publishes the plugin mEdit says changed outside, to the Problems panel on %s', async (_what, read) => {
-    const facts = factsOver([A]);
-
-    await read(facts);
-
-    expect(sourceOf(host.problems('modbench-changed-outside'))).toEqual(['/mods/SomeMod/A.esp']);
+    expect(sourceOf(host.problems('modbench-source-unreadable'))).toEqual(['/source/plugin-source/A.esp']);
   });
 });
 
@@ -413,10 +376,10 @@ describe('a throw that is no failed read', () => {
     const facts = factsOver([A]);
     await facts.indexed({ indexed: [A] });
     facts.client.setQueryAnswerOnce('getPlugins', refusing('the read broke'));
-    await facts.changed([heldA({ isCompiledPlugin: true })]);
+    await facts.changed([heldA({ hasPluginSource: true })]);
     const afterTheThrow = await compiled(facts);
 
-    await facts.changed([heldA({ isCompiledPlugin: true })]);
+    await facts.changed([heldA({ hasPluginSource: true })]);
 
     expect([afterTheThrow, await compiled(facts)]).toEqual([false, true]);
   });
@@ -456,10 +419,7 @@ describe('the status table (plugins.md, A row, Plugin)', () => {
     ['one sorting warning', loadsBeforeB, 'warning', '1 warning', [LOAD_AFTER_LINE]],
     ['unreadable records', unreadable, 'error', 'unreadable records', ['This plugin holds a record that could not be read into its document.']],
     ['plugin source unreadable', sourceUnreadable, 'error', 'plugin source unreadable',
-      ['read-only', 'Plugin source unreadable: Its folder is gone. Its records are those of its plugin file, until decompile writes its source.']],
-    ['plugin source unreadable that decompile does not repair', sourceUnreadableForGood, 'error', 'plugin source unreadable',
-      ['read-only', 'Plugin source unreadable: Twin folders. Its records are those of its plugin file.']],
-    ['changed outside Modbench', changed, 'warning', 'changed outside Modbench', [CHANGED_TEXT]],
+      ['read-only', 'Plugin source unreadable: Twin folders. Its records are those of its plugin file until its plugin source reads.']],
     ['malformed', malformed, 'warning', 'malformed', ['Malformed: first; second']],
   ])('%s', async (_label, scene, icon, words, tooltipLines) => {
     const facts = await over(scene);
@@ -479,12 +439,12 @@ describe('the status table (plugins.md, A row, Plugin)', () => {
     const facts = factsOver([B, A], { masterlist: A_AFTER_B });
 
     await facts.reconciled([
-      held({ isMaster: true, masters: ['Ghost.esm'], hasParseFailure: true, pluginSourceUnreadable: { reason: 'Its folder is gone.', decompileRepairs: true } }),
+      held({ isMaster: true, masters: ['Ghost.esm'], hasParseFailure: true, pluginSourceUnreadable: twinFolders('A.esp') }),
       held(B),
-    ], { failures: [failure('Malformed record')], changedOutside: [A], diagnoses: [diagnosis('first'), diagnosis('second')] });
+    ], { failures: [failure('Malformed record')], diagnoses: [diagnosis('first'), diagnosis('second')] });
 
     expect((await rowOf(facts)).description)
-      .toBe('failed to read, 2 errors, unreadable records, plugin source unreadable, changed outside Modbench, malformed, 1 warning');
+      .toBe('failed to read, 2 errors, unreadable records, plugin source unreadable, malformed, 1 warning');
   });
 
   it('names a master that loads after its dependant on both plugins', async () => {
@@ -540,7 +500,7 @@ describe('the status table (plugins.md, A row, Plugin)', () => {
     const facts = factsOver([A, address]);
 
     await facts.reconciled([held({ masters: ['Ghost.esm'], hasParseFailure: true })], {
-      failures: [failure('Malformed record')], changedOutside: [A], diagnoses: [diagnosis('first')],
+      failures: [failure('Malformed record')], diagnoses: [diagnosis('first')],
     });
 
     expect((await rowOf(facts, address)).description).toBeUndefined();
@@ -623,16 +583,6 @@ describe('which statuses stay and which land (plugins.md, A row, bullets)', () =
 
     expect([scanned, (await rowOf(facts)).description]).toEqual(['malformed', undefined]);
   });
-
-  it('replaces what a plugin\'s last read said with its next, and leaves other plugins\' alone', async () => {
-    const C = { name: 'C.esp', origin: 'OtherMod' };
-    const facts = factsOver([A, C]);
-    await facts.reconciled([held(), held(C)], { changedOutside: [A, C] });
-
-    await facts.changed([held(), held(C)], undefined, [C]);
-
-    expect([(await rowOf(facts)).description, (await rowOf(facts, C)).description]).toEqual([undefined, 'changed outside Modbench']);
-  });
 });
 
 describe('what a row states about its plugin', () => {
@@ -641,19 +591,19 @@ describe('what a row states about its plugin', () => {
 
   it.each<[string, RowScene, string[]]>([
     ['nothing before mEdit answers', nothing, []],
-    ['a plugin with no source', reconciledWith({ isCompiledPlugin: false }), ['nonCompiledPlugin']],
-    ['an editable compiled plugin', reconciledWith({ isCompiledPlugin: true }), ['compiledPlugin', 'editable']],
-    ['a read-only compiled plugin', reconciledWith({ isCompiledPlugin: true, isImmutable: true }), ['compiledPlugin']],
+    ['a plugin with no source', reconciledWith({ hasPluginSource: false }), ['nonCompiledPlugin']],
+    ['an editable compiled plugin', reconciledWith({ hasPluginSource: true }), ['compiledPlugin', 'editable']],
+    ['a read-only compiled plugin', reconciledWith({ hasPluginSource: true, isImmutable: true }), ['compiledPlugin']],
     ['a compiled plugin whose plugin source is unreadable', sourceUnreadable, ['compiledPlugin']],
   ])('%s', async (_label, scene, stated) => {
     expect(await flagsOf(await over(scene))).toEqual(stated);
   });
 
   it('flags a plugin the malformed-plugin scan diagnosed, and stops when the next scan does not', async () => {
-    const facts = await over([[A], (made) => made.reconciled([held({ isCompiledPlugin: false })], { diagnoses: [diagnosis('first')] })]);
+    const facts = await over([[A], (made) => made.reconciled([held({ hasPluginSource: false })], { diagnoses: [diagnosis('first')] })]);
     const flagged = await flagsOf(facts);
 
-    await facts.reconciled([held({ isCompiledPlugin: false })]);
+    await facts.reconciled([held({ hasPluginSource: false })]);
 
     expect([flagged, await flagsOf(facts)]).toEqual([['nonCompiledPlugin', 'repairable'], ['nonCompiledPlugin']]);
   });
@@ -662,7 +612,7 @@ describe('what a row states about its plugin', () => {
     ['refuses it whatever is named', null],
     ['must take another plugin beside it', [B]],
   ])('flags no plugin decompile and repair %s, and still shows it malformed', async (_case, repairedWith) => {
-    const facts = await over([[A], (made) => made.reconciled([held({ isCompiledPlugin: false })],
+    const facts = await over([[A], (made) => made.reconciled([held({ hasPluginSource: false })],
       { diagnoses: [diagnosis('first', A, repairedWith), diagnosis('second', A, repairedWith)] })]);
 
     expect([await flagsOf(facts), (await rowOf(facts)).description]).toEqual([['nonCompiledPlugin'], 'malformed']);
@@ -691,7 +641,7 @@ describe('a name under two origins reads its own plugin', () => {
   const MOD_A = { name: 'Shared.esp', origin: 'ModA' };
   const MOD_B = { name: 'Shared.esp', origin: 'ModB' };
   const THIRD = { name: 'Shared.esp', origin: 'SomeOtherMod' };
-  const sharedAt = (origin: string, overrides: Partial<PluginMetadata> = {}) => pluginMetadataFixture({ name: 'Shared.esp', origin, isCompiledPlugin: true, ...overrides });
+  const sharedAt = (origin: string, overrides: Partial<PluginMetadata> = {}) => pluginMetadataFixture({ name: 'Shared.esp', origin, hasPluginSource: true, ...overrides });
   const bothHeld = (modB: Partial<PluginMetadata>, told = {}): Tell => (facts) => facts.reconciled([sharedAt('ModA'), sharedAt('ModB', modB)], told);
   const CLEAN = { description: undefined, icon: undefined, tooltip: ['Shared.esp', 'ModA'], editable: true, expansion: RECORDS };
 
@@ -701,7 +651,6 @@ describe('a name under two origins reads its own plugin', () => {
     ['unreadable records', [MOD_A, MOD_B], bothHeld({ hasParseFailure: true }), {}],
     ['a diagnosis', [MOD_A, MOD_B], bothHeld({}, { diagnoses: [diagnosis('ModB is malformed', MOD_B)] }), {}],
     ['a failure to read', [MOD_A, MOD_B], (facts) => facts.reconciled([sharedAt('ModA')], { failures: [failure('Malformed record', MOD_B)] }), {}],
-    ['a change outside Modbench', [MOD_A, MOD_B], bothHeld({}, { changedOutside: [MOD_B] }), {}],
     ['its own failure to read, the other plugin loaded', [MOD_A, MOD_B], (facts) => facts.reconciled([sharedAt('ModB')], { failures: [failure('Malformed record', MOD_A)] }),
       { description: 'failed to read', icon: 'error', tooltip: ['Shared.esp', 'ModA', 'Failed to read: Malformed record'], editable: false, expansion: errorOf('Malformed record') }],
     ['only the other plugin held', [MOD_A, MOD_B], (facts) => facts.reconciled([sharedAt('ModB')]), { editable: false, expansion: INDEXING }],
@@ -733,13 +682,12 @@ describe('what a row shows of its plugin, as data for the agent (agent.md, Any a
   it('is each status\'s words and tooltip line, whether it is read-only, whether it is a compiled plugin, and its masters', async () => {
     const facts = factsOver([A]);
 
-    await facts.reconciled([held({ isImmutable: true, masters: ['Ghost.esm'] })], { failures: [failure('Malformed record')], changedOutside: [A] });
+    await facts.reconciled([held({ isImmutable: true, masters: ['Ghost.esm'] })], { failures: [failure('Malformed record')] });
 
     expect(facts.agent.shown(A)).toEqual({
       statuses: [
         { status: 'failed to read', tooltip: 'Failed to read: Malformed record' },
         { status: '1 error', tooltip: `Error: ${missingMaster('Ghost.esm')}` },
-        { status: 'changed outside Modbench', tooltip: CHANGED_TEXT },
       ],
       readOnly: true, compiled: true, masters: ['Ghost.esm'],
     });
@@ -752,13 +700,13 @@ describe('what a row shows of its plugin, as data for the agent (agent.md, Any a
 
 describe('an answer for named plugins changes only theirs (ADR-0029, Consequences, bullet 5)', () => {
   it('drops the unreadable source of a named plugin mEdit\'s answer leaves out, and keeps the others\'', async () => {
-    const sourceGone = (name: string) => held({ name, pluginSourceUnreadable: { reason: 'Its folder is gone.', decompileRepairs: false } });
+    const unreadableSourceOf = (name: string) => held({ name, pluginSourceUnreadable: twinFolders(name) });
     const facts = factsOver([A, B]);
-    await facts.reconciled([sourceGone('A.esp'), sourceGone('B.esp')]);
+    await facts.reconciled([unreadableSourceOf('A.esp'), unreadableSourceOf('B.esp')]);
 
     await facts.changed([], [A]);
 
-    expect(host.problems('modbench-source-unreadable').map(([path]) => path)).toEqual(['/mods/SomeMod/B.esp']);
+    expect(host.problems('modbench-source-unreadable').map(([path]) => path)).toEqual(['/source/plugin-source/B.esp']);
   });
 
   it('takes the masters of a named plugin and keeps the others\'', async () => {
@@ -873,7 +821,7 @@ describe('sorting-error decoration', () => {
     await made.reconciled([heldNamed('A.esp', { masters: ['Ghost.esm'] })]);
     const before = (await made.items())[0]?.tooltip;
 
-    await made.reconciled([heldNamed('A.esp', { isCompiledPlugin: true })]);
+    await made.reconciled([heldNamed('A.esp', { hasPluginSource: true })]);
 
     const [item] = await made.items();
     expect(before).toContain('is missing or not active');

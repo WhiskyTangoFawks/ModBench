@@ -12,19 +12,17 @@ vi.mock('vscode', () => editorVscode);
 
 const NO_STANDING: Standing = { overriddenBy: null, notActive: false };
 
-const WHY = { reason: 'plugin-source holds no folder for MyMod.esp.', decompileRepairs: true };
-
-const TWINS = { reason: 'plugin-source holds FIXTURE.ESP and fixture.esp, which differ only in case.', decompileRepairs: false };
+const TWINS = { reason: 'plugin-source holds FIXTURE.ESP and fixture.esp, which differ only in case.', paths: ['/source/plugin-source/MyMod.esp'] };
 
 const DIAGNOSIS = 'the PERK entry point did not have expected parameter type flag';
 
 const COPY = { plugin: 'MyMod.esp', origin: 'ModA', isPartialForm: false, isInOverwrite: false };
 
-const COMPILED = { name: 'MyMod.esp', origin: 'ModA', isCompiledPlugin: true };
+const COMPILED = { name: 'MyMod.esp', origin: 'ModA', hasPluginSource: true };
 
 interface Facts {
   copy?: Partial<typeof COPY & { parseDiagnosis: string }>;
-  plugin?: Partial<typeof COMPILED & { isImmutable: boolean; pluginSourceUnreadable: typeof WHY }>;
+  plugin?: Partial<typeof COMPILED & { isImmutable: boolean; pluginSourceUnreadable: typeof TWINS }>;
   standing?: Partial<Standing>;
 }
 
@@ -43,23 +41,20 @@ describe('a column\'s status', () => {
     ['a plugin another mod’s file of its name overrides', { standing: { overriddenBy: 'ModB' } }, '(overridden)', 'The game loads ModB’s file instead.'],
     ['a plugin the game does not load', { standing: { notActive: true } }, '(not active)', 'The game does not load it, so no other copy is compared.'],
     ['the game’s own plugin', { plugin: { isImmutable: true } }, '(read-only)', 'The game’s plugins are not edited.'],
-    ['a plugin in Overwrite', { copy: { isInOverwrite: true }, plugin: { isCompiledPlugin: false } }, '(read-only)',
+    ['a plugin in Overwrite', { copy: { isInOverwrite: true }, plugin: { hasPluginSource: false } }, '(read-only)',
       'Overwrite is not a mod; move the plugin into a mod and version in git that mod.'],
-    ['a plugin that is not a compiled plugin', { plugin: { isCompiledPlugin: false } }, '(read-only)',
+    ['a plugin that is not a compiled plugin', { plugin: { hasPluginSource: false } }, '(read-only)',
       '“Version in Git”, or “Decompile Plugin” in a source mod, in this header’s menu, makes it editable.'],
-    ['a compiled plugin whose plugin source is unreadable', { plugin: { pluginSourceUnreadable: WHY } }, '(read-only)',
-      `${WHY.reason} Its records are its plugin file’s. “Decompile Plugin”, in this header’s menu, makes it editable.`],
-    ['a compiled plugin whose plugin source decompile does not repair', { plugin: { pluginSourceUnreadable: TWINS } }, '(read-only)',
-      `${TWINS.reason} Its records are its plugin file’s.`],
+    ['a plugin whose plugin source is unreadable', { plugin: { pluginSourceUnreadable: TWINS } }, '(read-only)',
+      `${TWINS.reason} Its records are its plugin file’s until its plugin source reads.`],
     ['a Partial Form copy', { copy: { isPartialForm: true } }, '(Partial Form)', 'The game ignores this copy’s own fields.'],
   ])('for %s, is its label and reason', (_case, facts, label, reason) => {
     expect(statusOf(facts)).toEqual({ label, reason });
   });
 
   it.each<[string, Facts, string]>([
-    ['a plugin in Overwrite', { copy: { isInOverwrite: true }, plugin: { isCompiledPlugin: false } }, 'Overwrite is not a mod; move the plugin into a mod and <modbench.mod.versionInGit> that mod.'],
-    ['a plugin that is not a compiled plugin', { plugin: { isCompiledPlugin: false } }, '<modbench.mod.versionInGit>, or <modbench.plugin.decompile> in a source mod, makes it editable.'],
-    ['a compiled plugin whose plugin source decompile repairs', { plugin: { pluginSourceUnreadable: WHY } }, `${WHY.reason} Its records are its plugin file’s. <modbench.plugin.decompile> makes it editable.`],
+    ['a plugin in Overwrite', { copy: { isInOverwrite: true }, plugin: { hasPluginSource: false } }, 'Overwrite is not a mod; move the plugin into a mod and <modbench.mod.versionInGit> that mod.'],
+    ['a plugin that is not a compiled plugin', { plugin: { hasPluginSource: false } }, '<modbench.mod.versionInGit>, or <modbench.plugin.decompile> in a source mod, makes it editable.'],
   ])('gives an agent the tool of each gesture its reason names, for %s', (_case, { copy, plugin }, reason) => {
     const status = copyStatusMessage({ ...COPY, ...copy }, { ...COMPILED, ...plugin }, NO_STANDING);
 
@@ -73,7 +68,7 @@ describe('a column\'s status', () => {
     ['overridden over read-only', { standing: { overriddenBy: 'ModB' }, plugin: { isImmutable: true } }, '(overridden)'],
     ['not active over read-only', { standing: { notActive: true }, plugin: { isImmutable: true } }, '(not active)'],
     ['Partial Form over read-only', { copy: { isPartialForm: true }, plugin: { isImmutable: true } }, '(Partial Form)'],
-    ['Partial Form over no source', { copy: { isPartialForm: true }, plugin: { isCompiledPlugin: false } }, '(Partial Form)'],
+    ['Partial Form over no source', { copy: { isPartialForm: true }, plugin: { hasPluginSource: false } }, '(Partial Form)'],
   ])('is the first that applies: %s', (_case, facts, label) => {
     expect(statusOf(facts)?.label).toBe(label);
   });

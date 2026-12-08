@@ -726,7 +726,7 @@ public sealed class CopyRecordChangesHandlerTests
         Assert.Equal(
             [new CopyItem(npc, mod.SourcePlugin), new CopyItem(faction, mod.SourcePlugin)],
             result.Refused.Select(refused => refused.Item));
-        Assert.All(result.Refused, refused => Assert.Equal(RecordEditRefusal.PluginNotCompiledPlugin, refused.Refusal));
+        Assert.All(result.Refused, refused => Assert.Equal(RecordEditRefusal.PluginNotBuiltPlugin, refused.Refusal));
     }
 
     [Fact]
@@ -1098,7 +1098,7 @@ public sealed class ScriptRecordCopyTests
 
         var outcome = Copy(mod, CopyMode.New, mod.SourcePlugin);
 
-        Assert.Equal(RecordEditRefusal.PluginNotCompiledPlugin, outcome.Refusal);
+        Assert.Equal(RecordEditRefusal.PluginNotBuiltPlugin, outcome.Refusal);
     }
 }
 
@@ -1157,7 +1157,7 @@ public sealed class UnreadableCopySourceTests : IDisposable
     private void MakeNoJsonDocument(FormKey formKey)
     {
         var document = _mod.Document(_mod.SourcePlugin, formKey.ToString()).Require();
-        TestAdapters.Source().Open(TestMod.Of(_mod.SourcePlugin, _mod.SourceModFolder), GameRelease.Fallout4).Require()
+        TestAdapters.SourceModOf(TestMod.Of(_mod.SourcePlugin, _mod.SourceModFolder), GameRelease.Fallout4).Require()
             .Put(_mod.SourcePlugin, document with { Body = document.Body.Replace('{', '[') }).Wrote();
     }
 
@@ -1214,16 +1214,13 @@ public sealed class UnreadableCopySourceTests : IDisposable
     }
 }
 
-public sealed class UnreadablePluginSourceTests
+public sealed class NoPluginSourceCopyTests
 {
-    private static void DeleteTheSourceOf(string modFolder, string pluginFileName) =>
-        Directory.Delete(PluginSourceRoot.In(modFolder, pluginFileName), recursive: true);
-
     [Fact]
-    public void CopyingFromAPlugin_WhoseSourceIsUnreadable_ReadsItsPluginFile()
+    public void CopyingFromAPlugin_ItsBuiltModsPluginSourceHoldsNoFolderFor_ReadsItsPluginFile()
     {
         using var mod = ContainerCopyFixture.CreateWithCompiledPluginSource();
-        DeleteTheSourceOf(mod.SourceModFolder, ContainerCopyFixture.SourcePluginName);
+        Directory.Delete(PluginSourceRoot.In(mod.SourceModFolder, ContainerCopyFixture.SourcePluginName), recursive: true);
 
         var result = mod.CopyHandler.CopySync([new RecordAt(mod.SourcePlugin, mod.FlatNpc.ToString())], CopyMode.Override, [mod.DestinationPlugin], replace: false);
 

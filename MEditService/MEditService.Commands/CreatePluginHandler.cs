@@ -39,7 +39,7 @@ public sealed class CreatePluginHandler
         var decompiled = await _decompiler.DecompileAsync(loadOrder, plugin, folder, onParsed: () => { }, default);
         var failure = decompiled.Source is { } source
             ? _source.OverFolder(mod, loadOrder.GameRelease)
-                .ReplaceSourceFrom(mark, address, source.Files, source.BinarySha256)?.Reason
+                .ReplaceSourceFrom(mark, address, source.Files)?.Reason
             : decompiled.Message;
         if (failure is null) return address;
 
@@ -103,6 +103,15 @@ public sealed class CreatePluginHandler
             : match.ToList();
     }
 
+    /// <summary>Why <paramref name="name"/> is not <paramref name="made"/> at <paramref name="place"/>: its mod source holds its
+    /// plugin source, as <paramref name="holds"/> says, or cannot be read. Null when it holds none.</summary>
+    internal static PluginCreateRefused? PluginSourceHeldAt(ISourceAdapter source, PluginPlace place, string name, string made, string holds)
+    {
+        if (source.PlacesHoldingPluginSourceOf([place], name) is not [{ WhyUnreadable: var why }]) return null;
+        return new(PluginCreateRefusal.HoldsPluginSource,
+            why is null ? holds : $"Modbench cannot read the plugin source of '{place.SourceFolder}', so {name} was not {made}: {why}");
+    }
+
     /// <summary>Refuses, writing nothing, when no load order is held. <paramref name="sourceFolder"/> is the
     /// mod's, null for Overwrite. <paramref name="flags"/> may be left out where one combination is offered.</summary>
     public async Task<Answer<PluginCreated, PluginCreateRefused>> CreatePlugin(
@@ -123,11 +132,8 @@ public sealed class CreatePluginHandler
         var release = loadOrder.GameRelease;
         if (!HeaderOf(plugin.Name, release, flags).Holds(out var header, out var refused)) return refused;
         var (modKey, chosenFlags) = header;
-        if (_source.PlacesHoldingPluginSourceOf([new PluginPlace(plugin.Origin, folder, sourceFolder)], plugin.Name).Count > 0)
-        {
-            return new PluginCreateRefused(
-                PluginCreateRefusal.CompiledPlugin, $"'{sourceFolder}' already holds plugin source for {plugin.Name}, so it was not created.");
-        }
+        if (PluginSourceHeldAt(_source, new PluginPlace(plugin.Origin, folder, sourceFolder), plugin.Name, "created",
+            $"'{sourceFolder}' already holds plugin source for {plugin.Name}, so it was not created.") is { } sourceHeld) return sourceHeld;
 
         if (!(await _adapter.CreateAndWriteAsync(mark, modKey, folder, release, chosenFlags)).Holds(out var created, out var failure))
             return new PluginCreateRefused(PluginCreateRefusal.WriteFailed, $"Could not write {plugin.Name} into {folder}: {failure.Reason}");

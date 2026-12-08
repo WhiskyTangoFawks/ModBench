@@ -17,19 +17,21 @@ public sealed class GitSourceAdapter(UnsavedDocuments unsaved, TimeProvider time
 
     public bool IsSourceMod(string sourceFolder) => SourceRepository.IsSourceMod(sourceFolder);
 
-    public IReadOnlyList<string> PlacesHoldingPluginSourceOf(IReadOnlyList<PluginPlace> places, string pluginFileName) =>
-        [.. places.Where(place => place.SourceFolder is { } sourceFolder && SourceRepository.HoldsPluginSourceNamed(sourceFolder, pluginFileName))
-            .Select(place => place.Name)];
+    public bool HasPluginSource(RegisteredPlugin plugin) => SourceRepository.HasPluginSource(plugin);
+
+    public IReadOnlyList<PluginSourceHeld> PlacesHoldingPluginSourceOf(IReadOnlyList<PluginPlace> places, string pluginFileName) =>
+        [.. places.Select(place => SourceRepository.PluginSourceIn(place, pluginFileName)).OfType<PluginSourceHeld>()];
 
     public SourceFailure? WhySourceDoesNotRead(RegisteredPlugin plugin) => SourceRepository.WhySourceDoesNotRead(plugin);
+
+    public string? PluginSourceFolderOf(RegisteredPlugin plugin) =>
+        plugin.Provider is PluginProvider.FromMod { SourceFolder: { } sourceFolder } ? SourceRepositoryLayout.RootIn(sourceFolder, plugin.Name) : null;
 
     public ISourceRepositoryReads? Over(RegisteredPlugin plugin, GameRelease release) =>
         plugin.Provider is PluginProvider.FromMod { SourceFolder: not null } mod ? SourceRepository.Over(mod, release, _memory).Over(Files()) : null;
 
     public ISourceRepositoryReads? TreeOf(RegisteredPlugin plugin, GameRelease release) =>
         SourceReads(plugin) ? Over(plugin, release) : null;
-
-    public ISourceRepository? Open(PluginProvider.FromMod provider, GameRelease release) => SourceRepository.Open(provider, release, _memory);
 
     public ISourceRepository OverFolder(PluginProvider.FromMod provider, GameRelease release) => SourceRepository.Over(provider, release, _memory);
 
@@ -54,11 +56,11 @@ public sealed class GitSourceAdapter(UnsavedDocuments unsaved, TimeProvider time
     public string ContentStamp(string text) => SourceTreeMemory.ContentStamp(text);
 
     public SourceFailure? Init(OwnWriteMark mark,
-        string sourceFolder, byte[] buildFile, IReadOnlyList<(IReadOnlyList<TreeFile> Tree, DecompiledPlugin Plugin)> plugins,
+        string sourceFolder, byte[] buildFile, IReadOnlyList<(IReadOnlyList<TreeFile> Tree, PluginAddress Plugin)> plugins,
         IReadOnlyList<FileToCopy> assets, bool commit, (PluginAddress Plugin, TreeCommit Commit)? repair, RootFile? manifest, IReadOnlyList<string> ignored,
         SourceModIn heldIn, ModFolderManifest? modFolderManifest)
     {
-        foreach (var (_, plugin) in plugins) mark.RequirePlugin(plugin.Address);
+        foreach (var (_, plugin) in plugins) mark.RequirePlugin(plugin);
         if (repair is { Plugin: var repaired }) mark.RequirePlugin(repaired);
         return SourceFailure.Answer(() => GitInit.Init(sourceFolder, buildFile, plugins, assets, commit, repair, manifest, ignored, heldIn, modFolderManifest));
     }

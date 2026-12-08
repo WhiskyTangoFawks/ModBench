@@ -1,4 +1,3 @@
-using MEditService.LoadOrder;
 using MEditService.RepositoriesLib;
 using MEditService.SourceAdapter.Tests.TestSupport;
 using MEditService.TestSupport;
@@ -143,20 +142,6 @@ public sealed class SourceFolderMoveInTheInstanceRepositoryTests : SourceModInTh
         Assert.Equal((held, ""), (Git("ls-files", "-s", "--", "source/Renamed"), Git("ls-files", "-s", "--", $"source/{TestMod.Name}")));
         Assert.Contains("modlist.txt", Lines(Git("diff", "--cached", "--name-only")));
         Assert.True(TestAdapters.Source().IsSourceMod(renamed));
-    }
-
-    [Fact]
-    public void AMovedSourceFolder_KeepsTheBinaryLastWrittenForItsPlugin()
-    {
-        Assert.Null(InitInInstanceRepository(_sourceFolder, commit: true));
-        TestAdapters.Source().OverFolder(TestMod.In(_sourceFolder), GameRelease.Fallout4).WriteBinary(TestMarks.Unheld, A, "WRITTEN", () => { }).Value();
-        var renamed = SourceFolderOf("Renamed");
-        Directory.Move(_sourceFolder, renamed);
-
-        Assert.Null(TestAdapters.Source().FollowSourceFolderMove(TestMarks.Unheld, _sourceFolder, renamed));
-
-        var moved = TestAdapters.Source().OverFolder(new PluginProvider.FromMod("Renamed", renamed, renamed), GameRelease.Fallout4);
-        Assert.Equal(["WRITTEN"], moved.LastWrittenBinarySha256s(A with { Origin = "Renamed" }).Value());
     }
 
     public static TheoryData<string, Action<string>> WithoutTheManifestsLine => new()

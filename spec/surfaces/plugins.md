@@ -47,8 +47,7 @@ A plugin's statuses follow. The first that holds, in this order, sets the icon:
 | Failed to read | mEdit could not read it | `$(error)` red | failed to read |
 | Sorting errors | it is active, and Sorting rules shows an Error for it; once the snapshot is indexed | `$(error)` red | 1 error, N errors |
 | Unreadable records | a record could not be read into its document | `$(error)` red | unreadable records |
-| Plugin source unreadable | it is a compiled plugin, and its plugin source is missing or cannot be read | `$(error)` red | plugin source unreadable |
-| Changed outside Modbench | it is a compiled plugin, and its bytes differ from what Modbench last wrote, or either cannot be read | `$(warning)` yellow | changed outside Modbench |
+| Plugin source unreadable | its plugin source cannot be read | `$(error)` red | plugin source unreadable |
 | Malformed | its bytes depart from what the Creation Kit writes | `$(warning)` yellow | malformed |
 | Sorting warnings | it is active, and Sorting rules shows a Warning for it; once the snapshot is indexed | `$(warning)` yellow | 1 warning, N warnings |
 
@@ -57,9 +56,8 @@ A plugin's statuses follow. The first that holds, in this order, sets the icon:
 - A later snapshot keeps the last statuses until the new ones land.
 - A plugin that failed to read stays failed until its bytes change or I refresh. A failure that names another file clears once that file reads. Cites: ADR-0003
 - A malformed plugin's reasons are also in the Problems panel, on the plugin file. Cites: common.md, Reporting
-- A plugin that changed outside Modbench is also a warning in the Problems panel, on the plugin file, while its bytes differ from what Modbench last wrote. Cites: ADR-0003
 - A plugin that holds one FormKey in two groups fails to read, as xEdit refuses a duplicate FormID. The reason is also an error in the Problems panel, on the plugin file. Cites: ruling; xEdit
-- A plugin whose plugin source is unreadable on disk shows the records of its plugin file, read-only, until its plugin source reads. It is also an error in the Problems panel, on the plugin file. An unsaved document that does not read is a failed later read, as [common.md](common.md), States, story 6 says. Cites: ruling
+- A plugin whose plugin source is unreadable on disk shows the records of its plugin file, read-only, until its plugin source reads. Why it is unreadable is an error in the Problems panel, on its plugin source. An unsaved document that does not read is a failed later read, as [common.md](common.md), States, story 6 says. Cites: ruling; common.md, Reporting; ADR-0027
 
 ### A plugin the game loads with no line
 
@@ -221,9 +219,9 @@ As a user, I want one confirmation for the selection only when decompile would r
 As a user, I want:
 
 1. A prompt filled with the current name. Esc, an empty name or the same name renames nothing. It refuses what Create plugin, story 1 refuses, and a name another plugin in its place has, compared without case. The extension may change. Cites: Windows and Linux alike; mods.md, Rename mod, story 2
-2. The plugin to keep its place in plugin order and its enabled state in every profile. Its plugin source and what Modbench last wrote follow it. Cites: Never silently wrong
+2. The plugin to keep its place in plugin order and its enabled state in every profile. Cites: Never silently wrong
 3. The files in its mod that the game ties to it by name to follow it. Cites: Never silently wrong
-4. A plugin source, when the plugin has one, renamed first, as working-tree changes I can review. Then the file, the files named for it and its lines, in one write. A rename that failed on that write to say so, naming the plugin. Git shows the source rename, and reverting it is the recovery. The file reads as a plugin whose plugin source is unreadable until then.
+4. A plugin source, when the plugin has one, renamed first, as working-tree changes I can review. Then the file, the files named for it and its lines, in one write. A rename that failed on that write to say so, naming the plugin. Git shows the source rename, and reverting it is the recovery. The file reads as a plugin with no plugin source until then.
 5. Each reference to it to follow it, so its built mod's next build makes what I renamed. Cites: symbols.md, The features, story 6
 
 ### Move
@@ -276,7 +274,7 @@ As a user, I want:
 
 1. A pick of the mode, then a pick of the destination: the plugins I can edit, each with its load index, or `(not active)`. A destination that already holds a copy asks whether to replace it. Esc on either copies nothing. Cites: catalog `copy`
 2. A copy as new to take its FormKey as a new record does (Create record, stories 2 and 3). A reference to itself follows it.
-3. A copy as override into a plugin that loads before a master the copy needs, its origin or a plugin holding a record it references, refused: that is an underride (commands.md, A compiled plugin is its files). A record xEdit does not copy as new, such as a cell or a worldspace, refused.
+3. A copy as override into a plugin that loads before a master the copy needs, its origin or a plugin holding a record it references, refused: that is an underride (commands.md, A plugin with plugin source is its files). A record xEdit does not copy as new, such as a cell or a worldspace, refused.
 4. A container the destination lacks copied in as an override, in every mode. Where the game lets it be a Partial Form, it is one, so it carries only its children and overrides none of the container's own fields. Cites: xedit.md, divergence 30; editor-fields.md, Partial Form
 5. A copy, in either mode, to copy each record without its child records. To copy a child record too, I select it. Cites: xEdit; commands.md, An all variant is select all, then the gesture
 

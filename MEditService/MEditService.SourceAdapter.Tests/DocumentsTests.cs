@@ -488,13 +488,51 @@ public sealed class TreeDocumentsTests : SourceModOfOneNpcAndAHeader
 
     private static string HeaderFormKey => PluginHeader.FormKeyFor(ModKey.FromFileName(PluginName));
 
-    private ISourceRepository SourceModWithHeader()
+    private ISourceRepository SourceModWithHeader(string headerBody = HeaderBody, string npcBody = NpcBody)
     {
         PluginBaselines.Init(
             _modFolder,
-            [new TreeFile(HeaderRelativePath, Encoding.UTF8.GetBytes(HeaderBody)),
-             new TreeFile(NpcRelativePathSpelledBeforeAnyRepositoryExistsToAsk, Encoding.UTF8.GetBytes(NpcBody))]);
+            [new TreeFile(HeaderRelativePath, Encoding.UTF8.GetBytes(headerBody)),
+             new TreeFile(NpcRelativePathSpelledBeforeAnyRepositoryExistsToAsk, Encoding.UTF8.GetBytes(npcBody))]);
         return TestAdapters.OpenSourceMod(_modFolder, Release);
+    }
+
+    [Fact]
+    public void ReadingThePluginSource_StopsAtACommittedRecordTheCallersReadLeft()
+    {
+        var repository = SourceModWithHeader(npcBody: "no document");
+
+        var stopped = repository.ReadPluginSource(Plugin, documents => _ = documents.Header.Text.Length).Stopped();
+
+        Assert.Equal(NpcRelativePathSpelledBeforeAnyRepositoryExistsToAsk, Assert.IsType<SourceFailure.Unreadable>(stopped).File?.SourceRelativePath);
+    }
+
+    [Fact]
+    public void ReadingThePluginSource_StopsAtACommittedHeaderTheCallersReadLeft()
+    {
+        var repository = SourceModWithHeader(headerBody: "no document");
+
+        var stopped = repository.ReadPluginSource(Plugin, documents => _ = documents.Records.Count()).Stopped();
+
+        Assert.Equal(HeaderRelativePath, Assert.IsType<SourceFailure.Unreadable>(stopped).File?.SourceRelativePath);
+    }
+
+    [Fact]
+    public void ReadingThePluginSource_StopsAtAStrayFileTheDocumentsNeverRead()
+    {
+        var repository = SourceModWithHeader();
+        File.WriteAllText(Path.Combine(PluginSourceRoot.In(_modFolder, PluginName), "Notes.json"), """{"FormKey":"zzz"}""");
+
+        Assert.Contains("Notes.json", repository.ReadPluginSource(Plugin).Stopped().Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReadingThePluginSource_AnswersEachRecordChangedSinceTheLastCommit()
+    {
+        var repository = SourceModWithHeader();
+        File.WriteAllText(Path.Combine(_modFolder, NpcRelativePathSpelledBeforeAnyRepositoryExistsToAsk), EditedBody);
+
+        Assert.Equal(RecordChange.Modified, Assert.Single(repository.ReadPluginSource(Plugin).Value()).Value);
     }
 
     [Fact]
@@ -916,6 +954,53 @@ public sealed class FlatRecordDocumentsTests : SourceModOfAFlatRecord
     private void Init(params TreeFile[] files) =>
         PluginBaselines.Init(
             _modFolder, files);
+}
+
+public sealed class DocumentsOfAnotherModsPluginTests : SourceModOfAFlatRecord
+{
+    [Theory]
+    [InlineData(Verb.RecordByFormKey)]
+    [InlineData(Verb.Put)]
+    [InlineData(Verb.Remove)]
+    [InlineData(Verb.ReplaceSourceFrom)]
+    public void AVerbOnAPluginAnotherModProvides_IsRefusedAndWritesNothing(Verb verb)
+    {
+        var repository = Opened();
+        var before = TreeSnapshot.Of(_modFolder);
+
+        Assert.Throws<ArgumentException>(OnTheOtherModsPlugin(repository, verb));
+
+        Assert.Equal(before, TreeSnapshot.Of(_modFolder));
+    }
+
+    [Fact]
+    public void ARepositoryOpenedForAMod_AnswersThePluginsOfThatMod_ItsNameComparedWithoutCase()
+    {
+        Opened();
+        var repository = TestAdapters.Source().OverFolder(new PluginProvider.FromMod(TestMod.Name.ToUpperInvariant(), _modFolder, _modFolder), GameRelease.Fallout4);
+
+        Assert.Equal(NpcBody, repository.RecordByFormKey(Plugin, NpcFormKey).Value()?.Body);
+    }
+
+    private static Action OnTheOtherModsPlugin(ISourceRepository repository, Verb verb) =>
+        verb switch
+        {
+            Verb.RecordByFormKey => () => repository.RecordByFormKey(TheSameNameFromAnotherMod, NpcFormKey),
+            Verb.Put => () => repository.Put(TheSameNameFromAnotherMod, new SourceDocument(NpcFormKey, "npc_", "Theirs", NpcBody)),
+            Verb.Remove => () => repository.Remove(TheSameNameFromAnotherMod, Npc),
+            Verb.ReplaceSourceFrom => () => repository.ReplaceSourceFrom(TestMarks.Unheld, TheSameNameFromAnotherMod, []),
+            _ => throw new ArgumentOutOfRangeException(nameof(verb), verb, null),
+        };
+
+    private static readonly PluginAddress TheSameNameFromAnotherMod = Plugin with { Origin = "OtherMod" };
+
+    public enum Verb
+    {
+        RecordByFormKey,
+        Put,
+        Remove,
+        ReplaceSourceFrom,
+    }
 }
 
 public sealed class DocumentsOfAPluginNamedInAnotherCaseTests : TreeOfAPluginNamedInAnotherCase

@@ -111,7 +111,7 @@ describe('Go to Symbol in Workspace lists every kind\'s symbols (symbols.md, The
       copy: FEATURE_LOOSE,
       instance: instanceHolding(instanceValueFixture({ stackedCopies, plugins: [{ name: 'Gun.esp', origin: 'Gun Mod', path: '/data/Gun.esp', line: 0, enabled: true, winning: true }] })),
       arrange: (client) => {
-        client.setQueryAnswer('getPlugins', [pluginMetadataFixture({ name: 'A.esp', origin: 'ModA', path: '/mods/ModA/A.esp', isCompiledPlugin: true })]);
+        client.setQueryAnswer('getPlugins', [pluginMetadataFixture({ name: 'A.esp', origin: 'ModA', path: '/mods/ModA/A.esp', hasPluginSource: true })]);
         client.setQueryAnswer('searchRecords', { items: [{ formKey: '000801:A.esp', plugin: 'A.esp', origin: 'ModA', editorId: 'Gun', loadOrderIndex: 0, isWinner: true, workingTreeState: 'None', hasContainerChildren: false, hasParseFailure: false }], total: 1 });
       },
     });
@@ -569,7 +569,7 @@ describe('the plugins of the instance (ADR-0013)', () => {
 
 describe('Go to Symbol in Workspace on a record (symbols.md, The features, story 4)', () => {
   const searching = (arrange: (client: InMemoryMEditClient) => void = () => undefined) => kind({ arrange: (client) => {
-    client.setQueryAnswer('getPlugins', [pluginMetadataFixture({ ...recordModA, path: '/mods/ModA/A.esp', isCompiledPlugin: true })]);
+    client.setQueryAnswer('getPlugins', [pluginMetadataFixture({ ...recordModA, path: '/mods/ModA/A.esp', hasPluginSource: true })]);
     client.setQueryAnswer('searchRecords', {
       items: [{ formKey: RECORD_GUN, plugin: recordModA.name, origin: recordModA.origin, editorId: 'Gun', loadOrderIndex: 0, isWinner: true, workingTreeState: 'None', hasContainerChildren: false, hasParseFailure: false }],
       total: 1,
@@ -812,7 +812,7 @@ const WORKSPACE_GUN_FILE = '/source/ModA/plugin-source/A.esp/Gun.json';
 
 const workspacePlugin = (address: typeof workspaceModA, over: Partial<PluginMetadata> = {}): PluginMetadata => ({
   ...address, path: `/mods/${address.origin}/${address.name}`, isLight: false, isMaster: false, isBlueprint: false, masters: [],
-  isImmutable: false, inLoadOrder: true, hasMatchingRecords: true, isCompiledPlugin: true, hasParseFailure: false, pluginSourceUnreadable: null, ...over,
+  isImmutable: false, inLoadOrder: true, hasMatchingRecords: true, hasPluginSource: true, hasParseFailure: false, pluginSourceUnreadable: null, ...over,
 });
 
 const summary = (formKey: string, address: typeof workspaceModA, editorId?: string): RecordSummary => ({
@@ -857,18 +857,18 @@ describe('Go to Symbol in Workspace (symbols.md, The features, story 4)', () => 
     expect(documentsAsked).not.toHaveBeenCalled();
   });
 
-  it('lists the copies of every active plugin and every compiled plugin, and none of a plugin that is neither (ADR-0012)', async () => {
+  it('lists the copies of every active plugin and every plugin with plugin source, and none of a plugin that is neither (ADR-0012)', async () => {
     const vanilla = { name: 'Fallout4.esm', origin: 'Fallout4.esm' };
     const neither = { name: 'F.esp', origin: 'ModF' };
     const { listedFor } = symbols(
-      [workspacePlugin(vanilla, { isCompiledPlugin: false }), workspacePlugin(workspaceModA), workspacePlugin(inactive, { inLoadOrder: false }), workspacePlugin(neither, { inLoadOrder: false, isCompiledPlugin: false })],
+      [workspacePlugin(vanilla, { hasPluginSource: false }), workspacePlugin(workspaceModA), workspacePlugin(inactive, { inLoadOrder: false }), workspacePlugin(neither, { inLoadOrder: false, hasPluginSource: false })],
       [summary(WORKSPACE_GUN, vanilla, 'RustyGun'), summary(WORKSPACE_GUN, workspaceModA, 'RustyGun'), summary(WORKSPACE_GUN, inactive, 'RustyGun'), summary(WORKSPACE_GUN, neither, 'RustyGun')],
     );
 
     expect((await listedFor('Rusty')).map(({ containerName }) => containerName)).toEqual(['Fallout4.esm (Fallout4.esm)', 'A.esp (ModA)', 'D.esp (ModD)']);
   });
 
-  it('searches the active plugins in one ask, and each compiled plugin outside them alone', async () => {
+  it('searches the active plugins in one ask, and each plugin with plugin source outside them alone', async () => {
     const outside = workspacePlugin(inactive, { inLoadOrder: false });
     const { searchRecords, listedFor } = symbols([workspacePlugin(workspaceModA), workspacePlugin(modB), outside], []);
 
@@ -934,7 +934,7 @@ describe('Go to Symbol in Workspace (symbols.md, The features, story 4)', () => 
 
     expect(await listedFor('Rusty')).toEqual([]);
     expect(reporter.shownFailures).toEqual([
-      { severity: 'error', message: 'Go to Symbol in Workspace cannot list the compiled plugins.', detail: 'mEdit is down.' },
+      { severity: 'error', message: 'Go to Symbol in Workspace cannot list the plugins.', detail: 'mEdit is down.' },
     ]);
   });
 });
@@ -1653,7 +1653,7 @@ describe('pick a symbol as Go to Symbol in Workspace finds it', () => {
   const RECORD_FOUND = { formKey: REFERENCED_BY_GUN, plugin: REFERENCED_BY_BASE.name, origin: REFERENCED_BY_BASE.origin, editorId: 'Gun', loadOrderIndex: 0, isWinner: true, workingTreeState: 'None' as const, hasContainerChildren: false, hasParseFailure: false };
   const searching = () => {
     const made = referencedBySetup();
-    made.client.setQueryAnswer('getPlugins', [pluginMetadataFixture({ ...REFERENCED_BY_BASE, path: '/data/Base.esm', isCompiledPlugin: true })]);
+    made.client.setQueryAnswer('getPlugins', [pluginMetadataFixture({ ...REFERENCED_BY_BASE, path: '/data/Base.esm', hasPluginSource: true })]);
     made.client.setQueryAnswer('searchRecords', { items: [RECORD_FOUND], total: 1 });
     return made;
   };

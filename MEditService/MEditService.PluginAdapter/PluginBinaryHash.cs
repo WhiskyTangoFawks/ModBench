@@ -26,17 +26,6 @@ internal static class PluginBinaryHash
     /// spells it, so a file read once for two purposes hashes as one read would.</summary>
     internal static string OfBytes(ReadOnlySpan<byte> bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
 
-    /// <summary>The same hash upper-cased, which is how the commit messages spell it (ADR-0007;
-    /// ADR-0003).
-    /// Throws rather than answering null: its caller reads or has just written the file.</summary>
-    internal static string TrailerFormOfFile(string path)
-    {
-        using var stream = File.OpenRead(path);
-        return Convert.ToHexString(SHA256.HashData(stream));
-    }
-
-    internal static string TrailerFormOf(ReadOnlySpan<byte> bytes) => Convert.ToHexString(SHA256.HashData(bytes));
-
     /// <summary>The hash and diagnoses from one read of the file.</summary>
     internal static Answer<FileClaim, PluginFailure> ClaimOfFile(string path, GameRelease gameRelease)
     {

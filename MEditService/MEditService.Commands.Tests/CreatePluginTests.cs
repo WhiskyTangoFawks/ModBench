@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using MEditService.Codec.Schema;
 using MEditService.Commands.Tests.TestSupport;
 using MEditService.LoadOrder;
@@ -85,7 +84,7 @@ public sealed class CreatePluginHandlerTests : IDisposable
         new(name, origin, Path.Combine(folder, name), new PluginProvider.FromMod(origin, folder, folder), Line: null, PluginStrings.None);
 
     [Fact]
-    public async Task CreatePlugin_IntoASourceMod_LandsItsSourceAsWorkingTreeChanges_ParksTheBinaryItWasReadFrom_AndLeavesTheOthersAsTheyWere()
+    public async Task CreatePlugin_IntoASourceMod_LandsItsSourceAsWorkingTreeChanges_AndLeavesTheOthersAsTheyWere()
     {
         var folder = await SourceModWith("SourceMod", "First.esp");
         var first = new PluginAddress("First.esp", "SourceMod");
@@ -95,14 +94,11 @@ public sealed class CreatePluginHandlerTests : IDisposable
         var result = await Create("Second.esp", folder, "SourceMod");
 
         var written = result.Created().Written;
-        WrittenPaths.Cover(written, Path.Combine(folder, "Second.esp"), Path.Combine(folder, ".git"), Path.Combine(folder, "plugin-source", "Second.esp"));
+        WrittenPaths.Cover(written, Path.Combine(folder, "Second.esp"), Path.Combine(folder, "plugin-source", "Second.esp"));
         WrittenPaths.Within(written, folder);
         Assert.Equal(firstBefore, SourceModTree.Records(folder, first));
         Assert.True(TestAdapters.Source().SourceReads(Registered("Second.esp", "SourceMod", folder)));
         Assert.Equal(headBefore, Head(folder));
-        Assert.Equal(
-            [Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(folder, "Second.esp"))))],
-            TestAdapters.Source().OverFolder(new PluginProvider.FromMod("SourceMod", folder, folder), GameRelease.Fallout4).LastWrittenBinarySha256s(new PluginAddress("Second.esp", "SourceMod")).Value());
     }
 
     [Fact]
@@ -117,9 +113,30 @@ public sealed class CreatePluginHandlerTests : IDisposable
         var result = (await Create(name, folder, "SourcedMod")).Refused();
 
         Assert.Equal(
-            (new PluginCreateRefused(PluginCreateRefusal.CompiledPlugin, $"'{folder}' already holds plugin source for {name}, so it was not created."),
+            (new PluginCreateRefused(PluginCreateRefusal.HoldsPluginSource, $"'{folder}' already holds plugin source for {name}, so it was not created."),
                 sourceBefore, false),
             (result, string.Join(", ", SourceModTree.Records(folder, first)), File.Exists(Path.Combine(folder, name))));
+    }
+
+    [Fact, Kind(Kinds.Posix)]
+    public async Task CreatePlugin_InASourceModWhosePluginSourceCannotBeListed_IsRefused_SayingModbenchCannotReadIt_AndWhy()
+    {
+        var folder = await SourceModWith("UnlistedMod", "First.esp");
+        var pluginSource = Path.Combine(folder, "plugin-source");
+        FileModes.Set(pluginSource, "000");
+        try
+        {
+            var result = (await Create("Second.esp", folder, "UnlistedMod")).Refused();
+
+            Assert.Equal(PluginCreateRefusal.HoldsPluginSource, result.Refusal);
+            Assert.StartsWith($"Modbench cannot read the plugin source of '{folder}', so Second.esp was not created: ", result.Message, StringComparison.Ordinal);
+            Assert.Contains(pluginSource, result.Message, StringComparison.Ordinal);
+            Assert.False(File.Exists(Path.Combine(folder, "Second.esp")));
+        }
+        finally
+        {
+            FileModes.Set(pluginSource, "700");
+        }
     }
 
     [Fact]
