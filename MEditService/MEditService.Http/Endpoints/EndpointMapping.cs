@@ -119,7 +119,7 @@ internal static class EndpointMapping
         r => r switch
         {
             PluginCreateRefusal.FolderGone or PluginCreateRefusal.OriginNotAMod => 404,
-            PluginCreateRefusal.FileExists or PluginCreateRefusal.CompiledPlugin => 409,
+            PluginCreateRefusal.FileExists or PluginCreateRefusal.HoldsPluginSource => 409,
             PluginCreateRefusal.NotAPluginFile => 400,
             // Well-formed, and still not a plugin this game can load or a write the file system will take.
             _ => 422,
@@ -131,7 +131,7 @@ internal static class EndpointMapping
         refusal, RenameSourceRefusal.NoLoadOrder, message,
         r => r switch
         {
-            RenameSourceRefusal.NotAPluginFile or RenameSourceRefusal.TreeNameNotThePlugins => 400,
+            RenameSourceRefusal.NotAPluginFile => 400,
             RenameSourceRefusal.PluginNotLoaded => 404,
             // The request is sound; the plugin's present state refuses it until that state changes.
             RenameSourceRefusal.NotInAMod or RenameSourceRefusal.NameTaken => 409,
@@ -307,14 +307,6 @@ internal static class EndpointMapping
                 return Refusal(refusal, message);
             });
 
-    internal static IResult Answered(string gesture, ILogger logger, PluginAddress plugin, MoveLastWrittenResult result)
-    {
-        if (result.Refusal is not { } refusal) return Results.Ok(new FilesWritten(result.Written));
-
-        LogRefusal(logger, gesture, refusal, result.Message, plugin);
-        return Refusal(refusal, result.Message);
-    }
-
     internal static IResult Answered<T>(string gesture, ILogger logger, string sourceFolder, Answer<T, SourceFolderMoveRefused> answer)
     {
         if (answer.Holds(out var answered, out var refused)) return Results.Ok(answered);
@@ -334,7 +326,7 @@ internal static class EndpointMapping
         r => r switch
         {
             // The request is sound; the plugin's present state refuses it until that state changes.
-            RecordEditRefusal.PluginNotCompiledPlugin or RecordEditRefusal.PluginHasNoModFolder
+            RecordEditRefusal.PluginNotBuiltPlugin or RecordEditRefusal.PluginHasNoModFolder
                 or RecordEditRefusal.PluginSourceUnreadable or RecordEditRefusal.UnsavedChanges => 409,
             RecordEditRefusal.RecordNotFound or RecordEditRefusal.FieldNotFound or RecordEditRefusal.PluginNotInLoadOrder => 404,
             // The envelope itself could not be read as a write: the request is malformed.

@@ -40,13 +40,8 @@ internal sealed class SourceRepository : ISourceRepository
     /// <summary>This repository read through <paramref name="files"/>.</summary>
     internal SourceRepository Over(ISourceFiles files) => new(_sourceFolder, _release, _modName, files, _memory);
 
-    /// <summary>The repository over <paramref name="mod"/>'s source folder, or null when the folder is not
-    /// a source mod and so has no source tree to answer from.</summary>
-    internal static SourceRepository? Open(PluginProvider.FromMod mod, GameRelease release, SourceTreeMemory memory) =>
-        IsSourceMod(mod) ? Over(mod, release, memory) : null;
-
-    /// <summary>The repository over a mod's source folder, which refuses the last-written record of a plugin
-    /// another mod provides (ADR-0012): a repository knows only its folder.</summary>
+    /// <summary>The repository over a mod's source folder, which refuses a plugin another mod provides (ADR-0012): a
+    /// repository knows only its folder.</summary>
     internal static SourceRepository Over(PluginProvider.FromMod mod, GameRelease release, SourceTreeMemory memory) =>
         new(mod.SourceFolder ?? throw new InvalidOperationException($"'{mod.Name}' is not a source mod, so it has no source folder."),
             release, mod.Name, DiskFiles.Instance, memory);
@@ -64,12 +59,18 @@ internal sealed class SourceRepository : ISourceRepository
     internal static bool SourceReads(RegisteredPlugin plugin) =>
         plugin.Provider is PluginProvider.FromMod { SourceFolder: { } sourceFolder } && HoldsTreeFor(sourceFolder, plugin.Name);
 
-    /// <summary>Whether a source mod's plugin source holds a tree spelled as <paramref name="pluginFileName"/> without case, one that
-    /// reads or not; false when its plugin source cannot be listed.</summary>
-    internal static bool HoldsPluginSourceNamed(string sourceFolder, string pluginFileName) =>
-        IsSourceMod(sourceFolder)
-        && SourceFailure.Answer<IReadOnlyList<string>>(() => SourceRepositoryLayout.TreesNamedIn(sourceFolder, pluginFileName)).Holds(out var named, out _)
-        && named.Count > 0;
+    internal static bool HasPluginSource(RegisteredPlugin plugin) =>
+        plugin.Provider is PluginProvider.FromMod mod && PluginSourceIn(new PluginPlace(mod.Name, mod.Folder, mod.SourceFolder), plugin.Name) is not null;
+
+    /// <summary>What the mod source of <paramref name="place"/> holds for <paramref name="pluginFileName"/>: a tree spelled as it without
+    /// case, read or not, or its plugin source, when that cannot be listed to say it holds none.</summary>
+    internal static PluginSourceHeld? PluginSourceIn(PluginPlace place, string pluginFileName)
+    {
+        if (place.SourceFolder is not { } sourceFolder || !IsSourceMod(sourceFolder)) return null;
+        if (!SourceFailure.Answer(() => SourceRepositoryLayout.TreesNamedIn(sourceFolder, pluginFileName)).Holds(out var named, out var unlisted))
+            return new PluginSourceHeld(place.Name, unlisted.Reason);
+        return named.Count > 0 ? new PluginSourceHeld(place.Name, null) : null;
+    }
 
     internal static bool HoldsTreeFor(string sourceFolder, string pluginFileName) =>
         IsSourceMod(sourceFolder) && SourceRepositoryLayout.TreeNameIn(sourceFolder, pluginFileName).Holds(out _, out _);
@@ -331,33 +332,33 @@ internal sealed class SourceRepository : ISourceRepository
     public Answer<SourceChanges, SourceFailure> ChangesToRemove(PluginAddress plugin, RecordIdentity identity) =>
         SourceFailure.Answer(() => Writes.ChangesToRemove(Spelled(plugin), identity));
 
-    public SourceFailure? ReplaceSourceFrom(OwnWriteMark mark, PluginAddress plugin, IReadOnlyList<TreeFile> tree, string binarySha256) =>
+    public SourceFailure? ReplaceSourceFrom(OwnWriteMark mark, PluginAddress plugin, IReadOnlyList<TreeFile> tree) =>
         SourceFailure.Answer(() =>
         {
             mark.RequirePlugin(plugin);
             RefuseInASession();
             if (!TreeNameFor(plugin).Holds(out var folder, out var why) && why is SourceFailure.TwinFolders) throw SourceStopException.Of(why);
             var name = folder ?? plugin.Name;
-            Writes.ReplaceSourceFrom(name, SourceRepositoryLayout.PristineFilesOf(name, tree), binarySha256);
+            Writes.ReplaceSourceFrom(name, SourceRepositoryLayout.PristineFilesOf(name, tree));
         });
 
-    public Answer<IReadOnlyList<AsideTree>, SourceFailure> ReplaceSourceMovingAside(OwnWriteMark mark, PluginAddress plugin, IReadOnlyList<TreeFile> tree, string binarySha256) =>
+    public Answer<IReadOnlyList<AsideTree>, SourceFailure> ReplaceSourceMovingAside(OwnWriteMark mark, PluginAddress plugin, IReadOnlyList<TreeFile> tree) =>
         SourceFailure.Answer<IReadOnlyList<AsideTree>>(() =>
         {
             mark.RequirePlugin(plugin);
             RefuseInASession();
             _ = TreeNameFor(plugin);
             return Writes.ReplaceSourceMovingAside(
-                plugin.Name, SourceRepositoryLayout.TreesNamedIn(_sourceFolder, plugin.Name), SourceRepositoryLayout.PristineFilesOf(plugin.Name, tree), binarySha256);
+                plugin.Name, SourceRepositoryLayout.TreesNamedIn(_sourceFolder, plugin.Name), SourceRepositoryLayout.PristineFilesOf(plugin.Name, tree));
         });
 
-    public SourceFailure? CommitRepair(OwnWriteMark mark, PluginAddress plugin, TreeCommit baseline, TreeCommit repaired, string binarySha256) =>
+    public SourceFailure? CommitRepair(OwnWriteMark mark, PluginAddress plugin, TreeCommit baseline, TreeCommit repaired) =>
         SourceFailure.Answer(() =>
         {
             mark.RequirePlugin(plugin);
             RefuseInASession();
             if (!TreeNameFor(plugin).Holds(out var folder, out var why) && why is SourceFailure.TwinFolders) throw SourceStopException.Of(why);
-            Writes.CommitRepair(folder ?? plugin.Name, baseline, repaired, binarySha256);
+            Writes.CommitRepair(folder ?? plugin.Name, baseline, repaired);
         });
 
     public Answer<SourceChanges?, SourceFailure> ChangesToRenameSource(PluginAddress plugin, string newName) =>
@@ -387,8 +388,6 @@ internal sealed class SourceRepository : ISourceRepository
                 : new SourceChanges(held, [], []);
         });
 
-    public string TreeNameOf(PluginAddress plugin) => Spelled(plugin).Name;
-
     /// <summary>Requires <paramref name="mark"/> to hold the plugin whose tree holds <paramref name="path"/>, or, outside
     /// every tree, each plugin the folder sources.</summary>
     internal void RequireWritten(OwnWriteMark mark, string path)
@@ -396,27 +395,6 @@ internal sealed class SourceRepository : ISourceRepository
         if (SourceRepositoryLayout.TreeFolderHolding(_sourceFolder, Path.GetFullPath(Path.Combine(_sourceFolder, path))) is { } tree)
             mark.RequirePlugin(new PluginAddress(tree, _modName));
         else mark.RequireSourceFolder(_sourceFolder);
-    }
-
-    public SourceFailure? MoveLastWrittenTo(OwnWriteMark mark, string treeName, string newName)
-    {
-        mark.RequireSourceFolder(SourceFolder);
-        RefuseInASession();
-        return SourceFailure.Answer(() => Writes.MoveLastWritten(treeName, newName));
-    }
-
-    public Answer<bool, SourceFailure> WriteBinary(OwnWriteMark mark, PluginAddress plugin, string binarySha256, Action write)
-    {
-        mark.RequirePlugin(plugin);
-        RefuseInASession();
-        var name = Spelled(plugin).Name;
-        return SourceFailure.Answer(() => _git.WriteBinary(name, binarySha256, write));
-    }
-
-    public Answer<IReadOnlyList<string>, SourceFailure> LastWrittenBinarySha256s(PluginAddress plugin)
-    {
-        var name = Spelled(plugin).Name;
-        return SourceFailure.Answer(() => _git.LastWrittenBinarySha256s(name));
     }
 
     // A session writes nothing, and these verbs write the disk themselves.

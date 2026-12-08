@@ -12,7 +12,7 @@ internal static class BsaWriter
     private const uint FirstVersion = 104;
     private const int HeaderLength = 36;
     private const int FileRecordLength = 16;
-    private const long CompressionFlipBit = 1 << 30;
+    private const uint CompressionFlipBit = 1 << 30;
 
     private static readonly Encoding Windows1252 = CodePagesEncodingProvider.Instance.GetEncoding(
         1252, EncoderFallback.ExceptionFallback, DecoderFallback.ExceptionFallback) ?? throw new InvalidOperationException("Windows-1252 is missing.");
@@ -132,10 +132,12 @@ internal static class BsaWriter
         var offset = checked((uint)output.Position);
         RefuseASizeTheFlagBitReads(file, content.Length);
         if ((archiveFlags & BsaFlags.EmbeddedNames) != 0) WriteEmbeddedName(output, file);
-        if ((archiveFlags & BsaFlags.Compressed) == 0)
+        var compressedArchive = (archiveFlags & BsaFlags.Compressed) != 0;
+        if (!compressedArchive || BsaFlags.StoredRaw(file))
         {
             content.CopyTo(output);
-            return (checked((uint)(output.Position - offset)), offset);
+            var size = checked((uint)(output.Position - offset));
+            return (compressedArchive ? size | CompressionFlipBit : size, offset);
         }
 
         using (var writer = new BinaryWriter(output, Encoding.UTF8, leaveOpen: true))

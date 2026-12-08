@@ -140,7 +140,7 @@ public sealed class EditRecordTraceTests : HostedTests
             [(records[0], OtherPlugin), (records[1], OtherPlugin)],
             answer.GetProperty("applied").EnumerateArray().Select(CopiedInto).ToArray());
         Assert.Equal(
-            [(records[0], NonCompiledPlugin, "PluginNotCompiledPlugin"), (records[1], NonCompiledPlugin, "PluginNotCompiledPlugin")],
+            [(records[0], NonCompiledPlugin, "PluginNotBuiltPlugin"), (records[1], NonCompiledPlugin, "PluginNotBuiltPlugin")],
             answer.GetProperty("refused").EnumerateArray().Select(RefusedFrom).ToArray());
         await Client.NextCheck(fx);
         await Waits.ReachedAsync(

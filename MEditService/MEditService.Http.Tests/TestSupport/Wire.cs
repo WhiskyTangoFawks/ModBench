@@ -155,6 +155,17 @@ internal static class Wire
         return response;
     }
 
+    /// <summary>A rename's plugin source as Modbench renames it: mEdit answers the changes, and each move, deletion and document
+    /// is saved. The answer is mEdit's.</summary>
+    internal static async Task<HttpResponseMessage> SaveRenameSource(this HttpClient client, string name, string origin, string newName)
+    {
+        var response = await client.PostAsJsonAsync("/plugins/rename-source-changes", new { origin, name, newName, namedByFileName = true });
+        if (!response.IsSuccessStatusCode) return response;
+
+        Save(await Changes(response));
+        return response;
+    }
+
     // Read as text, which the content keeps, so the caller can still read the answer.
     private static async Task<JsonElement> Changes(HttpResponseMessage response) =>
         JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement;
@@ -251,10 +262,13 @@ internal static class Wire
             [new LoadOrderEntry(plugin, copied, "ReadingMod", Line: 0, Enabled: true, Winning: true)]))
             .EnsureSuccessStatusCode();
 
-        return (await client.Record(formKey)).GetProperty("fields").EnumerateArray()
+        return await client.HeightMax(formKey);
+    }
+
+    internal static async Task<double> HeightMax(this HttpClient client, string formKey) =>
+        (await client.Record(formKey)).GetProperty("fields").EnumerateArray()
             .Single(f => f.GetProperty("metadata").GetProperty("name").GetString() == "HeightMax")
             .GetProperty("value").GetDouble();
-    }
 
     internal static async Task<JsonElement> Body(this HttpResponseMessage response) =>
         await response.Content.ReadFromJsonAsync<JsonElement>();
@@ -280,15 +294,11 @@ internal static class Wire
     internal static async Task PluginReportsCompiledPlugin(this HttpClient client, string name)
     {
         await Waits.ReachedAsync(
-            async () => (await client.Plugin(name)).GetProperty("isCompiledPlugin").GetBoolean(),
+            async () => (await client.Plugin(name)).GetProperty("hasPluginSource").GetBoolean(),
             $"{name} reported a compiled plugin after init");
         var status = await client.GetFromJsonAsync<JsonElement>("/load-order/status");
         await client.AwaitTerminalLoadOrderStatus(status.GetProperty("version").GetInt64());
     }
-
-    internal static async Task<bool> ChangedOutside(this HttpClient client, string name) =>
-        (await client.GetFromJsonAsync<JsonElement>("/plugins/indexing")).EnumerateArray()
-            .Any(plugin => plugin.GetProperty("name").GetString() == name && plugin.GetProperty("changedOutside").GetBoolean());
 
     internal static Task<long> Sequence(this HttpClient client) =>
         client.GetFromJsonAsync<long>("/load-order/sequence");

@@ -27,6 +27,7 @@ import { mo2Installation } from './mo2Installation';
 import { readInstance } from '../instanceReading';
 import { askedRunning, mo2Reads, readingSource } from './mo2Reads';
 import type { FileProblems } from '../../ports/fileProblems';
+import type { Log } from '../../ports/log';
 import { packageFilesWriter } from '../fileContents/packageFiles';
 import { hashIndex } from '../fileContents/hashIndex';
 import { dataFileReads } from '../gameFolder/dataFileReads';
@@ -35,7 +36,7 @@ import { hashIndexDir, modlistFile, modsDir, profilesDir, settingsFile } from '.
 import { MOD_META_FILE_NAME } from './codecs/metaIni';
 import { parseModlist } from './codecs/modlistText';
 import { textByStamp } from '../files';
-import { trashingReplaced } from '../trashingReplaced';
+import { buildFoldersOn } from '../buildFolders';
 import { gamePlaceOf } from '../gameFolder/gamePlace';
 import { overlappedGameRoot } from '../gameFolder/pathWithin';
 import type { HostGit } from '../../ports/repository';
@@ -57,6 +58,7 @@ export interface Mo2InstanceOptions {
   watcherExclude: WatcherExclude;
   hostGit: HostGit<unknown>;
   machine: Machine;
+  log: Log;
 }
 
 /** Structural presence only, never file contents: an instance with a corrupt `modlist.txt` still
@@ -67,7 +69,7 @@ export function isMo2Instance(root: string): boolean {
 }
 
 export function mo2InstanceAdapter(options: Mo2InstanceOptions, publisherFile: ConfigurationFile | undefined): ManagerAdapter {
-  const { instanceRoot, installationFileReader, fileProblems, fomodEngine, deployedPath, machine } = options;
+  const { instanceRoot, installationFileReader, fileProblems, fomodEngine, deployedPath, machine, log } = options;
   const context = mo2Context(options);
   const hashes = hashIndex(hashIndexDir(instanceRoot), installationFileReader, fileProblems);
   const source = readingSource(context, publisherFile, deployedPath);
@@ -76,9 +78,11 @@ export function mo2InstanceAdapter(options: Mo2InstanceOptions, publisherFile: C
   const showUnfiltered = unfilteredShown(context, publisherFile, fileProblems);
   const followSourceModLines = sourceModLinesFollowed(instanceRoot, fileProblems);
   const followPathTokens = pathTokensFollowed(context, gameFolder, publisherFile);
+  const { recoveredIn, ...buildFolders } = buildFoldersOn(machine, fileProblems, log, [MOD_META_FILE_NAME]);
   const adapter: ManagerAdapter = {
     names: source.names,
     reading: async (reread, landed) => {
+      await recoveredIn(modsDir(instanceRoot));
       const reading = await readInstance(source, reread, landed);
       await reading.trustingKept(() => Promise.all([showUnfiltered(), followPathTokens(), followSourceModLines()]));
       return reading;
@@ -101,7 +105,7 @@ export function mo2InstanceAdapter(options: Mo2InstanceOptions, publisherFile: C
     foldersInReach: (folders) => foldersInReach(instanceRoot, folders),
     filesHeldByGit: (folders) => filesHeldByGit(instanceRoot, folders),
     unheldFolderValue: async (folder) => unheldFolderValueOver(adapter, (await filesHeldByGit(instanceRoot, [folder])).get(folder) ?? [], folder),
-    trashingReplaced,
+    ...buildFolders,
     modValue: (folder, asked, heldByGit) => modValueOver(adapter, folder, asked, heldByGit),
     subscribe: (listener) => context.watch.subscribe(listener),
   };

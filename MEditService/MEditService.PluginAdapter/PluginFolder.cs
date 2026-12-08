@@ -12,10 +12,18 @@ internal static class PluginFolder
     /// there is none.</summary>
     internal static string? HeldAt(string path)
     {
-        var folder = Path.GetDirectoryName(path) ?? throw new InvalidOperationException($"Expected '{path}' to have a parent directory.");
-        if (!Directory.Exists(folder)) return null;
         var name = Path.GetFileName(path);
-        var held = Directory.EnumerateFiles(folder).Select(Path.GetFileName).Where(held => string.Equals(held, name, StringComparison.OrdinalIgnoreCase)).ToList();
+        var held = AllHeldAt(path);
         return held.Contains(name) ? name : held.FirstOrDefault();
+    }
+
+    /// <summary>The name of each file in <paramref name="path"/>'s folder spelled as its name without case, which a folder
+    /// whose file system minds case can hold more than one of.</summary>
+    internal static List<string> AllHeldAt(string path)
+    {
+        var folder = Path.GetDirectoryName(path) ?? throw new InvalidOperationException($"Expected '{path}' to have a parent directory.");
+        if (!Directory.Exists(folder)) return [];
+        var name = Path.GetFileName(path);
+        return [.. Directory.EnumerateFiles(folder).Select(Path.GetFileName).OfType<string>().Where(held => string.Equals(held, name, StringComparison.OrdinalIgnoreCase))];
     }
 }

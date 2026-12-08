@@ -581,17 +581,14 @@ public sealed class ProblemsPanelTests : IDisposable
     }
 
     [Fact]
-    public void APluginWhosePluginSourceIsMissing_IsAnsweredWithNoProblems()
+    public void APluginItsBuiltModsPluginSourceHoldsNoFolderFor_IsNotAnswered()
     {
         var plugin = new Plugin("NoSource.esp");
         Build(plugin);
         Directory.Delete(PluginSourceRoot.In(Entry(plugin).ModFolderOf(), plugin.Name), recursive: true);
         using var index = Indexes.Reconciled(Fixture);
 
-        var answer = Assert.Single(Ready(index));
-
-        Assert.Empty(answer.Problems);
-        Assert.Null(answer.Failure);
+        Assert.Empty(Ready(index));
     }
 
     [Fact]

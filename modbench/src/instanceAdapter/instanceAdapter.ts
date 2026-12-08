@@ -65,6 +65,9 @@ export interface Machine {
   documentsFolder(): Promise<string>;
   /** The name of each running process, as the platform names it. */
   processes(): Promise<string[]>;
+  /** What tells the process running as `pid` from every other that ran as it, undefined when none runs as it; rejects
+   *  when the platform does not say. */
+  processIdentity(pid: number): Promise<string | undefined>;
 }
 
 /** One place Modbench looked for the game folder, and what it found there. */
@@ -733,8 +736,9 @@ export interface TakenNames {
 }
 
 export interface InstanceAdapter extends DataFileReads {
-  /** The instance in one generation, reading again what `reread` asks for. An empty mod order is read again after a settle,
-   *  as another tool may be mid-write. Each fact is held against `landed`, what the value last landed from. */
+  /** The instance in one generation, reading again what `reread` asks for, held against `landed`. An empty mod order is
+   *  read again after a settle. The first recovers cut-off swaps (ADR-0003); later ones clear problems whose cause is
+   *  gone. */
   reading(reread?: Reread, landed?: InstanceReading): Promise<InstanceReading>;
   /** The profile the mod manager's configuration selects now. */
   activeProfile(): Promise<string>;
@@ -974,11 +978,17 @@ export interface InstanceAdapter extends DataFileReads {
   /** Writes each file at its forward-slash path in `folder`, a folder a manifest builds, with its package's bytes, trashing
    *  the file it replaces. Rejects a path out of the folder, links resolved; a failed write keeps those before. */
   writeFilesIn(folder: string, files: readonly { readonly path: string; readonly from: PackageFile }[], trash: MoveToTrash): Promise<void>;
-  /** Trashes each file at the forward-slash `paths` in `folder`, a copy taking its place, then runs `write`. A file the
-   *  trash refuses is named with why, and `write` does not run. */
-  trashingReplaced<T>(folder: string, paths: readonly string[], trash: MoveToTrash, write: () => Promise<T>): Promise<
-    { readonly answer: T } | { readonly notTrashed: string }
-  >;
+  /** An empty folder named as `modFolder` to build it in, beside the folder a link names, hidden from the instance's watch,
+   *  index, git, publisher and mod manager. It first puts back what a cut-off swap set aside. */
+  buildFolderFor(modFolder: string): Promise<string>;
+  /** Puts `built` in place of `modFolder`, the mod manager's files and each at `kept` moved in, then moves each at
+   *  `unchanged` over its copy. Answers the old folder, under its name, when it holds a file, or why not. */
+  swapFolder(modFolder: string, built: string, kept: readonly string[], unchanged: readonly string[]): Promise<{ readonly aside?: string } | { readonly refused: string; readonly strandedAt?: string }>;
+  /** Puts the old folder `swapFolder` answered back in place of `modFolder`, with each file the swap moved and each in
+   *  its place the build did not make as it made it; answers why not. */
+  unswapFolder(modFolder: string, aside: string): Promise<string | undefined>;
+  /** Removes a folder `buildFolderFor` made, and all it holds. */
+  removeBuildFolder(built: string): Promise<void>;
   /** Puts the package's files, a FOMOD's as `fomod` answers it, in a new folder or the mod's own, trashing each file an
    *  upgrade replaces or removes. Rejects with why: a new folder goes; an upgrade stays. */
   install(installed: InstallPackage, target: InstallTarget, trash: MoveToTrash, fomod?: FomodAnswer): Promise<InstallOutcome>;

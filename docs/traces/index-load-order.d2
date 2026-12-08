@@ -62,7 +62,7 @@ written: "each write of mEdit's own to a system of record" {
   indexer -> commands: "held, or why not, per plugin" {class: edit}
 }
 codec -> indexer: schema {class: query}
-sourceadapter -> indexer: documents (a compiled plugin) {class: query}
+sourceadapter -> indexer: documents (a plugin with plugin source) {class: query}
 pluginadapter -> indexer: "bytes (no source, or plugin source unreadable)" {class: query}
 indexer -> store: rows {class: query}
 loadorder -> indexer: the active plugins {class: query}

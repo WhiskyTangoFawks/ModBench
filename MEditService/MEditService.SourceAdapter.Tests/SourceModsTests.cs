@@ -139,22 +139,23 @@ public sealed class SourceRepositoryIsSourceModTests : IDisposable
         Assert.Equal(isSourceMod, TestAdapters.Source().IsSourceMod(made(_sourceFolder)));
     }
 
-    public static TheoryData<string, Action<string, string>, bool, bool> Plugins => new()
+    public static TheoryData<string, Action<string, string>, bool, bool, bool> Plugins => new()
     {
-        { "its source folder holds a repository and its tree", (_, source) => MakeTree(CommitOnMain(source)), true, true },
-        { "its source folder holds a repository and no tree for it", (_, source) => CommitOnMain(source), true, false },
-        { "its source folder holds a tree and no repository", (_, source) => MakeTree(source), false, false },
-        { "its mod's own folder holds the repository and the tree", (mod, _) => MakeTree(CommitOnMain(mod)), false, false },
+        { "its source folder holds a repository and its tree", (_, source) => MakeTree(CommitOnMain(source)), true, true, true },
+        { "its source folder holds a repository and no tree for it", (_, source) => CommitOnMain(source), true, false, false },
+        { "its source folder holds a tree and no repository", (_, source) => MakeTree(source), false, false, false },
+        { "its mod's own folder holds the repository and the tree", (mod, _) => MakeTree(CommitOnMain(mod)), false, false, false },
     };
 
     [Theory]
     [MemberData(nameof(Plugins))]
-    public void APlugin_IsOfASourceMod_AndItsSourceReads_OnlyFromItsModsSourceFolder(
-        string _, Action<string, string> made, bool isSourceMod, bool reads)
+    public void APlugin_IsOfASourceMod_HasPluginSource_AndItsSourceReads_OnlyFromItsModsSourceFolder(
+        string _, Action<string, string> made, bool isSourceMod, bool hasPluginSource, bool reads)
     {
         made(_modFolder, _sourceFolder);
 
-        Assert.Equal((isSourceMod, reads), (TestAdapters.Source().IsSourceMod(Registered), TestAdapters.Source().SourceReads(Registered)));
+        var source = TestAdapters.Source();
+        Assert.Equal((isSourceMod, hasPluginSource, reads), (source.IsSourceMod(Registered), source.HasPluginSource(Registered), source.SourceReads(Registered)));
     }
 
     [Fact]
@@ -208,6 +209,24 @@ public sealed class SourceModsOfAPluginNamedInAnotherCaseTests : TreeOfAPluginNa
         }
     }
 
+    [Fact, Kind(Kinds.Posix)]
+    public void APluginSourceThatCannotBeListed_HoldsPluginSourceForThePlugin_SinceItCannotSayItHoldsNone_AndItsPlaceSaysWhy()
+    {
+        var sources = Path.Combine(_modFolder, "plugin-source");
+        FileModes.Set(sources, "000");
+        try
+        {
+            Assert.True(TestAdapters.Source().HasPluginSource(Registered(AsTreeNamesIt)));
+            var held = Assert.Single(TestAdapters.Source().PlacesHoldingPluginSourceOf([new PluginPlace(TestMod.Name, _modFolder, _modFolder)], TreeName));
+            Assert.Equal(TestMod.Name, held.Place);
+            Assert.Contains(sources, held.WhyUnreadable, StringComparison.Ordinal);
+        }
+        finally
+        {
+            FileModes.Set(sources, "700");
+        }
+    }
+
     [Fact]
     public void APluginSourceThatIsAFile_DoesNotRead_NotAThrow()
     {
@@ -236,11 +255,19 @@ public sealed class SourceModsOfAPluginNamedInAnotherCaseTests : TreeOfAPluginNa
     }
 
     [Fact, Kind(Kinds.Posix)]
+    public void APluginWithTwinTreesNeitherSpelledAsTheLoadOrderNamesIt_HasPluginSource()
+    {
+        MakeTwinOfTheTreeIn(Recased.Name);
+
+        Assert.True(TestAdapters.Source().HasPluginSource(Registered(new PluginAddress("fixture.esp", TestMod.Name))));
+    }
+
+    [Fact, Kind(Kinds.Posix)]
     public void TwinTreesNeitherSpelledAsTheLoadOrderNamesIt_AreStillPluginSourceItsModHolds()
     {
         MakeTwinOfTheTreeIn(Recased.Name);
 
-        Assert.Equal([TestMod.Name], TestAdapters.Source().PlacesHoldingPluginSourceOf([new PluginPlace(TestMod.Name, _modFolder, _modFolder)], "fixture.esp"));
+        Assert.Equal([new PluginSourceHeld(TestMod.Name, null)], TestAdapters.Source().PlacesHoldingPluginSourceOf([new PluginPlace(TestMod.Name, _modFolder, _modFolder)], "fixture.esp"));
     }
 
     [Fact, Kind(Kinds.Posix)]
@@ -309,15 +336,6 @@ public sealed class SourceModsInTheInstanceRepositoryTests : SourceModInTheInsta
         File.WriteAllText(Path.Combine(outside, "build.json"), "{}");
 
         Assert.False(TestAdapters.Source().IsSourceMod(outside));
-    }
-}
-
-public sealed class FolderThatIsNoSourceModTests : SourceModOfAFlatRecord
-{
-    [Fact]
-    public void AFolderThatIsNoSourceMod_OpensNoRepository()
-    {
-        Assert.Null(TestAdapters.Source().Open(TestMod.In(_modFolder), GameRelease.Fallout4));
     }
 }
 

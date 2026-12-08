@@ -8,9 +8,9 @@ using Microsoft.Extensions.Logging;
 
 namespace MEditService.Commands.Build;
 
-/// <summary>A plugin whose source an init commits as <paramref name="Baseline"/>, not as decompile reads it, the binary
-/// <paramref name="OriginalSha256"/> names, and the commit after the init that repairs it.</summary>
-internal sealed record RepairedInInit(RegisteredPlugin Plugin, IReadOnlyList<TreeFile> Baseline, string OriginalSha256, TreeCommit Repaired);
+/// <summary>A plugin whose source an init commits as <paramref name="Baseline"/>, not as decompile reads it, and the
+/// commit after the init that repairs it.</summary>
+internal sealed record RepairedInInit(RegisteredPlugin Plugin, IReadOnlyList<TreeFile> Baseline, TreeCommit Repaired);
 
 /// <summary>Version in git's init of a mod's source folder, which decompile and repair makes too: each plugin through
 /// the round-trip gate, the assets and its build file (ADR-0016), all written, or nothing.</summary>
@@ -37,14 +37,14 @@ internal sealed class ModInit(ILogger logger, ISourceAdapter source, IModFolderR
                 $"'{toCommit.SourceFolder.Path}' already holds a repository with no main branch, made outside Modbench.");
         }
 
-        var verified = new List<(IReadOnlyList<TreeFile> Tree, DecompiledPlugin Plugin)>();
+        var verified = new List<(IReadOnlyList<TreeFile> Tree, PluginAddress Plugin)>();
         var refused = new List<ItemRefused<PluginAddress, VersionInGitRefusal>>();
         foreach (var plugin in provided.Where(plugin => !leftOut.Contains(plugin.Key)))
         {
             cancel.ThrowIfCancellationRequested();
             if (repair is { } repaired && PluginAddress.Comparer.Equals(repaired.Plugin.Key, plugin.Key))
             {
-                verified.Add((repaired.Baseline, new DecompiledPlugin(plugin.Key, repaired.OriginalSha256)));
+                verified.Add((repaired.Baseline, plugin.Key));
                 continue;
             }
             setPhase(VersionInGitPhase.Parsing);
@@ -52,7 +52,7 @@ internal sealed class ModInit(ILogger logger, ISourceAdapter source, IModFolderR
                 loadOrder, plugin, toCommit.ModFolder, onParsed: () => setPhase(VersionInGitPhase.Serializing), cancel);
             if (decompiled.Source is { } read)
             {
-                verified.Add((read.Files, new DecompiledPlugin(plugin.Key, read.BinarySha256)));
+                verified.Add((read.Files, plugin.Key));
             }
             else
             {
@@ -82,7 +82,7 @@ internal sealed class ModInit(ILogger logger, ISourceAdapter source, IModFolderR
             return Refused(VersionInGitRefusal.CommitFailed, $"'{toCommit.Name}' was not put under git: {failure.Reason}");
         }
 
-        return ItemAnswer<VersionInGitRefusal, IReadOnlyList<PluginAddress>>.Landed([.. verified.Select(v => v.Plugin.Address)]);
+        return ItemAnswer<VersionInGitRefusal, IReadOnlyList<PluginAddress>>.Landed([.. verified.Select(v => v.Plugin)]);
     }
 
     internal static List<RegisteredPlugin> ProvidedBy(LoadOrderSnapshot loadOrder, string modName) =>
@@ -94,7 +94,7 @@ internal sealed class ModInit(ILogger logger, ISourceAdapter source, IModFolderR
 
     // The adapter writes nothing when any of it fails (plugins.md, Version in git, story 5).
     private SourceFailure? Commit(
-        OwnWriteMark mark, ModToVersionInGit toCommit, List<(IReadOnlyList<TreeFile> Tree, DecompiledPlugin Plugin)> verified, List<FileToCopy> assets, RepairedInInit? repair)
+        OwnWriteMark mark, ModToVersionInGit toCommit, List<(IReadOnlyList<TreeFile> Tree, PluginAddress Plugin)> verified, List<FileToCopy> assets, RepairedInInit? repair)
     {
         var made = toCommit.SourceFolder;
         if (logger.IsEnabled(LogLevel.Information))

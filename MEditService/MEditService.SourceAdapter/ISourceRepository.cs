@@ -85,36 +85,17 @@ public interface ISourceRepository : ISourceRepositoryReads
     /// file already holds a name one moves to.</summary>
     Answer<SourceChanges?, SourceFailure> ChangesToMoveFiles(IReadOnlyList<SourceMove> moves);
 
-    /// <summary>The name the plugin's tree folder is spelled with, which is what Modbench's last write of the
-    /// plugin is filed under.</summary>
-    string TreeNameOf(PluginAddress plugin);
-
-    /// <summary>The plugin's source in the working tree becomes <paramref name="tree"/>, the whole-mod door's,
-    /// and the last-compile ref names only the binary it was read from. A failure leaves both as they
-    /// were.</summary>
-    SourceFailure? ReplaceSourceFrom(OwnWriteMark mark, PluginAddress plugin, IReadOnlyList<TreeFile> tree, string binarySha256);
+    /// <summary>The plugin's source in the working tree becomes <paramref name="tree"/>, the whole-mod door's. A failure
+    /// leaves it as it was.</summary>
+    SourceFailure? ReplaceSourceFrom(OwnWriteMark mark, PluginAddress plugin, IReadOnlyList<TreeFile> tree);
 
     /// <summary>As <see cref="ReplaceSourceFrom"/>, but each tree folder named for the plugin, in any case, is first moved
     /// aside whole. Answers each one's path now and the path it had, in the source folder.</summary>
-    Answer<IReadOnlyList<AsideTree>, SourceFailure> ReplaceSourceMovingAside(OwnWriteMark mark, PluginAddress plugin, IReadOnlyList<TreeFile> tree, string binarySha256);
+    Answer<IReadOnlyList<AsideTree>, SourceFailure> ReplaceSourceMovingAside(OwnWriteMark mark, PluginAddress plugin, IReadOnlyList<TreeFile> tree);
 
     /// <summary>The plugin's source alone committed on the checked-out branch as <paramref name="baseline"/>, then
-    /// <paramref name="repaired"/>, all or nothing, each unless the branch holds it. The last-compile ref then names
-    /// <paramref name="binarySha256"/>.</summary>
-    SourceFailure? CommitRepair(OwnWriteMark mark, PluginAddress plugin, TreeCommit baseline, TreeCommit repaired, string binarySha256);
-
-    /// <summary>What Modbench last wrote for the plugin, filed under <paramref name="treeName"/>, becomes
-    /// <paramref name="newName"/>'s. A failure leaves it where it was.</summary>
-    SourceFailure? MoveLastWrittenTo(OwnWriteMark mark, string treeName, string newName);
-
-    /// <summary>Runs <paramref name="write"/>, recording <paramref name="binarySha256"/> as the one last
-    /// written; an interrupted write leaves the old and new (ADR-0003). Git failing before the write
-    /// answers why, with nothing written; after it, false.</summary>
-    Answer<bool, SourceFailure> WriteBinary(OwnWriteMark mark, PluginAddress plugin, string binarySha256, Action write);
-
-    /// <summary>Every binary hash Modbench last wrote for the plugin: one, or several while a write
-    /// was interrupted. Empty when none is recorded.</summary>
-    Answer<IReadOnlyList<string>, SourceFailure> LastWrittenBinarySha256s(PluginAddress plugin);
+    /// <paramref name="repaired"/>, all or nothing, each unless the branch holds it.</summary>
+    SourceFailure? CommitRepair(OwnWriteMark mark, PluginAddress plugin, TreeCommit baseline, TreeCommit repaired);
 }
 
 /// <summary>A commit of one plugin's source: the whole-mod door's tree, and the commit's message.</summary>

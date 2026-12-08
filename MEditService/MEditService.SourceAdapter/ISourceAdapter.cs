@@ -17,13 +17,21 @@ public interface ISourceAdapter
     /// repository of its own whose <c>main</c> exists, or none, in a repository whose index holds the build file.</summary>
     bool IsSourceMod(string sourceFolder);
 
-    /// <summary>Of <paramref name="places"/>, the name of each whose plugin source holds <paramref name="pluginFileName"/>, compared without
-    /// case, with or without its plugin file.</summary>
-    IReadOnlyList<string> PlacesHoldingPluginSourceOf(IReadOnlyList<PluginPlace> places, string pluginFileName);
+    /// <summary>Whether the plugin has plugin source, read or not: its mod source's plugin source holds a folder for it, or
+    /// cannot be listed to say it holds none (plugins.md, A row, Plugin).</summary>
+    bool HasPluginSource(RegisteredPlugin plugin);
+
+    /// <summary>Of <paramref name="places"/>, each whose plugin source holds <paramref name="pluginFileName"/> by the rule of
+    /// <see cref="HasPluginSource"/>, compared without case, with or without its plugin file.</summary>
+    IReadOnlyList<PluginSourceHeld> PlacesHoldingPluginSourceOf(IReadOnlyList<PluginPlace> places, string pluginFileName);
 
     /// <summary>Why the plugin's source does not read though its mod is a source mod: no folder, twin folders, or an unlistable plugin
     /// source. Null when it reads, and when its mod is not a source mod.</summary>
     SourceFailure? WhySourceDoesNotRead(RegisteredPlugin plugin);
+
+    /// <summary>The plugin's folder in its mod source's plugin source, as the load order spells it, there or not; null when no
+    /// mod source provides it.</summary>
+    string? PluginSourceFolderOf(RegisteredPlugin plugin);
 
     /// <summary>The reads over the source folder of the mod providing <paramref name="plugin"/>, tree or not; null
     /// when no source mod provides it. One serves a batch, so what it learns of the tree is learned once.</summary>
@@ -32,12 +40,8 @@ public interface ISourceAdapter
     /// <summary>The reads over <paramref name="plugin"/>'s source tree; null when it has none that reads.</summary>
     ISourceRepositoryReads? TreeOf(RegisteredPlugin plugin, GameRelease release);
 
-    /// <summary>The repository over <paramref name="provider"/>'s source folder, or null when the folder is not a source mod and so
-    /// has no source tree to answer from.</summary>
-    ISourceRepository? Open(PluginProvider.FromMod provider, GameRelease release);
-
-    /// <summary>The repository over <paramref name="provider"/>'s source folder, source mod or not. It refuses the last-written
-    /// record of a plugin another mod provides (ADR-0012): a repository knows only its folder.</summary>
+    /// <summary>The repository over <paramref name="provider"/>'s source folder, source mod or not. It refuses a plugin
+    /// another mod provides (ADR-0012): a repository knows only its folder.</summary>
     ISourceRepository OverFolder(PluginProvider.FromMod provider, GameRelease release);
 
     /// <summary>A session over <paramref name="provider"/>'s source folder, reading each of <paramref name="held"/>'s texts in
@@ -74,7 +78,7 @@ public interface ISourceAdapter
     /// <summary>A source folder in the repository <paramref name="heldIn"/> names, and the mod folder's manifest: one commit,
     /// <c>Init &lt;mod&gt;</c>, of the source folder, and in the instance repository that manifest, then any repair.</summary>
     SourceFailure? Init(OwnWriteMark mark,
-        string sourceFolder, byte[] buildFile, IReadOnlyList<(IReadOnlyList<TreeFile> Tree, DecompiledPlugin Plugin)> plugins,
+        string sourceFolder, byte[] buildFile, IReadOnlyList<(IReadOnlyList<TreeFile> Tree, PluginAddress Plugin)> plugins,
         IReadOnlyList<FileToCopy> assets, bool commit, (PluginAddress Plugin, TreeCommit Commit)? repair, RootFile? manifest, IReadOnlyList<string> ignored,
         SourceModIn heldIn, ModFolderManifest? modFolderManifest);
 
@@ -103,6 +107,9 @@ public interface ISourceAdapter
     Answer<SourceChanges, SourceFailure> ChangesToMoveSourceFolder(string sourceFolder, string movedTo, IReadOnlyList<SourceMove> files);
 
     /// <summary>What git holds of the source folder <paramref name="sourceFolder"/> follows it to <paramref name="movedTo"/>:
-    /// its index entries, staged as they were, the refs of what Modbench last wrote, and a submodule's work tree.</summary>
+    /// its index entries, staged as they were, and a submodule's work tree.</summary>
     SourceFailure? FollowSourceFolderMove(OwnWriteMark mark, string sourceFolder, string movedTo);
 }
+
+/// <summary>A place whose plugin source holds a plugin's, and why it cannot be listed when it cannot (Never silently wrong).</summary>
+public sealed record PluginSourceHeld(string Place, string? WhyUnreadable);

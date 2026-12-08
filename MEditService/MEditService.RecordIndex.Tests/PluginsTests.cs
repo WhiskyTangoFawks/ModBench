@@ -120,7 +120,7 @@ public sealed class CompiledPluginReadTests : IDisposable
     [InlineData("Plain.esp", "PlainMod", false)]
     public void APluginRow_SaysWhetherItIsDerivedFromItsSourceTree(string name, string origin, bool compiled)
     {
-        Assert.Equal(compiled, _index.PluginResponseOf(new PluginAddress(name, origin))?.IsCompiledPlugin);
+        Assert.Equal(compiled, _index.PluginResponseOf(new PluginAddress(name, origin))?.HasPluginSource);
     }
 
     [Fact]
@@ -216,19 +216,18 @@ public sealed class IndexedAsOnDiskTests
     }
 
     [Fact]
-    public void EveryPluginsIndexState_NamesAPluginMEditFailedToRead_WithItsReason_AndThatItWasChangedOutside()
+    public void EveryPluginsIndexState_NamesAPluginMEditFailedToRead_WithItsReason()
     {
         var holder = new LoadOrderHolder();
-        using var data = new PluginFixtureBuilder("index-of-plugins-changed-outside").WithPlugin("Patch.esp").Build();
+        using var data = new PluginFixtureBuilder("index-of-plugins-failed").WithPlugin("Patch.esp").Build();
         using var index = Indexes.Open(holder, new FailsToRead());
         index.Reconcile(holder, data.DataFolder, data.Plugins, GameRelease.Fallout4, data.InstanceRoot);
-        index.Queries.SetChangedOutside(Patch.Origin, [Patch.Name]);
 
         var plugin = Assert.Single(index.Queries.GetPluginsIndexing().Value());
 
         Assert.Equal(
-            ("Patch.esp", IndexOfPluginState.Failed, index.Status.Failures.Single().Reason, true),
-            (plugin.Name, plugin.State, plugin.Reason, plugin.ChangedOutside));
+            ("Patch.esp", IndexOfPluginState.Failed, index.Status.Failures.Single().Reason),
+            (plugin.Name, plugin.State, plugin.Reason));
     }
 
     [Fact]
@@ -390,18 +389,18 @@ public class PluginFactsTests
 [Collection(TwoNpcsCollection.Name)]
 public sealed class CompiledPluginRowTests(TwoNpcsAndBuiltPlugins.TwoNpcs shared) : TwoNpcsAndBuiltPlugins(shared)
 {
-    private sealed record CompiledPluginRow(bool IsCompiledPlugin, bool PluginSourceUnreadable);
+    private sealed record CompiledPluginRow(bool HasPluginSource, bool PluginSourceUnreadable);
 
     private CompiledPluginRow PluginRowOf(ScatteredFixtureData fixture)
     {
         var plugin = Reconciled(fixture).PluginResponseOf(PluginKey) ?? throw new InvalidOperationException("Expected the plugin's row.");
-        return new(plugin.IsCompiledPlugin, plugin.PluginSourceUnreadable is not null);
+        return new(plugin.HasPluginSource, plugin.PluginSourceUnreadable is not null);
     }
 
     [Fact]
     public void APluginNoTreeBacks_IsNoCompiledPlugin()
     {
-        Assert.Equal(new CompiledPluginRow(IsCompiledPlugin: false, PluginSourceUnreadable: false), PluginRowOf(Built(TwoNpcsPlugin())));
+        Assert.Equal(new CompiledPluginRow(HasPluginSource: false, PluginSourceUnreadable: false), PluginRowOf(Built(TwoNpcsPlugin())));
     }
 
     [Fact]
@@ -410,18 +409,30 @@ public sealed class CompiledPluginRowTests(TwoNpcsAndBuiltPlugins.TwoNpcs shared
         var fixture = Built(TwoNpcsPlugin());
         SourceMods.Init(fixture.Plugins.Single());
 
-        Assert.Equal(new CompiledPluginRow(IsCompiledPlugin: true, PluginSourceUnreadable: false), PluginRowOf(fixture));
+        Assert.Equal(new CompiledPluginRow(HasPluginSource: true, PluginSourceUnreadable: false), PluginRowOf(fixture));
     }
 
     [Fact]
-    public void ACompiledPluginWhoseTreeIsGone_IsACompiledPlugin_WhoseSourceIsUnreadable()
+    public void APluginItsBuiltModsPluginSourceHoldsNoFolderFor_HasNoPluginSource()
     {
         var fixture = Built(TwoNpcsPlugin());
         var entry = fixture.Plugins.Single();
         SourceMods.Init(entry);
         Directory.Delete(PluginSourceRoot.In(entry.ModFolderOf(), PluginName), recursive: true);
 
-        Assert.Equal(new CompiledPluginRow(IsCompiledPlugin: true, PluginSourceUnreadable: true), PluginRowOf(fixture));
+        Assert.Equal(new CompiledPluginRow(HasPluginSource: false, PluginSourceUnreadable: false), PluginRowOf(fixture));
+    }
+
+    [Fact, Kind(Kinds.Posix)]
+    public void APluginWhoseFolderInItsPluginSourceDoesNotRead_HasPluginSource_ThatIsUnreadable()
+    {
+        var fixture = Built(TwoNpcsPlugin());
+        var entry = fixture.Plugins.Single();
+        SourceMods.Init(entry);
+        Directory.Move(PluginSourceRoot.In(entry.ModFolderOf(), PluginName), PluginSourceRoot.In(entry.ModFolderOf(), PluginName.ToUpperInvariant()));
+        Directory.CreateDirectory(PluginSourceRoot.In(entry.ModFolderOf(), PluginName.ToLowerInvariant()));
+
+        Assert.Equal(new CompiledPluginRow(HasPluginSource: true, PluginSourceUnreadable: true), PluginRowOf(fixture));
     }
 
     [Fact]
@@ -434,7 +445,7 @@ public sealed class CompiledPluginRowTests(TwoNpcsAndBuiltPlugins.TwoNpcs shared
 
         var plugins = Reconciled(fixture).Queries.GetPlugins().Value();
 
-        Assert.True(plugins.Single(p => p.Origin == "SourceMod").IsCompiledPlugin);
-        Assert.False(plugins.Single(p => p.Origin == "NonSourceMod").IsCompiledPlugin);
+        Assert.True(plugins.Single(p => p.Origin == "SourceMod").HasPluginSource);
+        Assert.False(plugins.Single(p => p.Origin == "NonSourceMod").HasPluginSource);
     }
 }

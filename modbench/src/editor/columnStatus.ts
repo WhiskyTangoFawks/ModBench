@@ -16,7 +16,7 @@ interface PluginFacts {
   readonly name: string;
   readonly origin: string;
   readonly isImmutable?: boolean;
-  readonly isCompiledPlugin?: boolean;
+  readonly hasPluginSource?: boolean;
   readonly pluginSourceUnreadable?: UnreadableSource | null;
 }
 
@@ -28,11 +28,6 @@ export interface Standing {
 
 const versionInGit = gestureName('modbench.mod.versionInGit', '“Version in Git”');
 const decompile = gestureName('modbench.plugin.decompile', '“Decompile Plugin”');
-
-const unreadableReason = ({ reason, decompileRepairs }: UnreadableSource): Message =>
-  (decompileRepairs
-    ? phrase`${reason} Its records are its plugin file’s. ${decompile}${viewOnly(', in this header’s menu,')} makes it editable.`
-    : `${reason} Its records are its plugin file’s.`);
 
 export const NO_STANDING: Standing = { overriddenBy: null, notActive: false };
 
@@ -50,7 +45,7 @@ export function copyStatusMessage(copy: CopyFacts, plugin: PluginFacts | undefin
       reason: phrase`Overwrite is not a mod; move the plugin into a mod and ${gestureName('modbench.mod.versionInGit', 'version in git')} that mod.`,
     };
   }
-  if (plugin?.isCompiledPlugin !== true) {
+  if (plugin?.hasPluginSource !== true) {
     return {
       label: '(read-only)',
       reason: phrase`${versionInGit}, or ${decompile} in a source mod,${viewOnly(' in this header’s menu,')} makes it editable.`,
@@ -60,7 +55,7 @@ export function copyStatusMessage(copy: CopyFacts, plugin: PluginFacts | undefin
   if (unreadable != null) {
     return {
       label: '(read-only)',
-      reason: unreadableReason(unreadable),
+      reason: `${unreadable.reason} Its records are its plugin file’s until its plugin source reads.`,
     };
   }
   return null;

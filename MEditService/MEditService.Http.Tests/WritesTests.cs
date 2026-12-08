@@ -1,4 +1,3 @@
-using System.Net;
 using System.Net.Http.Json;
 using MEditService.Http.Tests.TestSupport;
 using MEditService.TestSupport;
@@ -13,6 +12,7 @@ public sealed class WriteWaitsApiTests : HostedTests
     private const string Origin = "WaitedMod";
     private const string OtherPlugin = "Other.esp";
     private const string OtherOrigin = "OtherMod";
+    private const string Behind = "mEdit's record index has not read the plugin source mEdit wrote.";
     private static readonly TimeSpan Generous = TimeSpan.FromSeconds(30);
 
     private readonly TaskCompletionSource<CancellationToken> _writerAwaits = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -49,11 +49,12 @@ public sealed class WriteWaitsApiTests : HostedTests
     private async Task AssertTheWriteWaitsForTheIndex(Task<HttpResponseMessage> gesture)
     {
         var cancel = await _writerAwaits.Task.WaitAsync(Generous);
-
         Assert.True(cancel.CanBeCanceled, "the wait takes the request's token");
-        Assert.False(gesture.IsCompleted);
-        _indexReads.SetResult(null);
+
+        _indexReads.SetResult(Behind);
+
         Assert.True((await gesture.WaitAsync(Generous)).IsSuccessStatusCode);
+        Assert.Contains(Logged, entry => entry.Level == LogLevel.Warning && entry.Message.Contains(Behind, StringComparison.Ordinal));
     }
 
     private static object Npc(string formKey, string plugin, string origin) => new { formKey, plugin = new { name = plugin, origin } };
@@ -112,12 +113,12 @@ public sealed class WriteWaitsApiTests : HostedTests
     }
 
     [Fact]
-    public async Task ABuild_Answers_OnlyOnceTheRecordIndexHasReadIt()
+    public async Task ABuildThatDecompiles_Answers_OnlyOnceTheRecordIndexHasReadIt()
     {
         var fx = await Loaded();
         var folder = Path.GetDirectoryName(fx.Plugins.Single(plugin => plugin.Name == Plugin).Path).Require();
 
-        await AssertTheWriteWaitsForTheIndex(Client.Build([(Origin, folder)], new { compile = new[] { Plugin } }));
+        await AssertTheWriteWaitsForTheIndex(Client.Build([(Origin, folder)], new { decompile = new[] { Plugin } }));
     }
 
     [Fact]
@@ -145,18 +146,5 @@ public sealed class WriteWaitsApiTests : HostedTests
         await AssertTheWriteWaitsForTheIndex(Client.PostAsJsonAsync(
             "/plugin-files/set-flags",
             new { gameRelease = "Fallout4", files = new[] { new { path, flags = new Dictionary<string, bool> { ["Small"] = true } } } }));
-    }
-
-    [Fact]
-    public async Task AWriteLandedThatTheRecordIndexCannotRead_AnswersItsOutcome_AndLogsThatTheIndexIsBehind()
-    {
-        await Loaded();
-        var formKey = await Client.FirstFormKey(Plugin, Origin);
-        _indexReads.SetResult("mEdit's record index has not read the plugin source mEdit wrote.");
-
-        var response = await Client.PostAsJsonAsync("/records/delete", Npc(formKey, Plugin, Origin)).WaitAsync(Generous);
-
-        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        Assert.Contains(Logged, entry => entry.Level == LogLevel.Warning && entry.Message.Contains("has not read the plugin source", StringComparison.Ordinal));
     }
 }

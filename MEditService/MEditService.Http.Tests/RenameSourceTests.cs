@@ -33,9 +33,6 @@ public sealed class RenameSourceApiTests : HostedTests
     private Task<HttpResponseMessage> RenameSource(string name, string origin, string newName) =>
         Client.PostAsJsonAsync("/plugins/rename-source-changes", new { origin, name, newName, namedByFileName = true });
 
-    private Task<HttpResponseMessage> MoveLastWritten(string name, string origin, string newName) =>
-        Client.PostAsJsonAsync("/plugins/move-last-written", new { origin, name, treeName = name, newName });
-
     private static async Task<string?> RefusalOf(HttpResponseMessage response, HttpStatusCode status) =>
         (await response.AssertIsProblem(status)).GetProperty("refusal").GetString();
 
@@ -57,25 +54,17 @@ public sealed class RenameSourceApiTests : HostedTests
     }
 
     [Fact]
-    public async Task MovingWhatWasLastWritten_Is200_NamingTheRepositoryItWrote()
+    public async Task ARenameWhoseFileWriteFailed_LeavesTheOldFileReadAsAPluginWithNoPluginSource()
     {
         await CompiledPlugin();
 
-        var response = await MoveLastWritten(Plugin, Origin, "Renamed.esp");
+        (await Client.SaveRenameSource(Plugin, Origin, "Renamed.esp")).EnsureSuccessStatusCode();
+        await Client.NextCheck(_instance);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal([Path.Combine(ModFolder, ".git")], (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("written").EnumerateArray().Select(path => path.GetString()));
-    }
-
-    [Fact]
-    public async Task MovingWhatWasLastWrittenWhenGitRefuses_Is500()
-    {
-        await CompiledPlugin();
-        GitHooks.Write(ModFolder, "reference-transaction", "[ \"$1\" = prepared ] && exit 1\nexit 0");
-
-        var response = await MoveLastWritten(Plugin, Origin, "Renamed.esp");
-
-        Assert.Equal("WriteFailed", await RefusalOf(response, HttpStatusCode.InternalServerError));
+        var old = await Client.Plugin(Plugin);
+        Assert.Equal(
+            (false, JsonValueKind.Null),
+            (old.GetProperty("hasPluginSource").GetBoolean(), old.GetProperty("pluginSourceUnreadable").ValueKind));
     }
 
     [Fact]

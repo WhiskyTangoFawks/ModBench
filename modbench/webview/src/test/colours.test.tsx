@@ -196,21 +196,21 @@ describe('RecordPanel — several records coloured as xEdit\'s Compare Selected 
   afterEach(() => vi.unstubAllGlobals());
 
   it('paints a row where the records disagree as a Conflict row', async () => {
-    renderPanel(compare, { plugins: [{ name: 'A.esp', isCompiledPlugin: true }] });
+    renderPanel(compare, { plugins: [{ name: 'A.esp', hasPluginSource: true }] });
 
     await screen.findByText('Ammo Name');
     expect(row().style.backgroundColor).toBe('var(--vscode-modbench-conflictRowConflict)');
   });
 
   it('gives no cell a state until a column is focused', async () => {
-    renderPanel(compare, { plugins: [{ name: 'A.esp', isCompiledPlugin: true }] });
+    renderPanel(compare, { plugins: [{ name: 'A.esp', hasPluginSource: true }] });
     await screen.findByText('Ammo Name');
 
     expect(backgrounds()).toEqual(['', '', '']);
   });
 
   it('takes each cell\'s state from mEdit for the focused column, and recolours as the focus moves', async () => {
-    renderPanel(compare, { plugins: [{ name: 'A.esp', isCompiledPlugin: true }] });
+    renderPanel(compare, { plugins: [{ name: 'A.esp', hasPluginSource: true }] });
     await screen.findByText('Ammo Name');
 
     fireEvent.click(required(screen.getAllByText('Gun Name')[0], 'the first Gun Name cell'));
@@ -221,7 +221,7 @@ describe('RecordPanel — several records coloured as xEdit\'s Compare Selected 
   });
 
   it('gives no cell a state when the label column is focused', async () => {
-    renderPanel(compare, { plugins: [{ name: 'A.esp', isCompiledPlugin: true }] });
+    renderPanel(compare, { plugins: [{ name: 'A.esp', hasPluginSource: true }] });
     await screen.findByText('Ammo Name');
     fireEvent.click(screen.getByText('Ammo Name'));
 

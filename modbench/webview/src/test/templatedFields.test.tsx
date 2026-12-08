@@ -17,7 +17,7 @@ const MASTER = 'Fallout4.esm';
 
 const MOD = 'MyMod.esp';
 
-const PLUGINS: FixturePlugin[] = [{ name: MASTER, isImmutable: true }, { name: MOD, isCompiledPlugin: true }];
+const PLUGINS: FixturePlugin[] = [{ name: MASTER, isImmutable: true }, { name: MOD, hasPluginSource: true }];
 
 const RESOLVED: FormKeyResolution = { state: 'ResolvedValidType', recordType: 'npc_', editorId: 'EncRaider01' };
 
@@ -51,7 +51,7 @@ const renderPanel = (compare: CompareResult, plugins: FixturePlugin[] = PLUGINS)
 
 const SECOND = 'Second.esp';
 
-const BOTH_EDITABLE: FixturePlugin[] = [{ name: MOD, isCompiledPlugin: true }, { name: SECOND, isCompiledPlugin: true }];
+const BOTH_EDITABLE: FixturePlugin[] = [{ name: MOD, hasPluginSource: true }, { name: SECOND, hasPluginSource: true }];
 
 const cellAt = (label: string, index: number) =>
   required(required(screen.getByText(label).closest('tr'), `the ${label} row`).querySelectorAll('td')[index], `the ${label} row's cell ${index}`);

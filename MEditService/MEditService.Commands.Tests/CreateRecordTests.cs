@@ -359,7 +359,7 @@ public sealed class CreateRecordChangesHandlerTests
         var result = mod.CreateHandler.CreateRecordSync(mod.Plugin, "npc_");
 
         Assert.False(result.Applied);
-        Assert.Equal(RecordEditRefusal.PluginNotCompiledPlugin, result.Refusal);
+        Assert.Equal(RecordEditRefusal.PluginNotBuiltPlugin, result.Refusal);
     }
 
     [Fact, Kind(Kinds.Posix)]

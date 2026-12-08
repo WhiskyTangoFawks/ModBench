@@ -19,7 +19,7 @@ import { present } from '../../ports/present';
 import { NO_MOD_STATUSES } from './noModStatuses';
 import { recordingReporter, scriptedDialog, type RecordingReporter } from './surfacingDoubles';
 import { pluginArgumentOf } from '../../drivingLib/argument';
-import { pluginAddressKey, samePluginAddress } from '../../wire/pluginAddress';
+import { pluginAddressKey } from '../../wire/pluginAddress';
 import { host, ThemeIcon } from './vscodeHost';
 
 type Deps = Parameters<typeof createPlugins>[0];
@@ -126,8 +126,8 @@ export async function indexedOver(names: readonly string[], { origin = 'ModA', .
  *  plugin the game loads with no line. */
 export interface Shown { name: string; origin?: string; enabled?: boolean; noLine?: boolean }
 
-// What mEdit says with a status: the plugins it indexed, those whose read failed, and those whose bytes changed outside.
-interface Told { indexed?: readonly PluginAddress[]; failures?: readonly PluginLoadFailure[]; changedOutside?: readonly PluginAddress[] }
+// What mEdit says with a status: the plugins it indexed, and those whose read failed.
+interface Told { indexed?: readonly PluginAddress[]; failures?: readonly PluginLoadFailure[] }
 
 // What a reconcile mEdit hands over answers: each plugin's facts, and the malformed-plugin scan.
 interface Reconcile extends Told { diagnoses?: PluginDiagnosisReport[] | ReadFailed }
@@ -174,21 +174,11 @@ export function factsOver(shown: readonly Shown[], { masterlist, userlist, value
   const made = pluginsOver({ ...over, client, instance });
   let version = 0;
   const factsAre = (facts: readonly PluginMetadata[] | ReadFailed) => { client.setQueryAnswer('getPlugins', isReadFailed(facts) ? facts : [...facts]); };
-  let indexing: IndexOfPlugin[] = [];
-  const outsideAre = (changedOutside: readonly PluginAddress[]) => {
-    const outside = (plugin: PluginAddress) => changedOutside.some((changed) => samePluginAddress(changed, plugin));
+  const tell = async (progress: { settled: boolean; refusal?: LoadOrderRefusal }, { indexed = [], failures = [] }: Told) => {
     client.setQueryAnswer('getPluginsIndexing', [
-      ...indexing.map((plugin) => ({ ...plugin, changedOutside: outside(plugin) })),
-      ...changedOutside.filter((plugin) => !indexing.some((told) => samePluginAddress(told, plugin)))
-        .map(({ name, origin }) => ({ name, origin, state: 'Indexed' as const, changedOutside: true })),
+      ...indexed.map(({ name, origin }): IndexOfPlugin => ({ name, origin, state: 'Indexed' })),
+      ...failures.map((failure): IndexOfPlugin => ({ ...failure, state: 'Failed' })),
     ]);
-  };
-  const tell = async (progress: { settled: boolean; refusal?: LoadOrderRefusal }, { indexed = [], failures = [], changedOutside = [] }: Told) => {
-    indexing = [
-      ...indexed.map(({ name, origin }) => ({ name, origin, state: 'Indexed' as const, changedOutside: false })),
-      ...failures.map((failure) => ({ ...failure, state: 'Failed' as const, changedOutside: false })),
-    ];
-    outsideAre(changedOutside);
     client.setProgress({ done: indexed.length + failures.length, total: shown.length, version: ++version, ...progress });
     if (progress.settled || progress.refusal !== undefined) client.change(undefined);
     await settle();
@@ -212,10 +202,9 @@ export function factsOver(shown: readonly Shown[], { masterlist, userlist, value
     /** A tick of a reconcile in progress. */
     indexed: (told: Told = {}) => tell({ settled: false }, told),
     refused: (refusal: LoadOrderRefusal, told: Told = {}) => tell({ settled: false, refusal }, told),
-    /** mEdit's change event names `named`, or every plugin, and its facts answer `facts` and whether each changed outside. */
-    changed: async (facts: readonly PluginMetadata[] | ReadFailed, named?: readonly PluginAddress[], changedOutside: readonly PluginAddress[] = []) => {
+    /** mEdit's change event names `named`, or every plugin, and its facts answer `facts`. */
+    changed: async (facts: readonly PluginMetadata[] | ReadFailed, named?: readonly PluginAddress[]) => {
       factsAre(facts);
-      outsideAre(changedOutside);
       client.change(named?.map((plugin) => ({ plugin })));
       await settle();
     },

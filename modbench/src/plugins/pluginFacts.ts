@@ -14,9 +14,10 @@ import type { PluginShown } from '../drivingLib/pluginsShown';
 /** A diagnostic on one plugin's file, as the Problems panel shows it. */
 export type PluginProblem = Pick<PluginDiagnosisReport, 'plugin' | 'origin' | 'text'>;
 
-export type SourceUnreadableProblem = PluginProblem & { decompileRepairs: boolean };
+/** Why a plugin source does not read, on the files that say where (plugins.md, A row, Plugin). */
+export type SourceUnreadableProblem = PluginProblem & { paths: readonly string[] };
 
-export type StatusKind = 'notRestored' | 'failedToRead' | 'sortingErrors' | 'unreadableRecords' | 'sourceUnreadable' | 'changedOutside' | 'malformed' | 'sortingWarnings';
+export type StatusKind = 'notRestored' | 'failedToRead' | 'sortingErrors' | 'unreadableRecords' | 'sourceUnreadable' | 'malformed' | 'sortingWarnings';
 
 export interface PluginStatus {
   kind: StatusKind;
@@ -51,14 +52,12 @@ export type Expansion = { kind: 'records' } | { kind: 'error'; message: string }
 // snapshot's index failed.
 type ExpansionOverride = { scope: 'everyRow' | 'unheldRow'; message: string };
 
-/** How every surface shows each status: the row's icon and its problem in the Problems panel. A malformed plugin and one
- *  changed outside Modbench still load and play; one that failed to read does not. */
+/** How every surface shows each status: the row's icon and its problem in the Problems panel. A malformed plugin still
+ *  loads and plays; one that failed to read does not. */
 export const STATUS_SEVERITY: Readonly<Record<StatusKind, StatusSeverity>> = {
   notRestored: 'warning', failedToRead: 'error', sortingErrors: 'error', unreadableRecords: 'error', sourceUnreadable: 'error',
-  changedOutside: 'warning', malformed: 'warning', sortingWarnings: 'warning',
+  malformed: 'warning', sortingWarnings: 'warning',
 };
-
-const CHANGED_OUTSIDE_TEXT = 'Changed outside Modbench: its bytes differ from what Modbench last wrote.';
 
 interface PluginRead {
   filename: string;
@@ -77,14 +76,14 @@ interface PluginRead {
 
 const sourceUnreadableOf = (p: PluginMetadata): SourceUnreadableProblem | undefined => p.pluginSourceUnreadable == null ? undefined : {
   plugin: p.name, origin: p.origin, text: `Plugin source unreadable: ${p.pluginSourceUnreadable.reason}`,
-  decompileRepairs: p.pluginSourceUnreadable.decompileRepairs,
+  paths: p.pluginSourceUnreadable.paths,
 };
 
 const laterFailureOf = (p: PluginMetadata): string | undefined => p.laterReadFailure == null ? undefined
   : pluginReason(p, joinedReasons(p.laterReadFailure.map((f) => `${f.sourceRelativePath}: ${f.message}`)));
 
 const readOf = (p: PluginMetadata): PluginRead => ({
-  filename: p.name, origin: p.origin, readOnly: !pluginCanBeEdited(p), compiledPlugin: p.isCompiledPlugin,
+  filename: p.name, origin: p.origin, readOnly: !pluginCanBeEdited(p), compiledPlugin: p.hasPluginSource,
   sourceUnreadable: p.pluginSourceUnreadable ?? undefined, parseFailure: p.hasParseFailure,
   masters: p.masters, master: p.isMaster, blueprint: p.isBlueprint, description: p.description ?? '',
   rowsStand: p.rowsFrom != null, matches: p.hasMatchingRecords,
@@ -118,12 +117,8 @@ const unreadableRecords = (held: boolean): PluginStatus | undefined => !held ? u
 const sourceUnreadable = (unreadable: UnreadableSource | undefined): PluginStatus | undefined => unreadable === undefined ? undefined
   : {
     kind: 'sourceUnreadable', words: 'plugin source unreadable',
-    tooltipLine: `Plugin source unreadable: ${unreadable.reason} Its records are those of its plugin file`
-      + (unreadable.decompileRepairs ? ', until decompile writes its source.' : '.'),
+    tooltipLine: `Plugin source unreadable: ${unreadable.reason} Its records are those of its plugin file until its plugin source reads.`,
   };
-
-const changedOutside = (changed: boolean): PluginStatus | undefined => !changed ? undefined
-  : { kind: 'changedOutside', words: 'changed outside Modbench', tooltipLine: CHANGED_OUTSIDE_TEXT };
 
 const malformed = (diagnoses: readonly PluginDiagnosisReport[]): PluginStatus | undefined => diagnoses.length === 0 ? undefined
   : { kind: 'malformed', words: 'malformed', tooltipLine: `Malformed: ${diagnoses.map(({ text }) => text).join('; ')}` };
@@ -156,7 +151,6 @@ export class PluginFacts {
   private matchesForgotten = false;
   private diagnoses = new ByPluginAddress<PluginDiagnosisReport[]>();
   private diagnosisReports: PluginDiagnosisReport[] = [];
-  private changed = new ByPluginAddress<PluginProblem>();
   private notRestoredFrom = new ByPluginAddress<string>();
   // Row status only, no blink: merges across a reload's ticks and persists until `reconciled`
   // lands the new answer.
@@ -275,19 +269,9 @@ export class PluginFacts {
     return judged(was) !== judged(read);
   }
 
-  /** The plugins mEdit says changed outside Modbench, as its read of the index state of the plugins `asked`, or of
-   *  every plugin, says: replacing what it said of them. */
-  changedOutsideAre(plugins: readonly PluginAddress[], asked?: NamedPlugins): void {
-    const said = new ByPluginAddress<PluginProblem>();
-    for (const { name, origin } of plugins) said.set({ name, origin }, { plugin: name, origin, text: CHANGED_OUTSIDE_TEXT });
-    if (asked === undefined) this.changed = said;
-    for (const address of asked ?? []) this.changed.put(address, said.get(address));
-  }
-
-  /** The changed outside and unreadable source problems of the plugins `named`, or of every plugin. */
-  problemsOf(named: NamedPlugins): { changedOutside: PluginProblem[]; sourceUnreadable: SourceUnreadableProblem[] } {
-    const of = <T>(problems: ByPluginAddress<T>): T[] => named?.flatMap((plugin) => problems.get(plugin) ?? []) ?? problems.values();
-    return { changedOutside: of(this.changed), sourceUnreadable: of(this.sourceUnreadableProblems) };
+  /** The unreadable source problems of the plugins `named`, or of every plugin. */
+  sourceUnreadableOf(named: NamedPlugins): SourceUnreadableProblem[] {
+    return named?.flatMap((plugin) => this.sourceUnreadableProblems.get(plugin) ?? []) ?? this.sourceUnreadableProblems.values();
   }
 
   private judgeSorting(activeOrder: readonly PluginAddress[], loot: LootInput): void {
@@ -445,7 +429,6 @@ export class PluginFacts {
       sortingStatus('sortingErrors', this.brokenAt(address, 'error')),
       unreadableRecords(read?.parseFailure === true),
       sourceUnreadable(read?.sourceUnreadable),
-      changedOutside(this.changed.has(address)),
       malformed(this.diagnoses.get(address) ?? []),
       sortingStatus('sortingWarnings', this.brokenAt(address, 'warning')),
     ].filter((s): s is PluginStatus => s !== undefined);
@@ -517,12 +500,12 @@ export class PluginFacts {
 
   /** What the Problems panel shows, read from the same answers as the rows' statuses. */
   problems(): {
-    malformed: PluginDiagnosisReport[]; changedOutside: readonly PluginProblem[]; failedToRead: readonly PluginProblem[];
+    malformed: PluginDiagnosisReport[]; failedToRead: readonly PluginProblem[];
     sourceUnreadable: readonly SourceUnreadableProblem[]; sortingErrors: readonly PluginProblem[]; sortingWarnings: readonly PluginProblem[];
     sortingInfo: readonly PluginProblem[];
   } {
     return {
-      ...this.problemsOf(undefined),
+      sourceUnreadable: this.sourceUnreadableOf(undefined),
       malformed: this.diagnosisReports,
       sortingErrors: this.sortingProblems('error'),
       sortingWarnings: this.sortingProblems('warning'),

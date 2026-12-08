@@ -67,3 +67,6 @@ export async function toldAfter<T>(paths: readonly string[], write: () => Promis
   await tell(paths);
   return written;
 }
+
+/** Tells the loader the files of a write that is done, as `toldAfter` does once its write ends. */
+export const told = (paths: readonly string[]): Promise<void> => toldAfter(paths, () => Promise.resolve());

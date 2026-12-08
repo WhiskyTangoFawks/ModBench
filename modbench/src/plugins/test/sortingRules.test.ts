@@ -220,7 +220,7 @@ describe('judging again as the facts are re-read', () => {
     facts.asked.length = 0;
     const redrawn = facts.redraws();
 
-    await facts.changed([heldA({ isCompiledPlugin: true }), ...reads(false).slice(1)], [A]);
+    await facts.changed([heldA({ hasPluginSource: true }), ...reads(false).slice(1)], [A]);
 
     const row = await facts.pluginRows();
     expect([facts.asked, new Set(redrawn)]).toEqual([[], new Set([row('A.esp', 'SomeMod')])]);

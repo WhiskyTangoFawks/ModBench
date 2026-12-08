@@ -45,11 +45,11 @@ export function workspaceSymbolsOf<Document extends { getText(): string }>({ cli
     try {
       return answerOf(await client.getPlugins());
     } catch (error) {
-      reporter.shownOnSurface('error', `${gesture} cannot list the compiled plugins.`, errorMessage(error));
+      reporter.shownOnSurface('error', `${gesture} cannot list the plugins.`, errorMessage(error));
       return undefined;
     }
   };
-  const compiledOutsideTheLoadOrder = (plugins: readonly PluginMetadata[]) => plugins.filter((plugin) => plugin.isCompiledPlugin && !plugin.inLoadOrder);
+  const withPluginSourceOutsideTheLoadOrder = (plugins: readonly PluginMetadata[]) => plugins.filter((plugin) => plugin.hasPluginSource && !plugin.inLoadOrder);
   const listed = (plugins: readonly PluginMetadata[], searches: readonly (RecordPage | string)[], gesture: string, kept: (row: RecordSummary) => boolean = () => true) => {
     const found: RecordSymbol[] = [];
     const leftOut = searches.filter((page) => typeof page === 'string');
@@ -63,13 +63,13 @@ export function workspaceSymbolsOf<Document extends { getText(): string }>({ cli
     return found;
   };
 
-  /** Each copy, in an active or a compiled plugin, of a record whose EditorID or FormKey holds `query`, saying how many
-   *  match; a cancelled search asks nothing further, and no listing asks for a copy's document. */
+  /** Each copy, in an active plugin or one with plugin source, of a record whose EditorID or FormKey holds `query`,
+   *  saying how many match; a cancelled search asks nothing further, and no listing asks for a copy's document. */
   const recordsFor = async (query: string, { gesture, cancelled }: SymbolSearch, { types, eachRecordOnce }: RecordSearch): Promise<RecordsFound> => {
     const plugins = await pluginsListed(gesture);
     if (plugins === undefined || cancelled()) return { found: [], isIncomplete: false };
     const searches = await Promise.all([
-      searched(query, types), ...compiledOutsideTheLoadOrder(plugins).map((plugin) => searched(query, types, plugin)),
+      searched(query, types), ...withPluginSourceOutsideTheLoadOrder(plugins).map((plugin) => searched(query, types, plugin)),
     ]);
     const pages = searches.filter((page) => typeof page !== 'string');
     const items = pages.flatMap((page) => page.items);

@@ -1,7 +1,6 @@
 using MEditService.Commands.Edits;
 using MEditService.LoadOrder;
 using MEditService.Ports;
-using MEditService.RecordIndex.Queries;
 using MEditService.RepositoriesLib;
 using MEditService.SourceAdapter;
 
@@ -32,28 +31,22 @@ public sealed class BuildModHandler
         if (_source.WhyGitCannotRun() is { } gitMissing)
             return new SelectionRefusal<BuildRefusal>(BuildRefusal.GitUnavailable, gitMissing.Reason);
 
-        using var writing = _held.Writing(mods.SelectMany(mod => ModInit.ProvidedBy(loadOrder, mod.Name).Select(plugin => plugin.Key)));
+        // Every step but a decompile writes the folder handed, which no plugin of the load order is in.
+        using var writing = _held.Writing(mods.Where(mod => mod.Step is BuildStep.Decompile).SelectMany(mod => ModInit.ProvidedBy(loadOrder, mod.Name).Select(plugin => plugin.Key)));
         var (built, written) = await WrittenFiles.Of(() => ModByMod.OverAsync(
             mods, mod => mod.Name, progress => _notifications.Publish(new BuildProgressNotification(progress)),
             (mod, _) => _build.BuildAsync(writing, mod, instance), CancellationToken.None));
-        await writing.Handed(ReadBack([.. built.Landed.Select(mod => mod.Outcome)]), cancel);
+        await writing.Handed(HeldWrites.ReadBackOf([], built.Landed.SelectMany(mod => mod.Outcome.Decompiled)), cancel);
         return built.ToResult(
             landed => ModBuiltOf(landed.Item, landed.Outcome),
             refused => new BuildRefused(refused.Item, refused.Refusal, refused.Message),
             (applied, refused) => new BuildResult(applied, refused, written));
     }
 
-    private static List<HandedPlugin>? ReadBack(List<ModBuildOutcome> built) =>
-        built.Exists(outcome => outcome.MadeFilesOf is null)
-            ? null
-            : HeldWrites.ReadBackOf(
-                built.SelectMany(outcome => outcome.Compiled.Select(compiled => compiled.Item).Concat(outcome.MadeFilesOf ?? [])),
-                built.SelectMany(outcome => outcome.Decompiled));
-
     private static ModBuilt ModBuiltOf(string mod, ModBuildOutcome built) => new(
         mod,
         [.. built.Compiled.Select(compiled => new CompiledPlugin(compiled.Item.Name, compiled.Item.Origin, compiled.Outcome))],
         [.. built.Refused.Select(refused => new CompileRefused(refused.Item, refused.Refusal, refused.Message))],
         [.. built.ArchivesRefused.Select(refused => new ArchiveRefused(refused.Item, refused.Refusal, refused.Message))],
-        built.Failure, built.Uncommitted, built.Unpushed, built.Made, built.Packed, built.Replaced, built.Ignored);
+        built.Failure, built.Uncommitted, built.Unpushed, built.Made, built.Replaced, built.Ignored);
 }

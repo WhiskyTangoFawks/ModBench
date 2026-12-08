@@ -24,7 +24,7 @@ import { whyNotIndexed, type LoadOrderSnapshot } from './whyNotIndexed';
 type Adapter = Pick<InstanceAdapter,
   'reading' | 'modOrder' | 'entryKey' | 'sourceModFolders' | 'downloadedFile' | 'gamePlace' | 'gameRelease' | 'gameFiles' | 'gameFilesTakenBy' | 'textHash'
   | 'nexusFileAt' | 'modFolderPath' | 'foldersRefused' | 'exclusionMark' | 'pathInFolder' | 'ownPath' | 'folderValue' | 'unheldFolderValue' | 'filesIn' | 'originFileHash' | 'writeFilesIn'
-  | 'trashFileIn' | 'trashingReplaced' | 'fileStamp' | 'submodule' | 'unclonedSubmodules' | 'downloadedFileHolding' | 'copyDownloadedFile' | 'putDownloadedFile'
+  | 'trashFileIn' | 'fileStamp' | 'buildFolderFor' | 'swapFolder' | 'unswapFolder' | 'removeBuildFolder' | 'submodule' | 'unclonedSubmodules' | 'downloadedFileHolding' | 'copyDownloadedFile' | 'putDownloadedFile'
   | 'repositoryOnDisk' | 'refuseUnpublishedPins' | 'writePathTokens' | 'writeInstalledFrom' | 'foldersHeldWhole'>;
 
 type FolderOf = (name: string) => Promise<string | undefined>;
@@ -32,7 +32,7 @@ type FolderOf = (name: string) => Promise<string | undefined>;
 type FolderValue = Awaited<ReturnType<InstanceAdapter['folderValue']>>;
 
 export interface RestoreDeps {
-  readonly client: Pick<MEditClient, 'cloneSubmodules' | 'setPluginFileFlags' | 'getFlaggedPluginHashes' | 'build' | 'getPluginIndexing' | 'onDidChange'>;
+  readonly client: Pick<MEditClient, 'cloneSubmodules' | 'setPluginFileFlags' | 'getFlaggedPluginHashes' | 'build' | 'beginOwnWrite' | 'getPluginIndexing' | 'onDidChange'>;
   readonly adapter: Adapter;
   readonly nexus: Pick<Nexus, 'download'>;
   readonly loadOrderSnapshot: LoadOrderSnapshot;
@@ -46,7 +46,6 @@ interface ModRestored {
   readonly namedByNoLine: readonly string[];
   readonly uncommitted?: true;
   readonly leftDetached?: string;
-  readonly notes?: readonly string[];
 }
 
 /** Each mod restored or refused with why. pushRefusalNotWritten: why the instance repository does not refuse a push of a pin
@@ -338,8 +337,6 @@ async function sourceFolderRestored(
 
 const NO_FILES: FolderValue = { files: new Map(), exclude: [], ignoresCase: false };
 
-const partition = <T>(items: readonly T[], inFirst: (item: T) => boolean): [T[], T[]] => [items.filter(inFirst), items.filter((item) => !inFirst(item))];
-
 // ADR-0006: what the build makes comes back as the build makes it, with the exclusions the manifest records.
 async function rebuilt(pass: Pass, mod: string, folder: string, sourceFolder: string, manifest: Manifest, pinned: Submodule | undefined): Promise<Answer> {
   const { adapter, client, steps, trash } = pass.deps;
@@ -356,9 +353,10 @@ async function rebuilt(pass: Pass, mod: string, folder: string, sourceFolder: st
   if (isRefused(outcome)) return { refusal: `was not built: ${outcome.message.replace(/\.$/, '')}.` };
   if ('refusal' in outcome) return { refusal: outcome.refusal.reason };
   const built = outcome.landed;
-  const [flagsRefused, pluginsRefused] = partition(built.refused, ({ refusal }) => refusal === 'FormIdOutsideFlagLimit');
-  const leftAsItWas = [...built.failure === undefined ? [] : [built.failure], ...pluginsRefused.map(({ reason }) => String(reason)), ...built.archivesRefused.map(({ reason }) => reason)];
-  if (leftAsItWas.length > 0) return { refusal: `was not finished: ${leftAsItWas.map((why) => why.replace(/\.$/, '')).join('; ')}.` };
+  if (built.failure !== undefined) {
+    const why = [built.failure, ...built.refused.map(({ reason }) => String(reason)), ...built.archivesRefused.map(({ reason }) => reason)];
+    return { refusal: `was not finished: ${why.map((each) => each.replace(/\.$/, '')).join('; ')}.` };
+  }
   const recorded = await manifestHeld(folder);
   if (recorded === undefined || 'refusal' in recorded) return { refusal: notFinished(recorded?.refusal ?? 'its build wrote no manifest') };
   let after: Map<string, string>;
@@ -372,7 +370,6 @@ async function rebuilt(pass: Pass, mod: string, folder: string, sourceFolder: st
       mod, written: [...sourceRestored.written, ...[...after].filter(([path, hash]) => before.get(path) !== hash).map(([path]) => path).sort()],
       namedByNoLine: [...sourceRestored.namedByNoLine, ...built.trashed ?? []],
       ...(built.uncommitted ? { uncommitted: true } : {}), ...cloned,
-      ...flagsRefused.length === 0 ? {} : { notes: flagsRefused.map(({ reason }) => String(reason)) },
     },
   };
 }

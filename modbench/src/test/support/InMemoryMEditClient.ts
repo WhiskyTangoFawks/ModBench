@@ -23,7 +23,7 @@ type QueryMethod =
   | 'getContainerChildren' | 'setFilter' | 'clearFilter' | 'getActiveFilter' | 'getFilterCleared' | 'getPluginsIndexing';
 
 type CommandMethod =
-  | 'createPlugin' | 'getRenameSourceChanges' | 'moveLastWritten' | 'getSourceFolderMoveChanges' | 'followSourceFolderMove' | 'rebuildIndex' | 'versionInGit' | 'build' | 'cloneSubmodules' | 'setPluginFileFlags' | 'getCreateChanges' | 'getDeleteChanges'
+  | 'createPlugin' | 'getRenameSourceChanges' | 'getSourceFolderMoveChanges' | 'followSourceFolderMove' | 'rebuildIndex' | 'versionInGit' | 'build' | 'cloneSubmodules' | 'setPluginFileFlags' | 'getCreateChanges' | 'getDeleteChanges'
   | 'getCopyChanges' | 'decompile' | 'decompileAndRepair';
 
 // Homomorphic over `MEditClient`'s own keys, so indexing either by a generic `K` below — read or
@@ -351,9 +351,6 @@ export class InMemoryMEditClient implements MEditClient {
   getRenameSourceChanges(...args: Parameters<MEditClient['getRenameSourceChanges']>): ReturnType<MEditClient['getRenameSourceChanges']> {
     return this.command('getRenameSourceChanges', args);
   }
-  moveLastWritten(...args: Parameters<MEditClient['moveLastWritten']>): ReturnType<MEditClient['moveLastWritten']> {
-    return this.command('moveLastWritten', args);
-  }
   getSourceFolderMoveChanges(...args: Parameters<MEditClient['getSourceFolderMoveChanges']>): ReturnType<MEditClient['getSourceFolderMoveChanges']> {
     return this.command('getSourceFolderMoveChanges', args);
   }
@@ -535,7 +532,5 @@ export class InMemoryMEditClient implements MEditClient {
   clearFilter(): ReturnType<MEditClient['clearFilter']> { return this.query('clearFilter', []); }
   getActiveFilter(): ReturnType<MEditClient['getActiveFilter']> { return this.query('getActiveFilter', []); }
   getFilterCleared(): ReturnType<MEditClient['getFilterCleared']> { return this.query('getFilterCleared', []); }
-  async getPluginsIndexing(plugins?: readonly PluginAddress[]): ReturnType<MEditClient['getPluginsIndexing']> {
-    return namedOf(await this.query('getPluginsIndexing', plugins ? [plugins] : []), plugins);
-  }
+  getPluginsIndexing(): ReturnType<MEditClient['getPluginsIndexing']> { return this.query('getPluginsIndexing', []); }
 }

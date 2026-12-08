@@ -32,8 +32,6 @@ internal sealed class FakeModFolders : IModFolderRepository
     public IReadOnlyList<string> FilePaths(string modFolder) =>
         [.. _files.Keys.Where(file => file.Folder == modFolder).Select(file => file.Path)];
 
-    public string FullPathOf(string folder, string path) => Path.GetFullPath(Path.Combine(folder, path));
-
     public bool DataFolderExists(string dataFolder) => Directory.Exists(dataFolder);
 
     public string ExcludedName(string name, string exclusionMark) => name + exclusionMark;
@@ -48,5 +46,11 @@ internal sealed class FakeModFolders : IModFolderRepository
         var bytes = content.ToArray();
         Written[(folder, path)] = bytes;
         WithBytes(folder, path, bytes);
+    }
+
+    public void RemoveFiles(OwnWriteMark mark, string folder, IReadOnlyList<string> paths)
+    {
+        foreach (var path in paths) mark.RequireFile(Path.Combine(folder, path));
+        foreach (var path in paths) _files.Remove((folder, path));
     }
 }

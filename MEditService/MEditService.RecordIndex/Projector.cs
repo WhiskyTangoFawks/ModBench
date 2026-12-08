@@ -18,7 +18,7 @@ internal sealed class Projector(
     internal DerivedFrom TruthOf(RegisteredPlugin plugin)
     {
         if (source.SourceReads(plugin)) return DerivedFrom.SourceTree;
-        return source.IsSourceMod(plugin) ? DerivedFrom.BinaryForUnreadableSource : DerivedFrom.Binary;
+        return source.HasPluginSource(plugin) ? DerivedFrom.BinaryForUnreadableSource : DerivedFrom.Binary;
     }
 
     private ISourceRepositoryReads Over(RegisteredPlugin plugin) =>
@@ -37,23 +37,21 @@ internal sealed class Projector(
         var repository = Over(plugin.Registered);
 
         var timer = Stopwatch.StartNew();
-        if (!repository.ReadDocuments(plugin.Key, documents =>
+        var indexMs = 0L;
+        if (!repository.ReadPluginSource(plugin.Key, documents =>
             {
                 index.IndexTree(documents, plugin, plugin.Path, cancel);
-                return true;
-            }).Holds(out _, out var stopped))
+                indexMs = timer.ElapsedMilliseconds;
+            }).Holds(out var changes, out var stopped))
         {
             return stopped;
         }
-        var indexMs = timer.ElapsedMilliseconds;
-
-        timer.Restart();
-        if (!LearnWorkingTreeStates(plugin.Registered).Holds(out _, out stopped)) return stopped;
+        LearnedFrom(plugin.Key, changes);
         if (logger.IsEnabled(LogLevel.Debug))
         {
             logger.LogDebug(
                 "Ingested {Plugin} from source: index {IndexMs} ms, working tree states {StatesMs} ms",
-                plugin.Name, indexMs, timer.ElapsedMilliseconds);
+                plugin.Name, indexMs, timer.ElapsedMilliseconds - indexMs);
         }
         return null;
     }

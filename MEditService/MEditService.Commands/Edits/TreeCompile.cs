@@ -3,7 +3,6 @@ using MEditService.Codec.Serialization;
 using MEditService.Commands.Resolution;
 using MEditService.LoadOrder;
 using MEditService.PluginAdapter;
-using MEditService.RepositoriesLib;
 using MEditService.SourceAdapter;
 using Microsoft.Extensions.Logging;
 
@@ -15,10 +14,10 @@ internal sealed class TreeCompile(SchemaReflector schemaReflector, IPluginAdapte
     private readonly CompileLinks _links = new(adapter, logger);
 
     /// <summary><paramref name="tree"/> compiled to <paramref name="registered"/>'s path, which the load order need not
-    /// hold. <paramref name="write"/> puts the checked plugin in place, answering whether its record was finished.</summary>
+    /// hold. <paramref name="write"/> puts the checked plugin in place, answering why it did not, or null.</summary>
     public async Task<PluginCompileOutcome> CompileAsync(
         RegisteredPlugin registered, PluginTreeFiles tree, LoadOrderSnapshot loadOrder,
-        Func<PreparedPluginSave, Answer<bool, PluginCompileOutcome>> write)
+        Func<PreparedPluginSave, PluginCompileOutcome?> write)
     {
         var plugin = registered.Key;
         var words = Words.Of(tree);
@@ -66,8 +65,8 @@ internal sealed class TreeCompile(SchemaReflector schemaReflector, IPluginAdapte
         var loadOrderNames = loadOrder.InJudgedOrder().Select(c => c.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
         var saved = await compiled.SaveAsync(registered.Path, loadOrderNames, content.Masters, save => Land(save, compiled, plugin, tree, words, write));
-        if (!saved.Holds(out var landed, out var failure)) return RefusedFor(plugin, failure, words);
-        if (!landed.Holds(out var recorded, out var refused)) return refused;
+        if (!saved.Holds(out var refused, out var failure)) return RefusedFor(plugin, failure, words);
+        if (refused is not null) return refused;
 
         if (logger.IsEnabled(LogLevel.Information))
         {
@@ -76,13 +75,6 @@ internal sealed class TreeCompile(SchemaReflector schemaReflector, IPluginAdapte
         }
         var diagnostics = _links.Report(new LinkCheckScope(plugin, registered, loadOrder, tree), content.Records, content.Links);
         diagnostics.AddRange(comparison.Misplaced.Select(MisplacedDiagnostic));
-        if (!recorded)
-        {
-            logger.LogWarning("{Plugin} compiled, but the record of the binary Modbench last wrote could not be finished", plugin.Name);
-            diagnostics.Add(CompileDiagnostic.OfTheBuild(
-                $"{plugin.Name} compiled, but the record of the binary Modbench last wrote could not be finished. " +
-                "Compile it again to update the record."));
-        }
         return PluginCompileOutcome.Success(diagnostics);
     }
 
@@ -101,8 +93,6 @@ internal sealed class TreeCompile(SchemaReflector schemaReflector, IPluginAdapte
         internal static Words Of(PluginTreeFiles tree) => tree.OnDisk ? Compile : Make;
     }
 
-    internal static PluginCompileOutcome SourceDoesNotParse(PluginAddress plugin, SourceFailure unread) => Unparsed(plugin, unread, Words.Compile);
-
     private static PluginCompileOutcome Unparsed(PluginAddress plugin, SourceFailure unread, Words words) =>
         PluginCompileOutcome.Refused(
             unread.DecompileRepairs ? words.Regenerable : CompileRefusal.SourceDoesNotParse,
@@ -119,9 +109,9 @@ internal sealed class TreeCompile(SchemaReflector schemaReflector, IPluginAdapte
     private static PluginCompileOutcome WriteFailed(PluginAddress plugin, string reason, Words words) =>
         PluginCompileOutcome.Refused(CompileRefusal.WriteFailed, $"Could not write {plugin.Name}: {reason}{words.AfterAFailedWrite}");
 
-    private Answer<bool, PluginCompileOutcome> Land(
+    private PluginCompileOutcome? Land(
         PreparedPluginSave save, CompiledTree compiled, PluginAddress plugin, PluginTreeFiles tree, Words words,
-        Func<PreparedPluginSave, Answer<bool, PluginCompileOutcome>> write)
+        Func<PreparedPluginSave, PluginCompileOutcome?> write)
     {
         if (!compiled.DropsIn(save).Holds(out var drops, out var unread)) return RefusedFor(plugin, unread, words);
         return drops.Count > 0 ? Dropped(plugin, tree, words, drops) : write(save);

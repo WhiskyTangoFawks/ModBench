@@ -827,6 +827,18 @@ public sealed class FormIdEditTests
         Assert.Equal(RecordEditRefusal.PluginSourceUnreadable, result.Refusal);
         Assert.Equal(before, SourceModTree.Records(mod.ModFolder, mod.Plugin));
     }
+
+    [Fact]
+    public void EditingAPluginItsBuiltModsPluginSourceHoldsNoFolderFor_RefusesAsAPluginWithNoPluginSource()
+    {
+        using var mod = SourceEditFixture.CompiledPlugin();
+        Directory.Delete(PluginSourceRoot.In(mod.ModFolder, mod.Plugin.Name), recursive: true);
+
+        var result = mod.EditHandler.SetFormId(mod.Plugin, mod.Npc.ToString(), FreeFormKey);
+
+        Assert.Equal(RecordEditRefusal.PluginNotBuiltPlugin, result.Refusal);
+        Assert.Contains("Decompile it", result.Message, StringComparison.Ordinal);
+    }
 }
 
 public sealed class HeaderFlagEditTests : CompiledPluginHeader
@@ -1390,7 +1402,7 @@ public sealed class PersistentAcrossCellsTests : IDisposable
     private static List<string> Group(JsonObject cell, string group) =>
         [.. (cell[group] as JsonArray ?? []).Select(placed => placed.Require()["EditorID"].Require().GetValue<string>())];
 
-    private ISourceRepository Tree => TestAdapters.Source().Open(TestMod.Of(Address(Override), _plugins.FolderOf(Override)), GameRelease.Fallout4).Require();
+    private ISourceRepository Tree => TestAdapters.SourceModOf(TestMod.Of(Address(Override), _plugins.FolderOf(Override)), GameRelease.Fallout4).Require();
 
     private DocumentChange MastersUnsaved(FormKey formKey, string respelled, string with)
     {
@@ -2159,20 +2171,20 @@ public sealed class EditGatesOverAFakeSourceTests : PluginOverAFakeSource
     {
         var result = SetHeight(Over(new FakeSourceAdapter()), $"ABCDEF:{Plugin.Name}").Outcome;
 
-        Assert.Equal(RecordEditRefusal.PluginNotCompiledPlugin, result.Refusal);
+        Assert.Equal(RecordEditRefusal.PluginNotBuiltPlugin, result.Refusal);
         Assert.Contains("version in git on its mod", result.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("patch", result.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public void EditingAPlugin_WhoseSourceIsUnreadable_IsRefused_NamingDecompile()
+    public void EditingAPlugin_WhoseSourceIsUnreadable_IsRefused_PointingAtWhyItDoesNotRead()
     {
         var source = new FakeSourceAdapter().WithUnreadableSourceMod(ModFolder);
 
         var result = SetHeight(Over(source), Npc).Outcome;
 
         Assert.Equal(RecordEditRefusal.PluginSourceUnreadable, result.Refusal);
-        Assert.Contains("Decompile the plugin", result.Message, StringComparison.Ordinal);
+        Assert.EndsWith("plugin source is unreadable, so it is read-only until it reads. The Problems panel says why.", result.Message, StringComparison.Ordinal);
     }
 
     [Fact]

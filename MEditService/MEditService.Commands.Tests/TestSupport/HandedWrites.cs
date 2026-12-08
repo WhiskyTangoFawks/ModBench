@@ -55,11 +55,6 @@ public class HandedWrites : DispatchProxy
 
     public static HandedWrites Create() => (HandedWrites)(object)Create<IQueries, HandedWrites>();
 
-    private readonly Dictionary<string, IReadOnlyList<string>> _changedOutside = [];
-
-    /// <summary>What the writer last told of each plugin of a mod changed outside Modbench.</summary>
-    public IReadOnlyList<string> ChangedOutside(string origin) => _changedOutside.TryGetValue(origin, out var held) ? held : [];
-
     private static Answer<T, IndexRefused> Answered<T>(T value) => value;
 
     /// <summary>What the malformed-plugin scan answers.</summary>
@@ -67,13 +62,6 @@ public class HandedWrites : DispatchProxy
 
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
     {
-        if (targetMethod?.Name == nameof(IQueries.SetChangedOutside))
-        {
-            var (origin, plugins) = ((string)args.Require()[0].Require(), (IReadOnlyList<string>)args.Require()[1].Require());
-            var before = _changedOutside.TryGetValue(origin, out var was) ? was : [];
-            _changedOutside[origin] = plugins;
-            return (IReadOnlyList<PluginAddress>)[.. before.Except(plugins).Concat(plugins.Except(before)).Select(name => new PluginAddress(name, origin))];
-        }
         if (targetMethod?.Name == nameof(IQueries.GetRecordOwnersForAWrite))
         {
             if (OwnersRefused is { } refused) return (Answer<DecidedOwners, IndexRefused>)refused;

@@ -9,8 +9,9 @@ public enum PluginCreateRefusal
     FolderGone,
     FileExists,
 
-    /// <summary>The place's plugin source compiles to the plugin, so its next compile would overwrite what was written.</summary>
-    CompiledPlugin,
+    /// <summary>The place's plugin source compiles to the plugin, or cannot be read to say it does not, so its next compile could
+    /// overwrite what was written.</summary>
+    HoldsPluginSource,
     LightPluginUnsupported,
     NotAPluginFile,
     OriginNotAMod,

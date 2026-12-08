@@ -75,8 +75,6 @@ describe('Restore from manifest', () => {
   });
 
   it.each([
-    ['it could not record what a mod it restored takes from the game folder', { landed: [restoredMod({ mod: 'ModA', written: ['a.nif'], notes: ['the files it takes could not be recorded'] })] },
-      'ModA: the files it takes could not be recorded'],
     ['the clone of a submodule was left detached at its pin', {
       landed: [restoredMod({ mod: 'ModA', written: ['a.esp'], leftDetached: "its branch 'main' is at abc, not at the pin, so it is left detached at the pin" })],
     }, "ModA: its branch 'main' is at abc, not at the pin, so it is left detached at the pin"],
@@ -109,22 +107,22 @@ describe('Restore from manifest', () => {
     expect(reporter.landings).toEqual([]);
   });
 
-  it('says no file differed, warning in its one line, when the only thing to say is what it could not record', async () => {
+  it('says no file differed, warning in its one line, when the only thing to say is a warning', async () => {
     restoreFromManifest.mockResolvedValueOnce({
-      landed: [restoredMod({ mod: 'ModA', notes: ['not recorded'] })], refused: [],
+      landed: [restoredMod({ mod: 'ModA', leftDetached: 'it is left detached at the pin' })], refused: [],
     });
     const { reporter, run, modA } = await register();
 
     await run(RESTORE, await modA());
 
     expect(reporter.reports).toEqual([{
-      severity: 'warning', message: 'Restore from manifest: no file differed from its manifest.', detail: 'ModA: not recorded',
+      severity: 'warning', message: 'Restore from manifest: no file differed from its manifest.', detail: 'ModA: it is left detached at the pin',
     }]);
   });
 
-  it('names a skipped mod and what it could not record in its one line', async () => {
+  it('names a skipped mod and a warning in its one line', async () => {
     restoreFromManifest.mockResolvedValueOnce({
-      landed: [restoredMod({ mod: 'ModA', notes: ['not recorded'] })],
+      landed: [restoredMod({ mod: 'ModA', leftDetached: 'it is left detached at the pin' })],
       refused: [{ item: 'ModB', reason: "was skipped: it has no manifest." }],
     });
     const { reporter, run, modA, row } = await register();
@@ -133,7 +131,7 @@ describe('Restore from manifest', () => {
 
     expect(reporter.reports).toEqual([{
       severity: 'error', message: 'Could not restore 1 of 2 mods.',
-      detail: `"ModB" (was skipped: it has no manifest.)\nModA: not recorded`,
+      detail: `"ModB" (was skipped: it has no manifest.)\nModA: it is left detached at the pin`,
     }]);
   });
 

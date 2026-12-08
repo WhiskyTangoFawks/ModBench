@@ -25,7 +25,7 @@ internal static class PluginBaselines
     internal static TreeFile MetaFor(string plugin) =>
         SpriggitMeta.Of(GameCodecs.For(GameRelease.Fallout4), ModKey.FromFileName(plugin), GameRelease.Fallout4) with { RelativePath = Path.Combine(PluginSourceRoot.For(plugin), SpriggitMeta.FileName) };
 
-    internal static IReadOnlyList<(IReadOnlyList<TreeFile> Tree, DecompiledPlugin Plugin)> Of(IEnumerable<TreeFile> files) =>
+    internal static IReadOnlyList<(IReadOnlyList<TreeFile> Tree, PluginAddress Plugin)> Of(IEnumerable<TreeFile> files) =>
     [
         .. files.Select(file => (Plugin: PluginRootOf(file.RelativePath), File: file))
             .GroupBy(placed => placed.Plugin, StringComparer.Ordinal)
@@ -33,14 +33,12 @@ internal static class PluginBaselines
                 Decompiled(plugin.Key))),
     ];
 
-    /// <summary>The test mod's <paramref name="plugin"/>, decompiled from the binary hashing to
-    /// <paramref name="binarySha256"/> when one is given.</summary>
-    internal static DecompiledPlugin Decompiled(string plugin, string? binarySha256 = null) =>
-        new(new PluginAddress(plugin, TestMod.Name), binarySha256);
+    /// <summary>The test mod's <paramref name="plugin"/>.</summary>
+    internal static PluginAddress Decompiled(string plugin) => new(plugin, TestMod.Name);
 
     /// <summary>The test mod's <paramref name="plugin"/>, whose whole-mod door's tree is one empty NPC document.</summary>
-    internal static (IReadOnlyList<TreeFile> Tree, DecompiledPlugin Plugin) OneRecordOf(string plugin, string? binarySha256 = null) =>
-        ([new TreeFile($"npc_/{plugin}/000001.json", "{}"u8.ToArray())], Decompiled(plugin, binarySha256));
+    internal static (IReadOnlyList<TreeFile> Tree, PluginAddress Plugin) OneRecordOf(string plugin) =>
+        ([new TreeFile($"npc_/{plugin}/000001.json", "{}"u8.ToArray())], Decompiled(plugin));
 
     private static TreeFile UnderRoot(TreeFile placed) =>
         placed with { RelativePath = Path.Combine(Segments(placed.RelativePath)[2..]) };

@@ -47,7 +47,7 @@ export interface FixturePlugin {
   name: string;
   origin?: string | null;
   isImmutable?: boolean;
-  isCompiledPlugin?: boolean;
+  hasPluginSource?: boolean;
   pluginSourceUnreadable?: UnreadableSource | null;
 }
 

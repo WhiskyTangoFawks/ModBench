@@ -71,6 +71,7 @@ public static class CommandHandlers
 
         services.AddSingleton(sp => new ToldWrites(
             sp.GetRequiredService<ISourceAdapter>(),
+            sp.GetRequiredService<IPluginAdapter>(),
             sp.GetRequiredService<LoadOrderHolder>(),
             sp.GetRequiredService<HeldWrites>()));
         services.AddSingleton(sp => new BeginOwnWriteHandler(sp.GetRequiredService<ToldWrites>()));
@@ -169,9 +170,6 @@ public static class CommandHandlers
 
         services.AddSingleton(sp => new ScriptRenameSourceChangesHandler(sp.GetRequiredService<ISourceAdapter>()));
 
-        services.AddSingleton(sp => new MoveLastWrittenHandler(
-            sp.GetRequiredService<LoadOrderHolder>(), sp.GetRequiredService<ISourceAdapter>(), sp.GetRequiredService<HeldWrites>()));
-
         services.AddSingleton(sp => new CompilePluginHandler(
             new PluginCompileService(
                 sp.GetRequiredService<LoadOrderHolder>(),
@@ -244,12 +242,7 @@ public static class CommandHandlers
         services.AddSingleton(sp => new SignalChangeHandler(
             sp.GetRequiredService<LoadOrderHolder>(),
             sp.GetRequiredService<ISourceAdapter>(),
-            sp.GetRequiredService<IPluginAdapter>(),
-            new ExternalChangeCheck(
-                sp.GetRequiredService<INotificationPublisher>(),
-                sp.GetRequiredService<IQueries>(),
-                sp.GetRequiredService<IPluginAdapter>(),
-                sp.GetRequiredService<ISourceAdapter>())));
+            sp.GetRequiredService<IPluginAdapter>()));
 
         return services;
     }

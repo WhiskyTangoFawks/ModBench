@@ -8,7 +8,6 @@ namespace MEditService.SourceAdapter.Tests.TestSupport;
 public abstract class SourceModToReplace : IDisposable
 {
     protected const string Plugin = "A.esp";
-    protected const string Sha = "ABCDEF0123";
     protected static readonly PluginAddress Address = new(Plugin, "TestMod");
     private protected readonly ScratchDirectory _modFolder = new("medit-replace-source-");
 

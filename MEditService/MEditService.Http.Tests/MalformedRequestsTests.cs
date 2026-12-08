@@ -78,8 +78,6 @@ public sealed class MalformedRequestApiTests(LoadedApiFixture<TestPluginFixture>
         { "POST /plugins/facts", "no plugins", "{}" },
         { "POST /plugins/facts", "a plugin without an origin", """{"plugins": [{"name": "Shared.esp"}]}""" },
         { "POST /plugins/facts", "a plugin without a name", """{"plugins": [{"origin": "ModB"}]}""" },
-        { "POST /plugins/indexing", "no plugins", "{}" },
-        { "POST /plugins/indexing", "a plugin without an origin", """{"plugins": [{"name": "Shared.esp"}]}""" },
         { "POST /plugins/file-paths", "keys of no plugin", """{"keys": ["000800:Names.esp"], "known": []}""" },
         { "POST /plugins/file-paths?plugin=Names.esp", "a plugin without its origin", """{"known": []}""" },
         { "POST /plugins/problems", "keys of no plugin", """{"keys": ["000800:Refers.esp"], "known": []}""" },

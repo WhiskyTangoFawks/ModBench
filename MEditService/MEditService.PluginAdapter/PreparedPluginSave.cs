@@ -34,24 +34,29 @@ public sealed class PreparedPluginSave : IDisposable
     internal IMod Reread(ModKey plugin, GameRelease release, Language language) =>
         MutagenPluginAdapter.OpenForWrite(new ModPath(plugin, _tmpPath), release, new PluginStrings([], [.. _stringsFiles.Select(file => new StampedFile(file.TempPath, Stamp: ""))]), _masterStyles, language);
 
-    /// <summary>The hash of the binary Commit puts in place, spelled as the commit trailers spell it.</summary>
-    public string BinarySha256() => PluginBinaryHash.TrailerFormOfFile(_tmpPath);
-
-    /// <summary>The strings first, the binary last, each by one rename over the old file, so an interrupted commit leaves the
-    /// old binary or the new one (plugins.md, Compile, story 5). <c>leaves</c> keeps a strings file.</summary>
-    public void Commit(OwnWriteMark mark, Func<string, bool> leaves)
+    /// <summary>The strings first, the binary last, each renamed over the old, so an interrupted commit leaves the old
+    /// binary or the new (plugins.md, Compile, story 5). <c>leaves</c> keeps a strings file. Answers why it failed.</summary>
+    public string? Commit(OwnWriteMark mark, Func<string, bool> leaves)
     {
         mark.RequireFile(Path.GetFullPath(_finalPath));
-        foreach (var (tempStringsPath, finalStringsPath) in _stringsFiles)
+        try
         {
-            if (leaves($"Strings/{Path.GetFileName(finalStringsPath)}")) continue;
-            WrittenFiles.CreateDirectory(Path.GetDirectoryName(finalStringsPath)
-                ?? throw new InvalidOperationException($"Expected '{finalStringsPath}' to have a parent directory."));
-            File.Move(tempStringsPath, finalStringsPath, overwrite: true);
-            WrittenFiles.Name(finalStringsPath);
+            foreach (var (tempStringsPath, finalStringsPath) in _stringsFiles)
+            {
+                if (leaves($"Strings/{Path.GetFileName(finalStringsPath)}")) continue;
+                WrittenFiles.CreateDirectory(Path.GetDirectoryName(finalStringsPath)
+                    ?? throw new InvalidOperationException($"Expected '{finalStringsPath}' to have a parent directory."));
+                File.Move(tempStringsPath, finalStringsPath, overwrite: true);
+                WrittenFiles.Name(finalStringsPath);
+            }
+            File.Move(_tmpPath, _finalPath, overwrite: true);
+            WrittenFiles.Name(_finalPath);
+            return null;
         }
-        File.Move(_tmpPath, _finalPath, overwrite: true);
-        WrittenFiles.Name(_finalPath);
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return ex.Message;
+        }
     }
 
     /// <summary>The binary put in place over no file, its name compared without case, as a plugin with no strings is: null,
@@ -70,6 +75,26 @@ public sealed class PreparedPluginSave : IDisposable
         {
             return PluginFolder.HeldAt(_finalPath) ?? Path.GetFileName(_finalPath);
         }
+    }
+
+    /// <summary>The plugin put in place as <see cref="Commit"/> puts it, each file of its name spelled otherwise first removed, so
+    /// it replaces every one: null, else why the file system refused.</summary>
+    public string? CommitReplacing(OwnWriteMark mark)
+    {
+        var folder = Path.GetDirectoryName(_finalPath) ?? throw new InvalidOperationException($"Expected '{_finalPath}' to have a parent directory.");
+        var others = PluginFolder.AllHeldAt(_finalPath).Where(held => held != Path.GetFileName(_finalPath))
+            .Select(held => Path.GetFullPath(Path.Combine(folder, held))).ToList();
+        mark.RequireFile(Path.GetFullPath(_finalPath));
+        others.ForEach(mark.RequireFile);
+        try
+        {
+            others.ForEach(File.Delete);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return ex.Message;
+        }
+        return Commit(mark, _ => false);
     }
 
     /// <summary>The binary put in place, the file of its name in any case first set aside in a new folder beside it: null,

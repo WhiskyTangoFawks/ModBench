@@ -84,7 +84,7 @@ function mockPlugin(over: Partial<PluginMetadata> & Pick<PluginMetadata, 'name' 
   return {
     isLight: false, isMaster: false, isBlueprint: false, masters: [], isImmutable: false,
     hasMatchingRecords: true,
-    isCompiledPlugin: false,
+    hasPluginSource: false,
     hasParseFailure: false,
     pluginSourceUnreadable: null,
     ...over,
@@ -97,7 +97,7 @@ const MOCK_PLUGINS: MockPlugin[] = [
   mockPlugin({ name: 'TestMod.esp', path: '/data/TestMod.esp', origin: 'Data/', inLoadOrder: true }),
   mockPlugin({ name: 'Other.esp', path: '/data/Other.esp', origin: 'Data/', inLoadOrder: false }),
   mockPlugin({ name: 'Second.esp', path: '/data/Second.esp', origin: 'Data/', inLoadOrder: true }),
-  mockPlugin({ name: COMPILED_PLUGIN, path: `/mods/${COMPILED_PLUGIN_ORIGIN}/${COMPILED_PLUGIN}`, origin: COMPILED_PLUGIN_ORIGIN, inLoadOrder: true, isCompiledPlugin: true }),
+  mockPlugin({ name: COMPILED_PLUGIN, path: `/mods/${COMPILED_PLUGIN_ORIGIN}/${COMPILED_PLUGIN}`, origin: COMPILED_PLUGIN_ORIGIN, inLoadOrder: true, hasPluginSource: true }),
 ];
 const MOCK_RECORD_TYPES = [{ type: 'weap', count: 3, displayName: 'Weapon' }];
 let loadOrderHeld = false;
@@ -130,7 +130,7 @@ const editsAsked: EditAsked[] = [];
 const carriedIn = new Map<string, string>();
 const heldIn = new Map<string, string>();
 type EditAnswer = { status: number; body: unknown };
-const refusedAsNonCompiledPlugin: EditAnswer = { status: 409, body: { refusal: 'PluginNotCompiledPlugin', detail: 'CompiledPlugin.esp is not a compiled plugin, so it is read-only.' } };
+const refusedAsNonCompiledPlugin: EditAnswer = { status: 409, body: { refusal: 'PluginNotBuiltPlugin', detail: 'CompiledPlugin.esp is not a compiled plugin, so it is read-only.' } };
 let answerEdit: (asked: EditAsked) => EditAnswer = () => refusedAsNonCompiledPlugin;
 const deletesAsked: unknown[] = [];
 let answerDelete: EditAnswer = { status: 200, body: { applied: [], refused: [] } };
@@ -357,15 +357,7 @@ function createMockBackend(): http.Server {
         const asked: unknown = JSON.parse(body);
         if (!isRecord(asked) || typeof asked.name !== 'string') throw new Error(`expected a rename body naming a plugin, got: ${body}`);
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ treeName: asked.name, moves: [], deletions: [], documents: [], leftBehind: [] }));
-      });
-      return;
-    }
-    if (method === 'POST' && url === '/plugins/move-last-written') {
-      req.on('data', () => {});
-      req.on('end', () => {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ written: [] }));
+        res.end(JSON.stringify({ moves: [], deletions: [], documents: [], leftBehind: [] }));
       });
       return;
     }
@@ -1026,20 +1018,21 @@ describe('a gesture the agent runs', () => {
       assert.match(readFileSync(file, 'utf8'), /Usage: PYTHON -m clean PLUGIN \[MOD\]/);
     });
 
-    it('stops every program its step started when the agent cancels it, so none writes to the mod\'s folder after (source.md, Build, story 22)', async () => {
+    it('stops every program its step started when the agent cancels it, and leaves the mod\'s folder as it was (source.md, Build, stories 10 and 22)', async () => {
       const tree = await writingTree(sourceFolder);
+      const modFolderHolds = () => (existsSync(modFolder) ? readdirSync(modFolder).sort() : []);
+      const before = modFolderHolds();
       const cancel = new AbortController();
       const built = building(['node', ...tree.args], cancel.signal).catch(() => undefined);
-      await waitFor('the step\'s program, its child and its grandchild to write', () => writtenIn(modFolder).every((size) => size > 0));
+      const buildFolder = await waitFor('the step\'s program, its child and its grandchild to write in the folder its build works in', () =>
+        readdirSync(path.dirname(modFolder)).map((name) => path.join(path.dirname(modFolder), name, mod)).find((folder) => folder !== modFolder && writtenIn(folder).every((size) => size > 0)));
 
       cancel.abort();
       await built;
-      const manifest = path.join(modFolder, `${mod}.manifest.json`);
-      await waitFor('the stopped build to record what its step wrote', () => existsSync(manifest) && readFileSync(manifest, 'utf8').includes('"0.txt":null'));
-      const atStop = writtenIn(modFolder);
+      await waitFor('the stopped build to remove the folder it worked in', () => !existsSync(buildFolder));
       await waitFor('every program the step started to end', tree.ended);
 
-      assert.deepStrictEqual(writtenIn(modFolder), atStop);
+      assert.deepStrictEqual([modFolderHolds(), existsSync(buildFolder)], [before, false]);
     });
   });
 

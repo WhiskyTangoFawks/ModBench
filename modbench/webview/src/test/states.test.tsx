@@ -35,7 +35,7 @@ function recordNamed(name: string, formKey = FORM_KEY): CompareResult {
 
 const plugins = [
   { name: 'Fallout4.esm', isImmutable: true },
-  { name: 'MyMod.esp', origin: 'ModA', isCompiledPlugin: true },
+  { name: 'MyMod.esp', origin: 'ModA', hasPluginSource: true },
 ];
 
 let disk = recordNamed('Before');
@@ -64,7 +64,7 @@ describe('RecordPanel — a file whose plugin is disabled, or in a disabled mod'
     diffs: [diffNode({ fieldName: 'Name', values: { 'MyMod.esp|ModA': 'File Name' }, winnerColumn: 'MyMod.esp|ModA' })],
   });
   const opts: PanelOpts = {
-    plugins: [{ name: 'MyMod.esp', origin: 'ModA', isCompiledPlugin: true }], fileColumn: 'MyMod.esp|ModA', fileCopyAlone: true,
+    plugins: [{ name: 'MyMod.esp', origin: 'ModA', hasPluginSource: true }], fileColumn: 'MyMod.esp|ModA', fileCopyAlone: true,
     columnStatuses: { 'MyMod.esp|ModA': { label: '(not active)', reason: 'The game does not load it, so no other copy is compared.' } },
   };
 

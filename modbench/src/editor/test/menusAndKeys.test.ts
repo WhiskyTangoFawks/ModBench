@@ -143,7 +143,7 @@ function elementContext(path: ArrayElementContext['path']): ArrayElementContext 
 }
 
 function plugin(name: string, origin: string, loadOrderIndex: number | null, facts: Partial<PluginMetadata> = {}): PluginMetadata {
-  return pluginMetadataFixture({ name, origin, loadOrderIndex, isCompiledPlugin: true, isImmutable: false, ...facts });
+  return pluginMetadataFixture({ name, origin, loadOrderIndex, hasPluginSource: true, isImmutable: false, ...facts });
 }
 
 const npc: RecordAt = { formKey: '000801:Source.esp', plugin: { name: 'Source.esp', origin: 'SourceMod' } };
@@ -451,9 +451,9 @@ describe('modbench.record.copy, one command over the selection: the mode picked,
 
   function destinations(client: InMemoryMEditClient) {
     client.setQueryAnswer('getPlugins', [
-      pluginMetadataFixture({ name: 'MyPatch.esp', origin: 'ModA', loadOrderIndex: 2, isCompiledPlugin: true }),
-      pluginMetadataFixture({ name: 'Patch.esp', origin: 'PatchMod', loadOrderIndex: 4, isCompiledPlugin: true }),
-      pluginMetadataFixture({ name: 'Other.esp', origin: 'OtherMod', loadOrderIndex: 6, isCompiledPlugin: true }),
+      pluginMetadataFixture({ name: 'MyPatch.esp', origin: 'ModA', loadOrderIndex: 2, hasPluginSource: true }),
+      pluginMetadataFixture({ name: 'Patch.esp', origin: 'PatchMod', loadOrderIndex: 4, hasPluginSource: true }),
+      pluginMetadataFixture({ name: 'Other.esp', origin: 'OtherMod', loadOrderIndex: 6, hasPluginSource: true }),
     ]);
   }
 
@@ -694,7 +694,7 @@ describe('modbench.record.copy, one command over the selection: the mode picked,
 
   it('says so when no plugin can take the copy, and offers no pick of none', async () => {
     const client = new InMemoryMEditClient();
-    client.setQueryAnswer('getPlugins', [pluginMetadataFixture({ name: 'NonCompiledPlugin.esp', origin: 'ModB', isCompiledPlugin: false })]);
+    client.setQueryAnswer('getPlugins', [pluginMetadataFixture({ name: 'NonCompiledPlugin.esp', origin: 'ModB', hasPluginSource: false })]);
     showQuickPick.mockImplementationOnce((items) =>
       Promise.resolve(items.find((item) => item.mode === 'New')));
     const { reporter } = invoke(client);
@@ -1163,9 +1163,9 @@ describe('the destination pick', () => {
   const plugins = [
     plugin('Source.esp', 'SourceMod', 3),
     plugin('Patch.esp', 'PatchMod', 5),
-    plugin('NonCompiledPlugin.esp', 'NonSourceMod', 6, { isCompiledPlugin: false }),
+    plugin('NonCompiledPlugin.esp', 'NonSourceMod', 6, { hasPluginSource: false }),
     plugin('ReadOnly.esp', 'ReadOnlyMod', 7, { isImmutable: true }),
-    plugin('Unreadable.esp', 'UnreadableMod', 8, { pluginSourceUnreadable: { reason: 'Its folder is gone.', decompileRepairs: true } }),
+    plugin('Unreadable.esp', 'UnreadableMod', 8, { pluginSourceUnreadable: { reason: 'Twin folders.', paths: ['/source/plugin-source/A.esp'] } }),
     plugin('Other.esp', 'OtherMod', 9),
   ];
   const labels = async (asked: Promise<readonly QuickPickItemLike[]>) => (await asked).map(({ label }) => label);
