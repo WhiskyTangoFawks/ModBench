@@ -102,21 +102,15 @@ internal sealed class Indexer : IDisposable
 
     private (long Version, LoadOrderState State, string? Message, bool Validating) _told;
 
-    // Taken before _lock: the publishers take their statuses in the order they tell them.
-    private readonly Lock _publishing = new();
-
     // Every site that changes what Status reports calls this after. A status counts as told
     // only once Publish returns. Its status hashes files, so it is never called under _lock.
     private void PublishStatus()
     {
-        lock (_publishing)
+        var status = Status;
+        lock (_lock)
         {
-            var status = Status;
-            lock (_lock)
-            {
-                _notifications?.Publish(new LoadOrderStatusNotification(status));
-                _told = (status.Version, status.State, status.Message, status.Validating);
-            }
+            _notifications?.Publish(new LoadOrderStatusNotification(status));
+            _told = (status.Version, status.State, status.Message, status.Validating);
         }
     }
 
@@ -268,40 +262,40 @@ internal sealed class Indexer : IDisposable
     public PluginIndexedState IndexedState(PluginAddress key)
     {
         var scope = RequireScope();
-        var state = ReadStates().Of(key);
+        var state = ReadStatesOf(out _).Of(key);
         if (state.FileFailures.Count > 0) return new(PluginIndexing.ReadFailed, state.Reason);
-        if (!state.Landed) return new(PluginIndexing.NotYet);
+        if (!state.HasRows) return new(PluginIndexing.NotYet);
         var asOnDisk = scope.Store.IndexedFile(key) is not { } claim || scope.Store.FileContentHash(claim.FilePath) == claim.ContentHash;
         return new(asOnDisk ? PluginIndexing.AsOnDisk : PluginIndexing.NotYet);
     }
 
-    /// <summary>What the holders recorded of each read, for PluginReadStates to decide. It hashes files, so it is never taken
-    /// under _lock.</summary>
-    public PluginReadStates ReadStates() => ReadStatesOf(out _);
+    /// <summary>What the holders recorded of each read, for PluginReadStates to decide, over the rows <paramref name="withRows"/>
+    /// the asker reads. It hashes files, so it is never taken under _lock.</summary>
+    public PluginReadStates ReadStates(IEnumerable<PluginAddress> withRows) => ReadStatesOf(out _, withRows);
 
-    private PluginReadStates ReadStatesOf(out OpenScope? scope)
+    // With no rows named, the rows are this run's landed plugins.
+    private PluginReadStates ReadStatesOf(out OpenScope? scope, IEnumerable<PluginAddress>? withRows = null)
     {
         Dictionary<PluginAddress, (string? Path, string? Hash)> failedAt;
         IReadOnlyList<PluginLoadFailure> collisions;
-        List<PluginAddress> landed;
         lock (_lock)
         {
             scope = _scope;
             if (scope is null) return PluginReadStates.None;
-            (failedAt, collisions, landed) = (new(_failedFileHashes, PluginAddress.Comparer), _collisionFailures, [.. _indexed]);
+            (failedAt, collisions, withRows) = (new(_failedFileHashes, PluginAddress.Comparer), _collisionFailures, withRows ?? [.. _indexed]);
         }
-        return new(scope.Held.Failures, failedAt, collisions, landed, scope.Store.PluginsWithRows, scope.Failed, scope.Store.FileContentHash);
+        return new(scope.Held.Failures, failedAt, collisions, withRows, scope.Failed, scope.Store.FileContentHash);
     }
 
     /// <summary>Each plugin of the load order held, by what the reconcile has done with it.</summary>
     public IReadOnlyList<IndexOfPlugin> IndexOfPlugins()
     {
         var plugins = _holder.Held?.Snapshot.Plugins ?? throw new NoLoadOrderException();
-        var states = ReadStates();
+        var states = ReadStatesOf(out _);
         return [.. plugins.Select(plugin => states.Of(plugin.Key) switch
         {
             { FileFailures: [_, ..] } failed => new IndexOfPlugin(plugin.Name, plugin.Origin, IndexOfPluginState.Failed, failed.Reason, failed.Diagnosis),
-            { Landed: true } => new IndexOfPlugin(plugin.Name, plugin.Origin, IndexOfPluginState.Indexed),
+            { HasRows: true } => new IndexOfPlugin(plugin.Name, plugin.Origin, IndexOfPluginState.Indexed),
             _ => new IndexOfPlugin(plugin.Name, plugin.Origin, IndexOfPluginState.Pending),
         })];
     }
@@ -331,41 +325,36 @@ internal sealed class Indexer : IDisposable
         lock (_lock) return _scope ?? throw new NoLoadOrderException();
     }
 
-    /// <summary>Assembled from live state rather than cached, so it cannot drift from the reconcile it describes; its failures
-    /// are the file failures standing now (PluginReadStates, ADR-0013). It hashes files, so it takes _lock only after, and
-    /// again when the scope changed meanwhile.</summary>
+    /// <summary>Assembled from live state rather than cached; its failures are the file failures standing now
+    /// (PluginReadStates, ADR-0013), taken just before _lock since they hash files.</summary>
     public LoadOrderStatus Status
     {
         get
         {
-            while (true)
+            var standing = ReadStatesOf(out var current).FileFailures;
+            lock (_lock)
             {
-                var standing = ReadStatesOf(out var current).FileFailures;
-                lock (_lock)
+                // Whatever this attempt still holds, usually nothing, since a refused open leaves
+                // EnsureScope holding nothing new, with State/Message overlaid rather than
+                // discarded, so a mid-reconcile unknown failure keeps reporting what had landed.
+                LoadOrderStatus held;
+                if (current is null)
                 {
-                    if (!ReferenceEquals(current, _scope)) continue;
-                    // Whatever this attempt still holds, usually nothing, since a refused open leaves
-                    // EnsureScope holding nothing new, with State/Message overlaid rather than
-                    // discarded, so a mid-reconcile unknown failure keeps reporting what had landed.
-                    LoadOrderStatus held;
-                    if (current is null)
-                    {
-                        held = _closedForRebuild is { } rebuilding
-                            ? new LoadOrderStatus(LoadOrderState.Reconciling, rebuilding.Planned, rebuilding.Active, [], false, [], Version: _standing.Version)
-                            : LoadOrderStatus.None with { Version = _standing.Version };
-                    }
-                    else
-                    {
-                        var state = _conflictsComputed && !_validating ? LoadOrderState.Ready : LoadOrderState.Reconciling;
-                        held = new LoadOrderStatus(state, _plannedCount, _activeCount, [.. _indexed], _conflictsComputed, standing, Version: _standing.Version, Validating: ValidationAsked());
-                    }
-
-                    if (_standing.HeldElsewhere is { } heldElsewhere)
-                        return held with { State = LoadOrderState.HeldElsewhere, Message = heldElsewhere };
-                    if ((_standing.Failure ?? _standing.ReReadFailure) is { } failure)
-                        return held with { State = LoadOrderState.Failed, Message = failure };
-                    return held;
+                    held = _closedForRebuild is { } rebuilding
+                        ? new LoadOrderStatus(LoadOrderState.Reconciling, rebuilding.Planned, rebuilding.Active, [], false, [], Version: _standing.Version)
+                        : LoadOrderStatus.None with { Version = _standing.Version };
                 }
+                else
+                {
+                    var state = _conflictsComputed && !_validating ? LoadOrderState.Ready : LoadOrderState.Reconciling;
+                    held = new LoadOrderStatus(state, _plannedCount, _activeCount, [.. _indexed], _conflictsComputed, standing, Version: _standing.Version, Validating: ValidationAsked());
+                }
+
+                if (_standing.HeldElsewhere is { } heldElsewhere)
+                    return held with { State = LoadOrderState.HeldElsewhere, Message = heldElsewhere };
+                if ((_standing.Failure ?? _standing.ReReadFailure) is { } failure)
+                    return held with { State = LoadOrderState.Failed, Message = failure };
+                return held;
             }
         }
     }

@@ -21,7 +21,7 @@ internal static class ProblemsPanel
         var stopped = index.SourceFileFailures.ToLookup(failure => failure.Plugin, PluginAddress.Comparer);
         var found = index.FileProblems.Where(problem => Asked(problem.Problem.FormKey)).ToLookup(problem => problem.Plugin, PluginAddress.Comparer);
         var unreadable = UnreadableActive(index, snapshot);
-        var states = index.ReadStates();
+        var states = index.ReadStates(derivations.Keys);
         var linkedPlugins = reads.GetPluginsLinkedBySourcePlugins();
         var held = snapshot.Plugins.ToDictionary(plugin => plugin.Key, PluginAddress.Comparer);
         var missing = reads

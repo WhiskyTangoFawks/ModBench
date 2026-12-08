@@ -15,7 +15,7 @@ internal static class FilePathsPanel
     {
         var derivations = reads.GetDerivations();
         var stopped = index.SourceFileFailures.ToLookup(failure => failure.Plugin, PluginAddress.Comparer);
-        var states = index.ReadStates();
+        var states = index.ReadStates(derivations.Keys);
         var named = reads.GetDocumentNames(only, RecordResults.KeysOf(asked)).ToLookup(found => found.Plugin, found => found.Row, PluginAddress.Comparer);
         (PluginFilePaths, IReadOnlyDictionary<string, List<string>>) Answered(RegisteredPlugin plugin)
         {

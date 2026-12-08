@@ -45,7 +45,7 @@ internal sealed class RecordQueries(
         var rows = snapshot.Plugins.Where(c => opened.ContainsKey(c.Key) && (asked?.Contains(c.Key) ?? true)).ToList();
         var parseFailures = reads.GetPluginsWithParseFailures();
         var derivations = reads.GetDerivations();
-        var states = _index.ReadStates();
+        var states = _index.ReadStates(derivations.Keys);
         PluginResponse ToResponse(RegisteredPlugin plugin, bool hasMatchingRecords)
         {
             DerivedFrom? derivedFrom = derivations.TryGetValue(plugin.Key, out var stamped) ? stamped : null;
