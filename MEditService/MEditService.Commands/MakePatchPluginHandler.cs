@@ -25,8 +25,8 @@ public sealed class MakePatchPluginHandler
         INotificationPublisher notifications) =>
         (_holder, _adapter, _source, _records, _compile, _held, _notifications) = (holder, adapter, source, records, compile, held, notifications);
 
-    /// <summary>The plugin goes where a create puts one, or in its mod's build that build's folder, not as a compiled
-    /// plugin, and over no file unless <paramref name="replace"/>, set aside and named on the push.</summary>
+    /// <summary>The plugin goes where a create puts one, or into its mod's build folder, not as a compiled
+    /// plugin, over no file unless <paramref name="replace"/>: set aside and pushed, or in a build, overwritten.</summary>
     public async Task<Answer<PatchMade, PatchRefused>> Make(
         string origin, string name, IReadOnlyList<string>? flags, IReadOnlyList<GivenRecord> records, bool replace = false,
         ModBuilding? building = null, CancellationToken cancel = default)
@@ -47,9 +47,9 @@ public sealed class MakePatchPluginHandler
             return Refused(sourceHeld);
         }
         // source.md, Build, story 10: a build's earlier patch is its own output, so a replace overwrites it, leaving nothing
-        // aside for the swap to carry in. One spelled otherwise would stay beside it, so it refuses.
+        // aside for the swap to carry in. One spelled otherwise could stay beside it, so it refuses.
         var overwrites = replace && builtIn is not null;
-        if (_adapter.HeldAt(registered.Path) is { } held && (!replace || overwrites && held != name))
+        if (_adapter.HeldAt(registered.Path) is { } held && (!replace || overwrites && held != Path.GetFileName(registered.Path)))
             return new PatchRefused.AsCreate(PluginCreateRefusal.FileExists, FileAt(place, held, name));
 
         if (!_records.Laid(name, records, release, version, cancel).Holds(out var laid, out var unlaid)) return unlaid;

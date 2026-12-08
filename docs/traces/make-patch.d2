@@ -38,7 +38,7 @@ outside: "outside a build of its mod; in one, the build's own write reads it bac
   commands -> recordindex: "read back the plugin" {class: compile}
   recordindex -> commands: "held, or why not" {class: compile}
 }
-commands -> port: "files set aside: the folder, each file" {class: push}
+commands -> port: "files set aside, when any: the folder, each file" {class: push}
 port -> http: publish {class: push}
 http -> client: stream {class: push}
 client -> plugincommands: "files set aside" {class: push}
@@ -47,7 +47,7 @@ instanceadapter -> instance: "the trash" {class: compile}
 commands -> http: "applied, with the diagnostics" {class: edit}
 http -> scripts: "200: the plugin and the diagnostics" {class: edit}
 
-refused: "refused before any write: as compile refuses, plugin source already there or unreadable, or a file at the path not asked to replace" {
+refused: "refused before any write: as compile refuses, plugin source already there or unreadable, or a file at the path not asked to replace or, in a build, spelled otherwise" {
   commands -> http: the refusal {class: edit}
   http -> scripts: the refusal {class: edit}
 }

@@ -293,16 +293,18 @@ public sealed class MakePatchPluginHandlerTests : IDisposable
                 string.Join(", ", Directory.GetFiles(_folder).Select(Path.GetFileName))));
     }
 
-    [Fact]
-    public async Task Replacing_ThePatchAnEarlierMakeOfTheSameBuildMade_LeavesOnlyTheNewPatchInTheBuildsFolder_AndPushesNothing()
+    [Theory]
+    [InlineData(Patch)]
+    [InlineData("Patch.ESP")]
+    public async Task Replacing_ThePatchAnEarlierMakeOfTheSameBuildMade_LeavesOnlyTheNewPatchInTheBuildsFolder_AndPushesNothing(string named)
     {
         var buildFolder = Directory.CreateDirectory(Path.Combine(_data.InstanceRoot, ".medit_tmp_build")).FullName;
         var building = new ModBuilding(Mod, buildFolder);
         var renamed = _npc.DeepCopy();
         renamed.EditorID = "PatchedNpc";
-        Assert.True((await Handler.Make(Mod, Patch, [], [Given(_npc)], building: building)).Holds(out _, out var first), first?.Message);
+        Assert.True((await Handler.Make(Mod, named, [], [Given(_npc)], building: building)).Holds(out _, out var first), first?.Message);
 
-        var made = await Handler.Make(Mod, Patch, [], [Given(renamed)], replace: true, building: building);
+        var made = await Handler.Make(Mod, named, [], [Given(renamed)], replace: true, building: building);
 
         Assert.True(made.Holds(out _, out var refused), refused?.Message);
         using var written = Fallout4Mod.CreateFromBinaryOverlay(new ModPath(ModKey.FromFileName(Patch), Path.Combine(buildFolder, Patch)), Fallout4Release.Fallout4);
