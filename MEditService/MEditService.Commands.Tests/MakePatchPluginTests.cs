@@ -138,7 +138,7 @@ public sealed class MakePatchPluginHandlerTests : IDisposable
     [Theory]
     [InlineData("PATCHMOD", true, false, 0)]
     [InlineData("AnotherMod", false, true, 1)]
-    public async Task APatch_LandsAsItsModsPlugin_InTheFolderABuildOfItsModMakesItIn_ElseInItsModFolder_ReadBack(
+    public async Task APatch_LandsAsItsModsPlugin_InTheFolderABuildOfItsModMakesItIn_ElseInItsModFolder_AndReadBack(
         string built, bool inBuildFolder, bool inModFolder, int readBacks)
     {
         var buildFolder = Directory.CreateDirectory(Path.Combine(_data.InstanceRoot, ".medit_tmp_build")).FullName;
