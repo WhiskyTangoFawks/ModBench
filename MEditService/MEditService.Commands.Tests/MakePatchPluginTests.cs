@@ -135,6 +135,21 @@ public sealed class MakePatchPluginHandlerTests : IDisposable
         Assert.Equal(((bool?)false, $"writing {plugin} | hand {plugin} | written {plugin}"), (writtenWhenBegun, string.Join(" | ", _index.Steps)));
     }
 
+    [Theory]
+    [InlineData("PATCHMOD", true)]
+    [InlineData("AnotherMod", false)]
+    public async Task APatchOfTheModABuildRunsTheScriptFor_LandsInTheFolderItBuildsIn_AsTheModsPlugin_ReadBackOnlyOnceSwappedIn(string built, bool inBuild)
+    {
+        var buildFolder = Directory.CreateDirectory(Path.Combine(_data.InstanceRoot, ".medit_tmp_build")).FullName;
+
+        var made = await Handler.Make(Mod, Patch, [], [Given(_npc)], building: new ModBuilding(built, buildFolder));
+
+        Assert.True(made.Holds(out var patch, out var refused), refused?.Message);
+        Assert.Equal(
+            (new PluginAddress(Patch, Mod), inBuild, !inBuild, inBuild ? 0 : 1),
+            (patch.Plugin, File.Exists(Path.Combine(buildFolder, Patch)), File.Exists(PatchPath), _index.Hands.Count));
+    }
+
     [Fact]
     public async Task ARefInAPersistentCellInAGridBlock_LandsInAPartialFormOfTheCell_ThatKeepsItsGrid()
     {

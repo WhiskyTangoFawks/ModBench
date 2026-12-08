@@ -8,6 +8,10 @@ namespace MEditService.Commands;
 /// type, which a record no active or compiled plugin holds needs.</summary>
 public sealed record GivenRecord(string Text, string? RecordType = null);
 
+/// <summary>The mod whose build runs the Modbench script, and the cache folder the build makes it in (source.md, Build,
+/// stories 10 and 13).</summary>
+public sealed record ModBuilding(string Mod, string Folder);
+
 /// <summary>The generated patch plugin written, and compile's diagnostics of it.</summary>
 public sealed record PatchMade(PluginAddress Plugin, IReadOnlyList<CompileDiagnostic> Diagnostics);
 

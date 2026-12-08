@@ -197,12 +197,17 @@ def make_patch_plugin(
         name: str, origin: str, records: Iterable[JsonRecord | NewRecord], flags: list[str] | None = None,
         replace: bool = False) -> Patch:
     """Writes a patch plugin of the records, as read gives them, into a mod or Overwrite, with no plugin source. Refused
-    as compile refuses, as a compiled plugin, and over a file at its path unless replace trashes it."""
+    as compile refuses, as a compiled plugin, and over a file at its path unless replace trashes it. In a build of the mod,
+    the patch is the build's output."""
     given = [
         {'text': json.dumps(record.document), 'recordType': record.record_type} if isinstance(record, NewRecord)
         else {'text': json.dumps(record)}
         for record in records]
-    made = _call('POST', '/plugins/make-patch', {'origin': origin, 'name': name, 'records': given, 'flags': flags, 'replace': replace})
+    request: JsonRecord = {'origin': origin, 'name': name, 'records': given, 'flags': flags, 'replace': replace}
+    build_mod, build_folder = os.environ.get('MEDIT_BUILD_MOD'), os.environ.get('MEDIT_BUILD_FOLDER')
+    if build_mod is not None and build_folder is not None:
+        request['build'] = {'mod': build_mod, 'folder': build_folder}
+    made = _call('POST', '/plugins/make-patch', request)
     return Patch(
         _plugin_of(made['plugin']),
         [Diagnostic(diagnostic['formKey'], diagnostic['message']) for diagnostic in made['diagnostics']])

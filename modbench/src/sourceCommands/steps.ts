@@ -26,11 +26,17 @@ const whyEnded = (end: Exclude<ProgramEnd, { readonly stopped: true }>): string 
   return end.exitCode === 0 ? undefined : `exited with code ${end.exitCode}`;
 };
 
+// scripts.md, Writing, story 7: a Modbench script's patch of the mod a build builds is that build's output (source.md, Build,
+// stories 10 and 11), so mEdit writes it in the folder the build makes the mod in.
+const inBuildOf = (variables: ProgramEnvironment, { name, folder }: StepMod): ProgramEnvironment => (inherited) =>
+  ({ ...variables(inherited), MEDIT_BUILD_MOD: name, MEDIT_BUILD_FOLDER: folder });
+
 export function commandSteps(programs: Programs, mEdit: Pick<MEditClient, 'programEnvironment'>): CommandSteps {
   const runCommand = async (
-    { program, args }: CommandStep, { sourceFolder, folder }: StepMod, output: ProgramOutput, variables: ProgramEnvironment, stop: AbortSignal | undefined,
+    { program, args }: CommandStep, mod: StepMod, output: ProgramOutput, variables: ProgramEnvironment, stop: AbortSignal | undefined,
   ): Promise<string | undefined> => {
-    const end = await output.run({ program, args: args.map((arg) => arg.replaceAll('${source}', sourceFolder)), folder, variables, stop });
+    const { sourceFolder, folder } = mod;
+    const end = await output.run({ program, args: args.map((arg) => arg.replaceAll('${source}', sourceFolder)), folder, variables: inBuildOf(variables, mod), stop });
     const outputIsIn = `its output is in '${output.file}'`;
     if ('stopped' in end) return `The build was stopped during its step '${program}'; ${outputIsIn}.`;
     const why = whyEnded(end);
