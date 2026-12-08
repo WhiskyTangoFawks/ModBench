@@ -437,8 +437,8 @@ describe('what a record tab\'s webview posts', () => {
       { plugin: 'B.esp', origin: 'Data/', isWinner: false, editorId: 'Gun' },
     ]));
     mEdit.setQueryAnswer('getPluginsIndexing', [
-      { name: 'A.esp', origin: 'Data/', state: 'Failed', reason: 'one', changedOutside: false },
-      { name: 'B.esp', origin: 'Data/', state: 'Failed', reason: 'two', changedOutside: false },
+      { name: 'A.esp', origin: 'Data/', state: 'Failed', reason: 'one' },
+      { name: 'B.esp', origin: 'Data/', state: 'Failed', reason: 'two' },
     ]);
     const { open } = makeEditor(mEdit);
     const tab = open(GUN);
@@ -460,7 +460,7 @@ describe('what a record tab\'s webview posts', () => {
     const mEdit = new InMemoryMEditClient();
     mEdit.setQueryAnswer('getPlugins', activeA);
     mEdit.setQueryAnswer('getComparison', comparisonOf(GUN, [{ plugin: 'Shared.esp', origin: 'ModA', isWinner: true, editorId: 'Gun' }]));
-    mEdit.setQueryAnswer('getPluginsIndexing', [{ name: 'Shared.esp', origin, state: 'Failed', reason: 'truncated', changedOutside: false }]);
+    mEdit.setQueryAnswer('getPluginsIndexing', [{ name: 'Shared.esp', origin, state: 'Failed', reason: 'truncated' }]);
     const { open } = makeEditor(mEdit);
     const tab = open(GUN);
 
@@ -474,8 +474,8 @@ describe('what a record tab\'s webview posts', () => {
     mEdit.setQueryAnswer('getPlugins', activeA);
     mEdit.setQueryAnswer('getComparison', compare);
     mEdit.setQueryAnswer('getPluginsIndexing', [
-      { name: 'A.esp', origin: COPY_PLUGIN.origin, state: 'Failed', reason: 'truncated', changedOutside: false },
-      { name: 'B.esp', origin: COPY_PLUGIN.origin, state: 'Failed', reason: 'unseen', changedOutside: false },
+      { name: 'A.esp', origin: COPY_PLUGIN.origin, state: 'Failed', reason: 'truncated' },
+      { name: 'B.esp', origin: COPY_PLUGIN.origin, state: 'Failed', reason: 'unseen' },
     ]);
     const { open } = makeEditor(mEdit);
     const tab = open(GUN);
