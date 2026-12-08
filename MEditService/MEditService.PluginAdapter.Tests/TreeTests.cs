@@ -583,8 +583,10 @@ public sealed class PluginWriterSaveTests
     public async Task ACommitReplacing_OfItsNameHeldSpelledTwoWays_LeavesThePluginAlone() =>
         Assert.Equal(((string?)null, "TestPlugin.esp", "TES4"), await CommittedReplacing((_, otherwise) => File.WriteAllText(otherwise, "held")));
 
-    [Fact]
-    public async Task ACommitReplacing_UnderAMarkNotHoldingAFileOfItsNameSpelledOtherwise_Throws_AndRemovesNothing()
+    [Theory]
+    [InlineData("testplugin.ESP")]
+    [InlineData("TestPlugin.esp")]
+    public async Task ACommitReplacing_UnderAMarkNotHoldingAFileItReplaces_Throws_AndRemovesNothing(string unheld)
     {
         using var data = new PluginFixtureBuilder("pw-save-replacing-unheld").WithPlugin("TestPlugin.esp").Build();
         var path = Path.Combine(data.DataFolder, "TestPlugin.esp");
@@ -593,7 +595,7 @@ public sealed class PluginWriterSaveTests
         await Assert.ThrowsAsync<InvalidOperationException>(() => TreeSaves.SaveAsync(path, prep =>
         {
             File.Move(path, otherwise);
-            return prep.CommitReplacing(new HoldingAllBut(otherwise));
+            return prep.CommitReplacing(new HoldingAllBut(Path.GetFullPath(Path.Combine(data.DataFolder, unheld))));
         }));
 
         Assert.True(File.Exists(otherwise));
