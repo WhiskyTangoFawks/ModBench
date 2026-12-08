@@ -294,7 +294,7 @@ public sealed class MakePatchPluginHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task Replacing_ThePatchAnEarlierMakeOfTheSameBuildMade_LeavesTheBuildsFolderTheNewPatchAlone_AndPushesNothing()
+    public async Task Replacing_ThePatchAnEarlierMakeOfTheSameBuildMade_LeavesOnlyTheNewPatchInTheBuildsFolder_AndPushesNothing()
     {
         var buildFolder = Directory.CreateDirectory(Path.Combine(_data.InstanceRoot, ".medit_tmp_build")).FullName;
         var building = new ModBuilding(Mod, buildFolder);
@@ -309,6 +309,20 @@ public sealed class MakePatchPluginHandlerTests : IDisposable
         Assert.Equal(
             (Patch, "PatchedNpc", 0),
             (string.Join(", ", Directory.GetFileSystemEntries(buildFolder).Select(Path.GetFileName)), written.Npcs.Single().EditorID, _pushed.Notifications.Count));
+    }
+
+    [Fact]
+    public async Task Replacing_InABuild_AFileSpelledInAnotherCase_RefusesTheMake_NamingTheFileAsItIsSpelled()
+    {
+        var buildFolder = Directory.CreateDirectory(Path.Combine(_data.InstanceRoot, ".medit_tmp_build")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(buildFolder, "patch.ESP"), "held");
+
+        var made = await Handler.Make(Mod, Patch, [], [Given(_npc)], replace: true, building: new ModBuilding(Mod, buildFolder));
+
+        Assert.False(made.Holds(out _, out var refused));
+        Assert.Equal(
+            (new PatchRefused.AsCreate(PluginCreateRefusal.FileExists, $"{buildFolder} already holds patch.ESP, so {Patch} was not made."), "patch.ESP"),
+            (refused, string.Join(", ", Directory.GetFileSystemEntries(buildFolder).Select(Path.GetFileName))));
     }
 
     [Fact]

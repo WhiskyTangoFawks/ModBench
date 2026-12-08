@@ -1,6 +1,5 @@
 using MEditService.Commands.Edits;
 using MEditService.LoadOrder;
-using MEditService.ModFolderAdapter;
 using MEditService.PluginAdapter;
 using MEditService.Ports;
 using MEditService.RepositoriesLib;
@@ -19,17 +18,15 @@ public sealed class MakePatchPluginHandler
     private readonly TreeCompile _compile;
     private readonly HeldWrites _held;
     private readonly INotificationPublisher _notifications;
-    private readonly IModFolderRepository _modFolders;
 
     // Internal so only CommandHandlers.AddCommandHandlers builds one, like every other handler.
     internal MakePatchPluginHandler(
         LoadOrderHolder holder, IPluginAdapter adapter, ISourceAdapter source, PatchRecords records, TreeCompile compile, HeldWrites held,
-        INotificationPublisher notifications, IModFolderRepository modFolders) =>
-        (_holder, _adapter, _source, _records, _compile, _held, _notifications, _modFolders) =
-        (holder, adapter, source, records, compile, held, notifications, modFolders);
+        INotificationPublisher notifications) =>
+        (_holder, _adapter, _source, _records, _compile, _held, _notifications) = (holder, adapter, source, records, compile, held, notifications);
 
     /// <summary>The plugin goes where a create puts one, or in its mod's build that build's folder, not as a compiled
-    /// plugin, and over no file unless <paramref name="replace"/>, which sets the file aside.</summary>
+    /// plugin, and over no file unless <paramref name="replace"/>, set aside and named on the push.</summary>
     public async Task<Answer<PatchMade, PatchRefused>> Make(
         string origin, string name, IReadOnlyList<string>? flags, IReadOnlyList<GivenRecord> records, bool replace = false,
         ModBuilding? building = null, CancellationToken cancel = default)
@@ -49,7 +46,11 @@ public sealed class MakePatchPluginHandler
         {
             return Refused(sourceHeld);
         }
-        if (!replace && _adapter.HeldAt(registered.Path) is { } held) return new PatchRefused.AsCreate(PluginCreateRefusal.FileExists, FileAt(place, held, name));
+        // source.md, Build, story 10: a build's earlier patch is its own output, so a replace overwrites it, leaving nothing
+        // aside for the swap to carry in. One spelled otherwise would stay beside it, so it refuses.
+        var overwrites = replace && builtIn is not null;
+        if (_adapter.HeldAt(registered.Path) is { } held && (!replace || overwrites && held != name))
+            return new PatchRefused.AsCreate(PluginCreateRefusal.FileExists, FileAt(place, held, name));
 
         if (!_records.Laid(name, records, release, version, cancel).Holds(out var laid, out var unlaid)) return unlaid;
         if (!PluginTreeFiles.Made(name, _adapter.EmptyTree(header.Key, release, header.Flags), laid, release).Holds(out var tree, out var unmade))
@@ -60,7 +61,11 @@ public sealed class MakePatchPluginHandler
         using var writing = _held.Writing(readBack);
         var made = await _compile.CompileAsync(registered, tree, loadOrder, save =>
         {
-            if (replace) return save.CommitSettingAside(writing) is { } why ? TreeCompile.NotWritten(plugin, why) : null;
+            if (replace)
+            {
+                var why = overwrites ? save.Commit(writing, _ => false) : save.CommitSettingAside(writing);
+                return why is null ? null : TreeCompile.NotWritten(plugin, why);
+            }
             if (save.CommitOverNoFile(writing) is not { } landed) return null;
             landedAtPath = new(PluginCreateRefusal.FileExists, FileAt(place, landed, name));
             return TreeCompile.NotWritten(plugin, landedAtPath.Message);
@@ -68,14 +73,8 @@ public sealed class MakePatchPluginHandler
         if (landedAtPath is { } refused) return refused;
         if (!made.Succeeded) return Refused(made);
 
-        // source.md, Build, stories 10 and 20: what a build sets aside is its own output, which the mod folder never held,
-        // so it goes before the swap could carry it there.
-        if (_adapter.SetAsideIn(place.Folder) is { Count: > 0 } setAside)
-        {
-            if (builtIn is null) _notifications.Publish(new FilesSetAsideNotification(place.Folder, setAside));
-            else _modFolders.RemoveFiles(writing, place.Folder, setAside);
-        }
         await writing.ReadBack(readBack, cancel);
+        if (_adapter.SetAsideIn(place.Folder) is { Count: > 0 } setAside) _notifications.Publish(new FilesSetAsideNotification(place.Folder, setAside));
         return new PatchMade(plugin, made.Diagnostics);
     }
 
