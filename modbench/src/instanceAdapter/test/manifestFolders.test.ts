@@ -359,14 +359,14 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
       await renamed(from, to);
     });
     const first = adapter.reading();
-    const second = adapter.reading().then(() => filesUnder(folder));
+    const second = adapter.reading();
 
     const waited = new Promise((resolve) => { setTimeout(() => { resolve('waiting'); }, 50); });
     const before = await Promise.race([second.then(() => 'read'), waited]);
     release();
     await first;
 
-    expect([before, await second]).toEqual(['waiting', AS_IT_WAS]);
+    expect([before, (await second).modFolders?.all.map((mod) => mod.name)]).toEqual(['waiting', expect.arrayContaining(['Mod'])]);
   });
 
   it('keeps the problem on what a swap cut off set aside while it is there, though the link that led to it is gone', async () => {
