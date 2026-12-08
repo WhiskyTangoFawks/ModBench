@@ -52,7 +52,7 @@ export interface SourceBuildOutcome {
 
 const variantOf = ({ format, version }: ArchiveFormat) => (format === 'ba2' ? { ba2: { version, compressed: true } } : { bsa: { version, compressed: true } });
 
-/** The release's archive variants, none when the table names none. Modbench packs compressed, as the game's own archives are. */
+/** The release's archive variants, none when the table names none. */
 export function archiveVariants(gameRelease: string): BuildFacts['archives'] {
   const formats = archiveFormatsOf(gameRelease);
   return formats === undefined ? null : { general: variantOf(formats.general), textures: variantOf(formats.textures) };
