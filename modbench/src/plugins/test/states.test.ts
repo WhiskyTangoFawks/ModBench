@@ -417,6 +417,18 @@ describe('the Plugins view following mEdit\'s own state', () => {
   });
 });
 
+describe('before the first read of the instance lands (common.md, States, story 1)', () => {
+  it('says nothing on the message line, though mEdit hands a reconcile over', async () => {
+    const value = instanceValueFixture();
+    const { client, view } = pluginsOver({ value, instance: new FakeInstance(value, 0) });
+
+    holdsLoadOrder(client, { indexed: [AOfModA] });
+    await settle();
+
+    expect(view().message).toBeUndefined();
+  });
+});
+
 describe('a reconcile that reached Ready, reported and then applied whoever started it', () => {
   it('registers the source mods\' repositories', async () => {
     const made = following();
@@ -574,8 +586,9 @@ describe('another window holds the record index (ADR-0010)', () => {
 });
 
 describe('a read that failed (common.md, States, stories 2 and 6)', () => {
-  const failing = held({ laterReadFailure: [{ sourceRelativePath: 'A.esp/Npc.json', message: 'Unexpected end at 12.' }, { sourceRelativePath: 'A.esp/Cell.json', message: 'Duplicate FormKey.' }] });
-  const laterFailing = (name: string) => held({ name, laterReadFailure: [{ sourceRelativePath: `${name}/X.json`, message: 'bad' }] });
+  // mEdit names a later read's failure only while the plugin's rows stand.
+  const failing = held({ rowsFrom: 'SourceTree', laterReadFailure: [{ sourceRelativePath: 'A.esp/Npc.json', message: 'Unexpected end at 12.' }, { sourceRelativePath: 'A.esp/Cell.json', message: 'Duplicate FormKey.' }] });
+  const laterFailing = (name: string) => held({ name, rowsFrom: 'SourceTree', laterReadFailure: [{ sourceRelativePath: `${name}/X.json`, message: 'bad' }] });
   const REFUSED = { failed: 'refused', refusal: '503' } as const;
   const SAID = '503';
 
@@ -602,15 +615,26 @@ describe('a read that failed (common.md, States, stories 2 and 6)', () => {
     const facts = factsOver([A, B]);
     await facts.reconciled([laterFailing('A.esp'), laterFailing('B.esp')]);
 
-    await facts.changed([held({ laterReadFailure: [{ sourceRelativePath: 'A.esp/Y.json', message: 'worse' }] })], [A]);
+    await facts.changed([held({ rowsFrom: 'SourceTree', laterReadFailure: [{ sourceRelativePath: 'A.esp/Y.json', message: 'worse' }] })], [A]);
 
     expect(facts.message()).toBe('Showing the last good read: "A.esp" (SomeMod): A.esp/Y.json: worse; "B.esp" (SomeMod): B.esp/X.json: bad');
   });
 
-  describe.each<[string, Tell, Tell]>([
-    ['the malformed-plugin scan', (facts) => facts.reconciled([held()], { diagnoses: REFUSED }), (facts) => facts.reconciled([held()])],
-    ["mEdit's facts about each plugin", (facts) => facts.changed(REFUSED), (facts) => facts.changed([held()])],
-  ])('%s', (read, fail, answer) => {
+  describe.each<[string, Tell, Tell, string]>([
+    ['the malformed-plugin scan', (facts) => facts.reconciled([held()], { diagnoses: REFUSED }), (facts) => facts.reconciled([held()]),
+      `[loadOrder] the malformed-plugin scan failed: ${SAID}`],
+    ["mEdit's facts about each plugin", (facts) => facts.changed(REFUSED), (facts) => facts.changed([held()]),
+      `[loadOrder] reading mEdit's facts about each plugin failed: ${SAID}`],
+  ])('%s', (read, fail, answer, line) => {
+    it('writes one line in the Output for each reason it fails with, and again once a read answers in between', async () => {
+      const facts = factsOver([A]);
+      await facts.reconciled([held()]);
+
+      await inOrder(fail, fail, answer, fail)(facts);
+
+      expect(facts.output.filter((said) => said.includes(SAID))).toEqual([line, line]);
+    });
+
     it('says it failed to load when it failed before any answered', async () => {
       const facts = factsOver([A]);
       await facts.indexed({ indexed: [A] });
