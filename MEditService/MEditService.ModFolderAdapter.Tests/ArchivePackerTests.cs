@@ -14,9 +14,11 @@ public sealed class ArchivePackerTests : IDisposable
     private const string Archive = "Mod - Main.archive";
     private const string Meshes = "Meshes/Actors/A.nif";
     private const string Scripts = "scripts/a.pex";
+    private const string Sounds = "Sound/FX/A.wav";
 
     private static readonly byte[] Mesh = Encoding.ASCII.GetBytes(new string('n', 4000));
     private static readonly byte[] Script = Encoding.ASCII.GetBytes("Scriptname A");
+    private static readonly byte[] Sound = Encoding.ASCII.GetBytes(new string('w', 4000));
 
     private static readonly Ba2Variant Ba2 = new(1, Ba2Contents.General, Compressed: false);
     private static readonly BsaVariant Bsa104 = new(104, Compressed: false);
@@ -129,6 +131,52 @@ public sealed class ArchivePackerTests : IDisposable
         var archive = Packed(new Ba2Variant(version, Ba2Contents.General, compressed), Meshes, Scripts);
 
         AssertEveryReferenceReaderSees(archive, new() { ["meshes\\actors\\a.nif"] = Mesh, ["scripts\\a.pex"] = Script });
+    }
+
+    [Theory]
+    [InlineData("sound/fx/a.wav", true)]
+    [InlineData("sound/voice/a.esp/a.wav", true)]
+    [InlineData("music/a.xwm", true)]
+    [InlineData("strings/a_en.strings", true)]
+    [InlineData("sound/voice/a.esp/a.fuz", false)]
+    [InlineData("sound/voice/a.esp/a.hkx", false)]
+    [InlineData("a.wav", false)]
+    [InlineData("meshes/a.nif", false)]
+    public void ACompressedBa2_StoresASoundVoiceMusicOrStringsFileByItsFolderRaw(string path, bool raw)
+    {
+        WithBytes(path, Sound);
+
+        var archive = Packed(new Ba2Variant(1, Ba2Contents.General, Compressed: true), path);
+
+        Assert.Equal(raw, U32(archive, 24 + 24) == 0);
+    }
+
+    [Fact]
+    public void ACompressedBa2OfASoundAndAMesh_StoresTheSoundRawAndCompressesTheMesh()
+    {
+        WithBytes(Sounds, Sound).WithBytes(Meshes, Mesh);
+
+        var archive = Packed(Ba2 with { Compressed = true }, Sounds, Meshes);
+
+        Assert.Equal(0u, U32(archive, 24 + 24));
+        Assert.NotEqual(0u, U32(archive, 24 + 36 + 24));
+        Dictionary<string, byte[]> expected = new() { ["sound\\fx\\a.wav"] = Sound, ["meshes\\actors\\a.nif"] = Mesh };
+        AssertEveryReferenceReaderSees(archive, expected);
+        Assert.Equal(expected, ContentsOf(Reader(GameRelease.Fallout4, archive)));
+    }
+
+    [Theory]
+    [InlineData(GameRelease.SkyrimLE, 104u)]
+    [InlineData(GameRelease.SkyrimSE, 105u)]
+    public void ACompressedBsaOfASoundAndAMesh_StoresTheSoundRawAndCompressesTheMesh(GameRelease release, uint version)
+    {
+        WithBytes(Sounds, Sound).WithBytes(Meshes, Mesh);
+
+        var archive = Packed(new BsaVariant(version, Compressed: true), Sounds, Meshes);
+
+        Assert.True(archive.AsSpan().IndexOf(Sound) >= 0);
+        Assert.True(archive.AsSpan().IndexOf(Mesh) < 0);
+        Assert.Equal(Sound, Reader(release, archive).Files.Single(file => file.Path.EndsWith("a.wav", StringComparison.Ordinal)).GetBytes());
     }
 
     [Theory]
