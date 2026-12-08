@@ -4,17 +4,31 @@ import { copyFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-/** A process running a program file named `fileName`, up when this settles, until `stop`. */
-export async function runningProgram(fileName: string): Promise<{ readonly pid: number; stop: () => Promise<void> }> {
-  const bin = await mkdtemp(join(tmpdir(), 'running-program-'));
-  await copyFile(process.execPath, join(bin, fileName));
-  const child = spawn(join(bin, fileName), ['-e', 'process.stdout.write("up"); setInterval(() => {}, 1000)'], { stdio: ['ignore', 'pipe', 'ignore'] });
+interface Running { readonly pid: number; stop: () => Promise<void> }
+
+/** A process running node, or `program`, a copy of it, in `cwd`, up when this settles, until `stop`. */
+export async function runningNode(cwd?: string, program = process.execPath): Promise<Running> {
+  const child = spawn(program, ['-e', 'process.stdout.write("up"); setInterval(() => {}, 1000)'], { stdio: ['ignore', 'pipe', 'ignore'], cwd });
+  const exited = once(child, 'exit');
   await once(child.stdout, 'data');
   return {
     pid: child.pid ?? 0,
     stop: async () => {
       child.kill();
-      await once(child, 'exit');
+      await exited;
+    },
+  };
+}
+
+/** A process running a program file named `fileName`, up when this settles, until `stop`. */
+export async function runningProgram(fileName: string): Promise<Running> {
+  const bin = await mkdtemp(join(tmpdir(), 'running-program-'));
+  await copyFile(process.execPath, join(bin, fileName));
+  const running = await runningNode(undefined, join(bin, fileName));
+  return {
+    pid: running.pid,
+    stop: async () => {
+      await running.stop();
       await rm(bin, { recursive: true, force: true });
     },
   };
