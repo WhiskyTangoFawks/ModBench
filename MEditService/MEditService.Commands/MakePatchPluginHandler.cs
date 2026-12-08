@@ -26,7 +26,7 @@ public sealed class MakePatchPluginHandler
         (_holder, _adapter, _source, _records, _compile, _held, _notifications) = (holder, adapter, source, records, compile, held, notifications);
 
     /// <summary>The plugin goes where a create puts one, or into its mod's build folder, not as a compiled
-    /// plugin, over no file unless <paramref name="replace"/>: set aside and pushed, or in a build, overwritten.</summary>
+    /// plugin, over no file unless <paramref name="replace"/>: set aside and pushed, or in a build, replaced.</summary>
     public async Task<Answer<PatchMade, PatchRefused>> Make(
         string origin, string name, IReadOnlyList<string>? flags, IReadOnlyList<GivenRecord> records, bool replace = false,
         ModBuilding? building = null, CancellationToken cancel = default)
