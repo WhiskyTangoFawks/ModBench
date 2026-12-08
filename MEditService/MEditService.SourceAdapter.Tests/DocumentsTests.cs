@@ -488,13 +488,51 @@ public sealed class TreeDocumentsTests : SourceModOfOneNpcAndAHeader
 
     private static string HeaderFormKey => PluginHeader.FormKeyFor(ModKey.FromFileName(PluginName));
 
-    private ISourceRepository SourceModWithHeader()
+    private ISourceRepository SourceModWithHeader(string headerBody = HeaderBody, string npcBody = NpcBody)
     {
         PluginBaselines.Init(
             _modFolder,
-            [new TreeFile(HeaderRelativePath, Encoding.UTF8.GetBytes(HeaderBody)),
-             new TreeFile(NpcRelativePathSpelledBeforeAnyRepositoryExistsToAsk, Encoding.UTF8.GetBytes(NpcBody))]);
+            [new TreeFile(HeaderRelativePath, Encoding.UTF8.GetBytes(headerBody)),
+             new TreeFile(NpcRelativePathSpelledBeforeAnyRepositoryExistsToAsk, Encoding.UTF8.GetBytes(npcBody))]);
         return TestAdapters.OpenSourceMod(_modFolder, Release);
+    }
+
+    [Fact]
+    public void ReadingThePluginSource_StopsAtACommittedRecordTheCallersReadLeft()
+    {
+        var repository = SourceModWithHeader(npcBody: "no document");
+
+        var stopped = repository.ReadPluginSource(Plugin, documents => _ = documents.Header.Text.Length).Stopped();
+
+        Assert.Equal(NpcRelativePathSpelledBeforeAnyRepositoryExistsToAsk, Assert.IsType<SourceFailure.Unreadable>(stopped).File?.SourceRelativePath);
+    }
+
+    [Fact]
+    public void ReadingThePluginSource_StopsAtACommittedHeaderTheCallersReadLeft()
+    {
+        var repository = SourceModWithHeader(headerBody: "no document");
+
+        var stopped = repository.ReadPluginSource(Plugin, documents => _ = documents.Records.Count()).Stopped();
+
+        Assert.Equal(HeaderRelativePath, Assert.IsType<SourceFailure.Unreadable>(stopped).File?.SourceRelativePath);
+    }
+
+    [Fact]
+    public void ReadingThePluginSource_StopsAtAStrayFileTheDocumentsNeverRead()
+    {
+        var repository = SourceModWithHeader();
+        File.WriteAllText(Path.Combine(PluginSourceRoot.In(_modFolder, PluginName), "Notes.json"), """{"FormKey":"zzz"}""");
+
+        Assert.Contains("Notes.json", repository.ReadPluginSource(Plugin).Stopped().Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReadingThePluginSource_AnswersEachRecordChangedSinceTheLastCommit()
+    {
+        var repository = SourceModWithHeader();
+        File.WriteAllText(Path.Combine(_modFolder, NpcRelativePathSpelledBeforeAnyRepositoryExistsToAsk), EditedBody);
+
+        Assert.Equal(RecordChange.Modified, Assert.Single(repository.ReadPluginSource(Plugin).Value()).Value);
     }
 
     [Fact]
