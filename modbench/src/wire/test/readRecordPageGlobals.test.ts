@@ -6,7 +6,7 @@ const place = { collapsedRows: [], restoredRows: [], restoredColumns: [], collap
 describe('the globals a record page is given', () => {
   it('reads each as the host set it', () => {
     const columns = [{ formKey: '000001:A.esp', plugin: { name: 'A.esp', origin: 'Data/' } }];
-    const failure = { failed: 'refused', refusal: 'No.' };
+    const failure = 'No.';
     expect(readRecordPageGlobals({
       mEditFormKey: '000001:A.esp', mEditColumns: columns, mEditViewState: place, mEditLoadError: failure,
     })).toEqual({ mEditFormKey: '000001:A.esp', mEditColumns: columns, mEditViewState: place, mEditLoadError: failure });
@@ -23,7 +23,7 @@ describe('the globals a record page is given', () => {
     ['mEditViewState', { ...place, restoredRows: undefined }],
     ['mEditViewState', { ...place, restoredColumns: undefined }],
     ['mEditViewState', { ...place, focusedCell: { plugin: null } }],
-    ['mEditLoadError', { failed: 'exploded' }],
+    ['mEditLoadError', 7],
   ])('throws on %s of another shape', (name, value) => {
     expect(() => readRecordPageGlobals({ [name]: value })).toThrow(name);
   });

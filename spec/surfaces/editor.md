@@ -73,7 +73,7 @@ A column's header tells me when the game does not use that copy, and when I cann
 | `(overridden)` | the plugin is an overridden plugin | that the game loads that mod's file instead, naming the mod | GLOSSARY.md, Overridden plugin |
 | `(not active)` | the plugin is not active | that the game does not load it, so no other copy is compared | ADR-0012 |
 | `(Partial Form)` | this copy carries only its children | that the game ignores this copy's own fields | xEdit; [editor-fields.md](editor-fields.md) |
-| `(read-only)` | I cannot edit this copy here | why, and what would let me: a game plugin is never edited; Overwrite is not a mod, so move the plugin into one; a plugin with no plugin source takes version in git; an unreadable plugin source takes decompile | ADR-0007 |
+| `(read-only)` | I cannot edit this copy here | why, and what would let me: a game plugin is never edited; Overwrite is not a mod, so move the plugin into one; a plugin with no plugin source takes version in git; an unreadable plugin source takes a fix to what does not read | ADR-0007 |
 
 A column shows one status, the first in this table that applies. A Partial Form or overridden column is dimmed, header and cells alike, so it reads as outside the conflict after the header scrolls away.
 
@@ -129,7 +129,7 @@ The row menus follow VS Code's groups: open, change, source control, copy, then 
 | Where | Items, in order |
 |---|---|
 | Cell | go to record (on a FormLink that resolves, and on a templated field) · open field value (on a text field) · add (on an array, or an element of one) · move up · move down (on an element of an array that takes move, editor-fields.md, Arrays) · copy value · remove (on an element) |
-| Column header | referenced by · version in git… (a mod that is not a built mod) · decompile (in a built mod) · build (in a built mod) · copy… · delete (a compiled plugin) |
+| Column header | referenced by · version in git… (a mod that is not a built mod) · decompile (in a built mod) · build (in a built mod) · copy… · delete (a plugin with plugin source) |
 | The tab's title bar | collapse no conflict, or show no conflict, whichever applies |
 | Keys, on the focused cell | F2: edit. Ctrl+C: copy value. Ctrl+X: cut. Ctrl+V: paste. Delete: remove, or clear. Alt+Up, Alt+Down: move. |
 

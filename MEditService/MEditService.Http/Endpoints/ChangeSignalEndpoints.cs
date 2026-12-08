@@ -12,18 +12,17 @@ internal static class ChangeSignalEndpoints
             .WithDescription(
                 "Says that the disk changed at the paths named, or, naming none, that mEdit is to check it. A path that " +
                 "the record index reads for plugins mEdit cannot name, such as a build file or an archive, checks the disk; one it reads " +
-                "nothing of is dropped. Answers once the mods of the plugins whose files are touched, or every mod at a check, are " +
-                "checked for a change made outside Modbench, which GET /plugins/indexing then says of each plugin; the record index validates the plugins " +
-                "touched, or every plugin, after, and announces what it re-read.")
+                "nothing of is dropped. The record index validates the plugins touched, or every plugin, after the answer, and announces " +
+                "what it re-read.")
             .Produces(204);
 
         app.MapPost("/own-writes", BeginOwnWrite)
             .WithName("BeginOwnWrite")
             .WithTags("LoadOrder")
             .WithDescription(
-                "Says that Modbench is about to change plugin source at the absolute paths named, as a language client says it will " +
-                "delete files, under an identity it chose. Until DELETE /own-writes/{id}, the record index reads the plugins they " +
-                "touch as written (ADR-0029).")
+                "Says that Modbench is about to change plugin source, or plugin files or a folder that holds them, at the absolute " +
+                "paths named, as a language client says it will delete files, under an identity it chose. Until DELETE /own-writes/{id}, " +
+                "the record index reads the plugins they touch as written (ADR-0029).")
             .Produces(204);
 
         app.MapDelete("/own-writes/{id:guid}", EndOwnWrite)

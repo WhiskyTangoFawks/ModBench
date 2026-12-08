@@ -209,7 +209,7 @@ describe('modbench.mod.build', () => {
     ]);
   });
 
-  it('names the part of a mod\'s build that failed after it began writing', async () => {
+  it('names each mod whose build did not finish, and why (source.md, Build, story 10)', async () => {
     const { handler, reporter, row: modRow } = registered({
       landed: [{ ...built('ModA'), failure: 'The build stopped before compiling: z.txt is held.' }], refused: [],
     });
@@ -217,7 +217,7 @@ describe('modbench.mod.build', () => {
     await handler(await modRow('ModA'));
 
     expect(reporter.reports).toEqual([
-      { severity: 'warning', message: 'Built 1 mod only in part.', detail: '"ModA" (The build stopped before compiling: z.txt is held.)' },
+      { severity: 'error', message: 'Could not build 1 of 1 mods.', detail: '"ModA" (The build stopped before compiling: z.txt is held.)' },
     ]);
   });
 
@@ -364,7 +364,7 @@ describe('the build task', () => {
 
     expect(closedWith).toBe(1);
     expect(written).toContain('Could not build "ModB": was not built: the build was stopped.');
-    expect(written).toContain('Built 1 mod only in part. "ModA" (The build was stopped before its step 2.)');
+    expect(written).toContain('Could not finish building 1 mod. "ModA" (The build was stopped before its step 2.)');
   });
 
   const WARNING = 'Built 1 mod from changes no commit holds, so the commit the instance repository pins does not rebuild it.';
@@ -406,7 +406,7 @@ describe('the build task', () => {
       { landed: [landed({ archivesRefused: [{ item: 'A.ba2', reason: 'too large' }] })], refused: [] },
       'Could not pack "A.ba2" in "ModA". too large',
     ],
-    ['a mod built in part', { landed: [landed({ failure: 'archive step' })], refused: [] }, 'Built 1 mod only in part. "ModA" (archive step)'],
+    ['a mod whose build did not finish', { landed: [landed({ failure: 'archive step' })], refused: [] }, 'Could not finish building 1 mod. "ModA" (archive step)'],
   ])('fails with %s, writing it and no bare line for the mod it left unfinished', async (_name, outcome, text) => {
     const { written, closedWith, reporter } = await build(DEFINITION, outcome);
 
@@ -419,7 +419,7 @@ describe('the build task', () => {
     });
 
     expect([written, closedWith]).toEqual([
-      'Could not build "ModC": no repository\r\nBuilt 1 mod only in part. "ModA" (archive step)\r\nBuilt "ModB".\r\n', 1,
+      'Could not build "ModC": no repository\r\nCould not finish building 1 mod. "ModA" (archive step)\r\nBuilt "ModB".\r\n', 1,
     ]);
   });
 

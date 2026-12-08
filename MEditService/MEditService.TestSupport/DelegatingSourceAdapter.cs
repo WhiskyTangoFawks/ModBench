@@ -15,16 +15,18 @@ public abstract class DelegatingSourceAdapter(ISourceAdapter inner) : ISourceAda
     public virtual ISourceRepositoryReads? Over(RegisteredPlugin plugin, GameRelease release) => inner.Over(plugin, release);
 
     public virtual bool SourceReads(RegisteredPlugin plugin) => inner.SourceReads(plugin);
-    public virtual IReadOnlyList<string> PlacesHoldingPluginSourceOf(IReadOnlyList<PluginPlace> places, string pluginFileName) =>
+    public virtual IReadOnlyList<PluginSourceHeld> PlacesHoldingPluginSourceOf(IReadOnlyList<PluginPlace> places, string pluginFileName) =>
         inner.PlacesHoldingPluginSourceOf(places, pluginFileName);
 
     public virtual bool IsSourceMod(RegisteredPlugin plugin) => inner.IsSourceMod(plugin);
 
     public virtual bool IsSourceMod(string sourceFolder) => inner.IsSourceMod(sourceFolder);
 
+    public virtual bool HasPluginSource(RegisteredPlugin plugin) => inner.HasPluginSource(plugin);
+
     public virtual SourceFailure? WhySourceDoesNotRead(RegisteredPlugin plugin) => inner.WhySourceDoesNotRead(plugin);
 
-    public virtual ISourceRepository? Open(PluginProvider.FromMod provider, GameRelease release) => inner.Open(provider, release);
+    public virtual string? PluginSourceFolderOf(RegisteredPlugin plugin) => inner.PluginSourceFolderOf(plugin);
 
     public virtual ISourceRepository OverFolder(PluginProvider.FromMod provider, GameRelease release) => inner.OverFolder(provider, release);
 
@@ -53,7 +55,7 @@ public abstract class DelegatingSourceAdapter(ISourceAdapter inner) : ISourceAda
     public virtual string ContentStamp(string text) => inner.ContentStamp(text);
 
     public virtual SourceFailure? Init(OwnWriteMark mark,
-        string sourceFolder, byte[] buildFile, IReadOnlyList<(IReadOnlyList<TreeFile> Tree, DecompiledPlugin Plugin)> plugins,
+        string sourceFolder, byte[] buildFile, IReadOnlyList<(IReadOnlyList<TreeFile> Tree, PluginAddress Plugin)> plugins,
         IReadOnlyList<FileToCopy> assets, bool commit, (PluginAddress Plugin, TreeCommit Commit)? repair, RootFile? manifest, IReadOnlyList<string> ignored,
         SourceModIn heldIn, ModFolderManifest? modFolderManifest) =>
         inner.Init(mark, sourceFolder, buildFile, plugins, assets, commit, repair, manifest, ignored, heldIn, modFolderManifest);

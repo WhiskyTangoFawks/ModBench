@@ -11,20 +11,20 @@ public enum CompileRefusal
     /// <summary>The load order holds no plugin of the file name and origin the gesture named.</summary>
     PluginNotInLoadOrder,
 
-    /// <summary>The plugin is in no source mod, so it has no source; the way out is init.</summary>
-    PluginNotCompiledPlugin,
+    /// <summary>The plugin is in no built mod, so it has no plugin source; the way out is init.</summary>
+    PluginNotBuiltPlugin,
 
-    /// <summary>The plugin's source cannot be read, and regenerating it would not clear that.</summary>
+    /// <summary>The plugin's source cannot be read; the way out is fixing what does not read.</summary>
     PluginSourceUnreadable,
 
-    /// <summary>The plugin's source cannot be read or is refused, and regenerating it from the plugin would clear that.</summary>
+    /// <summary>Compile refuses the plugin's source, and regenerating it from the plugin would clear that.</summary>
     SourceRegenerable,
 
     /// <summary>Another plugin source of the mod has the same name but for case, which one mod folder cannot hold on
     /// Windows; the way out is renaming or removing one.</summary>
     TwinPluginSources,
 
-    /// <summary>A build file compiles a plugin the source folder holds no plugin source for.</summary>
+    /// <summary>The plugin's mod source holds no plugin source for it; the way out is decompile.</summary>
     NoSource,
 
     /// <summary>A source document could not be opened, as another program holds it; the way out is
@@ -39,7 +39,8 @@ public enum CompileRefusal
     /// Mutagen writes no bytes for, or would not read back; the way out is editing what the refusal names.</summary>
     SourceValueDropped,
 
-    /// <summary>Two source files claim one FormKey; which to keep is the user's call.</summary>
+    /// <summary>Two records given, or two source files the record index's read lets through, claim one FormKey; which to keep is
+    /// the user's call.</summary>
     FormKeyCollision,
 
     /// <summary>A plugin whose header flag, light or medium, limits its FormIDs holds a native FormID outside

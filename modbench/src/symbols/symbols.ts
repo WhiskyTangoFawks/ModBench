@@ -16,6 +16,7 @@ import { entryLanguage, type RenamableEntry } from './entryLanguage';
 import { SCRIPTS_READ, scriptLanguage, type ScriptClient } from './scriptLanguage';
 import { fileLanguage, type FileClient, type FileCopies } from './fileLanguage';
 import { recordLanguage, type RecordClient } from './recordLanguage';
+import type { FailedReadLog } from '../ports/failedReadLog';
 import { renameSymbol } from './renameSymbol';
 import { registerLanguageFeatures } from './languageFeatures';
 import type { ModRows, PluginRows, Reveal } from '../drivingLib/symbolRows';
@@ -56,6 +57,7 @@ interface SymbolsDeps {
   /** What Plugins shows of a plugin's row; absent with no instance. */
   pluginsShown: Pick<PluginsShown, 'tooltipLines'> | undefined;
   reporterFor: (tag: string) => Reporter;
+  failedReads: FailedReadLog;
   /** What the views say of their rows; absent with no instance. */
   rows: SymbolRows | undefined;
 }
@@ -95,7 +97,7 @@ export function createSymbols(deps: SymbolsDeps): Symbols {
   const kinds: SymbolKinds = {
     plugin, entry, file,
     script: scriptLanguage({ instance, names, client, reporter, ...fileCopies }),
-    record: recordLanguage({ client, names, reporter, open: openPluginSourceDocument }),
+    record: recordLanguage({ client, names, reporter, open: openPluginSourceDocument, failedReads: deps.failedReads }),
   };
   // Only a script names nothing, so names that name nothing are judged again on a change to what a script resolves against.
   const changed = (listener: (plugin?: PluginAddress, keys?: readonly string[]) => void) => ({ dispose: heardChanges({ asker: deps.asker, instance, facts: SCRIPTS_READ }, listener) });

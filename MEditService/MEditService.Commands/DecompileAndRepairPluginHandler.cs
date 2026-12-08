@@ -121,7 +121,7 @@ public sealed class DecompileAndRepairPluginHandler
             var leftOut = repairedHere.Where(key => !PluginAddress.Comparer.Equals(key, plugin.Key)).ToHashSet(PluginAddress.Comparer);
             var init = await _init.InitAsync(
                 mark, loadOrder, new ModToVersionInGit(mod.Name, mod.Folder, made, Commit: true),
-                leftOut, new RepairedInInit(plugin, baseline, repair.OriginalSha256, repairedCommit), _ => { }, CancellationToken.None);
+                leftOut, new RepairedInInit(plugin, baseline, repairedCommit), _ => { }, CancellationToken.None);
             if (init is ItemAnswer<VersionInGitRefusal, IReadOnlyList<PluginAddress>>.Refusing(var initRefusal, var initMessage))
                 return Refused(RefusalOfInit(initRefusal), $"{mod.Name} is not a source mod, and making a source folder for {plugin.Name} was refused: {initMessage}");
             newSourceFolder.LeftOut.UnionWith(leftOut);
@@ -129,7 +129,7 @@ public sealed class DecompileAndRepairPluginHandler
             return Landed;
         }
 
-        switch (repository.CommitRepair(mark, plugin.Key, new TreeCommit(baseline, BaselineMessage(plugin, repair)), repairedCommit, repair.OriginalSha256))
+        switch (repository.CommitRepair(mark, plugin.Key, new TreeCommit(baseline, BaselineMessage(plugin, repair)), repairedCommit))
         {
             case null:
                 return Landed;

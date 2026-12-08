@@ -23,7 +23,7 @@ internal static class FilePathsPanel
         [
             .. snapshot.Plugins
                 .Where(plugin => only is not { } one || PluginAddress.Comparer.Equals(plugin.Key, one))
-                .Where(plugin => derivations.TryGetValue(plugin.Key, out var derivedFrom) && derivedFrom.IsSourceMod())
+                .Where(plugin => derivations.TryGetValue(plugin.Key, out var derivedFrom) && derivedFrom.HasPluginSource())
                 .Select(plugin =>
                 {
                     cancel.ThrowIfCancellationRequested();

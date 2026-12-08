@@ -7,10 +7,13 @@ namespace MEditService.RecordIndex.Tests.TestSupport;
 internal static class PluginSourceReads
 {
     internal static bool ReadFromItsPluginSource(this OpenedIndex index, PluginAddress plugin) =>
-        index.PluginResponseOf(plugin) is { IsCompiledPlugin: true, PluginSourceUnreadable: null };
+        index.PluginResponseOf(plugin) is { HasPluginSource: true, PluginSourceUnreadable: null };
 
     internal static bool ReadFromItsPluginFileForItsUnreadableSource(this OpenedIndex index, PluginAddress plugin) =>
-        index.PluginResponseOf(plugin) is { IsCompiledPlugin: true, PluginSourceUnreadable: not null };
+        index.PluginResponseOf(plugin) is { HasPluginSource: true, PluginSourceUnreadable: not null };
+
+    internal static bool ReadAsAPluginWithNoPluginSource(this OpenedIndex index, PluginAddress plugin) =>
+        index.PluginResponseOf(plugin) is { HasPluginSource: false, PluginSourceUnreadable: null };
 
     /// <summary>The problems of the one plugin an index over a single compiled plugin holds.</summary>
     internal static IReadOnlyList<SourceProblem> SourceProblems(this OpenedIndex index) =>

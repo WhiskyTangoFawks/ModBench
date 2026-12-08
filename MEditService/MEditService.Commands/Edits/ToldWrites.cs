@@ -1,13 +1,15 @@
 using System.Collections.Concurrent;
 using MEditService.LoadOrder;
+using MEditService.PluginAdapter;
 using MEditService.RecordIndex.Queries;
 using MEditService.RepositoriesLib;
 using MEditService.SourceAdapter;
 
 namespace MEditService.Commands.Edits;
 
-/// <summary>Writes Modbench makes to plugin source itself, told before they touch the disk (ADR-0029).</summary>
-internal sealed class ToldWrites(ISourceAdapter source, LoadOrderHolder loadOrder, HeldWrites held)
+/// <summary>Writes Modbench makes itself to plugin source, or to a folder that holds plugins, told before they touch the disk
+/// (ADR-0029).</summary>
+internal sealed class ToldWrites(ISourceAdapter source, IPluginAdapter plugins, LoadOrderHolder loadOrder, HeldWrites held)
 {
     // A write open under its identity, or null for the end that came before its begin, so a late begin holds nothing.
     private readonly ConcurrentDictionary<Guid, (HeldWrites.OwnWrite Writing, IReadOnlyList<string> Paths)?> _told = new();
@@ -39,7 +41,14 @@ internal sealed class ToldWrites(ISourceAdapter source, LoadOrderHolder loadOrde
         return new OwnWriteRefused("No write is open under the identity.");
     }
 
-    private List<HandedPlugin>? Naming(IReadOnlyList<string> paths) => HandedPlugins.Naming(source, loadOrder.Current, paths, []);
+    // A plugin whose source a path is reads the files named; one whose file or strings a path is, or is under, reads back whole.
+    private List<HandedPlugin>? Naming(IReadOnlyList<string> paths)
+    {
+        var snapshot = loadOrder.Current;
+        if (HandedPlugins.Naming(source, snapshot, paths, []) is not { } sources
+            || PathAnswer.TouchedBy(paths, path => plugins.Touching(snapshot, path)) is not { } files) return null;
+        return [.. sources, .. HeldWrites.ReadBackOf(files.Select(file => file.Plugin.Key), [])];
+    }
 }
 
 /// <summary>Why a told write's end was refused (ADR-0019).</summary>

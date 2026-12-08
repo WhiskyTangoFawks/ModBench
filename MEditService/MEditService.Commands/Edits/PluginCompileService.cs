@@ -28,18 +28,16 @@ internal sealed class PluginCompileService(
         var plugin = registered.Key;
         var loadOrder = loadOrderHolder.Current;
         if (registered.Provider is not PluginProvider.FromMod mod || !source.IsSourceMod(registered))
-            return PluginCompileOutcome.Refused(CompileRefusal.PluginNotCompiledPlugin, $"{plugin.Name} is not a compiled plugin, so there is no source to compile.");
-
-        if (source.WhySourceDoesNotRead(registered) is { } why)
+            return PluginCompileOutcome.Refused(CompileRefusal.PluginNotBuiltPlugin, $"{plugin.Name} has no plugin source, so it cannot be compiled.");
+        if (!source.HasPluginSource(registered))
         {
             return PluginCompileOutcome.Refused(
-                why.DecompileRepairs ? CompileRefusal.SourceRegenerable : CompileRefusal.PluginSourceUnreadable,
-                $"{plugin.Name}'s plugin source is unreadable, so it cannot be compiled: {why.Reason}");
+                CompileRefusal.NoSource, $"{plugin.Name} has no plugin source, so it cannot be compiled. Decompile it to make its plugin source.");
         }
+        if (source.WhySourceDoesNotRead(registered) is { } why) return Unreadable(plugin, why.Reason);
 
-        // One repository for the whole pass, so the tree it answers from is read once.
         var repository = source.OverFolder(mod, loadOrder.GameRelease);
-        if (!repository.TreeOf(plugin).Holds(out var tree, out var unread)) return TreeCompile.SourceDoesNotParse(plugin, unread);
+        if (!repository.TreeOf(plugin).Holds(out var tree, out var unread)) return Unreadable(plugin, unread.Reason);
 
         // A document the read could not open is content this compile does not have, and compiling the
         // rest would write a binary missing that record with nothing left to notice it
@@ -52,16 +50,15 @@ internal sealed class PluginCompileService(
                 "Another program may be holding it; close it and compile again.");
         }
 
-        if (tree.Files.Count == 0)
-        {
-            return PluginCompileOutcome.Refused(
-                CompileRefusal.SourceRegenerable,
-                $"{plugin.Name}'s source folder holds no files, so there is nothing to compile.");
-        }
+        if (!repository.ReadPluginSource(plugin).Holds(out _, out var stopped)) return Unreadable(plugin, stopped.Reason);
 
         return await _compile.CompileAsync(registered, tree, loadOrder, save =>
-            repository.WriteBinary(mark, plugin, save.BinarySha256(), () => save.Commit(mark, leavesUnwritten ?? (_ => false))).Holds(out var recorded, out var unwritten)
-                ? recorded
-                : TreeCompile.WriteFailed(plugin, unwritten.Reason));
+            save.Commit(mark, leavesUnwritten ?? (_ => false)) is { } why ? TreeCompile.WriteFailed(plugin, why) : null);
     }
+
+    // source.md, Build, story 9: the way out is fixing what does not read, never decompile, which would replace every
+    // working-tree change in the plugin source to repair one file.
+    private static PluginCompileOutcome Unreadable(PluginAddress plugin, string why) =>
+        PluginCompileOutcome.Refused(
+            CompileRefusal.PluginSourceUnreadable, $"{plugin.Name}'s plugin source is unreadable, so it cannot be compiled: {why}");
 }

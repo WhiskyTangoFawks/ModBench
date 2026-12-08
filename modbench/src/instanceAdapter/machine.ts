@@ -47,6 +47,25 @@ async function windowsProcesses(): Promise<string[]> {
   return stdout.split(/\r?\n/).filter((line) => line.startsWith('"')).map((row) => row.slice(1, row.indexOf('"', 1)));
 }
 
+// The process's start, in clock ticks since the boot, after its name, which can hold any character.
+async function linuxProcessIdentity(pid: number): Promise<string | undefined> {
+  let stat: string;
+  try {
+    stat = await readFile(`/proc/${pid}/stat`, 'utf8');
+  } catch (err) {
+    if (errnoCode(err) === 'ENOENT' || errnoCode(err) === 'ESRCH') return undefined;
+    throw err;
+  }
+  const started = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19];
+  return `${(await readFile('/proc/sys/kernel/random/boot_id', 'utf8')).trim()}:${started}`;
+}
+
+const windowsProcessIdentity = async (pid: number): Promise<string | undefined> => {
+  const script = `$p = Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}' -ErrorAction Stop; if ($p) { $p.CreationDate.ToFileTimeUtc() }`;
+  const { stdout } = await execFileAsync('powershell', ['-NoProfile', '-Command', script], { windowsHide: true });
+  return stdout.trim() || undefined;
+};
+
 export const thisMachine: Machine = {
   platform: process.platform,
   get homeFolder() { return homedir(); },
@@ -54,4 +73,5 @@ export const thisMachine: Machine = {
   registryValue,
   documentsFolder,
   processes: () => (process.platform === 'win32' ? windowsProcesses() : linuxProcesses()),
+  processIdentity: (pid) => (process.platform === 'win32' ? windowsProcessIdentity(pid) : linuxProcessIdentity(pid)),
 };

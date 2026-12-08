@@ -40,9 +40,9 @@ public interface IQueries
     Answer<IReadOnlyList<RecordTypeChoice>, IndexRefused> GetCreatableRecordTypes();
     Answer<IReadOnlyList<string>, IndexRefused> GetCreatablePluginExtensions();
     Answer<IReadOnlyList<IReadOnlyList<string>>, IndexRefused> GetCreatablePluginFlags(string name);
-    /// <summary>Each place of the load order, by its origin, whose plugin source holds the plugin <paramref name="name"/>, so a create
-    /// there refuses.</summary>
-    Answer<IReadOnlyList<string>, IndexRefused> GetPlacesHoldingPluginSource(string name);
+    /// <summary>Each place of the load order, by its origin, whose plugin source holds the plugin <paramref name="name"/> or cannot be
+    /// listed to say, so a create there refuses.</summary>
+    Answer<IReadOnlyList<PluginSourceHeld>, IndexRefused> GetPlacesHoldingPluginSource(string name);
     // Null when the plugin holds no such record.
     Answer<IReadOnlyList<RecordTypeChoice>?, IndexRefused> GetChildRecordTypes(
         PluginAddress plugin, string formKey, CancellationToken cancel);
@@ -80,8 +80,7 @@ public interface IQueries
     Answer<IReadOnlyList<LoadOrderDiagnosis>, IndexRefused> GetLoadOrderDiagnoses(CancellationToken cancel);
     Answer<PluginDependants, IndexRefused> GetDependants(PluginAddress plugin, CancellationToken cancel);
     Answer<PluginIndexedState, IndexRefused> GetPluginIndexedAsOnDisk(PluginAddress plugin);
-    // Null names every plugin.
-    Answer<IReadOnlyList<IndexOfPlugin>, IndexRefused> GetPluginsIndexing(IReadOnlyCollection<PluginAddress>? plugins);
+    Answer<IReadOnlyList<IndexOfPlugin>, IndexRefused> GetPluginsIndexing();
     Answer<IReadOnlyList<PluginProblems>, IndexRefused> GetProblems(PluginAddress? plugin, RecordsAsked? asked, CancellationToken cancel);
     Answer<IReadOnlyList<PluginFilePaths>, IndexRefused> GetFilePaths(PluginAddress? plugin, RecordsAsked? asked, CancellationToken cancel);
 
@@ -99,8 +98,6 @@ public interface IQueries
     Task<SequenceAwaitResponse> AwaitSequence(long atLeast, TimeSpan timeout);
 
     Answer<RecordFilter?, IndexRefused> GetFilter(CancellationToken cancel);
-    // Replaces which compiled plugins of a mod changed outside Modbench (ADR-0003), and answers the plugins whose standing flipped.
-    IReadOnlyList<PluginAddress> SetChangedOutside(string origin, IReadOnlyList<string> plugins);
     // Null when the filter was not cleared.
     FilterCleared? GetFilterCleared();
     // Why the SQL cannot be a filter, or no load order to hold it; null once it is in force.

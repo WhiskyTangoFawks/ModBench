@@ -1,3 +1,4 @@
+import type { FailedReadLog } from '../ports/failedReadLog';
 import * as vscode from 'vscode';
 import type { EntryRef, Instance, InstanceView } from '../instanceLoader/instance';
 import type { ModCommands } from '../modCommands/modCommands';
@@ -66,6 +67,7 @@ type ManifestDeps = Pick<ManifestGestureDeps, 'toolboxView' | 'say'> & {
 
 interface ModsViewDeps {
   instance: InstanceView & Pick<Instance, 'refresh'>;
+  failedReads: FailedReadLog;
   commands: ModCommands;
   renames: EntryRenameCommands;
   source: SourceEditing;
@@ -201,7 +203,7 @@ export function createModsView(deps: ModsViewDeps): ModsView {
       reveal: (row) => view.reveal(row, { select: true, focus: true }),
     }),
     registerCompareFileCommand(instance, reporterFor('mod.compareFile'), () => view.selection),
-    ...registerConflictTable(instance, (files) => sameCopies(deps.copyReads, deps.archivedCopies, files), deps.extensionUri, () => view.selection, reporterFor('mod.openConflicts'), vscode.workspace),
+    ...registerConflictTable(instance, (files) => sameCopies(deps.copyReads, deps.archivedCopies, files), deps.extensionUri, () => view.selection, reporterFor('mod.openConflicts'), deps.failedReads, vscode.workspace),
     ...registerModInstallCommands({
       commands, instance, reporterFor, trash, fomodDialog: (progress) => fomodDialog(deps.extensionUri, ask, progress), downloadedFileInstallReporting,
     }),

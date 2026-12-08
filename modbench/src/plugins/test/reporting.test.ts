@@ -16,7 +16,6 @@ import { WrittenFiles } from '../../instanceLoader/writtenFiles';
 import { instanceOver } from '../../test/support/instanceOver';
 import { fakeInstanceAdapter, readingFixture } from '../../test/support/fakeInstanceAdapter';
 import { A, B, MASTER_FLAG_LINE, failure, held, masterFlagAfterB, missingMaster, over } from './rowStatusScene';
-import { TEST_PLUGIN } from './viewScene';
 
 type PluginSyncResult = Awaited<ReturnType<PluginSyncRun>>;
 const WROTE: PluginSyncResult = { applied: true, wrote: true, added: [], dropped: [] };
@@ -49,19 +48,21 @@ const writing = (named: () => void) => () => { named(); return Promise.resolve(W
 describe('the Problems panel reads the answers the rows read', () => {
   const problems = (collection: string) => host.problems(collection).map(([path, shown]) => [path, shown.map(({ message }) => message)]);
 
-  it('lists an error for each plugin whose plugin source is unreadable, as the reconcile answered, and whether decompile repairs it', async () => {
+  it('lists an error for each plugin whose plugin source is unreadable, on each path the reconcile answered, with no quick fix', async () => {
     const facts = factsOver([A, B]);
     await facts.reconciled([
-      held({ pluginSourceUnreadable: { reason: 'Its folder is gone.', decompileRepairs: true } }),
-      held({ ...B, pluginSourceUnreadable: { reason: 'Twin folders.', decompileRepairs: false } }),
+      held({ pluginSourceUnreadable: { reason: 'Two documents claim one FormKey.', paths: ['/source/plugin-source/A.esp/a.json', '/source/plugin-source/A.esp/b.json'] } }),
+      held({ ...B, pluginSourceUnreadable: { reason: 'Twin folders.', paths: ['/source/plugin-source/B.esp'] } }),
     ]);
-    const unreadableThen = host.problems('modbench-source-unreadable').map(([path, shown]) => [path, shown.map(({ message, severity, code }) => [message, severity, code !== undefined])]);
+    const unreadableThen = host.problems('modbench-source-unreadable').map(([path, shown]) => [path, shown.map(({ message, severity, code }) => [message, severity, code])]);
 
     await facts.reconciled([held()]);
 
+    const claimed = [['Plugin source unreadable: Two documents claim one FormKey.', DiagnosticSeverity.Error, undefined]];
     expect([unreadableThen, problems('modbench-source-unreadable')]).toEqual([[
-      ['/mods/SomeMod/A.esp', [['Plugin source unreadable: Its folder is gone.', DiagnosticSeverity.Error, true]]],
-      ['/mods/SomeMod/B.esp', [['Plugin source unreadable: Twin folders.', DiagnosticSeverity.Error, false]]],
+      ['/source/plugin-source/A.esp/a.json', claimed],
+      ['/source/plugin-source/A.esp/b.json', claimed],
+      ['/source/plugin-source/B.esp', [['Plugin source unreadable: Twin folders.', DiagnosticSeverity.Error, undefined]]],
     ], []]);
   });
 
@@ -87,19 +88,6 @@ describe('the Problems panel reads the answers the rows read', () => {
 describe('the Plugins view\'s Problems', () => {
   const inModA = (path: string) => instanceValueFixture({ plugins: [{ name: 'Test.esp', path, origin: 'ModA', line: 0, enabled: true, winning: true }] });
   const severities = (name: string) => host.problems(name).map(([path, shown]) => [path, shown.map(({ message, severity }) => [message, severity])]);
-
-  it('puts a plugin changed outside Modbench on its row\'s own file, at the name it has on disk', async () => {
-    const onDisk = '/instance/mods/ModA/test.ESP';
-    const { client } = pluginsOver({ value: inModA(onDisk) });
-
-    holdsLoadOrder(client);
-    client.setQueryAnswer('getPluginsIndexing', [{ name: 'Test.esp', origin: 'ModA', state: 'Indexed', changedOutside: true }]);
-    client.change([{ plugin: TEST_PLUGIN }]);
-
-    await settled(() => {
-      expect(host.problems('modbench-changed-outside').map(([path, shown]) => [path, shown.map(({ severity }) => severity)])).toEqual([[onDisk, [DiagnosticSeverity.Warning]]]);
-    });
-  });
 
   it('puts the diagnosis of a failed read on its row\'s own file as an error, and a malformed plugin\'s as a warning', async () => {
     const onDisk = '/instance/mods/ModA/Test.esp';
@@ -168,55 +156,15 @@ describe('the Plugins view\'s Problems', () => {
     await settled(() => { expect(host.problems('modbench-diagnosis').map(([, shown]) => shown.map(({ code }) => code))).toEqual([codes]); });
   });
 
-  it.each([
-    ['links it to decompile of that plugin where decompile repairs it', true, [linkTo('decompile')]],
-    ['links it to nothing where decompile does not repair it', false, [undefined]],
-  ])('puts a plugin source unreadable on its row\'s own file, and %s', async (_case, decompileRepairs, codes) => {
+  it('puts a plugin source unreadable on its plugin source, not on its row\'s own file', async () => {
     const { client } = pluginsOver({ value: placed('ModA') });
-    client.setQueryAnswer('getPlugins', [pluginMetadataFixture({ name: 'Test.esp', origin: 'ModA', pluginSourceUnreadable: { reason: 'Its folder is gone.', decompileRepairs } })]);
+    client.setQueryAnswer('getPlugins', [pluginMetadataFixture({ name: 'Test.esp', origin: 'ModA', pluginSourceUnreadable: { reason: 'Twin folders.', paths: ['/source/plugin-source/Test.esp'] } })]);
 
     holdsLoadOrder(client, { total: 3 });
 
     await settled(() => {
-      expect(host.problems('modbench-source-unreadable').map(([path, shown]) => [path, shown.map(({ message, code }) => [message, code])]))
-        .toEqual([['/instance/Test.esp', codes.map((code) => ['Plugin source unreadable: Its folder is gone.', code])]]);
-    });
-  });
-
-  describe('a plugin changed outside Modbench, heard of by name', () => {
-    const A = { name: 'A.esp', origin: 'ModA' };
-    const B = { name: 'B.esp', origin: 'ModA' };
-    const indexing = (...changedOutside: readonly { name: string; origin: string }[]) =>
-      changedOutside.map((plugin) => ({ ...plugin, state: 'Indexed' as const, changedOutside: true }));
-
-    async function bothChangedOutside() {
-      const value = instanceValueFixture({ plugins: pluginsOf(['A.esp', 'B.esp']) });
-      const instance = new FakeInstance(value);
-      const { client } = pluginsOver({ value, instance });
-      holdsLoadOrder(client);
-      client.setQueryAnswer('getPluginsIndexing', indexing(A, B));
-      client.change([{ plugin: A }, { plugin: B }]);
-      await settled(() => { expect(host.problems('modbench-changed-outside').map(([path]) => path).sort()).toEqual(['/mods/ModA/A.esp', '/mods/ModA/B.esp']); });
-      return { client, instance, value };
-    }
-
-    it('replaces the problems of only the plugins the change names, keeping the others\'', async () => {
-      const { client } = await bothChangedOutside();
-      client.setQueryAnswer('getPluginsIndexing', [{ ...A, state: 'Indexed', changedOutside: false }]);
-
-      client.change([{ plugin: A }]);
-
-      await settled(() => { expect(host.problems('modbench-changed-outside').map(([path]) => path)).toEqual(['/mods/ModA/B.esp']); });
-    });
-
-    it('clears the problems of a plugin the change names where they were set, though the load order holds no file of it now', async () => {
-      const { client, instance, value } = await bothChangedOutside();
-      instance.publish({ ...value, plugins: value.plugins.filter(({ name }) => name !== 'A.esp') });
-      client.setQueryAnswer('getPluginsIndexing', []);
-
-      client.change([{ plugin: A }]);
-
-      await settled(() => { expect(host.problems('modbench-changed-outside').map(([path]) => path)).toEqual(['/mods/ModA/B.esp']); });
+      expect(host.problems('modbench-source-unreadable').map(([path, shown]) => [path, shown.map(({ message }) => message)]))
+        .toEqual([['/source/plugin-source/Test.esp', ['Plugin source unreadable: Twin folders.']]]);
     });
   });
 });

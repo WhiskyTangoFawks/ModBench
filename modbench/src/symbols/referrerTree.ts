@@ -1,3 +1,4 @@
+import type { FailedReadLog } from '../ports/failedReadLog';
 import * as vscode from 'vscode';
 import type { MEditClient, PluginAddress, ReferenceResult } from '../client';
 import type { CopyValueAdapter } from '../drivingLib/copyValue';
@@ -9,6 +10,7 @@ import { failureReason, isReadFailed } from '../wire/readFailed';
 import { pluginCanBeEdited } from '../wire/pluginEditable';
 import { messageLine } from '../drivingLib/messageLine';
 import { pluginAddressKey } from '../wire/pluginAddress';
+import type { Reporter } from '../ports/reporter';
 
 function openCommand(row: { readonly argument: RecordArgument }): vscode.Command {
   return { command: 'modbench.record.open', title: 'Open Record', arguments: [{ argument: row.argument }] };
@@ -162,15 +164,20 @@ async function editabilityFromPlugins(client: Pick<MEditClient, 'getPlugins'>): 
   return (plugin) => ({ editable: editable.has(pluginAddressKey(plugin)) });
 }
 
-/** What references `target` in the active and compiled plugins, read once (editor-referenced-by.md, Asking, story 4); `list` tells this list from every other asked for. */
+/** What references `target` in the active and compiled plugins, read once (editor-referenced-by.md, Asking, story 4); `list` tells this list from every other asked for.
+ *  A failed read is one error row and one Output line (common.md, States, story 2). */
 export async function readReferencedBy(
-  client: ReferencedByClient, target: string, list: string,
+  client: ReferencedByClient, target: string, list: string, reporter: Pick<Reporter, 'shownOnSurface'>, failedReads: FailedReadLog,
 ): Promise<ReferencedByList> {
   const read = await client.getReferencesInActiveOrCompiledPlugins(target);
   const indexing = client.recordIndexMayBeLate ? INDEXING_MESSAGE : undefined;
+  const key = `referenced-by ${target}`;
   if (isReadFailed(read)) {
-    return { provider: new ReferencedByTreeProvider([new ErrorNode(failureReason(read))]), message: indexing };
+    const reason = failureReason(read);
+    failedReads.failed(key, reason, () => { reporter.shownOnSurface('error', `Could not list what references ${target}.`, reason); });
+    return { provider: new ReferencedByTreeProvider([new ErrorNode(reason)]), message: indexing };
   }
+  failedReads.landed(key);
   const lookups = { list, conditionsOf: await editabilityFromPlugins(client), client };
   const referrers = (await Promise.all(groupBy(read, r => r.formKey).map(copies => referrerNode(lookups, copies))))
     .flatMap(referrer => referrer ?? []).sort(byTypeThenLabel);

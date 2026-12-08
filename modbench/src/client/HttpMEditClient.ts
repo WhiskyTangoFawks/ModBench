@@ -29,7 +29,7 @@ import {
   type Submodule, type SubmodulesCloned, type PluginFilesFlagged, type PluginFileToFlag,
   type ContainerChildSummary, type InteriorCellBlock, type LaunchOutcome, type LoadOrderOutcome,
   type LoadOrderSnapshot, type MEditClient, type ReadCancellation, type RecordIndexChange, type RecordIndexProgress, type FilterCleared, type IndexOfPlugin,
-  type PluginDiagnosisReport, type PluginMetadata, type PluginRecordTypeCount, type PluginIndexedState, type PluginFilePaths, type PluginProblems, type RecordTypeChoice, type RenderedDocument, type CopyDocument, type DocumentName,
+  type PluginDiagnosisReport, type PluginMetadata, type PluginRecordTypeCount, type PluginIndexedState, type PluginFilePaths, type PluginProblems, type PluginSourceHeld, type RecordTypeChoice, type RenderedDocument, type CopyDocument, type DocumentName,
   type RebuildIndexOutcome, type CopyChangesOutcome, type CopyMode,
   type GridPosition, type RecordAt, type CreateChangesOutcome, type RecordEditChangesOutcome, type RecordPage, type DeleteChangesOutcome, type UnsavedDocumentChange, type RenameSourceChangesOutcome, type RenameSourceAsked,
   type SourceChanges, type SourceMove, type RecordFilter, type ReferenceResult, type PlacedReferences, type NameQuery, type NamedObject, type PluginAddress, type PluginToRepair, type ModToVersionInGit, type VersionInGitOutcome, type VersionInGitProgress, type KindedOutcome, type DecompileOutcome, type DecompileAndRepairOutcome,
@@ -397,16 +397,6 @@ class HttpMEditClient implements MEditClient {
     });
   }
 
-  async moveLastWritten(plugin: PluginAddress, treeName: string, newName: string): Promise<{ moved: true } | WriteRefused> {
-    const answer = await this.mutate({
-      op: `moveLastWritten(${plugin.name}, ${plugin.origin})`,
-      failMsg: `Could not move what Modbench last wrote for "${plugin.name}"`,
-      post: () => this.apiClient.POST('/plugins/move-last-written', { body: { origin: plugin.origin, name: plugin.name, treeName, newName } }),
-      written: writtenOf,
-    });
-    return isRefused(answer) ? answer : { moved: true };
-  }
-
   async getSourceFolderMoveChanges(sourceFolder: string, movedTo: string, files: readonly SourceMove[]): Promise<SourceChanges | WriteRefused> {
     return this.mutate<SourceChanges>({
       op: `getSourceFolderMoveChanges(${sourceFolder})`,
@@ -698,7 +688,6 @@ class HttpMEditClient implements MEditClient {
           mod: m.mod, compiled: m.compiled,
           refused: m.refused.map(({ item, refusal, message }) => ({ item, refusal, reason: message })), archivesRefused: itemRefusals(m.archivesRefused),
           made: m.made,
-          ...(m.packed.length > 0 ? { packed: m.packed } : {}),
           ...(m.replaced.length > 0 ? { replaced: m.replaced } : {}),
           ...(m.ignored.length > 0 ? { ignored: m.ignored } : {}),
           ...(m.failure ? { failure: m.failure } : {}),
@@ -904,7 +893,7 @@ class HttpMEditClient implements MEditClient {
     return this.read('getCreatablePluginExtensions', (api, signal) => api.GET('/plugins/creatable-extensions', { signal }), (data) => data ?? [], { token });
   }
 
-  getPlacesHoldingPluginSource(name: string, token?: ReadCancellation): Promise<string[] | ReadFailed> {
+  getPlacesHoldingPluginSource(name: string, token?: ReadCancellation): Promise<PluginSourceHeld[] | ReadFailed> {
     return this.read('getPlacesHoldingPluginSource', (api, signal) => api.GET('/plugins/places-holding-plugin-source', { params: { query: { name } }, signal }), (data) => data ?? [], { token });
   }
 
@@ -1094,10 +1083,7 @@ class HttpMEditClient implements MEditClient {
       { token, absent: { status: 204, answers: null } });
   }
 
-  getPluginsIndexing(plugins?: readonly PluginAddress[], token?: ReadCancellation): Promise<IndexOfPlugin[] | ReadFailed> {
-    if (plugins) {
-      return this.read('POST /plugins/indexing', (api, signal) => api.POST('/plugins/indexing', { body: { plugins: [...plugins] }, signal }), (data) => data ?? [], { token });
-    }
+  getPluginsIndexing(token?: ReadCancellation): Promise<IndexOfPlugin[] | ReadFailed> {
     return this.read('getPluginsIndexing', (api, signal) => api.GET('/plugins/indexing', { signal }), (data) => data ?? [], { token });
   }
 

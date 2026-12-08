@@ -132,7 +132,7 @@ let currentCompare: CompareResult = compareResultFixture();
 
 function renderPanel() {
   return render(<RecordPanel client={panelClient(() => currentCompare, {
-    plugins: [{ name: PLUGIN, isCompiledPlugin: true }],
+    plugins: [{ name: PLUGIN, hasPluginSource: true }],
   })} />);
 }
 

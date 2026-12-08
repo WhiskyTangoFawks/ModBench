@@ -57,7 +57,7 @@ export type Browsed = PluginAddress & { editable?: boolean };
 /** The rows the Plugins view shows beneath the rows of `plugins`, once mEdit holds them, over the answers `client` holds. */
 export async function browserOver(client: InMemoryMEditClient, plugins: readonly Browsed[]) {
   const facts = factsOver(plugins.map(({ name, origin }) => ({ name, origin })), { client });
-  await facts.reconciled(plugins.map(({ editable = false, ...plugin }) => pluginMetadataFixture({ ...plugin, isCompiledPlugin: editable })));
+  await facts.reconciled(plugins.map(({ editable = false, ...plugin }) => pluginMetadataFixture({ ...plugin, hasPluginSource: editable })));
   const itemsOf = async (parent: unknown): Promise<vscode.TreeItem[]> => Promise.all((await facts.rows(parent)).map(facts.item));
   return {
     ...facts,

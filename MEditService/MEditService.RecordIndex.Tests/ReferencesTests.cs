@@ -846,7 +846,7 @@ public sealed class PluginNameReferencesTests
         using var fx = Build("plugin-name-references-unreadable-source");
         var beta = fx.Plugins.Plugins.Single(p => p.Name == BetaKey.Name);
         SourceMods.Init(beta);
-        Directory.Delete(PluginSourceRoot.In(beta.ModFolderOf(), BetaKey.Name), recursive: true);
+        File.Delete(Path.Combine(beta.ModFolderOf(), PluginSourceRoot.HeaderDocument(BetaKey.Name)));
 
         fx.Reconcile(fx.WithBetaDisabled);
 

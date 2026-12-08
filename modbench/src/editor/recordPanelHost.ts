@@ -75,7 +75,7 @@ export class RecordEditorProvider implements vscode.CustomTextEditorProvider {
     // No new tab took them, so VS Code showed the document's tab already open in the group, which
     // is active now (editor.md, Opening, story 3).
     for (const tab of shownBefore) {
-      if (tab.panel.active) tab.postOnceListening({ type: EXTENSION_TO_WEBVIEW.SHOW_COLUMNS, columns: [...untaken] });
+      if (tab.panel.active) tab.postOnceListening(() => ({ type: EXTENSION_TO_WEBVIEW.SHOW_COLUMNS, columns: [...untaken] }));
     }
   }
 
@@ -189,10 +189,10 @@ export class RecordEditorProvider implements vscode.CustomTextEditorProvider {
           return;
         }
         const reason = failureReason(failure);
+        this.deps.routerDeps.failedReads.failed(fsPath, reason, () => { this.deps.routerDeps.channel.warn(`Failed to read ${fsPath}: ${reason}`); });
         if (reason === shownReason) return;
         shownReason = reason;
-        if (failure.failed === 'local') this.deps.channel.warn(`Failed to read ${fsPath}: ${reason}`);
-        showWebviewPage(panel.webview, this.deps.context.extensionUri, { script: WEBVIEW_SCRIPTS.RECORD_PANEL, globals: { mEditLoadError: failure } satisfies RecordPageGlobals });
+        showWebviewPage(panel.webview, this.deps.context.extensionUri, { script: WEBVIEW_SCRIPTS.RECORD_PANEL, globals: { mEditLoadError: reason } satisfies RecordPageGlobals });
       };
       try {
         const record = await this.deps.client.getRecordOfFile(fsPath);
@@ -201,6 +201,7 @@ export class RecordEditorProvider implements vscode.CustomTextEditorProvider {
           fail(record);
           return;
         }
+        this.deps.routerDeps.failedReads.landed(fsPath);
         if (record === null) {
           await this.reopenAsText(tab);
           return;

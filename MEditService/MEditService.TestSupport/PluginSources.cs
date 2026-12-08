@@ -1,6 +1,5 @@
 using MEditService.LoadOrder;
 using MEditService.PluginAdapter;
-using MEditService.SourceAdapter;
 using Mutagen.Bethesda;
 
 namespace MEditService.TestSupport;
@@ -20,6 +19,6 @@ public static class PluginSources
         var source = OfAsync(pluginPath).GetAwaiter().GetResult();
         TestAdapters.Source().Init(
             Path.GetDirectoryName(pluginPath).Require(),
-            [(source.Files, new DecompiledPlugin(new PluginAddress(Path.GetFileName(pluginPath), origin), source.BinarySha256))]);
+            [(source.Files, new PluginAddress(Path.GetFileName(pluginPath), origin))]);
     }
 }

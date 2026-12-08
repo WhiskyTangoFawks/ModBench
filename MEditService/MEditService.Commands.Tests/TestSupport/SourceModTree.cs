@@ -15,7 +15,7 @@ internal static class SourceModTree
 {
     internal static SourceDocument? Document(string modFolder, PluginAddress plugin, string formKey)
     {
-        if (TestAdapters.Source().Open(TestMod.Of(plugin, modFolder), GameRelease.Fallout4) is not { } repository) return null;
+        if (TestAdapters.SourceModOf(TestMod.Of(plugin, modFolder), GameRelease.Fallout4) is not { } repository) return null;
         return repository.RecordByFormKey(plugin, formKey).Value();
     }
 
@@ -84,7 +84,7 @@ internal static class SourceModTree
         Repository(modFolder, plugin).Remove(plugin, identity).Wrote();
 
     internal static ISourceRepository Repository(string modFolder, PluginAddress plugin) =>
-        TestAdapters.Source().Open(TestMod.Of(plugin, modFolder), GameRelease.Fallout4).Require();
+        TestAdapters.SourceModOf(TestMod.Of(plugin, modFolder), GameRelease.Fallout4).Require();
 }
 
 /// <summary>A fixture whose mod folder holds the source of one plugin: the tree reads below answer for it.</summary>

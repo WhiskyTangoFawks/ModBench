@@ -1,8 +1,9 @@
 import * as vscode from 'vscode';
 import { modbenchDiagnostic } from '../drivingLib/modbenchDiagnostic';
+import { commandLink } from '../drivingLib/quickFixes';
 import type { InstanceOf } from '../instanceLoader/instance';
 import type { ModStatuses } from '../modStatus/modStatuses';
-import { severalPackagesNote, statusProblems } from '../modStatus/statusProblems';
+import { severalPackagesNote, statusProblems, type StatusProblem } from '../modStatus/statusProblems';
 import { diagnosticsByPath } from './diagnosticsByPath';
 
 const PROBLEMS_READ = { modFolders: true, plugins: true } as const;
@@ -31,16 +32,22 @@ export class ModProblems {
     const folders = new Map((this.instance.value.modFolders ?? []).map((folder) => [folder.modName, folder.path]));
     const range = new vscode.Range(0, 0, 0, Number.MAX_SAFE_INTEGER);
     const diagnostic = (message: string, severity: vscode.DiagnosticSeverity) => modbenchDiagnostic(range, message, severity);
+    const warning = ({ file, message, decompile }: StatusProblem): [string, vscode.Diagnostic] => {
+      const shown = diagnostic(message, vscode.DiagnosticSeverity.Warning);
+      if (decompile !== undefined) shown.code = commandLink('decompile', 'modbench.plugin.decompile', [decompile]);
+      return [file, shown];
+    };
+    const { plugins } = this.instance.value;
     const problems = [...statuses.values()].flatMap((read) => {
       const folder = folders.get(read.mod);
       if (folder === undefined) return [];
       const manifestRefused = read.unreadable !== undefined && read.manifestFile !== undefined;
       const lastGood = read.unreadable === undefined ? read : manifestRefused ? undefined : this.statuses.of(read.mod);
-      const unreadable = read.unreadable === undefined ? [] : statusProblems(read, folder);
-      const holdsPlugin = this.instance.value.plugins.some(({ origin }) => origin === read.mod);
+      const unreadable = read.unreadable === undefined ? [] : statusProblems(read, folder, plugins);
+      const holdsPlugin = plugins.some(({ origin }) => origin === read.mod);
       const note = lastGood && severalPackagesNote(lastGood, holdsPlugin);
       return [
-        ...[...unreadable, ...lastGood ? statusProblems(lastGood, folder) : []].map(({ file, message }): [string, vscode.Diagnostic] => [file, diagnostic(message, vscode.DiagnosticSeverity.Warning)]),
+        ...[...unreadable, ...lastGood ? statusProblems(lastGood, folder, plugins) : []].map(warning),
         ...note === undefined ? [] : [[note.file, diagnostic(note.message, vscode.DiagnosticSeverity.Information)] as [string, vscode.Diagnostic]],
       ];
     });

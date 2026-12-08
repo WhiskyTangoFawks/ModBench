@@ -356,11 +356,11 @@ public sealed class FailedReadStateTests : IDisposable
     }
 
     [Theory]
-    [InlineData(typeof(InvalidOperationException), "the codec broke", "the codec broke", true)]
-    [InlineData(typeof(InvalidOperationException), "", "could not be read", true)]
-    [InlineData(typeof(IOException), "the file is held", "the file is held", false)]
-    [InlineData(typeof(UnauthorizedAccessException), "the file is held", "the file is held", false)]
-    public void ATreeWhoseReadThrows_SaysWhy_NeverBlank_AndWhetherDecompileRepairsIt(Type thrown, string message, string expected, bool repairs)
+    [InlineData(typeof(InvalidOperationException), "the codec broke", "the codec broke")]
+    [InlineData(typeof(InvalidOperationException), "", "could not be read")]
+    [InlineData(typeof(IOException), "the file is held", "the file is held")]
+    [InlineData(typeof(UnauthorizedAccessException), "the file is held", "the file is held")]
+    public void ATreeWhoseReadThrows_SaysWhy_NeverBlank_OnThePluginsFolder(Type thrown, string message, string expected)
     {
         SourceMods.Init(Plugin);
         void Throw()
@@ -374,7 +374,7 @@ public sealed class FailedReadStateTests : IDisposable
 
         var unreadable = index.PluginResponseOf(Plugin.Key)?.PluginSourceUnreadable.Require();
         Assert.Contains(expected, unreadable?.Reason, StringComparison.Ordinal);
-        Assert.Equal(repairs, unreadable?.DecompileRepairs);
+        Assert.Equal([PluginSourceRoot.In(Plugin.ModFolderOf(), Plugin.Name)], unreadable?.Paths);
     }
 
     [Fact]
@@ -716,14 +716,14 @@ public sealed class PluginSourceUnreadableTests : IDisposable
     private OpenedIndex Reconciled() => Indexes.Reconciled(_fixture, _fixture.InstanceRoot);
 
     [Fact]
-    public void APluginInASourceModWithNoPluginSource_ReadsItsPluginFile_MarkedAsSuch()
+    public void APluginItsBuiltModsPluginSourceHoldsNoFolderFor_ReadsItsPluginFile_AsAPluginWithNoPluginSource()
     {
         Directory.Delete(SourceRoot, recursive: true);
 
         using var index = Reconciled();
 
         Assert.Equal(NpcEditorId, index.DocumentOf(_npc, Plugin).EditorId);
-        Assert.True(index.ReadFromItsPluginFileForItsUnreadableSource(Plugin));
+        Assert.True(index.ReadAsAPluginWithNoPluginSource(Plugin));
         Assert.Empty(index.Status.Failures);
     }
 
@@ -739,31 +739,36 @@ public sealed class PluginSourceUnreadableTests : IDisposable
         var unreadable = index.PluginResponseOf(Plugin)?.PluginSourceUnreadable.Require();
         Assert.Contains(PluginName.ToUpperInvariant(), unreadable?.Reason, StringComparison.Ordinal);
         Assert.Contains(PluginName.ToLowerInvariant(), unreadable?.Reason, StringComparison.Ordinal);
-        Assert.False(unreadable?.DecompileRepairs);
+        Assert.Equal([SourceRoot], unreadable?.Paths);
         var unread = await index.Queries.Hold([HandedPlugin.ReadBackSource(Plugin)], CancellationToken.None);
         Assert.Contains(PluginName.ToUpperInvariant(), unread, StringComparison.Ordinal);
         Assert.Contains(PluginName.ToLowerInvariant(), unread, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void APluginSourceThatFailsItsRead_SaysWhichFileStoppedIt()
+    public void APluginSourceThatFailsItsRead_SaysWhichFileStoppedIt_OnEachFile()
     {
+        var document = NpcDocument;
         var backup = BackupOfTheNpcDocumentClaimingItsFormKeyAgain();
 
         using var index = Reconciled();
 
-        Assert.Contains(Path.GetFileName(backup), index.PluginResponseOf(Plugin)?.PluginSourceUnreadable?.Reason, StringComparison.Ordinal);
+        var unreadable = index.PluginResponseOf(Plugin)?.PluginSourceUnreadable;
+        Assert.Contains(Path.GetFileName(backup), unreadable?.Reason, StringComparison.Ordinal);
+        Assert.Equivalent(new[] { document, backup }, unreadable?.Paths, strict: true);
     }
 
     [Fact]
     public void ACopyInAPluginThatIsNotActiveAndWhoseSourceIsUnreadable_IsRenderedFromItsPluginFile()
     {
-        Directory.Delete(SourceRoot, recursive: true);
+        File.WriteAllText(NpcDocument, File.ReadAllText(NpcDocument).Replace(NpcEditorId, "EditedInTheTree", StringComparison.Ordinal));
+        BackupOfTheNpcDocumentClaimingItsFormKeyAgain();
         using var index = Indexes.Reconciled(_fixture.DataFolder, [_entry with { Enabled = false }], _fixture.InstanceRoot);
 
         var rendered = index.Queries.GetRenderedDocument(Plugin, _npc).Value();
 
         Assert.Contains(NpcEditorId, rendered?.Text);
+        Assert.DoesNotContain("EditedInTheTree", rendered?.Text);
     }
 
     [Fact]
@@ -792,7 +797,7 @@ public sealed class PluginSourceUnreadableTests : IDisposable
         var aside = Path.Combine(_fixture.InstanceRoot, "aside");
         Directory.Move(SourceRoot, aside);
         using var index = Reconciled();
-        Assert.True(index.ReadFromItsPluginFileForItsUnreadableSource(Plugin));
+        Assert.True(index.ReadAsAPluginWithNoPluginSource(Plugin));
 
         Directory.Move(aside, SourceRoot);
 
@@ -800,7 +805,7 @@ public sealed class PluginSourceUnreadableTests : IDisposable
     }
 
     [Fact]
-    public void APluginSourceRenamedAwayFromItsPluginFile_ReadsThePluginFile_MarkedAsSuch()
+    public void APluginSourceRenamedAwayFromItsPluginFile_ReadsThePluginFile_AsAPluginWithNoPluginSource()
     {
         using var index = Reconciled();
         var npc = index.DocumentOf(_npc, Plugin);
@@ -809,7 +814,7 @@ public sealed class PluginSourceUnreadableTests : IDisposable
         Directory.Move(SourceRoot, PluginSourceRoot.In(_entry.ModFolderOf(), "Renamed.esp"));
 
         index.NextCheckUntil(
-            () => index.ReadFromItsPluginFileForItsUnreadableSource(Plugin), "the plugin file read in its place");
+            () => index.ReadAsAPluginWithNoPluginSource(Plugin), "the plugin file read in its place");
         Assert.Equal(NpcEditorId, index.DocumentOf(_npc, Plugin).EditorId);
     }
 }

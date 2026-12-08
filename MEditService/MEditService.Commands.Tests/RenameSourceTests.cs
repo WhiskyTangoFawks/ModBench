@@ -253,67 +253,7 @@ public sealed class RenameSourceHandlerTests : IDisposable
         Assert.True(SourceReads(Old.Name));
     }
 
-    [Fact]
-    public void MoveLastWritten_NamesTheRepositoryWhoseRefsItMoved()
-    {
-        var result = Moving.MoveLastWritten(Old, Old.Name, "New.esp");
-
-        Assert.Null(result.Refusal);
-        Assert.Equal([Path.Combine(_sourceMod, ".git")], result.Written);
-    }
-
-    [Fact]
-    public void MoveLastWritten_HoldsThePluginsOfItsRepositoryAsWritten_WhileItMovesTheRefs()
-    {
-        var index = HandedWrites.Create();
-
-        TestEditService.Over(_holder, index: index.Queries).GetRequiredService<MoveLastWrittenHandler>().MoveLastWritten(Old, Old.Name, "New.esp");
-
-        const string SourceMod = "Old.esp (SourceMod), Patch.esp (SourceMod), Loose.esp (SourceMod)";
-        Assert.Equal($"writing {SourceMod} | written {SourceMod}", string.Join(" | ", index.Steps));
-    }
-
-    [Fact]
-    public void MoveLastWritten_WhenGitRefusesTheRefUpdate_RefusesIt()
-    {
-        GitHooks.RefuseRefUpdates(_sourceMod);
-
-        var result = Moving.MoveLastWritten(Old, Old.Name, "New.esp");
-
-        Assert.Equal(RenameSourceRefusal.WriteFailed, result.Refusal);
-        Assert.Contains(Old.Name, result.Message, StringComparison.Ordinal);
-    }
-
     private RenameSourceChangesHandler Changes => TestEditService.Over(_holder).GetRequiredService<RenameSourceChangesHandler>();
-
-    private MoveLastWrittenHandler Moving => TestEditService.Over(_holder).GetRequiredService<MoveLastWrittenHandler>();
-
-    [Fact]
-    public void MoveLastWritten_OfAPluginInAModThatIsNoSourceMod_HasNothingToMove_AndRefusesNothing()
-    {
-        var result = Moving.MoveLastWritten(new PluginAddress("Other.esp", NonSourceModName), "Other.esp", "New.esp");
-
-        Assert.Null(result.Refusal);
-    }
-
-    [Fact]
-    public void MoveLastWritten_ForATreeNameSpelledInAnotherCase_IsAccepted()
-    {
-        Directory.Move(PluginSourceRoot.In(_sourceMod, Old.Name), Path.Combine(_sourceMod, "plugin-source", "OLD.ESP"));
-
-        var result = Moving.MoveLastWritten(Old, "OLD.ESP", "New.esp");
-
-        Assert.Null(result.Refusal);
-    }
-
-    [Fact]
-    public void MoveLastWritten_ForATreeNameThatIsNoSpellingOfThePlugin_RefusesIt_AndMovesNothing()
-    {
-        var result = Moving.MoveLastWritten(Old, "Other.esp", "New.esp");
-
-        Assert.Equal(RenameSourceRefusal.TreeNameNotThePlugins, result.Refusal);
-        Assert.Contains("Other.esp", result.Message, StringComparison.Ordinal);
-    }
 
     private sealed record Read(RenameSourceRefusal? Refusal, string? Message, RenameSourceChanges? Changes)
     {
@@ -331,8 +271,7 @@ public sealed class RenameSourceHandlerTests : IDisposable
         EditSaving.Save(
             changes.Moves.Select(move => (move.From, move.To)), changes.Deletions,
             changes.Documents.Select(document => (document.Path, document.Text)));
-        var moved = Moving.MoveLastWritten(plugin, changes.TreeName, newName);
-        return moved.Refusal is null ? answered : new Read(moved.Refusal, moved.Message, null);
+        return answered;
     }
 
     private async Task<byte[]> CompiledBytes(PluginAddress plugin)

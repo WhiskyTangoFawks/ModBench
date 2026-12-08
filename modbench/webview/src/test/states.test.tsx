@@ -6,7 +6,6 @@ import { EXTENSION_TO_WEBVIEW, WEBVIEW_TO_EXTENSION } from '../../../src/wire/me
 import { recordPanelIncompleteMessage } from '../recordPanelIncompleteMessage';
 import { compareOverride, compareResultFixture, diffNode, fieldMeta, loaded, panelClient, required, tellPanel, type PanelOpts } from './fixtures';
 import { type CompareResult } from '../types';
-import { recordPanelLastGoodReadMessage } from '../recordPanelLastGoodReadMessage';
 import '@testing-library/jest-dom';
 
 import { strMeta, compareResult, pluginsResponse, structCompareResult, loadRecord, renderPanel, goneRead, deferred } from './RecordPanelScene';
@@ -35,7 +34,7 @@ function recordNamed(name: string, formKey = FORM_KEY): CompareResult {
 
 const plugins = [
   { name: 'Fallout4.esm', isImmutable: true },
-  { name: 'MyMod.esp', origin: 'ModA', isCompiledPlugin: true },
+  { name: 'MyMod.esp', origin: 'ModA', hasPluginSource: true },
 ];
 
 let disk = recordNamed('Before');
@@ -54,8 +53,6 @@ function inCellShowsTheReadTests(): void {
   afterEach(() => { vi.unstubAllGlobals(); });
 }
 
-const failure = (name: string, origin: string, reason: string) => ({ name, origin, reason });
-
 describe('RecordPanel — a file whose plugin is disabled, or in a disabled mod', () => {
   const NOT_ACTIVE = 'This file\'s plugin is not active: no other copy is compared.';
   const alone: CompareResult = compareResultFixture({
@@ -64,7 +61,7 @@ describe('RecordPanel — a file whose plugin is disabled, or in a disabled mod'
     diffs: [diffNode({ fieldName: 'Name', values: { 'MyMod.esp|ModA': 'File Name' }, winnerColumn: 'MyMod.esp|ModA' })],
   });
   const opts: PanelOpts = {
-    plugins: [{ name: 'MyMod.esp', origin: 'ModA', isCompiledPlugin: true }], fileColumn: 'MyMod.esp|ModA', fileCopyAlone: true,
+    plugins: [{ name: 'MyMod.esp', origin: 'ModA', hasPluginSource: true }], fileColumn: 'MyMod.esp|ModA', fileCopyAlone: true,
     columnStatuses: { 'MyMod.esp|ModA': { label: '(not active)', reason: 'The game does not load it, so no other copy is compared.' } },
   };
 
@@ -77,6 +74,12 @@ describe('RecordPanel — a file whose plugin is disabled, or in a disabled mod'
     await waitFor(() => expect(screen.getByText(NOT_ACTIVE)).toBeInTheDocument());
     expect(screen.queryByText(required(recordPanelIncompleteMessage(false), 'the incomplete message'))).not.toBeInTheDocument();
     expect(required(screen.getByText('MyMod.esp').closest('th'), 'its header')).toHaveTextContent('(not active)');
+  });
+
+  it('draws the bar while the comparison is incomplete, though no message says so for a file alone (common.md, States 11)', async () => {
+    renderPanel(alone, { ...opts, comparisonComplete: false });
+
+    await waitFor(() => expect(screen.getByRole('progressbar', { name: 'The view may be late.' })).toBeInTheDocument());
   });
 
   it('edits its column', async () => {
@@ -107,13 +110,13 @@ describe('RecordPanel — a plugin mEdit cannot read', () => {
   });
 
   it('says it shows the last good read, with the reason, when a plugin the panel shows cannot be read', async () => {
-    renderPanel(compareResult, { loadFailures: [{ name: 'MyMod.esp', origin: 'Data/', reason: 'truncated' }] });
+    renderPanel(compareResult, { message: 'Showing the last good read: "MyMod.esp" (Data/): truncated' });
     await waitFor(() => screen.getByText('Showing the last good read: "MyMod.esp" (Data/): truncated'));
   });
 
   it('goes once a read lands with the plugin readable again', async () => {
     const load = vi.fn()
-      .mockResolvedValueOnce(loaded(compareResult, { loadFailures: [{ name: 'MyMod.esp', origin: 'Data/', reason: 'truncated' }] }))
+      .mockResolvedValueOnce(loaded(compareResult, { message: 'Showing the last good read: "MyMod.esp" (Data/): truncated' }))
       .mockResolvedValue(loaded(compareResult));
     renderPanel(compareResult, { load });
     await waitFor(() => screen.getByText(/Showing the last good read/));
@@ -134,6 +137,40 @@ describe('RecordPanel — incomplete-comparison banner', () => {
   it('states the comparison is incomplete when opened while the winner sweep is outstanding', async () => {
     renderPanel(compareResult, { comparisonComplete: false });
     await waitFor(() => screen.getByText(incompleteMessage));
+  });
+
+  it('draws a progress bar while the comparison is incomplete, and none once it is complete', async () => {
+    const load = vi.fn()
+      .mockResolvedValueOnce(loaded(compareResult, { comparisonComplete: false }))
+      .mockResolvedValue(loaded(compareResult));
+    renderPanel(compareResult, { load });
+    await waitFor(() => screen.getByRole('progressbar'));
+
+    loadRecord();
+
+    await waitFor(() => expect(screen.queryByRole('progressbar')).not.toBeInTheDocument());
+  });
+
+  it('draws a progress bar while the instance may be late, on the record, the gone and the empty branches (common.md, States 11)', async () => {
+    const load = vi.fn().mockResolvedValueOnce(loaded(compareResult)).mockResolvedValue(goneRead());
+    renderPanel(compareResult, { load });
+    tellPanel({ type: EXTENSION_TO_WEBVIEW.MAY_BE_LATE, late: true });
+    await waitFor(() => screen.getByRole('progressbar'));
+    tellPanel({ type: EXTENSION_TO_WEBVIEW.MAY_BE_LATE, late: false });
+    await waitFor(() => expect(screen.queryByRole('progressbar')).not.toBeInTheDocument());
+
+    tellPanel({ type: EXTENSION_TO_WEBVIEW.MAY_BE_LATE, late: true });
+    loadRecord();
+
+    await waitFor(() => screen.getByText(/is gone/));
+    expect(screen.getByRole('progressbar')).toBeInTheDocument();
+  });
+
+  it('draws the bar on the gone branch while the comparison is incomplete', async () => {
+    renderPanel(compareResult, { load: vi.fn().mockResolvedValue(loaded(null, { gone: ['000001:Fallout4.esm'], comparisonComplete: false })) });
+
+    await waitFor(() => screen.getByText(/is gone/));
+    expect(screen.getByRole('progressbar')).toBeInTheDocument();
   });
 
   it('a panel already open when the sweep lands reads again and reflects settled data, not just clears its banner over stale content', async () => {
@@ -158,7 +195,7 @@ describe('RecordPanel — LOAD_RECORD state management', () => {
 
   it('clears error and shows data after a successful refresh following a load failure', async () => {
     const load = vi.fn()
-      .mockResolvedValueOnce({ ok: false, failure: { failed: 'refused', refusal: 'mEdit could not read the record.' } })
+      .mockResolvedValueOnce({ ok: false, reason: 'mEdit could not read the record.' })
       .mockResolvedValue(loaded(compareResult, { plugins: pluginsResponse }));
     renderPanel(compareResult, { load });
     await waitFor(() => expect(screen.getByText('Failed to load: mEdit could not read the record.')).toBeInTheDocument());
@@ -171,7 +208,7 @@ describe('RecordPanel — LOAD_RECORD state management', () => {
 
   it('shows "Failed to load:" and the reason the page was given when no record could be read for its tab, and reads nothing', () => {
     vi.stubGlobal('mEditFormKey', undefined);
-    vi.stubGlobal('mEditLoadError', { failed: 'refused', refusal: 'Gun.json declares no FormKey.' });
+    vi.stubGlobal('mEditLoadError', 'Gun.json declares no FormKey.');
     const { client } = renderPanel(compareResult);
 
     expect(screen.getByText('Failed to load: Gun.json declares no FormKey.')).toBeInTheDocument();
@@ -265,16 +302,16 @@ describe('RecordPanel — states', () => {
     await waitFor(() => screen.getByText('000777:Column.esm is gone. 000778:Column.esm is not in B.esp (ModB).'));
   });
 
-  it('says the last read failed, beside the gone record, until a good read replaces it', async () => {
+  it('says the last good read, with the reason, beside the gone record, until a good read replaces it', async () => {
     const load = vi.fn()
       .mockResolvedValueOnce(goneRead())
-      .mockResolvedValueOnce({ ok: false, failure: { failed: 'refused', refusal: 'mEdit could not read the record.' } })
+      .mockResolvedValueOnce({ ok: false, reason: 'mEdit could not read the record.', message: 'Showing the last good read: mEdit could not read the record.' })
       .mockResolvedValue(loaded(compareResult));
     renderPanel(compareResult, { load });
     await waitFor(() => screen.getByText('000001:Fallout4.esm is gone.'));
 
     loadRecord();
-    await waitFor(() => screen.getByText('000001:Fallout4.esm is gone. The last read failed: mEdit could not read the record.'));
+    await waitFor(() => screen.getByText('000001:Fallout4.esm is gone. Showing the last good read: mEdit could not read the record.'));
 
     loadRecord();
     await waitFor(() => screen.getByText('Override Name'));
@@ -296,7 +333,7 @@ describe('RecordPanel — states', () => {
   it('keeps the rows and says "Showing the last good read:" when a later read fails, until the next good one', async () => {
     const load = vi.fn()
       .mockResolvedValueOnce(loaded(compareResult))
-      .mockResolvedValueOnce({ ok: false, failure: { failed: 'refused', refusal: 'mEdit could not read the record.' } })
+      .mockResolvedValueOnce({ ok: false, reason: 'mEdit could not read the record.', message: 'Showing the last good read: mEdit could not read the record.' })
       .mockResolvedValue(loaded(compareResult));
     renderPanel(compareResult, { load });
     await waitFor(() => screen.getByText('Override Name'));
@@ -389,27 +426,5 @@ describe('the incomplete-comparison message, gated on `comparisonComplete` alone
 
   it('clears once the sweep completes, so the statement disappears with no user action', () => {
     expect(recordPanelIncompleteMessage(true)).toBeUndefined();
-  });
-});
-
-describe('the message saying the panel shows the last good read', () => {
-  it.each([
-    ['says nothing while mEdit can read the record and every plugin the panel shows', null, [], [{ plugin: 'A.esp', origin: 'Data/' }], undefined],
-    ['names the last good read, the plugin by filename and origin, and the reason for a shown plugin mEdit cannot read',
-      null, [failure('A.esp', 'Data/', 'truncated')], [{ plugin: 'A.esp', origin: 'Data/' }], 'Showing the last good read: "A.esp" (Data/): truncated'],
-    ['says nothing of a plugin the panel shows no column for',
-      null, [failure('B.esp', 'Data/', 'truncated')], [{ plugin: 'A.esp', origin: 'Data/' }], undefined],
-    ['tells two plugins of one filename apart by origin',
-      null, [failure('Shared.esp', 'ModB', 'truncated')], [{ plugin: 'Shared.esp', origin: 'ModA' }], undefined],
-    ['gives every shown plugin\'s reason',
-      null, [failure('A.esp', 'Data/', 'one'), failure('B.esp', 'Data/', 'two')],
-      [{ plugin: 'A.esp', origin: 'Data/' }, { plugin: 'B.esp', origin: 'Data/' }], 'Showing the last good read: "A.esp" (Data/): one; "B.esp" (Data/): two'],
-    ['names the reason the panel\'s own read failed', 'mEdit is stopped.', [], [{ plugin: 'A.esp', origin: 'Data/' }],
-      'Showing the last good read: mEdit is stopped.'],
-    ['says it once when the panel\'s own read and a shown plugin\'s both failed',
-      'mEdit is stopped', [failure('A.esp', 'Data/', 'truncated')], [{ plugin: 'A.esp', origin: 'Data/' }],
-      'Showing the last good read: mEdit is stopped; "A.esp" (Data/): truncated'],
-  ])('%s', (_case, readFailure, failures, shown, message) => {
-    expect(recordPanelLastGoodReadMessage(readFailure, failures, shown)).toBe(message);
   });
 });

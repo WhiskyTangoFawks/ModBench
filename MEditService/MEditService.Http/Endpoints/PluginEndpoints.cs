@@ -32,22 +32,11 @@ internal static class PluginEndpoints
             .ProducesProblem(503);
 
         app.MapGet("/plugins/indexing", (IQueries svc) =>
-            EndpointMapping.Ok(svc.GetPluginsIndexing(null)))
+            EndpointMapping.Ok(svc.GetPluginsIndexing()))
             .WithName("GetPluginsIndexing")
             .WithTags(Tag)
             .WithDescription("Every plugin of the load order held, and whether the record index holds its rows yet, or failed to read it with the reason: GET /plugins lists only the plugins opened.")
             .Produces<IReadOnlyList<IndexOfPlugin>>()
-            .ProducesProblem(503);
-
-        app.MapPost("/plugins/indexing", (NamedPluginsRequest request, IQueries svc) =>
-            request.Plugins is not { } plugins || plugins.Any(Unnamed)
-                ? EndpointMapping.BadRequest("Name the plugins, each with a name and an origin.")
-                : EndpointMapping.Ok(svc.GetPluginsIndexing(plugins)))
-            .WithName("GetNamedPluginsIndexing")
-            .WithTags(Tag)
-            .WithDescription("GET /plugins/indexing for only the plugins named, each by name and origin: a cost that follows the plugins named.")
-            .Produces<IReadOnlyList<IndexOfPlugin>>()
-            .ProducesProblem(400)
             .ProducesProblem(503);
 
         // Every mutable plugin in the load order, diagnosed off its original bytes — the
@@ -250,8 +239,8 @@ internal static class PluginEndpoints
             .WithTags(Tag)
             .WithDescription(
                 "Each place of the held load order, by its origin, whose plugin source holds the plugin of that name, compared without " +
-                "case, with or without its file: a create there refuses.")
-            .Produces<IReadOnlyList<string>>()
+                "case, with or without its file, or cannot be listed to say, and then why: a create there refuses.")
+            .Produces<IReadOnlyList<PluginSourceHeld>>()
             .ProducesProblem(400)
             .ProducesProblem(503);
 
@@ -280,7 +269,9 @@ internal static class PluginEndpoints
                 "and one that lives in a container goes inside its container's document. " +
                 "Refused, writing nothing, as compile refuses, where its mod's plugin source compiles to it, and over a file at its path, its " +
                 "name compared without case, unless replace, which sets the file aside and names it on the notification stream for the " +
-                "client to trash. Answers compile's diagnostics.")
+                "client to trash. Written into the folder build names when build names its origin's mod, as that build's output, " +
+                "which the record index reads once the build puts it in place; there replace replaces each file of its name in any " +
+                "case, as the build's own output, setting nothing aside. Answers compile's diagnostics.")
             .Produces<PatchMade>()
             .ProducesProblem(400)
             .ProducesProblem(404)
@@ -317,22 +308,8 @@ internal static class PluginEndpoints
                 "moves and the text each document it changes holds afterwards: every FormKey of the plugin follows, in its " +
                 "own source and in every other plugin source. Moves come first, then deletions, then documents, and every " +
                 "path is absolute. Each other plugin source that cannot follow is left behind, saying why. The plugin " +
-                "file, its plugins.txt lines and what Modbench last wrote stay as they are.")
+                "file and its plugins.txt lines stay as they are.")
             .Produces<RenameSourceChanges>()
-            .ProducesProblem(400)
-            .ProducesProblem(404)
-            .ProducesProblem(409)
-            .ProducesProblem(422)
-            .ProducesProblem(500)
-            .ProducesProblem(503);
-
-        app.MapPost("/plugins/move-last-written", MoveLastWritten)
-            .WithName("MoveLastWritten")
-            .WithDescription(
-                "Moves what Modbench last wrote for a plugin to the plugin's new name, once the source rename is applied and saved. " +
-                "Answers each file it wrote.")
-            .WithTags(Tag)
-            .Produces<FilesWritten>()
             .ProducesProblem(400)
             .ProducesProblem(404)
             .ProducesProblem(409)
@@ -440,7 +417,7 @@ internal static class PluginEndpoints
 
         return EndpointMapping.Answered(
             "Make patch", loggerFactory.CreateLogger(nameof(PluginEndpoints)),
-            await make.Make(plugin.Origin, plugin.Name, req.Flags, req.Records ?? [], req.Replace, cancel));
+            await make.Make(plugin.Origin, plugin.Name, req.Flags, req.Records ?? [], req.Replace, req.Build, cancel));
     }
 
     internal static IResult RenameSourceChanges(
@@ -450,17 +427,6 @@ internal static class PluginEndpoints
 
         return EndpointMapping.Answered(
             "Rename source", loggerFactory.CreateLogger(nameof(PluginEndpoints)), plugin, rename.RenameSource(plugin, req.NewName ?? string.Empty, req.NamedByFileName, req.SourceFiles ?? []));
-    }
-
-    internal static IResult MoveLastWritten(
-        MoveLastWrittenRequest req, MoveLastWrittenHandler move, ILoggerFactory loggerFactory)
-    {
-        if (RenamedPlugin(req.Name, req.Origin) is not { } plugin || string.IsNullOrWhiteSpace(req.TreeName))
-            return EndpointMapping.BadRequest("Plugin name, origin and tree name are required.");
-
-        return EndpointMapping.Answered(
-            "Move last written", loggerFactory.CreateLogger(nameof(PluginEndpoints)), plugin,
-            move.MoveLastWritten(plugin, req.TreeName, req.NewName ?? string.Empty));
     }
 
     private static PluginAddress? RenamedPlugin(string? name, string? origin) =>
@@ -552,17 +518,16 @@ internal sealed record CreatePluginRequest(string Origin, string Name, string Fo
 /// <summary>The mod that provides the plugin (ADR-0012) and its file name.</summary>
 internal sealed record CreatePluginInModRequest(string Origin, string Name, IReadOnlyList<string>? Flags = null);
 
-/// <summary>The mod that provides the patch plugin (ADR-0012), its file name, the records it holds and its header flags.</summary>
+/// <summary>The mod that provides the patch plugin (ADR-0012), its file name, the records it holds, its header flags, and the
+/// build that runs the script, when one does.</summary>
 internal sealed record MakePatchRequest(
-    string Origin, string Name, IReadOnlyList<GivenRecord>? Records, IReadOnlyList<string>? Flags = null, bool Replace = false);
+    string Origin, string Name, IReadOnlyList<GivenRecord>? Records, IReadOnlyList<string>? Flags = null, bool Replace = false,
+    ModBuilding? Build = null);
 
 /// <summary>The plugin by its origin and file name (ADR-0012), its new file name, whether mod order resolves its file
 /// name to this copy, and each file of its source folder a build reads by its name.</summary>
 internal sealed record RenameSourceChangesRequest(
     string Origin, string Name, string NewName, bool NamedByFileName, IReadOnlyList<SourceMove>? SourceFiles = null);
-
-/// <summary>The plugin, the name its tree was filed under before the rename, and the file name its source took.</summary>
-internal sealed record MoveLastWrittenRequest(string Origin, string Name, string TreeName, string NewName);
 
 internal sealed record DecompileRequest(IReadOnlyList<PluginAddress> Plugins, bool Force);
 

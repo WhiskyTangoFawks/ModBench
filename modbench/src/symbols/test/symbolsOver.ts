@@ -1,3 +1,4 @@
+import { failedReadLog } from '../../ports/failedReadLog';
 import { createSymbols, type SymbolRows } from '..';
 import type { Concerns, InstanceSubscriber, InstanceValue, ReadsFile } from '../../instanceLoader/instance';
 import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
@@ -65,7 +66,7 @@ export function symbolsOver({ arrange, ...over }: Over = {}) {
     focusedRecord: () => undefined, sourceFiles: sourceFolders, savedText: (path) => Promise.resolve(files.get(path)),
     fileCopies: { copyOf: () => ({ none: 'No mod holds it.' }), reveal: () => Promise.resolve() },
     owners: [], entryOwners: [], entryTooltip: () => undefined, downloadedFileTooltip: () => undefined, downloadedFileRow: () => undefined,
-    modOrderFileOf: () => undefined, pluginsShown: undefined, reporterFor: () => reporter, rows: undefined,
+    modOrderFileOf: () => undefined, pluginsShown: undefined, reporterFor: () => reporter, failedReads: failedReadLog(), rows: undefined,
     ...over,
   });
   return { client, reporter, files, symbols: symbols.symbols, dispose: () => { symbols.dispose(); } };

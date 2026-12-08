@@ -1,6 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
 import type { MEditClient, RecordEditEnvelope } from '../MEditClient';
-import type { PluginAddress } from '../../wire/pluginAddress';
 import { answerOf as read, isReadFailed } from '../../wire/readFailed';
 import { diskCheckedBy } from '../../repositoriesLib/writesTold';
 import { jsonResponse } from './fakeMEdit';
@@ -66,13 +65,13 @@ describe('HttpMEditClient — what each verb sends and reads', () => {
       ...same(createdRecord), path: '/plugins/MyPatch.esp/create-record-changes',
       body: { origin: 'ModA', recordType: 'cell', container: '000800:MyPatch.esp', position: { x: 1, y: -2 } } },
     { name: 'getDeleteChanges', verb: (c) => c.getDeleteChanges([kept, nonCompiledPlugin, gone]),
-      answer: { applied: [keptChanges, goneChanges], refused: [{ item: nonCompiledPlugin, refusal: 'PluginNotCompiledPlugin', message: 'Other.esp is not a compiled plugin.' }] },
+      answer: { applied: [keptChanges, goneChanges], refused: [{ item: nonCompiledPlugin, refusal: 'PluginNotBuiltPlugin', message: 'Other.esp is not a compiled plugin.' }] },
       reads: { applied: [keptChanges, goneChanges], refused: [{ item: nonCompiledPlugin, reason: 'Other.esp is not a compiled plugin.' }] },
       path: '/records/delete-changes', body: { records: [kept, nonCompiledPlugin, gone] } },
     { name: 'createPlugin', verb: (c) => c.createPlugin(newPlugin, '/mods/ModA', '/source/ModA', ['Small']), answer: { plugin: newPlugin, written: WRITTEN }, reads: newPlugin,
       path: '/plugins/create', body: { origin: 'ModA', name: 'New.esp', folder: '/mods/ModA', sourceFolder: '/source/ModA', flags: ['Small'] } },
     { name: 'getRenameSourceChanges', verb: (c) => c.getRenameSourceChanges({ name: 'Old.esp', origin: 'ModA' }, 'New.esp', { namedByFileName: false, sourceFiles: [{ from: 'Old.esp', to: 'New.esp' }] }),
-      ...same({ treeName: 'Old.esp', ...editChanges }),
+      ...same(editChanges),
       path: '/plugins/rename-source-changes', body: { origin: 'ModA', name: 'Old.esp', newName: 'New.esp', namedByFileName: false, sourceFiles: [{ from: 'Old.esp', to: 'New.esp' }] } },
     { name: 'getSourceFolderMoveChanges', verb: (c) => c.getSourceFolderMoveChanges('/source/Old', '/source/New', [{ from: 'Old.manifest.json', to: 'New.manifest.json' }]),
       ...same({ moves: [{ from: '/source/Old', to: '/source/New' }], deletions: [], documents: [] }),
@@ -94,7 +93,7 @@ describe('HttpMEditClient — what each verb sends and reads', () => {
         applied: [{
           mod: 'ModA', compiled: [{ ...first, diagnostics: [diagnostic] }], refused: [{ item: second, refusal: 'PluginSourceUnreadable', message: 'Second.esp has no readable source.' }],
           archivesRefused: [{ item: 'ModA.ba2', refusal: 'VariantNotWritten', message: 'Modbench packs no archive for this game.' }],
-          failure: 'The build stopped at its copy.', made: [{ path: 'a.nif', vouchedFor: true }], packed: ['a.dds'], replaced: [], ignored: ['b.mem'],
+          failure: 'The build stopped at its copy.', made: ['a.nif'], replaced: [], ignored: ['b.mem'],
         }],
         refused: [{ item: 'ModC', refusal: 'ArchiveFileNotInFolder', message: "'ModC.ba2' takes 'a.dds', which its folder does not hold." }],
         written: WRITTEN,
@@ -103,7 +102,7 @@ describe('HttpMEditClient — what each verb sends and reads', () => {
         landed: [{
           mod: 'ModA', compiled: [{ ...first, diagnostics: [diagnostic] }], refused: [{ item: second, reason: 'Second.esp has no readable source.', refusal: 'PluginSourceUnreadable' }],
           archivesRefused: [{ item: 'ModA.ba2', reason: 'Modbench packs no archive for this game.' }],
-          failure: 'The build stopped at its copy.', made: [{ path: 'a.nif', vouchedFor: true }], packed: ['a.dds'], ignored: ['b.mem'],
+          failure: 'The build stopped at its copy.', made: ['a.nif'], ignored: ['b.mem'],
         }],
         refused: [{ item: 'ModC', reason: "'ModC.ba2' takes 'a.dds', which its folder does not hold." }],
       },
@@ -123,9 +122,6 @@ describe('HttpMEditClient — what each verb sends and reads', () => {
       answer: { formKey: '000800:MyPatch.esp', path: 'FormKey', moves: [], deletions: [], documents: [], newFormKey: '000900:MyPatch.esp' },
       reads: { applied: true, moves: [], deletions: [], documents: [], newFormKey: '000900:MyPatch.esp' },
       path: '/records/000800%3AMyPatch.esp/edit-changes', body: { edit: { plugin: 'MyPatch.esp', origin: 'ModA', ...formKeyEdit } } },
-    { name: 'moveLastWritten', verb: (c) => c.moveLastWritten({ name: 'Old.esp', origin: 'ModA' }, 'OLD.esp', 'New.esp'),
-      answer: { written: WRITTEN }, reads: { moved: true },
-      path: '/plugins/move-last-written', body: { origin: 'ModA', name: 'Old.esp', treeName: 'OLD.esp', newName: 'New.esp' } },
     { name: 'followSourceFolderMove', verb: (c) => c.followSourceFolderMove('/source/Old', '/source/New'),
       answer: { written: WRITTEN }, reads: { followed: true }, path: '/source-folders/follow-move', body: { sourceFolder: '/source/Old', movedTo: '/source/New' } },
     { name: 'resolveNames', verb: (c) => c.resolveNames([{ name: 'Shared.esp', origin: 'ModA' }, { name: 'SharedNpc' }]),
@@ -470,8 +466,8 @@ describe('HttpMEditClient — what each verb sends and reads', () => {
     const notCompiledPlugin = 'MyPatch.esp is not a compiled plugin, so it is read-only.';
     const detail = 'No load order has been received.';
     const refusals = [
-      [409, { refusal: 'PluginNotCompiledPlugin', detail: notCompiledPlugin }, 'PluginNotCompiledPlugin', notCompiledPlugin],
-      [422, { refusal: 'PluginNotCompiledPlugin', detail: notCompiledPlugin }, 'PluginNotCompiledPlugin', notCompiledPlugin],
+      [409, { refusal: 'PluginNotBuiltPlugin', detail: notCompiledPlugin }, 'PluginNotBuiltPlugin', notCompiledPlugin],
+      [422, { refusal: 'PluginNotBuiltPlugin', detail: notCompiledPlugin }, 'PluginNotBuiltPlugin', notCompiledPlugin],
       [422, { refusal: 'SourceAccessFailed', detail: 'Could not write the source file for 000800:MyPatch.esp: Access denied.' }, 'SourceAccessFailed', 'Could not write the source file for 000800:MyPatch.esp: Access denied.'],
       [503, { detail, refusal: 'NoLoadOrder' }, 'NoLoadOrder', detail],
     ] as const;
@@ -561,22 +557,19 @@ describe('HttpMEditClient — searchRecords', () => {
   });
 });
 
-describe.each([
-  ['getPlugins', (c: MEditClient, asked?: readonly PluginAddress[]) => c.getPlugins(asked), '/plugins/facts', '/plugins'],
-  ['getPluginsIndexing', (c: MEditClient, asked?: readonly PluginAddress[]) => c.getPluginsIndexing(asked), '/plugins/indexing', '/plugins/indexing'],
-] as const)('HttpMEditClient — %s', (_read, asking, namedPath, everyPath) => {
+describe('HttpMEditClient — getPlugins', () => {
   it('asks for only the plugins named, each by name and origin', async () => {
     const asked = [{ name: 'Shared.esp', origin: 'ModB' }];
-    const { result, request } = await exchange((c) => asking(c, asked), () => Promise.resolve(jsonResponse(200, [])));
+    const { result, request } = await exchange((c) => c.getPlugins(asked), () => Promise.resolve(jsonResponse(200, [])));
 
     expect(result).toEqual([]);
-    expect([request.method, new URL(request.url).pathname, await request.json()]).toEqual(['POST', namedPath, { plugins: asked }]);
+    expect([request.method, new URL(request.url).pathname, await request.json()]).toEqual(['POST', '/plugins/facts', { plugins: asked }]);
   });
 
   it('asks for every plugin when none are named', async () => {
-    const { request } = await exchange((c) => asking(c), () => Promise.resolve(jsonResponse(200, [])));
+    const { request } = await exchange((c) => c.getPlugins(), () => Promise.resolve(jsonResponse(200, [])));
 
-    expect([request.method, new URL(request.url).pathname]).toEqual(['GET', everyPath]);
+    expect([request.method, new URL(request.url).pathname]).toEqual(['GET', '/plugins']);
   });
 });
 

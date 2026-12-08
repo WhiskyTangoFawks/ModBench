@@ -1,3 +1,4 @@
+import { failedReadLog } from '../../ports/failedReadLog';
 import { vi } from 'vitest';
 import type * as vscode from 'vscode';
 import type { InstanceValue } from '../../instanceLoader/instance';
@@ -67,6 +68,7 @@ export function modsViewOn<I extends ModsViewDeps['instance'] = FakeInstance>({ 
   const focusedView = createFocusedView();
   const held = instance ?? new FakeInstance(value ?? instanceValueFixture());
   const mods = createModsView({
+    failedReads: failedReadLog(),
     instance: held,
     commands: modCommands(adapter.adapter),
     renames: entryRenameCommands({ adapter: adapter.adapter, client }),

@@ -293,11 +293,9 @@ internal sealed class Indexer : IDisposable
         StandingFailures(scope).Find(failure => IsKeyOf(failure, key));
 
     /// <summary>Each plugin of the load order held, by what the reconcile has done with it.</summary>
-    public IReadOnlyList<IndexOfPlugin> IndexOfPlugins(IReadOnlyCollection<PluginAddress>? named)
+    public IReadOnlyList<IndexOfPlugin> IndexOfPlugins()
     {
-        var held = _holder.Held?.Snapshot.Plugins ?? throw new NoLoadOrderException();
-        var asked = named is null ? null : new HashSet<PluginAddress>(named, PluginAddress.Comparer);
-        var plugins = held.Where(plugin => asked?.Contains(plugin.Key) ?? true).ToList();
+        var plugins = _holder.Held?.Snapshot.Plugins ?? throw new NoLoadOrderException();
         OpenScope? current;
         lock (_lock) current = _scope;
         if (current is not { } scope) return [.. plugins.Select(plugin => new IndexOfPlugin(plugin.Name, plugin.Origin, IndexOfPluginState.Pending))];

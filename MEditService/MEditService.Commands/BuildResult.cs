@@ -8,12 +8,12 @@ namespace MEditService.Commands;
 public sealed record BuildResult(IReadOnlyList<ModBuilt> Applied, IReadOnlyList<BuildRefused> Refused, IReadOnlyList<string> Written)
     : ISelectionAnswer<BuildRefused>;
 
-/// <summary>A mod whose step ran: what it compiled and refused, what stopped it, each file it made (its manifest records them,
-/// ADR-0016), what the extension trashes, and each file it left unwritten as ignored.</summary>
+/// <summary>A mod whose step ran: what it compiled and refused, what stopped it, each file it made by its path in the folder,
+/// the plugin source a decompile moved aside, and each file it left unwritten as ignored.</summary>
 public sealed record ModBuilt(
     string Mod, IReadOnlyList<CompiledPlugin> Compiled, IReadOnlyList<CompileRefused> Refused,
     IReadOnlyList<ArchiveRefused> ArchivesRefused, string? Failure, bool Uncommitted, bool Unpushed,
-    IReadOnlyList<MadeFile> Made, IReadOnlyList<string> Packed, IReadOnlyList<ReplacedTree> Replaced, IReadOnlyList<string> Ignored);
+    IReadOnlyList<string> Made, IReadOnlyList<ReplacedTree> Replaced, IReadOnlyList<string> Ignored);
 
 /// <summary>An archive of a built mod that was not packed, by its path in the mod folder.</summary>
 public sealed record ArchiveRefused(string Item, ArchiveRefusal Refusal, string Message) : IItemRefused<ArchiveRefusal>

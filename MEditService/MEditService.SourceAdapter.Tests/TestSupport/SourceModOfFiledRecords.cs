@@ -53,6 +53,5 @@ public abstract class SourceModOfFiledRecords : IDisposable
     protected string HeaderFile => Path.Combine(_modFolder, PluginSourceRoot.HeaderDocument(PluginName));
 
     protected ISourceRepository Repository =>
-        TestAdapters.Source().Open(new PluginProvider.FromMod(Origin, _modFolder, _modFolder), Release)
-        ?? throw new InvalidOperationException($"Expected '{_modFolder}' to already be a source mod.");
+        TestAdapters.Source().OverFolder(new PluginProvider.FromMod(Origin, _modFolder, _modFolder), Release);
 }

@@ -21,7 +21,7 @@ Go to Definition is an entry point to the symbol's `go to`, and on a record to `
 
 A hover says what the symbol's row's tooltip says, and with no row or no tooltip, its name. A record's hover shows `EditorID [FormKey]`, the record type, and the plugin whose copy wins ([xedit.md](../out-of-scope/xedit.md), divergence 10).
 
-Every answer for a record reads the active plugins and every compiled plugin (ADR-0012). Go to Symbol in Workspace and completion find a record by its EditorID as well as its FormKey. A field holds a reference only where it is in use: a condition parameter its function does not use holds none ([xedit.md](../out-of-scope/xedit.md), divergence 13). A child record's references are its own. Rename Symbol on a record's FormKey or EditorID is `edit field` on it.
+Every answer for a record reads the active plugins and every plugin with plugin source (ADR-0012). Go to Symbol in Workspace and completion find a record by its EditorID as well as its FormKey. A field holds a reference only where it is in use: a condition parameter its function does not use holds none ([xedit.md](../out-of-scope/xedit.md), divergence 13). A child record's references are its own. Rename Symbol on a record's FormKey or EditorID is `edit field` on it.
 
 ## The features
 

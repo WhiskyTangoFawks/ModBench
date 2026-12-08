@@ -95,7 +95,7 @@ internal sealed class FailedReads(Store.Store index, ISourceAdapter source, ILog
             state = ReadStateOf(plugin);
             var outcome = read(state);
             if (index.Overtaken()) return outcome;
-            Settle(plugin.Key, FailureAfter(plugin.Key, state, outcome));
+            Settle(plugin.Key, FailureAfter(plugin, state, outcome));
             NoteProblems(plugin.Key, state.Stamps?.Problems ?? []);
             return outcome;
         }
@@ -108,10 +108,10 @@ internal sealed class FailedReads(Store.Store index, ISourceAdapter source, ILog
         }
     }
 
-    private static Failure? FailureAfter(PluginAddress key, ReadState state, ReadOutcome outcome)
+    private Failure? FailureAfter(RegisteredPlugin plugin, ReadState state, ReadOutcome outcome)
     {
-        if (!outcome.Served) return FailureOf(key, state, StandsOn(state, outcome), outcome.TreeStopped, WhyStopped(outcome), BinaryReasonOf(outcome));
-        return state.Stamps is { StoppedOnlyByUnsavedText: true } ? RowsStandOver(key, state) : null;
+        if (!outcome.Served) return FailureOf(plugin.Key, state, StandsOn(state, outcome), outcome.TreeStopped, WhyStopped(plugin, outcome), BinaryReasonOf(outcome));
+        return state.Stamps is { StoppedOnlyByUnsavedText: true } ? RowsStandOver(plugin.Key, state) : null;
     }
 
     // A read that ran out of memory stands on a state that does not vouch: a file it could not read did
@@ -127,10 +127,10 @@ internal sealed class FailedReads(Store.Store index, ISourceAdapter source, ILog
     private static string? BinaryReasonOf(ReadOutcome outcome) =>
         outcome is { Failure: { } failure, StoppedBy: null, TreeStopped: null } ? failure.Reason : null;
 
-    private static UnreadableSource? WhyStopped(ReadOutcome outcome)
+    private UnreadableSource? WhyStopped(RegisteredPlugin plugin, ReadOutcome outcome)
     {
-        if (outcome.TreeStopped is { } failure) return UnreadableSources.Of(failure);
-        return outcome.StoppedBy is { } error ? UnreadableSources.Of(error) : null;
+        if (outcome.TreeStopped is { } failure) return UnreadableSources.Of(failure, plugin, source);
+        return outcome.StoppedBy is { } error ? UnreadableSources.Of(error, plugin, source) : null;
     }
 
     public void Forget(PluginAddress key)

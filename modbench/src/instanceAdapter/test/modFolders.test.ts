@@ -56,6 +56,12 @@ describe('the MO2 Instance adapter', () => {
       expect((await adapter.reading()).modFolders?.all.map((f) => f.name)).not.toContain('Overwrite');
     });
 
+    it('answers no entry for the folder a build works in beside the mod folders, which is no mod', async () => {
+      await mkdir(join(root, 'mods', '.medit_tmp_2147483646_build-abc', 'Harder VATS'), { recursive: true });
+
+      expect((await adapter.reading()).modFolders?.all.map((f) => f.name)).not.toContain('.medit_tmp_2147483646_build-abc');
+    });
+
     describe('a folder an install is extracting into', () => {
       const listed = async (): Promise<string[]> => present((await adapter.reading()).modFolders, 'the mod folders').all.map((f) => f.name);
 

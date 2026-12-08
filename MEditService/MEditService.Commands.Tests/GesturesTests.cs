@@ -32,7 +32,6 @@ public sealed class NoLoadOrderRefusalTests
             () => Task.FromResult<object?>(Handler<RenameSourceChangesHandler>().RenameSource(Plugin, "Renamed.esp", namedByFileName: true, sourceFiles: [])
                 .Match(_ => RenameSourceRefusal.NotAPluginFile, (why, _) => why))
         },
-        { "MoveLastWritten", () => Task.FromResult<object?>(Handler<MoveLastWrittenHandler>().MoveLastWritten(Plugin, Plugin.Name, "Renamed.esp").Refusal) },
         { "VersionInGit", async () => (await Handler<VersionInGitHandler>().VersionInGitAsync(ToVersionInGit.In(null, Plugin.Origin))).WholeSelectionRefusal().Refusal },
         { "CreatePlugin", async () => (await Handler<CreatePluginHandler>().CreatePlugin(Plugin, "/no/folder", "/no/folder")).Refused().Refusal },
     };

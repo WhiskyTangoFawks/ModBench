@@ -35,7 +35,7 @@ As a user, I want:
 5. A Modbench script's writes to reach every view. Cites: common, A view, story 2
 6. A write to a file I hold unsaved changes in to be refused, naming the file, so my unsaved text never reaches the disk through a Modbench script. Cites: Never silently wrong
 7. To make a generated patch plugin from the records my Modbench script gives it, so a patch of thousands of overrides is quick to make and adds no plugin source.
-8. Making a generated patch plugin to be refused as compile refuses, and over a file at its path unless my Modbench script asks to replace it. A replaced file goes to the trash. A compiled plugin at that path refuses even then, naming its plugin source, since its next compile would overwrite the plugin. Cites: ADR-0007
+8. Making a generated patch plugin to be refused as compile refuses, and over a file at its path unless my Modbench script asks to replace it. A replaced file goes to the trash. A plugin with plugin source at that path refuses even then, naming its plugin source, since its next compile would overwrite the plugin. Cites: ADR-0007
 
 ## Default scripts
 

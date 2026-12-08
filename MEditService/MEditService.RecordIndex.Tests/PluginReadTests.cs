@@ -634,7 +634,7 @@ public sealed class PluginReadStateTests : IDisposable
         index.Reconcile(index.Holder, _fixture.DataFolder, plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
 
     private static IndexOfPluginState ListedState(OpenedIndex index, string name) =>
-        index.Queries.GetPluginsIndexing(null).Value().Single(plugin => plugin.Name == name).State;
+        index.Queries.GetPluginsIndexing().Value().Single(plugin => plugin.Name == name).State;
 
     private static PluginIndexing AsOnDisk(OpenedIndex index, LoadOrderEntry plugin) =>
         index.Queries.GetPluginIndexedAsOnDisk(plugin.Key).Value().State;

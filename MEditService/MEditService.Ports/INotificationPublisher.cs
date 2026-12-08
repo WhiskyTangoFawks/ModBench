@@ -18,7 +18,7 @@ public sealed record RowsChangedNotification(PluginAddress Plugin, IReadOnlyList
     : INotification;
 
 /// <summary>A validation changed a plugin as a whole (ADR-0003): re-derived or removed it, its read failed or
-/// recovered while its rows stood, or its changed-outside standing flipped. It names the plugin, not rows.</summary>
+/// recovered while its rows stood. It names the plugin, not rows.</summary>
 public sealed record PluginChangedNotification(PluginAddress Plugin, long Sequence)
     : INotification;
 
@@ -34,5 +34,6 @@ public sealed record LoadOrderStatusNotification(LoadOrderStatus Status) : INoti
 /// client to trash. The next make there names again each one still aside.</summary>
 public sealed record FilesSetAsideNotification(string Folder, IReadOnlyList<string> Paths) : INotification;
 
-/// <summary>Why a compiled plugin's source does not read, and whether decompile gets past it.</summary>
-public sealed record UnreadableSource(string Reason, bool DecompileRepairs);
+/// <summary>Why a plugin's source does not read, and where that is: the absolute paths of the documents the reason names, else
+/// of the plugin's folder in its plugin source (plugins.md, A row, Plugin).</summary>
+public sealed record UnreadableSource(string Reason, IReadOnlyList<string> Paths);

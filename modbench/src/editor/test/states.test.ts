@@ -10,6 +10,9 @@ import { holdsLoadOrder, changeNamesPlugin } from '../../test/support/says';
 import { settled } from '../../test/support/eventually';
 import { loadOrderComing } from '..';
 import type { RecordIndexProgress } from '../../client';
+import { FakeInstance } from '../../test/support/fakeInstance';
+import { mayBeLateOr } from '../../drivingLib/lateProgress';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { activeA, aMacrotask, comparisonsAsked, COPY_PLUGIN, inactiveA, makeEditor, readAnswered, state } from './editorScene';
 
 vi.mock('vscode', () => editorVscode);
@@ -203,6 +206,7 @@ describe('what a record tab\'s webview posts', () => {
     const client = new InMemoryMEditClient();
     client.setQueryAnswer('getComparison', compare);
     client.setQueryAnswer('getPlugins', activeA);
+    client.setQueryAnswer('getPluginsIndexing', []);
     return client;
   }
 
@@ -251,8 +255,8 @@ describe('what a record tab\'s webview posts', () => {
       const { tab, outputChannel } = await refusedTab();
       await readAnswered(tab);
 
-      expect(lastLoadAnswer(tab)).toEqual({ type: 'recordLoadAnswered', requestId: 'r1', ok: false, failure: refusal });
-      expect(outputChannel.warn).not.toHaveBeenCalled();
+      expect(lastLoadAnswer(tab)).toEqual({ type: 'recordLoadAnswered', requestId: 'r1', ok: false, reason: 'No load order has been received.' });
+      expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${GUN} in A.esp (ModA): No load order has been received.`);
     });
 
     it('reads again when Modbench declines to hand a load order, and is then failed', async () => {
@@ -265,8 +269,8 @@ describe('what a record tab\'s webview posts', () => {
       await settled(() => expect(loadRecordPosts(tab)).toHaveLength(postsBefore + 1));
       tab.receive({ ...loadRequest, requestId: 'r2' });
       await readAnswered(tab, 'r2');
-      expect(lastLoadAnswer(tab)).toEqual({ type: 'recordLoadAnswered', requestId: 'r2', ok: false, failure: refusal });
-      expect(outputChannel.warn).not.toHaveBeenCalled();
+      expect(lastLoadAnswer(tab)).toEqual({ type: 'recordLoadAnswered', requestId: 'r2', ok: false, reason: 'No load order has been received.' });
+      expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${GUN} in A.esp (ModA): No load order has been received.`);
     });
 
     it('reads again on a refusal status once no load order is coming', async () => {
@@ -295,6 +299,192 @@ describe('what a record tab\'s webview posts', () => {
       await readAnswered(tab, 'r2');
       expect(lastLoadAnswer(tab)).toMatchObject({ requestId: 'r2', ok: true });
     });
+  });
+
+  const request = (requestId: string) => ({ ...loadRequest, requestId });
+
+  it('a first read that fails is answered with its reason, and the Output names the record and the reason', async () => {
+    const mEdit = new InMemoryMEditClient();
+    mEdit.setQueryAnswer('getPlugins', activeA);
+    mEdit.setQueryFailure('getComparison', { failed: 'refused', refusal: 'boom' });
+    const { open, outputChannel } = makeEditor(mEdit);
+    const tab = open(GUN);
+
+    tab.receive(request('r1'));
+
+    await settled(() => expect(loadAnswered(tab)).toEqual([expect.objectContaining({ requestId: 'r1', ok: false, reason: 'boom' })]));
+    expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${GUN} in A.esp (ModA): boom`);
+  });
+
+  it('writes its line when the plugins\' load failures cannot be read, and still answers the record (ADR-0019)', async () => {
+    const mEdit = new InMemoryMEditClient();
+    mEdit.setQueryAnswer('getPlugins', activeA);
+    mEdit.setQueryAnswer('getComparison', compare);
+    vi.spyOn(mEdit, 'getPluginsIndexing').mockRejectedValue(new Error('indexing gone'));
+    const { open, outputChannel } = makeEditor(mEdit);
+    const tab = open(GUN);
+
+    tab.receive(loadRequest);
+
+    await settled(() => expect(loadAnswered(tab)).toEqual([expect.objectContaining({ ok: true })]));
+    expect(outputChannel.warn).toHaveBeenCalledWith('Failed to read the plugins\' load failures: indexing gone');
+  });
+
+  it('tells the tab it may be late while the record index may be, from the index\'s change (common.md, States 11)', async () => {
+    let indexLate = false;
+    let fireIndexLate: (late: boolean) => void = () => undefined;
+    const index = {
+      get recordIndexMayBeLate() { return indexLate; },
+      onDidChangeRecordIndexMayBeLate: (listener: (late: boolean) => void) => { fireIndexLate = listener; return { dispose: () => undefined }; },
+    };
+    const { openDocument } = makeEditor(client(), undefined, NO_MODS, undefined, mayBeLateOr(new FakeInstance(instanceValueFixture(), 1), index));
+    const tab = await openDocument(renderedUri(GUN, 'Gun.json'), { getText: () => '{}' });
+    const lateTold = () => answered(tab).filter((message) => typeof message === 'object' && message !== null && Reflect.get(message, 'type') === 'mayBeLate');
+
+    indexLate = true;
+    fireIndexLate(true);
+
+    expect(lateTold().at(-1)).toEqual({ type: 'mayBeLate', late: true });
+  });
+
+  it('writes one Output line for a failed read, however many tabs show it (common.md, States, story 2)', async () => {
+    const mEdit = new InMemoryMEditClient();
+    mEdit.setQueryAnswer('getPlugins', activeA);
+    mEdit.setQueryFailure('getComparison', { failed: 'refused', refusal: 'boom' });
+    const { open, outputChannel } = makeEditor(mEdit);
+    const [first, second] = [open(GUN), open(GUN)];
+
+    first.receive(loadRequest);
+    second.receive(loadRequest);
+
+    await settled(() => expect([loadAnswered(first), loadAnswered(second)]).toEqual([[expect.anything()], [expect.anything()]]));
+    expect(outputChannel.warn.mock.calls.filter(([line]) => line === `Failed to read ${GUN} in A.esp (ModA): boom`)).toHaveLength(1);
+  });
+
+  it('writes its line again when the same failure follows a read that landed in between', async () => {
+    const mEdit = new InMemoryMEditClient();
+    mEdit.setQueryAnswer('getPlugins', activeA);
+    mEdit.setQueryFailureOnce('getComparison', { failed: 'refused', refusal: 'boom' });
+    const { open, outputChannel } = makeEditor(mEdit);
+    const tab = open(GUN);
+    const boomLines = () => outputChannel.warn.mock.calls.filter(([line]) => line === `Failed to read ${GUN} in A.esp (ModA): boom`);
+
+    tab.receive(loadRequest);
+    await settled(() => expect(boomLines()).toHaveLength(1));
+    mEdit.setQueryAnswer('getComparison', compare);
+    tab.receive({ ...loadRequest, requestId: 'r2' });
+    await settled(() => expect(loadAnswered(tab)).toHaveLength(2));
+    mEdit.setQueryFailureOnce('getComparison', { failed: 'refused', refusal: 'boom' });
+
+    tab.receive({ ...loadRequest, requestId: 'r3' });
+
+    await settled(() => expect(boomLines()).toHaveLength(2));
+  });
+
+  it('writes a line for each plugin of one filename that fails the same record read, each naming its plugin (ADR-0012)', async () => {
+    const mEdit = new InMemoryMEditClient();
+    mEdit.setQueryAnswer('getPlugins', activeA);
+    mEdit.setQueryAnswer('getPluginsIndexing', []);
+    mEdit.setQueryFailure('getComparison', { failed: 'refused', refusal: 'boom' });
+    const { openDocument, outputChannel } = makeEditor(mEdit);
+    const modB = editorVscode.Uri.from({ scheme: 'modbench-rendered', path: '/ModB/A.esp/Gun.json', query: `formKey=${GUN.replace(':', '%3A')}&name=A.esp&origin=ModB` });
+    const [fromA, fromB] = [await openDocument(renderedUri(GUN, 'Gun.json'), { getText: () => '{}' }), await openDocument(modB, { getText: () => '{}' })];
+
+    fromA.receive(loadRequest);
+    fromB.receive(loadRequest);
+
+    await settled(() => expect(outputChannel.warn.mock.calls.map(([line]) => line)).toEqual([
+      `Failed to read ${GUN} in A.esp (ModA): boom`, `Failed to read ${GUN} in A.esp (ModB): boom`,
+    ]));
+  });
+
+  it.each([
+    ['mEdit refuses the plugin list', (mEdit: InMemoryMEditClient) => mEdit.setQueryFailure('getPlugins', { failed: 'refused', refusal: 'no plugins' }), 'no plugins'],
+    ['the plugin list rejects', (mEdit: InMemoryMEditClient) => { vi.spyOn(mEdit, 'getPlugins').mockRejectedValue(new Error('plugins gone')); }, 'plugins gone'],
+  ])('writes a line when %s (ADR-0019)', async (_case, fail, reason) => {
+    const mEdit = new InMemoryMEditClient();
+    mEdit.setQueryAnswer('getComparison', compare);
+    fail(mEdit);
+    const { open, outputChannel } = makeEditor(mEdit);
+
+    open(GUN).receive(loadRequest);
+
+    await settled(() => expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read the plugins: ${reason}`));
+  });
+
+  it('a read that fails after one landed keeps the grid, and says the last good read with its reason', async () => {
+    const mEdit = new InMemoryMEditClient();
+    mEdit.setQueryAnswer('getPlugins', activeA);
+    mEdit.setQueryAnswer('getComparison', compare);
+    const { open } = makeEditor(mEdit);
+    const tab = open(GUN);
+    tab.receive(request('r1'));
+    await settled(() => expect(loadAnswered(tab)).toHaveLength(1));
+    mEdit.setQueryFailure('getComparison', { failed: 'refused', refusal: 'boom' });
+
+    tab.receive(request('r2'));
+
+    await settled(() => expect(loadAnswered(tab).at(-1)).toEqual(expect.objectContaining({
+      requestId: 'r2', ok: false, reason: 'boom', message: 'Showing the last good read: boom',
+    })));
+  });
+
+  it('a read that fails after one landed says the last good read with the reason and every shown plugin\'s reason', async () => {
+    const mEdit = new InMemoryMEditClient();
+    mEdit.setQueryAnswer('getPlugins', activeA);
+    mEdit.setQueryAnswer('getComparison', comparisonOf(GUN, [
+      { plugin: 'A.esp', origin: 'Data/', isWinner: true, editorId: 'Gun' },
+      { plugin: 'B.esp', origin: 'Data/', isWinner: false, editorId: 'Gun' },
+    ]));
+    mEdit.setQueryAnswer('getPluginsIndexing', [
+      { name: 'A.esp', origin: 'Data/', state: 'Failed', reason: 'one' },
+      { name: 'B.esp', origin: 'Data/', state: 'Failed', reason: 'two' },
+    ]);
+    const { open } = makeEditor(mEdit);
+    const tab = open(GUN);
+    tab.receive(request('r1'));
+    await settled(() => expect(loadAnswered(tab)).toHaveLength(1));
+    mEdit.setQueryFailure('getComparison', { failed: 'refused', refusal: 'boom' });
+
+    tab.receive(request('r2'));
+
+    await settled(() => expect(loadAnswered(tab).at(-1)).toEqual(expect.objectContaining({
+      requestId: 'r2', ok: false, reason: 'boom', message: 'Showing the last good read: boom; "A.esp" (Data/): one; "B.esp" (Data/): two',
+    })));
+  });
+
+  it.each([
+    ['another origin\'s copy of the same filename', 'ModB', undefined],
+    ['the shown origin\'s copy of that filename', 'ModA', 'Showing the last good read: "Shared.esp" (ModA): truncated'],
+  ])('tells two plugins of one filename apart by origin: a failure of %s', async (_case, origin, message) => {
+    const mEdit = new InMemoryMEditClient();
+    mEdit.setQueryAnswer('getPlugins', activeA);
+    mEdit.setQueryAnswer('getComparison', comparisonOf(GUN, [{ plugin: 'Shared.esp', origin: 'ModA', isWinner: true, editorId: 'Gun' }]));
+    mEdit.setQueryAnswer('getPluginsIndexing', [{ name: 'Shared.esp', origin, state: 'Failed', reason: 'truncated' }]);
+    const { open } = makeEditor(mEdit);
+    const tab = open(GUN);
+
+    tab.receive(request('r1'));
+
+    await settled(() => expect(loadAnswered(tab)).toEqual([expect.objectContaining({ requestId: 'r1', ok: true, message })]));
+  });
+
+  it('a read that lands says the last good read of the plugin the panel shows that mEdit cannot read, and of no plugin it shows no column for', async () => {
+    const mEdit = new InMemoryMEditClient();
+    mEdit.setQueryAnswer('getPlugins', activeA);
+    mEdit.setQueryAnswer('getComparison', compare);
+    mEdit.setQueryAnswer('getPluginsIndexing', [
+      { name: 'A.esp', origin: COPY_PLUGIN.origin, state: 'Failed', reason: 'truncated' },
+      { name: 'B.esp', origin: COPY_PLUGIN.origin, state: 'Failed', reason: 'unseen' },
+    ]);
+    const { open } = makeEditor(mEdit);
+    const tab = open(GUN);
+
+    tab.receive(request('r1'));
+
+    await settled(() => expect(loadAnswered(tab)).toEqual([expect.objectContaining({
+      requestId: 'r1', ok: true, message: `Showing the last good read: "A.esp" (${COPY_PLUGIN.origin}): truncated`,
+    })]));
   });
 });
 
@@ -329,7 +519,7 @@ describe('what a record tab\'s webview posts', () => {
 
       expect(loadAnswered(tab)).toEqual([{
         type: 'recordLoadAnswered', requestId: 'r1', ok: true, compare, plugins: activeA, comparisonComplete: true,
-        loadFailures: [failure], documentPlugin: COPY_PLUGIN, modsByOrigin: {}, fileCopyAlone: false, fileOverriddenBy: null,
+        documentPlugin: COPY_PLUGIN, modsByOrigin: {}, fileCopyAlone: false, fileOverriddenBy: null,
         columnStatuses: { 'A.esp|ModA': { label: '(read-only)', reason: expect.stringContaining('Version in Git') as unknown } },
       }]);
       expect(comparisonsAsked(mEdit)).toEqual([[GUN, undefined]]);
@@ -426,7 +616,7 @@ describe('what a record tab\'s webview posts', () => {
       it('is answered gone, naming it, when no registered plugin holds it', async () => {
         const { tab, outputChannel } = await answeredFor({ compare: null, missing: [gone] });
 
-        expect(loadAnswered(tab)).toEqual([expect.objectContaining({ ok: true, compare: null, gone: [GUN], copiesLacking: [], loadFailures: [] })]);
+        expect(loadAnswered(tab)).toEqual([expect.objectContaining({ ok: true, compare: null, gone: [GUN], copiesLacking: [] })]);
         expect(outputChannel.warn).toHaveBeenCalledWith(expect.stringContaining(GUN));
       });
 
@@ -439,7 +629,7 @@ describe('what a record tab\'s webview posts', () => {
       it('is refused, not gone, when only a plugin other than the tab\'s holds it', async () => {
         const { tab } = await answeredFor({ compare: null, missing: [{ ...gone, reason: 'NotInPlugin', message: `${GUN} is not in A.esp (ModA).` }] });
 
-        expect(tab.webview.postMessage).toHaveBeenCalledWith(expect.objectContaining({ ok: false, failure: { failed: 'refused', refusal: `${GUN} is not in A.esp (ModA).` } }));
+        expect(tab.webview.postMessage).toHaveBeenCalledWith(expect.objectContaining({ ok: false, reason: `${GUN} is not in A.esp (ModA).` }));
       });
     });
 
@@ -499,6 +689,22 @@ describe('what a record tab\'s webview posts', () => {
       expect(told()).toEqual([{ type: 'modsChanged', modsByOrigin: { ModB: 'sourceMod' } }]);
     });
 
+    it('tells the tab the instance\'s lateness the page listens to, and each change after', async () => {
+      const instance = new FakeInstance(instanceValueFixture(), 1);
+      const { openDocument } = makeEditor(client(), undefined, NO_MODS, instance, instance);
+      const tab = await openDocument(renderedUri(GUN, 'Gun.json'), { getText: () => '{}' });
+      const lateTold = () => answered(tab).filter((message) => typeof message === 'object' && message !== null && Reflect.get(message, 'type') === 'mayBeLate');
+      instance.setMayBeLate(true);
+
+      tab.receive(loadRequest);
+      await readAnswered(tab);
+      await aMacrotask();
+      expect(lateTold().at(-1)).toEqual({ type: 'mayBeLate', late: true });
+      instance.setMayBeLate(false);
+
+      expect(lateTold().at(-1)).toEqual({ type: 'mayBeLate', late: false });
+    });
+
     it('is failed, naming the record in the Output and leaving the tab\'s title, when the comparison fails', async () => {
       const mEdit = client();
       mEdit.setQueryFailure('getComparison', { failed: 'unreachable' });
@@ -510,8 +716,8 @@ describe('what a record tab\'s webview posts', () => {
       tab.receive(loadRequest);
       await readAnswered(tab);
 
-      expect(loadAnswered(tab)).toEqual([{ type: 'recordLoadAnswered', requestId: 'r1', ok: false, failure: { failed: 'unreachable' } }]);
-      expect(outputChannel.warn).not.toHaveBeenCalled();
+      expect(loadAnswered(tab)).toEqual([{ type: 'recordLoadAnswered', requestId: 'r1', ok: false, reason: 'mEdit could not be reached.' }]);
+      expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${GUN} in A.esp (ModA): mEdit could not be reached.`);
       expect(tab.title).toBe(GUN);
     });
   });

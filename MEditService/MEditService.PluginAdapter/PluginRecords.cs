@@ -3,9 +3,8 @@ using MEditService.RepositoriesLib;
 
 namespace MEditService.PluginAdapter;
 
-/// <summary>A plugin's binary read as the source tree it would commit, beside its header's masters and
-/// the hash of the bytes it was read from, as the commit trailers spell it (ADR-0003).</summary>
-public sealed record PluginSource(IReadOnlyList<TreeFile> Files, IReadOnlyList<string> Masters, string BinarySha256);
+/// <summary>A plugin's binary read as the source tree it would commit, beside its header's masters.</summary>
+public sealed record PluginSource(IReadOnlyList<TreeFile> Files, IReadOnlyList<string> Masters);
 
 /// <summary>One plugin's records looked up a few at a time. Mutagen reads a record only when asked,
 /// so each answer carries its own failure. Owns the open until disposed.</summary>

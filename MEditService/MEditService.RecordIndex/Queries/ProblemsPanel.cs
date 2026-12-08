@@ -33,7 +33,7 @@ internal static class ProblemsPanel
         [
             .. snapshot.Plugins
                 .Where(plugin => only is not { } one || PluginAddress.Comparer.Equals(plugin.Key, one))
-                .Where(plugin => (derivations.TryGetValue(plugin.Key, out var derivedFrom) && derivedFrom.IsSourceMod()) || stopped.Contains(plugin.Key) || heldReasons.ContainsKey(plugin.Key))
+                .Where(plugin => (derivations.TryGetValue(plugin.Key, out var derivedFrom) && derivedFrom.HasPluginSource()) || stopped.Contains(plugin.Key) || heldReasons.ContainsKey(plugin.Key))
                 .Select(plugin =>
                 {
                     var linkedUnreadable = unreadable

@@ -1,3 +1,4 @@
+import { failedReadLog } from '../ports/failedReadLog';
 // The scale gate's harness (ADR-0029, Consequences, bullet 5). Its test mocks `node:fs` and `node:fs/promises` with `countingCalls`,
 // and `vscode` with what the Mods and Plugins views register.
 
@@ -364,7 +365,7 @@ export async function costOf(mods: number, gesture: Gesture): Promise<Cost & {
   const decorations = registerModDecorations(instance, open, settings);
   const modDecorations = registering.mock.calls.length;
   const editors = vi.spyOn(vscode.window, 'registerCustomEditorProvider');
-  const conflictTable = registerConflictTable(instance, () => Promise.resolve([]), vscode.Uri.file(root), () => [], recordingReporter(), settings);
+  const conflictTable = registerConflictTable(instance, () => Promise.resolve([]), vscode.Uri.file(root), () => [], recordingReporter(), failedReadLog(), settings);
   const table = conflictTableOf(editors.mock.calls, modName(1));
   editors.mockRestore();
   const pluginsInstance = pending.tracked(instance);

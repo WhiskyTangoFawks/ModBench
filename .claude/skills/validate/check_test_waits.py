@@ -78,6 +78,9 @@ ALLOWED = {
     (FRONTEND + 'test/integration/waitFor.ts', 'await new Promise((r) => setTimeout(r, 50));'): POLL,
     (FRONTEND + 'instanceAdapter/test/modOrder.test.ts', 'await new Promise((resolve) => setTimeout(resolve, 50));'):
         'the second change waits on the lock: nothing announces a change queued behind another',
+    (FRONTEND + 'instanceAdapter/test/manifestFolders.test.ts',
+     "const waited = new Promise((resolve) => { setTimeout(() => { resolve('waiting'); }, 50); });"):
+        'the second reading waits on the recovery in flight: ' + NO_WAITING_READ,
     (FRONTEND + 'instanceAdapter/test/writePathTokens.test.ts', 'await new Promise((resolve) => setTimeout(resolve, 500));'):
         'the reading waits on the write\'s lock: ' + NO_WAITING_READ,
     (FRONTEND + 'instanceLoader/test/refresh.test.ts', 'await new Promise((resolve) => setTimeout(resolve, READ_MS));'):

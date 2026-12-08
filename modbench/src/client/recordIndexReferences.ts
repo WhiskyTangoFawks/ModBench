@@ -10,7 +10,7 @@ export type SourceFilesOf = (symbol: PluginSymbol, newName: string, held: HeldTe
 /** The plugins mEdit reads, as an owner of files that name a plugin: by a FormKey, or a master. `names` answers what a
  *  place in plugin source names. A rename moves the files `sourceFilesOf` names too. */
 export function recordIndexReferences(
-  client: Pick<MEditClient, 'getPluginNameReferences' | 'getPlacedPluginNameReferences' | 'getRenameSourceChanges' | 'moveLastWritten'>, sourceFilesOf: SourceFilesOf,
+  client: Pick<MEditClient, 'getPluginNameReferences' | 'getPlacedPluginNameReferences' | 'getRenameSourceChanges'>, sourceFilesOf: SourceFilesOf,
   names: Pick<MEditClient, 'getPluginSourceNames'>,
 ): SymbolOwner {
   return {
@@ -36,14 +36,11 @@ export function recordIndexReferences(
         ? [`${MEDIT_READS}: ${failureReason(copies)}`]
         : copies.filter(({ plugin, inPluginSource }) => !inPluginSource && !samePlugin(plugin, symbol))
           .map(({ formKey, plugin }) => `${formKey} in ${plugin.name} (${plugin.origin})`);
-      const { treeName, moves, deletions, documents, leftBehind } = changes;
+      const { moves, deletions, documents, leftBehind } = changes;
       return {
         changes: { moves, deletions, documents },
         cannotFollow: [...leftBehind.map(({ plugin, reason }) => `${plugin.name} (${plugin.origin}): ${reason}`), ...inNoSource],
-        commit: async () => {
-          const moved = await client.moveLastWritten(symbol, treeName, newName);
-          return isRefused(moved) ? { failed: moved.message } : COMMITTED;
-        },
+        commit: () => Promise.resolve(COMMITTED),
       };
     },
   };

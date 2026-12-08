@@ -1,6 +1,7 @@
 namespace MEditService.ModFolderAdapter;
 
-/// <summary>The flags BSArch's <c>DetectFlags</c> derives for a Skyrim LE or Skyrim SE archive from the files it packs.</summary>
+/// <summary>The flags BSArch's <c>DetectFlags</c> derives for a Skyrim LE or Skyrim SE archive from the files it packs,
+/// and which files any archive stores raw.</summary>
 internal static class BsaFlags
 {
     private const uint FolderAndFileNames = 0x3;
@@ -20,7 +21,7 @@ internal static class BsaFlags
 
     private enum Asset
     {
-        None, Mesh, Texture, Voice, Sound, Script, SpeedTree, LodSettings, DistantLod, Menus, Font, Other,
+        None, Mesh, Texture, Voice, Sound, Music, Strings, Script, SpeedTree, LodSettings, DistantLod, Menus, Font, Other,
     }
 
     private sealed record Kind(Asset Asset, string Root, string[] Extensions);
@@ -34,11 +35,11 @@ internal static class BsaFlags
         new(Asset.Other, "geometries", [".mesh"]),
         new(Asset.Voice, "sound\\voice", [".lip", ".wav", ".xwm", ".mp3", ".ogg", ".fuz"]),
         new(Asset.Sound, "sound", [".wav", ".xwm", ".ogg"]),
-        new(Asset.Other, "music", [".xwm", ".mp3"]),
+        new(Asset.Music, "music", [".xwm", ".mp3"]),
         new(Asset.Other, "scripts\\source", [".psc"]),
         new(Asset.Other, "source\\scripts", [".psc"]),
         new(Asset.Script, "scripts", [".pex", ".psc"]),
-        new(Asset.Other, "strings", [".strings", ".ilstrings", ".dlstrings"]),
+        new(Asset.Strings, "strings", [".strings", ".ilstrings", ".dlstrings"]),
         new(Asset.SpeedTree, "trees", [".spt"]),
         new(Asset.Other, "video", [".bik", ".bk2"]),
         new(Asset.LodSettings, "lodsettings", [".lodsettings", ".dlodsettings", ".lod"]),
@@ -80,12 +81,16 @@ internal static class BsaFlags
         return (archive, file);
     }
 
-    private static Asset AssetOf(PackedFile file)
-    {
-        var byFolder = Kinds.FirstOrDefault(kind => file.Name.StartsWith(kind.Root + '\\', StringComparison.Ordinal));
-        if (byFolder is not null) return byFolder.Asset;
-        return Kinds.FirstOrDefault(kind => kind.Extensions.Contains(file.Extension, StringComparer.Ordinal))?.Asset ?? Asset.None;
-    }
+    /// <summary>xEdit's <c>DoNotCompress</c>: the game reads a sound, voice, music or strings file only raw. A voice
+    /// line's <c>.fuz</c> and its <c>.hkx</c> animation are the exceptions.</summary>
+    public static bool StoredRaw(PackedFile file) =>
+        AssetByFolder(file) is Asset.Sound or Asset.Voice or Asset.Music or Asset.Strings && file.Extension is not (".fuz" or ".hkx");
+
+    private static Asset AssetOf(PackedFile file) =>
+        AssetByFolder(file) ?? Kinds.FirstOrDefault(kind => kind.Extensions.Contains(file.Extension, StringComparer.Ordinal))?.Asset ?? Asset.None;
+
+    private static Asset? AssetByFolder(PackedFile file) =>
+        Kinds.FirstOrDefault(kind => file.Name.StartsWith(kind.Root + '\\', StringComparison.Ordinal))?.Asset;
 
     // Menus and fonts are Oblivion's flags, so a Skyrim archive sets none for them.
     private static uint FileFlagOf(Asset asset) => asset switch

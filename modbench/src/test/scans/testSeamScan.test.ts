@@ -18,7 +18,7 @@ const NEEDS_AN_INTERNAL: Readonly<Record<string, { readonly why: string; readonl
   'test/support/fakeInstanceAdapter.ts': {
     why: 'the Instance adapter\'s second adapter: it answers by the adapter\'s own rules, never a copy of them (ADR-0014)',
     imports: [
-      'instanceAdapter/excludedPaths.ts', 'instanceAdapter/fileContents/contentDigest.ts', 'instanceAdapter/gameFolder/pathWithin.ts', 'instanceAdapter/modGroups.ts',
+      'instanceAdapter/buildFolders.ts', 'instanceAdapter/excludedPaths.ts', 'instanceAdapter/fileContents/contentDigest.ts', 'instanceAdapter/gameFolder/pathWithin.ts', 'instanceAdapter/modGroups.ts',
       'instanceAdapter/modValue.ts', 'instanceAdapter/nexusPage.ts', 'instanceAdapter/pluginsProvided.ts',
     ],
   },

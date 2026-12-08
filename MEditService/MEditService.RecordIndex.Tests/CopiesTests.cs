@@ -1677,6 +1677,16 @@ public sealed class CopyDocumentQueryTests : IDisposable
     }
 
     [Fact]
+    public void ACopyInAPluginWhosePluginSourceDoesNotRead_ForTwoDocumentsHoldIt_IsRenderedUnderTheLayoutsName()
+    {
+        SourceMods.Init(Entry);
+        File.Copy(NpcFile, Path.Combine(Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(NpcFile).Require(), "Backup")).FullName, Path.GetFileName(NpcFile)));
+        using var index = Reconciled();
+
+        Assert.Equal(new CopyDocument(CopyDocumentKind.Rendered, "FiledNpc - 000800_Filed.esp.json"), index.Queries.GetCopyDocument(Plugin, Npc).Value());
+    }
+
+    [Fact]
     public void ACopyThePluginDoesNotHold_HasNoAnswer()
     {
         using var index = Reconciled();

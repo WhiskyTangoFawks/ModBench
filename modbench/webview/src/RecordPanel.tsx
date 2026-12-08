@@ -5,7 +5,7 @@ import { DiffRow } from './DiffRow';
 import { buildColumns, headerCellContext, recordLabel } from './recordUtils';
 import { mono, fg, headerCell, headerStyle, DIMMED_OPACITY, columnWidthStyle } from './gridStyles';
 import type {
-  ColumnKey, CompareOverride, CompareResult, PathHop, PluginLoadFailure, RecordEditEnvelope,
+  ColumnKey, CompareOverride, CompareResult, PathHop, RecordEditEnvelope,
 } from './types';
 import { LABEL_COLUMN } from './labelColumn';
 import { columnKey, copyColumnKey } from '../../src/wire/columnKey';
@@ -18,13 +18,12 @@ import { EXTENSION_TO_WEBVIEW, type ColumnStatus, type ModRepository, type ViewS
 import type { RecordCopy } from '../../src/wire/recordCopy';
 import type { RecordPanelClient } from './RecordPanelClient';
 import { recordPanelIncompleteMessage } from './recordPanelIncompleteMessage';
-import { recordPanelLastGoodReadMessage } from './recordPanelLastGoodReadMessage';
+import { LateBar } from './LateBar';
 import { RecordHeaderRow, FormIdRow } from './RecordHeaderRows';
 import { CollapsedRun } from './CollapsedRun';
 import { collapseRuns, quietColumns } from './noConflictRuns';
 import { navigate, type FocusedCell } from './gridNavigation';
 import { recordRows, shownCell, visibleRows, navRows, FORM_ID_PATH, type GridCell, type RecordRow, type RunRow, type ValueCell } from './recordRows';
-import { failureReason } from '../../src/wire/readFailed';
 
 // The place of the tab this one stands in for, which an edit's move of the file closed.
 const placeGiven = (): ViewState => pageGlobals().mEditViewState
@@ -57,14 +56,13 @@ export function RecordPanel({ client }: Readonly<{ client: RecordPanelClient }>)
   const [modsByOrigin, setModsByOrigin] = useState<Record<string, ModRepository>>({});
   // Initial `true` only matters until the first load lands.
   const [comparisonComplete, setComparisonComplete] = useState(true);
-  const [loadFailures, setLoadFailures] = useState<PluginLoadFailure[]>([]);
+  // The words above the grid, as the host gave them with the last read it answered.
+  const [message, setMessage] = useState<string | undefined>(undefined);
+  const [mayBeLate, setMayBeLate] = useState(false);
   const [fileColumn, setFileColumn] = useState<ColumnKey | undefined>(undefined);
   const [fileCopyAlone, setFileCopyAlone] = useState(false);
   const [fileOverriddenBy, setFileOverriddenBy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(() => {
-    const { mEditLoadError } = pageGlobals();
-    return mEditLoadError ? failureReason(mEditLoadError) : null;
-  });
+  const [error, setError] = useState<string | null>(() => pageGlobals().mEditLoadError ?? null);
   const [given] = useState(placeGiven);
   const [collapsedRows, setCollapsedRows] = useState<Set<string>>(() => new Set(given.collapsedRows));
   const toggleRow = (rowKey: string) => setCollapsedRows(prev => {
@@ -145,7 +143,11 @@ export function RecordPanel({ client }: Readonly<{ client: RecordPanelClient }>)
     try {
       const loaded = await client.load(fk);
       if (read !== latestRead.current) return;
-      if (!loaded.ok) throw new Error(failureReason(loaded.failure));
+      setMessage(loaded.message);
+      if (!loaded.ok) {
+        setError(loaded.reason);
+        return;
+      }
       setFormKey(fk);
       setError(null);
       setResult(loaded.result);
@@ -155,7 +157,6 @@ export function RecordPanel({ client }: Readonly<{ client: RecordPanelClient }>)
       setColumnStatuses(loaded.columnStatuses);
       setModsByOrigin(loaded.modsByOrigin);
       setComparisonComplete(loaded.comparisonComplete);
-      setLoadFailures(loaded.loadFailures);
       setFileColumn(loaded.fileColumn);
       setFileCopyAlone(loaded.fileCopyAlone);
       setFileOverriddenBy(loaded.fileOverriddenBy);
@@ -178,8 +179,6 @@ export function RecordPanel({ client }: Readonly<{ client: RecordPanelClient }>)
   const handleCellCommit = useCallback((plugin: ColumnKey, hops: PathHop[], value: unknown) => {
     post(plugin, { op: 'set', path: hops, value });
   }, [post]);
-
-  const lastGoodReadMessage = recordPanelLastGoodReadMessage(error, loadFailures, result?.overrides ?? []);
 
   const rows = useMemo(
     () => result
@@ -261,6 +260,7 @@ export function RecordPanel({ client }: Readonly<{ client: RecordPanelClient }>)
         }
       }
       if (msg.type === EXTENSION_TO_WEBVIEW.MODS_CHANGED) setModsByOrigin(msg.modsByOrigin);
+      if (msg.type === EXTENSION_TO_WEBVIEW.MAY_BE_LATE) setMayBeLate(msg.late);
       if (msg.type === EXTENSION_TO_WEBVIEW.PASTE_INTO_CELL) pasteIntoFocused(msg.text);
       if (msg.type === EXTENSION_TO_WEBVIEW.OPEN_CELL_EDITOR) {
         const cell = scroller.current?.querySelector<HTMLElement>('[data-focused-cell]');
@@ -308,7 +308,8 @@ export function RecordPanel({ client }: Readonly<{ client: RecordPanelClient }>)
   if (gone) {
     return (
       <div style={containerStyle}>
-        {gone.records.join(', ')} {gone.records.length === 1 ? 'is' : 'are'} gone.{gone.copiesLacking.map(refusal => ` ${refusal}`)}{error && ` The last read failed: ${error}`}
+        {gone.records.join(', ')} {gone.records.length === 1 ? 'is' : 'are'} gone.{gone.copiesLacking.map(refusal => ` ${refusal}`)}{message && ` ${message}`}
+        <LateBar late={mayBeLate || !comparisonComplete} />
       </div>
     );
   }
@@ -316,6 +317,7 @@ export function RecordPanel({ client }: Readonly<{ client: RecordPanelClient }>)
     return (
       <div style={{ ...containerStyle, color: error ? 'var(--vscode-errorForeground, #f44)' : fg }}>
         {error && `Failed to load: ${error}`}
+        <LateBar late={mayBeLate} />
       </div>
     );
   }
@@ -386,10 +388,11 @@ export function RecordPanel({ client }: Readonly<{ client: RecordPanelClient }>)
       <div style={{ flex: '0 0 auto', marginBottom: 10, fontSize: '13px', fontWeight: 600 }}>
         {`${result.recordTypeName} ${title}`}
       </div>
-      {lastGoodReadMessage && <div style={messageStyle}>{lastGoodReadMessage}</div>}
+      {message && <div style={messageStyle}>{message}</div>}
       {/* See recordPanelIncompleteMessage. Clears itself with no user action once refresh() next
           lands a settled `comparisonComplete`. */}
       {incompleteMessage && <div style={messageStyle}>{incompleteMessage}</div>}
+      <LateBar late={mayBeLate || !comparisonComplete} />
       {fileCopyAlone && <div style={messageStyle}>This file's plugin is not active: no other copy is compared.</div>}
       {/* flex:1 + minHeight:0 lets this wrapper shrink to the remaining viewport space (the
           flex-item default of min-height:auto would defeat that). overflow:auto then keeps the

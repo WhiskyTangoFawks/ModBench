@@ -28,7 +28,7 @@ internal sealed class FailingQueries(StoreRebuildRefused? rebuildRefusal = null,
         long version, long? decision, IReadOnlyCollection<string> formKeys, CancellationToken cancel) =>
         ownersRefused ?? throw Failed();
 
-    public Answer<IReadOnlyList<string>, IndexRefused> GetPlacesHoldingPluginSource(string name) => throw Failed();
+    public Answer<IReadOnlyList<PluginSourceHeld>, IndexRefused> GetPlacesHoldingPluginSource(string name) => throw Failed();
 
     public Answer<CompareResult?, IndexRefused> GetCompare(string formKey, CopyText? text, CancellationToken cancel) =>
         throw Failed();
@@ -40,7 +40,7 @@ internal sealed class FailingQueries(StoreRebuildRefused? rebuildRefusal = null,
         IReadOnlyList<string> formKeys, PluginAddress? plugin, CancellationToken cancel) => throw Failed();
 
     public Answer<PluginIndexedState, IndexRefused> GetPluginIndexedAsOnDisk(PluginAddress plugin) => throw Failed();
-    public Answer<IReadOnlyList<IndexOfPlugin>, IndexRefused> GetPluginsIndexing(IReadOnlyCollection<PluginAddress>? plugins) => throw Failed();
+    public Answer<IReadOnlyList<IndexOfPlugin>, IndexRefused> GetPluginsIndexing() => throw Failed();
     public Answer<IReadOnlyList<PluginRecordTypeCount>, IndexRefused> GetPluginRecordTypes(
         PluginAddress plugin, CancellationToken cancel) => throw Failed();
 
@@ -90,7 +90,6 @@ internal sealed class FailingQueries(StoreRebuildRefused? rebuildRefusal = null,
 
     public Answer<RecordFilter?, IndexRefused> GetFilter(CancellationToken cancel) => throw Failed();
     public FilterCleared? GetFilterCleared() => throw Failed();
-    public IReadOnlyList<PluginAddress> SetChangedOutside(string origin, IReadOnlyList<string> plugins) => throw Failed();
 
     public IndexRefused? SetFilter(string sql, string source) => throw Failed();
 

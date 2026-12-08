@@ -5,6 +5,7 @@ A mod source's build file says how its build makes the mod's folder from the mod
 ## Consequences
 
 - Build owns the mod folder, so a file in it that the mod source does not account for goes.
+- A built mod's folder carries the problems a downloaded mod's folder would, and shows a change made outside Modbench as one does, because the modlist takes it as it takes any mod.
 
 ## Alternatives rejected
 

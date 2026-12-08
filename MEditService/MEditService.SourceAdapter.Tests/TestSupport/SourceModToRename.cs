@@ -8,7 +8,6 @@ namespace MEditService.SourceAdapter.Tests.TestSupport;
 
 public abstract class SourceModToRename : IDisposable
 {
-    protected const string LastWritten = "OLD-BINARY";
     protected static readonly PluginAddress Old = new("Old.esp", TestMod.Name);
     protected static readonly PluginAddress Other = new("Other.esp", TestMod.Name);
     private protected readonly ScratchDirectory _modFolder = new("medit-rename-source-");
@@ -78,8 +77,8 @@ public abstract class SourceModToRename : IDisposable
         TestAdapters.Source().Init(
             _modFolder,
             [
-                (Files(OldTree), PluginBaselines.Decompiled(Old.Name, LastWritten)),
-                (Files(OtherTree), PluginBaselines.Decompiled(Other.Name, null)),
+                (Files(OldTree), PluginBaselines.Decompiled(Old.Name)),
+                (Files(OtherTree), PluginBaselines.Decompiled(Other.Name)),
             ]);
 
     public void Dispose() => _modFolder.Dispose();

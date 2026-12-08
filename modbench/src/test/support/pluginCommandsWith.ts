@@ -19,7 +19,6 @@ export function pluginCommandsWith(
     client: {
       getPlugins: client.getPlugins?.bind(client) ?? unanswered,
       getRenameSourceChanges: client.getRenameSourceChanges?.bind(client) ?? unanswered,
-      moveLastWritten: client.moveLastWritten?.bind(client) ?? unanswered,
       getPluginNameReferences: client.getPluginNameReferences?.bind(client) ?? unanswered,
       getPlacedPluginNameReferences: client.getPlacedPluginNameReferences?.bind(client) ?? unanswered,
       getPluginSourceNames: client.getPluginSourceNames?.bind(client) ?? unanswered,

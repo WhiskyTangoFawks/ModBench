@@ -16,12 +16,12 @@ internal static class ModEndpoints
             .WithName("BuildMod")
             .WithTags("Mods")
             .WithDescription(
-                "Runs one built-in step of each source mod's build file: a decompile of plugins in its source folder into their plugin " +
-                "source, a compile of plugins into its folder, a copy of files or folders from its source folder into its folder, or a " +
-                "pack of loose files of its folder into archives, answering each loose file it packed. A file written under an excluded " +
-                "path is written under the exclusion mark. A mod is refused before it writes, or lands naming what failed when a read " +
-                "or write stopped it part way, and each file it made with whether the source vouches for it. " +
-                "Progress is the build-progress notification.")
+                "Runs one built-in step of each source mod's build file in the folder handed, the one its build works in: a decompile of " +
+                "plugins in its source folder into their plugin source, a compile of plugins into the folder, a copy of files or folders " +
+                "from its source folder into the folder, an unpack of archives of its source folder into the folder, or a pack of loose " +
+                "files of the folder into archives, taking out each loose file it packed. A file written under an excluded path is " +
+                "written under the exclusion mark. A mod is refused before it writes, or lands naming what failed when a read or write " +
+                "stopped it part way, and each file it made. Progress is the build-progress notification.")
             .Produces<BuildResult>()
             .ProducesProblem(400)
             .ProducesProblem(500)
@@ -56,7 +56,7 @@ internal static class ModEndpoints
             .WithTags("Mods")
             .WithDescription(
                 "Once a source folder has moved, what git holds of it follows: each entry the instance " +
-                "repository's index holds under it, the refs naming what Modbench last wrote there, and a submodule's work tree. " +
+                "repository's index holds under it, and a submodule's work tree. " +
                 "Answers each file it wrote.")
             .Produces<FilesWritten>()
             .ProducesProblem(400)
@@ -142,8 +142,8 @@ internal static class FolderPaths
 /// <summary>The mods to build with the instance's facts (ADR-0013): the exclusion mark, and the archive variants, if any.</summary>
 internal sealed record BuildRequest(IReadOnlyList<BuildModRequest> Mods, string ExclusionMark, ArchiveVariantsRequest? Archives);
 
-/// <summary>A mod, the source folder that builds it, its folder, what its folder excludes and what its manifest ignores, and
-/// the step of its build file to run (ADR-0016).</summary>
+/// <summary>A mod, the source folder that builds it, the folder its build works in, what its folder excludes and what its
+/// manifest ignores, and the step of its build file to run (ADR-0016).</summary>
 internal sealed record BuildModRequest(
     string Name, string SourceFolder, string Folder, BuildStepRequest? Step, IReadOnlyList<string>? Exclude = null, IReadOnlyList<string>? Ignore = null);
 

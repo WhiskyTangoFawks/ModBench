@@ -124,6 +124,9 @@ export type LaunchOutcome = { outcome: 'running' } | { outcome: 'stopped' } | { 
 /** An archive's files, by their paths in it, or none and why it cannot be read. */
 export type ArchiveContents = components['schemas']['ArchiveContents'];
 
+/** A place whose plugin source holds a plugin's, and why Modbench cannot read it when it cannot. */
+export type PluginSourceHeld = components['schemas']['PluginSourceHeld'];
+
 /** A plugin of the load order and how far the record index has come with it. */
 export type IndexOfPlugin = components['schemas']['IndexOfPlugin'];
 
@@ -235,10 +238,9 @@ export type BuildMod = components['schemas']['BuildModRequest'];
 export type BuildFacts = Omit<components['schemas']['BuildRequest'], 'mods'>;
 
 // The generated mod, with each refusal as `ItemRefusal`, a plugin's with the kind mEdit named, and each unset flag absent: mEdit sends null and false.
-type BuiltMod = Omit<components['schemas']['ModBuilt'], 'refused' | 'archivesRefused' | 'failure' | 'uncommitted' | 'unpushed' | 'packed' | 'replaced' | 'ignored'> & {
+type BuiltMod = Omit<components['schemas']['ModBuilt'], 'refused' | 'archivesRefused' | 'failure' | 'uncommitted' | 'unpushed' | 'replaced' | 'ignored'> & {
   refused: readonly KindedRefusal<PluginAddress, components['schemas']['CompileRefusal']>[];
   archivesRefused: readonly (ItemRefusal<string> & { readonly unpacking?: true })[];
-  packed?: readonly string[];
   replaced?: readonly components['schemas']['ReplacedTree'][];
   ignored?: readonly string[];
   failure?: string;
@@ -302,11 +304,9 @@ export interface MEditClient {
   createPlugin(
     plugin: PluginAddress, folder: string, sourceFolder: string | undefined, flags: readonly string[] | undefined,
   ): Promise<PluginAddress | WriteRefused>;
-  // The changes renaming the plugin source makes over the unsaved documents mEdit holds, and the name its tree is
-  // filed under. A WriteRefused is the call failing or mEdit refusing. Nothing is written.
+  // The changes renaming the plugin source makes over the unsaved documents mEdit holds. A WriteRefused is the call
+  // failing or mEdit refusing. Nothing is written.
   getRenameSourceChanges(plugin: PluginAddress, newName: string, asked: RenameSourceAsked): Promise<RenameSourceChangesOutcome | WriteRefused>;
-  // Moves what Modbench last wrote, filed under `treeName`, to the plugin's new name, once the source rename is applied and saved.
-  moveLastWritten(plugin: PluginAddress, treeName: string, newName: string): Promise<{ moved: true } | WriteRefused>;
   // The source folder's move to `movedTo`, then each of `files` it holds, relative to it, as a rename of its mod moves them. Nothing is written.
   getSourceFolderMoveChanges(sourceFolder: string, movedTo: string, files: readonly SourceMove[]): Promise<SourceChanges | WriteRefused>;
   // What git holds of the source folder follows it, once the move is applied.
@@ -362,8 +362,9 @@ export interface MEditClient {
   getCreatablePluginExtensions(token?: ReadCancellation): Promise<string[] | ReadFailed>;
   /** The header flag combinations a new plugin of the file name's extension may take. */
   getCreatablePluginFlags(name: string, token?: ReadCancellation): Promise<string[][] | ReadFailed>;
-  /** Each place, by its origin, whose plugin source holds the plugin `name`, with or without its file: a create there refuses. */
-  getPlacesHoldingPluginSource(name: string, token?: ReadCancellation): Promise<string[] | ReadFailed>;
+  /** Each place, by its origin, whose plugin source holds the plugin `name`, with or without its file, or cannot be read to say: a
+   *  create there refuses. */
+  getPlacesHoldingPluginSource(name: string, token?: ReadCancellation): Promise<PluginSourceHeld[] | ReadFailed>;
   /** What each archive holds, by its absolute path; the release says which game's format a BSA is read as. */
   getArchiveContents(gameRelease: string, archives: readonly string[], token?: ReadCancellation): Promise<ArchiveContents[] | ReadFailed>;
   /** The bytes of one file in an archive, by its path there. */
@@ -435,7 +436,7 @@ export interface MEditClient {
   clearFilter(): Promise<string | null>;
   getActiveFilter(token?: ReadCancellation): Promise<RecordFilter | null | ReadFailed>;
   /** Every plugin of the load order held, and whether the record index holds its rows yet, or failed to read it. */
-  getPluginsIndexing(plugins?: readonly PluginAddress[], token?: ReadCancellation): Promise<IndexOfPlugin[] | ReadFailed>;
+  getPluginsIndexing(token?: ReadCancellation): Promise<IndexOfPlugin[] | ReadFailed>;
   /** Null when mEdit did not clear the filter. */
   getFilterCleared(token?: ReadCancellation): Promise<FilterCleared | null | ReadFailed>;
 

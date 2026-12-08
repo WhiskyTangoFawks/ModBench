@@ -3,7 +3,7 @@ import { everyChainedPromiseSettled, modsViewOn } from '../../test/support/modsV
 import type { FakeWebviewPanel } from '../../test/support/modsVscode';
 import { file, indexedValueOf, mod } from '../../test/support/indexedValue';
 import type { InstanceValue } from '../../instanceLoader/instance';
-import { CONFLICT_TABLE_SHOWN } from '../../wire/conflictTable';
+import { CONFLICT_TABLE_SHOWN, parseMayBeLate, parseConflictTableShown } from '../../wire/conflictTable';
 import { FakeInstance } from '../../test/support/fakeInstance';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { fakeInstanceAdapter, pluginFilesHeld, readingFixture, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
@@ -19,6 +19,8 @@ function shut(): { readonly gate: Promise<void>; readonly open: () => void } {
   const gate = new Promise<void>((resolve) => { open = resolve; });
   return { gate, open };
 }
+
+const lateOn = (panel: FakeWebviewPanel) => panel.posted.flatMap((message) => parseMayBeLate(message) ?? parseConflictTableShown(message)?.late ?? []);
 
 describe('the conflict table\'s states', () => {
   it('says a mod with no file order conflict has none', async () => {
@@ -84,6 +86,56 @@ describe('a mod\'s conflict table, open in a tab', () => {
 
     expect([tablesOf(panel), adapter.stamped]).toEqual([[{ kind: 'table', columns: [], rows: [] }], []]);
   });
+
+  it('draws the progress bar from the instance\'s lateness during the copies read, before any table lands', async () => {
+    const instance = new FakeInstance(await shared());
+    const held = shut();
+    const { panel } = await askedOn(instance, {}, { stampsHeldUntil: held.gate });
+
+    instance.setMayBeLate(true);
+    await everyChainedPromiseSettled();
+    expect(lateOn(panel).at(-1)).toBe(true);
+
+    held.open();
+  });
+
+  it('draws the progress bar while the instance may be late, and takes it away once the instance is read', async () => {
+    const instance = new FakeInstance(await shared());
+    const { panel } = await readyOn(instance);
+
+    instance.setMayBeLate(true);
+    await everyChainedPromiseSettled();
+    expect(lateOn(panel).at(-1)).toBe(true);
+
+    instance.setMayBeLate(false);
+    await everyChainedPromiseSettled();
+    expect(lateOn(panel).at(-1)).toBe(false);
+  });
+
+  it('a lateness flip posts the flag alone, never the table (ADR-0029, Consequences)', async () => {
+    const instance = new FakeInstance(await shared());
+    const { panel } = await readyOn(instance);
+    const posted = panel.posted.length;
+
+    instance.setMayBeLate(true);
+    await everyChainedPromiseSettled();
+
+    expect(panel.posted.slice(posted)).toEqual([{ type: 'mayBeLate', late: true }]);
+  });
+
+  it('a flip before the page listens reaches the page once it listens (common.md, States, story 11)', async () => {
+    const instance = new FakeInstance(await shared());
+    const { panel } = await openOn(instance);
+
+    instance.setMayBeLate(true);
+    expect(lateOn(panel)).toEqual([]);
+
+    panel.receive(READY);
+    await everyChainedPromiseSettled();
+
+    expect(lateOn(panel).at(-1)).toBe(true);
+  });
+
   it('says the last good read, failing later, on the rows it keeps', async () => {
     const instance = new FakeInstance(await shared());
     const { panel } = await readyOn(instance);
@@ -252,11 +304,41 @@ describe('a mod\'s conflict table, open in a tab', () => {
 
       await settled(() => {
         expect([shownOn(panel), reporter.shownFailures, reporter.reports]).toEqual([
-          [{ type: CONFLICT_TABLE_SHOWN, table: { kind: 'error', reason: 'disk gone' } }],
+          [{ type: CONFLICT_TABLE_SHOWN, table: { kind: 'error', reason: 'disk gone' }, late: false }],
           [{ severity: 'error', message: 'Failed to read the copies of "High"\'s conflicts.', detail: 'disk gone' }],
           [],
         ]);
       });
+    });
+
+    it('writes one Output line for a copies failure every conflict table of the mod shows (common.md, States, story 2)', async () => {
+      const instance = new FakeInstance(await shared());
+      const opened = await readyOn(instance);
+      const second = await openedOn(opened, 'High');
+      second.receive(READY);
+
+      opened.copies.stampFailure = 'disk gone';
+      await publishedTo(instance, shared());
+      await new Promise((resolve) => { setTimeout(resolve, 0); });
+
+      expect(opened.reporter.shownFailures.filter(({ detail }) => detail === 'disk gone')).toHaveLength(1);
+    });
+
+    it('writes one Output line for a copies failure that persists, and again when its reason changes or a read lands between', async () => {
+      const instance = new FakeInstance(await shared());
+      const { reporter, copies } = await readyOn(instance);
+
+      copies.stampFailure = 'disk gone';
+      await publishedTo(instance, shared());
+      await publishedTo(instance, shared());
+      copies.stampFailure = 'disk full';
+      await publishedTo(instance, shared());
+      copies.stampFailure = undefined;
+      await publishedTo(instance, shared());
+      copies.stampFailure = 'disk full';
+      await publishedTo(instance, shared());
+
+      await settled(() => expect(reporter.shownFailures.map(({ detail }) => detail)).toEqual(['disk gone', 'disk full', 'disk full']));
     });
 
     it('is, after a table, the rows staying under the message line, which the next good read clears', async () => {

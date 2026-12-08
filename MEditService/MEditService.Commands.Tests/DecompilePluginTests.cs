@@ -120,7 +120,7 @@ public sealed class DecompilePluginHandlerTests : IDisposable
         Assert.Empty(result.Refused);
         Assert.Contains("SecondNpc", SourceTextOf("Second.esp"), StringComparison.Ordinal);
         Assert.Equal(headBefore, Head());
-        WrittenPaths.Cover(result.Written, Path.Combine(_sourceMod, "plugin-source", "Second.esp"), Path.Combine(_sourceMod, ".git"));
+        WrittenPaths.Cover(result.Written, Path.Combine(_sourceMod, "plugin-source", "Second.esp"));
         WrittenPaths.Within(result.Written, _sourceMod);
     }
 
@@ -148,16 +148,6 @@ public sealed class DecompilePluginHandlerTests : IDisposable
         Assert.Equal(
             ((bool?)false, "writing Second.esp (SourceMod), Absent.esp (SourceMod) | hand Second.esp (SourceMod) | written Second.esp (SourceMod), Absent.esp (SourceMod)"),
             (sourceWhenBegun, string.Join(" | ", _index.Steps)));
-    }
-
-    [Fact]
-    public async Task Decompile_ParksTheHashOfTheBytesItsSourceWasReadFrom()
-    {
-        await Decompile(new ReadingAs("READ-FROM"), CompiledPlugin("Second.esp"));
-
-        Assert.Equal(
-            ["READ-FROM"],
-            TestAdapters.Source().OverFolder(new PluginProvider.FromMod(SourceModName, _sourceMod, _sourceMod), GameRelease.Fallout4).LastWrittenBinarySha256s(CompiledPlugin("Second.esp")).Value());
     }
 
     [Fact]
@@ -321,7 +311,7 @@ public sealed class DecompilePluginHandlerTests : IDisposable
         mod.WriteToBinary(Path.Combine(modFolder, name));
     }
 
-    private ISourceRepository Repository => TestAdapters.Source().Open(new PluginProvider.FromMod(SourceModName, _sourceMod, _sourceMod), GameRelease.Fallout4).Require();
+    private ISourceRepository Repository => TestAdapters.SourceModOf(new PluginProvider.FromMod(SourceModName, _sourceMod, _sourceMod), GameRelease.Fallout4).Require();
 
     private string SourceTextOf(string plugin) => string.Concat(
         TreeDocuments.Of(Repository, CompiledPlugin(plugin)).Select(document => document.Body).Order(StringComparer.Ordinal));

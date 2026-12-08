@@ -92,8 +92,6 @@ function updateMessage(status: UpdateManifestStatus): string {
 
 const counted = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 
-const restoredNotes = (landed: Restored): string[] => landed.flatMap(({ mod, notes = [] }) => notes.map((note) => `${mod}: ${note}`));
-
 const gapsOf = (
   landed: readonly { mod: string; notInPackage: readonly string[]; otherBytes: readonly string[] }[],
   notHeldLine: (mod: string, path: string) => string, otherBytesLine: (mod: string, path: string) => string,
@@ -152,7 +150,7 @@ async function restoreFromManifestForAgent(deps: ManifestGestureDeps, { argument
   return {
     applied: true,
     outcome: { landed: outcome.landed, refused: outcome.refused },
-    partial: warned('Restore from manifest:', [...restoredNotes(outcome.landed), ...uncommittedWarnings(outcome.landed), ...leftDetachedWarnings(outcome.landed), ...repositoryNotSetUp(outcome)]),
+    partial: warned('Restore from manifest:', [...uncommittedWarnings(outcome.landed), ...leftDetachedWarnings(outcome.landed), ...repositoryNotSetUp(outcome)]),
   };
 }
 
@@ -168,7 +166,7 @@ function restoreMessage(status: RestoreStatus): string {
 // changes no commit holds in the Output.
 function reportRestored(reporter: Reporter, total: number, outcome: RestoreResult): void {
   const warnings = [
-    ...restoredNotes(outcome.landed), ...uncommittedWarnings(outcome.landed), ...leftDetachedWarnings(outcome.landed), ...repositoryNotSetUp(outcome),
+    ...uncommittedWarnings(outcome.landed), ...leftDetachedWarnings(outcome.landed), ...repositoryNotSetUp(outcome),
   ];
   if (outcome.refused.length > 0) {
     const detail = [...outcome.refused.map(({ item, reason }) => `"${item}" (${reason})`), ...warnings].join('\n');

@@ -6,7 +6,7 @@ import { recordIndexReferences } from '..';
 const symbol = { name: 'Base.esm', origin: 'BaseMod' };
 const child = { name: 'Child.esp', origin: 'ChildMod' };
 
-type PlanClient = Pick<MEditClient, 'getPluginNameReferences' | 'getPlacedPluginNameReferences' | 'getRenameSourceChanges' | 'moveLastWritten'>;
+type PlanClient = Pick<MEditClient, 'getPluginNameReferences' | 'getPlacedPluginNameReferences' | 'getRenameSourceChanges'>;
 
 const NAMES_UNASKED = { getPluginSourceNames: (): never => { throw new Error('not asked'); } };
 
@@ -14,23 +14,19 @@ const SOURCE_FILES = [{ from: 'Base - Main.ba2', to: 'New - Main.ba2' }];
 const sourceFiles: Parameters<typeof recordIndexReferences>[1] = () => Promise.resolve(SOURCE_FILES);
 
 const SOURCE_CHANGES = {
-  treeName: 'BASE.esm',
   moves: [{ from: '/source/plugin-source/BASE.esm', to: '/source/plugin-source/New.esm' }],
   deletions: [],
   documents: [{ path: '/source/plugin-source/Patch.esp/Npc.json', text: '{"Race":"000800:New.esm"}' }],
   leftBehind: [{ plugin: { name: 'Broken.esp', origin: 'SourceMod' }, reason: "'Npc.json' is no JSON document." }],
 };
 
-function planClient(answers: Partial<PlanClient> = {}): PlanClient & { moved: unknown[][]; asked: unknown[][] } {
-  const moved: unknown[][] = [];
+function planClient(answers: Partial<PlanClient> = {}): PlanClient & { asked: unknown[][] } {
   const asked: unknown[][] = [];
   return {
-    moved,
     asked,
     getPluginNameReferences: () => Promise.resolve([]),
     getPlacedPluginNameReferences: () => Promise.resolve({ copies: [], leftOut: [] }),
     getRenameSourceChanges: (...args) => { asked.push(args); return Promise.resolve(SOURCE_CHANGES); },
-    moveLastWritten: (...args) => { moved.push(args); return Promise.resolve({ moved: true }); },
     ...answers,
   };
 }
@@ -84,16 +80,14 @@ describe('the record index says where plugins name a plugin (ADR-0028)', () => {
 });
 
 describe('the record index plans a rename of a plugin (ADR-0028)', () => {
-  it('changes the plugin source and the source folder\'s files mEdit answers, and moves what Modbench last wrote once they are applied', async () => {
+  it('changes the plugin source and the source folder\'s files mEdit answers, and its commit lands', async () => {
     const client = planClient();
 
     const plan = await planned(client);
 
     expect(plan.changes).toEqual({ moves: SOURCE_CHANGES.moves, deletions: [], documents: SOURCE_CHANGES.documents });
     expect(client.asked).toEqual([[symbol, 'New.esm', { namedByFileName: true, sourceFiles: SOURCE_FILES }]]);
-    expect(client.moved).toEqual([]);
     expect(await plan.commit()).toEqual({ cannotFollow: [] });
-    expect(client.moved).toEqual([[symbol, 'BASE.esm', 'New.esm']]);
   });
 
   it('cannot carry a plugin source that does not read, nor a copy in a plugin with no plugin source, but the plugin\'s own', async () => {
@@ -130,11 +124,5 @@ describe('the record index plans a rename of a plugin (ADR-0028)', () => {
     const owner = recordIndexReferences(planClient({ getRenameSourceChanges: () => Promise.resolve({ refused: true, message: 'Old.esp\'s source was not renamed.' }) }), sourceFiles, NAMES_UNASKED);
 
     expect(await owner.plan(symbol, 'New.esm', heldTexts([]), WINNING)).toEqual({ refused: 'Old.esp\'s source was not renamed.' });
-  });
-
-  it('answers why its commit failed when mEdit refuses to move what Modbench last wrote', async () => {
-    const plan = await planned(planClient({ moveLastWritten: () => Promise.resolve({ refused: true, message: 'git refused the ref.' }) }));
-
-    expect(await plan.commit()).toEqual({ failed: 'git refused the ref.' });
   });
 });

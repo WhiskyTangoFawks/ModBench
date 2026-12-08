@@ -29,7 +29,7 @@ describe('the Referenced By list — where a referrer is held', () => {
 
 describe('the Referenced By list — what a plugin copy offers', () => {
   const EDITABLE_MOD = 'EditableMod';
-  const editablePlugin = (name: string) => pluginMetadataFixture({ name, origin: EDITABLE_MOD, isCompiledPlugin: true, isImmutable: false });
+  const editablePlugin = (name: string) => pluginMetadataFixture({ name, origin: EDITABLE_MOD, hasPluginSource: true, isImmutable: false });
   const HOLDS_CHILDREN = [{ type: 'dial', displayName: 'Dialog Topic' }];
 
   async function listedAs(references: ReferenceResult[], children: typeof HOLDS_CHILDREN) {

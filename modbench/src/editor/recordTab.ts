@@ -3,6 +3,8 @@ import { EXTENSION_TO_WEBVIEW, type ExtensionToWebview, type ViewState } from '.
 import type { RecordCopy } from '../wire/recordCopy';
 import { samePluginAddress, type PluginAddress } from '../wire/pluginAddress';
 import type { FocusedCellContext } from '../wire/messages';
+import { lastGoodReadMessage } from '../wire/reasons';
+import { readStateOf } from '../ports/readState';
 
 export type TabPanel = Pick<vscode.WebviewPanel, 'title' | 'active' | 'viewColumn' | 'onDidDispose'> & {
   webview: Pick<vscode.Webview, 'postMessage'>;
@@ -33,8 +35,10 @@ export class RecordTab {
   private readonly moves: Move[] = [];
   private clock = 0;
   private open = true;
-  private landed = false;
+  // The reads answered so far, from 0: a read that fails before any lands has no last good read.
+  private sequence = 0;
   private shownIncomplete = false;
+  private heldReasons: readonly string[] = [];
   private readonly owned: vscode.Disposable[] = [];
   private pageListens: () => void = () => undefined;
   // A tab's page listens once it asks its first read, so a message posted before it is lost.
@@ -47,7 +51,7 @@ export class RecordTab {
   get isOpen(): boolean { return this.open; }
 
   /** Whether any read of the tab has been answered. */
-  get readLanded(): boolean { return this.landed; }
+  get readLanded(): boolean { return this.sequence > 0; }
 
   /** The copy the tab's document holds, while it is open and shown. */
   get copy(): EditAddress | undefined { return this.open && this.shown ? { ...this.shown } : undefined; }
@@ -99,8 +103,9 @@ export class RecordTab {
   /** The page asked its first read. */
   listens(): void { this.pageListens(); }
 
-  postOnceListening(message: ExtensionToWebview): void {
-    void this.listening.then(() => { this.post(message); });
+  /** Posts what `message` gives once the page listens, so a value that changed before it listened is not stale. */
+  postOnceListening(message: () => ExtensionToWebview): void {
+    void this.listening.then(() => { this.post(message()); });
   }
 
   /** The tab's gate when it shows the record `address` names, as of now. Having moved the record,
@@ -152,10 +157,11 @@ export class RecordTab {
 
   /** The tab's read of `formKey` is answered: it shows that record from now on, and `columns`
    *  beside it. Reading a chain's last key ends every move in it, back to the key the tab last read. */
-  answered(formKey: string, columns: readonly RecordCopy[], comparisonComplete: boolean): void {
+  answered(formKey: string, columns: readonly RecordCopy[], comparisonComplete: boolean, reasons: readonly string[]): void {
     this.columnsRead = columns;
     this.shownIncomplete = !comparisonComplete;
-    this.landed = true;
+    this.heldReasons = reasons;
+    this.sequence += 1;
     const answeredAt = ++this.clock;
     let ended = this.moves.filter(move => move.readAnsweredAt === undefined && move.to === formKey);
     while (ended.length > 0) {
@@ -164,6 +170,13 @@ export class RecordTab {
       ended = this.moves.filter(move => move.readAnsweredAt === undefined && reached.some(later =>
         later.from === move.to && samePluginAddress(later.plugin, move.plugin)));
     }
+  }
+
+  /** The words above the grid for a read that failed with `reason`: the last good read's, once a read has
+   *  landed (common.md, States, story 6); none before that, where the reason itself replaces the grid. */
+  lastGoodReadWhenFailed(reason: string): string | undefined {
+    const state = readStateOf({ sequence: this.sequence, readFailure: reason, mayBeLate: this.shownIncomplete });
+    return state.kind === 'failedLater' ? lastGoodReadMessage([state.reason, ...this.heldReasons]) : undefined;
   }
 
   /** An edit moved the plugin's record from `from` to `to`, which the tab shows: it reads `to` once
