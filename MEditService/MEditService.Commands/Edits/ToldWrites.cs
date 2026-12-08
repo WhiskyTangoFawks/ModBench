@@ -45,17 +45,9 @@ internal sealed class ToldWrites(ISourceAdapter source, IPluginAdapter plugins, 
     private List<HandedPlugin>? Naming(IReadOnlyList<string> paths)
     {
         var snapshot = loadOrder.Current;
-        if (HandedPlugins.Naming(source, snapshot, paths, []) is not { } sources) return null;
-        List<PluginAddress> files = [];
-        foreach (var path in paths)
-        {
-            switch (plugins.Touching(snapshot, path))
-            {
-                case PathAnswer.Unnamed: return null;
-                case PathAnswer.Touches touches: files.AddRange(touches.Plugins.Select(plugin => plugin.Key)); break;
-            }
-        }
-        return [.. sources, .. HeldWrites.ReadBackOf(files, [])];
+        if (HandedPlugins.Naming(source, snapshot, paths, []) is not { } sources
+            || PathAnswer.TouchedBy(paths, path => plugins.Touching(snapshot, path)) is not { } files) return null;
+        return [.. sources, .. HeldWrites.ReadBackOf(files.Select(file => file.Plugin.Key), [])];
     }
 }
 

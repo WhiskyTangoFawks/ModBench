@@ -64,7 +64,7 @@ public sealed class RenameSourceApiTests : HostedTests
         var old = await Client.Plugin(Plugin);
         Assert.Equal(
             (false, JsonValueKind.Null),
-            (old.GetProperty("isCompiledPlugin").GetBoolean(), old.GetProperty("pluginSourceUnreadable").ValueKind));
+            (old.GetProperty("hasPluginSource").GetBoolean(), old.GetProperty("pluginSourceUnreadable").ValueKind));
     }
 
     [Fact]

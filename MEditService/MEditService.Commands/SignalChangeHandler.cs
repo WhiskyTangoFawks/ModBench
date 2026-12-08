@@ -37,15 +37,9 @@ public sealed class SignalChangeHandler
 
     private (List<(RegisteredPlugin Plugin, string Path)> Source, List<RegisteredPlugin> Files)? Touched(LoadOrderSnapshot snapshot, IReadOnlyList<string> paths)
     {
-        if (paths.Count == 0) return null;
-        var (source, files) = (new List<(RegisteredPlugin, string)>(), new List<RegisteredPlugin>());
-        foreach (var path in paths)
-        {
-            var (bySource, byFiles) = (_source.Touching(snapshot, path), _plugins.Touching(snapshot, path));
-            if (bySource is PathAnswer.Unnamed || byFiles is PathAnswer.Unnamed) return null;
-            if (bySource is PathAnswer.Touches sourceTouches) source.AddRange(sourceTouches.Plugins.Select(plugin => (plugin, path)));
-            if (byFiles is PathAnswer.Touches filesTouches) files.AddRange(filesTouches.Plugins);
-        }
-        return (source, files);
+        if (paths.Count == 0
+            || PathAnswer.TouchedBy(paths, path => _source.Touching(snapshot, path)) is not { } source
+            || PathAnswer.TouchedBy(paths, path => _plugins.Touching(snapshot, path)) is not { } files) return null;
+        return (source, [.. files.Select(file => file.Plugin)]);
     }
 }

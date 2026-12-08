@@ -16,7 +16,7 @@ interface PluginFacts {
   readonly name: string;
   readonly origin: string;
   readonly isImmutable?: boolean;
-  readonly isCompiledPlugin?: boolean;
+  readonly hasPluginSource?: boolean;
   readonly pluginSourceUnreadable?: UnreadableSource | null;
 }
 
@@ -45,7 +45,7 @@ export function copyStatusMessage(copy: CopyFacts, plugin: PluginFacts | undefin
       reason: phrase`Overwrite is not a mod; move the plugin into a mod and ${gestureName('modbench.mod.versionInGit', 'version in git')} that mod.`,
     };
   }
-  if (plugin?.isCompiledPlugin !== true) {
+  if (plugin?.hasPluginSource !== true) {
     return {
       label: '(read-only)',
       reason: phrase`${versionInGit}, or ${decompile} in a source mod,${viewOnly(' in this header’s menu,')} makes it editable.`,

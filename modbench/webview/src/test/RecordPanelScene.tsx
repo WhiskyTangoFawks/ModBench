@@ -115,7 +115,7 @@ export const twoSiblingFieldsResult: CompareResult = compareResultFixture({
 
 export const partialFormCompiledPluginsResponse = [
   { name: 'Fallout4.esm', isImmutable: true },
-  { name: 'MyMod.esp', isImmutable: false, isCompiledPlugin: true },
+  { name: 'MyMod.esp', isImmutable: false, hasPluginSource: true },
 ];
 
 export const partialFormCompareResult: CompareResult = compareResultFixture({
@@ -374,5 +374,5 @@ export const unionCompareResult: CompareResult = compareResultFixture({
 });
 
 export const unionCompiledPluginsResponse = [
-  { name: 'MyMod.esp', isImmutable: false, isCompiledPlugin: true },
+  { name: 'MyMod.esp', isImmutable: false, hasPluginSource: true },
 ];

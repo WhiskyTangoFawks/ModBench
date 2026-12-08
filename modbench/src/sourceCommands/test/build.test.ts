@@ -227,25 +227,26 @@ describe('sourceCommands build, in mod order', () => {
   it('runs a mod\'s command step in the folder its build works in after the step before it, and writes its manifest, before the next mod builds (source.md, Build, story 13)', async () => {
     const step: CommandStep = { kind: 'command', program: 'patch', args: ['a'] };
     await writeBuildFile(folders.sources.ModB, buildFileOf({ steps: [COMPILE, step] }));
-    const log: string[] = [];
-    let builtB = '';
+    const log: unknown[] = [];
+    const sent: BuildMod[] = [];
     const client = new InMemoryMEditClient();
     client.setCommandHandler('build', (mods: readonly BuildMod[]) => {
-      log.push(`build ${mods[0]?.name ?? ''}`);
-      if (mods[0]?.name === 'ModB') builtB = mods[0].folder;
+      sent.push(...mods);
+      log.push(...mods.map(({ name, folder }) => ['build', name, folder]));
       return Promise.resolve({ landed: mods.map((mod) => builtOf(mod.name)), refused: [] });
     });
     const steps = recordingSteps();
     const logging: CommandSteps = {
       stepRunnerOf: (mod) => async (ran) => {
-        log.push(`step in ${mod.folder === builtB ? 'ModB' : mod.folder} ${await recorded('ModB') === undefined ? 'before' : 'after'} its manifest`);
+        log.push(['step', mod.folder, await recorded('ModB')]);
         return steps.stepRunnerOf(mod)(ran);
       },
     };
 
     await sourceCommands({ client, adapter: winningFirst(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: logging, trash: vi.fn() }).build(['ModA', 'ModB']);
 
-    expect(log).toEqual(['build ModB', 'step in ModB before its manifest', 'build ModA']);
+    const builtB = sent[0]?.folder;
+    expect(log).toEqual([['build', 'ModB', builtB], ['step', builtB, undefined], ['build', 'ModA', expect.any(String) as unknown]]);
     expect(steps.runs.map((run) => [run.step, basename(run.folder)])).toEqual([[step, 'ModB']]);
     expect(await recorded('ModB')).toMatchObject({ packages: [{ kind: 'repository', name: 'Old ModB' }] });
   });
@@ -475,15 +476,16 @@ describe('sourceCommands build over a folder that cannot take the mod folder\'s 
     ['its swap is refused', { refused: 'EBUSY' }, undefined, "The build could not take the mod folder's place: EBUSY.", 0],
     ['its swap could not put the mod folder\'s files back', { refused: "EBUSY; the mod folder's files could not all be put back, and are in '/temp': EPERM", strandedAt: '/temp' }, undefined,
       "The build could not take the mod folder's place: EBUSY; the mod folder's files could not all be put back, and are in '/temp': EPERM.", 1],
-    ['the trash refuses the folder it held, which cannot be put back', { aside: '/aside/ModA' }, 'EPERM',
-      "The build took the mod folder's place, but its old folder could not be moved to the trash: EBUSY, nor put back, so it is at '/aside/ModA': EPERM.", 1],
+    ['the trash refuses a file of the folder it held, which cannot be put back', { aside: '/aside/ModA' }, 'EPERM',
+      "The build took the mod folder's place, but 'Mod.esp' could not be moved to the trash: EBUSY, nor its old folder put back, so it is at '/aside/ModA': EPERM.", 1],
   ])('names why it did not finish when %s, and keeps the folder it was built in only while that holds the mod folder\'s files', async (_, swap, back, failure, kept) => {
     const client = new InMemoryMEditClient();
     buildingEach(client);
     const swapFolder = vi.fn<() => Promise<Swap>>().mockResolvedValueOnce(swap);
     const unswapFolder = vi.fn<() => Promise<string | undefined>>().mockResolvedValueOnce(back);
+    const trashAside = vi.fn<() => Promise<string | undefined>>().mockResolvedValueOnce("'Mod.esp' could not be moved to the trash: EBUSY");
 
-    expect(await madeIn(() => building(client, { swapFolder, unswapFolder }, vi.fn().mockRejectedValue(new Error('EBUSY')))))
+    expect(await madeIn(() => building(client, { swapFolder, unswapFolder, trashAside })))
       .toEqual([{ landed: [{ ...landedOf('ModA'), failure }], refused: [] }, kept]);
   });
 
@@ -740,14 +742,16 @@ async function aSourceMod(buildFile: Partial<BuildFile> = {}, made: readonly str
     const failed = await step(mod.folder);
     return typeof failed === 'string' ? failed : steps.stepRunnerOf(mod, signal)(ran);
   } };
-  const inTrash: Record<string, string>[] = [];
-  let trashRefusal: { readonly why: string; readonly meanwhile: () => Promise<unknown> } | undefined;
+  const inTrash = new Map<string, string>();
+  let trashRefusal: { readonly why: string; readonly meanwhile: () => Promise<unknown>; readonly at?: string } | undefined;
   const trash = async (path: string): Promise<void> => {
-    if (trashRefusal !== undefined) {
+    const at = relative(onDisk.root, path).replaceAll('\\', '/');
+    if (trashRefusal !== undefined && (trashRefusal.at ?? at) === at) {
       await trashRefusal.meanwhile();
       throw new Error(trashRefusal.why);
     }
-    inTrash.push(await textsBelow(path));
+    const files = (await lstat(path)).isDirectory() ? Object.entries(await textsBelow(path)).map(([below, text]) => [`${at}/${below}`, text] as const) : [[at, await readFile(path, 'utf8')] as const];
+    for (const [file, text] of files) inTrash.set(file, text);
     await rm(path, { recursive: true });
   };
   const commands = sourceCommands({ client, adapter, saveUnsaved: () => Promise.resolve([]), loadOrderSnapshot: ORDER_SENT, steps: stepping, trash });
@@ -756,7 +760,7 @@ async function aSourceMod(buildFile: Partial<BuildFile> = {}, made: readonly str
     const read = await manifestIn(join(onDisk.root, 'mods', 'Mod'));
     return read === undefined || 'refused' in read ? undefined : read.manifest;
   };
-  const refuseTrash = (why: string, meanwhile = (): Promise<unknown> => Promise.resolve()): void => { trashRefusal = { why, meanwhile }; };
+  const refuseTrash = (why: string, meanwhile = (): Promise<unknown> => Promise.resolve(), at?: string): void => { trashRefusal = { why, meanwhile, ...at === undefined ? {} : { at } }; };
   return { client, build: () => commands.build(['Mod']), sent, status, recorded, commands, adapter, inTrash, refuseTrash };
 }
 
@@ -893,8 +897,23 @@ describe('build over an instance on disk', () => {
 
     const outcome = await build();
 
-    expect(outcome).toMatchObject({ landed: [{ mod: 'Mod', failure: "The build was not put in the mod folder's place, as its old folder could not be moved to the trash: EBUSY." }] });
+    expect(outcome).toMatchObject({ landed: [{ mod: 'Mod', failure: "The build was not put in the mod folder's place, as 'Mod.manifest.json' could not be moved to the trash: EBUSY." }] });
     expect(await instanceHolds()).toEqual(before);
+  });
+
+  it('names each file it sent to the trash before the trash refused one, and puts the rest of the folder back (source.md, Build, story 10; commands.md, A failed gesture leaves nothing the user cannot make whole)', async () => {
+    const { build, refuseTrash, inTrash } = await aSourceMod();
+    await build();
+    await put('source/Mod/b.nif', 'changed');
+    const before = await textsBelow(modFolder());
+    refuseTrash('EBUSY', undefined, 'mods/Mod/b.nif');
+
+    const outcome = await build();
+
+    const restored = Object.fromEntries([...inTrash].map(([path, text]) => [relative('mods/Mod', path).replaceAll('\\', '/'), text]));
+    expect([outcome, { ...await textsBelow(modFolder()), ...restored }]).toMatchObject([
+      { landed: [{ mod: 'Mod', failure: "The build was not put in the mod folder's place, as 'Mod.manifest.json' went to the trash, but 'b.nif' could not: EBUSY." }] }, before,
+    ]);
   });
 
   it('keeps a file its manifest ignores, written while the trash refused the old folder, as it puts that folder back (The manifest, story 11)', async () => {
@@ -956,7 +975,7 @@ describe('build over an instance on disk', () => {
 
     await build();
 
-    expect([(await textsBelow(modFolder()))[path], inTrash.map((trashed) => trashed[path])]).toEqual(['written while it built', [undefined]]);
+    expect([(await textsBelow(modFolder()))[path], inTrash.has(`mods/Mod/${path}`)]).toEqual(['written while it built', false]);
   });
 
   it('names as gone each file written to the mod folder while it ran that it does not make (source.md, Build, story 20)', async () => {
@@ -1008,26 +1027,26 @@ describe('build over an instance on disk', () => {
     await build();
     const before = [await instanceHolds(), await inodesBelow(modFolder())];
     client.calls.length = 0;
-    inTrash.length = 0;
+    inTrash.clear();
 
     const outcome = await build();
 
-    expect([outcome, client.calls.filter(({ method }) => method !== 'build'), inTrash, await instanceHolds(), await inodesBelow(modFolder())])
-      .toEqual([{ landed: [landedOf('Mod')], refused: [] }, [], [], ...before]);
+    expect([outcome, client.calls.filter(({ method }) => method !== 'build'), inTrash.size, await instanceHolds(), await inodesBelow(modFolder())])
+      .toEqual([{ landed: [landedOf('Mod')], refused: [] }, [], 0, ...before]);
   });
 
   it('sends to the trash only the files whose bytes it changed, when it changes one file of many (source.md, Build, story 20)', async () => {
     const { build, inTrash } = await aSourceMod();
     await build();
     await put('source/Mod/b.nif', 'changed');
-    inTrash.length = 0;
+    inTrash.clear();
 
     await build();
 
-    expect([inTrash, (await textsBelow(modFolder()))['b.nif']]).toEqual([[{ 'b.nif': 'bytes of b.nif', 'Mod.manifest.json': expect.any(String) as unknown }], 'changed']);
+    expect([Object.fromEntries(inTrash), (await textsBelow(modFolder()))['b.nif']]).toEqual([{ 'mods/Mod/b.nif': 'bytes of b.nif', 'mods/Mod/Mod.manifest.json': expect.any(String) as unknown }, 'changed']);
   });
 
-  it('makes the folder exactly its output and the mod manager\'s files, sending the folder it held to the trash as one (source.md, Build, story 20)', async () => {
+  it('makes the folder exactly its output and the mod manager\'s files, sending each file it replaced or removed to the trash from where the mod folder held it, so the trash puts it back there (source.md, Build, story 20)', async () => {
     const { build, status, inTrash } = await aSourceMod();
     await put('mods/Mod/b.nif', 'my edit');
     await put('mods/Mod/mine.txt', 'mine');
@@ -1036,7 +1055,7 @@ describe('build over an instance on disk', () => {
     await build();
 
     expect(await readFile(join(onDisk.root, 'mods', 'Mod', 'b.nif'), 'utf8')).toBe('bytes of b.nif');
-    expect(inTrash).toEqual([{ 'b.nif': 'my edit', 'docs/old.txt': 'old', 'mine.txt': 'mine' }]);
+    expect(Object.fromEntries(inTrash)).toEqual({ 'mods/Mod/b.nif': 'my edit', 'mods/Mod/docs/old.txt': 'old', 'mods/Mod/mine.txt': 'mine' });
     expect(Object.keys(await textsBelow(join(onDisk.root, 'mods', 'Mod'))).sort()).toEqual(['b.nif', 'meta.ini', 'Mod.esp', 'Mod.manifest.json', 'textures/c.dds'].sort());
     expect(await status()).toMatchObject({ differing: [], namedByNoLine: [] });
   });
@@ -1094,17 +1113,17 @@ describe('build over an instance on disk', () => {
     });
   });
 
-  it('sends the folder it held, my copies with it, to the trash as one, naming each file it did not make again, and leaves the folder only its output (source.md, Build, story 20)', async () => {
+  it('sends my copies to the trash, naming each file it did not make again, and leaves the folder only its output (source.md, Build, story 20)', async () => {
     const { build, status, inTrash } = await aSourceMod();
     await build();
     await put('mods/Mod/Mod.esp', 'my edit');
     await put('mods/Mod/mine.txt', 'mine');
-    inTrash.length = 0;
+    inTrash.clear();
 
     const outcome = await build();
 
     expect(outcome).toMatchObject({ landed: [{ mod: 'Mod', trashed: ['mine.txt'] }], refused: [] });
-    expect(inTrash).toEqual([expect.objectContaining({ 'Mod.esp': 'my edit', 'mine.txt': 'mine' })]);
+    expect(Object.fromEntries(inTrash)).toMatchObject({ 'mods/Mod/Mod.esp': 'my edit', 'mods/Mod/mine.txt': 'mine' });
     expect(Object.keys(await textsBelow(modFolder())).sort()).toEqual(['b.nif', 'meta.ini', 'Mod.esp', 'Mod.manifest.json', 'textures/c.dds'].sort());
     expect(await status()).toMatchObject({ differing: [], namedByNoLine: [], gone: [] });
   });

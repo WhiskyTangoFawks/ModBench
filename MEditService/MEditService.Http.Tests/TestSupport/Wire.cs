@@ -294,7 +294,7 @@ internal static class Wire
     internal static async Task PluginReportsCompiledPlugin(this HttpClient client, string name)
     {
         await Waits.ReachedAsync(
-            async () => (await client.Plugin(name)).GetProperty("isCompiledPlugin").GetBoolean(),
+            async () => (await client.Plugin(name)).GetProperty("hasPluginSource").GetBoolean(),
             $"{name} reported a compiled plugin after init");
         var status = await client.GetFromJsonAsync<JsonElement>("/load-order/status");
         await client.AwaitTerminalLoadOrderStatus(status.GetProperty("version").GetInt64());

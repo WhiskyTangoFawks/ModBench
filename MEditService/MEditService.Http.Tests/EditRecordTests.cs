@@ -67,7 +67,7 @@ public sealed class EditRecordChangesApiTests : HostedTests
 
     [Theory]
     [InlineData(true, "no_such_field", 1, HttpStatusCode.NotFound, "FieldNotFound")]
-    [InlineData(false, "HeightMax", 0.75, HttpStatusCode.Conflict, "PluginNotCompiledPlugin")]
+    [InlineData(false, "HeightMax", 0.75, HttpStatusCode.Conflict, "PluginNotBuiltPlugin")]
     [InlineData(true, "FormKey", "not a FormKey", HttpStatusCode.UnprocessableEntity, "CodecRejected")]
     public async Task ARefusedEdit_AnswersItsRefusalsStatus_NamingTheRefusal(
         bool compiledPlugin, string member, object value, HttpStatusCode status, string refusal)

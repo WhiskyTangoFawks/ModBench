@@ -4,7 +4,6 @@ using MEditService.SourceAdapter;
 
 namespace MEditService.RecordIndex;
 
-/// <summary>Builds each <see cref="UnreadableSource"/>.</summary>
 internal static class UnreadableSources
 {
     private const string Unsaid = "The plugin source could not be read.";

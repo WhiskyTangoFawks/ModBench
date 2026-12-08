@@ -119,7 +119,7 @@ internal static class EndpointMapping
         r => r switch
         {
             PluginCreateRefusal.FolderGone or PluginCreateRefusal.OriginNotAMod => 404,
-            PluginCreateRefusal.FileExists or PluginCreateRefusal.CompiledPlugin => 409,
+            PluginCreateRefusal.FileExists or PluginCreateRefusal.HoldsPluginSource => 409,
             PluginCreateRefusal.NotAPluginFile => 400,
             // Well-formed, and still not a plugin this game can load or a write the file system will take.
             _ => 422,
@@ -326,7 +326,7 @@ internal static class EndpointMapping
         r => r switch
         {
             // The request is sound; the plugin's present state refuses it until that state changes.
-            RecordEditRefusal.PluginNotCompiledPlugin or RecordEditRefusal.PluginHasNoModFolder
+            RecordEditRefusal.PluginNotBuiltPlugin or RecordEditRefusal.PluginHasNoModFolder
                 or RecordEditRefusal.PluginSourceUnreadable or RecordEditRefusal.UnsavedChanges => 409,
             RecordEditRefusal.RecordNotFound or RecordEditRefusal.FieldNotFound or RecordEditRefusal.PluginNotInLoadOrder => 404,
             // The envelope itself could not be read as a write: the request is malformed.

@@ -11,8 +11,8 @@ public enum CompileRefusal
     /// <summary>The load order holds no plugin of the file name and origin the gesture named.</summary>
     PluginNotInLoadOrder,
 
-    /// <summary>The plugin is in no source mod, so it has no source; the way out is init.</summary>
-    PluginNotCompiledPlugin,
+    /// <summary>The plugin is in no built mod, so it has no plugin source; the way out is init.</summary>
+    PluginNotBuiltPlugin,
 
     /// <summary>The plugin's source cannot be read; the way out is fixing what does not read.</summary>
     PluginSourceUnreadable,

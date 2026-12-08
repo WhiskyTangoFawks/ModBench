@@ -113,7 +113,7 @@ public sealed class CreatePluginHandlerTests : IDisposable
         var result = (await Create(name, folder, "SourcedMod")).Refused();
 
         Assert.Equal(
-            (new PluginCreateRefused(PluginCreateRefusal.CompiledPlugin, $"'{folder}' already holds plugin source for {name}, so it was not created."),
+            (new PluginCreateRefused(PluginCreateRefusal.HoldsPluginSource, $"'{folder}' already holds plugin source for {name}, so it was not created."),
                 sourceBefore, false),
             (result, string.Join(", ", SourceModTree.Records(folder, first)), File.Exists(Path.Combine(folder, name))));
     }
@@ -128,7 +128,7 @@ public sealed class CreatePluginHandlerTests : IDisposable
         {
             var result = (await Create("Second.esp", folder, "UnlistedMod")).Refused();
 
-            Assert.Equal(PluginCreateRefusal.CompiledPlugin, result.Refusal);
+            Assert.Equal(PluginCreateRefusal.HoldsPluginSource, result.Refusal);
             Assert.StartsWith($"Modbench cannot read the plugin source of '{folder}', so Second.esp was not created: ", result.Message, StringComparison.Ordinal);
             Assert.Contains(pluginSource, result.Message, StringComparison.Ordinal);
             Assert.False(File.Exists(Path.Combine(folder, "Second.esp")));

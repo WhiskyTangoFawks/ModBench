@@ -726,7 +726,7 @@ public sealed class CopyRecordChangesHandlerTests
         Assert.Equal(
             [new CopyItem(npc, mod.SourcePlugin), new CopyItem(faction, mod.SourcePlugin)],
             result.Refused.Select(refused => refused.Item));
-        Assert.All(result.Refused, refused => Assert.Equal(RecordEditRefusal.PluginNotCompiledPlugin, refused.Refusal));
+        Assert.All(result.Refused, refused => Assert.Equal(RecordEditRefusal.PluginNotBuiltPlugin, refused.Refusal));
     }
 
     [Fact]
@@ -1098,7 +1098,7 @@ public sealed class ScriptRecordCopyTests
 
         var outcome = Copy(mod, CopyMode.New, mod.SourcePlugin);
 
-        Assert.Equal(RecordEditRefusal.PluginNotCompiledPlugin, outcome.Refusal);
+        Assert.Equal(RecordEditRefusal.PluginNotBuiltPlugin, outcome.Refusal);
     }
 }
 

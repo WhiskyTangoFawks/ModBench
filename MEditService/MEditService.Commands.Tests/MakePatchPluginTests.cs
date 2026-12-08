@@ -307,7 +307,7 @@ public sealed class MakePatchPluginHandlerTests : IDisposable
         Assert.False(made.Holds(out _, out var refused));
         Assert.Equal(
             (new PatchRefused.AsCreate(
-                PluginCreateRefusal.CompiledPlugin,
+                PluginCreateRefusal.HoldsPluginSource,
                 $"'{compiled.ModFolder}' holds plugin source for {name}, and its next compile would overwrite the plugin, so {name} was not made."),
                 heldBefore),
             (refused, string.Join(", ", Directory.GetFiles(compiled.ModFolder))));
@@ -330,7 +330,7 @@ public sealed class MakePatchPluginHandlerTests : IDisposable
 
             Assert.False(made.Holds(out _, out var refused));
             var asCreate = Assert.IsType<PatchRefused.AsCreate>(refused);
-            Assert.Equal(PluginCreateRefusal.CompiledPlugin, asCreate.Refusal);
+            Assert.Equal(PluginCreateRefusal.HoldsPluginSource, asCreate.Refusal);
             Assert.StartsWith($"Modbench cannot read the plugin source of '{compiled.ModFolder}', so {Patch} was not made: ", asCreate.Message, StringComparison.Ordinal);
             Assert.Contains(pluginSource, asCreate.Message, StringComparison.Ordinal);
             Assert.False(File.Exists(Path.Combine(compiled.ModFolder, Patch)));

@@ -63,7 +63,7 @@ describe('the facts mEdit answers of each plugin, read at a reconcile', () => {
   it('takes the facts of the plugins it shows, and counts them in the Output', async () => {
     const facts = factsOver([A]);
 
-    await facts.reconciled([heldA({ isCompiledPlugin: true }), heldA({ name: 'Unshown.esp' })]);
+    await facts.reconciled([heldA({ hasPluginSource: true }), heldA({ name: 'Unshown.esp' })]);
 
     expect(await compiled(facts)).toBe(true);
     expect(facts.output.filter((line) => line.includes('applying reconciled load order'))).toEqual([
@@ -111,7 +111,7 @@ describe('the facts mEdit answers of each plugin, read at a reconcile', () => {
     const whileTheHandOffReads = handOffs(facts);
 
     await facts.indexed();
-    answer.resolve([heldA({ isCompiledPlugin: true })]);
+    answer.resolve([heldA({ hasPluginSource: true })]);
     await settle();
 
     expect([whileTheHandOffReads, await compiled(facts)]).toEqual([0, false]);
@@ -122,11 +122,11 @@ describe('the facts mEdit answers of each plugin, read at a reconcile', () => {
     const answer = deferred<PluginMetadata[]>();
     facts.client.setQueryAnswerOnce('getPlugins', Promise.resolve([]));
     facts.client.setQueryAnswerOnce('getPlugins', answer.promise);
-    await facts.reconciled([heldA({ isCompiledPlugin: true })]);
+    await facts.reconciled([heldA({ hasPluginSource: true })]);
 
-    await facts.changed([heldA({ isCompiledPlugin: true })]);
+    await facts.changed([heldA({ hasPluginSource: true })]);
     const whileTheHandOffReads = handOffs(facts);
-    answer.resolve([heldA({ isCompiledPlugin: true })]);
+    answer.resolve([heldA({ hasPluginSource: true })]);
     await settle();
 
     expect([whileTheHandOffReads, handOffs(facts), await compiled(facts)]).toEqual([0, 1, true]);
@@ -136,10 +136,10 @@ describe('the facts mEdit answers of each plugin, read at a reconcile', () => {
 describe('the facts read again as mEdit\'s change event names plugins', () => {
   it('asks again only for the plugins named, and keeps what it holds of the others', async () => {
     const facts = factsOver([A, B]);
-    await facts.reconciled([heldA({ isCompiledPlugin: true }), heldA({ name: 'B.esp', isCompiledPlugin: true })]);
+    await facts.reconciled([heldA({ hasPluginSource: true }), heldA({ name: 'B.esp', hasPluginSource: true })]);
     facts.client.calls.length = 0;
 
-    await facts.changed([heldA({ isCompiledPlugin: false })], [A]);
+    await facts.changed([heldA({ hasPluginSource: false })], [A]);
 
     expect([factsAsked(facts), await compiled(facts), await compiled(facts, B)]).toEqual([[[[A]]], false, true]);
   });
@@ -156,7 +156,7 @@ describe('the facts read again as mEdit\'s change event names plugins', () => {
 
   it('forgets a named plugin the answer does not hold', async () => {
     const facts = factsOver([A, B]);
-    await facts.reconciled([heldA(), heldA({ name: 'B.esp', isCompiledPlugin: true })]);
+    await facts.reconciled([heldA(), heldA({ name: 'B.esp', hasPluginSource: true })]);
 
     await facts.changed([], [B]);
 
@@ -181,12 +181,12 @@ describe('the facts read again as mEdit\'s change event names plugins', () => {
 
   it('asks for every plugin after a failed read, so a plugin the failed read named is not left stale', async () => {
     const facts = factsOver([A, B]);
-    await facts.reconciled([heldA({ isCompiledPlugin: false }), heldA(B)]);
+    await facts.reconciled([heldA({ hasPluginSource: false }), heldA(B)]);
     facts.client.setQueryFailureOnce('getPlugins', UNREACHABLE);
-    await facts.changed([heldA({ isCompiledPlugin: false }), heldA(B)], [A]);
+    await facts.changed([heldA({ hasPluginSource: false }), heldA(B)], [A]);
     facts.client.calls.length = 0;
 
-    await facts.changed([heldA({ isCompiledPlugin: true }), heldA(B)], [B]);
+    await facts.changed([heldA({ hasPluginSource: true }), heldA(B)], [B]);
 
     expect([factsAsked(facts), await compiled(facts)]).toEqual([[[]], true]);
   });
@@ -194,9 +194,9 @@ describe('the facts read again as mEdit\'s change event names plugins', () => {
   it('keeps apart two plugins whose names differ only in case', async () => {
     const lower = { name: 'a.esp', origin: 'SomeMod' };
     const facts = factsOver([A, lower]);
-    await facts.reconciled([heldA({ isCompiledPlugin: true }), heldA({ name: 'a.esp', isCompiledPlugin: false })]);
+    await facts.reconciled([heldA({ hasPluginSource: true }), heldA({ name: 'a.esp', hasPluginSource: false })]);
 
-    await facts.changed([heldA({ name: 'a.esp', isCompiledPlugin: false })], [lower]);
+    await facts.changed([heldA({ name: 'a.esp', hasPluginSource: false })], [lower]);
 
     expect(await compiled(facts)).toBe(true);
   });
@@ -240,9 +240,9 @@ describe('the facts read again as mEdit\'s change event names plugins', () => {
     const earlier = deferred<PluginMetadata[]>();
     facts.client.setQueryAnswerOnce('getPlugins', earlier.promise);
 
-    await facts.changed([heldA({ isCompiledPlugin: false })]);
-    await facts.changed([heldA({ isCompiledPlugin: false })]);
-    earlier.resolve([heldA({ isCompiledPlugin: true })]);
+    await facts.changed([heldA({ hasPluginSource: false })]);
+    await facts.changed([heldA({ hasPluginSource: false })]);
+    earlier.resolve([heldA({ hasPluginSource: true })]);
     await settle();
 
     expect(await compiled(facts)).toBe(false);
@@ -376,10 +376,10 @@ describe('a throw that is no failed read', () => {
     const facts = factsOver([A]);
     await facts.indexed({ indexed: [A] });
     facts.client.setQueryAnswerOnce('getPlugins', refusing('the read broke'));
-    await facts.changed([heldA({ isCompiledPlugin: true })]);
+    await facts.changed([heldA({ hasPluginSource: true })]);
     const afterTheThrow = await compiled(facts);
 
-    await facts.changed([heldA({ isCompiledPlugin: true })]);
+    await facts.changed([heldA({ hasPluginSource: true })]);
 
     expect([afterTheThrow, await compiled(facts)]).toEqual([false, true]);
   });
@@ -591,19 +591,19 @@ describe('what a row states about its plugin', () => {
 
   it.each<[string, RowScene, string[]]>([
     ['nothing before mEdit answers', nothing, []],
-    ['a plugin with no source', reconciledWith({ isCompiledPlugin: false }), ['nonCompiledPlugin']],
-    ['an editable compiled plugin', reconciledWith({ isCompiledPlugin: true }), ['compiledPlugin', 'editable']],
-    ['a read-only compiled plugin', reconciledWith({ isCompiledPlugin: true, isImmutable: true }), ['compiledPlugin']],
+    ['a plugin with no source', reconciledWith({ hasPluginSource: false }), ['nonCompiledPlugin']],
+    ['an editable compiled plugin', reconciledWith({ hasPluginSource: true }), ['compiledPlugin', 'editable']],
+    ['a read-only compiled plugin', reconciledWith({ hasPluginSource: true, isImmutable: true }), ['compiledPlugin']],
     ['a compiled plugin whose plugin source is unreadable', sourceUnreadable, ['compiledPlugin']],
   ])('%s', async (_label, scene, stated) => {
     expect(await flagsOf(await over(scene))).toEqual(stated);
   });
 
   it('flags a plugin the malformed-plugin scan diagnosed, and stops when the next scan does not', async () => {
-    const facts = await over([[A], (made) => made.reconciled([held({ isCompiledPlugin: false })], { diagnoses: [diagnosis('first')] })]);
+    const facts = await over([[A], (made) => made.reconciled([held({ hasPluginSource: false })], { diagnoses: [diagnosis('first')] })]);
     const flagged = await flagsOf(facts);
 
-    await facts.reconciled([held({ isCompiledPlugin: false })]);
+    await facts.reconciled([held({ hasPluginSource: false })]);
 
     expect([flagged, await flagsOf(facts)]).toEqual([['nonCompiledPlugin', 'repairable'], ['nonCompiledPlugin']]);
   });
@@ -612,7 +612,7 @@ describe('what a row states about its plugin', () => {
     ['refuses it whatever is named', null],
     ['must take another plugin beside it', [B]],
   ])('flags no plugin decompile and repair %s, and still shows it malformed', async (_case, repairedWith) => {
-    const facts = await over([[A], (made) => made.reconciled([held({ isCompiledPlugin: false })],
+    const facts = await over([[A], (made) => made.reconciled([held({ hasPluginSource: false })],
       { diagnoses: [diagnosis('first', A, repairedWith), diagnosis('second', A, repairedWith)] })]);
 
     expect([await flagsOf(facts), (await rowOf(facts)).description]).toEqual([['nonCompiledPlugin'], 'malformed']);
@@ -641,7 +641,7 @@ describe('a name under two origins reads its own plugin', () => {
   const MOD_A = { name: 'Shared.esp', origin: 'ModA' };
   const MOD_B = { name: 'Shared.esp', origin: 'ModB' };
   const THIRD = { name: 'Shared.esp', origin: 'SomeOtherMod' };
-  const sharedAt = (origin: string, overrides: Partial<PluginMetadata> = {}) => pluginMetadataFixture({ name: 'Shared.esp', origin, isCompiledPlugin: true, ...overrides });
+  const sharedAt = (origin: string, overrides: Partial<PluginMetadata> = {}) => pluginMetadataFixture({ name: 'Shared.esp', origin, hasPluginSource: true, ...overrides });
   const bothHeld = (modB: Partial<PluginMetadata>, told = {}): Tell => (facts) => facts.reconciled([sharedAt('ModA'), sharedAt('ModB', modB)], told);
   const CLEAN = { description: undefined, icon: undefined, tooltip: ['Shared.esp', 'ModA'], editable: true, expansion: RECORDS };
 
@@ -821,7 +821,7 @@ describe('sorting-error decoration', () => {
     await made.reconciled([heldNamed('A.esp', { masters: ['Ghost.esm'] })]);
     const before = (await made.items())[0]?.tooltip;
 
-    await made.reconciled([heldNamed('A.esp', { isCompiledPlugin: true })]);
+    await made.reconciled([heldNamed('A.esp', { hasPluginSource: true })]);
 
     const [item] = await made.items();
     expect(before).toContain('is missing or not active');
