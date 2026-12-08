@@ -26,8 +26,7 @@ const whyEnded = (end: Exclude<ProgramEnd, { readonly stopped: true }>): string 
   return end.exitCode === 0 ? undefined : `exited with code ${end.exitCode}`;
 };
 
-// scripts.md, Writing, story 7: a Modbench script's patch of the mod a build builds is that build's output (source.md, Build,
-// stories 10 and 11), so mEdit writes it in the folder the build makes the mod in.
+// scripts.md, Writing, story 7; source.md, Build, stories 10 and 11.
 const inBuildOf = (variables: ProgramEnvironment, { name, folder }: StepMod): ProgramEnvironment => (inherited) =>
   ({ ...variables(inherited), MEDIT_BUILD_MOD: name, MEDIT_BUILD_FOLDER: folder });
 

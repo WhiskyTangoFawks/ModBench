@@ -136,9 +136,10 @@ public sealed class MakePatchPluginHandlerTests : IDisposable
     }
 
     [Theory]
-    [InlineData("PATCHMOD", true)]
-    [InlineData("AnotherMod", false)]
-    public async Task APatchOfTheModABuildRunsTheScriptFor_LandsInTheFolderItBuildsIn_AsTheModsPlugin_ReadBackOnlyOnceSwappedIn(string built, bool inBuild)
+    [InlineData("PATCHMOD", true, false, 0)]
+    [InlineData("AnotherMod", false, true, 1)]
+    public async Task APatch_LandsAsItsModsPlugin_InTheFolderABuildOfItsModMakesItIn_ElseInItsModFolder_ReadBack(
+        string built, bool inBuildFolder, bool inModFolder, int readBacks)
     {
         var buildFolder = Directory.CreateDirectory(Path.Combine(_data.InstanceRoot, ".medit_tmp_build")).FullName;
 
@@ -146,7 +147,7 @@ public sealed class MakePatchPluginHandlerTests : IDisposable
 
         Assert.True(made.Holds(out var patch, out var refused), refused?.Message);
         Assert.Equal(
-            (new PluginAddress(Patch, Mod), inBuild, !inBuild, inBuild ? 0 : 1),
+            (new PluginAddress(Patch, Mod), inBuildFolder, inModFolder, readBacks),
             (patch.Plugin, File.Exists(Path.Combine(buildFolder, Patch)), File.Exists(PatchPath), _index.Hands.Count));
     }
 

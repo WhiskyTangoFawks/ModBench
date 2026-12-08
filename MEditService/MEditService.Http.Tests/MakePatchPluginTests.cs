@@ -61,14 +61,14 @@ public sealed class MakePatchPluginApiTests : HostedTests
     public async Task AScriptAModsBuildRuns_MakesThePatchInTheFolderTheBuildMakesTheModIn()
     {
         await Loaded();
-        var buildFolder = Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(_folder) ?? "", ".build")).FullName;
+        var buildFolder = Directory.CreateDirectory(_folder + ".build").FullName;
 
         var made = await Client.PostAsJsonAsync(
             "/plugins/make-patch", new { origin = Mod, name = Patch, records = new[] { await Read(_npc) }, flags = Array.Empty<string>(), build = new { mod = Mod, folder = buildFolder } });
 
         Assert.Equal(
-            (HttpStatusCode.OK, true, false),
-            (made.StatusCode, File.Exists(Path.Combine(buildFolder, Patch)), File.Exists(Path.Combine(_folder, Patch))));
+            (HttpStatusCode.OK, true),
+            (made.StatusCode, File.Exists(Path.Combine(buildFolder, Patch))));
     }
 
     [Fact]

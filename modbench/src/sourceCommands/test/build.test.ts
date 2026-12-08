@@ -721,7 +721,7 @@ const STEP: BuildStep = { kind: 'command', program: 'optimise', args: [] };
 const WITH_STEP = { steps: [COMPILE_MOD, STEP] };
 
 async function aSourceMod(
-  buildFile: Partial<BuildFile> = {}, made: readonly string[] = MADE, step = (_folder: string): Promise<unknown> => Promise.resolve(), ran?: (client: InMemoryMEditClient) => CommandSteps,
+  buildFile: Partial<BuildFile> = {}, made: readonly string[] = MADE, step = (_folder: string): Promise<unknown> => Promise.resolve(), stepsOf?: (client: InMemoryMEditClient) => CommandSteps,
 ) {
   onDisk.root = await mkdtemp(join(tmpdir(), 'modbench-source-mods-'));
   await put('ModOrganizer.ini', '[General]\r\ngameName=Fallout 4\r\nselected_profile=@ByteArray(Default)\r\n');
@@ -757,7 +757,7 @@ async function aSourceMod(
     for (const [file, text] of files) inTrash.set(file, text);
     await rm(path, { recursive: true });
   };
-  const commands = sourceCommands({ client, adapter, saveUnsaved: () => Promise.resolve([]), loadOrderSnapshot: ORDER_SENT, steps: ran?.(client) ?? stepping, trash });
+  const commands = sourceCommands({ client, adapter, saveUnsaved: () => Promise.resolve([]), loadOrderSnapshot: ORDER_SENT, steps: stepsOf?.(client) ?? stepping, trash });
   const status = async () => statusNow(adapter, { name: 'Mod', folder: join(onDisk.root, 'mods', 'Mod') });
   const recorded = async (): Promise<Manifest | undefined> => {
     const read = await manifestIn(join(onDisk.root, 'mods', 'Mod'));
