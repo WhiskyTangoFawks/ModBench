@@ -270,7 +270,8 @@ internal static class PluginEndpoints
                 "Refused, writing nothing, as compile refuses, where its mod's plugin source compiles to it, and over a file at its path, its " +
                 "name compared without case, unless replace, which sets the file aside and names it on the notification stream for the " +
                 "client to trash. Written into the folder build names when build names its origin's mod, as that build's output, " +
-                "which the record index reads once the build puts it in place. Answers compile's diagnostics.")
+                "which the record index reads once the build puts it in place; there replace replaces each file of its name in any " +
+                "case, as the build's own output, setting nothing aside. Answers compile's diagnostics.")
             .Produces<PatchMade>()
             .ProducesProblem(400)
             .ProducesProblem(404)

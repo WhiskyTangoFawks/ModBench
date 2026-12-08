@@ -77,6 +77,26 @@ public sealed class PreparedPluginSave : IDisposable
         }
     }
 
+    /// <summary>The plugin put in place as <see cref="Commit"/> puts it, each file of its name spelled otherwise first removed, so
+    /// it replaces every one: null, else why the file system refused.</summary>
+    public string? CommitReplacing(OwnWriteMark mark)
+    {
+        var folder = Path.GetDirectoryName(_finalPath) ?? throw new InvalidOperationException($"Expected '{_finalPath}' to have a parent directory.");
+        var others = PluginFolder.AllHeldAt(_finalPath).Where(held => held != Path.GetFileName(_finalPath))
+            .Select(held => Path.GetFullPath(Path.Combine(folder, held))).ToList();
+        mark.RequireFile(Path.GetFullPath(_finalPath));
+        others.ForEach(mark.RequireFile);
+        try
+        {
+            others.ForEach(File.Delete);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return ex.Message;
+        }
+        return Commit(mark, _ => false);
+    }
+
     /// <summary>The binary put in place, the file of its name in any case first set aside in a new folder beside it: null,
     /// else why the file system refused, the file put back.</summary>
     public string? CommitSettingAside(OwnWriteMark mark)
