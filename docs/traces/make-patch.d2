@@ -27,7 +27,7 @@ instance: @../../spec/architecture/target-architecture.modbench_data.instance
 scripts -> http: "make patch: name, origin, records, whether to replace" {class: edit}
 http -> commands: envelope {class: edit}
 commands -> sourceadapter: "whether the place's plugin source holds the plugin" {class: compile}
-sourceadapter -> commands: "held, or not" {class: compile}
+sourceadapter -> commands: "held, not, or why it is unreadable" {class: compile}
 commands -> recordindex: "the winning copy of each record whose type or container is not given" {class: query}
 recordindex -> commands: "its plugin, or why it cannot say" {class: query}
 commands."lay out the records; check them as compile does"
@@ -45,7 +45,7 @@ instanceadapter -> instance: "the trash" {class: compile}
 commands -> http: "applied, with the diagnostics" {class: edit}
 http -> scripts: "200: the plugin and the diagnostics" {class: edit}
 
-refused: "refused before any write: as compile refuses, plugin source already there, or a file at the path not asked to replace" {
+refused: "refused before any write: as compile refuses, plugin source already there or unreadable, or a file at the path not asked to replace" {
   commands -> http: the refusal {class: edit}
   http -> scripts: the refusal {class: edit}
 }

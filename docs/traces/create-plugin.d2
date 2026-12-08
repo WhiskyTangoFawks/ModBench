@@ -34,10 +34,11 @@ client -> http: envelope {class: query}
 http -> recordindex: envelope {class: query}
 recordindex -> sourceadapter: "the load order's places: whether each one's plugin source holds it" {class: query}
 source -> sourceadapter: "the plugin source's folders" {class: query}
-sourceadapter -> recordindex: "those places" {class: query}
-recordindex -> http: "those places, or why it cannot say" {class: query}
-http -> client: "those places, or why it cannot say" {class: query}
-client -> plugins: "those places" {class: query}
+sourceadapter -> recordindex: "those places, and each whose plugin source is unreadable, with why" {class: query}
+recordindex -> http: "those places, each unreadable one with why, or why it cannot say" {class: query}
+http -> client: "those places, each unreadable one with why, or why it cannot say" {class: query}
+client -> plugins: "those places, each unreadable one with why" {class: query}
+plugins."the pick leaves out each of those places, and warns of each unreadable one"
 plugins -> client: "create: origin, name, folder" {class: edit}
 client -> http: envelope {class: edit}
 http -> commands: envelope {class: edit}
