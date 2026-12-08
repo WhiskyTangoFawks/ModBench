@@ -1,5 +1,5 @@
 // source.md, Build, story 10: what a build's swap leaves on disk, so it, or a recovery after it was cut off, puts the
-// folder it set aside back, and a recovery tells a done swap from one cut off.
+// folder it set aside back, and a recovery tells a done swap apart.
 
 import { mkdir, readdir, readFile, readlink, rename as fsRename, stat } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';

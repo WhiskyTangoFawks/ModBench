@@ -276,9 +276,8 @@ const hashIn = (folder: FolderValue, path: string): string | undefined => {
   return read?.kind === 'read' ? read.answer.hash : undefined;
 };
 
-// source.md, Build, stories 10 and 20: the build's folder takes the mod folder's place at once, then the old files it
-// replaced or removed go to the trash from the cache folder, so the mod folder changes once, or the old folder goes
-// back when they cannot.
+// source.md, Build, stories 10 and 20: the build takes the mod folder's place at once, then its old folder goes to the
+// trash from the cache folder, so the mod folder changes once, or goes back when it cannot.
 async function finished(deps: BuildDeps, mod: SourceModToBuild, built: string, { outcome, made }: Ran): Promise<Finished> {
   const unfinished = (why: string, strandedAt?: string): Finished =>
     ({ landed: { ...outcome, failure: `${clause(why)}.` }, ...strandedAt === undefined ? {} : { strandedAt } });
