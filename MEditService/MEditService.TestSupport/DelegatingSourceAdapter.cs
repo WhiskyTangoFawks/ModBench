@@ -66,6 +66,8 @@ public abstract class DelegatingSourceAdapter(ISourceAdapter inner) : ISourceAda
 
     public virtual string FileIn(string sourceFolder, string path) => inner.FileIn(sourceFolder, path);
 
+    public virtual Answer<PluginStrings, SourceFailure> StringsBeside(string pluginPath, GameRelease release) => inner.StringsBeside(pluginPath, release);
+
     public virtual Answer<SourceToBuild, SourceFailure> SourceToBuild(string sourceFolder, IReadOnlyList<string> read) =>
         inner.SourceToBuild(sourceFolder, read);
 
