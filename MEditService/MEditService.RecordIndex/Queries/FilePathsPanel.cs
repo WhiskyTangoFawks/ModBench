@@ -17,7 +17,7 @@ internal static class FilePathsPanel
         var stopped = index.SourceFileFailures.ToLookup(failure => failure.Plugin, PluginAddress.Comparer);
         var states = index.ReadStates();
         var named = reads.GetDocumentNames(only, RecordResults.KeysOf(asked)).ToLookup(found => found.Plugin, found => found.Row, PluginAddress.Comparer);
-        (PluginFilePaths, IReadOnlyDictionary<string, List<string>>) Placed(RegisteredPlugin plugin)
+        (PluginFilePaths, IReadOnlyDictionary<string, List<string>>) Answered(RegisteredPlugin plugin)
         {
             if (derivations[plugin.Key] == DerivedFrom.BinaryForUnreadableSource)
                 return (Unplaced(plugin, states.WhyUnreadable(plugin, source).Reason), NoUnread);
@@ -34,7 +34,7 @@ internal static class FilePathsPanel
                 .Select(plugin =>
                 {
                     cancel.ThrowIfCancellationRequested();
-                    var (paths, unreadOf) = Placed(plugin);
+                    var (paths, unreadOf) = Answered(plugin);
                     // The rows stand, and the files that stopped the read stay named beside the reason (common.md, States, story 6).
                     var state = states.Of(plugin.Key);
                     return RecordResults.Of(
@@ -80,6 +80,5 @@ internal static class FilePathsPanel
         return (new(plugin.Key, paths, scripts, unread), unreadOf);
     }
 
-    // A plugin whose records cannot be placed names why on its unread list, as each record that cannot be placed does.
     private static PluginFilePaths Unplaced(RegisteredPlugin plugin, string reason) => new(plugin.Key, [], [], [reason]);
 }

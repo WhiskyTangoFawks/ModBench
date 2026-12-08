@@ -111,8 +111,8 @@ internal static class ProblemsPanel
             .Where(problem => stopped.All(failure => failure.SourceRelativePath != problem.SourceRelativePath))
             .Select(problem => new SourceProblem(problem.FormKey, null, null, problem.SourceRelativePath, problem.Message));
 
-    // A row that cannot be placed is a problem on the plugin file, its header, when the tree places that; else it joins the
-    // answer's failure. A read showing its last good read says why (common.md, States, story 6).
+    // A row that cannot be placed is on the plugin file, its header, as common.md's Reporting puts a problem on the file it
+    // concerns; with no header placed, it joins the answer's failure.
     private static PluginProblems ProblemsOf(
         PluginAddress plugin, PluginReadState read, string? headerPath, List<SourceProblem> stoppedAt,
         List<(MissingReferenceOnFile Row, SourceProblem? Placed)> rows, string? headerPlacementFailure)
@@ -120,8 +120,9 @@ internal static class ProblemsPanel
         var problems = new List<SourceProblem>(stoppedAt);
         problems.AddRange(rows.Select(row => row.Placed).OfType<SourceProblem>());
         var unplaced = rows.Where(row => row.Placed is null).Select(row => row.Row).ToList();
-        List<string> unfiled = headerPath is null ? [.. unplaced.Select(row => row.Failure).OfType<string>()] : [];
-        if (headerPath is not null) problems.AddRange(unplaced.Select(row => new SourceProblem(
+        List<string> unfiled = [];
+        if (headerPath is null) unfiled.AddRange(unplaced.Select(row => row.Failure).OfType<string>());
+        else problems.AddRange(unplaced.Select(row => new SourceProblem(
             row.Reference.FormKey, row.Reference.TargetFormKey, row.Reference.FieldPath, headerPath, $"{row.Reference.FieldPath}: {row.Failure}")));
         if (headerPlacementFailure is not null) unfiled.Add(headerPlacementFailure);
 

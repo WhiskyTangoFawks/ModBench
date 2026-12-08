@@ -32,7 +32,7 @@ public sealed record PluginResponse(
     // at all (IsImmutable tells the two apart).
     bool HasPluginSource,
     // HasParseFailure: whether this plugin holds a record Mutagen could not read. The plugin-level
-    // load failure (LoadOrderStatus.Failures) stays its own channel for a file that never indexed.
+    // load failure (LoadOrderStatus.Failures) stays its own channel for a plugin file that failed to read.
     bool HasParseFailure,
     // plugins.md, A row, Plugin: a built plugin whose records are its plugin file's because its plugin
     // source is missing or cannot be read. Null when the plugin source reads.

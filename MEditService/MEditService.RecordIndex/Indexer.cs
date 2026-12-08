@@ -102,15 +102,21 @@ internal sealed class Indexer : IDisposable
 
     private (long Version, LoadOrderState State, string? Message, bool Validating) _told;
 
+    // Taken before _lock: the publishers take their statuses in the order they tell them.
+    private readonly Lock _publishing = new();
+
     // Every site that changes what Status reports calls this after. A status counts as told
     // only once Publish returns. Its status hashes files, so it is never called under _lock.
     private void PublishStatus()
     {
-        var status = Status;
-        lock (_lock)
+        lock (_publishing)
         {
-            _notifications?.Publish(new LoadOrderStatusNotification(status));
-            _told = (status.Version, status.State, status.Message, status.Validating);
+            var status = Status;
+            lock (_lock)
+            {
+                _notifications?.Publish(new LoadOrderStatusNotification(status));
+                _told = (status.Version, status.State, status.Message, status.Validating);
+            }
         }
     }
 
@@ -326,35 +332,40 @@ internal sealed class Indexer : IDisposable
     }
 
     /// <summary>Assembled from live state rather than cached, so it cannot drift from the reconcile it describes; its failures
-    /// are the file failures standing now (PluginReadStates, ADR-0013). It hashes files, so it takes _lock only after.</summary>
+    /// are the file failures standing now (PluginReadStates, ADR-0013). It hashes files, so it takes _lock only after, and
+    /// again when the scope changed meanwhile.</summary>
     public LoadOrderStatus Status
     {
         get
         {
-            var standing = ReadStatesOf(out var current).FileFailures;
-            lock (_lock)
+            while (true)
             {
-                // Whatever this attempt still holds, usually nothing, since a refused open leaves
-                // EnsureScope holding nothing new, with State/Message overlaid rather than
-                // discarded, so a mid-reconcile unknown failure keeps reporting what had landed.
-                LoadOrderStatus held;
-                if (current is null)
+                var standing = ReadStatesOf(out var current).FileFailures;
+                lock (_lock)
                 {
-                    held = _closedForRebuild is { } rebuilding
-                        ? new LoadOrderStatus(LoadOrderState.Reconciling, rebuilding.Planned, rebuilding.Active, [], false, [], Version: _standing.Version)
-                        : LoadOrderStatus.None with { Version = _standing.Version };
-                }
-                else
-                {
-                    var state = _conflictsComputed && !_validating ? LoadOrderState.Ready : LoadOrderState.Reconciling;
-                    held = new LoadOrderStatus(state, _plannedCount, _activeCount, [.. _indexed], _conflictsComputed, standing, Version: _standing.Version, Validating: ValidationAsked());
-                }
+                    if (!ReferenceEquals(current, _scope)) continue;
+                    // Whatever this attempt still holds, usually nothing, since a refused open leaves
+                    // EnsureScope holding nothing new, with State/Message overlaid rather than
+                    // discarded, so a mid-reconcile unknown failure keeps reporting what had landed.
+                    LoadOrderStatus held;
+                    if (current is null)
+                    {
+                        held = _closedForRebuild is { } rebuilding
+                            ? new LoadOrderStatus(LoadOrderState.Reconciling, rebuilding.Planned, rebuilding.Active, [], false, [], Version: _standing.Version)
+                            : LoadOrderStatus.None with { Version = _standing.Version };
+                    }
+                    else
+                    {
+                        var state = _conflictsComputed && !_validating ? LoadOrderState.Ready : LoadOrderState.Reconciling;
+                        held = new LoadOrderStatus(state, _plannedCount, _activeCount, [.. _indexed], _conflictsComputed, standing, Version: _standing.Version, Validating: ValidationAsked());
+                    }
 
-                if (_standing.HeldElsewhere is { } heldElsewhere)
-                    return held with { State = LoadOrderState.HeldElsewhere, Message = heldElsewhere };
-                if ((_standing.Failure ?? _standing.ReReadFailure) is { } failure)
-                    return held with { State = LoadOrderState.Failed, Message = failure };
-                return held;
+                    if (_standing.HeldElsewhere is { } heldElsewhere)
+                        return held with { State = LoadOrderState.HeldElsewhere, Message = heldElsewhere };
+                    if ((_standing.Failure ?? _standing.ReReadFailure) is { } failure)
+                        return held with { State = LoadOrderState.Failed, Message = failure };
+                    return held;
+                }
             }
         }
     }
