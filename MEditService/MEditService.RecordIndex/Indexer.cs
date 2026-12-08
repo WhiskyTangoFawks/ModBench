@@ -339,34 +339,39 @@ internal sealed class Indexer : IDisposable
             while (true)
             {
                 var standing = ReadStatesOf(out var current).FileFailures;
+                // Failures hashed from a scope since closed or replaced are not this status's.
                 lock (_lock)
                 {
-                    // Failures hashed from a scope since replaced are not this status's: they are taken again.
-                    if (!ReferenceEquals(_scope, current)) continue;
-                    // Whatever this attempt still holds, usually nothing, since a refused open leaves
-                    // EnsureScope holding nothing new, with State/Message overlaid rather than
-                    // discarded, so a mid-reconcile unknown failure keeps reporting what had landed.
-                    LoadOrderStatus held;
-                    if (current is null)
-                    {
-                        held = _closedForRebuild is { } rebuilding
-                            ? new LoadOrderStatus(LoadOrderState.Reconciling, rebuilding.Planned, rebuilding.Active, [], false, [], Version: _standing.Version)
-                            : LoadOrderStatus.None with { Version = _standing.Version };
-                    }
-                    else
-                    {
-                        var state = _conflictsComputed && !_validating ? LoadOrderState.Ready : LoadOrderState.Reconciling;
-                        held = new LoadOrderStatus(state, _plannedCount, _activeCount, [.. _indexed], _conflictsComputed, standing, Version: _standing.Version, Validating: ValidationAsked());
-                    }
-
-                    if (_standing.HeldElsewhere is { } heldElsewhere)
-                        return held with { State = LoadOrderState.HeldElsewhere, Message = heldElsewhere };
-                    if ((_standing.Failure ?? _standing.ReReadFailure) is { } failure)
-                        return held with { State = LoadOrderState.Failed, Message = failure };
-                    return held;
+                    if (ReferenceEquals(_scope, current)) return StatusOf(current, standing);
                 }
             }
         }
+    }
+
+    // Under _lock.
+    private LoadOrderStatus StatusOf(OpenScope? current, IReadOnlyList<PluginLoadFailure> standing)
+    {
+        // Whatever this reconcile attempt still holds, usually nothing, since a refused open leaves
+        // EnsureScope holding nothing new, with State/Message overlaid rather than
+        // discarded, so a mid-reconcile unknown failure keeps reporting what had landed.
+        LoadOrderStatus held;
+        if (current is null)
+        {
+            held = _closedForRebuild is { } rebuilding
+                ? new LoadOrderStatus(LoadOrderState.Reconciling, rebuilding.Planned, rebuilding.Active, [], false, [], Version: _standing.Version)
+                : LoadOrderStatus.None with { Version = _standing.Version };
+        }
+        else
+        {
+            var state = _conflictsComputed && !_validating ? LoadOrderState.Ready : LoadOrderState.Reconciling;
+            held = new LoadOrderStatus(state, _plannedCount, _activeCount, [.. _indexed], _conflictsComputed, standing, Version: _standing.Version, Validating: ValidationAsked());
+        }
+
+        if (_standing.HeldElsewhere is { } heldElsewhere)
+            return held with { State = LoadOrderState.HeldElsewhere, Message = heldElsewhere };
+        if ((_standing.Failure ?? _standing.ReReadFailure) is { } failure)
+            return held with { State = LoadOrderState.Failed, Message = failure };
+        return held;
     }
 
     public long Sequence => _scope?.Store.Sequence ?? 0;
