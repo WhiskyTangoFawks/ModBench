@@ -737,7 +737,8 @@ export interface TakenNames {
 
 export interface InstanceAdapter extends DataFileReads {
   /** The instance in one generation, reading again what `reread` asks for, held against `landed`. An empty mod order is
-   *  read again after a settle. The first, and each while a problem stands, recovers cut-off swaps (ADR-0003). */
+   *  read again after a settle. The first recovers cut-off swaps (ADR-0003); later ones clear problems whose cause is
+   *  gone. */
   reading(reread?: Reread, landed?: InstanceReading): Promise<InstanceReading>;
   /** The profile the mod manager's configuration selects now. */
   activeProfile(): Promise<string>;
