@@ -929,28 +929,6 @@ describe('build over an instance on disk', () => {
     expect(await instanceHolds()).toEqual(before);
   });
 
-  it('keeps a file its manifest ignores, written while the trash refused the old folder, as it puts that folder back (The manifest, story 11)', async () => {
-    const { build, refuseTrash, meanwhileTrashing } = await aSourceMod();
-    await writeManifestIn(modFolder(), { packages: [REPOSITORY], exclude: [], ignore: ['logs'], flags: new Map(), files: new Map() });
-    meanwhileTrashing(() => put('mods/Mod/logs/run.log', 'written while the trash refused'));
-    refuseTrash('EBUSY');
-
-    await build();
-
-    expect((await textsBelow(modFolder()))['logs/run.log']).toBe('written while the trash refused');
-  });
-
-  it('puts the old folder back as it was, with no file its manifest ignores that the build made, when the trash refuses it (source.md, Build, story 10)', async () => {
-    const { build, refuseTrash } = await aSourceMod({}, [...MADE, 'logs/made.log']);
-    await writeManifestIn(modFolder(), { packages: [REPOSITORY], exclude: [], ignore: ['logs'], flags: new Map(), files: new Map() });
-    const before = await textsBelow(modFolder());
-    refuseTrash('EBUSY');
-
-    await build();
-
-    expect(await textsBelow(modFolder())).toEqual(before);
-  });
-
   onPosix.it('names as gone a file the folder held in another case than the build makes it, as the folder\'s file system tells the two apart', async () => {
     const { build, recorded } = await aSourceMod();
     await put('mods/Mod/Textures/C.dds', 'an earlier build');

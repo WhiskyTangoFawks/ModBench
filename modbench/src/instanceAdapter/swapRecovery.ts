@@ -18,7 +18,6 @@ const KEPT = Symbol('kept');
 
 type Recovery = typeof KEPT | { readonly problem: string } | { readonly why: string; readonly at?: string } | { readonly putBack?: string; readonly at?: string };
 
-// A done swap's old folder is there when the trash did not take it, or the user restored it from the trash.
 const OLD_FILES = { problem: 'A build took the mod folder\'s place. The files it replaced are here: the trash did not take them, or they were restored from it.' };
 
 // A temp a recovery claimed is named for the process that claimed it, by a digest of its identity, so another tells

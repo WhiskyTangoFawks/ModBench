@@ -575,6 +575,14 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     expect([await filesUnder(restored), problems.size]).toEqual([{ 'Mod.esp': 'restored' }, 0]);
   });
 
+  it('puts back no folder no swap recorded, naming why', async () => {
+    const { adapter, folder } = building();
+    const restored = join(dirname(folder), '.medit_tmp_2000000000_build-a', '.medit_tmp_2000000000_old-b', 'Mod');
+    await mkdir(restored, { recursive: true });
+
+    expect([await adapter.unswapFolder(folder, restored), await filesUnder(folder)]).toEqual([`'${restored}' is no folder a swap set aside`, AS_IT_WAS]);
+  });
+
   it('is undone whole, each unchanged file moved back out of the mod folder, when it cannot record that the build took the mod folder\'s place', async () => {
     const { adapter, folder } = building();
     const built = await adapter.buildFolderFor(folder);

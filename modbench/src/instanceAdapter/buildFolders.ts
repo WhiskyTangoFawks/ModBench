@@ -102,7 +102,7 @@ export function buildFoldersOn(machine: Pick<Machine, 'processIdentity'>, proble
       if (swap === undefined || swap === UNRECORDED) return `'${aside}' is no folder a swap set aside`;
       if ('why' in swap) return swap.why;
       // Undone, it is cut off again until it is back, so a recovery finishes it.
-      if (swap.done) await renameOver(fsRename, join(dirname(aside), SWAPPED), join(dirname(aside), RECORD));
+      await renameOver(fsRename, join(dirname(aside), SWAPPED), join(dirname(aside), RECORD));
       return await reverted(aside, await placeOf(modFolder), swap.record);
     } catch (err) {
       return errorMessage(err);
