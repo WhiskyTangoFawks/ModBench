@@ -119,8 +119,8 @@ internal static class GitCli
     {
         using var process = Start(psi, at);
         using var stopping = cancel.Register(() => process.Kill(entireProcessTree: true));
-        // Closed once written. Git otherwise inherits this process's stdin, the extension's pipe, which never reaches
-        // EOF, and on Windows git hangs at start on a stdin this process is reading.
+        // Closed once written. Git otherwise inherits this process's stdin, which may never reach EOF, and on Windows
+        // git hangs at start on a stdin this process is reading.
         process.StandardInput.Write(input);
         process.StandardInput.Close();
 
