@@ -436,6 +436,19 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     expect([Object.values(await filesUnder(left)), problems.get(left)?.[0]?.message]).toEqual([expect.arrayContaining(['old']), expect.stringContaining(why)]);
   });
 
+  it('asks no process\'s identity at a later reading while a problem on what a swap cut off set aside stands (Usable first)', async () => {
+    const processIdentity = vi.fn<Machine['processIdentity']>().mockResolvedValue(undefined);
+    const { adapter, folder, problems } = building({ processIdentity });
+    const left = await cutOffAfter(adapter, folder, TO_ASIDE);
+    await mkdir(folder);
+    await adapter.reading();
+    processIdentity.mockClear();
+
+    await adapter.reading();
+
+    expect([problems.has(left), processIdentity.mock.calls]).toEqual([true, []]);
+  });
+
   it('takes the problem off the folder a swap cut off set aside at the next reading once it is gone', async () => {
     const { adapter, folder, problems } = building();
     const left = await cutOffAfter(adapter, folder, TO_ASIDE);
