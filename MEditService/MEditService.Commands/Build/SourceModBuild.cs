@@ -198,7 +198,9 @@ internal sealed class SourceModBuild
         {
             var at = _source.FileIn(mod.SourceFolder, name);
             if (!_plugins.Exists(at)) return Refused(BuildRefusal.NotDecompiled, $"'{mod.SourceFolder}' holds no '{name}' to decompile.");
-            var plugin = new RegisteredPlugin(name, mod.Name, at, provider, Line: null, PluginStrings.None);
+            if (!_source.StringsBeside(at, loadOrder.GameRelease).Holds(out var strings, out var unread))
+                return Refused(BuildRefusal.SourceUnreadable, unread.Reason);
+            var plugin = new RegisteredPlugin(name, mod.Name, at, provider, Line: null, strings);
             var read = await _decompiler.DecompileAsync(loadOrder, plugin, mod.SourceFolder, onParsed: () => { }, CancellationToken.None);
             if (read.Source is not { } source) return Refused(BuildRefusal.NotDecompiled, read.Message);
             decompiled.Add((plugin, source));
