@@ -576,7 +576,7 @@ public class HeaderIndexingTests
 public sealed class HeldPluginsTests
 {
     private static Dictionary<PluginAddress, PluginResponse> Opened(OpenedIndex held) =>
-        held.Queries.GetPlugins().Value().ToDictionary(row => row.KeyOf(), row => row, PluginAddress.Comparer);
+        held.Queries.GetPlugins().Value().Where(row => row.Header is not null).ToDictionary(row => row.KeyOf(), row => row, PluginAddress.Comparer);
 
     [Fact]
     public void AnUnparseableOverriddenPlugin_TheFailureNamesTheOverriddenPluginsOrigin()
@@ -760,26 +760,33 @@ public sealed class PluginReadStateTests : IDisposable
             told.Notifications.Skip(toldBefore).OfType<LoadOrderStatusNotification>(), status => status.Status.Failures.Count > 0);
     }
 
-    public enum Outcome { Read, FirstReadFailed, LaterReadFailed }
+    public enum Outcome { Read, FailedToOpen, ChangedSinceItFailedToOpen, FirstReadFailed, LaterReadFailed }
 
     [Theory]
-    [InlineData(Outcome.Read, ReadStage.Read)]
-    [InlineData(Outcome.FirstReadFailed, ReadStage.FirstReadFailed)]
-    [InlineData(Outcome.LaterReadFailed, ReadStage.ShowingLastGoodRead)]
-    public void APluginRow_CarriesTheStateOfItsRead_AndTheReasonForItsFailure(Outcome outcome, ReadStage stage)
+    [InlineData(Outcome.Read, ReadStage.Read, true)]
+    [InlineData(Outcome.FailedToOpen, ReadStage.FirstReadFailed, false)]
+    [InlineData(Outcome.ChangedSinceItFailedToOpen, ReadStage.NotReadYet, false)]
+    [InlineData(Outcome.FirstReadFailed, ReadStage.FirstReadFailed, true)]
+    [InlineData(Outcome.LaterReadFailed, ReadStage.ShowingLastGoodRead, true)]
+    public void APluginRow_CarriesTheStateOfItsRead_TheReasonForItsFailure_AndAHeaderOnlyWhereOneWasRead(
+        Outcome outcome, ReadStage stage, bool headerRead)
     {
+        var plugin = Named("Fine.esp");
         var failing = new FailsToOpen(PluginFailures.Unparsed(), atOpen: opened =>
             outcome == Outcome.FirstReadFailed || (outcome == Outcome.LaterReadFailed && opened > 1));
-        using var index = Indexes.Reconciled(_fixture.DataFolder, [Named("Fine.esp")], _fixture.InstanceRoot, adapter: failing);
+        if (outcome is Outcome.FailedToOpen or Outcome.ChangedSinceItFailedToOpen) File.WriteAllText(plugin.Path, "not a plugin");
+        using var index = Indexes.Reconciled(_fixture.DataFolder, [plugin], _fixture.InstanceRoot, adapter: failing);
+        if (outcome == Outcome.ChangedSinceItFailedToOpen) File.WriteAllText(plugin.Path, "another thing that is not a plugin");
         if (outcome == Outcome.LaterReadFailed)
         {
-            PluginBinaries.Rewrite(Named("Fine.esp").Path, mod => mod.Npcs.AddNew("Rewritten"));
+            PluginBinaries.Rewrite(plugin.Path, mod => mod.Npcs.AddNew("Rewritten"));
             index.NextCheckThatMayFailUntil(() => index.Status.Failures.Count > 0, "the later read's failure");
         }
 
         var row = Assert.Single(index.Queries.GetPlugins().Value());
 
         Assert.Equal(new PluginRead(stage, index.Status.Failures.SingleOrDefault()?.Reason), row.ReadState);
+        Assert.Equal(headerRead, row.Header is not null);
     }
 
     private sealed class HashParksOnce(string path) : DelegatingPluginAdapter(TestAdapters.Mutagen()), IDisposable

@@ -246,7 +246,7 @@ export type ModRepository = 'sourceMod' | 'nonSourceMod';
 export type RecordLoadAnswer =
   | ({
       ok: true;
-      plugins: components['schemas']['PluginResponse'][] | null;
+      plugins: Omit<components['schemas']['PluginResponse'], 'header' | 'readState'>[] | null;
       comparisonComplete: boolean;
       // The words above the grid: the last good read, when a shown plugin mEdit cannot read has one.
       message?: string;

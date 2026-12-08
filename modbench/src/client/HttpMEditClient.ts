@@ -62,6 +62,10 @@ type PostSpec<T> = Writes<T> & Post<T>;
 
 const writtenOf = ({ written }: { readonly written: readonly string[] }): readonly string[] => written;
 
+// Each consumer reads only the plugins whose header mEdit read, as it did before every plugin was a row.
+const headerRead = (rows: components['schemas']['PluginResponse'][] | undefined): PluginMetadata[] =>
+  (rows ?? []).flatMap(({ header, readState: _, ...row }) => (header == null ? [] : [{ ...row, ...header }]));
+
 interface HttpMEditClientDeps {
   /** The process this client is the front of. It spawns the bundled backend unless told otherwise. */
   backend?: Omit<BackendLifecycleOptions, 'onOutput' | 'serilogLevelArgs' | 'log'>;
@@ -821,9 +825,9 @@ class HttpMEditClient implements MEditClient {
 
   getPlugins(plugins?: readonly PluginAddress[], token?: ReadCancellation): Promise<PluginMetadata[] | ReadFailed> {
     if (plugins) {
-      return this.read('POST /plugins/facts', (api, signal) => api.POST('/plugins/facts', { body: { plugins: [...plugins] }, signal }), (data) => data ?? [], { token });
+      return this.read('POST /plugins/facts', (api, signal) => api.POST('/plugins/facts', { body: { plugins: [...plugins] }, signal }), headerRead, { token });
     }
-    return this.read('GET /plugins', (api, signal) => api.GET('/plugins', { signal }), (data) => data ?? [], { token });
+    return this.read('GET /plugins', (api, signal) => api.GET('/plugins', { signal }), headerRead, { token });
   }
 
   getDiagnoses(token?: ReadCancellation): Promise<PluginDiagnosisReport[] | ReadFailed> {

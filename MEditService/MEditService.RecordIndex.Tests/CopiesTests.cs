@@ -616,9 +616,9 @@ public sealed class CompareGoldenTests(CompareGoldenFixture fixture) : IClassFix
     {
         p.Name,
         p.LoadOrderIndex,
-        p.IsLight,
-        p.IsMaster,
-        p.Masters,
+        p.Header?.IsLight,
+        p.Header?.IsMaster,
+        p.Header?.Masters,
         p.IsImmutable,
         p.Origin,
         p.InLoadOrder,
