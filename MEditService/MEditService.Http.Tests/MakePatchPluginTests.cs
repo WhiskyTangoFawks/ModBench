@@ -72,7 +72,7 @@ public sealed class MakePatchPluginApiTests : HostedTests
         var made = await Make(Patch, []);
 
         Assert.Equal(
-            (HttpStatusCode.Conflict, "CompiledPlugin", false),
+            (HttpStatusCode.Conflict, "HoldsPluginSource", false),
             (made.StatusCode, (await made.Body()).GetProperty("refusal").GetString(), File.Exists(Path.Combine(modFolder, Patch))));
     }
 

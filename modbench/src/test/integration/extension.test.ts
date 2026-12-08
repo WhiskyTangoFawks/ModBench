@@ -84,7 +84,7 @@ function mockPlugin(over: Partial<PluginMetadata> & Pick<PluginMetadata, 'name' 
   return {
     isLight: false, isMaster: false, isBlueprint: false, masters: [], isImmutable: false,
     hasMatchingRecords: true,
-    isCompiledPlugin: false,
+    hasPluginSource: false,
     hasParseFailure: false,
     pluginSourceUnreadable: null,
     ...over,
@@ -97,7 +97,7 @@ const MOCK_PLUGINS: MockPlugin[] = [
   mockPlugin({ name: 'TestMod.esp', path: '/data/TestMod.esp', origin: 'Data/', inLoadOrder: true }),
   mockPlugin({ name: 'Other.esp', path: '/data/Other.esp', origin: 'Data/', inLoadOrder: false }),
   mockPlugin({ name: 'Second.esp', path: '/data/Second.esp', origin: 'Data/', inLoadOrder: true }),
-  mockPlugin({ name: COMPILED_PLUGIN, path: `/mods/${COMPILED_PLUGIN_ORIGIN}/${COMPILED_PLUGIN}`, origin: COMPILED_PLUGIN_ORIGIN, inLoadOrder: true, isCompiledPlugin: true }),
+  mockPlugin({ name: COMPILED_PLUGIN, path: `/mods/${COMPILED_PLUGIN_ORIGIN}/${COMPILED_PLUGIN}`, origin: COMPILED_PLUGIN_ORIGIN, inLoadOrder: true, hasPluginSource: true }),
 ];
 const MOCK_RECORD_TYPES = [{ type: 'weap', count: 3, displayName: 'Weapon' }];
 let loadOrderHeld = false;
@@ -130,7 +130,7 @@ const editsAsked: EditAsked[] = [];
 const carriedIn = new Map<string, string>();
 const heldIn = new Map<string, string>();
 type EditAnswer = { status: number; body: unknown };
-const refusedAsNonCompiledPlugin: EditAnswer = { status: 409, body: { refusal: 'PluginNotCompiledPlugin', detail: 'CompiledPlugin.esp is not a compiled plugin, so it is read-only.' } };
+const refusedAsNonCompiledPlugin: EditAnswer = { status: 409, body: { refusal: 'PluginNotBuiltPlugin', detail: 'CompiledPlugin.esp is not a compiled plugin, so it is read-only.' } };
 let answerEdit: (asked: EditAsked) => EditAnswer = () => refusedAsNonCompiledPlugin;
 const deletesAsked: unknown[] = [];
 let answerDelete: EditAnswer = { status: 200, body: { applied: [], refused: [] } };

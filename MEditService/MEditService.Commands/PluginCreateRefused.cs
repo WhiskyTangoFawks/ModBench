@@ -11,7 +11,7 @@ public enum PluginCreateRefusal
 
     /// <summary>The place's plugin source compiles to the plugin, or cannot be read to say it does not, so its next compile could
     /// overwrite what was written.</summary>
-    CompiledPlugin,
+    HoldsPluginSource,
     LightPluginUnsupported,
     NotAPluginFile,
     OriginNotAMod,

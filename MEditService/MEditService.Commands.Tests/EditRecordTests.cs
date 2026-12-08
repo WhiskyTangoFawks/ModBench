@@ -836,7 +836,7 @@ public sealed class FormIdEditTests
 
         var result = mod.EditHandler.SetFormId(mod.Plugin, mod.Npc.ToString(), FreeFormKey);
 
-        Assert.Equal(RecordEditRefusal.PluginNotCompiledPlugin, result.Refusal);
+        Assert.Equal(RecordEditRefusal.PluginNotBuiltPlugin, result.Refusal);
         Assert.Contains("Decompile it", result.Message, StringComparison.Ordinal);
     }
 }
@@ -2171,7 +2171,7 @@ public sealed class EditGatesOverAFakeSourceTests : PluginOverAFakeSource
     {
         var result = SetHeight(Over(new FakeSourceAdapter()), $"ABCDEF:{Plugin.Name}").Outcome;
 
-        Assert.Equal(RecordEditRefusal.PluginNotCompiledPlugin, result.Refusal);
+        Assert.Equal(RecordEditRefusal.PluginNotBuiltPlugin, result.Refusal);
         Assert.Contains("version in git on its mod", result.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("patch", result.Message, StringComparison.OrdinalIgnoreCase);
     }

@@ -28,7 +28,7 @@ describe('RecordPanel — a file whose plugin another mod\'s file overrides', ()
     diffs: [diffNode({ fieldName: 'Name', values: { 'MyMod.esp|ModA': 'File Name', 'Other.esp|ModC': 'Other Name' }, winnerColumn: 'Other.esp|ModC' })],
   });
   const opts: PanelOpts = {
-    plugins: [{ name: 'MyMod.esp', origin: 'ModA', isCompiledPlugin: true }, { name: 'Other.esp', origin: 'ModC', isCompiledPlugin: true }],
+    plugins: [{ name: 'MyMod.esp', origin: 'ModA', hasPluginSource: true }, { name: 'Other.esp', origin: 'ModC', hasPluginSource: true }],
     fileColumn: 'MyMod.esp|ModA', fileOverriddenBy: 'ModB',
     columnStatuses: { 'MyMod.esp|ModA': { label: '(overridden)', reason: 'The game loads ModB’s file instead.' } },
   };
@@ -79,7 +79,7 @@ describe('RecordPanel — the file\'s column', () => {
     ],
     diffs: [diffNode({ fieldName: 'Name', values: { 'MyMod.esp|ModA': 'File Name', 'Other.esp|ModB': 'Other Name' }, winnerColumn: 'Other.esp|ModB' })],
   });
-  const bothCompiledPlugin = [{ name: 'MyMod.esp', origin: 'ModA', isCompiledPlugin: true }, { name: 'Other.esp', origin: 'ModB', isCompiledPlugin: true }];
+  const bothCompiledPlugin = [{ name: 'MyMod.esp', origin: 'ModA', hasPluginSource: true }, { name: 'Other.esp', origin: 'ModB', hasPluginSource: true }];
   const headerOf = (plugin: string) => required(screen.getByText(plugin).closest('th'), `${plugin}'s header`);
 
   beforeEach(() => { vi.stubGlobal('mEditFormKey', '000001:Fallout4.esm'); });
@@ -316,8 +316,8 @@ describe('RecordPanel — a column whose record failed to parse stays in the gri
   });
 
   const plugins = [
-    { name: 'Broken.esp', isImmutable: false, isCompiledPlugin: true },
-    { name: 'Good.esp', isImmutable: false, isCompiledPlugin: true },
+    { name: 'Broken.esp', isImmutable: false, hasPluginSource: true },
+    { name: 'Good.esp', isImmutable: false, hasPluginSource: true },
   ];
 
   beforeEach(() => vi.stubGlobal('mEditFormKey', '000001:Broken.esp'));
@@ -404,7 +404,7 @@ describe('RecordPanel — several records side by side', () => {
     ],
     diffs: [diffNode({ fieldName: 'Name', values: { '0#A.esp': 'Gun Name', '1#A.esp': 'Ammo Name' }, winnerColumn: '1#A.esp' })],
   });
-  const compiledPlugin = [{ name: 'A.esp', isCompiledPlugin: true }];
+  const compiledPlugin = [{ name: 'A.esp', hasPluginSource: true }];
 
   beforeEach(() => { vi.stubGlobal('mEditFormKey', GUN); });
   afterEach(() => vi.unstubAllGlobals());

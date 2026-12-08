@@ -65,7 +65,7 @@ describe('HttpMEditClient — what each verb sends and reads', () => {
       ...same(createdRecord), path: '/plugins/MyPatch.esp/create-record-changes',
       body: { origin: 'ModA', recordType: 'cell', container: '000800:MyPatch.esp', position: { x: 1, y: -2 } } },
     { name: 'getDeleteChanges', verb: (c) => c.getDeleteChanges([kept, nonCompiledPlugin, gone]),
-      answer: { applied: [keptChanges, goneChanges], refused: [{ item: nonCompiledPlugin, refusal: 'PluginNotCompiledPlugin', message: 'Other.esp is not a compiled plugin.' }] },
+      answer: { applied: [keptChanges, goneChanges], refused: [{ item: nonCompiledPlugin, refusal: 'PluginNotBuiltPlugin', message: 'Other.esp is not a compiled plugin.' }] },
       reads: { applied: [keptChanges, goneChanges], refused: [{ item: nonCompiledPlugin, reason: 'Other.esp is not a compiled plugin.' }] },
       path: '/records/delete-changes', body: { records: [kept, nonCompiledPlugin, gone] } },
     { name: 'createPlugin', verb: (c) => c.createPlugin(newPlugin, '/mods/ModA', '/source/ModA', ['Small']), answer: { plugin: newPlugin, written: WRITTEN }, reads: newPlugin,
@@ -466,8 +466,8 @@ describe('HttpMEditClient — what each verb sends and reads', () => {
     const notCompiledPlugin = 'MyPatch.esp is not a compiled plugin, so it is read-only.';
     const detail = 'No load order has been received.';
     const refusals = [
-      [409, { refusal: 'PluginNotCompiledPlugin', detail: notCompiledPlugin }, 'PluginNotCompiledPlugin', notCompiledPlugin],
-      [422, { refusal: 'PluginNotCompiledPlugin', detail: notCompiledPlugin }, 'PluginNotCompiledPlugin', notCompiledPlugin],
+      [409, { refusal: 'PluginNotBuiltPlugin', detail: notCompiledPlugin }, 'PluginNotBuiltPlugin', notCompiledPlugin],
+      [422, { refusal: 'PluginNotBuiltPlugin', detail: notCompiledPlugin }, 'PluginNotBuiltPlugin', notCompiledPlugin],
       [422, { refusal: 'SourceAccessFailed', detail: 'Could not write the source file for 000800:MyPatch.esp: Access denied.' }, 'SourceAccessFailed', 'Could not write the source file for 000800:MyPatch.esp: Access denied.'],
       [503, { detail, refusal: 'NoLoadOrder' }, 'NoLoadOrder', detail],
     ] as const;

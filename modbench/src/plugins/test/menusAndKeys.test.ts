@@ -20,7 +20,7 @@ import { FOUND, SOME_MOD, Scene, heldNamed, linesOf, scene, valueOf } from './tr
 import { found } from './viewScene';
 import { PLUGIN0, browsing, makeClient, makeRecord, oneSubBlock, rowsBeneath } from './recordScene';
 
-const COMPILED = { isCompiledPlugin: true };
+const COMPILED = { hasPluginSource: true };
 const PI = { name: 'Pi.esp', origin: 'ModZ' };
 const RHO = { name: 'Rho.esp', origin: 'ModZ' };
 const diagnosed = ({ name, origin }: { name: string; origin: string }, repairedWith: { name: string; origin: string }[] | null) =>
@@ -573,7 +573,7 @@ describe('the row states its conditions', () => {
 
   it('states an editable plugin in a source mod', async () => {
     const made = scene(valueOf(linesOf('A.esp'), { listedSourceMods: new Set([SOME_MOD]) }));
-    await made.reconciled([heldNamed('A.esp', { isCompiledPlugin: true })]);
+    await made.reconciled([heldNamed('A.esp', { hasPluginSource: true })]);
 
     expect(await flags(made)).toEqual(['plugin', 'enabled', 'inSourceMod', 'compiledPlugin', 'editable']);
   });

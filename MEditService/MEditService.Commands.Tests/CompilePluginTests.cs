@@ -137,7 +137,7 @@ public sealed class CompilePluginHandlerTests : IDisposable
         var refused = Assert.Single((await _mod.CompileHandler.CompileAsync([_mod.Plugin])).Value().Refused);
 
         Assert.Equal(
-            (CompileRefusal.PluginNotCompiledPlugin, $"{CompileFixture.PluginName} has no plugin source, so it cannot be compiled."),
+            (CompileRefusal.PluginNotBuiltPlugin, $"{CompileFixture.PluginName} has no plugin source, so it cannot be compiled."),
             (refused.Refusal, refused.Message));
     }
 

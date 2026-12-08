@@ -53,7 +53,7 @@ internal sealed class RecordQueries(
             return new(plugin.Name, plugin.Path, loadOrderIndex, content.IsLight, content.IsMaster, content.IsBlueprint,
                 content.Masters, IsImmutable: snapshot.ProviderOf(plugin.Key) == PluginProvider.Game, plugin.Origin,
                 InLoadOrder: loadOrderIndex is not null, hasMatchingRecords,
-                IsCompiledPlugin: derivedFrom?.HasPluginSource() ?? false,
+                HasPluginSource: derivedFrom?.HasPluginSource() ?? false,
                 HasParseFailure: parseFailures.Contains(plugin.Key),
                 PluginSourceUnreadable: derivedFrom == DerivedFrom.BinaryForUnreadableSource ? WhyUnreadable(plugin) : null,
                 _index.LaterReadFailure(plugin.Key)?.Select(SourceProblem.StoppedAt).ToList(),

@@ -24,7 +24,7 @@ export function pluginMetadataFixture(overrides: Partial<PluginMetadata> & { nam
     origin: 'SomeMod',
     inLoadOrder: true,
     hasMatchingRecords: true,
-    isCompiledPlugin: false,
+    hasPluginSource: false,
     hasParseFailure: false,
     pluginSourceUnreadable: null,
     ...overrides,

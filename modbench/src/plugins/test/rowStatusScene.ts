@@ -7,7 +7,7 @@ export const B = { name: 'B.esp', origin: 'SomeMod' };
 export type Facts = ReturnType<typeof factsOver>;
 export type Tell = (facts: Facts) => Promise<void>;
 export type RowScene = readonly [readonly Shown[], Tell, string?];
-export const held = (overrides: Partial<PluginMetadata> = {}): PluginMetadata => pluginMetadataFixture({ name: 'A.esp', isCompiledPlugin: true, ...overrides });
+export const held = (overrides: Partial<PluginMetadata> = {}): PluginMetadata => pluginMetadataFixture({ name: 'A.esp', hasPluginSource: true, ...overrides });
 export const failure = (reason: string, address = A): PluginLoadFailure => ({ ...address, reason });
 export const missingMaster = (ghost: string) => `"${ghost}" is a master of "A.esp", and is missing or not active.`;
 export const MASTER_FLAG_LINE = 'Error: "A.esp" loads as a master, by its master flag or its extension, so the game loads it before "B.esp", not where plugins.txt lists it.';

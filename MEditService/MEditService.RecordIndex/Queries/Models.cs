@@ -28,13 +28,13 @@ public sealed record PluginResponse(
     // HasMatchingRecords (plugins.md): a record filter prunes records, never a
     // plugin row, so this is what a caller uses to decide whether to offer a chevron.
     bool HasMatchingRecords,
-    // IsCompiledPlugin (ADR-0007): its mod was a source mod when the Index last read it. False with no mod folder
+    // HasPluginSource (ADR-0006): it had plugin source, read or not, when the Index last read it. False with no mod folder
     // at all (IsImmutable tells the two apart).
-    bool IsCompiledPlugin,
+    bool HasPluginSource,
     // HasParseFailure: whether this plugin holds a record Mutagen could not read. The plugin-level
     // load failure (LoadOrderResponse.Failures) stays its own channel for a file that never indexed.
     bool HasParseFailure,
-    // plugins.md, A row, Plugin: compiled plugin, and its records are its plugin file's because its plugin
+    // plugins.md, A row, Plugin: a built plugin whose records are its plugin file's because its plugin
     // source is missing or cannot be read. Null when the plugin source reads.
     UnreadableSource? PluginSourceUnreadable,
     // common.md, States, story 6: the files that stopped its last read, while its rows are the last good read's.

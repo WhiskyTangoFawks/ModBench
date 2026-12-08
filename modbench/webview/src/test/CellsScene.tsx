@@ -16,7 +16,7 @@ export const MOD = 'MyMod.esp';
 
 const MASTER_AND_EDITABLE_MOD: FixturePlugin[] = [
   { name: MASTER, isImmutable: true },
-  { name: MOD, isCompiledPlugin: true },
+  { name: MOD, hasPluginSource: true },
 ];
 
 export const leaf = (values: Record<string, unknown>, over: Partial<FieldDiff> = {}) =>

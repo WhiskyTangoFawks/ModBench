@@ -83,7 +83,7 @@ const laterFailureOf = (p: PluginMetadata): string | undefined => p.laterReadFai
   : pluginReason(p, joinedReasons(p.laterReadFailure.map((f) => `${f.sourceRelativePath}: ${f.message}`)));
 
 const readOf = (p: PluginMetadata): PluginRead => ({
-  filename: p.name, origin: p.origin, readOnly: !pluginCanBeEdited(p), compiledPlugin: p.isCompiledPlugin,
+  filename: p.name, origin: p.origin, readOnly: !pluginCanBeEdited(p), compiledPlugin: p.hasPluginSource,
   sourceUnreadable: p.pluginSourceUnreadable ?? undefined, parseFailure: p.hasParseFailure,
   masters: p.masters, master: p.isMaster, blueprint: p.isBlueprint, description: p.description ?? '',
   rowsStand: p.rowsFrom != null, matches: p.hasMatchingRecords,

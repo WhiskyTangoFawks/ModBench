@@ -133,7 +133,7 @@ internal sealed class WriteTargets(
 
     private static RecordEditResult RefuseNoPluginSource(PluginAddress plugin, string wayOut) =>
         RecordEditResult.Refused(
-            RecordEditRefusal.PluginNotCompiledPlugin, $"{plugin.Name} has no plugin source, so it is read-only. {wayOut} to start editing.");
+            RecordEditRefusal.PluginNotBuiltPlugin, $"{plugin.Name} has no plugin source, so it is read-only. {wayOut} to start editing.");
 
     private static RecordEditResult RefuseSourceUnreadable(PluginAddress plugin) =>
         RecordEditResult.Refused(

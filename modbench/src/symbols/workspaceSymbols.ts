@@ -49,7 +49,7 @@ export function workspaceSymbolsOf<Document extends { getText(): string }>({ cli
       return undefined;
     }
   };
-  const compiledOutsideTheLoadOrder = (plugins: readonly PluginMetadata[]) => plugins.filter((plugin) => plugin.isCompiledPlugin && !plugin.inLoadOrder);
+  const compiledOutsideTheLoadOrder = (plugins: readonly PluginMetadata[]) => plugins.filter((plugin) => plugin.hasPluginSource && !plugin.inLoadOrder);
   const listed = (plugins: readonly PluginMetadata[], searches: readonly (RecordPage | string)[], gesture: string, kept: (row: RecordSummary) => boolean = () => true) => {
     const found: RecordSymbol[] = [];
     const leftOut = searches.filter((page) => typeof page === 'string');
