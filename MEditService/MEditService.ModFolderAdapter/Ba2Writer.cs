@@ -25,8 +25,9 @@ internal static class Ba2Writer
         output.Position = headerLength + (textures ? TextureEntryLength : GeneralEntryLength) * (long)files.Count;
         foreach (var file in files)
         {
-            if (textures) WriteTexture(output, entryWriter, file, codec);
-            else WriteGeneral(output, entryWriter, file, codec);
+            var fileCodec = BsaFlags.StoredRaw(file) ? Ba2Codec.None : codec;
+            if (textures) WriteTexture(output, entryWriter, file, fileCodec);
+            else WriteGeneral(output, entryWriter, file, fileCodec);
         }
 
         var nameTable = output.Position;
