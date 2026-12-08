@@ -345,6 +345,18 @@ describe('judging again as the rules change while a judgement is in flight', () 
     ]);
   });
 
+  it('writes the throw in the Output once while each read again throws it', async () => {
+    const broke = () => { const read = Promise.reject(new Error('the read broke')); read.catch(() => undefined); return read; };
+    const gates = [Promise.resolve(), broke(), broke()];
+    const facts = judging([A], { masterlist: NO_RULES, gates });
+    await facts.reconciled([heldA()]);
+
+    await facts.masterlistIs(MISSING);
+    await facts.masterlistIs(MISSING);
+
+    expect([gates, facts.output.filter((line) => line.includes('the read broke'))]).toEqual([[], ['[loadOrder] judging the sorting rules again threw: the read broke']]);
+  });
+
   it('clears the message line once a judgement lands after one whose read threw', async () => {
     const facts = await judgingThrew();
 
