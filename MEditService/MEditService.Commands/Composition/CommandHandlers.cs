@@ -232,7 +232,8 @@ public static class CommandHandlers
             new TreeCompile(
                 sp.GetRequiredService<SchemaReflector>(), sp.GetRequiredService<IPluginAdapter>(), sp.GetRequiredService<ILogger<MakePatchPluginHandler>>()),
             sp.GetRequiredService<HeldWrites>(),
-            sp.GetRequiredService<INotificationPublisher>()));
+            sp.GetRequiredService<INotificationPublisher>(),
+            sp.GetRequiredService<IModFolderRepository>()));
 
         services.AddSingleton(sp => new PutLoadOrderHandler(
             sp.GetRequiredService<IModFolderRepository>(),

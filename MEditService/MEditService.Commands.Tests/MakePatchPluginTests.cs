@@ -294,6 +294,24 @@ public sealed class MakePatchPluginHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task Replacing_ThePatchAnEarlierMakeOfTheSameBuildMade_LeavesTheBuildsFolderTheNewPatchAlone_AndPushesNothing()
+    {
+        var buildFolder = Directory.CreateDirectory(Path.Combine(_data.InstanceRoot, ".medit_tmp_build")).FullName;
+        var building = new ModBuilding(Mod, buildFolder);
+        var renamed = _npc.DeepCopy();
+        renamed.EditorID = "PatchedNpc";
+        Assert.True((await Handler.Make(Mod, Patch, [], [Given(_npc)], building: building)).Holds(out _, out var first), first?.Message);
+
+        var made = await Handler.Make(Mod, Patch, [], [Given(renamed)], replace: true, building: building);
+
+        Assert.True(made.Holds(out _, out var refused), refused?.Message);
+        using var written = Fallout4Mod.CreateFromBinaryOverlay(new ModPath(ModKey.FromFileName(Patch), Path.Combine(buildFolder, Patch)), Fallout4Release.Fallout4);
+        Assert.Equal(
+            (Patch, "PatchedNpc", 0),
+            (string.Join(", ", Directory.GetFileSystemEntries(buildFolder).Select(Path.GetFileName)), written.Npcs.Single().EditorID, _pushed.Notifications.Count));
+    }
+
+    [Fact]
     public async Task AFileSetAsideByAnEarlierMake_IsNamedAgainByTheNextMakeInItsFolder()
     {
         await File.WriteAllTextAsync(PatchPath, "held");
