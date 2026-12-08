@@ -714,6 +714,23 @@ public sealed class PluginReadStateTests : IDisposable
     }
 
     [Fact]
+    public async Task AStatusPolledWhileItsScopeCloses_AnswersNoFailureOfTheClosedScope()
+    {
+        File.WriteAllText(Named("Fine.esp").Path, "not a plugin");
+        using var hashes = new HashParksOnce(Named("Fine.esp").Path);
+        using var index = Indexes.Reconciled(_fixture.DataFolder, _fixture.Plugins, _fixture.InstanceRoot, adapter: hashes);
+        hashes.Arm();
+        var polled = Task.Run(() => index.Status);
+        Waits.Signalled(hashes.Arrived.Wait, "the poll's hash of the failed plugin");
+
+        Assert.Null(index.Queries.RebuildStore(GameRelease.Fallout4, Path.Combine(_fixture.InstanceRoot, "no-such-instance")));
+        hashes.Released.Release();
+
+        var status = await polled;
+        Assert.Equal((LoadOrderState.Failed, 0), (status.State, status.Failures.Count));
+    }
+
+    [Fact]
     public async Task AStatusStillHashingWhenANewerOneIsTold_IsNeverToldAfterIt()
     {
         File.WriteAllText(Named("Fine.esp").Path, "not a plugin");
