@@ -497,7 +497,6 @@ public sealed class TreeDocumentsTests : SourceModOfOneNpcAndAHeader
         return TestAdapters.OpenSourceMod(_modFolder, Release);
     }
 
-    // Committed, so the comparison with the last commit reads past it and only the documents' read can stop at it.
     [Fact]
     public void ReadingThePluginSource_StopsAtACommittedRecordTheCallersReadLeft()
     {
