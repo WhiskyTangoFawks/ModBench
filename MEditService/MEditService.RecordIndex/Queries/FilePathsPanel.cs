@@ -1,7 +1,6 @@
 using MEditService.Codec.Schema;
 using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
-using MEditService.Ports;
 using MEditService.SourceAdapter;
 
 namespace MEditService.RecordIndex.Queries;
@@ -11,14 +10,22 @@ namespace MEditService.RecordIndex.Queries;
 internal static class FilePathsPanel
 {
     public static IReadOnlyList<PluginFilePaths> Of(
-        Indexer index, RelationReads reads, LoadOrderSnapshot snapshot, ISourceAdapter source,
-        Func<RegisteredPlugin, UnreadableSource> whyUnreadable, Func<PluginAddress, bool> ownWriting, PluginAddress? only, RecordsAsked? asked,
-        CancellationToken cancel)
+        Indexer index, RelationReads reads, LoadOrderSnapshot snapshot, ISourceAdapter source, Func<PluginAddress, bool> ownWriting,
+        PluginAddress? only, RecordsAsked? asked, CancellationToken cancel)
     {
         var derivations = reads.GetDerivations();
         var stopped = index.SourceFileFailures.ToLookup(failure => failure.Plugin, PluginAddress.Comparer);
-        var held = ReadFailures.HeldReasons(index);
+        var states = index.ReadStates(derivations.Keys);
         var named = reads.GetDocumentNames(only, RecordResults.KeysOf(asked)).ToLookup(found => found.Plugin, found => found.Row, PluginAddress.Comparer);
+        (PluginFilePaths, IReadOnlyDictionary<string, List<string>>) Answered(RegisteredPlugin plugin)
+        {
+            if (derivations[plugin.Key] == DerivedFrom.BinaryForUnreadableSource)
+                return (Unplaced(plugin, states.WhyUnreadable(plugin, source).Reason), NoUnread);
+            if (source.Over(plugin, snapshot.GameRelease) is not { } repository)
+                return (Unplaced(plugin, ReadFailures.NoModFolder(plugin.Name)), NoUnread);
+            return PathsOf(plugin, named[plugin.Key], stopped[plugin.Key], repository, ownWriting);
+        }
+
         return
         [
             .. snapshot.Plugins
@@ -27,14 +34,12 @@ internal static class FilePathsPanel
                 .Select(plugin =>
                 {
                     cancel.ThrowIfCancellationRequested();
-                    if (index.LaterReadFailure(plugin.Key) is { } later)
-                        return RecordResults.Of(Failed(plugin, ReadFailures.LaterRead(later), ProblemsFailureKind.LaterRead), NoUnread, asked);
-                    if (derivations[plugin.Key] == DerivedFrom.BinaryForUnreadableSource)
-                        return RecordResults.Of(Failed(plugin, whyUnreadable(plugin).Reason, ProblemsFailureKind.Placement), NoUnread, asked);
-                    if (source.Over(plugin, snapshot.GameRelease) is not { } repository)
-                        return RecordResults.Of(Failed(plugin, ReadFailures.NoModFolder(plugin.Name), ProblemsFailureKind.Placement), NoUnread, asked);
-                    var (paths, unreadOf) = PathsOf(plugin, named[plugin.Key], stopped[plugin.Key], repository, held.GetValueOrDefault(plugin.Key), ownWriting);
-                    return RecordResults.Of(paths, unreadOf, asked);
+                    var (paths, unreadOf) = Answered(plugin);
+                    // The rows stand, and the files that stopped the read stay named beside the reason (common.md, States, story 6).
+                    var state = states.Of(plugin.Key);
+                    return RecordResults.Of(
+                        state.Stage == ReadStage.ShowingLastGoodRead ? paths with { Failure = state.Reason, FailureKind = ProblemsFailureKind.LaterRead } : paths,
+                        unreadOf, asked);
                 }),
         ];
     }
@@ -43,7 +48,7 @@ internal static class FilePathsPanel
 
     private static (PluginFilePaths Paths, IReadOnlyDictionary<string, List<string>> UnreadOf) PathsOf(
         RegisteredPlugin plugin, IEnumerable<DocumentNameRow> rows, IEnumerable<SourceFileFailure> stoppedAt,
-        ISourceRepositoryReads repository, string? heldFailure, Func<PluginAddress, bool> ownWriting)
+        ISourceRepositoryReads repository, Func<PluginAddress, bool> ownWriting)
     {
         var paths = new List<NamedFilePath>();
         var scripts = new List<NamedScript>();
@@ -60,7 +65,10 @@ internal static class FilePathsPanel
             if (!SourceFilePlacement.Places(plugin.Key, new RecordIdentity(first.FormKey, first.RecordType, first.EditorId), repository, ownWriting, out var file, out var failure))
             {
                 if (failure is null) continue;
-                return (Failed(plugin, failure, ProblemsFailureKind.Placement), NoUnread);
+                var line = $"{named}: {failure}";
+                unread.Add(line);
+                unreadOf[copy.Key] = [.. unreadOf.GetValueOrDefault(copy.Key) ?? [], line];
+                continue;
             }
             foreach (var row in copy)
             {
@@ -69,12 +77,8 @@ internal static class FilePathsPanel
                 else scripts.Add(new NamedScript(row.FormKey, row.FieldPath, file, name));
             }
         }
-        // The rows stand, and the files that stopped the read stay named beside the reason (common.md, States, story 6).
-        return (heldFailure is null
-            ? new(plugin.Key, paths, scripts, unread)
-            : new(plugin.Key, paths, scripts, unread, heldFailure, ProblemsFailureKind.LaterRead), unreadOf);
+        return (new(plugin.Key, paths, scripts, unread), unreadOf);
     }
 
-    private static PluginFilePaths Failed(RegisteredPlugin plugin, string failure, ProblemsFailureKind kind) =>
-        new(plugin.Key, [], [], [], failure, kind);
+    private static PluginFilePaths Unplaced(RegisteredPlugin plugin, string reason) => new(plugin.Key, [], [], [reason]);
 }

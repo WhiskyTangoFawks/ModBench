@@ -355,6 +355,23 @@ public sealed class FailedReadStateTests : IDisposable
         Assert.Equal(readsBefore, TreeReads());
     }
 
+    [Fact]
+    public void AWarmLoadWhoseValidationFails_ShowsTheLastRunsRows_AsTheLastGoodRead()
+    {
+        SourceMods.Init(Plugin);
+        using (Reconciled()) { }
+        var document = NpcDocument;
+        File.WriteAllText(document, File.ReadAllText(document).Replace($"\"{NpcEditorId}\"", "\"EditedNpc\"", StringComparison.Ordinal));
+        Arm(TreeMoment.RecordRead, () => throw Faults.Of(typeof(OutOfMemoryException)));
+
+        using var index = Reconciled();
+
+        var problems = Assert.Single(index.Queries.GetProblems().Value());
+        var paths = Assert.Single(index.Queries.GetFilePaths(null).Value());
+        Assert.Equal((Reason(index), ProblemsFailureKind.LaterRead), (problems.Failure, problems.FailureKind));
+        Assert.Equal((Reason(index), ProblemsFailureKind.LaterRead), (paths.Failure, paths.FailureKind));
+    }
+
     [Theory]
     [InlineData(typeof(InvalidOperationException), "the codec broke", "the codec broke")]
     [InlineData(typeof(InvalidOperationException), "", "could not be read")]
@@ -1671,7 +1688,7 @@ public sealed class UnsavedDocumentTests : IDisposable
     }
 
     [Fact]
-    public void AHandedDocumentThatDoesNotParse_IsAnsweredAsItsParseError_OnTheFirstLine_AndNoLink()
+    public void AHandedDocumentThatDoesNotParse_IsAnsweredAsItsParseError_OnTheFirstLine_BesideTheLinksOfItsLastGoodRead()
     {
         var good = "\n\n" + Typed(_race, Absent);
         Hand(new DocumentChange(_file, good));
@@ -1680,8 +1697,8 @@ public sealed class UnsavedDocumentTests : IDisposable
         HandUntil(PluginChanged(_compiledPlugin), new DocumentChange(_file, good + ",,"));
 
         var problems = ProblemsOfCompiledPlugin();
-        var stop = Assert.Single(problems.Problems);
-        Assert.Null(stop.TargetFormKey);
+        Assert.Contains(problems.Problems, p => p.TargetFormKey == Absent);
+        var stop = Assert.Single(problems.Problems, p => p.TargetFormKey is null);
         Assert.Equal(Ranges.FirstLine, stop.Range);
         Assert.Equal(ProblemsFailureKind.LaterRead, problems.FailureKind);
     }
@@ -1714,6 +1731,16 @@ public sealed class UnsavedDocumentTests : IDisposable
         Assert.Contains(stop.Message, problems.Failure, StringComparison.Ordinal);
         Assert.Equal(ProblemsFailureKind.LaterRead, problems.FailureKind);
         Assert.Contains(problems.Problems, problem => problem.SourceRelativePath == stop.SourceRelativePath && problem.Message == stop.Message);
+    }
+
+    [Fact]
+    public async Task AHandedDocumentThatDoesNotRead_IsWhyTheIndexDoesNotHoldWhatWasHanded()
+    {
+        HandUntil(PluginChanged(_compiledPlugin), new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"TypedUnsaved")));
+
+        var why = await _index.Queries.Hold([new HandedPlugin(_compiledPlugin.Key, [_file], [])], CancellationToken.None);
+
+        Assert.Contains("is no record document", why, StringComparison.Ordinal);
     }
 
     [Fact]

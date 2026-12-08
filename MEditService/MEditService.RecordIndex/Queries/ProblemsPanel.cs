@@ -21,7 +21,7 @@ internal static class ProblemsPanel
         var stopped = index.SourceFileFailures.ToLookup(failure => failure.Plugin, PluginAddress.Comparer);
         var found = index.FileProblems.Where(problem => Asked(problem.Problem.FormKey)).ToLookup(problem => problem.Plugin, PluginAddress.Comparer);
         var unreadable = UnreadableActive(index, snapshot);
-        var heldReasons = ReadFailures.HeldReasons(index);
+        var states = index.ReadStates(derivations.Keys);
         var linkedPlugins = reads.GetPluginsLinkedBySourcePlugins();
         var held = snapshot.Plugins.ToDictionary(plugin => plugin.Key, PluginAddress.Comparer);
         var missing = reads
@@ -40,14 +40,20 @@ internal static class ProblemsPanel
                         .Where(file => !file.Key.Equals(plugin.Name, StringComparison.OrdinalIgnoreCase)
                             && linkedPlugins[plugin.Key].Contains(file.Key, StringComparer.OrdinalIgnoreCase))
                         .ToList();
+                    var repository = source.Over(plugin, snapshot.GameRelease);
+                    var headerPath = HeaderPathOf(plugin, repository);
                     var headerProblems = linkedUnreadable.Count == 0 || !Asked(PluginHeader.IdentityOf(plugin.Name).FormKey.ToString())
                         ? new HeaderProblems([], null)
-                        : NoLinkChecked(plugin, linkedUnreadable, source.Over(plugin, snapshot.GameRelease));
+                        : NoLinkChecked(plugin, linkedUnreadable, repository, headerPath);
                     return Placed(plugin, source, ProblemsOf(
-                        plugin.Key, snapshot.GameRelease, index.LaterReadFailure(plugin.Key),
-                        derivations.ContainsKey(plugin.Key) ? heldReasons.GetValueOrDefault(plugin.Key) : null,
-                        [.. stopped[plugin.Key].Where(failure => Asked(failure.FormKey)).Select(SourceProblem.StoppedAt), .. Found(found[plugin.Key].Select(held => held.Problem), stopped[plugin.Key]), .. headerProblems.Problems],
-                        [.. missing[plugin.Key]], unreadable, headerProblems.PlacementFailure), cancel);
+                        plugin.Key, states.Of(plugin.Key), headerPath,
+                        [
+                            .. stopped[plugin.Key].Where(failure => Asked(failure.FormKey)).Select(SourceProblem.StoppedAt),
+                            .. Found(found[plugin.Key].Select(held => held.Problem), stopped[plugin.Key]),
+                            .. headerProblems.Problems,
+                        ],
+                        [.. missing[plugin.Key].Select(row => (row, row.Failure is null ? Problem(row, snapshot.GameRelease, unreadable) : null))],
+                        headerProblems.PlacementFailure), cancel);
                 }),
         ];
         return [.. placed.Select(answer => RecordResults.Of(answer, asked))];
@@ -82,9 +88,12 @@ internal static class ProblemsPanel
             return file?.Of(problem.FormKey, problem.TargetFormKey, problem.FieldPath) ?? SourceRange.FirstLine;
         }
         var placed = answer with { Problems = [.. answer.Problems.Select(problem => problem with { Range = RangeOf(problem) })] };
-        return unread.Count > 0 && placed.Failure is null
-            ? placed with { Failure = string.Join(" ", unread), FailureKind = ProblemsFailureKind.Placement }
-            : placed;
+        if (unread.Count == 0) return placed;
+        return placed with
+        {
+            Failure = JoinFailures([placed.Failure, .. unread]),
+            FailureKind = placed.Failure is null ? ProblemsFailureKind.Placement : placed.FailureKind,
+        };
     }
 
     // Only the load order's active plugins answer a link, and it holds one per file name (ADR-0012).
@@ -102,29 +111,39 @@ internal static class ProblemsPanel
             .Where(problem => stopped.All(failure => failure.SourceRelativePath != problem.SourceRelativePath))
             .Select(problem => new SourceProblem(problem.FormKey, null, null, problem.SourceRelativePath, problem.Message));
 
+    // A row that cannot be placed is on the plugin file, its header, as common.md's Reporting puts a problem on the file it
+    // concerns; with no header placed, it joins the answer's failure.
     private static PluginProblems ProblemsOf(
-        PluginAddress plugin, GameRelease release, IReadOnlyList<SourceFileFailure>? laterReadFailure, string? heldFailure, List<SourceProblem> stoppedAt,
-        List<MissingReferenceOnFile> rows, IReadOnlyDictionary<string, string> unreadable, string? headerPlacementFailure)
+        PluginAddress plugin, PluginReadState read, string? headerPath, List<SourceProblem> stoppedAt,
+        List<(MissingReferenceOnFile Row, SourceProblem? Placed)> rows, string? headerPlacementFailure)
     {
-        if (FailureOf(laterReadFailure, rows, headerPlacementFailure) is var (failure, kind) && failure is not null)
-            return new(plugin, stoppedAt, failure, kind);
-        var problems = new PluginProblems(plugin, [.. stoppedAt, .. rows.Select(row => Problem(row, release, unreadable))]);
-        return heldFailure is null ? problems : problems with { Failure = heldFailure, FailureKind = ProblemsFailureKind.LaterRead };
+        var problems = new List<SourceProblem>(stoppedAt);
+        problems.AddRange(rows.Select(row => row.Placed).OfType<SourceProblem>());
+        var unplaced = rows.Where(row => row.Placed is null).Select(row => row.Row).ToList();
+        List<string> unfiled = [];
+        if (headerPath is null) unfiled.AddRange(unplaced.Select(row => row.Failure).OfType<string>());
+        else problems.AddRange(unplaced.Select(row => new SourceProblem(
+            row.Reference.FormKey, row.Reference.TargetFormKey, row.Reference.FieldPath, headerPath, $"{row.Reference.FieldPath}: {row.Failure}")));
+        if (headerPlacementFailure is not null) unfiled.Add(headerPlacementFailure);
+
+        if (read.Stage == ReadStage.ShowingLastGoodRead) return new(plugin, problems, JoinFailures([read.Reason, .. unfiled]), ProblemsFailureKind.LaterRead);
+        return unfiled.Count > 0 ? new(plugin, problems, JoinFailures(unfiled), ProblemsFailureKind.Placement) : new(plugin, problems);
     }
+
+    private static string JoinFailures(IEnumerable<string?> parts) => string.Join(" ", parts.OfType<string>());
+
+    private static string? HeaderPathOf(RegisteredPlugin plugin, ISourceRepositoryReads? repository) =>
+        repository is not null && repository.RelativePathOf(plugin.Key, PluginHeader.IdentityOf(plugin.Name)).Holds(out var placed, out _) ? placed : null;
 
     private sealed record HeaderProblems(IReadOnlyList<SourceProblem> Problems, string? PlacementFailure);
 
     // Compile says each unreadable file a link names, as the header's problem.
     private static HeaderProblems NoLinkChecked(
-        RegisteredPlugin plugin, IReadOnlyList<KeyValuePair<string, string>> others, ISourceRepositoryReads? repository)
+        RegisteredPlugin plugin, IReadOnlyList<KeyValuePair<string, string>> others, ISourceRepositoryReads? repository, string? headerPath)
     {
         if (repository is null) return new([], ReadFailures.NoModFolder(plugin.Name));
-
+        var path = headerPath ?? throw new InvalidOperationException($"Expected {plugin.Name}'s tree to place its header.");
         var header = PluginHeader.IdentityOf(plugin.Name);
-        var path = repository.RelativePathOf(plugin.Key, header).Holds(out var placed, out var failure) && placed is not null
-            ? placed
-            : throw new InvalidOperationException($"Expected {plugin.Name}'s tree to place its header: {failure?.Reason ?? "it holds none"}");
-
         return new([.. others.Select(file => new SourceProblem(header.FormKey, null, null, path, UncheckedLinks.NoLinkInto(file.Key, file.Value)))], null);
     }
 
@@ -138,14 +157,6 @@ internal static class ProblemsPanel
             row.SourceRelativePath ?? throw new InvalidOperationException($"Expected {row.Reference.FormKey} to be placed."),
             $"{row.Reference.FieldPath}: {notChecked?.Message ?? Unresolved(target, release)}",
             notChecked?.Plugin);
-    }
-
-    private static (string? Failure, ProblemsFailureKind? Kind) FailureOf(
-        IReadOnlyList<SourceFileFailure>? laterReadFailure, List<MissingReferenceOnFile> rows, string? headerPlacementFailure)
-    {
-        if (laterReadFailure is { } files) return (ReadFailures.LaterRead(files), ProblemsFailureKind.LaterRead);
-        var placement = rows.FirstOrDefault(row => row.Failure is not null)?.Failure ?? headerPlacementFailure;
-        return (placement, placement is null ? null : ProblemsFailureKind.Placement);
     }
 
     // The grid's and compile's own wording for a link no record answers, from the same builder.

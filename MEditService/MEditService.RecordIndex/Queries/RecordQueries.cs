@@ -45,6 +45,7 @@ internal sealed class RecordQueries(
         var rows = snapshot.Plugins.Where(c => opened.ContainsKey(c.Key) && (asked?.Contains(c.Key) ?? true)).ToList();
         var parseFailures = reads.GetPluginsWithParseFailures();
         var derivations = reads.GetDerivations();
+        var states = _index.ReadStates(derivations.Keys);
         PluginResponse ToResponse(RegisteredPlugin plugin, bool hasMatchingRecords)
         {
             DerivedFrom? derivedFrom = derivations.TryGetValue(plugin.Key, out var stamped) ? stamped : null;
@@ -55,8 +56,8 @@ internal sealed class RecordQueries(
                 InLoadOrder: loadOrderIndex is not null, hasMatchingRecords,
                 HasPluginSource: derivedFrom?.HasPluginSource() ?? false,
                 HasParseFailure: parseFailures.Contains(plugin.Key),
-                PluginSourceUnreadable: derivedFrom == DerivedFrom.BinaryForUnreadableSource ? WhyUnreadable(plugin) : null,
-                _index.LaterReadFailure(plugin.Key)?.Select(SourceProblem.StoppedAt).ToList(),
+                PluginSourceUnreadable: derivedFrom == DerivedFrom.BinaryForUnreadableSource ? states.WhyUnreadable(plugin, source) : null,
+                states.Of(plugin.Key).LaterRead?.Select(SourceProblem.StoppedAt).ToList(),
                 content.Description, derivedFrom);
         }
 
@@ -69,10 +70,6 @@ internal sealed class RecordQueries(
         var matchingPlugins = reads.GetPluginsWithMatchingRecords(RequireSchemas().Keys, [.. rows.Select(row => row.Key)]);
         return [.. rows.Select(c => ToResponse(c, matchingPlugins.Contains(c.Key)))];
     }
-
-    private UnreadableSource WhyUnreadable(RegisteredPlugin plugin) =>
-        source.WhySourceDoesNotRead(plugin) is { } failure ? UnreadableSources.Of(failure, plugin, source)
-        : _index.WhyTreeStopped(plugin.Key) ?? UnreadableSources.Unknown(plugin, source);
 
     // The header is not a browsable record type: it stays a schemas.Keys entry so GetCompare
     // resolves it by FormKey, but both browse paths below exclude it.
@@ -593,7 +590,7 @@ internal sealed class RecordQueries(
 
     public Answer<IReadOnlyList<PluginFilePaths>, IndexRefused> GetFilePaths(PluginAddress? plugin, RecordsAsked? asked, CancellationToken cancel) =>
         _answer.Of(() => BesideTheDisk((reads, ownWriting) =>
-            FilePathsPanel.Of(_index, reads, _loadOrder.Require(), source, WhyUnreadable, ownWriting, plugin, asked, cancel), cancel));
+            FilePathsPanel.Of(_index, reads, _loadOrder.Require(), source, ownWriting, plugin, asked, cancel), cancel));
 
     public LoadOrderStatus GetStatus() => _index.Status;
 

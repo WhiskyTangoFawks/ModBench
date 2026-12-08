@@ -617,6 +617,177 @@ public sealed class HeldPluginsTests
     }
 }
 
+public sealed class PluginReadStateTests : IDisposable
+{
+    private readonly ScatteredFixtureData _fixture = new PluginFixtureBuilder("plugin-read-states")
+        .WithPlugin("Dup.esp", mod => mod.Npcs.AddNew("FromDup"), origin: "ModA")
+        .WithPlugin("Fine.esp", mod => mod.Npcs.AddNew("FromFine"), origin: "ModA")
+        .BuildScattered();
+
+    public void Dispose() => _fixture.Dispose();
+
+    private LoadOrderEntry Named(string name) => _fixture.Plugins.Single(p => p.Name == name);
+
+    private LoadOrderEntry Twin => Named("Dup.esp") with { Name = "dup.esp", Winning = false };
+
+    private void Arrive(OpenedIndex index, params LoadOrderEntry[] plugins) =>
+        index.Reconcile(index.Holder, _fixture.DataFolder, plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
+
+    private static IndexOfPluginState ListedState(OpenedIndex index, string name) =>
+        index.Queries.GetPluginsIndexing().Value().Single(plugin => plugin.Name == name).State;
+
+    private static PluginIndexing AsOnDisk(OpenedIndex index, LoadOrderEntry plugin) =>
+        index.Queries.GetPluginIndexedAsOnDisk(plugin.Key).Value().State;
+
+    [Fact]
+    public void APluginThatFailedToOpen_IsFailedInEveryAnswer()
+    {
+        File.WriteAllText(Named("Fine.esp").Path, "not a plugin");
+        using var index = Indexes.Reconciled(_fixture.DataFolder, _fixture.Plugins, _fixture.InstanceRoot);
+
+        Assert.Equal(IndexOfPluginState.Failed, ListedState(index, "Fine.esp"));
+        Assert.Equal(PluginIndexing.ReadFailed, AsOnDisk(index, Named("Fine.esp")));
+        Assert.Contains(index.Status.Failures, failure => failure.Name == "Fine.esp");
+    }
+
+    [Fact]
+    public void AFailedReadQueriedInOtherCase_IsFailedToo()
+    {
+        File.WriteAllText(Named("Fine.esp").Path, "not a plugin");
+        using var index = Indexes.Reconciled(_fixture.DataFolder, _fixture.Plugins, _fixture.InstanceRoot);
+
+        var state = index.Queries.GetPluginIndexedAsOnDisk(new PluginAddress("fine.esp", "ModA")).Value();
+
+        Assert.Equal(PluginIndexing.ReadFailed, state.State);
+    }
+
+    [Fact]
+    public void ACaseOnlyCollision_IsReadFailedAsOnDisk_AndFailedInStatus()
+    {
+        using var index = Indexes.Reconciled(_fixture.DataFolder, [Named("Dup.esp"), Named("Fine.esp")], _fixture.InstanceRoot);
+
+        Arrive(index, Named("Dup.esp"), Twin, Named("Fine.esp"));
+
+        Assert.Equal(PluginIndexing.ReadFailed, AsOnDisk(index, Named("Dup.esp")));
+        Assert.Contains(index.Status.Failures, failure => failure.Name == "Dup.esp");
+    }
+
+    [Fact]
+    public async Task ACaseOnlyCollision_IsWhyTheIndexDoesNotHoldItsPlugin()
+    {
+        using var index = Indexes.Reconciled(_fixture.DataFolder, [Named("Dup.esp"), Named("Fine.esp")], _fixture.InstanceRoot);
+        Arrive(index, Named("Dup.esp"), Twin, Named("Fine.esp"));
+        var collision = index.Status.Failures.First(failure => failure.Name == "Dup.esp").Reason;
+
+        var why = await index.Queries.Hold([new HandedPlugin(Named("Dup.esp").Key, null, [], OfSource: false)], CancellationToken.None);
+
+        Assert.Contains(collision, why, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFailureWhoseBytesChanged_IsPendingUntilItIsReadAgain()
+    {
+        File.WriteAllText(Named("Fine.esp").Path, "not a plugin");
+        using var index = Indexes.Reconciled(_fixture.DataFolder, _fixture.Plugins, _fixture.InstanceRoot);
+        File.WriteAllText(Named("Fine.esp").Path, "another thing that is not a plugin");
+
+        Assert.Equal(IndexOfPluginState.Pending, ListedState(index, "Fine.esp"));
+        Assert.Equal(PluginIndexing.NotYet, AsOnDisk(index, Named("Fine.esp")));
+        Assert.DoesNotContain(index.Status.Failures, failure => failure.Name == "Fine.esp");
+    }
+
+    [Fact]
+    public void AStatusHashingAFailedFile_HoldsBackNoOtherStatus()
+    {
+        File.WriteAllText(Named("Fine.esp").Path, "not a plugin");
+        using var hashes = new HashParksOnce(Named("Fine.esp").Path);
+        using var index = Indexes.Reconciled(_fixture.DataFolder, _fixture.Plugins, _fixture.InstanceRoot, adapter: hashes);
+
+        hashes.Arm();
+        var parked = Task.Run(() => index.Status);
+        Waits.Signalled(hashes.Arrived.Wait, "the first status's hash");
+        var second = Task.Run(() => index.Status);
+
+        Waits.Signalled(second.Wait, "the second status, while the first one hashes");
+        hashes.Released.Release();
+        Waits.Signalled(parked.Wait, "the first status");
+    }
+
+    [Fact]
+    public async Task AStatusPolledWhileItsScopeCloses_AnswersNoFailureOfTheClosedScope()
+    {
+        File.WriteAllText(Named("Fine.esp").Path, "not a plugin");
+        using var hashes = new HashParksOnce(Named("Fine.esp").Path);
+        using var index = Indexes.Reconciled(_fixture.DataFolder, _fixture.Plugins, _fixture.InstanceRoot, adapter: hashes);
+        hashes.Arm();
+        var polled = Task.Run(() => index.Status);
+        Waits.Signalled(hashes.Arrived.Wait, "the poll's hash of the failed plugin");
+
+        Assert.Null(index.Queries.RebuildStore(GameRelease.Fallout4, Path.Combine(_fixture.InstanceRoot, "no-such-instance")));
+        hashes.Released.Release();
+
+        var status = await polled;
+        Assert.Equal((LoadOrderState.Failed, 0), (status.State, status.Failures.Count));
+    }
+
+    [Fact]
+    public async Task AStatusStillHashingWhenANewerOneIsTold_IsNeverToldAfterIt()
+    {
+        File.WriteAllText(Named("Fine.esp").Path, "not a plugin");
+        using var hashes = new HashParksOnce(Named("Fine.esp").Path);
+        var told = new InMemoryNotificationPublisher();
+        using var index = Indexes.Reconciled(_fixture.DataFolder, _fixture.Plugins, _fixture.InstanceRoot, adapter: hashes, notifications: told);
+        var answered = index.Status.Version;
+        var turnFails = Faults.InTurn(() =>
+        {
+            hashes.Arm();
+            throw Faults.Of(typeof(InvalidOperationException));
+        });
+        told.OnPublish = notification =>
+        {
+            if (notification is LoadOrderStatusNotification { Status.Version: var version } && version > answered) turnFails();
+        };
+        index.Holder.Apply(SnapshotPlugins.Snapshot(_fixture.DataFolder, _fixture.InstanceRoot, GameRelease.Fallout4, [Named("Fine.esp")]));
+        Waits.Signalled(hashes.Arrived.Wait, "the failed turn's status, hashing the failed plugin");
+
+        Assert.Null(index.Queries.RebuildStore(GameRelease.Fallout4, Path.Combine(_fixture.InstanceRoot, "no-such-instance")));
+        var toldBefore = told.Notifications.Count;
+        hashes.Released.Release();
+        await index.Queries.Hold([new HandedPlugin(Named("Fine.esp").Key, null, [], OfSource: false)], CancellationToken.None);
+
+        Assert.Equal(LoadOrderState.Failed, index.Status.State);
+        Assert.DoesNotContain(
+            told.Notifications.Skip(toldBefore).OfType<LoadOrderStatusNotification>(), status => status.Status.Failures.Count > 0);
+    }
+
+    private sealed class HashParksOnce(string path) : DelegatingPluginAdapter(TestAdapters.Mutagen()), IDisposable
+    {
+        private int _armed;
+
+        public SemaphoreSlim Arrived { get; } = new(0, 1);
+
+        public SemaphoreSlim Released { get; } = new(0, 1);
+
+        public void Arm() => Volatile.Write(ref _armed, 1);
+
+        public override string? HashOf(string pluginPath)
+        {
+            if (pluginPath == path && Interlocked.Exchange(ref _armed, 0) == 1)
+            {
+                Arrived.Release();
+                Waits.Signalled(Released.Wait, "the test's release of the hash");
+            }
+            return base.HashOf(pluginPath);
+        }
+
+        public void Dispose()
+        {
+            Arrived.Dispose();
+            Released.Dispose();
+        }
+    }
+}
+
 public sealed class IncompleteBinaryReadTests : IDisposable
 {
     private const string PluginName = "Incomplete.esp";
@@ -1396,6 +1567,17 @@ public sealed class UnreadableBinaryTests : IDisposable
     }
 
     [Fact]
+    public void AReDerivationThatCannotReadTheBinary_IsALaterReadFailureInTheProblemsPanel()
+    {
+        NonCompiledPluginOverAnUnreadableBinary();
+
+        var answer = Assert.Single(_index.Queries.GetProblems(Entry.Key).Value());
+
+        Assert.Equal(_index.Status.Failures.Single(f => f.Name == PluginName).Reason, answer.Failure);
+        Assert.Equal(ProblemsFailureKind.LaterRead, answer.FailureKind);
+    }
+
+    [Fact]
     public void ABinaryThatStillFailsToOpen_OnceItsBytesChange_PublishesStatus()
     {
         File.WriteAllText(_pluginPath, "not a plugin");
@@ -1404,9 +1586,10 @@ public sealed class UnreadableBinaryTests : IDisposable
 
         File.WriteAllText(_pluginPath, "still not a plugin");
         _index.NextCheckThatMayFailUntil(
-            () => _notifications.Since(before).OfType<LoadOrderStatusNotification>().Any(), "the status naming the failure again");
+            () => _notifications.Since(before).OfType<LoadOrderStatusNotification>().Any(n => n.Status.Failures.Any(f => f.Name == PluginName)),
+            "the status naming the failure again");
 
-        var published = _notifications.Notifications.Skip(before).OfType<LoadOrderStatusNotification>().Last();
+        var published = _notifications.Since(before).OfType<LoadOrderStatusNotification>().Last(n => n.Status.Failures.Any(f => f.Name == PluginName));
         Assert.Contains(published.Status.Failures, f => f.Name == PluginName);
     }
 }
