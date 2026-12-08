@@ -38,10 +38,6 @@ async function whyNotUndone(moves: readonly Moved[]): Promise<string | undefined
 const movedBack = (aside: string, place: string, path: string): Promise<void> =>
   renameOver(fsRename, join(aside, path), join(place, path)).catch(() => undefined);
 
-// A swap that is done leaves no record a recovery would undo it from. One left, as when an antivirus holds it, goes with
-// the build's folder.
-const settled = (old: string): Promise<void> => rm(old, { recursive: true, force: true }).catch(() => undefined);
-
 const holdsAFile = (folder: string): Promise<boolean> => filesBelow(folder).then((files) => files.length > 0, () => true);
 
 const isFolder = (path: string): Promise<boolean> => lstat(path).then((entry) => entry.isDirectory(), () => false);
@@ -107,9 +103,7 @@ export function buildFoldersOn(machine: Pick<Machine, 'processIdentity'>, proble
       if (!held) return {};
       for (const path of carried) await movedIfThere(join(aside, path), join(place, path), moves);
       for (const path of unchanged) await movedBack(aside, place, path);
-      if (await holdsAFile(aside)) return { aside };
-      await settled(old);
-      return {};
+      return await holdsAFile(aside) ? { aside } : {};
     } catch (err) {
       const back = await whyNotUndone(moves);
       if (back === undefined) return { refused: errorMessage(err) };
@@ -119,11 +113,8 @@ export function buildFoldersOn(machine: Pick<Machine, 'processIdentity'>, proble
   });
 
   /** `InstanceAdapter.trashAside`. */
-  const trashAside: InstanceAdapter['trashAside'] = (modFolder, aside, trash) => toldAfter([modFolder], async () => {
-    const why = await whyNotTrashedAs(aside, await placeOf(modFolder), trash, []).catch(errorMessage);
-    if (why === undefined) await settled(dirname(aside));
-    return why;
-  });
+  const trashAside: InstanceAdapter['trashAside'] = (modFolder, aside, trash) => toldAfter([modFolder], () =>
+    placeOf(modFolder).then((place) => whyNotTrashedAs(aside, place, trash, [])).catch(errorMessage));
 
   const unswapFolder: InstanceAdapter['unswapFolder'] = (modFolder, aside) => toldAfter([modFolder], async () => {
     try {

@@ -552,15 +552,15 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     expect(await filesUnder(folder)).toEqual({ ...AS_IT_WAS, 'b.nif': 'new' });
   });
 
-  it('answers that the old files went to the trash though their emptied folder cannot be removed', async () => {
+  it('answers why it sent nothing to the trash when it cannot tell where the mod folder is', async () => {
     const { adapter, folder } = building();
     const built = await adapter.buildFolderFor(folder);
     await writeFile(join(built, 'Mod.esp'), 'new');
     const swapped = await adapter.swapFolder(folder, built, ['logs/run.log'], []);
     assert('aside' in swapped && swapped.aside !== undefined, JSON.stringify(swapped));
-    vi.mocked(rm).mockRejectedValueOnce(Object.assign(new Error('EBUSY'), { code: 'EBUSY' }));
+    vi.mocked(realpath).mockRejectedValueOnce(Object.assign(new Error('EACCES'), { code: 'EACCES' }));
 
-    expect(await adapter.trashAside(folder, swapped.aside, (path) => (vi.importActual<typeof import('node:fs/promises')>('node:fs/promises')).then((fs) => fs.rm(path, { recursive: true })))).toBeUndefined();
+    expect(await adapter.trashAside(folder, swapped.aside, () => Promise.reject(new Error('not asked')))).toBe('EACCES');
   });
 
   it('names where the build\'s copy of a file is when it sent the old one to the trash and cannot put the copy back', async () => {

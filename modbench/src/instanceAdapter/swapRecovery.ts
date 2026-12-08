@@ -9,7 +9,7 @@ import { errorMessage } from '../ports/errorMessage';
 import type { FileProblems } from '../ports/fileProblems';
 import type { Log } from '../ports/log';
 import { isOwnTemp, ownTempPrefix, renameOver, tempOwner } from '../repositoriesLib/wholeWrites';
-import { namesIn, placeOf, reverted, swapIn, type Swap } from './buildSwap';
+import { filesBelow, namesIn, placeOf, reverted, swapIn, type Swap } from './buildSwap';
 import { exists } from './files';
 import type { Machine } from './instanceAdapter';
 
@@ -68,6 +68,8 @@ async function recoveryOf(machine: Pick<Machine, 'processIdentity'>, ownIdentity
   if (kept !== undefined) return kept;
   if (swap === undefined) return {};
   const place = join(dirname(temp), basename(swap.aside));
+  // A swap whose old folder holds no file, with the build in place, is done: its old files are in the trash, or it had none.
+  if (await exists(place) && (await filesBelow(swap.aside)).length === 0) return {};
   if (await exists(place) && await exists(join(temp, swap.record.built))) return { why: `a folder is at '${place}' again` };
   const own = await ownIdentity();
   if (own === undefined) return { why: 'this process cannot tell its own identity' };
