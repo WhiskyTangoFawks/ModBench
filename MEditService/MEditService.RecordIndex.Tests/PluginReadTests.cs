@@ -762,31 +762,52 @@ public sealed class PluginReadStateTests : IDisposable
 
     public enum Outcome { Read, FailedToOpen, ChangedSinceItFailedToOpen, FirstReadFailed, LaterReadFailed }
 
+    private static readonly string CouldNotRead = $"Could not read this plugin ({PluginFailures.Unparsed().Reason}).";
+
     [Theory]
-    [InlineData(Outcome.Read, ReadStage.Read, true)]
-    [InlineData(Outcome.FailedToOpen, ReadStage.FirstReadFailed, false)]
-    [InlineData(Outcome.ChangedSinceItFailedToOpen, ReadStage.NotReadYet, false)]
-    [InlineData(Outcome.FirstReadFailed, ReadStage.FirstReadFailed, true)]
-    [InlineData(Outcome.LaterReadFailed, ReadStage.ShowingLastGoodRead, true)]
+    [InlineData(Outcome.Read, ReadStage.Read, false, true)]
+    [InlineData(Outcome.FailedToOpen, ReadStage.FirstReadFailed, true, false)]
+    [InlineData(Outcome.ChangedSinceItFailedToOpen, ReadStage.NotReadYet, false, false)]
+    [InlineData(Outcome.FirstReadFailed, ReadStage.FirstReadFailed, true, true)]
+    [InlineData(Outcome.LaterReadFailed, ReadStage.ShowingLastGoodRead, true, true)]
     public void APluginRow_CarriesTheStateOfItsRead_TheReasonForItsFailure_AndAHeaderOnlyWhereOneWasRead(
-        Outcome outcome, ReadStage stage, bool headerRead)
+        Outcome outcome, ReadStage stage, bool failed, bool headerRead)
     {
-        var plugin = Named("Fine.esp");
-        var failing = new FailsToOpen(PluginFailures.Unparsed(), atOpen: opened =>
-            outcome == Outcome.FirstReadFailed || (outcome == Outcome.LaterReadFailed && opened > 1));
-        if (outcome is Outcome.FailedToOpen or Outcome.ChangedSinceItFailedToOpen) File.WriteAllText(plugin.Path, "not a plugin");
-        using var index = Indexes.Reconciled(_fixture.DataFolder, [plugin], _fixture.InstanceRoot, adapter: failing);
-        if (outcome == Outcome.ChangedSinceItFailedToOpen) File.WriteAllText(plugin.Path, "another thing that is not a plugin");
-        if (outcome == Outcome.LaterReadFailed)
-        {
-            PluginBinaries.Rewrite(plugin.Path, mod => mod.Npcs.AddNew("Rewritten"));
-            index.NextCheckThatMayFailUntil(() => index.Status.Failures.Count > 0, "the later read's failure");
-        }
+        using var index = After(outcome);
 
         var row = Assert.Single(index.Queries.GetPlugins().Value());
 
-        Assert.Equal(new PluginRead(stage, index.Status.Failures.SingleOrDefault()?.Reason), row.ReadState);
-        Assert.Equal(headerRead, row.Header is not null);
+        Assert.Equal((new PluginRead(stage, failed ? CouldNotRead : null), headerRead), (row.ReadState, row.Header is not null));
+    }
+
+    // Each outcome's read of Fine.esp, alone in the load order.
+    private OpenedIndex After(Outcome outcome) => outcome switch
+    {
+        Outcome.Read => ReconciledFine(),
+        Outcome.FailedToOpen => ReconciledFine(fileHolds: "not a plugin"),
+        Outcome.ChangedSinceItFailedToOpen => Rewritten(ReconciledFine(fileHolds: "not a plugin"), "another thing that is not a plugin"),
+        Outcome.FirstReadFailed => ReconciledFine(new FailsToOpen(PluginFailures.Unparsed(), atOpen: _ => true)),
+        Outcome.LaterReadFailed => ReadAgainAndFailed(ReconciledFine(new FailsToOpen(PluginFailures.Unparsed(), atOpen: opened => opened > 1))),
+        _ => throw new ArgumentOutOfRangeException(nameof(outcome)),
+    };
+
+    private OpenedIndex ReconciledFine(IPluginAdapter? adapter = null, string? fileHolds = null)
+    {
+        if (fileHolds is not null) File.WriteAllText(Named("Fine.esp").Path, fileHolds);
+        return Indexes.Reconciled(_fixture.DataFolder, [Named("Fine.esp")], _fixture.InstanceRoot, adapter: adapter);
+    }
+
+    private OpenedIndex Rewritten(OpenedIndex index, string bytes)
+    {
+        File.WriteAllText(Named("Fine.esp").Path, bytes);
+        return index;
+    }
+
+    private OpenedIndex ReadAgainAndFailed(OpenedIndex index)
+    {
+        PluginBinaries.Rewrite(Named("Fine.esp").Path, mod => mod.Npcs.AddNew("Rewritten"));
+        index.NextCheckThatMayFailUntil(() => index.Status.Failures.Count > 0, "the later read's failure");
+        return index;
     }
 
     private sealed class HashParksOnce(string path) : DelegatingPluginAdapter(TestAdapters.Mutagen()), IDisposable

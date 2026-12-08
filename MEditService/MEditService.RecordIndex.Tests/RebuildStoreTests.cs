@@ -77,7 +77,7 @@ public sealed class RebuiltStoreTests : GatedUnofficialPatch
     }
 
     [Fact]
-    public void ARebuild_AnswersEveryPluginPendingAndOpensNone_NeverNoLoadOrder_WhileTheIndexIsClosed()
+    public void ARebuild_AnswersEveryPluginNotReadYetAndOpensNone_NeverNoLoadOrder_WhileTheIndexIsClosed()
     {
         var notifications = new InMemoryNotificationPublisher();
         var holder = new LoadOrderHolder();
@@ -94,7 +94,9 @@ public sealed class RebuiltStoreTests : GatedUnofficialPatch
 
         Rebuilt(index, _fixture.InstanceRoot);
 
-        Assert.Empty(Assert.IsAssignableFrom<IReadOnlyList<PluginResponse>>(plugins));
+        Assert.Equal(
+            [("UFO4P.esp", new PluginRead(ReadStage.NotReadYet, null), (PluginHeaderFacts?)null)],
+            Assert.IsAssignableFrom<IReadOnlyList<PluginResponse>>(plugins).Select(plugin => (plugin.Name, plugin.ReadState, plugin.Header)));
         Assert.Equal([("UFO4P.esp", IndexOfPluginState.Pending)], Assert.IsAssignableFrom<IReadOnlyList<IndexOfPlugin>>(indexing).Select(plugin => (plugin.Name, plugin.State)));
     }
 
