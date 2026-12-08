@@ -349,6 +349,26 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
       .toEqual([AS_IT_WAS, expect.stringContaining('_recover-'), 'Modbench needs nothing in this folder now, but could not remove it: EBUSY.']);
   });
 
+  it('answers a reading asked while another recovers once the mod folder is back', async () => {
+    const { adapter, folder } = building();
+    await cutOffAfter(adapter, folder, TO_ASIDE);
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    vi.mocked(rename).mockImplementationOnce(async (from, to) => {
+      await held;
+      await renamed(from, to);
+    });
+    const first = adapter.reading();
+    const second = adapter.reading().then(() => filesUnder(folder));
+
+    const waited = new Promise((resolve) => { setTimeout(() => { resolve('waiting'); }, 50); });
+    const before = await Promise.race([second.then(() => 'read'), waited]);
+    release();
+    await first;
+
+    expect([before, await second]).toEqual(['waiting', AS_IT_WAS]);
+  });
+
   it('keeps the problem on what a swap cut off set aside while it is there, though the link that led to it is gone', async () => {
     const { adapter, folder, root, problems } = building();
     const stored = join(root, 'elsewhere', 'Stored');
