@@ -1,5 +1,5 @@
-// source.md, Build, story 10: a build is unfinished until its old folder is in the trash, so a later start or build
-// undoes a swap that was cut off.
+// source.md, Build, story 10: a build is unfinished until it is in the mod folder's place, the files it keeps moved in,
+// so a later start or build undoes a swap that was cut off before.
 
 import { createHash } from 'node:crypto';
 import { readdir, rename as fsRename, rm } from 'node:fs/promises';
@@ -9,14 +9,16 @@ import { errorMessage } from '../ports/errorMessage';
 import type { FileProblems } from '../ports/fileProblems';
 import type { Log } from '../ports/log';
 import { isOwnTemp, ownTempPrefix, renameOver, tempOwner } from '../repositoriesLib/wholeWrites';
-import { filesBelow, namesIn, placeOf, reverted, swapIn, type Swap } from './buildSwap';
+import { filesBelow, namesIn, placeOf, reverted, swapIn, UNRECORDED, type Swap } from './buildSwap';
 import { exists } from './files';
 import type { Machine } from './instanceAdapter';
 
-// What keeps a temp whose build runs, and no problem says.
-const RUNS = Symbol('its build runs');
+// What keeps a temp no problem names: its build runs, or no swap recorded what it holds.
+const KEPT = Symbol('kept');
 
-type Recovery = typeof RUNS | { readonly why: string; readonly at?: string } | { readonly putBack?: string; readonly at?: string };
+type Recovery = typeof KEPT | { readonly problem: string } | { readonly why: string; readonly at?: string } | { readonly putBack?: string; readonly at?: string };
+
+const OLD_FILES = { problem: 'A build took the mod folder\'s place. The files it replaced are here: the trash did not take them, or they were restored from it.' };
 
 // A temp a recovery claimed is named for the process that claimed it, by a digest of its identity, so another tells
 // whether it still runs.
@@ -55,25 +57,22 @@ const claimedByARunningRecovery = (temp: string, pid: number, identity: string |
 // tell.
 function keptForItsBuild(temp: string, identity: string | undefined, swap: Swap | undefined): Recovery | undefined {
   if (identity === undefined || CLAIMED.test(basename(temp))) return undefined;
-  if (swap === undefined || swap.record.owner === identity) return RUNS;
-  return swap.record.owner === undefined ? { why: 'the process that swapped is not on record, and another may run as it' } : undefined;
+  if (swap === undefined || swap.record.owner === identity) return KEPT;
+  return swap.record.owner === undefined && !swap.done ? { why: 'the process that swapped is not on record, and another may run as it' } : undefined;
 }
 
 async function recoveryOf(machine: Pick<Machine, 'processIdentity'>, ownIdentity: Identity, temp: string, pid: number): Promise<Recovery> {
-  const identity = await machine.processIdentity(pid);
-  if (claimedByARunningRecovery(temp, pid, identity)) return RUNS;
   const swap = await swapIn(temp);
+  if (swap === UNRECORDED) return KEPT;
+  const identity = await machine.processIdentity(pid);
+  if (claimedByARunningRecovery(temp, pid, identity)) return KEPT;
   if (swap !== undefined && 'why' in swap) return swap;
   const kept = keptForItsBuild(temp, identity, swap);
   if (kept !== undefined) return kept;
   if (swap === undefined) return {};
+  if (swap.done) return (await filesBelow(swap.aside)).length === 0 ? {} : OLD_FILES;
   const place = join(dirname(temp), basename(swap.aside));
-  if (await exists(place)) {
-    const builtThere = await exists(join(temp, swap.record.built));
-    // A swap whose old folder holds no file, with the build in place, is done: its old files are in the trash, or it had none.
-    if (!builtThere && (await filesBelow(swap.aside)).length === 0) return {};
-    if (builtThere) return { why: `a folder is at '${place}' again` };
-  }
+  if (await exists(place) && await exists(join(temp, swap.record.built))) return { why: `a folder is at '${place}' again` };
   const own = await ownIdentity();
   if (own === undefined) return { why: 'this process cannot tell its own identity' };
   return claimedAndReverted(temp, claimOf(temp, own), swap, place);
@@ -105,8 +104,12 @@ export function swapRecovery(machine: Pick<Machine, 'processIdentity'>, ownIdent
     const putBack: string[] = [];
     for (const temp of (await namesIn(folder)).filter(isOwnTemp).map((name) => join(folder, name))) {
       const recovery = await recoveryOf(machine, ownIdentity, temp, tempOwner(basename(temp)) ?? process.pid).catch((err: unknown): Recovery => ({ why: errorMessage(err) }));
-      if (recovery === RUNS) {
+      if (recovery === KEPT) {
         shown(temp, undefined);
+        continue;
+      }
+      if ('problem' in recovery) {
+        shown(temp, recovery.problem);
         continue;
       }
       const at = recovery.at ?? temp;

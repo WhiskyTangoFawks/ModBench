@@ -1,5 +1,5 @@
-// source.md, Build, story 10: what a build's swap leaves on disk, so that it, or a recovery after it was cut off, puts the
-// folder it set aside back.
+// source.md, Build, story 10: what a build's swap leaves on disk, so it, or a recovery after it was cut off, puts the
+// folder it set aside back, and a recovery tells a done swap apart.
 
 import { mkdir, readdir, readFile, readlink, rename as fsRename, stat } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -34,6 +34,9 @@ export interface SwapRecord {
 }
 
 export const RECORD = '.medit_swap.json';
+
+/** The record's name once the swap put the build in place, the files it keeps moved in. */
+export const SWAPPED = '.medit_swapped.json';
 
 /** A rename the swap undoes, the latest first, when a later one fails. */
 export interface Moved { readonly from: string; readonly to: string }
@@ -99,16 +102,21 @@ const parsed = (text: string): unknown => {
   }
 };
 
-export interface Swap { readonly aside: string; readonly record: SwapRecord }
+export interface Swap { readonly aside: string; readonly record: SwapRecord; readonly done: boolean }
+
+/** What a temp holds that no swap recorded, such as a folder the user restored from the trash. */
+export const UNRECORDED = Symbol('no swap recorded it');
 
 /** The folder a build's temp holds set aside, with its record; none before the swap set one aside. */
-export async function swapIn(temp: string): Promise<Swap | { readonly why: string } | undefined> {
+export async function swapIn(temp: string): Promise<Swap | typeof UNRECORDED | { readonly why: string } | undefined> {
   const [old, ...more] = (await namesIn(temp)).filter(isOwnTemp);
   const names = old === undefined ? [] : await namesIn(join(temp, old));
-  const [aside, ...others] = names.filter((name) => name !== RECORD);
+  const [aside, ...others] = names.filter((name) => name !== RECORD && name !== SWAPPED);
   if (more.length > 0 || others.length > 0) return { why: 'it holds more than one folder set aside' };
   if (old === undefined || aside === undefined) return undefined;
-  const at = join(temp, old, RECORD);
+  const done = names.includes(SWAPPED);
+  if (!done && !names.includes(RECORD)) return UNRECORDED;
+  const at = join(temp, old, done ? SWAPPED : RECORD);
   const record = parsed(await readFile(at, 'utf8'));
-  return isRecord(record) ? { aside: join(temp, old, aside), record } : { why: `'${at}' is no record of a swap` };
+  return isRecord(record) ? { aside: join(temp, old, aside), record, done } : { why: `'${at}' is no record of a swap` };
 }
