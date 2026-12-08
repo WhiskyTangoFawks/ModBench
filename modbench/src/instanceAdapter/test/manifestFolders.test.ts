@@ -1,5 +1,6 @@
 import { afterAll, assert, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { mkdir, mkdtemp, realpath, rename, rm, readdir, readFile, stat, symlink, utimes, writeFile } from 'node:fs/promises';
+import { once } from 'node:events';
 import { tmpdir } from 'node:os';
 import { execFileSync, spawn } from 'node:child_process';
 import { basename, dirname, join, relative, sep } from 'node:path';
@@ -631,8 +632,13 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     const { adapter, folder } = building();
     const built = await adapter.buildFolderFor(folder);
     await writeFile(join(built, 'Mod.esp'), 'new');
-    const running = spawn(process.execPath, ['-e', 'process.stdin.resume()'], { cwd: join(folder, 'logs') });
-    onTestFinished(() => { running.kill(); });
+    const running = spawn(process.execPath, ['-e', 'process.stdout.write(\'running\'); process.stdin.resume()'], { cwd: join(folder, 'logs') });
+    const exited = once(running, 'exit');
+    onTestFinished(async () => {
+      running.kill();
+      await exited;
+    });
+    await once(running.stdout, 'data');
 
     const swapped = await adapter.swapFolder(folder, built, ['logs/run.log'], []);
 
