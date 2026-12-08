@@ -4,10 +4,11 @@ import type { Reporter } from '../ports/reporter';
 import type { PluginDiagnosisReport, PluginAddress, LoadOrderSnapshot } from '../client';
 import { originsOfLinesNotRestored } from '../pluginCommands/pluginsNotRestored';
 import { linesWithoutFile, modsWithManifests } from '../instanceLoader/linesNotRestored';
-import { instanceLastGoodReadFailure, managerRunningMessage, MESSAGE_READS, type Instance, type InstanceOf, type InstanceView, type Told } from '../instanceLoader/instance';
+import { managerRunningMessage, MESSAGE_READS, type Instance, type InstanceOf, type InstanceView, type Told } from '../instanceLoader/instance';
 import { messageLine } from '../drivingLib/messageLine';
 import type { SortDirection } from '../drivingLib/sortDirectionToggle';
-import { firstReadOf, type FirstRead } from '../drivingLib/instanceFirstRead';
+import { firstReadOf, rowsOf, type FirstRead } from '../drivingLib/instanceFirstRead';
+import { hasLanded, readStateOf } from '../ports/readState';
 import type { LastModStatuses, PluginsDrop } from '../pluginCommands/plugins';
 import { failurePrefixIcon } from './failurePrefixIcon';
 import { IndexingNode, type RecordBrowser } from './RecordBrowser';
@@ -281,7 +282,7 @@ export class PluginsTreeProvider
 
   standingMessage(): string | undefined {
     return messageLine(
-      managerRunningMessage(this.instanceValue), this.facts.rows.readFailureMessage(instanceLastGoodReadFailure(this.instance)),
+      managerRunningMessage(this.instanceValue), this.facts.rows.readFailureMessage(readStateOf(this.instance)),
       ...this.sortingRuleLines(),
     );
   }
@@ -296,7 +297,7 @@ export class PluginsTreeProvider
 
   /** What the sorting rules say. */
   sortingRuleLines(): string[] {
-    return this.instance.sequence === 0 ? [] : sortingRuleFileLines(this.rules);
+    return hasLanded(readStateOf(this.instance)) ? sortingRuleFileLines(this.rules) : [];
   }
 
   userlistPath(): string {
@@ -307,13 +308,13 @@ export class PluginsTreeProvider
   // (States 1), a record filter matching nothing (States 5): the first that holds.
   private firstHeldMessage(): string | undefined {
     return this.gameFolderOrIndexFailure()
-      ?? (this.lastBuildHadNoRows ? NO_PLUGINS_MESSAGE : undefined)
+      ?? (this.lastBuildHadNoRows && hasLanded(readStateOf(this.instance)) ? NO_PLUGINS_MESSAGE : undefined)
       ?? (this.recordFilterSource === undefined ? undefined : this.facts.rows.noRecordMatchMessage(this.recordFilterSource));
   }
 
   private gameFolderOrIndexFailure(): string | undefined {
     const { gameFolder } = this.instanceValue;
-    if (this.instance.sequence !== 0 && gameFolder.kind !== 'found') {
+    if (hasLanded(readStateOf(this.instance)) && gameFolder.kind !== 'found') {
       return `Game folder not found: set ${gameFolder.setting}. The Toolbox's Game row names each place Modbench looked.`;
     }
     return this.facts.rows.indexFailureMessage();
@@ -446,8 +447,7 @@ export class PluginsTreeProvider
 
   private async rows(): Promise<(PluginListNode | ErrorNode)[]> {
     await this.firstRead.settled; // never claim "No plugins" before the Instance has actually read one
-    if (this.firstRead.failure !== undefined) return [new ErrorNode(this.firstRead.failure)];
-    return this.shownRows();
+    return rowsOf<PluginListNode | ErrorNode>(readStateOf(this.instance), () => this.shownRows(), (reason) => new ErrorNode(reason));
   }
 
   /** The row the tree now shows under the id of `row`, which VS Code may still hold from before a
