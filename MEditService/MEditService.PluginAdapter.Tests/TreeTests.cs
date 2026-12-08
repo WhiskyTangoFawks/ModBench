@@ -575,6 +575,28 @@ public sealed class PluginWriterSaveTests
         Assert.Equal(("TestPlugin.esp", before), (committed, Convert.ToHexString(await File.ReadAllBytesAsync(path))));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ACommitReplacing_LeavesThePluginAlone_InPlaceOfEachFileOfItsNameInAnyCase(bool heldOnlySpelledOtherwise)
+    {
+        using var data = new PluginFixtureBuilder("pw-save-replacing").WithPlugin("TestPlugin.esp").Build();
+        var path = Path.Combine(data.DataFolder, "TestPlugin.esp");
+        var otherwise = Path.Combine(data.DataFolder, "testplugin.ESP");
+
+        var why = await TreeSaves.SaveAsync(path, prep =>
+        {
+            if (heldOnlySpelledOtherwise) File.Move(path, otherwise);
+            else File.WriteAllText(otherwise, "held");
+            return prep.CommitReplacing(TestMarks.Unheld);
+        });
+
+        Assert.Equal(
+            ((string?)null, "TestPlugin.esp", "TES4"),
+            (why, string.Join(", ", FolderEntries.Of(data.DataFolder).Where(entry => string.Equals(entry, "TestPlugin.esp", StringComparison.OrdinalIgnoreCase))),
+                System.Text.Encoding.ASCII.GetString((await File.ReadAllBytesAsync(path))[..4])));
+    }
+
     [Fact]
     public async Task ACommitSettingAside_ThatCannotPutThePluginInPlace_PutsTheFileItSetAsideBack_AndSaysWhy()
     {

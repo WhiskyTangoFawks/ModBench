@@ -46,11 +46,7 @@ public sealed class MakePatchPluginHandler
         {
             return Refused(sourceHeld);
         }
-        // source.md, Build, story 10: a build's earlier patch is its own output, so a replace overwrites it, leaving nothing
-        // aside for the swap to carry in. One spelled otherwise could stay beside it, so it refuses.
-        var overwrites = replace && builtIn is not null;
-        if (_adapter.HeldAt(registered.Path) is { } held && (!replace || overwrites && held != header.Key.FileName.String))
-            return new PatchRefused.AsCreate(PluginCreateRefusal.FileExists, FileAt(place, held, name));
+        if (!replace && _adapter.HeldAt(registered.Path) is { } held) return new PatchRefused.AsCreate(PluginCreateRefusal.FileExists, FileAt(place, held, name));
 
         if (!_records.Laid(name, records, release, version, cancel).Holds(out var laid, out var unlaid)) return unlaid;
         if (!PluginTreeFiles.Made(name, _adapter.EmptyTree(header.Key, release, header.Flags), laid, release).Holds(out var tree, out var unmade))
@@ -63,7 +59,9 @@ public sealed class MakePatchPluginHandler
         {
             if (replace)
             {
-                var why = overwrites ? save.Commit(writing, _ => false) : save.CommitSettingAside(writing);
+                // source.md, Build, story 10: a build's earlier patch is its own output, so a replace in a build replaces it,
+                // leaving nothing aside for the swap to carry in.
+                var why = builtIn is null ? save.CommitSettingAside(writing) : save.CommitReplacing(writing);
                 return why is null ? null : TreeCompile.NotWritten(plugin, why);
             }
             if (save.CommitOverNoFile(writing) is not { } landed) return null;

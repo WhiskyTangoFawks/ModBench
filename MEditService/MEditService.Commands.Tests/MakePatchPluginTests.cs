@@ -314,17 +314,18 @@ public sealed class MakePatchPluginHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task Replacing_InABuild_AFileSpelledInAnotherCase_RefusesTheMake_NamingTheFileAsItIsSpelled()
+    public async Task Replacing_InABuild_AFileSpelledInAnotherCase_ReplacesIt_LeavingThePatchAlone_AndPushingNothing()
     {
         var buildFolder = Directory.CreateDirectory(Path.Combine(_data.InstanceRoot, ".medit_tmp_build")).FullName;
         await File.WriteAllTextAsync(Path.Combine(buildFolder, "patch.ESP"), "held");
 
         var made = await Handler.Make(Mod, Patch, [], [Given(_npc)], replace: true, building: new ModBuilding(Mod, buildFolder));
 
-        Assert.False(made.Holds(out _, out var refused));
+        Assert.True(made.Holds(out _, out var refused), refused?.Message);
         Assert.Equal(
-            (new PatchRefused.AsCreate(PluginCreateRefusal.FileExists, $"{buildFolder} already holds patch.ESP, so {Patch} was not made."), "patch.ESP"),
-            (refused, string.Join(", ", Directory.GetFileSystemEntries(buildFolder).Select(Path.GetFileName))));
+            (Patch, "TES4", 0),
+            (string.Join(", ", Directory.GetFileSystemEntries(buildFolder).Select(Path.GetFileName)),
+                System.Text.Encoding.ASCII.GetString((await File.ReadAllBytesAsync(Path.Combine(buildFolder, Patch)))[..4]), _pushed.Notifications.Count));
     }
 
     [Fact]
