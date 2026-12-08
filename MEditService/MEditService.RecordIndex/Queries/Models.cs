@@ -32,7 +32,7 @@ public sealed record PluginResponse(
     // at all (IsImmutable tells the two apart).
     bool HasPluginSource,
     // HasParseFailure: whether this plugin holds a record Mutagen could not read. The plugin-level
-    // load failure (LoadOrderResponse.Failures) stays its own channel for a file that never indexed.
+    // load failure (LoadOrderStatus.Failures) stays its own channel for a file that never indexed.
     bool HasParseFailure,
     // plugins.md, A row, Plugin: a built plugin whose records are its plugin file's because its plugin
     // source is missing or cannot be read. Null when the plugin source reads.
@@ -412,7 +412,8 @@ public sealed record NamedFilePath(string FormKey, string FieldPath, string Sour
 public sealed record NamedScript(string FormKey, string FieldPath, string SourceRelativePath, string Name);
 
 /// <summary>The paths and scripts a compiled plugin's source names. <paramref name="Unread"/>: the files its read stopped
-/// at and the copies mEdit could not read. <paramref name="Failure"/>: not the whole answer (ADR-0019).</summary>
+/// at, the copies mEdit could not read or place, and why none could be placed. <paramref name="Failure"/>: not the whole
+/// answer (ADR-0019).</summary>
 public sealed record PluginFilePaths(
     PluginAddress Plugin, IReadOnlyList<NamedFilePath> Paths, IReadOnlyList<NamedScript> Scripts, IReadOnlyList<string> Unread, string? Failure = null, ProblemsFailureKind? FailureKind = null,
     IReadOnlyList<RecordResult>? Records = null);

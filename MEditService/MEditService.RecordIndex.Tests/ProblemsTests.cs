@@ -105,7 +105,7 @@ public sealed class HeldFailureInPanelsTests : IDisposable
     }
 
     [Fact]
-    public void APluginWithNoTreeThatFailedToRead_IsItsFailureInTheProblemsPanel()
+    public void APluginWithNoTreeThatFailedToRead_IsNoAnswerOfTheProblemsPanel()
     {
         using var fixture = new PluginFixtureBuilder("held-no-tree").WithPlugin("Binary.esp", mod => mod.Npcs.AddNew("Lone")).BuildScattered();
         var holder = new LoadOrderHolder();
@@ -113,11 +113,7 @@ public sealed class HeldFailureInPanelsTests : IDisposable
         index.Reconcile(holder, fixture.DataFolder, fixture.Plugins, GameRelease.Fallout4, fixture.InstanceRoot);
         Waits.Reached(() => index.Status.Failures.Any(f => f.Name == "Binary.esp"), "the plugin's failure");
 
-        var answer = Assert.Single(index.Queries.GetProblems().Value());
-
-        Assert.Empty(answer.Problems);
-        Assert.Equal(index.Status.Failures.Single().Reason, answer.Failure);
-        Assert.Null(answer.FailureKind);
+        Assert.Empty(index.Queries.GetProblems().Value());
     }
 
     [Fact]
@@ -132,8 +128,8 @@ public sealed class HeldFailureInPanelsTests : IDisposable
 
         var problems = Assert.Single(index.Queries.GetProblems().Value());
 
-        Assert.Null(problems.Failure);
-        Assert.Contains(problems.Problems, problem => problem.Message.StartsWith("Could not read this plugin", StringComparison.Ordinal));
+        Assert.Equal((null, null), (problems.Failure, problems.FailureKind));
+        Assert.DoesNotContain(problems.Problems, problem => problem.Message.StartsWith("Could not read this plugin", StringComparison.Ordinal));
         Assert.Empty(index.Queries.GetFilePaths(null).Value());
     }
 
@@ -560,12 +556,10 @@ public sealed class ProblemsPanelTests : IDisposable
 
         var answer = Assert.Single(Ready(index));
 
-        var referrer = Assert.Single(answer.Problems, problem => problem.TargetFormKey == Absent);
-        var header = Assert.Single(answer.Problems, problem => problem.SourceRelativePath.EndsWith("RecordData.json", StringComparison.Ordinal));
-        Assert.Equal(Relative(Broken, SourceFileHolding(Broken, "Referrer")), referrer.SourceRelativePath);
-        Assert.Equivalent(
-            new[] { document, backup },
-            answer.Problems.Where(problem => problem != referrer && problem != header).Select(problem => problem.SourceRelativePath), strict: true);
+        Assert.Equivalent(new[] { document, backup }, answer.Problems.SkipLast(1).Select(p => p.SourceRelativePath), strict: true);
+        Assert.Equal(
+            (Absent, Relative(Broken, SourceFileHolding(Broken, "Referrer"))),
+            (answer.Problems[^1].TargetFormKey, answer.Problems[^1].SourceRelativePath));
         Assert.Contains("Could not read this plugin", answer.Failure, StringComparison.Ordinal);
     }
 
@@ -578,7 +572,7 @@ public sealed class ProblemsPanelTests : IDisposable
         File.Delete(SourceFileHolding(Broken, "Referrer"));
 
         var answer = Assert.Single(Ready(index));
-        Assert.Equivalent(new[] { Path.GetFileName(document), Path.GetFileName(backup), "RecordData.json", "RecordData.json" }, answer.Problems.Select(p => Path.GetFileName(p.SourceRelativePath)), strict: true);
+        Assert.Equivalent(new[] { Path.GetFileName(document), Path.GetFileName(backup), "RecordData.json" }, answer.Problems.Select(p => Path.GetFileName(p.SourceRelativePath)), strict: true);
         Assert.Contains(answer.Problems, problem => problem.Message.Contains(Broken.Referrer, StringComparison.Ordinal));
         Assert.Equal(ProblemsFailureKind.LaterRead, answer.FailureKind);
     }
@@ -759,7 +753,7 @@ public sealed class ProblemsPanelTests : IDisposable
         using var index = ReconciledWithPoisoned(
             Unreadable, new Plugin(Unreadable, CompiledPlugin: false), new Plugin("Refers.esp", RefersTo: $"000800:{Unreadable}"));
 
-        var answer = Assert.Single(Ready(index), p => p.Plugin.Name == "Refers.esp");
+        var answer = Assert.Single(Ready(index));
 
         var link = Assert.Single(answer.Problems, p => p.FieldPath == "Race");
         Assert.StartsWith($"Race: {Unreadable} could not be read, so this link was not checked: ", link.Message, StringComparison.Ordinal);
@@ -771,7 +765,7 @@ public sealed class ProblemsPanelTests : IDisposable
     {
         using var index = ReconciledWithPoisoned(Unreadable, new Plugin(Unreadable, CompiledPlugin: false), new Plugin("Refers.esp"));
 
-        var answer = Assert.Single(Ready(index), p => p.Plugin.Name == "Refers.esp");
+        var answer = Assert.Single(Ready(index));
 
         var link = Assert.Single(answer.Problems, p => p.FieldPath == "Race");
         Assert.Contains("Could not be resolved", link.Message, StringComparison.Ordinal);
@@ -804,7 +798,7 @@ public sealed class ProblemsPanelTests : IDisposable
         var plugin = new Plugin("Refers.esp", RefersTo: refersTo);
         using var index = ReconciledWithPoisoned(Unreadable, new Plugin(Unreadable, CompiledPlugin: false), plugin);
 
-        var answer = Assert.Single(Ready(index), p => p.Plugin.Name == "Refers.esp");
+        var answer = Assert.Single(Ready(index));
 
         Assert.Collection(
             answer.Problems,
@@ -837,7 +831,7 @@ public sealed class ProblemsPanelTests : IDisposable
             holder, Fixture.DataFolder, [.. Fixture.Plugins.Select(entry => entry.Name == plugin.Name ? entry with { NamedProvider = PluginProvider.NoMod } : entry)], GameRelease.Fallout4);
 
         Assert.NotNull(answered);
-        var unprovided = Assert.Single(answered, p => p.Plugin.Name == "Unprovided.esp");
+        var unprovided = Assert.Single(answered);
         Assert.Empty(unprovided.Problems);
         Assert.Equal(ProblemsFailureKind.Placement, unprovided.FailureKind);
     }
@@ -848,7 +842,7 @@ public sealed class ProblemsPanelTests : IDisposable
         using var index = ReconciledWithPoisoned(
             Unreadable, new Plugin(Unreadable, Enabled: false, CompiledPlugin: false), new Plugin("Refers.esp", RefersTo: $"000800:{Unreadable}"));
 
-        var answer = Assert.Single(Ready(index), p => p.Plugin.Name == "Refers.esp");
+        var answer = Assert.Single(Ready(index));
 
         var link = Assert.Single(answer.Problems);
         Assert.Contains("Could not be resolved", link.Message, StringComparison.Ordinal);
@@ -866,16 +860,16 @@ public sealed class ProblemsPanelTests : IDisposable
         SourceMods.Init(Fixture.Plugins.Single(entry => entry.Name == "Refers.esp"));
         using var index = Indexes.Reconciled(Fixture, adapter: Poisoning(Unreadable));
 
-        var answer = Assert.Single(Ready(index), p => p.Plugin.Name == "Refers.esp");
+        var answer = Assert.Single(Ready(index));
 
         var link = Assert.Single(answer.Problems, p => p.FieldPath == "Race");
         Assert.Equal(Unreadable, link.UncheckedBecause);
     }
 
     [Fact]
-    public void APluginWhoseReferrerTheTreeCannotPlace_IsAProblemOnThePluginFile_AndNotOfTheAnswer()
+    public void ARecordTheTreeCannotPlace_IsAProblemOnThePluginFile_AndTheOtherRecordsKeepTheirs()
     {
-        var gone = new Plugin("Gone.esp");
+        var gone = new Plugin("Gone.esp", PlacedWithMissingBase: 1);
         var intact = new Plugin("Intact.esp");
         using var index = Reconciled(gone, intact);
 
@@ -883,94 +877,27 @@ public sealed class ProblemsPanelTests : IDisposable
 
         var answer = Ready(index);
         var failed = Assert.Single(answer, p => p.Plugin == Entry(gone).Key);
-        Assert.Contains(gone.Referrer, Assert.Single(failed.Problems).Message, StringComparison.Ordinal);
-        Assert.Null(failed.Failure);
+        var unplaced = Assert.Single(failed.Problems, problem => problem.FormKey == gone.Referrer);
+        Assert.Equal(("Race", "RecordData.json"), (unplaced.FieldPath, Path.GetFileName(unplaced.SourceRelativePath)));
+        Assert.Contains("holds no file for", unplaced.Message, StringComparison.Ordinal);
+        Assert.NotEqual(unplaced.SourceRelativePath, Assert.Single(failed.Problems, problem => problem.FormKey != gone.Referrer).SourceRelativePath);
+        Assert.Equal((null, null), (failed.Failure, failed.FailureKind));
         Assert.Single(Assert.Single(answer, p => p.Plugin == Entry(intact).Key).Problems);
     }
 
     [Fact]
-    public void APluginWhoseOneRecordCannotBePlaced_KeepsThePlacedRecordsProblems()
+    public void ARecordTheTreeCannotPlace_PutsEachOfItsLinksOnThePluginFile()
     {
-        var builder = new PluginFixtureBuilder("plugin-problems-mixed");
-        builder.WithPlugin("Mixed.esp", mod =>
-        {
-            mod.Npcs.AddNew("Placed").Race.SetTo(FormKey.Factory("000ABC:Absent.esp"));
-            mod.Npcs.AddNew("Unplaced").Race.SetTo(FormKey.Factory("000ABC:Absent.esp"));
-        }, origin: "MixedMod");
-        _fixture = builder.BuildScattered();
-        SourceMods.Init(Fixture.Plugins.Single());
-        using var index = Indexes.Reconciled(Fixture);
-        var entry = Fixture.Plugins.Single();
-        File.Delete(Directory.EnumerateFiles(PluginSourceRoot.In(entry.ModFolderOf(), entry.Name), "*.json", SearchOption.AllDirectories)
-            .Single(file => File.ReadAllText(file).Contains("\"Unplaced\"", StringComparison.Ordinal)));
+        var plugin = new Plugin("Linked.esp", MissingKeywords: 1);
+        using var index = Reconciled(plugin);
+
+        File.Delete(SourceFileHolding(plugin, "Referrer"));
 
         var answer = Assert.Single(Ready(index));
-
-        Assert.Null(answer.FailureKind);
+        Assert.Equivalent(
+            new[] { ("Race", "RecordData.json"), ("Keywords", "RecordData.json") },
+            answer.Problems.Select(problem => (problem.FieldPath?.Split('[')[0], Path.GetFileName(problem.SourceRelativePath))), strict: true);
         Assert.Null(answer.Failure);
-        Assert.Contains("Placed", Assert.Single(answer.Problems, problem => problem.FieldPath == "Race" && problem.SourceRelativePath.Contains("Placed", StringComparison.Ordinal)).SourceRelativePath, StringComparison.Ordinal);
-        Assert.Contains(answer.Problems, problem => problem.SourceRelativePath.EndsWith("RecordData.json", StringComparison.Ordinal) && problem.Message.Contains("holds no file", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public void APluginWithOneFailedRow_ShowsThatRowsProblemOnThePluginFile()
-    {
-        var builder = new PluginFixtureBuilder("plugin-problems-one-failed-row");
-        var key = string.Empty;
-        builder.WithPlugin("Lone.esp", mod =>
-        {
-            mod.Npcs.AddNew("Placed").Race.SetTo(FormKey.Factory("000ABC:Absent.esp"));
-            var unplaced = mod.Npcs.AddNew("LoneUnplaced");
-            unplaced.Race.SetTo(FormKey.Factory("000ABC:Absent.esp"));
-            key = unplaced.FormKey.ToString();
-        }, origin: "LoneMod");
-        _fixture = builder.BuildScattered();
-        SourceMods.Init(Fixture.Plugins.Single());
-        using var index = Indexes.Reconciled(Fixture);
-        var entry = Fixture.Plugins.Single();
-        DeleteRecordFilesNamed(entry, "\"LoneUnplaced\"");
-
-        var answer = Assert.Single(Ready(index));
-
-        var problem = Assert.Single(answer.Problems, problem => problem.FormKey == key);
-        Assert.Equal("Race", problem.FieldPath);
-        Assert.EndsWith("RecordData.json", problem.SourceRelativePath, StringComparison.Ordinal);
-        Assert.Contains("holds no file for", problem.Message, StringComparison.Ordinal);
-        Assert.Null(answer.Failure);
-    }
-
-    private static void DeleteRecordFilesNamed(LoadOrderEntry entry, params string[] names)
-    {
-        foreach (var name in names)
-        {
-            File.Delete(Directory.EnumerateFiles(PluginSourceRoot.In(entry.ModFolderOf(), entry.Name), "*.json", SearchOption.AllDirectories)
-                .Single(file => File.ReadAllText(file).Contains(name, StringComparison.Ordinal)));
-        }
-    }
-
-    [Fact]
-    public void APluginWhoseTwoRecordsCannotBePlaced_NamesEveryFailure()
-    {
-        var builder = new PluginFixtureBuilder("plugin-problems-two-unplaced");
-        var keys = new List<string>();
-        builder.WithPlugin("Two.esp", mod =>
-        {
-            var first = mod.Npcs.AddNew("FirstUnplaced");
-            first.Race.SetTo(FormKey.Factory("000ABC:Absent.esp"));
-            var second = mod.Npcs.AddNew("SecondUnplaced");
-            second.Race.SetTo(FormKey.Factory("000ABC:Absent.esp"));
-            keys.AddRange([first.FormKey.ToString(), second.FormKey.ToString()]);
-        }, origin: "TwoMod");
-        _fixture = builder.BuildScattered();
-        SourceMods.Init(Fixture.Plugins.Single());
-        using var index = Indexes.Reconciled(Fixture);
-        var entry = Fixture.Plugins.Single();
-        DeleteRecordFilesNamed(entry, "\"FirstUnplaced\"", "\"SecondUnplaced\"");
-
-        var answer = Assert.Single(Ready(index));
-
-        Assert.Null(answer.FailureKind);
-        Assert.All(keys, key => Assert.Contains(answer.Problems, problem => problem.FormKey == key));
     }
 
     [Fact]

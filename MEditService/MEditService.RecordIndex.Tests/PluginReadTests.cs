@@ -673,6 +673,18 @@ public sealed class PluginReadStateTests : IDisposable
     }
 
     [Fact]
+    public async Task ACaseOnlyCollision_IsWhyTheIndexDoesNotHoldItsPlugin()
+    {
+        using var index = Indexes.Reconciled(_fixture.DataFolder, [Named("Dup.esp"), Named("Fine.esp")], _fixture.InstanceRoot);
+        Arrive(index, Named("Dup.esp"), Twin, Named("Fine.esp"));
+        var collision = index.Status.Failures.First(failure => failure.Name == "Dup.esp").Reason;
+
+        var why = await index.Queries.Hold([new HandedPlugin(Named("Dup.esp").Key, null, [], OfSource: false)], CancellationToken.None);
+
+        Assert.Contains(collision, why, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AFailureWhoseBytesChanged_IsPendingUntilItIsReadAgain()
     {
         File.WriteAllText(Named("Fine.esp").Path, "not a plugin");

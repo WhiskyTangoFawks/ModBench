@@ -106,7 +106,7 @@ internal sealed class Indexer : IDisposable
     // only once Publish returns. Its status hashes files, so it is never called under _lock.
     private void PublishStatus()
     {
-        var status = StatusNow();
+        var status = Status;
         lock (_lock)
         {
             _notifications?.Publish(new LoadOrderStatusNotification(status));
@@ -117,7 +117,7 @@ internal sealed class Indexer : IDisposable
     // A status whose publish faulted is told by the next attempt's close.
     private bool Untold()
     {
-        var status = StatusNow();
+        var status = Status;
         lock (_lock) return _told != (status.Version, status.State, status.Message, status.Validating);
     }
 
@@ -262,54 +262,42 @@ internal sealed class Indexer : IDisposable
     public PluginIndexedState IndexedState(PluginAddress key)
     {
         var scope = RequireScope();
-        if (StandingFailureOf(scope, key) is { } failed) return new(PluginIndexing.ReadFailed, failed.Reason);
-        bool indexed;
-        lock (_lock) indexed = _indexed.Exists(held => PluginAddress.Comparer.Equals(held, key));
-        if (!indexed) return new(PluginIndexing.NotYet);
+        var state = ReadStates().Of(key);
+        if (state.FileFailures.Count > 0) return new(PluginIndexing.ReadFailed, state.Reason);
+        if (!state.HasRows) return new(PluginIndexing.NotYet);
         var asOnDisk = scope.Store.IndexedFile(key) is not { } claim || scope.Store.FileContentHash(claim.FilePath) == claim.ContentHash;
         return new(asOnDisk ? PluginIndexing.AsOnDisk : PluginIndexing.NotYet);
     }
 
-    // The failures standing now (plugins.md, A row, Plugin): a read's while the file it failed on holds the bytes it
-    // failed on (ADR-0003), and a case-only collision's, which stands on the load order's names. It asks the disk,
-    // so it is never called under _lock.
-    private List<PluginLoadFailure> StandingFailures(OpenScope scope)
+    /// <summary>What the holders recorded of each read, for PluginReadStates to decide. It hashes files, so it is never taken
+    /// under _lock.</summary>
+    public PluginReadStates ReadStates() => ReadStatesOf(out _);
+
+    private PluginReadStates ReadStatesOf(out OpenScope? scope)
     {
-        List<PluginLoadFailure> standing = [];
-        foreach (var failure in scope.Held.Failures)
+        Dictionary<PluginAddress, (string? Path, string? Hash)> failedAt;
+        IReadOnlyList<PluginLoadFailure> collisions;
+        List<PluginAddress> withRows;
+        lock (_lock)
         {
-            (string? Path, string? Hash) at;
-            lock (_lock) at = _failedFileHashes.GetValueOrDefault(new PluginAddress(failure.Name, failure.Origin));
-            if (at.Path is null || at.Hash is null || scope.Store.FileContentHash(at.Path) == at.Hash) standing.Add(failure);
+            scope = _scope;
+            if (scope is null) return PluginReadStates.None;
+            (failedAt, collisions, withRows) = (new(_failedFileHashes, PluginAddress.Comparer), _collisionFailures, [.. _indexed]);
         }
-        lock (_lock) standing.AddRange(_collisionFailures);
-        return standing;
+        return new(scope.Held.Failures, failedAt, collisions, withRows, scope.Failed, scope.Store.FileContentHash);
     }
-
-    private static bool IsKeyOf(PluginLoadFailure failure, PluginAddress key) =>
-        PluginAddress.Comparer.Equals(new PluginAddress(failure.Name, failure.Origin), key);
-
-    private PluginLoadFailure? StandingFailureOf(OpenScope scope, PluginAddress key) =>
-        StandingFailures(scope).Find(failure => IsKeyOf(failure, key));
 
     /// <summary>Each plugin of the load order held, by what the reconcile has done with it.</summary>
     public IReadOnlyList<IndexOfPlugin> IndexOfPlugins()
     {
         var plugins = _holder.Held?.Snapshot.Plugins ?? throw new NoLoadOrderException();
-        OpenScope? current;
-        lock (_lock) current = _scope;
-        if (current is not { } scope) return [.. plugins.Select(plugin => new IndexOfPlugin(plugin.Name, plugin.Origin, IndexOfPluginState.Pending))];
-        var failures = StandingFailures(scope);
-        lock (_lock)
+        var states = ReadStates();
+        return [.. plugins.Select(plugin => states.Of(plugin.Key) switch
         {
-            return [.. plugins.Select(plugin =>
-            {
-                var failure = failures.Find(f => IsKeyOf(f, plugin.Key));
-                if (failure is not null) return new IndexOfPlugin(plugin.Name, plugin.Origin, IndexOfPluginState.Failed, failure.Reason, failure.Diagnosis);
-                var indexed = _indexed.Exists(held => PluginAddress.Comparer.Equals(held, plugin.Key));
-                return new IndexOfPlugin(plugin.Name, plugin.Origin, indexed ? IndexOfPluginState.Indexed : IndexOfPluginState.Pending);
-            })];
-        }
+            { FileFailures: [_, ..] } failed => new IndexOfPlugin(plugin.Name, plugin.Origin, IndexOfPluginState.Failed, failed.Reason, failed.Diagnosis),
+            { HasRows: true } => new IndexOfPlugin(plugin.Name, plugin.Origin, IndexOfPluginState.Indexed),
+            _ => new IndexOfPlugin(plugin.Name, plugin.Origin, IndexOfPluginState.Pending),
+        })];
     }
 
     public IReadOnlyList<SourceFileFailure> SourceFileFailures
@@ -332,63 +320,44 @@ internal sealed class Indexer : IDisposable
         lock (_lock) return _scope?.Failed.WhyTreeStopped(key);
     }
 
-    public IReadOnlyList<SourceFileFailure>? LaterReadFailure(PluginAddress key)
-    {
-        lock (_lock) return _scope?.Failed.LaterReadFailure(key);
-    }
-
     private OpenScope RequireScope()
     {
         lock (_lock) return _scope ?? throw new NoLoadOrderException();
     }
 
-    /// <summary>Assembled from live state rather than cached, so it cannot drift from the reconcile
-    /// it describes; its failures are the ones standing now (StandingFailures, ADR-0013).</summary>
-    public LoadOrderStatus Status => StatusNow();
-
-    // Hashes files, so it runs under no lock: a change or a read may land while it runs (ADR-0029). The status it returns is
-    // a snapshot, and one taken a moment early is still correct.
-    private LoadOrderStatus StatusNow()
+    /// <summary>Assembled from live state rather than cached, so it cannot drift from the reconcile it describes; its failures
+    /// are the file failures standing now (PluginReadStates, ADR-0013). It hashes files, so it takes _lock only after.</summary>
+    public LoadOrderStatus Status
     {
-        var (current, standing) = StandingNow();
-        return StatusWith(current, standing);
-    }
-
-    private (OpenScope? Scope, List<PluginLoadFailure> Standing) StandingNow()
-    {
-        OpenScope? current;
-        lock (_lock) current = _scope;
-        return (current, current is null ? [] : StandingFailures(current));
-    }
-
-    private LoadOrderStatus StatusWith(OpenScope? current, List<PluginLoadFailure> standing)
-    {
-        lock (_lock)
+        get
         {
-            // Whatever this attempt still holds, usually nothing, since a refused open leaves
-            // EnsureScope holding nothing new, with State/Message overlaid rather than
-            // discarded, so a mid-reconcile unknown failure keeps reporting what had landed.
-            LoadOrderStatus held;
-            if (current is null)
+            var standing = ReadStatesOf(out var current).FileFailures;
+            lock (_lock)
             {
-                held = _closedForRebuild is { } rebuilding
-                    ? new LoadOrderStatus(LoadOrderState.Reconciling, rebuilding.Planned, rebuilding.Active, [], false, [], Version: _standing.Version)
-                    : LoadOrderStatus.None with { Version = _standing.Version };
-            }
-            else
-            {
-                var state = _conflictsComputed && !_validating ? LoadOrderState.Ready : LoadOrderState.Reconciling;
-                held = new LoadOrderStatus(state, _plannedCount, _activeCount, [.. _indexed], _conflictsComputed, standing, Version: _standing.Version, Validating: ValidationAsked());
-            }
+                // Whatever this attempt still holds, usually nothing, since a refused open leaves
+                // EnsureScope holding nothing new, with State/Message overlaid rather than
+                // discarded, so a mid-reconcile unknown failure keeps reporting what had landed.
+                LoadOrderStatus held;
+                if (current is null)
+                {
+                    held = _closedForRebuild is { } rebuilding
+                        ? new LoadOrderStatus(LoadOrderState.Reconciling, rebuilding.Planned, rebuilding.Active, [], false, [], Version: _standing.Version)
+                        : LoadOrderStatus.None with { Version = _standing.Version };
+                }
+                else
+                {
+                    var state = _conflictsComputed && !_validating ? LoadOrderState.Ready : LoadOrderState.Reconciling;
+                    held = new LoadOrderStatus(state, _plannedCount, _activeCount, [.. _indexed], _conflictsComputed, standing, Version: _standing.Version, Validating: ValidationAsked());
+                }
 
-            if (_standing.HeldElsewhere is { } heldElsewhere)
-                return held with { State = LoadOrderState.HeldElsewhere, Message = heldElsewhere };
-            if ((_standing.Failure ?? _standing.ReReadFailure) is { } failure)
-                return held with { State = LoadOrderState.Failed, Message = failure };
-            return held;
+                if (_standing.HeldElsewhere is { } heldElsewhere)
+                    return held with { State = LoadOrderState.HeldElsewhere, Message = heldElsewhere };
+                if ((_standing.Failure ?? _standing.ReReadFailure) is { } failure)
+                    return held with { State = LoadOrderState.Failed, Message = failure };
+                return held;
+            }
         }
     }
-
 
     public long Sequence => _scope?.Store.Sequence ?? 0;
 
@@ -742,26 +711,25 @@ internal sealed class Indexer : IDisposable
 
     private string? WhyNotHeld(IReadOnlyList<HandedPlugin> plugins, HashSet<PluginAddress> read)
     {
-        OpenScope? scope;
-        lock (_lock) scope = _scope;
+        var states = ReadStatesOf(out var scope);
         if (scope is null) return Stopped;
-        List<string> unheld = [.. plugins.DistinctBy(handed => handed.Plugin, PluginAddress.Comparer).Select(handed => WhyNotHeld(scope, handed, read)).OfType<string>()];
+        List<string> unheld = [.. plugins.DistinctBy(handed => handed.Plugin, PluginAddress.Comparer).Select(handed => WhyNotHeld(scope, states, handed, read)).OfType<string>()];
         return unheld.Count == 0 ? null : NotReadYet + string.Join(" ", unheld);
     }
 
-    private string? WhyNotHeld(OpenScope scope, HandedPlugin handed, HashSet<PluginAddress> read)
+    private string? WhyNotHeld(OpenScope scope, PluginReadStates states, HandedPlugin handed, HashSet<PluginAddress> read)
     {
         var plugin = handed.Plugin;
-        if (scope.LoadOrder.Plugin(plugin) is not { } registered) return $"the load order does not hold {plugin.Name} ({plugin.Origin}).";
-        if (handed.OfSource && scope.Projector.TruthOf(registered) != DerivedFrom.SourceTree)
-        {
-            return _source.WhySourceDoesNotRead(registered) is { } unreadable
-                ? $"{plugin.Name} ({plugin.Origin}): {unreadable.Reason}"
-                : $"the load order names no plugin source of {plugin.Name} ({plugin.Origin}), so its rows are read from its binary.";
-        }
-        if (StandingFailureOf(scope, plugin) is { } failed) return $"{plugin.Name} ({plugin.Origin}): {failed.Reason}";
-        if (scope.Failed.WhyTreeStopped(plugin) is { } stopped) return $"{plugin.Name} ({plugin.Origin}): {stopped.Reason}";
-        return read.Contains(plugin) ? null : $"{plugin.Name} ({plugin.Origin}) was not read.";
+        var named = $"{plugin.Name} ({plugin.Origin})";
+        var state = states.Of(plugin);
+        if (scope.LoadOrder.Plugin(plugin) is not { } registered)
+            return state.Reason is { } failed ? $"{named}: {failed}" : $"the load order does not hold {named}.";
+        var fromBinary = handed.OfSource && scope.Projector.TruthOf(registered) != DerivedFrom.SourceTree;
+        var whySource = fromBinary ? states.WhySourceDoesNotRead(registered, _source)?.Reason : state.TreeStopped?.Reason;
+        List<string> reasons = [.. new[] { whySource, state.Reason }.OfType<string>().Distinct(StringComparer.Ordinal)];
+        if (reasons.Count > 0) return $"{named}: {string.Join(" ", reasons)}";
+        if (fromBinary) return $"the load order names no plugin source of {named}, so its rows are read from its binary.";
+        return read.Contains(plugin) ? null : $"{named} was not read.";
     }
 
     private List<PluginAddress> ValidateNamed(HashSet<PluginAddress> named, Dictionary<PluginAddress, AskedFiles> files)

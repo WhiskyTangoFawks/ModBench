@@ -328,7 +328,7 @@ public sealed class PluginFilePathsTests : IDisposable
     }
 
     [Fact]
-    public void APluginWhoseLaterReadFailed_IsAFailureNamingWhy_AndItsFilesAreEmpty()
+    public void APluginWhoseLaterReadFailed_KeepsTheFilesOfItsLastGoodRead_AndAFailureNamingWhy()
     {
         Build(compiled: true, Compiled);
         var notifications = new InMemoryNotificationPublisher();
@@ -340,7 +340,7 @@ public sealed class PluginFilePathsTests : IDisposable
         Waits.Reached(() => notifications.Since(before).Any(n => Announcements.PluginChanged(Fixture.Plugins.Single())(n)), "the hand-over's announcement");
 
         var answered = Assert.Single(index.Queries.GetFilePaths(null).Value());
-        Assert.Empty(answered.Paths);
+        Assert.Equal("Textures/Decals/Stain_d.dds", Assert.Single(answered.Paths).DataPath);
         Assert.Equal(ProblemsFailureKind.LaterRead, answered.FailureKind);
         Assert.Contains("is no record document", answered.Failure, StringComparison.Ordinal);
     }
