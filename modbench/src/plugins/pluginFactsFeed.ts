@@ -177,8 +177,7 @@ export class PluginFactsFeed implements vscode.Disposable {
     if (rejudgement !== this.rejudgements || judged !== this.facts.judgedOrder()) return;
     // ADR-0019; common.md, Reporting: a later read behind the view that failed.
     if ('threw' in read) {
-      this.deps.log(`judging the sorting rules again threw: ${read.threw}`);
-      this.facts.judgingFailed(read.threw);
+      if (this.facts.judgingFailed(read.threw)) this.deps.log(`judging the sorting rules again threw: ${read.threw}`);
       this.changed.fire(undefined);
       return;
     }
@@ -205,7 +204,9 @@ export class PluginFactsFeed implements vscode.Disposable {
   // ADR-0019; common.md, Reporting: a later read behind the view that failed.
   private refreshThrew(reason: string, generation: number): void {
     this.deps.log(`re-reading mEdit's facts about each plugin threw: ${reason}`);
-    if (generation === this.generation) this.factsFailed(reason);
+    if (generation !== this.generation) return;
+    this.facts.factsFailed(reason);
+    this.changed.fire(undefined);
   }
 
   private async refreshOnce(requested: NamedPlugins, generation: number): Promise<void> {
@@ -243,8 +244,9 @@ export class PluginFactsFeed implements vscode.Disposable {
     }
   }
 
+  // ADR-0019; common.md, States, stories 2 and 6; Reporting, rows 1 and 2.
   private factsFailed(reason: string): undefined {
-    this.facts.factsFailed(reason);
+    if (this.facts.factsFailed(reason)) this.deps.log(`reading mEdit's facts about each plugin failed: ${reason}`);
     this.changed.fire(undefined);
     return undefined;
   }
@@ -261,7 +263,7 @@ export class PluginFactsFeed implements vscode.Disposable {
       if (!(err instanceof ReadFailedError)) throw err;
       const reason = errorMessage(err);
       if (generation !== this.generation) return;
-      this.facts.scanFailed(reason);
+      if (this.facts.scanFailed(reason)) this.deps.log(`the malformed-plugin scan failed: ${reason}`);
       this.changed.fire(undefined);
     }
   }
