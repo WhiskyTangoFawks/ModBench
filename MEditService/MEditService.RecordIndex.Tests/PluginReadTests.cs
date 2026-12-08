@@ -760,6 +760,28 @@ public sealed class PluginReadStateTests : IDisposable
             told.Notifications.Skip(toldBefore).OfType<LoadOrderStatusNotification>(), status => status.Status.Failures.Count > 0);
     }
 
+    public enum Outcome { Read, FirstReadFailed, LaterReadFailed }
+
+    [Theory]
+    [InlineData(Outcome.Read, ReadStage.Read)]
+    [InlineData(Outcome.FirstReadFailed, ReadStage.FirstReadFailed)]
+    [InlineData(Outcome.LaterReadFailed, ReadStage.ShowingLastGoodRead)]
+    public void APluginRow_CarriesTheStateOfItsRead_AndTheReasonForItsFailure(Outcome outcome, ReadStage stage)
+    {
+        var failing = new FailsToOpen(PluginFailures.Unparsed(), atOpen: opened =>
+            outcome == Outcome.FirstReadFailed || (outcome == Outcome.LaterReadFailed && opened > 1));
+        using var index = Indexes.Reconciled(_fixture.DataFolder, [Named("Fine.esp")], _fixture.InstanceRoot, adapter: failing);
+        if (outcome == Outcome.LaterReadFailed)
+        {
+            PluginBinaries.Rewrite(Named("Fine.esp").Path, mod => mod.Npcs.AddNew("Rewritten"));
+            index.NextCheckThatMayFailUntil(() => index.Status.Failures.Count > 0, "the later read's failure");
+        }
+
+        var row = Assert.Single(index.Queries.GetPlugins().Value());
+
+        Assert.Equal(new PluginRead(stage, index.Status.Failures.SingleOrDefault()?.Reason), row.ReadState);
+    }
+
     private sealed class HashParksOnce(string path) : DelegatingPluginAdapter(TestAdapters.Mutagen()), IDisposable
     {
         private int _armed;

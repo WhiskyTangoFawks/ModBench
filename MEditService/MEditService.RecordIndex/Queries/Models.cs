@@ -39,10 +39,15 @@ public sealed record PluginResponse(
     UnreadableSource? PluginSourceUnreadable,
     // common.md, States, story 6: the files that stopped its last read, while its rows are the last good read's.
     IReadOnlyList<SourceProblem>? LaterReadFailure,
+    PluginRead ReadState,
     // The description in the plugin's header, which LOOT's version() reads. Null for a header with none.
     string? Description = null,
     // common.md, States, stories 2 and 6: what its rows were read from, null when the record index holds none of it.
     DerivedFrom? RowsFrom = null);
+
+/// <summary>A plugin's read state as the record index decides it, and the reason naming every failure that holds, null
+/// when none does.</summary>
+public sealed record PluginRead(ReadStage Stage, string? Reason);
 
 public record RecordDetail(
     string FormKey,

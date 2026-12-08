@@ -50,6 +50,7 @@ internal sealed class RecordQueries(
         {
             DerivedFrom? derivedFrom = derivations.TryGetValue(plugin.Key, out var stamped) ? stamped : null;
             var content = opened[plugin.Key];
+            var state = states.Of(plugin.Key);
             var loadOrderIndex = snapshot.LoadOrderIndex(plugin.Key);
             return new(plugin.Name, plugin.Path, loadOrderIndex, content.IsLight, content.IsMaster, content.IsBlueprint,
                 content.Masters, IsImmutable: snapshot.ProviderOf(plugin.Key) == PluginProvider.Game, plugin.Origin,
@@ -57,7 +58,7 @@ internal sealed class RecordQueries(
                 HasPluginSource: derivedFrom?.HasPluginSource() ?? false,
                 HasParseFailure: parseFailures.Contains(plugin.Key),
                 PluginSourceUnreadable: derivedFrom == DerivedFrom.BinaryForUnreadableSource ? states.WhyUnreadable(plugin, source) : null,
-                states.Of(plugin.Key).LaterRead?.Select(SourceProblem.StoppedAt).ToList(),
+                state.LaterRead?.Select(SourceProblem.StoppedAt).ToList(), new(state.Stage, state.Reason),
                 content.Description, derivedFrom);
         }
 

@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using MEditService.LoadOrder;
 using MEditService.Ports;
 using MEditService.SourceAdapter;
@@ -5,7 +6,8 @@ using MEditService.SourceAdapter;
 namespace MEditService.RecordIndex;
 
 /// <summary>Where a plugin's read stands (common.md, States, stories 1, 2 and 6).</summary>
-internal enum ReadStage { NotReadYet, Read, FirstReadFailed, ShowingLastGoodRead }
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum ReadStage { NotReadYet, Read, FirstReadFailed, ShowingLastGoodRead }
 
 /// <summary>A plugin's read state. HasRows: the rows its asker reads hold it. FileFailures: its file's, the open's and a case-only
 /// collision's. LaterRead: the files that stopped a later read. TreeStopped: why its last read could not take its plugin source.</summary>
