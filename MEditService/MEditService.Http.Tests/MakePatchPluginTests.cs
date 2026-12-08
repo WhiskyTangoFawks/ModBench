@@ -58,6 +58,20 @@ public sealed class MakePatchPluginApiTests : HostedTests
     }
 
     [Fact]
+    public async Task AScriptAModsBuildRuns_MakesThePatchInTheFolderTheBuildMakesTheModIn()
+    {
+        await Loaded();
+        var buildFolder = Directory.CreateDirectory(_folder + ".build").FullName;
+
+        var made = await Client.PostAsJsonAsync(
+            "/plugins/make-patch", new { origin = Mod, name = Patch, records = new[] { await Read(_npc) }, flags = Array.Empty<string>(), build = new { mod = Mod, folder = buildFolder } });
+
+        Assert.Equal(
+            (HttpStatusCode.OK, true),
+            (made.StatusCode, File.Exists(Path.Combine(buildFolder, Patch))));
+    }
+
+    [Fact]
     public async Task MakingAPluginACompiledPluginOfItsModCompilesTo_Is409_EvenWithNoBinaryAtItsPath()
     {
         var fx = Owned(new PluginFixtureBuilder("api-make-patch-compiled").WithPlugin(Patch, origin: Mod).BuildScattered());

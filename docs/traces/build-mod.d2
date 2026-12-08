@@ -32,6 +32,8 @@ modfolder: @../../spec/architecture/target-architecture.medit_data.modfolder
 modfolder.label: "Mod folders\nassets · archives"
 indexer: @../../spec/architecture/target-architecture.medit_readmodel.recordindex.indexer
 indexer.label: Indexer
+ports: @../../spec/architecture/target-architecture.modbench_kernel.ports
+ports.label: "Ports\nFileProblems"
 instanceloader: @../../spec/architecture/target-architecture.modbench_readmodel.instanceloader
 instanceloader.label: Instance loader
 views: "every view" {class: driving}
@@ -45,7 +47,8 @@ manifestadapter -> sourcecommands: "each mod's build file · its manifest, namin
 sourcecommands -> instanceadapter: "get: each mod's folder" {class: compile}
 instanceadapter -> sourcecommands: "each mod's folder" {class: compile}
 sourcecommands -> instanceadapter: "make: the cache folder" {class: compile}
-instanceadapter -> instance: "renames: each mod's folder a cut-off swap set aside, back in its place; a problem on each it cannot put back" {class: compile}
+instanceadapter -> instance: "renames: each mod's folder a cut-off swap set aside, back in its place" {class: compile}
+instanceadapter -> ports: "a problem on each it cannot put back" {class: compile}
 instanceadapter -> instance: "an empty cache folder, beside the mod's folder" {class: compile}
 builtin: "each built-in step, a decompile, compile, copy, pack or unpack, in build-file order" {
   sourcecommands -> client: "build: the cache folder · its step" {class: compile}
@@ -70,7 +73,7 @@ command: "each command step, in build-file order among the built-in steps" {
   sourcecommands -> client: "get: the program's environment" {class: compile}
   client -> sourcecommands: "the variables that reach mEdit, or none before mEdit has a port" {class: compile}
   sourcecommands."none: the step fails, its program not run"
-  sourcecommands -> programs: "run: the step's program, with its arguments, in the cache folder" {class: compile}
+  sourcecommands -> programs: "run: the step's program, with its arguments, in the cache folder, its environment naming the mod and the cache folder" {class: compile}
   programs -> sourcecommands: "how it ended · the file that holds its output" {class: compile}
 }
 

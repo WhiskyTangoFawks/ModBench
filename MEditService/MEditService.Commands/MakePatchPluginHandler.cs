@@ -25,16 +25,18 @@ public sealed class MakePatchPluginHandler
         INotificationPublisher notifications) =>
         (_holder, _adapter, _source, _records, _compile, _held, _notifications) = (holder, adapter, source, records, compile, held, notifications);
 
-    /// <summary>The plugin goes where a create puts one, never as a compiled plugin, and over no file unless
-    /// <paramref name="replace"/>, which sets the file aside and names it on the push.</summary>
+    /// <summary>The plugin goes where a create puts one, or in its mod's build that build's folder, not as a compiled
+    /// plugin, and over no file unless <paramref name="replace"/>, set aside and named on the push.</summary>
     public async Task<Answer<PatchMade, PatchRefused>> Make(
         string origin, string name, IReadOnlyList<string>? flags, IReadOnlyList<GivenRecord> records, bool replace = false,
-        CancellationToken cancel = default)
+        ModBuilding? building = null, CancellationToken cancel = default)
     {
         if (_holder.Held is not { Snapshot: var loadOrder, Version: var version })
             return new PatchRefused.AsCreate(PluginCreateRefusal.NoLoadOrder, NoLoadOrderException.DefaultMessage);
         var release = loadOrder.GameRelease;
         if (!CreatePluginInModHandler.PlaceOf(loadOrder, origin, name).Holds(out var place, out var notPlaced)) return Refused(notPlaced);
+        var builtIn = building is { } build && string.Equals(build.Mod, place.Name, StringComparison.OrdinalIgnoreCase) ? build.Folder : null;
+        if (builtIn is not null) place = place with { Folder = builtIn };
         if (!CreatePluginHandler.HeaderOf(name, release, flags).Holds(out var header, out var notCreatable)) return Refused(notCreatable);
 
         var plugin = new PluginAddress(name, place.Name);
@@ -51,7 +53,8 @@ public sealed class MakePatchPluginHandler
             return Refused(TreeCompile.RecordsDoNotParse(plugin, unmade));
 
         PatchRefused.AsCreate? landedAtPath = null;
-        using var writing = _held.Writing([plugin]);
+        IReadOnlyList<PluginAddress> readBack = builtIn is null ? [plugin] : [];
+        using var writing = _held.Writing(readBack);
         var made = await _compile.CompileAsync(registered, tree, loadOrder, save =>
         {
             if (replace) return save.CommitSettingAside(writing) is { } why ? TreeCompile.NotWritten(plugin, why) : null;
@@ -62,7 +65,7 @@ public sealed class MakePatchPluginHandler
         if (landedAtPath is { } refused) return refused;
         if (!made.Succeeded) return Refused(made);
 
-        await writing.ReadBack([plugin], cancel);
+        await writing.ReadBack(readBack, cancel);
         if (_adapter.SetAsideIn(place.Folder) is { Count: > 0 } setAside) _notifications.Publish(new FilesSetAsideNotification(place.Folder, setAside));
         return new PatchMade(plugin, made.Diagnostics);
     }

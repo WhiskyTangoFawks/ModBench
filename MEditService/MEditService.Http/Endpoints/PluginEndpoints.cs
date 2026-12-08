@@ -269,7 +269,8 @@ internal static class PluginEndpoints
                 "and one that lives in a container goes inside its container's document. " +
                 "Refused, writing nothing, as compile refuses, where its mod's plugin source compiles to it, and over a file at its path, its " +
                 "name compared without case, unless replace, which sets the file aside and names it on the notification stream for the " +
-                "client to trash. Answers compile's diagnostics.")
+                "client to trash. Written into the folder build names when build names its origin's mod, as that build's output, " +
+                "which the record index reads once the build puts it in place. Answers compile's diagnostics.")
             .Produces<PatchMade>()
             .ProducesProblem(400)
             .ProducesProblem(404)
@@ -415,7 +416,7 @@ internal static class PluginEndpoints
 
         return EndpointMapping.Answered(
             "Make patch", loggerFactory.CreateLogger(nameof(PluginEndpoints)),
-            await make.Make(plugin.Origin, plugin.Name, req.Flags, req.Records ?? [], req.Replace, cancel));
+            await make.Make(plugin.Origin, plugin.Name, req.Flags, req.Records ?? [], req.Replace, req.Build, cancel));
     }
 
     internal static IResult RenameSourceChanges(
@@ -516,9 +517,11 @@ internal sealed record CreatePluginRequest(string Origin, string Name, string Fo
 /// <summary>The mod that provides the plugin (ADR-0012) and its file name.</summary>
 internal sealed record CreatePluginInModRequest(string Origin, string Name, IReadOnlyList<string>? Flags = null);
 
-/// <summary>The mod that provides the patch plugin (ADR-0012), its file name, the records it holds and its header flags.</summary>
+/// <summary>The mod that provides the patch plugin (ADR-0012), its file name, the records it holds, its header flags, and the
+/// build that runs the script, when one does.</summary>
 internal sealed record MakePatchRequest(
-    string Origin, string Name, IReadOnlyList<GivenRecord>? Records, IReadOnlyList<string>? Flags = null, bool Replace = false);
+    string Origin, string Name, IReadOnlyList<GivenRecord>? Records, IReadOnlyList<string>? Flags = null, bool Replace = false,
+    ModBuilding? Build = null);
 
 /// <summary>The plugin by its origin and file name (ADR-0012), its new file name, whether mod order resolves its file
 /// name to this copy, and each file of its source folder a build reads by its name.</summary>
