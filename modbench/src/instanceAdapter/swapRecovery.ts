@@ -68,9 +68,12 @@ async function recoveryOf(machine: Pick<Machine, 'processIdentity'>, ownIdentity
   if (kept !== undefined) return kept;
   if (swap === undefined) return {};
   const place = join(dirname(temp), basename(swap.aside));
-  // A swap whose old folder holds no file, with the build in place, is done: its old files are in the trash, or it had none.
-  if (await exists(place) && (await filesBelow(swap.aside)).length === 0) return {};
-  if (await exists(place) && await exists(join(temp, swap.record.built))) return { why: `a folder is at '${place}' again` };
+  if (await exists(place)) {
+    const builtThere = await exists(join(temp, swap.record.built));
+    // A swap whose old folder holds no file, with the build in place, is done: its old files are in the trash, or it had none.
+    if (!builtThere && (await filesBelow(swap.aside)).length === 0) return {};
+    if (builtThere) return { why: `a folder is at '${place}' again` };
+  }
   const own = await ownIdentity();
   if (own === undefined) return { why: 'this process cannot tell its own identity' };
   return claimedAndReverted(temp, claimOf(temp, own), swap, place);

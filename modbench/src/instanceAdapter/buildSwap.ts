@@ -101,7 +101,7 @@ const parsed = (text: string): unknown => {
 
 export interface Swap { readonly aside: string; readonly record: SwapRecord }
 
-/** The folder a build's temp holds set aside, with its record; none before the swap or once the trash took it. */
+/** The folder a build's temp holds set aside, with its record; none before the swap set one aside. */
 export async function swapIn(temp: string): Promise<Swap | { readonly why: string } | undefined> {
   const [old, ...more] = (await namesIn(temp)).filter(isOwnTemp);
   const names = old === undefined ? [] : await namesIn(join(temp, old));
