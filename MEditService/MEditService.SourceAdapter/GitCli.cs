@@ -12,16 +12,13 @@ namespace MEditService.SourceAdapter;
 internal static class GitCli
 {
     // A missing git on PATH must surface as one named failure, never a raw exception cascade (ADR-0019).
-    // Process.Start throws Win32Exception for a missing executable; anything else still surfaces here,
-    // not at a random later Run.
+    // Start names a git that cannot run; anything else still surfaces here, not at a random later Run.
     internal static void EnsureOnPath()
     {
+        var at = AppContext.BaseDirectory;
         try
         {
-            var psi = new ProcessStartInfo("git", "--version") { RedirectStandardOutput = true, RedirectStandardError = true };
-            using var process = Process.Start(psi) ?? throw SourceStopException.GitUnavailable();
-            process.WaitForExit();
-            if (process.ExitCode != 0) throw SourceStopException.GitUnavailable();
+            if (Execute(StartInfo(["--version"], at), at, CancellationToken.None).ExitCode != 0) throw SourceStopException.GitUnavailable();
         }
         catch (Exception ex) when (ex is not SourceStopException)
         {
@@ -122,7 +119,8 @@ internal static class GitCli
     {
         using var process = Start(psi, at);
         using var stopping = cancel.Register(() => process.Kill(entireProcessTree: true));
-        // Closed once written: git otherwise inherits this process's stdin, and a socket never reaches EOF.
+        // Closed once written. Git otherwise inherits this process's stdin, the extension's pipe, which never reaches
+        // EOF, and on Windows git hangs at start on a stdin this process is reading.
         process.StandardInput.Write(input);
         process.StandardInput.Close();
 
