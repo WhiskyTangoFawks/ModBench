@@ -101,14 +101,19 @@ internal sealed class Indexer : IDisposable
     }
 
     private (long Version, LoadOrderState State, string? Message, bool Validating) _told;
+    // Guarded by _lock.
+    private long _tellings;
 
-    // Every site that changes what Status reports calls this after. A status counts as told
-    // only once Publish returns. Its status hashes files, so it is never called under _lock.
+    // Every site that changes what Status reports calls this after. A status counts as told only once Publish
+    // returns. Its status hashes files, so it is never called under _lock. Of two calls that overlap, the later tells.
     private void PublishStatus()
     {
+        long telling;
+        lock (_lock) telling = ++_tellings;
         var status = Status;
         lock (_lock)
         {
+            if (telling != _tellings) return;
             _notifications?.Publish(new LoadOrderStatusNotification(status));
             _told = (status.Version, status.State, status.Message, status.Validating);
         }
@@ -801,8 +806,7 @@ internal sealed class Indexer : IDisposable
 
     private const string NotReadYet = "mEdit's record index has not read the plugin source mEdit wrote: ";
 
-    // A superseded reconcile throws and publishes nothing. The closing swap and its publish share one
-    // hold of _lock, so no reader sees a version before the status answering it.
+    // A superseded reconcile throws and publishes nothing.
     private bool ReconcileOrRefuse(
         Func<(LoadOrderSnapshot Snapshot, long Version)?> arrival, bool check, out string? refusal, out bool busy)
     {

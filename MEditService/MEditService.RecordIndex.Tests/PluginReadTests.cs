@@ -713,6 +713,36 @@ public sealed class PluginReadStateTests : IDisposable
         Waits.Signalled(parked.Wait, "the first status");
     }
 
+    [Fact]
+    public async Task AStatusStillHashingWhenANewerOneIsTold_IsNeverToldAfterIt()
+    {
+        File.WriteAllText(Named("Fine.esp").Path, "not a plugin");
+        using var hashes = new HashParksOnce(Named("Fine.esp").Path);
+        var told = new InMemoryNotificationPublisher();
+        using var index = Indexes.Reconciled(_fixture.DataFolder, _fixture.Plugins, _fixture.InstanceRoot, adapter: hashes, notifications: told);
+        var answered = index.Status.Version;
+        var turnFails = Faults.InTurn(() =>
+        {
+            hashes.Arm();
+            throw Faults.Of(typeof(InvalidOperationException));
+        });
+        told.OnPublish = notification =>
+        {
+            if (notification is LoadOrderStatusNotification { Status.Version: var version } && version > answered) turnFails();
+        };
+        index.Holder.Apply(SnapshotPlugins.Snapshot(_fixture.DataFolder, _fixture.InstanceRoot, GameRelease.Fallout4, [Named("Fine.esp")]));
+        Waits.Signalled(hashes.Arrived.Wait, "the failed turn's status, hashing the failed plugin");
+
+        Assert.Null(index.Queries.RebuildStore(GameRelease.Fallout4, Path.Combine(_fixture.InstanceRoot, "no-such-instance")));
+        var toldBefore = told.Notifications.Count;
+        hashes.Released.Release();
+        await index.Queries.Hold([new HandedPlugin(Named("Fine.esp").Key, null, [], OfSource: false)], CancellationToken.None);
+
+        Assert.Equal(LoadOrderState.Failed, index.Status.State);
+        Assert.DoesNotContain(
+            told.Notifications.Skip(toldBefore).OfType<LoadOrderStatusNotification>(), status => status.Status.Failures.Count > 0);
+    }
+
     private sealed class HashParksOnce(string path) : DelegatingPluginAdapter(TestAdapters.Mutagen()), IDisposable
     {
         private int _armed;
