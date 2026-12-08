@@ -565,6 +565,10 @@ internal sealed class Store : IDisposable
             ? derivedFrom
             : null;
 
+    /// <summary>Every plugin the store holds rows of: this run's, and a freshly opened file's last run's.</summary>
+    public IReadOnlyList<PluginAddress> PluginsWithRows() =>
+        [.. DuckDbSql.Rows(Connection, $"SELECT plugin, origin FROM {PluginDerivationRelation}", reader => reader.GetPluginAddress())];
+
     /// <summary>Restates which truth <paramref name="key"/>'s rows read as, and nothing else: a refresh
     /// re-derives the rows in place.</summary>
     public void RestampDerivation(PluginAddress key, DerivedFrom derivedFrom)

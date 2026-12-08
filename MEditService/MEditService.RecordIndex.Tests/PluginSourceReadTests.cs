@@ -355,6 +355,23 @@ public sealed class FailedReadStateTests : IDisposable
         Assert.Equal(readsBefore, TreeReads());
     }
 
+    [Fact]
+    public void AWarmLoadWhoseValidationFails_ShowsTheLastRunsRows_AsTheLastGoodRead()
+    {
+        SourceMods.Init(Plugin);
+        using (Reconciled()) { }
+        var document = NpcDocument;
+        File.WriteAllText(document, File.ReadAllText(document).Replace($"\"{NpcEditorId}\"", "\"EditedNpc\"", StringComparison.Ordinal));
+        Arm(TreeMoment.RecordRead, () => throw Faults.Of(typeof(OutOfMemoryException)));
+
+        using var index = Reconciled();
+
+        var problems = Assert.Single(index.Queries.GetProblems().Value());
+        var paths = Assert.Single(index.Queries.GetFilePaths(null).Value());
+        Assert.Equal((Reason(index), ProblemsFailureKind.LaterRead), (problems.Failure, problems.FailureKind));
+        Assert.Equal((Reason(index), ProblemsFailureKind.LaterRead), (paths.Failure, paths.FailureKind));
+    }
+
     [Theory]
     [InlineData(typeof(InvalidOperationException), "the codec broke", "the codec broke")]
     [InlineData(typeof(InvalidOperationException), "", "could not be read")]

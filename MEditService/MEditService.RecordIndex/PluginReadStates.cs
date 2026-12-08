@@ -7,10 +7,12 @@ namespace MEditService.RecordIndex;
 /// <summary>Where a plugin's read stands (common.md, States, stories 1, 2 and 6).</summary>
 internal enum ReadStage { NotReadYet, Read, FirstReadFailed, ShowingLastGoodRead }
 
-/// <summary>A plugin's read state. FileFailures: its file's, the open's and a case-only collision's. LaterRead: the files that
-/// stopped a later read. TreeStopped: why its last read could not take its plugin source.</summary>
+/// <summary>A plugin's read state. HasRows: the store holds rows of it. Landed: this run's reconcile has read it. FileFailures: its
+/// file's, the open's and a case-only collision's. LaterRead: the files that stopped a later read. TreeStopped: why its last
+/// read could not take its plugin source.</summary>
 internal sealed record PluginReadState(
-    bool HasRows, IReadOnlyList<PluginLoadFailure> FileFailures, IReadOnlyList<SourceFileFailure>? LaterRead, UnreadableSource? TreeStopped)
+    bool HasRows, bool Landed, IReadOnlyList<PluginLoadFailure> FileFailures, IReadOnlyList<SourceFileFailure>? LaterRead,
+    UnreadableSource? TreeStopped)
 {
     private bool Failed => FileFailures.Count > 0 || LaterRead is not null;
 
@@ -37,15 +39,18 @@ internal sealed record PluginReadState(
 /// failure stands while its file holds the bytes it failed on (ADR-0003).</summary>
 internal sealed class PluginReadStates
 {
-    private readonly IReadOnlyCollection<PluginAddress> _withRows;
+    private readonly IReadOnlyCollection<PluginAddress> _landed;
+    private readonly Lazy<HashSet<PluginAddress>> _withRows;
     private readonly FailedReads? _failed;
 
     /// <summary><paramref name="failedAt"/>: the file each open failure was of, and its hash then.</summary>
     public PluginReadStates(
         IReadOnlyList<PluginLoadFailure> openFailures, IReadOnlyDictionary<PluginAddress, (string? Path, string? Hash)> failedAt,
-        IReadOnlyList<PluginLoadFailure> collisions, IReadOnlyCollection<PluginAddress> withRows, FailedReads? failed, Func<string, string?> hashNow)
+        IReadOnlyList<PluginLoadFailure> collisions, IReadOnlyCollection<PluginAddress> landed, Func<IEnumerable<PluginAddress>> withRows,
+        FailedReads? failed, Func<string, string?> hashNow)
     {
-        _withRows = withRows;
+        _landed = landed;
+        _withRows = new(() => new HashSet<PluginAddress>(withRows(), PluginAddress.Comparer));
         _failed = failed;
         FileFailures =
         [
@@ -55,13 +60,14 @@ internal sealed class PluginReadStates
         ];
     }
 
-    public static PluginReadStates None { get; } = new([], new Dictionary<PluginAddress, (string?, string?)>(), [], [], null, _ => null);
+    public static PluginReadStates None { get; } = new([], new Dictionary<PluginAddress, (string?, string?)>(), [], [], () => [], null, _ => null);
 
     /// <summary>The file failures that stand, every plugin's: the status's.</summary>
     public IReadOnlyList<PluginLoadFailure> FileFailures { get; }
 
     public PluginReadState Of(PluginAddress key) => new(
-        _withRows.Contains(key, PluginAddress.Comparer),
+        _withRows.Value.Contains(key),
+        _landed.Contains(key, PluginAddress.Comparer),
         [.. FileFailures.Where(failure => PluginAddress.Comparer.Equals(KeyOf(failure), key))],
         _failed?.LaterReadFailure(key),
         _failed?.WhyTreeStopped(key));

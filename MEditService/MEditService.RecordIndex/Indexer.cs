@@ -264,7 +264,7 @@ internal sealed class Indexer : IDisposable
         var scope = RequireScope();
         var state = ReadStates().Of(key);
         if (state.FileFailures.Count > 0) return new(PluginIndexing.ReadFailed, state.Reason);
-        if (!state.HasRows) return new(PluginIndexing.NotYet);
+        if (!state.Landed) return new(PluginIndexing.NotYet);
         var asOnDisk = scope.Store.IndexedFile(key) is not { } claim || scope.Store.FileContentHash(claim.FilePath) == claim.ContentHash;
         return new(asOnDisk ? PluginIndexing.AsOnDisk : PluginIndexing.NotYet);
     }
@@ -277,14 +277,14 @@ internal sealed class Indexer : IDisposable
     {
         Dictionary<PluginAddress, (string? Path, string? Hash)> failedAt;
         IReadOnlyList<PluginLoadFailure> collisions;
-        List<PluginAddress> withRows;
+        List<PluginAddress> landed;
         lock (_lock)
         {
             scope = _scope;
             if (scope is null) return PluginReadStates.None;
-            (failedAt, collisions, withRows) = (new(_failedFileHashes, PluginAddress.Comparer), _collisionFailures, [.. _indexed]);
+            (failedAt, collisions, landed) = (new(_failedFileHashes, PluginAddress.Comparer), _collisionFailures, [.. _indexed]);
         }
-        return new(scope.Held.Failures, failedAt, collisions, withRows, scope.Failed, scope.Store.FileContentHash);
+        return new(scope.Held.Failures, failedAt, collisions, landed, scope.Store.PluginsWithRows, scope.Failed, scope.Store.FileContentHash);
     }
 
     /// <summary>Each plugin of the load order held, by what the reconcile has done with it.</summary>
@@ -295,7 +295,7 @@ internal sealed class Indexer : IDisposable
         return [.. plugins.Select(plugin => states.Of(plugin.Key) switch
         {
             { FileFailures: [_, ..] } failed => new IndexOfPlugin(plugin.Name, plugin.Origin, IndexOfPluginState.Failed, failed.Reason, failed.Diagnosis),
-            { HasRows: true } => new IndexOfPlugin(plugin.Name, plugin.Origin, IndexOfPluginState.Indexed),
+            { Landed: true } => new IndexOfPlugin(plugin.Name, plugin.Origin, IndexOfPluginState.Indexed),
             _ => new IndexOfPlugin(plugin.Name, plugin.Origin, IndexOfPluginState.Pending),
         })];
     }
