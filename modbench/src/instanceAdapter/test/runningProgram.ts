@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 interface Running { readonly pid: number; stop: () => Promise<void> }
 
-/** A process running `program`, a copy of node, in `cwd`, up when this settles, until `stop`. */
+/** A process running node, or `program`, a copy of it, in `cwd`, up when this settles, until `stop`. */
 export async function runningNode(cwd?: string, program = process.execPath): Promise<Running> {
   const child = spawn(program, ['-e', 'process.stdout.write("up"); setInterval(() => {}, 1000)'], { stdio: ['ignore', 'pipe', 'ignore'], cwd });
   const exited = once(child, 'exit');
