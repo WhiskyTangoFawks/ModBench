@@ -857,7 +857,7 @@ describe('Go to Symbol in Workspace (symbols.md, The features, story 4)', () => 
     expect(documentsAsked).not.toHaveBeenCalled();
   });
 
-  it('lists the copies of every active plugin and every compiled plugin, and none of a plugin that is neither (ADR-0012)', async () => {
+  it('lists the copies of every active plugin and every plugin with plugin source, and none of a plugin that is neither (ADR-0012)', async () => {
     const vanilla = { name: 'Fallout4.esm', origin: 'Fallout4.esm' };
     const neither = { name: 'F.esp', origin: 'ModF' };
     const { listedFor } = symbols(
@@ -868,7 +868,7 @@ describe('Go to Symbol in Workspace (symbols.md, The features, story 4)', () => 
     expect((await listedFor('Rusty')).map(({ containerName }) => containerName)).toEqual(['Fallout4.esm (Fallout4.esm)', 'A.esp (ModA)', 'D.esp (ModD)']);
   });
 
-  it('searches the active plugins in one ask, and each compiled plugin outside them alone', async () => {
+  it('searches the active plugins in one ask, and each plugin with plugin source outside them alone', async () => {
     const outside = workspacePlugin(inactive, { inLoadOrder: false });
     const { searchRecords, listedFor } = symbols([workspacePlugin(workspaceModA), workspacePlugin(modB), outside], []);
 
@@ -934,7 +934,7 @@ describe('Go to Symbol in Workspace (symbols.md, The features, story 4)', () => 
 
     expect(await listedFor('Rusty')).toEqual([]);
     expect(reporter.shownFailures).toEqual([
-      { severity: 'error', message: 'Go to Symbol in Workspace cannot list the plugins with plugin source.', detail: 'mEdit is down.' },
+      { severity: 'error', message: 'Go to Symbol in Workspace cannot list the plugins.', detail: 'mEdit is down.' },
     ]);
   });
 });
