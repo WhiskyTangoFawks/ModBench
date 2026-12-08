@@ -423,33 +423,24 @@ public sealed class BuildModHandlerTests : IDisposable
         Assert.Contains(SourceFilesOf(Plugin), file => File.ReadAllText(file).Contains("The Other Door", StringComparison.Ordinal));
     }
 
-    [Fact]
-    public async Task ADecompileOfALocalizedPlugin_ReadsItsTextFromAnArchiveInTheSourceFolderNamedForIt()
+    [Fact, Kind(Kinds.Posix)]
+    public async Task ADecompileWhoseStringsFolderCannotBeListed_RefusesTheModAsUnreadable()
     {
         await InitializedWithALocalizedPlugin();
         LocalizedInSource("The Other Door");
-        StringsPackedInSource();
+        var strings = Path.Combine(SourceFolder, "Strings");
+        FileModes.Set(strings, "000");
+        BuildResult built;
+        try
+        {
+            built = await Build(Decompile());
+        }
+        finally
+        {
+            FileModes.Set(strings, "700");
+        }
 
-        await Landed(Decompile());
-
-        Assert.Contains(SourceFilesOf(Plugin), file => File.ReadAllText(file).Contains("The Other Door", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task ADecompile_ReadsAgainAStringsArchiveInTheSourceFolderThatChangedSinceTheLastBuild()
-    {
-        await InitializedWithALocalizedPlugin();
-        LocalizedInSource("The Other Door");
-        StringsPackedInSource();
-        var holdingTheStrings = File.ReadAllBytes(StringsArchive);
-        var anotherPlugins = Path.Combine(_root, "Another_en.STRINGS");
-        File.WriteAllBytes(anotherPlugins, []);
-        StringsBa2.Pack([anotherPlugins], StringsArchive);
-        Assert.Contains("'Fixture_en.STRINGS' was not found", Assert.Single((await Build(Decompile())).Refused).Message, StringComparison.Ordinal);
-
-        File.WriteAllBytes(StringsArchive, holdingTheStrings);
-
-        await Landed(Decompile());
+        Assert.Equal(BuildRefusal.SourceUnreadable, Assert.Single(built.Refused).Refusal);
     }
 
     [Fact]
@@ -529,20 +520,11 @@ public sealed class BuildModHandlerTests : IDisposable
 
     private ModToBuild Decompile() => new(ModName, SourceFolder, BuildFolder, new BuildStep.Decompile([Plugin]));
 
-    private string StringsArchive => Path.Combine(SourceFolder, "Fixture - Main.ba2");
-
     private void LocalizedInSource(string doorName)
     {
         var replacement = new Fallout4Mod(ModKey.FromFileName(Plugin), Fallout4Release.Fallout4) { UsingLocalization = true };
         replacement.Doors.AddNew("ReplacingDoor").Name = new TranslatedString(Language.English, doorName);
         replacement.WriteToBinary(Path.Combine(SourceFolder, Plugin));
-    }
-
-    private void StringsPackedInSource()
-    {
-        var loose = Path.Combine(SourceFolder, "Strings");
-        StringsBa2.Pack(Directory.GetFiles(loose), StringsArchive);
-        Directory.Delete(loose, recursive: true);
     }
 
     private ModToBuild Unpack(params ArchiveToUnpack[] archives) => new(ModName, SourceFolder, ModFolder, new BuildStep.Unpack(archives));

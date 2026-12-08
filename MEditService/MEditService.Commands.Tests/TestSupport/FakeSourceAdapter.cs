@@ -91,7 +91,7 @@ internal sealed class FakeSourceAdapter : ISourceAdapter
 
     public string FileIn(string sourceFolder, string path) => throw Unreached();
 
-    public PluginStrings StringsBeside(string pluginPath, GameRelease release) => throw Unreached();
+    public Answer<PluginStrings, SourceFailure> StringsBeside(string pluginPath, GameRelease release) => throw Unreached();
 
     public Answer<SourceToBuild, SourceFailure> SourceToBuild(string sourceFolder, IReadOnlyList<string> read) => throw Unreached();
 

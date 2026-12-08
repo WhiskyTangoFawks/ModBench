@@ -8,20 +8,19 @@ using Mutagen.Bethesda.Strings;
 
 namespace MEditService.SourceAdapter;
 
-/// <summary>A plugin file's strings in its folder, by the rule Mod Management finds a mod folder's by: the loose files in
-/// its strings folder, and the archives at its root the game loads with it.</summary>
+/// <summary>A plugin file's <see cref="PluginStrings"/> in its folder.</summary>
 internal static class StringsBeside
 {
-    internal static PluginStrings Of(string pluginPath, GameRelease release)
+    internal static PluginStrings Of(string pluginPath, GameRelease release, TimeProvider time)
     {
         var folder = Path.GetDirectoryName(pluginPath) ?? throw new ArgumentException("A plugin file is in a folder.", nameof(pluginPath));
         if (GameConstants.Get(release).StringsLanguageFormat is not { } format || !Directory.Exists(folder)) return PluginStrings.None;
         var plugin = ModKey.FromFileName(Path.GetFileName(pluginPath));
         return new PluginStrings(
             [.. Directory.EnumerateFiles(folder).Where(file => Archive.IsApplicable(release, plugin, Path.GetFileName(file)))
-                .Order(StringComparer.OrdinalIgnoreCase).Select(Stamped)],
+                .Order(StringComparer.OrdinalIgnoreCase).Select(file => Stamped(file, time))],
             [.. Directory.EnumerateDirectories(folder).Where(IsStringsFolder).SelectMany(Directory.EnumerateFiles)
-                .Where(file => IsStringsFileOf(plugin, Path.GetFileName(file), format)).Select(Stamped)]);
+                .Where(file => IsStringsFileOf(plugin, Path.GetFileName(file), format)).Select(file => Stamped(file, time))]);
     }
 
     private static bool IsStringsFolder(string folder) => Path.GetFileName(folder).Equals("Strings", StringComparison.OrdinalIgnoreCase);
@@ -30,6 +29,7 @@ internal static class StringsBeside
         StringsUtility.TryRetrieveInfoFromString(format, fileName, out _, out _, out var modName)
         && modName.Equals(plugin.Name, StringComparison.OrdinalIgnoreCase);
 
-    private static StampedFile Stamped(string path) =>
-        new(path, FileStamp.Of(path) is { } stamp ? $"{stamp.Size}:{stamp.Modified}" : "");
+    // A stamp that does not settle matches no other, so the file is listed again (ADR-0003).
+    private static StampedFile Stamped(string path, TimeProvider time) =>
+        new(path, SettledStamp.Of(path, time) ?? Guid.NewGuid().ToString());
 }
