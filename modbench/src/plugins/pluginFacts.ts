@@ -87,8 +87,9 @@ const sourceUnreadableOf = (p: PluginMetadata): SourceUnreadableProblem | undefi
   paths: p.pluginSourceUnreadable.paths,
 };
 
-const laterFailureOf = (p: PluginMetadata): PluginAddress & { reason: string } | undefined => p.laterReadFailure == null ? undefined
-  : { name: p.name, origin: p.origin, reason: joinedReasons(p.laterReadFailure.map((f) => `${f.sourceRelativePath}: ${f.message}`)) };
+// mEdit names a later read's failure: the rows stand.
+const laterFailureOf = (p: PluginMetadata): ReadState | undefined => p.laterReadFailure == null ? undefined
+  : { kind: 'failedLater', reason: pluginReason(p, joinedReasons(p.laterReadFailure.map((f) => `${f.sourceRelativePath}: ${f.message}`))), late: false };
 
 const readOf = (p: PluginMetadata): PluginRead => ({
   filename: p.name, origin: p.origin, readOnly: !pluginCanBeEdited(p), compiledPlugin: p.hasPluginSource,
@@ -168,7 +169,7 @@ export class PluginFacts {
   private reachableFailures = new ByPluginAddress<PluginLoadFailure>();
   private expansionOverride?: ExpansionOverride;
   private indexFailure?: string;
-  private laterFailures = new ByPluginAddress<PluginAddress & { reason: string }>();
+  private laterFailures = new ByPluginAddress<ReadState>();
   private readonly factsRead: FactsRead = { what: "mEdit's facts about each plugin", sequence: 0 };
   private readonly scanRead: FactsRead = { what: 'the malformed-plugin scan', sequence: 0 };
   private readonly judgingRead: FactsRead = { what: 'the files the sorting rules judge', sequence: 0 };
@@ -336,7 +337,7 @@ export class PluginFacts {
   }
 
   /** mEdit's facts about each plugin could not be read: a row not held expands to the error row
-   *  naming why, and the last answer stays. Whether the read had not failed with this reason already. */
+   *  naming why, and the last answer stays. Whether the reason is new. */
   factsFailed(reason: string): boolean {
     this.unreachable(reason);
     return failed(this.factsRead, reason);
@@ -347,8 +348,7 @@ export class PluginFacts {
     return this.judgingRead.failure !== undefined;
   }
 
-  /** The files the sorting rules judge could not be read; the last judgement stays. Whether the read had not failed
-   *  with this reason already. */
+  /** The files the sorting rules judge could not be read; the last judgement stays. Whether the reason is new. */
   judgingFailed(reason: string): boolean {
     return failed(this.judgingRead, reason);
   }
@@ -361,8 +361,7 @@ export class PluginFacts {
     for (const r of reports) this.diagnoses.append({ name: r.plugin, origin: r.origin }, r);
   }
 
-  /** The malformed-plugin scan could not be read; the last answer stays. Whether the read had not failed with this
-   *  reason already. */
+  /** The malformed-plugin scan could not be read; the last answer stays. Whether the reason is new. */
   scanFailed(reason: string): boolean {
     return failed(this.scanRead, reason);
   }
@@ -400,8 +399,10 @@ export class PluginFacts {
   /** The message line's part for the reads behind the view: the instance's, when given, each plugin's, and each read of
    *  mEdit's facts (common.md, States, stories 2 and 6). */
   readFailureMessage(instance?: ReadState): string | undefined {
-    const plugins = [...this.laterFailures.values(), ...this.loadFailures.values()].map((f) => pluginRead(this.rowsStand(f), pluginReason(f, f.reason)));
-    return readsMessage([...instance === undefined ? [] : [instance], ...plugins], [this.factsRead, this.scanRead, this.judgingRead].map(stateOf));
+    const loaded = this.loadFailures.values().map((f) => pluginRead(this.rowsStand(f), pluginReason(f, f.reason)));
+    return readsMessage(
+      [...instance === undefined ? [] : [instance], ...this.laterFailures.values(), ...loaded], [this.factsRead, this.scanRead, this.judgingRead].map(stateOf),
+    );
   }
 
   /** The failed index (plugins.md, States 6). */

@@ -244,7 +244,7 @@ export class PluginFactsFeed implements vscode.Disposable {
     }
   }
 
-  // ADR-0019; common.md, Reporting: one line in the Output for each reason a read fails with.
+  // ADR-0019; common.md, States, stories 2 and 6; Reporting, rows 1 and 2.
   private factsFailed(reason: string): undefined {
     if (this.facts.factsFailed(reason)) this.deps.log(`reading mEdit's facts about each plugin failed: ${reason}`);
     this.changed.fire(undefined);

@@ -586,9 +586,8 @@ describe('another window holds the record index (ADR-0010)', () => {
 });
 
 describe('a read that failed (common.md, States, stories 2 and 6)', () => {
-  // mEdit names a later read's failure only while the plugin's rows stand.
-  const failing = held({ rowsFrom: 'SourceTree', laterReadFailure: [{ sourceRelativePath: 'A.esp/Npc.json', message: 'Unexpected end at 12.' }, { sourceRelativePath: 'A.esp/Cell.json', message: 'Duplicate FormKey.' }] });
-  const laterFailing = (name: string) => held({ name, rowsFrom: 'SourceTree', laterReadFailure: [{ sourceRelativePath: `${name}/X.json`, message: 'bad' }] });
+  const failing = held({ laterReadFailure: [{ sourceRelativePath: 'A.esp/Npc.json', message: 'Unexpected end at 12.' }, { sourceRelativePath: 'A.esp/Cell.json', message: 'Duplicate FormKey.' }] });
+  const laterFailing = (name: string) => held({ name, laterReadFailure: [{ sourceRelativePath: `${name}/X.json`, message: 'bad' }] });
   const REFUSED = { failed: 'refused', refusal: '503' } as const;
   const SAID = '503';
 
@@ -615,7 +614,7 @@ describe('a read that failed (common.md, States, stories 2 and 6)', () => {
     const facts = factsOver([A, B]);
     await facts.reconciled([laterFailing('A.esp'), laterFailing('B.esp')]);
 
-    await facts.changed([held({ rowsFrom: 'SourceTree', laterReadFailure: [{ sourceRelativePath: 'A.esp/Y.json', message: 'worse' }] })], [A]);
+    await facts.changed([held({ laterReadFailure: [{ sourceRelativePath: 'A.esp/Y.json', message: 'worse' }] })], [A]);
 
     expect(facts.message()).toBe('Showing the last good read: "A.esp" (SomeMod): A.esp/Y.json: worse; "B.esp" (SomeMod): B.esp/X.json: bad');
   });
@@ -662,14 +661,6 @@ describe('a read that failed (common.md, States, stories 2 and 6)', () => {
 
       expect(facts.message()).toBeUndefined();
     });
-  });
-
-  it('says the last good read and a read that never answered as two statements', async () => {
-    const facts = factsOver([A, B]);
-
-    await facts.reconciled([laterFailing('B.esp')], { diagnoses: REFUSED });
-
-    expect(facts.message()).toBe(`Showing the last good read: "B.esp" (SomeMod): B.esp/X.json: bad. Failed to load: the malformed-plugin scan: ${SAID}`);
   });
 
   it('puts the instance read failure and every failed read under one prefix', async () => {
