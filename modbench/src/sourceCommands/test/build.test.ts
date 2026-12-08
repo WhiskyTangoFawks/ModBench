@@ -471,18 +471,19 @@ describe('sourceCommands build over a folder that cannot take the mod folder\'s 
     return [outcome, (await readdir(dirname(folderOf('ModA')))).filter((name) => !before.includes(name)).length];
   };
 
-  it.each<[string, Swap, Swap, string, number]>([
-    ['its swap is refused', { refused: 'EBUSY' }, {}, "The build could not take the mod folder's place: EBUSY.", 0],
-    ['its swap could not put the mod folder\'s files back', { refused: "EBUSY; the mod folder's files could not all be put back, and are in '/temp': EPERM", strandedAt: '/temp' }, {},
+  it.each<[string, Swap, string | undefined, string, number]>([
+    ['its swap is refused', { refused: 'EBUSY' }, undefined, "The build could not take the mod folder's place: EBUSY.", 0],
+    ['its swap could not put the mod folder\'s files back', { refused: "EBUSY; the mod folder's files could not all be put back, and are in '/temp': EPERM", strandedAt: '/temp' }, undefined,
       "The build could not take the mod folder's place: EBUSY; the mod folder's files could not all be put back, and are in '/temp': EPERM.", 1],
-    ['the trash refuses the folder it held, which cannot be put back', { aside: '/aside/ModA' }, { refused: 'EPERM' },
+    ['the trash refuses the folder it held, which cannot be put back', { aside: '/aside/ModA' }, 'EPERM',
       "The build took the mod folder's place, but its old folder could not be moved to the trash: EBUSY, nor put back, so it is at '/aside/ModA': EPERM.", 1],
   ])('names why it did not finish when %s, and keeps the folder it was built in only while that holds the mod folder\'s files', async (_, swap, back, failure, kept) => {
     const client = new InMemoryMEditClient();
     buildingEach(client);
-    const swapFolder = vi.fn<() => Promise<Swap>>().mockResolvedValueOnce(swap).mockResolvedValueOnce(back);
+    const swapFolder = vi.fn<() => Promise<Swap>>().mockResolvedValueOnce(swap);
+    const unswapFolder = vi.fn<() => Promise<string | undefined>>().mockResolvedValueOnce(back);
 
-    expect(await madeIn(() => building(client, { swapFolder }, vi.fn().mockRejectedValue(new Error('EBUSY')))))
+    expect(await madeIn(() => building(client, { swapFolder, unswapFolder }, vi.fn().mockRejectedValue(new Error('EBUSY')))))
       .toEqual([{ landed: [{ ...landedOf('ModA'), failure }], refused: [] }, kept]);
   });
 

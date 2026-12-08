@@ -8,6 +8,7 @@ import { cloneCorpusFixture } from '../../test/support/corpusFixture';
 import { expectKind } from '../../test/support/expectKind';
 import { heldTexts } from '../../symbolNames/symbolNames';
 import { thisMachine, isInstance } from '../openInstance';
+import { runningProgram } from './runningProgram';
 import { tmpdir } from 'node:os';
 
 vi.mock('vscode', () => fakeVscodeModule());
@@ -17,7 +18,7 @@ vi.mock('node:child_process', async (importOriginal) => {
   const { promisify } = await import('node:util');
   const run = promisify(actual.execFile);
   const asked = (file: string, args: readonly string[], options: object) => {
-    if (file === 'powershell') {
+    if (file === 'powershell' && args.at(-1)?.includes('MyDocuments')) {
       return Promise.resolve({ stdout: Buffer.from(`${printed.documents}\r\n`, args.at(-1)?.startsWith(UTF8_FIRST) ? 'utf8' : 'latin1'), stderr: Buffer.alloc(0) });
     }
     return file === 'reg' ? Promise.resolve({ stdout: printed.reg, stderr: '' }) : run(file, args, options);
@@ -200,6 +201,15 @@ describe('the machine Modbench runs on', () => {
     printed.documents = 'C:\\Users\\José\\Документы';
 
     expect(await thisMachine.documentsFolder()).toBe('C:\\Users\\José\\Документы');
+  });
+
+  it('tells a running process the same at each ask, apart from this one, and answers none for it once it exits', async () => {
+    const program = await runningProgram('program.exe');
+
+    const [first, again, own] = await Promise.all([program.pid, program.pid, process.pid].map((pid) => thisMachine.processIdentity(pid)));
+    await program.stop();
+
+    expect([first !== undefined && first === again && first !== own, await thisMachine.processIdentity(program.pid)]).toEqual([true, undefined]);
   });
 
   it.each([

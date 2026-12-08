@@ -342,10 +342,13 @@ describe('the instance assembled from a manager\'s reading', () => {
   describe('listing the mod folders for a read of every mod', () => {
     const listingsOfMods = (): number => io.listed.filter((path) => path === join(dir, 'mods')).length;
 
-    it('lists them once to read the instance whole', async () => {
+    it('lists them once to read the instance whole, and once more at start for the builds it recovers', async () => {
+      await adapter.reading();
+      const atStart = listingsOfMods();
+      io.listed.length = 0;
       await adapter.reading();
 
-      expect(listingsOfMods()).toBe(1);
+      expect([atStart, listingsOfMods()]).toEqual([2, 1]);
     });
 
     it('lists them once to read the plugins the mod order provides', async () => {

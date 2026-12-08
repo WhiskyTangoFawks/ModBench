@@ -3,6 +3,7 @@ import type {
 } from '../../instanceAdapter/instanceAdapter';
 import { fileProblemsFake } from './fileProblemsFake';
 import type { FileProblems } from '../../ports/fileProblems';
+import { SILENT_LOG, type Log } from '../../ports/log';
 import { adapterForInstance } from '../../instanceAdapter/openInstance';
 import type { HostGit } from '../../ports/repository';
 import { hostWithoutGit } from './hostGitDouble';
@@ -33,6 +34,7 @@ export interface AdapterAnswers {
   hostGit?: HostGit<string>;
   watcherExclude?: WatcherExclude;
   fomodEngine?: FomodEngine;
+  log?: Log;
 }
 
 export const DEPOT_DOWNLOADS_SETTING_ID = 'modbench.mods.depotDownloadsFolder';
@@ -49,6 +51,7 @@ export const adapterOver = (root: string, answers: AdapterAnswers = {}): Instanc
   watcherExclude: answers.watcherExclude ?? watcherExcluding(),
   hostGit: answers.hostGit ?? hostWithoutGit,
   machine: fakeMachine(answers.machine),
+  log: answers.log ?? SILENT_LOG,
   scriptEnvironmentFileSetting: () => answers.pythonEnvFile,
 });
 
