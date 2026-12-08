@@ -25,10 +25,8 @@ public sealed class MakePatchPluginHandler
         INotificationPublisher notifications) =>
         (_holder, _adapter, _source, _records, _compile, _held, _notifications) = (holder, adapter, source, records, compile, held, notifications);
 
-    /// <summary>The plugin goes where a create puts one, never as a compiled plugin, and over no file unless
-    /// <paramref name="replace"/>, which sets the file aside and names it on the push. A plugin of the mod
-    /// <paramref name="building"/> builds is that build's output, so it goes in the build's folder, and the record index reads
-    /// it back once the build puts that folder in place (source.md, Build, stories 10 and 11).</summary>
+    /// <summary>The plugin goes where a create puts one, or in its mod's build that build's folder, not as a compiled
+    /// plugin, and over no file unless <paramref name="replace"/>, set aside and named on the push.</summary>
     public async Task<Answer<PatchMade, PatchRefused>> Make(
         string origin, string name, IReadOnlyList<string>? flags, IReadOnlyList<GivenRecord> records, bool replace = false,
         ModBuilding? building = null, CancellationToken cancel = default)

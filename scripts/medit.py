@@ -196,9 +196,8 @@ def create_plugin(name: str, origin: str, flags: list[str] | None = None) -> Plu
 def make_patch_plugin(
         name: str, origin: str, records: Iterable[JsonRecord | NewRecord], flags: list[str] | None = None,
         replace: bool = False) -> Patch:
-    """Writes a patch plugin of the records, as read gives them, into a mod or Overwrite, with no plugin source. Refused
-    as compile refuses, as a compiled plugin, and over a file at its path unless replace trashes it. In a build of the mod,
-    the patch is the build's output, which a query reads once the build lands."""
+    """Writes a patch plugin of the records into a mod or Overwrite, with no plugin source. Refused as compile refuses,
+    as a compiled plugin, and over a file unless replace trashes it. A build of the mod lands it."""
     given = [
         {'text': json.dumps(record.document), 'recordType': record.record_type} if isinstance(record, NewRecord)
         else {'text': json.dumps(record)}
