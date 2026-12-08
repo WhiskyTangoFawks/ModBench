@@ -49,7 +49,7 @@ public sealed class MakePatchPluginHandler
         // source.md, Build, story 10: a build's earlier patch is its own output, so a replace overwrites it, leaving nothing
         // aside for the swap to carry in. One spelled otherwise could stay beside it, so it refuses.
         var overwrites = replace && builtIn is not null;
-        if (_adapter.HeldAt(registered.Path) is { } held && (!replace || overwrites && held != Path.GetFileName(registered.Path)))
+        if (_adapter.HeldAt(registered.Path) is { } held && (!replace || overwrites && held != header.Key.FileName.String))
             return new PatchRefused.AsCreate(PluginCreateRefusal.FileExists, FileAt(place, held, name));
 
         if (!_records.Laid(name, records, release, version, cancel).Holds(out var laid, out var unlaid)) return unlaid;
