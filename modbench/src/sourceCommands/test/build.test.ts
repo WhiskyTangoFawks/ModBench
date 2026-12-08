@@ -473,18 +473,19 @@ describe('sourceCommands build over a folder that cannot take the mod folder\'s 
     return [outcome, (await readdir(dirname(folderOf('ModA')))).filter((name) => !before.includes(name)).length];
   };
 
-  it.each<[string, Swap, string, number]>([
-    ['its swap is refused', { refused: 'EBUSY' }, "The build could not take the mod folder's place: EBUSY.", 0],
-    ['its swap could not put the mod folder\'s files back', { refused: "EBUSY; the mod folder's files could not all be put back, and are in '/temp': EPERM", strandedAt: '/temp' },
+  it.each<[string, Swap, string | undefined, string, number]>([
+    ['its swap is refused', { refused: 'EBUSY' }, undefined, "The build could not take the mod folder's place: EBUSY.", 0],
+    ['its swap could not put the mod folder\'s files back', { refused: "EBUSY; the mod folder's files could not all be put back, and are in '/temp': EPERM", strandedAt: '/temp' }, undefined,
       "The build could not take the mod folder's place: EBUSY; the mod folder's files could not all be put back, and are in '/temp': EPERM.", 1],
-    ['the trash refuses the files it replaced', { aside: '/aside/ModA' },
-      "The build took the mod folder's place, but the files it replaced could not be moved to the trash, so they are in '/aside/ModA': EBUSY.", 1],
-  ])('names why it did not finish when %s, and keeps the folder it was built in only while that holds the mod folder\'s files', async (_, swap, failure, kept) => {
+    ['the trash refuses the folder it held, which cannot be put back', { aside: '/aside/ModA' }, 'EPERM',
+      "The build took the mod folder's place, but its old folder could not be moved to the trash: EBUSY, nor put back, so it is at '/aside/ModA': EPERM.", 1],
+  ])('names why it did not finish when %s, and keeps the folder it was built in only while that holds the mod folder\'s files', async (_, swap, back, failure, kept) => {
     const client = new InMemoryMEditClient();
     buildingEach(client);
     const swapFolder = vi.fn<() => Promise<Swap>>().mockResolvedValueOnce(swap);
+    const unswapFolder = vi.fn<() => Promise<string | undefined>>().mockResolvedValueOnce(back);
 
-    expect(await madeIn(() => building(client, { swapFolder }, vi.fn().mockRejectedValue(new Error('EBUSY')))))
+    expect(await madeIn(() => building(client, { swapFolder, unswapFolder }, vi.fn().mockRejectedValue(new Error('EBUSY')))))
       .toEqual([{ landed: [{ ...landedOf('ModA'), failure }], refused: [] }, kept]);
   });
 
@@ -744,14 +745,11 @@ async function aSourceMod(
     return typeof failed === 'string' ? failed : steps.stepRunnerOf(mod, signal)(ran);
   } };
   const inTrash: Record<string, string>[] = [];
-  let trashRefusal: { readonly why: string; readonly meanwhile: () => Promise<unknown> } | undefined;
-  let whileTrashing = (_path: string): Promise<unknown> => Promise.resolve();
+  let trashRefusal: string | undefined;
+  let whileTrashing = (): Promise<unknown> => Promise.resolve();
   const trash = async (path: string): Promise<void> => {
-    await whileTrashing(path);
-    if (trashRefusal !== undefined) {
-      await trashRefusal.meanwhile();
-      throw new Error(trashRefusal.why);
-    }
+    await whileTrashing();
+    if (trashRefusal !== undefined) throw new Error(trashRefusal);
     inTrash.push(await textsBelow(path));
     await rm(path, { recursive: true });
   };
@@ -761,8 +759,8 @@ async function aSourceMod(
     const read = await manifestIn(join(onDisk.root, 'mods', 'Mod'));
     return read === undefined || 'refused' in read ? undefined : read.manifest;
   };
-  const refuseTrash = (why: string, meanwhile = (): Promise<unknown> => Promise.resolve()): void => { trashRefusal = { why, meanwhile }; };
-  const meanwhileTrashing = (meanwhile: (path: string) => Promise<unknown>): void => { whileTrashing = meanwhile; };
+  const refuseTrash = (why: string): void => { trashRefusal = why; };
+  const meanwhileTrashing = (meanwhile: () => Promise<unknown>): void => { whileTrashing = meanwhile; };
   return { client, build: () => commands.build(['Mod']), sent, status, recorded, commands, adapter, inTrash, refuseTrash, meanwhileTrashing };
 }
 
@@ -918,30 +916,39 @@ describe('build over an instance on disk', () => {
     expect(seen).toEqual([await read()]);
   });
 
-  it('keeps the build in the mod folder\'s place when the trash refuses the files it replaced, and names the folder that holds them (source.md, Build, stories 10 and 20; Never silently wrong)', async () => {
-    const { build, refuseTrash, meanwhileTrashing } = await aSourceMod();
+  it('leaves the folder as it was when the folder it held cannot be sent to the trash, naming why (source.md, Build, stories 10 and 20)', async () => {
+    const { build, refuseTrash } = await aSourceMod();
     await build();
     await put('source/Mod/b.nif', 'changed');
-    let held = '';
-    meanwhileTrashing((path) => { held = path; return Promise.resolve(); });
+    const before = await instanceHolds();
     refuseTrash('EBUSY');
 
     const outcome = await build();
 
-    expect([outcome, (await textsBelow(modFolder()))['b.nif'], (await textsBelow(held))['b.nif']]).toEqual([
-      { landed: [{ ...landedOf('Mod'), failure: `The build took the mod folder's place, but the files it replaced could not be moved to the trash, so they are in '${held}': EBUSY.` }], refused: [] },
-      'changed', 'bytes of b.nif',
-    ]);
+    expect(outcome).toMatchObject({ landed: [{ mod: 'Mod', failure: "The build was not put in the mod folder's place, as its old folder could not be moved to the trash: EBUSY." }] });
+    expect(await instanceHolds()).toEqual(before);
   });
 
-  it('keeps a file its manifest ignores, written while the trash refused the old folder (The manifest, story 11)', async () => {
-    const { build, refuseTrash } = await aSourceMod();
+  it('keeps a file its manifest ignores, written while the trash refused the old folder, as it puts that folder back (The manifest, story 11)', async () => {
+    const { build, refuseTrash, meanwhileTrashing } = await aSourceMod();
     await writeManifestIn(modFolder(), { packages: [REPOSITORY], exclude: [], ignore: ['logs'], flags: new Map(), files: new Map() });
-    refuseTrash('EBUSY', () => put('mods/Mod/logs/run.log', 'written while the trash refused'));
+    meanwhileTrashing(() => put('mods/Mod/logs/run.log', 'written while the trash refused'));
+    refuseTrash('EBUSY');
 
     await build();
 
     expect((await textsBelow(modFolder()))['logs/run.log']).toBe('written while the trash refused');
+  });
+
+  it('puts the old folder back as it was, with no file its manifest ignores that the build made, when the trash refuses it (source.md, Build, story 10)', async () => {
+    const { build, refuseTrash } = await aSourceMod({}, [...MADE, 'logs/made.log']);
+    await writeManifestIn(modFolder(), { packages: [REPOSITORY], exclude: [], ignore: ['logs'], flags: new Map(), files: new Map() });
+    const before = await textsBelow(modFolder());
+    refuseTrash('EBUSY');
+
+    await build();
+
+    expect(await textsBelow(modFolder())).toEqual(before);
   });
 
   onPosix.it('names as gone a file the folder held in another case than the build makes it, as the folder\'s file system tells the two apart', async () => {

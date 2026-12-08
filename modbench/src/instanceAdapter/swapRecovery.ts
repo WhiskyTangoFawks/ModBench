@@ -16,12 +16,10 @@ import type { Machine } from './instanceAdapter';
 // What keeps a temp no problem names: its build runs, or no swap recorded what it holds.
 const KEPT = Symbol('kept');
 
-// What keeps a temp a problem names in full.
-interface Named { readonly problem: string }
+type Recovery = typeof KEPT | { readonly problem: string } | { readonly why: string; readonly at?: string } | { readonly putBack?: string; readonly at?: string };
 
-type Recovery = typeof KEPT | Named | { readonly why: string; readonly at?: string } | { readonly putBack?: string; readonly at?: string };
-
-const NOT_TRASHED: Named = { problem: 'A build took the mod folder\'s place, but the files it replaced did not reach the trash. They are here.' };
+// A done swap's old folder is there when the trash did not take it, or the user restored it from the trash.
+const OLD_FILES = { problem: 'A build took the mod folder\'s place. The files it replaced are here: the trash did not take them, or they were restored from it.' };
 
 // A temp a recovery claimed is named for the process that claimed it, by a digest of its identity, so another tells
 // whether it still runs.
@@ -61,7 +59,7 @@ const claimedByARunningRecovery = (temp: string, pid: number, identity: string |
 function keptForItsBuild(temp: string, identity: string | undefined, swap: Swap | undefined): Recovery | undefined {
   if (identity === undefined || CLAIMED.test(basename(temp))) return undefined;
   if (swap === undefined || swap.record.owner === identity) return KEPT;
-  return swap.record.owner === undefined ? { why: 'the process that swapped is not on record, and another may run as it' } : undefined;
+  return swap.record.owner === undefined && !swap.done ? { why: 'the process that swapped is not on record, and another may run as it' } : undefined;
 }
 
 async function recoveryOf(machine: Pick<Machine, 'processIdentity'>, ownIdentity: Identity, temp: string, pid: number): Promise<Recovery> {
@@ -73,7 +71,7 @@ async function recoveryOf(machine: Pick<Machine, 'processIdentity'>, ownIdentity
   const kept = keptForItsBuild(temp, identity, swap);
   if (kept !== undefined) return kept;
   if (swap === undefined) return {};
-  if (swap.swapped) return (await filesBelow(swap.aside)).length === 0 ? {} : NOT_TRASHED;
+  if (swap.done) return (await filesBelow(swap.aside)).length === 0 ? {} : OLD_FILES;
   const place = join(dirname(temp), basename(swap.aside));
   if (await exists(place) && await exists(join(temp, swap.record.built))) return { why: `a folder is at '${place}' again` };
   const own = await ownIdentity();

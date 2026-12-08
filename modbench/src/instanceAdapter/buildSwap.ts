@@ -1,5 +1,5 @@
-// source.md, Build, story 10: what a build's swap leaves on disk, so a recovery after it was cut off puts the folder it
-// set aside back.
+// source.md, Build, story 10: what a build's swap leaves on disk, so it, or a recovery after it was cut off, puts the
+// folder it set aside back, and a recovery tells a done swap from one cut off.
 
 import { mkdir, readdir, readFile, readlink, rename as fsRename, stat } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -102,7 +102,7 @@ const parsed = (text: string): unknown => {
   }
 };
 
-export interface Swap { readonly aside: string; readonly record: SwapRecord; readonly swapped: boolean }
+export interface Swap { readonly aside: string; readonly record: SwapRecord; readonly done: boolean }
 
 /** What a temp holds that no swap recorded, such as a folder the user restored from the trash. */
 export const UNRECORDED = Symbol('no swap recorded it');
@@ -114,9 +114,9 @@ export async function swapIn(temp: string): Promise<Swap | typeof UNRECORDED | {
   const [aside, ...others] = names.filter((name) => name !== RECORD && name !== SWAPPED);
   if (more.length > 0 || others.length > 0) return { why: 'it holds more than one folder set aside' };
   if (old === undefined || aside === undefined) return undefined;
-  const swapped = names.includes(SWAPPED);
-  if (!swapped && !names.includes(RECORD)) return UNRECORDED;
-  const at = join(temp, old, swapped ? SWAPPED : RECORD);
+  const done = names.includes(SWAPPED);
+  if (!done && !names.includes(RECORD)) return UNRECORDED;
+  const at = join(temp, old, done ? SWAPPED : RECORD);
   const record = parsed(await readFile(at, 'utf8'));
-  return isRecord(record) ? { aside: join(temp, old, aside), record, swapped } : { why: `'${at}' is no record of a swap` };
+  return isRecord(record) ? { aside: join(temp, old, aside), record, done } : { why: `'${at}' is no record of a swap` };
 }

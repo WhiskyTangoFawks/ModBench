@@ -10,7 +10,7 @@ import type { FileProblems } from '../ports/fileProblems';
 import type { Log } from '../ports/log';
 import { isOwnTemp, ownTempPrefix, renameOver } from '../repositoriesLib/wholeWrites';
 import { told, toldAfter } from '../repositoriesLib/writesTold';
-import { filesBelow, movedIfThere, placeOf, RECORD, stampsBelow, SWAPPED, type Moved, type SwapRecord } from './buildSwap';
+import { filesBelow, movedIfThere, placeOf, RECORD, reverted, stampsBelow, swapIn, SWAPPED, UNRECORDED, type Moved, type SwapRecord } from './buildSwap';
 import { exists } from './files';
 import type { InstanceAdapter, Machine } from './instanceAdapter';
 import { swapRecovery } from './swapRecovery';
@@ -96,11 +96,24 @@ export function buildFoldersOn(machine: Pick<Machine, 'processIdentity'>, proble
     }
   });
 
+  const unswapFolder: InstanceAdapter['unswapFolder'] = (modFolder, aside) => toldAfter([modFolder], async () => {
+    try {
+      const swap = await swapIn(dirname(dirname(aside)));
+      if (swap === undefined || swap === UNRECORDED) return `'${aside}' is no folder a swap set aside`;
+      if ('why' in swap) return swap.why;
+      // Undone, it is cut off again until it is back, so a recovery finishes it.
+      if (swap.done) await renameOver(fsRename, join(dirname(aside), SWAPPED), join(dirname(aside), RECORD));
+      return await reverted(aside, await placeOf(modFolder), swap.record);
+    } catch (err) {
+      return errorMessage(err);
+    }
+  });
+
   const removeBuildFolder: InstanceAdapter['removeBuildFolder'] = (built) => {
     const made = dirname(built);
     if (!isOwnTemp(basename(made))) return Promise.reject(new Error(`'${built}' is no build's folder`));
     return rm(made, { recursive: true, force: true });
   };
 
-  return { buildFolderFor, swapFolder, removeBuildFolder, recoveredIn };
+  return { buildFolderFor, swapFolder, unswapFolder, removeBuildFolder, recoveredIn };
 }

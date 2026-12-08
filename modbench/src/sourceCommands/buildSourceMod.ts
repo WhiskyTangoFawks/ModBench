@@ -12,7 +12,7 @@ import type { MoveToTrash } from '../ports/trash';
 import { archiveFormatsOf, type ArchiveFormat } from '../tables/gamePaths';
 import type { CommandSteps } from './steps';
 
-type Adapter = Pick<InstanceAdapter, 'ownPath' | 'filesIn' | 'folderValue' | 'trashFileIn' | 'fileStamp' | 'buildFolderFor' | 'swapFolder' | 'removeBuildFolder'>;
+type Adapter = Pick<InstanceAdapter, 'ownPath' | 'filesIn' | 'folderValue' | 'trashFileIn' | 'fileStamp' | 'buildFolderFor' | 'swapFolder' | 'unswapFolder' | 'removeBuildFolder'>;
 
 type FolderValue = Awaited<ReturnType<InstanceAdapter['folderValue']>>;
 
@@ -226,8 +226,8 @@ async function builtByItsSteps(deps: BuildDeps, mod: SourceModToBuild, pass: Bui
   return ran();
 }
 
-// ADR-0029: the swap is told to mEdit as the write it is, so the record index reads back each plugin the mod folder
-// holds.
+// ADR-0029: the swap, and its undoing, is told to mEdit as the write it is, so the record index reads back each plugin
+// the mod folder holds.
 async function ownWrite<T>({ client }: BuildDeps, modFolder: string, write: () => Promise<T>): Promise<T> {
   const told = await client.beginOwnWrite([modFolder]);
   try {
@@ -277,7 +277,8 @@ const hashIn = (folder: FolderValue, path: string): string | undefined => {
 };
 
 // source.md, Build, stories 10 and 20: the build's folder takes the mod folder's place at once, then the old files it
-// replaced or removed go to the trash from the cache folder, so the mod folder changes once.
+// replaced or removed go to the trash from the cache folder, so the mod folder changes once, or the old folder goes
+// back when they cannot.
 async function finished(deps: BuildDeps, mod: SourceModToBuild, built: string, { outcome, made }: Ran): Promise<Finished> {
   const unfinished = (why: string, strandedAt?: string): Finished =>
     ({ landed: { ...outcome, failure: `${clause(why)}.` }, ...strandedAt === undefined ? {} : { strandedAt } });
@@ -298,11 +299,15 @@ async function finished(deps: BuildDeps, mod: SourceModToBuild, built: string, {
   const movedBack = manifestHeld ? [...unchanged, manifestNameOf(mod.folder)] : unchanged;
   const swap = await ownWrite(deps, mod.folder, () => deps.adapter.swapFolder(mod.folder, built, kept, movedBack));
   if ('refused' in swap) return unfinished(`The build could not take the mod folder's place: ${swap.refused}`, swap.strandedAt);
-  if (swap.aside !== undefined) {
+  const { aside } = swap;
+  if (aside !== undefined) {
     try {
-      await deps.trash(swap.aside);
+      await deps.trash(aside);
     } catch (err) {
-      return unfinished(`The build took the mod folder's place, but the files it replaced could not be moved to the trash, so they are in '${swap.aside}': ${errorMessage(err)}`, swap.aside);
+      const why = `its old folder could not be moved to the trash: ${clause(errorMessage(err))}`;
+      const back = await ownWrite(deps, mod.folder, () => deps.adapter.unswapFolder(mod.folder, aside));
+      if (back !== undefined) return unfinished(`The build took the mod folder's place, but ${why}, nor put back, so it is at '${aside}': ${back}`, aside);
+      return unfinished(`The build was not put in the mod folder's place, as ${why}`);
     }
   }
   const trashed = notMadeIn(made, [...held.files.keys()].filter((path) => !ignored(path)), held.ignoresCase);

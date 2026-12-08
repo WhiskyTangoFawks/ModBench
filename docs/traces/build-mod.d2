@@ -99,10 +99,10 @@ instanceadapter -> instance: "renames: the mod's folder set aside, with a record
 sourcecommands -> client: "end the own write" {class: compile}
 client -> http: "end the own write" {class: compile}
 http -> indexer: "read back each plugin the mod's folder holds" {class: edit}
-sourcecommands."a swap that fails part way leaves the mod's files where they are, and the outcome names where: nothing is removed"
 sourcecommands -> instanceadapter: "trash: the folder set aside, from the cache folder, so the mod's folder changes once" {class: compile}
 instanceadapter -> instance: "the trash" {class: compile}
-sourcecommands."a trash that refuses leaves the folder set aside where it is, and the outcome names where: nothing is removed"
+sourcecommands."a trash that refuses puts the folder set aside back, as the record of the swap says, in an own write of the mod's folder: the build does not finish"
+sourcecommands."a swap or put-back that fails part way leaves the mod's files where they are, and the outcome names where: nothing is removed"
 sourcecommands -> instanceadapter: "remove: the cache folder, once the trash took the folder set aside" {class: compile}
 sourcecommands -> driving: "the outcome" {class: compile}
 instanceadapter -> instanceloader: "the files it wrote, or that it cannot tell which" {class: signal}
