@@ -577,19 +577,44 @@ public sealed class PluginWriterSaveTests
 
     [Fact]
     public async Task ACommitReplacing_OfTheFileOfItsNameSpelledOtherwise_LeavesThePluginAloneUnderItsOwnName() =>
-        Assert.Equal(((string?)null, "TestPlugin.esp", "TES4"), await ReplacedWhere((path, otherwise) => File.Move(path, otherwise)));
+        Assert.Equal(((string?)null, "TestPlugin.esp", "TES4"), await CommittedReplacing((path, otherwise) => File.Move(path, otherwise)));
 
     [Fact]
     public async Task ACommitReplacing_OfItsNameHeldSpelledTwoWays_LeavesThePluginAlone() =>
-        Assert.Equal(((string?)null, "TestPlugin.esp", "TES4"), await ReplacedWhere((_, otherwise) => File.WriteAllText(otherwise, "held")));
+        Assert.Equal(((string?)null, "TestPlugin.esp", "TES4"), await CommittedReplacing((_, otherwise) => File.WriteAllText(otherwise, "held")));
 
-    private static async Task<(string? Why, string NamedSo, string FirstBytes)> ReplacedWhere(Action<string, string> held)
+    [Fact]
+    public async Task ACommitReplacing_UnderAMarkNotHoldingAFileOfItsNameSpelledOtherwise_Throws_AndRemovesNothing()
+    {
+        using var data = new PluginFixtureBuilder("pw-save-replacing-unheld").WithPlugin("TestPlugin.esp").Build();
+        var path = Path.Combine(data.DataFolder, "TestPlugin.esp");
+        var otherwise = Path.GetFullPath(Path.Combine(data.DataFolder, "testplugin.ESP"));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => TreeSaves.SaveAsync(path, prep =>
+        {
+            File.Move(path, otherwise);
+            return prep.CommitReplacing(new HoldingAllBut(otherwise));
+        }));
+
+        Assert.True(File.Exists(otherwise));
+    }
+
+    private sealed class HoldingAllBut(string unheld) : OwnWriteMark
+    {
+        protected override bool Covers(PluginAddress plugin) => true;
+
+        protected override bool CoversFile(string path) => path != unheld;
+
+        protected override bool CoversSourceFolder(string sourceFolder) => true;
+    }
+
+    private static async Task<(string? Why, string Spellings, string FirstBytes)> CommittedReplacing(Action<string, string> arrange)
     {
         using var data = new PluginFixtureBuilder("pw-save-replacing").WithPlugin("TestPlugin.esp").Build();
         var path = Path.Combine(data.DataFolder, "TestPlugin.esp");
         var why = await TreeSaves.SaveAsync(path, prep =>
         {
-            held(path, Path.Combine(data.DataFolder, "testplugin.ESP"));
+            arrange(path, Path.Combine(data.DataFolder, "testplugin.ESP"));
             return prep.CommitReplacing(TestMarks.Unheld);
         });
         return (why, string.Join(", ", FolderEntries.Of(data.DataFolder).Where(entry => string.Equals(entry, "TestPlugin.esp", StringComparison.OrdinalIgnoreCase))),

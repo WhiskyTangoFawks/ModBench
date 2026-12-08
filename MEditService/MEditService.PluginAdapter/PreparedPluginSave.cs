@@ -84,6 +84,7 @@ public sealed class PreparedPluginSave : IDisposable
         var folder = Path.GetDirectoryName(_finalPath) ?? throw new InvalidOperationException($"Expected '{_finalPath}' to have a parent directory.");
         var others = PluginFolder.AllHeldAt(_finalPath).Where(held => held != Path.GetFileName(_finalPath))
             .Select(held => Path.GetFullPath(Path.Combine(folder, held))).ToList();
+        mark.RequireFile(Path.GetFullPath(_finalPath));
         others.ForEach(mark.RequireFile);
         try
         {
