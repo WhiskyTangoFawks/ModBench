@@ -32,13 +32,13 @@ commands -> recordindex: "the winning copy of each record whose type or containe
 recordindex -> commands: "its plugin, or why it cannot say" {class: query}
 commands."lay out the records; check them as compile does"
 commands -> pluginadapter: "bytes · replace the file at the path" {class: compile}
-pluginadapter -> plugin: "the plugin, in the cache folder when the build is of its mod, else its folder · the file it replaced, set aside beside it" {class: compile}
+pluginadapter -> plugin: "the plugin, in the cache folder when the build is of its mod, else its folder · the file it replaced, set aside beside it, or in the cache folder overwritten" {class: compile}
 pluginadapter -> commands: "written · each file set aside in its folder, by this make or one before" {class: compile}
 outside: "outside a build of its mod; in one, the build's own write reads it back: build-mod.d2" {
   commands -> recordindex: "read back the plugin" {class: compile}
   recordindex -> commands: "held, or why not" {class: compile}
 }
-commands -> port: "files set aside: the folder, each file" {class: push}
+commands -> port: "files set aside, when any: the folder, each file" {class: push}
 port -> http: publish {class: push}
 http -> client: stream {class: push}
 client -> plugincommands: "files set aside" {class: push}
@@ -47,7 +47,7 @@ instanceadapter -> instance: "the trash" {class: compile}
 commands -> http: "applied, with the diagnostics" {class: edit}
 http -> scripts: "200: the plugin and the diagnostics" {class: edit}
 
-refused: "refused before any write: as compile refuses, plugin source already there or unreadable, or a file at the path not asked to replace" {
+refused: "refused before any write: as compile refuses, plugin source already there or unreadable, or a file at the path not asked to replace or, in a build, spelled otherwise" {
   commands -> http: the refusal {class: edit}
   http -> scripts: the refusal {class: edit}
 }

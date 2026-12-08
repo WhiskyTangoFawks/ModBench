@@ -293,6 +293,40 @@ public sealed class MakePatchPluginHandlerTests : IDisposable
                 string.Join(", ", Directory.GetFiles(_folder).Select(Path.GetFileName))));
     }
 
+    [Theory]
+    [InlineData(Patch)]
+    [InlineData("Patch.ESP")]
+    public async Task Replacing_ThePatchAnEarlierMakeOfTheSameBuildMade_LeavesOnlyTheNewPatchInTheBuildsFolder_AndPushesNothing(string named)
+    {
+        var buildFolder = Directory.CreateDirectory(Path.Combine(_data.InstanceRoot, ".medit_tmp_build")).FullName;
+        var building = new ModBuilding(Mod, buildFolder);
+        var renamed = _npc.DeepCopy();
+        renamed.EditorID = "PatchedNpc";
+        Assert.True((await Handler.Make(Mod, named, [], [Given(_npc)], building: building)).Holds(out _, out var first), first?.Message);
+
+        var made = await Handler.Make(Mod, named, [], [Given(renamed)], replace: true, building: building);
+
+        Assert.True(made.Holds(out _, out var refused), refused?.Message);
+        using var written = Fallout4Mod.CreateFromBinaryOverlay(new ModPath(ModKey.FromFileName(Patch), Path.Combine(buildFolder, Patch)), Fallout4Release.Fallout4);
+        Assert.Equal(
+            (Patch, "PatchedNpc", 0),
+            (string.Join(", ", Directory.GetFileSystemEntries(buildFolder).Select(Path.GetFileName)), written.Npcs.Single().EditorID, _pushed.Notifications.Count));
+    }
+
+    [Fact]
+    public async Task Replacing_InABuild_AFileSpelledInAnotherCase_RefusesTheMake_NamingTheFileAsItIsSpelled()
+    {
+        var buildFolder = Directory.CreateDirectory(Path.Combine(_data.InstanceRoot, ".medit_tmp_build")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(buildFolder, "patch.ESP"), "held");
+
+        var made = await Handler.Make(Mod, Patch, [], [Given(_npc)], replace: true, building: new ModBuilding(Mod, buildFolder));
+
+        Assert.False(made.Holds(out _, out var refused));
+        Assert.Equal(
+            (new PatchRefused.AsCreate(PluginCreateRefusal.FileExists, $"{buildFolder} already holds patch.ESP, so {Patch} was not made."), "patch.ESP"),
+            (refused, string.Join(", ", Directory.GetFileSystemEntries(buildFolder).Select(Path.GetFileName))));
+    }
+
     [Fact]
     public async Task AFileSetAsideByAnEarlierMake_IsNamedAgainByTheNextMakeInItsFolder()
     {

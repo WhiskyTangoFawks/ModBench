@@ -25,8 +25,8 @@ public sealed class MakePatchPluginHandler
         INotificationPublisher notifications) =>
         (_holder, _adapter, _source, _records, _compile, _held, _notifications) = (holder, adapter, source, records, compile, held, notifications);
 
-    /// <summary>The plugin goes where a create puts one, or in its mod's build that build's folder, not as a compiled
-    /// plugin, and over no file unless <paramref name="replace"/>, set aside and named on the push.</summary>
+    /// <summary>The plugin goes where a create puts one, or into its mod's build folder, not as a compiled
+    /// plugin, over no file unless <paramref name="replace"/>: set aside and pushed, or in a build, overwritten.</summary>
     public async Task<Answer<PatchMade, PatchRefused>> Make(
         string origin, string name, IReadOnlyList<string>? flags, IReadOnlyList<GivenRecord> records, bool replace = false,
         ModBuilding? building = null, CancellationToken cancel = default)
@@ -46,7 +46,11 @@ public sealed class MakePatchPluginHandler
         {
             return Refused(sourceHeld);
         }
-        if (!replace && _adapter.HeldAt(registered.Path) is { } held) return new PatchRefused.AsCreate(PluginCreateRefusal.FileExists, FileAt(place, held, name));
+        // source.md, Build, story 10: a build's earlier patch is its own output, so a replace overwrites it, leaving nothing
+        // aside for the swap to carry in. One spelled otherwise could stay beside it, so it refuses.
+        var overwrites = replace && builtIn is not null;
+        if (_adapter.HeldAt(registered.Path) is { } held && (!replace || overwrites && held != header.Key.FileName.String))
+            return new PatchRefused.AsCreate(PluginCreateRefusal.FileExists, FileAt(place, held, name));
 
         if (!_records.Laid(name, records, release, version, cancel).Holds(out var laid, out var unlaid)) return unlaid;
         if (!PluginTreeFiles.Made(name, _adapter.EmptyTree(header.Key, release, header.Flags), laid, release).Holds(out var tree, out var unmade))
@@ -57,7 +61,11 @@ public sealed class MakePatchPluginHandler
         using var writing = _held.Writing(readBack);
         var made = await _compile.CompileAsync(registered, tree, loadOrder, save =>
         {
-            if (replace) return save.CommitSettingAside(writing) is { } why ? TreeCompile.NotWritten(plugin, why) : null;
+            if (replace)
+            {
+                var why = overwrites ? save.Commit(writing, _ => false) : save.CommitSettingAside(writing);
+                return why is null ? null : TreeCompile.NotWritten(plugin, why);
+            }
             if (save.CommitOverNoFile(writing) is not { } landed) return null;
             landedAtPath = new(PluginCreateRefusal.FileExists, FileAt(place, landed, name));
             return TreeCompile.NotWritten(plugin, landedAtPath.Message);
