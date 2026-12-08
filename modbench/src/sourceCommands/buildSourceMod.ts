@@ -276,8 +276,8 @@ const hashIn = (folder: FolderValue, path: string): string | undefined => {
   return read?.kind === 'read' ? read.answer.hash : undefined;
 };
 
-// Swaps the build's folder in, then sends each old file to the trash, or puts the old folder back when one cannot go;
-// answers why it did not finish, and where the mod folder's files are while the folder it was built in holds them.
+// Swaps the build in, then trashes each old file, or puts the old folder back when one cannot go; answers why it did
+// not finish, and where the mod folder's files are when stranded.
 async function whyNotSwappedIn(
   { adapter, trash }: BuildDeps, modFolder: string, built: string, kept: readonly string[], unchanged: readonly string[],
 ): Promise<{ readonly why: string; readonly strandedAt?: string } | undefined> {

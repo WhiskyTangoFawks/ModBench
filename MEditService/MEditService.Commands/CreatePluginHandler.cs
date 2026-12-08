@@ -103,8 +103,8 @@ public sealed class CreatePluginHandler
             : match.ToList();
     }
 
-    /// <summary>Why <paramref name="name"/> is not <paramref name="made"/> at <paramref name="place"/>: its mod source holds plugin
-    /// source for it, as <paramref name="holds"/> says, or cannot be listed to say it does not. Null when it holds none.</summary>
+    /// <summary>Why <paramref name="name"/> is not <paramref name="made"/> at <paramref name="place"/>: its mod source holds its
+    /// plugin source, as <paramref name="holds"/> says, or cannot be read. Null when it holds none.</summary>
     internal static PluginCreateRefused? PluginSourceHeldAt(ISourceAdapter source, PluginPlace place, string name, string made, string holds)
     {
         if (source.PlacesHoldingPluginSourceOf([place], name) is not [{ WhyUnreadable: var why }]) return null;

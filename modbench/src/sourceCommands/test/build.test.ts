@@ -742,7 +742,6 @@ async function aSourceMod(buildFile: Partial<BuildFile> = {}, made: readonly str
     const failed = await step(mod.folder);
     return typeof failed === 'string' ? failed : steps.stepRunnerOf(mod, signal)(ran);
   } };
-  // Each file the trash holds, by the path in the instance it was sent from, which is where the trash puts it back.
   const inTrash = new Map<string, string>();
   let trashRefusal: { readonly why: string; readonly meanwhile: () => Promise<unknown>; readonly at?: string } | undefined;
   const trash = async (path: string): Promise<void> => {
