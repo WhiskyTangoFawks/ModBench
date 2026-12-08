@@ -102,18 +102,18 @@ internal sealed class Indexer : IDisposable
 
     private (long Version, LoadOrderState State, string? Message, bool Validating) _told;
     // Guarded by _lock.
-    private long _tellings;
+    private long _publishesBegun;
 
     // Every site that changes what Status reports calls this after. A status counts as told only once Publish
     // returns. Its status hashes files, so it is never called under _lock. Of two calls that overlap, the later tells.
     private void PublishStatus()
     {
         long telling;
-        lock (_lock) telling = ++_tellings;
+        lock (_lock) telling = ++_publishesBegun;
         var status = Status;
         lock (_lock)
         {
-            if (telling != _tellings) return;
+            if (telling != _publishesBegun) return;
             _notifications?.Publish(new LoadOrderStatusNotification(status));
             _told = (status.Version, status.State, status.Message, status.Validating);
         }
@@ -266,8 +266,8 @@ internal sealed class Indexer : IDisposable
     /// <summary>Asked of the file now on disk, not the last snapshot (ADR-0003); a plugin nothing on disk backs is as it was read.</summary>
     public PluginIndexedState IndexedState(PluginAddress key)
     {
-        var scope = RequireScope();
-        var state = ReadStatesOf(out _).Of(key);
+        var state = ReadStatesOf(out var scope).Of(key);
+        if (scope is null) throw new NoLoadOrderException();
         if (state.FileFailures.Count > 0) return new(PluginIndexing.ReadFailed, state.Reason);
         if (!state.HasRows) return new(PluginIndexing.NotYet);
         var asOnDisk = scope.Store.IndexedFile(key) is not { } claim || scope.Store.FileContentHash(claim.FilePath) == claim.ContentHash;
