@@ -1030,7 +1030,7 @@ internal sealed class Indexer : IDisposable
         }
         if (!_storeFactory.Close(leaving?.Store, snapshot.InstanceRoot))
         {
-            failure = invalidation is null ? NotReopenedUndrained : NotReopenedAfter(invalidation, NotReopenedUndrained);
+            failure = NotReopenedWith(NotReopenedUndrained);
             return null;
         }
 
@@ -1064,7 +1064,7 @@ internal sealed class Indexer : IDisposable
         catch (Exception ex) when (reopening && ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Reopening the record index failed");
-            failure = invalidation is null ? NotReopenedBecause(ex) : NotReopenedAfter(invalidation, NotReopenedBecause(ex));
+            failure = NotReopenedWith(NotReopenedBecause(ex));
             return null;
         }
         finally
@@ -1077,6 +1077,8 @@ internal sealed class Indexer : IDisposable
         }
         PublishStatus();
         return scope;
+
+        string NotReopenedWith(string notReopened) => invalidation is null ? notReopened : NotReopenedAfter(invalidation, notReopened);
     }
 
     // The diff is computed first and without side effects, so a snapshot that moves nothing writes nothing and publishes no status.
