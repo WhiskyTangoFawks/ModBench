@@ -785,7 +785,6 @@ public sealed class PluginReadStateTests : IDisposable
         Assert.Equal((read, headerRead), (row.ReadState, row.Header is not null));
     }
 
-    // Each outcome's read of Fine.esp, alone in the load order.
     private OpenedIndex After(Outcome outcome) => outcome switch
     {
         Outcome.Read => ReconciledFine(),
