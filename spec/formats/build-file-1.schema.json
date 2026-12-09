@@ -81,7 +81,7 @@
           "type": "object",
           "properties": {
             "command": {
-              "description": "The program the step runs, by its name on the machine's PATH, then its arguments. It runs in the mod's folder, and each `${source}` in an argument is the mod source's folder.",
+              "description": "The program the step runs, by its name on the machine's PATH, then its arguments. It runs in the build's cache folder, and each `${source}` in an argument is the mod source's folder.",
               "type": "array",
               "items": { "type": "string" },
               "minItems": 1

@@ -31,7 +31,7 @@ As a user, I want:
 1. To create a plugin, and in it to copy a record as an override or as new, create a record, edit a field and delete a record. Cites: xEdit; catalog, Plugin and Record; plugins.md, Sorting rules, story 9
 2. Each write to be a working-tree change in the plugin's source. Cites: ADR-0007
 3. A Modbench script never to edit a plugin with no plugin source, and never to build, reorder plugins, or version in git. Those are my gestures. Cites: ADR-0007; ADR-0021
-4. A query to see every write the Modbench script made before it. Cites: Never silently wrong
+4. A query to see every write to plugin source the Modbench script made before it. Cites: Never silently wrong
 5. A Modbench script's writes to reach every view. Cites: common, A view, story 2
 6. A write to a file I hold unsaved changes in to be refused, naming the file, so my unsaved text never reaches the disk through a Modbench script. Cites: Never silently wrong
 7. To make a generated patch plugin from the records my Modbench script gives it, so a patch of thousands of overrides is quick to make and adds no plugin source.

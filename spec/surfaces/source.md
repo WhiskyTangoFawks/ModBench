@@ -89,6 +89,7 @@ As a user, I want:
 20. Build to make the folder hold its output, its manifest, the files its manifest ignores and the mod manager's files, and nothing else, sending each file it replaces or removes to the trash. Cites: ADR-0027; commands.md, Confirm what destroys
 21. A command step's output to go, as it runs, to a file this machine keeps. A failed step's reason, to me and to my agent, names that file. Cites: agent.md, Reporting, story 1; instance-repository.md, The repository, story 2
 22. A build I or my agent stop to stop every program its steps started, so none writes to the mod's folder after. Cites: commands.md, A long gesture stops
+23. A command step's Modbench script to see every write to plugin source that earlier steps made, so each step works on what the steps before it left. Cites: scripts.md, Writing, story 4
 
 ## The build file
 
