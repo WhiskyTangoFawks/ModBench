@@ -1028,8 +1028,9 @@ public sealed class AMasterNoBuildHasMadeTests : IDisposable
             modSources: [new ModSource("LightMod", lightMod, lightMod)]));
 
         Assert.Empty(index.Status.Failures);
-        var row = Assert.Single(index.Queries.Selected($"SELECT form_key FROM weap WHERE plugin = '{LightMasterAndChild.Child.FileName}'"));
-        Assert.Equal(LightMasterAndChild.Weapon.ToString(), row.GetProperty("form_key").GetString());
+        var weapon = LightMasterAndChild.Weapon.ToString();
+        Assert.Equal(
+            [new PluginAddress(LightMasterAndChild.Child.FileName, PluginOrigin.DataDirectory)], index.Queries.GetRecordOwners([weapon]).Value()[weapon]);
     }
 }
 

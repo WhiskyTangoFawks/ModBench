@@ -985,8 +985,8 @@ internal sealed class Indexer : IDisposable
         return listed;
     }
 
-    // Where masters carry a style, a plugin with no file takes its plugin source's (ADR-0012). Every listed plugin is styled,
-    // as a file can go before the next listing. With no header read, its own read says why.
+    // Every listed plugin is styled where masters carry a style (ADR-0012), as a file can go before the next listing. With no
+    // header read, its own read says why.
     private RegisteredPlugin Styled(RegisteredPlugin plugin, GameRelease release) =>
         GameConstants.Get(release).SeparateMasterLoadOrders && _source.HeaderOf(plugin, release).Holds(out var header, out _)
             ? plugin with { PluginSourceStyle = header.Style }

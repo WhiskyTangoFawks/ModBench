@@ -24,10 +24,10 @@ internal sealed class LoadOrderResolution(
         new(plugin, snapshot, adapter, schemaReflector, source, sessions);
 
     /// <summary>The walk to the left among the masters <paramref name="plugin"/>'s source tree requires,
-    /// over <see cref="LoadOrder"/>, whole, each master read over <paramref name="sessions"/>.</summary>
+    /// over the load order held now, whole, each master read over <paramref name="sessions"/>.</summary>
     internal MastersWalk WalkAmongMastersOf(
         ISourceRepository repository, PluginAddress plugin, IReadOnlyDictionary<string, RecordTableSchema> schemas, WriteSessions sessions) =>
-        WalkIn(LoadOrder, repository, plugin, schemas, sessions);
+        WalkIn(holder.Current, repository, plugin, schemas, sessions);
 
     private MastersWalk WalkIn(
         LoadOrderSnapshot snapshot, ISourceRepository repository, PluginAddress plugin,
@@ -38,7 +38,7 @@ internal sealed class LoadOrderResolution(
     /// its origin, then each plugin holding a record <paramref name="body"/> references (ADR-0008; xEdit).</summary>
     internal string? MasterLoadingAfter(RecordIdentity identity, string body, PluginAddress destination)
     {
-        var current = LoadOrder;
+        var current = holder.Current;
         var required = new RequiredMasters(destination);
         required.Add(new PluginDocument(identity.RecordType, identity.FormKey, body), schemaReflector.GetSchemas(current.GameRelease)[identity.RecordType]);
         var originName = RecordMasters.PluginNamedBy(identity.FormKey);
