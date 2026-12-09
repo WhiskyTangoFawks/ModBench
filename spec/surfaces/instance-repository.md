@@ -32,6 +32,7 @@ A mod's installation files are the downloaded files the mod was installed from. 
 10. Each package's host taken from its downloaded file's own metadata, never the mod's, so stale mod metadata never names a host the file did not come from. Cites: Never silently wrong
 11. A file in a mod I ignore, such as one the game rewrites on every run, neither recorded nor touched, so it never reads as changed: update manifest and version in git leave it out, status never reads it as differing, and restore and build neither write nor trash it. Cites: commands.md, One identity
 12. The game's files to have the store that holds their bytes as their package's host. Cites: The manifest, story 4
+13. In a mod source, a file git ignores at a path no package yields to be neither recorded nor touched, as story 11 says, since there git holds what I choose. Cites: ADR-0022; plugins.md, Version in git, stories 2 and 8
 
 ## Status
 

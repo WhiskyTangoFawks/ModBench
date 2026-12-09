@@ -203,12 +203,13 @@ As a user, I want:
 As a user, I want:
 
 1. One pick of where git holds the mod, then one of whether to commit, with not committing first. While it runs, the view's message line names the mod and the phase. Cites: catalog `version in git`; instance-repository.md, The repository, story 7
-2. Git to track, of a mod source, the plugin source, the mod's assets, the build file, the manifest, `.gitignore` and `.gitattributes`, and nothing else. The assets are the mod's files that no package yields with their bytes. The build file holds its version and the steps that build the mod folder back as it was, for me to add to. Cites: ADR-0007; ADR-0022
+2. Version in git to write, of a mod source, the plugin source, the mod's assets, the build file, the manifest, `.gitattributes`, and a `.gitignore` that names each file a package yields with its bytes and no other, so git leaves out by default only those files. The assets are the mod's files that no package yields with their bytes. The build file holds its version and the steps that build the mod folder back as it was, for me to add to. Cites: ADR-0007; ADR-0022
 3. When I pick it, a commit, `Init <mod>`, of only what version in git put under git.
 4. Each file's line endings kept as written.
 5. Version in git that refuses any plugin to write nothing, naming each refused plugin and why.
 6. A mod that holds no plugin to become a built mod of its assets.
 7. A mod source to show in the Explorer when it lands, since I work on it there. Cites: source.md
+8. A mod source's `.gitignore` to be mine once version in git writes it: Modbench changes it only to carry a rename. Cites: symbols.md, The features, story 6; Respect the user
 
 ### Decompile
 
