@@ -393,15 +393,17 @@ internal sealed class Indexer : IDisposable
 
     public long Sequence => _scope?.Store.Sequence ?? 0;
 
+    // One reference, so no reader pairs one reconcile's plugins with another's styles.
+    private sealed record PluginSourceListing(IReadOnlyList<RegisteredPlugin> Plugins, IReadOnlyDictionary<PluginAddress, MasterStyle> Styles);
+
     // Written by the reconcile alone, under the exclusive right.
-    private IReadOnlyList<RegisteredPlugin> _listed = [];
-    private IReadOnlyDictionary<PluginAddress, MasterStyle> _styles = new Dictionary<PluginAddress, MasterStyle>(PluginAddress.Comparer);
+    private PluginSourceListing _listing = new([], new Dictionary<PluginAddress, MasterStyle>(PluginAddress.Comparer));
 
     /// <summary>The plugins each mod source's plugin source held at the last reconcile, built or not (ADR-0012).</summary>
-    public IReadOnlyList<RegisteredPlugin> PluginSourceListed => Volatile.Read(ref _listed);
+    public IReadOnlyList<RegisteredPlugin> PluginSourceListed => Volatile.Read(ref _listing).Plugins;
 
-    /// <summary>The style each of those plugins' plugin source declares, where masters carry one (ADR-0012).</summary>
-    public IReadOnlyDictionary<PluginAddress, MasterStyle> PluginSourceStyles => Volatile.Read(ref _styles);
+    /// <summary>What <see cref="IQueries.GetPluginSourceStyles"/> answers.</summary>
+    public IReadOnlyDictionary<PluginAddress, MasterStyle> PluginSourceStyles => Volatile.Read(ref _listing).Styles;
 
     // Polling, not the notification port: this answers one caller's own bound, not every
     // subscriber, and every write already serializes through IndexWriteGate, so a short poll
@@ -872,9 +874,10 @@ internal sealed class Indexer : IDisposable
         {
             if (arrival() is not { } resolved) return false;
             var (handed, arrived) = resolved;
-            Volatile.Write(ref _listed, ListPluginSource(handed, out listingFailure));
-            var snapshot = handed.WithPluginSource(_listed);
-            Volatile.Write(ref _styles, DeclaredStyles(_listed, handed.GameRelease));
+            var listed = ListPluginSource(handed, out listingFailure);
+            var listing = new PluginSourceListing(listed, DeclaredStyles(listed, handed.GameRelease));
+            Volatile.Write(ref _listing, listing);
+            var snapshot = handed.WithPluginSource(listing.Plugins);
             version = arrived;
             if (_logger.IsEnabled(LogLevel.Debug))
             {
@@ -886,7 +889,7 @@ internal sealed class Indexer : IDisposable
             // With no store open they show, as Retried, until this attempt opens one or ends.
             progressed = Swap(standing => _scope is null ? standing.Retrying() : standing.WithoutRefusals());
             token = BeginReconcile();
-            if (EnsureScope(snapshot, handed, _styles, out heldElsewhere, out failure) is not { } scope)
+            if (EnsureScope(snapshot, handed, listing.Styles, out heldElsewhere, out failure) is not { } scope)
             {
                 // Refused, or failed with a reason: nothing is held here (EnsureScope tore the
                 // previous scope down before the open that refused).
@@ -986,7 +989,7 @@ internal sealed class Indexer : IDisposable
             }
             _logger.LogWarning("Could not list the plugin source of {Mod}: {Reason}", source.Mod, failure.Reason);
             unlistable.Add($"Could not list the plugin source of {source.Mod}: {failure.Reason}");
-            listed.AddRange(_listed.Where(plugin => string.Equals(plugin.Origin, source.Mod, StringComparison.OrdinalIgnoreCase)));
+            listed.AddRange(_listing.Plugins.Where(plugin => string.Equals(plugin.Origin, source.Mod, StringComparison.OrdinalIgnoreCase)));
         }
         listingFailure = unlistable.Count == 0 ? null : string.Join(" ", unlistable);
         return listed;

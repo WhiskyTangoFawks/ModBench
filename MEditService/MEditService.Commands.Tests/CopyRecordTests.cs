@@ -731,11 +731,10 @@ public sealed class CopyOfAPluginWhoseMasterNoBuildHasMadeTests
         using var instance = new ScratchDirectory("medit-master-unbuilt-copy-");
         var lightMod = Directory.CreateDirectory(Path.Combine(instance.Path, "LightMod")).FullName;
         var data = Directory.CreateDirectory(Path.Combine(instance.Path, "Data")).FullName;
-        var (masterPath, written) = LightMasterAndChild.Write(lightMod);
-        var childPath = Path.Combine(data, LightMasterAndChild.Child.FileName);
-        File.Move(written, childPath);
-        PluginSources.Init(masterPath, "LightMod", GameRelease.Starfield);
+        var (masterPath, childPath) = LightMasterAndChild.Write(data);
         File.Delete(masterPath);
+        CompiledPluginTemplates.WriteCompiledPlugin(lightMod, LightMasterAndChild.MasterMod());
+        File.Delete(Path.Combine(lightMod, LightMasterAndChild.Master.FileName));
         var source = new ModSource("LightMod", lightMod, lightMod);
         var master = source.PluginOf(LightMasterAndChild.Master.FileName);
         var index = HandedWrites.Create();

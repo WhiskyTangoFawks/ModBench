@@ -61,7 +61,7 @@ public class HandedWrites : DispatchProxy
     /// <summary>The plugins each mod source's plugin source held when the record index last listed it.</summary>
     public List<RegisteredPlugin> Listed { get; } = [];
 
-    /// <summary>The style each of those plugins' plugin source declares.</summary>
+    /// <summary>Of each plugin in <see cref="Listed"/>, the style its plugin source declares.</summary>
     public Dictionary<PluginAddress, MasterStyle> Styles { get; } = new(PluginAddress.Comparer);
 
     /// <summary>What the malformed-plugin scan answers.</summary>

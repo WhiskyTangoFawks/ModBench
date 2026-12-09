@@ -1014,6 +1014,30 @@ public sealed class AMasterNoBuildHasMadeTests : IDisposable
     [Fact]
     public void APluginWhoseMasterNoBuildHasMade_IsReadByTheStyleTheMastersPluginSourceDeclares()
     {
+        using var index = Indexes.Open(_holder);
+
+        ReceiveTheMasterUnbuilt(index);
+
+        Assert.Empty(index.Status.Failures);
+        var weapon = LightMasterAndChild.Weapon.ToString();
+        Assert.Equal(
+            [new PluginAddress(LightMasterAndChild.Child.FileName, PluginOrigin.DataDirectory)], index.Queries.GetRecordOwners([weapon]).Value()[weapon]);
+    }
+
+    [Fact]
+    public void TheMastersStyle_IsAnsweredAsItsPluginSourceDeclaresIt()
+    {
+        using var index = Indexes.Open(_holder);
+
+        ReceiveTheMasterUnbuilt(index);
+
+        Assert.Equal(
+            [KeyValuePair.Create(new PluginAddress(LightMasterAndChild.Master.FileName, "LightMod"), MasterStyle.Small)],
+            index.Queries.GetPluginSourceStyles());
+    }
+
+    private void ReceiveTheMasterUnbuilt(OpenedIndex index)
+    {
         var lightMod = Directory.CreateDirectory(Path.Combine(_scratch.Path, "LightMod")).FullName;
         var data = Directory.CreateDirectory(Path.Combine(_scratch.Path, "Data")).FullName;
         var (masterPath, written) = LightMasterAndChild.Write(lightMod);
@@ -1021,16 +1045,9 @@ public sealed class AMasterNoBuildHasMadeTests : IDisposable
         File.Move(written, childPath);
         PluginSources.Init(masterPath, "LightMod", GameRelease.Starfield);
         File.Delete(masterPath);
-        using var index = Indexes.Open(_holder);
-
         index.Receive(_holder, SnapshotPlugins.Snapshot(data, _scratch.Path, GameRelease.Starfield,
             [new LoadOrderEntry(LightMasterAndChild.Child.FileName, childPath, PluginOrigin.DataDirectory, 0, Enabled: true, Winning: true)],
             modSources: [new ModSource("LightMod", lightMod, lightMod)]));
-
-        Assert.Empty(index.Status.Failures);
-        var weapon = LightMasterAndChild.Weapon.ToString();
-        Assert.Equal(
-            [new PluginAddress(LightMasterAndChild.Child.FileName, PluginOrigin.DataDirectory)], index.Queries.GetRecordOwners([weapon]).Value()[weapon]);
     }
 }
 
