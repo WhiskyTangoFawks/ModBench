@@ -477,41 +477,35 @@ public sealed class UnreopenableIndexFileTests : IDisposable
     [Fact, Kind(Kinds.Posix)]
     public async Task AStoreInvalidatedBeforeANamedChange_WhoseReopenFails_StillFailsTheStatus_AfterTheNextNamedChange()
     {
-        IndexFiles.Invalidate(_fixture.InstanceRoot);
-        LockIndexFolder();
-        var aborted = _fixture.Plugins.Single().Key;
-        _index.SignalChange([aborted]);
-        Waits.Reached(
-            () => _notifications.Notifications.Any(n => n is LoadOrderStatusNotification { Status: { State: LoadOrderState.Failed, Message: { } message } }
-                && message.Contains("mEdit's record index was not reopened: ", StringComparison.Ordinal)),
-            "a Failed status saying the reopen failed");
+        ReopenFailsOnANamedChange();
         var before = _notifications.Notifications.Count;
-        List<LoadOrderStatus> Told() => [.. _notifications.Since(before).OfType<LoadOrderStatusNotification>().Select(n => n.Status)];
 
-        await _index.Queries.Hold([new HandedPlugin(aborted, null, [], OfSource: false)], CancellationToken.None);
+        await NextNamedChange();
 
-        Waits.Reached(() => Told().Count > 0, "a status told after the named change");
-        Assert.All(Told(), told => Assert.Equal(LoadOrderState.Failed, told.State));
-        Assert.Contains("index.duckdb", _index.Status.Message, StringComparison.Ordinal);
+        Waits.Reached(() => Told(before).Count > 0, "a status told after the named change");
+        Assert.All(Told(before), told => Assert.True(SaysTheReopenFailed(told), $"{told.State}: {told.Message}"));
     }
 
-    [Theory, Kind(Kinds.Posix)]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task AReopenThatFailed_IsTriedAgainByTheNextNamedChange_WhichClearsTheFailure(bool failedOnANamedChange)
+    [Fact, Kind(Kinds.Posix)]
+    public async Task AReopenThatFailedOnANamedChange_IsTriedAgainByTheNextNamedChange_WhichClearsTheFailure()
+    {
+        ReopenFailsOnANamedChange();
+        FileModes.Set(_indexFolder, "700");
+
+        await NextNamedChange();
+
+        Waits.Reached(() => _index.Status is { State: LoadOrderState.Ready, Message: null }, "the store reopened, its failure cleared");
+    }
+
+    [Fact, Kind(Kinds.Posix)]
+    public async Task AReopenThatFailedDuringACheck_IsTriedAgainByTheNextNamedChange_WhichClearsTheFailure()
     {
         IndexFiles.Invalidate(_fixture.InstanceRoot);
         LockIndexFolder();
-        var aborted = _fixture.Plugins.Single().Key;
-        if (failedOnANamedChange)
-        {
-            _index.SignalChange([aborted]);
-            Waits.Reached(() => _index.Status.State == LoadOrderState.Failed, "a Failed status saying the reopen failed");
-        }
-        else NextCheckSaysTheReopenFailed(_notifications.Notifications.Count);
+        NextCheckSaysTheReopenFailed(_notifications.Notifications.Count);
         FileModes.Set(_indexFolder, "700");
 
-        await _index.Queries.Hold([new HandedPlugin(aborted, null, [], OfSource: false)], CancellationToken.None);
+        await NextNamedChange();
 
         Waits.Reached(() => _index.Status is { State: LoadOrderState.Ready, Message: null }, "the store reopened, its failure cleared");
     }
@@ -552,11 +546,28 @@ public sealed class UnreopenableIndexFileTests : IDisposable
 
     private void NextCheckSaysTheReopenFailed(int before) =>
         _index.NextCheckThatMayFailUnsettledUntil(
-            () => _notifications.Since(before).Any(n => n is LoadOrderStatusNotification { Status: { State: LoadOrderState.Failed, Message: { } message } }
-                && message.Contains("FATAL Error", StringComparison.Ordinal)
-                && message.Contains("mEdit's record index was not reopened: ", StringComparison.Ordinal)
-                && message.Contains("index.duckdb", StringComparison.Ordinal)),
+            () => Told(before).Any(status => SaysTheReopenFailed(status) && status.Message is { } message && message.Contains("FATAL Error", StringComparison.Ordinal)),
             "a Failed status saying the reopen failed, naming the fatal error and the index file");
+
+    private void ReopenFailsOnANamedChange()
+    {
+        IndexFiles.Invalidate(_fixture.InstanceRoot);
+        LockIndexFolder();
+        var before = _notifications.Notifications.Count;
+        _index.SignalChange([_fixture.Plugins.Single().Key]);
+        Waits.Reached(() => Told(before).Any(SaysTheReopenFailed), "a Failed status saying the reopen failed");
+    }
+
+    private Task NextNamedChange() =>
+        _index.Queries.Hold([new HandedPlugin(_fixture.Plugins.Single().Key, null, [], OfSource: false)], CancellationToken.None);
+
+    private List<LoadOrderStatus> Told(int before) =>
+        [.. _notifications.Since(before).OfType<LoadOrderStatusNotification>().Select(n => n.Status)];
+
+    private static bool SaysTheReopenFailed(LoadOrderStatus status) =>
+        status is { State: LoadOrderState.Failed, Message: { } message }
+        && message.Contains("mEdit's record index was not reopened: ", StringComparison.Ordinal)
+        && message.Contains("index.duckdb", StringComparison.Ordinal);
 
     private void NextCheckIsHeldElsewhere(int before)
     {

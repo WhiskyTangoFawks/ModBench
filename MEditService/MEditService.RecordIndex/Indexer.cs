@@ -710,7 +710,6 @@ internal sealed class Indexer : IDisposable
         {
             bool opened, reopenOwed;
             lock (_lock) (opened, reopenOwed) = (_scope is not null, _reopenOwed);
-            // Nothing is read, so a failure stands.
             if (!opened)
             {
                 if (reopenOwed) AskReconcile();
@@ -1018,12 +1017,14 @@ internal sealed class Indexer : IDisposable
             }
         }
         OpenScope? leaving;
+        bool reopening;
         using (_gate.Enter())
         {
             lock (_lock)
             {
                 leaving = DetachCurrent();
                 _reopenOwed |= invalidation is not null;
+                reopening = _reopenOwed;
             }
             _filter.DropWhenOutside(snapshot);
         }
@@ -1060,10 +1061,10 @@ internal sealed class Indexer : IDisposable
             }
             fresh = null;
         }
-        catch (Exception ex) when (invalidation is not null && ex is not OperationCanceledException)
+        catch (Exception ex) when (reopening && ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Reopening the record index failed");
-            failure = NotReopenedAfter(invalidation, NotReopenedBecause(ex));
+            failure = invalidation is null ? NotReopenedBecause(ex) : NotReopenedAfter(invalidation, NotReopenedBecause(ex));
             return null;
         }
         finally
