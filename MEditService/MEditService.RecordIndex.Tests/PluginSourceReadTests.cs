@@ -1739,7 +1739,7 @@ public sealed class UnsavedDocumentTests : IDisposable
         HandUntil(PluginChanged(_compiledPlugin), new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"TypedUnsaved")));
 
         var stop = Assert.Single(LaterReadFailureOfCompiledPlugin() ?? []);
-        var read = (_index.PluginResponseOf(_compiledPlugin.Key) ?? throw new InvalidOperationException($"Expected a row for {CompiledPlugin}.")).ReadState;
+        var read = _index.PluginResponseOf(_compiledPlugin.Key).Require().ReadState;
         Assert.Equal(new PluginRead(ReadStage.ShowingLastGoodRead, $"{Relative(_file)}: {stop.Message}"), read);
     }
 

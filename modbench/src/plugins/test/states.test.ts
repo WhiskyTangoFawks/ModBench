@@ -255,6 +255,38 @@ describe('the Plugins view\'s progress and rows follow the record index status, 
     expect(made.statusBar()).toBe(RUNNING);
   });
 
+  it('shows and tells a plugin whose read failed in a refused reconcile, with no hand-off to wait for', async () => {
+    const made = following();
+    made.client.setQueryAnswer('getPlugins', B_FAILS);
+
+    await made.tell(tick(1, { indexed: [AOfModA], failures: [{ ...BOfModA, reason: 'RACE parse' }], refusal: FAILED('the reconcile threw') }));
+    await settle();
+
+    const row = await made.item((await made.pluginRows())('B.esp'));
+    expect([row.description, made.reporter.shownFailures, made.handOffs()]).toEqual(['failed to read', [FAILED_B], []]);
+  });
+
+  it('reads no plugin answer on a refused reconcile that names no failed read, so a row expands to the refusal', async () => {
+    const made = following();
+    made.client.setQueryFailure('getPlugins', { failed: 'refused', refusal: 'No load order has been received.' });
+
+    await made.tell(tick(1, { refusal: FAILED('the store did not open') }));
+    await settle();
+
+    expect([await made.beneath('B.esp'), made.output.filter((line) => line.includes("mEdit's facts"))]).toEqual([[FAILED_TO_LOAD('the store did not open')], []]);
+  });
+
+  it('shows and tells a plugin whose read failed in a reconcile still in progress, with no hand-off to wait for', async () => {
+    const made = following();
+    made.client.setQueryAnswer('getPlugins', B_FAILS);
+
+    await made.tell(tick(1, { indexed: [AOfModA], failures: [{ ...BOfModA, reason: 'RACE parse' }] }));
+    await settle();
+
+    const row = await made.item((await made.pluginRows())('B.esp'));
+    expect([row.description, made.reporter.shownFailures, made.handOffs()]).toEqual(['failed to read', [FAILED_B], []]);
+  });
+
   it.each<[string, Holds[], string[]]>([
     ['once, however often its status is heard again', [tick(1), tick(1, { refusal: FAILED('boom') }), tick(1, { refusal: FAILED('boom') })], ['boom']],
     ['met during a check, though a check leaves the version where it was', [ready(1), tick(1, { refusal: FAILED('boom') })], ['boom']],
@@ -475,17 +507,6 @@ describe('a reconcile that reached Ready, reported and then applied whoever star
     await handedOver(made, 2);
 
     expect(made.reporter.shownFailures).toEqual([FAILED_B]);
-  });
-
-  it('shows and tells a plugin whose read failed in a refused reconcile, with no hand-off to wait for', async () => {
-    const made = following();
-    made.client.setQueryAnswer('getPlugins', B_FAILS);
-
-    await made.tell(tick(1, { indexed: [AOfModA], failures: [{ ...BOfModA, reason: 'RACE parse' }], refusal: FAILED('the reconcile threw') }));
-    await settle();
-
-    const row = await made.item((await made.pluginRows())('B.esp'));
-    expect([row.description, made.reporter.shownFailures, made.handOffs()]).toEqual(['failed to read', [FAILED_B], []]);
   });
 
   it('counts what reached the tree against the snapshot\'s total in the Output', async () => {

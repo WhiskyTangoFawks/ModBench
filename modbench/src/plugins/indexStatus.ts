@@ -62,10 +62,8 @@ export function followIndexStatus(deps: IndexStatusDeps): { narrator: FollowedNa
       facts.indexed(indexedPlugins);
       statusBar.showMEditState();
     },
-    // A refusal hands nothing off, so the plugin answer is read here for the read states it may have changed.
     applyRefused: (refusal) => {
       facts.refused(refusal);
-      void facts.refresh();
       statusBar.showMEditState();
     },
     settle: (heard) => settleReconciled(heard, {
@@ -76,6 +74,7 @@ export function followIndexStatus(deps: IndexStatusDeps): { narrator: FollowedNa
   });
   let reads = 0;
   let heard = false;
+  let heardFailed = '';
   const hearNow = async (): Promise<void> => {
     const read = ++reads;
     const current = client.recordIndexProgress;
@@ -85,6 +84,7 @@ export function followIndexStatus(deps: IndexStatusDeps): { narrator: FollowedNa
         statusBar.showMEditState();
       }
       heard = false;
+      heardFailed = '';
       return;
     }
     const indexing = await client.getPluginsIndexing();
@@ -96,10 +96,16 @@ export function followIndexStatus(deps: IndexStatusDeps): { narrator: FollowedNa
       return;
     }
     heard = true;
+    const failures = loadFailuresOf(indexing);
     narrator.hear({
-      progress: current, failures: loadFailuresOf(indexing),
+      progress: current, failures,
       indexed: indexing.filter(({ state }) => state === 'Indexed').map(({ name, origin }) => ({ name, origin })),
     });
+    // The push detects a changed read; the plugin answer says it. A hand-off reads it, and a refusal, which supersedes a
+    // read in flight, reads it again.
+    const failed = failures.map((f) => `${pluginAddressKey(f)} ${f.reason}`).join('\n');
+    if (failed !== '' && (current.refusal !== undefined || (!current.settled && failed !== heardFailed))) void facts.refresh();
+    heardFailed = failed;
   };
   const hearCurrent = (): void => { void hearNow(); };
   const progressSubscription = client.onDidChangeRecordIndexProgress(hearCurrent);
