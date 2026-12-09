@@ -354,6 +354,18 @@ public sealed class InstanceRootIndexFileTests : GatedUnofficialPatch
     }
 
     [Fact]
+    public async Task AnIndexThatFailedToOpen_IsOpenedByTheNextNamedChange()
+    {
+        var gone = Path.Combine(_fixture.InstanceRoot, "no-such-instance");
+        Reconcile(gone);
+        Directory.CreateDirectory(gone);
+
+        await NamedChange();
+
+        ReadyWithNoMessage();
+    }
+
+    [Fact]
     public void AnIndexThatFailedToOpen_StillAnswersEveryPluginOfTheLoadOrderItHolds_AsPending()
     {
         Reconcile(Path.Combine(_fixture.InstanceRoot, "no-such-instance"));

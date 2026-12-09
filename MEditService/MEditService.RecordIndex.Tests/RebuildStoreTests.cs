@@ -62,6 +62,17 @@ public sealed class RebuiltStoreTests : GatedUnofficialPatch
     }
 
     [Fact]
+    public async Task AFailedRebuild_IsTriedAgainByTheNextNamedChange()
+    {
+        Reconcile(_fixture.InstanceRoot);
+        Assert.Null(_index.Queries.RebuildStore(GameRelease.Fallout4, Path.Combine(_fixture.InstanceRoot, "no-such-instance")));
+
+        await NamedChange();
+
+        ReadyWithNoMessage();
+    }
+
+    [Fact]
     public void ARebuild_ReadsThePluginAgain_AgainstTheLoadOrderHeld_AndMovesTheSequenceOnFromWhereItWas()
     {
         Reconcile(_fixture.InstanceRoot);

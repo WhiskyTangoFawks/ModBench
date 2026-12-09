@@ -762,7 +762,10 @@ public sealed class PluginReadStateTests : IDisposable
         index.Holder.Apply(SnapshotPlugins.Snapshot(_fixture.DataFolder, _fixture.InstanceRoot, GameRelease.Fallout4, [Named("Fine.esp")]));
         Waits.Signalled(hashes.Arrived.Wait, "the failed turn's status, hashing the failed plugin");
 
-        Assert.Null(index.Queries.RebuildStore(GameRelease.Fallout4, Path.Combine(_fixture.InstanceRoot, "no-such-instance")));
+        var gone = Path.Combine(_fixture.InstanceRoot, "no-such-instance");
+        Assert.Null(index.Queries.RebuildStore(GameRelease.Fallout4, gone));
+        // So the failure stands through the reopen the named change below asks for.
+        index.Holder.Apply(SnapshotPlugins.Snapshot(_fixture.DataFolder, gone, GameRelease.Fallout4, [Named("Fine.esp")]));
         var toldBefore = told.Notifications.Count;
         hashes.Released.Release();
         await index.Queries.Hold([new HandedPlugin(Named("Fine.esp").Key, null, [], OfSource: false)], CancellationToken.None);

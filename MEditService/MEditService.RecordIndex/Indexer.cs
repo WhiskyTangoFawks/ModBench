@@ -64,8 +64,8 @@ internal sealed class Indexer : IDisposable
     private readonly Lock _lock = new();
     // Written under _lock, and detached only under the write gate, so a write handed the store finishes before it closes.
     private volatile OpenScope? _scope;
-    // Guarded by _lock. A fault closed the store and no reopen has opened one since, so a named change asks the
-    // reconcile that does (plugins.md, States, story 6).
+    // Guarded by _lock. A fault closed the store and no reopen has opened one since, so an open that fails is a
+    // failed reopen.
     private bool _reopenOwed;
 
     // The reconcile's own progress. Guarded by _lock: written by the reconciling thread as each
@@ -713,11 +713,12 @@ internal sealed class Indexer : IDisposable
         _overtaken.Clear();
         try
         {
-            bool opened, reopenOwed;
-            lock (_lock) (opened, reopenOwed) = (_scope is not null, _reopenOwed);
+            bool opened, failed;
+            lock (_lock) (opened, failed) = (_scope is not null, (_standing.Failure ?? _standing.ReReadFailure) is not null);
+            // plugins.md, States, story 6: the next change tries a failed open again.
             if (!opened)
             {
-                if (reopenOwed) AskReconcile();
+                if (failed) AskReconcile();
                 return;
             }
             var failure = ValidationFailure(() => read.UnionWith(ValidateNamed(named, files)), CancellationToken.None, out var busy);
