@@ -242,19 +242,19 @@ export class PluginFacts {
     return this.judgedActiveOrder;
   }
 
-  /** The facts and read states alone, leaving the sorting statuses as the last reconcile judged them. `asked` is the
-   *  plugins the answer covers. Whether what the sorting rules judge changed. */
-  refreshed(plugins: readonly PluginMetadata[], asked?: NamedPlugins): boolean {
+  /** The facts and read states alone, leaving the sorting statuses as the last reconcile judged them. `asked`: the
+   *  plugins the answer covers. One read before the newest tick leaves what it held. Whether what the sorting rules judge changed. */
+  refreshed(plugins: readonly PluginMetadata[], asked?: NamedPlugins, readBeforeATick = false): boolean {
     answered(this.factsRead);
     this.matchesForgotten = false;
     const named = new Map([...asked ?? this.answers.values(), ...plugins].map((address) => [exactPluginAddressKey(address), address] as const));
     for (const key of named.keys()) this.answers.delete(key);
     for (const p of plugins) this.answers.set(exactPluginAddressKey(p), p);
-    return [...named.values()].map((address) => this.derive(address)).some(Boolean);
+    return [...named.values()].map((address) => this.derive(address, readBeforeATick)).some(Boolean);
   }
 
   // The plugin's read, and its part of each join over every read, each in its place. Whether what the sorting rules judge of it changed.
-  private derive(address: PluginAddress): boolean {
+  private derive(address: PluginAddress, readBeforeATick: boolean): boolean {
     const was = this.reads.get(address);
     const p = this.answers.get(exactPluginAddressKey(address));
     const read = p && readOf(p);
@@ -263,7 +263,7 @@ export class PluginFacts {
     this.sourceUnreadableProblems.put(address, p && sourceUnreadableOf(p));
     const state = p && pluginReadStateOf(p.readState);
     this.readStates.put(address, state && { plugin: address, state });
-    this.held.put(address, state && hasLanded(state) ? true : undefined);
+    if (!readBeforeATick) this.held.put(address, state && hasLanded(state) ? true : undefined);
     if ((was?.blueprint === true) !== (read?.blueprint === true)) this.blueprints++;
     return judged(was) !== judged(read);
   }

@@ -64,9 +64,10 @@ export class PluginFactsFeed implements vscode.Disposable {
   // Bumped by each reconcile step (a tick, a refusal, unreachable, the hand-off), so a slow read
   // answering after a newer step cannot resurrect a stale answer.
   private generation = 0;
-  // Bumped by the steps a refresh's answer is older than: the hand-off's answer, and mEdit going away. A tick or a refusal
-  // leaves the plugin answer as it is.
+  // Bumped by the steps a refresh's answer is older than: the hand-off's answer, and mEdit going away.
   private answers = 0;
+  // An answer read before a tick still says each read state, and leaves the plugins that tick held.
+  private ticks = 0;
   // Each `refresh` reads after the one before it answered, so an answer for a plugin never lands over a newer one.
   private refreshing: Promise<unknown> = Promise.resolve();
   // What the last judgement of the sorting rules to land read of files.
@@ -88,6 +89,7 @@ export class PluginFactsFeed implements vscode.Disposable {
   /** A progressive reconcile's tick: the plugins it indexed. Row status stays as the last answer left it. */
   indexed(plugins: readonly PluginAddress[]): void {
     this.generation++;
+    this.ticks++;
     this.facts.indexed(plugins);
     this.changed.fire(undefined);
   }
@@ -217,14 +219,15 @@ export class PluginFactsFeed implements vscode.Disposable {
     // mEdit answers no plugin's facts while it holds no load order: before the first put, and from a restart to the next.
     if (requested?.length === 0 || this.deps.client.recordIndexProgress === undefined) return;
     const named = this.facts.factsReadFailed() ? undefined : requested;
+    const ticks = this.ticks;
     const plugins = await this.readPlugins(named);
     if (answers !== this.answers) return;
-    // A refusal that left mEdit no load order to answer them from fails no facts: the refusal says why.
+    // mEdit holding no store to answer from fails no facts: the refusal or the hand-off that follows says what it holds.
     if (isReadFailed(plugins)) {
       if (plugins.failed !== 'no-load-order') this.factsFailed(failureReason(plugins));
       return;
     }
-    const sortingChanged = this.facts.refreshed(plugins, named);
+    const sortingChanged = this.facts.refreshed(plugins, named, ticks !== this.ticks);
     this.deps.publishSourceUnreadable(this.facts.sourceUnreadableOf(named), named);
     if (this.facts.judgedOrder() !== undefined && sortingChanged) await this.rejudgeAnnouncing(named);
     else this.changed.fire(named);

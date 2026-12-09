@@ -291,6 +291,23 @@ describe('the Plugins view\'s progress and rows follow the record index status, 
     expect((await made.item((await made.pluginRows())('B.esp'))).description).toBe('failed to read');
   });
 
+  it('keeps a plugin a tick indexed held, though a read the tick before it started answers it unread', async () => {
+    const made = following();
+    let answer!: (plugins: PluginMetadata[]) => void;
+    made.client.setQueryAnswerOnce('getPlugins', new Promise<PluginMetadata[]>((resolve) => { answer = resolve; }));
+    made.client.setQueryAnswer('getRecordTypes', []);
+
+    await made.tell(tick(1, { failures: [B_FAILED] }));
+    await made.tell(tick(1, { indexed: [AOfModA], failures: [B_FAILED] }));
+    made.client.setQueryAnswer('getPluginsIndexing', [{ ...AOfModA, state: 'Indexed' }, { ...B_FAILED, state: 'Failed' }]);
+    made.client.setProgress({ done: 2, total: 2, version: 1, settled: false, refusal: FAILED('the reconcile threw') });
+    await settle();
+    answer([pluginMetadataFixture({ ...AOfModA, readState: { stage: 'NotReadYet' }, header: null }), failedFirst('RACE parse', BOfModA)]);
+    await settle();
+
+    expect(await made.beneath('A.esp')).toEqual([]);
+  });
+
   it('clears a failed read that a refused reconcile no longer names', async () => {
     const made = await handedOverBFailing();
     made.client.setQueryAnswer('getPlugins', [AOfModA, BOfModA].map(pluginMetadataFixture));
