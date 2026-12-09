@@ -2,8 +2,8 @@ import type * as vscode from 'vscode';
 import { DataTransfer, host, Uri } from '../../test/support/vscodeHost';
 import { factsOver, settle } from '../../test/support/pluginsOver';
 import { browserClient } from './browserRows';
-import type { PluginAddress, PluginMetadata } from '../../client';
-import { pluginMetadataFixture } from '../../test/support/fixtures';
+import type { PluginAddress } from '../../client';
+import { type PluginFacts, pluginMetadataFixture } from '../../test/support/fixtures';
 import type { InstanceValue } from '../../instanceLoader/instance';
 import type { LoadOrderPlugin, LoadOrderPluginLine } from '../../instanceLoader/loadOrderSnapshot';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
@@ -41,7 +41,7 @@ export function valueOf(lines: readonly Line[], { noLine, ...value }: Partial<In
 }
 
 export const linesOf = (...names: string[]): Line[] => names.map((name) => ({ name }));
-export const heldNamed = (name: string, overrides: Partial<PluginMetadata> = {}) => pluginMetadataFixture({ name, ...overrides });
+export const heldNamed = (name: string, overrides: PluginFacts = {}) => pluginMetadataFixture({ name, ...overrides });
 export const labelOf = (item: vscode.TreeItem) => (typeof item.label === 'object' ? item.label.label : item.label);
 export const nameOf = (row: unknown) => pluginArgumentOf(row)?.plugin.name;
 export const kindOf = (item: vscode.TreeItem) => item.contextValue?.split(' ')[0];

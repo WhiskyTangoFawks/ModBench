@@ -572,7 +572,7 @@ describe('HttpMEditClient — getPlugins', () => {
     expect([request.method, new URL(request.url).pathname]).toEqual(['GET', '/plugins']);
   });
 
-  it('answers only the plugins whose header mEdit read, with the header\'s facts beside the row\'s', async () => {
+  it('answers every plugin with its read state, a plugin no read opened included', async () => {
     const row = { name: 'A.esp', path: '/mods/A/A.esp', isImmutable: false, origin: 'A', inLoadOrder: true, hasMatchingRecords: true, hasPluginSource: false, hasParseFailure: false };
     const header = { isLight: false, isMaster: true, isBlueprint: false, masters: ['Fallout4.esm'], description: 'A' };
     const answered = [
@@ -582,7 +582,7 @@ describe('HttpMEditClient — getPlugins', () => {
 
     const { result } = await exchange((c) => c.getPlugins(), () => Promise.resolve(jsonResponse(200, answered)));
 
-    expect(result).toEqual([{ ...row, ...header }]);
+    expect(result).toEqual(answered);
   });
 });
 

@@ -101,9 +101,9 @@ async function orderFactsFrom(masters: PluginMasters, activePlugins: ActivePlugi
   const answer = await masters.getPlugins().catch(() => undefined);
   const held = answer === undefined || isReadFailed(answer) ? [] : answer;
   const active = new Map(activePlugins().map((plugin) => [pluginKey(plugin.name), plugin.origin] as const));
-  const read = held.map((plugin) => ({
-    filename: plugin.name, origin: plugin.origin, masters: plugin.masters, blueprint: plugin.isBlueprint, master: plugin.isMaster, description: plugin.description ?? '',
-  }));
+  const read = held.flatMap(({ name, origin, header }) => (header == null ? [] : [{
+    filename: name, origin, masters: header.masters, blueprint: header.isBlueprint, master: header.isMaster, description: header.description ?? '',
+  }]));
   return judgedFacts(read, (name) => active.get(pluginKey(name)));
 }
 

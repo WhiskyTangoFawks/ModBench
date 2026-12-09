@@ -13,6 +13,7 @@ import type { RecordIndexProgress } from '../../client';
 import { FakeInstance } from '../../test/support/fakeInstance';
 import { mayBeLateOr } from '../../drivingLib/lateProgress';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { pluginMetadataFixture } from '../../test/support/fixtures';
 import { activeA, aMacrotask, comparisonsAsked, COPY_PLUGIN, inactiveA, makeEditor, readAnswered, state } from './editorScene';
 
 vi.mock('vscode', () => editorVscode);
@@ -206,7 +207,6 @@ describe('what a record tab\'s webview posts', () => {
     const client = new InMemoryMEditClient();
     client.setQueryAnswer('getComparison', compare);
     client.setQueryAnswer('getPlugins', activeA);
-    client.setQueryAnswer('getPluginsIndexing', []);
     return client;
   }
 
@@ -302,6 +302,9 @@ describe('what a record tab\'s webview posts', () => {
   });
 
   const request = (requestId: string) => ({ ...loadRequest, requestId });
+  // A plugin mEdit read once and then failed to read, its rows standing: a later read's failure, as an unsaved document's is.
+  const showingLastGoodRead = (name: string, origin: string, reason: string) =>
+    pluginMetadataFixture({ name, origin, readState: { stage: 'ShowingLastGoodRead', reason } });
 
   it('a first read that fails is answered with its reason, and the Output names the record and the reason', async () => {
     const mEdit = new InMemoryMEditClient();
@@ -314,20 +317,6 @@ describe('what a record tab\'s webview posts', () => {
 
     await settled(() => expect(loadAnswered(tab)).toEqual([expect.objectContaining({ requestId: 'r1', ok: false, reason: 'boom' })]));
     expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${GUN} in A.esp (ModA): boom`);
-  });
-
-  it('writes its line when the plugins\' load failures cannot be read, and still answers the record (ADR-0019)', async () => {
-    const mEdit = new InMemoryMEditClient();
-    mEdit.setQueryAnswer('getPlugins', activeA);
-    mEdit.setQueryAnswer('getComparison', compare);
-    vi.spyOn(mEdit, 'getPluginsIndexing').mockRejectedValue(new Error('indexing gone'));
-    const { open, outputChannel } = makeEditor(mEdit);
-    const tab = open(GUN);
-
-    tab.receive(loadRequest);
-
-    await settled(() => expect(loadAnswered(tab)).toEqual([expect.objectContaining({ ok: true })]));
-    expect(outputChannel.warn).toHaveBeenCalledWith('Failed to read the plugins\' load failures: indexing gone');
   });
 
   it('tells the tab it may be late while the record index may be, from the index\'s change (common.md, States 11)', async () => {
@@ -384,7 +373,6 @@ describe('what a record tab\'s webview posts', () => {
   it('writes a line for each plugin of one filename that fails the same record read, each naming its plugin (ADR-0012)', async () => {
     const mEdit = new InMemoryMEditClient();
     mEdit.setQueryAnswer('getPlugins', activeA);
-    mEdit.setQueryAnswer('getPluginsIndexing', []);
     mEdit.setQueryFailure('getComparison', { failed: 'refused', refusal: 'boom' });
     const { openDocument, outputChannel } = makeEditor(mEdit);
     const modB = editorVscode.Uri.from({ scheme: 'modbench-rendered', path: '/ModB/A.esp/Gun.json', query: `formKey=${GUN.replace(':', '%3A')}&name=A.esp&origin=ModB` });
@@ -431,15 +419,11 @@ describe('what a record tab\'s webview posts', () => {
 
   it('a read that fails after one landed says the last good read with the reason and every shown plugin\'s reason', async () => {
     const mEdit = new InMemoryMEditClient();
-    mEdit.setQueryAnswer('getPlugins', activeA);
+    mEdit.setQueryAnswer('getPlugins', [...activeA, showingLastGoodRead('A.esp', 'Data/', 'one'), showingLastGoodRead('B.esp', 'Data/', 'two')]);
     mEdit.setQueryAnswer('getComparison', comparisonOf(GUN, [
       { plugin: 'A.esp', origin: 'Data/', isWinner: true, editorId: 'Gun' },
       { plugin: 'B.esp', origin: 'Data/', isWinner: false, editorId: 'Gun' },
     ]));
-    mEdit.setQueryAnswer('getPluginsIndexing', [
-      { name: 'A.esp', origin: 'Data/', state: 'Failed', reason: 'one' },
-      { name: 'B.esp', origin: 'Data/', state: 'Failed', reason: 'two' },
-    ]);
     const { open } = makeEditor(mEdit);
     const tab = open(GUN);
     tab.receive(request('r1'));
@@ -458,9 +442,8 @@ describe('what a record tab\'s webview posts', () => {
     ['the shown origin\'s copy of that filename', 'ModA', 'Showing the last good read: "Shared.esp" (ModA): truncated'],
   ])('tells two plugins of one filename apart by origin: a failure of %s', async (_case, origin, message) => {
     const mEdit = new InMemoryMEditClient();
-    mEdit.setQueryAnswer('getPlugins', activeA);
+    mEdit.setQueryAnswer('getPlugins', [...activeA, showingLastGoodRead('Shared.esp', origin, 'truncated')]);
     mEdit.setQueryAnswer('getComparison', comparisonOf(GUN, [{ plugin: 'Shared.esp', origin: 'ModA', isWinner: true, editorId: 'Gun' }]));
-    mEdit.setQueryAnswer('getPluginsIndexing', [{ name: 'Shared.esp', origin, state: 'Failed', reason: 'truncated' }]);
     const { open } = makeEditor(mEdit);
     const tab = open(GUN);
 
@@ -471,12 +454,8 @@ describe('what a record tab\'s webview posts', () => {
 
   it('a read that lands says the last good read of the plugin the panel shows that mEdit cannot read, and of no plugin it shows no column for', async () => {
     const mEdit = new InMemoryMEditClient();
-    mEdit.setQueryAnswer('getPlugins', activeA);
+    mEdit.setQueryAnswer('getPlugins', [showingLastGoodRead('A.esp', COPY_PLUGIN.origin, 'truncated'), showingLastGoodRead('B.esp', COPY_PLUGIN.origin, 'unseen')]);
     mEdit.setQueryAnswer('getComparison', compare);
-    mEdit.setQueryAnswer('getPluginsIndexing', [
-      { name: 'A.esp', origin: COPY_PLUGIN.origin, state: 'Failed', reason: 'truncated' },
-      { name: 'B.esp', origin: COPY_PLUGIN.origin, state: 'Failed', reason: 'unseen' },
-    ]);
     const { open } = makeEditor(mEdit);
     const tab = open(GUN);
 

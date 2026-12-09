@@ -6,7 +6,7 @@ import type { CopyItem, RecordAt, CompareResult, PluginAddress, PluginMetadata }
 import type { ItemRefusal } from '../../ports/selectionOutcome';
 import type { SourceEditing } from '../../textDocuments/sourceEditing';
 import { TreeItem, type FakeUri } from '../../test/support/vscodeMock';
-import { pluginMetadataFixture } from '../../test/support/fixtures';
+import { type PluginFacts, pluginMetadataFixture } from '../../test/support/fixtures';
 import { recordingReporter, scriptedDialog, type RecordingReporter } from '../../test/support/surfacingDoubles';
 import { present } from '../../ports/present';
 import { oneAtATime, type OneAtATime } from '../../textDocuments/oneAtATime';
@@ -142,7 +142,7 @@ function elementContext(path: ArrayElementContext['path']): ArrayElementContext 
   };
 }
 
-function plugin(name: string, origin: string, loadOrderIndex: number | null, facts: Partial<PluginMetadata> = {}): PluginMetadata {
+function plugin(name: string, origin: string, loadOrderIndex: number | null, facts: PluginFacts = {}): PluginMetadata {
   return pluginMetadataFixture({ name, origin, loadOrderIndex, hasPluginSource: true, isImmutable: false, ...facts });
 }
 

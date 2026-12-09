@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { ReadCancellation } from '../../client/MEditClient';
 import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { comparisonOf } from '../../test/support/comparison';
+import { pluginMetadataFixture } from '../../test/support/fixtures';
 import { FakeInstance } from '../../test/support/fakeInstance';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { settled } from '../../test/support/eventually';
@@ -219,10 +220,8 @@ describe('the agent server, reading a record through mEdit', () => {
     { plugin: 'B.esp', origin: 'Big Rocks', isWinner: true },
   ]);
 
-  const pluginListed = (name: string, extra: { isImmutable?: boolean; hasPluginSource?: boolean } = {}) => ({
-    name, origin: 'Big Rocks', path: `/m/${name}`, isLight: false, isMaster: false, isBlueprint: false, masters: [], isImmutable: false,
-    inLoadOrder: true, hasMatchingRecords: true, hasPluginSource: true, hasParseFailure: false, ...extra,
-  });
+  const pluginListed = (name: string, extra: { isImmutable?: boolean; hasPluginSource?: boolean } = {}) =>
+    pluginMetadataFixture({ name, origin: 'Big Rocks', path: `/m/${name}`, hasPluginSource: true, ...extra });
   const PLUGINS = [pluginListed('A.esp'), pluginListed('B.esp')];
   const ENABLED = {
     ...VALUE,

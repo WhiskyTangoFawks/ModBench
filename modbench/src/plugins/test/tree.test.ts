@@ -6,7 +6,7 @@ import type * as vscode from 'vscode';
 import { host, ThemeIcon, TreeItemCheckboxState, TreeItemCollapsibleState } from '../../test/support/vscodeHost';
 import { pluginsOver, settle, pluginsOf } from '../../test/support/pluginsOver';
 import { browserClient, childrenOf, soleChild, soleGroup } from './browserRows';
-import { listsForThePluginAsked, recordSummaryFixture } from '../../test/support/fixtures';
+import { listsForThePluginAsked, pluginMetadataFixture, recordSummaryFixture } from '../../test/support/fixtures';
 import type { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { changeNamesPlugin } from '../../test/support/says';
 import type { InstanceValue } from '../../instanceLoader/instance';
@@ -231,7 +231,7 @@ describe('a plugin row\'s expander follows its line, not what mEdit holds', () =
 
   it('never abandons the row: it stays collapsible, but expands to the error node — it will never be indexed', async () => {
     const made = scene(valueOf(linesOf('A.esp')));
-    await made.reconciled([], { failures: [{ name: 'A.esp', origin: SOME_MOD, reason: 'Malformed record' }] });
+    await made.reconciled([pluginMetadataFixture({ name: 'A.esp', origin: SOME_MOD, header: null, readState: { stage: 'FirstReadFailed', reason: 'Malformed record' } })]);
 
     const [item] = await made.items();
 

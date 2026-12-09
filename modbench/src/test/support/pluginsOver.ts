@@ -9,7 +9,7 @@ import { instanceValueFixture } from './instanceValueFixture';
 import { pluginCommandsWith } from './pluginCommandsWith';
 import { activePlugins } from '../../instanceLoader/pluginOrder';
 import { fakeInstanceAdapter, readingFixture } from './fakeInstanceAdapter';
-import { pluginMetadataFixture, recordTypeCountFixture } from './fixtures';
+import { type PluginFacts, pluginMetadataFixture, recordTypeCountFixture } from './fixtures';
 import type { loadFailuresOf, PluginAddress, PluginDiagnosisReport, PluginLoadFailure, PluginMetadata, LoadOrderRefusal } from '../../client';
 import { isReadFailed, type ReadFailed } from '../../wire/readFailed';
 import { READ_SORTING_RULE_FILES } from './readSortingRuleFiles';
@@ -92,7 +92,7 @@ export function pluginsOver({
 /** The plugins of `origin`, ModA unless named, in the order named, each enabled. */
 export const pluginsOf = (names: readonly string[], origin = 'ModA') => names.map((name, line) => ({ name, origin, path: `/mods/${origin}/${name}`, line, enabled: true, winning: true }));
 
-type IndexedPlugin = Partial<PluginMetadata> & { name: string; origin: string; enabled?: boolean };
+type IndexedPlugin = PluginFacts & { name: string; origin: string; enabled?: boolean };
 type IndexedOver = Omit<Over, 'value' | 'adapter'> & {
   value?: Partial<InstanceValue>; reading?: Parameters<typeof readingFixture>[0]; answers?: Parameters<typeof fakeInstanceAdapter>[1];
 };

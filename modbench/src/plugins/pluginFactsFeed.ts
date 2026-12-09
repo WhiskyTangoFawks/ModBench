@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
-import type { LoadOrderRefusal, MEditClient, PluginAddress, PluginDiagnosisReport, PluginLoadFailure, PluginMetadata } from '../client';
+import { pluginReadStateOf, type LoadOrderRefusal, type MEditClient, type PluginAddress, type PluginDiagnosisReport, type PluginLoadFailure, type PluginMetadata } from '../client';
+import { hasLanded } from '../ports/readState';
 import { errorMessage } from '../ports/errorMessage';
 import { exactPluginAddressKey, samePluginAddress } from '../wire/pluginAddress';
 import type { NamedPlugins } from './pluginAddress';
@@ -49,7 +50,7 @@ export interface PluginFactsFeedDeps {
 }
 
 export type PluginRowFacts = Pick<PluginFacts,
-  'expansion' | 'indexFailureMessage' | 'heldElsewhereMessage' | 'readFailureMessage' | 'noRecordMatchMessage' | 'hiddenByRecordFilter'
+  'expansion' | 'indexFailureMessage' | 'heldElsewhereMessage' | 'readFailureMessage' | 'firstReadFailures' | 'noRecordMatchMessage' | 'hiddenByRecordFilter'
   | 'mastersOf' | 'isBlueprint' | 'blueprintPlugins' | 'shown' | 'icon' | 'description' | 'tooltipLines' | 'contextFlags' | 'repairedWith' | 'repairable' | 'conditions' | 'suggestedMoves' | 'suggestedMovesOf' | 'brokenRules' | 'sortingNotJudged'>;
 
 const refsOf = (plugins: readonly PluginAddress[]) => plugins.map(({ name, origin }) => ({ origin, filename: name }));
@@ -81,11 +82,10 @@ export class PluginFactsFeed implements vscode.Disposable {
     this.changed.dispose();
   }
 
-  /** A progressive reconcile's tick. Row status stays as the last reconcile left it until
-   *  `reconciled` lands; expansion tracks only this reload's own ticks. */
-  indexed(plugins: readonly PluginAddress[], failures: readonly PluginLoadFailure[]): void {
+  /** A progressive reconcile's tick: the plugins it indexed. Row status stays as the last answer left it. */
+  indexed(plugins: readonly PluginAddress[]): void {
     this.generation++;
-    this.facts.indexed(plugins, failures);
+    this.facts.indexed(plugins);
     this.changed.fire(undefined);
   }
 
@@ -108,10 +108,10 @@ export class PluginFactsFeed implements vscode.Disposable {
     this.changed.fire(undefined);
   }
 
-  /** The completed reconcile's whole hand-off, in one read: which files the backend holds, and
-   *  every fact it answers about each plugin. Returns how many plugins it holds; `undefined` when
+  /** The completed reconcile's whole hand-off, in one read: every fact mEdit answers about each plugin, its read state
+   *  included, and the reconcile's failed reads, for their diagnoses. Returns how many plugins mEdit read; `undefined` when
    *  the read failed or a newer step superseded it. */
-  async reconciled(failures: readonly PluginLoadFailure[]): Promise<{ held: number; active: number; rowsGone: PluginLoadFailure[] } | undefined> {
+  async reconciled(failures: readonly PluginLoadFailure[]): Promise<{ held: number; active: number } | undefined> {
     const generation = ++this.generation;
     const plugins = await this.readPlugins(undefined);
     if (generation !== this.generation) return undefined;
@@ -119,7 +119,7 @@ export class PluginFactsFeed implements vscode.Disposable {
     const active = this.deps.activePlugins();
     const { loot, reads } = await this.lootRules(active, false);
     if (generation !== this.generation) return undefined;
-    const rowsGone = this.facts.reconciled(plugins, failures, active, this.deps.lines(), loot);
+    this.facts.reconciled(plugins, failures, active, this.deps.lines(), loot);
     this.landedReads = reads;
     this.deps.publishFailedToRead(this.facts.problems().failedToRead);
     this.publishSorting();
@@ -129,7 +129,7 @@ export class PluginFactsFeed implements vscode.Disposable {
     // Fire-and-forget: the hand-off must not wait on a whole-load-order scan. A failed scan is
     // ADR-0019's background tier, and retries at the next reconcile.
     void this.scanDiagnoses(generation);
-    return { held: plugins.length, active: active.length, rowsGone };
+    return { held: plugins.filter((p) => hasLanded(pluginReadStateOf(p.readState))).length, active: active.length };
   }
 
   private publishSorting(): void {

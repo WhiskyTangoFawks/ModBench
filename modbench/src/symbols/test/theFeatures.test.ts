@@ -9,7 +9,7 @@ import type { DocumentName, MEditClient, PluginFilePaths, PluginAddress } from '
 import { type SymbolOwner, type EntrySymbol, type PlaceInFile, heldTexts, type HeldTexts, type PlacedCopy, type PluginName, type PluginSymbol, type SymbolReading, type FileChanges } from '../../symbolNames/symbolNames';
 import { FileConflictLookup, type StackedFile } from '../../instanceLoader/fileConflictIndex';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
-import { pluginMetadataFixture, cancellableToken } from '../../test/support/fixtures';
+import { type PluginFacts, pluginMetadataFixture, cancellableToken } from '../../test/support/fixtures';
 import { downloadedFileRowFixture } from '../../test/support/downloadedFileRowFixture';
 import type { PlacedReferences, PluginMetadata, RecordPage, RecordSummary } from '../../client/MEditClient';
 import type { InstanceValue } from '../../instanceLoader/instance';
@@ -810,10 +810,8 @@ const WORKSPACE_GUN = '000900:A.esp';
 const STAND = '000700:Fallout4.esm';
 const WORKSPACE_GUN_FILE = '/source/ModA/plugin-source/A.esp/Gun.json';
 
-const workspacePlugin = (address: typeof workspaceModA, over: Partial<PluginMetadata> = {}): PluginMetadata => ({
-  ...address, path: `/mods/${address.origin}/${address.name}`, isLight: false, isMaster: false, isBlueprint: false, masters: [],
-  isImmutable: false, inLoadOrder: true, hasMatchingRecords: true, hasPluginSource: true, hasParseFailure: false, pluginSourceUnreadable: null, ...over,
-});
+const workspacePlugin = (address: typeof workspaceModA, over: PluginFacts = {}): PluginMetadata =>
+  pluginMetadataFixture({ ...address, path: `/mods/${address.origin}/${address.name}`, hasPluginSource: true, ...over });
 
 const summary = (formKey: string, address: typeof workspaceModA, editorId?: string): RecordSummary => ({
   formKey, plugin: address.name, origin: address.origin, editorId, loadOrderIndex: 0, isWinner: true,

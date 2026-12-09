@@ -9,24 +9,26 @@ type CompiledPlugin = components['schemas']['CompiledPlugin'];
 type NotificationEvent = components['schemas']['NotificationEvent'];
 type ListenerThrows = Parameters<typeof createMEditClient>[0]['listenerThrows'];
 
-/** A `PluginMetadata` with every required wire member at its neutral value — a test naming only
- *  the fields it cares about needs no cast to reach the wire type. */
-export function pluginMetadataFixture(overrides: Partial<PluginMetadata> & { name: string }): PluginMetadata {
+type HeaderFacts = NonNullable<PluginMetadata['header']>;
+
+/** What a test says of a plugin row: any wire member, and its header's facts as though they were the row's own. */
+export type PluginFacts = Partial<PluginMetadata> & Partial<HeaderFacts>;
+
+/** A `PluginMetadata` with every required wire member at its neutral value, read whole — a test naming only
+ *  the fields it cares about needs no cast to reach the wire type. `header: null` is a plugin no read opened. */
+export function pluginMetadataFixture({ isLight = false, isMaster = false, isBlueprint = false, masters = [], description, ...overrides }: PluginFacts & { name: string }): PluginMetadata {
   return {
     path: `/data/${overrides.name}`,
     loadOrderIndex: 0,
-    isLight: false,
-    isMaster: false,
-    isBlueprint: false,
-    masters: [],
+    header: { isLight, isMaster, isBlueprint, masters, ...description !== undefined && { description } },
     isImmutable: false,
-   
     origin: 'SomeMod',
     inLoadOrder: true,
     hasMatchingRecords: true,
     hasPluginSource: false,
     hasParseFailure: false,
     pluginSourceUnreadable: null,
+    readState: { stage: 'Read' },
     ...overrides,
   };
 }
