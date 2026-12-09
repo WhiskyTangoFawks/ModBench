@@ -1,6 +1,8 @@
+using System.Collections.ObjectModel;
 using MEditService.Codec.Schema;
 using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
+using MEditService.PluginAdapter;
 using MEditService.Ports;
 using MEditService.RecordIndex.Store;
 using MEditService.RepositoriesLib;
@@ -35,30 +37,31 @@ internal sealed class RecordQueries(
 
     private IReadOnlyList<PluginResponse> PluginResponses(IReadOnlyCollection<PluginAddress>? named, CancellationToken cancel)
     {
-        if (_index.Rebuilding) return [];
-        using var reads = RequireReads(cancel, inOneSnapshot: true);
-        var opened = reads.OpenedPlugins;
-        // The rows and their order are the load order's; the facts reading the file yielded are the
-        // Index's. A plugin the Index has not opened has none of the latter and is not a row.
+        // The rows and their order are the load order's; the facts reading the file yielded are the Index's, which a
+        // rebuild holds none of.
+        using var reads = _index.Rebuilding ? null : RequireReads(cancel, inOneSnapshot: true);
+        var opened = reads?.OpenedPlugins ?? ReadOnlyDictionary<PluginAddress, PluginContent>.Empty;
         var snapshot = _loadOrder.Require();
         var asked = named is null ? null : new HashSet<PluginAddress>(named, PluginAddress.Comparer);
-        var rows = snapshot.Plugins.Where(c => opened.ContainsKey(c.Key) && (asked?.Contains(c.Key) ?? true)).ToList();
-        var parseFailures = reads.GetPluginsWithParseFailures();
-        var derivations = reads.GetDerivations();
-        var states = _index.ReadStates(derivations.Keys);
+        var rows = snapshot.Plugins.Where(c => asked?.Contains(c.Key) ?? true).ToList();
+        var parseFailures = reads?.GetPluginsWithParseFailures() ?? new HashSet<PluginAddress>();
+        var derivations = reads?.GetDerivations() ?? ReadOnlyDictionary<PluginAddress, DerivedFrom>.Empty;
+        var states = reads is null ? PluginReadStates.None : _index.ReadStates(derivations.Keys);
         PluginResponse ToResponse(RegisteredPlugin plugin, bool hasMatchingRecords)
         {
             DerivedFrom? derivedFrom = derivations.TryGetValue(plugin.Key, out var stamped) ? stamped : null;
-            var content = opened[plugin.Key];
+            var header = opened.TryGetValue(plugin.Key, out var content)
+                ? new PluginHeaderFacts(content.IsLight, content.IsMaster, content.IsBlueprint, content.Masters, content.Description)
+                : null;
+            var state = states.Of(plugin.Key);
             var loadOrderIndex = snapshot.LoadOrderIndex(plugin.Key);
-            return new(plugin.Name, plugin.Path, loadOrderIndex, content.IsLight, content.IsMaster, content.IsBlueprint,
-                content.Masters, IsImmutable: snapshot.ProviderOf(plugin.Key) == PluginProvider.Game, plugin.Origin,
+            return new(plugin.Name, plugin.Path, loadOrderIndex, header,
+                IsImmutable: snapshot.ProviderOf(plugin.Key) == PluginProvider.Game, plugin.Origin,
                 InLoadOrder: loadOrderIndex is not null, hasMatchingRecords,
                 HasPluginSource: derivedFrom?.HasPluginSource() ?? false,
                 HasParseFailure: parseFailures.Contains(plugin.Key),
                 PluginSourceUnreadable: derivedFrom == DerivedFrom.BinaryForUnreadableSource ? states.WhyUnreadable(plugin, source) : null,
-                states.Of(plugin.Key).LaterRead?.Select(SourceProblem.StoppedAt).ToList(),
-                content.Description, derivedFrom);
+                state.LaterRead?.Select(SourceProblem.StoppedAt).ToList(), new(state.Stage, state.Reason), derivedFrom);
         }
 
         if (filter.Current is null)
@@ -67,7 +70,7 @@ internal sealed class RecordQueries(
         // plugins.md: a record filter prunes records and record types, never
         // a plugin row — every plugin is still returned, and HasMatchingRecords is the additive fact
         // a caller decides expandability from, not row presence.
-        var matchingPlugins = reads.GetPluginsWithMatchingRecords(RequireSchemas().Keys, [.. rows.Select(row => row.Key)]);
+        var matchingPlugins = reads?.GetPluginsWithMatchingRecords(RequireSchemas().Keys, [.. rows.Select(row => row.Key)]) ?? new HashSet<PluginAddress>();
         return [.. rows.Select(c => ToResponse(c, matchingPlugins.Contains(c.Key)))];
     }
 

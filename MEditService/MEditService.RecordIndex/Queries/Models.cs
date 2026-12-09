@@ -10,18 +10,14 @@ namespace MEditService.RecordIndex.Queries;
 public record LoadOrderDiagnosis(string Plugin, string Origin, string Text, bool Repairable);
 
 /// <summary>One plugin row as the wire shows it: the load order's facts, what reading the file told the Index, and
-/// what a filter, a parse failure and the rows' own derivation add.</summary>
+/// what a filter, a parse failure and the rows' own derivation add. Every plugin of the load order is a row.</summary>
 public sealed record PluginResponse(
     string Name,
     string Path,
     // The load index (ADR-0013), null when the plugin is not active.
     int? LoadOrderIndex,
-    bool IsLight,
-    bool IsMaster,
-    // IsBlueprint (plugins.md, Sorting rules): the blueprint bit on a master, which the game loads after
-    // every plugin that is not one, as libloadorder does. False for every plugin of a game without blueprint plugins.
-    bool IsBlueprint,
-    IReadOnlyList<string> Masters,
+    // Null while no read of its file has opened it.
+    PluginHeaderFacts? Header,
     bool IsImmutable,
     string Origin,
     bool InLoadOrder,
@@ -39,10 +35,22 @@ public sealed record PluginResponse(
     UnreadableSource? PluginSourceUnreadable,
     // common.md, States, story 6: the files that stopped its last read, while its rows are the last good read's.
     IReadOnlyList<SourceProblem>? LaterReadFailure,
-    // The description in the plugin's header, which LOOT's version() reads. Null for a header with none.
-    string? Description = null,
+    PluginRead ReadState,
     // common.md, States, stories 2 and 6: what its rows were read from, null when the record index holds none of it.
     DerivedFrom? RowsFrom = null);
+
+/// <summary>What the plugin's header says, as its file's last open read it.</summary>
+public sealed record PluginHeaderFacts(
+    bool IsLight,
+    bool IsMaster,
+    // IsBlueprint (plugins.md, Sorting rules): the blueprint bit on a master, which the game loads after
+    // every plugin that is not one, as libloadorder does. False for every plugin of a game without blueprint plugins.
+    bool IsBlueprint,
+    IReadOnlyList<string> Masters,
+    // The description LOOT's version() reads. Null for a header with none.
+    string? Description);
+
+public sealed record PluginRead(ReadStage Stage, string? Reason);
 
 public record RecordDetail(
     string FormKey,

@@ -430,7 +430,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Every plugin of the load order held, and whether the record index holds its rows yet, or failed to read it with the reason: GET /plugins lists only the plugins opened. */
+        /** @description Every plugin of the load order held, and whether the record index holds its rows yet, or failed to read it with the reason. */
         get: operations["GetPluginsIndexing"];
         put?: never;
         post?: never;
@@ -2011,6 +2011,13 @@ export interface components {
             failureKind?: components["schemas"]["ProblemsFailureKind"] | null;
             records?: components["schemas"]["RecordResult"][] | null;
         };
+        PluginHeaderFacts: {
+            isLight: boolean;
+            isMaster: boolean;
+            isBlueprint: boolean;
+            masters: string[];
+            description?: string | null;
+        };
         PluginIndexedState: {
             state: components["schemas"]["PluginIndexing"];
             reason?: string | null;
@@ -2043,6 +2050,10 @@ export interface components {
             folder?: string | null;
             sourceFolder?: string | null;
         };
+        PluginRead: {
+            stage: components["schemas"]["ReadStage"];
+            reason?: string | null;
+        };
         PluginRecordTypeCount: {
             type: string;
             /** Format: int32 */
@@ -2057,10 +2068,7 @@ export interface components {
             path: string;
             /** Format: int32 */
             loadOrderIndex?: number | null;
-            isLight: boolean;
-            isMaster: boolean;
-            isBlueprint: boolean;
-            masters: string[];
+            header?: components["schemas"]["PluginHeaderFacts"] | null;
             isImmutable: boolean;
             origin: string;
             inLoadOrder: boolean;
@@ -2069,7 +2077,7 @@ export interface components {
             hasParseFailure: boolean;
             pluginSourceUnreadable?: components["schemas"]["UnreadableSource"] | null;
             laterReadFailure?: components["schemas"]["SourceProblem"][] | null;
-            description?: string | null;
+            readState: components["schemas"]["PluginRead"];
             rowsFrom?: components["schemas"]["DerivedFrom"] | null;
         };
         PluginSourceHeld: {
@@ -2102,6 +2110,8 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        /** @enum {string} */
+        ReadStage: "NotReadYet" | "Read" | "FirstReadFailed" | "ShowingLastGoodRead";
         RebuildIndexRequest: {
             instanceRoot: string;
             gameRelease: string;

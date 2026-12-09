@@ -189,9 +189,9 @@ public sealed class LoadOrderPluginsReadTests
 
         var opened = OpenedPlugins(indexer);
         var patch = opened[fx.Plugins.Single(c => c.Name == "B.esp").Key];
-        Assert.Equal(["A.esm"], patch.Masters);
-        Assert.False(patch.IsMaster);
-        Assert.True(opened[fx.Plugins.Single(c => c.Name == "A.esm").Key].IsMaster);
+        Assert.Equal(["A.esm"], patch.Header?.Masters);
+        Assert.False(patch.Header?.IsMaster);
+        Assert.True(opened[fx.Plugins.Single(c => c.Name == "A.esm").Key].Header?.IsMaster);
     }
 }
 
