@@ -46,6 +46,7 @@ const AOfModA = { name: 'A.esp', origin: 'ModA' };
 const BOfModA = { name: 'B.esp', origin: 'ModA' };
 const B_FAILS = [pluginMetadataFixture(AOfModA), failedFirst('RACE parse', BOfModA)];
 const FAILED_B = { severity: 'error', message: 'Failed to read "B.esp" (ModA).', detail: 'RACE parse' };
+const B_FAILED = { ...BOfModA, reason: 'RACE parse' };
 const OPENS = 'opens on modbench.pluginListTree';
 const HELD_IN_ANOTHER_WINDOW = { kind: 'heldElsewhere', message: 'This instance\'s index is open in another Modbench window.' } as const;
 const FAILED = (message: string) => ({ kind: 'failed', message }) as const;
@@ -85,6 +86,14 @@ function following() {
 const handedOver = async (made: ReturnType<typeof following>, times: number) => {
   await settled(() => { expect(made.handOffs()).toHaveLength(times); });
 };
+
+async function handedOverBFailing() {
+  const made = following();
+  made.client.setQueryAnswer('getPlugins', B_FAILS);
+  await made.tell({ indexed: [AOfModA], failures: [B_FAILED] });
+  await handedOver(made, 1);
+  return made;
+}
 
 const FAILED_TO_LOAD_ROWS = [['error', 'Failed to load: boom']];
 const notFound = (...names: string[]): InstanceValue => instanceValueFixture({ plugins: pluginsOf(names, 'SomeMod'), gameFolder: GAME_FOLDER_NOT_FOUND });
@@ -255,36 +264,51 @@ describe('the Plugins view\'s progress and rows follow the record index status, 
     expect(made.statusBar()).toBe(RUNNING);
   });
 
-  it('shows and tells a plugin whose read failed in a refused reconcile, with no hand-off to wait for', async () => {
+  it.each<[string, Holds]>([
+    ['refused', { refusal: FAILED('the reconcile threw') }],
+    ['still in progress', {}],
+  ])('shows and tells a plugin whose read failed in a reconcile %s, with no hand-off to wait for', async (_case, over) => {
     const made = following();
     made.client.setQueryAnswer('getPlugins', B_FAILS);
 
-    await made.tell(tick(1, { indexed: [AOfModA], failures: [{ ...BOfModA, reason: 'RACE parse' }], refusal: FAILED('the reconcile threw') }));
+    await made.tell(tick(1, { indexed: [AOfModA], failures: [B_FAILED], ...over }));
     await settle();
 
     const row = await made.item((await made.pluginRows())('B.esp'));
     expect([row.description, made.reporter.shownFailures, made.handOffs()]).toEqual(['failed to read', [FAILED_B], []]);
   });
 
-  it('reads no plugin answer on a refused reconcile that names no failed read, so a row expands to the refusal', async () => {
+  it('shows the failed read a tick names though the next tick lands before the answer', async () => {
     const made = following();
-    made.client.setQueryFailure('getPlugins', { failed: 'refused', refusal: 'No load order has been received.' });
+    let answer!: (plugins: PluginMetadata[]) => void;
+    made.client.setQueryAnswerOnce('getPlugins', new Promise<PluginMetadata[]>((resolve) => { answer = resolve; }));
 
-    await made.tell(tick(1, { refusal: FAILED('the store did not open') }));
+    await made.tell(tick(1, { failures: [B_FAILED] }));
+    await made.tell(tick(1, { indexed: [AOfModA], failures: [B_FAILED] }));
+    answer(B_FAILS);
     await settle();
 
-    expect([await made.beneath('B.esp'), made.output.filter((line) => line.includes("mEdit's facts"))]).toEqual([[FAILED_TO_LOAD('the store did not open')], []]);
+    expect((await made.item((await made.pluginRows())('B.esp'))).description).toBe('failed to read');
   });
 
-  it('shows and tells a plugin whose read failed in a reconcile still in progress, with no hand-off to wait for', async () => {
-    const made = following();
-    made.client.setQueryAnswer('getPlugins', B_FAILS);
+  it('clears a failed read that a refused reconcile no longer names', async () => {
+    const made = await handedOverBFailing();
+    made.client.setQueryAnswer('getPlugins', [AOfModA, BOfModA].map(pluginMetadataFixture));
 
-    await made.tell(tick(1, { indexed: [AOfModA], failures: [{ ...BOfModA, reason: 'RACE parse' }] }));
+    await made.tell(tick(2, { indexed: [AOfModA, BOfModA], refusal: FAILED('the reconcile threw') }));
     await settle();
 
-    const row = await made.item((await made.pluginRows())('B.esp'));
-    expect([row.description, made.reporter.shownFailures, made.handOffs()]).toEqual(['failed to read', [FAILED_B], []]);
+    expect((await made.item((await made.pluginRows())('B.esp'))).description).toBeUndefined();
+  });
+
+  it("says no failure of mEdit's facts when a refused reconcile leaves mEdit no load order to answer them from", async () => {
+    const made = await handedOverBFailing();
+    made.client.setQueryFailure('getPlugins', { failed: 'no-load-order', refusal: 'No load order has been received.' });
+
+    await made.tell(tick(2, { refusal: FAILED('the store did not open') }));
+    await settle();
+
+    expect(made.output.filter((line) => line.includes("mEdit's facts"))).toEqual([]);
   });
 
   it.each<[string, Holds[], string[]]>([

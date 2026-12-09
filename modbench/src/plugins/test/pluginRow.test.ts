@@ -356,14 +356,14 @@ describe('a throw that is no failed read', () => {
     expect(facts.output.filter((line) => line.includes('the read broke'))).toHaveLength(2);
   });
 
-  it('of a re-read a newer tick superseded tells the Output, and leaves the message line to the tick', async () => {
+  it('of a re-read a hand-off superseded tells the Output, and leaves the message line to the hand-off', async () => {
     const facts = factsOver([A]);
     await facts.reconciled([heldA()]);
     const answer = deferred();
     facts.client.setQueryAnswerOnce('getPlugins', refusing('the read broke', answer.promise));
     await facts.changed([heldA()], [A]);
 
-    await facts.indexed({ indexed: [A] });
+    await facts.reconciled([heldA()]);
     answer.resolve();
     await settle();
 

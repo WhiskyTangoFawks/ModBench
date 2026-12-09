@@ -101,10 +101,9 @@ export function followIndexStatus(deps: IndexStatusDeps): { narrator: FollowedNa
       progress: current, failures,
       indexed: indexing.filter(({ state }) => state === 'Indexed').map(({ name, origin }) => ({ name, origin })),
     });
-    // The push detects a changed read; the plugin answer says it. A hand-off reads it, and a refusal, which supersedes a
-    // read in flight, reads it again.
+    // The push detects a changed read and the plugin answer says it; a hand-off reads the answer itself.
     const failed = failures.map((f) => `${pluginAddressKey(f)} ${f.reason}`).join('\n');
-    if (failed !== '' && (current.refusal !== undefined || (!current.settled && failed !== heardFailed))) void facts.refresh();
+    if (failed !== heardFailed && (current.refusal !== undefined || !current.settled)) void facts.refresh();
     heardFailed = failed;
   };
   const hearCurrent = (): void => { void hearNow(); };
