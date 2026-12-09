@@ -3,6 +3,7 @@ using MEditService.Codec.Serialization;
 using MEditService.Commands.Edits;
 using MEditService.LoadOrder;
 using MEditService.PluginAdapter;
+using MEditService.RecordIndex.Queries;
 using MEditService.RepositoriesLib;
 using MEditService.SourceAdapter;
 
@@ -11,9 +12,13 @@ namespace MEditService.Commands.Resolution;
 /// <summary>What the load order says about a record (target-architecture.d2 medit_core.commands).
 /// An internal module of Commands, tested through the gestures.</summary>
 internal sealed class LoadOrderResolution(
-    LoadOrderHolder loadOrder, IPluginAdapter adapter, SchemaReflector schemaReflector, ISourceAdapter source)
+    LoadOrderHolder loadOrder, IQueries index, IPluginAdapter adapter, SchemaReflector schemaReflector, ISourceAdapter source)
 {
-    internal CopySource SourceOf(PluginAddress plugin, WriteSessions sessions) => SourceIn(loadOrder.Current, plugin, sessions);
+    /// <summary>The load order handed last, with every plugin its mod sources' plugin source holds, built or not: the record
+    /// index lists those (ADR-0012).</summary>
+    internal LoadOrderSnapshot LoadOrder => loadOrder.Current.WithPluginSource(index.GetPluginSourceListed());
+
+    internal CopySource SourceOf(PluginAddress plugin, WriteSessions sessions) => SourceIn(LoadOrder, plugin, sessions);
 
     private CopySource SourceIn(LoadOrderSnapshot snapshot, PluginAddress plugin, WriteSessions sessions) =>
         new(plugin, snapshot, adapter, schemaReflector, source, sessions);

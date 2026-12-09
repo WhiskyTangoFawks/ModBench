@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Plugins;
+using Mutagen.Bethesda.Plugins.Meta;
 using Mutagen.Bethesda.Strings;
 
 namespace MEditService.RecordIndex;
@@ -84,11 +85,12 @@ internal sealed class Indexer : IDisposable
         get { lock (_lock) return _closedForRebuild is not null; }
     }
     private IReadOnlyList<PluginLoadFailure> _collisionFailures = [];
-    // Retried: the refusals a reconcile begun with no store open clears, shown until it opens one or ends (plugins.md,
-    // States, story 6).
-    private sealed record Standing(long Version, string? HeldElsewhere, string? Failure, string? ReReadFailure, Standing? Retried = null)
+    // Unlisted: why the last reconcile could not list a mod source's plugin source. Retried: the refusals a reconcile begun
+    // with no store open clears, shown until it opens one or ends (plugins.md, States, story 6).
+    private sealed record Standing(
+        long Version, string? HeldElsewhere, string? Failure, string? ReReadFailure, string? Unlisted = null, Standing? Retried = null)
     {
-        public Standing WithoutRefusals() => this with { HeldElsewhere = null, Failure = null, ReReadFailure = null };
+        public Standing WithoutRefusals() => this with { HeldElsewhere = null, Failure = null, ReReadFailure = null, Unlisted = null };
 
         public Standing Retrying()
         {
@@ -383,7 +385,7 @@ internal sealed class Indexer : IDisposable
         var shown = current is null && _standing.Retried is { } retried ? retried : _standing;
         if (shown.HeldElsewhere is { } heldElsewhere)
             return held with { State = LoadOrderState.HeldElsewhere, Message = heldElsewhere };
-        if ((shown.Failure ?? shown.ReReadFailure) is { } failure)
+        if ((shown.Failure ?? shown.ReReadFailure ?? shown.Unlisted) is { } failure)
             return held with { State = LoadOrderState.Failed, Message = failure };
         return held;
     }
@@ -725,14 +727,15 @@ internal sealed class Indexer : IDisposable
         _overtaken.Clear();
         try
         {
-            bool opened, failed;
-            lock (_lock) (opened, failed) = (_scope is not null, (_standing.Failure ?? _standing.ReReadFailure) is not null);
-            // plugins.md, States, story 6: the next change tries a failed open again.
-            if (!opened)
+            bool opened, failed, unlisted;
+            lock (_lock)
             {
-                if (failed) AskReconcile();
-                return;
+                (opened, failed, unlisted) =
+                    (_scope is not null, (_standing.Failure ?? _standing.ReReadFailure) is not null, _standing.Unlisted is not null);
             }
+            // plugins.md, States, story 6: the next change tries a failed open, or a failed listing, again.
+            if (unlisted || (!opened && failed)) AskReconcile();
+            if (!opened) return;
             var failure = ValidationFailure(() => read.UnionWith(ValidateNamed(named, files)), CancellationToken.None, out var busy);
             moved = Swap(standing => standing with { ReReadFailure = failure });
             unread = NotReadBecause(failure ?? (busy ? Busy : null));
@@ -858,12 +861,13 @@ internal sealed class Indexer : IDisposable
         long version = 0;
         string? heldElsewhere = null;
         string? failure = null;
+        string? unlisted = null;
         refusal = null;
         try
         {
             if (arrival() is not { } resolved) return false;
             var (handed, arrived) = resolved;
-            Volatile.Write(ref _listed, ListPluginSource(handed));
+            Volatile.Write(ref _listed, ListPluginSource(handed, out unlisted));
             var snapshot = handed.WithPluginSource(_listed);
             version = arrived;
             if (_logger.IsEnabled(LogLevel.Debug))
@@ -918,6 +922,7 @@ internal sealed class Indexer : IDisposable
                         {
                             Version = Math.Max(standing.Version, version),
                             Failure = failure ?? standing.Failure,
+                            Unlisted = unlisted,
                             Retried = null,
                         });
                     }
@@ -960,19 +965,32 @@ internal sealed class Indexer : IDisposable
         new(held, store, new Projector(store, held.Find, _source, _logger), new FailedReads(store, _source), snapshot, handed);
 
     // ADR-0012: the plugins each mod source's plugin source holds, built or not. One that cannot be listed keeps those it was
-    // listed with, whose reads say why.
-    private List<RegisteredPlugin> ListPluginSource(LoadOrderSnapshot handed) =>
-    [
-        .. handed.ModSources.SelectMany(source => _source.PluginsWithPluginSourceIn(source.Folder).Holds(out var names, out var unlisted)
-            ? names.Select(source.PluginOf)
-            : ListedBefore(source, unlisted)),
-    ];
-
-    private IEnumerable<RegisteredPlugin> ListedBefore(ModSource source, SourceFailure unlisted)
+    // listed with and fails the indexing, naming it (plugins.md, States, story 6).
+    private List<RegisteredPlugin> ListPluginSource(LoadOrderSnapshot handed, out string? unlisted)
     {
-        _logger.LogWarning("Could not list the plugin source of {Mod}: {Reason}", source.Mod, unlisted.Reason);
-        return _listed.Where(plugin => string.Equals(plugin.Origin, source.Mod, StringComparison.OrdinalIgnoreCase));
+        List<RegisteredPlugin> listed = [];
+        List<string> unlistable = [];
+        foreach (var source in handed.ModSources)
+        {
+            if (_source.PluginsWithPluginSourceIn(source.Folder).Holds(out var names, out var failure))
+            {
+                listed.AddRange(names.Select(name => Styled(source.PluginOf(name), handed.GameRelease)));
+                continue;
+            }
+            _logger.LogWarning("Could not list the plugin source of {Mod}: {Reason}", source.Mod, failure.Reason);
+            unlistable.Add($"Could not list the plugin source of {source.Mod}: {failure.Reason}");
+            listed.AddRange(_listed.Where(plugin => string.Equals(plugin.Origin, source.Mod, StringComparison.OrdinalIgnoreCase)));
+        }
+        unlisted = unlistable.Count == 0 ? null : string.Join(" ", unlistable);
+        return listed;
     }
+
+    // Where masters carry a style, only a master's header says it: for a plugin no build has made, its plugin source's
+    // (ADR-0012). With no header read, a plugin it is the master of fails, naming it.
+    private RegisteredPlugin Styled(RegisteredPlugin plugin, GameRelease release) =>
+        GameConstants.Get(release).SeparateMasterLoadOrders && _source.HeaderOf(plugin, release).Holds(out var header, out _)
+            ? plugin with { Style = header.Style }
+            : plugin;
 
     private string? ReopenStore()
     {

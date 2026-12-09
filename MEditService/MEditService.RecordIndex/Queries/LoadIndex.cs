@@ -9,12 +9,8 @@ namespace MEditService.RecordIndex.Queries;
 /// active plugins of its own kind (full, medium or light). The one owner of that place and its FormID.</summary>
 internal static class LoadIndex
 {
-    private static MasterStyle StyleOf(PluginAddress key, IReadOnlyDictionary<PluginAddress, PluginContent> opened)
-    {
-        if (!opened.TryGetValue(key, out var content)) return MasterStyle.Full;
-        if (content.IsMedium) return MasterStyle.Medium;
-        return content.IsLight ? MasterStyle.Small : MasterStyle.Full;
-    }
+    private static MasterStyle StyleOf(PluginAddress key, IReadOnlyDictionary<PluginAddress, PluginContent> opened) =>
+        opened.TryGetValue(key, out var content) ? content.Style : MasterStyle.Full;
 
     private static (string Name, MasterStyle Style, uint Place)[] Places(
         LoadOrderSnapshot snapshot, IReadOnlyDictionary<PluginAddress, PluginContent> opened)

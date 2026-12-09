@@ -1,3 +1,4 @@
+using Mutagen.Bethesda.Plugins;
 using Mutagen.Bethesda.Plugins.Records;
 
 namespace MEditService.Codec.Serialization;
@@ -17,6 +18,16 @@ public sealed record PluginContent(
             IsBlueprint: isBlueprint,
             IsLocalized: mod.UsingLocalization,
             Masters: [.. mod.MasterReferences.Select(reference => reference.Master.FileName.ToString())]);
+
+    /// <summary>The style it takes as a master: medium, light or full.</summary>
+    public MasterStyle Style
+    {
+        get
+        {
+            if (IsMedium) return MasterStyle.Medium;
+            return IsLight ? MasterStyle.Small : MasterStyle.Full;
+        }
+    }
 
     public bool Equals(PluginContent? other) =>
         other is not null

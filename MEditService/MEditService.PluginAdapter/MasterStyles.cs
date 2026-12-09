@@ -27,10 +27,16 @@ internal static class MasterStyles
     {
         if (!AreStyled(loadOrder)) return PluginAnswer.Of<IReadOnlyCache<IModMasterStyledGetter, ModKey>?>(null);
         var styles = new List<IModMasterStyledGetter>();
-        foreach (var path in HeldPaths(masters, loadOrder))
+        foreach (var (master, plugin) in Held(masters, loadOrder))
         {
-            if (!PluginFailure.Answer(() => KeyedMasterStyle.FromPath(path, loadOrder.GameRelease)).Holds(out var style, out var unread))
-                return new PluginFailure.MasterUnreadable(path.ModKey, unread);
+            // A plugin no build has made has no file, and the load order carries the style its plugin source declares.
+            if (plugin.Style is { } declared)
+            {
+                styles.Add(new KeyedMasterStyle(master, declared));
+                continue;
+            }
+            if (!PluginFailure.Answer(() => KeyedMasterStyle.FromPath(new ModPath(master, plugin.Path), loadOrder.GameRelease)).Holds(out var style, out var unread))
+                return new PluginFailure.MasterUnreadable(master, unread);
             styles.Add(style);
         }
         return PluginAnswer.Of<IReadOnlyCache<IModMasterStyledGetter, ModKey>?>(Cached(styles));
@@ -45,10 +51,10 @@ internal static class MasterStyles
 
     private static bool AreStyled(LoadOrderSnapshot loadOrder) => GameConstants.Get(loadOrder.GameRelease).SeparateMasterLoadOrders;
 
-    private static IEnumerable<ModPath> HeldPaths(IEnumerable<ModKey> masters, LoadOrderSnapshot loadOrder)
+    private static IEnumerable<(ModKey Master, RegisteredPlugin Plugin)> Held(IEnumerable<ModKey> masters, LoadOrderSnapshot loadOrder)
     {
-        var files = CopyOfEachFilename(loadOrder).ToDictionary(file => file.Name, file => file.Path, StringComparer.OrdinalIgnoreCase);
-        return masters.Where(master => files.ContainsKey(master.FileName.String)).Select(master => new ModPath(master, files[master.FileName.String]));
+        var plugins = CopyOfEachFilename(loadOrder).ToDictionary(plugin => plugin.Name, StringComparer.OrdinalIgnoreCase);
+        return masters.Where(master => plugins.ContainsKey(master.FileName.String)).Select(master => (master, plugins[master.FileName.String]));
     }
 
     private static Cache<IModMasterStyledGetter, ModKey> Cached(IEnumerable<IModMasterStyledGetter> styles)

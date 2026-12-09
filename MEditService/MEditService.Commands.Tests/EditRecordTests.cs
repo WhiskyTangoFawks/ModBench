@@ -2226,6 +2226,7 @@ public sealed class EditOfAPluginNoBuildHasMadeTests : IDisposable
     private readonly ScratchDirectory _instance = new("medit-edit-unbuilt-");
     private readonly string _modSource;
     private readonly TestEditor _editor;
+    private readonly CopyRecordChangesHandler _copies;
     private readonly FormKey _race;
 
     public EditOfAPluginNoBuildHasMadeTests()
@@ -2247,9 +2248,18 @@ public sealed class EditOfAPluginNoBuildHasMadeTests : IDisposable
             _instance, _instance, GameRelease.Fallout4, [], [], [], [], [], [], [source], Language.English, [])
             .Holds(out _, out _));
         _editor = new TestEditor(service.GetRequiredService<EditRecordChangesHandler>());
+        _copies = service.GetRequiredService<CopyRecordChangesHandler>();
     }
 
     public void Dispose() => _instance.Dispose();
+
+    [Fact]
+    public void ACopyOfItsRecord_ReadsItFromItsPluginSource()
+    {
+        var copied = _copies.CopySync([new RecordAt(Plugin, _race.ToString())], CopyMode.New, [Plugin], replace: false).OnlyLanded().Require();
+
+        Assert.Contains("\"UnbuiltRaceDUPLICATE001\"", SourceModTree.Body(_modSource, Plugin, copied), StringComparison.Ordinal);
+    }
 
     [Fact]
     public void AnEditOfItsRecord_WritesItsPluginSource()

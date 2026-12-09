@@ -947,8 +947,89 @@ public sealed class PluginSourceNoBuildHasMadeTests : IDisposable
         var failure = Assert.Single(index.Status.Failures);
         Assert.Equal((PluginName, _entry.Origin), (failure.Name, failure.Origin));
         Assert.Contains(sources, failure.Reason, StringComparison.Ordinal);
-        index.NextCheckUntil(() => index.Status.Failures.Count == 0, "the plugin read again");
+        index.NextCheckThatMayFailUntil(() => index.Status is { State: LoadOrderState.Ready, Failures.Count: 0 }, "the plugin read again");
         Assert.Equal((NpcEditorId, false), Row(index));
+    }
+}
+
+public sealed class PluginSourceThatCannotBeListedTests : IDisposable
+{
+    private const string PluginName = "Unbuilt.esp";
+
+    private readonly ScatteredFixtureData _fixture;
+    private readonly LoadOrderEntry _handed;
+    private readonly LoadOrderEntry _unbuilt;
+    private readonly LoadOrderHolder _holder = new();
+
+    public PluginSourceThatCannotBeListedTests()
+    {
+        _fixture = new PluginFixtureBuilder("plugin-source-unlisted")
+            .WithPlugin("Handed.esp", origin: "HandedMod")
+            .WithPlugin(PluginName, mod => mod.Npcs.AddNew("UnbuiltNpc"), origin: "UnbuiltMod")
+            .BuildScattered();
+        _handed = _fixture.Plugins.Single(plugin => plugin.Name == "Handed.esp");
+        _unbuilt = _fixture.Plugins.Single(plugin => plugin.Name == PluginName);
+        SourceMods.Init(_unbuilt);
+        File.Delete(_unbuilt.Path);
+    }
+
+    public void Dispose() => _fixture.Dispose();
+
+    private LoadOrderSnapshot Snapshot => SnapshotPlugins.Snapshot(
+        _fixture.DataFolder, _fixture.InstanceRoot, GameRelease.Fallout4, [_handed],
+        modSources: [new ModSource(_unbuilt.Origin, _unbuilt.ModFolderOf(), _unbuilt.ModFolderOf())]);
+
+    [Fact, Kind(Kinds.Posix)]
+    public void AtTheFirstListing_FailsIndexing_NamingItsModSourceAndWhy_UntilTheNextChangeListsIt()
+    {
+        var pluginSource = Path.GetDirectoryName(PluginSourceRoot.In(_unbuilt.ModFolderOf(), PluginName)).Require();
+        using var index = Indexes.Open(_holder);
+        FileModes.Set(pluginSource, "000");
+        try
+        {
+            index.Receive(_holder, Snapshot);
+        }
+        finally
+        {
+            FileModes.Set(pluginSource, "700");
+        }
+
+        Assert.Equal(LoadOrderState.Failed, index.Status.State);
+        Assert.Contains($"Could not list the plugin source of {_unbuilt.Origin}: ", index.Status.Message, StringComparison.Ordinal);
+        Assert.Contains(pluginSource, index.Status.Message, StringComparison.Ordinal);
+
+        index.SignalChange([_handed.Key]);
+        Waits.Reached(() => index.Status.State == LoadOrderState.Ready, "the plugin source listed again");
+        Assert.True(index.Queries.ResolveNames([new NameQuery(PluginName, _unbuilt.Origin)]).Holds(out _, out _));
+    }
+}
+
+public sealed class AMasterNoBuildHasMadeTests : IDisposable
+{
+    private readonly ScratchDirectory _scratch = new("medit-master-unbuilt-");
+    private readonly LoadOrderHolder _holder = new();
+
+    public void Dispose() => _scratch.Dispose();
+
+    [Fact]
+    public void APluginWhoseMasterNoBuildHasMade_IsReadByTheStyleTheMastersPluginSourceDeclares()
+    {
+        var lightMod = Directory.CreateDirectory(Path.Combine(_scratch.Path, "LightMod")).FullName;
+        var data = Directory.CreateDirectory(Path.Combine(_scratch.Path, "Data")).FullName;
+        var (masterPath, written) = LightMasterAndChild.Write(lightMod);
+        var childPath = Path.Combine(data, LightMasterAndChild.Child.FileName);
+        File.Move(written, childPath);
+        PluginSources.Init(masterPath, "LightMod", GameRelease.Starfield);
+        File.Delete(masterPath);
+        using var index = Indexes.Open(_holder);
+
+        index.Receive(_holder, SnapshotPlugins.Snapshot(data, _scratch.Path, GameRelease.Starfield,
+            [new LoadOrderEntry(LightMasterAndChild.Child.FileName, childPath, PluginOrigin.DataDirectory, 0, Enabled: true, Winning: true)],
+            modSources: [new ModSource("LightMod", lightMod, lightMod)]));
+
+        Assert.Empty(index.Status.Failures);
+        var row = Assert.Single(index.Queries.Selected($"SELECT form_key FROM weap WHERE plugin = '{LightMasterAndChild.Child.FileName}'"));
+        Assert.Equal(LightMasterAndChild.Weapon.ToString(), row.GetProperty("form_key").GetString());
     }
 }
 
