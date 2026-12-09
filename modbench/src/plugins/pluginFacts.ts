@@ -5,7 +5,7 @@ import type { UnreadableSource } from '../wire/messages';
 import { exactPluginAddressKey, OVERWRITE_ORIGIN, pluginNameKey, samePluginAddress } from '../wire/pluginAddress';
 import { pluginReason } from '../wire/reasons';
 import { readsMessage } from '../drivingLib/readStateShown';
-import { hasLanded, readStateOf, type ReadState } from '../ports/readState';
+import { failedReason, hasLanded, readStateOf, type ReadState } from '../ports/readState';
 import { pluginOriginName } from '../instanceLoader/pluginStanding';
 import { pluginCanBeEdited } from '../wire/pluginEditable';
 import { ByPluginAddress, type NamedPlugins } from './pluginAddress';
@@ -102,9 +102,6 @@ const judged = (read: PluginRead | undefined): string | undefined => read && JSO
 // plugins.md, A row, Plugin: each status's words and tooltip line.
 const notRestored = (mod: string | undefined): PluginStatus | undefined => mod === undefined ? undefined
   : { kind: 'notRestored', words: 'not restored', tooltipLine: 'Not restored: its mod\'s manifest names it, and the mod\'s folder lacks it.' };
-
-// plugins.md, A row, Plugin: the Failed to read status holds while mEdit's read of the plugin failed.
-const failedReason = (state: ReadState): string | undefined => (state.kind === 'failedFirst' || state.kind === 'failedLater' ? state.reason : undefined);
 
 const failedToRead = (reason: string | undefined): PluginStatus | undefined => reason === undefined ? undefined
   : { kind: 'failedToRead', words: 'failed to read', tooltipLine: `Failed to read: ${reason}` };

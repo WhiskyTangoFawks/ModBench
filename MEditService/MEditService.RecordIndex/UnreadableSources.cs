@@ -15,14 +15,14 @@ internal static class UnreadableSources
 
     internal static UnreadableSource Unknown(RegisteredPlugin plugin, ISourceAdapter source) => At(Unsaid, plugin, source, []);
 
-    /// <summary>Why the plugin's source does not read: as the disk says now, else as its last read found. Null when neither
-    /// says.</summary>
-    internal static UnreadableSource? WhySourceDoesNotRead(RegisteredPlugin plugin, ISourceAdapter source, PluginReadState state) =>
-        source.WhySourceDoesNotRead(plugin) is { } failure ? Of(failure, plugin, source) : state.TreeStopped;
+    /// <summary>Why the plugin's source does not read: as the disk says now, else as its last read found,
+    /// <paramref name="treeStopped"/>. Null when neither says.</summary>
+    internal static UnreadableSource? WhySourceDoesNotRead(RegisteredPlugin plugin, ISourceAdapter source, UnreadableSource? treeStopped) =>
+        source.WhySourceDoesNotRead(plugin) is { } failure ? Of(failure, plugin, source) : treeStopped;
 
     /// <summary>Why the plugin source of a plugin whose rows are its binary's does not read.</summary>
-    internal static UnreadableSource WhyUnreadable(RegisteredPlugin plugin, ISourceAdapter source, PluginReadState state) =>
-        WhySourceDoesNotRead(plugin, source, state) ?? Unknown(plugin, source);
+    internal static UnreadableSource WhyUnreadable(RegisteredPlugin plugin, ISourceAdapter source, UnreadableSource? treeStopped) =>
+        WhySourceDoesNotRead(plugin, source, treeStopped) ?? Unknown(plugin, source);
 
     private static UnreadableSource At(string reason, RegisteredPlugin plugin, ISourceAdapter source, IReadOnlyList<string> named)
     {

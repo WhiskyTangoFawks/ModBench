@@ -20,7 +20,7 @@ internal static class FilePathsPanel
         (PluginFilePaths, IReadOnlyDictionary<string, List<string>>) Answered(RegisteredPlugin plugin)
         {
             if (derivations[plugin.Key] == DerivedFrom.BinaryForUnreadableSource)
-                return (Unplaced(plugin, UnreadableSources.WhyUnreadable(plugin, source, states.Of(plugin.Key)).Reason), NoUnread);
+                return (Unplaced(plugin, UnreadableSources.WhyUnreadable(plugin, source, states.Of(plugin.Key).TreeStopped).Reason), NoUnread);
             if (source.Over(plugin, snapshot.GameRelease) is not { } repository)
                 return (Unplaced(plugin, ReadFailures.NoModFolder(plugin.Name)), NoUnread);
             return PathsOf(plugin, named[plugin.Key], stopped[plugin.Key], repository, ownWriting);
@@ -36,7 +36,7 @@ internal static class FilePathsPanel
                     cancel.ThrowIfCancellationRequested();
                     var (paths, unreadOf) = Answered(plugin);
                     // The rows stand, and the files that stopped the read stay named beside the reason (common.md, States, story 6).
-                    var failure = states.Of(plugin.Key).LaterReadFailure;
+                    var failure = states.Of(plugin.Key).LastGoodReadReason;
                     return RecordResults.Of(failure is null ? paths : paths with { Failure = failure }, unreadOf, asked);
                 }),
         ];

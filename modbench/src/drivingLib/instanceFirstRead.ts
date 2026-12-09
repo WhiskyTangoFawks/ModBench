@@ -14,11 +14,8 @@ export interface FirstRead extends vscode.Disposable {
 export function firstReadOf(
   instance: Pick<Instance, 'sequence' | 'readFailure' | 'mayBeLate' | 'subscribe' | 'onReadFailure'>,
 ): FirstRead {
-  const unread = () => readStateOf(instance).kind === 'unread';
   let resolve = () => {};
-  const settled = unread() ? new Promise<void>((r) => { resolve = r; }) : Promise.resolve();
-  // Constructed after the first read already failed: the failure is held, not just fired.
-  if (unread() && instance.readFailure !== undefined) resolve();
+  const settled = readStateOf(instance).kind === 'unread' ? new Promise<void>((r) => { resolve = r; }) : Promise.resolve();
   const subscriptions = [
     instance.subscribe(() => resolve(), {}),
     instance.onReadFailure(() => resolve()),

@@ -19,11 +19,11 @@ internal sealed record PluginReadState(
         (false, false) => ReadStage.NotReadYet,
     };
 
+    /// <summary>The reason beside the rows that still stand (common.md, States, story 6). Null in any other stage.</summary>
+    public string? LastGoodReadReason => Stage == ReadStage.ShowingLastGoodRead ? Reason : null;
+
     /// <summary>Every failure that holds, its file's first and then each later-read file's with its path, none dropped
     /// (principles.md, Never silently wrong). Null when none holds.</summary>
-    /// <summary>The reason beside the rows that still stand (common.md, States, story 6). Null in any other stage.</summary>
-    public string? LaterReadFailure => Stage == ReadStage.ShowingLastGoodRead ? Reason : null;
-
     public string? Reason => Failed
         ? string.Join(" ", [
             .. FileFailures.Select(failure => failure.Reason),

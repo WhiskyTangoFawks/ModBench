@@ -122,7 +122,7 @@ internal static class ProblemsPanel
             row.Reference.FormKey, row.Reference.TargetFormKey, row.Reference.FieldPath, headerPath, $"{row.Reference.FieldPath}: {row.Failure}")));
         if (headerPlacementFailure is not null) unfiled.Add(headerPlacementFailure);
 
-        return new(plugin, problems, read.LaterReadFailure, unfiled.Count > 0 ? JoinFailures(unfiled) : null);
+        return new(plugin, problems, read.LastGoodReadReason, unfiled.Count > 0 ? JoinFailures(unfiled) : null);
     }
 
     private static string JoinFailures(IEnumerable<string?> parts) => string.Join(" ", parts.OfType<string>());
