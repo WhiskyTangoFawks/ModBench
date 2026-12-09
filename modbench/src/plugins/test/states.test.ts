@@ -603,6 +603,7 @@ describe('what a row expands into (plugins.md, States, stories 2-4 and 6)', () =
     ['mEdit unreachable', inOrder(heldAOnly, (facts) => facts.unreachable()), RECORDS, errorOf('mEdit is disconnected.')],
     ['another window holds the record index', inOrder(heldAOnly, (facts) => facts.refused(HELD_ELSEWHERE)), errorOf(HELD_ELSEWHERE.message), errorOf(HELD_ELSEWHERE.message)],
     ['the snapshot failed', inOrder(heldAOnly, (facts) => facts.refused(FAILED_INDEX, { indexed: [A] })), RECORDS, errorOf(FAILED_INDEX.message)],
+    ['the snapshot failed, and its store with it', inOrder(heldAOnly, (facts) => facts.refused(FAILED_INDEX)), errorOf(FAILED_INDEX.message), errorOf(FAILED_INDEX.message)],
     ['a failure of B over mEdit unreachable', inOrder(failedB, (facts) => facts.unreachable()), RECORDS, errorOf('Malformed record')],
     ['the other window over mEdit unreachable', inOrder((facts) => facts.refused(HELD_ELSEWHERE), (facts) => facts.unreachable()),
       errorOf(HELD_ELSEWHERE.message), errorOf(HELD_ELSEWHERE.message)],

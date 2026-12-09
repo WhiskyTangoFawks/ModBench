@@ -5,8 +5,7 @@ import { makeReconcileProgressHandler } from './loadOrderProgress';
 /** What the record index has done with the load order: how far, and which plugins it holds and which it failed. */
 export interface Heard {
   readonly progress: RecordIndexProgress;
-  /** Absent when the record index status did not read. */
-  readonly indexed?: readonly PluginAddress[];
+  readonly indexed: readonly PluginAddress[];
   readonly failures: readonly PluginLoadFailure[];
 }
 
@@ -15,7 +14,7 @@ export interface ReconcileNarratorDeps {
   showProgress: (until: Promise<void>) => void;
   applyIndexed: (indexedPlugins: readonly PluginAddress[]) => void;
   /** plugins.md, States 4 and 6: the load order's own refusal, and the plugins its push says are indexed. */
-  applyRefused: (refusal: LoadOrderRefusal, indexedPlugins: readonly PluginAddress[] | undefined) => void;
+  applyRefused: (refusal: LoadOrderRefusal, indexedPlugins: readonly PluginAddress[]) => void;
   /** A reconcile reached Ready: its whole hand-off to the views. */
   settle: (heard: Heard) => Promise<void>;
   log: (msg: string) => void;

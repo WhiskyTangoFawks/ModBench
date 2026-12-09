@@ -62,9 +62,8 @@ export function followIndexStatus(deps: IndexStatusDeps): { narrator: FollowedNa
       facts.indexed(indexedPlugins);
       statusBar.showMEditState();
     },
-    // plugins.md, States 6: the plugins read before the failure keep their records, those after the last tick included.
     applyRefused: (refusal, indexedPlugins) => {
-      if (indexedPlugins !== undefined) facts.indexed(indexedPlugins);
+      facts.indexed(indexedPlugins);
       facts.refused(refusal);
       statusBar.showMEditState();
     },
@@ -94,7 +93,7 @@ export function followIndexStatus(deps: IndexStatusDeps): { narrator: FollowedNa
     if (isReadFailed(indexing)) {
       if (current.refusal === undefined) return;
       heard = true;
-      narrator.hear({ progress: current, failures: [] });
+      narrator.hear({ progress: current, indexed: [], failures: [] });
       return;
     }
     heard = true;
