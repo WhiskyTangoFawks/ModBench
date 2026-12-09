@@ -55,7 +55,7 @@ function onFile(plugin: PluginAddress, problem: SourceProblem): ProblemOnFile {
 type OnFiles = Map<string, ProblemOnFile[]>;
 // A plugin's problems by file: the links it holds to missing records, and the files whose read stopped.
 interface Contribution { links: OnFiles; stops: OnFiles }
-// mEdit logs a later-read failure when it begins; Modbench tells the rest of `why`.
+// The Plugins view tells a later read's failure as it begins; this feed tells the rest of `why`.
 interface Unplaced extends Told { plugin: string; toTell?: string }
 interface Placed { ofPlugin: Map<string, Contribution | undefined>; unplaced: Unplaced[] }
 

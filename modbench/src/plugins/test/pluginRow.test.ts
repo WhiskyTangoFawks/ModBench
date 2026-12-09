@@ -67,7 +67,7 @@ describe('the facts mEdit answers of each plugin, read at a reconcile', () => {
 
     expect(await compiled(facts)).toBe(true);
     expect(facts.output.filter((line) => line.includes('applying reconciled load order'))).toEqual([
-      '[loadOrder] applying reconciled load order to tree: 1 in the load order, 0 failed, of 1 plugins',
+      '[loadOrder] applying reconciled load order to tree: 1 read, 0 failed, of 1 plugins',
     ]);
   });
 

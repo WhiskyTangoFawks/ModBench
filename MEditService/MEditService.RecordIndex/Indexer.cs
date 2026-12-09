@@ -923,7 +923,7 @@ internal sealed class Indexer : IDisposable
     private static string NotReopenedAfter(Exception cause, string notReopened) => $"{cause.Message} {notReopened}";
 
     private OpenScope ScopeOn(HeldPlugins held, Store.Store store, LoadOrderSnapshot snapshot) =>
-        new(held, store, new Projector(store, held.Find, _source, _logger), new FailedReads(store, _source, _logger), snapshot);
+        new(held, store, new Projector(store, held.Find, _source, _logger), new FailedReads(store, _source), snapshot);
 
     private string? ReopenStore()
     {
@@ -1271,8 +1271,6 @@ internal sealed class Indexer : IDisposable
             if (failures.SequenceEqual(_collisionFailures)) return;
             _collisionFailures = failures;
         }
-        foreach (var failure in failures)
-            _logger.LogWarning("Could not read {Plugin} ({Origin}): {Reason}", failure.Name, failure.Origin, failure.Reason);
     }
 
     private static string ReadFailure(string reason) => $"Could not read this plugin ({reason}).";
@@ -1438,11 +1436,7 @@ internal sealed class Indexer : IDisposable
         var modPath = ModPathOf(plugin.Path);
         // Taken before the read, as the binary's hash is: strings changed during it are then read again.
         var stringsRead = plugin.IsLocalized ? StringsReadBy(scope.LoadOrder, plugin.Registered) : null;
-        if (!_adapter.CountRecords(modPath, scope.LoadOrder).Holds(out var counted, out var countFailure))
-        {
-            _logger.LogWarning(countFailure.Error, "Could not read {Plugin} ({Origin}): {Reason}", plugin.Name, plugin.Origin, countFailure.Reason);
-            return ReadOutcome.Failed(countFailure);
-        }
+        if (!_adapter.CountRecords(modPath, scope.LoadOrder).Holds(out var counted, out var countFailure)) return ReadOutcome.Failed(countFailure);
         if (counted.Unreachable is { } stoppedWalk)
         {
             // The ingest walks the same records per type and reports the one it could not finish,
@@ -1452,15 +1446,12 @@ internal sealed class Indexer : IDisposable
                 plugin.Name, counted.Count, stoppedWalk.Reason);
         }
         if (!_adapter.OpenDocuments(modPath, scope.LoadOrder, scope.Store.Schemas, plugin.Strings).Holds(out var opened, out var failure))
-        {
-            _logger.LogWarning(failure.Error, "Could not read {Plugin} ({Origin}): {Reason}", plugin.Name, plugin.Origin, failure.Reason);
             return ReadOutcome.Failed(failure);
-        }
 
         using var documents = opened;
-        if (scope.Store.IndexBinary(documents, plugin, plugin.Path, derivedFrom, stringsRead, counted.Count, _disposal.Token) is not { } refused) return ReadOutcome.Read;
-        _logger.LogWarning("Could not read {Plugin} ({Origin}): {Reason}", plugin.Name, plugin.Origin, refused.Reason);
-        return ReadOutcome.Failed(refused);
+        return scope.Store.IndexBinary(documents, plugin, plugin.Path, derivedFrom, stringsRead, counted.Count, _disposal.Token) is { } refused
+            ? ReadOutcome.Failed(refused)
+            : ReadOutcome.Read;
     }
 
     private static ModPath ModPathOf(string path) => new(ModKey.FromFileName(Path.GetFileName(path)), path);

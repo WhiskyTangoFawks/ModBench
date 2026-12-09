@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { pluginReadStateOf, type LoadOrderRefusal, type MEditClient, type PluginAddress, type PluginDiagnosisReport, type PluginMetadata } from '../client';
-import { hasLanded } from '../ports/readState';
+import type { ReadState } from '../ports/readState';
 import { errorMessage } from '../ports/errorMessage';
 import { exactPluginAddressKey, samePluginAddress } from '../wire/pluginAddress';
 import type { NamedPlugins } from './pluginAddress';
@@ -50,7 +50,7 @@ export interface PluginFactsFeedDeps {
 }
 
 export type PluginRowFacts = Pick<PluginFacts,
-  'expansion' | 'indexFailureMessage' | 'heldElsewhereMessage' | 'readFailureMessage' | 'firstReadFailures' | 'noRecordMatchMessage' | 'hiddenByRecordFilter'
+  'expansion' | 'indexFailureMessage' | 'heldElsewhereMessage' | 'readFailureMessage' | 'failedReads' | 'noRecordMatchMessage' | 'hiddenByRecordFilter'
   | 'mastersOf' | 'isBlueprint' | 'blueprintPlugins' | 'shown' | 'icon' | 'description' | 'tooltipLines' | 'contextFlags' | 'repairedWith' | 'repairable' | 'conditions' | 'suggestedMoves' | 'suggestedMovesOf' | 'brokenRules' | 'sortingNotJudged'>;
 
 const refsOf = (plugins: readonly PluginAddress[]) => plugins.map(({ name, origin }) => ({ origin, filename: name }));
@@ -114,9 +114,9 @@ export class PluginFactsFeed implements vscode.Disposable {
     this.changed.fire(undefined);
   }
 
-  /** The completed reconcile's hand-off: one read of each plugin's facts and read state. How many plugins mEdit holds and
-   *  failed to read first; `undefined` when the read failed or a newer step superseded it. */
-  async reconciled(): Promise<{ held: number; failed: number; active: number } | undefined> {
+  /** The completed reconcile's hand-off: one read of each plugin's facts and read state. How many plugins mEdit read, failed
+   *  to read, and of those shows the last good read of; `undefined` when the read failed or a newer step superseded it. */
+  async reconciled(): Promise<{ read: number; failed: number; lastGood: number; active: number } | undefined> {
     const generation = ++this.generation;
     this.answers++;
     const plugins = await this.readPlugins(undefined);
@@ -135,9 +135,8 @@ export class PluginFactsFeed implements vscode.Disposable {
     // Fire-and-forget: the hand-off must not wait on a whole-load-order scan. A failed scan is
     // ADR-0019's background tier, and retries at the next reconcile.
     void this.scanDiagnoses(generation);
-    const states = plugins.map((p) => pluginReadStateOf(p.readState));
-    const failed = states.filter(({ kind }) => kind === 'failedFirst').length;
-    return { held: states.filter(hasLanded).length, failed, active: active.length };
+    const counted = (...kinds: ReadState['kind'][]) => plugins.filter((p) => kinds.includes(pluginReadStateOf(p.readState).kind)).length;
+    return { read: counted('landed'), failed: counted('failedFirst', 'failedLater'), lastGood: counted('failedLater'), active: active.length };
   }
 
   private publishSorting(): void {

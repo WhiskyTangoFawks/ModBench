@@ -9,6 +9,7 @@ using MEditService.RecordIndex.Queries;
 using MEditService.RecordIndex.Tests.TestSupport;
 using MEditService.RepositoriesLib;
 using MEditService.TestSupport;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Fallout4;
@@ -645,6 +646,20 @@ public sealed class PluginReadStateTests : IDisposable
         Assert.Equal(IndexOfPluginState.Failed, ListedState(index, "Fine.esp"));
         Assert.Equal(PluginIndexing.ReadFailed, AsOnDisk(index, Named("Fine.esp")));
         Assert.Contains(index.Status.Failures, failure => failure.Name == "Fine.esp");
+    }
+
+    [Fact]
+    public void ALaterReadOfBytesThatAreNoPlugin_IsItsReadState_AndNoWarningInTheLog()
+    {
+        var log = new List<LogEntry>();
+        using var loggers = LoggerFactory.Create(b => b.AddProvider(new CollectingLoggerProvider(log)));
+        using var index = Indexes.Reconciled(_fixture.DataFolder, _fixture.Plugins, _fixture.InstanceRoot, loggerFactory: loggers);
+
+        File.WriteAllBytes(Named("Fine.esp").Path, [.. Enumerable.Range(0, 200).Select(at => (byte)(at * 37))]);
+        index.NextCheckThatMayFailUntil(() => index.Status.Failures.Count > 0, "the later read's failure");
+
+        Assert.Equal(ReadStage.ShowingLastGoodRead, index.PluginResponseOf(Named("Fine.esp").Key)?.ReadState.Stage);
+        lock (log) Assert.DoesNotContain(log, entry => entry.Level >= LogLevel.Warning);
     }
 
     [Fact]

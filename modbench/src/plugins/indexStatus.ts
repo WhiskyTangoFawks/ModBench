@@ -2,7 +2,7 @@ import type * as vscode from 'vscode';
 import { isMEditGone, type MEditClient } from '../client';
 import { isReadFailed } from '../wire/readFailed';
 import type { Reporter } from '../ports/reporter';
-import { tellingOnSurface } from '../drivingLib/tellingOnSurface';
+import { tellingOnSurface, type Told } from '../drivingLib/tellingOnSurface';
 import { pluginAddressKey } from '../wire/pluginAddress';
 import { quotedPluginName } from '../wire/reasons';
 import type { PluginsViewProgress } from './pluginRowCommands';
@@ -49,12 +49,20 @@ export type FollowedNarrator = ReconcileNarrator & { hearNow(): Promise<void> };
 
 export function followIndexStatus(deps: IndexStatusDeps): { narrator: FollowedNarrator } & vscode.Disposable {
   const { client, facts, progress, statusBar, registerRepositories, log, reporter } = deps;
-  // common.md, States, story 2: a line in the Output for each plugin whose first read failed, as mEdit's answer says. mEdit
-  // logs a later read's failure itself when it begins.
-  const tellOnce = tellingOnSurface(reporter, 'error');
-  const tellFirstReadFailures = facts.onDidChange(() => {
-    tellOnce(facts.rows.firstReadFailures().map(({ plugin, reason }) =>
+  // common.md, States, stories 2 and 6: a line in the Output for each plugin whose read failed, as mEdit's answer says. A
+  // later read's is told once as it begins, as a document typed into fails again and again.
+  const tellFirst = tellingOnSurface(reporter, 'error');
+  const tellLater = tellingOnSurface(reporter, 'error');
+  let laterBegan = new Map<string, Told>();
+  const tellFailedReads = facts.onDidChange(() => {
+    const failed = facts.rows.failedReads();
+    tellFirst(failed.filter(({ later }) => !later).map(({ plugin, reason }) =>
       ({ key: pluginAddressKey(plugin), message: `Failed to read ${quotedPluginName(plugin)}.`, why: reason })));
+    laterBegan = new Map(failed.filter(({ later }) => later).map(({ plugin, reason }) => {
+      const key = pluginAddressKey(plugin);
+      return [key, laterBegan.get(key) ?? { key, message: `Failed to read ${quotedPluginName(plugin)}, so it shows the last good read.`, why: reason }];
+    }));
+    tellLater([...laterBegan.values()]);
   });
   const narrator = createReconcileNarrator({
     showProgress: (until) => void progress.while(() => until),
@@ -110,7 +118,7 @@ export function followIndexStatus(deps: IndexStatusDeps): { narrator: FollowedNa
   // A change naming plugins leaves the index status as it was; one naming none may follow a reconcile that settled.
   const changeSubscription = client.onDidChange((change) => { if (change === undefined) hearCurrent(); });
   const unsubscribes = [
-    () => { progressSubscription.dispose(); changeSubscription.dispose(); tellFirstReadFailures.dispose(); },
+    () => { progressSubscription.dispose(); changeSubscription.dispose(); tellFailedReads.dispose(); },
     client.onStatusChanged((status) => {
       hearCurrent();
       if (!isMEditGone(status)) return;
@@ -132,9 +140,10 @@ async function applyReconciled(
   const counted = await facts.reconciled();
   // Superseded by a newer step, which shows its own state, or a failed read the feed reported.
   if (counted === undefined) return undefined;
-  const { held, failed, active } = counted;
-  // Do not remove as logging noise: `held + failed` landing close to
+  const { read, failed, lastGood, active } = counted;
+  // Do not remove as logging noise: `read + failed` landing close to
   // `totalPlugins` is what tells a stuck-tail reconcile here from one broken upstream.
-  log('info', `[loadOrder] applying reconciled load order to tree: ${held} in the load order, ${failed} failed, of ${totalPlugins} plugins`);
+  const showing = lastGood === 0 ? '' : ` (${lastGood} showing the last good read)`;
+  log('info', `[loadOrder] applying reconciled load order to tree: ${read} read, ${failed} failed${showing}, of ${totalPlugins} plugins`);
   return active;
 }

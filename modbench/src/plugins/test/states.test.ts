@@ -47,6 +47,7 @@ const BOfModA = { name: 'B.esp', origin: 'ModA' };
 const B_FAILS = [pluginMetadataFixture(AOfModA), failedFirst('RACE parse', BOfModA)];
 const B_FAILS_LATER = [pluginMetadataFixture(AOfModA), failedLater('RACE parse', BOfModA)];
 const FAILED_B = { severity: 'error', message: 'Failed to read "B.esp" (ModA).', detail: 'RACE parse' };
+const FAILED_B_LATER = { severity: 'error', message: 'Failed to read "B.esp" (ModA), so it shows the last good read.', detail: 'RACE parse' };
 const OPENS = 'opens on modbench.pluginListTree';
 const HELD_IN_ANOTHER_WINDOW = { kind: 'heldElsewhere', message: 'This instance\'s index is open in another Modbench window.' } as const;
 const FAILED = (message: string) => ({ kind: 'failed', message }) as const;
@@ -550,7 +551,7 @@ describe('a reconcile that reached Ready, reported and then applied whoever star
     expect([made.reporter.shownFailures, made.reporter.reports]).toEqual([[FAILED_B], []]);
   });
 
-  it('tells a plugin whose rows a failed read took away as a first read that failed, leaving a later read\'s failure to mEdit\'s own line', async () => {
+  it('tells a later read that failed as showing the last good read, and the first read that failed once its rows are gone', async () => {
     const made = following();
     made.client.setQueryAnswer('getPlugins', B_FAILS_LATER);
     await made.tell(ready(1));
@@ -561,7 +562,20 @@ describe('a reconcile that reached Ready, reported and then applied whoever star
     await made.tell(ready(2));
     await handedOver(made, 2);
 
-    expect([toldWhileRowsStood, made.reporter.shownFailures, made.reporter.reports]).toEqual([[], [FAILED_B], []]);
+    expect([toldWhileRowsStood, made.reporter.shownFailures, made.reporter.reports]).toEqual([[FAILED_B_LATER], [FAILED_B_LATER, FAILED_B], []]);
+  });
+
+  it('tells a later read that failed once, as it begins, however its reason changes', async () => {
+    const made = following();
+    made.client.setQueryAnswer('getPlugins', B_FAILS_LATER);
+    await made.tell(ready(1));
+    await handedOver(made, 1);
+    made.client.setQueryAnswer('getPlugins', [pluginMetadataFixture(AOfModA), failedLater('RACE parse, further on', BOfModA)]);
+
+    await made.tell(ready(2));
+    await handedOver(made, 2);
+
+    expect(made.reporter.shownFailures).toEqual([FAILED_B_LATER]);
   });
 
   it('tells a failed read once across a refusal and the reconciles after it', async () => {
@@ -578,8 +592,8 @@ describe('a reconcile that reached Ready, reported and then applied whoever star
   });
 
   it.each<[string, PluginMetadata[], string]>([
-    ['a first read that failed as failed', B_FAILS, '1 in the load order, 1 failed'],
-    ['a later read that failed as in the load order, its rows held', B_FAILS_LATER, '2 in the load order, 0 failed'],
+    ['a first read that failed', B_FAILS, '1 read, 1 failed'],
+    ['a later read that failed, naming it as showing the last good read', B_FAILS_LATER, '1 read, 1 failed (1 showing the last good read)'],
   ])('counts what reached the tree against the snapshot\'s total in the Output, %s', async (_case, answer, counted) => {
     const made = following();
 

@@ -97,12 +97,9 @@ internal sealed class HeldPlugins
     // init does, or a Localized non-compiled plugin fails instead of opening.
     private Answer<PluginMetadata, PluginFailure> Read(RegisteredPlugin plugin, Registration registration, LoadOrderSnapshot loadOrder)
     {
-        if (!_adapter.ReadContent(new ModPath(ModKey.FromFileName(plugin.Name), plugin.Path), loadOrder, plugin.Strings).Holds(out var content, out var failure))
-        {
-            _logger.LogWarning(failure.Error, "Failed to open plugin {FileName} ({Origin}): {Reason}", plugin.Name, plugin.Origin, failure.Reason);
-            return failure;
-        }
-        return PluginAnswer.Of(BuildPluginMetadata(content, plugin, registration));
+        return _adapter.ReadContent(new ModPath(ModKey.FromFileName(plugin.Name), plugin.Path), loadOrder, plugin.Strings).Holds(out var content, out var failure)
+            ? PluginAnswer.Of(BuildPluginMetadata(content, plugin, registration))
+            : failure;
     }
 
     // Republishes the snapshot readers see, so a plugin is never half-held from a reader's point of
