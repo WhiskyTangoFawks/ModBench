@@ -387,8 +387,8 @@ public sealed record SourceProblem(
         new(failure.FormKey, null, null, failure.SourceRelativePath, failure.Message);
 }
 
-/// <summary>Not a clean bill (ADR-0019). <paramref name="Failure"/>: why a later read failed, which mEdit logs as it begins.
-/// <paramref name="PlacementFailure"/>: why some problems have no place, which mEdit does not log.</summary>
+/// <summary>Not a clean bill (ADR-0019). <paramref name="Failure"/>: why a later read failed, as the plugin's read state says.
+/// <paramref name="PlacementFailure"/>: why some problems have no place.</summary>
 public sealed record PluginProblems(
     PluginAddress Plugin, IReadOnlyList<SourceProblem> Problems, string? Failure = null, string? PlacementFailure = null,
     IReadOnlyList<RecordResult>? Records = null);

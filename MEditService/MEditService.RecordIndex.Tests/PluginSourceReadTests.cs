@@ -1749,12 +1749,12 @@ public sealed class UnsavedDocumentTests : IDisposable
     }
 
     [Fact]
-    public void AFailedReadWhoseReasonChangesAsITypeOn_IsOneLineInTheLog()
+    public void AHandedDocumentThatDoesNotRead_IsItsReadState_AndNoWarningInTheLog()
     {
         HandUntil(PluginChanged(_compiledPlugin), new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"TypedUnsaved")));
-        HandUntil(PluginChanged(_compiledPlugin), new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"CompiledPluginNpc\",,")));
 
-        lock (_log) Assert.Single(_log, entry => entry.Level == LogLevel.Warning && entry.Message.Contains(Relative(_file), StringComparison.Ordinal));
+        Assert.Equal(ReadStage.ShowingLastGoodRead, ReadStateOfCompiledPlugin().Stage);
+        lock (_log) Assert.DoesNotContain(_log, entry => entry.Level >= LogLevel.Warning);
     }
 
     [Fact]
