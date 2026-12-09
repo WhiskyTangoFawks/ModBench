@@ -62,8 +62,7 @@ export function followIndexStatus(deps: IndexStatusDeps): { narrator: FollowedNa
       facts.indexed(indexedPlugins);
       statusBar.showMEditState();
     },
-    applyRefused: (refusal, indexedPlugins) => {
-      facts.indexed(indexedPlugins);
+    applyRefused: (refusal) => {
       facts.refused(refusal);
       statusBar.showMEditState();
     },
@@ -98,10 +97,10 @@ export function followIndexStatus(deps: IndexStatusDeps): { narrator: FollowedNa
     }
     heard = true;
     const failures = loadFailuresOf(indexing);
-    narrator.hear({
-      progress: current, failures,
-      indexed: indexing.filter(({ state }) => state === 'Indexed').map(({ name, origin }) => ({ name, origin })),
-    });
+    const indexed = indexing.filter(({ state }) => state === 'Indexed').map(({ name, origin }) => ({ name, origin }));
+    // The narrator hands a refusal on as no tick (plugins.md, States 6), and a failed read of the index status leaves held as it was.
+    if (current.refusal !== undefined) facts.indexed(indexed);
+    narrator.hear({ progress: current, failures, indexed });
     // The push detects a changed read and the plugin answer says it; a hand-off reads the answer itself.
     const failed = failures.map((f) => `${pluginAddressKey(f)} ${f.reason}`).join('\n');
     if (failed !== heardFailed && (current.refusal !== undefined || !current.settled)) void facts.refresh();

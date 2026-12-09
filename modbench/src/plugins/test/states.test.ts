@@ -323,6 +323,18 @@ describe('the Plugins view\'s progress and rows follow the record index status, 
     expect(await made.beneath(name)).toEqual(beneath);
   });
 
+  it('keeps the plugins the last tick held on a refusal whose index status did not read', async () => {
+    const made = following();
+    made.client.setQueryAnswer('getRecordTypes', []);
+    await made.tell(tick(1, { indexed: [AOfModA] }));
+
+    made.client.setQueryFailure('getPluginsIndexing', { failed: 'timed-out' });
+    made.client.setProgress({ done: 1, total: 2, version: 1, settled: false, refusal: FAILED('the reconcile threw') });
+    await settle();
+
+    expect(await made.beneath('A.esp')).toEqual([]);
+  });
+
   it('clears a failed read that a refused reconcile names as read', async () => {
     const made = await handedOverBFailing();
     made.client.setQueryAnswer('getPlugins', [AOfModA, BOfModA].map(pluginMetadataFixture));

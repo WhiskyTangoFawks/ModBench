@@ -13,8 +13,8 @@ export interface ReconcileNarratorDeps {
   /** Opens the Plugins view's progress, closed when `until` settles. */
   showProgress: (until: Promise<void>) => void;
   applyIndexed: (indexedPlugins: readonly PluginAddress[]) => void;
-  /** plugins.md, States 4 and 6: the load order's own refusal, and the plugins its push says are indexed. */
-  applyRefused: (refusal: LoadOrderRefusal, indexedPlugins: readonly PluginAddress[]) => void;
+  /** plugins.md, States 4 and 6: the load order's own refusal. */
+  applyRefused: (refusal: LoadOrderRefusal) => void;
   /** A reconcile reached Ready: its whole hand-off to the views. */
   settle: (heard: Heard) => Promise<void>;
   log: (msg: string) => void;
@@ -77,7 +77,7 @@ export function createReconcileNarrator(deps: ReconcileNarratorDeps): ReconcileN
         loggedFailure = { version, message: refusal.message };
         deps.log(`Indexing failed: ${refusal.message}`);
       }
-      deps.applyRefused(refusal, heard.indexed);
+      deps.applyRefused(refusal);
       markSettled(version);
       return;
     }
