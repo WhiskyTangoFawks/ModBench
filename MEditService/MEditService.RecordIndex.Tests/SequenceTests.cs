@@ -22,11 +22,11 @@ namespace MEditService.RecordIndex.Tests;
 public sealed class ReDerivationSequenceTests
 {
     [Fact]
-    public void AValidationThatReDerivesTwoPlugins_AdvancesTheSequenceExactlyOnce()
+    public void AValidationThatReDerivesTwoPluginsWithinOneLanding_AdvancesTheSequenceExactlyOnce()
     {
         var holder = new LoadOrderHolder();
         using var fx = TwoProvidersOfSharedNpcDefinedInAEsmAndOverriddenInBEsp("indexer-one-advance");
-        using var indexer = Indexes.Open(holder);
+        using var indexer = Indexes.Open(holder, timeProvider: new FakeTimeProvider());
         Reconcile(indexer, holder, fx);
         PluginBinaries.Touch(fx.Plugins[0].Path);
         PluginBinaries.Touch(fx.Plugins[1].Path);
