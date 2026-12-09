@@ -1,7 +1,10 @@
+using System.Net.Http.Json;
 using System.Text.Json;
 using MEditService.Http.Tests.TestSupport;
 using MEditService.TestSupport;
 using Mutagen.Bethesda;
+using Mutagen.Bethesda.Fallout4;
+using Mutagen.Bethesda.Plugins;
 using static MEditService.Http.Tests.TestSupport.Wire;
 using ModFolder = MEditService.ModFolderAdapter;
 
@@ -100,5 +103,91 @@ public sealed class BuildModTraceTests : HostedTests
         Assert.Empty(built.GetProperty("archivesRefused").EnumerateArray());
         Assert.Equal(["meshes/a.nif"], built.GetProperty("made").EnumerateArray().Select(file => file.GetString()));
         Assert.Equal("mesh", File.ReadAllText(Path.Combine(_builtFolder, "meshes", "a.nif")));
+    }
+}
+
+// source.md, Build, story 23, and scripts.md, Default scripts, story 2: a command step's script reads and cleans the plugin
+// source a decompile of a mod no build has made wrote, as clean's calls do, and the compile after builds what it left.
+[Collection(ProcessEnvironmentCollection.Name)]
+public sealed class BuildCommandStepTraceTests : HostedTests
+{
+    private const string Master = "Base.esm";
+    private const string Plugin = "Patch.esp";
+    private const string Mod = "NeverBuilt";
+
+    private static readonly FormKey Identical = new(ModKey.FromFileName(Master), 0x800);
+    private static readonly FormKey Changed = new(ModKey.FromFileName(Master), 0x801);
+
+    private readonly ScatteredFixtureData _instance = new PluginFixtureBuilder("trace-build-command-step")
+        .WithPlugin(Master, mod =>
+        {
+            mod.MiscItems.Add(new MiscItem(Identical, Fallout4Release.Fallout4) { EditorID = "Identical" });
+            mod.MiscItems.Add(new MiscItem(Changed, Fallout4Release.Fallout4) { EditorID = "Changed" });
+        })
+        .WithPlugin(Plugin, mod =>
+        {
+            mod.MiscItems.Set(new MiscItem(Identical, Fallout4Release.Fallout4) { EditorID = "Identical" });
+            mod.MiscItems.Set(new MiscItem(Changed, Fallout4Release.Fallout4) { EditorID = "ChangedHere" });
+        }, origin: Mod)
+        .BuildScattered();
+
+    protected override void DisposeFixtures() => _instance.Dispose();
+
+    private string SourceFolder => Path.Combine(_instance.Root, "source", Mod);
+
+    private string BuildFolder => Path.Combine(_instance.Root, "build", Mod);
+
+    private async Task LoadedWithAModNoBuildHasMade()
+    {
+        var plugin = _instance.Plugins.Single(entry => entry.Name == Plugin);
+        Assert.Null(TestAdapters.Source().Init(SourceFolder, []));
+        File.Move(plugin.Path, Path.Combine(SourceFolder, Plugin));
+        var body = SnapshotPlugins.Body(_instance.DataFolder, _instance.InstanceRoot, _instance.Plugins.Where(entry => entry != plugin));
+        body["modSources"] = new[] { new { Mod, ModFolder = Path.GetDirectoryName(plugin.Path), Folder = SourceFolder } };
+        (await Client.PutLoadOrderAndAwaitReady(body)).EnsureSuccessStatusCode();
+    }
+
+    private async Task<JsonElement> Built(object step)
+    {
+        var answer = await Answer(await Client.PostAsJsonAsync("/build", new
+        {
+            mods = new[] { new { name = Mod, sourceFolder = SourceFolder, folder = BuildFolder, step } },
+            exclusionMark = ".mohidden",
+        }));
+        var built = Assert.Single(answer.GetProperty("applied").EnumerateArray());
+        Assert.Null(built.GetProperty("failure").GetString());
+        return built;
+    }
+
+    private async Task<string[]> Overrides()
+    {
+        var response = await Client.PostAsJsonAsync("/records/select", new
+        {
+            sql = $"SELECT form_key FROM records WHERE plugin = '{Plugin}' AND origin = '{Mod}' AND lower(form_key_plugin) <> lower(plugin)",
+        });
+        var lines = (await response.Content.ReadAsStringAsync()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        return [.. lines.Select(line => JsonDocument.Parse(line).RootElement).Where(sent => sent.TryGetProperty("row", out _))
+            .Select(sent => sent.GetProperty("row").GetProperty("form_key").GetString().Require())];
+    }
+
+    [Fact]
+    public async Task ACommandStepAfterADecompile_ReadsAndCleansItsPluginSource_AndTheCompileAfterBuildsTheCleanedPlugin()
+    {
+        await LoadedWithAModNoBuildHasMade();
+        var plugin = new { name = Plugin, origin = Mod };
+
+        await Built(new { decompile = new[] { Plugin } });
+        var overrides = await Overrides();
+        var states = await Answer(await Client.PostAsJsonAsync("/records/copy-states", new { formKeys = overrides, plugin }));
+        var identical = states.EnumerateArray()
+            .Where(record => record.GetProperty("copies").EnumerateArray().Any(copy =>
+                copy.GetProperty("plugin").GetProperty("origin").GetString() == Mod && copy.GetProperty("conflictThis").GetString() == "IdenticalToMaster"))
+            .Select(record => record.GetProperty("formKey").GetString()).ToList();
+        foreach (var formKey in identical) (await Client.PostAsJsonAsync("/records/delete", new { formKey, plugin })).EnsureSuccessStatusCode();
+        await Built(new { compile = new[] { Plugin } });
+
+        Assert.Equal([Identical.ToString()], identical);
+        using var compiled = Fallout4Mod.CreateFromBinaryOverlay(new ModPath(ModKey.FromFileName(Plugin), Path.Combine(BuildFolder, Plugin)), Fallout4Release.Fallout4);
+        Assert.Equal([Changed], compiled.MiscItems.Select(item => item.FormKey));
     }
 }

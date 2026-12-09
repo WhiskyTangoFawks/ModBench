@@ -55,11 +55,16 @@ def _underground(position: object) -> str:
     return f'{x}, {y}, {UNDERGROUND_Z}'
 
 
-def _master_places_a_base(form_key: str) -> bool:
-    masters = medit.select(
-        f'SELECT m.plugin, m.origin FROM records m WHERE m.form_key = {_literal(form_key)} AND m.is_active '
-        'AND lower(m.plugin) = lower(m.form_key_plugin)')
-    return any(medit.read(medit.Plugin(master['plugin'], master['origin']), form_key).get('Base') for master in masters)
+def _defines(plugin: medit.Plugin, form_key: str) -> bool:
+    return plugin.name.lower() == form_key.split(':')[1].lower()
+
+
+def _placed_by_a_master(plugin: medit.Plugin, form_keys: list[str]) -> set[str]:
+    if not form_keys:
+        return set()
+    return {
+        form_key for form_key, copies in medit.compare(form_keys, plugin).items()
+        if any(_defines(copy.plugin, form_key) and medit.read(copy.plugin, form_key).get('Base') for copy in copies)}
 
 
 def _deleted_references(plugin: medit.Plugin) -> list[tuple[str, str, int]]:
@@ -77,7 +82,8 @@ def _warn_of_deleted_navmeshes(plugin: medit.Plugin) -> None:
 
 def _undelete_and_disable(plugin: medit.Plugin) -> list[str]:
     deleted = _deleted_references(plugin)
-    undeletable = [reference for reference in deleted if _master_places_a_base(reference[0])]
+    placed = _placed_by_a_master(plugin, [form_key for form_key, _, _ in deleted])
+    undeletable = [reference for reference in deleted if reference[0] in placed]
     skipped = [reference for reference in deleted if reference not in undeletable]
     for form_key, _, _ in skipped:
         log.info('Skipping: %s', form_key)
@@ -125,8 +131,6 @@ def _removed_with_their_references(plugin: medit.Plugin, identical: set[str]) ->
 
 
 def clean(plugin: medit.Plugin) -> Cleaned:
-    if not list(medit.select(f"SELECT 1 FROM records WHERE {_in_plugin(plugin)} AND record_type = 'header' AND is_active")):
-        raise medit.MEditError(f'{plugin.name} is not active, so no record of it has a master to compare with.')
     _warn_of_deleted_navmeshes(plugin)
     undeleted = _undelete_and_disable(plugin)
     removed = _removed_with_their_references(plugin, _identical_to_master(plugin))

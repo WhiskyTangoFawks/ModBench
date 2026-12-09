@@ -928,6 +928,38 @@ public sealed class PluginSourceNoBuildHasMadeTests : IDisposable
         Assert.False(Resolves(index));
     }
 
+    private OpenedIndex ReconciledBeforeItsPluginSourceIsWritten(out string written)
+    {
+        written = Path.Combine(_fixture.InstanceRoot, "aside");
+        Directory.Move(SourceRoot, written);
+        return ReconciledWithNoBuild();
+    }
+
+    [Fact]
+    public async Task PluginSourceWrittenOfAPluginNoBuildHasMade_IsHeld_OnceItsReadBackIsAnswered()
+    {
+        using var index = ReconciledBeforeItsPluginSourceIsWritten(out var written);
+        Directory.Move(written, SourceRoot);
+
+        Assert.Null(await index.Queries.Hold([HandedPlugin.ReadBackSource(Plugin)], CancellationToken.None));
+
+        Assert.Equal((NpcEditorId, false), Row(index));
+    }
+
+    [Fact]
+    public async Task PluginSourceWrittenOfAPluginNoBuildHasMadeThatDoesNotRead_IsAnsweredWhy()
+    {
+        using var index = ReconciledBeforeItsPluginSourceIsWritten(out var written);
+        var npcDocument = Directory.EnumerateFiles(written, "*.json", SearchOption.AllDirectories)
+            .Single(file => File.ReadAllText(file).Contains($"\"{NpcEditorId}\"", StringComparison.Ordinal));
+        File.WriteAllText(npcDocument, "not a document");
+        Directory.Move(written, SourceRoot);
+
+        var unread = await index.Queries.Hold([HandedPlugin.ReadBackSource(Plugin)], CancellationToken.None);
+
+        Assert.Contains(Path.GetFileName(npcDocument), unread, StringComparison.Ordinal);
+    }
+
     [Fact, Kind(Kinds.Posix)]
     public void PluginSourceThatCannotBeListed_KeepsThePluginsItListed_FailedToRead_SayingWhy_UntilItCanBe()
     {

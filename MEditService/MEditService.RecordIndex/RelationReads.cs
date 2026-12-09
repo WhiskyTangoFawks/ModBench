@@ -154,6 +154,7 @@ internal sealed class RelationReads(
         var values = new List<string>(formKeys);
         var keys = string.Join(", ", formKeys.Select((_, i) => $"${i + 1}"));
         var prefix = "";
+        var join = TableDdlBuilder.ActiveJoin("c", "plugin", "origin");
         var narrowedByPlugin = "";
         if (within is { } judged)
         {
@@ -170,6 +171,8 @@ internal sealed class RelationReads(
                       ON r.plugin = s.plugin AND r.origin = s.origin
                     JOIN {TableDdlBuilder.ActiveRelation} a ON a.plugin = r.master)
                 """;
+            // The judged plugin's own copy, active or not, loads after its masters (scripts.md, Reading, story 7).
+            join = TableDdlBuilder.RegisteredJoin("c", "plugin", "origin");
             narrowedByPlugin = "WHERE (c.plugin, c.origin) IN (SELECT plugin, origin FROM stack)";
         }
         return context.Rows($"""
@@ -177,7 +180,7 @@ internal sealed class RelationReads(
             SELECT c.form_key, c.plugin, c.origin, c.document_length, c.copy_id
             FROM (SELECT form_key, plugin, origin, document_length, copy_id
                   FROM {TableDdlBuilder.MirrorSchema}.records WHERE form_key IN ({keys})) c
-            {TableDdlBuilder.ActiveJoin("c", "plugin", "origin")}
+            {join}
             {narrowedByPlugin}
             ORDER BY p.load_order_idx
             """, CopySizeOf, [.. values])

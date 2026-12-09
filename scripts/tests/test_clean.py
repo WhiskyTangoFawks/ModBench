@@ -28,9 +28,10 @@ OVERRIDE = 'Override'
 
 class FakeIndex:
     """mEdit's record index as clean reads and writes it through medit: each copy with its document and the state
-    mEdit judges it in against its master, the plugins active, and the copies each holds."""
+    mEdit judges it in against its master, the plugins active, each plugin's masters, and the copies each holds."""
 
-    def __init__(self, *active: medit.Plugin) -> None:
+    def __init__(self, masters: dict[medit.Plugin, set[medit.Plugin]], *active: medit.Plugin) -> None:
+        self.masters = masters
         self.active = set(active)
         self.documents: dict[tuple[medit.Plugin, str], tuple[str, medit.JsonRecord]] = {}
         self.parents: dict[tuple[medit.Plugin, str], str] = {}
@@ -64,8 +65,10 @@ class FakeIndex:
         return medit.Rows(io.BytesIO('\n'.join([*rows, json.dumps({'end': True})]).encode()))
 
     def compare(self, form_keys: list[str], plugin: medit.Plugin) -> dict[str, list[medit.RecordCopy]]:
+        stack = {plugin, *self.masters.get(plugin, set())}
         return {
-            form_key: [medit.RecordCopy(holder, state) for (holder, held), state in self.states.items() if held == form_key]
+            form_key: [
+                medit.RecordCopy(holder, state) for (holder, held), state in self.states.items() if held == form_key and holder in stack]
             for form_key in form_keys}
 
     def read(self, plugin: medit.Plugin, form_key: str) -> medit.JsonRecord:
@@ -94,7 +97,7 @@ class FakeIndex:
 
 @contextlib.contextmanager
 def faked_index() -> Generator[FakeIndex]:
-    index = FakeIndex(MASTER, PATCH)
+    index = FakeIndex({PATCH: {MASTER, OTHER}}, MASTER, PATCH)
     with mock.patch.multiple(
             medit, select=index.select, compare=index.compare, read=index.read, edit=index.edit, delete=index.delete):
         yield index
@@ -147,10 +150,10 @@ class Clean(unittest.TestCase):
         self.assertEqual(logged.output, [
             f'INFO:clean:Skipping: {REFERENCE}', 'WARNING:clean:<Warning: Plugin contains 1 deleted references which can not be undeleted>'])
 
-    def test_reads_the_base_of_the_active_master_not_of_a_plugin_of_its_name_that_is_not_active(self) -> None:
+    def test_reads_the_base_of_the_plugins_own_master_not_of_another_plugin_of_its_name(self) -> None:
         with faked_index() as index, self.assertLogs('clean'):
             hold_deleted_reference(index, DELETED, base=None)
-            index.hold(medit.Plugin(MASTER.name, 'Inactive Mod'), REFERENCE, 'refr', {'Base': ITEM})
+            index.hold(medit.Plugin(MASTER.name, 'Other Master Mod'), REFERENCE, 'refr', {'Base': ITEM})
             self.assertEqual(clean(PATCH).undeleted_and_disabled, [])
 
     def test_warns_of_a_deleted_navmesh_and_leaves_it(self) -> None:
@@ -160,11 +163,11 @@ class Clean(unittest.TestCase):
             self.assertEqual(index.read(PATCH, ITEM)[FLAGS], DELETED)
         self.assertEqual(logged.output, ['WARNING:clean:<Warning: Plugin contains 1 deleted NavMeshes which can not be undeleted>'])
 
-    def test_refuses_a_plugin_that_is_not_active(self) -> None:
-        inactive = medit.Plugin('Inactive.esp', 'Inactive Mod')
-        with faked_index() as index, self.assertRaisesRegex(medit.MEditError, '^Inactive.esp is not active'):
-            index.hold(inactive, '000800:Inactive.esp', 'misc')
-            clean(inactive)
+    def test_cleans_a_plugin_that_is_not_active_against_its_masters(self) -> None:
+        with faked_index() as index:
+            index.active.discard(PATCH)
+            index.hold(PATCH, ITEM, 'misc', state=IDENTICAL_TO_MASTER)
+            self.assertEqual(clean(PATCH), Cleaned([ITEM], []))
 
 
 if __name__ == '__main__':

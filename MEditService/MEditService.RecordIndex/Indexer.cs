@@ -155,6 +155,8 @@ internal sealed class Indexer : IDisposable
     private readonly Dictionary<PluginAddress, AskedFiles> _namedFiles = new(PluginAddress.Comparer);
     private readonly List<Hand> _namedHands = [];
     private readonly List<TaskCompletionSource<string?>> _checkHands = [];
+    // How many reconciles have begun listing plugin source.
+    private long _listings;
     private bool _working;
     private bool _validatingTurn;
     private bool _disposed;
@@ -482,7 +484,7 @@ internal sealed class Indexer : IDisposable
             }
             else
             {
-                _namedHands.Add(new Hand(held, written));
+                _namedHands.Add(new Hand(held, written, Interlocked.Read(ref _listings)));
                 foreach (var (plugin, files, documents, _) in written) Name(plugin, files, documents);
                 WakeWorker();
             }
@@ -490,7 +492,8 @@ internal sealed class Indexer : IDisposable
         return held.Task.WaitAsync(cancel);
     }
 
-    private sealed record Hand(TaskCompletionSource<string?> Held, IReadOnlyList<HandedPlugin> Plugins);
+    // Listings: how many reconciles had begun listing plugin source when it was handed.
+    private sealed record Hand(TaskCompletionSource<string?> Held, IReadOnlyList<HandedPlugin> Plugins, long Listings);
 
     public IDisposable Writing(IReadOnlyCollection<PluginAddress>? plugins)
     {
@@ -563,6 +566,28 @@ internal sealed class Indexer : IDisposable
         }
         _overtaken.Clear();
         return again;
+    }
+
+    // ADR-0012: a hand naming a plugin the load order does not hold, as plugin source written where none was listed, waits for
+    // a listing begun after it, and is then named again.
+    private List<Hand> UnlistedAgain(IEnumerable<Hand> hands)
+    {
+        var loadOrder = _scope?.LoadOrder;
+        List<Hand> unlisted = [.. hands.Where(hand => hand.Listings == Interlocked.Read(ref _listings)
+            && hand.Plugins.Any(handed => loadOrder?.Plugin(handed.Plugin) is null))];
+        if (unlisted.Count == 0) return unlisted;
+        lock (_turns)
+        {
+            if (_disposed) return [];
+            foreach (var hand in unlisted)
+            {
+                _namedHands.Add(hand);
+                foreach (var handed in hand.Plugins) Name(handed.Plugin, handed.Files, []);
+            }
+            _reconcileAsked = true;
+            WakeWorker();
+        }
+        return unlisted;
     }
 
     private const string Closed = "mEdit's record index closed before it read the plugin source mEdit wrote.";
@@ -750,6 +775,7 @@ internal sealed class Indexer : IDisposable
         finally
         {
             var again = TakeAgain(named, files, hands);
+            if (unread is null) again.AddRange(UnlistedAgain(hands.Except(again)));
             foreach (var hand in hands.Except(again)) hand.Held.TrySetResult(unread ?? WhyNotHeld(hand.Plugins, read));
             _exclusive.Exit();
         }
@@ -874,6 +900,7 @@ internal sealed class Indexer : IDisposable
         {
             if (arrival() is not { } resolved) return false;
             var (handed, arrived) = resolved;
+            Interlocked.Increment(ref _listings);
             var listed = ListPluginSource(handed, out listingFailure);
             var listing = new PluginSourceListing(listed, DeclaredStyles(listed, handed.GameRelease));
             Volatile.Write(ref _listing, listing);

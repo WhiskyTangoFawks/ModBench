@@ -113,12 +113,17 @@ public sealed class WriteWaitsApiTests : HostedTests
     }
 
     [Fact]
-    public async Task ABuildThatDecompiles_Answers_OnlyOnceTheRecordIndexHasReadIt()
+    public async Task ABuildThatDecompiles_Answers_OnlyOnceTheRecordIndexHasReadIt_StoppingTheBuildWhenItHasNot()
     {
         var fx = await Loaded();
         var folder = Path.GetDirectoryName(fx.Plugins.Single(plugin => plugin.Name == Plugin).Path).Require();
+        var build = Client.Build([(Origin, folder)], new { decompile = new[] { Plugin } });
+        Assert.True((await _writerAwaits.Task.WaitAsync(Generous)).CanBeCanceled, "the wait takes the request's token");
 
-        await AssertTheWriteWaitsForTheIndex(Client.Build([(Origin, folder)], new { decompile = new[] { Plugin } }));
+        _indexReads.SetResult(Behind);
+
+        var built = (await Wire.Answer(await build.WaitAsync(Generous))).GetProperty("applied").EnumerateArray().Single();
+        Assert.Equal($"The build stopped at its decompile: {Behind}", built.GetProperty("failure").GetString());
     }
 
     [Fact]
