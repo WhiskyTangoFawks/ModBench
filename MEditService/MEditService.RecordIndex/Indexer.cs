@@ -860,9 +860,8 @@ internal sealed class Indexer : IDisposable
                     snapshot.DataFolderPath, snapshot.InstanceRoot, snapshot.Plugins.Count, snapshot.GameRelease);
             }
 
-            // A fresh attempt starting: whatever the previous attempt's own refusal set is stale the
-            // moment this one is asked for, whichever way this one goes. With no store open it is still
-            // shown, as Retried, until this attempt opens one or ends.
+            // A fresh attempt starting: the previous attempt's refusals are stale whichever way this one goes.
+            // With no store open they show, as Retried, until this attempt opens one or ends.
             progressed = Swap(standing => _scope is null ? standing.Retrying() : standing.WithoutRefusals());
             token = BeginReconcile();
             if (EnsureScope(snapshot, out heldElsewhere, out failure) is not { } scope)
