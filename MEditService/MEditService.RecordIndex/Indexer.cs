@@ -90,7 +90,11 @@ internal sealed class Indexer : IDisposable
     {
         public Standing WithoutRefusals() => this with { HeldElsewhere = null, Failure = null, ReReadFailure = null };
 
-        public Standing Retrying() => WithoutRefusals() == this ? this : WithoutRefusals() with { Retried = this };
+        public Standing Retrying()
+        {
+            var cleared = WithoutRefusals();
+            return cleared == this ? this : cleared with { Retried = this };
+        }
     }
 
     // Replaced whole under _lock, never edited in place, so a reader sees a version with its own refusals.
@@ -857,7 +861,8 @@ internal sealed class Indexer : IDisposable
             }
 
             // A fresh attempt starting: whatever the previous attempt's own refusal set is stale the
-            // moment this one is asked for, whichever way this one goes.
+            // moment this one is asked for, whichever way this one goes. With no store open it is still
+            // shown, as Retried, until this attempt opens one or ends.
             progressed = Swap(standing => _scope is null ? standing.Retrying() : standing.WithoutRefusals());
             token = BeginReconcile();
             if (EnsureScope(snapshot, out heldElsewhere, out failure) is not { } scope)

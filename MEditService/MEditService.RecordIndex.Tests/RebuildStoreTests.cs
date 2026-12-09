@@ -67,9 +67,9 @@ public sealed class RebuiltStoreTests : GatedUnofficialPatch
         Reconcile(_fixture.InstanceRoot);
         Assert.Null(_index.Queries.RebuildStore(GameRelease.Fallout4, Path.Combine(_fixture.InstanceRoot, "no-such-instance")));
 
-        await NamedChange();
+        await _index.NamedChange(Key);
 
-        ReadyWithNoMessage();
+        _index.ReadyWithNoMessage();
     }
 
     [Fact]

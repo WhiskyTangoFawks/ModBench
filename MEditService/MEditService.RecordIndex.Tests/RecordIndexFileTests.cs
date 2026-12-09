@@ -360,9 +360,9 @@ public sealed class InstanceRootIndexFileTests : GatedUnofficialPatch
         Reconcile(gone);
         Directory.CreateDirectory(gone);
 
-        await NamedChange();
+        await _index.NamedChange(Key);
 
-        ReadyWithNoMessage();
+        _index.ReadyWithNoMessage();
     }
 
     [Fact]
@@ -443,16 +443,15 @@ public sealed class UnreopenableIndexFileTests : IDisposable
     private bool _otherWindowTakesTheFile;
     private ForeignIndexHolder? _otherWindow;
     private bool _indexFolderLocked;
-    private bool _readsTheStatusAsTheStoreOpens;
-    private readonly List<LoadOrderStatus> _statusesAsTheStoreOpens = [];
+    private Action<string>? _logged;
 
     public UnreopenableIndexFileTests()
     {
         _loggers = LoggerFactory.Create(b => b.SetMinimumLevel(LogLevel.Debug).AddProvider(new CollectingLoggerProvider([], entry =>
         {
-            if (!entry.Message.StartsWith("Initializing record index", StringComparison.Ordinal)) return;
-            if (Volatile.Read(ref _otherWindowTakesTheFile)) _otherWindow ??= ForeignIndexHolder.Hold(IndexFiles.In(_fixture.InstanceRoot));
-            if (Volatile.Read(ref _readsTheStatusAsTheStoreOpens) && _index is { } index) lock (_statusesAsTheStoreOpens) _statusesAsTheStoreOpens.Add(index.Status);
+            Volatile.Read(ref _logged)?.Invoke(entry.Message);
+            if (Volatile.Read(ref _otherWindowTakesTheFile) && entry.Message.StartsWith(Initializing, StringComparison.Ordinal))
+                _otherWindow ??= ForeignIndexHolder.Hold(IndexFiles.In(_fixture.InstanceRoot));
         })));
         _index = Indexes.Open(_holder, new AbortingDuckDbsCheckpoint(_fixture.InstanceRoot, Aborted, nthRead: 2), _loggers, _notifications);
         _index.Reconcile(_holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
@@ -506,14 +505,44 @@ public sealed class UnreopenableIndexFileTests : IDisposable
     {
         ReopenFailsOnANamedChange();
         var before = _notifications.Notifications.Count;
-        Volatile.Write(ref _readsTheStatusAsTheStoreOpens, true);
+        List<LoadOrderStatus> asTheStoreOpens = [];
+        Volatile.Write(ref _logged, message =>
+        {
+            if (message.StartsWith(Initializing, StringComparison.Ordinal)) lock (asTheStoreOpens) asTheStoreOpens.Add(_index.Status);
+        });
 
         await NextNamedChange();
 
         Waits.Reached(() => Told(before).Count > 0, "a status told after the named change");
-        LoadOrderStatus asTheStoreOpens;
-        lock (_statusesAsTheStoreOpens) asTheStoreOpens = Assert.Single(_statusesAsTheStoreOpens);
-        Assert.True(SaysTheReopenFailed(asTheStoreOpens), $"{asTheStoreOpens.State}: {asTheStoreOpens.Message}");
+        LoadOrderStatus opening;
+        lock (asTheStoreOpens) opening = Assert.Single(asTheStoreOpens);
+        Assert.True(SaysTheReopenFailed(opening), $"{opening.State}: {opening.Message}");
+    }
+
+    [Fact, Kind(Kinds.Posix)]
+    public async Task ARebuildThatStopsTheRetryOfAFailedReopen_ShowsItsOwnFailure()
+    {
+        ReopenFailsOnANamedChange();
+        FileModes.Set(_indexFolder, "700");
+        var gone = Path.Combine(_fixture.InstanceRoot, "no-such-instance");
+        var stopping = new TaskCompletionSource();
+        Task<StoreRebuildRefused?>? rebuild = null;
+        Volatile.Write(ref _logged, message =>
+        {
+            if (message.StartsWith("Asked the reconcile in flight to stop", StringComparison.Ordinal)) stopping.TrySetResult();
+            else if (message.StartsWith(Initializing, StringComparison.Ordinal) && Volatile.Read(ref rebuild) is null)
+            {
+                Volatile.Write(ref rebuild, Task.Run(() => _index.Queries.RebuildStore(GameRelease.Fallout4, gone)));
+                Waits.Signalled(stopping.Task.Wait, "the rebuild asking the retry to stop");
+            }
+        });
+
+        await NextNamedChange();
+
+        Waits.Reached(() => Volatile.Read(ref rebuild) is not null, "the rebuild");
+        Assert.Null(await rebuild.Require());
+        Assert.Equal(LoadOrderState.Failed, _index.Status.State);
+        Assert.Contains(gone, _index.Status.Message, StringComparison.Ordinal);
     }
 
     [Fact, Kind(Kinds.Posix)]
@@ -524,7 +553,7 @@ public sealed class UnreopenableIndexFileTests : IDisposable
 
         await NextNamedChange();
 
-        Waits.Reached(() => _index.Status is { State: LoadOrderState.Ready, Message: null }, "the store reopened, its failure cleared");
+        _index.ReadyWithNoMessage();
     }
 
     [Fact, Kind(Kinds.Posix)]
@@ -537,7 +566,7 @@ public sealed class UnreopenableIndexFileTests : IDisposable
 
         await NextNamedChange();
 
-        Waits.Reached(() => _index.Status is { State: LoadOrderState.Ready, Message: null }, "the store reopened, its failure cleared");
+        _index.ReadyWithNoMessage();
     }
 
     [ForeignIndexHolderFact]
@@ -588,8 +617,9 @@ public sealed class UnreopenableIndexFileTests : IDisposable
         Waits.Reached(() => Told(before).Any(SaysTheReopenFailed), "a Failed status saying the reopen failed");
     }
 
-    private Task NextNamedChange() =>
-        _index.Queries.Hold([new HandedPlugin(_fixture.Plugins.Single().Key, null, [], OfSource: false)], CancellationToken.None);
+    private const string Initializing = "Initializing record index";
+
+    private Task NextNamedChange() => _index.NamedChange(_fixture.Plugins.Single().Key);
 
     private List<LoadOrderStatus> Told(int before) =>
         [.. _notifications.Since(before).OfType<LoadOrderStatusNotification>().Select(n => n.Status)];

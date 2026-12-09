@@ -51,6 +51,13 @@ internal sealed class OpenedIndex(ServiceProvider container, LoadOrderHolder hol
 
     internal void ClearFilter() => Queries.ClearFilter();
 
+    /// <summary>A write of mEdit's to <paramref name="plugin"/> handed to the index, answered once it is held.</summary>
+    internal Task NamedChange(PluginAddress plugin) =>
+        Queries.Hold([new HandedPlugin(plugin, null, [], OfSource: false)], CancellationToken.None);
+
+    internal void ReadyWithNoMessage() =>
+        Waits.Reached(() => Status is { State: LoadOrderState.Ready, Message: null }, "a ready status with no message");
+
     /// <summary>A change signalled as Signal change signals it, through the source adapter.</summary>
     internal void SignalChange() => container.GetRequiredService<ISourceAdapter>().SignalChange(null);
 

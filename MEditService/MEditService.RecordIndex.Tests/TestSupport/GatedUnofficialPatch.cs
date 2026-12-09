@@ -1,6 +1,4 @@
 using MEditService.LoadOrder;
-using MEditService.Ports;
-using MEditService.RecordIndex.Queries;
 using MEditService.TestSupport;
 using Mutagen.Bethesda;
 
@@ -29,11 +27,6 @@ public abstract class GatedUnofficialPatch : IDisposable
 
     private protected void Reconcile(string? instanceRoot) =>
         _index.Reconcile(_holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, instanceRoot);
-
-    private protected Task NamedChange() => _index.Queries.Hold([new HandedPlugin(Key, null, [], OfSource: false)], CancellationToken.None);
-
-    private protected void ReadyWithNoMessage() =>
-        Waits.Reached(() => _index.Status is { State: LoadOrderState.Ready, Message: null }, "a ready status with no message");
 
     protected const string MatchesNpcA = "SELECT form_key FROM npc_ WHERE editor_id = 'NpcA'";
 
