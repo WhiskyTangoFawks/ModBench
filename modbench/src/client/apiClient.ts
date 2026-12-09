@@ -23,7 +23,7 @@ export type CompareRecordsAnswer = Schemas['CompareRecordsAnswer'];
 
 export type CopyText = Schemas['CopyText'];
 
-/** ADR-0012. */
+// ADR-0012.
 type PluginLoadFailure = Schemas['PluginLoadFailure'];
 
 /** Deliberately not a boolean pair (which carries an "Added implies dirty" invariant every

@@ -388,9 +388,8 @@ public sealed record SourceProblem(
         new(failure.FormKey, null, null, failure.SourceRelativePath, failure.Message);
 }
 
-/// <summary>Why the plugin's <paramref name="Problems"/> are not a clean bill (ADR-0019). <paramref name="Failure"/>: the reason of
-/// the later read whose failure leaves its rows the last good read's, which mEdit logs as it begins. <paramref name="PlacementFailure"/>:
-/// why some of its problems sit on no place of their own, which mEdit does not log.</summary>
+/// <summary>Not a clean bill (ADR-0019). <paramref name="Failure"/>: why a later read failed, which mEdit logs as it begins.
+/// <paramref name="PlacementFailure"/>: why some problems have no place, which mEdit does not log.</summary>
 public sealed record PluginProblems(
     PluginAddress Plugin, IReadOnlyList<SourceProblem> Problems, string? Failure = null, string? PlacementFailure = null,
     IReadOnlyList<RecordResult>? Records = null);
@@ -414,8 +413,7 @@ public sealed record NamedFilePath(string FormKey, string FieldPath, string Sour
 public sealed record NamedScript(string FormKey, string FieldPath, string SourceRelativePath, string Name);
 
 /// <summary>What a compiled plugin's source names. <paramref name="Unread"/>: the files its read stopped
-/// at, the copies not read or placed, and why none was placed. <paramref name="Failure"/>: the reason of the later read whose failure
-/// leaves its rows the last good read's (ADR-0019).</summary>
+/// at, the copies not read or placed, and why none was placed. <paramref name="Failure"/>: why a later read failed (ADR-0019).</summary>
 public sealed record PluginFilePaths(
     PluginAddress Plugin, IReadOnlyList<NamedFilePath> Paths, IReadOnlyList<NamedScript> Scripts, IReadOnlyList<string> Unread, string? Failure = null,
     IReadOnlyList<RecordResult>? Records = null);
