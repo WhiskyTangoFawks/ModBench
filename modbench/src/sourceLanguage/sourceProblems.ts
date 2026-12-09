@@ -7,9 +7,9 @@ import type { PathHop } from '../wire/messages';
 import { pluginAddressKey } from '../wire/pluginAddress';
 import { locationOf, type Segment } from './sourceText';
 import { addNamed, type PluginRecords } from '../drivingLib/namedPlugins';
-import { askedAgain, askingWhenNotLate, settling, type Asked, type Feed, type Position } from './feedShape';
+import { askedAgain, askingWhenNotLate, settling, type Asked, type PluginsAsked, type Position, type StatusFeed } from './feedShape';
 import { tellingOnSurface, type Told } from '../drivingLib/tellingOnSurface';
-import { lastGoodReadMessage, quotedPluginName } from '../wire/reasons';
+import { lastGoodReadMessage, pluginReason, quotedPluginName } from '../wire/reasons';
 import { answerOf } from '../wire/readFailed';
 
 type SourceProblem = PluginProblems['problems'][number];
@@ -56,7 +56,7 @@ type OnFiles = Map<string, ProblemOnFile[]>;
 // A plugin's problems by file: the links it holds to missing records, and the files whose read stopped.
 interface Contribution { links: OnFiles; stops: OnFiles }
 // The Plugins view tells a later read's failure as it begins; this feed tells the rest of `why`.
-interface Unplaced extends Told { plugin: string; toTell?: string }
+interface Unplaced extends Told { plugin: PluginAddress; toTell?: string }
 interface Placed { ofPlugin: Map<string, Contribution | undefined>; unplaced: Unplaced[] }
 
 const isLink = (problem: SourceProblem) => problem.fieldPath != null;
@@ -71,7 +71,7 @@ function placedPlugin(answer: PluginProblems, { sourceFiles }: SourceProblemsDep
   const key = pluginAddressKey(plugin);
   const toTell = files === undefined ? `The instance holds no source folder for ${plugin.origin}.` : placementFailure ?? undefined;
   const why = files === undefined ? toTell : [failure, toTell].filter((part) => part != null).join(' ') || undefined;
-  const unplaced = why === undefined ? undefined : { key, message: `The Problems panel keeps the last problems of ${quotedPluginName(plugin)}.`, why, plugin: quotedPluginName(plugin), toTell };
+  const unplaced = why === undefined ? undefined : { key, message: `The Problems panel keeps the last problems of ${quotedPluginName(plugin)}.`, why, plugin, toTell };
   if (files === undefined) return [key, undefined, unplaced];
   const contribution: Contribution = { links: new Map(), stops: new Map() };
   const byPath = new Map<string, SourceProblem[]>();
@@ -116,7 +116,7 @@ function nextHeld(held: Map<string, Contribution>, answered: Map<string, Contrib
 /** Publishes what mEdit answers is wrong in each compiled plugin's source. A plugin mEdit
  *  cannot answer for keeps the links it last had and takes the stops it now answers, and the
  *  language status says why. */
-export function feedSourceProblems(deps: SourceProblemsDeps): Feed {
+export function feedSourceProblems(deps: SourceProblemsDeps): StatusFeed {
   const { client, reporter, publish, languageStatus, unsavedStatus } = deps;
   const tellUnplaced = tellingOnSurface(reporter, 'warning');
   const tellHandOver = tellingOnSurface(reporter, 'warning');
@@ -126,12 +126,12 @@ export function feedSourceProblems(deps: SourceProblemsDeps): Feed {
   let published = false;
   const failures = new Map<string, string>();
   let handOverFailed: string | undefined;
-  const showStatus = () => {
-    const failed = [...failures.values()][0];
-    if (failed !== undefined) languageStatus(lastGoodReadMessage([failed]));
-    else if (handOverFailed !== undefined) languageStatus(lastGoodReadMessage([handOverFailed]));
-    else languageStatus(unplacedStatus());
+  const status = (asked: PluginsAsked = () => true) => {
+    const failed = [...failures.values()][0] ?? handOverFailed;
+    if (failed !== undefined) return lastGoodReadMessage([failed]);
+    return lastGoodReadMessage([...unplacedHeld.values()].filter(({ plugin }) => asked(plugin)).map(({ plugin, why }) => pluginReason(plugin, why)));
   };
+  const showStatus = () => { languageStatus(status()); };
   const handedOver = (failure: WriteRefused | undefined) => {
     const why = failure?.message;
     tellHandOver(why === undefined ? [] : [{ key: 'handOver', message: 'The Problems panel shows what mEdit last took of the unsaved plugin source.', why }]);
@@ -139,7 +139,6 @@ export function feedSourceProblems(deps: SourceProblemsDeps): Feed {
     unsavedStatus(lastGoodReadMessage(why === undefined ? [] : [why]));
     showStatus();
   };
-  const unplacedStatus = () => lastGoodReadMessage([...unplacedHeld.values()].map(({ plugin, why }) => `${plugin}: ${why}`));
   const tellFailures = () => {
     tellKept([...failures].map(([target, why]) => ({ key: target, message: 'The Problems panel shows mEdit\'s last answer.', why })));
   };
@@ -189,5 +188,5 @@ export function feedSourceProblems(deps: SourceProblemsDeps): Feed {
     whenNotLate.stop,
   ];
   askWanted();
-  return { stop: () => { for (const off of unsubscribe) off(); }, settled: asks.settled };
+  return { stop: () => { for (const off of unsubscribe) off(); }, settled: asks.settled, status };
 }

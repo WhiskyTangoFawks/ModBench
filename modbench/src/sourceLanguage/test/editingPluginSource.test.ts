@@ -14,7 +14,7 @@ import { EMPTY_SNAPSHOT } from '../../test/support/fixtures';
 import { holdsLoadOrder, changeNamesPlugin } from '../../test/support/says';
 import { settled as until } from '../../test/support/eventually';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
-import { DATA_DIRECTORY_ORIGIN } from '../../wire/pluginAddress';
+import { DATA_DIRECTORY_ORIGIN, type PluginAddress } from '../../wire/pluginAddress';
 
 const MISSING = '000ABC:Absent.esp';
 const REFERRER = '000800:Refers.esp';
@@ -513,6 +513,41 @@ describe('the links and the paths of plugin source, together in the Problems pan
     reconciledAgain(client);
 
     expect((await problems()).get(FILE)?.map(({ message }) => message)).toEqual([PATH_PROBLEM]);
+  });
+});
+
+describe('the language status lines an agent reads, of the plugins it asks about', () => {
+  const SAME_NAME = { name: PLUGIN.name, origin: 'OtherMod' };
+  const notes = () => sourceLanguageOver({ arrange: (client) => {
+    client.setQueryAnswer('getPluginProblems', [PLUGIN, SAME_NAME].map((plugin) => ({ plugin, problems: [], failure: `${plugin.origin} unplaced` })));
+    client.setQueryAnswer('getPluginFilePaths', [PLUGIN, SAME_NAME].map((plugin) => ({ plugin, paths: [], scripts: [], unread: [`${plugin.origin} unread`] })));
+  } });
+
+  it.each([
+    ['name only the plugins asked about, apart from one of the same filename in another mod', ({ origin }: PluginAddress) => origin === PLUGIN.origin, [
+      'Showing the last good read: "Refers.esp" (ReferringMod): ReferringMod unplaced',
+      'Some paths are not checked: "Refers.esp" (ReferringMod): ReferringMod unread',
+    ]],
+    ['are absent when no plugin they name is asked about', () => false, []],
+    ['name every plugin when none is asked about by name', undefined, [
+      'Showing the last good read: "Refers.esp" (ReferringMod): ReferringMod unplaced; "Refers.esp" (OtherMod): OtherMod unplaced',
+      'Some paths are not checked: "Refers.esp" (ReferringMod): ReferringMod unread; "Refers.esp" (OtherMod): OtherMod unread',
+    ]],
+  ])('%s', async (_label, about, lines) => {
+    const { language, problems } = notes();
+    await problems();
+
+    expect(language.messages(about)).toEqual(lines);
+  });
+
+  it('keep a line about the whole source, whatever the plugins asked about', async () => {
+    const { client, language, problems } = notes();
+    await problems();
+    client.setQueryFailureOnce('getPluginProblems', { failed: 'timed-out' });
+
+    reconciledAgain(client);
+
+    await until(() => { expect(language.messages(() => false)).toEqual(['Showing the last good read: mEdit did not answer in time.']); });
   });
 });
 

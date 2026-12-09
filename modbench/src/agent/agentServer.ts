@@ -16,7 +16,7 @@ import type { Reporter } from '../ports/reporter';
 import { errorMessage } from '../ports/errorMessage';
 import type { MEditClient, ReadCancellation } from '../client/MEditClient';
 import { indexing } from '../client';
-import type { Source } from './source';
+import type { PluginsAsked, Source } from './source';
 import { AGENT_PORT_SETTING } from './agentPort';
 import { FILE_CONFLICTS } from './fileConflicts';
 import { GESTURE_TOOLS } from './gestures';
@@ -51,7 +51,7 @@ export interface AgentServerOptions {
   problemsCaughtUp: () => Promise<void>;
   statuses: Pick<ModStatuses, 'current' | 'lastGoodReasons'> | undefined;
   deployment: DeploymentRead | undefined;
-  standing: Record<Exclude<Source, 'instance' | 'recordIndex'>, () => readonly string[]>;
+  standing: Record<Exclude<Source, 'instance' | 'recordIndex'>, (asked?: PluginsAsked) => readonly string[]>;
   pluginsShown: PluginsShown | undefined;
   reporter: Reporter;
   log: Log;
@@ -112,11 +112,11 @@ interface Tool<Shape extends z.ZodRawShape> {
 // The SDK refuses an input its schema rejects before the handler runs, with no Output line
 // (agent.md, Reporting, story 1), so it holds one that takes any object and advertises the tool's.
 function register<Shape extends z.ZodRawShape>(
-  server: McpServer, log: Log, standing: () => string[], { name, input }: Tool<Shape>, run: (args: z.output<z.ZodObject<Shape>>, cancelled: AbortSignal) => unknown,
+  server: McpServer, log: Log, standing: (args: unknown) => string[], { name, input }: Tool<Shape>, run: (args: z.output<z.ZodObject<Shape>>, cancelled: AbortSignal) => unknown,
 ): void {
   const schema = z.strictObject(input);
   const anyObject = z.looseObject({}).meta(z.toJSONSchema(schema, { io: 'input', target: 'draft-7' }));
-  server.registerTool(name, { description: TOOL_DESCRIPTIONS[name], inputSchema: anyObject }, (args, extra) => answer(log, standing, name, () =>
+  server.registerTool(name, { description: TOOL_DESCRIPTIONS[name], inputSchema: anyObject }, (args, extra) => answer(log, () => standing(args), name, () =>
     stillWorking(extra, () => run(parseOrRefuse(schema, args), extra.signal))));
 }
 
@@ -133,7 +133,7 @@ const SYMBOL_READS: readonly Source[] = [...RECORD_READS, 'modList'];
 
 function mcpServerOf({ instance, copyReads, archivedCopies, mEdit, symbols, problemsCaughtUp, statuses, deployment, standing: standingSources, pluginsShown, log }: OpenOptions): McpServer {
   const server = new McpServer({ name: 'modbench', version: '0' }, { instructions: INSTRUCTIONS });
-  const sources: Record<Source, () => readonly string[]> = {
+  const sources: Record<Source, (asked?: PluginsAsked) => readonly string[]> = {
     ...standingSources,
     instance: () => instanceMessages(instance).filter((line) => line !== undefined),
     // While mEdit indexes, the mEdit line says Indexing, and so says the record index may be late.
@@ -141,11 +141,12 @@ function mcpServerOf({ instance, copyReads, archivedCopies, mEdit, symbols, prob
   };
   // The mod statuses' last good read joins the instance's under one prefix (common.md, States, story 6).
   const statusReasons = () => (instance.value.holdsRepository ? statuses.lastGoodReasons() : []);
-  const linesOf = (read: readonly Source[]) => (source: Source): readonly string[] => {
+  const linesOf = (read: readonly Source[], asked?: PluginsAsked) => (source: Source): readonly string[] => {
     if (source === 'instance') return instanceMessages(instance, read.includes('modList') ? statusReasons() : []).filter((line) => line !== undefined);
-    return sources[source]();
+    return sources[source](asked);
   };
-  const reading = (...read: Source[]) => () => [...new Set(read.flatMap(linesOf(read)))];
+  const standingOf = (read: readonly Source[], asked?: PluginsAsked) => [...new Set(read.flatMap(linesOf(read, asked)))];
+  const reading = (...read: Source[]) => () => standingOf(read);
   register(server, log, reading('instance'), { ...LIST_PROFILES, input: NO_INPUT }, () => LIST_PROFILES.of(currentValue(instance), deployment));
   for (const list of INSTANCE_LISTS) register(server, log, reading(...list.reads), list, (args) => list.of(currentValue(instance), args));
   const naming = (args?: unknown) => (namesAnOrigin(args) ? withNotRestored(currentValue(instance), statuses) : Promise.resolve(currentValue(instance)));
@@ -165,7 +166,8 @@ function mcpServerOf({ instance, copyReads, archivedCopies, mEdit, symbols, prob
     const { modDirs, sourceDirs, overwriteDir } = currentValue(instance).paths;
     return [...modDirs.values(), ...sourceDirs.values(), overwriteDir, deployment.folder()].filter((folder) => folder !== undefined);
   };
-  register(server, log, reading('instance', 'recordIndex', 'sortingRules', 'sourceLanguage'), PROBLEMS, async (args, cancelled) => {
+  const problemReads: Source[] = ['instance', 'recordIndex', 'sortingRules', 'sourceLanguage'];
+  register(server, log, (args) => standingOf(problemReads, PROBLEMS.asked(instance.value, args)), PROBLEMS, async (args, cancelled) => {
     await mEdit.refreshRecordIndexLateness(readCancellationOf(cancelled));
     await untilCaughtUp(problemsCaughtUp, cancelled);
     return PROBLEMS.of(args, problemFolders);

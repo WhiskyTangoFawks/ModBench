@@ -2,7 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('vscode', async () => (await import('./agentVscode')).agentVscode());
 
 import { z } from 'zod';
+import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import type { ReadCancellation } from '../../client/MEditClient';
+import { present } from '../../ports/present';
+import { OVERWRITE_ORIGIN, pluginRowName, type PluginAddress } from '../../wire/pluginAddress';
 import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { comparisonOf } from '../../test/support/comparison';
 import { pluginMetadataFixture } from '../../test/support/fixtures';
@@ -10,7 +13,7 @@ import { FakeInstance } from '../../test/support/fakeInstance';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { settled } from '../../test/support/eventually';
 import { diagnosticsHeld, pathsHeld } from './agentVscode';
-import { NO_DEPLOYMENT, TOO_LARGE, VALUE, call, clientOf, feeds, inAgentTests, read, symbolReads } from './agentScene';
+import { NO_DEPLOYMENT, NO_STANDING, TOO_LARGE, VALUE, call, clientOf, feeds, inAgentTests, read, symbolReads } from './agentScene';
 
 inAgentTests();
 
@@ -139,6 +142,47 @@ describe('the agent server, given an instance value', () => {
       const refusal = await call(client, 'list_problems', { paths: ['/i/mods/A', '/i/mods/Nope'] });
 
       expect(refusal).toEqual({ isError: true, text: expect.stringContaining('/i/mods/Nope') as unknown });
+    });
+  });
+
+  describe('list_problems\' lines from the source language about each plugin', () => {
+    const PLUGINS = [{ name: 'Patch.esp', origin: 'A' }, { name: 'Patch.esp', origin: 'B' }, { name: 'Late.esp', origin: OVERWRITE_ORIGIN }];
+    const value = instanceValueFixture({
+      mods: [{ kind: 'mod', name: 'A', enabled: true }, { kind: 'mod', name: 'B', enabled: true }],
+      paths: { overwriteDir: '/i/overwrite', downloadsDir: undefined, modDirs: new Map([['A', '/i/mods/A'], ['B', '/i/mods/B']]), sourceDirs: new Map([['A', '/i/source/A']]) },
+    });
+    const standing = { ...NO_STANDING, sourceLanguage: (about?: (plugin: PluginAddress) => boolean) => PLUGINS.filter((plugin) => about?.(plugin) ?? true).map(pluginRowName) };
+    const blocksOf = async (args: Record<string, unknown>) => {
+      const { client } = await clientOf(new FakeInstance(value), undefined, undefined, standing);
+      const result = CallToolResultSchema.parse(await client.callTool({ name: 'list_problems', arguments: args }));
+      return result.content.map((block) => (block.type === 'text' ? block.text : ''));
+    };
+    beforeEach(() => {
+      diagnosticsHeld.held = [];
+      pathsHeld.existing = new Set(['/i', '/i/mods/A', '/i/mods/B/meshes', '/i/source/A/plugin-source/Patch.esp', '/i/overwrite']);
+    });
+
+    it.each([
+      ['a mod\'s folder: only its own plugin, not another\'s of the same filename', ['/i/mods/A'], ['Patch.esp (A)']],
+      ['a folder inside a mod\'s folder', ['/i/mods/B/meshes'], ['Patch.esp (B)']],
+      ['a folder inside a plugin\'s source folder', ['/i/source/A/plugin-source/Patch.esp'], ['Patch.esp (A)']],
+      ['Overwrite', ['/i/overwrite'], ['Late.esp (overwrite/)']],
+      ['a folder that holds every plugin\'s folder', ['/i'], PLUGINS.map(pluginRowName)],
+    ])('name only the plugins whose folders overlap the paths, given %s', async (_label, paths, lines) => {
+      expect((await blocksOf({ paths })).slice(1)).toEqual(lines);
+    });
+
+    it('name every plugin when no paths are given', async () => {
+      expect((await blocksOf({})).slice(1)).toEqual(PLUGINS.map(pluginRowName));
+    });
+
+    it('narrow beside a reply too large to be useful as beside any other', async () => {
+      const problem = { severity: 0, range: { start: { line: 0 } }, message: 'x'.repeat(200), source: 'Modbench' };
+      diagnosticsHeld.held = [[{ scheme: 'file', fsPath: '/i/mods/A/a.esp' }, Array.from({ length: 300 }, () => problem)]];
+
+      const [reply, ...lines] = await blocksOf({ paths: ['/i/mods/A'] });
+
+      expect([z.object({ tooLarge: z.string() }).parse(JSON.parse(present(reply, 'a reply'))).tooLarge, lines]).toEqual([TOO_LARGE, ['Patch.esp (A)']]);
     });
   });
 
