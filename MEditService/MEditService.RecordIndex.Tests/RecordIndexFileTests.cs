@@ -474,6 +474,48 @@ public sealed class UnreopenableIndexFileTests : IDisposable
         NextCheckSaysTheReopenFailed(before);
     }
 
+    [Fact, Kind(Kinds.Posix)]
+    public async Task AStoreInvalidatedBeforeANamedChange_WhoseReopenFails_StillFailsTheStatus_AfterTheNextNamedChange()
+    {
+        IndexFiles.Invalidate(_fixture.InstanceRoot);
+        LockIndexFolder();
+        var aborted = _fixture.Plugins.Single().Key;
+        _index.SignalChange([aborted]);
+        Waits.Reached(
+            () => _notifications.Notifications.Any(n => n is LoadOrderStatusNotification { Status: { State: LoadOrderState.Failed, Message: { } message } }
+                && message.Contains("mEdit's record index was not reopened: ", StringComparison.Ordinal)),
+            "a Failed status saying the reopen failed");
+        var before = _notifications.Notifications.Count;
+        List<LoadOrderStatus> Told() => [.. _notifications.Since(before).OfType<LoadOrderStatusNotification>().Select(n => n.Status)];
+
+        await _index.Queries.Hold([new HandedPlugin(aborted, null, [], OfSource: false)], CancellationToken.None);
+
+        Waits.Reached(() => Told().Count > 0, "a status told after the named change");
+        Assert.All(Told(), told => Assert.Equal(LoadOrderState.Failed, told.State));
+        Assert.Contains("index.duckdb", _index.Status.Message, StringComparison.Ordinal);
+    }
+
+    [Theory, Kind(Kinds.Posix)]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AReopenThatFailed_IsTriedAgainByTheNextNamedChange_WhichClearsTheFailure(bool failedOnANamedChange)
+    {
+        IndexFiles.Invalidate(_fixture.InstanceRoot);
+        LockIndexFolder();
+        var aborted = _fixture.Plugins.Single().Key;
+        if (failedOnANamedChange)
+        {
+            _index.SignalChange([aborted]);
+            Waits.Reached(() => _index.Status.State == LoadOrderState.Failed, "a Failed status saying the reopen failed");
+        }
+        else NextCheckSaysTheReopenFailed(_notifications.Notifications.Count);
+        FileModes.Set(_indexFolder, "700");
+
+        await _index.Queries.Hold([new HandedPlugin(aborted, null, [], OfSource: false)], CancellationToken.None);
+
+        Waits.Reached(() => _index.Status is { State: LoadOrderState.Ready, Message: null }, "the store reopened, its failure cleared");
+    }
+
     [ForeignIndexHolderFact]
     public void AFatalErrorDuringTheCheck_WhoseReopenFindsAnotherWindowHoldingTheFile_IsHeldElsewhere_UntilARefreshOnceThatWindowCloses()
     {

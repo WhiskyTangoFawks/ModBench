@@ -64,6 +64,9 @@ internal sealed class Indexer : IDisposable
     private readonly Lock _lock = new();
     // Written under _lock, and detached only under the write gate, so a write handed the store finishes before it closes.
     private volatile OpenScope? _scope;
+    // Guarded by _lock. A fault closed the store and no reopen has opened one since, so a named change asks the
+    // reconcile that does (plugins.md, States, story 6).
+    private bool _reopenOwed;
 
     // The reconcile's own progress. Guarded by _lock: written by the reconciling thread as each
     // plugin lands, read by whoever asks for Status meanwhile.
@@ -705,6 +708,14 @@ internal sealed class Indexer : IDisposable
         _overtaken.Clear();
         try
         {
+            bool opened, reopenOwed;
+            lock (_lock) (opened, reopenOwed) = (_scope is not null, _reopenOwed);
+            // Nothing is read, so a failure stands.
+            if (!opened)
+            {
+                if (reopenOwed) AskReconcile();
+                return;
+            }
             var failure = ValidationFailure(() => read.UnionWith(ValidateNamed(named, files)), CancellationToken.None, out var busy);
             moved = Swap(standing => standing with { ReReadFailure = failure });
             unread = NotReadBecause(failure ?? (busy ? Busy : null));
@@ -934,6 +945,7 @@ internal sealed class Indexer : IDisposable
             {
                 current = _scope;
                 _scope = null;
+                _reopenOwed |= current is not null;
             }
         }
         if (current is null) return null;
@@ -946,7 +958,7 @@ internal sealed class Indexer : IDisposable
         {
             var fresh = CreateStore(snapshot, held, out var heldElsewhere);
             if (fresh is null) return $"{NotReopened}: {heldElsewhere}";
-            lock (_lock) (_scope, _openedUnchecked, _conflictsComputed) = (ScopeOn(held, fresh, snapshot), true, false);
+            lock (_lock) (_scope, _openedUnchecked, _conflictsComputed, _reopenOwed) = (ScopeOn(held, fresh, snapshot), true, false, false);
         }
         PublishStatus();
         return null;
@@ -1008,7 +1020,11 @@ internal sealed class Indexer : IDisposable
         OpenScope? leaving;
         using (_gate.Enter())
         {
-            lock (_lock) leaving = DetachCurrent();
+            lock (_lock)
+            {
+                leaving = DetachCurrent();
+                _reopenOwed |= invalidation is not null;
+            }
             _filter.DropWhenOutside(snapshot);
         }
         if (!_storeFactory.Close(leaving?.Store, snapshot.InstanceRoot))
@@ -1040,6 +1056,7 @@ internal sealed class Indexer : IDisposable
                 _closedForRebuild = null;
                 _scope = scope;
                 _openedUnchecked = true;
+                _reopenOwed = false;
             }
             fresh = null;
         }
