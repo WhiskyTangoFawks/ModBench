@@ -49,8 +49,8 @@ export type FollowedNarrator = ReconcileNarrator & { hearNow(): Promise<void> };
 
 export function followIndexStatus(deps: IndexStatusDeps): { narrator: FollowedNarrator } & vscode.Disposable {
   const { client, facts, progress, statusBar, registerRepositories, log, reporter } = deps;
-  // common.md, States, stories 2 and 6: a line in the Output for each plugin whose read failed, as mEdit's answer says. A
-  // later read's is told once as it begins, as a document typed into fails again and again.
+  // common.md, States, stories 2 and 6: a line in the Output for each failed read mEdit's answer says. A later read's
+  // is told once as it begins, as a document typed into fails again and again.
   const tellFirst = tellingOnSurface(reporter, 'error');
   const tellLater = tellingOnSurface(reporter, 'error');
   let laterBegan = new Map<string, Told>();
