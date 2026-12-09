@@ -764,37 +764,45 @@ public sealed class PluginReadStateTests : IDisposable
 
     private static readonly string CouldNotRead = $"Could not read this plugin ({PluginFailures.Unparsed().Reason}).";
 
+    public static TheoryData<Outcome, PluginRead, bool> ReadOutcomes => new()
+    {
+        { Outcome.Read, new(ReadStage.Read, null), true },
+        { Outcome.FailedToOpen, new(ReadStage.FirstReadFailed, CouldNotRead), false },
+        { Outcome.ChangedSinceItFailedToOpen, new(ReadStage.NotReadYet, null), false },
+        { Outcome.FirstReadFailed, new(ReadStage.FirstReadFailed, CouldNotRead), true },
+        { Outcome.LaterReadFailed, new(ReadStage.ShowingLastGoodRead, CouldNotRead), true },
+    };
+
     [Theory]
-    [InlineData(Outcome.Read, ReadStage.Read, false, true)]
-    [InlineData(Outcome.FailedToOpen, ReadStage.FirstReadFailed, true, false)]
-    [InlineData(Outcome.ChangedSinceItFailedToOpen, ReadStage.NotReadYet, false, false)]
-    [InlineData(Outcome.FirstReadFailed, ReadStage.FirstReadFailed, true, true)]
-    [InlineData(Outcome.LaterReadFailed, ReadStage.ShowingLastGoodRead, true, true)]
+    [MemberData(nameof(ReadOutcomes))]
     public void APluginRow_CarriesTheStateOfItsRead_TheReasonForItsFailure_AndAHeaderOnlyWhereOneWasRead(
-        Outcome outcome, ReadStage stage, bool failed, bool headerRead)
+        Outcome outcome, PluginRead read, bool headerRead)
     {
         using var index = After(outcome);
 
         var row = Assert.Single(index.Queries.GetPlugins().Value());
 
-        Assert.Equal((new PluginRead(stage, failed ? CouldNotRead : null), headerRead), (row.ReadState, row.Header is not null));
+        Assert.Equal((read, headerRead), (row.ReadState, row.Header is not null));
     }
 
     // Each outcome's read of Fine.esp, alone in the load order.
     private OpenedIndex After(Outcome outcome) => outcome switch
     {
         Outcome.Read => ReconciledFine(),
-        Outcome.FailedToOpen => ReconciledFine(fileHolds: "not a plugin"),
-        Outcome.ChangedSinceItFailedToOpen => Rewritten(ReconciledFine(fileHolds: "not a plugin"), "another thing that is not a plugin"),
+        Outcome.FailedToOpen => ReconciledFineHolding("not a plugin"),
+        Outcome.ChangedSinceItFailedToOpen => Rewritten(ReconciledFineHolding("not a plugin"), "another thing that is not a plugin"),
         Outcome.FirstReadFailed => ReconciledFine(new FailsToOpen(PluginFailures.Unparsed(), atOpen: _ => true)),
         Outcome.LaterReadFailed => ReadAgainAndFailed(ReconciledFine(new FailsToOpen(PluginFailures.Unparsed(), atOpen: opened => opened > 1))),
         _ => throw new ArgumentOutOfRangeException(nameof(outcome)),
     };
 
-    private OpenedIndex ReconciledFine(IPluginAdapter? adapter = null, string? fileHolds = null)
+    private OpenedIndex ReconciledFine(IPluginAdapter? adapter = null) =>
+        Indexes.Reconciled(_fixture.DataFolder, [Named("Fine.esp")], _fixture.InstanceRoot, adapter: adapter);
+
+    private OpenedIndex ReconciledFineHolding(string bytes)
     {
-        if (fileHolds is not null) File.WriteAllText(Named("Fine.esp").Path, fileHolds);
-        return Indexes.Reconciled(_fixture.DataFolder, [Named("Fine.esp")], _fixture.InstanceRoot, adapter: adapter);
+        File.WriteAllText(Named("Fine.esp").Path, bytes);
+        return ReconciledFine();
     }
 
     private OpenedIndex Rewritten(OpenedIndex index, string bytes)
