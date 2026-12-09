@@ -100,10 +100,24 @@ export const NO_SOURCE_FILES: SourceFilesOf = () => undefined;
 /** The facts `sourceFiles` reads that change. */
 export const SOURCE_FILES_READ = { mods: true, paths: true } as const;
 
-/** The files of the source folder the Instance adapter answered for the origin's mod (ADR-0007).
- *  `undefined` for Overwrite and the game folder, which are no mod (ADR-0012). */
+/** The folders the instance holds of an origin: a mod's folder and its source folder (ADR-0007), and Overwrite's
+ *  folder. The game folder is no mod (ADR-0012), and has neither here. */
+export interface OriginFolders { readonly folder: string | undefined; readonly sourceFolder: string | undefined }
+
+export function originFolders(value: Pick<InstanceValue, keyof typeof SOURCE_FILES_READ | 'entryKey'>, origin: string): OriginFolders {
+  return byOrigin<OriginFolders>(origin, {
+    overwrite: { folder: value.paths.overwriteDir, sourceFolder: undefined },
+    data: { folder: undefined, sourceFolder: undefined },
+    mod: (name) => {
+      const mod = modOfOrigin(value, name)?.name ?? name;
+      return { folder: value.paths.modDirs.get(mod), sourceFolder: value.paths.sourceDirs.get(mod) };
+    },
+  });
+}
+
+/** The files of the source folder the Instance adapter answered for the origin's mod (`originFolders`). */
 export function sourceFiles(value: Pick<InstanceValue, keyof typeof SOURCE_FILES_READ | 'entryKey'>, origin: string): SourceFiles | undefined {
-  const folder = byOrigin(origin, { overwrite: undefined, data: undefined, mod: (name) => value.paths.sourceDirs.get(modOfOrigin(value, name)?.name ?? name) });
+  const folder = originFolders(value, origin).sourceFolder;
   return folder === undefined ? undefined : { file: (relativePath) => fileInFolder(folder, relativePath) };
 }
 

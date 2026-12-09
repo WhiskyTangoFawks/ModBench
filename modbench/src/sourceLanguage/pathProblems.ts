@@ -7,7 +7,7 @@ import { answerOf } from '../wire/readFailed';
 import { originAddressOf, pluginAddressKey } from '../wire/pluginAddress';
 import type { FilesChanged } from '../instanceLoader/filesChanged';
 import { addNamed, type PluginRecords } from '../drivingLib/namedPlugins';
-import { askedAgain, positionAt, askingWhenNotLate, settling, type Asked, type Feed } from './feedShape';
+import { askedAgain, failedAsk, positionAt, askingWhenNotLate, settling, type Asked, type FailedAsk, type PluginsAsked, type StatusFeed } from './feedShape';
 import { tellingOnSurface, type Told } from '../drivingLib/tellingOnSurface';
 import { joinedReasons, lastGoodReadMessage, pluginReason, quotedPluginName } from '../wire/reasons';
 import type { ProblemOnFile, ProblemsByFile } from './sourceProblems';
@@ -73,28 +73,30 @@ const merged = (each: Iterable<ProblemsByFile>): ProblemsByFile => {
 
 /** Publishes each path a plugin's source names that no file the game gets or its mod holds answers to. The links feed
  *  tells of a plugin with no source folder. */
-export function feedPathProblems(deps: PathProblemsDeps): Feed {
+export function feedPathProblems(deps: PathProblemsDeps): StatusFeed {
   const { client, reporter, paths, publish, languageStatus } = deps;
   const held = new Map<string, Held>();
-  const failures = new Map<string, string>();
+  const failures = new Map<string, FailedAsk>();
   const tell = tellingOnSurface(reporter, 'warning');
   let shown = 0;
 
-  const unchecked = () => [...held.values()].flatMap(({ answer }) => [
+  const unchecked = (asked: PluginsAsked) => [...held.values()].filter(({ answer }) => asked(answer.plugin)).flatMap(({ answer }) => [
     ...answer.failure == null ? [] : [pluginReason(answer.plugin, answer.failure)],
     ...answer.unread.map((line) => pluginReason(answer.plugin, line)),
   ]);
-  const showStatus = () => {
-    const failed = [...failures.values()][0];
-    if (failed) languageStatus(lastGoodReadMessage([failed]));
-    else languageStatus(unchecked().length > 0 ? `Some paths are not checked: ${joinedReasons(unchecked())}` : undefined);
+  const status = (asked: PluginsAsked = () => true) => {
+    const failed = failedAsk(failures.values(), asked);
+    if (failed) return lastGoodReadMessage([failed]);
+    const reasons = unchecked(asked);
+    return reasons.length > 0 ? `Some paths are not checked: ${joinedReasons(reasons)}` : undefined;
   };
+  const showStatus = () => { languageStatus(status()); };
   const tellStanding = () => {
     const standing: Told[] = [...held].flatMap(([key, { answer }]) => [
       ...answer.unread.map((line) => ({ key: `${key}\n${line}`, message: `The Problems panel does not check every path ${quotedPluginName(answer.plugin)} names.`, why: line })),
       ...answer.failure == null ? [] : [{ key: `${key}\nfailure`, message: `The Problems panel checks only some of the paths ${quotedPluginName(answer.plugin)} names.`, why: answer.failure }],
     ]);
-    tell([...standing, ...[...failures].map(([target, why]) => ({ key: `failed ${target}`, message: 'The Problems panel shows the last paths mEdit answered.', why }))]);
+    tell([...standing, ...[...failures].map(([target, { why }]) => ({ key: `failed ${target}`, message: 'The Problems panel shows the last paths mEdit answered.', why }))]);
   };
   const asks = settling();
   // Each plugin's problems as its answer was last judged; a change that reaches a plugin forgets its own alone.
@@ -158,7 +160,7 @@ export function feedPathProblems(deps: PathProblemsDeps): Feed {
       take(answer, target);
     } catch (error) {
       if (atSubscribe) return;
-      failures.set(target, errorMessage(error));
+      failures.set(target, { plugin, why: errorMessage(error) });
       tellStanding();
       showStatus();
     }
@@ -190,5 +192,5 @@ export function feedPathProblems(deps: PathProblemsDeps): Feed {
     void judge();
   });
   askWanted();
-  return { stop: () => { for (const off of unsubscribe) off(); judging.dispose(); }, settled: asks.settled };
+  return { stop: () => { for (const off of unsubscribe) off(); judging.dispose(); }, settled: asks.settled, status };
 }
