@@ -12,7 +12,7 @@ import { registerBuildEntryPoint } from './buildEntryPoint';
 import { registerUpdateManifestEntryPoint } from './updateManifestEntryPoint';
 import type { Instance } from '../instanceLoader/instance';
 import { feedSourceProblems, type ProblemOnFile, type SourceProblemsDeps } from './sourceProblems';
-import { mergedFeeds } from './feedShape';
+import { mergedFeeds, type PluginsAsked } from './feedShape';
 import { feedPathProblems, type PathProblemsDeps, type PathStanding } from './pathProblems';
 import { feedWorkspaceNotice } from './workspaceNotice';
 
@@ -50,7 +50,8 @@ function diagnosticOf({ message, start, end, clearing }: ProblemOnFile): vscode.
 }
 
 interface SourceLanguage extends vscode.Disposable {
-  messages(): string[];
+  /** The language status's lines, of only the plugins `asked` keeps (`StatusFeed`). */
+  messages(asked?: PluginsAsked): string[];
   /** The line that says mEdit could not take the unsaved plugin source: the one line a read of a record is qualified by. */
   unsavedSourceMessages(): string[];
   problemsCaughtUp(): Promise<void>;
@@ -72,7 +73,6 @@ function languageStatusItem(id: string) {
       item.severity = vscode.LanguageStatusSeverity.Warning;
       item.text = text;
     },
-    text: (): string[] => (item === undefined ? [] : [item.text]),
     dispose: () => { item?.dispose(); },
   };
 }
@@ -91,7 +91,7 @@ function sourceProblems(deps: SourceLanguageDeps): Pick<SourceLanguage, 'dispose
     feedPathProblems({ ...deps, paths: deps.pathStanding, readText: heldOrSavedText, publish: feedOf('paths'), languageStatus: pathStatus.show }),
   ];
   const disposable = new vscode.Disposable(() => { for (const { stop } of feeds) stop(); collection.dispose(); linkStatus.dispose(); pathStatus.dispose(); });
-  return { dispose: () => { disposable.dispose(); }, problemsCaughtUp: async () => { await Promise.all(feeds.map(({ settled }) => settled())); }, messages: () => [...linkStatus.text(), ...pathStatus.text()], unsavedSourceMessages: () => (unsaved === undefined ? [] : [unsaved]) };
+  return { dispose: () => { disposable.dispose(); }, problemsCaughtUp: async () => { await Promise.all(feeds.map(({ settled }) => settled())); }, messages: (asked) => feeds.flatMap(({ status }) => status(asked) ?? []), unsavedSourceMessages: () => (unsaved === undefined ? [] : [unsaved]) };
 }
 
 export function createSourceLanguage(deps: SourceLanguageDeps): SourceLanguage {
@@ -101,5 +101,5 @@ export function createSourceLanguage(deps: SourceLanguageDeps): SourceLanguage {
     handUnsavedPluginSource(deps.client, isPluginSourcePath),
     registerEnumCompletion(deps), problems, workspaceNotice(deps.instance), ...entryPoints,
   );
-  return { dispose: () => { disposable.dispose(); }, messages: () => problems.messages(), unsavedSourceMessages: () => problems.unsavedSourceMessages(), problemsCaughtUp: () => problems.problemsCaughtUp() };
+  return { dispose: () => { disposable.dispose(); }, messages: (asked) => problems.messages(asked), unsavedSourceMessages: () => problems.unsavedSourceMessages(), problemsCaughtUp: () => problems.problemsCaughtUp() };
 }
