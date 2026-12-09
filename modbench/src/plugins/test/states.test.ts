@@ -44,7 +44,6 @@ function editing() {
 
 const AOfModA = { name: 'A.esp', origin: 'ModA' };
 const BOfModA = { name: 'B.esp', origin: 'ModA' };
-const BAD = { name: 'Bad.esp', origin: 'ModA', reason: 'RACE parse' };
 const B_FAILS = [pluginMetadataFixture(AOfModA), failedFirst('RACE parse', BOfModA)];
 const FAILED_B = { severity: 'error', message: 'Failed to read "B.esp" (ModA).', detail: 'RACE parse' };
 const OPENS = 'opens on modbench.pluginListTree';
@@ -481,9 +480,11 @@ describe('a reconcile that reached Ready, reported and then applied whoever star
   it('counts what reached the tree against the snapshot\'s total in the Output', async () => {
     const made = following();
 
-    await made.tell({ total: 42, indexed: [AOfModA, BOfModA], failures: [BAD] });
+    made.client.setQueryAnswer('getPlugins', B_FAILS);
 
-    await settled(() => { expect(made.handOffs()).toEqual(['[loadOrder] applying reconciled load order to tree: 2 in the load order, 1 failed, of 42 plugins']); });
+    await made.tell({ total: 42, indexed: [AOfModA], failures: [{ ...BOfModA, reason: 'RACE parse' }] });
+
+    await settled(() => { expect(made.handOffs()).toEqual(['[loadOrder] applying reconciled load order to tree: 1 in the load order, 1 failed, of 42 plugins']); });
   });
 });
 
@@ -509,6 +510,8 @@ describe('what a row expands into (plugins.md, States, stories 2-4 and 6)', () =
     ['a tick holding nothing', (facts) => facts.indexed(), INDEXING, INDEXING],
     ['an answer that B\'s first read failed', failedB, RECORDS, errorOf('Malformed record')],
     ['a tick that indexed B after its answer failed', inOrder(failedB, (facts) => facts.indexed({ indexed: [A, B] })), RECORDS, RECORDS],
+    ['a tick that leaves out B, whose rows a failed read left standing',
+      inOrder((facts) => facts.indexed(), (facts) => facts.changed([held(), failedLater('Malformed record', B)]), (facts) => facts.indexed({ indexed: [A] })), RECORDS, RECORDS],
     ['mEdit unreachable', inOrder(heldAOnly, (facts) => facts.unreachable()), RECORDS, errorOf('mEdit is disconnected.')],
     ['another window holds the record index', inOrder(heldAOnly, (facts) => facts.refused(HELD_ELSEWHERE)), errorOf(HELD_ELSEWHERE.message), errorOf(HELD_ELSEWHERE.message)],
     ['the snapshot failed', inOrder(heldAOnly, (facts) => facts.refused(FAILED_INDEX)), RECORDS, errorOf(FAILED_INDEX.message)],

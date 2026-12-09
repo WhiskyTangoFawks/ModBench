@@ -1,23 +1,23 @@
 import { factsOver, type Shown } from '../../test/support/pluginsOver';
 import type { PluginLoadFailure, PluginMetadata } from '../../client';
-import { type PluginFacts, pluginMetadataFixture } from '../../test/support/fixtures';
+import { type PluginAnswer, pluginMetadataFixture } from '../../test/support/fixtures';
 
 export const A = { name: 'A.esp', origin: 'SomeMod' };
 export const B = { name: 'B.esp', origin: 'SomeMod' };
 export type Facts = ReturnType<typeof factsOver>;
 export type Tell = (facts: Facts) => Promise<void>;
 export type RowScene = readonly [readonly Shown[], Tell, string?];
-export const held = (overrides: PluginFacts = {}): PluginMetadata => pluginMetadataFixture({ name: 'A.esp', hasPluginSource: true, ...overrides });
+export const held = (overrides: PluginAnswer = {}): PluginMetadata => pluginMetadataFixture({ name: 'A.esp', hasPluginSource: true, ...overrides });
 export const failure = (reason: string, address = A): PluginLoadFailure => ({ ...address, reason });
 /** mEdit's answer for a plugin whose first read failed: no read opened it, and it has no rows. */
 export const failedFirst = (reason: string, address = A): PluginMetadata =>
   pluginMetadataFixture({ ...address, header: null, readState: { stage: 'FirstReadFailed', reason } });
 /** mEdit's answer for a plugin whose read failed after its rows stood. */
-export const failedLater = (reason: string, overrides: PluginFacts = {}): PluginMetadata =>
+export const failedLater = (reason: string, overrides: PluginAnswer = {}): PluginMetadata =>
   held({ readState: { stage: 'ShowingLastGoodRead', reason }, ...overrides });
 export const missingMaster = (ghost: string) => `"${ghost}" is a master of "A.esp", and is missing or not active.`;
 export const MASTER_FLAG_LINE = 'Error: "A.esp" loads as a master, by its master flag or its extension, so the game loads it before "B.esp", not where plugins.txt lists it.';
-export const masterFlagAfterB = (overrides: PluginFacts = {}): RowScene => [[B, A], (facts) => facts.reconciled([held({ isMaster: true, ...overrides }), held(B)])];
+export const masterFlagAfterB = (overrides: PluginAnswer = {}): RowScene => [[B, A], (facts) => facts.reconciled([held({ isMaster: true, ...overrides }), held(B)])];
 
 export async function over([shown, tell, masterlist]: RowScene): Promise<Facts> {
   const facts = factsOver(shown, { masterlist });

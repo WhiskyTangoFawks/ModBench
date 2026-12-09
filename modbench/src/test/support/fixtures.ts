@@ -12,11 +12,11 @@ type ListenerThrows = Parameters<typeof createMEditClient>[0]['listenerThrows'];
 type HeaderFacts = NonNullable<PluginMetadata['header']>;
 
 /** What a test says of a plugin row: any wire member, and its header's facts as though they were the row's own. */
-export type PluginFacts = Partial<PluginMetadata> & Partial<HeaderFacts>;
+export type PluginAnswer = Partial<PluginMetadata> & Partial<HeaderFacts>;
 
 /** A `PluginMetadata` with every required wire member at its neutral value, read whole — a test naming only
  *  the fields it cares about needs no cast to reach the wire type. `header: null` is a plugin no read opened. */
-export function pluginMetadataFixture({ isLight = false, isMaster = false, isBlueprint = false, masters = [], description, ...overrides }: PluginFacts & { name: string }): PluginMetadata {
+export function pluginMetadataFixture({ isLight = false, isMaster = false, isBlueprint = false, masters = [], description, ...overrides }: PluginAnswer & { name: string }): PluginMetadata {
   return {
     path: `/data/${overrides.name}`,
     loadOrderIndex: 0,

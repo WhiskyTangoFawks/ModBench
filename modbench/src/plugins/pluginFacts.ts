@@ -376,11 +376,11 @@ export class PluginFacts {
   }
 
   /** What expanding the plugin's row shows, in precedence order (plugins.md, States, stories 2-4
-   *  and 6). */
+   *  and 6). A failed read leaves standing rows a tick does not name (common.md, States, story 6). */
   expansion(address: PluginAddress): Expansion {
     if (this.expansionOverride?.scope === 'everyRow') return { kind: 'error', message: this.expansionOverride.message };
-    if (this.isHeld(address)) return { kind: 'records' };
     const read = this.readStateOf(address);
+    if (this.isHeld(address) || read.kind === 'failedLater') return { kind: 'records' };
     if (read.kind === 'failedFirst') return { kind: 'error', message: read.reason };
     if (this.expansionOverride !== undefined) return { kind: 'error', message: this.expansionOverride.message };
     return { kind: 'indexing' };

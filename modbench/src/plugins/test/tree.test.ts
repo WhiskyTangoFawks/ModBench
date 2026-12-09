@@ -6,7 +6,7 @@ import type * as vscode from 'vscode';
 import { host, ThemeIcon, TreeItemCheckboxState, TreeItemCollapsibleState } from '../../test/support/vscodeHost';
 import { pluginsOver, settle, pluginsOf } from '../../test/support/pluginsOver';
 import { browserClient, childrenOf, soleChild, soleGroup } from './browserRows';
-import { listsForThePluginAsked, pluginMetadataFixture, recordSummaryFixture } from '../../test/support/fixtures';
+import { listsForThePluginAsked, recordSummaryFixture } from '../../test/support/fixtures';
 import type { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { changeNamesPlugin } from '../../test/support/says';
 import type { InstanceValue } from '../../instanceLoader/instance';
@@ -17,6 +17,7 @@ import { pluginArgumentOf } from '../../drivingLib/argument';
 import { present } from '../../ports/present';
 import { UNLIMITED_RECORDS, type PluginAddress } from '../../client';
 import { NO_PLUGINS_MESSAGE, SOME_MOD, Scene, filtersRecords, heldNamed, kindOf, labelOf, linesOf, moves, movesOf, nameOf, scene, valueOf } from './treeScene';
+import { failedFirst } from './rowStatusScene';
 import { PLUGIN0, WORLDSPACE_OF_M, badgeOf, browsing, containerRowOver, interiorCell, interiorCellRow, interiorCellsBeneath, makeClient, makeContainerChild, makeRecord, oneSubBlock, rowsBeneath } from './recordScene';
 
 function openedArguments(row: vscode.TreeItem): unknown {
@@ -231,7 +232,7 @@ describe('a plugin row\'s expander follows its line, not what mEdit holds', () =
 
   it('never abandons the row: it stays collapsible, but expands to the error node — it will never be indexed', async () => {
     const made = scene(valueOf(linesOf('A.esp')));
-    await made.reconciled([pluginMetadataFixture({ name: 'A.esp', origin: SOME_MOD, header: null, readState: { stage: 'FirstReadFailed', reason: 'Malformed record' } })]);
+    await made.reconciled([failedFirst('Malformed record')]);
 
     const [item] = await made.items();
 

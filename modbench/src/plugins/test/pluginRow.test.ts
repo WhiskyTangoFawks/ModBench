@@ -5,7 +5,7 @@ vi.mock('vscode', () => import('../../test/support/vscodeHost'));
 import { host, EventEmitter, ThemeColor, ThemeIcon, TreeItemCheckboxState, TreeItemCollapsibleState } from '../../test/support/vscodeHost';
 import { deferred, factsOver, settle, type Shown, indexedOver, pluginsOver } from '../../test/support/pluginsOver';
 import type { PluginAddress, PluginDiagnosisReport, PluginMetadata, PluginLoadFailure, WorkingTreeStatesBeneath } from '../../client';
-import { type PluginFacts, pluginMetadataFixture, recordTypeCountFixture } from '../../test/support/fixtures';
+import { type PluginAnswer, pluginMetadataFixture, recordTypeCountFixture } from '../../test/support/fixtures';
 import { holdsLoadOrder, holdsNoLoadOrder, changeNamesPlugin } from '../../test/support/says';
 import type { ReadFailed } from '../../wire/readFailed';
 import { settled } from '../../test/support/eventually';
@@ -50,7 +50,7 @@ const diagnosis = (text: string, address = A, repairedWith: PluginAddress[] | nu
 const LOAD_AFTER_LINE = 'Warning: "A.esp" loads before "B.esp", and should load after it.';
 const A_AFTER_B = "plugins:\n  - name: 'A.esp'\n    after: ['B.esp']\n";
 const nothing: RowScene = [[A], () => Promise.resolve()];
-const reconciledWith = (overrides: PluginFacts): RowScene => [[A], (facts) => facts.reconciled([held(overrides)])];
+const reconciledWith = (overrides: PluginAnswer): RowScene => [[A], (facts) => facts.reconciled([held(overrides)])];
 const failed: RowScene = [[A], (facts) => facts.reconciled([failedFirst('Malformed record')])];
 const lackingMasters = (...ghosts: string[]): RowScene => [[A], (facts) => facts.reconciled([held({ masters: ghosts })])];
 const loadsBeforeB: RowScene = [[A, B], (facts) => facts.reconciled([held(), held(B)]), A_AFTER_B];
@@ -628,8 +628,8 @@ describe('a name under two origins reads its own plugin', () => {
   const MOD_A = { name: 'Shared.esp', origin: 'ModA' };
   const MOD_B = { name: 'Shared.esp', origin: 'ModB' };
   const THIRD = { name: 'Shared.esp', origin: 'SomeOtherMod' };
-  const sharedAt = (origin: string, overrides: PluginFacts = {}) => pluginMetadataFixture({ name: 'Shared.esp', origin, hasPluginSource: true, ...overrides });
-  const bothHeld = (modB: PluginFacts, told = {}): Tell => (facts) => facts.reconciled([sharedAt('ModA'), sharedAt('ModB', modB)], told);
+  const sharedAt = (origin: string, overrides: PluginAnswer = {}) => pluginMetadataFixture({ name: 'Shared.esp', origin, hasPluginSource: true, ...overrides });
+  const bothHeld = (modB: PluginAnswer, told = {}): Tell => (facts) => facts.reconciled([sharedAt('ModA'), sharedAt('ModB', modB)], told);
   const CLEAN = { description: undefined, icon: undefined, tooltip: ['Shared.esp', 'ModA'], editable: true, expansion: RECORDS };
 
   it.each<[string, readonly Shown[], Tell, Record<string, unknown>]>([
