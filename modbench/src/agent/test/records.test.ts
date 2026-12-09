@@ -169,7 +169,7 @@ describe('the agent server, given an instance value', () => {
       ['Overwrite', { paths: ['/i/overwrite'] }, ['Late.esp (overwrite/)']],
       ['a folder that holds every plugin\'s folder', { paths: ['/i'] }, PLUGINS.map(pluginRowName)],
       ['no paths: every plugin', {}, PLUGINS.map(pluginRowName)],
-    ])('name only the plugins whose folders overlap the paths, given %s', async (_label, args, lines) => {
+    ])('name the plugins the paths reach, given %s', async (_label, args, lines) => {
       expect((await blocksOf(args)).slice(1)).toEqual(lines);
     });
 

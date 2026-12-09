@@ -540,10 +540,10 @@ describe('the language status lines an agent reads, of the plugins it asks about
     expect(language.messages(about)).toEqual(lines);
   });
 
-  it('name a failed ask of one plugin only when that plugin is asked about', async () => {
+  it.each(['getPluginProblems', 'getPluginFilePaths'] as const)('name a failed %s of one plugin only when that plugin is asked about', async (query) => {
     const { client, language, problems } = notes();
     await problems();
-    client.setQueryFailureOnce('getPluginProblems', { failed: 'timed-out' });
+    client.setQueryFailureOnce(query, { failed: 'timed-out' });
 
     client.change([{ plugin: SAME_NAME, keys: [REFERRER] }]);
 
