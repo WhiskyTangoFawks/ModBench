@@ -64,6 +64,9 @@ internal sealed class Indexer : IDisposable
     private readonly Lock _lock = new();
     // Written under _lock, and detached only under the write gate, so a write handed the store finishes before it closes.
     private volatile OpenScope? _scope;
+    // Guarded by _lock. A fault closed the store and no reopen has opened one since, so an open that fails is a
+    // failed reopen.
+    private bool _reopenOwed;
 
     // The reconcile's own progress. Guarded by _lock: written by the reconciling thread as each
     // plugin lands, read by whoever asks for Status meanwhile.
@@ -81,9 +84,17 @@ internal sealed class Indexer : IDisposable
         get { lock (_lock) return _closedForRebuild is not null; }
     }
     private IReadOnlyList<PluginLoadFailure> _collisionFailures = [];
-    private sealed record Standing(long Version, string? HeldElsewhere, string? Failure, string? ReReadFailure)
+    // Retried: the refusals a reconcile begun with no store open clears, shown until it opens one or ends (plugins.md,
+    // States, story 6).
+    private sealed record Standing(long Version, string? HeldElsewhere, string? Failure, string? ReReadFailure, Standing? Retried = null)
     {
         public Standing WithoutRefusals() => this with { HeldElsewhere = null, Failure = null, ReReadFailure = null };
+
+        public Standing Retrying()
+        {
+            var cleared = WithoutRefusals();
+            return cleared == this ? this : cleared with { Retried = this };
+        }
     }
 
     // Replaced whole under _lock, never edited in place, so a reader sees a version with its own refusals.
@@ -367,9 +378,10 @@ internal sealed class Indexer : IDisposable
             held = new LoadOrderStatus(state, _plannedCount, _activeCount, [.. _indexed], _conflictsComputed, standing, Version: _standing.Version, Validating: ValidationAsked());
         }
 
-        if (_standing.HeldElsewhere is { } heldElsewhere)
+        var shown = current is null && _standing.Retried is { } retried ? retried : _standing;
+        if (shown.HeldElsewhere is { } heldElsewhere)
             return held with { State = LoadOrderState.HeldElsewhere, Message = heldElsewhere };
-        if ((_standing.Failure ?? _standing.ReReadFailure) is { } failure)
+        if ((shown.Failure ?? shown.ReReadFailure) is { } failure)
             return held with { State = LoadOrderState.Failed, Message = failure };
         return held;
     }
@@ -705,6 +717,14 @@ internal sealed class Indexer : IDisposable
         _overtaken.Clear();
         try
         {
+            bool opened, failed;
+            lock (_lock) (opened, failed) = (_scope is not null, (_standing.Failure ?? _standing.ReReadFailure) is not null);
+            // plugins.md, States, story 6: the next change tries a failed open again.
+            if (!opened)
+            {
+                if (failed) AskReconcile();
+                return;
+            }
             var failure = ValidationFailure(() => read.UnionWith(ValidateNamed(named, files)), CancellationToken.None, out var busy);
             moved = Swap(standing => standing with { ReReadFailure = failure });
             unread = NotReadBecause(failure ?? (busy ? Busy : null));
@@ -840,9 +860,9 @@ internal sealed class Indexer : IDisposable
                     snapshot.DataFolderPath, snapshot.InstanceRoot, snapshot.Plugins.Count, snapshot.GameRelease);
             }
 
-            // A fresh attempt starting: whatever the previous attempt's own refusal set is stale the
-            // moment this one is asked for, whichever way this one goes.
-            progressed = Swap(standing => standing.WithoutRefusals());
+            // A fresh attempt starting: the previous attempt's refusals are stale whichever way this one goes.
+            // With no store open they show, as Retried, until this attempt opens one or ends.
+            progressed = Swap(standing => _scope is null ? standing.Retrying() : standing.WithoutRefusals());
             token = BeginReconcile();
             if (EnsureScope(snapshot, out heldElsewhere, out failure) is not { } scope)
             {
@@ -886,10 +906,12 @@ internal sealed class Indexer : IDisposable
                         {
                             Version = Math.Max(standing.Version, version),
                             Failure = failure ?? standing.Failure,
+                            Retried = null,
                         });
                     }
                     if (swapped || progressed || Untold()) PublishStatus();
                 }
+                else Swap(standing => standing with { Retried = null });
             }
             finally { ExitExclusive(); }
         }
@@ -934,6 +956,7 @@ internal sealed class Indexer : IDisposable
             {
                 current = _scope;
                 _scope = null;
+                _reopenOwed |= current is not null;
             }
         }
         if (current is null) return null;
@@ -946,7 +969,7 @@ internal sealed class Indexer : IDisposable
         {
             var fresh = CreateStore(snapshot, held, out var heldElsewhere);
             if (fresh is null) return $"{NotReopened}: {heldElsewhere}";
-            lock (_lock) (_scope, _openedUnchecked, _conflictsComputed) = (ScopeOn(held, fresh, snapshot), true, false);
+            lock (_lock) (_scope, _openedUnchecked, _conflictsComputed, _reopenOwed) = (ScopeOn(held, fresh, snapshot), true, false, false);
         }
         PublishStatus();
         return null;
@@ -1006,14 +1029,20 @@ internal sealed class Indexer : IDisposable
             }
         }
         OpenScope? leaving;
+        bool reopening;
         using (_gate.Enter())
         {
-            lock (_lock) leaving = DetachCurrent();
+            lock (_lock)
+            {
+                leaving = DetachCurrent();
+                _reopenOwed |= invalidation is not null;
+                reopening = _reopenOwed;
+            }
             _filter.DropWhenOutside(snapshot);
         }
         if (!_storeFactory.Close(leaving?.Store, snapshot.InstanceRoot))
         {
-            failure = invalidation is null ? NotReopenedUndrained : NotReopenedAfter(invalidation, NotReopenedUndrained);
+            failure = NotReopenedWith(NotReopenedUndrained);
             return null;
         }
 
@@ -1040,13 +1069,14 @@ internal sealed class Indexer : IDisposable
                 _closedForRebuild = null;
                 _scope = scope;
                 _openedUnchecked = true;
+                _reopenOwed = false;
             }
             fresh = null;
         }
-        catch (Exception ex) when (invalidation is not null && ex is not OperationCanceledException)
+        catch (Exception ex) when (reopening && ex is not OperationCanceledException)
         {
             _logger.LogError(ex, "Reopening the record index failed");
-            failure = NotReopenedAfter(invalidation, NotReopenedBecause(ex));
+            failure = NotReopenedWith(NotReopenedBecause(ex));
             return null;
         }
         finally
@@ -1059,6 +1089,8 @@ internal sealed class Indexer : IDisposable
         }
         PublishStatus();
         return scope;
+
+        string NotReopenedWith(string notReopened) => invalidation is null ? notReopened : NotReopenedAfter(invalidation, notReopened);
     }
 
     // The diff is computed first and without side effects, so a snapshot that moves nothing writes nothing and publishes no status.

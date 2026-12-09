@@ -354,6 +354,18 @@ public sealed class InstanceRootIndexFileTests : GatedUnofficialPatch
     }
 
     [Fact]
+    public async Task AnIndexThatFailedToOpen_IsOpenedByTheNextNamedChange()
+    {
+        var gone = Path.Combine(_fixture.InstanceRoot, "no-such-instance");
+        Reconcile(gone);
+        Directory.CreateDirectory(gone);
+
+        await _index.NamedChange(Key);
+
+        _index.ReadyWithNoMessage();
+    }
+
+    [Fact]
     public void AnIndexThatFailedToOpen_StillAnswersEveryPluginOfTheLoadOrderItHolds_AsPending()
     {
         Reconcile(Path.Combine(_fixture.InstanceRoot, "no-such-instance"));
@@ -431,12 +443,14 @@ public sealed class UnreopenableIndexFileTests : IDisposable
     private bool _otherWindowTakesTheFile;
     private ForeignIndexHolder? _otherWindow;
     private bool _indexFolderLocked;
+    private Action<string>? _logged;
 
     public UnreopenableIndexFileTests()
     {
         _loggers = LoggerFactory.Create(b => b.SetMinimumLevel(LogLevel.Debug).AddProvider(new CollectingLoggerProvider([], entry =>
         {
-            if (Volatile.Read(ref _otherWindowTakesTheFile) && entry.Message.StartsWith("Initializing record index", StringComparison.Ordinal))
+            Volatile.Read(ref _logged)?.Invoke(entry.Message);
+            if (Volatile.Read(ref _otherWindowTakesTheFile) && entry.Message.StartsWith(Initializing, StringComparison.Ordinal))
                 _otherWindow ??= ForeignIndexHolder.Hold(IndexFiles.In(_fixture.InstanceRoot));
         })));
         _index = Indexes.Open(_holder, new AbortingDuckDbsCheckpoint(_fixture.InstanceRoot, Aborted, nthRead: 2), _loggers, _notifications);
@@ -472,6 +486,87 @@ public sealed class UnreopenableIndexFileTests : IDisposable
         var before = _notifications.Notifications.Count;
 
         NextCheckSaysTheReopenFailed(before);
+    }
+
+    [Fact, Kind(Kinds.Posix)]
+    public async Task AStoreInvalidatedBeforeANamedChange_WhoseReopenFails_StillFailsTheStatus_AfterTheNextNamedChange()
+    {
+        ReopenFailsOnANamedChange();
+        var before = _notifications.Notifications.Count;
+
+        await NextNamedChange();
+
+        Waits.Reached(() => Told(before).Count > 0, "a status told after the named change");
+        Assert.All(Told(before), told => Assert.True(SaysTheReopenFailed(told), $"{told.State}: {told.Message}"));
+    }
+
+    [Fact, Kind(Kinds.Posix)]
+    public async Task WhileTheNextNamedChangeTriesAFailedReopenAgain_TheStatusStillSaysTheReopenFailed()
+    {
+        ReopenFailsOnANamedChange();
+        var before = _notifications.Notifications.Count;
+        List<LoadOrderStatus> asTheStoreOpens = [];
+        Volatile.Write(ref _logged, message =>
+        {
+            if (message.StartsWith(Initializing, StringComparison.Ordinal)) lock (asTheStoreOpens) asTheStoreOpens.Add(_index.Status);
+        });
+
+        await NextNamedChange();
+
+        Waits.Reached(() => Told(before).Count > 0, "a status told after the named change");
+        LoadOrderStatus opening;
+        lock (asTheStoreOpens) opening = Assert.Single(asTheStoreOpens);
+        Assert.True(SaysTheReopenFailed(opening), $"{opening.State}: {opening.Message}");
+    }
+
+    [Fact, Kind(Kinds.Posix)]
+    public async Task ARebuildThatStopsTheRetryOfAFailedReopen_ShowsItsOwnFailure()
+    {
+        ReopenFailsOnANamedChange();
+        FileModes.Set(_indexFolder, "700");
+        var gone = Path.Combine(_fixture.InstanceRoot, "no-such-instance");
+        var stopping = new TaskCompletionSource();
+        Task<StoreRebuildRefused?>? rebuild = null;
+        Volatile.Write(ref _logged, message =>
+        {
+            if (message.StartsWith("Asked the reconcile in flight to stop", StringComparison.Ordinal)) stopping.TrySetResult();
+            else if (message.StartsWith(Initializing, StringComparison.Ordinal) && Volatile.Read(ref rebuild) is null)
+            {
+                Volatile.Write(ref rebuild, Task.Run(() => _index.Queries.RebuildStore(GameRelease.Fallout4, gone)));
+                Waits.Signalled(stopping.Task.Wait, "the rebuild asking the retry to stop");
+            }
+        });
+
+        await NextNamedChange();
+
+        Waits.Reached(() => Volatile.Read(ref rebuild) is not null, "the rebuild");
+        Assert.Null(await rebuild.Require());
+        Assert.Equal(LoadOrderState.Failed, _index.Status.State);
+        Assert.Contains(gone, _index.Status.Message, StringComparison.Ordinal);
+    }
+
+    [Fact, Kind(Kinds.Posix)]
+    public async Task AReopenThatFailedOnANamedChange_IsTriedAgainByTheNextNamedChange_WhichClearsTheFailure()
+    {
+        ReopenFailsOnANamedChange();
+        FileModes.Set(_indexFolder, "700");
+
+        await NextNamedChange();
+
+        _index.ReadyWithNoMessage();
+    }
+
+    [Fact, Kind(Kinds.Posix)]
+    public async Task AReopenThatFailedDuringACheck_IsTriedAgainByTheNextNamedChange_WhichClearsTheFailure()
+    {
+        IndexFiles.Invalidate(_fixture.InstanceRoot);
+        LockIndexFolder();
+        NextCheckSaysTheReopenFailed(_notifications.Notifications.Count);
+        FileModes.Set(_indexFolder, "700");
+
+        await NextNamedChange();
+
+        _index.ReadyWithNoMessage();
     }
 
     [ForeignIndexHolderFact]
@@ -510,11 +605,29 @@ public sealed class UnreopenableIndexFileTests : IDisposable
 
     private void NextCheckSaysTheReopenFailed(int before) =>
         _index.NextCheckThatMayFailUnsettledUntil(
-            () => _notifications.Since(before).Any(n => n is LoadOrderStatusNotification { Status: { State: LoadOrderState.Failed, Message: { } message } }
-                && message.Contains("FATAL Error", StringComparison.Ordinal)
-                && message.Contains("mEdit's record index was not reopened: ", StringComparison.Ordinal)
-                && message.Contains("index.duckdb", StringComparison.Ordinal)),
+            () => Told(before).Any(status => SaysTheReopenFailed(status) && status.Message is { } message && message.Contains("FATAL Error", StringComparison.Ordinal)),
             "a Failed status saying the reopen failed, naming the fatal error and the index file");
+
+    private void ReopenFailsOnANamedChange()
+    {
+        IndexFiles.Invalidate(_fixture.InstanceRoot);
+        LockIndexFolder();
+        var before = _notifications.Notifications.Count;
+        _index.SignalChange([_fixture.Plugins.Single().Key]);
+        Waits.Reached(() => Told(before).Any(SaysTheReopenFailed), "a Failed status saying the reopen failed");
+    }
+
+    private const string Initializing = "Initializing record index";
+
+    private Task NextNamedChange() => _index.NamedChange(_fixture.Plugins.Single().Key);
+
+    private List<LoadOrderStatus> Told(int before) =>
+        [.. _notifications.Since(before).OfType<LoadOrderStatusNotification>().Select(n => n.Status)];
+
+    private static bool SaysTheReopenFailed(LoadOrderStatus status) =>
+        status is { State: LoadOrderState.Failed, Message: { } message }
+        && message.Contains("mEdit's record index was not reopened: ", StringComparison.Ordinal)
+        && message.Contains("index.duckdb", StringComparison.Ordinal);
 
     private void NextCheckIsHeldElsewhere(int before)
     {
