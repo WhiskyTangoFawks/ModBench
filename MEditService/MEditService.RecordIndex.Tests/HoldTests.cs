@@ -678,6 +678,7 @@ public sealed class WritesLandBetweenLongWorkTests : IDisposable
     [Fact]
     public async Task ACheck_LandsThePluginsItValidatesWithinTheTimeTogether()
     {
+        _clock.StandStill();
         PluginBinaries.Touch(Plugin(First).Path);
         PluginBinaries.Touch(Plugin(Second).Path);
         var before = _notifications.Notifications.Count;
