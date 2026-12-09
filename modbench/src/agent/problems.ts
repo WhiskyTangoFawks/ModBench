@@ -3,7 +3,6 @@ import * as vscode from 'vscode';
 import { z } from 'zod';
 import { PROBLEM_SOURCE } from '../drivingLib/modbenchDiagnostic';
 import { Refusal } from '../drivingLib/refusal';
-import type { InstanceValue } from '../instanceLoader/instance';
 import { originFolders } from '../instanceLoader/loadOrderSnapshot';
 import { AGENT_GESTURES } from './gestures';
 import type { PluginsAsked } from './source';
@@ -46,7 +45,7 @@ export const PROBLEMS = {
   name: 'list_problems',
   input: INPUT,
   /** The plugins whose mod or source folder holds a path `args` names, or lies inside one; every plugin when it names none. */
-  asked: (value: Pick<InstanceValue, 'mods' | 'paths' | 'entryKey'>, args: unknown): PluginsAsked | undefined => {
+  asked: (value: Parameters<typeof originFolders>[0], args: unknown): PluginsAsked | undefined => {
     const paths = z.object(INPUT).safeParse(args).data?.paths?.map(keyOf);
     if (paths === undefined) return undefined;
     return ({ origin }) => {
