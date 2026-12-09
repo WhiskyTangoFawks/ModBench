@@ -45,6 +45,7 @@ function editing() {
 const AOfModA = { name: 'A.esp', origin: 'ModA' };
 const BOfModA = { name: 'B.esp', origin: 'ModA' };
 const B_FAILS = [pluginMetadataFixture(AOfModA), failedFirst('RACE parse', BOfModA)];
+const B_FAILS_LATER = [pluginMetadataFixture(AOfModA), failedLater('RACE parse', BOfModA)];
 const FAILED_B = { severity: 'error', message: 'Failed to read "B.esp" (ModA).', detail: 'RACE parse' };
 const OPENS = 'opens on modbench.pluginListTree';
 const HELD_IN_ANOTHER_WINDOW = { kind: 'heldElsewhere', message: 'This instance\'s index is open in another Modbench window.' } as const;
@@ -551,7 +552,7 @@ describe('a reconcile that reached Ready, reported and then applied whoever star
 
   it('tells a plugin whose rows a failed read took away as a first read that failed, leaving a later read\'s failure to mEdit\'s own line', async () => {
     const made = following();
-    made.client.setQueryAnswer('getPlugins', [pluginMetadataFixture(AOfModA), failedLater('RACE parse', BOfModA)]);
+    made.client.setQueryAnswer('getPlugins', B_FAILS_LATER);
     await made.tell(ready(1));
     await handedOver(made, 1);
     const toldWhileRowsStood = [...made.reporter.shownFailures];
@@ -578,7 +579,7 @@ describe('a reconcile that reached Ready, reported and then applied whoever star
 
   it.each<[string, PluginMetadata[], string]>([
     ['a first read that failed as failed', B_FAILS, '1 in the load order, 1 failed'],
-    ['a later read that failed as in the load order, its rows held', [pluginMetadataFixture(AOfModA), failedLater('RACE parse', BOfModA)], '2 in the load order, 0 failed'],
+    ['a later read that failed as in the load order, its rows held', B_FAILS_LATER, '2 in the load order, 0 failed'],
   ])('counts what reached the tree against the snapshot\'s total in the Output, %s', async (_case, answer, counted) => {
     const made = following();
 
