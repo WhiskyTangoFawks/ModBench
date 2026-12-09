@@ -2217,6 +2217,50 @@ file static class RawRecordFlags
     internal const int Bit9 = 0x0200, Deleted = 0x0020, Persistent = 0x0400, InitiallyDisabled = 0x0800, PartialForm = 0x4000, OffLimits = 0x20000, Compressed = 0x40000;
 }
 
+public sealed class EditOfAPluginNoBuildHasMadeTests : IDisposable
+{
+    private const string Mod = "NeverBuilt";
+    private static readonly ModKey Unbuilt = ModKey.FromFileName("Unbuilt.esp");
+    private static readonly PluginAddress Plugin = new(Unbuilt.FileName, Mod);
+    private static readonly Npc Npc = new(new FormKey(Unbuilt, 0x800), Fallout4Release.Fallout4) { EditorID = "UnbuiltNpc" };
+
+    private readonly ScratchDirectory _instance = new("medit-edit-unbuilt-");
+    private readonly LoadOrderHolder _holder = new();
+    private readonly HandedWrites _index = HandedWrites.Create();
+    private readonly IServiceProvider _service;
+    private readonly string _sourceFolder;
+
+    public EditOfAPluginNoBuildHasMadeTests()
+    {
+        _service = TestEditService.Over(_holder, index: _index.Queries);
+        _sourceFolder = Directory.CreateDirectory(Path.Combine(_instance, "mods", Mod)).FullName;
+        TestAdapters.Source().Init(_sourceFolder, [(
+            (IReadOnlyList<TreeFile>)[
+                new TreeFile(DocumentFileNames.Root, HeaderDocument.Write(new Fallout4Mod(Unbuilt, Fallout4Release.Fallout4))),
+                new TreeFile(Path.Combine("Npcs", $"{PluginSourceRoot.Leaf(Npc)}.json"), Encoding.UTF8.GetBytes(RecordTextCodec.SerializeToText(Npc, GameRelease.Fallout4))),
+            ], Plugin)]);
+        var source = new ModSource(Mod, _sourceFolder, _sourceFolder);
+        _index.Registered.Add(source.PluginOf(Unbuilt.FileName));
+        Assert.True(_service.GetRequiredService<PutLoadOrderHandler>().Put(
+            _instance, _instance, GameRelease.Fallout4, [], [], [], [], [], [], [source], Language.English, [])
+            .Holds(out _, out _));
+    }
+
+    public void Dispose() => _instance.Dispose();
+
+    [Fact]
+    public void AnEditOfItsRecord_WritesItsPluginSource()
+    {
+        var result = new TestEditor(_service.GetRequiredService<EditRecordChangesHandler>())
+            .Edit(Plugin, Npc.FormKey.ToString(), SetAt(Json("\"Renamed\""), Member("EditorID")));
+
+        Assert.True(result.Applied, result.Message);
+        Assert.Contains(
+            Directory.EnumerateFiles(Path.Combine(_sourceFolder, PluginSourceRoot.For(Unbuilt.FileName)), "*.json", SearchOption.AllDirectories),
+            file => File.ReadAllText(file).Contains("\"Renamed\"", StringComparison.Ordinal));
+    }
+}
+
 file static class ExteriorCells
 {
     internal const float CellWidth = 4096f;

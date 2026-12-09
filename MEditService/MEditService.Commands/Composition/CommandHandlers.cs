@@ -36,7 +36,8 @@ public static class CommandHandlers
 
         services.AddSingleton(sp => new WriteTargets(
             sp.GetRequiredService<LoadOrderHolder>(),
-            sp.GetRequiredService<ISourceAdapter>()));
+            sp.GetRequiredService<ISourceAdapter>(),
+            sp.GetRequiredService<IQueries>()));
 
         services.AddSingleton(sp => new EditRecordChangesHandler(
             sp.GetRequiredService<WriteTargets>(),

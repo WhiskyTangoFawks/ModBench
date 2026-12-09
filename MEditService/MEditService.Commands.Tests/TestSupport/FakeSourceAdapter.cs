@@ -43,6 +43,8 @@ internal sealed class FakeSourceAdapter : ISourceAdapter
     public bool SourceReads(RegisteredPlugin plugin) =>
         plugin.Provider is PluginProvider.FromMod { SourceFolder: { } sourceFolder } && _mods.TryGetValue(sourceFolder, out var compiledPlugin) && compiledPlugin.SourceReads;
 
+    public Answer<IReadOnlyList<string>, SourceFailure> PluginsWithPluginSourceIn(string sourceFolder) => throw Unreached();
+
     public SourceFailure? WhySourceDoesNotRead(RegisteredPlugin plugin) => throw Unreached();
 
     public string? PluginSourceFolderOf(RegisteredPlugin plugin) => throw Unreached();
@@ -55,6 +57,8 @@ internal sealed class FakeSourceAdapter : ISourceAdapter
     public ISourceRepositoryReads? Over(RegisteredPlugin plugin, GameRelease release) => throw Unreached();
 
     public ISourceRepositoryReads? TreeOf(RegisteredPlugin plugin, GameRelease release) => throw Unreached();
+
+    public Answer<PluginContent, SourceFailure> HeaderOf(RegisteredPlugin plugin, GameRelease release) => throw Unreached();
 
     public ISourceRepository? Open(PluginProvider.FromMod provider, GameRelease release) => throw Unreached();
 

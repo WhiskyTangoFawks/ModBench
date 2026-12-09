@@ -1,4 +1,5 @@
 using System.Text;
+using MEditService.Codec.Schema;
 using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
 using MEditService.RepositoriesLib;
@@ -182,17 +183,29 @@ internal sealed class SourceRepository : ISourceRepository
     {
         var holding = loadOrder.Plugins.Where(plugin => TreeFolderHolding(plugin, fullPath) is not null).ToList();
         if (holding.Count > 0) return new PathAnswer.Touches(holding);
+        List<RegisteredPlugin> unbuilt = [.. loadOrder.ModSources.Select(source => UnbuiltHolding(loadOrder, source, fullPath)).OfType<RegisteredPlugin>()];
+        if (unbuilt.Count > 0) return new PathAnswer.Touches(unbuilt);
         return loadOrder.Plugins
             .Select(plugin => plugin.Provider)
             .OfType<PluginProvider.FromMod>()
             .Select(mod => mod.SourceFolder)
             .OfType<string>()
+            .Concat(loadOrder.ModSources.Select(source => source.SourceFolder))
             .Distinct(StringComparer.Ordinal)
             .Any(sourceFolder => SourceRepositoryLayout.ReadForThePluginsOf(sourceFolder, fullPath)
                 || SourceRepositoryGit.RepositoryHolds(sourceFolder, fullPath))
             ? new PathAnswer.Unnamed()
             : new PathAnswer.Untouched();
     }
+
+    // A tree no plugin file stands for is of the plugin its mod source's build makes (ADR-0012).
+    private static RegisteredPlugin? UnbuiltHolding(LoadOrderSnapshot loadOrder, ModSource source, string fullPath) =>
+        SourceRepositoryLayout.TreeFolderHolding(source.SourceFolder, fullPath) is { } tree
+        && PluginFileName.FaultOf(tree, out _) == PluginFileNameFault.None
+        && loadOrder.Plugin(new PluginAddress(tree, source.Name)) is null
+        && IsSourceMod(source.SourceFolder)
+            ? source.PluginOf(tree)
+            : null;
 
     private static string? TreeFolderHolding(RegisteredPlugin plugin, string fullPath) =>
         plugin.Provider is PluginProvider.FromMod { SourceFolder: { } sourceFolder }

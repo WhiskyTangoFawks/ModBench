@@ -23,9 +23,15 @@ public sealed class LoadOrderTests
 
     private static readonly StampedFile AStrings = new(@"C:\MO2\Fallout4\mods\ModA\Strings\A_en.STRINGS", "1/2/3");
 
+    private static readonly ModSource Source = new("ModS", @"C:\MO2\mods\ModS", @"C:\MO2\source\ModS");
+
     private static LoadOrderSnapshot OfA(
-        PluginAddress[]? loadedWithNoLine = null, StampedFile[]? archives = null, StampedFile[]? stringsFiles = null, Language language = Language.English, int disabledLine = 1) =>
-        new(Data, Instance, GameRelease.Fallout4, [A, Registered("B.esp", "ModB", line: disabledLine)], [A.Key], loadedWithNoLine ?? [], archives ?? [], [], stringsFiles ?? [AStrings], [], language);
+        PluginAddress[]? loadedWithNoLine = null, StampedFile[]? archives = null, StampedFile[]? stringsFiles = null, Language language = Language.English, int disabledLine = 1,
+        ModSource[]? modSources = null) =>
+        new(Data, Instance, GameRelease.Fallout4, [A, Registered("B.esp", "ModB", line: disabledLine)], [A.Key], loadedWithNoLine ?? [], archives ?? [], [], stringsFiles ?? [AStrings], [], language)
+        {
+            ModSources = modSources ?? [],
+        };
 
     public static TheoryData<string, LoadOrderSnapshot> DifferingInOneField => new()
     {
@@ -35,6 +41,7 @@ public sealed class LoadOrderTests
         { "reads its strings file under another stamp", OfA(stringsFiles: [AStrings with { Stamp = "1/2/4" }]) },
         { "shows texts in another strings language", OfA(language: Language.French) },
         { "places its disabled line elsewhere", OfA(disabledLine: 2) },
+        { "names a mod source", OfA(modSources: [Source]) },
     };
 
     [Theory]
@@ -294,5 +301,41 @@ public sealed class LoadOrderTests
         var order = Order([.. plugins.Select(p => Registered(p[0], p[1]))]);
 
         Assert.Equal(reasons, order.CollisionReasons().Select(c => c.Reason));
+    }
+
+    [Fact]
+    public void AModSourcesPluginSource_IsAPluginOfItsMod_WhereItsBuildWritesIt_ThatIsNotActive()
+    {
+        var unbuilt = Source.PluginOf("S.esp");
+
+        var order = OfA(modSources: [Source]).WithPluginSource([unbuilt]);
+
+        Assert.Equal(
+            (Source.Name, Path.Combine(Source.Folder, "S.esp"), (PluginProvider)new PluginProvider.FromMod(Source.Name, Source.Folder, Source.SourceFolder), (PluginLine?)null),
+            (unbuilt.Origin, unbuilt.Path, unbuilt.Provider, unbuilt.Line));
+        Assert.Equal([A, Registered("B.esp", "ModB", line: 1), unbuilt], order.Plugins);
+        Assert.Equal([A], order.Active);
+        Assert.Equal([Source], order.ModSources);
+    }
+
+    [Fact]
+    public void APluginFile_StandsForItsPluginSource()
+    {
+        var built = Source.PluginOf("S.esp") with { Line = new PluginLine(0, NamesIt: true) };
+
+        var order = Order([built], built).WithPluginSource([Source.PluginOf("s.esp")]);
+
+        Assert.Equal([built], order.Plugins);
+    }
+
+    [Fact]
+    public void PluginsDifferingOnlyInCase_StayCollisions_WithPluginSourceListed()
+    {
+        var twins = new[] { Registered("Dup.esp", "ModA"), Registered("dup.esp", "ModA") };
+
+        var order = Order([.. twins]).WithPluginSource([Source.PluginOf("S.esp")]);
+
+        Assert.Equal(twins, order.CollisionReasons().Select(c => c.Plugin));
+        Assert.Equal([Source.PluginOf("S.esp")], order.Plugins);
     }
 }

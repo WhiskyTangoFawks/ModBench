@@ -6,7 +6,7 @@ import type { LoadOrderOutcome, LoadOrderSnapshot, MEditClient, PluginAddress } 
 
 /** What the loader read of the instance for put load order to send. */
 export type LoadOrderSource =
-  | (Pick<LoadOrderSnapshot, 'plugins' | 'active' | 'loadedWithNoLine' | 'stringsFiles' | 'places' | 'gameRelease'> & ArchivesByPlugin & { readonly dataFolder: string })
+  | (Pick<LoadOrderSnapshot, 'plugins' | 'active' | 'loadedWithNoLine' | 'stringsFiles' | 'places' | 'modSources' | 'gameRelease'> & ArchivesByPlugin & { readonly dataFolder: string })
   | { readonly refusal: string }
   | undefined;
 
@@ -34,11 +34,11 @@ export async function putLoadOrder(
   if (!source) return { sent: false };
   if ('refusal' in source) return { sent: false, refusal: source.refusal };
   if (stringsLanguage === undefined) throw new Error('The strings language has no value: package.json declares its default.');
-  const { plugins, loadedWithNoLine, stringsFiles, places, gameRelease, dataFolder } = source;
+  const { plugins, loadedWithNoLine, stringsFiles, places, modSources, gameRelease, dataFolder } = source;
   const active = viewOrder(source);
   const archives = archivesOfPlugins(source, active);
   const snapshot: LoadOrderSnapshot = {
-    plugins, active, loadedWithNoLine, archives, listedArchives: source.listedArchives.map(({ path }) => path), stringsFiles, places, dataFolder,
+    plugins, active, loadedWithNoLine, archives, listedArchives: source.listedArchives.map(({ path }) => path), stringsFiles, places, modSources, dataFolder,
     instanceRoot, gameRelease, stringsLanguage,
   };
   if (!changed(snapshot)) return { sent: false };

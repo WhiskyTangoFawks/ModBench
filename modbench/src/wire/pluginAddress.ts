@@ -5,6 +5,9 @@ export type PluginAddress = components['schemas']['PluginAddress'];
 /** Where a new plugin can live: an enabled mod or Overwrite, with its folder and, for a source mod, its source folder. */
 export type PluginPlace = components['schemas']['PluginPlace'];
 
+/** A mod source (ADR-0012): the mod its build makes, the mod folder the build writes, and the folder that holds it. */
+export type ModSource = components['schemas']['ModSource'];
+
 /** A strings file or archive, with the stamp Mod Management read of it. */
 export type StampedFile = components['schemas']['StampedFile'];
 

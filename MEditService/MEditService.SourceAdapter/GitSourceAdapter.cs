@@ -1,3 +1,5 @@
+using System.Text;
+using MEditService.Codec.Schema;
 using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
 using MEditService.RepositoriesLib;
@@ -22,6 +24,9 @@ public sealed class GitSourceAdapter(UnsavedDocuments unsaved, TimeProvider time
     public IReadOnlyList<PluginSourceHeld> PlacesHoldingPluginSourceOf(IReadOnlyList<PluginPlace> places, string pluginFileName) =>
         [.. places.Select(place => SourceRepository.PluginSourceIn(place, pluginFileName)).OfType<PluginSourceHeld>()];
 
+    public Answer<IReadOnlyList<string>, SourceFailure> PluginsWithPluginSourceIn(string sourceFolder) =>
+        SourceFailure.Answer(() => SourceRepository.IsSourceMod(sourceFolder) ? SourceRepositoryLayout.PluginsIn(sourceFolder) : []);
+
     public SourceFailure? WhySourceDoesNotRead(RegisteredPlugin plugin) => SourceRepository.WhySourceDoesNotRead(plugin);
 
     public string? PluginSourceFolderOf(RegisteredPlugin plugin) =>
@@ -32,6 +37,24 @@ public sealed class GitSourceAdapter(UnsavedDocuments unsaved, TimeProvider time
 
     public ISourceRepositoryReads? TreeOf(RegisteredPlugin plugin, GameRelease release) =>
         SourceReads(plugin) ? Over(plugin, release) : null;
+
+    public Answer<PluginContent, SourceFailure> HeaderOf(RegisteredPlugin plugin, GameRelease release) =>
+        TreeOf(plugin, release) is { } tree
+            ? tree.RecordOf(plugin.Key, PluginHeader.IdentityOf(plugin.Name)).Then(header => SourceFailure.Answer(() => ContentOf(plugin, header, release)))
+            : WhySourceDoesNotRead(plugin) ?? SourceStopException.NotCarried($"No mod source holds plugin source of {plugin.Name}.").Failure;
+
+    private static PluginContent ContentOf(RegisteredPlugin plugin, SourceDocument? header, GameRelease release)
+    {
+        if (header is null) throw SourceStopException.NotCarried($"{plugin.Name}'s plugin source holds no header document.");
+        try
+        {
+            return HeaderDocument.ContentOf(Encoding.UTF8.GetBytes(header.Body), release, plugin.Name);
+        }
+        catch (Exception ex) when (OutOfMemoryOrCancellation.In(ex) is null)
+        {
+            throw SourceStopException.Unreadable($"{plugin.Name}'s header document does not read: {ex.Message}");
+        }
+    }
 
     public ISourceRepository OverFolder(PluginProvider.FromMod provider, GameRelease release) => SourceRepository.Over(provider, release, _memory);
 

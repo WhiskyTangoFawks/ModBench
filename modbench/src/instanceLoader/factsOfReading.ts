@@ -8,14 +8,14 @@ import {
   archivesGameLoads, archivesInLoadOrder, buildLoadOrderRows, loadOrderSnapshotOf, pluginsLoadedWithNoLineOf, snapshotStamper, type ArchiveSources,
   type DataFolderFiles, type LoadOrderPlugin, type LoadOrderPluginLine, type PluginWithNoLine,
 } from './loadOrderSnapshot';
-import { OVERWRITE_ORIGIN } from '../wire/pluginAddress';
+import { OVERWRITE_ORIGIN, type ModSource } from '../wire/pluginAddress';
 import { modNamesOf } from './modName';
 import { buildDownloadedFileRows, modsByInstallationFileName } from './downloadedFileRows';
 import { blueprintLoadsLastIn, loadedWithNoLineOf, nexusDomainForMetaGame, papyrusScriptAt, pluginCompanionRule } from '../tables/gamePaths';
 import { isPluginAtRoot } from '../tables/pluginFile';
 import {
-  fileInFolder, type DataFolderArchives, type DataFolderPlugins, type DownloadedFiles, type GameFolder, type InstanceAdapter, type InstanceReading, type ModFolders,
-  type ModlistEntry, type ModMeta, type OriginFile,
+  fileInFolder, type DataFolderArchives, type DataFolderPlugins, type DownloadedFiles, type GameFolder, type InstanceAdapter, type InstanceReading, type ModFolder,
+  type ModFolders, type ModlistEntry, type ModMeta, type OriginFile,
 } from '../instanceAdapter/instanceAdapter';
 import { sourceModsOf, type SourceMods } from '../manifestAdapter/manifestAdapter';
 import { pluginPlacesOf } from './pluginPlacesOf';
@@ -134,8 +134,18 @@ const noLineOf = (gameRelease: string, creationClub: readonly string[], inData: 
 
 const snapshotOf = (
   plugins: Rows, gameFolder: GameFolder, pluginsLoadedWithNoLine: readonly PluginWithNoLine[] | undefined, modFolders: ModFolders | undefined, entries: readonly ModlistEntry[],
-  paths: InstancePaths, archives: ArchiveSources,
-) => loadOrderSnapshotOf({ plugins, gameFolder, pluginsLoadedWithNoLine, modFolders, sourceDirs: paths.sourceDirs, places: pluginPlacesOf({ mods: entries, paths }), archives });
+  paths: InstancePaths, archives: ArchiveSources, modSources: readonly ModSource[],
+) => loadOrderSnapshotOf({
+  plugins, gameFolder, pluginsLoadedWithNoLine, modFolders, sourceDirs: paths.sourceDirs, places: pluginPlacesOf({ mods: entries, paths }), modSources, archives,
+});
+
+// Each source mod at the mod folder its build writes, which the adapter names whether or not the build has made it (ADR-0012).
+const modSourcesOf = async (
+  adapter: Pick<InstanceAdapter, 'modFolderPath'>, sourceDirs: ReadonlyMap<string, string>, among: readonly ModFolder[] | undefined,
+): Promise<ModSource[]> => (await Promise.all([...sourceDirs].map(async ([name, sourceFolder]) => {
+  const folder = await adapter.modFolderPath(name, among ?? []);
+  return folder === undefined ? [] : [{ name, folder, sourceFolder }];
+}))).flat();
 
 /** Builds the instance value from each reading. */
 export class FactsOfReading {
@@ -159,6 +169,8 @@ export class FactsOfReading {
   private readonly gameFolderArchived = lastBuilt(gameFolderArchivedIn);
   private readonly papyrusScripts = lastBuilt(papyrusScriptsIn);
   private readonly snapshot = lastBuilt(snapshotOf);
+  private readonly modSources = lastBuilt((sourceDirs: ReadonlyMap<string, string>, among: readonly ModFolder[] | undefined) =>
+    modSourcesOf(this.adapter, sourceDirs, among));
   private readonly downloadedFiles = lastBuilt(downloadedFilesOf);
   private readonly stamped = snapshotStamper();
   private readonly linkTargets = lastBuilt((...linked: (readonly OriginFile[])[]): ReadonlySet<string> => new Set(linked.flat().map(({ sourcePath }) => sourcePath)));
@@ -167,7 +179,7 @@ export class FactsOfReading {
   private readonly sourceModsRead = new WeakMap<InstanceReading, SourceMods>();
 
   constructor(
-    private readonly adapter: Pick<InstanceAdapter, 'names' | 'publisherTags' | 'ownPath' | 'fileStamp'>, private readonly entryKey: InstanceValue['entryKey'],
+    private readonly adapter: Pick<InstanceAdapter, 'names' | 'publisherTags' | 'ownPath' | 'fileStamp' | 'modFolderPath'>, private readonly entryKey: InstanceValue['entryKey'],
     private readonly archives: ArchiveContentsHeld, private readonly flagged: FlaggedHashesHeld,
   ) {}
 
@@ -200,7 +212,7 @@ export class FactsOfReading {
       const folder = entry.kind === 'mod' ? modFolders?.holding(entry)?.path : undefined;
       return folder === undefined ? [] : [{ folder, files: index.filesByMod.get(entry.name) ?? [] }];
     }) : [], (path) => this.adapter.ownPath(path))), stampOf);
-    const snapshot = this.snapshot(plugins, gameFolder, pluginsLoadedWithNoLine, modFolders, entries, paths, archiveSources);
+    const snapshot = this.snapshot(plugins, gameFolder, pluginsLoadedWithNoLine, modFolders, entries, paths, archiveSources, await this.modSources(paths.sourceDirs, modFolders?.all));
     return {
       mods: entries,
       modGroups: reading.modGroups,

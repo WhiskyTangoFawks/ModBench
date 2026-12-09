@@ -6,6 +6,9 @@ using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
 using Mutagen.Bethesda.Plugins.Records;
 using Mutagen.Bethesda.Serialization.Exceptions;
+using StarfieldMod = Mutagen.Bethesda.Starfield.StarfieldMod;
+using StarfieldModHeader = Mutagen.Bethesda.Starfield.StarfieldModHeader;
+using StarfieldRelease = Mutagen.Bethesda.Starfield.StarfieldRelease;
 
 namespace MEditService.Codec.Tests;
 
@@ -79,6 +82,31 @@ public sealed class HeaderDocumentTests
         Assert.Equal(mod.ModHeader.Stats.Version, readBack.ModHeader.Stats.Version);
 
         Assert.Equal(body, HeaderDocument.Write(readBack));
+    }
+
+    [Fact]
+    public void AHeaderDocument_SaysOfItsPluginWhatItsBinarysHeaderWould()
+    {
+        var mod = PopulatedModWithRealRecordsSoTheCloneDropsTheGroupsShortcutIsExercisedIncludingAContainerHoldingNestedRecords();
+
+        var content = HeaderDocument.ContentOf(HeaderDocument.Write(mod), GameRelease.Fallout4, "HeaderDoc.esp");
+
+        Assert.Equal(
+            new PluginContent(
+                IsLight: false, IsMaster: true, IsBlueprint: false, Masters: ["Fallout4.esm", "Other.esm"], IsMedium: false, IsLocalized: true,
+                Description: mod.ModHeader.Description),
+            content);
+    }
+
+    [Theory]
+    [InlineData("Ships.esm", true)]
+    [InlineData("Ships.esp", false)]
+    public void AHeaderDocumentsBlueprintBit_CountsOnlyOnAMaster(string fileName, bool expected)
+    {
+        var mod = new StarfieldMod(ModKey.FromFileName(fileName), StarfieldRelease.Starfield);
+        mod.ModHeader.Flags |= (StarfieldModHeader.HeaderFlag)GameCodecs.For(GameRelease.Starfield).BlueprintFlag;
+
+        Assert.Equal(expected, HeaderDocument.ContentOf(HeaderDocument.Write(mod), GameRelease.Starfield, fileName).IsBlueprint);
     }
 
     [Fact]

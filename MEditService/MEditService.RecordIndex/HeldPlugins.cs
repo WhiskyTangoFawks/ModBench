@@ -1,8 +1,10 @@
 using System.Diagnostics;
+using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
 using MEditService.PluginAdapter;
 using MEditService.Ports;
 using MEditService.RepositoriesLib;
+using MEditService.SourceAdapter;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Mutagen.Bethesda;
@@ -11,11 +13,13 @@ using Mutagen.Bethesda.Plugins;
 namespace MEditService.RecordIndex;
 
 /// <summary>The plugins the Index has open, keyed by identity: what the adapter read out of each
-/// file. Not a load order (ADR-0013). Reconcile mutates it in place.</summary>
+/// file, or the Source adapter out of the tree of a plugin with none. Not a load order (ADR-0013). Reconcile mutates it in
+/// place.</summary>
 internal sealed class HeldPlugins
 {
     private readonly List<PluginMetadata> _plugins = [];
     private readonly IPluginAdapter _adapter;
+    private readonly ISourceAdapter _source;
     private readonly ILogger _logger;
 
     // ADR-0012.
@@ -45,10 +49,11 @@ internal sealed class HeldPlugins
     public IReadOnlyList<PluginLoadFailure> Failures => Volatile.Read(ref _loadFailuresSnapshot);
 
     public HeldPlugins(
-        IPluginAdapter adapter, string dataFolderPath, string? instanceRoot, GameRelease gameRelease,
+        IPluginAdapter adapter, ISourceAdapter source, string dataFolderPath, string? instanceRoot, GameRelease gameRelease,
         ILogger? logger = null)
     {
         _adapter = adapter;
+        _source = source;
         _logger = logger ?? NullLogger.Instance;
         DataFolderPath = dataFolderPath;
         InstanceRoot = instanceRoot;
@@ -60,7 +65,7 @@ internal sealed class HeldPlugins
 
     /// <summary>What the adapter read of the plugin's file, held; or the failure that stopped the
     /// read, with nothing held. A success clears an earlier failure.</summary>
-    public Answer<PluginMetadata, PluginFailure> Open(RegisteredPlugin plugin, Registration registration, LoadOrderSnapshot loadOrder)
+    public Answer<PluginMetadata, LoadFailure> Open(RegisteredPlugin plugin, Registration registration, LoadOrderSnapshot loadOrder)
     {
         if (_logger.IsEnabled(LogLevel.Information))
         {
@@ -81,25 +86,34 @@ internal sealed class HeldPlugins
         {
             _logger.LogDebug("{FileName} read in {ReadMs} ms", plugin.Name, readMs);
         }
-        return PluginAnswer.Of(metadata);
+        return metadata;
     }
 
     /// <summary>The header read again and held in place of the one held. A standing failure stays: only the
     /// plugin's own re-read clears it. A file that cannot be read leaves the header last read.</summary>
-    public Answer<PluginMetadata, PluginFailure> Reopen(RegisteredPlugin plugin, Registration registration, LoadOrderSnapshot loadOrder)
+    public Answer<PluginMetadata, LoadFailure> Reopen(RegisteredPlugin plugin, Registration registration, LoadOrderSnapshot loadOrder)
     {
         if (!Read(plugin, registration, loadOrder).Holds(out var metadata, out var failure)) return failure;
         Hold(metadata, clearFailure: false);
-        return PluginAnswer.Of(metadata);
+        return metadata;
     }
 
-    // The binary path (ADR-0007) needs the same explicit strings parameters
-    // init does, or a Localized non-compiled plugin fails instead of opening.
-    private Answer<PluginMetadata, PluginFailure> Read(RegisteredPlugin plugin, Registration registration, LoadOrderSnapshot loadOrder)
+    private Answer<PluginMetadata, LoadFailure> Read(RegisteredPlugin plugin, Registration registration, LoadOrderSnapshot loadOrder) =>
+        ContentOf(plugin, loadOrder).Holds(out var content, out var failure) ? BuildPluginMetadata(content, plugin, registration) : failure;
+
+    // The binary path (ADR-0007) needs the same explicit strings parameters init does, or a Localized non-compiled plugin
+    // fails instead of opening. A plugin no build has made has only its tree to say what its header holds (ADR-0012).
+    private Answer<PluginContent, LoadFailure> ContentOf(RegisteredPlugin plugin, LoadOrderSnapshot loadOrder)
     {
+        if (!_adapter.Exists(plugin.Path))
+        {
+            return _source.HeaderOf(plugin, loadOrder.GameRelease).Holds(out var header, out var unread)
+                ? header
+                : new LoadFailure(unread.Reason, OfItsBytes: unread is SourceFailure.Unreadable);
+        }
         return _adapter.ReadContent(new ModPath(ModKey.FromFileName(plugin.Name), plugin.Path), loadOrder, plugin.Strings).Holds(out var content, out var failure)
-            ? PluginAnswer.Of(BuildPluginMetadata(content, plugin, registration))
-            : failure;
+            ? content
+            : new LoadFailure(failure.Reason, failure.OfItsBytes);
     }
 
     // Republishes the snapshot readers see, so a plugin is never half-held from a reader's point of

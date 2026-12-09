@@ -1,6 +1,6 @@
 using System.Globalization;
+using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
-using MEditService.PluginAdapter;
 using Mutagen.Bethesda.Plugins;
 
 namespace MEditService.RecordIndex.Queries;

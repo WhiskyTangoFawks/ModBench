@@ -1,10 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using MEditService.Codec.Serialization;
 using MEditService.Http.Tests.TestSupport;
 using MEditService.LoadOrder;
 using MEditService.TestSupport;
 using Mutagen.Bethesda;
+using Mutagen.Bethesda.Fallout4;
+using Mutagen.Bethesda.Plugins;
 using Mutagen.Bethesda.Strings;
 
 namespace MEditService.Http.Tests;
@@ -105,6 +108,7 @@ public sealed class LoadOrderApiTests : HostedTests
     [InlineData("listedArchives")]
     [InlineData("stringsFiles")]
     [InlineData("places")]
+    [InlineData("modSources")]
     [InlineData("stringsLanguage")]
     [InlineData("gameRelease")]
     public async Task ALoadOrderLeavingOutAFieldItNeverDefaults_Is400(string omitted)
@@ -159,5 +163,42 @@ public sealed class LoadOrderApiTests : HostedTests
         var response = await Client.PutAsJsonAsync("/load-order", body);
 
         Assert.Equal((lacking, HttpStatusCode.BadRequest), (lacking, response.StatusCode));
+    }
+
+    public static TheoryData<string, string> NotAModSource => new()
+    {
+        { "no name", """{ "folder": "/mods/ModS", "sourceFolder": "/source/ModS" }""" },
+        { "no folder", """{ "name": "ModS", "sourceFolder": "/source/ModS" }""" },
+        { "no source folder", """{ "name": "ModS", "folder": "/mods/ModS" }""" },
+    };
+
+    [Theory]
+    [MemberData(nameof(NotAModSource))]
+    public async Task ALoadOrderWithAModSourceLackingWhatMakesItOne_Is400(string lacking, string entry)
+    {
+        var body = Body();
+        body["modSources"] = new[] { JsonDocument.Parse(entry).RootElement };
+
+        var response = await Client.PutAsJsonAsync("/load-order", body);
+
+        Assert.Equal((lacking, HttpStatusCode.BadRequest), (lacking, response.StatusCode));
+    }
+
+    [Fact]
+    public async Task AModSourcesPluginNoBuildHasMade_ResolvesAsAPluginOfItsMod()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_fixture.InstanceRoot, "mods", "NeverBuilt")).FullName;
+        TestAdapters.Source().Init(folder, [(
+            (IReadOnlyList<TreeFile>)[new TreeFile(DocumentFileNames.Root, HeaderDocument.Write(new Fallout4Mod(ModKey.FromFileName("Unbuilt.esp"), Fallout4Release.Fallout4)))],
+            new PluginAddress("Unbuilt.esp", "NeverBuilt"))]);
+        var body = Body();
+        body["modSources"] = new[] { new { Name = "NeverBuilt", Folder = folder, SourceFolder = folder } };
+        (await Client.PutLoadOrderAndAwaitReady(body)).EnsureSuccessStatusCode();
+
+        var response = await Client.PostAsJsonAsync("/names/resolve", new { names = new[] { new { name = "Unbuilt.esp", origin = "NeverBuilt" } } });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var plugin = Assert.Single((await response.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray()).GetProperty("plugin");
+        Assert.Equal(("Unbuilt.esp", "NeverBuilt"), (plugin.GetProperty("name").GetString(), plugin.GetProperty("origin").GetString()));
     }
 }

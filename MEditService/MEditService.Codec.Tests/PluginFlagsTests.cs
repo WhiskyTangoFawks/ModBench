@@ -10,14 +10,16 @@ namespace MEditService.Codec.Tests;
 
 public sealed class PluginFlagsTests
 {
+    private const int BlueprintFlag = 0x800;
+
     [Theory]
     [InlineData(true, true)]
     [InlineData(false, false)]
-    public void AnEsl_IsAMaster_OnlyInAGameWithLightPlugins(bool gameHasLightPlugins, bool expected)
+    public void AnEslsBlueprintBit_CountsOnlyInAGameWithLightPlugins_WhereAnEslIsAMaster(bool gameHasLightPlugins, bool expected)
     {
         var mod = new ModFlags(ModKey.FromFileName("Plain.esl")) { CanBeSmallMaster = gameHasLightPlugins };
 
-        Assert.Equal(expected, PluginFlags.IsMaster(mod, "Plain.esl"));
+        Assert.Equal(expected, PluginFlags.IsBlueprint(mod, "Plain.esl", BlueprintFlag, BlueprintFlag));
     }
 }
 

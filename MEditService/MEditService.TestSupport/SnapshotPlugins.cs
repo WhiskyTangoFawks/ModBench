@@ -22,10 +22,13 @@ public static class SnapshotPlugins
 
     public static LoadOrderSnapshot Snapshot(
         string dataFolder, string? instanceRoot, GameRelease gameRelease, IEnumerable<LoadOrderEntry> entries,
-        IReadOnlyList<PluginPlace>? places = null, Language stringsLanguage = Language.English)
+        IReadOnlyList<PluginPlace>? places = null, Language stringsLanguage = Language.English, IReadOnlyList<ModSource>? modSources = null)
     {
         var list = entries.ToList();
-        return new LoadOrderSnapshot(dataFolder, instanceRoot, gameRelease, Of(list), Active(list), LoadedWithNoLine(list), [], [], [], places ?? [], stringsLanguage);
+        return new LoadOrderSnapshot(dataFolder, instanceRoot, gameRelease, Of(list), Active(list), LoadedWithNoLine(list), [], [], [], places ?? [], stringsLanguage)
+        {
+            ModSources = modSources ?? [],
+        };
     }
 
     /// <summary>The PUT /load-order body.</summary>
@@ -45,6 +48,7 @@ public static class SnapshotPlugins
             ["listedArchives"] = Array.Empty<string>(),
             ["stringsFiles"] = Array.Empty<string>(),
             ["places"] = places ?? Array.Empty<object>(),
+            ["modSources"] = Array.Empty<object>(),
             ["gameRelease"] = gameRelease,
             ["stringsLanguage"] = stringsLanguage,
         };

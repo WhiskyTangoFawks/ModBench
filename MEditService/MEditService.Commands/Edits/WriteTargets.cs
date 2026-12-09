@@ -3,6 +3,7 @@ using MEditService.Codec.Schema;
 using MEditService.Codec.Serialization;
 using MEditService.Commands.Resolution;
 using MEditService.LoadOrder;
+using MEditService.RecordIndex.Queries;
 using MEditService.RepositoriesLib;
 using MEditService.SourceAdapter;
 using Mutagen.Bethesda;
@@ -13,7 +14,7 @@ namespace MEditService.Commands.Edits;
 /// <summary>The write side's target gate (target-architecture.d2 medit_core.commands): which plugin and record a gesture may write, and its pre-write refusals.
 /// An internal seam, tested through the gestures.</summary>
 internal sealed class WriteTargets(
-    LoadOrderHolder loadOrder, ISourceAdapter source)
+    LoadOrderHolder loadOrder, ISourceAdapter source, IQueries index)
 {
     internal readonly record struct EditTarget(GameRelease Release, RecordIdentity Identity, IWriteSession Session)
     {
@@ -54,9 +55,12 @@ internal sealed class WriteTargets(
     /// <summary>The session over the mod folder of <paramref name="plugin"/>, which is editable.</summary>
     internal IWriteSession SessionOf(PluginAddress plugin, WriteSessions sessions) =>
         sessions.Over(
-            loadOrder.Current.Plugin(plugin)?.Provider as PluginProvider.FromMod
+            Registered(plugin)?.Provider as PluginProvider.FromMod
                 ?? throw new InvalidOperationException($"Expected {plugin.Name}, once editable, to be provided by a mod."),
             loadOrder.Current.GameRelease);
+
+    // A plugin its mod source's plugin source holds and no build has made is the record index's (ADR-0012).
+    private RegisteredPlugin? Registered(PluginAddress plugin) => loadOrder.Current.Plugin(plugin) ?? index.GetRegisteredPlugin(plugin);
 
     internal readonly record struct CopyTarget(
         CopySource Source, RecordIdentity Identity, RecordCopy.Destination Destination, GameRelease Release, string Body);
@@ -115,7 +119,7 @@ internal sealed class WriteTargets(
     // The six record gestures enter here first.
     internal RecordEditResult? RefuseUnlessEditable(PluginAddress plugin)
     {
-        if (loadOrder.Current.Plugin(plugin) is not { } registered)
+        if (Registered(plugin) is not { } registered)
         {
             return RecordEditResult.Refused(
                 RecordEditRefusal.PluginNotInLoadOrder,

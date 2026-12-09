@@ -24,10 +24,10 @@ public static class RequireExtensions
 
     /// <summary>A double's answer in place of <paramref name="answer"/>'s value, its failure passed on.</summary>
     public static Answer<TOut, PluginFailure> Map<T, TOut>(this Answer<T, PluginFailure> answer, Func<T, TOut> map) =>
-        answer.Holds(out var value, out var failure) ? PluginAnswer.Of(map(value)) : failure;
+        answer.Holds(out var value, out var failure) ? map(value) : failure;
 
     /// <summary>A double's answer of a value it makes.</summary>
-    public static Answer<T, PluginFailure> AnswerOf<T>(Func<T> make) => PluginAnswer.Of(make());
+    public static Answer<T, PluginFailure> AnswerOf<T>(Func<T> make) => make();
 
     /// <summary>The failure a plugin read or write answered, which the test asked for.</summary>
     public static PluginFailure Failure<T>(this Answer<T, PluginFailure> answer) =>

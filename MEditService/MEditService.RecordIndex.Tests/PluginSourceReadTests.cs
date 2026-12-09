@@ -835,6 +835,109 @@ public sealed class PluginSourceUnreadableTests : IDisposable
     }
 }
 
+public sealed class PluginSourceNoBuildHasMadeTests : IDisposable
+{
+    private const string PluginName = "Fixture.esp";
+    private const string NpcEditorId = "FixtureNpc";
+
+    private readonly ScatteredFixtureData _fixture;
+    private readonly LoadOrderEntry _entry;
+
+    public PluginSourceNoBuildHasMadeTests()
+    {
+        _fixture = new PluginFixtureBuilder("plugin-source-unbuilt")
+            .WithPlugin(PluginName, mod => mod.Npcs.AddNew(NpcEditorId), origin: "FixtureMod")
+            .BuildScattered()
+            .CompiledPlugin();
+        _entry = _fixture.Plugins.Single();
+    }
+
+    public void Dispose() => _fixture.Dispose();
+
+    private PluginAddress Plugin => _entry.Key;
+
+    private string SourceRoot => PluginSourceRoot.In(_entry.ModFolderOf(), PluginName);
+
+    private OpenedIndex Reconciled(params LoadOrderEntry[] handed) => Indexes.Reconciled(
+        _fixture.DataFolder, handed, _fixture.InstanceRoot, modSources: [new ModSource(_entry.Origin, _entry.ModFolderOf(), _entry.ModFolderOf())]);
+
+    private OpenedIndex ReconciledWithNoBuild()
+    {
+        File.Delete(_entry.Path);
+        return Reconciled();
+    }
+
+    private bool Resolves(OpenedIndex index) => index.Queries.ResolveNames([new NameQuery(PluginName, _entry.Origin)]).Holds(out _, out _);
+
+    private JsonElement[] Rows(OpenedIndex index) =>
+        index.Queries.Selected($"SELECT editor_id, is_active FROM npc_ WHERE plugin = '{PluginName}' AND origin = '{_entry.Origin}'");
+
+    private (string?, bool) Row(OpenedIndex index)
+    {
+        var row = Assert.Single(Rows(index));
+        return (row.GetProperty("editor_id").GetString(), row.GetProperty("is_active").GetBoolean());
+    }
+
+    [Fact]
+    public void APluginNoBuildHasMade_ResolvesAsAPluginOfItsMod_AndASelectReadsItsRecordsAsNotActive()
+    {
+        using var index = ReconciledWithNoBuild();
+
+        Assert.Equal(Plugin, Assert.Single(index.Queries.ResolveNames([new NameQuery(PluginName, _entry.Origin)]).Value()).Plugin);
+        Assert.Equal((NpcEditorId, false), Row(index));
+    }
+
+    [Fact]
+    public void ABuiltPluginWithPluginSource_StaysOnePluginOfItsMod()
+    {
+        using var index = Reconciled(_entry);
+
+        Assert.Equal((NpcEditorId, true), Row(index));
+    }
+
+    [Fact]
+    public void PluginSourceWrittenOnDisk_Joins_AndDeleted_Leaves_AtTheChangeItsPathsSignal()
+    {
+        var aside = Path.Combine(_fixture.InstanceRoot, "aside");
+        Directory.Move(SourceRoot, aside);
+        using var index = ReconciledWithNoBuild();
+        Assert.False(Resolves(index));
+
+        Directory.Move(aside, SourceRoot);
+        index.SignalChange([new PluginChange(Plugin, [SourceRoot])]);
+        Waits.Reached(() => Rows(index).Length > 0, "the plugin's records joining");
+        Assert.True(Resolves(index));
+
+        Directory.Delete(SourceRoot, recursive: true);
+        index.SignalChange([new PluginChange(Plugin, [SourceRoot])]);
+        Waits.Reached(() => Rows(index).Length == 0, "the plugin's records leaving");
+        Assert.False(Resolves(index));
+    }
+
+    [Fact, Kind(Kinds.Posix)]
+    public void PluginSourceThatCannotBeListed_KeepsThePluginsItListed_FailedToRead_SayingWhy_UntilItCanBe()
+    {
+        using var index = ReconciledWithNoBuild();
+        var sources = Path.GetDirectoryName(SourceRoot).Require();
+
+        FileModes.Set(sources, "000");
+        try
+        {
+            index.NextCheckThatMayFailUntil(() => index.Status.Failures.Count > 0, "the plugin failing to read");
+        }
+        finally
+        {
+            FileModes.Set(sources, "700");
+        }
+
+        var failure = Assert.Single(index.Status.Failures);
+        Assert.Equal((PluginName, _entry.Origin), (failure.Name, failure.Origin));
+        Assert.Contains(sources, failure.Reason, StringComparison.Ordinal);
+        index.NextCheckUntil(() => index.Status.Failures.Count == 0, "the plugin read again");
+        Assert.Equal((NpcEditorId, false), Row(index));
+    }
+}
+
 public sealed class RecordSummaryWorkingTreeStateTests : IDisposable
 {
     private readonly ScatteredFixtureData _fixture;

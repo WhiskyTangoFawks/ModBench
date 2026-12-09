@@ -1,4 +1,5 @@
 using System.IO.Abstractions;
+using MEditService.Codec.Schema;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Plugins.Records;
 using Noggog;
@@ -47,6 +48,18 @@ public static class HeaderDocument
     }
 
     public static bool IsLocalized(byte[] body, GameRelease release) => Read(body, release).UsingLocalization;
+
+    /// <summary>What the header document of the plugin <paramref name="fileName"/> says of it, as a binary's header would.</summary>
+    public static PluginContent ContentOf(byte[] body, GameRelease release, string fileName)
+    {
+        var mod = Read(body, release);
+        // Every game's mod declares its header under this one member name, and IModGetter names none.
+        var header = mod.GetType().GetProperty(PluginHeader.ModHeaderMember)?.GetValue(mod);
+        var blueprintFlag = GameCodecs.For(release).BlueprintFlag;
+        var isBlueprint = blueprintFlag != 0 && header is IModHeaderCommon common && PluginFlags.IsBlueprint(mod, fileName, common.RawFlags, blueprintFlag);
+        var description = header?.GetType().GetProperty(nameof(PluginContent.Description))?.GetValue(header) as string;
+        return PluginContent.Of(mod, fileName, isBlueprint) with { Description = string.IsNullOrEmpty(description) ? null : description };
+    }
 
     // The GUID segment: the door resolves group folders against the real filesystem, so the folder
     // must not exist; and ExtractMetaInternal prefers a ModKey parsed from the last segment, so it

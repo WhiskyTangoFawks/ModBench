@@ -232,10 +232,10 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
                 // only a game with blueprint plugins reads its header a second time.
                 var blueprintFlag = GameCodecs.For(loadOrder.GameRelease).BlueprintFlag;
                 var isBlueprint = blueprintFlag != 0
-                    && PluginFlagPredicates.IsBlueprint(loaded.Getter, name, ModHeaderFrame.FromPath(modPath, loadOrder.GameRelease).Flags, blueprintFlag);
+                    && PluginFlags.IsBlueprint(loaded.Getter, name, ModHeaderFrame.FromPath(modPath, loadOrder.GameRelease).Flags, blueprintFlag);
                 var missing = LocalizedStrings.FindMissingStringsFiles(
                     loaded.Getter, modPath, strings, loadOrder, loadOrder.GameRelease, loadOrder.StringsLanguage);
-                return OpenedPlugins.ContentIn(loaded.Getter, name, isBlueprint) with
+                return PluginContent.Of(loaded.Getter, name, isBlueprint) with
                 {
                     MissingStringsFiles = missing,
                     Description = PluginDescription.Of(modPath, loadOrder.GameRelease, loadOrder.StringsLanguage),

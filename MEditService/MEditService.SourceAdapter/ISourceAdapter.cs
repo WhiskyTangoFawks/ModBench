@@ -25,6 +25,10 @@ public interface ISourceAdapter
     /// <see cref="HasPluginSource"/>, compared without case, with or without its plugin file.</summary>
     IReadOnlyList<PluginSourceHeld> PlacesHoldingPluginSourceOf(IReadOnlyList<PluginPlace> places, string pluginFileName);
 
+    /// <summary>The file name of each plugin the plugin source in <paramref name="sourceFolder"/> holds a folder for, read or not;
+    /// none when the folder is no source mod's. Why, when the plugin source cannot be listed.</summary>
+    Answer<IReadOnlyList<string>, SourceFailure> PluginsWithPluginSourceIn(string sourceFolder);
+
     /// <summary>Why the plugin's source does not read though its mod is a source mod: no folder, twin folders, or an unlistable plugin
     /// source. Null when it reads, and when its mod is not a source mod.</summary>
     SourceFailure? WhySourceDoesNotRead(RegisteredPlugin plugin);
@@ -39,6 +43,10 @@ public interface ISourceAdapter
 
     /// <summary>The reads over <paramref name="plugin"/>'s source tree; null when it has none that reads.</summary>
     ISourceRepositoryReads? TreeOf(RegisteredPlugin plugin, GameRelease release);
+
+    /// <summary>What the header document of <paramref name="plugin"/>'s tree says of it, as its binary's header would; why
+    /// not, when the tree does not read or its header document does not.</summary>
+    Answer<PluginContent, SourceFailure> HeaderOf(RegisteredPlugin plugin, GameRelease release);
 
     /// <summary>The repository over <paramref name="provider"/>'s source folder, source mod or not. It refuses a plugin
     /// another mod provides (ADR-0012): a repository knows only its folder.</summary>
