@@ -12,6 +12,8 @@ public abstract class DelegatingSourceAdapter(ISourceAdapter inner) : ISourceAda
 {
     public virtual ISourceRepositoryReads? TreeOf(RegisteredPlugin plugin, GameRelease release) => inner.TreeOf(plugin, release);
 
+    public virtual Answer<PluginContent, SourceFailure> HeaderOf(RegisteredPlugin plugin, GameRelease release) => inner.HeaderOf(plugin, release);
+
     public virtual ISourceRepositoryReads? Over(RegisteredPlugin plugin, GameRelease release) => inner.Over(plugin, release);
 
     public virtual bool SourceReads(RegisteredPlugin plugin) => inner.SourceReads(plugin);
@@ -23,6 +25,8 @@ public abstract class DelegatingSourceAdapter(ISourceAdapter inner) : ISourceAda
     public virtual bool IsSourceMod(string sourceFolder) => inner.IsSourceMod(sourceFolder);
 
     public virtual bool HasPluginSource(RegisteredPlugin plugin) => inner.HasPluginSource(plugin);
+
+    public virtual Answer<IReadOnlyList<string>, SourceFailure> PluginsWithPluginSourceIn(string modSource) => inner.PluginsWithPluginSourceIn(modSource);
 
     public virtual SourceFailure? WhySourceDoesNotRead(RegisteredPlugin plugin) => inner.WhySourceDoesNotRead(plugin);
 

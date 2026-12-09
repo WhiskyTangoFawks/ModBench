@@ -709,6 +709,52 @@ public sealed class CopyContainerVisibleCopyTests : IDisposable
     }
 }
 
+public sealed class CopyOfAPluginNoBuildHasMadeTests
+{
+    [Fact]
+    public void ACopyOfItsRecord_ReadsItFromItsPluginSource()
+    {
+        using var unbuilt = new PluginNoBuildHasMade();
+
+        var copied = unbuilt.Service.GetRequiredService<CopyRecordChangesHandler>()
+            .CopySync([new RecordAt(unbuilt.Plugin, unbuilt.Race.ToString())], CopyMode.New, [unbuilt.Plugin], replace: false).OnlyLanded().Require();
+
+        Assert.Contains("\"UnbuiltRaceDUPLICATE001\"", SourceModTree.Body(unbuilt.Folder, unbuilt.Plugin, copied), StringComparison.Ordinal);
+    }
+}
+
+public sealed class CopyOfAPluginWhoseMasterNoBuildHasMadeTests
+{
+    [Fact]
+    public void ACopyOfItsRecord_ReadsItByTheStyleItsMastersPluginSourceDeclares()
+    {
+        using var instance = new ScratchDirectory("medit-master-unbuilt-copy-");
+        var lightMod = Directory.CreateDirectory(Path.Combine(instance.Path, "LightMod")).FullName;
+        var data = Directory.CreateDirectory(Path.Combine(instance.Path, "Data")).FullName;
+        var (masterPath, childPath) = LightMasterAndChild.Write(data);
+        File.Delete(masterPath);
+        CompiledPluginTemplates.WriteCompiledPlugin(lightMod, LightMasterAndChild.MasterMod());
+        File.Delete(Path.Combine(lightMod, LightMasterAndChild.Master.FileName));
+        var source = new ModSource("LightMod", lightMod, lightMod);
+        var master = source.PluginOf(LightMasterAndChild.Master.FileName);
+        var index = HandedWrites.Create();
+        index.Listed.Add(master);
+        index.Styles[master.Key] = MasterStyle.Small;
+        var holder = new LoadOrderHolder();
+        holder.Apply(SnapshotPlugins.Snapshot(data, instance.Path, GameRelease.Starfield,
+            [new LoadOrderEntry(LightMasterAndChild.Child.FileName, childPath, PluginOrigin.DataDirectory, 0, Enabled: true, Winning: true)],
+            modSources: [source]));
+
+        var copied = TestEditService.Over(holder, index: index.Queries).GetRequiredService<CopyRecordChangesHandler>()
+            .CopySync(
+                [new RecordAt(new PluginAddress(LightMasterAndChild.Child.FileName, PluginOrigin.DataDirectory), LightMasterAndChild.Weapon.ToString())],
+                CopyMode.New, [master.Key], replace: false)
+            .OnlyLanded().Require();
+
+        Assert.Contains("\"LightWeaponOverrideDUPLICATE001\"", SourceModTree.Body(lightMod, master.Key, copied), StringComparison.Ordinal);
+    }
+}
+
 public sealed class CopyRecordChangesHandlerTests
 {
     [Fact]

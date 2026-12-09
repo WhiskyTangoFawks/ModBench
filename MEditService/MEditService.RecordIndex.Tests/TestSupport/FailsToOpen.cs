@@ -19,9 +19,9 @@ internal sealed class FailsToOpen(PluginFailure failure, Func<int, bool> atOpen,
 
     public override Answer<IPluginDocuments, PluginFailure> OpenDocuments(
         ModPath modPath, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas,
-        PluginStrings strings)
+        PluginStrings strings, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles)
     {
-        if (!atOpen(Interlocked.Increment(ref _opened))) return base.OpenDocuments(modPath, loadOrder, schemas, strings);
+        if (!atOpen(Interlocked.Increment(ref _opened))) return base.OpenDocuments(modPath, loadOrder, schemas, strings, pluginSourceStyles);
         beforeFailing?.Invoke();
         Failed = true;
         return failure;

@@ -332,9 +332,9 @@ describe('the snapshot the sync PUTs, read straight from the value rather than a
     filesByOrigin: new Map(),
   };
   const outcomeOf = (plugins: LoadOrderPluginRow[], folders: ModFolders = modFolders) =>
-    loadOrderSnapshotOf({ plugins, gameFolder: FOUND_GAME_FOLDER, pluginsLoadedWithNoLine: [], modFolders: folders, sourceDirs, places: [], archives: NO_ARCHIVES });
+    loadOrderSnapshotOf({ plugins, gameFolder: FOUND_GAME_FOLDER, pluginsLoadedWithNoLine: [], modFolders: folders, sourceDirs, places: [], modSources: [], archives: NO_ARCHIVES });
   const snapshotOf = (plugins: LoadOrderPluginRow[], pluginsLoadedWithNoLine: readonly PluginWithNoLine[] = [], archives = NO_ARCHIVES) => {
-    const outcome = loadOrderSnapshotOf({ plugins, gameFolder: FOUND_GAME_FOLDER, pluginsLoadedWithNoLine, modFolders, sourceDirs, places: [], archives });
+    const outcome = loadOrderSnapshotOf({ plugins, gameFolder: FOUND_GAME_FOLDER, pluginsLoadedWithNoLine, modFolders, sourceDirs, places: [], modSources: [], archives });
     return outcome !== undefined && 'refusal' in outcome ? undefined : outcome;
   };
   const landed = (outcome: ReturnType<typeof loadOrderSnapshotOf>) =>
@@ -351,7 +351,7 @@ describe('the snapshot the sync PUTs, read straight from the value rather than a
     ['the game folder\'s archives cannot be listed, as a snapshot lacking the game\'s strings is not sent', { archives: { ...NO_ARCHIVES, inData: { kind: 'unreadable', reason: 'EACCES' } } }],
   ])('is undefined — no put at all — while %s', (_, withheld) => {
     expect(loadOrderSnapshotOf({
-      plugins: [row('a.esp', 'ModA', 0)], gameFolder: FOUND_GAME_FOLDER, pluginsLoadedWithNoLine: [], modFolders, sourceDirs, places: [], archives: NO_ARCHIVES, ...withheld,
+      plugins: [row('a.esp', 'ModA', 0)], gameFolder: FOUND_GAME_FOLDER, pluginsLoadedWithNoLine: [], modFolders, sourceDirs, places: [], modSources: [], archives: NO_ARCHIVES, ...withheld,
     })).toBeUndefined();
   });
 
@@ -468,6 +468,7 @@ describe('the snapshot the sync PUTs, read straight from the value rather than a
     const value: Parameters<ReturnType<typeof snapshotStamper>>[0] = {
       dataFolder: '/game/Data', gameRelease: 'Fallout4',
       places: [],
+      modSources: [],
       plugins: [{
         name: 'A.esp', path: '/a/A.esp', origin: 'ModA', provider: { kind: 'Game' }, line: 0, lineNamesIt: true,
         archives: ['/a/A - Main.ba2'], stringsFiles: ['/a/A_en.STRINGS'],
@@ -586,7 +587,7 @@ describe('the snapshot the sync PUTs, read straight from the value rather than a
   it('carries the places it is handed', () => {
     const place = { name: 'ModA', folder: '/mo2/mod-folders/ModA' };
     const outcome = loadOrderSnapshotOf({
-      plugins: [], gameFolder: FOUND_GAME_FOLDER, pluginsLoadedWithNoLine: [], modFolders, sourceDirs, places: [place], archives: NO_ARCHIVES,
+      plugins: [], gameFolder: FOUND_GAME_FOLDER, pluginsLoadedWithNoLine: [], modFolders, sourceDirs, places: [place], modSources: [], archives: NO_ARCHIVES,
     });
 
     expect(landed(outcome).places).toEqual([place]);
@@ -594,7 +595,7 @@ describe('the snapshot the sync PUTs, read straight from the value rather than a
 
   it('names no source folder for a mod that is no source mod', () => {
     const outcome = loadOrderSnapshotOf({
-      plugins: [row('a.esp', 'ModA', 0)], gameFolder: FOUND_GAME_FOLDER, pluginsLoadedWithNoLine: [], modFolders, sourceDirs: new Map(), places: [], archives: NO_ARCHIVES,
+      plugins: [row('a.esp', 'ModA', 0)], gameFolder: FOUND_GAME_FOLDER, pluginsLoadedWithNoLine: [], modFolders, sourceDirs: new Map(), places: [], modSources: [], archives: NO_ARCHIVES,
     });
 
     expect(landed(outcome).plugins.map((p) => p.provider)).toEqual([{ kind: 'Mod', mod: 'ModA', folder: '/mo2/mod-folders/ModA' }]);
@@ -730,6 +731,22 @@ describe('Instance — the mod folders, the game folder\'s plugins and the load 
       }],
       loadedWithNoLine: [{ name: 'DLCCoast.esm', origin: 'Consumer' }],
       active: [{ name: 'DLCCoast.esm', origin: 'Consumer' }],
+    });
+  });
+
+  it('names each mod source, one whose build has made no mod yet at the mod folder the adapter says its build writes', async () => {
+    const { instance } = loader({
+      ...GAME_FOUND, gameRelease: 'Fallout4', mods: [mod('Consumer')], modFolders: modFoldersOf('Consumer'),
+      sourceModFolders: repositoriesOf({ Consumer: '/source/Consumer', NeverBuilt: '/source/NeverBuilt' }),
+    });
+
+    await instance.refresh();
+
+    expect(instance.value.loadOrderSnapshot).toMatchObject({
+      modSources: [
+        { mod: 'Consumer', modFolder: '/instance/mods/Consumer', folder: '/source/Consumer' },
+        { mod: 'NeverBuilt', modFolder: '/instance/mods/NeverBuilt', folder: '/source/NeverBuilt' },
+      ],
     });
   });
 

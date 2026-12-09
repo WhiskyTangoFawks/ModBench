@@ -24,7 +24,7 @@ public sealed class RecordLookupFactsTests : IDisposable
     private void Write(params byte[][] records) => File.WriteAllBytes(PluginPath, Plugin(Tes4(), Group("MISC", records)));
 
     private static IPluginRecords OpenIn(IPluginAdapter adapter, RegisteredPlugin plugin, LoadOrderSnapshot loadOrder) =>
-        adapter.OpenRecordLookup(plugin, loadOrder, SharedSchemaReflector.Instance.GetSchemas(loadOrder.GameRelease)).Answered();
+        adapter.OpenRecordLookup(plugin, loadOrder, SharedSchemaReflector.Instance.GetSchemas(loadOrder.GameRelease), PluginSourceStyles.None).Answered();
 
     private IPluginRecords Open() =>
         OpenIn(
@@ -109,7 +109,7 @@ public sealed class RecentPluginMemoTests : IDisposable
     {
         var loadOrder = EmptyLoadOrder.Of(GameRelease.Fallout4);
         using var records = _adapter.OpenRecordLookup(
-            plugin, loadOrder, SharedSchemaReflector.Instance.GetSchemas(loadOrder.GameRelease)).Answered();
+            plugin, loadOrder, SharedSchemaReflector.Instance.GetSchemas(loadOrder.GameRelease), PluginSourceStyles.None).Answered();
         return new WeakReference(records.IdentityOf($"000800:{plugin.Name}").Answered()?.EditorId);
     }
 

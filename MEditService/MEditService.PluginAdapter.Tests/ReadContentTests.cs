@@ -1,3 +1,4 @@
+using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
 using MEditService.TestSupport;
 using Mutagen.Bethesda;
@@ -21,7 +22,7 @@ public sealed class PluginContentFlagsTests
         var mod = new Fallout4Mod(ModKey.FromFileName(fileName), Fallout4Release.Fallout4);
         shape(mod);
         mod.WriteToBinary(path);
-        return Adapter.ReadContent(new ModPath(mod.ModKey, path), EmptyLoadOrder.Of(GameRelease.Fallout4), PluginStrings.None).Answered();
+        return Adapter.ReadContent(new ModPath(mod.ModKey, path), EmptyLoadOrder.Of(GameRelease.Fallout4), PluginStrings.None, PluginSourceStyles.None).Answered();
     }
 
     private static PluginContent ReadStarfield(string fileName, Action<StarfieldMod> shape)
@@ -31,7 +32,7 @@ public sealed class PluginContentFlagsTests
         var mod = new StarfieldMod(ModKey.FromFileName(fileName), StarfieldRelease.Starfield);
         shape(mod);
         mod.WriteToBinary(path);
-        return Adapter.ReadContent(new ModPath(mod.ModKey, path), EmptyLoadOrder.Of(GameRelease.Starfield), PluginStrings.None).Answered();
+        return Adapter.ReadContent(new ModPath(mod.ModKey, path), EmptyLoadOrder.Of(GameRelease.Starfield), PluginStrings.None, PluginSourceStyles.None).Answered();
     }
 
     [Theory]
@@ -72,7 +73,7 @@ public sealed class PluginContentFlagsTests
         File.WriteAllBytes(path, bytes);
 
         string? ReadIn(Language language) =>
-            Adapter.ReadContent(new ModPath(mod.ModKey, path), EmptyLoadOrder.Of(GameRelease.Fallout4, language), PluginStrings.None).Answered().Description;
+            Adapter.ReadContent(new ModPath(mod.ModKey, path), EmptyLoadOrder.Of(GameRelease.Fallout4, language), PluginStrings.None, PluginSourceStyles.None).Answered().Description;
 
         Assert.Equal("\u041f\u0440\u0438\u0432\u0435\u0442", ReadIn(Language.Russian));
         Assert.NotEqual(ReadIn(Language.Russian), ReadIn(Language.English));
@@ -105,7 +106,7 @@ public sealed class PluginContentFlagsTests
         mod.AddInteriorCells(cell);
         mod.WriteToBinary(path);
 
-        var counted = Adapter.CountRecords(new ModPath(mod.ModKey, path), EmptyLoadOrder.Of(GameRelease.Fallout4)).Answered();
+        var counted = Adapter.CountRecords(new ModPath(mod.ModKey, path), EmptyLoadOrder.Of(GameRelease.Fallout4), PluginSourceStyles.None).Answered();
 
         Assert.Equal((4, null), counted);
     }
@@ -130,22 +131,12 @@ public sealed class PluginContentFlagsTests
         Assert.Equal(expected, content.IsMedium);
     }
 
-    [Theory]
-    [InlineData(true, BlueprintBitOfStarfieldsTes4HeaderFlags, "Ships.esp", true)]
-    [InlineData(false, BlueprintBitOfStarfieldsTes4HeaderFlags, "Ships.esm", true)]
-    [InlineData(false, BlueprintBitOfStarfieldsTes4HeaderFlags, "Ships.esl", true)]
-    [InlineData(false, BlueprintBitOfStarfieldsTes4HeaderFlags, "Ships.esp", false)]
-    [InlineData(true, 0, "Ships.esm", false)]
-    public void ReadContent_IsBlueprint_FollowsMo2sPluginListRule_BlueprintBitOnAMasterFlaggedOrEsmOrEslNamedPlugin(
-        bool masterFlagged, int headerFlags, string fileName, bool expected)
+    [Fact]
+    public void AMastersBlueprintBit_IsReadOffItsHeader()
     {
-        var content = ReadStarfield(fileName, mod =>
-        {
-            mod.IsMaster = masterFlagged;
-            mod.ModHeader.Flags |= (StarfieldModHeader.HeaderFlag)headerFlags;
-        });
+        var content = ReadStarfield("Ships.esm", mod => mod.ModHeader.Flags |= (StarfieldModHeader.HeaderFlag)BlueprintBitOfStarfieldsTes4HeaderFlags);
 
-        Assert.Equal(expected, content.IsBlueprint);
+        Assert.True(content.IsBlueprint);
     }
 
     [Fact]

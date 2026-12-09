@@ -16,6 +16,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
+using Mutagen.Bethesda.Plugins.Binary.Parameters;
 using Mutagen.Bethesda.Plugins.Records;
 using Mutagen.Bethesda.Strings;
 using Noggog;
@@ -24,6 +25,7 @@ using static MEditService.Commands.Tests.RawRecordFlags;
 using static MEditService.Commands.Tests.TestSupport.Envelopes;
 using static MEditService.Commands.Tests.TestSupport.LoadOrderOfPlugins;
 using Skyrim = Mutagen.Bethesda.Skyrim;
+using Starfield = Mutagen.Bethesda.Starfield;
 
 namespace MEditService.Commands.Tests;
 
@@ -1424,11 +1426,12 @@ public sealed class PersistentAcrossCellsTests : IDisposable
     private sealed class HidingTheRepositoryWhenAMasterIsRead(string modFolder) : DelegatingPluginAdapter(TestAdapters.Mutagen())
     {
         public override Answer<IPluginRecords, PluginFailure> OpenRecordLookup(
-            RegisteredPlugin plugin, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas)
+            RegisteredPlugin plugin, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas,
+            IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles)
         {
             var repository = Path.Combine(modFolder, ".git");
             if (Directory.Exists(repository)) Directory.Move(repository, Path.Combine(modFolder, ".git-nonCompiledPlugin"));
-            return base.OpenRecordLookup(plugin, loadOrder, schemas);
+            return base.OpenRecordLookup(plugin, loadOrder, schemas, pluginSourceStyles);
         }
     }
 
@@ -2045,11 +2048,12 @@ public sealed class RecordRemovedMidEditTests : IDisposable
         internal IReadOnlyList<string> TreeAsRemoved { get; private set; } = [];
 
         public override Answer<IPluginRecords, PluginFailure> OpenRecordLookup(
-            RegisteredPlugin plugin, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas)
+            RegisteredPlugin plugin, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas,
+            IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles)
         {
             File.Delete(document);
             TreeAsRemoved = TreeSnapshot.Of(modFolder);
-            return base.OpenRecordLookup(plugin, loadOrder, schemas);
+            return base.OpenRecordLookup(plugin, loadOrder, schemas, pluginSourceStyles);
         }
     }
 
@@ -2215,6 +2219,80 @@ public sealed class EditGatesOverAFakeSourceTests : PluginOverAFakeSource
 file static class RawRecordFlags
 {
     internal const int Bit9 = 0x0200, Deleted = 0x0020, Persistent = 0x0400, InitiallyDisabled = 0x0800, PartialForm = 0x4000, OffLimits = 0x20000, Compressed = 0x40000;
+}
+
+public sealed class EditOfAPluginNoBuildHasMadeTests : IDisposable
+{
+    private readonly PluginNoBuildHasMade _unbuilt = new();
+    private readonly TestEditor _editor;
+
+    public EditOfAPluginNoBuildHasMadeTests() => _editor = new TestEditor(_unbuilt.Service.GetRequiredService<EditRecordChangesHandler>());
+
+    public void Dispose() => _unbuilt.Dispose();
+
+    [Fact]
+    public void AnEditOfItsRecord_WritesItsPluginSource()
+    {
+        var result = _editor.Edit(_unbuilt.Plugin, _unbuilt.Race.ToString(), SetAt(Json("\"Renamed\""), Member("EditorID")));
+
+        Assert.True(result.Applied, result.Message);
+        Assert.Contains("\"Renamed\"", SourceModTree.Body(_unbuilt.Folder, _unbuilt.Plugin, _unbuilt.Race.ToString()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFormIdChangeOfItsRecord_CarriesTheLinksItsOtherRecordsHold()
+    {
+        var result = _editor.SetFormId(_unbuilt.Plugin, _unbuilt.Race.ToString(), "000F00:Unbuilt.esp");
+
+        Assert.True(result.Applied, result.Message);
+        Assert.Contains("\"Race\": \"000F00:Unbuilt.esp\"", SourceModTree.DocumentCarrying(_unbuilt.Folder, _unbuilt.Plugin, "UnbuiltNpc").Body, StringComparison.Ordinal);
+    }
+}
+
+public sealed class EditOverAMasterWhoseMasterNoBuildHasMadeTests
+{
+    [Fact]
+    public async Task ClearingDeleted_TakesTheRestFromThatMaster_ReadByTheStyleItsMastersPluginSourceDeclares()
+    {
+        using var instance = new ScratchDirectory("medit-master-unbuilt-edit-");
+        var data = Directory.CreateDirectory(Path.Combine(instance.Path, "Data")).FullName;
+        var editedMod = Directory.CreateDirectory(Path.Combine(instance.Path, "mods", "EditedMod")).FullName;
+        var (masterPath, childPath) = LightMasterAndChild.Write(data);
+        var plugin = new Starfield.StarfieldMod(ModKey.FromFileName("Edited.esp"), Starfield.StarfieldRelease.Starfield);
+        plugin.Weapons.Add(new Starfield.Weapon(LightMasterAndChild.Weapon, Starfield.StarfieldRelease.Starfield) { MajorRecordFlagsRaw = Deleted });
+        plugin.Weapons.Add(new Starfield.Weapon(new FormKey(LightMasterAndChild.Child, 0x950), Starfield.StarfieldRelease.Starfield) { EditorID = "Link" });
+        var editedPath = Path.Combine(editedMod, plugin.ModKey.FileName);
+        ((IModGetter)plugin).WriteToBinary(editedPath, new BinaryWriteParameters
+        {
+            MasterFlagsLookup = new Cache<IModMasterStyledGetter, ModKey>(mod => mod.ModKey)
+            {
+                LightMasterAndChild.MasterMod(), new Starfield.StarfieldMod(LightMasterAndChild.Child, Starfield.StarfieldRelease.Starfield),
+            },
+        });
+        var child = new LoadOrderEntry(LightMasterAndChild.Child.FileName, childPath, PluginOrigin.DataDirectory, 1, Enabled: true, Winning: true);
+        var edited = new LoadOrderEntry(plugin.ModKey.FileName, editedPath, "EditedMod", 2, Enabled: true, Winning: true);
+        Assert.Empty((await VersionInGitEveryPluginOf.ModAsync(
+            SnapshotPlugins.Snapshot(data, instance.Path, GameRelease.Starfield,
+                [new LoadOrderEntry(LightMasterAndChild.Master.FileName, masterPath, PluginOrigin.DataDirectory, 0, Enabled: true, Winning: true), child, edited]),
+            "EditedMod")).RefusalMessages());
+        File.Delete(masterPath);
+        var lightMod = Directory.CreateDirectory(Path.Combine(instance.Path, "LightMod")).FullName;
+        CompiledPluginTemplates.WriteCompiledPlugin(lightMod, LightMasterAndChild.MasterMod());
+        File.Delete(Path.Combine(lightMod, LightMasterAndChild.Master.FileName));
+        var source = new ModSource("LightMod", lightMod, lightMod);
+        var master = source.PluginOf(LightMasterAndChild.Master.FileName);
+        var index = HandedWrites.Create();
+        index.Listed.Add(master);
+        index.Styles[master.Key] = MasterStyle.Small;
+        var holder = new LoadOrderHolder();
+        holder.Apply(SnapshotPlugins.Snapshot(data, instance.Path, GameRelease.Starfield, [child, edited], modSources: [source]));
+        var editor = new TestEditor(TestEditService.Over(holder, index: index.Queries).GetRequiredService<EditRecordChangesHandler>());
+
+        var result = editor.Edit(edited.Key, LightMasterAndChild.Weapon.ToString(), SetAt(Json("0"), Member("MajorRecordFlagsRaw")));
+
+        Assert.True(result.Applied, result.Message);
+        Assert.Contains("\"LightWeaponOverride\"", SourceModTree.Body(editedMod, edited.Key, LightMasterAndChild.Weapon.ToString()), StringComparison.Ordinal);
+    }
 }
 
 file static class ExteriorCells

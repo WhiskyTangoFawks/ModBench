@@ -34,6 +34,6 @@ internal sealed class ForgedTreeWriteAdapter(Func<string, CancellationToken, Tas
             .WithLoadOrder(masterOrder.Select(name => ModKey.FromFileName(name)))
             .WithNoDataFolder()
             .WriteAsync();
-        return PluginAnswer.Of(destinationPath);
+        return destinationPath;
     }
 }

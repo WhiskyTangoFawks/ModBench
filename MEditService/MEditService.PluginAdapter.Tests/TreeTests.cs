@@ -136,7 +136,7 @@ public sealed class PluginTreeReadTests
         var recompiledPath = (await Adapter.WriteFromTreeAsync(files, recompiled, reversed, EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
 
         var written = Adapter.ReadContent(
-            new ModPath(ModKey.FromFileName("Patch.esp"), recompiledPath), EmptyLoadOrder.Of(GameRelease.Fallout4), PluginStrings.None).Answered();
+            new ModPath(ModKey.FromFileName("Patch.esp"), recompiledPath), EmptyLoadOrder.Of(GameRelease.Fallout4), PluginStrings.None, PluginSourceStyles.None).Answered();
         Assert.Equal(reversed, written.Masters);
     }
 
@@ -160,7 +160,7 @@ public sealed class PluginTreeReadTests
         var recompiledPath = (await Adapter.WriteFromTreeAsync(files, recompiled, ["AlphaBase.esm"], EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
 
         var written = Adapter.ReadContent(
-            new ModPath(ModKey.FromFileName("Lower.esp"), recompiledPath), EmptyLoadOrder.Of(GameRelease.Fallout4), PluginStrings.None).Answered();
+            new ModPath(ModKey.FromFileName("Lower.esp"), recompiledPath), EmptyLoadOrder.Of(GameRelease.Fallout4), PluginStrings.None, PluginSourceStyles.None).Answered();
         Assert.Equal(["AlphaBase.esm"], written.Masters);
     }
 
@@ -275,7 +275,8 @@ public sealed class PluginTreeReadTests
         var recompiledPath = (await Adapter.WriteFromTreeAsync(source.Files, recompiled, source.Masters, loadOrder)).Answered();
 
         using var written = Adapter.OpenDocuments(
-            new ModPath(LightMasterAndChild.Child, recompiledPath), loadOrder, SharedSchemaReflector.Instance.GetSchemas(GameRelease.Starfield), PluginStrings.None).Answered();
+            new ModPath(LightMasterAndChild.Child, recompiledPath), loadOrder, SharedSchemaReflector.Instance.GetSchemas(GameRelease.Starfield),
+            PluginStrings.None, PluginSourceStyles.None).Answered();
         Assert.Equal([LightMasterAndChild.Weapon.ToString()], written.Records.Select(record => record.FormKey));
     }
 
@@ -812,7 +813,8 @@ public sealed class PluginWriterSaveTests
 
         Assert.Empty(drops);
         using var written = adapter.OpenDocuments(
-            new ModPath(LightMasterAndChild.Child, child.Path), loadOrder, SharedSchemaReflector.Instance.GetSchemas(GameRelease.Starfield), PluginStrings.None).Answered();
+            new ModPath(LightMasterAndChild.Child, child.Path), loadOrder, SharedSchemaReflector.Instance.GetSchemas(GameRelease.Starfield),
+            PluginStrings.None, PluginSourceStyles.None).Answered();
         Assert.Equal([LightMasterAndChild.Weapon.ToString()], written.Records.Select(record => record.FormKey));
     }
 

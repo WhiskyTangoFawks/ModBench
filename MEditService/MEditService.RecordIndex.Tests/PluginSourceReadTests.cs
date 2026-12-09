@@ -417,10 +417,10 @@ public sealed class FailedReadStateTests : IDisposable
         public HeldAtFirstRead() : base(TestAdapters.Mutagen()) { }
 
         public override Answer<PluginContent, PluginFailure> ReadContent(
-            ModPath modPath, LoadOrderSnapshot loadOrder, PluginStrings strings) =>
+            ModPath modPath, LoadOrderSnapshot loadOrder, PluginStrings strings, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles) =>
             Interlocked.Increment(ref _read) == 1
                 ? PluginFailures.Inaccessible()
-                : base.ReadContent(modPath, loadOrder, strings);
+                : base.ReadContent(modPath, loadOrder, strings, pluginSourceStyles);
     }
 
     private enum TreeMoment { StampsTaken, ReadBegins, ReadEnds, RecordRead }
@@ -832,6 +832,222 @@ public sealed class PluginSourceUnreadableTests : IDisposable
         index.NextCheckUntil(
             () => index.ReadAsAPluginWithNoPluginSource(Plugin), "the plugin file read in its place");
         Assert.Equal(NpcEditorId, index.DocumentOf(_npc, Plugin).EditorId);
+    }
+}
+
+public sealed class PluginSourceNoBuildHasMadeTests : IDisposable
+{
+    private const string PluginName = "Fixture.esp";
+    private const string NpcEditorId = "FixtureNpc";
+
+    private readonly ScatteredFixtureData _fixture;
+    private readonly LoadOrderEntry _entry;
+
+    public PluginSourceNoBuildHasMadeTests()
+    {
+        _fixture = new PluginFixtureBuilder("plugin-source-unbuilt")
+            .WithPlugin(PluginName, mod => mod.Npcs.AddNew(NpcEditorId), origin: "FixtureMod")
+            .BuildScattered()
+            .CompiledPlugin();
+        _entry = _fixture.Plugins.Single();
+    }
+
+    public void Dispose() => _fixture.Dispose();
+
+    private PluginAddress Plugin => _entry.Key;
+
+    private string SourceRoot => PluginSourceRoot.In(_entry.ModFolderOf(), PluginName);
+
+    private OpenedIndex Reconciled(params LoadOrderEntry[] handed) => Indexes.Reconciled(
+        _fixture.DataFolder, handed, _fixture.InstanceRoot, modSources: [new ModSource(_entry.Origin, _entry.ModFolderOf(), _entry.ModFolderOf())]);
+
+    private OpenedIndex ReconciledWithNoBuild()
+    {
+        File.Delete(_entry.Path);
+        return Reconciled();
+    }
+
+    private bool Resolves(OpenedIndex index) => index.Queries.ResolveNames([new NameQuery(PluginName, _entry.Origin)]).Holds(out _, out _);
+
+    private JsonElement[] Rows(OpenedIndex index) =>
+        index.Queries.Selected($"SELECT editor_id, is_active FROM npc_ WHERE plugin = '{PluginName}' AND origin = '{_entry.Origin}'");
+
+    private (string?, bool) Row(OpenedIndex index)
+    {
+        var row = Assert.Single(Rows(index));
+        return (row.GetProperty("editor_id").GetString(), row.GetProperty("is_active").GetBoolean());
+    }
+
+    [Fact]
+    public void APluginNoBuildHasMade_ResolvesAsAPluginOfItsMod_AndASelectReadsItsRecordsAsNotActive()
+    {
+        using var index = ReconciledWithNoBuild();
+
+        Assert.Equal(Plugin, Assert.Single(index.Queries.ResolveNames([new NameQuery(PluginName, _entry.Origin)]).Value()).Plugin);
+        Assert.Equal((NpcEditorId, false), Row(index));
+    }
+
+    [Fact]
+    public void APluginNoBuildHasMadeWhosePluginSourceDoesNotRead_FailsToRead_SayingWhy()
+    {
+        var npcDocument = Directory.EnumerateFiles(SourceRoot, "*.json", SearchOption.AllDirectories)
+            .Single(file => File.ReadAllText(file).Contains($"\"{NpcEditorId}\"", StringComparison.Ordinal));
+        File.WriteAllText(npcDocument, "not a document");
+
+        using var index = ReconciledWithNoBuild();
+
+        var failure = Assert.Single(index.Status.Failures);
+        Assert.Equal((PluginName, _entry.Origin), (failure.Name, failure.Origin));
+        Assert.Contains(Path.GetFileName(npcDocument), failure.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ABuiltPluginWithPluginSource_StaysOnePluginOfItsMod()
+    {
+        using var index = Reconciled(_entry);
+
+        Assert.Equal((NpcEditorId, true), Row(index));
+    }
+
+    [Fact]
+    public void PluginSourceWrittenOnDisk_Joins_AndDeleted_Leaves_AtTheChangeItsPathsSignal()
+    {
+        var aside = Path.Combine(_fixture.InstanceRoot, "aside");
+        Directory.Move(SourceRoot, aside);
+        using var index = ReconciledWithNoBuild();
+        Assert.False(Resolves(index));
+
+        Directory.Move(aside, SourceRoot);
+        index.SignalChange([new PluginChange(Plugin, [SourceRoot])]);
+        Waits.Reached(() => Rows(index).Length > 0, "the plugin's records joining");
+        Assert.True(Resolves(index));
+
+        Directory.Delete(SourceRoot, recursive: true);
+        index.SignalChange([new PluginChange(Plugin, [SourceRoot])]);
+        Waits.Reached(() => Rows(index).Length == 0, "the plugin's records leaving");
+        Assert.False(Resolves(index));
+    }
+
+    [Fact, Kind(Kinds.Posix)]
+    public void PluginSourceThatCannotBeListed_KeepsThePluginsItListed_FailedToRead_SayingWhy_UntilItCanBe()
+    {
+        using var index = ReconciledWithNoBuild();
+        var sources = Path.GetDirectoryName(SourceRoot).Require();
+
+        FileModes.Set(sources, "000");
+        try
+        {
+            index.NextCheckThatMayFailUntil(() => index.Status.Failures.Count > 0, "the plugin failing to read");
+        }
+        finally
+        {
+            FileModes.Set(sources, "700");
+        }
+
+        var failure = Assert.Single(index.Status.Failures);
+        Assert.Equal((PluginName, _entry.Origin), (failure.Name, failure.Origin));
+        Assert.Contains(sources, failure.Reason, StringComparison.Ordinal);
+        index.NextCheckThatMayFailUntil(() => index.Status is { State: LoadOrderState.Ready, Failures.Count: 0 }, "the plugin read again");
+        Assert.Equal((NpcEditorId, false), Row(index));
+    }
+}
+
+public sealed class PluginSourceThatCannotBeListedTests : IDisposable
+{
+    private const string PluginName = "Unbuilt.esp";
+
+    private readonly ScatteredFixtureData _fixture;
+    private readonly LoadOrderEntry _handed;
+    private readonly LoadOrderEntry _unbuilt;
+    private readonly LoadOrderHolder _holder = new();
+
+    public PluginSourceThatCannotBeListedTests()
+    {
+        _fixture = new PluginFixtureBuilder("plugin-source-unlisted")
+            .WithPlugin("Handed.esp", origin: "HandedMod")
+            .WithPlugin(PluginName, mod => mod.Npcs.AddNew("UnbuiltNpc"), origin: "UnbuiltMod")
+            .BuildScattered();
+        _handed = _fixture.Plugins.Single(plugin => plugin.Name == "Handed.esp");
+        _unbuilt = _fixture.Plugins.Single(plugin => plugin.Name == PluginName);
+        SourceMods.Init(_unbuilt);
+        File.Delete(_unbuilt.Path);
+    }
+
+    public void Dispose() => _fixture.Dispose();
+
+    private LoadOrderSnapshot Snapshot => SnapshotPlugins.Snapshot(
+        _fixture.DataFolder, _fixture.InstanceRoot, GameRelease.Fallout4, [_handed],
+        modSources: [new ModSource(_unbuilt.Origin, _unbuilt.ModFolderOf(), _unbuilt.ModFolderOf())]);
+
+    [Fact, Kind(Kinds.Posix)]
+    public void AtTheFirstListing_FailsIndexing_NamingItsModSourceAndWhy_UntilTheNextChangeListsIt()
+    {
+        var pluginSource = Path.GetDirectoryName(PluginSourceRoot.In(_unbuilt.ModFolderOf(), PluginName)).Require();
+        using var index = Indexes.Open(_holder);
+        FileModes.Set(pluginSource, "000");
+        try
+        {
+            index.Receive(_holder, Snapshot);
+        }
+        finally
+        {
+            FileModes.Set(pluginSource, "700");
+        }
+
+        Assert.Equal(LoadOrderState.Failed, index.Status.State);
+        Assert.Contains($"Could not list the plugin source of {_unbuilt.Origin}: ", index.Status.Message, StringComparison.Ordinal);
+        Assert.Contains(pluginSource, index.Status.Message, StringComparison.Ordinal);
+
+        index.SignalChange([_handed.Key]);
+        Waits.Reached(() => index.Status.State == LoadOrderState.Ready, "the plugin source listed again");
+        Assert.True(index.Queries.ResolveNames([new NameQuery(PluginName, _unbuilt.Origin)]).Holds(out _, out _));
+    }
+}
+
+public sealed class AMasterNoBuildHasMadeTests : IDisposable
+{
+    private readonly ScratchDirectory _scratch = new("medit-master-unbuilt-");
+    private readonly LoadOrderHolder _holder = new();
+
+    public void Dispose() => _scratch.Dispose();
+
+    [Fact]
+    public void APluginWhoseMasterNoBuildHasMade_IsReadByTheStyleTheMastersPluginSourceDeclares()
+    {
+        using var index = Indexes.Open(_holder);
+
+        ReceiveTheMasterUnbuilt(index);
+
+        Assert.Empty(index.Status.Failures);
+        var weapon = LightMasterAndChild.Weapon.ToString();
+        Assert.Equal(
+            [new PluginAddress(LightMasterAndChild.Child.FileName, PluginOrigin.DataDirectory)], index.Queries.GetRecordOwners([weapon]).Value()[weapon]);
+    }
+
+    [Fact]
+    public void TheMastersStyle_IsAnsweredAsItsPluginSourceDeclaresIt()
+    {
+        using var index = Indexes.Open(_holder);
+
+        ReceiveTheMasterUnbuilt(index);
+
+        Assert.Equal(
+            [KeyValuePair.Create(new PluginAddress(LightMasterAndChild.Master.FileName, "LightMod"), MasterStyle.Small)],
+            index.Queries.GetPluginSourceStyles());
+    }
+
+    private void ReceiveTheMasterUnbuilt(OpenedIndex index)
+    {
+        var lightMod = Directory.CreateDirectory(Path.Combine(_scratch.Path, "LightMod")).FullName;
+        var data = Directory.CreateDirectory(Path.Combine(_scratch.Path, "Data")).FullName;
+        var (masterPath, written) = LightMasterAndChild.Write(lightMod);
+        var childPath = Path.Combine(data, LightMasterAndChild.Child.FileName);
+        File.Move(written, childPath);
+        PluginSources.Init(masterPath, "LightMod", GameRelease.Starfield);
+        File.Delete(masterPath);
+        index.Receive(_holder, SnapshotPlugins.Snapshot(data, _scratch.Path, GameRelease.Starfield,
+            [new LoadOrderEntry(LightMasterAndChild.Child.FileName, childPath, PluginOrigin.DataDirectory, 0, Enabled: true, Winning: true)],
+            modSources: [new ModSource("LightMod", lightMod, lightMod)]));
     }
 }
 

@@ -14,23 +14,31 @@ internal static class MasterStyles
 {
     /// <summary>Null for a game whose masters share one style, or with no load order to find them in. A
     /// master whose header does not read fails the read naming that master.</summary>
-    internal static IReadOnlyCache<IModMasterStyledGetter, ModKey>? Of(ModPath plugin, LoadOrderSnapshot? loadOrder)
+    internal static IReadOnlyCache<IModMasterStyledGetter, ModKey>? Of(
+        ModPath plugin, LoadOrderSnapshot? loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null)
     {
         if (loadOrder is null || !AreStyled(loadOrder)) return null;
         var masters = MasterReferenceCollection.FromPath(plugin, loadOrder.GameRelease).Masters.Select(reference => reference.Master);
-        return Of(masters, loadOrder).Holds(out var styles, out var unread) ? styles : throw new PluginFailureException(unread);
+        return Of(masters, loadOrder, pluginSourceStyles).Holds(out var styles, out var unread) ? styles : throw new PluginFailureException(unread);
     }
 
     /// <summary>Null for a game whose masters share one style. A master the load order does not hold is
     /// left out, so the read or write names it as missing; one whose header does not read fails the answer.</summary>
-    internal static Answer<IReadOnlyCache<IModMasterStyledGetter, ModKey>?, PluginFailure> Of(IEnumerable<ModKey> masters, LoadOrderSnapshot loadOrder)
+    internal static Answer<IReadOnlyCache<IModMasterStyledGetter, ModKey>?, PluginFailure> Of(
+        IEnumerable<ModKey> masters, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null)
     {
         if (!AreStyled(loadOrder)) return PluginAnswer.Of<IReadOnlyCache<IModMasterStyledGetter, ModKey>?>(null);
         var styles = new List<IModMasterStyledGetter>();
-        foreach (var path in HeldPaths(masters, loadOrder))
+        foreach (var (master, plugin) in Held(masters, loadOrder))
         {
-            if (!PluginFailure.Answer(() => KeyedMasterStyle.FromPath(path, loadOrder.GameRelease)).Holds(out var style, out var unread))
-                return new PluginFailure.MasterUnreadable(path.ModKey, unread);
+            // The game reads a built master by its own header, so a declared style stands only for one no build has made (ADR-0012).
+            if (!File.Exists(plugin.Path) && pluginSourceStyles is not null && pluginSourceStyles.TryGetValue(plugin.Key, out var declared))
+            {
+                styles.Add(new KeyedMasterStyle(master, declared));
+                continue;
+            }
+            if (!PluginFailure.Answer(() => KeyedMasterStyle.FromPath(new ModPath(master, plugin.Path), loadOrder.GameRelease)).Holds(out var style, out var unread))
+                return new PluginFailure.MasterUnreadable(master, unread);
             styles.Add(style);
         }
         return PluginAnswer.Of<IReadOnlyCache<IModMasterStyledGetter, ModKey>?>(Cached(styles));
@@ -38,17 +46,17 @@ internal static class MasterStyles
 
     /// <summary>What the FormKeys of <paramref name="plugin"/>'s FormIDs depend on besides its own bytes: each master's
     /// style under <paramref name="loadOrder"/>. Empty for a game whose masters share one style.</summary>
-    internal static string Fingerprint(ModPath plugin, LoadOrderSnapshot loadOrder) =>
-        Of(plugin, loadOrder) is { } styles
+    internal static string Fingerprint(ModPath plugin, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles) =>
+        Of(plugin, loadOrder, pluginSourceStyles) is { } styles
             ? string.Join(';', styles.Items.Select(master => $"{master.ModKey}:{master.MasterStyle}").Order(StringComparer.Ordinal))
             : "";
 
     private static bool AreStyled(LoadOrderSnapshot loadOrder) => GameConstants.Get(loadOrder.GameRelease).SeparateMasterLoadOrders;
 
-    private static IEnumerable<ModPath> HeldPaths(IEnumerable<ModKey> masters, LoadOrderSnapshot loadOrder)
+    private static IEnumerable<(ModKey Master, RegisteredPlugin Plugin)> Held(IEnumerable<ModKey> masters, LoadOrderSnapshot loadOrder)
     {
-        var files = CopyOfEachFilename(loadOrder).ToDictionary(file => file.Name, file => file.Path, StringComparer.OrdinalIgnoreCase);
-        return masters.Where(master => files.ContainsKey(master.FileName.String)).Select(master => new ModPath(master, files[master.FileName.String]));
+        var plugins = CopyOfEachFilename(loadOrder).ToDictionary(plugin => plugin.Name, StringComparer.OrdinalIgnoreCase);
+        return masters.Where(master => plugins.ContainsKey(master.FileName.String)).Select(master => (master, plugins[master.FileName.String]));
     }
 
     private static Cache<IModMasterStyledGetter, ModKey> Cached(IEnumerable<IModMasterStyledGetter> styles)

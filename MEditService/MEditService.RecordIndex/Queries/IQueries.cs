@@ -5,6 +5,7 @@ using MEditService.Ports;
 using MEditService.RepositoriesLib;
 using MEditService.SourceAdapter;
 using Mutagen.Bethesda;
+using Mutagen.Bethesda.Plugins;
 
 namespace MEditService.RecordIndex.Queries;
 
@@ -14,6 +15,13 @@ public interface IQueries
 {
     /// <summary>Every plugin, or only <paramref name="plugins"/> (ADR-0012): the same facts either way.</summary>
     Answer<IReadOnlyList<PluginResponse>, IndexRefused> GetPlugins(IReadOnlyCollection<PluginAddress>? plugins, CancellationToken cancel);
+
+    /// <summary>The plugins each mod source's plugin source held at the last reconcile, built or not (ADR-0012).</summary>
+    IReadOnlyList<RegisteredPlugin> GetPluginSourceListed();
+
+    /// <summary>Of each plugin <see cref="GetPluginSourceListed"/> answers, the style its plugin source declares, where masters carry
+    /// one (ADR-0012).</summary>
+    IReadOnlyDictionary<PluginAddress, MasterStyle> GetPluginSourceStyles();
     // A null plugin browses every plugin.
     Answer<PagedResult<RecordSummary>, IndexRefused> GetRecords(
         IReadOnlyList<string>? types, PluginAddress? plugin, string? search, int limit, int offset, CancellationToken cancel);

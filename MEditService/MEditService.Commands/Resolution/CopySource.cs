@@ -6,14 +6,15 @@ using MEditService.PluginAdapter;
 using MEditService.RepositoriesLib;
 using MEditService.SourceAdapter;
 using Mutagen.Bethesda;
+using Mutagen.Bethesda.Plugins;
 
 namespace MEditService.Commands.Resolution;
 
 /// <summary>What a copy reads of the record it is copying. One per gesture,
 /// not thread-safe.</summary>
 internal sealed class CopySource(
-    PluginAddress plugin, LoadOrderSnapshot loadOrder, IPluginAdapter adapter, SchemaReflector schemaReflector, ISourceAdapter source,
-    WriteSessions sessions)
+    PluginAddress plugin, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles, IPluginAdapter adapter,
+    SchemaReflector schemaReflector, ISourceAdapter source, WriteSessions sessions)
     : IDisposable
 {
     private readonly GameRelease _release = loadOrder.GameRelease;
@@ -146,7 +147,7 @@ internal sealed class CopySource(
         if (!_opened)
         {
             _opened = true;
-            if (adapter.OpenRecordLookup(registered, loadOrder, _schemas).Holds(out var records, out var failure)) _records = records;
+            if (adapter.OpenRecordLookup(registered, loadOrder, _schemas, pluginSourceStyles).Holds(out var records, out var failure)) _records = records;
             else _unopened = failure.Reason;
         }
         return _records is { } opened

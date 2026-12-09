@@ -1,5 +1,5 @@
+using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
-using MEditService.PluginAdapter;
 
 namespace MEditService.RecordIndex;
 

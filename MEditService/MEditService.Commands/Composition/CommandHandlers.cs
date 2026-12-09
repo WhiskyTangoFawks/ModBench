@@ -25,6 +25,7 @@ public static class CommandHandlers
 
         services.AddSingleton(sp => new LoadOrderResolution(
             sp.GetRequiredService<LoadOrderHolder>(),
+            sp.GetRequiredService<IQueries>(),
             sp.GetRequiredService<IPluginAdapter>(),
             sp.GetRequiredService<SchemaReflector>(),
             sp.GetRequiredService<ISourceAdapter>()));
@@ -36,7 +37,8 @@ public static class CommandHandlers
 
         services.AddSingleton(sp => new WriteTargets(
             sp.GetRequiredService<LoadOrderHolder>(),
-            sp.GetRequiredService<ISourceAdapter>()));
+            sp.GetRequiredService<ISourceAdapter>(),
+            sp.GetRequiredService<LoadOrderResolution>()));
 
         services.AddSingleton(sp => new EditRecordChangesHandler(
             sp.GetRequiredService<WriteTargets>(),
@@ -44,7 +46,6 @@ public static class CommandHandlers
             sp.GetRequiredService<SchemaReflector>(),
             sp.GetRequiredService<ISourceAdapter>(),
             sp.GetRequiredService<UnsavedDocuments>(),
-            sp.GetRequiredService<LoadOrderHolder>(),
             sp.GetRequiredService<ILogger<EditRecordChangesHandler>>()));
 
         services.AddSingleton(sp => new EditRecordHandler(

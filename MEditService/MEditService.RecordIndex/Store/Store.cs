@@ -508,13 +508,13 @@ internal sealed class Store : IDisposable
     // again (ADR-0003).
     private readonly ConcurrentDictionary<string, (string Stamp, string Hash)> _claimed = new(StringComparer.Ordinal);
 
-    // Null when the file cannot be read (mid-write, permissions) counts as a mismatch: an unreadable
-    // file is no evidence its rows are still true.
+    // Null when the file is not there or cannot be read (mid-write, permissions) counts as a mismatch: such a file is no
+    // evidence its rows are still true. Only one that is there and unread is worth a warning.
     public string? FileContentHash(string filePath)
     {
         if (_claimed.TryGetValue(filePath, out var claimed) && _plugins.StampOf(filePath) == claimed.Stamp) return claimed.Hash;
         var hash = _plugins.HashOf(filePath);
-        if (hash == null) LogUnreadable(filePath);
+        if (hash == null && _plugins.Exists(filePath)) LogUnreadable(filePath);
         return hash;
     }
 
@@ -598,16 +598,15 @@ internal sealed class Store : IDisposable
             key.Name, key.Origin);
     }
 
-    // The plugin half of an Index() call, inside its transaction. A caller
-    // naming no file (an in-memory mod) writes no file row, so nothing vouches for those rows and
-    // the next load re-indexes.
+    // The plugin half of an Index() call, inside its transaction. With no file named, or none there (an in-memory mod, a
+    // plugin no build has made), no file row vouches for those rows, and the next load re-indexes.
     public void StampPluginFacts(string plugin, string origin, string? filePath, DerivedFrom derivedFrom, string? stringsRead)
     {
         DeletePluginFacts(plugin, origin);
         DuckDbSql.Execute(Connection, $"""
             INSERT INTO {PluginDerivationRelation} (plugin, origin, derived_from, names_language) VALUES ($1, $2, $3, $4)
             """, plugin, origin, derivedFrom.ToString(), _stringsLanguage.ToString());
-        if (filePath == null) return;
+        if (filePath == null || !_plugins.Exists(filePath)) return;
         if (ClaimOf(filePath) is { } claim) StampFileClaim(plugin, origin, filePath, claim, stringsRead);
     }
 

@@ -6,8 +6,8 @@ using Place = (int ActivePluginsBefore, bool IsActive);
 
 namespace MEditService.LoadOrder;
 
-/// <summary>One plugin file in the instance (ADR-0013). <paramref name="Line"/>: the <c>plugins.txt</c> line
-/// naming its filename, null when no line names it.</summary>
+/// <summary>One plugin in the instance (ADR-0013): its file, or where its mod source's build writes it (ADR-0012).
+/// <paramref name="Line"/>: the <c>plugins.txt</c> line naming its filename, null when none does.</summary>
 public sealed record RegisteredPlugin(string Name, string Origin, string Path, PluginProvider Provider, PluginLine? Line, PluginStrings Strings)
 {
     public PluginAddress Key => new(Name, Origin);
@@ -72,7 +72,7 @@ public sealed class LoadOrderSnapshot : IEquatable<LoadOrderSnapshot>
 
     public GameRelease GameRelease { get; }
 
-    /// <summary>Every plugin file in the instance, in the order it was given.</summary>
+    /// <summary>Every plugin in the instance, in the order it was given.</summary>
     public IReadOnlyList<RegisteredPlugin> Plugins { get; }
 
     /// <summary>The plugins whose address another plugin's differs from only in case. Nothing can
@@ -122,6 +122,28 @@ public sealed class LoadOrderSnapshot : IEquatable<LoadOrderSnapshot>
 
     /// <summary>The language a translated text shows in.</summary>
     public Language StringsLanguage { get; }
+
+    private readonly IReadOnlyList<ModSource> _modSources = [];
+
+    /// <summary>Each mod source, whether or not its build has made a plugin (ADR-0012).</summary>
+    public IReadOnlyList<ModSource> ModSources
+    {
+        get => _modSources;
+        init => _modSources = [.. value];
+    }
+
+    /// <summary>This load order with <paramref name="listed"/>, the plugins its mod sources' plugin source holds, after its
+    /// plugin files. A plugin file stands for its plugin source (ADR-0012).</summary>
+    public LoadOrderSnapshot WithPluginSource(IReadOnlyList<RegisteredPlugin> listed)
+    {
+        var files = Plugins.Concat(CaseOnlyCollisions).Select(file => file.Key).ToHashSet(PluginAddress.Comparer);
+        return new(DataFolderPath, InstanceRoot, GameRelease, [.. Plugins, .. CaseOnlyCollisions, .. listed.Where(plugin => !files.Contains(plugin.Key))],
+            [.. Active.Select(plugin => plugin.Key)], [.. LoadedWithNoLine.Select(plugin => plugin.Key)], Archives, ListedArchives, StringsFiles, Places,
+            StringsLanguage)
+        {
+            ModSources = ModSources,
+        };
+    }
 
     public LoadOrderSnapshot(
         string dataFolderPath, string? instanceRoot, GameRelease gameRelease, IReadOnlyList<RegisteredPlugin> plugins,
@@ -248,7 +270,8 @@ public sealed class LoadOrderSnapshot : IEquatable<LoadOrderSnapshot>
         && ListedArchives.SequenceEqual(other.ListedArchives, StringComparer.OrdinalIgnoreCase)
         && StringsFiles.SequenceEqual(other.StringsFiles)
         && Places.SequenceEqual(other.Places)
-        && StringsLanguage == other.StringsLanguage;
+        && StringsLanguage == other.StringsLanguage
+        && ModSources.SequenceEqual(other.ModSources);
 
     public override bool Equals(object? obj) => Equals(obj as LoadOrderSnapshot);
 

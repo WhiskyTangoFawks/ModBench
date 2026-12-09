@@ -4,6 +4,7 @@ using MEditService.PluginAdapter;
 using MEditService.RepositoriesLib;
 using MEditService.TestSupport;
 using Mutagen.Bethesda;
+using Mutagen.Bethesda.Plugins;
 
 namespace MEditService.Commands.Tests.TestSupport;
 
@@ -15,7 +16,8 @@ internal sealed class DroppingAPluginOnTheFirstRead(LoadOrderHolder holder, Plug
     private bool _dropped;
 
     public override Answer<IPluginRecords, PluginFailure> OpenRecordLookup(
-        RegisteredPlugin plugin, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas)
+        RegisteredPlugin plugin, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas,
+        IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles)
     {
         if (!_dropped)
         {
@@ -28,6 +30,6 @@ internal sealed class DroppingAPluginOnTheFirstRead(LoadOrderHolder holder, Plug
                 [.. held.LoadedWithNoLine.Select(p => p.Key).Where(a => !a.Equals(dropped))],
                 held.Archives, [], held.StringsFiles, [], held.StringsLanguage));
         }
-        return base.OpenRecordLookup(plugin, loadOrder, schemas);
+        return base.OpenRecordLookup(plugin, loadOrder, schemas, pluginSourceStyles);
     }
 }

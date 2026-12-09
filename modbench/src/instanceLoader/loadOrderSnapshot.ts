@@ -13,7 +13,9 @@ import { pluginOrderOf } from './pluginOrder';
 import { findPluginsOutsideLoadOrder } from './pluginsOutsideLoadOrder';
 import { pluginCompanionRule, type PluginCompanionRule } from '../tables/gamePaths';
 import type { InstanceValue } from './instance';
-import { DATA_DIRECTORY_ORIGIN, OVERWRITE_ORIGIN, exactPluginAddressKey, originAddressOf, pluginNameKey, type PluginAddress, type PluginPlace, type StampedFile } from '../wire/pluginAddress';
+import {
+  DATA_DIRECTORY_ORIGIN, OVERWRITE_ORIGIN, exactPluginAddressKey, originAddressOf, pluginNameKey, type ModSource, type PluginAddress, type PluginPlace, type StampedFile,
+} from '../wire/pluginAddress';
 import { lastBuilt } from '../ports/lastBuilt';
 
 export type { DataFolderFiles, DataFolderPlugins } from '../instanceAdapter/instanceAdapter';
@@ -67,6 +69,8 @@ export interface LoadOrderSnapshotValue<F = StampedFile> {
   readonly stringsFiles: F[];
   /** Each enabled mod that has a mod folder, then Overwrite: where the plugin create gesture offers to put a plugin. */
   readonly places: PluginPlace[];
+  /** Each mod source, whether or not its build has made its mod (ADR-0012). */
+  readonly modSources: ModSource[];
 }
 
 /** What the snapshot's archives and strings files are resolved from. */
@@ -348,6 +352,7 @@ export function loadOrderSnapshotOf(value: {
   readonly sourceDirs: ReadonlyMap<string, string>;
   /** Where a new plugin can live (`pluginPlacesOf`). */
   readonly places: readonly PluginPlace[];
+  readonly modSources: readonly ModSource[];
   readonly archives: ArchiveSources;
 }):LoadOrderSnapshotValue<string> | LoadOrderSnapshotRefusal | undefined {
   // Without the game's masters or its archives the snapshot would be silently wrong (principles.md), so
@@ -397,6 +402,7 @@ export function loadOrderSnapshotOf(value: {
     loadedWithNoLine: loadedWithNoLine.map(({ name, origin }) => ({ name, origin })),
     ...archivesAndStringsOf(value.archives, dataFolder, active),
     places: [...value.places],
+    modSources: [...value.modSources],
   };
 }
 

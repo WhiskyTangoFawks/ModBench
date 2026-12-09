@@ -89,7 +89,7 @@ public sealed class PluginReadabilityTests : IDisposable
 
         using var documents = Adapter.OpenDocuments(
             new ModPath(ModKey.FromFileName(UninflatablePlugin), path), EmptyLoadOrder.Of(GameRelease.Fallout4),
-            SharedSchemaReflector.Instance.GetSchemas(GameRelease.Fallout4), PluginStrings.None).Answered();
+            SharedSchemaReflector.Instance.GetSchemas(GameRelease.Fallout4), PluginStrings.None, PluginSourceStyles.None).Answered();
 
         Assert.Empty(documents.Records);
         Assert.Equal("npc_", Assert.Single(documents.Failures).RecordType);
@@ -100,7 +100,7 @@ public sealed class PluginReadabilityTests : IDisposable
     {
         using var records = Adapter.OpenRecordLookup(
             new RegisteredPlugin(PluginName, PluginOrigin.DataDirectory, PluginPath, PluginProvider.Game, Line: null, PluginStrings.None),
-            EmptyLoadOrder.Of(GameRelease.Fallout4), new SchemasWhoseReadRunsOutOfMemory()).Answered();
+            EmptyLoadOrder.Of(GameRelease.Fallout4), new SchemasWhoseReadRunsOutOfMemory(), PluginSourceStyles.None).Answered();
 
         Assert.Throws<OutOfMemoryException>(() => records.TextOf($"000800:{PluginName}"));
     }

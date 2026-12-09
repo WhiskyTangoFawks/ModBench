@@ -121,7 +121,7 @@ export function recordedThrows() {
 }
 
 export const EMPTY_SNAPSHOT: LoadOrderSnapshot = {
-  plugins: [], active: [], loadedWithNoLine: [], archives: [], listedArchives: [], stringsFiles: [], places: [],
+  plugins: [], active: [], loadedWithNoLine: [], archives: [], listedArchives: [], stringsFiles: [], places: [], modSources: [],
   dataFolder: '/game/Data', instanceRoot: '/instance', gameRelease: 'Fallout4', stringsLanguage: 'English',
 };
 

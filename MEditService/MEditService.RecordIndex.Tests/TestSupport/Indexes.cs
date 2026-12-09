@@ -84,13 +84,14 @@ internal static class Indexes
         ISourceAdapter? source = null,
         long? memoryLimit = null,
         TimeSpan? patience = null,
-        UnsavedDocuments? unsaved = null)
+        UnsavedDocuments? unsaved = null,
+        IReadOnlyList<ModSource>? modSources = null)
     {
         var holder = new LoadOrderHolder();
         var index = Open(holder, adapter, loggerFactory, notifications, source: source, memoryLimit: memoryLimit, unsaved: unsaved);
         try
         {
-            index.Receive(holder, SnapshotPlugins.Snapshot(dataFolder, instanceRoot, GameRelease.Fallout4, plugins), patience);
+            index.Receive(holder, SnapshotPlugins.Snapshot(dataFolder, instanceRoot, GameRelease.Fallout4, plugins, modSources: modSources), patience);
             // The door turns a refusal into status; a fixture built over one is not the fixture asked for.
             if (index.Status.State is LoadOrderState.HeldElsewhere or LoadOrderState.Failed)
                 throw new InvalidOperationException($"The fixture's reconcile was refused: {index.Status.Message}");

@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Plugins;
+using Mutagen.Bethesda.Plugins.Meta;
 using Mutagen.Bethesda.Strings;
 
 namespace MEditService.RecordIndex;
@@ -86,9 +87,10 @@ internal sealed class Indexer : IDisposable
     private IReadOnlyList<PluginLoadFailure> _collisionFailures = [];
     // Retried: the refusals a reconcile begun with no store open clears, shown until it opens one or ends (plugins.md,
     // States, story 6).
-    private sealed record Standing(long Version, string? HeldElsewhere, string? Failure, string? ReReadFailure, Standing? Retried = null)
+    private sealed record Standing(
+        long Version, string? HeldElsewhere, string? Failure, string? ReReadFailure, string? ListingFailure = null, Standing? Retried = null)
     {
-        public Standing WithoutRefusals() => this with { HeldElsewhere = null, Failure = null, ReReadFailure = null };
+        public Standing WithoutRefusals() => this with { HeldElsewhere = null, Failure = null, ReReadFailure = null, ListingFailure = null };
 
         public Standing Retrying()
         {
@@ -165,8 +167,11 @@ internal sealed class Indexer : IDisposable
     // Guarded by _lock.
     private bool _openedUnchecked;
 
-    // LoadOrder: the snapshot the scope last reconciled, which holds the masters a plugin is read against.
-    private sealed record OpenScope(HeldPlugins Held, Store.Store Store, Projector Projector, FailedReads Failed, LoadOrderSnapshot LoadOrder);
+    // LoadOrder: the snapshot the scope last reconciled, which holds the masters a plugin is read against: Handed, the one Mod
+    // Management handed, with the plugins its mod sources' plugin source holds (ADR-0012).
+    private sealed record OpenScope(
+        HeldPlugins Held, Store.Store Store, Projector Projector, FailedReads Failed, LoadOrderSnapshot LoadOrder, LoadOrderSnapshot Handed,
+        IReadOnlyDictionary<PluginAddress, MasterStyle> PluginSourceStyles);
 
     // Takes the exclusive right to tear down, waiting out the worker's turn and cancelling its reconcile.
     // Always paired with ExitExclusive in a finally.
@@ -381,12 +386,24 @@ internal sealed class Indexer : IDisposable
         var shown = current is null && _standing.Retried is { } retried ? retried : _standing;
         if (shown.HeldElsewhere is { } heldElsewhere)
             return held with { State = LoadOrderState.HeldElsewhere, Message = heldElsewhere };
-        if ((shown.Failure ?? shown.ReReadFailure) is { } failure)
+        if ((shown.Failure ?? shown.ReReadFailure ?? shown.ListingFailure) is { } failure)
             return held with { State = LoadOrderState.Failed, Message = failure };
         return held;
     }
 
     public long Sequence => _scope?.Store.Sequence ?? 0;
+
+    // Published as one, so the plugins never go out ahead of their styles.
+    private sealed record PluginSourceListing(IReadOnlyList<RegisteredPlugin> Plugins, IReadOnlyDictionary<PluginAddress, MasterStyle> Styles);
+
+    // Written by the reconcile alone, under the exclusive right.
+    private PluginSourceListing _listing = new([], new Dictionary<PluginAddress, MasterStyle>(PluginAddress.Comparer));
+
+    /// <summary>The plugins each mod source's plugin source held at the last reconcile, built or not (ADR-0012).</summary>
+    public IReadOnlyList<RegisteredPlugin> PluginSourceListed => Volatile.Read(ref _listing).Plugins;
+
+    /// <summary>What <see cref="IQueries.GetPluginSourceStyles"/> answers.</summary>
+    public IReadOnlyDictionary<PluginAddress, MasterStyle> PluginSourceStyles => Volatile.Read(ref _listing).Styles;
 
     // Polling, not the notification port: this answers one caller's own bound, not every
     // subscriber, and every write already serializes through IndexWriteGate, so a short poll
@@ -484,7 +501,7 @@ internal sealed class Indexer : IDisposable
 
     // Null names every plugin, as a write that could not name its plugins may touch any.
     private List<PluginAddress> Distinct(IEnumerable<PluginAddress>? plugins) =>
-        [.. (plugins ?? _holder.Held?.Snapshot.Plugins.Select(plugin => plugin.Key) ?? []).Distinct(PluginAddress.Comparer)];
+        [.. (plugins ?? (_scope?.LoadOrder ?? _holder.Held?.Snapshot)?.Plugins.Select(plugin => plugin.Key) ?? []).Distinct(PluginAddress.Comparer)];
 
     // A change named of the plugins waits for the write, and one a read passed by meanwhile is read whole (ADR-0003).
     private sealed class Written(Indexer index, IReadOnlyCollection<PluginAddress> plugins) : IDisposable
@@ -691,7 +708,7 @@ internal sealed class Indexer : IDisposable
     {
         Action? landing;
         bool validating;
-        var newerWaits = !ReferenceEquals(_holder.Held?.Snapshot, scope.LoadOrder);
+        var newerWaits = !ReferenceEquals(_holder.Held?.Snapshot, scope.Handed);
         lock (_turns)
         {
             if (newerWaits || TakeNamed(stillToLand) is not { } taken) return false;
@@ -717,14 +734,15 @@ internal sealed class Indexer : IDisposable
         _overtaken.Clear();
         try
         {
-            bool opened, failed;
-            lock (_lock) (opened, failed) = (_scope is not null, (_standing.Failure ?? _standing.ReReadFailure) is not null);
-            // plugins.md, States, story 6: the next change tries a failed open again.
-            if (!opened)
+            bool opened, failed, listingFailed;
+            lock (_lock)
             {
-                if (failed) AskReconcile();
-                return;
+                (opened, failed, listingFailed) =
+                    (_scope is not null, (_standing.Failure ?? _standing.ReReadFailure) is not null, _standing.ListingFailure is not null);
             }
+            // plugins.md, States, story 6: the next change tries a failed open, or a failed listing, again.
+            if (listingFailed || (!opened && failed)) AskReconcile();
+            if (!opened) return;
             var failure = ValidationFailure(() => read.UnionWith(ValidateNamed(named, files)), CancellationToken.None, out var busy);
             moved = Swap(standing => standing with { ReReadFailure = failure });
             unread = NotReadBecause(failure ?? (busy ? Busy : null));
@@ -776,8 +794,10 @@ internal sealed class Indexer : IDisposable
         named.UnionWith(files.Keys.Where(key => !readAlone.Contains(key, PluginAddress.Comparer)));
         var holding = scope.Held.Plugins.Where(plugin => named.Contains(plugin.Key)).ToList();
         if (holding.Count > 0 || scope.Store.SweepOwed) Validate(scope, holding, CancellationToken.None);
-        // A plugin that failed to open is not held: the reconcile opens it again.
-        if (scope.LoadOrder.Plugins.Any(plugin => named.Contains(plugin.Key) && scope.Held.Find(plugin.Key) is null)) AskReconcile();
+        // A plugin that failed to open is not held: the reconcile opens it again. One no plugin file stands for joins and leaves
+        // as its plugin source does, which the reconcile lists again (ADR-0012).
+        if (named.Any(key => scope.Handed.Plugin(key) is null)
+            || scope.LoadOrder.Plugins.Any(plugin => named.Contains(plugin.Key) && scope.Held.Find(plugin.Key) is null)) AskReconcile();
         return [.. holding.Select(plugin => plugin.Key), .. readAlone];
     }
 
@@ -848,11 +868,16 @@ internal sealed class Indexer : IDisposable
         long version = 0;
         string? heldElsewhere = null;
         string? failure = null;
+        string? listingFailure = null;
         refusal = null;
         try
         {
             if (arrival() is not { } resolved) return false;
-            var (snapshot, arrived) = resolved;
+            var (handed, arrived) = resolved;
+            var listed = ListPluginSource(handed, out listingFailure);
+            var listing = new PluginSourceListing(listed, DeclaredStyles(listed, handed.GameRelease));
+            Volatile.Write(ref _listing, listing);
+            var snapshot = handed.WithPluginSource(listing.Plugins);
             version = arrived;
             if (_logger.IsEnabled(LogLevel.Debug))
             {
@@ -864,7 +889,7 @@ internal sealed class Indexer : IDisposable
             // With no store open they show, as Retried, until this attempt opens one or ends.
             progressed = Swap(standing => _scope is null ? standing.Retrying() : standing.WithoutRefusals());
             token = BeginReconcile();
-            if (EnsureScope(snapshot, out heldElsewhere, out failure) is not { } scope)
+            if (EnsureScope(snapshot, handed, listing.Styles, out heldElsewhere, out failure) is not { } scope)
             {
                 // Refused, or failed with a reason: nothing is held here (EnsureScope tore the
                 // previous scope down before the open that refused).
@@ -906,6 +931,7 @@ internal sealed class Indexer : IDisposable
                         {
                             Version = Math.Max(standing.Version, version),
                             Failure = failure ?? standing.Failure,
+                            ListingFailure = listingFailure,
                             Retried = null,
                         });
                     }
@@ -944,8 +970,43 @@ internal sealed class Indexer : IDisposable
 
     private static string NotReopenedAfter(Exception cause, string notReopened) => $"{cause.Message} {notReopened}";
 
-    private OpenScope ScopeOn(HeldPlugins held, Store.Store store, LoadOrderSnapshot snapshot) =>
-        new(held, store, new Projector(store, held.Find, _source, _logger), new FailedReads(store, _source), snapshot);
+    private OpenScope ScopeOn(
+        HeldPlugins held, Store.Store store, LoadOrderSnapshot snapshot, LoadOrderSnapshot handed, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles) =>
+        new(held, store, new Projector(store, held.Find, _source, _logger), new FailedReads(store, _source), snapshot, handed, pluginSourceStyles);
+
+    // ADR-0012: the plugins each mod source's plugin source holds, built or not. One that cannot be listed keeps those it was
+    // listed with and fails the indexing, naming it (plugins.md, States, story 6).
+    private List<RegisteredPlugin> ListPluginSource(LoadOrderSnapshot handed, out string? listingFailure)
+    {
+        List<RegisteredPlugin> listed = [];
+        List<string> unlistable = [];
+        foreach (var source in handed.ModSources)
+        {
+            if (_source.PluginsWithPluginSourceIn(source.Folder).Holds(out var names, out var failure))
+            {
+                listed.AddRange(names.Select(source.PluginOf));
+                continue;
+            }
+            _logger.LogWarning("Could not list the plugin source of {Mod}: {Reason}", source.Mod, failure.Reason);
+            unlistable.Add($"Could not list the plugin source of {source.Mod}: {failure.Reason}");
+            listed.AddRange(_listing.Plugins.Where(plugin => string.Equals(plugin.Origin, source.Mod, StringComparison.OrdinalIgnoreCase)));
+        }
+        listingFailure = unlistable.Count == 0 ? null : string.Join(" ", unlistable);
+        return listed;
+    }
+
+    // Every listed plugin's style where masters carry one (ADR-0012), as a file can go before the next listing. With no header
+    // read, its own read says why.
+    private Dictionary<PluginAddress, MasterStyle> DeclaredStyles(IReadOnlyList<RegisteredPlugin> listed, GameRelease release)
+    {
+        Dictionary<PluginAddress, MasterStyle> styles = new(PluginAddress.Comparer);
+        if (!GameConstants.Get(release).SeparateMasterLoadOrders) return styles;
+        foreach (var plugin in listed)
+        {
+            if (_source.HeaderOf(plugin, release).Holds(out var header, out _)) styles[plugin.Key] = header.Style;
+        }
+        return styles;
+    }
 
     private string? ReopenStore()
     {
@@ -969,7 +1030,7 @@ internal sealed class Indexer : IDisposable
         {
             var fresh = CreateStore(snapshot, held, out var heldElsewhere);
             if (fresh is null) return $"{NotReopened}: {heldElsewhere}";
-            lock (_lock) (_scope, _openedUnchecked, _conflictsComputed, _reopenOwed) = (ScopeOn(held, fresh, snapshot), true, false, false);
+            lock (_lock) (_scope, _openedUnchecked, _conflictsComputed, _reopenOwed) = (ScopeOn(held, fresh, snapshot, current.Handed, current.PluginSourceStyles), true, false, false);
         }
         PublishStatus();
         return null;
@@ -1014,7 +1075,9 @@ internal sealed class Indexer : IDisposable
 
     // ADR-0010.
     // Published before any plugin is opened, which is what makes the reconcile progressive.
-    private OpenScope? EnsureScope(LoadOrderSnapshot snapshot, out string? heldElsewhere, out string? failure)
+    private OpenScope? EnsureScope(
+        LoadOrderSnapshot snapshot, LoadOrderSnapshot handed, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles, out string? heldElsewhere,
+        out string? failure)
     {
         (heldElsewhere, failure) = (null, null);
         IndexFaultException? invalidation = null;
@@ -1023,7 +1086,7 @@ internal sealed class Indexer : IDisposable
             invalidation = current.Store.Invalidation();
             if (invalidation is null)
             {
-                var kept = current with { LoadOrder = snapshot };
+                var kept = current with { LoadOrder = snapshot, Handed = handed, PluginSourceStyles = pluginSourceStyles };
                 lock (_lock) _scope = kept;
                 return kept;
             }
@@ -1048,7 +1111,7 @@ internal sealed class Indexer : IDisposable
 
         var createTimer = Stopwatch.StartNew();
         var held = new HeldPlugins(
-            _adapter, snapshot.DataFolderPath, snapshot.InstanceRoot, snapshot.GameRelease, _logger);
+            _adapter, _source, snapshot.DataFolderPath, snapshot.InstanceRoot, snapshot.GameRelease, _logger);
         Store.Store? fresh = null;
         OpenScope scope;
         try
@@ -1058,7 +1121,7 @@ internal sealed class Indexer : IDisposable
             using var writes = _gate.Enter();
             fresh = CreateStore(snapshot, held, out heldElsewhere);
             if (fresh is null) return null;
-            scope = ScopeOn(held, fresh, snapshot);
+            scope = ScopeOn(held, fresh, snapshot, handed, pluginSourceStyles);
             lock (_lock)
             {
                 _indexed.Clear();
@@ -1194,7 +1257,7 @@ internal sealed class Indexer : IDisposable
         ReadEachLandingBetween(scope, reDerived, toArrive.Contains, plugin => ReDerive(scope, plugin, token), token);
         ReadEachLandingBetween(scope, restrung, toArrive.Contains, plugin =>
             ReadOne(scope, plugin, state =>
-                held.Open(plugin, Registration.In(snapshot, plugin.Key), snapshot).Holds(out var metadata, out var failure)
+                held.Open(plugin, Registration.In(snapshot, plugin.Key), snapshot, scope.PluginSourceStyles).Holds(out var metadata, out var failure)
                     ? ReadWhole(scope, metadata, state)
                     : ReadOutcome.Failed(failure), token), token);
 
@@ -1368,7 +1431,7 @@ internal sealed class Indexer : IDisposable
                     pending.Dequeue();
                     ReadOne(scope, plugin, state =>
                     {
-                        if (!scope.Held.Open(plugin, Registration.In(snapshot, plugin.Key), snapshot).Holds(out var metadata, out var failure))
+                        if (!scope.Held.Open(plugin, Registration.In(snapshot, plugin.Key), snapshot, scope.PluginSourceStyles).Holds(out var metadata, out var failure))
                             return ReadOutcome.Failed(failure);
                         var outcome = RegisterWarmOrIndex(scope, metadata, state, indexed, token);
                         if (outcome.Failure is null && !scope.Store.Overtaken())
@@ -1429,6 +1492,7 @@ internal sealed class Indexer : IDisposable
         if (truth != DerivedFrom.SourceTree) return IndexFromBinary(scope, plugin, truth);
 
         ReadOutcome stoppedAt;
+        string reason;
         try
         {
             if (_logger.IsEnabled(LogLevel.Information))
@@ -1436,16 +1500,18 @@ internal sealed class Indexer : IDisposable
                 _logger.LogInformation("Ingesting {Plugin} from its source tree", plugin.Name);
             }
             if (scope.Projector.Ingest(plugin, _disposal.Token) is not { } stopped) return ReadOutcome.Read;
-            _logger.LogWarning("Could not ingest {Plugin} from its source tree; reading its binary: {Reason}", plugin.Name, stopped.Reason);
-            stoppedAt = ReadOutcome.StoppedAt(stopped);
+            _logger.LogWarning("Could not ingest {Plugin} from its source tree: {Reason}", plugin.Name, stopped.Reason);
+            (stoppedAt, reason) = (ReadOutcome.StoppedAt(stopped), stopped.Reason);
         }
         catch (Exception ex) when (FailsOnePlugin(ex, token))
         {
             // Every exception, not a curated set: a third-party deserializer fails in open-ended ways.
-            _logger.LogWarning(ex, "Could not ingest {Plugin} from its source tree; reading its binary", plugin.Name);
-            stoppedAt = ReadOutcome.StoppedAt(ex);
+            _logger.LogWarning(ex, "Could not ingest {Plugin} from its source tree", plugin.Name);
+            (stoppedAt, reason) = (ReadOutcome.StoppedAt(ex), LoadFailureReason.Of(ex));
         }
 
+        // With no file, nothing stands in for the tree (ADR-0012).
+        if (!_adapter.Exists(plugin.Path)) return stoppedAt with { Failure = new LoadFailure(reason) };
         var binary = BinaryStandsIn(scope.Store, plugin.Key, state)
             ? ReadOutcome.Read
             : IndexFromBinary(scope, plugin, DerivedFrom.BinaryForUnreadableSource);
@@ -1464,7 +1530,8 @@ internal sealed class Indexer : IDisposable
         var modPath = ModPathOf(plugin.Path);
         // Taken before the read, as the binary's hash is: strings changed during it are then read again.
         var stringsRead = plugin.IsLocalized ? StringsReadBy(scope.LoadOrder, plugin.Registered) : null;
-        if (!_adapter.CountRecords(modPath, scope.LoadOrder).Holds(out var counted, out var countFailure)) return ReadOutcome.Failed(countFailure);
+        if (!_adapter.CountRecords(modPath, scope.LoadOrder, scope.PluginSourceStyles).Holds(out var counted, out var countFailure))
+            return ReadOutcome.Failed(countFailure);
         if (counted.Unreachable is { } stoppedWalk)
         {
             // The ingest walks the same records per type and reports the one it could not finish,
@@ -1473,7 +1540,7 @@ internal sealed class Indexer : IDisposable
                 "Could not walk all of {Plugin}'s records for its count; holding it to the {Count} that were reachable: {Reason}",
                 plugin.Name, counted.Count, stoppedWalk.Reason);
         }
-        if (!_adapter.OpenDocuments(modPath, scope.LoadOrder, scope.Store.Schemas, plugin.Strings).Holds(out var opened, out var failure))
+        if (!_adapter.OpenDocuments(modPath, scope.LoadOrder, scope.Store.Schemas, plugin.Strings, scope.PluginSourceStyles).Holds(out var opened, out var failure))
             return ReadOutcome.Failed(failure);
 
         using var documents = opened;
@@ -1594,6 +1661,9 @@ internal sealed class Indexer : IDisposable
             if (!holdsTree && !_adapter.Exists(plugin.Path))
             {
                 if (indexed.FileOf(key) is not null) store.Unindex(key);
+                // With no file, nothing stands in for a plugin source that does not read (ADR-0012).
+                else if (_source.HasPluginSource(plugin.Registered))
+                    FailRead(scope, key, ReadFailure(UnreadableSources.WhyUnreadable(plugin.Registered, _source, scope.Failed.WhyTreeStopped(key)).Reason));
                 return false;
             }
 
@@ -1668,7 +1738,8 @@ internal sealed class Indexer : IDisposable
     private PluginMetadata ReopenHeader(OpenScope scope, PluginMetadata plugin)
     {
         if (!_adapter.Exists(plugin.Path)) return plugin;
-        if (!scope.Held.Reopen(plugin.Registered, Registration.In(scope.LoadOrder, plugin.Key), scope.LoadOrder).Holds(out var reopened, out _)
+        if (!scope.Held.Reopen(plugin.Registered, Registration.In(scope.LoadOrder, plugin.Key), scope.LoadOrder, scope.PluginSourceStyles)
+                .Holds(out var reopened, out _)
             || reopened.Content == plugin.Content) return plugin;
 
         if (_logger.IsEnabled(LogLevel.Information))
@@ -1727,7 +1798,8 @@ internal sealed class Indexer : IDisposable
             outcome = scope.Store.Commit(_ => scope.Failed.Read(plugin.Registered, state =>
             {
                 if (!readsBinary) return ReadWhole(scope, plugin, state);
-                return scope.Held.Open(plugin.Registered, Registration.In(scope.LoadOrder, key), scope.LoadOrder).Holds(out var reopened, out var failure)
+                return scope.Held.Open(plugin.Registered, Registration.In(scope.LoadOrder, key), scope.LoadOrder, scope.PluginSourceStyles)
+                    .Holds(out var reopened, out var failure)
                     ? ReadWhole(scope, reopened, state)
                     : ReadOutcome.Failed(failure);
             }));

@@ -99,15 +99,18 @@ internal sealed class SourceRepositoryLayout(string sourceFolder, GameRelease re
     internal static IReadOnlyList<string> TreesNamedIn(string sourceFolder, string pluginFileName) =>
         NamedIn(Path.Combine(sourceFolder, RootFolderName), pluginFileName);
 
-    private static List<string> NamedIn(string sources, string pluginFileName)
+    /// <summary>Each folder of the mod's plugin source named as a plugin file.</summary>
+    internal static IReadOnlyList<string> PluginsIn(string modSource) =>
+        [.. FoldersIn(Path.Combine(modSource, RootFolderName)).Where(name => PluginFileName.FaultOf(name, out _) == PluginFileNameFault.None)];
+
+    private static List<string> NamedIn(string sources, string pluginFileName) =>
+        [.. FoldersIn(sources).Where(name => name.Equals(pluginFileName, StringComparison.OrdinalIgnoreCase))];
+
+    private static List<string> FoldersIn(string sources)
     {
         try
         {
-            return [.. Directory.EnumerateDirectories(sources)
-                .Select(Path.GetFileName)
-                .OfType<string>()
-                .Where(name => name.Equals(pluginFileName, StringComparison.OrdinalIgnoreCase))
-                .Order(StringComparer.Ordinal)];
+            return [.. Directory.EnumerateDirectories(sources).Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal)];
         }
         catch (DirectoryNotFoundException)
         {

@@ -7,6 +7,7 @@ using MEditService.RepositoriesLib;
 using MEditService.SourceAdapter;
 using Microsoft.Extensions.DependencyInjection;
 using Mutagen.Bethesda;
+using Mutagen.Bethesda.Plugins;
 
 namespace MEditService.Http.Tests.TestSupport;
 
@@ -15,6 +16,9 @@ namespace MEditService.Http.Tests.TestSupport;
 internal sealed class FailingQueries(StoreRebuildRefused? rebuildRefusal = null, IndexRefused? ownersRefused = null) : IQueries
 {
     public Answer<IReadOnlyList<PluginResponse>, IndexRefused> GetPlugins(IReadOnlyCollection<PluginAddress>? plugins, CancellationToken cancel) => throw Failed();
+
+    public IReadOnlyList<RegisteredPlugin> GetPluginSourceListed() => throw Failed();
+    public IReadOnlyDictionary<PluginAddress, MasterStyle> GetPluginSourceStyles() => throw Failed();
 
     public Answer<PagedResult<RecordSummary>, IndexRefused> GetRecords(
         IReadOnlyList<string>? types, PluginAddress? plugin, string? search, int limit, int offset, CancellationToken cancel) =>
