@@ -37,28 +37,29 @@ public sealed class RecordGraph(Func<Type, bool> picks)
     // or an abstract type one of them derives from, found by walking those edges back from the holders.
     private IReadOnlySet<Type> HoldersIn(Assembly game)
     {
-        var referrers = new Dictionary<Type, List<Type>>();
+        var referrers = ReferrersByGame.GetOrAdd(game, assembly => new(() => ReferrersIn(assembly))).Value;
         var holders = new HashSet<Type>();
         var pending = new Queue<Type>();
-        foreach (var type in game.GetTypes().Where(t => t.IsClass || t.IsInterface))
-        {
-            var held = type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                .Where(p => p.GetIndexParameters().Length == 0)
-                .SelectMany(p => Components(p.PropertyType));
-            foreach (var component in held)
-            {
-                if (picks(component) && holders.Add(type)) pending.Enqueue(type);
-                if (!referrers.TryGetValue(component, out var list)) referrers[component] = list = [];
-                list.Add(type);
-            }
-        }
+        foreach (var holder in referrers.Where(held => picks(held.Key)).SelectMany(held => held).Where(holders.Add)) pending.Enqueue(holder);
         while (pending.TryDequeue(out var holder))
         {
-            foreach (var referrer in referrers.GetValueOrDefault(holder, []).Where(holders.Add)) pending.Enqueue(referrer);
+            foreach (var referrer in referrers[holder].Where(holders.Add)) pending.Enqueue(referrer);
             foreach (var ancestor in holder.GetInterfaces().Append(holder.BaseType).OfType<Type>().Where(type => type.Assembly == game && holders.Add(type))) pending.Enqueue(ancestor);
         }
         return holders;
     }
+
+    // Every type a member of the game's types can hold, to the types whose members hold it. No graph's picks
+    // shape it, so every graph shares one walk of the game.
+    private static readonly ConcurrentDictionary<Assembly, Lazy<ILookup<Type, Type>>> ReferrersByGame = new();
+
+    private static ILookup<Type, Type> ReferrersIn(Assembly game) =>
+        game.GetTypes().Where(t => t.IsClass || t.IsInterface)
+            .SelectMany(type => type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Where(p => p.GetIndexParameters().Length == 0)
+                .SelectMany(p => Components(p.PropertyType))
+                .Select(component => (Component: component, Type: type)))
+            .ToLookup(held => held.Component, held => held.Type);
 
     private static IEnumerable<Type> Components(Type declared) =>
         declared.GetGenericArguments().SelectMany(Components)
