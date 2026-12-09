@@ -169,7 +169,7 @@ public sealed class SourceRepositoryIsSourceModTests : IDisposable
     }
 
     [Fact]
-    public void ASourceModsPluginSource_NamesEachPluginItHoldsAFolderFor()
+    public void AModSourcesPluginSource_NamesEachPluginItHoldsAFolderFor()
     {
         CommitOnMain(_sourceFolder);
         foreach (var folder in new[] { "B.esm", "A.esp", "notes" }) Directory.CreateDirectory(Path.Combine(_sourceFolder, "plugin-source", folder));
@@ -196,7 +196,7 @@ public sealed class SourceRepositoryIsSourceModTests : IDisposable
     }
 
     [Fact]
-    public void APluginSourceInNoSourceMod_NamesNoPlugin()
+    public void APluginSourceInNoModSource_NamesNoPlugin()
     {
         MakeTree(_sourceFolder);
 

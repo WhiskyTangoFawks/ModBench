@@ -43,7 +43,7 @@ internal sealed class FakeSourceAdapter : ISourceAdapter
     public bool SourceReads(RegisteredPlugin plugin) =>
         plugin.Provider is PluginProvider.FromMod { SourceFolder: { } sourceFolder } && _mods.TryGetValue(sourceFolder, out var compiledPlugin) && compiledPlugin.SourceReads;
 
-    public Answer<IReadOnlyList<string>, SourceFailure> PluginsWithPluginSourceIn(string sourceFolder) => throw Unreached();
+    public Answer<IReadOnlyList<string>, SourceFailure> PluginsWithPluginSourceIn(string modSource) => throw Unreached();
 
     public SourceFailure? WhySourceDoesNotRead(RegisteredPlugin plugin) => throw Unreached();
 

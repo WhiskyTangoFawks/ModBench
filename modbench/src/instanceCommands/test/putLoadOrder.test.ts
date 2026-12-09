@@ -16,7 +16,7 @@ const SENT_ARCHIVES = [{ path: '/game/Data/Master - Main.ba2', stamp: '1/2/3' }]
 const SENT_LISTED = [{ path: '/game/Data/Fallout4 - Interface.ba2', stamp: '7/8/9' }];
 const SENT_STRINGS_FILES = [{ path: '/instance/mods/TestMod/Strings/TestMod_en.STRINGS', stamp: '4/5/6' }];
 const SENT_PLACES = [{ name: 'TestMod', folder: '/instance/mods/TestMod' }];
-const SENT_MOD_SOURCES = [{ name: 'NeverBuilt', folder: '/instance/mods/NeverBuilt', sourceFolder: '/instance/source/NeverBuilt' }];
+const SENT_MOD_SOURCES = [{ mod: 'NeverBuilt', modFolder: '/instance/mods/NeverBuilt', folder: '/instance/source/NeverBuilt' }];
 
 const SOURCE: LoadOrderSource = {
   plugins: SENT_PLUGINS, active: SENT_ACTIVE, loadedWithNoLine: SENT_LOADED_WITH_NO_LINE, stringsFiles: SENT_STRINGS_FILES,

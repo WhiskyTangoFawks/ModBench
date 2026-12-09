@@ -311,7 +311,7 @@ public sealed class LoadOrderTests
         var order = OfA(modSources: [Source]).WithPluginSource([unbuilt]);
 
         Assert.Equal(
-            (Source.Name, Path.Combine(Source.Folder, "S.esp"), (PluginProvider)new PluginProvider.FromMod(Source.Name, Source.Folder, Source.SourceFolder), (PluginLine?)null),
+            (Source.Mod, Path.Combine(Source.ModFolder, "S.esp"), (PluginProvider)new PluginProvider.FromMod(Source.Mod, Source.ModFolder, Source.Folder), (PluginLine?)null),
             (unbuilt.Origin, unbuilt.Path, unbuilt.Provider, unbuilt.Line));
         Assert.Equal([A, Registered("B.esp", "ModB", line: 1), unbuilt], order.Plugins);
         Assert.Equal([A], order.Active);

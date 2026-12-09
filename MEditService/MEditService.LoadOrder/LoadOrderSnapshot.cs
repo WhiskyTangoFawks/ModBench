@@ -6,9 +6,8 @@ using Place = (int ActivePluginsBefore, bool IsActive);
 
 namespace MEditService.LoadOrder;
 
-/// <summary>One plugin in the instance (ADR-0013): a plugin file, or the plugin a mod source's build makes at
-/// <paramref name="Path"/> (ADR-0012). <paramref name="Line"/>: the <c>plugins.txt</c> line naming its filename, null when no
-/// line names it.</summary>
+/// <summary>One plugin in the instance (ADR-0013): its file, or where its mod source's build writes it (ADR-0012).
+/// <paramref name="Line"/>: the <c>plugins.txt</c> line naming its filename, null when none does.</summary>
 public sealed record RegisteredPlugin(string Name, string Origin, string Path, PluginProvider Provider, PluginLine? Line, PluginStrings Strings)
 {
     public PluginAddress Key => new(Name, Origin);
@@ -73,7 +72,7 @@ public sealed class LoadOrderSnapshot : IEquatable<LoadOrderSnapshot>
 
     public GameRelease GameRelease { get; }
 
-    /// <summary>Every plugin file in the instance, in the order it was given.</summary>
+    /// <summary>Every plugin in the instance, in the order it was given.</summary>
     public IReadOnlyList<RegisteredPlugin> Plugins { get; }
 
     /// <summary>The plugins whose address another plugin's differs from only in case. Nothing can
@@ -130,7 +129,6 @@ public sealed class LoadOrderSnapshot : IEquatable<LoadOrderSnapshot>
     public IReadOnlyList<ModSource> ModSources
     {
         get => _modSources;
-        // Copied, not aliased, as every list here is.
         init => _modSources = [.. value];
     }
 

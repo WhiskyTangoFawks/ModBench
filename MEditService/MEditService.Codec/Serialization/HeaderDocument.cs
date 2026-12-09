@@ -53,13 +53,14 @@ public static class HeaderDocument
     public static PluginContent ContentOf(byte[] body, GameRelease release, string fileName)
     {
         var mod = Read(body, release);
-        // Every game's mod declares its header under this one member name, and IModGetter names none.
+        // Every game's mod and header declare these members by these names, and no interface names them.
         var header = mod.GetType().GetProperty(PluginHeader.ModHeaderMember)?.GetValue(mod);
-        var blueprintFlag = GameCodecs.For(release).BlueprintFlag;
-        var isBlueprint = blueprintFlag != 0 && header is IModHeaderCommon common && PluginFlags.IsBlueprint(mod, fileName, common.RawFlags, blueprintFlag);
-        var description = header?.GetType().GetProperty(nameof(PluginContent.Description))?.GetValue(header) as string;
+        var isBlueprint = header is IModHeaderCommon common && PluginFlags.IsBlueprint(mod, fileName, common.RawFlags, GameCodecs.For(release).BlueprintFlag);
+        var description = header?.GetType().GetProperty(DescriptionMember)?.GetValue(header) as string;
         return PluginContent.Of(mod, fileName, isBlueprint) with { Description = string.IsNullOrEmpty(description) ? null : description };
     }
+
+    private const string DescriptionMember = "Description";
 
     // The GUID segment: the door resolves group folders against the real filesystem, so the folder
     // must not exist; and ExtractMetaInternal prefers a ModKey parsed from the last segment, so it

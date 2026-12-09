@@ -963,15 +963,15 @@ internal sealed class Indexer : IDisposable
     // listed with, whose reads say why.
     private List<RegisteredPlugin> ListPluginSource(LoadOrderSnapshot handed) =>
     [
-        .. handed.ModSources.SelectMany(source => _source.PluginsWithPluginSourceIn(source.SourceFolder).Holds(out var names, out var unlisted)
+        .. handed.ModSources.SelectMany(source => _source.PluginsWithPluginSourceIn(source.Folder).Holds(out var names, out var unlisted)
             ? names.Select(source.PluginOf)
             : ListedBefore(source, unlisted)),
     ];
 
     private IEnumerable<RegisteredPlugin> ListedBefore(ModSource source, SourceFailure unlisted)
     {
-        _logger.LogWarning("Could not list the plugin source of {Mod}: {Reason}", source.Name, unlisted.Reason);
-        return _listed.Where(plugin => string.Equals(plugin.Origin, source.Name, StringComparison.OrdinalIgnoreCase));
+        _logger.LogWarning("Could not list the plugin source of {Mod}: {Reason}", source.Mod, unlisted.Reason);
+        return _listed.Where(plugin => string.Equals(plugin.Origin, source.Mod, StringComparison.OrdinalIgnoreCase));
     }
 
     private string? ReopenStore()
@@ -1464,13 +1464,13 @@ internal sealed class Indexer : IDisposable
                 _logger.LogInformation("Ingesting {Plugin} from its source tree", plugin.Name);
             }
             if (scope.Projector.Ingest(plugin, _disposal.Token) is not { } stopped) return ReadOutcome.Read;
-            _logger.LogWarning("Could not ingest {Plugin} from its source tree; reading its binary: {Reason}", plugin.Name, stopped.Reason);
+            _logger.LogWarning("Could not ingest {Plugin} from its source tree: {Reason}", plugin.Name, stopped.Reason);
             (stoppedAt, reason) = (ReadOutcome.StoppedAt(stopped), stopped.Reason);
         }
         catch (Exception ex) when (FailsOnePlugin(ex, token))
         {
             // Every exception, not a curated set: a third-party deserializer fails in open-ended ways.
-            _logger.LogWarning(ex, "Could not ingest {Plugin} from its source tree; reading its binary", plugin.Name);
+            _logger.LogWarning(ex, "Could not ingest {Plugin} from its source tree", plugin.Name);
             (stoppedAt, reason) = (ReadOutcome.StoppedAt(ex), LoadFailureReason.Of(ex));
         }
 
@@ -1696,12 +1696,11 @@ internal sealed class Indexer : IDisposable
         }
     }
 
-    // A tree's rows say nothing of its header, which its plugin file holds, and a plugin no build has made its header
-    // document. A handed plugin's file gone, or a header that does not read, leaves the header last read, and the next change
-    // to it reads it again.
+    // A tree's rows say nothing of its compiled file's header. A file gone or unreadable leaves the header last read,
+    // and the next change to the file reads it again.
     private PluginMetadata ReopenHeader(OpenScope scope, PluginMetadata plugin)
     {
-        if (scope.Handed.Plugin(plugin.Key) is not null && !_adapter.Exists(plugin.Path)) return plugin;
+        if (!_adapter.Exists(plugin.Path)) return plugin;
         if (!scope.Held.Reopen(plugin.Registered, Registration.In(scope.LoadOrder, plugin.Key), scope.LoadOrder).Holds(out var reopened, out _)
             || reopened.Content == plugin.Content) return plugin;
 

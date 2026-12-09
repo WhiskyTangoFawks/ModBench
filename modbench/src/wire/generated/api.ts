@@ -1892,9 +1892,9 @@ export interface components {
             ignored: string[];
         };
         ModSource: {
-            name: string;
+            mod: string;
+            modFolder: string;
             folder: string;
-            sourceFolder: string;
         };
         ModToVersionInGitRequest: {
             name: string;

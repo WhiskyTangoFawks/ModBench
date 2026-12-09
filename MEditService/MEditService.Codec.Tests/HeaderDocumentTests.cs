@@ -98,15 +98,13 @@ public sealed class HeaderDocumentTests
             content);
     }
 
-    [Theory]
-    [InlineData("Ships.esm", true)]
-    [InlineData("Ships.esp", false)]
-    public void AHeaderDocumentsBlueprintBit_CountsOnlyOnAMaster(string fileName, bool expected)
+    [Fact]
+    public void AMastersBlueprintBit_IsReadOffItsHeaderDocument()
     {
-        var mod = new StarfieldMod(ModKey.FromFileName(fileName), StarfieldRelease.Starfield);
+        var mod = new StarfieldMod(ModKey.FromFileName("Ships.esm"), StarfieldRelease.Starfield);
         mod.ModHeader.Flags |= (StarfieldModHeader.HeaderFlag)GameCodecs.For(GameRelease.Starfield).BlueprintFlag;
 
-        Assert.Equal(expected, HeaderDocument.ContentOf(HeaderDocument.Write(mod), GameRelease.Starfield, fileName).IsBlueprint);
+        Assert.True(HeaderDocument.ContentOf(HeaderDocument.Write(mod), GameRelease.Starfield, "Ships.esm").IsBlueprint);
     }
 
     [Fact]

@@ -139,12 +139,12 @@ const snapshotOf = (
   plugins, gameFolder, pluginsLoadedWithNoLine, modFolders, sourceDirs: paths.sourceDirs, places: pluginPlacesOf({ mods: entries, paths }), modSources, archives,
 });
 
-// Each source mod at the mod folder its build writes, which the adapter names whether or not the build has made it (ADR-0012).
+// Each mod source at the mod folder its build writes, which the adapter names whether or not the build has made it (ADR-0012).
 const modSourcesOf = async (
   adapter: Pick<InstanceAdapter, 'modFolderPath'>, sourceDirs: ReadonlyMap<string, string>, among: readonly ModFolder[] | undefined,
-): Promise<ModSource[]> => (await Promise.all([...sourceDirs].map(async ([name, sourceFolder]) => {
-  const folder = await adapter.modFolderPath(name, among ?? []);
-  return folder === undefined ? [] : [{ name, folder, sourceFolder }];
+): Promise<ModSource[]> => (await Promise.all([...sourceDirs].map(async ([mod, folder]) => {
+  const modFolder = await adapter.modFolderPath(mod, among ?? []);
+  return modFolder === undefined ? [] : [{ mod, modFolder, folder }];
 }))).flat();
 
 /** Builds the instance value from each reading. */

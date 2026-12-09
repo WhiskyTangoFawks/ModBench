@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using MEditService.Codec.Serialization;
 using MEditService.Http.Tests.TestSupport;
@@ -167,9 +168,9 @@ public sealed class LoadOrderApiTests : HostedTests
 
     public static TheoryData<string, string> NotAModSource => new()
     {
-        { "no name", """{ "folder": "/mods/ModS", "sourceFolder": "/source/ModS" }""" },
-        { "no folder", """{ "name": "ModS", "sourceFolder": "/source/ModS" }""" },
-        { "no source folder", """{ "name": "ModS", "folder": "/mods/ModS" }""" },
+        { "no mod", """{ "modFolder": "/mods/ModS", "folder": "/source/ModS" }""" },
+        { "no mod folder", """{ "mod": "ModS", "folder": "/source/ModS" }""" },
+        { "no folder", """{ "mod": "ModS", "modFolder": "/mods/ModS" }""" },
     };
 
     [Theory]
@@ -183,22 +184,59 @@ public sealed class LoadOrderApiTests : HostedTests
 
         Assert.Equal((lacking, HttpStatusCode.BadRequest), (lacking, response.StatusCode));
     }
+}
+
+public sealed class PluginNoBuildHasMadeApiTests : HostedTests
+{
+    private const string Mod = "NeverBuilt";
+    private static readonly PluginAddress Plugin = new("Unbuilt.esp", Mod);
+
+    private readonly TestPluginFixture _fixture;
+    private readonly string _modSource;
+
+    public PluginNoBuildHasMadeApiTests()
+    {
+        _fixture = Owned(TestPluginFixture.Create());
+        _modSource = Directory.CreateDirectory(Path.Combine(_fixture.InstanceRoot, "source", Mod)).FullName;
+    }
+
+    private async Task<string> HandedAnNpcOfAPluginNoBuildHasMade()
+    {
+        var mod = new Fallout4Mod(ModKey.FromFileName(Plugin.Name), Fallout4Release.Fallout4);
+        var npc = new Npc(mod.GetNextFormKey(), Fallout4Release.Fallout4) { EditorID = "UnbuiltNpc" };
+        TestAdapters.Source().Init(_modSource, [(
+            (IReadOnlyList<TreeFile>)[
+                new TreeFile(DocumentFileNames.Root, HeaderDocument.Write(mod)),
+                new TreeFile(Path.Combine("Npcs", $"{PluginSourceRoot.Leaf(npc)}.json"), Encoding.UTF8.GetBytes(RecordTextCodec.SerializeToText(npc, GameRelease.Fallout4))),
+            ], Plugin)]);
+        var body = SnapshotPlugins.Body(_fixture.DataFolder, _fixture.InstanceRoot, _fixture.Plugins);
+        body["modSources"] = new[] { new { Mod, ModFolder = Path.Combine(_fixture.InstanceRoot, "mods", Mod), Folder = _modSource } };
+        (await Client.PutLoadOrderAndAwaitReady(body)).EnsureSuccessStatusCode();
+        return npc.FormKey.ToString();
+    }
 
     [Fact]
-    public async Task AModSourcesPluginNoBuildHasMade_ResolvesAsAPluginOfItsMod()
+    public async Task APluginNoBuildHasMade_ResolvesAsAPluginOfItsMod()
     {
-        var folder = Directory.CreateDirectory(Path.Combine(_fixture.InstanceRoot, "mods", "NeverBuilt")).FullName;
-        TestAdapters.Source().Init(folder, [(
-            (IReadOnlyList<TreeFile>)[new TreeFile(DocumentFileNames.Root, HeaderDocument.Write(new Fallout4Mod(ModKey.FromFileName("Unbuilt.esp"), Fallout4Release.Fallout4)))],
-            new PluginAddress("Unbuilt.esp", "NeverBuilt"))]);
-        var body = Body();
-        body["modSources"] = new[] { new { Name = "NeverBuilt", Folder = folder, SourceFolder = folder } };
-        (await Client.PutLoadOrderAndAwaitReady(body)).EnsureSuccessStatusCode();
+        await HandedAnNpcOfAPluginNoBuildHasMade();
 
-        var response = await Client.PostAsJsonAsync("/names/resolve", new { names = new[] { new { name = "Unbuilt.esp", origin = "NeverBuilt" } } });
+        var response = await Client.PostAsJsonAsync("/names/resolve", new { names = new[] { new { name = Plugin.Name, origin = Mod } } });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var plugin = Assert.Single((await response.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray()).GetProperty("plugin");
-        Assert.Equal(("Unbuilt.esp", "NeverBuilt"), (plugin.GetProperty("name").GetString(), plugin.GetProperty("origin").GetString()));
+        Assert.Equal((Plugin.Name, Mod), (plugin.GetProperty("name").GetString(), plugin.GetProperty("origin").GetString()));
+    }
+
+    [Fact]
+    public async Task AScriptsEditOfItsRecord_WritesItsPluginSource()
+    {
+        var npc = await HandedAnNpcOfAPluginNoBuildHasMade();
+
+        var response = await Client.ScriptEdit(npc, Plugin.Name, Mod, "EditorID", "Renamed");
+
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        Assert.Contains(
+            Directory.EnumerateFiles(PluginSourceRoot.In(_modSource, Plugin.Name), "*.json", SearchOption.AllDirectories),
+            file => File.ReadAllText(file).Contains("\"Renamed\"", StringComparison.Ordinal));
     }
 }

@@ -55,12 +55,13 @@ internal sealed class WriteTargets(
     /// <summary>The session over the mod folder of <paramref name="plugin"/>, which is editable.</summary>
     internal IWriteSession SessionOf(PluginAddress plugin, WriteSessions sessions) =>
         sessions.Over(
-            Registered(plugin)?.Provider as PluginProvider.FromMod
+            LoadOrder.Plugin(plugin)?.Provider as PluginProvider.FromMod
                 ?? throw new InvalidOperationException($"Expected {plugin.Name}, once editable, to be provided by a mod."),
             loadOrder.Current.GameRelease);
 
-    // A plugin its mod source's plugin source holds and no build has made is the record index's (ADR-0012).
-    private RegisteredPlugin? Registered(PluginAddress plugin) => loadOrder.Current.Plugin(plugin) ?? index.GetRegisteredPlugin(plugin);
+    /// <summary>The load order handed last, with every plugin its mod sources' plugin source holds, built or not: the record
+    /// index lists those (ADR-0012).</summary>
+    internal LoadOrderSnapshot LoadOrder => loadOrder.Current.WithPluginSource(index.GetPluginSourceListed());
 
     internal readonly record struct CopyTarget(
         CopySource Source, RecordIdentity Identity, RecordCopy.Destination Destination, GameRelease Release, string Body);
@@ -119,7 +120,7 @@ internal sealed class WriteTargets(
     // The six record gestures enter here first.
     internal RecordEditResult? RefuseUnlessEditable(PluginAddress plugin)
     {
-        if (Registered(plugin) is not { } registered)
+        if (LoadOrder.Plugin(plugin) is not { } registered)
         {
             return RecordEditResult.Refused(
                 RecordEditRefusal.PluginNotInLoadOrder,

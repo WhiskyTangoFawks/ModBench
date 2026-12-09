@@ -13,13 +13,18 @@ public sealed class PluginFlagsTests
     private const int BlueprintFlag = 0x800;
 
     [Theory]
-    [InlineData(true, true)]
-    [InlineData(false, false)]
-    public void AnEslsBlueprintBit_CountsOnlyInAGameWithLightPlugins_WhereAnEslIsAMaster(bool gameHasLightPlugins, bool expected)
+    [InlineData(true, false, BlueprintFlag, "Ships.esp", true)]
+    [InlineData(false, false, BlueprintFlag, "Ships.esm", true)]
+    [InlineData(false, true, BlueprintFlag, "Ships.esl", true)]
+    [InlineData(false, false, BlueprintFlag, "Ships.esl", false)]
+    [InlineData(false, false, BlueprintFlag, "Ships.esp", false)]
+    [InlineData(true, false, 0, "Ships.esm", false)]
+    public void ABlueprintBit_CountsOnlyOnAMaster_FlaggedOrNamedEsm_OrNamedEslInAGameWithLightPlugins(
+        bool masterFlagged, bool gameHasLightPlugins, int headerFlags, string fileName, bool expected)
     {
-        var mod = new ModFlags(ModKey.FromFileName("Plain.esl")) { CanBeSmallMaster = gameHasLightPlugins };
+        var mod = new ModFlags(ModKey.FromFileName(fileName)) { IsMaster = masterFlagged, CanBeSmallMaster = gameHasLightPlugins };
 
-        Assert.Equal(expected, PluginFlags.IsBlueprint(mod, "Plain.esl", BlueprintFlag, BlueprintFlag));
+        Assert.Equal(expected, PluginFlags.IsBlueprint(mod, fileName, headerFlags, BlueprintFlag));
     }
 }
 

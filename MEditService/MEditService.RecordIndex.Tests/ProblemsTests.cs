@@ -1070,3 +1070,30 @@ public sealed class BrokenGroupDocumentProblemsTests : ContainerModAndAnOverride
             _index.Queries.GetProblems().Value().Single(problems => PluginAddress.Comparer.Equals(problems.Plugin, Container.Key)).Problems.Select(problem => problem.SourceRelativePath));
     }
 }
+
+public sealed class PanelsOfAPluginNoBuildHasMadeTests
+{
+    [Fact]
+    public void BothPanels_AnswerAPluginNoBuildHasMade()
+    {
+        using var fixture = new PluginFixtureBuilder("panels-of-a-plugin-no-build-has-made")
+            .WithPlugin("Holding.esp", mod =>
+            {
+                mod.TextureSets.AddNew("Holder").Diffuse = @"Decals\Stain_d.dds";
+                mod.Npcs.AddNew("Referrer").Race.SetTo(FormKey.Factory("000ABC:Absent.esp"));
+            }, origin: "HoldingMod")
+            .BuildScattered()
+            .CompiledPlugin();
+        var entry = fixture.Plugins.Single();
+        File.Delete(entry.Path);
+        using var index = Indexes.Reconciled(
+            fixture.DataFolder, [], fixture.InstanceRoot, modSources: [new ModSource(entry.Origin, entry.ModFolderOf(), entry.ModFolderOf())]);
+
+        var paths = Assert.Single(index.Queries.GetFilePaths(null).Value());
+        var problems = Assert.Single(index.Queries.GetProblems().Value());
+
+        Assert.Equal((entry.Key, entry.Key), (paths.Plugin, problems.Plugin));
+        Assert.Single(paths.Paths);
+        Assert.Contains(problems.Problems, problem => problem.FieldPath == "Race");
+    }
+}

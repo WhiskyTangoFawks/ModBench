@@ -888,6 +888,20 @@ public sealed class PluginSourceNoBuildHasMadeTests : IDisposable
     }
 
     [Fact]
+    public void APluginNoBuildHasMadeWhoseTreeDoesNotRead_FailsToRead_SayingWhy()
+    {
+        var npcDocument = Directory.EnumerateFiles(SourceRoot, "*.json", SearchOption.AllDirectories)
+            .Single(file => File.ReadAllText(file).Contains($"\"{NpcEditorId}\"", StringComparison.Ordinal));
+        File.WriteAllText(npcDocument, "not a document");
+
+        using var index = ReconciledWithNoBuild();
+
+        var failure = Assert.Single(index.Status.Failures);
+        Assert.Equal((PluginName, _entry.Origin), (failure.Name, failure.Origin));
+        Assert.Contains(Path.GetFileName(npcDocument), failure.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ABuiltPluginWithPluginSource_StaysOnePluginOfItsMod()
     {
         using var index = Reconciled(_entry);

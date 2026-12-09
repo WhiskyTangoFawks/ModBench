@@ -15,9 +15,8 @@ public interface IQueries
     /// <summary>Every plugin, or only <paramref name="plugins"/> (ADR-0012): the same facts either way.</summary>
     Answer<IReadOnlyList<PluginResponse>, IndexRefused> GetPlugins(IReadOnlyCollection<PluginAddress>? plugins, CancellationToken cancel);
 
-    /// <summary>The plugin at <paramref name="plugin"/> of the load order handed last, or of a mod source's plugin source
-    /// as last listed, built or not (ADR-0012); null when neither holds it.</summary>
-    RegisteredPlugin? GetRegisteredPlugin(PluginAddress plugin);
+    /// <summary>The plugins each mod source's plugin source held at the last reconcile, built or not (ADR-0012).</summary>
+    IReadOnlyList<RegisteredPlugin> GetPluginSourceListed();
     // A null plugin browses every plugin.
     Answer<PagedResult<RecordSummary>, IndexRefused> GetRecords(
         IReadOnlyList<string>? types, PluginAddress? plugin, string? search, int limit, int offset, CancellationToken cancel);

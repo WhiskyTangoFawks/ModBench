@@ -26,7 +26,7 @@ public abstract class DelegatingSourceAdapter(ISourceAdapter inner) : ISourceAda
 
     public virtual bool HasPluginSource(RegisteredPlugin plugin) => inner.HasPluginSource(plugin);
 
-    public virtual Answer<IReadOnlyList<string>, SourceFailure> PluginsWithPluginSourceIn(string sourceFolder) => inner.PluginsWithPluginSourceIn(sourceFolder);
+    public virtual Answer<IReadOnlyList<string>, SourceFailure> PluginsWithPluginSourceIn(string modSource) => inner.PluginsWithPluginSourceIn(modSource);
 
     public virtual SourceFailure? WhySourceDoesNotRead(RegisteredPlugin plugin) => inner.WhySourceDoesNotRead(plugin);
 

@@ -52,7 +52,7 @@ internal static class LoadOrderEndpoints
             || req.Archives is not { } archives || req.ListedArchives is not { } listedArchives || req.StringsFiles is not { } stringsFiles || !AllStamped(archives, stringsFiles)
             || req.Places is not { } places || places.Any(place => string.IsNullOrEmpty(place?.Name) || string.IsNullOrEmpty(place.Folder))
             || req.ModSources is not { } modSources
-            || modSources.Any(mod => string.IsNullOrEmpty(mod?.Name) || string.IsNullOrEmpty(mod.Folder) || string.IsNullOrEmpty(mod.SourceFolder)))
+            || modSources.Any(source => string.IsNullOrEmpty(source?.Mod) || string.IsNullOrEmpty(source.ModFolder) || string.IsNullOrEmpty(source.Folder)))
         {
             return EndpointMapping.BadRequest(
                 "The snapshot must state its active plugins, those loaded with no line, its archives, the archives a game INI lists, its strings files, its places and its mod sources.");

@@ -190,7 +190,7 @@ internal sealed class SourceRepository : ISourceRepository
             .OfType<PluginProvider.FromMod>()
             .Select(mod => mod.SourceFolder)
             .OfType<string>()
-            .Concat(loadOrder.ModSources.Select(source => source.SourceFolder))
+            .Concat(loadOrder.ModSources.Select(source => source.Folder))
             .Distinct(StringComparer.Ordinal)
             .Any(sourceFolder => SourceRepositoryLayout.ReadForThePluginsOf(sourceFolder, fullPath)
                 || SourceRepositoryGit.RepositoryHolds(sourceFolder, fullPath))
@@ -200,10 +200,10 @@ internal sealed class SourceRepository : ISourceRepository
 
     // A tree no plugin file stands for is of the plugin its mod source's build makes (ADR-0012).
     private static RegisteredPlugin? UnbuiltHolding(LoadOrderSnapshot loadOrder, ModSource source, string fullPath) =>
-        SourceRepositoryLayout.TreeFolderHolding(source.SourceFolder, fullPath) is { } tree
+        SourceRepositoryLayout.TreeFolderHolding(source.Folder, fullPath) is { } tree
         && PluginFileName.FaultOf(tree, out _) == PluginFileNameFault.None
-        && loadOrder.Plugin(new PluginAddress(tree, source.Name)) is null
-        && IsSourceMod(source.SourceFolder)
+        && loadOrder.Plugin(new PluginAddress(tree, source.Mod)) is null
+        && IsSourceMod(source.Folder)
             ? source.PluginOf(tree)
             : null;
 

@@ -744,8 +744,8 @@ describe('Instance — the mod folders, the game folder\'s plugins and the load 
 
     expect(instance.value.loadOrderSnapshot).toMatchObject({
       modSources: [
-        { name: 'Consumer', folder: '/instance/mods/Consumer', sourceFolder: '/source/Consumer' },
-        { name: 'NeverBuilt', folder: '/instance/mods/NeverBuilt', sourceFolder: '/source/NeverBuilt' },
+        { mod: 'Consumer', modFolder: '/instance/mods/Consumer', folder: '/source/Consumer' },
+        { mod: 'NeverBuilt', modFolder: '/instance/mods/NeverBuilt', folder: '/source/NeverBuilt' },
       ],
     });
   });

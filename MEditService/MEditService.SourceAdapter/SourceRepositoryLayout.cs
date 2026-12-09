@@ -100,8 +100,8 @@ internal sealed class SourceRepositoryLayout(string sourceFolder, GameRelease re
         NamedIn(Path.Combine(sourceFolder, RootFolderName), pluginFileName);
 
     /// <summary>Each folder of the mod's plugin source named as a plugin file.</summary>
-    internal static IReadOnlyList<string> PluginsIn(string sourceFolder) =>
-        [.. FoldersIn(Path.Combine(sourceFolder, RootFolderName)).Where(name => PluginFileName.FaultOf(name, out _) == PluginFileNameFault.None)];
+    internal static IReadOnlyList<string> PluginsIn(string modSource) =>
+        [.. FoldersIn(Path.Combine(modSource, RootFolderName)).Where(name => PluginFileName.FaultOf(name, out _) == PluginFileNameFault.None)];
 
     private static List<string> NamedIn(string sources, string pluginFileName) =>
         [.. FoldersIn(sources).Where(name => name.Equals(pluginFileName, StringComparison.OrdinalIgnoreCase))];

@@ -598,9 +598,8 @@ internal sealed class Store : IDisposable
             key.Name, key.Origin);
     }
 
-    // The plugin half of an Index() call, inside its transaction. A caller naming no file (an in-memory mod), or a file that
-    // is not there (a plugin no build has made), writes no file row, so nothing vouches for those rows and the next load
-    // re-indexes.
+    // The plugin half of an Index() call, inside its transaction. With no file named, or none there (an in-memory mod, a
+    // plugin no build has made), no file row vouches for those rows, and the next load re-indexes.
     public void StampPluginFacts(string plugin, string origin, string? filePath, DerivedFrom derivedFrom, string? stringsRead)
     {
         DeletePluginFacts(plugin, origin);

@@ -25,9 +25,9 @@ public interface ISourceAdapter
     /// <see cref="HasPluginSource"/>, compared without case, with or without its plugin file.</summary>
     IReadOnlyList<PluginSourceHeld> PlacesHoldingPluginSourceOf(IReadOnlyList<PluginPlace> places, string pluginFileName);
 
-    /// <summary>The file name of each plugin the plugin source in <paramref name="sourceFolder"/> holds a folder for, read or not;
-    /// none when the folder is no source mod's. Why, when the plugin source cannot be listed.</summary>
-    Answer<IReadOnlyList<string>, SourceFailure> PluginsWithPluginSourceIn(string sourceFolder);
+    /// <summary>The file name of each plugin whose folder the plugin source of <paramref name="modSource"/> holds, read or not;
+    /// none for a folder that is no mod source. Why, when it cannot be listed.</summary>
+    Answer<IReadOnlyList<string>, SourceFailure> PluginsWithPluginSourceIn(string modSource);
 
     /// <summary>Why the plugin's source does not read though its mod is a source mod: no folder, twin folders, or an unlistable plugin
     /// source. Null when it reads, and when its mod is not a source mod.</summary>

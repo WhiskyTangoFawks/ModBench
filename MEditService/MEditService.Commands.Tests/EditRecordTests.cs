@@ -2222,28 +2222,31 @@ public sealed class EditOfAPluginNoBuildHasMadeTests : IDisposable
     private const string Mod = "NeverBuilt";
     private static readonly ModKey Unbuilt = ModKey.FromFileName("Unbuilt.esp");
     private static readonly PluginAddress Plugin = new(Unbuilt.FileName, Mod);
-    private static readonly Npc Npc = new(new FormKey(Unbuilt, 0x800), Fallout4Release.Fallout4) { EditorID = "UnbuiltNpc" };
 
     private readonly ScratchDirectory _instance = new("medit-edit-unbuilt-");
-    private readonly LoadOrderHolder _holder = new();
-    private readonly HandedWrites _index = HandedWrites.Create();
-    private readonly IServiceProvider _service;
-    private readonly string _sourceFolder;
+    private readonly string _modSource;
+    private readonly TestEditor _editor;
+    private readonly FormKey _race;
 
     public EditOfAPluginNoBuildHasMadeTests()
     {
-        _service = TestEditService.Over(_holder, index: _index.Queries);
-        _sourceFolder = Directory.CreateDirectory(Path.Combine(_instance, "mods", Mod)).FullName;
-        TestAdapters.Source().Init(_sourceFolder, [(
-            (IReadOnlyList<TreeFile>)[
-                new TreeFile(DocumentFileNames.Root, HeaderDocument.Write(new Fallout4Mod(Unbuilt, Fallout4Release.Fallout4))),
-                new TreeFile(Path.Combine("Npcs", $"{PluginSourceRoot.Leaf(Npc)}.json"), Encoding.UTF8.GetBytes(RecordTextCodec.SerializeToText(Npc, GameRelease.Fallout4))),
-            ], Plugin)]);
-        var source = new ModSource(Mod, _sourceFolder, _sourceFolder);
-        _index.Registered.Add(source.PluginOf(Unbuilt.FileName));
-        Assert.True(_service.GetRequiredService<PutLoadOrderHandler>().Put(
+        var mod = new Fallout4Mod(Unbuilt, Fallout4Release.Fallout4);
+        var race = mod.Races.AddNew("UnbuiltRace");
+        mod.Npcs.AddNew("UnbuiltNpc").Race.SetTo(race);
+        _race = race.FormKey;
+        _modSource = Directory.CreateDirectory(Path.Combine(_instance, "source", Mod)).FullName;
+        CompiledPluginTemplates.WriteCompiledPlugin(_modSource, mod);
+        File.Delete(Path.Combine(_modSource, Unbuilt.FileName));
+
+        var holder = new LoadOrderHolder();
+        var index = HandedWrites.Create();
+        var service = TestEditService.Over(holder, index: index.Queries);
+        var source = new ModSource(Mod, Path.Combine(_instance, "mods", Mod), _modSource);
+        index.Listed.Add(source.PluginOf(Unbuilt.FileName));
+        Assert.True(service.GetRequiredService<PutLoadOrderHandler>().Put(
             _instance, _instance, GameRelease.Fallout4, [], [], [], [], [], [], [source], Language.English, [])
             .Holds(out _, out _));
+        _editor = new TestEditor(service.GetRequiredService<EditRecordChangesHandler>());
     }
 
     public void Dispose() => _instance.Dispose();
@@ -2251,13 +2254,19 @@ public sealed class EditOfAPluginNoBuildHasMadeTests : IDisposable
     [Fact]
     public void AnEditOfItsRecord_WritesItsPluginSource()
     {
-        var result = new TestEditor(_service.GetRequiredService<EditRecordChangesHandler>())
-            .Edit(Plugin, Npc.FormKey.ToString(), SetAt(Json("\"Renamed\""), Member("EditorID")));
+        var result = _editor.Edit(Plugin, _race.ToString(), SetAt(Json("\"Renamed\""), Member("EditorID")));
 
         Assert.True(result.Applied, result.Message);
-        Assert.Contains(
-            Directory.EnumerateFiles(Path.Combine(_sourceFolder, PluginSourceRoot.For(Unbuilt.FileName)), "*.json", SearchOption.AllDirectories),
-            file => File.ReadAllText(file).Contains("\"Renamed\"", StringComparison.Ordinal));
+        Assert.Contains("\"Renamed\"", SourceModTree.Body(_modSource, Plugin, _race.ToString()), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFormIdChangeOfItsRecord_CarriesTheLinksItsOtherRecordsHold()
+    {
+        var result = _editor.SetFormId(Plugin, _race.ToString(), "000F00:Unbuilt.esp");
+
+        Assert.True(result.Applied, result.Message);
+        Assert.Contains("\"Race\": \"000F00:Unbuilt.esp\"", SourceModTree.DocumentCarrying(_modSource, Plugin, "UnbuiltNpc").Body, StringComparison.Ordinal);
     }
 }
 

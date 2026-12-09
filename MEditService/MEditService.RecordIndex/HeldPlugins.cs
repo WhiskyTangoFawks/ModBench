@@ -12,9 +12,8 @@ using Mutagen.Bethesda.Plugins;
 
 namespace MEditService.RecordIndex;
 
-/// <summary>The plugins the Index has open, keyed by identity: what the adapter read out of each
-/// file, or the Source adapter out of the tree of a plugin with none. Not a load order (ADR-0013). Reconcile mutates it in
-/// place.</summary>
+/// <summary>The plugins the Index has open, keyed by identity: each header read, from its file or, with none, its header
+/// document. Not a load order (ADR-0013). Reconcile mutates it in place.</summary>
 internal sealed class HeldPlugins
 {
     private readonly List<PluginMetadata> _plugins = [];
@@ -69,7 +68,7 @@ internal sealed class HeldPlugins
     {
         if (_logger.IsEnabled(LogLevel.Information))
         {
-            _logger.LogInformation("Opening binary overlay: {FileName} ({Origin}, load index {LoadOrderIndex})",
+            _logger.LogInformation("Opening {FileName} ({Origin}, load index {LoadOrderIndex})",
                 plugin.Name, plugin.Origin, registration.LoadOrderIndex);
         }
 
@@ -102,10 +101,10 @@ internal sealed class HeldPlugins
         ContentOf(plugin, loadOrder).Holds(out var content, out var failure) ? BuildPluginMetadata(content, plugin, registration) : failure;
 
     // The binary path (ADR-0007) needs the same explicit strings parameters init does, or a Localized non-compiled plugin
-    // fails instead of opening. A plugin no build has made has only its tree to say what its header holds (ADR-0012).
+    // fails instead of opening. With no file, its plugin source says what its header holds (ADR-0012).
     private Answer<PluginContent, LoadFailure> ContentOf(RegisteredPlugin plugin, LoadOrderSnapshot loadOrder)
     {
-        if (!_adapter.Exists(plugin.Path))
+        if (!_adapter.Exists(plugin.Path) && _source.HasPluginSource(plugin))
         {
             return _source.HeaderOf(plugin, loadOrder.GameRelease).Holds(out var header, out var unread)
                 ? header

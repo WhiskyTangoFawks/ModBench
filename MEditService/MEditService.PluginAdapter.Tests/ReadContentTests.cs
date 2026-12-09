@@ -131,22 +131,12 @@ public sealed class PluginContentFlagsTests
         Assert.Equal(expected, content.IsMedium);
     }
 
-    [Theory]
-    [InlineData(true, BlueprintBitOfStarfieldsTes4HeaderFlags, "Ships.esp", true)]
-    [InlineData(false, BlueprintBitOfStarfieldsTes4HeaderFlags, "Ships.esm", true)]
-    [InlineData(false, BlueprintBitOfStarfieldsTes4HeaderFlags, "Ships.esl", true)]
-    [InlineData(false, BlueprintBitOfStarfieldsTes4HeaderFlags, "Ships.esp", false)]
-    [InlineData(true, 0, "Ships.esm", false)]
-    public void ReadContent_IsBlueprint_FollowsMo2sPluginListRule_BlueprintBitOnAMasterFlaggedOrEsmOrEslNamedPlugin(
-        bool masterFlagged, int headerFlags, string fileName, bool expected)
+    [Fact]
+    public void AMastersBlueprintBit_IsReadOffItsHeader()
     {
-        var content = ReadStarfield(fileName, mod =>
-        {
-            mod.IsMaster = masterFlagged;
-            mod.ModHeader.Flags |= (StarfieldModHeader.HeaderFlag)headerFlags;
-        });
+        var content = ReadStarfield("Ships.esm", mod => mod.ModHeader.Flags |= (StarfieldModHeader.HeaderFlag)BlueprintBitOfStarfieldsTes4HeaderFlags);
 
-        Assert.Equal(expected, content.IsBlueprint);
+        Assert.True(content.IsBlueprint);
     }
 
     [Fact]
