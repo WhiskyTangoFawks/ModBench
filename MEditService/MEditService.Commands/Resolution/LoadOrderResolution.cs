@@ -12,11 +12,11 @@ namespace MEditService.Commands.Resolution;
 /// <summary>What the load order says about a record (target-architecture.d2 medit_core.commands).
 /// An internal module of Commands, tested through the gestures.</summary>
 internal sealed class LoadOrderResolution(
-    LoadOrderHolder loadOrder, IQueries index, IPluginAdapter adapter, SchemaReflector schemaReflector, ISourceAdapter source)
+    LoadOrderHolder holder, IQueries index, IPluginAdapter adapter, SchemaReflector schemaReflector, ISourceAdapter source)
 {
     /// <summary>The load order handed last, with every plugin its mod sources' plugin source holds, built or not: the record
     /// index lists those (ADR-0012).</summary>
-    internal LoadOrderSnapshot LoadOrder => loadOrder.Current.WithPluginSource(index.GetPluginSourceListed());
+    internal LoadOrderSnapshot LoadOrder => holder.Current.WithPluginSource(index.GetPluginSourceListed());
 
     internal CopySource SourceOf(PluginAddress plugin, WriteSessions sessions) => SourceIn(LoadOrder, plugin, sessions);
 
@@ -24,10 +24,10 @@ internal sealed class LoadOrderResolution(
         new(plugin, snapshot, adapter, schemaReflector, source, sessions);
 
     /// <summary>The walk to the left among the masters <paramref name="plugin"/>'s source tree requires,
-    /// over the load order held now, whole, each master read over <paramref name="sessions"/>.</summary>
+    /// over <see cref="LoadOrder"/>, whole, each master read over <paramref name="sessions"/>.</summary>
     internal MastersWalk WalkAmongMastersOf(
         ISourceRepository repository, PluginAddress plugin, IReadOnlyDictionary<string, RecordTableSchema> schemas, WriteSessions sessions) =>
-        WalkIn(loadOrder.Current, repository, plugin, schemas, sessions);
+        WalkIn(LoadOrder, repository, plugin, schemas, sessions);
 
     private MastersWalk WalkIn(
         LoadOrderSnapshot snapshot, ISourceRepository repository, PluginAddress plugin,
@@ -38,7 +38,7 @@ internal sealed class LoadOrderResolution(
     /// its origin, then each plugin holding a record <paramref name="body"/> references (ADR-0008; xEdit).</summary>
     internal string? MasterLoadingAfter(RecordIdentity identity, string body, PluginAddress destination)
     {
-        var current = loadOrder.Current;
+        var current = LoadOrder;
         var required = new RequiredMasters(destination);
         required.Add(new PluginDocument(identity.RecordType, identity.FormKey, body), schemaReflector.GetSchemas(current.GameRelease)[identity.RecordType]);
         var originName = RecordMasters.PluginNamedBy(identity.FormKey);

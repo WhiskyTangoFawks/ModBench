@@ -404,6 +404,23 @@ public sealed class MasterStylesTests
     }
 
     [Fact]
+    public void APluginWhoseMasterHasNoFile_ReadsItsOverrideAsTheMastersRecord_TheStyleTheLoadOrderCarries()
+    {
+        using var scratch = new ScratchDirectory("master-styles-no-file");
+        var (masterPath, childPath) = LightMasterAndChild.Write(scratch.Path);
+        File.Delete(masterPath);
+        var master = new ModSource("LightMod", scratch.Path, scratch.Path).PluginOf(LightMasterAndChild.Master.FileName) with { PluginSourceStyle = MasterStyle.Small };
+        var loadOrder = SnapshotPlugins.Snapshot(scratch.Path, null, GameRelease.Starfield,
+            [new LoadOrderEntry(LightMasterAndChild.Child.FileName, childPath, PluginOrigin.DataDirectory, 0, Enabled: true, Winning: true)])
+            .WithPluginSource([master]);
+
+        using var documents = Adapter.OpenDocuments(
+            new ModPath(LightMasterAndChild.Child, childPath), loadOrder, SharedSchemaReflector.Instance.GetSchemas(GameRelease.Starfield), PluginStrings.None).Answered();
+
+        Assert.Equal([LightMasterAndChild.Weapon.ToString()], documents.Records.Select(r => r.FormKey));
+    }
+
+    [Fact]
     public void APluginWhoseMasterTheLoadOrderDoesNotHold_FailsNamingThatMaster()
     {
         using var scratch = new ScratchDirectory("master-styles-missing");

@@ -10,7 +10,7 @@ namespace MEditService.LoadOrder;
 /// <summary>One plugin in the instance (ADR-0013): its file, or where its mod source's build writes it (ADR-0012).
 /// <paramref name="Line"/>: the <c>plugins.txt</c> line naming its filename, null when none does.</summary>
 public sealed record RegisteredPlugin(
-    string Name, string Origin, string Path, PluginProvider Provider, PluginLine? Line, PluginStrings Strings, MasterStyle? Style = null)
+    string Name, string Origin, string Path, PluginProvider Provider, PluginLine? Line, PluginStrings Strings, MasterStyle? PluginSourceStyle = null)
 {
     public PluginAddress Key => new(Name, Origin);
 }

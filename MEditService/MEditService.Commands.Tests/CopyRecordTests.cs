@@ -709,6 +709,20 @@ public sealed class CopyContainerVisibleCopyTests : IDisposable
     }
 }
 
+public sealed class CopyOfAPluginNoBuildHasMadeTests
+{
+    [Fact]
+    public void ACopyOfItsRecord_ReadsItFromItsPluginSource()
+    {
+        using var unbuilt = new PluginNoBuildHasMade();
+
+        var copied = unbuilt.Service.GetRequiredService<CopyRecordChangesHandler>()
+            .CopySync([new RecordAt(unbuilt.Plugin, unbuilt.Race.ToString())], CopyMode.New, [unbuilt.Plugin], replace: false).OnlyLanded().Require();
+
+        Assert.Contains("\"UnbuiltRaceDUPLICATE001\"", SourceModTree.Body(unbuilt.Folder, unbuilt.Plugin, copied), StringComparison.Ordinal);
+    }
+}
+
 public sealed class CopyRecordChangesHandlerTests
 {
     [Fact]

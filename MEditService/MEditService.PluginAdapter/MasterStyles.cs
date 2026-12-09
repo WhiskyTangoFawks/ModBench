@@ -29,8 +29,8 @@ internal static class MasterStyles
         var styles = new List<IModMasterStyledGetter>();
         foreach (var (master, plugin) in Held(masters, loadOrder))
         {
-            // A plugin no build has made has no file, and the load order carries the style its plugin source declares.
-            if (plugin.Style is { } declared)
+            // A plugin with no file takes the style its plugin source declares (ADR-0012).
+            if (plugin.PluginSourceStyle is { } declared)
             {
                 styles.Add(new KeyedMasterStyle(master, declared));
                 continue;

@@ -2219,64 +2219,29 @@ file static class RawRecordFlags
 
 public sealed class EditOfAPluginNoBuildHasMadeTests : IDisposable
 {
-    private const string Mod = "NeverBuilt";
-    private static readonly ModKey Unbuilt = ModKey.FromFileName("Unbuilt.esp");
-    private static readonly PluginAddress Plugin = new(Unbuilt.FileName, Mod);
-
-    private readonly ScratchDirectory _instance = new("medit-edit-unbuilt-");
-    private readonly string _modSource;
+    private readonly PluginNoBuildHasMade _unbuilt = new();
     private readonly TestEditor _editor;
-    private readonly CopyRecordChangesHandler _copies;
-    private readonly FormKey _race;
 
-    public EditOfAPluginNoBuildHasMadeTests()
-    {
-        var mod = new Fallout4Mod(Unbuilt, Fallout4Release.Fallout4);
-        var race = mod.Races.AddNew("UnbuiltRace");
-        mod.Npcs.AddNew("UnbuiltNpc").Race.SetTo(race);
-        _race = race.FormKey;
-        _modSource = Directory.CreateDirectory(Path.Combine(_instance, "source", Mod)).FullName;
-        CompiledPluginTemplates.WriteCompiledPlugin(_modSource, mod);
-        File.Delete(Path.Combine(_modSource, Unbuilt.FileName));
+    public EditOfAPluginNoBuildHasMadeTests() => _editor = new TestEditor(_unbuilt.Service.GetRequiredService<EditRecordChangesHandler>());
 
-        var holder = new LoadOrderHolder();
-        var index = HandedWrites.Create();
-        var service = TestEditService.Over(holder, index: index.Queries);
-        var source = new ModSource(Mod, Path.Combine(_instance, "mods", Mod), _modSource);
-        index.Listed.Add(source.PluginOf(Unbuilt.FileName));
-        Assert.True(service.GetRequiredService<PutLoadOrderHandler>().Put(
-            _instance, _instance, GameRelease.Fallout4, [], [], [], [], [], [], [source], Language.English, [])
-            .Holds(out _, out _));
-        _editor = new TestEditor(service.GetRequiredService<EditRecordChangesHandler>());
-        _copies = service.GetRequiredService<CopyRecordChangesHandler>();
-    }
-
-    public void Dispose() => _instance.Dispose();
-
-    [Fact]
-    public void ACopyOfItsRecord_ReadsItFromItsPluginSource()
-    {
-        var copied = _copies.CopySync([new RecordAt(Plugin, _race.ToString())], CopyMode.New, [Plugin], replace: false).OnlyLanded().Require();
-
-        Assert.Contains("\"UnbuiltRaceDUPLICATE001\"", SourceModTree.Body(_modSource, Plugin, copied), StringComparison.Ordinal);
-    }
+    public void Dispose() => _unbuilt.Dispose();
 
     [Fact]
     public void AnEditOfItsRecord_WritesItsPluginSource()
     {
-        var result = _editor.Edit(Plugin, _race.ToString(), SetAt(Json("\"Renamed\""), Member("EditorID")));
+        var result = _editor.Edit(_unbuilt.Plugin, _unbuilt.Race.ToString(), SetAt(Json("\"Renamed\""), Member("EditorID")));
 
         Assert.True(result.Applied, result.Message);
-        Assert.Contains("\"Renamed\"", SourceModTree.Body(_modSource, Plugin, _race.ToString()), StringComparison.Ordinal);
+        Assert.Contains("\"Renamed\"", SourceModTree.Body(_unbuilt.Folder, _unbuilt.Plugin, _unbuilt.Race.ToString()), StringComparison.Ordinal);
     }
 
     [Fact]
     public void AFormIdChangeOfItsRecord_CarriesTheLinksItsOtherRecordsHold()
     {
-        var result = _editor.SetFormId(Plugin, _race.ToString(), "000F00:Unbuilt.esp");
+        var result = _editor.SetFormId(_unbuilt.Plugin, _unbuilt.Race.ToString(), "000F00:Unbuilt.esp");
 
         Assert.True(result.Applied, result.Message);
-        Assert.Contains("\"Race\": \"000F00:Unbuilt.esp\"", SourceModTree.DocumentCarrying(_modSource, Plugin, "UnbuiltNpc").Body, StringComparison.Ordinal);
+        Assert.Contains("\"Race\": \"000F00:Unbuilt.esp\"", SourceModTree.DocumentCarrying(_unbuilt.Folder, _unbuilt.Plugin, "UnbuiltNpc").Body, StringComparison.Ordinal);
     }
 }
 
