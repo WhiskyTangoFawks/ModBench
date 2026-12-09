@@ -49,8 +49,7 @@ public sealed class RecordGraph(Func<Type, bool> picks)
         return holders;
     }
 
-    // Every type a member of the game's types can hold, to the types whose members hold it. No graph's picks
-    // shape it, so every graph shares one walk of the game.
+    // Every graph of a game shares this one walk, so no graph's picks may shape it.
     private static readonly ConcurrentDictionary<Assembly, Lazy<ILookup<Type, Type>>> ReferrersByGame = new();
 
     private static ILookup<Type, Type> ReferrersIn(Assembly game) =>
