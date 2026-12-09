@@ -4,8 +4,7 @@ import { z } from 'zod';
 import { PROBLEM_SOURCE } from '../drivingLib/modbenchDiagnostic';
 import { Refusal } from '../drivingLib/refusal';
 import type { InstanceValue } from '../instanceLoader/instance';
-import { modOfOrigin } from '../instanceLoader/modOfOrigin';
-import { OVERWRITE_ORIGIN } from '../wire/pluginAddress';
+import { originFolders } from '../instanceLoader/loadOrderSnapshot';
 import { AGENT_GESTURES } from './gestures';
 import type { PluginsAsked } from './source';
 import { toolName } from './toolNames';
@@ -38,14 +37,6 @@ function countsByFolder(files: readonly string[], known: readonly string[]): Rec
   return countsOf(placed.map(({ folder }) => folder ?? common), 'path');
 }
 
-type Folders = Pick<InstanceValue, 'mods' | 'paths' | 'entryKey'>;
-
-function foldersOf(value: Folders, origin: string): (string | undefined)[] {
-  if (origin === OVERWRITE_ORIGIN) return [value.paths.overwriteDir];
-  const mod = modOfOrigin(value, origin)?.name ?? origin;
-  return [value.paths.modDirs.get(mod), value.paths.sourceDirs.get(mod)];
-}
-
 const clearedBy = ({ value, target }: { value: string | number; target: vscode.Uri }): string | number =>
   (AGENT_GESTURES.has(target.path) ? toolName(target.path) : value);
 
@@ -55,14 +46,17 @@ export const PROBLEMS = {
   name: 'list_problems',
   input: INPUT,
   /** The plugins whose mod or source folder holds a path `args` names, or lies inside one; every plugin when it names none. */
-  asked: (value: Folders, args: unknown): PluginsAsked | undefined => {
+  asked: (value: Pick<InstanceValue, 'mods' | 'paths' | 'entryKey'>, args: unknown): PluginsAsked | undefined => {
     const paths = z.object(INPUT).safeParse(args).data?.paths?.map(keyOf);
     if (paths === undefined) return undefined;
-    return ({ origin }) => foldersOf(value, origin).some((folder) => {
-      if (folder === undefined) return false;
-      const key = keyOf(folder);
-      return paths.some((path) => isAt(path, key) || isAt(key, path));
-    });
+    return ({ origin }) => {
+      const { folder, sourceFolder } = originFolders(value, origin);
+      return [folder, sourceFolder].some((held) => {
+        if (held === undefined) return false;
+        const key = keyOf(held);
+        return paths.some((path) => isAt(path, key) || isAt(key, path));
+      });
+    };
   },
   /** `folders` are those whose problems a reply too large to be useful counts together. The problems in none of them
    *  are counted together under the folder that holds them all. */
