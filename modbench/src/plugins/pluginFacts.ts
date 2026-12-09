@@ -393,8 +393,10 @@ export class PluginFacts {
   /** Each plugin whose read failed, why, and whether it shows its last good read: a line in the Output each (common.md,
    *  States, stories 2 and 6). */
   failedReads(): { plugin: PluginAddress; reason: string; later: boolean }[] {
-    return this.readStates.values().flatMap(({ plugin, state }) =>
-      (state.kind === 'failedFirst' || state.kind === 'failedLater' ? [{ plugin, reason: state.reason, later: state.kind === 'failedLater' }] : []));
+    return this.readStates.values().flatMap(({ plugin, state }) => {
+      const reason = failedReason(state);
+      return reason === undefined ? [] : [{ plugin, reason, later: state.kind === 'failedLater' }];
+    });
   }
 
   /** The failed index (plugins.md, States 6). */

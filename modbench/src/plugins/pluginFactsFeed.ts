@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { pluginReadStateOf, type LoadOrderRefusal, type MEditClient, type PluginAddress, type PluginDiagnosisReport, type PluginMetadata } from '../client';
-import type { ReadState } from '../ports/readState';
+import { failedReason, type ReadState } from '../ports/readState';
 import { errorMessage } from '../ports/errorMessage';
 import { exactPluginAddressKey, samePluginAddress } from '../wire/pluginAddress';
 import type { NamedPlugins } from './pluginAddress';
@@ -135,8 +135,12 @@ export class PluginFactsFeed implements vscode.Disposable {
     // Fire-and-forget: the hand-off must not wait on a whole-load-order scan. A failed scan is
     // ADR-0019's background tier, and retries at the next reconcile.
     void this.scanDiagnoses(generation);
-    const counted = (...kinds: ReadState['kind'][]) => plugins.filter((p) => kinds.includes(pluginReadStateOf(p.readState).kind)).length;
-    return { read: counted('landed'), failed: counted('failedFirst', 'failedLater'), lastGood: counted('failedLater'), active: active.length };
+    const states = plugins.map((p) => pluginReadStateOf(p.readState));
+    const countOf = (holds: (state: ReadState) => boolean) => states.filter(holds).length;
+    return {
+      read: countOf(({ kind }) => kind === 'landed'), failed: countOf((state) => failedReason(state) !== undefined),
+      lastGood: countOf(({ kind }) => kind === 'failedLater'), active: active.length,
+    };
   }
 
   private publishSorting(): void {

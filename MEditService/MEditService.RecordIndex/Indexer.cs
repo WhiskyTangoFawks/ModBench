@@ -1266,11 +1266,7 @@ internal sealed class Indexer : IDisposable
     {
         IReadOnlyList<PluginLoadFailure> failures =
             [.. collisions.Select(c => new PluginLoadFailure(c.Plugin.Name, c.Plugin.Origin, c.Reason))];
-        lock (_lock)
-        {
-            if (failures.SequenceEqual(_collisionFailures)) return;
-            _collisionFailures = failures;
-        }
+        lock (_lock) _collisionFailures = failures;
     }
 
     private static string ReadFailure(string reason) => $"Could not read this plugin ({reason}).";
