@@ -217,10 +217,10 @@ async function answerRecordLoad(
   tellAnswered(deps, m, read, listed, pluginActive);
 }
 
-/** The key of a record read: the record in that plugin, and a plugin is its address (ADR-0012). */
+// The key of a record read: the record in that plugin, and a plugin is its address (ADR-0012).
 const recordReadKey = (plugin: PluginAddress, formKey: string): string => `${columnKey(plugin)} ${formKey}`;
 
-/** A settled read's answer, a rejection as a local failure; a failed one is logged under `key` (ADR-0019). */
+// A settled read's answer, a rejection as a local failure; a failed one is logged under `key` (ADR-0019).
 function settledRead<T>(
   deps: RouteRecordPanelMessageDeps, key: string, what: string, settled: PromiseSettledResult<T | ReadFailed>,
 ): T | ReadFailed {

@@ -253,19 +253,13 @@ export function managerRunningMessage({ managerRunning, managerNames: { manager 
   return managerRunning.kind === 'running' ? `${manager} is running, and overwrites your changes when it launches a program or exits.` : undefined;
 }
 
-/** The instance's read failure once rows have landed, the reason of story 6's line. */
-export function instanceLastGoodReadFailure(view: Pick<InstanceView, 'sequence' | 'readFailure' | 'mayBeLate'>): string | undefined {
-  const state = readStateOf(view);
-  return state.kind === 'failedLater' ? state.reason : undefined;
-}
-
 /** What every view of the instance says on its message line (common.md, States), in order: the mod manager running
  *  (story 8), and a read that failed after rows landed (story 6), with the view's own `lastGood` reasons. */
 export function instanceMessages(
   view: Pick<InstanceOf<keyof typeof MESSAGE_READS>, 'value' | 'sequence' | 'readFailure' | 'mayBeLate'>, lastGood: readonly string[] = [],
 ): (string | undefined)[] {
-  const reason = instanceLastGoodReadFailure(view);
-  return [managerRunningMessage(view.value), lastGoodReadMessage([...reason === undefined ? [] : [reason], ...lastGood])];
+  const state = readStateOf(view);
+  return [managerRunningMessage(view.value), lastGoodReadMessage([...state.kind === 'failedLater' ? [state.reason] : [], ...lastGood])];
 }
 
 interface Workspace {

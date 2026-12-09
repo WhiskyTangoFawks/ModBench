@@ -48,7 +48,7 @@ type TableInstance = Pick<InstanceOf<keyof typeof TABLE_FOLLOWS>, 'value' | 'seq
 
 type CopiesOf = (files: readonly FileToCompare[]) => Promise<FileCopies[]>;
 
-/** The reason of a later instance read failure, which the message line leads with (common.md, States, story 6). */
+// The reason of a later instance read failure, which the message line leads with (common.md, States, story 6).
 const instanceReasons = (view: Pick<TableInstance, 'readFailure' | 'sequence' | 'mayBeLate'>): string[] => {
   const state = readStateOf(view);
   return state.kind === 'failedLater' ? [state.reason] : [];

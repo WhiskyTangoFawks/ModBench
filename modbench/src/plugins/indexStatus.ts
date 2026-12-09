@@ -62,8 +62,10 @@ export function followIndexStatus(deps: IndexStatusDeps): { narrator: FollowedNa
       facts.indexed(indexedPlugins);
       statusBar.showMEditState();
     },
+    // A refusal hands nothing off, so the plugin answer is read here for the read states it may have changed.
     applyRefused: (refusal) => {
       facts.refused(refusal);
+      void facts.refresh();
       statusBar.showMEditState();
     },
     settle: (heard) => settleReconciled(heard, {

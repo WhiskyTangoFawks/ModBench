@@ -17,8 +17,8 @@ export function rowsOf<T>(state: ReadState, rows: () => T[], errorRow: (reason: 
   }
 }
 
-/** A view's message line for the reads behind it (common.md, States, stories 2 and 6): each read that failed after a value
- *  landed, then each read `withoutRows` whose first read failed. One `withRows` says that in its error row ({@link rowsOf}). */
+/** A view's message line for its reads (common.md, States, stories 2 and 6): each that failed after a value landed, then
+ *  each `withoutRows` whose first read failed. A `withRows` one says that in its error row ({@link rowsOf}). */
 export function readsMessage(withRows: readonly ReadState[], withoutRows: readonly ReadState[]): string | undefined {
   const reasons = (states: readonly ReadState[], kind: 'failedFirst' | 'failedLater') =>
     states.flatMap((state) => (state.kind === kind ? [state.reason] : []));

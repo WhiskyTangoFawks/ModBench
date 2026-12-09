@@ -477,6 +477,17 @@ describe('a reconcile that reached Ready, reported and then applied whoever star
     expect(made.reporter.shownFailures).toEqual([FAILED_B]);
   });
 
+  it('shows and tells a plugin whose read failed in a refused reconcile, with no hand-off to wait for', async () => {
+    const made = following();
+    made.client.setQueryAnswer('getPlugins', B_FAILS);
+
+    await made.tell(tick(1, { indexed: [AOfModA], failures: [{ ...BOfModA, reason: 'RACE parse' }], refusal: FAILED('the reconcile threw') }));
+    await settle();
+
+    const row = await made.item((await made.pluginRows())('B.esp'));
+    expect([row.description, made.reporter.shownFailures, made.handOffs()]).toEqual(['failed to read', [FAILED_B], []]);
+  });
+
   it('counts what reached the tree against the snapshot\'s total in the Output', async () => {
     const made = following();
 
