@@ -1734,6 +1734,16 @@ public sealed class UnsavedDocumentTests : IDisposable
     }
 
     [Fact]
+    public void AHandedDocumentThatDoesNotRead_IsTheReasonOfAReadShowingTheLastGoodRead_NamingTheFileItStoppedAt()
+    {
+        HandUntil(PluginChanged(_compiledPlugin), new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"TypedUnsaved")));
+
+        var stop = Assert.Single(LaterReadFailureOfCompiledPlugin() ?? []);
+        var read = _index.PluginResponseOf(_compiledPlugin.Key).Require().ReadState;
+        Assert.Equal(new PluginRead(ReadStage.ShowingLastGoodRead, $"{Relative(_file)}: {stop.Message}"), read);
+    }
+
+    [Fact]
     public async Task AHandedDocumentThatDoesNotRead_IsWhyTheIndexDoesNotHoldWhatWasHanded()
     {
         HandUntil(PluginChanged(_compiledPlugin), new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"TypedUnsaved")));

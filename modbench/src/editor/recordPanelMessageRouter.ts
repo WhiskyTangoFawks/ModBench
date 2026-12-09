@@ -6,7 +6,7 @@ import {
   type ExtensionToWebview, type RecordRead, type ViewState, type WebviewToExtension,
 } from '../wire/messages';
 import type { RecordCopy } from '../wire/recordCopy';
-import type { CompareRecordsAnswer, MEditClient, PluginLoadFailure, PluginMetadata } from '../client';
+import { pluginReadStateOf, type CompareRecordsAnswer, type MEditClient, type PluginMetadata } from '../client';
 import { pluginAddressOf, samePluginAddress, type PluginAddress } from '../wire/pluginAddress';
 import type { Reporter } from '../ports/reporter';
 import { pickEnumValue } from './enumPicker';
@@ -58,7 +58,6 @@ export interface RouteRecordPanelMessageDeps {
   keepViewState: (state: ViewState) => void;
   // Whether the record index may not yet hold what Modbench handed it.
   recordIndexMayBeLate: () => boolean;
-  loadFailures: () => Promise<readonly PluginLoadFailure[] | ReadFailed>;
   failedReads: FailedReadLog;
   modFacts: ModFacts;
   // Whether the panel may be late, which its progress bar follows (common.md, States 11).
@@ -204,10 +203,9 @@ async function answerRecordLoad(
   deps: RouteRecordPanelMessageDeps,
   m: Extract<WebviewToExtension, { type: typeof WEBVIEW_TO_EXTENSION.REQUEST_RECORD_LOAD }>,
 ): Promise<void> {
-  const [plugins, failures] = await Promise.allSettled([deps.meditClient.getPlugins(), deps.loadFailures()]);
+  const [plugins] = await Promise.allSettled([deps.meditClient.getPlugins()]);
   const listedRead = settledRead(deps, 'plugins', 'the plugins', plugins);
   const listed = isReadFailed(listedRead) ? null : listedRead;
-  const failuresRead = settledRead(deps, 'load failures', "the plugins' load failures", failures);
   const pluginActive = listed?.some((p) => p.inLoadOrder && samePluginAddress(p, deps.plugin)) ?? false;
   const [settled] = await Promise.allSettled([readRecord(deps, m, pluginActive)]);
   const read = settled.status === 'rejected' ? localFailure(errorMessage(settled.reason)) : settled.value;
@@ -216,13 +214,13 @@ async function answerRecordLoad(
     return;
   }
   deps.failedReads.landed(recordReadKey(deps.plugin, m.formKey));
-  tellAnswered(deps, m, read, listed, pluginActive, isReadFailed(failuresRead) ? [] : failuresRead);
+  tellAnswered(deps, m, read, listed, pluginActive);
 }
 
-/** The key of a record read: the record in that plugin, and a plugin is its address (ADR-0012). */
+// The key of a record read: the record in that plugin, and a plugin is its address (ADR-0012).
 const recordReadKey = (plugin: PluginAddress, formKey: string): string => `${columnKey(plugin)} ${formKey}`;
 
-/** A settled read's answer, a rejection as a local failure; a failed one is logged under `key` (ADR-0019). */
+// A settled read's answer, a rejection as a local failure; a failed one is logged under `key` (ADR-0019).
 function settledRead<T>(
   deps: RouteRecordPanelMessageDeps, key: string, what: string, settled: PromiseSettledResult<T | ReadFailed>,
 ): T | ReadFailed {
@@ -257,7 +255,6 @@ function tellAnswered(
   answered: RecordRead & { fileCopyAlone: boolean },
   listed: PluginMetadata[] | null,
   pluginActive: boolean,
-  loadFailures: readonly PluginLoadFailure[],
 ): void {
   if (answered.compare === null) deps.channel.warn([`Held by no plugin: ${answered.gone.join(', ')}.`, ...answered.copiesLacking].join(' '));
   const overrides = answered.compare?.overrides;
@@ -266,7 +263,11 @@ function tellAnswered(
   deps.titleFromRead(m.formKey, overrides);
   const comparisonComplete = !deps.recordIndexMayBeLate();
   const shown = (overrides ?? []).map((o) => columnKey(pluginAddressOf(o)));
-  const reasons = loadFailures.filter((f) => shown.includes(columnKey(f))).map((f) => pluginReason(f, f.reason));
+  // editor.md, States, story 6: each plugin the panel shows whose read mEdit failed after its rows stood.
+  const reasons = (listed ?? []).filter((p) => shown.includes(columnKey(p))).flatMap((p) => {
+    const read = pluginReadStateOf(p.readState);
+    return read.kind === 'failedLater' ? [pluginReason(p, read.reason)] : [];
+  });
   deps.readAnswered(m.formKey, m.columns, comparisonComplete, reasons);
   const standing = deps.modFacts.standingOf(deps.plugin);
   const { overriddenBy: fileOverriddenBy } = fileStanding({ pluginActive, columnsShown: m.columns.length > 0, standing });

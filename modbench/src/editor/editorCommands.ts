@@ -1,6 +1,5 @@
 import * as vscode from 'vscode';
-import { loadFailuresOf, type MEditClient } from '../client';
-import { isReadFailed } from '../wire/readFailed';
+import type { MEditClient } from '../client';
 import type { FailedReadLog } from '../ports/failedReadLog';
 import { argumentOfKind, registerAgentGesture, type AgentGesture, type GestureResult } from '../drivingLib/agentGesture';
 import type { KindedRow } from '../drivingLib/gestureEntry';
@@ -43,7 +42,7 @@ export interface EditorCommandDeps {
     | 'getEditChanges' | 'searchRecords'
     | 'getDeleteChanges' | 'getCopyChanges'
     | 'getPlugins' | 'getRecordHolders'
-    | 'getComparison' | 'getRecordsComparison' | 'onDidChange' | 'onDidChangeRecordIndexMayBeLate' | 'recordIndexMayBeLate' | 'getPluginsIndexing' | 'getRecordOwners'
+    | 'getComparison' | 'getRecordsComparison' | 'onDidChange' | 'onDidChangeRecordIndexMayBeLate' | 'recordIndexMayBeLate' | 'getRecordOwners'
     | 'getCopyDocument' | 'getRecordOfFile' | 'getRenderedDocument'>;
   // The rows selected in the view the user last selected in, which a palette entry acts on.
   focusedViewSelection: () => readonly unknown[];
@@ -73,10 +72,6 @@ export function registerEditorCommands(deps: EditorCommandDeps): vscode.Disposab
     meditClient, channel: outputChannel, reporter: deps.reporterFor('recordPanel'),
     recordIndexMayBeLate: () => meditClient.recordIndexMayBeLate,
     loadOrderComing: () => deps.loadOrderComing.now(),
-    loadFailures: async () => {
-      const indexing = await meditClient.getPluginsIndexing();
-      return isReadFailed(indexing) ? indexing : loadFailuresOf(indexing);
-    },
     modFacts: deps.modFacts,
     failedReads: deps.failedReads,
     lateness: deps.lateness,

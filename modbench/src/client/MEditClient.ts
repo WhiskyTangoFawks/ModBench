@@ -1,5 +1,6 @@
 import type { Message } from '../ports/phrase';
 import type { OwnWrite } from '../ports/writeSink';
+import type { ReadState } from '../ports/readState';
 import type { ProgramEnvironment } from '../ports/programEnvironment';
 import type { components } from '../wire/generated/api';
 import {
@@ -129,6 +130,16 @@ export type PluginSourceHeld = components['schemas']['PluginSourceHeld'];
 
 /** A plugin of the load order and how far the record index has come with it. */
 export type IndexOfPlugin = components['schemas']['IndexOfPlugin'];
+
+/** A plugin's read state as mEdit decided it, reason included, as the one rule reads a read's state. */
+export function pluginReadStateOf({ stage, reason }: PluginMetadata['readState']): ReadState {
+  switch (stage) {
+    case 'NotReadYet': return { kind: 'unread', late: false };
+    case 'Read': return { kind: 'landed', late: false };
+    case 'FirstReadFailed': return { kind: 'failedFirst', reason: reason ?? '', late: false };
+    case 'ShowingLastGoodRead': return { kind: 'failedLater', reason: reason ?? '', late: false };
+  }
+}
 
 /** The plugins the record index failed to read, with why. */
 export function loadFailuresOf(indexing: readonly IndexOfPlugin[]): PluginLoadFailure[] {

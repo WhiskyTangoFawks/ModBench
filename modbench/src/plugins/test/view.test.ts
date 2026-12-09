@@ -89,15 +89,4 @@ describe('the Plugins view re-renders for a reconcile tick only when it landed s
 
     expect(rerenders).toHaveLength(1);
   });
-
-  it('re-renders for a tick that landed a failure though no plugin was indexed, since a failed plugin never joins the indexed set', async () => {
-    const { client, rerenders } = reconciling();
-
-    holdsLoadOrder(client, { settled: false, total: 3, indexed: [A] });
-    await settle();
-    const afterTheFirst = rerenders.length;
-    holdsLoadOrder(client, { settled: false, total: 3, indexed: [A], failures: [{ name: 'B.esp', origin: 'SomeMod', reason: 'RACE parse' }] });
-
-    await settled(() => { expect(rerenders.slice(afterTheFirst)).toContain(undefined); });
-  });
 });

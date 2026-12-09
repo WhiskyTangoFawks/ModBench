@@ -1,16 +1,12 @@
-using System.Text.Json.Serialization;
 using MEditService.LoadOrder;
 using MEditService.Ports;
+using MEditService.RecordIndex.Queries;
 using MEditService.SourceAdapter;
 
 namespace MEditService.RecordIndex;
 
-/// <summary>Where a plugin's read stands (common.md, States, stories 1, 2 and 6).</summary>
-[JsonConverter(typeof(JsonStringEnumConverter))]
-public enum ReadStage { NotReadYet, Read, FirstReadFailed, ShowingLastGoodRead }
-
-/// <summary>A plugin's read state. HasRows: the rows its asker reads hold it. FileFailures: its file's, the open's and a case-only
-/// collision's. LaterRead: the files that stopped a later read. TreeStopped: why its last read could not take its plugin source.</summary>
+/// <summary>A plugin's read state. HasRows: the asker's rows hold it. FileFailures: its file's, open's and case-only
+/// collision's. LaterRead: the files a later read stopped at. TreeStopped: why its source was refused.</summary>
 internal sealed record PluginReadState(
     bool HasRows, IReadOnlyList<PluginLoadFailure> FileFailures, IReadOnlyList<SourceFileFailure>? LaterRead, UnreadableSource? TreeStopped)
 {
@@ -24,10 +20,12 @@ internal sealed record PluginReadState(
         (false, false) => ReadStage.NotReadYet,
     };
 
-    /// <summary>Every failure that holds, its file's first and then the later read's, none dropped (principles.md, Never
-    /// silently wrong). Null when none holds.</summary>
+    /// <summary>Every failure that holds, its file's first and then each later-read file's with its path, none dropped
+    /// (principles.md, Never silently wrong). Null when none holds.</summary>
     public string? Reason => Failed
-        ? string.Join(" ", [.. FileFailures.Select(failure => failure.Reason), .. (LaterRead ?? []).Select(file => file.Message)])
+        ? string.Join(" ", [
+            .. FileFailures.Select(failure => failure.Reason),
+            .. (LaterRead ?? []).Select(file => $"{file.SourceRelativePath}: {file.Message}")])
         : null;
 
     public string? Diagnosis => FileFailures.Any(failure => failure.Diagnosis is not null)

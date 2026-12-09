@@ -78,6 +78,7 @@ describe('reorderPlugins hands the adapter a move decided against the order it h
     it.each<[string, Move]>([
       ['a dependant dropped directly after its master', { order: THREE, facts: AB, moved: 'B.esp', drop: { kind: 'after', name: 'A.esp' } }],
       ['a plugin whose masters mEdit does not list', { order: THREE, facts: [{ name: 'A.esp' }], moved: 'A.esp', drop: { kind: 'winningEnd' } }],
+      ['a plugin past one no read opened, whose masters mEdit cannot say', { order: THREE, facts: [{ name: 'A.esp' }, { name: 'B.esp', header: null }, { name: 'C.esp' }], moved: 'A.esp', drop: { kind: 'winningEnd' } }],
       ['a plugin that is not a blueprint before its blueprint master, which the game loads last',
         { order: FIVE, facts: plain(FIVE, { 'B.esp': { isBlueprint: true, isMaster: true }, 'D.esp': { masters: ['B.esp'] } }), moved: 'D.esp', drop: { kind: 'before', name: 'B.esp' } }],
       ['a drop that leaves an order as it found it',

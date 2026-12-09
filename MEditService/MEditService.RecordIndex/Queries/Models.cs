@@ -9,8 +9,8 @@ namespace MEditService.RecordIndex.Queries;
 // Problems panel and the init refusal share one vocabulary.
 public record LoadOrderDiagnosis(string Plugin, string Origin, string Text, bool Repairable);
 
-/// <summary>One plugin row as the wire shows it: the load order's facts, what reading the file told the Index, and
-/// what a filter, a parse failure and the rows' own derivation add. Every plugin of the load order is a row.</summary>
+/// <summary>A plugin row on the wire: the load order's facts, what reading the file told the Index, and what a
+/// filter, a parse failure and the rows' derivation add. Each load-order plugin has one.</summary>
 public sealed record PluginResponse(
     string Name,
     string Path,
@@ -49,6 +49,10 @@ public sealed record PluginHeaderFacts(
     IReadOnlyList<string> Masters,
     // The description LOOT's version() reads. Null for a header with none.
     string? Description);
+
+/// <summary>Where a plugin's read stands (common.md, States, stories 1, 2 and 6).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum ReadStage { NotReadYet, Read, FirstReadFailed, ShowingLastGoodRead }
 
 public sealed record PluginRead(ReadStage Stage, string? Reason);
 
@@ -419,9 +423,8 @@ public sealed record NamedFilePath(string FormKey, string FieldPath, string Sour
 /// <paramref name="SourceRelativePath"/> that holds the record.</summary>
 public sealed record NamedScript(string FormKey, string FieldPath, string SourceRelativePath, string Name);
 
-/// <summary>The paths and scripts a compiled plugin's source names. <paramref name="Unread"/>: the files its read stopped
-/// at, the copies mEdit could not read or place, and why none could be placed. <paramref name="Failure"/>: not the whole
-/// answer (ADR-0019).</summary>
+/// <summary>What a compiled plugin's source names. <paramref name="Unread"/>: the files its read stopped
+/// at, the copies not read or placed, and why none was placed. <paramref name="Failure"/>: not the whole answer (ADR-0019).</summary>
 public sealed record PluginFilePaths(
     PluginAddress Plugin, IReadOnlyList<NamedFilePath> Paths, IReadOnlyList<NamedScript> Scripts, IReadOnlyList<string> Unread, string? Failure = null, ProblemsFailureKind? FailureKind = null,
     IReadOnlyList<RecordResult>? Records = null);

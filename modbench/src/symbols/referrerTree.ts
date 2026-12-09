@@ -164,8 +164,8 @@ async function editabilityFromPlugins(client: Pick<MEditClient, 'getPlugins'>): 
   return (plugin) => ({ editable: editable.has(pluginAddressKey(plugin)) });
 }
 
-/** What references `target` in the active and compiled plugins, read once (editor-referenced-by.md, Asking, story 4); `list` tells this list from every other asked for.
- *  A failed read is one error row and one Output line (common.md, States, story 2). */
+/** What references `target` in the active and compiled plugins, read once (editor-referenced-by.md, Asking, story 4).
+ *  `list` tells this list from the others. A failed read: an error row and an Output line (common.md, States, story 2). */
 export async function readReferencedBy(
   client: ReferencedByClient, target: string, list: string, reporter: Pick<Reporter, 'shownOnSurface'>, failedReads: FailedReadLog,
 ): Promise<ReferencedByList> {
