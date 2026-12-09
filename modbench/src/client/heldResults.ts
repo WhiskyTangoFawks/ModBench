@@ -4,7 +4,7 @@ import { pluginAddressKey, type PluginAddress } from '../wire/pluginAddress';
 type KnownResult = components['schemas']['KnownResult'];
 type RecordResult = components['schemas']['RecordResult'];
 
-export type HeldAnswer = Pick<components['schemas']['PluginProblems'], 'plugin' | 'failure' | 'records'> & Partial<Pick<components['schemas']['PluginProblems'], 'placementFailure'>>;
+export type HeldAnswer = Pick<components['schemas']['PluginProblems'], 'plugin' | 'failure' | 'placementFailure' | 'records'>;
 
 /** Whether the answer is not the whole answer for its plugin (ADR-0019). */
 export const notWhole = ({ failure, placementFailure }: HeldAnswer): boolean => failure != null || placementFailure != null;

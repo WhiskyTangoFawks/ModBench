@@ -573,7 +573,8 @@ public sealed class ProblemsPanelTests : IDisposable
         var answer = Assert.Single(Ready(index));
         Assert.Equivalent(new[] { Path.GetFileName(document), Path.GetFileName(backup), "RecordData.json" }, answer.Problems.Select(p => Path.GetFileName(p.SourceRelativePath)), strict: true);
         Assert.Contains(answer.Problems, problem => problem.Message.Contains(Broken.Referrer, StringComparison.Ordinal));
-        Assert.Equal((index.PluginResponseOf(Entry(Broken).Key)?.ReadState.Reason, null), (answer.Failure, answer.PlacementFailure));
+        Assert.Contains("Could not read this plugin", answer.Failure, StringComparison.Ordinal);
+        Assert.Null(answer.PlacementFailure);
     }
 
     [Fact]
@@ -585,7 +586,8 @@ public sealed class ProblemsPanelTests : IDisposable
         File.Delete(Path.Combine(Entry(Broken).ModFolderOf(), backup));
 
         var answer = Assert.Single(Ready(index));
-        Assert.Equal(index.PluginResponseOf(Entry(Broken).Key)?.ReadState.Reason, answer.Failure);
+        Assert.Contains("Could not read this plugin", answer.Failure, StringComparison.Ordinal);
+        Assert.DoesNotContain("could not be read to place its problems", answer.Failure, StringComparison.Ordinal);
         Assert.Contains("could not be read to place its problems", answer.PlacementFailure, StringComparison.Ordinal);
     }
 

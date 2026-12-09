@@ -1701,7 +1701,7 @@ public sealed class UnsavedDocumentTests : IDisposable
         Assert.Contains(problems.Problems, p => p.TargetFormKey == Absent);
         var stop = Assert.Single(problems.Problems, p => p.TargetFormKey is null);
         Assert.Equal(Ranges.FirstLine, stop.Range);
-        Assert.Equal(_index.PluginResponseOf(_compiledPlugin.Key).Require().ReadState.Reason, problems.Failure);
+        Assert.Equal($"{Relative(_file)}: {stop.Message}", problems.Failure);
     }
 
     [Fact]

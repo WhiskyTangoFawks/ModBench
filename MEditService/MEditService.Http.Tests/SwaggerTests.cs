@@ -233,7 +233,7 @@ public sealed class SwaggerSchemaTests
     [InlineData("RecordSummary", "plugin", false)]
     [InlineData("CellSummary", "editorId", true)]
     [InlineData("RecordSummary", "editorId", true)]
-    [InlineData("PluginResponse", "laterReadFailure", true)]
+    [InlineData("PluginProblems", "records", true)]
     public async Task AReferenceProperty_IsDescribedAsNullable_ExactlyWhenItsMemberIs(string schemaName, string propertyName, bool nullable)
     {
         var root = await GetSchemaAsync();

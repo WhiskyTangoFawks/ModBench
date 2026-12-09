@@ -55,8 +55,8 @@ function onFile(plugin: PluginAddress, problem: SourceProblem): ProblemOnFile {
 type OnFiles = Map<string, ProblemOnFile[]>;
 // A plugin's problems by file: the links it holds to missing records, and the files whose read stopped.
 interface Contribution { links: OnFiles; stops: OnFiles }
-// `told`: the part of `why` mEdit does not log itself. It logs a later-read failure when it begins.
-interface Unplaced extends Told { plugin: string; told?: string }
+// mEdit logs a later-read failure when it begins; Modbench tells the rest of `why`.
+interface Unplaced extends Told { plugin: string; toTell?: string }
 interface Placed { ofPlugin: Map<string, Contribution | undefined>; unplaced: Unplaced[] }
 
 const isLink = (problem: SourceProblem) => problem.fieldPath != null;
@@ -69,9 +69,9 @@ function placedPlugin(answer: PluginProblems, { sourceFiles }: SourceProblemsDep
   const { plugin, problems, failure, placementFailure } = answer;
   const files = sourceFiles(plugin.origin);
   const key = pluginAddressKey(plugin);
-  const told = files === undefined ? `The instance holds no source folder for ${plugin.origin}.` : placementFailure ?? undefined;
-  const why = files === undefined ? told : [failure, told].filter((part) => part != null).join(' ') || undefined;
-  const unplaced = why === undefined ? undefined : { key, message: `The Problems panel keeps the last problems of ${quotedPluginName(plugin)}.`, why, plugin: quotedPluginName(plugin), told };
+  const toTell = files === undefined ? `The instance holds no source folder for ${plugin.origin}.` : placementFailure ?? undefined;
+  const why = files === undefined ? toTell : [failure, toTell].filter((part) => part != null).join(' ') || undefined;
+  const unplaced = why === undefined ? undefined : { key, message: `The Problems panel keeps the last problems of ${quotedPluginName(plugin)}.`, why, plugin: quotedPluginName(plugin), toTell };
   if (files === undefined) return [key, undefined, unplaced];
   const contribution: Contribution = { links: new Map(), stops: new Map() };
   const byPath = new Map<string, SourceProblem[]>();
@@ -151,7 +151,7 @@ export function feedSourceProblems(deps: SourceProblemsDeps): Feed {
     unplacedHeld = new Map([...outsideTarget(unplacedHeld, target), ...unplaced.map((one) => [one.key, one] as const)]);
     if (!published || held.size !== before.size || [...held].some(([key, contribution]) => before.get(key) !== contribution)) { published = true; publish(onEveryFile([...held.values()])); }
     showStatus();
-    tellUnplaced([...unplacedHeld.values()].flatMap(({ key, message, told }) => (told === undefined ? [] : [{ key, message, why: told }])));
+    tellUnplaced([...unplacedHeld.values()].flatMap(({ key, message, toTell }) => (toTell === undefined ? [] : [{ key, message, why: toTell }])));
   };
   const keepLastAnswer = (target: string, error: unknown) => {
     failures.set(target, errorMessage(error));

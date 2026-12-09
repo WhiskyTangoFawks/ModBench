@@ -114,8 +114,8 @@ export class PluginFactsFeed implements vscode.Disposable {
     this.changed.fire(undefined);
   }
 
-  /** The completed reconcile's hand-off: one read of each plugin's facts and read state. How many plugins mEdit read and
-   *  failed to read; `undefined` when the read failed or a newer step superseded it. */
+  /** The completed reconcile's hand-off: one read of each plugin's facts and read state. How many plugins mEdit holds and
+   *  failed to read first; `undefined` when the read failed or a newer step superseded it. */
   async reconciled(): Promise<{ held: number; failed: number; active: number } | undefined> {
     const generation = ++this.generation;
     this.answers++;
@@ -136,7 +136,7 @@ export class PluginFactsFeed implements vscode.Disposable {
     // ADR-0019's background tier, and retries at the next reconcile.
     void this.scanDiagnoses(generation);
     const states = plugins.map((p) => pluginReadStateOf(p.readState));
-    const failed = states.filter(({ kind }) => kind === 'failedFirst' || kind === 'failedLater').length;
+    const failed = states.filter(({ kind }) => kind === 'failedFirst').length;
     return { held: states.filter(hasLanded).length, failed, active: active.length };
   }
 
