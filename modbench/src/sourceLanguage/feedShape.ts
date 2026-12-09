@@ -52,9 +52,6 @@ export function mergedFeeds(publishFile: (file: string, problems: readonly Probl
   };
 }
 
-/** `settled` resolves once every change heard has its answer published. */
-export interface Feed { stop: () => void; settled: () => Promise<void> }
-
 /** Keeps the plugins whose lines a caller asks for. */
 export type PluginsAsked = (plugin: PluginAddress) => boolean;
 
@@ -65,9 +62,9 @@ export interface FailedAsk { plugin?: PluginAddress; why: string }
 export const failedAsk = (failures: Iterable<FailedAsk>, asked: PluginsAsked): string | undefined =>
   [...failures].find(({ plugin }) => plugin === undefined || asked(plugin))?.why;
 
-/** `status` is the language status's text, naming only the plugins `asked` keeps, all of them when none is given. A
- *  line about the whole source stays. */
-export interface StatusFeed extends Feed { status: (asked?: PluginsAsked) => string | undefined }
+/** `settled` resolves once every change heard has its answer published. `status` is the language status's text,
+ *  naming only the plugins `asked` keeps, all of them when none is given; a line about the whole source stays. */
+export interface Feed { stop: () => void; settled: () => Promise<void>; status: (asked?: PluginsAsked) => string | undefined }
 
 export interface Settling {
   /** Makes the function a change calls: one `body` run follows the calls of a turn, and never two at once. */

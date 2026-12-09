@@ -7,7 +7,7 @@ import { answerOf } from '../wire/readFailed';
 import { originAddressOf, pluginAddressKey } from '../wire/pluginAddress';
 import type { FilesChanged } from '../instanceLoader/filesChanged';
 import { addNamed, type PluginRecords } from '../drivingLib/namedPlugins';
-import { askedAgain, failedAsk, positionAt, askingWhenNotLate, settling, type Asked, type FailedAsk, type PluginsAsked, type StatusFeed } from './feedShape';
+import { askedAgain, failedAsk, positionAt, askingWhenNotLate, settling, type Asked, type FailedAsk, type PluginsAsked, type Feed } from './feedShape';
 import { tellingOnSurface, type Told } from '../drivingLib/tellingOnSurface';
 import { joinedReasons, lastGoodReadMessage, pluginReason, quotedPluginName } from '../wire/reasons';
 import type { ProblemOnFile, ProblemsByFile } from './sourceProblems';
@@ -73,7 +73,7 @@ const merged = (each: Iterable<ProblemsByFile>): ProblemsByFile => {
 
 /** Publishes each path a plugin's source names that no file the game gets or its mod holds answers to. The links feed
  *  tells of a plugin with no source folder. */
-export function feedPathProblems(deps: PathProblemsDeps): StatusFeed {
+export function feedPathProblems(deps: PathProblemsDeps): Feed {
   const { client, reporter, paths, publish, languageStatus } = deps;
   const held = new Map<string, Held>();
   const failures = new Map<string, FailedAsk>();
