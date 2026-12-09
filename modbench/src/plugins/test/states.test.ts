@@ -308,6 +308,21 @@ describe('the Plugins view\'s progress and rows follow the record index status, 
     expect(await made.beneath('A.esp')).toEqual([]);
   });
 
+  it.each<[string, string, string[]]>([
+    ['the plugin read before the failure keeps its records', 'A.esp', []],
+    ['the plugin not reached expands to the error row naming the failure', 'B.esp', [FAILED_TO_LOAD('the reconcile threw')]],
+  ])('on a refusal whose push names what mEdit indexed since the last tick, %s', async (_case, name, beneath) => {
+    const made = following();
+    made.client.setQueryAnswer('getRecordTypes', []);
+    await made.tell(tick(1));
+
+    made.client.setQueryAnswer('getPluginsIndexing', [{ ...AOfModA, state: 'Indexed' }]);
+    made.client.setProgress({ done: 1, total: 2, version: 1, settled: false, refusal: FAILED('the reconcile threw') });
+    await settle();
+
+    expect(await made.beneath(name)).toEqual(beneath);
+  });
+
   it('clears a failed read that a refused reconcile names as read', async () => {
     const made = await handedOverBFailing();
     made.client.setQueryAnswer('getPlugins', [AOfModA, BOfModA].map(pluginMetadataFixture));
@@ -587,7 +602,7 @@ describe('what a row expands into (plugins.md, States, stories 2-4 and 6)', () =
       inOrder((facts) => facts.indexed(), (facts) => facts.changed([held(), failedLater('Malformed record', B)]), (facts) => facts.indexed({ indexed: [A] })), RECORDS, RECORDS],
     ['mEdit unreachable', inOrder(heldAOnly, (facts) => facts.unreachable()), RECORDS, errorOf('mEdit is disconnected.')],
     ['another window holds the record index', inOrder(heldAOnly, (facts) => facts.refused(HELD_ELSEWHERE)), errorOf(HELD_ELSEWHERE.message), errorOf(HELD_ELSEWHERE.message)],
-    ['the snapshot failed', inOrder(heldAOnly, (facts) => facts.refused(FAILED_INDEX)), RECORDS, errorOf(FAILED_INDEX.message)],
+    ['the snapshot failed', inOrder(heldAOnly, (facts) => facts.refused(FAILED_INDEX, { indexed: [A] })), RECORDS, errorOf(FAILED_INDEX.message)],
     ['a failure of B over mEdit unreachable', inOrder(failedB, (facts) => facts.unreachable()), RECORDS, errorOf('Malformed record')],
     ['the other window over mEdit unreachable', inOrder((facts) => facts.refused(HELD_ELSEWHERE), (facts) => facts.unreachable()),
       errorOf(HELD_ELSEWHERE.message), errorOf(HELD_ELSEWHERE.message)],
