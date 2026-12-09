@@ -98,7 +98,7 @@ export function followIndexStatus(deps: IndexStatusDeps): { narrator: FollowedNa
     heard = true;
     const failures = loadFailuresOf(indexing);
     const indexed = indexing.filter(({ state }) => state === 'Indexed').map(({ name, origin }) => ({ name, origin }));
-    // The narrator hands a refusal on as no tick (plugins.md, States 6), and a failed read of the index status leaves held as it was.
+    // The narrator hands a refusal on as no tick (plugins.md, States 6).
     if (current.refusal !== undefined) facts.indexed(indexed);
     narrator.hear({ progress: current, failures, indexed });
     // The push detects a changed read and the plugin answer says it; a hand-off reads the answer itself.
