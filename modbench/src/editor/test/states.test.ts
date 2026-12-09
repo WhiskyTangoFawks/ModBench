@@ -302,7 +302,6 @@ describe('what a record tab\'s webview posts', () => {
   });
 
   const request = (requestId: string) => ({ ...loadRequest, requestId });
-  // A plugin mEdit read once and then failed to read, its rows standing: a later read's failure, as an unsaved document's is.
   const showingLastGoodRead = (name: string, origin: string, reason: string) =>
     pluginMetadataFixture({ name, origin, readState: { stage: 'ShowingLastGoodRead', reason } });
 

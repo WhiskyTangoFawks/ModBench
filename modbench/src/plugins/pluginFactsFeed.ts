@@ -108,9 +108,8 @@ export class PluginFactsFeed implements vscode.Disposable {
     this.changed.fire(undefined);
   }
 
-  /** The completed reconcile's whole hand-off, in one read: every fact mEdit answers about each plugin, its read state
-   *  included, and the reconcile's failed reads, for their diagnoses. Returns how many plugins mEdit read; `undefined` when
-   *  the read failed or a newer step superseded it. */
+  /** The completed reconcile's whole hand-off, in one read of each plugin's facts and read state, with the reconcile's failed
+   *  reads for their diagnoses. Returns how many plugins mEdit read; `undefined` when the read failed or a newer step superseded it. */
   async reconciled(failures: readonly PluginLoadFailure[]): Promise<{ held: number; active: number } | undefined> {
     const generation = ++this.generation;
     const plugins = await this.readPlugins(undefined);

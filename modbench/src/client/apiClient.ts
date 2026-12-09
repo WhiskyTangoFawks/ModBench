@@ -9,8 +9,8 @@ type Schemas = components['schemas'];
 // honestly, so a hand-written mirror is only a staler copy. A frontend declaration earns its place
 // only as a genuine transform (LoadOrderStatus).
 
-/** `GET /plugins`, a plugin of the load order: its read state, as mEdit decided it, and its header's facts once a read opened
- *  it. A name-keyed hand-off reads `inLoadOrder` rather than matching on the name, which two held plugins can share (ADR-0012). */
+/** `GET /plugins`, a plugin of the load order: its read state, and its header's facts once a read opened it. A name-keyed
+ *  hand-off reads `inLoadOrder`, not the name, which two held plugins can share (ADR-0012). */
 export type PluginMetadata = Schemas['PluginResponse'];
 export type PluginDiagnosisReport = Schemas['PluginDiagnosisReport'];
 
