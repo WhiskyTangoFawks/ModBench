@@ -291,7 +291,7 @@ describe('the Plugins view\'s progress and rows follow the record index status, 
     expect((await made.item((await made.pluginRows())('B.esp'))).description).toBe('failed to read');
   });
 
-  it('keeps a plugin a tick indexed held, though a read the tick before it started answers it unread', async () => {
+  it('keeps a plugin a tick indexed held, though a read that started before the tick answers it unread', async () => {
     const made = following();
     let answer!: (plugins: PluginMetadata[]) => void;
     made.client.setQueryAnswerOnce('getPlugins', new Promise<PluginMetadata[]>((resolve) => { answer = resolve; }));

@@ -243,7 +243,7 @@ export class PluginFacts {
   }
 
   /** The facts and read states alone, leaving the sorting statuses as the last reconcile judged them. `asked`: the
-   *  plugins the answer covers. One read before the newest tick leaves what it held. Whether what the sorting rules judge changed. */
+   *  plugins the answer covers. One `readBeforeATick` leaves `held` as that tick set it. Whether what the sorting rules judge changed. */
   refreshed(plugins: readonly PluginMetadata[], asked?: NamedPlugins, readBeforeATick = false): boolean {
     answered(this.factsRead);
     this.matchesForgotten = false;

@@ -222,7 +222,7 @@ export class PluginFactsFeed implements vscode.Disposable {
     const ticks = this.ticks;
     const plugins = await this.readPlugins(named);
     if (answers !== this.answers) return;
-    // mEdit holding no store to answer from fails no facts: the refusal or the hand-off that follows says what it holds.
+    // mEdit holding no store to answer from fails no facts: a refusal or a hand-off says what it holds.
     if (isReadFailed(plugins)) {
       if (plugins.failed !== 'no-load-order') this.factsFailed(failureReason(plugins));
       return;
