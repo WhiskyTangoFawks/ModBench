@@ -173,7 +173,6 @@ public sealed class DuplicateFormKeyTests : IDisposable
         using var index = Indexes.Reconciled(_fixture);
 
         var failure = Assert.Single(index.Status.Failures, failure => failure.Name == PluginName);
-        Assert.Equal(Diagnosis, failure.Diagnosis);
         Assert.Contains(Diagnosis, failure.Reason);
         Assert.Empty(index.ListedIn(Plugin));
     }
@@ -183,7 +182,7 @@ public sealed class DuplicateFormKeyTests : IDisposable
     {
         using var index = Indexes.Reconciled(_fixture);
 
-        Assert.Equal(Diagnosis, index.PluginResponseOf(Plugin)?.ReadState.Diagnosis);
+        Assert.Contains(Diagnosis, index.PluginResponseOf(Plugin)?.ReadState.Reason);
     }
 
     [Fact]
@@ -191,7 +190,7 @@ public sealed class DuplicateFormKeyTests : IDisposable
     {
         using var index = Indexes.Reconciled(_fixture, adapter: new AdapterReadingWithoutTables(table => table == "armo"));
 
-        Assert.Equal(Diagnosis, Assert.Single(index.Status.Failures, failure => failure.Name == PluginName).Diagnosis);
+        Assert.Equal($"Could not read this plugin ({Diagnosis}).", Assert.Single(index.Status.Failures, failure => failure.Name == PluginName).Reason);
     }
 
     [Fact]
@@ -206,16 +205,6 @@ public sealed class DuplicateFormKeyTests : IDisposable
         index.NextCheckThatMayFailUntil(() => index.Status.Failures.Any(failure => failure.Name == PluginName), "the re-read's failure");
 
         Assert.Equal(["LastGoodNpc"], index.ListedIn(lastGood.Plugins.Single().Key).Select(row => row.EditorId));
-    }
-
-    [Fact]
-    public void ABinaryMutagenCannotRead_FailsToRead_WithNoDiagnosis()
-    {
-        File.WriteAllText(_fixture.Plugins.Single().Path, "not a plugin");
-
-        using var index = Indexes.Reconciled(_fixture);
-
-        Assert.Null(Assert.Single(index.Status.Failures, failure => failure.Name == PluginName).Diagnosis);
     }
 }
 
@@ -1642,18 +1631,16 @@ public sealed class UnreadableBinaryTests : IDisposable
     }
 
     [Fact]
-    public void ABinaryThatStillFailsToOpen_OnceItsBytesChange_PublishesStatus()
+    public void ABinaryThatStillFailsToOpenForTheSameReason_OnceItsBytesChangeToAsManyBytes_PublishesStatusWhileTheCheckRuns()
     {
         File.WriteAllText(_pluginPath, "not a plugin");
         Reconcile(Entry);
         var before = _notifications.Notifications.Count;
 
-        File.WriteAllText(_pluginPath, "still not a plugin");
-        _index.NextCheckThatMayFailUntil(
-            () => _notifications.Since(before).OfType<LoadOrderStatusNotification>().Any(n => n.Status.Failures.Any(f => f.Name == PluginName)),
-            "the status naming the failure again");
+        File.WriteAllText(_pluginPath, "NOT A PLUGIN");
+        _index.NextCheckThatMayFailUntil(() => _index.Status.Failures.Any(f => f.Name == PluginName), "the status naming the failure again");
 
-        var published = _notifications.Since(before).OfType<LoadOrderStatusNotification>().Last(n => n.Status.Failures.Any(f => f.Name == PluginName));
-        Assert.Contains(published.Status.Failures, f => f.Name == PluginName);
+        Assert.Contains(_notifications.Since(before).OfType<LoadOrderStatusNotification>(),
+            n => n.Status.State == LoadOrderState.Reconciling && n.Status.Failures.Any(f => f.Name == PluginName));
     }
 }

@@ -1106,7 +1106,7 @@ internal sealed class Store : IDisposable
         if (heldTwice.Count > 0)
         {
             return new LoadFailure("duplicate FormKey " + string.Join("; ", heldTwice.Select(held =>
-                $"{held.FormKey}, in its {Listed([.. held.RecordTypes.Select(Schemas.DisplayNameFor)])} groups")), IsDiagnosis: true);
+                $"{held.FormKey}, in its {Listed([.. held.RecordTypes.Select(Schemas.DisplayNameFor)])} groups")));
         }
         return read < held ? new LoadFailure($"mEdit read {read} of its {held} records") : null;
     }

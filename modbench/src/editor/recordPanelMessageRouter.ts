@@ -203,12 +203,10 @@ async function answerRecordLoad(
   deps: RouteRecordPanelMessageDeps,
   m: Extract<WebviewToExtension, { type: typeof WEBVIEW_TO_EXTENSION.REQUEST_RECORD_LOAD }>,
 ): Promise<void> {
-  const [plugins] = await Promise.allSettled([deps.meditClient.getPlugins()]);
-  const listedRead = settledRead(deps, 'plugins', 'the plugins', plugins);
+  const listedRead = loggedRead(deps, 'plugins', 'the plugins', await rejectedAsFailure(deps.meditClient.getPlugins()));
   const listed = isReadFailed(listedRead) ? null : listedRead;
   const pluginActive = listed?.some((p) => p.inLoadOrder && samePluginAddress(p, deps.plugin)) ?? false;
-  const [settled] = await Promise.allSettled([readRecord(deps, m, pluginActive)]);
-  const read = settled.status === 'rejected' ? localFailure(errorMessage(settled.reason)) : settled.value;
+  const read = await rejectedAsFailure(readRecord(deps, m, pluginActive));
   if (isReadFailed(read)) {
     answerFailed(deps, m, read);
     return;
@@ -220,11 +218,11 @@ async function answerRecordLoad(
 // The key of a record read: the record in that plugin, and a plugin is its address (ADR-0012).
 const recordReadKey = (plugin: PluginAddress, formKey: string): string => `${columnKey(plugin)} ${formKey}`;
 
-// A settled read's answer, a rejection as a local failure; a failed one is logged under `key` (ADR-0019).
-function settledRead<T>(
-  deps: RouteRecordPanelMessageDeps, key: string, what: string, settled: PromiseSettledResult<T | ReadFailed>,
-): T | ReadFailed {
-  const read = settled.status === 'rejected' ? localFailure(errorMessage(settled.reason)) : settled.value;
+const rejectedAsFailure = <T>(read: Promise<T | ReadFailed>): Promise<T | ReadFailed> =>
+  read.catch((err: unknown) => localFailure(errorMessage(err)));
+
+// A failed read is logged under `key` (ADR-0019).
+function loggedRead<T>(deps: RouteRecordPanelMessageDeps, key: string, what: string, read: T | ReadFailed): T | ReadFailed {
   if (!isReadFailed(read)) {
     deps.failedReads.landed(key);
     return read;

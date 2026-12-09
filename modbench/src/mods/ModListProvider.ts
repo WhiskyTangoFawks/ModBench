@@ -11,6 +11,7 @@ import { modEntryOf, originsTouched } from './originsTouched';
 import { instanceMessages, MESSAGE_READS, type InstanceOf, type ModGroup, type ModGroups, type Told } from '../instanceLoader/instance';
 import { gameFolderFileOver, unreadableArchiveReason } from './modFileStates';
 import { firstReadOf, type FirstRead } from '../drivingLib/instanceFirstRead';
+import { rowsOf } from '../drivingLib/readStateShown';
 import { hasLanded, readStateOf } from '../ports/readState';
 import { ErrorNode } from '../drivingLib/errorNode';
 import { messageLine } from '../drivingLib/messageLine';
@@ -431,8 +432,10 @@ export class ModListProvider
     if (element instanceof FileNode || element instanceof ArchivedFolderNode) return archivedIn(element, this.matches, gameReleaseForGame(this.instanceValue.gameName), (entry) => gameFolderFileOver(this.instanceValue, entry));
     if (element) return [];
     await this.firstRead.settled; // never render before the Instance has actually read once
-    if (this.firstRead.failure !== undefined) return [new ErrorNode(this.firstRead.failure)];
+    return rowsOf<ModlistNode>(readStateOf(this.instance), () => this.rootRows(), (reason) => new ErrorNode(reason));
+  }
 
+  private rootRows(): ModlistNode[] {
     const { ungrouped, separators } = this.entryRoots(this.loadedModGroups());
     const overwrite = this.overwriteNode();
     return this.direction === 'winningAtTop'

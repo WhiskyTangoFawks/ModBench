@@ -52,8 +52,7 @@ public sealed record PluginHeaderFacts(
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum ReadStage { NotReadYet, Read, FirstReadFailed, ShowingLastGoodRead }
 
-/// <summary><paramref name="Diagnosis"/>: the defect in the plugin's bytes that stopped its read, when the read named one.</summary>
-public sealed record PluginRead(ReadStage Stage, string? Reason, string? Diagnosis = null);
+public sealed record PluginRead(ReadStage Stage, string? Reason);
 
 public record RecordDetail(
     string FormKey,

@@ -7,7 +7,8 @@ import { linesWithoutFile, modsWithManifests } from '../instanceLoader/linesNotR
 import { managerRunningMessage, MESSAGE_READS, type Instance, type InstanceOf, type InstanceView, type Told } from '../instanceLoader/instance';
 import { messageLine } from '../drivingLib/messageLine';
 import type { SortDirection } from '../drivingLib/sortDirectionToggle';
-import { firstReadOf, rowsOf, type FirstRead } from '../drivingLib/instanceFirstRead';
+import { firstReadOf, type FirstRead } from '../drivingLib/instanceFirstRead';
+import { rowsOf } from '../drivingLib/readStateShown';
 import { hasLanded, readStateOf } from '../ports/readState';
 import type { LastModStatuses, PluginsDrop } from '../pluginCommands/plugins';
 import { failurePrefixIcon } from './failurePrefixIcon';

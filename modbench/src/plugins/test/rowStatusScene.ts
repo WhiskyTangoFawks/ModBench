@@ -9,8 +9,8 @@ export type Tell = (facts: Facts) => Promise<void>;
 export type RowScene = readonly [readonly Shown[], Tell, string?];
 export const held = (overrides: PluginAnswer = {}): PluginMetadata => pluginMetadataFixture({ name: 'A.esp', hasPluginSource: true, ...overrides });
 /** mEdit's answer for a plugin whose first read failed: no read opened it, and it has no rows. */
-export const failedFirst = (reason: string, address = A, diagnosis?: string): PluginMetadata =>
-  pluginMetadataFixture({ ...address, header: null, readState: { stage: 'FirstReadFailed', reason, diagnosis } });
+export const failedFirst = (reason: string, address = A): PluginMetadata =>
+  pluginMetadataFixture({ ...address, header: null, readState: { stage: 'FirstReadFailed', reason } });
 /** mEdit's answer for a plugin whose read failed after its rows stood. */
 export const failedLater = (reason: string, overrides: PluginAnswer = {}): PluginMetadata =>
   held({ readState: { stage: 'ShowingLastGoodRead', reason }, ...overrides });

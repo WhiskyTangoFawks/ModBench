@@ -4,8 +4,8 @@ import { judgeOrder, type LootInput, type OfferedMove } from '../sortingRules/ju
 import type { UnreadableSource } from '../wire/messages';
 import { exactPluginAddressKey, OVERWRITE_ORIGIN, pluginNameKey, samePluginAddress } from '../wire/pluginAddress';
 import { pluginReason } from '../wire/reasons';
-import { readsMessage } from '../drivingLib/instanceFirstRead';
-import { hasLanded, readStateOf, type ReadState } from '../ports/readState';
+import { readsMessage } from '../drivingLib/readStateShown';
+import { failedReason, hasLanded, readStateOf, type ReadState } from '../ports/readState';
 import { pluginOriginName } from '../instanceLoader/pluginStanding';
 import { pluginCanBeEdited } from '../wire/pluginEditable';
 import { ByPluginAddress, type NamedPlugins } from './pluginAddress';
@@ -421,19 +421,13 @@ export class PluginFacts {
     const read = this.reads.get(address);
     return [
       notRestored(this.notRestoredFrom.get(address)),
-      failedToRead(this.failedReadReason(address)),
+      failedToRead(failedReason(this.readStateOf(address))),
       sortingStatus('sortingErrors', this.brokenAt(address, 'error')),
       unreadableRecords(read?.parseFailure === true),
       sourceUnreadable(read?.sourceUnreadable),
       malformed(this.diagnoses.get(address) ?? []),
       sortingStatus('sortingWarnings', this.brokenAt(address, 'warning')),
     ].filter((s): s is PluginStatus => s !== undefined);
-  }
-
-  // plugins.md, A row, Plugin: the Failed to read status holds while mEdit's read of the plugin failed.
-  private failedReadReason(address: PluginAddress): string | undefined {
-    const read = this.readStateOf(address);
-    return read.kind === 'failedFirst' || read.kind === 'failedLater' ? read.reason : undefined;
   }
 
   shown(address: PluginAddress): PluginShown {
@@ -512,8 +506,10 @@ export class PluginFacts {
       sortingErrors: this.sortingProblems('error'),
       sortingWarnings: this.sortingProblems('warning'),
       sortingInfo: this.sortingProblems('info'),
-      failedToRead: [...this.answers.values()].flatMap(({ name, origin, readState: { diagnosis } }) =>
-        diagnosis == null ? [] : [{ plugin: name, origin, text: diagnosis }]),
+      failedToRead: this.readStates.values().flatMap(({ plugin, state }) => {
+        const reason = failedReason(state);
+        return reason === undefined ? [] : [{ plugin: plugin.name, origin: plugin.origin, text: reason }];
+      }),
     };
   }
 }

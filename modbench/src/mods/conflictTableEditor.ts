@@ -1,8 +1,8 @@
-import { mayBeLateMessage } from '../wire/messages';
-import type { FailedReadLog } from '../ports/failedReadLog';
 // mods-conflicts.md, Opening and States: a mod's conflict table, a read-only custom editor over an
 // address of its own, so preview, an open tab and restore-after-reload are VS Code's.
 
+import { mayBeLateMessage } from '../wire/messages';
+import type { FailedReadLog } from '../ports/failedReadLog';
 import { lastGoodReadMessage } from '../wire/reasons';
 import { hasLanded, readStateOf } from '../ports/readState';
 import * as vscode from 'vscode';
@@ -10,13 +10,14 @@ import { WEBVIEW_SCRIPTS } from '../wire/webviewPages';
 import type { InstanceOf } from '../instanceLoader/instance';
 import { onSettingChange } from '../drivingLib/setting';
 import { showWebviewPage } from '../drivingLib/webviewPage';
+import { pageListening } from '../drivingLib/pageListening';
 import {
   CONFLICT_CELL_VALUES, CONFLICT_TABLE_SHOWN, isConflictTableReady, modOfConflictColumn, type ConflictCellValue, type ConflictTable, type ConflictTableShown,
 } from '../wire/conflictTable';
 import { modOrigin, originLabel, sameOrigin } from '../instanceLoader/fileConflictIndex';
 import { originsTouched } from './originsTouched';
 import { TOUCHING_READ } from '../instanceLoader/filesChanged';
-import { CONFLICT_TABLE_READS, conflictPaths, conflictTable } from './conflictTable';
+import { CONFLICT_TABLE_READS, UNREAD_TABLE, conflictPaths, conflictTable } from './conflictTable';
 import type { FileCopies, FileToCompare } from './sameCopies';
 import { copiesToRead } from './copiesToRead';
 import { gestureEntry, singularArgument } from '../drivingLib/gestureEntry';
@@ -32,8 +33,6 @@ const CONFLICT_TABLE_VIEW_TYPE = 'modbench.conflicts';
 export const CELL_VALUE_SETTING = 'modbench.mods.conflictTable.cellValue';
 
 const SCHEME = 'modbench-conflicts';
-// The table a page shows before any read lands: empty, so "not read yet" never reads as "no conflicts" (common.md, States, story 1).
-const UNREAD_TABLE: ConflictTable = { kind: 'table', columns: [], rows: [] };
 const SUFFIX = '.modbench-conflicts';
 
 const conflictTableUri = (mod: string): vscode.Uri =>
@@ -80,12 +79,11 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
     let shown: Pick<ConflictTableShown, 'table' | 'notice'> | undefined;
     // The page starts not late, so nothing is sent until the instance may be late.
     let sentLate = false;
-    // The page hears a post only once it listens, so the flag waits for its ready message (common.md, States, story 11).
-    let pageListens: () => void = () => undefined;
-    const listening = new Promise<void>((resolve) => { pageListens = resolve; });
+    // The flag waits for the page's ready message (common.md, States, story 11).
+    const page = pageListening();
     const post = (table: ConflictTable, notice?: string) => {
       shown = { table, notice };
-      const late = readStateOf(this.instance).late;
+      const late = this.instance.mayBeLate;
       sentLate = late;
       const message: ConflictTableShown = notice === undefined
         ? { type: CONFLICT_TABLE_SHOWN, table, late } : { type: CONFLICT_TABLE_SHOWN, table, notice, late };
@@ -96,7 +94,7 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
       const view = { value: instance.value, sequence: instance.sequence, readFailure: instance.readFailure, mayBeLate: instance.mayBeLate };
       const mine = ++newest;
       // The progress bar leads the copies read, so a late instance shows it before any table lands (common.md, States, story 11).
-      if (readStateOf(view).late !== sentLate) post(shown?.table ?? UNREAD_TABLE, shown?.notice);
+      if (view.mayBeLate !== sentLate) post(shown?.table ?? UNREAD_TABLE, shown?.notice);
       try {
         const files = copiesToRead(view.value, conflictPaths(view, mod));
         read = new Set(files.flatMap(({ copies }) => copies.map(({ at }) => pathKey(at.kind === 'loose' ? at.path : at.archive))));
@@ -133,8 +131,8 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
     const failureSubscription = this.instance.onReadFailure(() => { void show(this.instance); });
     // The rows stay as they are; only the progress bar follows the instance's lateness (common.md, States, story 11).
     const latenessSubscription = this.instance.onMayBeLate(() => {
-      sentLate = readStateOf(this.instance).late;
-      void listening.then(() => { void panel.webview.postMessage(mayBeLateMessage(sentLate)); });
+      sentLate = this.instance.mayBeLate;
+      page.whenListening(() => { void panel.webview.postMessage(mayBeLateMessage(sentLate)); });
     });
     const setting = onSettingChange(this.settings.onDidChangeConfiguration, CELL_VALUE_SETTING, () => { void show(this.instance); });
     panel.onDidDispose(() => {
@@ -144,7 +142,7 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
       latenessSubscription.dispose();
     });
     panel.webview.onDidReceiveMessage((message: unknown) => {
-      if (isConflictTableReady(message)) { pageListens(); void show(this.instance); }
+      if (isConflictTableReady(message)) { page.listens(); void show(this.instance); }
     });
     showWebviewPage(panel.webview, this.extensionUri, { script: WEBVIEW_SCRIPTS.CONFLICT_TABLE });
   }

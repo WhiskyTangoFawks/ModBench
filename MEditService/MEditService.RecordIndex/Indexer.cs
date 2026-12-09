@@ -740,7 +740,7 @@ internal sealed class Indexer : IDisposable
         if (scope.LoadOrder.Plugin(plugin) is not { } registered)
             return state.Reason is { } failed ? $"{named}: {failed}" : $"the load order does not hold {named}.";
         var fromBinary = handed.OfSource && scope.Projector.TruthOf(registered) != DerivedFrom.SourceTree;
-        var whySource = fromBinary ? states.WhySourceDoesNotRead(registered, _source)?.Reason : state.TreeStopped?.Reason;
+        var whySource = fromBinary ? UnreadableSources.WhySourceDoesNotRead(registered, _source, state.TreeStopped)?.Reason : state.TreeStopped?.Reason;
         List<string> reasons = [.. new[] { whySource, state.Reason }.OfType<string>().Distinct(StringComparer.Ordinal)];
         if (reasons.Count > 0) return $"{named}: {string.Join(" ", reasons)}";
         if (fromBinary) return $"the load order names no plugin source of {named}, so its rows are read from its binary.";
@@ -1309,15 +1309,15 @@ internal sealed class Indexer : IDisposable
 
     // A failure that says what the plugin already said publishes nothing.
     // A read an own write overtook is read again once the write is on disk, so what it met is no failure.
-    private void FailRead(OpenScope scope, PluginAddress key, string reason, string? diagnosis = null)
+    private void FailRead(OpenScope scope, PluginAddress key, string reason)
     {
         if (scope.Store.Overtaken()) return;
         var bytesChanged = RecordFailedBytesReportingChange(scope, key);
-        if (scope.Held.SetFailure(key, reason, diagnosis) || bytesChanged) PublishStatus();
+        if (scope.Held.SetFailure(key, reason) || bytesChanged) PublishStatus();
     }
 
     private void FailRead(OpenScope scope, PluginAddress key, LoadFailure failure) =>
-        FailRead(scope, key, ReadFailure(failure.Reason), failure.IsDiagnosis ? failure.Reason : null);
+        FailRead(scope, key, ReadFailure(failure.Reason));
 
     // A landing reapplies the record filter, so arrivals indexed before, and plugins a check validates, land together. A
     // plugin the record index has not read lands alone, so no plugin waits on its read to be listed.

@@ -80,11 +80,14 @@ function rowsIn(files: readonly StackedFile[], prefix: string, fileRow: (file: S
 const fileRowsIn = (rows: readonly ConflictRow[]): FileRow[] =>
   rows.flatMap((row) => (row.kind === 'folder' ? fileRowsIn(row.rows) : [row]));
 
+/** The table before any read lands: empty, so "not read yet" never reads as "no conflicts" (common.md, States, story 1). */
+export const UNREAD_TABLE: ConflictTable = { kind: 'table', columns: [], rows: [] };
+
 type Scope = { readonly shown: ConflictTable } | { readonly files: StackedFile[] };
 
 function scopeOf(view: TableView, name: string): Scope {
   const state = readStateOf(view);
-  if (state.kind === 'unread') return { shown: { kind: 'table', columns: [], rows: [] } };
+  if (state.kind === 'unread') return { shown: UNREAD_TABLE };
   if (state.kind === 'failedFirst') return { shown: { kind: 'error', reason: state.reason } };
   const { value } = view;
   const listed = value.mods.find((entry): entry is Mod => entry.kind === 'mod' && entry.name === name);

@@ -60,8 +60,8 @@ internal sealed class RecordQueries(
                 InLoadOrder: loadOrderIndex is not null, hasMatchingRecords,
                 HasPluginSource: derivedFrom?.HasPluginSource() ?? false,
                 HasParseFailure: parseFailures.Contains(plugin.Key),
-                PluginSourceUnreadable: derivedFrom == DerivedFrom.BinaryForUnreadableSource ? states.WhyUnreadable(plugin, source) : null,
-                new(state.Stage, state.Reason, state.Diagnosis), derivedFrom);
+                PluginSourceUnreadable: derivedFrom == DerivedFrom.BinaryForUnreadableSource ? UnreadableSources.WhyUnreadable(plugin, source, state.TreeStopped) : null,
+                new(state.Stage, state.Reason), derivedFrom);
         }
 
         if (filter.Current is null)
