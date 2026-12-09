@@ -179,6 +179,14 @@ public sealed class DuplicateFormKeyTests : IDisposable
     }
 
     [Fact]
+    public void ABinaryHoldingOneFormKeyInTwoGroups_AnswersItsDiagnosisOnItsRow()
+    {
+        using var index = Indexes.Reconciled(_fixture);
+
+        Assert.Equal(Diagnosis, index.PluginResponseOf(Plugin)?.ReadState.Diagnosis);
+    }
+
+    [Fact]
     public void ABinaryAlsoShortOfRecords_IsDiagnosedWithTheDuplicate()
     {
         using var index = Indexes.Reconciled(_fixture, adapter: new AdapterReadingWithoutTables(table => table == "armo"));
@@ -1631,7 +1639,6 @@ public sealed class UnreadableBinaryTests : IDisposable
         var answer = Assert.Single(_index.Queries.GetProblems(Entry.Key).Value());
 
         Assert.Equal(_index.Status.Failures.Single(f => f.Name == PluginName).Reason, answer.Failure);
-        Assert.Equal(ProblemsFailureKind.LaterRead, answer.FailureKind);
     }
 
     [Fact]

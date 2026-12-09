@@ -1,12 +1,11 @@
-import type { LoadOrderRefusal, PluginAddress, PluginLoadFailure, RecordIndexProgress } from '../client';
+import type { LoadOrderRefusal, PluginAddress, RecordIndexProgress } from '../client';
 import { errorMessage } from '../ports/errorMessage';
 import { makeReconcileProgressHandler } from './loadOrderProgress';
 
-/** What the record index has done with the load order: how far, and which plugins it holds and which it failed. */
+/** What the record index has done with the load order: how far, and which plugins it holds. */
 export interface Heard {
   readonly progress: RecordIndexProgress;
   readonly indexed: readonly PluginAddress[];
-  readonly failures: readonly PluginLoadFailure[];
 }
 
 export interface ReconcileNarratorDeps {

@@ -18,7 +18,7 @@ import { DEFAULT_RECONNECT_DELAY_MS, delay, SseNotificationSubscriber, type List
 import { createLoadOrderSender, type LoadOrderSender, type SweepEnd } from './loadOrderSender';
 import { createUnsavedHandOver, type UnsavedHandOver } from './unsavedHandOver';
 import { keepLoadOrderStatus, type LoadOrderStatusKeeper } from './loadOrderStatusKeeper';
-import { heldResults, STALE, type HeldAnswer, type HeldResults } from './heldResults';
+import { heldResults, notWhole, STALE, type HeldAnswer, type HeldResults } from './heldResults';
 
 
 import { problemsDivision, filePathsDivision } from './recordDivisions';
@@ -857,7 +857,7 @@ class HttpMEditClient implements MEditClient {
       return { answer, known, keyed: named !== undefined };
     };
     let asked = await ask(plugin && keys && held.holds(plugin) ? keys : undefined, true);
-    if (!isReadFailed(asked.answer) && asked.keyed && asked.answer.some(({ failure }) => failure != null)) asked = await ask(undefined, true);
+    if (!isReadFailed(asked.answer) && asked.keyed && asked.answer.some(notWhole)) asked = await ask(undefined, true);
     if (isReadFailed(asked.answer)) return asked.answer;
     const first = held.merge(asked.answer, asked.known, plugin, asked.keyed);
     if (first !== STALE) return first;

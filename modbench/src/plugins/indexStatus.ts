@@ -1,5 +1,5 @@
 import type * as vscode from 'vscode';
-import { isMEditGone, loadFailuresOf, type MEditClient, type PluginLoadFailure } from '../client';
+import { isMEditGone, type MEditClient } from '../client';
 import { isReadFailed } from '../wire/readFailed';
 import type { Reporter } from '../ports/reporter';
 import { tellingOnSurface } from '../drivingLib/tellingOnSurface';
@@ -15,14 +15,14 @@ interface ReconciledDeps {
   registerRepositories: () => void;
   /** The completed reconcile's whole hand-off to the tree, so no caller applies one part without the rest. Answers
    *  how many plugins are active; none when it did not land. */
-  applyReconciled: (failures: readonly PluginLoadFailure[], totalPlugins: number) => Promise<number | undefined>;
+  applyReconciled: (totalPlugins: number) => Promise<number | undefined>;
 }
 
 // Ready is only published once the snapshot is indexed (common.md, The status bar, story 1),
 // so conflicts are computed.
-async function settleReconciled({ progress, failures }: Heard, deps: ReconciledDeps): Promise<void> {
+async function settleReconciled({ progress }: Heard, deps: ReconciledDeps): Promise<void> {
   deps.registerRepositories();
-  const active = await deps.applyReconciled(failures, progress.total);
+  const active = await deps.applyReconciled(progress.total);
   if (active !== undefined) deps.statusBar.ready(active);
 }
 
@@ -68,7 +68,7 @@ export function followIndexStatus(deps: IndexStatusDeps): { narrator: FollowedNa
     },
     settle: (heard) => settleReconciled(heard, {
       statusBar, registerRepositories,
-      applyReconciled: (failures, totalPlugins) => applyReconciled(deps, failures, totalPlugins),
+      applyReconciled: (totalPlugins) => applyReconciled(deps, totalPlugins),
     }),
     log: (m) => log('error', `[loadOrder] ${m}`),
   });
@@ -92,17 +92,16 @@ export function followIndexStatus(deps: IndexStatusDeps): { narrator: FollowedNa
     if (isReadFailed(indexing)) {
       if (current.refusal === undefined) return;
       heard = true;
-      narrator.hear({ progress: current, indexed: [], failures: [] });
+      narrator.hear({ progress: current, indexed: [] });
       return;
     }
     heard = true;
-    const failures = loadFailuresOf(indexing);
     const indexed = indexing.filter(({ state }) => state === 'Indexed').map(({ name, origin }) => ({ name, origin }));
     // The narrator hands a refusal on as no tick (plugins.md, States 6).
     if (current.refusal !== undefined) facts.indexed(indexed);
-    narrator.hear({ progress: current, failures, indexed });
+    narrator.hear({ progress: current, indexed });
     // The push detects a changed read and the plugin answer says it; a hand-off reads the answer itself.
-    const failed = failures.map((f) => `${pluginAddressKey(f)} ${f.reason}`).join('\n');
+    const failed = indexing.filter(({ state }) => state === 'Failed').map(pluginAddressKey).join('\n');
     if (failed !== heardFailed && (current.refusal !== undefined || !current.settled)) void facts.refresh();
     heardFailed = failed;
   };
@@ -125,18 +124,17 @@ export function followIndexStatus(deps: IndexStatusDeps): { narrator: FollowedNa
 
 async function applyReconciled(
   { facts, log }: IndexStatusDeps,
-  failures: readonly PluginLoadFailure[],
   // Carried in only to be logged next to what reached the tree. Deliberately not the snapshot's
   // plugin count: that omits the implicit masters the backend prepends, so every healthy
   // reconcile would read as short.
   totalPlugins: number,
 ): Promise<number | undefined> {
-  const counted = await facts.reconciled(failures);
+  const counted = await facts.reconciled();
   // Superseded by a newer step, which shows its own state, or a failed read the feed reported.
   if (counted === undefined) return undefined;
-  const { held, active } = counted;
-  // Do not remove as logging noise: `held + failures.length` landing close to
+  const { held, failed, active } = counted;
+  // Do not remove as logging noise: `held + failed` landing close to
   // `totalPlugins` is what tells a stuck-tail reconcile here from one broken upstream.
-  log('info', `[loadOrder] applying reconciled load order to tree: ${held} in the load order, ${failures.length} failed, of ${totalPlugins} plugins`);
+  log('info', `[loadOrder] applying reconciled load order to tree: ${held} in the load order, ${failed} failed, of ${totalPlugins} plugins`);
   return active;
 }

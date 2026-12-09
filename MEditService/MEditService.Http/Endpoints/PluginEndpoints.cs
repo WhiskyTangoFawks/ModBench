@@ -35,7 +35,7 @@ internal static class PluginEndpoints
             EndpointMapping.Ok(svc.GetPluginsIndexing()))
             .WithName("GetPluginsIndexing")
             .WithTags(Tag)
-            .WithDescription("Every plugin of the load order held, and whether the record index holds its rows yet, or failed to read it with the reason.")
+            .WithDescription("Every plugin of the load order held, and whether the record index holds its rows yet, or failed to read it.")
             .Produces<IReadOnlyList<IndexOfPlugin>>()
             .ProducesProblem(503);
 

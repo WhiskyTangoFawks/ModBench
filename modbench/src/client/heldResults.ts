@@ -4,7 +4,10 @@ import { pluginAddressKey, type PluginAddress } from '../wire/pluginAddress';
 type KnownResult = components['schemas']['KnownResult'];
 type RecordResult = components['schemas']['RecordResult'];
 
-export type HeldAnswer = Pick<components['schemas']['PluginProblems'], 'plugin' | 'failure' | 'records'>;
+export type HeldAnswer = Pick<components['schemas']['PluginProblems'], 'plugin' | 'failure' | 'placementFailure' | 'records'>;
+
+/** Whether the answer is not the whole answer for its plugin (ADR-0019). */
+export const notWhole = ({ failure, placementFailure }: HeldAnswer): boolean => failure != null || placementFailure != null;
 
 /** How an answer divides into its records' parts and the plugin's own level, as pull diagnostics divide a workspace's. */
 export interface Division<A extends HeldAnswer, Part> {
@@ -35,7 +38,7 @@ export function heldResults<A extends HeldAnswer, Part>(division: Division<A, Pa
   const mergeOne = (answer: A, sent: ReadonlyMap<string, string>, keyed: boolean): A | typeof STALE => {
     const key = pluginAddressKey(answer.plugin);
     const before = held.get(key);
-    if (answer.failure != null) { held.delete(key); return answer; }
+    if (notWhole(answer)) { held.delete(key); return answer; }
     const parts = new Map(keyed ? before?.parts : []);
     for (const record of answer.records ?? []) {
       if (record.unchanged) {

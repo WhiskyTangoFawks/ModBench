@@ -1,4 +1,4 @@
-import { pluginReadStateOf, type LoadOrderRefusal, type PluginAddress, type PluginDiagnosisReport, type PluginLoadFailure, type PluginMetadata } from '../client';
+import { pluginReadStateOf, type LoadOrderRefusal, type PluginAddress, type PluginDiagnosisReport, type PluginMetadata } from '../client';
 import { addressOfRef, judgedFacts, type BrokenRule } from '../sortingRules/judge';
 import { judgeOrder, type LootInput, type OfferedMove } from '../sortingRules/judgeOrder';
 import type { UnreadableSource } from '../wire/messages';
@@ -159,8 +159,6 @@ export class PluginFacts {
   private diagnoses = new ByPluginAddress<PluginDiagnosisReport[]>();
   private diagnosisReports: PluginDiagnosisReport[] = [];
   private notRestoredFrom = new ByPluginAddress<string>();
-  // The last reconcile's failed reads, for their diagnoses.
-  private loadFailures: readonly PluginLoadFailure[] = [];
   private expansionOverride?: ExpansionOverride;
   private indexFailure?: string;
   private readStates = new ByPluginAddress<PluginReadNow>();
@@ -190,11 +188,10 @@ export class PluginFacts {
     this.indexFailure = undefined;
   }
 
-  /** The completed reconcile's hand-off: every plugin's facts and read state, its failed reads, the active plugins in
-   *  the view's order, and every plugins.txt line. */
-  reconciled(plugins: readonly PluginMetadata[], failures: readonly PluginLoadFailure[], activeOrder: readonly PluginAddress[], lines: readonly PluginAddress[], loot: LootInput = NO_LOOT_RULES): void {
+  /** The completed reconcile's hand-off: every plugin's facts and read state, the active plugins in the view's order, and
+   *  every plugins.txt line. */
+  reconciled(plugins: readonly PluginMetadata[], activeOrder: readonly PluginAddress[], lines: readonly PluginAddress[], loot: LootInput = NO_LOOT_RULES): void {
     this.held = new ByPluginAddress<true>();
-    this.loadFailures = failures;
     this.clearOverride();
     this.refreshed(plugins);
     this.judgedActiveOrder = activeOrder;
@@ -515,7 +512,7 @@ export class PluginFacts {
       sortingErrors: this.sortingProblems('error'),
       sortingWarnings: this.sortingProblems('warning'),
       sortingInfo: this.sortingProblems('info'),
-      failedToRead: this.loadFailures.flatMap(({ name, origin, diagnosis }) =>
+      failedToRead: [...this.answers.values()].flatMap(({ name, origin, readState: { diagnosis } }) =>
         diagnosis == null ? [] : [{ plugin: name, origin, text: diagnosis }]),
     };
   }

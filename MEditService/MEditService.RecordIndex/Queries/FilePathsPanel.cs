@@ -38,7 +38,7 @@ internal static class FilePathsPanel
                     // The rows stand, and the files that stopped the read stay named beside the reason (common.md, States, story 6).
                     var state = states.Of(plugin.Key);
                     return RecordResults.Of(
-                        state.Stage == ReadStage.ShowingLastGoodRead ? paths with { Failure = state.Reason, FailureKind = ProblemsFailureKind.LaterRead } : paths,
+                        state.Stage == ReadStage.ShowingLastGoodRead ? paths with { Failure = state.Reason } : paths,
                         unreadOf, asked);
                 }),
         ];

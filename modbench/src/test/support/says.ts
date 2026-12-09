@@ -1,4 +1,4 @@
-import type { LoadOrderRefusal, PluginAddress, PluginLoadFailure } from '../../client/MEditClient';
+import type { LoadOrderRefusal, PluginAddress } from '../../client/MEditClient';
 import type { InMemoryMEditClient } from './InMemoryMEditClient';
 
 export interface Holds {
@@ -7,19 +7,19 @@ export interface Holds {
   readonly version?: number;
   readonly total?: number;
   readonly indexed?: readonly PluginAddress[];
-  readonly failures?: readonly PluginLoadFailure[];
+  readonly failed?: readonly PluginAddress[];
   readonly refusal?: LoadOrderRefusal;
 }
 
 /** mEdit holds a load order: how far it has indexed it, which plugins it holds or failed, and, once settled or refused, the change that says everything. */
 export function holdsLoadOrder(client: InMemoryMEditClient, holds: Holds = {}): void {
-  const { settled = true, version = 1, indexed = [], failures = [], refusal } = holds;
+  const { settled = true, version = 1, indexed = [], failed = [], refusal } = holds;
   client.setQueryAnswer('getPluginsIndexing', [
     ...indexed.map(({ name, origin }) => ({ name, origin, state: 'Indexed' as const })),
-    ...failures.map(({ name, origin, reason, diagnosis }) => ({ name, origin, state: 'Failed' as const, reason, diagnosis })),
+    ...failed.map(({ name, origin }) => ({ name, origin, state: 'Failed' as const })),
   ]);
   client.setProgress({
-    done: indexed.length + failures.length, total: holds.total ?? indexed.length + failures.length, version, settled: settled && refusal === undefined,
+    done: indexed.length + failed.length, total: holds.total ?? indexed.length + failed.length, version, settled: settled && refusal === undefined,
     ...(refusal && { refusal }),
   });
   if (settled || refusal !== undefined) client.change(undefined);

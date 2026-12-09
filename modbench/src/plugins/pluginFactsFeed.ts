@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { pluginReadStateOf, type LoadOrderRefusal, type MEditClient, type PluginAddress, type PluginDiagnosisReport, type PluginLoadFailure, type PluginMetadata } from '../client';
+import { pluginReadStateOf, type LoadOrderRefusal, type MEditClient, type PluginAddress, type PluginDiagnosisReport, type PluginMetadata } from '../client';
 import { hasLanded } from '../ports/readState';
 import { errorMessage } from '../ports/errorMessage';
 import { exactPluginAddressKey, samePluginAddress } from '../wire/pluginAddress';
@@ -114,9 +114,9 @@ export class PluginFactsFeed implements vscode.Disposable {
     this.changed.fire(undefined);
   }
 
-  /** The completed reconcile's hand-off: one read of each plugin's facts and read state, and the failed reads' diagnoses.
-   *  How many plugins mEdit read; `undefined` when the read failed or a newer step superseded it. */
-  async reconciled(failures: readonly PluginLoadFailure[]): Promise<{ held: number; active: number } | undefined> {
+  /** The completed reconcile's hand-off: one read of each plugin's facts and read state. How many plugins mEdit holds and
+   *  failed to read first; `undefined` when the read failed or a newer step superseded it. */
+  async reconciled(): Promise<{ held: number; failed: number; active: number } | undefined> {
     const generation = ++this.generation;
     this.answers++;
     const plugins = await this.readPlugins(undefined);
@@ -125,7 +125,7 @@ export class PluginFactsFeed implements vscode.Disposable {
     const active = this.deps.activePlugins();
     const { loot, reads } = await this.lootRules(active, false);
     if (generation !== this.generation) return undefined;
-    this.facts.reconciled(plugins, failures, active, this.deps.lines(), loot);
+    this.facts.reconciled(plugins, active, this.deps.lines(), loot);
     this.landedReads = reads;
     this.deps.publishFailedToRead(this.facts.problems().failedToRead);
     this.publishSorting();
@@ -135,7 +135,9 @@ export class PluginFactsFeed implements vscode.Disposable {
     // Fire-and-forget: the hand-off must not wait on a whole-load-order scan. A failed scan is
     // ADR-0019's background tier, and retries at the next reconcile.
     void this.scanDiagnoses(generation);
-    return { held: plugins.filter((p) => hasLanded(pluginReadStateOf(p.readState))).length, active: active.length };
+    const states = plugins.map((p) => pluginReadStateOf(p.readState));
+    const failed = states.filter(({ kind }) => kind === 'failedFirst').length;
+    return { held: states.filter(hasLanded).length, failed, active: active.length };
   }
 
   private publishSorting(): void {
@@ -228,6 +230,7 @@ export class PluginFactsFeed implements vscode.Disposable {
       return;
     }
     const sortingChanged = this.facts.refreshed(plugins, named, ticks !== this.ticks);
+    this.deps.publishFailedToRead(this.facts.problems().failedToRead);
     this.deps.publishSourceUnreadable(this.facts.sourceUnreadableOf(named), named);
     if (this.facts.judgedOrder() !== undefined && sortingChanged) await this.rejudgeAnnouncing(named);
     else this.changed.fire(named);
