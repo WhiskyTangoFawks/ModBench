@@ -576,14 +576,17 @@ describe('a reconcile that reached Ready, reported and then applied whoever star
     expect(made.reporter.shownFailures).toEqual([FAILED_B]);
   });
 
-  it('counts what reached the tree against the snapshot\'s total in the Output', async () => {
+  it.each<[string, PluginMetadata[], string]>([
+    ['a first read that failed as failed', B_FAILS, '1 in the load order, 1 failed'],
+    ['a later read that failed as in the load order, its rows held', [pluginMetadataFixture(AOfModA), failedLater('RACE parse', BOfModA)], '2 in the load order, 0 failed'],
+  ])('counts what reached the tree against the snapshot\'s total in the Output, %s', async (_case, answer, counted) => {
     const made = following();
 
-    made.client.setQueryAnswer('getPlugins', B_FAILS);
+    made.client.setQueryAnswer('getPlugins', answer);
 
     await made.tell({ total: 42, indexed: [AOfModA], failed: [BOfModA] });
 
-    await settled(() => { expect(made.handOffs()).toEqual(['[loadOrder] applying reconciled load order to tree: 1 in the load order, 1 failed, of 42 plugins']); });
+    await settled(() => { expect(made.handOffs()).toEqual([`[loadOrder] applying reconciled load order to tree: ${counted}, of 42 plugins`]); });
   });
 });
 
