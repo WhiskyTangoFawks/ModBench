@@ -65,7 +65,7 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
         LoadOrderSnapshot loadOrder,
         IReadOnlyDictionary<string, RecordTableSchema> schemas,
         PluginStrings strings,
-        IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null) =>
+        IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles) =>
         Opened<IPluginDocuments>(modPath, strings, loadOrder, pluginSourceStyles, loaded =>
         {
             var documents = new MutagenModDocuments(loaded.Getter, new PluginRecordBytes(modPath, loadOrder, pluginSourceStyles), schemas, loaded);
@@ -229,7 +229,7 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
     }
 
     public Answer<PluginContent, PluginFailure> ReadContent(
-        ModPath modPath, LoadOrderSnapshot loadOrder, PluginStrings strings, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null) =>
+        ModPath modPath, LoadOrderSnapshot loadOrder, PluginStrings strings, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles) =>
         Opened(() => OpenUnstrung(modPath, loadOrder, pluginSourceStyles), loaded =>
         {
             using (loaded)
@@ -251,7 +251,7 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
         });
 
     public Answer<(int Count, PluginFailure? Unreachable), PluginFailure> CountRecords(
-        ModPath modPath, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null) =>
+        ModPath modPath, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles) =>
         Opened(() => OpenUnstrung(modPath, loadOrder, pluginSourceStyles), loaded =>
         {
             using (loaded) return OpenedPlugins.ReachableRecordCount(loaded.Getter);

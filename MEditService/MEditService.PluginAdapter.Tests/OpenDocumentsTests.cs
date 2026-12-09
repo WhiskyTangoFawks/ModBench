@@ -29,7 +29,7 @@ public sealed class PluginDocumentReadTests
         SharedSchemaReflector.Instance.GetSchemas(GameRelease.Fallout4);
 
     private static IPluginDocuments OpenDocuments(string fileName, string path) =>
-        Adapter.OpenDocuments(new ModPath(ModKey.FromFileName(fileName), path), EmptyLoadOrder.Of(GameRelease.Fallout4), Schemas, PluginStrings.None).Answered();
+        Adapter.OpenDocuments(new ModPath(ModKey.FromFileName(fileName), path), EmptyLoadOrder.Of(GameRelease.Fallout4), Schemas, PluginStrings.None, PluginSourceStyles.None).Answered();
 
     [Theory]
     [InlineData("weap")]
@@ -230,7 +230,8 @@ public sealed class PluginDocumentRetentionTests
             .WithPlugin(PluginName, mod => AddNpcsWithLongEditorIds(mod, RecordsPastABatchAndEveryRecordInFlightWhenItCloses))
             .Build();
         using var documents = TestAdapters.Mutagen().OpenDocuments(
-            new ModPath(ModKey.FromFileName(PluginName), Path.Combine(data.DataFolder, PluginName)), EmptyLoadOrder.Of(GameRelease.Fallout4), Schemas, PluginStrings.None).Answered();
+            new ModPath(ModKey.FromFileName(PluginName), Path.Combine(data.DataFolder, PluginName)), EmptyLoadOrder.Of(GameRelease.Fallout4), Schemas,
+            PluginStrings.None, PluginSourceStyles.None).Answered();
 
         Assert.False(FirstIsHeldWhenTheLastIsRead(documents.Records));
     }
@@ -286,7 +287,7 @@ public sealed class DeletedRecordDocumentTests
         write(path);
 
         using var documents = Adapter.OpenDocuments(
-            new ModPath(ModKey.FromFileName(PluginName), path), EmptyLoadOrder.Of(GameRelease.Fallout4), Schemas, PluginStrings.None).Answered();
+            new ModPath(ModKey.FromFileName(PluginName), path), EmptyLoadOrder.Of(GameRelease.Fallout4), Schemas, PluginStrings.None, PluginSourceStyles.None).Answered();
         return documents.Records.Single(d => d.FormKey == npc.ToString());
     }
 
@@ -338,7 +339,7 @@ public sealed class DeletedRecordDocumentTests
         ]);
 
         using var documents = Adapter.OpenDocuments(
-            new ModPath(plugin.ModKey, path), loadOrder, SharedSchemaReflector.Instance.GetSchemas(GameRelease.Starfield), PluginStrings.None).Answered();
+            new ModPath(plugin.ModKey, path), loadOrder, SharedSchemaReflector.Instance.GetSchemas(GameRelease.Starfield), PluginStrings.None, PluginSourceStyles.None).Answered();
 
         Assert.Null(documents.Records.Single(d => d.FormKey == overridden.ToString()).ParseDiagnosis);
     }
@@ -374,7 +375,8 @@ public sealed class SkyrimDocumentReadTests
         mod.WriteToBinary(path);
 
         using var documents = Adapter.OpenDocuments(
-            new ModPath(mod.ModKey, path), EmptyLoadOrder.Of(GameRelease.SkyrimSE), SharedSchemaReflector.Instance.GetSchemas(GameRelease.SkyrimSE), PluginStrings.None).Answered();
+            new ModPath(mod.ModKey, path), EmptyLoadOrder.Of(GameRelease.SkyrimSE), SharedSchemaReflector.Instance.GetSchemas(GameRelease.SkyrimSE),
+            PluginStrings.None, PluginSourceStyles.None).Answered();
         var records = documents.Records.ToList();
 
         Assert.Equal(
@@ -398,7 +400,8 @@ public sealed class MasterStylesTests
         var loadOrder = LightMasterAndChild.LoadOrderIn(scratch.Path);
 
         using var documents = Adapter.OpenDocuments(
-            new ModPath(LightMasterAndChild.Child, LightMasterAndChild.ChildIn(loadOrder).Path), loadOrder, SharedSchemaReflector.Instance.GetSchemas(GameRelease.Starfield), PluginStrings.None).Answered();
+            new ModPath(LightMasterAndChild.Child, LightMasterAndChild.ChildIn(loadOrder).Path), loadOrder, SharedSchemaReflector.Instance.GetSchemas(GameRelease.Starfield),
+            PluginStrings.None, PluginSourceStyles.None).Answered();
 
         Assert.Equal([LightMasterAndChild.Weapon.ToString()], documents.Records.Select(r => r.FormKey));
     }
@@ -443,7 +446,7 @@ public sealed class MasterStylesTests
 
         var failure = Adapter.OpenDocuments(
             new ModPath(LightMasterAndChild.Child, childPath), EmptyLoadOrder.Of(GameRelease.Starfield),
-            SharedSchemaReflector.Instance.GetSchemas(GameRelease.Starfield), PluginStrings.None).Failure();
+            SharedSchemaReflector.Instance.GetSchemas(GameRelease.Starfield), PluginStrings.None, PluginSourceStyles.None).Failure();
 
         Assert.IsType<PluginFailure.MasterNotInLoadOrder>(failure);
         Assert.Contains(LightMasterAndChild.Master.FileName.String, failure.Reason, StringComparison.Ordinal);
@@ -458,7 +461,7 @@ public sealed class MasterStylesTests
 
         var failure = Adapter.OpenDocuments(
             new ModPath(LightMasterAndChild.Child, LightMasterAndChild.ChildIn(loadOrder).Path), loadOrder,
-            SharedSchemaReflector.Instance.GetSchemas(GameRelease.Starfield), PluginStrings.None).Failure();
+            SharedSchemaReflector.Instance.GetSchemas(GameRelease.Starfield), PluginStrings.None, PluginSourceStyles.None).Failure();
 
         Assert.Equal(
             "its master Light.esm could not be read: the plugin — unknown: Could not read enough data to parse a Mod Header from stream.  Position: 0.  12 remaining < 24 expected.",

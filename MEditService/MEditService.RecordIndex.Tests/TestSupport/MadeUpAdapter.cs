@@ -18,7 +18,7 @@ internal sealed class MadeUpAdapter(params (string Plugin, Func<IEnumerable<Plug
 
     public override Answer<IPluginDocuments, PluginFailure> OpenDocuments(
         ModPath modPath, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas,
-        PluginStrings strings, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null) =>
+        PluginStrings strings, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles) =>
         _records.TryGetValue(modPath.ModKey.FileName, out var records)
             ? RequireExtensions.AnswerOf<IPluginDocuments>(() => new MadeUpRecords(modPath.ModKey.FileName, records))
             : base.OpenDocuments(modPath, loadOrder, schemas, strings, pluginSourceStyles);

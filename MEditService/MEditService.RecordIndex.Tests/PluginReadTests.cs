@@ -1002,7 +1002,7 @@ public sealed class IngestRetentionTests : IDisposable
     {
         public override Answer<IPluginDocuments, PluginFailure> OpenDocuments(
             ModPath modPath, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas,
-            PluginStrings strings, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null) =>
+            PluginStrings strings, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles) =>
             RequireExtensions.AnswerOf(() => documents);
     }
 
@@ -1086,7 +1086,7 @@ public sealed class LandingFaultTests : IDisposable
     {
         public override Answer<IPluginDocuments, PluginFailure> OpenDocuments(
             ModPath modPath, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas,
-            PluginStrings strings, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null) =>
+            PluginStrings strings, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles) =>
             modPath.ModKey.FileName == Thrown
                 ? RequireExtensions.AnswerOf<IPluginDocuments>(() => new KeptNpcRenamedThenThrown(instanceRoot))
                 : base.OpenDocuments(modPath, loadOrder, schemas, strings, pluginSourceStyles);

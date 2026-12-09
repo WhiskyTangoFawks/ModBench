@@ -31,7 +31,7 @@ public static class TreeSaves
 
         var tree = (await adapter.ReadTreeAsync(edited, EmptyLoadOrder.Of(GameRelease.Fallout4))).Answered();
         var masters = loadOrder
-            ?? adapter.ReadContent(new ModPath(ModKey.FromFileName(name), pluginPath), EmptyLoadOrder.Of(GameRelease.Fallout4), PluginStrings.None).Answered().Masters;
+            ?? adapter.ReadContent(new ModPath(ModKey.FromFileName(name), pluginPath), EmptyLoadOrder.Of(GameRelease.Fallout4), PluginStrings.None, PluginSourceStyles.None).Answered().Masters;
         return (await tree.SaveAsync(pluginPath, masters, masters, land)).Answered();
     }
 }

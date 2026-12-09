@@ -15,7 +15,7 @@ internal sealed class LinkingAdapter(string plugin, Func<IEnumerable<(string For
 {
     public override Answer<IPluginDocuments, PluginFailure> OpenDocuments(
         ModPath modPath, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas,
-        PluginStrings strings, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null) =>
+        PluginStrings strings, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles) =>
         RequireExtensions.AnswerOf<IPluginDocuments>(() => new LinkingRecords(plugin, records));
 
     private sealed class LinkingRecords(string plugin, Func<IEnumerable<(string FormKey, IEnumerable<string> Links)>> records) : IPluginDocuments

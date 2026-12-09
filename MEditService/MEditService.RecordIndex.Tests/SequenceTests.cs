@@ -56,7 +56,7 @@ public sealed class StringsLanguageSequenceTests
 
         public override Answer<IPluginDocuments, PluginFailure> OpenDocuments(
             ModPath modPath, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas, PluginStrings strings,
-            IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null)
+            IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles)
         {
             Watch();
             return base.OpenDocuments(modPath, loadOrder, schemas, strings, pluginSourceStyles);

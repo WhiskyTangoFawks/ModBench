@@ -25,7 +25,7 @@ internal sealed class GatedPluginAdapter(string? gateBefore = null, string? pois
 
     public override Answer<IPluginDocuments, PluginFailure> OpenDocuments(
         ModPath modPath, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas,
-        PluginStrings strings, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null)
+        PluginStrings strings, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles)
     {
         var pluginName = modPath.ModKey.FileName.ToString();
         if (ShouldParkBefore(pluginName))

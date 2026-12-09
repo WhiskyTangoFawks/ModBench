@@ -60,7 +60,7 @@ public sealed class GameDataStringsTests : IDisposable
         Adapter.OpenDocuments(
             new ModPath(ModKey.FromFileName(PluginName), pluginPath), LoadOrder,
             SharedSchemaReflector.Instance.GetSchemas(GameRelease.SkyrimSE),
-            handed ?? HandedStrings.Of(pluginPath));
+            handed ?? HandedStrings.Of(pluginPath), PluginSourceStyles.None);
 
     [Fact]
     public void ThePlaceOfAPluginsStringsInOneOfTwoLoadedArchivesIsThatArchive()
@@ -84,7 +84,7 @@ public sealed class GameDataStringsTests : IDisposable
     }
 
     private bool IsLocalized(string pluginPath) =>
-        Adapter.ReadContent(new ModPath(ModKey.FromFileName(PluginName), pluginPath), LoadOrder, HandedStrings.Of(pluginPath)).Answered().IsLocalized;
+        Adapter.ReadContent(new ModPath(ModKey.FromFileName(PluginName), pluginPath), LoadOrder, HandedStrings.Of(pluginPath), PluginSourceStyles.None).Answered().IsLocalized;
 
     [Theory]
     [InlineData("1", 1)]
@@ -141,7 +141,7 @@ public sealed class GameDataStringsTests : IDisposable
     {
         using var documents = Adapter.OpenDocuments(
             new ModPath(ModKey.FromFileName(PluginName), copy.Path), loadOrder, SharedSchemaReflector.Instance.GetSchemas(GameRelease.SkyrimSE),
-            copy.Strings).Answered();
+            copy.Strings, PluginSourceStyles.None).Answered();
         return Assert.Single(documents.Records).Text;
     }
 
@@ -169,7 +169,7 @@ public sealed class GameDataStringsTests : IDisposable
     {
         var handed = new PluginStrings([], [HandedStrings.Stamped(Path.Combine(LocalizedDoorPlugin.LooseStrings(_pluginPath), "Update_English.STRINGS"))]);
 
-        var content = Adapter.ReadContent(new ModPath(ModKey.FromFileName(PluginName), _pluginPath), LoadOrder, handed).Answered();
+        var content = Adapter.ReadContent(new ModPath(ModKey.FromFileName(PluginName), _pluginPath), LoadOrder, handed, PluginSourceStyles.None).Answered();
 
         Assert.Equal(["Update_English.ILSTRINGS", "Update_English.DLSTRINGS"], content.MissingStringsFiles);
     }
@@ -180,7 +180,7 @@ public sealed class GameDataStringsTests : IDisposable
         var handed = HandedStrings.Of(_pluginPath);
         Directory.Delete(LocalizedDoorPlugin.LooseStrings(_pluginPath), recursive: true);
 
-        var content = Adapter.ReadContent(new ModPath(ModKey.FromFileName(PluginName), _pluginPath), LoadOrder, handed).Answered();
+        var content = Adapter.ReadContent(new ModPath(ModKey.FromFileName(PluginName), _pluginPath), LoadOrder, handed, PluginSourceStyles.None).Answered();
 
         Assert.True(content.IsLocalized);
     }
@@ -409,7 +409,7 @@ public sealed class GameDataStringsTests : IDisposable
         using var documents = Adapter.OpenDocuments(
             new ModPath(ModKey.FromFileName(master), masterPath),
             new LoadOrderSnapshot(_dataFolder, null, GameRelease.Fallout4, [copy], [copy.Key], [copy.Key], [HandedStrings.Stamped(Path.Combine(_dataFolder, "Fallout4 - Interface.ba2"))], [], [], [], Language.English),
-            SharedSchemaReflector.Instance.GetSchemas(GameRelease.Fallout4), copy.Strings).Answered();
+            SharedSchemaReflector.Instance.GetSchemas(GameRelease.Fallout4), copy.Strings, PluginSourceStyles.None).Answered();
 
         Assert.Contains(DoorName, documents.Records.Single().Text, StringComparison.Ordinal);
     }
@@ -468,7 +468,7 @@ public sealed class MachineIniTests : IDisposable
 
         using var documents = TestAdapters.Mutagen().OpenDocuments(
             new ModPath(ModKey.FromFileName(PluginName), _pluginPath), loadOrder,
-            SharedSchemaReflector.Instance.GetSchemas(GameRelease.SkyrimSE), PluginStrings.None).Answered();
+            SharedSchemaReflector.Instance.GetSchemas(GameRelease.SkyrimSE), PluginStrings.None, PluginSourceStyles.None).Answered();
 
         Assert.DoesNotContain(DoorName, documents.Records.Single().Text, StringComparison.Ordinal);
     }
@@ -504,7 +504,7 @@ public sealed class StringsLanguageTests : IDisposable
     public void OpenDocuments_TheStringsLanguage_IsTheLanguageTheTextShowsIn()
     {
         using var documents = Adapter.OpenDocuments(
-            Mod, LoadOrderIn(Language.German), SharedSchemaReflector.Instance.GetSchemas(GameRelease.SkyrimSE), HandedStrings.Of(_pluginPath)).Answered();
+            Mod, LoadOrderIn(Language.German), SharedSchemaReflector.Instance.GetSchemas(GameRelease.SkyrimSE), HandedStrings.Of(_pluginPath), PluginSourceStyles.None).Answered();
 
         Assert.Matches("\"TargetLanguage\":\\s*\"German\"", documents.Records.Single().Text);
     }
@@ -512,7 +512,7 @@ public sealed class StringsLanguageTests : IDisposable
     [Fact]
     public void ReadContent_TheStringsLanguage_IsTheLanguageWhoseFilesItChecksFor()
     {
-        var content = Adapter.ReadContent(Mod, LoadOrderIn(Language.French), HandedStrings.Of(_pluginPath)).Answered();
+        var content = Adapter.ReadContent(Mod, LoadOrderIn(Language.French), HandedStrings.Of(_pluginPath), PluginSourceStyles.None).Answered();
 
         Assert.Equal(["Update_French.STRINGS", "Update_French.ILSTRINGS", "Update_French.DLSTRINGS"], content.MissingStringsFiles);
     }
@@ -555,7 +555,7 @@ public sealed class StringsLanguageTests : IDisposable
 
         using var documents = Adapter.OpenDocuments(
             new ModPath(ModKey.FromFileName("Plain.esp"), plainPath), loadOrder,
-            SharedSchemaReflector.Instance.GetSchemas(GameRelease.SkyrimSE), HandedStrings.Of(plainPath)).Answered();
+            SharedSchemaReflector.Instance.GetSchemas(GameRelease.SkyrimSE), HandedStrings.Of(plainPath), PluginSourceStyles.None).Answered();
         var source = await Adapter.ReadSourceOfAsync(plain, loadOrder);
 
         var edited = documents.Records.Single().Text;
@@ -606,7 +606,7 @@ public sealed class StringsScratchTests : IDisposable
 
     private IPluginDocuments OpenDocuments() =>
         Adapter.OpenDocuments(new ModPath(ModKey.FromFileName(PluginName), _pluginPath), _loadOrder,
-            SharedSchemaReflector.Instance.GetSchemas(GameRelease.SkyrimSE), _plugin.Strings).Answered();
+            SharedSchemaReflector.Instance.GetSchemas(GameRelease.SkyrimSE), _plugin.Strings, PluginSourceStyles.None).Answered();
 
     [Fact]
     public async Task ReadsOfStringsCopiedFromAnArchiveTheGameLoads_LeaveNothingInTemp()

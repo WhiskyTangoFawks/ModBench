@@ -31,7 +31,7 @@ internal static class MasterStyles
         var styles = new List<IModMasterStyledGetter>();
         foreach (var (master, plugin) in Held(masters, loadOrder))
         {
-            // A plugin no build has made has no file to read its style from (ADR-0012).
+            // The game reads a built master by its own header, so a declared style stands only for one no build has made (ADR-0012).
             if (!File.Exists(plugin.Path) && pluginSourceStyles is not null && pluginSourceStyles.TryGetValue(plugin.Key, out var declared))
             {
                 styles.Add(new KeyedMasterStyle(master, declared));

@@ -905,7 +905,7 @@ public sealed class WarmReconcileTests
         }
 
         public override Answer<(int Count, PluginFailure? Unreachable), PluginFailure> CountRecords(
-            ModPath modPath, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null)
+            ModPath modPath, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles)
         {
             Add(Counted, modPath.Path);
             return base.CountRecords(modPath, loadOrder, pluginSourceStyles);
@@ -913,7 +913,7 @@ public sealed class WarmReconcileTests
 
         public override Answer<IPluginDocuments, PluginFailure> OpenDocuments(
             ModPath modPath, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas, PluginStrings strings,
-            IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null)
+            IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles)
         {
             Add(Opened, modPath.Path);
             return base.OpenDocuments(modPath, loadOrder, schemas, strings, pluginSourceStyles);
@@ -945,7 +945,7 @@ public sealed class WarmReconcileTests
         public OpenedIndex? Index { get; set; }
 
         public override Answer<PluginContent, PluginFailure> ReadContent(
-            ModPath modPath, LoadOrderSnapshot loadOrder, PluginStrings strings, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null)
+            ModPath modPath, LoadOrderSnapshot loadOrder, PluginStrings strings, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles)
         {
             var index = Index
                 ?? throw new InvalidOperationException("Expected the adapter's Index to be set before any open.");

@@ -59,7 +59,7 @@ public static class PluginBinaryWalk
         record.RecordType.Type == HeaderType ? FormKey.Null : masters.GetFormKey(record.FormID, reference: false);
 
     /// <summary>How the plugin's FormIDs name records: through its own masters, each in the style the load
-    /// order's copy of it carries.</summary>
+    /// order's copy of it carries, or with no file, the one its plugin source declares.</summary>
     internal static IReadOnlySeparatedMasterPackage MastersOf(
         ModPath plugin, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null) =>
         SeparatedMasterPackage.Factory(loadOrder.GameRelease, plugin, MasterStyles.Of(plugin, loadOrder, pluginSourceStyles));
