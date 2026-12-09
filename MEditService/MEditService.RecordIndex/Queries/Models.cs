@@ -50,6 +50,10 @@ public sealed record PluginHeaderFacts(
     // The description LOOT's version() reads. Null for a header with none.
     string? Description);
 
+/// <summary>Where a plugin's read stands (common.md, States, stories 1, 2 and 6).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum ReadStage { NotReadYet, Read, FirstReadFailed, ShowingLastGoodRead }
+
 public sealed record PluginRead(ReadStage Stage, string? Reason);
 
 public record RecordDetail(

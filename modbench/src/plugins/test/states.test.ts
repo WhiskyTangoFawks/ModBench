@@ -308,7 +308,7 @@ describe('the Plugins view\'s progress and rows follow the record index status, 
     expect(await made.beneath('A.esp')).toEqual([]);
   });
 
-  it('clears a failed read that a refused reconcile no longer names', async () => {
+  it('clears a failed read that a refused reconcile names as read', async () => {
     const made = await handedOverBFailing();
     made.client.setQueryAnswer('getPlugins', [AOfModA, BOfModA].map(pluginMetadataFixture));
 
