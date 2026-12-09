@@ -25,7 +25,7 @@ internal sealed class GatedPluginAdapter(string? gateBefore = null, string? pois
 
     public override Answer<IPluginDocuments, PluginFailure> OpenDocuments(
         ModPath modPath, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas,
-        PluginStrings strings)
+        PluginStrings strings, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null)
     {
         var pluginName = modPath.ModKey.FileName.ToString();
         if (ShouldParkBefore(pluginName))
@@ -37,7 +37,7 @@ internal sealed class GatedPluginAdapter(string? gateBefore = null, string? pois
         if (pluginName.Equals(poisonPlugin, StringComparison.OrdinalIgnoreCase))
             return PluginFailures.Unparsed();
 
-        var documents = base.OpenDocuments(modPath, loadOrder, schemas, strings);
+        var documents = base.OpenDocuments(modPath, loadOrder, schemas, strings, pluginSourceStyles);
         lock (_gate) Opened.Add(pluginName);
         return documents;
     }

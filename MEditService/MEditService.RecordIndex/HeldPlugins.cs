@@ -64,7 +64,8 @@ internal sealed class HeldPlugins
 
     /// <summary>What was read of the plugin's header, held; or the failure that stopped the
     /// read, with nothing held. A success clears an earlier failure.</summary>
-    public Answer<PluginMetadata, LoadFailure> Open(RegisteredPlugin plugin, Registration registration, LoadOrderSnapshot loadOrder)
+    public Answer<PluginMetadata, LoadFailure> Open(
+        RegisteredPlugin plugin, Registration registration, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles)
     {
         if (_logger.IsEnabled(LogLevel.Information))
         {
@@ -73,7 +74,7 @@ internal sealed class HeldPlugins
         }
 
         var readTimer = Stopwatch.StartNew();
-        if (!Read(plugin, registration, loadOrder).Holds(out var metadata, out var failure)) return failure;
+        if (!Read(plugin, registration, loadOrder, pluginSourceStyles).Holds(out var metadata, out var failure)) return failure;
         var readMs = readTimer.ElapsedMilliseconds;
         Hold(metadata);
 
@@ -90,19 +91,24 @@ internal sealed class HeldPlugins
 
     /// <summary>The header read again and held in place of the one held. A standing failure stays: only the
     /// plugin's own re-read clears it. A file that cannot be read leaves the header last read.</summary>
-    public Answer<PluginMetadata, LoadFailure> Reopen(RegisteredPlugin plugin, Registration registration, LoadOrderSnapshot loadOrder)
+    public Answer<PluginMetadata, LoadFailure> Reopen(
+        RegisteredPlugin plugin, Registration registration, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles)
     {
-        if (!Read(plugin, registration, loadOrder).Holds(out var metadata, out var failure)) return failure;
+        if (!Read(plugin, registration, loadOrder, pluginSourceStyles).Holds(out var metadata, out var failure)) return failure;
         Hold(metadata, clearFailure: false);
         return metadata;
     }
 
-    private Answer<PluginMetadata, LoadFailure> Read(RegisteredPlugin plugin, Registration registration, LoadOrderSnapshot loadOrder) =>
-        ContentOf(plugin, loadOrder).Holds(out var content, out var failure) ? BuildPluginMetadata(content, plugin, registration) : failure;
+    private Answer<PluginMetadata, LoadFailure> Read(
+        RegisteredPlugin plugin, Registration registration, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles) =>
+        ContentOf(plugin, loadOrder, pluginSourceStyles).Holds(out var content, out var failure)
+            ? BuildPluginMetadata(content, plugin, registration)
+            : failure;
 
     // The binary path (ADR-0007) needs the same explicit strings parameters init does, or a Localized non-compiled plugin
     // fails instead of opening. With no file, its plugin source says what its header holds (ADR-0012).
-    private Answer<PluginContent, LoadFailure> ContentOf(RegisteredPlugin plugin, LoadOrderSnapshot loadOrder)
+    private Answer<PluginContent, LoadFailure> ContentOf(
+        RegisteredPlugin plugin, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles)
     {
         if (!_adapter.Exists(plugin.Path) && _source.HasPluginSource(plugin))
         {
@@ -110,7 +116,8 @@ internal sealed class HeldPlugins
                 ? header
                 : new LoadFailure(unread.Reason, OfItsBytes: unread is SourceFailure.Unreadable);
         }
-        return _adapter.ReadContent(new ModPath(ModKey.FromFileName(plugin.Name), plugin.Path), loadOrder, plugin.Strings).Holds(out var content, out var failure)
+        return _adapter.ReadContent(new ModPath(ModKey.FromFileName(plugin.Name), plugin.Path), loadOrder, plugin.Strings, pluginSourceStyles)
+                .Holds(out var content, out var failure)
             ? content
             : new LoadFailure(failure.Reason, failure.OfItsBytes);
     }

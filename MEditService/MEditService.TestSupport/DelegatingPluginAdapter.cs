@@ -15,19 +15,20 @@ public abstract class DelegatingPluginAdapter(IPluginAdapter inner) : IPluginAda
 {
     public virtual Answer<IPluginDocuments, PluginFailure> OpenDocuments(
         ModPath modPath, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas,
-        PluginStrings strings) =>
-        inner.OpenDocuments(modPath, loadOrder, schemas, strings);
+        PluginStrings strings, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null) =>
+        inner.OpenDocuments(modPath, loadOrder, schemas, strings, pluginSourceStyles);
 
     public virtual Answer<IPluginRecords, PluginFailure> OpenRecordLookup(
         RegisteredPlugin plugin, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas) =>
         inner.OpenRecordLookup(plugin, loadOrder, schemas);
 
     public virtual Answer<PluginContent, PluginFailure> ReadContent(
-        ModPath modPath, LoadOrderSnapshot loadOrder, PluginStrings strings) =>
-        inner.ReadContent(modPath, loadOrder, strings);
+        ModPath modPath, LoadOrderSnapshot loadOrder, PluginStrings strings, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null) =>
+        inner.ReadContent(modPath, loadOrder, strings, pluginSourceStyles);
 
-    public virtual Answer<(int Count, PluginFailure? Unreachable), PluginFailure> CountRecords(ModPath modPath, LoadOrderSnapshot loadOrder) =>
-        inner.CountRecords(modPath, loadOrder);
+    public virtual Answer<(int Count, PluginFailure? Unreachable), PluginFailure> CountRecords(
+        ModPath modPath, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null) =>
+        inner.CountRecords(modPath, loadOrder, pluginSourceStyles);
 
     public virtual bool Exists(string pluginPath) => inner.Exists(pluginPath);
     public virtual string? HeldAt(string pluginPath) => inner.HeldAt(pluginPath);

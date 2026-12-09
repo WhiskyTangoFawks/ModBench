@@ -1,5 +1,4 @@
 using Mutagen.Bethesda;
-using Mutagen.Bethesda.Plugins;
 using Mutagen.Bethesda.Strings;
 // Where a judgement sees a plugin. One that is not active sits just before the active plugin with as
 // many active plugins before it, as false orders before true.
@@ -9,8 +8,7 @@ namespace MEditService.LoadOrder;
 
 /// <summary>One plugin in the instance (ADR-0013): its file, or where its mod source's build writes it (ADR-0012).
 /// <paramref name="Line"/>: the <c>plugins.txt</c> line naming its filename, null when none does.</summary>
-public sealed record RegisteredPlugin(
-    string Name, string Origin, string Path, PluginProvider Provider, PluginLine? Line, PluginStrings Strings, MasterStyle? PluginSourceStyle = null)
+public sealed record RegisteredPlugin(string Name, string Origin, string Path, PluginProvider Provider, PluginLine? Line, PluginStrings Strings)
 {
     public PluginAddress Key => new(Name, Origin);
 }

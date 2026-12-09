@@ -60,8 +60,9 @@ public static class PluginBinaryWalk
 
     /// <summary>How the plugin's FormIDs name records: through its own masters, each in the style the load
     /// order's copy of it carries.</summary>
-    internal static IReadOnlySeparatedMasterPackage MastersOf(ModPath plugin, LoadOrderSnapshot loadOrder) =>
-        SeparatedMasterPackage.Factory(loadOrder.GameRelease, plugin, MasterStyles.Of(plugin, loadOrder));
+    internal static IReadOnlySeparatedMasterPackage MastersOf(
+        ModPath plugin, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null) =>
+        SeparatedMasterPackage.Factory(loadOrder.GameRelease, plugin, MasterStyles.Of(plugin, loadOrder, pluginSourceStyles));
 
     /// <summary>Every record, the plugin header first, in document order. A GRUP's children follow its
     /// header: the format nests by adjacency, so stepping over the header alone descends.</summary>

@@ -17,9 +17,9 @@ internal sealed class AbortingDuckDbsCheckpoint(string instanceRoot, string plug
 
     public override Answer<IPluginDocuments, PluginFailure> OpenDocuments(
         ModPath modPath, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas,
-        PluginStrings strings)
+        PluginStrings strings, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null)
     {
-        var opened = base.OpenDocuments(modPath, loadOrder, schemas, strings);
+        var opened = base.OpenDocuments(modPath, loadOrder, schemas, strings, pluginSourceStyles);
         return modPath.ModKey.FileName == plugin
             ? opened.Map<IPluginDocuments, IPluginDocuments>(documents => new AbortingNextCheckpointAfterTheRecords(documents, instanceRoot, () => Interlocked.Increment(ref _reads) == nthRead))
             : opened;

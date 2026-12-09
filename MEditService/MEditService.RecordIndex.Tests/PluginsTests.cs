@@ -300,7 +300,8 @@ public sealed class IndexedAsOnDiskTests
     private sealed class FailsToRead() : DelegatingPluginAdapter(TestAdapters.Mutagen())
     {
         public override Answer<PluginContent, PluginFailure> ReadContent(
-            ModPath modPath, LoadOrderSnapshot loadOrder, PluginStrings strings) => PluginFailures.Unparsed();
+            ModPath modPath, LoadOrderSnapshot loadOrder, PluginStrings strings, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null) =>
+            PluginFailures.Unparsed();
     }
 }
 

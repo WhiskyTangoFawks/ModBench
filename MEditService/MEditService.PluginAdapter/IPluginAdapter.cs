@@ -19,7 +19,8 @@ public interface IPluginAdapter
         ModPath modPath,
         LoadOrderSnapshot loadOrder,
         IReadOnlyDictionary<string, RecordTableSchema> schemas,
-        PluginStrings strings);
+        PluginStrings strings,
+        IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null);
 
     /// <summary>The same plugin for a caller asking about a handful of records by key rather than
     /// streaming all of them. Owns the open until the result is disposed.</summary>
@@ -89,11 +90,12 @@ public interface IPluginAdapter
     /// <summary>What a plugin's own binary says about itself, which is what the Index holds for it. Read
     /// from its header, never by a walk of its records.</summary>
     Answer<PluginContent, PluginFailure> ReadContent(
-        ModPath modPath, LoadOrderSnapshot loadOrder, PluginStrings strings);
+        ModPath modPath, LoadOrderSnapshot loadOrder, PluginStrings strings, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null);
 
     /// <summary>Every record the plugin holds, counted by a walk of the whole file. <c>Unreachable</c>
     /// stopped the walk, and the count is of the records it reached.</summary>
-    Answer<(int Count, PluginFailure? Unreachable), PluginFailure> CountRecords(ModPath modPath, LoadOrderSnapshot loadOrder);
+    Answer<(int Count, PluginFailure? Unreachable), PluginFailure> CountRecords(
+        ModPath modPath, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null);
 
     /// <summary>What each of <paramref name="formKeys"/> names in the files the game loads (ADR-0013), or in every
     /// plugin when it does not load <paramref name="compiled"/>, beside the unreadable files (ADR-0005).</summary>

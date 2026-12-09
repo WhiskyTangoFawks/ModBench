@@ -417,10 +417,10 @@ public sealed class FailedReadStateTests : IDisposable
         public HeldAtFirstRead() : base(TestAdapters.Mutagen()) { }
 
         public override Answer<PluginContent, PluginFailure> ReadContent(
-            ModPath modPath, LoadOrderSnapshot loadOrder, PluginStrings strings) =>
+            ModPath modPath, LoadOrderSnapshot loadOrder, PluginStrings strings, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null) =>
             Interlocked.Increment(ref _read) == 1
                 ? PluginFailures.Inaccessible()
-                : base.ReadContent(modPath, loadOrder, strings);
+                : base.ReadContent(modPath, loadOrder, strings, pluginSourceStyles);
     }
 
     private enum TreeMoment { StampsTaken, ReadBegins, ReadEnds, RecordRead }

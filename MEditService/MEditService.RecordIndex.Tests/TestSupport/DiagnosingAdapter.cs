@@ -19,8 +19,8 @@ internal sealed class DiagnosingAdapter() : DelegatingPluginAdapter(TestAdapters
 
     public override Answer<IPluginDocuments, PluginFailure> OpenDocuments(
         ModPath modPath, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas,
-        PluginStrings strings) =>
-        base.OpenDocuments(modPath, loadOrder, schemas, strings).Map<IPluginDocuments, IPluginDocuments>(
+        PluginStrings strings, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null) =>
+        base.OpenDocuments(modPath, loadOrder, schemas, strings, pluginSourceStyles).Map<IPluginDocuments, IPluginDocuments>(
             documents => new Diagnosed(documents, Unreadable, FailedRecordType));
 }
 

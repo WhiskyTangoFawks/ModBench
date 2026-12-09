@@ -904,17 +904,19 @@ public sealed class WarmReconcileTests
             return base.HashOf(pluginPath);
         }
 
-        public override Answer<(int Count, PluginFailure? Unreachable), PluginFailure> CountRecords(ModPath modPath, LoadOrderSnapshot loadOrder)
+        public override Answer<(int Count, PluginFailure? Unreachable), PluginFailure> CountRecords(
+            ModPath modPath, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null)
         {
             Add(Counted, modPath.Path);
-            return base.CountRecords(modPath, loadOrder);
+            return base.CountRecords(modPath, loadOrder, pluginSourceStyles);
         }
 
         public override Answer<IPluginDocuments, PluginFailure> OpenDocuments(
-            ModPath modPath, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas, PluginStrings strings)
+            ModPath modPath, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas, PluginStrings strings,
+            IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null)
         {
             Add(Opened, modPath.Path);
-            return base.OpenDocuments(modPath, loadOrder, schemas, strings);
+            return base.OpenDocuments(modPath, loadOrder, schemas, strings, pluginSourceStyles);
         }
     }
 
@@ -943,12 +945,12 @@ public sealed class WarmReconcileTests
         public OpenedIndex? Index { get; set; }
 
         public override Answer<PluginContent, PluginFailure> ReadContent(
-            ModPath modPath, LoadOrderSnapshot loadOrder, PluginStrings strings)
+            ModPath modPath, LoadOrderSnapshot loadOrder, PluginStrings strings, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null)
         {
             var index = Index
                 ?? throw new InvalidOperationException("Expected the adapter's Index to be set before any open.");
             observed.Add(index.Status.IndexedPlugins.Count);
-            return base.ReadContent(modPath, loadOrder, strings);
+            return base.ReadContent(modPath, loadOrder, strings, pluginSourceStyles);
         }
     }
 

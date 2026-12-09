@@ -14,23 +14,25 @@ internal static class MasterStyles
 {
     /// <summary>Null for a game whose masters share one style, or with no load order to find them in. A
     /// master whose header does not read fails the read naming that master.</summary>
-    internal static IReadOnlyCache<IModMasterStyledGetter, ModKey>? Of(ModPath plugin, LoadOrderSnapshot? loadOrder)
+    internal static IReadOnlyCache<IModMasterStyledGetter, ModKey>? Of(
+        ModPath plugin, LoadOrderSnapshot? loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null)
     {
         if (loadOrder is null || !AreStyled(loadOrder)) return null;
         var masters = MasterReferenceCollection.FromPath(plugin, loadOrder.GameRelease).Masters.Select(reference => reference.Master);
-        return Of(masters, loadOrder).Holds(out var styles, out var unread) ? styles : throw new PluginFailureException(unread);
+        return Of(masters, loadOrder, pluginSourceStyles).Holds(out var styles, out var unread) ? styles : throw new PluginFailureException(unread);
     }
 
     /// <summary>Null for a game whose masters share one style. A master the load order does not hold is
     /// left out, so the read or write names it as missing; one whose header does not read fails the answer.</summary>
-    internal static Answer<IReadOnlyCache<IModMasterStyledGetter, ModKey>?, PluginFailure> Of(IEnumerable<ModKey> masters, LoadOrderSnapshot loadOrder)
+    internal static Answer<IReadOnlyCache<IModMasterStyledGetter, ModKey>?, PluginFailure> Of(
+        IEnumerable<ModKey> masters, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null)
     {
         if (!AreStyled(loadOrder)) return PluginAnswer.Of<IReadOnlyCache<IModMasterStyledGetter, ModKey>?>(null);
         var styles = new List<IModMasterStyledGetter>();
         foreach (var (master, plugin) in Held(masters, loadOrder))
         {
-            // A plugin with no file takes the style its plugin source declares (ADR-0012).
-            if (plugin.PluginSourceStyle is { } declared)
+            // A plugin no build has made has no file to read its style from (ADR-0012).
+            if (!File.Exists(plugin.Path) && pluginSourceStyles is not null && pluginSourceStyles.TryGetValue(plugin.Key, out var declared))
             {
                 styles.Add(new KeyedMasterStyle(master, declared));
                 continue;
