@@ -740,7 +740,7 @@ internal sealed class Indexer : IDisposable
         if (scope.LoadOrder.Plugin(plugin) is not { } registered)
             return state.Reason is { } failed ? $"{named}: {failed}" : $"the load order does not hold {named}.";
         var fromBinary = handed.OfSource && scope.Projector.TruthOf(registered) != DerivedFrom.SourceTree;
-        var whySource = fromBinary ? states.WhySourceDoesNotRead(registered, _source)?.Reason : state.TreeStopped?.Reason;
+        var whySource = fromBinary ? UnreadableSources.WhySourceDoesNotRead(registered, _source, state)?.Reason : state.TreeStopped?.Reason;
         List<string> reasons = [.. new[] { whySource, state.Reason }.OfType<string>().Distinct(StringComparer.Ordinal)];
         if (reasons.Count > 0) return $"{named}: {string.Join(" ", reasons)}";
         if (fromBinary) return $"the load order names no plugin source of {named}, so its rows are read from its binary.";

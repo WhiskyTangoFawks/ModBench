@@ -6,7 +6,7 @@ vi.mock('vscode', async () => {
 });
 
 import { progressSteps as steps } from '../../test/support/recordedProgress';
-import { lateOr, showProgressWhileLate } from '../lateProgress';
+import { mayBeLateOr, showProgressWhileLate } from '../lateProgress';
 import { settled } from '../../test/support/eventually';
 import { FakeInstance } from '../../test/support/fakeInstance';
 import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
@@ -19,7 +19,7 @@ beforeEach(() => {
 describe('the referenced-by view\'s progress, late while either source may be', () => {
   it('opens while the record index may be late, though the instance is not, and closes once it is not', async () => {
     const index = new InMemoryMEditClient();
-    showProgressWhileLate(lateOr(new FakeInstance(instanceValueFixture()), index), ['references-view.tree']);
+    showProgressWhileLate(mayBeLateOr(new FakeInstance(instanceValueFixture()), index), ['references-view.tree']);
 
     index.setProgress({ done: 0, total: 1, version: 1, settled: false });
     expect(steps).toEqual(['progress opens on references-view.tree']);

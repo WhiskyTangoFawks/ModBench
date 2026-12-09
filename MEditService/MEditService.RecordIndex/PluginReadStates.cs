@@ -1,7 +1,6 @@
 using MEditService.LoadOrder;
 using MEditService.Ports;
 using MEditService.RecordIndex.Queries;
-using MEditService.SourceAdapter;
 
 namespace MEditService.RecordIndex;
 
@@ -22,6 +21,9 @@ internal sealed record PluginReadState(
 
     /// <summary>Every failure that holds, its file's first and then each later-read file's with its path, none dropped
     /// (principles.md, Never silently wrong). Null when none holds.</summary>
+    /// <summary>The reason beside the rows that still stand (common.md, States, story 6). Null in any other stage.</summary>
+    public string? LaterReadFailure => Stage == ReadStage.ShowingLastGoodRead ? Reason : null;
+
     public string? Reason => Failed
         ? string.Join(" ", [
             .. FileFailures.Select(failure => failure.Reason),
@@ -62,15 +64,6 @@ internal sealed class PluginReadStates
         [.. FileFailures.Where(failure => PluginAddress.Comparer.Equals(KeyOf(failure), key))],
         _failed?.LaterReadFailure(key),
         _failed?.WhyTreeStopped(key));
-
-    /// <summary>Why the plugin's source does not read: as the disk says now, else as its last read found. Null when neither
-    /// says.</summary>
-    public UnreadableSource? WhySourceDoesNotRead(RegisteredPlugin plugin, ISourceAdapter source) =>
-        source.WhySourceDoesNotRead(plugin) is { } failure ? UnreadableSources.Of(failure, plugin, source) : _failed?.WhyTreeStopped(plugin.Key);
-
-    /// <summary>Why the plugin source of a plugin whose rows are its binary's does not read.</summary>
-    public UnreadableSource WhyUnreadable(RegisteredPlugin plugin, ISourceAdapter source) =>
-        WhySourceDoesNotRead(plugin, source) ?? UnreadableSources.Unknown(plugin, source);
 
     private static PluginAddress KeyOf(PluginLoadFailure failure) => new(failure.Name, failure.Origin);
 }

@@ -74,7 +74,7 @@ export function followIndexStatus(deps: IndexStatusDeps): { narrator: FollowedNa
   });
   let reads = 0;
   let heard = false;
-  let heardFailed = '';
+  let heardFailed = new Set<string>();
   const hearNow = async (): Promise<void> => {
     const read = ++reads;
     const current = client.recordIndexProgress;
@@ -84,7 +84,7 @@ export function followIndexStatus(deps: IndexStatusDeps): { narrator: FollowedNa
         statusBar.showMEditState();
       }
       heard = false;
-      heardFailed = '';
+      heardFailed = new Set();
       return;
     }
     const indexing = await client.getPluginsIndexing();
@@ -101,8 +101,8 @@ export function followIndexStatus(deps: IndexStatusDeps): { narrator: FollowedNa
     if (current.refusal !== undefined) facts.indexed(indexed);
     narrator.hear({ progress: current, indexed });
     // The push detects a changed read and the plugin answer says it; a hand-off reads the answer itself.
-    const failed = indexing.filter(({ state }) => state === 'Failed').map(pluginAddressKey).join('\n');
-    if (failed !== heardFailed && (current.refusal !== undefined || !current.settled)) void facts.refresh();
+    const failed = new Set(indexing.filter(({ state }) => state === 'Failed').map(pluginAddressKey));
+    if (!sameKeys(failed, heardFailed) && (current.refusal !== undefined || !current.settled)) void facts.refresh();
     heardFailed = failed;
   };
   const hearCurrent = (): void => { void hearNow(); };
@@ -121,6 +121,8 @@ export function followIndexStatus(deps: IndexStatusDeps): { narrator: FollowedNa
   ];
   return { narrator: { ...narrator, hearNow }, dispose: () => { for (const unsubscribe of unsubscribes) unsubscribe(); } };
 }
+
+const sameKeys = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size === b.size && [...a].every((key) => b.has(key));
 
 async function applyReconciled(
   { facts, log }: IndexStatusDeps,

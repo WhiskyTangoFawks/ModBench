@@ -122,7 +122,7 @@ internal static class ProblemsPanel
             row.Reference.FormKey, row.Reference.TargetFormKey, row.Reference.FieldPath, headerPath, $"{row.Reference.FieldPath}: {row.Failure}")));
         if (headerPlacementFailure is not null) unfiled.Add(headerPlacementFailure);
 
-        return new(plugin, problems, read.Stage == ReadStage.ShowingLastGoodRead ? read.Reason : null, unfiled.Count > 0 ? JoinFailures(unfiled) : null);
+        return new(plugin, problems, read.LaterReadFailure, unfiled.Count > 0 ? JoinFailures(unfiled) : null);
     }
 
     private static string JoinFailures(IEnumerable<string?> parts) => string.Join(" ", parts.OfType<string>());
@@ -137,7 +137,7 @@ internal static class ProblemsPanel
         RegisteredPlugin plugin, IReadOnlyList<KeyValuePair<string, string>> others, ISourceRepositoryReads? repository, string? headerPath)
     {
         if (repository is null) return new([], ReadFailures.NoModFolder(plugin.Name));
-        var path = headerPath ?? throw new InvalidOperationException($"Expected {plugin.Name}'s tree to place its header.");
+        var path = headerPath ?? throw new InvalidOperationException($"Expected {plugin.Name}'s tree, whose rows link another plugin, to place its header.");
         var header = PluginHeader.IdentityOf(plugin.Name);
         return new([.. others.Select(file => new SourceProblem(header.FormKey, null, null, path, UncheckedLinks.NoLinkInto(file.Key, file.Value)))], null);
     }

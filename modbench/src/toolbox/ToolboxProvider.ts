@@ -5,7 +5,7 @@ import { gameFolderNotFoundLine } from './gameFolderNotFoundLog';
 import { ErrorNode } from '../drivingLib/errorNode';
 import { messageLine } from '../drivingLib/messageLine';
 import { logOncePerFailure } from '../drivingLib/logOncePerFailure';
-import { rowsOf } from '../drivingLib/instanceFirstRead';
+import { rowsOf } from '../drivingLib/readStateShown';
 import { readStateOf } from '../ports/readState';
 import { instanceMessages, MESSAGE_READS, type InstanceOf, type InstanceValue, type ProgramVersion } from '../instanceLoader/instance';
 import type { PluginsTxtWhere } from '../deployment/pluginsTxtPlace';

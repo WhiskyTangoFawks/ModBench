@@ -11,6 +11,8 @@ import {
   instanceMessages, MESSAGE_READS, type LocatedDownloadedFileRow, type DownloadedFileRow, type DownloadedFileStatus, type InstanceOf, type InstanceValue,
 } from '../instanceLoader/instance';
 import { firstReadOf, type FirstRead } from '../drivingLib/instanceFirstRead';
+import { rowsOf } from '../drivingLib/readStateShown';
+import { readStateOf } from '../ports/readState';
 import { ErrorNode } from '../drivingLib/errorNode';
 import { messageLine } from '../drivingLib/messageLine';
 import type { DownloadedFileArgument } from '../drivingLib/argument';
@@ -176,7 +178,10 @@ export class DownloadsProvider implements vscode.TreeDataProvider<DownloadsTreeN
   async getChildren(element?: DownloadsTreeNode): Promise<DownloadsTreeNode[]> {
     if (element) return []; // flat list — no row has children
     await this.firstRead.settled; // never claim "no downloads" before the Instance has actually read one
-    if (this.firstRead.failure !== undefined) return [new ErrorNode(this.firstRead.failure)];
+    return rowsOf<DownloadsTreeNode>(readStateOf(this.instance), () => this.rootRows(), (reason) => new ErrorNode(reason));
+  }
+
+  private rootRows(): DownloadsTreeNode[] {
     // A folder Modbench cannot resolve is not the folder the mod manager names — no rows, so no
     // command has anything to act on (common.md, States, story 2; scoped to this view alone).
     if (this.instanceValue.downloadedFiles.kind === 'unresolved') return [new ErrorNode(this.instanceValue.downloadedFiles.reason)];

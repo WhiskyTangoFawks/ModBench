@@ -4,7 +4,7 @@ import { judgeOrder, type LootInput, type OfferedMove } from '../sortingRules/ju
 import type { UnreadableSource } from '../wire/messages';
 import { exactPluginAddressKey, OVERWRITE_ORIGIN, pluginNameKey, samePluginAddress } from '../wire/pluginAddress';
 import { pluginReason } from '../wire/reasons';
-import { readsMessage } from '../drivingLib/instanceFirstRead';
+import { readsMessage } from '../drivingLib/readStateShown';
 import { hasLanded, readStateOf, type ReadState } from '../ports/readState';
 import { pluginOriginName } from '../instanceLoader/pluginStanding';
 import { pluginCanBeEdited } from '../wire/pluginEditable';
