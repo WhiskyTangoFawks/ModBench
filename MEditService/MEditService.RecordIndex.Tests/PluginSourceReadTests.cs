@@ -888,7 +888,7 @@ public sealed class PluginSourceNoBuildHasMadeTests : IDisposable
     }
 
     [Fact]
-    public void APluginNoBuildHasMadeWhoseTreeDoesNotRead_FailsToRead_SayingWhy()
+    public void APluginNoBuildHasMadeWhosePluginSourceDoesNotRead_FailsToRead_SayingWhy()
     {
         var npcDocument = Directory.EnumerateFiles(SourceRoot, "*.json", SearchOption.AllDirectories)
             .Single(file => File.ReadAllText(file).Contains($"\"{NpcEditorId}\"", StringComparison.Ordinal));

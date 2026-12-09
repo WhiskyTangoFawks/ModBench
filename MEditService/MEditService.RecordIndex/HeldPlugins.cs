@@ -62,7 +62,7 @@ internal sealed class HeldPlugins
     public PluginMetadata? Find(PluginAddress key) =>
         Plugins.FirstOrDefault(p => PluginAddress.Comparer.Equals(p.Key, key));
 
-    /// <summary>What the adapter read of the plugin's file, held; or the failure that stopped the
+    /// <summary>What was read of the plugin's header, held; or the failure that stopped the
     /// read, with nothing held. A success clears an earlier failure.</summary>
     public Answer<PluginMetadata, LoadFailure> Open(RegisteredPlugin plugin, Registration registration, LoadOrderSnapshot loadOrder)
     {
