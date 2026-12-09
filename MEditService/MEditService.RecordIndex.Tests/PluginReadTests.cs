@@ -1631,13 +1631,12 @@ public sealed class UnreadableBinaryTests : IDisposable
     }
 
     [Fact]
-    public void ABinaryThatStillFailsToOpen_OnceItsBytesChange_PublishesStatus()
+    public void ABinaryThatStillFailsToOpenForTheSameReason_OnceItsBytesChangeToAsManyBytes_PublishesStatusWhileTheCheckRuns()
     {
         File.WriteAllText(_pluginPath, "not a plugin");
         Reconcile(Entry);
         var before = _notifications.Notifications.Count;
 
-        // As long as the first bytes, so the read fails for the same reason, and only the bytes say it is a new failure.
         File.WriteAllText(_pluginPath, "NOT A PLUGIN");
         _index.NextCheckThatMayFailUntil(() => _index.Status.Failures.Any(f => f.Name == PluginName), "the status naming the failure again");
 
