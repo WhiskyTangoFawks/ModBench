@@ -29,7 +29,7 @@ export const problemsDivision: Division<PluginProblems, SourceProblem[]> = {
   partOf: (answer, { formKey }) => problemsOf(answer, formKey),
   isEmpty: (part) => part.length === 0,
   levelOf: () => '',
-  join: (answer, parts) => ({ plugin: answer.plugin, problems: [...parts.values()].flat(), failure: answer.failure, failureKind: answer.failureKind, records: null }),
+  join: (answer, parts) => ({ plugin: answer.plugin, problems: [...parts.values()].flat(), failure: answer.failure, placementFailure: answer.placementFailure, records: null }),
 };
 
 interface FilePathsPart { paths: PluginFilePaths['paths']; scripts: PluginFilePaths['scripts']; unread: string[] }
@@ -52,7 +52,6 @@ export const filePathsDivision: Division<PluginFilePaths, FilePathsPart> = {
     scripts: [...parts.values()].flatMap((part) => part.scripts),
     unread: [...stoppedOf(answer), ...[...parts.values()].flatMap((part) => part.unread)],
     failure: answer.failure,
-    failureKind: answer.failureKind,
     records: null,
   }),
 };

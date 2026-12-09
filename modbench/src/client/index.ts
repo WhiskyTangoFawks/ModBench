@@ -6,10 +6,10 @@ export type {
   PluginToRepair, ModToVersionInGit, VersionInGitOutcome, DecompileOutcome, DecompileAndRepairOutcome, SourceFolderRequest, SourceModIn, BuildFacts, BuildMod, BuildOutcome, VersionInGitProgress, PluginMetadata, PluginDiagnosisReport, RecordSummary,
   WorldspaceSummary, WorldspaceBlock, WorldspaceSubBlock, CellSummary,
   ChildRecordSummary, DocumentName,
-  LoadOrderRefusal, PluginLoadFailure, CompareResult, CompareRecordsAnswer, RecordTypeChoice, GridPosition, WorkingTreeStatesBeneath, PluginSourceHeld,
+  LoadOrderRefusal, CompareResult, CompareRecordsAnswer, RecordTypeChoice, GridPosition, WorkingTreeStatesBeneath, PluginSourceHeld,
 } from './MEditClient';
 export type { RecordEditChangesOutcome, RecordEditEnvelope, SourceChanges, WriteRefused } from './MEditClient';
-export { isMEditGone, isRefused, loadFailuresOf, UNLIMITED_RECORDS } from './MEditClient';
+export { isMEditGone, isRefused, pluginReadStateOf, UNLIMITED_RECORDS } from './MEditClient';
 export { attachPortOf } from './attachPort';
 export { indexing } from './lateness';
 export { createMEditClient, stopMEditClient } from './HttpMEditClient';

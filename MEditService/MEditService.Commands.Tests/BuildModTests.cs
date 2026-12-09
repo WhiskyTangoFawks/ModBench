@@ -413,18 +413,51 @@ public sealed class BuildModHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task ADecompileOfALocalizedPluginMissingItsStrings_NamesTheSourceFolderItLookedIn_NotTheBuildsFolder()
+    public async Task ADecompileOfALocalizedPlugin_ReadsItsTextFromTheStringsFilesBesideItInTheSourceFolder()
     {
         await InitializedWithALocalizedPlugin();
-        var replacement = new Fallout4Mod(ModKey.FromFileName(Plugin), Fallout4Release.Fallout4) { UsingLocalization = true };
-        replacement.Doors.AddNew("ReplacingDoor").Name = new TranslatedString(Language.English, "The Other Door");
-        replacement.WriteToBinary(Path.Combine(SourceFolder, Plugin));
+        LocalizedInSource("The Other Door");
+
+        await Landed(Decompile());
+
+        Assert.Contains(SourceFilesOf(Plugin), file => File.ReadAllText(file).Contains("The Other Door", StringComparison.Ordinal));
+    }
+
+    [Fact, Kind(Kinds.Posix)]
+    public async Task ADecompileWhoseStringsFolderCannotBeListed_RefusesTheModAsUnreadable()
+    {
+        await InitializedWithALocalizedPlugin();
+        LocalizedInSource("The Other Door");
+        var strings = Path.Combine(SourceFolder, "Strings");
+        FileModes.Set(strings, "000");
+        BuildResult built;
+        try
+        {
+            built = await Build(Decompile());
+        }
+        finally
+        {
+            FileModes.Set(strings, "700");
+        }
+
+        Assert.Equal(BuildRefusal.SourceUnreadable, Assert.Single(built.Refused).Refusal);
+    }
+
+    [Fact]
+    public async Task ADecompileOfALocalizedPluginWhoseStringsTheSourceFolderLacks_IsRefusedNamingOnlyTheSourceFolder_ThoughTheGameLoadsItsOtherCopysStrings()
+    {
+        await InitializedWithALocalizedPlugin();
+        var held = _holder.Require();
+        _holder.Apply(new LoadOrderSnapshot(
+            held.DataFolderPath, held.InstanceRoot, held.GameRelease, held.Plugins, [.. held.Active.Select(plugin => plugin.Key)], [], [], [],
+            [.. Directory.GetFiles(Path.Combine(ModFolder, "Strings")).Select(HandedStrings.Stamped)], [], held.StringsLanguage));
+        LocalizedInSource("The Other Door");
         Directory.Delete(Path.Combine(SourceFolder, "Strings"), recursive: true);
 
-        var refused = Assert.Single((await Build(new ModToBuild(ModName, SourceFolder, BuildFolder, new BuildStep.Decompile([Plugin])))).Refused);
+        var refused = Assert.Single((await Build(Decompile())).Refused);
 
         Assert.Equal(BuildRefusal.NotDecompiled, refused.Refusal);
-        Assert.EndsWith($"among the files the game loads or in {SourceFolder}. Restore the file, then try again.", refused.Message);
+        Assert.EndsWith($"was not found loose or in an archive in {SourceFolder}. Restore the file, then try again.", refused.Message);
     }
 
     [Fact]
@@ -484,6 +517,15 @@ public sealed class BuildModHandlerTests : IDisposable
     private ModToBuild Copy(params string[] paths) => new(ModName, SourceFolder, ModFolder, new BuildStep.Copy(paths));
 
     private ModToBuild Compile() => new(ModName, SourceFolder, ModFolder, new BuildStep.Compile([Plugin]));
+
+    private ModToBuild Decompile() => new(ModName, SourceFolder, BuildFolder, new BuildStep.Decompile([Plugin]));
+
+    private void LocalizedInSource(string doorName)
+    {
+        var replacement = new Fallout4Mod(ModKey.FromFileName(Plugin), Fallout4Release.Fallout4) { UsingLocalization = true };
+        replacement.Doors.AddNew("ReplacingDoor").Name = new TranslatedString(Language.English, doorName);
+        replacement.WriteToBinary(Path.Combine(SourceFolder, Plugin));
+    }
 
     private ModToBuild Unpack(params ArchiveToUnpack[] archives) => new(ModName, SourceFolder, ModFolder, new BuildStep.Unpack(archives));
 

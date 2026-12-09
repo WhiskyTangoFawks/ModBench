@@ -67,6 +67,9 @@ public sealed class GitSourceAdapter(UnsavedDocuments unsaved, TimeProvider time
 
     public string FileIn(string sourceFolder, string path) => Path.Combine(sourceFolder, path);
 
+    public Answer<PluginStrings, SourceFailure> StringsBeside(string pluginPath, GameRelease release) =>
+        SourceFailure.Answer(() => SourceAdapter.StringsBeside.Of(pluginPath, release, time));
+
     public string TextOf(string sourceFolder, string path) => TextAt(FileIn(sourceFolder, path));
 
     public string TextAt(string path) => Files().ReadAllText(path);

@@ -9,7 +9,6 @@ export type ConflictAll = Schemas['ConflictAll'];
 export type ConflictThis = Schemas['ConflictThis'];
 export type FieldMetadata = Schemas['FieldMetadata'];
 export type FieldValue = Schemas['FieldValue'];
-export type PluginLoadFailure = Schemas['PluginLoadFailure'];
 export type CompareOverride = Schemas['CompareOverride'];
 export type FieldDiff = Schemas['FieldDiff'];
 export type CompareResult = Schemas['CompareResult'];

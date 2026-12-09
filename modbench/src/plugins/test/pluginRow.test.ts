@@ -4,8 +4,8 @@ vi.mock('vscode', () => import('../../test/support/vscodeHost'));
 
 import { host, EventEmitter, ThemeColor, ThemeIcon, TreeItemCheckboxState, TreeItemCollapsibleState } from '../../test/support/vscodeHost';
 import { deferred, factsOver, settle, type Shown, indexedOver, pluginsOver } from '../../test/support/pluginsOver';
-import type { PluginAddress, PluginDiagnosisReport, PluginMetadata, PluginLoadFailure, WorkingTreeStatesBeneath } from '../../client';
-import { pluginMetadataFixture, recordTypeCountFixture } from '../../test/support/fixtures';
+import type { PluginAddress, PluginDiagnosisReport, PluginMetadata, WorkingTreeStatesBeneath } from '../../client';
+import { type PluginAnswer, pluginMetadataFixture, recordTypeCountFixture } from '../../test/support/fixtures';
 import { holdsLoadOrder, holdsNoLoadOrder, changeNamesPlugin } from '../../test/support/says';
 import type { ReadFailed } from '../../wire/readFailed';
 import { settled } from '../../test/support/eventually';
@@ -16,7 +16,7 @@ import type { LastModStatuses } from '../../pluginCommands/plugins';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { status } from '../../test/support/modStatusFixture';
 import { heldA } from './factsScene';
-import { A, B, FAILED_INDEX, Facts, HELD_ELSEWHERE, INDEXING, MASTER_FLAG_LINE, RECORDS, RowScene, Tell, errorOf, failure, held, inOrder, masterFlagAfterB, missingMaster, over, rowOf } from './rowStatusScene';
+import { A, B, FAILED_INDEX, Facts, HELD_ELSEWHERE, INDEXING, MASTER_FLAG_LINE, RECORDS, RowScene, Tell, errorOf, failedFirst, failedLater, held, inOrder, masterFlagAfterB, missingMaster, over, rowOf } from './rowStatusScene';
 import { Line, SOME_MOD, Scene, heldNamed, linesOf, nameOf, scene, valueOf } from './treeScene';
 import { ADDED, DOT, MODIFIED, NOTHING, WorkingTreeState, decorationOf, worldspaceRows } from './badgeScene';
 
@@ -50,8 +50,8 @@ const diagnosis = (text: string, address = A, repairedWith: PluginAddress[] | nu
 const LOAD_AFTER_LINE = 'Warning: "A.esp" loads before "B.esp", and should load after it.';
 const A_AFTER_B = "plugins:\n  - name: 'A.esp'\n    after: ['B.esp']\n";
 const nothing: RowScene = [[A], () => Promise.resolve()];
-const reconciledWith = (overrides: Partial<PluginMetadata>): RowScene => [[A], (facts) => facts.reconciled([held(overrides)])];
-const failed: RowScene = [[A], (facts) => facts.reconciled([], { failures: [failure('Malformed record')] })];
+const reconciledWith = (overrides: PluginAnswer): RowScene => [[A], (facts) => facts.reconciled([held(overrides)])];
+const failed: RowScene = [[A], (facts) => facts.reconciled([failedFirst('Malformed record')])];
 const lackingMasters = (...ghosts: string[]): RowScene => [[A], (facts) => facts.reconciled([held({ masters: ghosts })])];
 const loadsBeforeB: RowScene = [[A, B], (facts) => facts.reconciled([held(), held(B)]), A_AFTER_B];
 const unreadable = reconciledWith({ hasParseFailure: true });
@@ -67,7 +67,7 @@ describe('the facts mEdit answers of each plugin, read at a reconcile', () => {
 
     expect(await compiled(facts)).toBe(true);
     expect(facts.output.filter((line) => line.includes('applying reconciled load order'))).toEqual([
-      '[loadOrder] applying reconciled load order to tree: 1 in the load order, 0 failed, of 1 plugins',
+      '[loadOrder] applying reconciled load order to tree: 1 read, 0 failed, of 1 plugins',
     ]);
   });
 
@@ -356,14 +356,14 @@ describe('a throw that is no failed read', () => {
     expect(facts.output.filter((line) => line.includes('the read broke'))).toHaveLength(2);
   });
 
-  it('of a re-read a newer tick superseded tells the Output, and leaves the message line to the tick', async () => {
+  it('of a re-read a hand-off superseded tells the Output, and leaves the message line to the hand-off', async () => {
     const facts = factsOver([A]);
     await facts.reconciled([heldA()]);
     const answer = deferred();
     facts.client.setQueryAnswerOnce('getPlugins', refusing('the read broke', answer.promise));
     await facts.changed([heldA()], [A]);
 
-    await facts.indexed({ indexed: [A] });
+    await facts.reconciled([heldA()]);
     answer.resolve();
     await settle();
 
@@ -430,7 +430,7 @@ describe('the status table (plugins.md, A row, Plugin)', () => {
   it('sets the icon by the first status that holds, an error landed after a warning', async () => {
     const facts = await over(malformed);
 
-    await facts.reconciled([], { failures: [failure('Malformed record')], diagnoses: [diagnosis('first')] });
+    await facts.reconciled([failedFirst('Malformed record')], { diagnoses: [diagnosis('first')] });
 
     expect((await rowOf(facts)).icon).toBe('error');
   });
@@ -439,9 +439,9 @@ describe('the status table (plugins.md, A row, Plugin)', () => {
     const facts = factsOver([B, A], { masterlist: A_AFTER_B });
 
     await facts.reconciled([
-      held({ isMaster: true, masters: ['Ghost.esm'], hasParseFailure: true, pluginSourceUnreadable: twinFolders('A.esp') }),
+      failedLater('Malformed record', { isMaster: true, masters: ['Ghost.esm'], hasParseFailure: true, pluginSourceUnreadable: twinFolders('A.esp') }),
       held(B),
-    ], { failures: [failure('Malformed record')], diagnoses: [diagnosis('first'), diagnosis('second')] });
+    ], { diagnoses: [diagnosis('first'), diagnosis('second')] });
 
     expect((await rowOf(facts)).description)
       .toBe('failed to read, 2 errors, unreadable records, plugin source unreadable, malformed, 1 warning');
@@ -499,9 +499,7 @@ describe('the status table (plugins.md, A row, Plugin)', () => {
   ])('shows nothing on %s', async (_label, address) => {
     const facts = factsOver([A, address]);
 
-    await facts.reconciled([held({ masters: ['Ghost.esm'], hasParseFailure: true })], {
-      failures: [failure('Malformed record')], diagnoses: [diagnosis('first')],
-    });
+    await facts.reconciled([failedLater('Malformed record', { masters: ['Ghost.esm'], hasParseFailure: true })], { diagnoses: [diagnosis('first')] });
 
     expect((await rowOf(facts, address)).description).toBeUndefined();
   });
@@ -513,7 +511,7 @@ describe('plugins that differ only in case', () => {
     const lower = { name: 'foo.esp', origin: 'SomeMod' };
     const facts = factsOver([upper, lower]);
 
-    await facts.reconciled([], { failures: [failure('differs from foo.esp', upper), failure('differs from Foo.esp', lower)] });
+    await facts.reconciled([failedFirst('differs from foo.esp', upper), failedFirst('differs from Foo.esp', lower)]);
 
     expect([(await rowOf(facts, upper)).tooltip, (await rowOf(facts, lower)).tooltip]).toEqual([
       expect.arrayContaining(['Failed to read: differs from foo.esp']), expect.arrayContaining(['Failed to read: differs from Foo.esp']),
@@ -553,26 +551,15 @@ describe('which statuses stay and which land (plugins.md, A row, bullets)', () =
     expect([throughTheTick, (await rowOf(facts)).description]).toEqual(['failed to read', undefined]);
   });
 
-  it('adds each tick\'s failures to the last, for the row, and replaces them for the expansion', async () => {
-    const C = { name: 'C.esp', origin: 'SomeMod' };
-    const facts = factsOver([A, B, C]);
+  it.each<[string, PluginMetadata, string | undefined]>([
+    ['fails it', failedFirst('Malformed record'), 'failed to read'],
+    ['reads it again', held(), undefined],
+  ])('shows the read state mEdit answers for a plugin a change names, when the answer %s', async (_label, answer, description) => {
+    const facts = await over(failed);
 
-    await facts.indexed({ failures: [failure('first')] });
-    await facts.indexed({ indexed: [C], failures: [failure('second', B)] });
+    await facts.changed([answer], [A]);
 
-    expect([(await rowOf(facts)).description, (await rowOf(facts, B)).description]).toEqual(['failed to read', 'failed to read']);
-    expect([await facts.expansion('A.esp'), await facts.expansion('B.esp')]).toEqual([INDEXING, errorOf('second')]);
-  });
-
-  it('expands a plugin failed in the last reconcile to its reason, and one that failed only before it to nothing', async () => {
-    const facts = factsOver([A]);
-    await facts.indexed({ failures: [failure('first')] });
-    await facts.reconciled([]);
-    const afterTheReconcile = await facts.expansion('A.esp');
-
-    await facts.reconciled([], { failures: [failure('second')] });
-
-    expect([afterTheReconcile, await facts.expansion('A.esp')]).toEqual([INDEXING, errorOf('second')]);
+    expect((await rowOf(facts)).description).toBe(description);
   });
 
   it('keeps the last diagnoses until the next scan lands, and a scan that finds nothing clears them', async () => {
@@ -641,8 +628,8 @@ describe('a name under two origins reads its own plugin', () => {
   const MOD_A = { name: 'Shared.esp', origin: 'ModA' };
   const MOD_B = { name: 'Shared.esp', origin: 'ModB' };
   const THIRD = { name: 'Shared.esp', origin: 'SomeOtherMod' };
-  const sharedAt = (origin: string, overrides: Partial<PluginMetadata> = {}) => pluginMetadataFixture({ name: 'Shared.esp', origin, hasPluginSource: true, ...overrides });
-  const bothHeld = (modB: Partial<PluginMetadata>, told = {}): Tell => (facts) => facts.reconciled([sharedAt('ModA'), sharedAt('ModB', modB)], told);
+  const sharedAt = (origin: string, overrides: PluginAnswer = {}) => pluginMetadataFixture({ name: 'Shared.esp', origin, hasPluginSource: true, ...overrides });
+  const bothHeld = (modB: PluginAnswer, told = {}): Tell => (facts) => facts.reconciled([sharedAt('ModA'), sharedAt('ModB', modB)], told);
   const CLEAN = { description: undefined, icon: undefined, tooltip: ['Shared.esp', 'ModA'], editable: true, expansion: RECORDS };
 
   it.each<[string, readonly Shown[], Tell, Record<string, unknown>]>([
@@ -650,14 +637,13 @@ describe('a name under two origins reads its own plugin', () => {
     ['read-only', [MOD_A, MOD_B], bothHeld({ isImmutable: true }), {}],
     ['unreadable records', [MOD_A, MOD_B], bothHeld({ hasParseFailure: true }), {}],
     ['a diagnosis', [MOD_A, MOD_B], bothHeld({}, { diagnoses: [diagnosis('ModB is malformed', MOD_B)] }), {}],
-    ['a failure to read', [MOD_A, MOD_B], (facts) => facts.reconciled([sharedAt('ModA')], { failures: [failure('Malformed record', MOD_B)] }), {}],
-    ['its own failure to read, the other plugin loaded', [MOD_A, MOD_B], (facts) => facts.reconciled([sharedAt('ModB')], { failures: [failure('Malformed record', MOD_A)] }),
+    ['a failure to read', [MOD_A, MOD_B], (facts) => facts.reconciled([sharedAt('ModA'), failedFirst('Malformed record', MOD_B)]), {}],
+    ['its own failure to read, the other plugin loaded', [MOD_A, MOD_B], (facts) => facts.reconciled([sharedAt('ModB'), failedFirst('Malformed record', MOD_A)]),
       { description: 'failed to read', icon: 'error', tooltip: ['Shared.esp', 'ModA', 'Failed to read: Malformed record'], editable: false, expansion: errorOf('Malformed record') }],
     ['only the other plugin held', [MOD_A, MOD_B], (facts) => facts.reconciled([sharedAt('ModB')]), { editable: false, expansion: INDEXING }],
     ['read-only and a missing master, held under a third origin', [MOD_A, THIRD],
       (facts) => facts.reconciled([sharedAt('SomeOtherMod', { isImmutable: true, masters: ['Ghost.esm'] })]), { editable: false, expansion: INDEXING }],
     ['only the other plugin indexed', [MOD_A, MOD_B], (facts) => facts.indexed({ indexed: [MOD_B] }), { editable: false, expansion: INDEXING }],
-    ['only the other plugin failed in a tick', [MOD_A, MOD_B], (facts) => facts.indexed({ failures: [failure('Malformed record', MOD_B)] }), { editable: false, expansion: INDEXING }],
   ])('is not touched by the other plugin\'s %s', async (_label, shown, tell, own) => {
     const facts = await over([shown, tell]);
 
@@ -682,7 +668,7 @@ describe('what a row shows of its plugin, as data for the agent (agent.md, Any a
   it('is each status\'s words and tooltip line, whether it is read-only, whether it is a compiled plugin, and its masters', async () => {
     const facts = factsOver([A]);
 
-    await facts.reconciled([held({ isImmutable: true, masters: ['Ghost.esm'] })], { failures: [failure('Malformed record')] });
+    await facts.reconciled([failedLater('Malformed record', { isImmutable: true, masters: ['Ghost.esm'] })]);
 
     expect(facts.agent.shown(A)).toEqual({
       statuses: [
@@ -794,16 +780,16 @@ describe('sorting-error decoration', () => {
 
   const baseThenA = (enabled: boolean) => valueOf([{ name: 'Base.esm', enabled }, { name: 'A.esp' }]);
   const needsBase = heldNamed('A.esp', { masters: ['Base.esm'] });
-  it.each<[string, InstanceValue, PluginMetadata[], PluginLoadFailure[], string | undefined]>([
+  it.each<[string, InstanceValue, PluginMetadata[], string | undefined]>([
     ['an enabled master mEdit failed to read as present, for the game loads what mEdit cannot read', baseThenA(true),
-      [needsBase], [{ name: 'Base.esm', origin: SOME_MOD, reason: 'Malformed record' }], undefined],
-    ['a master that is listed but disabled as missing', baseThenA(false), [heldNamed('Base.esm', { isMaster: true }), needsBase], [], '1 error'],
+      [failedFirst('Malformed record', { name: 'Base.esm', origin: SOME_MOD }), needsBase], undefined],
+    ['a master that is listed but disabled as missing', baseThenA(false), [heldNamed('Base.esm', { isMaster: true }), needsBase], '1 error'],
     ['a master the game loads with no line as active', valueOf(linesOf('A.esp'), { noLine: ['Base.esm'] }),
-      [heldNamed('Base.esm', { origin: 'Data/', isMaster: true }), needsBase], [], undefined],
-  ])('reads %s', async (_case, value, read, failures, description) => {
+      [heldNamed('Base.esm', { origin: 'Data/', isMaster: true }), needsBase], undefined],
+  ])('reads %s', async (_case, value, read, description) => {
     const made = scene(value);
 
-    await made.reconciled(read, { failures });
+    await made.reconciled(read);
 
     expect((await made.items())[1]?.description).toBe(description);
   });

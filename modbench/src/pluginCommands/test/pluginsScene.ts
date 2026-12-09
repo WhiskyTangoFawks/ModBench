@@ -1,15 +1,13 @@
 import type { PluginMetadata } from '../../client';
 import { fakeInstanceAdapter, readingFixture } from '../../test/support/fakeInstanceAdapter';
+import { pluginMetadataFixture } from '../../test/support/fixtures';
 import type { PluginOrderChange } from '../../instanceAdapter/instanceAdapter';
 
 export const PROFILE = 'Default';
 export const NOT_INDEXED = { getPlugins: () => Promise.reject(new Error('mEdit is indexing')) };
-export type Fact = { name: string; masters?: string[]; isBlueprint?: boolean; isMaster?: boolean; origin?: string };
+export type Fact = { name: string; masters?: string[]; isBlueprint?: boolean; isMaster?: boolean; origin?: string; header?: null };
 export const knowing = (...facts: Fact[]) => ({
-  getPlugins: () => Promise.resolve(facts.map((f): PluginMetadata => ({
-    path: `/data/${f.name}`, isLight: false, isMaster: false, isImmutable: false, inLoadOrder: true,
-    hasMatchingRecords: false, hasPluginSource: false, hasParseFailure: false, pluginSourceUnreadable: null, masters: [], isBlueprint: false, origin: 'SomeMod', ...f,
-  }))),
+  getPlugins: () => Promise.resolve(facts.map((f): PluginMetadata => pluginMetadataFixture({ hasMatchingRecords: false, ...f }))),
 });
 export const moving = (...names: string[]) => names.map((name) => ({ name, origin: 'SomeMod' }));
 export const lines = (...names: string[]) => names.map((name) => ({ name, enabled: true }));

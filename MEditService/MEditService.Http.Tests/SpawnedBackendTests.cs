@@ -125,6 +125,30 @@ public sealed class SpawnedBackendTests(SpawnedBackendTests.Spawned spawned) : I
     }
 
     [Fact]
+    public async Task AskedToExitWithItsStdin_VersionsAModInGitWhileItsStdinIsOpen()
+    {
+        const string origin = "VersionedMod";
+        using var fx = new PluginFixtureBuilder("medit-spawned-git-").WithPlugin("Versioned.esp", origin: origin).BuildScattered();
+        using var workingDirectory = new ScratchDirectory("medit-contentroot-");
+        var url = $"http://127.0.0.1:{GetFreeTcpPort()}";
+        using var process = await StartedWithPipedStdinAsync(["--urls", url, "--ExitWhenStdinCloses", "true"], workingDirectory);
+        try
+        {
+            using var client = new HttpClient { BaseAddress = new Uri(url) };
+            (await client.PutLoadOrder(fx)).EnsureSuccessStatusCode();
+
+            using var versioned = await client.VersionInGit(origin).WaitAsync(TimeSpan.FromSeconds(30));
+
+            versioned.EnsureSuccessStatusCode();
+            Assert.Empty((await versioned.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("refused").EnumerateArray());
+        }
+        finally
+        {
+            KillUnlessAlreadyExitedBetweenTheCheckAndTheKill(process);
+        }
+    }
+
+    [Fact]
     public void TheBackendsRuntimeConfig_RunsInvariantGlobalization_SoAMachineWithoutLibicuCanStartIt()
     {
         using var config = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(ApiDirectory, "MEditService.Http.runtimeconfig.json")));

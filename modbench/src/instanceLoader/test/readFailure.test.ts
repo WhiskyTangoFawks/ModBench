@@ -57,6 +57,33 @@ describe('Instance — a value that survives a bad read', () => {
     expect(failures).toHaveLength(1);
   });
 
+  it('writes one Output line per failure reason while the reads keep failing the same way, and again when the reason changes', async () => {
+    const { instance, fake, errorLines } = loader({ mods: [mod('A')] });
+    await instance.refresh();
+
+    fake.failReading('ModOrganizer.ini is half-written');
+    await instance.refresh();
+    await instance.refresh();
+    expect(errorLines).toHaveLength(1);
+
+    fake.failReading('plugins.txt is locked');
+    await instance.refresh();
+    expect(errorLines).toHaveLength(2);
+    expect(errorLines[1]).toContain('plugins.txt is locked');
+  });
+
+  it('writes the line again when the same failure returns after a read landed', async () => {
+    const { instance, fake, errorLines } = loader({ mods: [mod('A')] });
+    fake.failReading('ModOrganizer.ini is empty');
+    await instance.refresh();
+    fake.failReading(undefined);
+    await instance.refresh();
+    fake.failReading('ModOrganizer.ini is empty');
+    await instance.refresh();
+
+    expect(errorLines).toHaveLength(2);
+  });
+
   it('publishes an empty mod list, since zero mods is legal', async () => {
     const { instance, fake } = loader({ mods: [mod('A')], modFiles: new Map([['A', filesOfMod('A', 'a.dds')]]) });
     await instance.refresh();

@@ -97,12 +97,9 @@ internal sealed class HeldPlugins
     // init does, or a Localized non-compiled plugin fails instead of opening.
     private Answer<PluginMetadata, PluginFailure> Read(RegisteredPlugin plugin, Registration registration, LoadOrderSnapshot loadOrder)
     {
-        if (!_adapter.ReadContent(new ModPath(ModKey.FromFileName(plugin.Name), plugin.Path), loadOrder, plugin.Strings).Holds(out var content, out var failure))
-        {
-            _logger.LogWarning(failure.Error, "Failed to open plugin {FileName} ({Origin}): {Reason}", plugin.Name, plugin.Origin, failure.Reason);
-            return failure;
-        }
-        return PluginAnswer.Of(BuildPluginMetadata(content, plugin, registration));
+        return _adapter.ReadContent(new ModPath(ModKey.FromFileName(plugin.Name), plugin.Path), loadOrder, plugin.Strings).Holds(out var content, out var failure)
+            ? PluginAnswer.Of(BuildPluginMetadata(content, plugin, registration))
+            : failure;
     }
 
     // Republishes the snapshot readers see, so a plugin is never half-held from a reader's point of
@@ -195,9 +192,9 @@ internal sealed class HeldPlugins
     /// <summary>Lets the Indexer report a post-open failure (an indexing throw from malformed record
     /// data Mutagen can't parse) through the same channel as open failures. False when the plugin
     /// already failed for this reason.</summary>
-    internal bool SetFailure(PluginAddress key, string reason, string? diagnosis = null)
+    internal bool SetFailure(PluginAddress key, string reason)
     {
-        var failure = new PluginLoadFailure(key.Name, key.Origin, reason, diagnosis);
+        var failure = new PluginLoadFailure(key.Name, key.Origin, reason);
         lock (_mutation)
         {
             if (_loadFailures.TryGetValue(key, out var standing) && standing == failure) return false;
@@ -217,11 +214,6 @@ internal sealed class HeldPlugins
             Volatile.Write(ref _loadFailuresSnapshot, [.. _loadFailures.Values]);
             return true;
         }
-    }
-
-    internal PluginLoadFailure? FailureOf(PluginAddress key)
-    {
-        lock (_mutation) return _loadFailures.GetValueOrDefault(key);
     }
 
     /// <summary>Held, and its last read failed: a plugin the open itself failed on is not held, and

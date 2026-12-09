@@ -3,7 +3,7 @@ import { vi } from 'vitest';
 import { act } from '@testing-library/react';
 import { EXTENSION_TO_WEBVIEW, WEBVIEW_TO_EXTENSION, hasSection, isString, type EnumChoice, type ColumnStatus, type ExtensionToWebview, type FocusedCellContext, type ModRepository, type UnreadableSource, type WebviewToExtension } from '../../../src/wire/messages';
 import type { RecordPanelClient } from '../RecordPanelClient';
-import type { ColumnKey, CompareOverride, CompareResult, FieldDiff, FieldMetadata, PathHop, PluginLoadFailure, RecordEditEnvelope } from '../types';
+import type { ColumnKey, CompareOverride, CompareResult, FieldDiff, FieldMetadata, PathHop, RecordEditEnvelope } from '../types';
 import { columnKey, copyColumnKey } from '../../../src/wire/columnKey';
 
 // Nothing here imports a component: `vscode.ts` calls acquireVsCodeApi() at module load, so a
@@ -54,7 +54,8 @@ export interface FixturePlugin {
 export interface PanelOpts {
   plugins?: FixturePlugin[];
   comparisonComplete?: boolean;
-  loadFailures?: PluginLoadFailure[];
+  /** The words above the grid, as the host gives them. */
+  message?: string;
   modsByOrigin?: Record<string, ModRepository>;
   /** The column of the copy the tab's document holds. Unstated, the winning copy's, as a record
    *  opened without a plugin opens it. */
@@ -91,7 +92,7 @@ export function loaded(
     columnStatuses: opts.columnStatuses ?? {},
     modsByOrigin: opts.modsByOrigin ?? {},
     comparisonComplete: opts.comparisonComplete ?? true,
-    loadFailures: opts.loadFailures ?? [],
+    message: opts.message,
     fileColumn: opts.fileColumn === undefined
       ? result ? winnerColumn(result) : undefined
       : required(result?.overrides.map(copyColumnKey).find(key => key === opts.fileColumn), `the column ${opts.fileColumn} in the read`),

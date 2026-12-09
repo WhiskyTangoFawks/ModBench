@@ -253,7 +253,37 @@ public sealed class PluginFilePathsTests : IDisposable
     }
 
     [Fact]
-    public void ARecordTheSourceCannotPlace_IsAPlacementFailureOfThatPlugin_AndItsFilesAreEmpty()
+    public void ARecordRefusedAndUnplaced_IsUnreadWithBothReasons_OnItsRecord()
+    {
+        FormKey misplacedKey = default;
+        using var fixture = new PluginFixtureBuilder("plugin-file-paths-both-reasons")
+            .WithPlugin(Compiled.Name, mod =>
+            {
+                var misplaced = mod.TextureSets.AddNew("Misplaced");
+                misplaced.Diffuse = @"Other\Stain_d.dds";
+                misplaced.NormalOrGloss = StainPath;
+                misplacedKey = misplaced.FormKey;
+            }, origin: Compiled.Origin)
+            .BuildScattered()
+            .CompiledPlugin();
+        var entry = fixture.Plugins.Single();
+        using (var live = Indexes.Reconciled(fixture.DataFolder, fixture.Plugins))
+            entry.HandEdit(live.DocumentOf(misplacedKey.ToString(), entry.Key), @"Other\\Stain_d.dds", "Data/Stain_d.dds");
+        using var index = Indexes.Reconciled(fixture.DataFolder, fixture.Plugins);
+        var holding = Directory.EnumerateFiles(PluginSourceRoot.In(entry.ModFolderOf(), entry.Name), "*.json", SearchOption.AllDirectories)
+            .Single(file => File.ReadAllText(file).Contains("\"Misplaced\"", StringComparison.Ordinal));
+        File.Delete(holding);
+
+        var answered = Assert.Single(index.Queries.GetFilePaths(Compiled, new RecordsAsked([misplacedKey.ToString()], [])).Value());
+
+        var record = Assert.Single(answered.Records ?? throw new InvalidOperationException("Expected the record's answer."));
+        Assert.Contains(record.Unread, line => line.Contains("Diffuse:", StringComparison.Ordinal));
+        Assert.Contains(record.Unread, line => line.Contains("source holds no file for", StringComparison.Ordinal));
+        Assert.Equal(2, record.Unread.Count);
+    }
+
+    [Fact]
+    public void ARecordTheSourceCannotPlace_IsUnreadNamingWhy_AndItsFilesAreEmpty()
     {
         Build(compiled: true, Compiled);
         using var index = Indexes.Reconciled(Fixture);
@@ -262,12 +292,12 @@ public sealed class PluginFilePathsTests : IDisposable
 
         var answered = Assert.Single(index.Queries.GetFilePaths(null).Value());
         Assert.Empty(answered.Paths);
-        Assert.Contains(_holder.ToString(), answered.Failure, StringComparison.Ordinal);
-        Assert.Equal(ProblemsFailureKind.Placement, answered.FailureKind);
+        Assert.Contains(answered.Unread, line => line.Contains(_holder.ToString(), StringComparison.Ordinal));
+        Assert.Null(answered.Failure);
     }
 
     [Fact]
-    public void APluginWhosePluginSourceIsUnreadable_IsAFailureNamingWhy_AndItsFilesAreEmpty()
+    public void APluginWhosePluginSourceIsUnreadable_IsUnreadNamingWhy_AndItsFilesAreEmpty()
     {
         Build(compiled: true, Compiled);
         CopyToClaimTheFormKey(Compiled, "Other");
@@ -277,7 +307,8 @@ public sealed class PluginFilePathsTests : IDisposable
         var answered = Assert.Single(index.Queries.GetFilePaths(null).Value());
 
         Assert.Empty(answered.Paths);
-        Assert.Equal((why.Reason, ProblemsFailureKind.Placement), (answered.Failure, answered.FailureKind));
+        Assert.Equal([why.Reason], answered.Unread);
+        Assert.Null(answered.Failure);
     }
 
     [Fact]
@@ -297,7 +328,7 @@ public sealed class PluginFilePathsTests : IDisposable
     }
 
     [Fact]
-    public void APluginWhoseLaterReadFailed_IsAFailureNamingWhy_AndItsFilesAreEmpty()
+    public void APluginWhoseLaterReadFailed_KeepsTheFilesOfItsLastGoodRead_AndAFailureNamingWhy()
     {
         Build(compiled: true, Compiled);
         var notifications = new InMemoryNotificationPublisher();
@@ -309,13 +340,12 @@ public sealed class PluginFilePathsTests : IDisposable
         Waits.Reached(() => notifications.Since(before).Any(n => Announcements.PluginChanged(Fixture.Plugins.Single())(n)), "the hand-over's announcement");
 
         var answered = Assert.Single(index.Queries.GetFilePaths(null).Value());
-        Assert.Empty(answered.Paths);
-        Assert.Equal(ProblemsFailureKind.LaterRead, answered.FailureKind);
+        Assert.Equal("Textures/Decals/Stain_d.dds", Assert.Single(answered.Paths).DataPath);
         Assert.Contains("is no record document", answered.Failure, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void AskedBeforeASnapshotNoModProvidesACompiledPluginIn_IsReconciled_TheFilesAnswerThatPluginWithAFailure()
+    public void AskedBeforeASnapshotNoModProvidesACompiledPluginIn_IsReconciled_TheFilesAnswerThatPluginUnread()
     {
         Build(compiled: true, Compiled);
         var holder = new LoadOrderHolder();
@@ -335,7 +365,7 @@ public sealed class PluginFilePathsTests : IDisposable
 
         var unprovided = Assert.Single(answered ?? throw new InvalidOperationException("Expected the answer to be taken."));
         Assert.Empty(unprovided.Paths);
-        Assert.Contains("no mod folder provides it", unprovided.Failure, StringComparison.Ordinal);
-        Assert.Equal(ProblemsFailureKind.Placement, unprovided.FailureKind);
+        Assert.Contains("no mod folder provides it", Assert.Single(unprovided.Unread), StringComparison.Ordinal);
+        Assert.Null(unprovided.Failure);
     }
 }

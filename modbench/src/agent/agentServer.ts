@@ -43,7 +43,7 @@ import { TOOL_DESCRIPTIONS } from './instructions/tools';
 
 export interface AgentServerOptions {
   port: number;
-  instance: Pick<InstanceView, 'value' | 'sequence' | 'readFailure'> | undefined;
+  instance: Pick<InstanceView, 'value' | 'sequence' | 'readFailure' | 'mayBeLate'> | undefined;
   copyReads: CopyReads | undefined;
   archivedCopies: ArchivedCopies | undefined;
   mEdit: Pick<MEditClient, 'recordIndexMayBeLate' | 'recordIndexProgress' | 'refreshRecordIndexLateness' | 'resolveNames' | 'selectRows' | 'getComparison' | 'getRecordOwners' | 'getPlugins' | 'getCopyDocument' | 'getRenderedDocument' | 'programEnvironment'>;

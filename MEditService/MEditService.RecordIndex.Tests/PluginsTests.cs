@@ -30,7 +30,7 @@ public sealed class BuiltPluginHeaderTests : BuiltPluginBesideABystander
     private static readonly TimeSpan Generous = TimeSpan.FromSeconds(30);
 
     private IReadOnlyList<string>? MastersOfBuilt() =>
-        _index.Queries.GetPlugins().Value().SingleOrDefault(p => p.Name == Built)?.Masters;
+        _index.Queries.GetPlugins().Value().SingleOrDefault(p => p.Name == Built)?.Header?.Masters;
 
     private void ReadWrittenBuilt(IReadOnlyList<string> masters)
     {
@@ -178,14 +178,14 @@ public sealed class IndexedAsOnDiskTests
         using var data = new PluginFixtureBuilder("master-flag-on-disk").WithPlugin("Patch.esp", m => m.Npcs.AddNew("Npc")).Build();
         using var index = Indexes.Open(holder);
         index.Reconcile(holder, data.DataFolder, data.Plugins, GameRelease.Fallout4, data.InstanceRoot);
-        Assert.False(index.Queries.GetPlugins().Value().Single().IsMaster);
+        Assert.False(index.Queries.GetPlugins().Value().Single().Header?.IsMaster);
 
         var path = Path.Combine(data.DataFolder, "Patch.esp");
         var onDisk = Fallout4Mod.CreateFromBinary(new ModPath(ModKey.FromFileName("Patch.esp"), path), Fallout4Release.Fallout4);
         onDisk.IsMaster = true;
         onDisk.WriteToBinary(path);
 
-        index.NextCheckUntil(() => index.Queries.GetPlugins().Value().Single().IsMaster, "the master flag read from the rewritten header");
+        index.NextCheckUntil(() => index.Queries.GetPlugins().Value().Single().Header?.IsMaster == true, "the master flag read from the rewritten header");
     }
 
     [Fact]
@@ -216,7 +216,7 @@ public sealed class IndexedAsOnDiskTests
     }
 
     [Fact]
-    public void EveryPluginsIndexState_NamesAPluginMEditFailedToRead_WithItsReason()
+    public void EveryPluginsIndexState_NamesAPluginMEditFailedToRead()
     {
         var holder = new LoadOrderHolder();
         using var data = new PluginFixtureBuilder("index-of-plugins-failed").WithPlugin("Patch.esp").Build();
@@ -225,9 +225,7 @@ public sealed class IndexedAsOnDiskTests
 
         var plugin = Assert.Single(index.Queries.GetPluginsIndexing().Value());
 
-        Assert.Equal(
-            ("Patch.esp", IndexOfPluginState.Failed, index.Status.Failures.Single().Reason),
-            (plugin.Name, plugin.State, plugin.Reason));
+        Assert.Equal(("Patch.esp", IndexOfPluginState.Failed), (plugin.Name, plugin.State));
     }
 
     [Fact]

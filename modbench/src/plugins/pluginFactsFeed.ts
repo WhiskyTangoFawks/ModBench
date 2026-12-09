@@ -1,5 +1,6 @@
 import * as vscode from 'vscode';
-import type { LoadOrderRefusal, MEditClient, PluginAddress, PluginDiagnosisReport, PluginLoadFailure, PluginMetadata } from '../client';
+import { pluginReadStateOf, type LoadOrderRefusal, type MEditClient, type PluginAddress, type PluginDiagnosisReport, type PluginMetadata } from '../client';
+import { failedReason, type ReadState } from '../ports/readState';
 import { errorMessage } from '../ports/errorMessage';
 import { exactPluginAddressKey, samePluginAddress } from '../wire/pluginAddress';
 import type { NamedPlugins } from './pluginAddress';
@@ -11,7 +12,7 @@ import { judgingReads } from '../sortingRules/lootJudge';
 
 type JudgingReads = ReturnType<typeof judgingReads>;
 import type { ReadRules } from '../sortingRules/lootMetadata';
-import { answerOf, ReadFailedError } from '../wire/readFailed';
+import { answerOf, failureReason, isReadFailed, ReadFailedError, type ReadFailed } from '../wire/readFailed';
 
 /** The mEdit reads every plugin-keyed fact comes from. */
 export type PluginFactsClient = Pick<MEditClient, 'getPlugins' | 'getDiagnoses' | 'recordIndexProgress'>;
@@ -31,7 +32,7 @@ export interface PluginFactsFeedDeps {
   fileFacts: (reads: readonly FileRead[], trusted: boolean) => Promise<FileFacts>;
   /** The malformed-plugin scan's other surface, the Problems panel. */
   publishDiagnoses: (reports: PluginDiagnosisReport[]) => void;
-  /** A failed read's diagnosis, the defect in the plugin's bytes that stopped it: an error in the Problems panel. */
+  /** The Failed to read status's other surface, the Problems panel (plugins.md, Reporting, story 1). */
   publishFailedToRead: (errors: readonly PluginProblem[]) => void;
   /** The Plugin source unreadable status's other surface, the Problems panel: the errors of the plugins `named`,
    *  replacing theirs, or of every plugin. */
@@ -49,7 +50,7 @@ export interface PluginFactsFeedDeps {
 }
 
 export type PluginRowFacts = Pick<PluginFacts,
-  'expansion' | 'indexFailureMessage' | 'heldElsewhereMessage' | 'readFailureMessage' | 'noRecordMatchMessage' | 'hiddenByRecordFilter'
+  'expansion' | 'indexFailureMessage' | 'heldElsewhereMessage' | 'readFailureMessage' | 'failedReads' | 'noRecordMatchMessage' | 'hiddenByRecordFilter'
   | 'mastersOf' | 'isBlueprint' | 'blueprintPlugins' | 'shown' | 'icon' | 'description' | 'tooltipLines' | 'contextFlags' | 'repairedWith' | 'repairable' | 'conditions' | 'suggestedMoves' | 'suggestedMovesOf' | 'brokenRules' | 'sortingNotJudged'>;
 
 const refsOf = (plugins: readonly PluginAddress[]) => plugins.map(({ name, origin }) => ({ origin, filename: name }));
@@ -63,6 +64,10 @@ export class PluginFactsFeed implements vscode.Disposable {
   // Bumped by each reconcile step (a tick, a refusal, unreachable, the hand-off), so a slow read
   // answering after a newer step cannot resurrect a stale answer.
   private generation = 0;
+  // Bumped by the steps a refresh's answer is older than: the hand-off's answer, and mEdit going away.
+  private answers = 0;
+  // An answer read before a tick still says each read state, and leaves the plugins that tick held.
+  private ticks = 0;
   // Each `refresh` reads after the one before it answered, so an answer for a plugin never lands over a newer one.
   private refreshing: Promise<unknown> = Promise.resolve();
   // What the last judgement of the sorting rules to land read of files.
@@ -81,11 +86,11 @@ export class PluginFactsFeed implements vscode.Disposable {
     this.changed.dispose();
   }
 
-  /** A progressive reconcile's tick. Row status stays as the last reconcile left it until
-   *  `reconciled` lands; expansion tracks only this reload's own ticks. */
-  indexed(plugins: readonly PluginAddress[], failures: readonly PluginLoadFailure[]): void {
+  /** A progressive reconcile's tick: the plugins it indexed. Row status stays as the last answer left it. */
+  indexed(plugins: readonly PluginAddress[]): void {
     this.generation++;
-    this.facts.indexed(plugins, failures);
+    this.ticks++;
+    this.facts.indexed(plugins);
     this.changed.fire(undefined);
   }
 
@@ -104,22 +109,23 @@ export class PluginFactsFeed implements vscode.Disposable {
   /** mEdit confirmed unreachable (ADR-0002; plugins.md, States, story 3). */
   unreachable(reason: string): void {
     this.generation++;
+    this.answers++;
     this.facts.unreachable(reason);
     this.changed.fire(undefined);
   }
 
-  /** The completed reconcile's whole hand-off, in one read: which files the backend holds, and
-   *  every fact it answers about each plugin. Returns how many plugins it holds; `undefined` when
-   *  the read failed or a newer step superseded it. */
-  async reconciled(failures: readonly PluginLoadFailure[]): Promise<{ held: number; active: number; rowsGone: PluginLoadFailure[] } | undefined> {
+  /** The completed reconcile's hand-off: one read of each plugin's facts and read state. How many plugins read, failed, and
+   *  show their last good read; `undefined` when the read failed or a newer step superseded it. */
+  async reconciled(): Promise<{ read: number; failed: number; lastGood: number; active: number } | undefined> {
     const generation = ++this.generation;
+    this.answers++;
     const plugins = await this.readPlugins(undefined);
     if (generation !== this.generation) return undefined;
-    if ('failure' in plugins) return this.factsFailed(plugins.failure);
+    if (isReadFailed(plugins)) return this.factsFailed(failureReason(plugins));
     const active = this.deps.activePlugins();
     const { loot, reads } = await this.lootRules(active, false);
     if (generation !== this.generation) return undefined;
-    const rowsGone = this.facts.reconciled(plugins, failures, active, this.deps.lines(), loot);
+    this.facts.reconciled(plugins, active, this.deps.lines(), loot);
     this.landedReads = reads;
     this.deps.publishFailedToRead(this.facts.problems().failedToRead);
     this.publishSorting();
@@ -129,7 +135,12 @@ export class PluginFactsFeed implements vscode.Disposable {
     // Fire-and-forget: the hand-off must not wait on a whole-load-order scan. A failed scan is
     // ADR-0019's background tier, and retries at the next reconcile.
     void this.scanDiagnoses(generation);
-    return { held: plugins.length, active: active.length, rowsGone };
+    const states = plugins.map((p) => pluginReadStateOf(p.readState));
+    const countOf = (holds: (state: ReadState) => boolean) => states.filter(holds).length;
+    return {
+      read: countOf(({ kind }) => kind === 'landed'), failed: countOf((state) => failedReason(state) !== undefined),
+      lastGood: countOf(({ kind }) => kind === 'failedLater'), active: active.length,
+    };
   }
 
   private publishSorting(): void {
@@ -177,8 +188,7 @@ export class PluginFactsFeed implements vscode.Disposable {
     if (rejudgement !== this.rejudgements || judged !== this.facts.judgedOrder()) return;
     // ADR-0019; common.md, Reporting: a later read behind the view that failed.
     if ('threw' in read) {
-      this.deps.log(`judging the sorting rules again threw: ${read.threw}`);
-      this.facts.judgingFailed(read.threw);
+      if (this.facts.judgingFailed(read.threw)) this.deps.log(`judging the sorting rules again threw: ${read.threw}`);
       this.changed.fire(undefined);
       return;
     }
@@ -195,27 +205,35 @@ export class PluginFactsFeed implements vscode.Disposable {
   /** Re-reads the facts of the plugins named and judges again, leaving the held load order as it is.
    *  After a failed read it reads every plugin, as any may be stale. Never supersedes a hand-off. */
   refresh(named?: NamedPlugins): Promise<void> {
-    const generation = this.generation;
-    const refreshed = this.refreshing.then(() => this.refreshOnce(named, generation))
-      .catch((err: unknown) => { this.refreshThrew(errorMessage(err), generation); });
+    const answers = this.answers;
+    const refreshed = this.refreshing.then(() => this.refreshOnce(named, answers))
+      .catch((err: unknown) => { this.refreshThrew(errorMessage(err), answers); });
     this.refreshing = refreshed;
     return refreshed;
   }
 
   // ADR-0019; common.md, Reporting: a later read behind the view that failed.
-  private refreshThrew(reason: string, generation: number): void {
+  private refreshThrew(reason: string, answers: number): void {
     this.deps.log(`re-reading mEdit's facts about each plugin threw: ${reason}`);
-    if (generation === this.generation) this.factsFailed(reason);
+    if (answers !== this.answers) return;
+    this.facts.factsFailed(reason);
+    this.changed.fire(undefined);
   }
 
-  private async refreshOnce(requested: NamedPlugins, generation: number): Promise<void> {
+  private async refreshOnce(requested: NamedPlugins, answers: number): Promise<void> {
     // mEdit answers no plugin's facts while it holds no load order: before the first put, and from a restart to the next.
     if (requested?.length === 0 || this.deps.client.recordIndexProgress === undefined) return;
     const named = this.facts.factsReadFailed() ? undefined : requested;
+    const ticks = this.ticks;
     const plugins = await this.readPlugins(named);
-    if (generation !== this.generation) return;
-    if ('failure' in plugins) return this.factsFailed(plugins.failure);
-    const sortingChanged = this.facts.refreshed(plugins, named);
+    if (answers !== this.answers) return;
+    // mEdit holding no store to answer from fails no facts: a refusal or a hand-off says what it holds.
+    if (isReadFailed(plugins)) {
+      if (plugins.failed !== 'no-load-order') this.factsFailed(failureReason(plugins));
+      return;
+    }
+    const sortingChanged = this.facts.refreshed(plugins, named, ticks !== this.ticks);
+    this.deps.publishFailedToRead(this.facts.problems().failedToRead);
     this.deps.publishSourceUnreadable(this.facts.sourceUnreadableOf(named), named);
     if (this.facts.judgedOrder() !== undefined && sortingChanged) await this.rejudgeAnnouncing(named);
     else this.changed.fire(named);
@@ -233,18 +251,16 @@ export class PluginFactsFeed implements vscode.Disposable {
 
   // The plugins of the rows the tree shows, joined by (origin, filename). A failed read is never
   // swallowed into an empty list, which would read as "nothing held".
-  private async readPlugins(named: NamedPlugins): Promise<PluginMetadata[] | { failure: string }> {
-    try {
-      const shown = new Set(this.deps.shownPlugins().map(exactPluginAddressKey));
-      return answerOf(await this.deps.client.getPlugins(named)).filter((p) => shown.has(exactPluginAddressKey(p)));
-    } catch (err) {
-      if (!(err instanceof ReadFailedError)) throw err;
-      return { failure: errorMessage(err) };
-    }
+  private async readPlugins(named: NamedPlugins): Promise<PluginMetadata[] | ReadFailed> {
+    const answer = await this.deps.client.getPlugins(named);
+    if (isReadFailed(answer)) return answer;
+    const shown = new Set(this.deps.shownPlugins().map(exactPluginAddressKey));
+    return answer.filter((p) => shown.has(exactPluginAddressKey(p)));
   }
 
+  // ADR-0019; common.md, States, stories 2 and 6; Reporting, rows 1 and 2.
   private factsFailed(reason: string): undefined {
-    this.facts.factsFailed(reason);
+    if (this.facts.factsFailed(reason)) this.deps.log(`reading mEdit's facts about each plugin failed: ${reason}`);
     this.changed.fire(undefined);
     return undefined;
   }
@@ -261,7 +277,7 @@ export class PluginFactsFeed implements vscode.Disposable {
       if (!(err instanceof ReadFailedError)) throw err;
       const reason = errorMessage(err);
       if (generation !== this.generation) return;
-      this.facts.scanFailed(reason);
+      if (this.facts.scanFailed(reason)) this.deps.log(`the malformed-plugin scan failed: ${reason}`);
       this.changed.fire(undefined);
     }
   }

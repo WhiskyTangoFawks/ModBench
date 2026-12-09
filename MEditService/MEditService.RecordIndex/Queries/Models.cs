@@ -9,19 +9,15 @@ namespace MEditService.RecordIndex.Queries;
 // Problems panel and the init refusal share one vocabulary.
 public record LoadOrderDiagnosis(string Plugin, string Origin, string Text, bool Repairable);
 
-/// <summary>One plugin row as the wire shows it: the load order's facts, what reading the file told the Index, and
-/// what a filter, a parse failure and the rows' own derivation add.</summary>
+/// <summary>A plugin row on the wire: the load order's facts, what reading the file told the Index, and what a
+/// filter, a parse failure and the rows' derivation add. Each load-order plugin has one.</summary>
 public sealed record PluginResponse(
     string Name,
     string Path,
     // The load index (ADR-0013), null when the plugin is not active.
     int? LoadOrderIndex,
-    bool IsLight,
-    bool IsMaster,
-    // IsBlueprint (plugins.md, Sorting rules): the blueprint bit on a master, which the game loads after
-    // every plugin that is not one, as libloadorder does. False for every plugin of a game without blueprint plugins.
-    bool IsBlueprint,
-    IReadOnlyList<string> Masters,
+    // Null while no read of its file has opened it.
+    PluginHeaderFacts? Header,
     bool IsImmutable,
     string Origin,
     bool InLoadOrder,
@@ -32,17 +28,31 @@ public sealed record PluginResponse(
     // at all (IsImmutable tells the two apart).
     bool HasPluginSource,
     // HasParseFailure: whether this plugin holds a record Mutagen could not read. The plugin-level
-    // load failure (LoadOrderResponse.Failures) stays its own channel for a file that never indexed.
+    // load failure (LoadOrderStatus.Failures) stays its own channel for a plugin file that failed to read.
     bool HasParseFailure,
     // plugins.md, A row, Plugin: a built plugin whose records are its plugin file's because its plugin
     // source is missing or cannot be read. Null when the plugin source reads.
     UnreadableSource? PluginSourceUnreadable,
-    // common.md, States, story 6: the files that stopped its last read, while its rows are the last good read's.
-    IReadOnlyList<SourceProblem>? LaterReadFailure,
-    // The description in the plugin's header, which LOOT's version() reads. Null for a header with none.
-    string? Description = null,
+    PluginRead ReadState,
     // common.md, States, stories 2 and 6: what its rows were read from, null when the record index holds none of it.
     DerivedFrom? RowsFrom = null);
+
+/// <summary>What the plugin's header says, as its file's last open read it.</summary>
+public sealed record PluginHeaderFacts(
+    bool IsLight,
+    bool IsMaster,
+    // IsBlueprint (plugins.md, Sorting rules): the blueprint bit on a master, which the game loads after
+    // every plugin that is not one, as libloadorder does. False for every plugin of a game without blueprint plugins.
+    bool IsBlueprint,
+    IReadOnlyList<string> Masters,
+    // The description LOOT's version() reads. Null for a header with none.
+    string? Description);
+
+/// <summary>Where a plugin's read stands (common.md, States, stories 1, 2 and 6).</summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum ReadStage { NotReadYet, Read, FirstReadFailed, ShowingLastGoodRead }
+
+public sealed record PluginRead(ReadStage Stage, string? Reason);
 
 public record RecordDetail(
     string FormKey,
@@ -377,20 +387,10 @@ public sealed record SourceProblem(
         new(failure.FormKey, null, null, failure.SourceRelativePath, failure.Message);
 }
 
-/// <summary>Why a plugin's problems or file paths are not the whole answer (ADR-0019).</summary>
-[JsonConverter(typeof(JsonStringEnumConverter))]
-public enum ProblemsFailureKind
-{
-    /// <summary>Its records could not be placed on files of its source; mEdit does not log this.</summary>
-    Placement,
-    /// <summary>A later read of its source failed, so its rows are the last good read's; mEdit logs this once when it begins.</summary>
-    LaterRead,
-}
-
-/// <summary><paramref name="Failure"/> and its <paramref name="FailureKind"/> are set when the plugin's
-/// <paramref name="Problems"/> are not a clean bill (ADR-0019).</summary>
+/// <summary>Not a clean bill (ADR-0019). <paramref name="Failure"/>: why a later read failed, as the plugin's read state says.
+/// <paramref name="PlacementFailure"/>: why some problems have no place.</summary>
 public sealed record PluginProblems(
-    PluginAddress Plugin, IReadOnlyList<SourceProblem> Problems, string? Failure = null, ProblemsFailureKind? FailureKind = null,
+    PluginAddress Plugin, IReadOnlyList<SourceProblem> Problems, string? Failure = null, string? PlacementFailure = null,
     IReadOnlyList<RecordResult>? Records = null);
 
 /// <summary>The result of a record's answer that the caller holds, by its <paramref name="ResultId"/>.</summary>
@@ -411,10 +411,10 @@ public sealed record NamedFilePath(string FormKey, string FieldPath, string Sour
 /// <paramref name="SourceRelativePath"/> that holds the record.</summary>
 public sealed record NamedScript(string FormKey, string FieldPath, string SourceRelativePath, string Name);
 
-/// <summary>The paths and scripts a compiled plugin's source names. <paramref name="Unread"/>: the files its read stopped
-/// at and the copies mEdit could not read. <paramref name="Failure"/>: not the whole answer (ADR-0019).</summary>
+/// <summary>What a compiled plugin's source names. <paramref name="Unread"/>: the files its read stopped
+/// at, the copies not read or placed, and why none was placed. <paramref name="Failure"/>: why a later read failed (ADR-0019).</summary>
 public sealed record PluginFilePaths(
-    PluginAddress Plugin, IReadOnlyList<NamedFilePath> Paths, IReadOnlyList<NamedScript> Scripts, IReadOnlyList<string> Unread, string? Failure = null, ProblemsFailureKind? FailureKind = null,
+    PluginAddress Plugin, IReadOnlyList<NamedFilePath> Paths, IReadOnlyList<NamedScript> Scripts, IReadOnlyList<string> Unread, string? Failure = null,
     IReadOnlyList<RecordResult>? Records = null);
 
 /// <summary>The plugins whose masters list a plugin's file name, and those whose masters mEdit could not
@@ -432,9 +432,8 @@ public sealed record PluginIndexedState(PluginIndexing State, string? Reason = n
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum IndexOfPluginState { Pending, Indexed, Failed }
 
-/// <summary>A plugin of the load order and how far the record index has come with it. Reason and Diagnosis are set only when
-/// it failed.</summary>
-public sealed record IndexOfPlugin(string Name, string Origin, IndexOfPluginState State, string? Reason = null, string? Diagnosis = null);
+/// <summary>A plugin of the load order and how far the record index has come with it.</summary>
+public sealed record IndexOfPlugin(string Name, string Origin, IndexOfPluginState State);
 
 /// <summary>Why the filter was cleared, until another is set or cleared on purpose: it could not apply again. Reason is the
 /// database's; Sequence is the Index's projection sequence right after.</summary>

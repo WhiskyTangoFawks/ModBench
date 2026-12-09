@@ -14,8 +14,10 @@ export class FakeInstance {
   // of the sequence === 0 ("not read yet") guard passes 0 explicitly.
   sequence: number;
   readFailure: string | undefined;
+  mayBeLate = false;
   private subscribers: { readonly subscriber: InstanceSubscriber; readonly concerns: readonly (keyof InstanceValue)[] | undefined }[] = [];
   private failureListeners: (() => void)[] = [];
+  private lateListeners: (() => void)[] = [];
   constructor(initial: InstanceValue, sequence = 1) {
     this.value = initial;
     this.sequence = sequence;
@@ -41,6 +43,14 @@ export class FakeInstance {
   onReadFailure(listener: () => void) {
     this.failureListeners.push(listener);
     return { dispose: () => { this.failureListeners = this.failureListeners.filter((l) => l !== listener); } };
+  }
+  onMayBeLate(listener: () => void) {
+    this.lateListeners.push(listener);
+    return { dispose: () => { this.lateListeners = this.lateListeners.filter((l) => l !== listener); } };
+  }
+  setMayBeLate(late: boolean): void {
+    this.mayBeLate = late;
+    for (const listener of [...this.lateListeners]) listener();
   }
   // Simulates a recompute that threw: the value and sequence stay put, and the reason is held.
   fail(reason: string): void {

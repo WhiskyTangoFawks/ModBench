@@ -1,11 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { PluginLoadFailure, RecordIndexProgress } from '..';
+import type { RecordIndexProgress } from '..';
+import type { components } from '../../wire/generated/api';
 import { loadOrderStatusEventFixture } from '../../test/support/fixtures';
 import { runningMEdit, routedFetch } from './fakeMEdit';
 import { settled as until } from '../../test/support/eventually';
 import { loadOrderStatusTick, makeClient, pushableStreamResponse, readyTickThatSettlesPutLoadOrder, reopeningStreams } from './httpClientScene';
 
-const tick = (conflictsComputed: boolean, failures: PluginLoadFailure[] = [], version = 1) =>
+const tick = (conflictsComputed: boolean, failures: components['schemas']['PluginLoadFailure'][] = [], version = 1) =>
   loadOrderStatusEventFixture({ conflictsComputed, failures, version });
 
 const bad = { name: 'Bad.esp', origin: 'Mod', reason: 'truncated' };

@@ -9,29 +9,11 @@ import { INSTANCE_READ_KEY } from '../../test/support/manifest';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 
 describe('a tree\'s first-render gate', () => {
-  it('settles at once, with the failure, when the first read failed before the tree subscribed', async () => {
+  it('settles at once when the first read failed before the tree subscribed', async () => {
     const instance = new FakeInstance(instanceValueFixture(), 0);
     instance.readFailure = 'ENOENT modlist.txt';
-    const gate = firstReadOf(instance);
 
-    await gate.settled;
-
-    expect(gate.failure).toBe('ENOENT modlist.txt');
-  });
-
-  it('shows the latest failure while nothing has landed, clears when a value lands and stays clear when a later read fails', async () => {
-    const instance = new FakeInstance(instanceValueFixture(), 0);
-    const gate = firstReadOf(instance);
-
-    instance.fail('ENOENT modlist.txt');
-    await gate.settled;
-    instance.fail('EACCES plugins.txt');
-
-    expect(gate.failure).toBe('EACCES plugins.txt');
-
-    instance.publish(instanceValueFixture());
-    instance.fail('EISDIR meta.ini');
-    expect(gate.failure).toBeUndefined();
+    await expect(firstReadOf(instance).settled).resolves.toBeUndefined();
   });
 });
 

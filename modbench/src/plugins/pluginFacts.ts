@@ -1,10 +1,11 @@
-import type { LoadOrderRefusal, PluginAddress, PluginDiagnosisReport, PluginLoadFailure, PluginMetadata } from '../client';
+import { pluginReadStateOf, type LoadOrderRefusal, type PluginAddress, type PluginDiagnosisReport, type PluginMetadata } from '../client';
 import { addressOfRef, judgedFacts, type BrokenRule } from '../sortingRules/judge';
 import { judgeOrder, type LootInput, type OfferedMove } from '../sortingRules/judgeOrder';
 import type { UnreadableSource } from '../wire/messages';
 import { exactPluginAddressKey, OVERWRITE_ORIGIN, pluginNameKey, samePluginAddress } from '../wire/pluginAddress';
-import { joinedReasons, lastGoodReadMessage, pluginReason } from '../wire/reasons';
-import { messageLine } from '../drivingLib/messageLine';
+import { pluginReason } from '../wire/reasons';
+import { readsMessage } from '../drivingLib/readStateShown';
+import { failedReason, hasLanded, readStateOf, type ReadState } from '../ports/readState';
 import { pluginOriginName } from '../instanceLoader/pluginStanding';
 import { pluginCanBeEdited } from '../wire/pluginEditable';
 import { ByPluginAddress, type NamedPlugins } from './pluginAddress';
@@ -38,12 +39,15 @@ export interface PlaceFacts {
   readonly listedSourceMods: ReadonlySet<string>;
 }
 
-// A read of mEdit's facts beside the load order's own: its failure, and whether it ever answered.
+// A read of mEdit's facts beside the load order's own: how many times it answered, and its failure since.
 interface FactsRead {
   readonly what: string;
+  sequence: number;
   failure?: string;
-  answered: boolean;
 }
+
+const stateOf = ({ what, sequence, failure }: FactsRead): ReadState =>
+  readStateOf({ sequence, readFailure: failure === undefined ? undefined : `${what}: ${failure}`, mayBeLate: false });
 
 /** What a plugin row expands into: its records, the error row naming why not, or the still-indexing row. */
 export type Expansion = { kind: 'records' } | { kind: 'error'; message: string } | { kind: 'indexing' };
@@ -70,8 +74,13 @@ interface PluginRead {
   blueprint: boolean;
   parseFailure: boolean;
   description: string;
-  rowsStand: boolean;
   matches: boolean;
+}
+
+// A plugin's read state as mEdit decided it (common.md, States, stories 1, 2 and 6).
+interface PluginReadNow {
+  plugin: PluginAddress;
+  state: ReadState;
 }
 
 const sourceUnreadableOf = (p: PluginMetadata): SourceUnreadableProblem | undefined => p.pluginSourceUnreadable == null ? undefined : {
@@ -79,15 +88,13 @@ const sourceUnreadableOf = (p: PluginMetadata): SourceUnreadableProblem | undefi
   paths: p.pluginSourceUnreadable.paths,
 };
 
-const laterFailureOf = (p: PluginMetadata): string | undefined => p.laterReadFailure == null ? undefined
-  : pluginReason(p, joinedReasons(p.laterReadFailure.map((f) => `${f.sourceRelativePath}: ${f.message}`)));
-
-const readOf = (p: PluginMetadata): PluginRead => ({
+// A plugin no read has opened has no header, and no facts but its read state.
+const readOf = ({ header, ...p }: PluginMetadata): PluginRead | undefined => header == null ? undefined : {
   filename: p.name, origin: p.origin, readOnly: !pluginCanBeEdited(p), compiledPlugin: p.hasPluginSource,
   sourceUnreadable: p.pluginSourceUnreadable ?? undefined, parseFailure: p.hasParseFailure,
-  masters: p.masters, master: p.isMaster, blueprint: p.isBlueprint, description: p.description ?? '',
-  rowsStand: p.rowsFrom != null, matches: p.hasMatchingRecords,
-});
+  masters: header.masters, master: header.isMaster, blueprint: header.isBlueprint, description: header.description ?? '',
+  matches: p.hasMatchingRecords,
+};
 
 // What the sorting rules judge of a plugin.
 const judged = (read: PluginRead | undefined): string | undefined => read && JSON.stringify([read.masters, read.master, read.blueprint, read.description]);
@@ -133,8 +140,8 @@ export function placeOf(origin: string, { modOfOrigin, listedSourceMods }: Place
 /** mEdit's answers about each plugin, joined by (origin, filename), and the status each row
  *  shows from them (plugins.md, A row). */
 export class PluginFacts {
+  // The plugins whose records a row expands into: as the newest tick indexed them, or as the newest answer read them.
   private held = new ByPluginAddress<true>();
-  private rowsStoodAtLastReconcile = new ByPluginAddress<true>();
   private answers = new Map<string, PluginMetadata>();
   private reads = new ByPluginAddress<PluginRead>();
   private blueprints = 0;
@@ -152,24 +159,16 @@ export class PluginFacts {
   private diagnoses = new ByPluginAddress<PluginDiagnosisReport[]>();
   private diagnosisReports: PluginDiagnosisReport[] = [];
   private notRestoredFrom = new ByPluginAddress<string>();
-  // Row status only, no blink: merges across a reload's ticks and persists until `reconciled`
-  // lands the new answer.
-  private loadFailures = new ByPluginAddress<PluginLoadFailure>();
-  // Children expansion only: this reload's own ticks, replaced wholesale each time, so a plugin
-  // not yet reached reads as still indexing, never a stale failure from before the reload began.
-  private reachableFailures = new ByPluginAddress<PluginLoadFailure>();
   private expansionOverride?: ExpansionOverride;
   private indexFailure?: string;
-  private laterFailures = new ByPluginAddress<string>();
-  private readonly factsRead: FactsRead = { what: "mEdit's facts about each plugin", answered: false };
-  private readonly scanRead: FactsRead = { what: 'the malformed-plugin scan', answered: false };
-  private readonly judgingRead: FactsRead = { what: 'the files the sorting rules judge', answered: false };
+  private readStates = new ByPluginAddress<PluginReadNow>();
+  private readonly factsRead: FactsRead = { what: "mEdit's facts about each plugin", sequence: 0 };
+  private readonly scanRead: FactsRead = { what: 'the malformed-plugin scan', sequence: 0 };
+  private readonly judgingRead: FactsRead = { what: 'the files the sorting rules judge', sequence: 0 };
 
   /** A progressive reconcile's tick. */
-  indexed(plugins: readonly PluginAddress[], failures: readonly PluginLoadFailure[]): void {
+  indexed(plugins: readonly PluginAddress[]): void {
     this.held = heldSet(plugins);
-    this.reachableFailures = indexLoadFailures(failures);
-    indexLoadFailures(failures, this.loadFailures);
     this.clearOverride();
   }
 
@@ -189,20 +188,15 @@ export class PluginFacts {
     this.indexFailure = undefined;
   }
 
-  /** The completed reconcile's hand-off: the plugins mEdit holds, their facts and failures, the active plugins in the
-   *  view's order, and every plugins.txt line. Names each failure that took away rows that stood (common.md, Reporting). */
-  reconciled(plugins: readonly PluginMetadata[], failures: readonly PluginLoadFailure[], activeOrder: readonly PluginAddress[], lines: readonly PluginAddress[], loot: LootInput = NO_LOOT_RULES): PluginLoadFailure[] {
-    this.held = heldSet(plugins);
-    this.loadFailures = indexLoadFailures(failures);
-    this.reachableFailures = this.loadFailures;
+  /** The completed reconcile's hand-off: every plugin's facts and read state, the active plugins in the view's order, and
+   *  every plugins.txt line. */
+  reconciled(plugins: readonly PluginMetadata[], activeOrder: readonly PluginAddress[], lines: readonly PluginAddress[], loot: LootInput = NO_LOOT_RULES): void {
+    this.held = new ByPluginAddress<true>();
     this.clearOverride();
     this.refreshed(plugins);
     this.judgedActiveOrder = activeOrder;
     this.lineOrder = lines;
     this.judgeSorting(activeOrder, loot);
-    const rowsGone = failures.filter((f) => this.rowsStoodAtLastReconcile.has(f) && !this.rowsStand(f));
-    this.rowsStoodAtLastReconcile = heldSet(plugins.filter((p) => p.rowsFrom != null));
-    return rowsGone;
   }
 
   /** The sorting rules judged again over the order the last reconcile judged, because LOOT's rules changed, and
@@ -245,26 +239,28 @@ export class PluginFacts {
     return this.judgedActiveOrder;
   }
 
-  /** The facts alone, leaving the held plugins and the sorting statuses as the last reconcile
-   *  judged them. `asked` is the plugins the answer covers. Whether what the sorting rules judge changed. */
-  refreshed(plugins: readonly PluginMetadata[], asked?: NamedPlugins): boolean {
+  /** The facts and read states alone, leaving the sorting statuses as the last reconcile judged them. `asked`: the
+   *  plugins the answer covers. One `readBeforeATick` leaves `held` as that tick set it. Whether what the sorting rules judge changed. */
+  refreshed(plugins: readonly PluginMetadata[], asked?: NamedPlugins, readBeforeATick = false): boolean {
     answered(this.factsRead);
     this.matchesForgotten = false;
     const named = new Map([...asked ?? this.answers.values(), ...plugins].map((address) => [exactPluginAddressKey(address), address] as const));
     for (const key of named.keys()) this.answers.delete(key);
     for (const p of plugins) this.answers.set(exactPluginAddressKey(p), p);
-    return [...named.values()].map((address) => this.derive(address)).some(Boolean);
+    return [...named.values()].map((address) => this.derive(address, readBeforeATick)).some(Boolean);
   }
 
   // The plugin's read, and its part of each join over every read, each in its place. Whether what the sorting rules judge of it changed.
-  private derive(address: PluginAddress): boolean {
+  private derive(address: PluginAddress, readBeforeATick: boolean): boolean {
     const was = this.reads.get(address);
     const p = this.answers.get(exactPluginAddressKey(address));
     const read = p && readOf(p);
     this.reads.put(address, read);
     this.matching.put(address, read?.matches === true ? true : undefined);
     this.sourceUnreadableProblems.put(address, p && sourceUnreadableOf(p));
-    this.laterFailures.put(address, p && laterFailureOf(p));
+    const state = p && pluginReadStateOf(p.readState);
+    this.readStates.put(address, state && { plugin: address, state });
+    if (!readBeforeATick) this.held.put(address, state && hasLanded(state) ? true : undefined);
     if ((was?.blueprint === true) !== (read?.blueprint === true)) this.blueprints++;
     return judged(was) !== judged(read);
   }
@@ -328,10 +324,10 @@ export class PluginFacts {
   }
 
   /** mEdit's facts about each plugin could not be read: a row not held expands to the error row
-   *  naming why, and the last answer stays. */
-  factsFailed(reason: string): void {
+   *  naming why, and the last answer stays. Whether the reason is new. */
+  factsFailed(reason: string): boolean {
     this.unreachable(reason);
-    this.factsRead.failure = reason;
+    return failed(this.factsRead, reason);
   }
 
   /** Whether the last read of the files the sorting rules judge failed. */
@@ -339,9 +335,9 @@ export class PluginFacts {
     return this.judgingRead.failure !== undefined;
   }
 
-  /** The files the sorting rules judge could not be read; the last judgement stays. */
-  judgingFailed(reason: string): void {
-    this.judgingRead.failure = reason;
+  /** The files the sorting rules judge could not be read; the last judgement stays. Whether the reason is new. */
+  judgingFailed(reason: string): boolean {
+    return failed(this.judgingRead, reason);
   }
 
   /** The malformed-plugin scan's answer, replacing the last. */
@@ -352,9 +348,9 @@ export class PluginFacts {
     for (const r of reports) this.diagnoses.append({ name: r.plugin, origin: r.origin }, r);
   }
 
-  /** The malformed-plugin scan could not be read; the last answer stays. */
-  scanFailed(reason: string): void {
-    this.scanRead.failure = reason;
+  /** The malformed-plugin scan could not be read; the last answer stays. Whether the reason is new. */
+  scanFailed(reason: string): boolean {
+    return failed(this.scanRead, reason);
   }
 
   /** Each plugin a mod's manifest names that is not restored, with that mod, replacing the last. */
@@ -372,31 +368,35 @@ export class PluginFacts {
     return this.held.has(address);
   }
 
-  private rowsStand(address: PluginAddress): boolean {
-    return this.reads.get(address)?.rowsStand === true;
+  private readStateOf(address: PluginAddress): ReadState {
+    return this.readStates.get(address)?.state ?? { kind: 'unread', late: false };
   }
 
   /** What expanding the plugin's row shows, in precedence order (plugins.md, States, stories 2-4
-   *  and 6). */
+   *  and 6). A failed read leaves standing rows a tick does not name (common.md, States, story 6). */
   expansion(address: PluginAddress): Expansion {
     if (this.expansionOverride?.scope === 'everyRow') return { kind: 'error', message: this.expansionOverride.message };
-    const failure = this.reachableFailures.get(address)?.reason;
-    if (failure !== undefined) return this.rowsStand(address) ? { kind: 'records' } : { kind: 'error', message: failure };
-    if (this.isHeld(address)) return { kind: 'records' };
+    const read = this.readStateOf(address);
+    if (this.isHeld(address) || read.kind === 'failedLater') return { kind: 'records' };
+    if (read.kind === 'failedFirst') return { kind: 'error', message: read.reason };
     if (this.expansionOverride !== undefined) return { kind: 'error', message: this.expansionOverride.message };
     return { kind: 'indexing' };
   }
 
-  /** The message line's part for every read that failed, the instance's own among them
-   *  (common.md, States, stories 2 and 6). */
-  readFailureMessage(instanceReadFailure?: string): string | undefined {
-    const failed = [this.factsRead, this.scanRead, this.judgingRead].filter((read) => read.failure !== undefined);
-    const said = (read: FactsRead) => `${read.what}: ${read.failure}`;
-    const failedWithRows = this.loadFailures.values().filter((f) => this.rowsStand(f)).map((f) => pluginReason(f, f.reason));
-    const lastGood = [instanceReadFailure, ...this.laterFailures.values(), ...failedWithRows, ...failed.filter((read) => read.answered).map(said)]
-      .filter((reason) => reason !== undefined);
-    const neverAnswered = failed.filter((read) => !read.answered).map(said);
-    return messageLine(lastGoodReadMessage(lastGood), neverAnswered.length === 0 ? undefined : `Failed to load: ${joinedReasons(neverAnswered)}`);
+  /** The message line's part for the reads behind the view: the instance's, when given, each plugin's, and each read of
+   *  mEdit's facts (common.md, States, stories 2 and 6). */
+  readFailureMessage(instance?: ReadState): string | undefined {
+    const plugins = this.readStates.values().map(({ plugin, state }): ReadState => (state.kind === 'failedLater' ? { ...state, reason: pluginReason(plugin, state.reason) } : state));
+    return readsMessage([...instance === undefined ? [] : [instance], ...plugins], [this.factsRead, this.scanRead, this.judgingRead].map(stateOf));
+  }
+
+  /** Each plugin whose read failed, why, and whether it shows its last good read: a line in the Output each (common.md,
+   *  States, stories 2 and 6). */
+  failedReads(): { plugin: PluginAddress; reason: string; later: boolean }[] {
+    return this.readStates.values().flatMap(({ plugin, state }) => {
+      const reason = failedReason(state);
+      return reason === undefined ? [] : [{ plugin, reason, later: state.kind === 'failedLater' }];
+    });
   }
 
   /** The failed index (plugins.md, States 6). */
@@ -425,7 +425,7 @@ export class PluginFacts {
     const read = this.reads.get(address);
     return [
       notRestored(this.notRestoredFrom.get(address)),
-      failedToRead(this.loadFailures.get(address)?.reason),
+      failedToRead(failedReason(this.readStateOf(address))),
       sortingStatus('sortingErrors', this.brokenAt(address, 'error')),
       unreadableRecords(read?.parseFailure === true),
       sourceUnreadable(read?.sourceUnreadable),
@@ -510,26 +510,27 @@ export class PluginFacts {
       sortingErrors: this.sortingProblems('error'),
       sortingWarnings: this.sortingProblems('warning'),
       sortingInfo: this.sortingProblems('info'),
-      failedToRead: this.loadFailures.values().flatMap(({ name, origin, diagnosis }) =>
-        diagnosis == null ? [] : [{ plugin: name, origin, text: diagnosis }]),
+      failedToRead: this.readStates.values().flatMap(({ plugin, state }) => {
+        const reason = failedReason(state);
+        return reason === undefined ? [] : [{ plugin: plugin.name, origin: plugin.origin, text: reason }];
+      }),
     };
   }
 }
 
 function answered(read: FactsRead): void {
   read.failure = undefined;
-  read.answered = true;
+  read.sequence++;
+}
+
+function failed(read: FactsRead, reason: string): boolean {
+  const fresh = read.failure !== reason;
+  read.failure = reason;
+  return fresh;
 }
 
 function heldSet(plugins: readonly PluginAddress[]): ByPluginAddress<true> {
   const held = new ByPluginAddress<true>();
   for (const plugin of plugins) held.set(plugin, true);
   return held;
-}
-
-function indexLoadFailures(
-  failures: readonly PluginLoadFailure[], byAddress = new ByPluginAddress<PluginLoadFailure>(),
-): ByPluginAddress<PluginLoadFailure> {
-  for (const f of failures) byAddress.set(f, f);
-  return byAddress;
 }

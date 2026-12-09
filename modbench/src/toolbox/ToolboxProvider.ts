@@ -5,6 +5,8 @@ import { gameFolderNotFoundLine } from './gameFolderNotFoundLog';
 import { ErrorNode } from '../drivingLib/errorNode';
 import { messageLine } from '../drivingLib/messageLine';
 import { logOncePerFailure } from '../drivingLib/logOncePerFailure';
+import { rowsOf } from '../drivingLib/readStateShown';
+import { readStateOf } from '../ports/readState';
 import { instanceMessages, MESSAGE_READS, type InstanceOf, type InstanceValue, type ProgramVersion } from '../instanceLoader/instance';
 import type { PluginsTxtWhere } from '../deployment/pluginsTxtPlace';
 import { deploymentFolderOf, type DeploymentFolderSetting } from '../instanceCommands/deploy';
@@ -150,9 +152,6 @@ export class ToolboxProvider implements vscode.TreeDataProvider<vscode.TreeItem>
   getChildren(element?: vscode.TreeItem): vscode.TreeItem[] {
     if (element || !this.deps.instance) return [];
     const { instance, deploymentFolder } = this.deps;
-    if (instance.sequence === 0) {
-      return instance.readFailure === undefined ? [] : [new ErrorNode(instance.readFailure)];
-    }
-    return [gameRow(instance.value), profileRow(instance.value), modlistRow(instance.value), deploymentRow(deploymentFolder)];
+    return rowsOf(readStateOf(instance), () => [gameRow(instance.value), profileRow(instance.value), modlistRow(instance.value), deploymentRow(deploymentFolder)], (reason) => new ErrorNode(reason));
   }
 }

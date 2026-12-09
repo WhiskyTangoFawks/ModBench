@@ -430,7 +430,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Every plugin of the load order held, and whether the record index holds its rows yet, or failed to read it with the reason: GET /plugins lists only the plugins opened. */
+        /** @description Every plugin of the load order held, and whether the record index holds its rows yet, or failed to read it. */
         get: operations["GetPluginsIndexing"];
         put?: never;
         post?: never;
@@ -1802,8 +1802,6 @@ export interface components {
             name: string;
             origin: string;
             state: components["schemas"]["IndexOfPluginState"];
-            reason?: string | null;
-            diagnosis?: string | null;
         };
         /** @enum {string} */
         IndexOfPluginState: "Pending" | "Indexed" | "Failed";
@@ -2008,8 +2006,14 @@ export interface components {
             scripts: components["schemas"]["NamedScript"][];
             unread: string[];
             failure?: string | null;
-            failureKind?: components["schemas"]["ProblemsFailureKind"] | null;
             records?: components["schemas"]["RecordResult"][] | null;
+        };
+        PluginHeaderFacts: {
+            isLight: boolean;
+            isMaster: boolean;
+            isBlueprint: boolean;
+            masters: string[];
+            description?: string | null;
         };
         PluginIndexedState: {
             state: components["schemas"]["PluginIndexing"];
@@ -2021,7 +2025,6 @@ export interface components {
             name: string;
             origin: string;
             reason: string;
-            diagnosis?: string | null;
         };
         PluginPlace: {
             name: string;
@@ -2032,7 +2035,7 @@ export interface components {
             plugin: components["schemas"]["PluginAddress"];
             problems: components["schemas"]["SourceProblem"][];
             failure?: string | null;
-            failureKind?: components["schemas"]["ProblemsFailureKind"] | null;
+            placementFailure?: string | null;
             records?: components["schemas"]["RecordResult"][] | null;
         };
         /** @enum {string} */
@@ -2042,6 +2045,10 @@ export interface components {
             mod?: string | null;
             folder?: string | null;
             sourceFolder?: string | null;
+        };
+        PluginRead: {
+            stage: components["schemas"]["ReadStage"];
+            reason?: string | null;
         };
         PluginRecordTypeCount: {
             type: string;
@@ -2057,10 +2064,7 @@ export interface components {
             path: string;
             /** Format: int32 */
             loadOrderIndex?: number | null;
-            isLight: boolean;
-            isMaster: boolean;
-            isBlueprint: boolean;
-            masters: string[];
+            header?: components["schemas"]["PluginHeaderFacts"] | null;
             isImmutable: boolean;
             origin: string;
             inLoadOrder: boolean;
@@ -2068,8 +2072,7 @@ export interface components {
             hasPluginSource: boolean;
             hasParseFailure: boolean;
             pluginSourceUnreadable?: components["schemas"]["UnreadableSource"] | null;
-            laterReadFailure?: components["schemas"]["SourceProblem"][] | null;
-            description?: string | null;
+            readState: components["schemas"]["PluginRead"];
             rowsFrom?: components["schemas"]["DerivedFrom"] | null;
         };
         PluginSourceHeld: {
@@ -2096,12 +2099,12 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** @enum {string} */
-        ProblemsFailureKind: "Placement" | "LaterRead";
         PutLoadOrderApplied: {
             /** Format: int64 */
             version: number;
         };
+        /** @enum {string} */
+        ReadStage: "NotReadYet" | "Read" | "FirstReadFailed" | "ShowingLastGoodRead";
         RebuildIndexRequest: {
             instanceRoot: string;
             gameRelease: string;

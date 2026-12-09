@@ -1,5 +1,6 @@
 import type { Message } from '../ports/phrase';
 import type { OwnWrite } from '../ports/writeSink';
+import type { ReadState } from '../ports/readState';
 import type { ProgramEnvironment } from '../ports/programEnvironment';
 import type { components } from '../wire/generated/api';
 import {
@@ -7,7 +8,7 @@ import {
   type WorldspaceSummary, type WorldspaceBlocks, type WorldspaceBlock, type WorldspaceSubBlock,
   type CellChildRecords, type CellSummary,
   type ChildRecordSummary, type ContainerChildSummary, type RecordSummary, type LoadOrderStatus, type LoadOrderRefusal,
-  type PluginLoadFailure, type CompareResult, type CompareRecordsAnswer, type CopyText,
+  type CompareResult, type CompareRecordsAnswer, type CopyText,
 } from './apiClient';
 import type { RecordEditEnvelope } from '../wire/messages';
 import type { PluginAddress, SourceModIn } from '../wire/pluginAddress';
@@ -130,10 +131,14 @@ export type PluginSourceHeld = components['schemas']['PluginSourceHeld'];
 /** A plugin of the load order and how far the record index has come with it. */
 export type IndexOfPlugin = components['schemas']['IndexOfPlugin'];
 
-/** The plugins the record index failed to read, with why. */
-export function loadFailuresOf(indexing: readonly IndexOfPlugin[]): PluginLoadFailure[] {
-  return indexing.flatMap(({ name, origin, state, reason, diagnosis }) =>
-    state === 'Failed' ? [{ name, origin, reason: reason ?? '', ...(diagnosis == null ? {} : { diagnosis }) }] : []);
+/** A plugin's read state as mEdit decided it, reason included, as the one rule reads a read's state. */
+export function pluginReadStateOf({ stage, reason }: PluginMetadata['readState']): ReadState {
+  switch (stage) {
+    case 'NotReadYet': return { kind: 'unread', late: false };
+    case 'Read': return { kind: 'landed', late: false };
+    case 'FirstReadFailed': return { kind: 'failedFirst', reason: reason ?? '', late: false };
+    case 'ShowingLastGoodRead': return { kind: 'failedLater', reason: reason ?? '', late: false };
+  }
 }
 
 /** Why mEdit cleared the filter from `source`, until another is set or cleared on purpose. */
@@ -505,5 +510,5 @@ export type {
   PluginMetadata, PluginDiagnosisReport,
   RecordSummary, WorldspaceSummary, WorldspaceBlocks, WorldspaceBlock, WorldspaceSubBlock,
   CellChildRecords, CellSummary, ChildRecordSummary, ContainerChildSummary,
-  LoadOrderRefusal, PluginLoadFailure, CompareResult, CompareRecordsAnswer,
+  LoadOrderRefusal, CompareResult, CompareRecordsAnswer,
 };

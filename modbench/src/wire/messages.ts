@@ -2,7 +2,6 @@ import type { components } from './generated/api';
 import type { PluginAddress } from './pluginAddress';
 import type { ArgumentOf } from './argument';
 import type { ColumnKey } from './columnKey';
-import type { ReadFailed } from './readFailed';
 
 export const EXTENSION_TO_WEBVIEW = {
   LOAD_RECORD: 'loadRecord',
@@ -22,6 +21,8 @@ export const EXTENSION_TO_WEBVIEW = {
   SHOW_COLUMNS: 'showColumns',
   // A mod's repository state changed in the instance: the origins the tab showed, read again.
   MODS_CHANGED: 'modsChanged',
+  // The record panel may be late: its instance or the record index may be (common.md, States 11).
+  MAY_BE_LATE: 'mayBeLate',
   // The lens Collapse No Conflict is in, for every record panel (editor.md, Menus and keys).
   COLLAPSE_NO_CONFLICT: 'collapseNoConflict',
 } as const;
@@ -245,10 +246,10 @@ export type ModRepository = 'sourceMod' | 'nonSourceMod';
 export type RecordLoadAnswer =
   | ({
       ok: true;
-      plugins: components['schemas']['PluginResponse'][] | null;
+      plugins: Omit<components['schemas']['PluginResponse'], 'header' | 'readState'>[] | null;
       comparisonComplete: boolean;
-      // The plugins mEdit cannot read, as the Plugins tree is told them.
-      loadFailures: components['schemas']['PluginLoadFailure'][];
+      // The words above the grid: the last good read, when a shown plugin mEdit cannot read has one.
+      message?: string;
       documentPlugin: PluginAddress;
       // The repository state of each origin in the comparison that names a mod, read from the
       // instance. An origin in no mod is absent.
@@ -259,7 +260,7 @@ export type RecordLoadAnswer =
       // Each column that has a status, by its column key; a column the game uses and the user can edit has none.
       columnStatuses: Record<string, ColumnStatus>;
     } & RecordRead)
-  | { ok: false; failure: ReadFailed };
+  | { ok: false; reason: string; message?: string };
 
 /** What the read gave: the comparison, or the records held by no plugin at all (editor.md, States, story 4)
  *  with mEdit's word on each copy only the plugin it names lacks (story 2). */
@@ -276,7 +277,11 @@ export type ExtensionToWebview =
   | { type: typeof EXTENSION_TO_WEBVIEW.PASTE_INTO_CELL; text: string }
   | { type: typeof EXTENSION_TO_WEBVIEW.SHOW_COLUMNS; columns: RecordCopy[] }
   | { type: typeof EXTENSION_TO_WEBVIEW.MODS_CHANGED; modsByOrigin: Record<string, ModRepository> }
+  | { type: typeof EXTENSION_TO_WEBVIEW.MAY_BE_LATE; late: boolean }
   | { type: typeof EXTENSION_TO_WEBVIEW.COLLAPSE_NO_CONFLICT; lens: 'off' | 'on' | 'again' };
+
+/** The record panel's and the conflict table's lateness flag (common.md, States, story 11). */
+export const mayBeLateMessage = (late: boolean): ExtensionToWebview => ({ type: EXTENSION_TO_WEBVIEW.MAY_BE_LATE, late });
 
 export function isString(value: unknown): value is string {
   return typeof value === 'string';

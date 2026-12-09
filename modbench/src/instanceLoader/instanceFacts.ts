@@ -35,3 +35,7 @@ export const NO_INSTANCE_FACTS: InstanceFacts = {
   onChange: () => ({ dispose: () => undefined }),
   refresh: () => Promise.resolve(),
 };
+
+/** The instance the editor reads for refresh and lateness; with none open, nothing is late. */
+export const instanceOrNone = (instance: Instance | undefined): Pick<Instance, 'refresh' | 'mayBeLate' | 'onMayBeLate'> =>
+  instance ?? { refresh: () => Promise.resolve(), mayBeLate: false, onMayBeLate: () => ({ dispose: () => undefined }) };

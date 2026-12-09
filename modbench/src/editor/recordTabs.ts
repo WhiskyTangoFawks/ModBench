@@ -23,13 +23,13 @@ export class RecordTabs implements Iterable<RecordTab> {
   open(panel: TabPanel, document: vscode.Uri): RecordTab {
     const tab = new RecordTab(panel, document, { closed: (closed) => { this.close(closed); } });
     this.tabs.add(tab);
-    if (this.collapsingNoConflict) tab.postOnceListening(this.noConflictMessage('on'));
+    if (this.collapsingNoConflict) tab.postOnceListening(() => this.noConflictMessage('on'));
     return tab;
   }
 
   collapseNoConflict(collapse: boolean): void {
     this.collapsingNoConflict = collapse;
-    for (const tab of this.tabs) tab.postOnceListening(this.noConflictMessage(this.collapsingNoConflict ? 'again' : 'off'));
+    for (const tab of this.tabs) tab.postOnceListening(() => this.noConflictMessage(this.collapsingNoConflict ? 'again' : 'off'));
   }
 
   /** The record tab last in focus; none once it closes. */

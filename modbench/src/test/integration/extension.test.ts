@@ -8,7 +8,8 @@ import { before, after, afterEach, beforeEach, describe, it } from 'mocha';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
-import type { CompareResult, PluginMetadata, PluginProblems } from '../../client';
+import type { CompareResult, PluginProblems } from '../../client';
+import type { components } from '../../wire/generated/api';
 import { present } from '../../ports/present';
 import type { ReferencesViewInput } from '../../drivingLib/referencesView';
 import { PLUGIN_SOURCE_GLOB } from '../../instanceAdapter/instanceAdapter';
@@ -79,10 +80,10 @@ async function holdPluginsTxt(text: string): Promise<void> {
   });
 }
 
-type MockPlugin = PluginMetadata;
-function mockPlugin(over: Partial<PluginMetadata> & Pick<PluginMetadata, 'name' | 'path' | 'origin' | 'inLoadOrder'>): MockPlugin {
+type MockPlugin = components['schemas']['PluginResponse'];
+function mockPlugin(over: Partial<MockPlugin> & Pick<MockPlugin, 'name' | 'path' | 'origin' | 'inLoadOrder'>): MockPlugin {
   return {
-    isLight: false, isMaster: false, isBlueprint: false, masters: [], isImmutable: false,
+    header: { isLight: false, isMaster: false, isBlueprint: false, masters: [] }, readState: { stage: 'Read' }, isImmutable: false,
     hasMatchingRecords: true,
     hasPluginSource: false,
     hasParseFailure: false,

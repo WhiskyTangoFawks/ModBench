@@ -18,8 +18,10 @@ beforeEach(() => {
   state.loadOrder = fakeLoadOrder();
 });
 
-export const makeEditor = (client = new InMemoryMEditClient(), recordViewIds = [] as readonly string[], modFacts = NO_MODS) =>
-  editorOver({ meditClient: client, recordViewIds, modFacts, loadOrder: state.loadOrder });
+export const makeEditor = (
+  client = new InMemoryMEditClient(), recordViewIds = [] as readonly string[], modFacts = NO_MODS,
+  instance?: NonNullable<Parameters<typeof editorOver>[0]>['instance'], lateness?: NonNullable<Parameters<typeof editorOver>[0]>['lateness'],
+) => editorOver({ meditClient: client, recordViewIds, modFacts, loadOrder: state.loadOrder, instance, lateness });
 
 export const comparisonsAsked = (client: InMemoryMEditClient) =>
   client.calls.filter(({ method }) => method === 'getComparison').map(({ args }) => args);

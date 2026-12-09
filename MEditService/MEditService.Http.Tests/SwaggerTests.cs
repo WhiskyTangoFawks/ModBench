@@ -209,9 +209,8 @@ public sealed class SwaggerSchemaTests
         "PluginResponse",
         new[]
         {
-            "name", "path", "isLight", "isMaster", "isBlueprint", "masters", "isImmutable",
-            "origin", "inLoadOrder",
-            "hasMatchingRecords", "hasPluginSource", "hasParseFailure",
+            "name", "path", "isImmutable", "origin", "inLoadOrder",
+            "hasMatchingRecords", "hasPluginSource", "hasParseFailure", "readState",
         })]
     [InlineData("CellSummary", new[] { "formKey", "isPersistentWorldspaceCell", "hasParseFailure", "hasChildren", "workingTreeState" })]
     public async Task NonNullableProperties_AreRequired_AndNullableOnesAreNot_BecauseSwashbuckleIgnoresNullableReferenceTypeAnnotations(
@@ -229,11 +228,12 @@ public sealed class SwaggerSchemaTests
     [Theory]
     [InlineData("PluginResponse", "name", false)]
     [InlineData("PluginResponse", "origin", false)]
-    [InlineData("PluginResponse", "masters", false)]
+    [InlineData("PluginResponse", "header", true)]
+    [InlineData("PluginHeaderFacts", "masters", false)]
     [InlineData("RecordSummary", "plugin", false)]
     [InlineData("CellSummary", "editorId", true)]
     [InlineData("RecordSummary", "editorId", true)]
-    [InlineData("PluginResponse", "laterReadFailure", true)]
+    [InlineData("PluginProblems", "records", true)]
     public async Task AReferenceProperty_IsDescribedAsNullable_ExactlyWhenItsMemberIs(string schemaName, string propertyName, bool nullable)
     {
         var root = await GetSchemaAsync();
