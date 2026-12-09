@@ -76,10 +76,11 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
     public Answer<IPluginRecords, PluginFailure> OpenRecordLookup(
         RegisteredPlugin plugin,
         LoadOrderSnapshot loadOrder,
-        IReadOnlyDictionary<string, RecordTableSchema> schemas)
+        IReadOnlyDictionary<string, RecordTableSchema> schemas,
+        IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles)
     {
         var modPath = new ModPath(plugin.Path);
-        var opened = Opened<Answer<IPluginRecords, PluginFailure>>(modPath, plugin.Strings, loadOrder, pluginSourceStyles: null, loaded =>
+        var opened = Opened<Answer<IPluginRecords, PluginFailure>>(modPath, plugin.Strings, loadOrder, pluginSourceStyles, loaded =>
         {
             if (LocalizedStrings.FindMissingStringsFile(
                     loaded.Getter, modPath, plugin.Strings, loadOrder, loadOrder.GameRelease, loadOrder.StringsLanguage) is { } missing)
@@ -88,11 +89,11 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
                 return new PluginFailure.MissingStrings(missing);
             }
             return new ModRecordLookup(
-                loaded.Getter, new PluginRecordBytes(modPath, loadOrder), schemas,
-                () => _facts.Of(plugin.Path, MasterStyles.Fingerprint(modPath, loadOrder), () =>
+                loaded.Getter, new PluginRecordBytes(modPath, loadOrder, pluginSourceStyles), schemas,
+                () => _facts.Of(plugin.Path, MasterStyles.Fingerprint(modPath, loadOrder, pluginSourceStyles), () =>
                 {
-                    using var own = OpenForRead(modPath, loadOrder.GameRelease, plugin.Strings, loadOrder, loadOrder.StringsLanguage);
-                    return PluginRecordFacts.Of(own.Getter, new PluginRecordBytes(modPath, loadOrder));
+                    using var own = OpenForRead(modPath, loadOrder.GameRelease, plugin.Strings, loadOrder, loadOrder.StringsLanguage, pluginSourceStyles);
+                    return PluginRecordFacts.Of(own.Getter, new PluginRecordBytes(modPath, loadOrder, pluginSourceStyles));
                 }),
                 loaded);
         });

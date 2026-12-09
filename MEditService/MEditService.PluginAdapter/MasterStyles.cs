@@ -46,8 +46,8 @@ internal static class MasterStyles
 
     /// <summary>What the FormKeys of <paramref name="plugin"/>'s FormIDs depend on besides its own bytes: each master's
     /// style under <paramref name="loadOrder"/>. Empty for a game whose masters share one style.</summary>
-    internal static string Fingerprint(ModPath plugin, LoadOrderSnapshot loadOrder) =>
-        Of(plugin, loadOrder) is { } styles
+    internal static string Fingerprint(ModPath plugin, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles) =>
+        Of(plugin, loadOrder, pluginSourceStyles) is { } styles
             ? string.Join(';', styles.Items.Select(master => $"{master.ModKey}:{master.MasterStyle}").Order(StringComparer.Ordinal))
             : "";
 

@@ -1424,11 +1424,12 @@ public sealed class PersistentAcrossCellsTests : IDisposable
     private sealed class HidingTheRepositoryWhenAMasterIsRead(string modFolder) : DelegatingPluginAdapter(TestAdapters.Mutagen())
     {
         public override Answer<IPluginRecords, PluginFailure> OpenRecordLookup(
-            RegisteredPlugin plugin, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas)
+            RegisteredPlugin plugin, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas,
+            IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles)
         {
             var repository = Path.Combine(modFolder, ".git");
             if (Directory.Exists(repository)) Directory.Move(repository, Path.Combine(modFolder, ".git-nonCompiledPlugin"));
-            return base.OpenRecordLookup(plugin, loadOrder, schemas);
+            return base.OpenRecordLookup(plugin, loadOrder, schemas, pluginSourceStyles);
         }
     }
 
@@ -2045,11 +2046,12 @@ public sealed class RecordRemovedMidEditTests : IDisposable
         internal IReadOnlyList<string> TreeAsRemoved { get; private set; } = [];
 
         public override Answer<IPluginRecords, PluginFailure> OpenRecordLookup(
-            RegisteredPlugin plugin, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas)
+            RegisteredPlugin plugin, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas,
+            IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles)
         {
             File.Delete(document);
             TreeAsRemoved = TreeSnapshot.Of(modFolder);
-            return base.OpenRecordLookup(plugin, loadOrder, schemas);
+            return base.OpenRecordLookup(plugin, loadOrder, schemas, pluginSourceStyles);
         }
     }
 

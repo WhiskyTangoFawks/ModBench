@@ -9,6 +9,7 @@ using MEditService.SourceAdapter;
 using Microsoft.Extensions.Logging;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Assets;
+using Mutagen.Bethesda.Plugins;
 
 namespace MEditService.RecordIndex.Queries;
 
@@ -35,6 +36,8 @@ internal sealed class RecordQueries(
         _answer.Of(() => PluginResponses(plugins, cancel));
 
     public IReadOnlyList<RegisteredPlugin> GetPluginSourceListed() => _index.PluginSourceListed;
+
+    public IReadOnlyDictionary<PluginAddress, MasterStyle> GetPluginSourceStyles() => _index.PluginSourceStyles;
 
     private IReadOnlyList<PluginResponse> PluginResponses(IReadOnlyCollection<PluginAddress>? named, CancellationToken cancel)
     {

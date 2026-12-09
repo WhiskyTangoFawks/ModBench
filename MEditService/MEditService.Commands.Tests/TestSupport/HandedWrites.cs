@@ -3,6 +3,7 @@ using MEditService.LoadOrder;
 using MEditService.RecordIndex.Queries;
 using MEditService.RepositoriesLib;
 using MEditService.TestSupport;
+using Mutagen.Bethesda.Plugins;
 
 namespace MEditService.Commands.Tests.TestSupport;
 
@@ -60,6 +61,9 @@ public class HandedWrites : DispatchProxy
     /// <summary>The plugins each mod source's plugin source held when the record index last listed it.</summary>
     public List<RegisteredPlugin> Listed { get; } = [];
 
+    /// <summary>The style each of those plugins' plugin source declares.</summary>
+    public Dictionary<PluginAddress, MasterStyle> Styles { get; } = new(PluginAddress.Comparer);
+
     /// <summary>What the malformed-plugin scan answers.</summary>
     public IReadOnlyList<LoadOrderDiagnosis> Diagnoses { get; set; } = [];
 
@@ -77,6 +81,8 @@ public class HandedWrites : DispatchProxy
         }
         if (targetMethod?.Name == nameof(IQueries.GetLoadOrderDiagnoses)) return Answered(Diagnoses);
         if (targetMethod?.Name == nameof(IQueries.GetPluginSourceListed)) return (IReadOnlyList<RegisteredPlugin>)[.. Listed];
+        if (targetMethod?.Name == nameof(IQueries.GetPluginSourceStyles))
+            return (IReadOnlyDictionary<PluginAddress, MasterStyle>)new Dictionary<PluginAddress, MasterStyle>(Styles, PluginAddress.Comparer);
         if (targetMethod?.Name == nameof(IQueries.Writing))
         {
             var plugins = (IReadOnlyCollection<PluginAddress>?)args.Require()[0];

@@ -261,7 +261,7 @@ public sealed class GameDataStringsTests : IDisposable
     {
         MoveStringsIntoGameData("Update.bsa");
 
-        using var records = Adapter.OpenRecordLookup(Plugin, LoadOrder, SharedSchemaReflector.Instance.GetSchemas(GameRelease.SkyrimSE)).Answered();
+        using var records = Adapter.OpenRecordLookup(Plugin, LoadOrder, SharedSchemaReflector.Instance.GetSchemas(GameRelease.SkyrimSE), PluginSourceStyles.None).Answered();
 
         Assert.Contains(DoorName, records.TextOf("000800:Update.esm").Answered(), StringComparison.Ordinal);
     }

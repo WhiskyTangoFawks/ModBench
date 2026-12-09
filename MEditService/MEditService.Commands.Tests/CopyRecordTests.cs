@@ -723,6 +723,39 @@ public sealed class CopyOfAPluginNoBuildHasMadeTests
     }
 }
 
+public sealed class CopyOfAPluginWhoseMasterNoBuildHasMadeTests
+{
+    [Fact]
+    public void ACopyOfItsRecord_ReadsItByTheStyleItsMastersPluginSourceDeclares()
+    {
+        using var instance = new ScratchDirectory("medit-master-unbuilt-copy-");
+        var lightMod = Directory.CreateDirectory(Path.Combine(instance.Path, "LightMod")).FullName;
+        var data = Directory.CreateDirectory(Path.Combine(instance.Path, "Data")).FullName;
+        var (masterPath, written) = LightMasterAndChild.Write(lightMod);
+        var childPath = Path.Combine(data, LightMasterAndChild.Child.FileName);
+        File.Move(written, childPath);
+        PluginSources.Init(masterPath, "LightMod", GameRelease.Starfield);
+        File.Delete(masterPath);
+        var source = new ModSource("LightMod", lightMod, lightMod);
+        var master = source.PluginOf(LightMasterAndChild.Master.FileName);
+        var index = HandedWrites.Create();
+        index.Listed.Add(master);
+        index.Styles[master.Key] = MasterStyle.Small;
+        var holder = new LoadOrderHolder();
+        holder.Apply(SnapshotPlugins.Snapshot(data, instance.Path, GameRelease.Starfield,
+            [new LoadOrderEntry(LightMasterAndChild.Child.FileName, childPath, PluginOrigin.DataDirectory, 0, Enabled: true, Winning: true)],
+            modSources: [source]));
+
+        var copied = TestEditService.Over(holder, index: index.Queries).GetRequiredService<CopyRecordChangesHandler>()
+            .CopySync(
+                [new RecordAt(new PluginAddress(LightMasterAndChild.Child.FileName, PluginOrigin.DataDirectory), LightMasterAndChild.Weapon.ToString())],
+                CopyMode.New, [master.Key], replace: false)
+            .OnlyLanded().Require();
+
+        Assert.Contains("\"LightWeaponOverrideDUPLICATE001\"", SourceModTree.Body(lightMod, master.Key, copied), StringComparison.Ordinal);
+    }
+}
+
 public sealed class CopyRecordChangesHandlerTests
 {
     [Fact]

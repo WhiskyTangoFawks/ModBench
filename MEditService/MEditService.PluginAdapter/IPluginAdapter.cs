@@ -27,7 +27,8 @@ public interface IPluginAdapter
     Answer<IPluginRecords, PluginFailure> OpenRecordLookup(
         RegisteredPlugin plugin,
         LoadOrderSnapshot loadOrder,
-        IReadOnlyDictionary<string, RecordTableSchema> schemas);
+        IReadOnlyDictionary<string, RecordTableSchema> schemas,
+        IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles);
 
     bool Exists(string pluginPath);
 

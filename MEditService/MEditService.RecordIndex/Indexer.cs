@@ -395,9 +395,13 @@ internal sealed class Indexer : IDisposable
 
     // Written by the reconcile alone, under the exclusive right.
     private IReadOnlyList<RegisteredPlugin> _listed = [];
+    private IReadOnlyDictionary<PluginAddress, MasterStyle> _styles = new Dictionary<PluginAddress, MasterStyle>(PluginAddress.Comparer);
 
     /// <summary>The plugins each mod source's plugin source held at the last reconcile, built or not (ADR-0012).</summary>
     public IReadOnlyList<RegisteredPlugin> PluginSourceListed => Volatile.Read(ref _listed);
+
+    /// <summary>The style each of those plugins' plugin source declares, where masters carry one (ADR-0012).</summary>
+    public IReadOnlyDictionary<PluginAddress, MasterStyle> PluginSourceStyles => Volatile.Read(ref _styles);
 
     // Polling, not the notification port: this answers one caller's own bound, not every
     // subscriber, and every write already serializes through IndexWriteGate, so a short poll
@@ -870,7 +874,7 @@ internal sealed class Indexer : IDisposable
             var (handed, arrived) = resolved;
             Volatile.Write(ref _listed, ListPluginSource(handed, out listingFailure));
             var snapshot = handed.WithPluginSource(_listed);
-            var styles = PluginSourceStyles(_listed, handed.GameRelease);
+            Volatile.Write(ref _styles, DeclaredStyles(_listed, handed.GameRelease));
             version = arrived;
             if (_logger.IsEnabled(LogLevel.Debug))
             {
@@ -882,7 +886,7 @@ internal sealed class Indexer : IDisposable
             // With no store open they show, as Retried, until this attempt opens one or ends.
             progressed = Swap(standing => _scope is null ? standing.Retrying() : standing.WithoutRefusals());
             token = BeginReconcile();
-            if (EnsureScope(snapshot, handed, styles, out heldElsewhere, out failure) is not { } scope)
+            if (EnsureScope(snapshot, handed, _styles, out heldElsewhere, out failure) is not { } scope)
             {
                 // Refused, or failed with a reason: nothing is held here (EnsureScope tore the
                 // previous scope down before the open that refused).
@@ -990,7 +994,7 @@ internal sealed class Indexer : IDisposable
 
     // Every listed plugin's style where masters carry one (ADR-0012), as a file can go before the next listing. With no header
     // read, its own read says why.
-    private Dictionary<PluginAddress, MasterStyle> PluginSourceStyles(IReadOnlyList<RegisteredPlugin> listed, GameRelease release)
+    private Dictionary<PluginAddress, MasterStyle> DeclaredStyles(IReadOnlyList<RegisteredPlugin> listed, GameRelease release)
     {
         Dictionary<PluginAddress, MasterStyle> styles = new(PluginAddress.Comparer);
         if (!GameConstants.Get(release).SeparateMasterLoadOrders) return styles;

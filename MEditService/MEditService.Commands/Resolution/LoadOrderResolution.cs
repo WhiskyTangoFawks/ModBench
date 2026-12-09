@@ -21,7 +21,7 @@ internal sealed class LoadOrderResolution(
     internal CopySource SourceOf(PluginAddress plugin, WriteSessions sessions) => SourceIn(LoadOrder, plugin, sessions);
 
     private CopySource SourceIn(LoadOrderSnapshot snapshot, PluginAddress plugin, WriteSessions sessions) =>
-        new(plugin, snapshot, adapter, schemaReflector, source, sessions);
+        new(plugin, snapshot, index.GetPluginSourceStyles(), adapter, schemaReflector, source, sessions);
 
     /// <summary>The walk to the left among the masters <paramref name="plugin"/>'s source tree requires,
     /// over the load order held now, whole, each master read over <paramref name="sessions"/>.</summary>

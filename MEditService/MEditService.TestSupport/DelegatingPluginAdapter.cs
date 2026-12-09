@@ -19,8 +19,9 @@ public abstract class DelegatingPluginAdapter(IPluginAdapter inner) : IPluginAda
         inner.OpenDocuments(modPath, loadOrder, schemas, strings, pluginSourceStyles);
 
     public virtual Answer<IPluginRecords, PluginFailure> OpenRecordLookup(
-        RegisteredPlugin plugin, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas) =>
-        inner.OpenRecordLookup(plugin, loadOrder, schemas);
+        RegisteredPlugin plugin, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<string, RecordTableSchema> schemas,
+        IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles) =>
+        inner.OpenRecordLookup(plugin, loadOrder, schemas, pluginSourceStyles);
 
     public virtual Answer<PluginContent, PluginFailure> ReadContent(
         ModPath modPath, LoadOrderSnapshot loadOrder, PluginStrings strings, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles) =>
