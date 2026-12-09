@@ -155,8 +155,7 @@ internal sealed class Indexer : IDisposable
     private readonly Dictionary<PluginAddress, AskedFiles> _namedFiles = new(PluginAddress.Comparer);
     private readonly List<Hand> _namedHands = [];
     private readonly List<TaskCompletionSource<string?>> _checkHands = [];
-    // How many reconciles have begun listing plugin source.
-    private long _listings;
+    private long _listingsBegun;
     private bool _working;
     private bool _validatingTurn;
     private bool _disposed;
@@ -484,7 +483,7 @@ internal sealed class Indexer : IDisposable
             }
             else
             {
-                _namedHands.Add(new Hand(held, written, Interlocked.Read(ref _listings)));
+                _namedHands.Add(new Hand(held, written, Interlocked.Read(ref _listingsBegun)));
                 foreach (var (plugin, files, documents, _) in written) Name(plugin, files, documents);
                 WakeWorker();
             }
@@ -492,8 +491,7 @@ internal sealed class Indexer : IDisposable
         return held.Task.WaitAsync(cancel);
     }
 
-    // Listings: how many reconciles had begun listing plugin source when it was handed.
-    private sealed record Hand(TaskCompletionSource<string?> Held, IReadOnlyList<HandedPlugin> Plugins, long Listings);
+    private sealed record Hand(TaskCompletionSource<string?> Held, IReadOnlyList<HandedPlugin> Plugins, long ListingsBegunWhenHanded);
 
     public IDisposable Writing(IReadOnlyCollection<PluginAddress>? plugins)
     {
@@ -557,11 +555,7 @@ internal sealed class Indexer : IDisposable
             if (_disposed) return [];
             foreach (var plugin in _overtaken.Where(named.Contains)) Name(plugin, null, []);
             foreach (var (plugin, asked) in files.Where(asked => _overtaken.Contains(asked.Key))) Name(plugin, asked.Files, []);
-            foreach (var hand in again)
-            {
-                _namedHands.Add(hand);
-                foreach (var handed in hand.Plugins) Name(handed.Plugin, handed.Files, []);
-            }
+            NameAgain(again);
             WakeWorker();
         }
         _overtaken.Clear();
@@ -573,21 +567,27 @@ internal sealed class Indexer : IDisposable
     private List<Hand> UnlistedAgain(IEnumerable<Hand> hands)
     {
         var loadOrder = _scope?.LoadOrder;
-        List<Hand> unlisted = [.. hands.Where(hand => hand.Listings == Interlocked.Read(ref _listings)
+        List<Hand> unlisted = [.. hands.Where(hand => hand.ListingsBegunWhenHanded == Interlocked.Read(ref _listingsBegun)
             && hand.Plugins.Any(handed => loadOrder?.Plugin(handed.Plugin) is null))];
         if (unlisted.Count == 0) return unlisted;
         lock (_turns)
         {
             if (_disposed) return [];
-            foreach (var hand in unlisted)
-            {
-                _namedHands.Add(hand);
-                foreach (var handed in hand.Plugins) Name(handed.Plugin, handed.Files, []);
-            }
+            NameAgain(unlisted);
             _reconcileAsked = true;
             WakeWorker();
         }
         return unlisted;
+    }
+
+    // Guarded by _turns.
+    private void NameAgain(IEnumerable<Hand> hands)
+    {
+        foreach (var hand in hands)
+        {
+            _namedHands.Add(hand);
+            foreach (var handed in hand.Plugins) Name(handed.Plugin, handed.Files, []);
+        }
     }
 
     private const string Closed = "mEdit's record index closed before it read the plugin source mEdit wrote.";
@@ -900,7 +900,7 @@ internal sealed class Indexer : IDisposable
         {
             if (arrival() is not { } resolved) return false;
             var (handed, arrived) = resolved;
-            Interlocked.Increment(ref _listings);
+            Interlocked.Increment(ref _listingsBegun);
             var listed = ListPluginSource(handed, out listingFailure);
             var listing = new PluginSourceListing(listed, DeclaredStyles(listed, handed.GameRelease));
             Volatile.Write(ref _listing, listing);

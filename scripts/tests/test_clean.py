@@ -28,11 +28,10 @@ OVERRIDE = 'Override'
 
 class FakeIndex:
     """mEdit's record index as clean reads and writes it through medit: each copy with its document and the state
-    mEdit judges it in against its master, the plugins active, each plugin's masters, and the copies each holds."""
+    mEdit judges it in against its master, each plugin's masters, and the copies each holds."""
 
-    def __init__(self, masters: dict[medit.Plugin, set[medit.Plugin]], *active: medit.Plugin) -> None:
+    def __init__(self, masters: dict[medit.Plugin, set[medit.Plugin]]) -> None:
         self.masters = masters
-        self.active = set(active)
         self.documents: dict[tuple[medit.Plugin, str], tuple[str, medit.JsonRecord]] = {}
         self.parents: dict[tuple[medit.Plugin, str], str] = {}
         self.states: dict[tuple[medit.Plugin, str], str] = {}
@@ -46,17 +45,14 @@ class FakeIndex:
         self.states[plugin, form_key] = state
 
     def select(self, sql: str) -> medit.Rows:
-        plugins = self.active | {plugin for plugin, _ in self.documents}
         with contextlib.closing(sqlite3.connect(':memory:')) as index:
             index.row_factory = sqlite3.Row
-            index.execute('CREATE TABLE records (form_key, plugin, origin, record_type, body, is_active, form_key_plugin)')
+            index.execute('CREATE TABLE records (form_key, plugin, origin, record_type, body, form_key_plugin)')
             index.execute('CREATE TABLE holdings (plugin, origin, parent, child)')
             index.execute('CREATE TABLE view_columns (view_name, column_name)')
-            index.executemany('INSERT INTO records VALUES (?, ?, ?, ?, ?, ?, ?)', [
-                *((f'000000:{plugin.name}', plugin.name, plugin.origin, 'header', '{}', plugin in self.active, plugin.name)
-                  for plugin in plugins),
-                *((form_key, plugin.name, plugin.origin, record_type, json.dumps(document), plugin in self.active, form_key.split(':')[1])
-                  for (plugin, form_key), (record_type, document) in self.documents.items())])
+            index.executemany('INSERT INTO records VALUES (?, ?, ?, ?, ?, ?)', [
+                (form_key, plugin.name, plugin.origin, record_type, json.dumps(document), form_key.split(':')[1])
+                for (plugin, form_key), (record_type, document) in self.documents.items()])
             index.executemany('INSERT INTO holdings VALUES (?, ?, ?, ?)', [
                 (plugin.name, plugin.origin, parent, child) for (plugin, child), parent in self.parents.items()])
             index.executemany('INSERT INTO view_columns VALUES (?, ?)', {
@@ -97,7 +93,7 @@ class FakeIndex:
 
 @contextlib.contextmanager
 def faked_index() -> Generator[FakeIndex]:
-    index = FakeIndex({PATCH: {MASTER, OTHER}}, MASTER, PATCH)
+    index = FakeIndex({PATCH: {MASTER, OTHER}})
     with mock.patch.multiple(
             medit, select=index.select, compare=index.compare, read=index.read, edit=index.edit, delete=index.delete):
         yield index
@@ -162,12 +158,6 @@ class Clean(unittest.TestCase):
             clean(PATCH)
             self.assertEqual(index.read(PATCH, ITEM)[FLAGS], DELETED)
         self.assertEqual(logged.output, ['WARNING:clean:<Warning: Plugin contains 1 deleted NavMeshes which can not be undeleted>'])
-
-    def test_cleans_a_plugin_that_is_not_active_against_its_masters(self) -> None:
-        with faked_index() as index:
-            index.active.discard(PATCH)
-            index.hold(PATCH, ITEM, 'misc', state=IDENTICAL_TO_MASTER)
-            self.assertEqual(clean(PATCH), Cleaned([ITEM], []))
 
 
 if __name__ == '__main__':

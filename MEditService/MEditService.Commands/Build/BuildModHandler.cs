@@ -36,15 +36,15 @@ public sealed class BuildModHandler
         var (built, written) = await WrittenFiles.Of(() => ModByMod.OverAsync(
             mods, mod => mod.Name, progress => _notifications.Publish(new BuildProgressNotification(progress)),
             (mod, _) => _build.BuildAsync(writing, mod, instance), CancellationToken.None));
-        // source.md, Build, stories 18 and 23: a command step after a decompile reads what it wrote, or the build stops.
+        // source.md, Build, stories 18 and 23.
         var unread = await writing.HeldOrWhyNot(HeldWrites.ReadBackOf([], built.Landed.SelectMany(mod => mod.Outcome.Decompiled)), cancel);
         return built.ToResult(
-            landed => ModBuiltOf(landed.Item, Unread(landed.Outcome, unread)),
+            landed => ModBuiltOf(landed.Item, StoppedIfUnread(landed.Outcome, unread)),
             refused => new BuildRefused(refused.Item, refused.Refusal, refused.Message),
             (applied, refused) => new BuildResult(applied, refused, written));
     }
 
-    private static ModBuildOutcome Unread(ModBuildOutcome built, string? unread) =>
+    private static ModBuildOutcome StoppedIfUnread(ModBuildOutcome built, string? unread) =>
         unread is null || built.Decompiled.Count == 0 || built.Failure is not null ? built : built with { Failure = $"The build stopped at its decompile: {unread}" };
 
     private static ModBuilt ModBuiltOf(string mod, ModBuildOutcome built) => new(

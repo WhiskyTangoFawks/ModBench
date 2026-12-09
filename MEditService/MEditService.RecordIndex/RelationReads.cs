@@ -171,7 +171,7 @@ internal sealed class RelationReads(
                       ON r.plugin = s.plugin AND r.origin = s.origin
                     JOIN {TableDdlBuilder.ActiveRelation} a ON a.plugin = r.master)
                 """;
-            // The judged plugin's own copy, active or not, loads after its masters (scripts.md, Reading, story 7).
+            // scripts.md, Reading, story 7: the judged plugin's own copy, active or not.
             join = TableDdlBuilder.RegisteredJoin("c", "plugin", "origin");
             narrowedByPlugin = "WHERE (c.plugin, c.origin) IN (SELECT plugin, origin FROM stack)";
         }

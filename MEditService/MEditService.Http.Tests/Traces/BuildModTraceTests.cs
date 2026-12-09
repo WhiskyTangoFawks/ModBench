@@ -163,7 +163,7 @@ public sealed class BuildCommandStepTraceTests : HostedTests
     {
         var response = await Client.PostAsJsonAsync("/records/select", new
         {
-            sql = $"SELECT form_key FROM records WHERE plugin = '{Plugin}' AND origin = '{Mod}' AND lower(form_key_plugin) <> lower(plugin)",
+            sql = $"SELECT form_key FROM records WHERE plugin = '{Plugin}' AND origin = '{Mod}' AND lower(form_key_plugin) <> lower(plugin) ORDER BY form_key",
         });
         var lines = (await response.Content.ReadAsStringAsync()).Split('\n', StringSplitOptions.RemoveEmptyEntries);
         return [.. lines.Select(line => JsonDocument.Parse(line).RootElement).Where(sent => sent.TryGetProperty("row", out _))
@@ -179,14 +179,14 @@ public sealed class BuildCommandStepTraceTests : HostedTests
         await Built(new { decompile = new[] { Plugin } });
         var overrides = await Overrides();
         var states = await Answer(await Client.PostAsJsonAsync("/records/copy-states", new { formKeys = overrides, plugin }));
-        var identical = states.EnumerateArray()
-            .Where(record => record.GetProperty("copies").EnumerateArray().Any(copy =>
-                copy.GetProperty("plugin").GetProperty("origin").GetString() == Mod && copy.GetProperty("conflictThis").GetString() == "IdenticalToMaster"))
-            .Select(record => record.GetProperty("formKey").GetString()).ToList();
-        foreach (var formKey in identical) (await Client.PostAsJsonAsync("/records/delete", new { formKey, plugin })).EnsureSuccessStatusCode();
+        (await Client.PostAsJsonAsync("/records/delete", new { formKey = Identical.ToString(), plugin })).EnsureSuccessStatusCode();
         await Built(new { compile = new[] { Plugin } });
 
-        Assert.Equal([Identical.ToString()], identical);
+        Assert.Equal(
+            [(Identical.ToString(), "IdenticalToMaster"), (Changed.ToString(), "Override")],
+            states.EnumerateArray().Select(record => (
+                record.GetProperty("formKey").GetString(),
+                record.GetProperty("copies").EnumerateArray().Last().GetProperty("conflictThis").GetString())));
         using var compiled = Fallout4Mod.CreateFromBinaryOverlay(new ModPath(ModKey.FromFileName(Plugin), Path.Combine(BuildFolder, Plugin)), Fallout4Release.Fallout4);
         Assert.Equal([Changed], compiled.MiscItems.Select(item => item.FormKey));
     }
