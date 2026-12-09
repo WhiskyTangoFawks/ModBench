@@ -540,6 +540,20 @@ describe('the language status lines an agent reads, of the plugins it asks about
     expect(language.messages(about)).toEqual(lines);
   });
 
+  it('name a failed ask of one plugin only when that plugin is asked about', async () => {
+    const { client, language, problems } = notes();
+    await problems();
+    client.setQueryFailureOnce('getPluginProblems', { failed: 'timed-out' });
+
+    client.change([{ plugin: SAME_NAME, keys: [REFERRER] }]);
+
+    await until(() => { expect(language.messages()).toContain('Showing the last good read: mEdit did not answer in time.'); });
+    expect(language.messages(({ origin }) => origin === PLUGIN.origin)).toEqual([
+      'Showing the last good read: "Refers.esp" (ReferringMod): ReferringMod unplaced',
+      'Some paths are not checked: "Refers.esp" (ReferringMod): ReferringMod unread',
+    ]);
+  });
+
   it('keep a line about the whole source, whatever the plugins asked about', async () => {
     const { client, language, problems } = notes();
     await problems();

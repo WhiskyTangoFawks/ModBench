@@ -7,7 +7,7 @@ import type { PathHop } from '../wire/messages';
 import { pluginAddressKey } from '../wire/pluginAddress';
 import { locationOf, type Segment } from './sourceText';
 import { addNamed, type PluginRecords } from '../drivingLib/namedPlugins';
-import { askedAgain, askingWhenNotLate, settling, type Asked, type PluginsAsked, type Position, type StatusFeed } from './feedShape';
+import { askedAgain, askingWhenNotLate, failedAsk, settling, type Asked, type FailedAsk, type PluginsAsked, type Position, type StatusFeed } from './feedShape';
 import { tellingOnSurface, type Told } from '../drivingLib/tellingOnSurface';
 import { lastGoodReadMessage, pluginReason, quotedPluginName } from '../wire/reasons';
 import { answerOf } from '../wire/readFailed';
@@ -124,10 +124,10 @@ export function feedSourceProblems(deps: SourceProblemsDeps): StatusFeed {
   let held = new Map<string, Contribution>();
   let unplacedHeld = new Map<string, Unplaced>();
   let published = false;
-  const failures = new Map<string, string>();
+  const failures = new Map<string, FailedAsk>();
   let handOverFailed: string | undefined;
   const status = (asked: PluginsAsked = () => true) => {
-    const failed = [...failures.values()][0] ?? handOverFailed;
+    const failed = failedAsk(failures.values(), asked) ?? handOverFailed;
     if (failed !== undefined) return lastGoodReadMessage([failed]);
     return lastGoodReadMessage([...unplacedHeld.values()].filter(({ plugin }) => asked(plugin)).map(({ plugin, why }) => pluginReason(plugin, why)));
   };
@@ -140,7 +140,7 @@ export function feedSourceProblems(deps: SourceProblemsDeps): StatusFeed {
     showStatus();
   };
   const tellFailures = () => {
-    tellKept([...failures].map(([target, why]) => ({ key: target, message: 'The Problems panel shows mEdit\'s last answer.', why })));
+    tellKept([...failures].map(([target, { why }]) => ({ key: target, message: 'The Problems panel shows mEdit\'s last answer.', why })));
   };
   const settle = (target: string, { ofPlugin, unplaced }: Placed) => {
     for (const failed of failures.keys()) if (target === WHOLE_SET || failed === target) failures.delete(failed);
@@ -152,8 +152,8 @@ export function feedSourceProblems(deps: SourceProblemsDeps): StatusFeed {
     showStatus();
     tellUnplaced([...unplacedHeld.values()].flatMap(({ key, message, toTell }) => (toTell === undefined ? [] : [{ key, message, why: toTell }])));
   };
-  const keepLastAnswer = (target: string, error: unknown) => {
-    failures.set(target, errorMessage(error));
+  const keepLastAnswer = (target: string, plugin: PluginAddress | undefined, error: unknown) => {
+    failures.set(target, { plugin, why: errorMessage(error) });
     tellFailures();
     showStatus();
   };
@@ -163,7 +163,7 @@ export function feedSourceProblems(deps: SourceProblemsDeps): StatusFeed {
       const answer = placed(answerOf(await deps.ask.getPluginProblems(plugin, keys)), deps);
       settle(target, answer);
     } catch (error) {
-      if (!first) keepLastAnswer(target, error);
+      if (!first) keepLastAnswer(target, plugin, error);
     }
   };
   let wholeWanted = true;

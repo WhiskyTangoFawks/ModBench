@@ -163,17 +163,14 @@ describe('the agent server, given an instance value', () => {
     });
 
     it.each([
-      ['a mod\'s folder: only its own plugin, not another\'s of the same filename', ['/i/mods/A'], ['Patch.esp (A)']],
-      ['a folder inside a mod\'s folder', ['/i/mods/B/meshes'], ['Patch.esp (B)']],
-      ['a folder inside a plugin\'s source folder', ['/i/source/A/plugin-source/Patch.esp'], ['Patch.esp (A)']],
-      ['Overwrite', ['/i/overwrite'], ['Late.esp (overwrite/)']],
-      ['a folder that holds every plugin\'s folder', ['/i'], PLUGINS.map(pluginRowName)],
-    ])('name only the plugins whose folders overlap the paths, given %s', async (_label, paths, lines) => {
-      expect((await blocksOf({ paths })).slice(1)).toEqual(lines);
-    });
-
-    it('name every plugin when no paths are given', async () => {
-      expect((await blocksOf({})).slice(1)).toEqual(PLUGINS.map(pluginRowName));
+      ['a mod\'s folder: only its own plugin, not another\'s of the same filename', { paths: ['/i/mods/A'] }, ['Patch.esp (A)']],
+      ['a folder inside a mod\'s folder', { paths: ['/i/mods/B/meshes'] }, ['Patch.esp (B)']],
+      ['a folder inside a plugin\'s source folder', { paths: ['/i/source/A/plugin-source/Patch.esp'] }, ['Patch.esp (A)']],
+      ['Overwrite', { paths: ['/i/overwrite'] }, ['Late.esp (overwrite/)']],
+      ['a folder that holds every plugin\'s folder', { paths: ['/i'] }, PLUGINS.map(pluginRowName)],
+      ['no paths: every plugin', {}, PLUGINS.map(pluginRowName)],
+    ])('name only the plugins whose folders overlap the paths, given %s', async (_label, args, lines) => {
+      expect((await blocksOf(args)).slice(1)).toEqual(lines);
     });
 
     it('narrow beside a reply too large to be useful as beside any other', async () => {

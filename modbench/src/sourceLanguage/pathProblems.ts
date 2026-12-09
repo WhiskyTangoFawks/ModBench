@@ -7,7 +7,7 @@ import { answerOf } from '../wire/readFailed';
 import { originAddressOf, pluginAddressKey } from '../wire/pluginAddress';
 import type { FilesChanged } from '../instanceLoader/filesChanged';
 import { addNamed, type PluginRecords } from '../drivingLib/namedPlugins';
-import { askedAgain, positionAt, askingWhenNotLate, settling, type Asked, type PluginsAsked, type StatusFeed } from './feedShape';
+import { askedAgain, failedAsk, positionAt, askingWhenNotLate, settling, type Asked, type FailedAsk, type PluginsAsked, type StatusFeed } from './feedShape';
 import { tellingOnSurface, type Told } from '../drivingLib/tellingOnSurface';
 import { joinedReasons, lastGoodReadMessage, pluginReason, quotedPluginName } from '../wire/reasons';
 import type { ProblemOnFile, ProblemsByFile } from './sourceProblems';
@@ -76,7 +76,7 @@ const merged = (each: Iterable<ProblemsByFile>): ProblemsByFile => {
 export function feedPathProblems(deps: PathProblemsDeps): StatusFeed {
   const { client, reporter, paths, publish, languageStatus } = deps;
   const held = new Map<string, Held>();
-  const failures = new Map<string, string>();
+  const failures = new Map<string, FailedAsk>();
   const tell = tellingOnSurface(reporter, 'warning');
   let shown = 0;
 
@@ -85,7 +85,7 @@ export function feedPathProblems(deps: PathProblemsDeps): StatusFeed {
     ...answer.unread.map((line) => pluginReason(answer.plugin, line)),
   ]);
   const status = (asked: PluginsAsked = () => true) => {
-    const failed = [...failures.values()][0];
+    const failed = failedAsk(failures.values(), asked);
     if (failed) return lastGoodReadMessage([failed]);
     const reasons = unchecked(asked);
     return reasons.length > 0 ? `Some paths are not checked: ${joinedReasons(reasons)}` : undefined;
@@ -96,7 +96,7 @@ export function feedPathProblems(deps: PathProblemsDeps): StatusFeed {
       ...answer.unread.map((line) => ({ key: `${key}\n${line}`, message: `The Problems panel does not check every path ${quotedPluginName(answer.plugin)} names.`, why: line })),
       ...answer.failure == null ? [] : [{ key: `${key}\nfailure`, message: `The Problems panel checks only some of the paths ${quotedPluginName(answer.plugin)} names.`, why: answer.failure }],
     ]);
-    tell([...standing, ...[...failures].map(([target, why]) => ({ key: `failed ${target}`, message: 'The Problems panel shows the last paths mEdit answered.', why }))]);
+    tell([...standing, ...[...failures].map(([target, { why }]) => ({ key: `failed ${target}`, message: 'The Problems panel shows the last paths mEdit answered.', why }))]);
   };
   const asks = settling();
   // Each plugin's problems as its answer was last judged; a change that reaches a plugin forgets its own alone.
@@ -160,7 +160,7 @@ export function feedPathProblems(deps: PathProblemsDeps): StatusFeed {
       take(answer, target);
     } catch (error) {
       if (atSubscribe) return;
-      failures.set(target, errorMessage(error));
+      failures.set(target, { plugin, why: errorMessage(error) });
       tellStanding();
       showStatus();
     }
