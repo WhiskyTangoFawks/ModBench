@@ -84,9 +84,13 @@ internal sealed class Indexer : IDisposable
         get { lock (_lock) return _closedForRebuild is not null; }
     }
     private IReadOnlyList<PluginLoadFailure> _collisionFailures = [];
-    private sealed record Standing(long Version, string? HeldElsewhere, string? Failure, string? ReReadFailure)
+    // Retried: the refusals a reconcile begun with no store open clears, shown until it opens one or ends (plugins.md,
+    // States, story 6).
+    private sealed record Standing(long Version, string? HeldElsewhere, string? Failure, string? ReReadFailure, Standing? Retried = null)
     {
         public Standing WithoutRefusals() => this with { HeldElsewhere = null, Failure = null, ReReadFailure = null };
+
+        public Standing Retrying() => WithoutRefusals() == this ? this : WithoutRefusals() with { Retried = this };
     }
 
     // Replaced whole under _lock, never edited in place, so a reader sees a version with its own refusals.
@@ -370,9 +374,10 @@ internal sealed class Indexer : IDisposable
             held = new LoadOrderStatus(state, _plannedCount, _activeCount, [.. _indexed], _conflictsComputed, standing, Version: _standing.Version, Validating: ValidationAsked());
         }
 
-        if (_standing.HeldElsewhere is { } heldElsewhere)
+        var shown = current is null && _standing.Retried is { } retried ? retried : _standing;
+        if (shown.HeldElsewhere is { } heldElsewhere)
             return held with { State = LoadOrderState.HeldElsewhere, Message = heldElsewhere };
-        if ((_standing.Failure ?? _standing.ReReadFailure) is { } failure)
+        if ((shown.Failure ?? shown.ReReadFailure) is { } failure)
             return held with { State = LoadOrderState.Failed, Message = failure };
         return held;
     }
@@ -852,7 +857,7 @@ internal sealed class Indexer : IDisposable
 
             // A fresh attempt starting: whatever the previous attempt's own refusal set is stale the
             // moment this one is asked for, whichever way this one goes.
-            progressed = Swap(standing => standing.WithoutRefusals());
+            progressed = Swap(standing => _scope is null ? standing.Retrying() : standing.WithoutRefusals());
             token = BeginReconcile();
             if (EnsureScope(snapshot, out heldElsewhere, out failure) is not { } scope)
             {
@@ -896,10 +901,12 @@ internal sealed class Indexer : IDisposable
                         {
                             Version = Math.Max(standing.Version, version),
                             Failure = failure ?? standing.Failure,
+                            Retried = null,
                         });
                     }
                     if (swapped || progressed || Untold()) PublishStatus();
                 }
+                else Swap(standing => standing with { Retried = null });
             }
             finally { ExitExclusive(); }
         }

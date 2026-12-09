@@ -431,13 +431,16 @@ public sealed class UnreopenableIndexFileTests : IDisposable
     private bool _otherWindowTakesTheFile;
     private ForeignIndexHolder? _otherWindow;
     private bool _indexFolderLocked;
+    private bool _readsTheStatusAsTheStoreOpens;
+    private readonly List<LoadOrderStatus> _statusesAsTheStoreOpens = [];
 
     public UnreopenableIndexFileTests()
     {
         _loggers = LoggerFactory.Create(b => b.SetMinimumLevel(LogLevel.Debug).AddProvider(new CollectingLoggerProvider([], entry =>
         {
-            if (Volatile.Read(ref _otherWindowTakesTheFile) && entry.Message.StartsWith("Initializing record index", StringComparison.Ordinal))
-                _otherWindow ??= ForeignIndexHolder.Hold(IndexFiles.In(_fixture.InstanceRoot));
+            if (!entry.Message.StartsWith("Initializing record index", StringComparison.Ordinal)) return;
+            if (Volatile.Read(ref _otherWindowTakesTheFile)) _otherWindow ??= ForeignIndexHolder.Hold(IndexFiles.In(_fixture.InstanceRoot));
+            if (Volatile.Read(ref _readsTheStatusAsTheStoreOpens) && _index is { } index) lock (_statusesAsTheStoreOpens) _statusesAsTheStoreOpens.Add(index.Status);
         })));
         _index = Indexes.Open(_holder, new AbortingDuckDbsCheckpoint(_fixture.InstanceRoot, Aborted, nthRead: 2), _loggers, _notifications);
         _index.Reconcile(_holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
@@ -484,6 +487,21 @@ public sealed class UnreopenableIndexFileTests : IDisposable
 
         Waits.Reached(() => Told(before).Count > 0, "a status told after the named change");
         Assert.All(Told(before), told => Assert.True(SaysTheReopenFailed(told), $"{told.State}: {told.Message}"));
+    }
+
+    [Fact, Kind(Kinds.Posix)]
+    public async Task WhileTheNextNamedChangeTriesAFailedReopenAgain_TheStatusStillSaysTheReopenFailed()
+    {
+        ReopenFailsOnANamedChange();
+        var before = _notifications.Notifications.Count;
+        Volatile.Write(ref _readsTheStatusAsTheStoreOpens, true);
+
+        await NextNamedChange();
+
+        Waits.Reached(() => Told(before).Count > 0, "a status told after the named change");
+        LoadOrderStatus asTheStoreOpens;
+        lock (_statusesAsTheStoreOpens) asTheStoreOpens = Assert.Single(_statusesAsTheStoreOpens);
+        Assert.True(SaysTheReopenFailed(asTheStoreOpens), $"{asTheStoreOpens.State}: {asTheStoreOpens.Message}");
     }
 
     [Fact, Kind(Kinds.Posix)]
