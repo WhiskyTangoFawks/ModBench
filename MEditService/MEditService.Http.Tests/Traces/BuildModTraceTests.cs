@@ -106,8 +106,6 @@ public sealed class BuildModTraceTests : HostedTests
     }
 }
 
-// source.md, Build, story 23, and scripts.md, Default scripts, story 2: a command step's script reads and cleans the plugin
-// source a decompile of a mod no build has made wrote, as clean's calls do, and the compile after builds what it left.
 [Collection(ProcessEnvironmentCollection.Name)]
 public sealed class BuildCommandStepTraceTests : HostedTests
 {
