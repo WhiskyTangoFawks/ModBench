@@ -24,10 +24,10 @@ internal sealed class LoadOrderResolution(
         new(plugin, snapshot, index.GetPluginSourceStyles(), adapter, schemaReflector, source, sessions);
 
     /// <summary>The walk to the left among the masters <paramref name="plugin"/>'s source tree requires,
-    /// over the load order held now, whole, each master read over <paramref name="sessions"/>.</summary>
+    /// over <see cref="LoadOrder"/>, whole, each master read over <paramref name="sessions"/>.</summary>
     internal MastersWalk WalkAmongMastersOf(
         ISourceRepository repository, PluginAddress plugin, IReadOnlyDictionary<string, RecordTableSchema> schemas, WriteSessions sessions) =>
-        WalkIn(holder.Current, repository, plugin, schemas, sessions);
+        WalkIn(LoadOrder, repository, plugin, schemas, sessions);
 
     private MastersWalk WalkIn(
         LoadOrderSnapshot snapshot, ISourceRepository repository, PluginAddress plugin,
