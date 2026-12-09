@@ -393,7 +393,7 @@ internal sealed class Indexer : IDisposable
 
     public long Sequence => _scope?.Store.Sequence ?? 0;
 
-    // One reference, so no reader pairs one reconcile's plugins with another's styles.
+    // Published as one, so the plugins never go out ahead of their styles.
     private sealed record PluginSourceListing(IReadOnlyList<RegisteredPlugin> Plugins, IReadOnlyDictionary<PluginAddress, MasterStyle> Styles);
 
     // Written by the reconcile alone, under the exclusive right.

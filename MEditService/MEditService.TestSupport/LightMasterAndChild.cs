@@ -16,7 +16,6 @@ public static class LightMasterAndChild
     public static readonly ModKey Child = ModKey.FromFileName("Child.esp");
     public static readonly FormKey Weapon = new(Master, 0x801);
 
-    /// <summary>The light master, holding the weapon.</summary>
     public static StarfieldMod MasterMod()
     {
         var master = new StarfieldMod(Master, StarfieldRelease.Starfield);
