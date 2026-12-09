@@ -4,6 +4,7 @@ import { documentChanges, editorProviderDisposals, editorProviders, editorVscode
 import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { editorOver, forgetEditor, NO_MODS, pageGlobal, renderedUri, type ModFacts } from './editorHarness';
 import { WEBVIEW_TO_EXTENSION } from '../../wire/messages';
+import { parseMayBeLate } from '../../wire/conflictTable';
 import { comparisonOf } from '../../test/support/comparison';
 import { DATA_DIRECTORY_ORIGIN, samePluginAddress } from '../../wire/pluginAddress';
 import { holdsLoadOrder, changeNamesPlugin } from '../../test/support/says';
@@ -24,6 +25,8 @@ const comingFor = (modbenchHasOne: boolean, progress?: RecordIndexProgress) =>
   loadOrderComing({ hasLoadOrderToHand: modbenchHasOne, subscribe: () => ({ dispose: () => undefined }) }, { recordIndexProgress: progress }).now();
 
 const PLACED = '000803:A.esp';
+
+const lateTold = (tab: FakePanel) => tab.webview.postMessage.mock.calls.flatMap(([message]: unknown[]) => parseMayBeLate(message) ?? []);
 
 const CELL_FILE = '/source/ModA/plugin-source/A.esp/Cells/Cell.json';
 
@@ -319,20 +322,13 @@ describe('what a record tab\'s webview posts', () => {
   });
 
   it('tells the tab it may be late while the record index may be, from the index\'s change (common.md, States 11)', async () => {
-    let indexLate = false;
-    let fireIndexLate: (late: boolean) => void = () => undefined;
-    const index = {
-      get recordIndexMayBeLate() { return indexLate; },
-      onDidChangeRecordIndexMayBeLate: (listener: (late: boolean) => void) => { fireIndexLate = listener; return { dispose: () => undefined }; },
-    };
-    const { openDocument } = makeEditor(client(), undefined, NO_MODS, undefined, mayBeLateOr(new FakeInstance(instanceValueFixture(), 1), index));
+    const mEdit = client();
+    const { openDocument } = makeEditor(mEdit, undefined, NO_MODS, undefined, mayBeLateOr(new FakeInstance(instanceValueFixture(), 1), mEdit));
     const tab = await openDocument(renderedUri(GUN, 'Gun.json'), { getText: () => '{}' });
-    const lateTold = () => answered(tab).filter((message) => typeof message === 'object' && message !== null && Reflect.get(message, 'type') === 'mayBeLate');
 
-    indexLate = true;
-    fireIndexLate(true);
+    mEdit.setProgress(status({ settled: false }));
 
-    expect(lateTold().at(-1)).toEqual({ type: 'mayBeLate', late: true });
+    expect(lateTold(tab).at(-1)).toBe(true);
   });
 
   it('writes one Output line for a failed read, however many tabs show it (common.md, States, story 2)', async () => {
@@ -399,30 +395,16 @@ describe('what a record tab\'s webview posts', () => {
     await settled(() => expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read the plugins: ${reason}`));
   });
 
-  it('a read that fails after one landed keeps the grid, and says the last good read with its reason', async () => {
-    const mEdit = new InMemoryMEditClient();
-    mEdit.setQueryAnswer('getPlugins', activeA);
-    mEdit.setQueryAnswer('getComparison', compare);
-    const { open } = makeEditor(mEdit);
-    const tab = open(GUN);
-    tab.receive(request('r1'));
-    await settled(() => expect(loadAnswered(tab)).toHaveLength(1));
-    mEdit.setQueryFailure('getComparison', { failed: 'refused', refusal: 'boom' });
-
-    tab.receive(request('r2'));
-
-    await settled(() => expect(loadAnswered(tab).at(-1)).toEqual(expect.objectContaining({
-      requestId: 'r2', ok: false, reason: 'boom', message: 'Showing the last good read: boom',
-    })));
-  });
-
-  it('a read that fails after one landed says the last good read with the reason and every shown plugin\'s reason', async () => {
-    const mEdit = new InMemoryMEditClient();
-    mEdit.setQueryAnswer('getPlugins', [...activeA, showingLastGoodRead('A.esp', 'Data/', 'one'), showingLastGoodRead('B.esp', 'Data/', 'two')]);
-    mEdit.setQueryAnswer('getComparison', comparisonOf(GUN, [
+  it.each([
+    ['its reason', activeA, compare, 'Showing the last good read: boom'],
+    ['its reason and every shown plugin\'s reason', [...activeA, showingLastGoodRead('A.esp', 'Data/', 'one'), showingLastGoodRead('B.esp', 'Data/', 'two')], comparisonOf(GUN, [
       { plugin: 'A.esp', origin: 'Data/', isWinner: true, editorId: 'Gun' },
       { plugin: 'B.esp', origin: 'Data/', isWinner: false, editorId: 'Gun' },
-    ]));
+    ]), 'Showing the last good read: boom; "A.esp" (Data/): one; "B.esp" (Data/): two'],
+  ])('a read that fails after one landed keeps the grid, and says the last good read with %s', async (_case, plugins, comparison, message) => {
+    const mEdit = new InMemoryMEditClient();
+    mEdit.setQueryAnswer('getPlugins', plugins);
+    mEdit.setQueryAnswer('getComparison', comparison);
     const { open } = makeEditor(mEdit);
     const tab = open(GUN);
     tab.receive(request('r1'));
@@ -432,7 +414,7 @@ describe('what a record tab\'s webview posts', () => {
     tab.receive(request('r2'));
 
     await settled(() => expect(loadAnswered(tab).at(-1)).toEqual(expect.objectContaining({
-      requestId: 'r2', ok: false, reason: 'boom', message: 'Showing the last good read: boom; "A.esp" (Data/): one; "B.esp" (Data/): two',
+      requestId: 'r2', ok: false, reason: 'boom', message,
     })));
   });
 
@@ -485,11 +467,11 @@ describe('what a record tab\'s webview posts', () => {
   }
 
   describe('a request for the record', () => {
-    it('is answered with the comparison, the plugin list, whether conflicts are computed, the plugins mEdit cannot read and the plugin the tab\'s document holds', async () => {
+    it('is answered with the comparison, the plugin list, whether conflicts are computed and the plugin the tab\'s document holds', async () => {
       const mEdit = client();
       const { open } = makeEditor(mEdit);
       const tab = open(GUN);
-      holdsLoadOrder(mEdit, { failed: [{ name: 'Bad.esp', origin: 'Mod' }] });
+      holdsLoadOrder(mEdit);
 
       tab.receive(loadRequest);
       await readAnswered(tab);
@@ -670,16 +652,15 @@ describe('what a record tab\'s webview posts', () => {
       const instance = new FakeInstance(instanceValueFixture(), 1);
       const { openDocument } = makeEditor(client(), undefined, NO_MODS, instance, instance);
       const tab = await openDocument(renderedUri(GUN, 'Gun.json'), { getText: () => '{}' });
-      const lateTold = () => answered(tab).filter((message) => typeof message === 'object' && message !== null && Reflect.get(message, 'type') === 'mayBeLate');
       instance.setMayBeLate(true);
 
       tab.receive(loadRequest);
       await readAnswered(tab);
       await aMacrotask();
-      expect(lateTold().at(-1)).toEqual({ type: 'mayBeLate', late: true });
+      expect(lateTold(tab).at(-1)).toBe(true);
       instance.setMayBeLate(false);
 
-      expect(lateTold().at(-1)).toEqual({ type: 'mayBeLate', late: false });
+      expect(lateTold(tab).at(-1)).toBe(false);
     });
 
     it('is failed, naming the record in the Output and leaving the tab\'s title, when the comparison fails', async () => {

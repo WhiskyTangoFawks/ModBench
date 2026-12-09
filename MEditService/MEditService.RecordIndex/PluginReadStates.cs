@@ -27,10 +27,6 @@ internal sealed record PluginReadState(
             .. FileFailures.Select(failure => failure.Reason),
             .. (LaterRead ?? []).Select(file => $"{file.SourceRelativePath}: {file.Message}")])
         : null;
-
-    public string? Diagnosis => FileFailures.Any(failure => failure.Diagnosis is not null)
-        ? string.Join("\n", FileFailures.Select(failure => failure.Diagnosis).OfType<string>())
-        : null;
 }
 
 /// <summary>Decides each plugin's read state, reason included, from what the holders recorded (target-architecture.md). A file's

@@ -32,7 +32,7 @@ export interface PluginFactsFeedDeps {
   fileFacts: (reads: readonly FileRead[], trusted: boolean) => Promise<FileFacts>;
   /** The malformed-plugin scan's other surface, the Problems panel. */
   publishDiagnoses: (reports: PluginDiagnosisReport[]) => void;
-  /** A failed read's diagnosis, the defect in the plugin's bytes that stopped it: an error in the Problems panel. */
+  /** The Failed to read status's other surface, the Problems panel (plugins.md, Reporting, story 1). */
   publishFailedToRead: (errors: readonly PluginProblem[]) => void;
   /** The Plugin source unreadable status's other surface, the Problems panel: the errors of the plugins `named`,
    *  replacing theirs, or of every plugin. */

@@ -1309,15 +1309,15 @@ internal sealed class Indexer : IDisposable
 
     // A failure that says what the plugin already said publishes nothing.
     // A read an own write overtook is read again once the write is on disk, so what it met is no failure.
-    private void FailRead(OpenScope scope, PluginAddress key, string reason, string? diagnosis = null)
+    private void FailRead(OpenScope scope, PluginAddress key, string reason)
     {
         if (scope.Store.Overtaken()) return;
         var bytesChanged = RecordFailedBytesReportingChange(scope, key);
-        if (scope.Held.SetFailure(key, reason, diagnosis) || bytesChanged) PublishStatus();
+        if (scope.Held.SetFailure(key, reason) || bytesChanged) PublishStatus();
     }
 
     private void FailRead(OpenScope scope, PluginAddress key, LoadFailure failure) =>
-        FailRead(scope, key, ReadFailure(failure.Reason), failure.IsDiagnosis ? failure.Reason : null);
+        FailRead(scope, key, ReadFailure(failure.Reason));
 
     // A landing reapplies the record filter, so arrivals indexed before, and plugins a check validates, land together. A
     // plugin the record index has not read lands alone, so no plugin waits on its read to be listed.

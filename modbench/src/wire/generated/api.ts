@@ -2025,7 +2025,6 @@ export interface components {
             name: string;
             origin: string;
             reason: string;
-            diagnosis?: string | null;
         };
         PluginPlace: {
             name: string;
@@ -2050,7 +2049,6 @@ export interface components {
         PluginRead: {
             stage: components["schemas"]["ReadStage"];
             reason?: string | null;
-            diagnosis?: string | null;
         };
         PluginRecordTypeCount: {
             type: string;

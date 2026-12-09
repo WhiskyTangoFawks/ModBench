@@ -103,6 +103,9 @@ const judged = (read: PluginRead | undefined): string | undefined => read && JSO
 const notRestored = (mod: string | undefined): PluginStatus | undefined => mod === undefined ? undefined
   : { kind: 'notRestored', words: 'not restored', tooltipLine: 'Not restored: its mod\'s manifest names it, and the mod\'s folder lacks it.' };
 
+// plugins.md, A row, Plugin: the Failed to read status holds while mEdit's read of the plugin failed.
+const failedReason = (state: ReadState): string | undefined => (state.kind === 'failedFirst' || state.kind === 'failedLater' ? state.reason : undefined);
+
 const failedToRead = (reason: string | undefined): PluginStatus | undefined => reason === undefined ? undefined
   : { kind: 'failedToRead', words: 'failed to read', tooltipLine: `Failed to read: ${reason}` };
 
@@ -421,19 +424,13 @@ export class PluginFacts {
     const read = this.reads.get(address);
     return [
       notRestored(this.notRestoredFrom.get(address)),
-      failedToRead(this.failedReadReason(address)),
+      failedToRead(failedReason(this.readStateOf(address))),
       sortingStatus('sortingErrors', this.brokenAt(address, 'error')),
       unreadableRecords(read?.parseFailure === true),
       sourceUnreadable(read?.sourceUnreadable),
       malformed(this.diagnoses.get(address) ?? []),
       sortingStatus('sortingWarnings', this.brokenAt(address, 'warning')),
     ].filter((s): s is PluginStatus => s !== undefined);
-  }
-
-  // plugins.md, A row, Plugin: the Failed to read status holds while mEdit's read of the plugin failed.
-  private failedReadReason(address: PluginAddress): string | undefined {
-    const read = this.readStateOf(address);
-    return read.kind === 'failedFirst' || read.kind === 'failedLater' ? read.reason : undefined;
   }
 
   shown(address: PluginAddress): PluginShown {
@@ -512,8 +509,10 @@ export class PluginFacts {
       sortingErrors: this.sortingProblems('error'),
       sortingWarnings: this.sortingProblems('warning'),
       sortingInfo: this.sortingProblems('info'),
-      failedToRead: [...this.answers.values()].flatMap(({ name, origin, readState: { diagnosis } }) =>
-        diagnosis == null ? [] : [{ plugin: name, origin, text: diagnosis }]),
+      failedToRead: this.readStates.values().flatMap(({ plugin, state }) => {
+        const reason = failedReason(state);
+        return reason === undefined ? [] : [{ plugin: plugin.name, origin: plugin.origin, text: reason }];
+      }),
     };
   }
 }

@@ -18,18 +18,17 @@ describe('the conflict table before and in place of a table', () => {
     expect(rowNames()).toEqual([]);
   });
 
-  it('draws the progress bar in every state the table shows, while the instance may be late', () => {
-    show({ kind: 'message', text: 'No file order conflicts.' }, undefined, true);
-    expect(screen.getByRole('progressbar')).toBeInTheDocument();
+  it.each([
+    ['a message, late', { kind: 'message', text: 'No file order conflicts.' }, true],
+    ['an error, late', { kind: 'error', reason: 'disk gone' }, true],
+    ['a table, late', { kind: 'table', columns, rows: tree }, true],
+    ['a table, not late', { kind: 'table', columns, rows: tree }, false],
+  ] as const)('draws the progress bar in every state the table shows exactly while the instance may be late: %s', (_case, table, late) => {
+    show(table, undefined, !late);
 
-    show({ kind: 'error', reason: 'disk gone' }, undefined, true);
-    expect(screen.getByRole('progressbar')).toBeInTheDocument();
+    show(table, undefined, late);
 
-    show({ kind: 'table', columns, rows: tree }, undefined, true);
-    expect(screen.getByRole('progressbar')).toBeInTheDocument();
-
-    show({ kind: 'table', columns, rows: tree }, undefined, false);
-    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(screen.queryByRole('progressbar') !== null).toBe(late);
   });
 
   it('a lateness flag alone sets the progress bar, and keeps the table it has', () => {
