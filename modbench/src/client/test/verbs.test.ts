@@ -281,10 +281,13 @@ describe('HttpMEditClient — what each verb sends and reads', () => {
       expect(read(merged)[0]?.problems.map(({ formKey }) => formKey)).toEqual(['A']);
     });
 
-    it('asks the whole plugin again when the records it named come back failed', async () => {
+    it.each([
+      ['its later read failed', { failure: 'unreadable' }],
+      ['their problems could not be placed', { placementFailure: 'unreadable' }],
+    ])('asks the whole plugin again when the records it named come back failed, as %s', async (_case, failed) => {
       const { client, bodies } = asking(
         [answerOf([{ formKey: 'A', id: '1' }])],
-        [answerOf([], { failure: 'unreadable', failureKind: 'Placement' })],
+        [answerOf([], failed)],
         [answerOf([{ formKey: 'A', id: '1', unchanged: true }])],
       );
 

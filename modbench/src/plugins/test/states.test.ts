@@ -46,7 +46,6 @@ const AOfModA = { name: 'A.esp', origin: 'ModA' };
 const BOfModA = { name: 'B.esp', origin: 'ModA' };
 const B_FAILS = [pluginMetadataFixture(AOfModA), failedFirst('RACE parse', BOfModA)];
 const FAILED_B = { severity: 'error', message: 'Failed to read "B.esp" (ModA).', detail: 'RACE parse' };
-const B_FAILED = { ...BOfModA, reason: 'RACE parse' };
 const OPENS = 'opens on modbench.pluginListTree';
 const HELD_IN_ANOTHER_WINDOW = { kind: 'heldElsewhere', message: 'This instance\'s index is open in another Modbench window.' } as const;
 const FAILED = (message: string) => ({ kind: 'failed', message }) as const;
@@ -90,7 +89,7 @@ const handedOver = async (made: ReturnType<typeof following>, times: number) => 
 async function handedOverBFailing() {
   const made = following();
   made.client.setQueryAnswer('getPlugins', B_FAILS);
-  await made.tell({ indexed: [AOfModA], failures: [B_FAILED] });
+  await made.tell({ indexed: [AOfModA], failed: [BOfModA] });
   await handedOver(made, 1);
   return made;
 }
@@ -271,7 +270,7 @@ describe('the Plugins view\'s progress and rows follow the record index status, 
     const made = following();
     made.client.setQueryAnswer('getPlugins', B_FAILS);
 
-    await made.tell(tick(1, { indexed: [AOfModA], failures: [B_FAILED], ...over }));
+    await made.tell(tick(1, { indexed: [AOfModA], failed: [BOfModA], ...over }));
     await settle();
 
     const row = await made.item((await made.pluginRows())('B.esp'));
@@ -283,8 +282,8 @@ describe('the Plugins view\'s progress and rows follow the record index status, 
     let answer!: (plugins: PluginMetadata[]) => void;
     made.client.setQueryAnswerOnce('getPlugins', new Promise<PluginMetadata[]>((resolve) => { answer = resolve; }));
 
-    await made.tell(tick(1, { failures: [B_FAILED] }));
-    await made.tell(tick(1, { indexed: [AOfModA], failures: [B_FAILED] }));
+    await made.tell(tick(1, { failed: [BOfModA] }));
+    await made.tell(tick(1, { indexed: [AOfModA], failed: [BOfModA] }));
     answer(B_FAILS);
     await settle();
 
@@ -297,9 +296,9 @@ describe('the Plugins view\'s progress and rows follow the record index status, 
     made.client.setQueryAnswerOnce('getPlugins', new Promise<PluginMetadata[]>((resolve) => { answer = resolve; }));
     made.client.setQueryAnswer('getRecordTypes', []);
 
-    await made.tell(tick(1, { failures: [B_FAILED] }));
-    await made.tell(tick(1, { indexed: [AOfModA], failures: [B_FAILED] }));
-    made.client.setQueryAnswer('getPluginsIndexing', [{ ...AOfModA, state: 'Indexed' }, { ...B_FAILED, state: 'Failed' }]);
+    await made.tell(tick(1, { failed: [BOfModA] }));
+    await made.tell(tick(1, { indexed: [AOfModA], failed: [BOfModA] }));
+    made.client.setQueryAnswer('getPluginsIndexing', [{ ...AOfModA, state: 'Indexed' }, { ...BOfModA, state: 'Failed' }]);
     made.client.setProgress({ done: 2, total: 2, version: 1, settled: false, refusal: FAILED('the reconcile threw') });
     await settle();
     answer([pluginMetadataFixture({ ...AOfModA, readState: { stage: 'NotReadYet' }, header: null }), failedFirst('RACE parse', BOfModA)]);
@@ -582,7 +581,7 @@ describe('a reconcile that reached Ready, reported and then applied whoever star
 
     made.client.setQueryAnswer('getPlugins', B_FAILS);
 
-    await made.tell({ total: 42, indexed: [AOfModA], failures: [{ ...BOfModA, reason: 'RACE parse' }] });
+    await made.tell({ total: 42, indexed: [AOfModA], failed: [BOfModA] });
 
     await settled(() => { expect(made.handOffs()).toEqual(['[loadOrder] applying reconciled load order to tree: 1 in the load order, 1 failed, of 42 plugins']); });
   });

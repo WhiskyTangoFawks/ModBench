@@ -490,7 +490,7 @@ describe('what a record tab\'s webview posts', () => {
       const { open } = makeEditor(mEdit);
       const tab = open(GUN);
       const failure = { name: 'Bad.esp', origin: 'Mod', reason: 'truncated' };
-      holdsLoadOrder(mEdit, { failures: [failure] });
+      holdsLoadOrder(mEdit, { failed: [failure] });
 
       tab.receive(loadRequest);
       await readAnswered(tab);

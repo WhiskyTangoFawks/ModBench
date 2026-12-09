@@ -59,7 +59,7 @@ internal static class ProblemsPanel
         return [.. placed.Select(answer => RecordResults.Of(answer, asked))];
     }
 
-    // A file that cannot be read to place its problems is a failure of the plugin; its problems sit on the first line.
+    // A file that cannot be read to place its problems is a placement failure; its problems sit on the first line.
     private static PluginProblems Placed(
         RegisteredPlugin plugin, ISourceAdapter source, PluginProblems answer, CancellationToken cancel)
     {
@@ -89,11 +89,7 @@ internal static class ProblemsPanel
         }
         var placed = answer with { Problems = [.. answer.Problems.Select(problem => problem with { Range = RangeOf(problem) })] };
         if (unread.Count == 0) return placed;
-        return placed with
-        {
-            Failure = JoinFailures([placed.Failure, .. unread]),
-            FailureKind = placed.Failure is null ? ProblemsFailureKind.Placement : placed.FailureKind,
-        };
+        return placed with { PlacementFailure = JoinFailures([placed.PlacementFailure, .. unread]) };
     }
 
     // Only the load order's active plugins answer a link, and it holds one per file name (ADR-0012).
@@ -112,7 +108,7 @@ internal static class ProblemsPanel
             .Select(problem => new SourceProblem(problem.FormKey, null, null, problem.SourceRelativePath, problem.Message));
 
     // A row that cannot be placed is on the plugin file, its header, as common.md's Reporting puts a problem on the file it
-    // concerns; with no header placed, it joins the answer's failure.
+    // concerns; with no header placed, it joins the answer's placement failure.
     private static PluginProblems ProblemsOf(
         PluginAddress plugin, PluginReadState read, string? headerPath, List<SourceProblem> stoppedAt,
         List<(MissingReferenceOnFile Row, SourceProblem? Placed)> rows, string? headerPlacementFailure)
@@ -126,8 +122,7 @@ internal static class ProblemsPanel
             row.Reference.FormKey, row.Reference.TargetFormKey, row.Reference.FieldPath, headerPath, $"{row.Reference.FieldPath}: {row.Failure}")));
         if (headerPlacementFailure is not null) unfiled.Add(headerPlacementFailure);
 
-        if (read.Stage == ReadStage.ShowingLastGoodRead) return new(plugin, problems, JoinFailures([read.Reason, .. unfiled]), ProblemsFailureKind.LaterRead);
-        return unfiled.Count > 0 ? new(plugin, problems, JoinFailures(unfiled), ProblemsFailureKind.Placement) : new(plugin, problems);
+        return new(plugin, problems, read.Stage == ReadStage.ShowingLastGoodRead ? read.Reason : null, unfiled.Count > 0 ? JoinFailures(unfiled) : null);
     }
 
     private static string JoinFailures(IEnumerable<string?> parts) => string.Join(" ", parts.OfType<string>());

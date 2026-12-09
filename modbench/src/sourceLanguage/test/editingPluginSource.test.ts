@@ -297,7 +297,7 @@ describe('the links a plugin source holds to missing records, in the Problems pa
 
   it('adds no line for a failure mEdit answers, however its text changes, and keeps the language status current', async () => {
     const { answered, reporter, status } = feed();
-    const failed = (failure: string): PluginProblems[] => [{ plugin: PLUGIN, problems: [], failure, failureKind: 'LaterRead' }];
+    const failed = (failure: string): PluginProblems[] => [{ plugin: PLUGIN, problems: [], failure }];
 
     await answered(failed('Unexpected end at 1.'));
     await answered(failed('Unexpected end at 2.'));
@@ -312,12 +312,23 @@ describe('the links a plugin source holds to missing records, in the Problems pa
     const { answered, reporter } = feed();
     const stray = problem({ formKey: null, targetFormKey: null, fieldPath: null, sourceRelativePath: 'Refers.esp/Stray.json', message: 'unreadable' });
 
-    const shown = await answered([{ plugin: PLUGIN, problems: [stray], failure: 'Refers.esp\'s source could not place 000800:Refers.esp.', failureKind: 'Placement' }]);
+    const shown = await answered([{ plugin: PLUGIN, problems: [stray], placementFailure: 'Refers.esp\'s source could not place 000800:Refers.esp.' }]);
 
     expect([...shown.keys()]).toEqual(['/source/ReferringMod/Refers.esp/Stray.json']);
     expect(reporter.shownFailures).toEqual([
       { severity: 'warning', message: 'The Problems panel keeps the last problems of "Refers.esp" (ReferringMod).', detail: 'Refers.esp\'s source could not place 000800:Refers.esp.' },
     ]);
+  });
+
+  it('tells the problems mEdit could not place of a plugin whose later read failed, and says both in the language status', async () => {
+    const { answered, reporter, status } = feed();
+
+    await answered([{ plugin: PLUGIN, problems: [], failure: 'Unexpected end at 1.', placementFailure: 'Stray.json could not be read to place its problems.' }]);
+
+    expect(reporter.shownFailures).toEqual([
+      { severity: 'warning', message: 'The Problems panel keeps the last problems of "Refers.esp" (ReferringMod).', detail: 'Stray.json could not be read to place its problems.' },
+    ]);
+    expect(status()).toBe('Showing the last good read: "Refers.esp" (ReferringMod): Unexpected end at 1. Stray.json could not be read to place its problems.');
   });
 
   it('tells of a plugin whose mod the instance holds no source folder for, rather than dropping its problems', async () => {

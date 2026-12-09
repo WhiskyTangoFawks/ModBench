@@ -8,7 +8,7 @@ import {
   type WorldspaceSummary, type WorldspaceBlocks, type WorldspaceBlock, type WorldspaceSubBlock,
   type CellChildRecords, type CellSummary,
   type ChildRecordSummary, type ContainerChildSummary, type RecordSummary, type LoadOrderStatus, type LoadOrderRefusal,
-  type PluginLoadFailure, type CompareResult, type CompareRecordsAnswer, type CopyText,
+  type CompareResult, type CompareRecordsAnswer, type CopyText,
 } from './apiClient';
 import type { RecordEditEnvelope } from '../wire/messages';
 import type { PluginAddress, SourceModIn } from '../wire/pluginAddress';
@@ -139,12 +139,6 @@ export function pluginReadStateOf({ stage, reason }: PluginMetadata['readState']
     case 'FirstReadFailed': return { kind: 'failedFirst', reason: reason ?? '', late: false };
     case 'ShowingLastGoodRead': return { kind: 'failedLater', reason: reason ?? '', late: false };
   }
-}
-
-/** The plugins the record index failed to read, with why. */
-export function loadFailuresOf(indexing: readonly IndexOfPlugin[]): PluginLoadFailure[] {
-  return indexing.flatMap(({ name, origin, state, reason, diagnosis }) =>
-    state === 'Failed' ? [{ name, origin, reason: reason ?? '', ...(diagnosis == null ? {} : { diagnosis }) }] : []);
 }
 
 /** Why mEdit cleared the filter from `source`, until another is set or cleared on purpose. */
@@ -516,5 +510,5 @@ export type {
   PluginMetadata, PluginDiagnosisReport,
   RecordSummary, WorldspaceSummary, WorldspaceBlocks, WorldspaceBlock, WorldspaceSubBlock,
   CellChildRecords, CellSummary, ChildRecordSummary, ContainerChildSummary,
-  LoadOrderRefusal, PluginLoadFailure, CompareResult, CompareRecordsAnswer,
+  LoadOrderRefusal, CompareResult, CompareRecordsAnswer,
 };

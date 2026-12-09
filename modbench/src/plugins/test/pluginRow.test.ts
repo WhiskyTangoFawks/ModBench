@@ -4,7 +4,7 @@ vi.mock('vscode', () => import('../../test/support/vscodeHost'));
 
 import { host, EventEmitter, ThemeColor, ThemeIcon, TreeItemCheckboxState, TreeItemCollapsibleState } from '../../test/support/vscodeHost';
 import { deferred, factsOver, settle, type Shown, indexedOver, pluginsOver } from '../../test/support/pluginsOver';
-import type { PluginAddress, PluginDiagnosisReport, PluginMetadata, PluginLoadFailure, WorkingTreeStatesBeneath } from '../../client';
+import type { PluginAddress, PluginDiagnosisReport, PluginMetadata, WorkingTreeStatesBeneath } from '../../client';
 import { type PluginAnswer, pluginMetadataFixture, recordTypeCountFixture } from '../../test/support/fixtures';
 import { holdsLoadOrder, holdsNoLoadOrder, changeNamesPlugin } from '../../test/support/says';
 import type { ReadFailed } from '../../wire/readFailed';
@@ -780,16 +780,16 @@ describe('sorting-error decoration', () => {
 
   const baseThenA = (enabled: boolean) => valueOf([{ name: 'Base.esm', enabled }, { name: 'A.esp' }]);
   const needsBase = heldNamed('A.esp', { masters: ['Base.esm'] });
-  it.each<[string, InstanceValue, PluginMetadata[], PluginLoadFailure[], string | undefined]>([
+  it.each<[string, InstanceValue, PluginMetadata[], string | undefined]>([
     ['an enabled master mEdit failed to read as present, for the game loads what mEdit cannot read', baseThenA(true),
-      [needsBase], [{ name: 'Base.esm', origin: SOME_MOD, reason: 'Malformed record' }], undefined],
-    ['a master that is listed but disabled as missing', baseThenA(false), [heldNamed('Base.esm', { isMaster: true }), needsBase], [], '1 error'],
+      [failedFirst('Malformed record', { name: 'Base.esm', origin: SOME_MOD }), needsBase], undefined],
+    ['a master that is listed but disabled as missing', baseThenA(false), [heldNamed('Base.esm', { isMaster: true }), needsBase], '1 error'],
     ['a master the game loads with no line as active', valueOf(linesOf('A.esp'), { noLine: ['Base.esm'] }),
-      [heldNamed('Base.esm', { origin: 'Data/', isMaster: true }), needsBase], [], undefined],
-  ])('reads %s', async (_case, value, read, failures, description) => {
+      [heldNamed('Base.esm', { origin: 'Data/', isMaster: true }), needsBase], undefined],
+  ])('reads %s', async (_case, value, read, description) => {
     const made = scene(value);
 
-    await made.reconciled(read, { failures });
+    await made.reconciled(read);
 
     expect((await made.items())[1]?.description).toBe(description);
   });

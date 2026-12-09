@@ -15,7 +15,7 @@ import { ambientWrites, collectingWrites } from '../../instanceLoader/ambientWri
 import { WrittenFiles } from '../../instanceLoader/writtenFiles';
 import { instanceOver } from '../../test/support/instanceOver';
 import { fakeInstanceAdapter, readingFixture } from '../../test/support/fakeInstanceAdapter';
-import { A, B, MASTER_FLAG_LINE, failure, held, masterFlagAfterB, missingMaster, over } from './rowStatusScene';
+import { A, B, MASTER_FLAG_LINE, failedFirst, held, masterFlagAfterB, missingMaster, over } from './rowStatusScene';
 
 type PluginSyncResult = Awaited<ReturnType<PluginSyncRun>>;
 const WROTE: PluginSyncResult = { applied: true, wrote: true, added: [], dropped: [] };
@@ -76,12 +76,21 @@ describe('the Problems panel reads the answers the rows read', () => {
 
   it('lists the diagnosis of each failed read that carries one, on its plugin, as the reconcile answered', async () => {
     const facts = factsOver([A, B]);
-    await facts.reconciled([], { failures: [{ ...failure('Could not read (duplicate FormKey).'), diagnosis: 'duplicate FormKey' }, failure('Malformed record', B)] });
+    await facts.reconciled([failedFirst('Could not read (duplicate FormKey).', A, 'duplicate FormKey'), failedFirst('Malformed record', B)]);
     const failedThen = problems('modbench-failed-to-read');
 
     await facts.reconciled([]);
 
     expect([failedThen, problems('modbench-failed-to-read')]).toEqual([[['/mods/SomeMod/A.esp', ['duplicate FormKey']]], []]);
+  });
+
+  it('lists the diagnosis of a read that fails between reconciles, as mEdit\'s change answers it', async () => {
+    const facts = factsOver([A]);
+    await facts.reconciled([held()]);
+
+    await facts.changed([held({ readState: { stage: 'ShowingLastGoodRead', reason: 'Could not read (duplicate FormKey).', diagnosis: 'duplicate FormKey' } })], [A]);
+
+    expect(problems('modbench-failed-to-read')).toEqual([['/mods/SomeMod/A.esp', ['duplicate FormKey']]]);
   });
 });
 
@@ -94,7 +103,8 @@ describe('the Plugins view\'s Problems', () => {
     const { client } = pluginsOver({ value: inModA(onDisk) });
     client.setQueryAnswer('getDiagnoses', [{ plugin: 'Test.esp', origin: 'ModA', text: 'short', repairedWith: [] }]);
 
-    holdsLoadOrder(client, { total: 3, failures: [{ name: 'Test.esp', origin: 'ModA', reason: 'Could not read this plugin.', diagnosis: 'duplicate FormKey' }] });
+    client.setQueryAnswer('getPlugins', [failedFirst('Could not read this plugin.', { name: 'Test.esp', origin: 'ModA' }, 'duplicate FormKey')]);
+    holdsLoadOrder(client, { total: 3, failed: [{ name: 'Test.esp', origin: 'ModA' }] });
 
     await settled(() => {
       expect(severities('modbench-failed-to-read')).toEqual([[onDisk, [['duplicate FormKey', DiagnosticSeverity.Error]]]]);

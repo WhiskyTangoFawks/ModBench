@@ -24,7 +24,7 @@ export type CompareRecordsAnswer = Schemas['CompareRecordsAnswer'];
 export type CopyText = Schemas['CopyText'];
 
 /** ADR-0012. */
-export type PluginLoadFailure = Schemas['PluginLoadFailure'];
+type PluginLoadFailure = Schemas['PluginLoadFailure'];
 
 /** Deliberately not a boolean pair (which carries an "Added implies dirty" invariant every
  *  consumer must remember), and leaves room for a future 'Deleted' without a wire reshape. */

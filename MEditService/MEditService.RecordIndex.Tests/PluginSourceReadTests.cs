@@ -368,8 +368,7 @@ public sealed class FailedReadStateTests : IDisposable
 
         var problems = Assert.Single(index.Queries.GetProblems().Value());
         var paths = Assert.Single(index.Queries.GetFilePaths(null).Value());
-        Assert.Equal((Reason(index), ProblemsFailureKind.LaterRead), (problems.Failure, problems.FailureKind));
-        Assert.Equal((Reason(index), ProblemsFailureKind.LaterRead), (paths.Failure, paths.FailureKind));
+        Assert.Equal((Reason(index), Reason(index)), (problems.Failure, paths.Failure));
     }
 
     [Theory]
@@ -1668,10 +1667,12 @@ public sealed class UnsavedDocumentTests : IDisposable
 
     private PluginProblems ProblemsOfCompiledPlugin() => _index.Queries.GetProblems().Value().Single(p => p.Plugin.Name == CompiledPlugin);
 
-    private IReadOnlyList<SourceProblem>? LaterReadFailureOfCompiledPlugin() => LaterReadFailureOf(_index);
+    private SourceProblem StopOfCompiledPlugin() =>
+        Assert.Single(ProblemsOfCompiledPlugin().Problems, problem => problem.SourceRelativePath == Relative(_file) && problem.FieldPath is null);
 
-    private IReadOnlyList<SourceProblem>? LaterReadFailureOf(OpenedIndex index) =>
-        (index.PluginResponseOf(_compiledPlugin.Key) ?? throw new InvalidOperationException($"Expected a row for {CompiledPlugin}.")).LaterReadFailure;
+    private PluginRead ReadStateOfCompiledPlugin() => ReadStateOf(_index);
+
+    private PluginRead ReadStateOf(OpenedIndex index) => index.PluginResponseOf(_compiledPlugin.Key).Require().ReadState;
 
     [Fact]
     public void AHandedDocumentsLinkToAMissingRecord_IsAProblemOnItsFile_AtItsRangeInTheHandedText()
@@ -1700,7 +1701,7 @@ public sealed class UnsavedDocumentTests : IDisposable
         Assert.Contains(problems.Problems, p => p.TargetFormKey == Absent);
         var stop = Assert.Single(problems.Problems, p => p.TargetFormKey is null);
         Assert.Equal(Ranges.FirstLine, stop.Range);
-        Assert.Equal(ProblemsFailureKind.LaterRead, problems.FailureKind);
+        Assert.Equal(_index.PluginResponseOf(_compiledPlugin.Key).Require().ReadState.Reason, problems.Failure);
     }
 
     [Fact]
@@ -1724,13 +1725,9 @@ public sealed class UnsavedDocumentTests : IDisposable
 
         Assert.Equal("TypedUnsaved", _index.DocumentOf(_npc, _compiledPlugin.Key).EditorId);
         Assert.True(_index.ReadFromItsPluginSource(_compiledPlugin.Key));
-        var stop = Assert.Single(LaterReadFailureOfCompiledPlugin() ?? []);
-        Assert.Equal(Relative(_file), stop.SourceRelativePath);
+        var stop = StopOfCompiledPlugin();
         Assert.Contains("is no record document", stop.Message, StringComparison.Ordinal);
-        var problems = ProblemsOfCompiledPlugin();
-        Assert.Contains(stop.Message, problems.Failure, StringComparison.Ordinal);
-        Assert.Equal(ProblemsFailureKind.LaterRead, problems.FailureKind);
-        Assert.Contains(problems.Problems, problem => problem.SourceRelativePath == stop.SourceRelativePath && problem.Message == stop.Message);
+        Assert.Contains(stop.Message, ProblemsOfCompiledPlugin().Failure, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1738,9 +1735,7 @@ public sealed class UnsavedDocumentTests : IDisposable
     {
         HandUntil(PluginChanged(_compiledPlugin), new DocumentChange(_file, Typed("\"CompiledPluginNpc\"", "\"TypedUnsaved")));
 
-        var stop = Assert.Single(LaterReadFailureOfCompiledPlugin() ?? []);
-        var read = _index.PluginResponseOf(_compiledPlugin.Key).Require().ReadState;
-        Assert.Equal(new PluginRead(ReadStage.ShowingLastGoodRead, $"{Relative(_file)}: {stop.Message}"), read);
+        Assert.Equal(new PluginRead(ReadStage.ShowingLastGoodRead, $"{Relative(_file)}: {StopOfCompiledPlugin().Message}"), ReadStateOfCompiledPlugin());
     }
 
     [Fact]
@@ -1771,7 +1766,7 @@ public sealed class UnsavedDocumentTests : IDisposable
 
         Assert.Equal("TypedAgain", _index.DocumentOf(_npc, _compiledPlugin.Key).EditorId);
         Assert.Null(ProblemsOfCompiledPlugin().Failure);
-        Assert.Null(LaterReadFailureOfCompiledPlugin());
+        Assert.Equal(ReadStage.Read, ReadStateOfCompiledPlugin().Stage);
     }
 
     [Fact]
@@ -1785,7 +1780,9 @@ public sealed class UnsavedDocumentTests : IDisposable
         reopened.Reconcile(holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
 
         Assert.True(reopened.ReadFromItsPluginSource(_compiledPlugin.Key));
-        Assert.Equal(Relative(_file), Assert.Single(LaterReadFailureOf(reopened) ?? []).SourceRelativePath);
+        var read = ReadStateOf(reopened);
+        Assert.Equal(ReadStage.ShowingLastGoodRead, read.Stage);
+        Assert.StartsWith($"{Relative(_file)}: ", read.Reason, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1795,7 +1792,7 @@ public sealed class UnsavedDocumentTests : IDisposable
 
         _index.NextCheckUntil(() => _index.ReadFromItsPluginFileForItsUnreadableSource(_compiledPlugin.Key), "the binary read in the tree's place");
 
-        Assert.Null(LaterReadFailureOfCompiledPlugin());
+        Assert.Equal(ReadStage.Read, ReadStateOfCompiledPlugin().Stage);
     }
 
     [Fact]
@@ -1807,7 +1804,8 @@ public sealed class UnsavedDocumentTests : IDisposable
 
         Assert.Equal("TypedUnsaved", _index.DocumentOf(_npc, _compiledPlugin.Key).EditorId);
         Assert.True(_index.ReadFromItsPluginSource(_compiledPlugin.Key));
-        Assert.Contains(LaterReadFailureOfCompiledPlugin() ?? [], stop => stop.SourceRelativePath == Relative(_file) && stop.FormKey == _race);
+        Assert.Equal(ReadStage.ShowingLastGoodRead, ReadStateOfCompiledPlugin().Stage);
+        Assert.Contains(ProblemsOfCompiledPlugin().Problems, stop => stop.SourceRelativePath == Relative(_file) && stop.FormKey == _race);
     }
 
     [Fact]

@@ -430,7 +430,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Every plugin of the load order held, and whether the record index holds its rows yet, or failed to read it with the reason. */
+        /** @description Every plugin of the load order held, and whether the record index holds its rows yet, or failed to read it. */
         get: operations["GetPluginsIndexing"];
         put?: never;
         post?: never;
@@ -1802,8 +1802,6 @@ export interface components {
             name: string;
             origin: string;
             state: components["schemas"]["IndexOfPluginState"];
-            reason?: string | null;
-            diagnosis?: string | null;
         };
         /** @enum {string} */
         IndexOfPluginState: "Pending" | "Indexed" | "Failed";
@@ -2008,7 +2006,6 @@ export interface components {
             scripts: components["schemas"]["NamedScript"][];
             unread: string[];
             failure?: string | null;
-            failureKind?: components["schemas"]["ProblemsFailureKind"] | null;
             records?: components["schemas"]["RecordResult"][] | null;
         };
         PluginHeaderFacts: {
@@ -2039,7 +2036,7 @@ export interface components {
             plugin: components["schemas"]["PluginAddress"];
             problems: components["schemas"]["SourceProblem"][];
             failure?: string | null;
-            failureKind?: components["schemas"]["ProblemsFailureKind"] | null;
+            placementFailure?: string | null;
             records?: components["schemas"]["RecordResult"][] | null;
         };
         /** @enum {string} */
@@ -2053,6 +2050,7 @@ export interface components {
         PluginRead: {
             stage: components["schemas"]["ReadStage"];
             reason?: string | null;
+            diagnosis?: string | null;
         };
         PluginRecordTypeCount: {
             type: string;
@@ -2076,7 +2074,6 @@ export interface components {
             hasPluginSource: boolean;
             hasParseFailure: boolean;
             pluginSourceUnreadable?: components["schemas"]["UnreadableSource"] | null;
-            laterReadFailure?: components["schemas"]["SourceProblem"][] | null;
             readState: components["schemas"]["PluginRead"];
             rowsFrom?: components["schemas"]["DerivedFrom"] | null;
         };
@@ -2104,8 +2101,6 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
-        /** @enum {string} */
-        ProblemsFailureKind: "Placement" | "LaterRead";
         PutLoadOrderApplied: {
             /** Format: int64 */
             version: number;

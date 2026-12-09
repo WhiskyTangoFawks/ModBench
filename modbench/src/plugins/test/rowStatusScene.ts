@@ -1,5 +1,5 @@
 import { factsOver, type Shown } from '../../test/support/pluginsOver';
-import type { PluginLoadFailure, PluginMetadata } from '../../client';
+import type { PluginMetadata } from '../../client';
 import { type PluginAnswer, pluginMetadataFixture } from '../../test/support/fixtures';
 
 export const A = { name: 'A.esp', origin: 'SomeMod' };
@@ -8,10 +8,9 @@ export type Facts = ReturnType<typeof factsOver>;
 export type Tell = (facts: Facts) => Promise<void>;
 export type RowScene = readonly [readonly Shown[], Tell, string?];
 export const held = (overrides: PluginAnswer = {}): PluginMetadata => pluginMetadataFixture({ name: 'A.esp', hasPluginSource: true, ...overrides });
-export const failure = (reason: string, address = A): PluginLoadFailure => ({ ...address, reason });
 /** mEdit's answer for a plugin whose first read failed: no read opened it, and it has no rows. */
-export const failedFirst = (reason: string, address = A): PluginMetadata =>
-  pluginMetadataFixture({ ...address, header: null, readState: { stage: 'FirstReadFailed', reason } });
+export const failedFirst = (reason: string, address = A, diagnosis?: string): PluginMetadata =>
+  pluginMetadataFixture({ ...address, header: null, readState: { stage: 'FirstReadFailed', reason, diagnosis } });
 /** mEdit's answer for a plugin whose read failed after its rows stood. */
 export const failedLater = (reason: string, overrides: PluginAnswer = {}): PluginMetadata =>
   held({ readState: { stage: 'ShowingLastGoodRead', reason }, ...overrides });

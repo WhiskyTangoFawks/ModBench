@@ -299,7 +299,7 @@ internal sealed class Indexer : IDisposable
         var states = ReadStatesOf(out _);
         return [.. plugins.Select(plugin => states.Of(plugin.Key) switch
         {
-            { FileFailures: [_, ..] } failed => new IndexOfPlugin(plugin.Name, plugin.Origin, IndexOfPluginState.Failed, failed.Reason, failed.Diagnosis),
+            { FileFailures: [_, ..] } => new IndexOfPlugin(plugin.Name, plugin.Origin, IndexOfPluginState.Failed),
             { HasRows: true } => new IndexOfPlugin(plugin.Name, plugin.Origin, IndexOfPluginState.Indexed),
             _ => new IndexOfPlugin(plugin.Name, plugin.Origin, IndexOfPluginState.Pending),
         })];

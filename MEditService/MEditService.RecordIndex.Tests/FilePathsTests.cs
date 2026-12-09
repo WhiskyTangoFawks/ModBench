@@ -341,7 +341,6 @@ public sealed class PluginFilePathsTests : IDisposable
 
         var answered = Assert.Single(index.Queries.GetFilePaths(null).Value());
         Assert.Equal("Textures/Decals/Stain_d.dds", Assert.Single(answered.Paths).DataPath);
-        Assert.Equal(ProblemsFailureKind.LaterRead, answered.FailureKind);
         Assert.Contains("is no record document", answered.Failure, StringComparison.Ordinal);
     }
 

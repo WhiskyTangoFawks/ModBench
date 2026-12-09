@@ -94,7 +94,6 @@ public sealed class HeldFailureInPanelsTests : IDisposable
         var paths = Assert.Single(_index.Queries.GetFilePaths(null).Value());
         var problems = Assert.Single(_index.Queries.GetProblems().Value());
 
-        Assert.Equal((ProblemsFailureKind.LaterRead, ProblemsFailureKind.LaterRead), (paths.FailureKind, problems.FailureKind));
         Assert.Equal(reason, paths.Failure);
         Assert.Equal(reason, problems.Failure);
         Assert.Single(paths.Paths);
@@ -128,7 +127,7 @@ public sealed class HeldFailureInPanelsTests : IDisposable
 
         var problems = Assert.Single(index.Queries.GetProblems().Value());
 
-        Assert.Equal((null, null), (problems.Failure, problems.FailureKind));
+        Assert.Equal((null, null), (problems.Failure, problems.PlacementFailure));
         Assert.DoesNotContain(problems.Problems, problem => problem.Message.StartsWith("Could not read this plugin", StringComparison.Ordinal));
         Assert.Empty(index.Queries.GetFilePaths(null).Value());
     }
@@ -511,8 +510,8 @@ public sealed class ProblemsPanelTests : IDisposable
         var answer = Assert.Single(Ready(index));
 
         Assert.Equal(Ranges.FirstLine, Assert.Single(answer.Problems).Range);
-        Assert.Contains("Stray.json could not be read to place its problems", answer.Failure, StringComparison.Ordinal);
-        Assert.Equal(ProblemsFailureKind.Placement, answer.FailureKind);
+        Assert.Contains("Stray.json could not be read to place its problems", answer.PlacementFailure, StringComparison.Ordinal);
+        Assert.Null(answer.Failure);
     }
 
     [Fact]
@@ -574,11 +573,11 @@ public sealed class ProblemsPanelTests : IDisposable
         var answer = Assert.Single(Ready(index));
         Assert.Equivalent(new[] { Path.GetFileName(document), Path.GetFileName(backup), "RecordData.json" }, answer.Problems.Select(p => Path.GetFileName(p.SourceRelativePath)), strict: true);
         Assert.Contains(answer.Problems, problem => problem.Message.Contains(Broken.Referrer, StringComparison.Ordinal));
-        Assert.Equal(ProblemsFailureKind.LaterRead, answer.FailureKind);
+        Assert.Equal((index.PluginResponseOf(Entry(Broken).Key)?.ReadState.Reason, null), (answer.Failure, answer.PlacementFailure));
     }
 
     [Fact]
-    public void AFailedPluginWhoseProblemFileCannotBeReadToPlaceIt_NamesBothFailures()
+    public void AFailedPluginWhoseProblemFileCannotBeReadToPlaceIt_AnswersTheReadsFailureApartFromThePlacements()
     {
         var (index, _, backup) = BrokenReadFromItsTree_ThenStoppedByAClaimedFormKey();
         using var _ = index;
@@ -586,9 +585,8 @@ public sealed class ProblemsPanelTests : IDisposable
         File.Delete(Path.Combine(Entry(Broken).ModFolderOf(), backup));
 
         var answer = Assert.Single(Ready(index));
-        Assert.Contains("Could not read this plugin", answer.Failure, StringComparison.Ordinal);
-        Assert.Contains("could not be read to place its problems", answer.Failure, StringComparison.Ordinal);
-        Assert.Equal(ProblemsFailureKind.LaterRead, answer.FailureKind);
+        Assert.Equal(index.PluginResponseOf(Entry(Broken).Key)?.ReadState.Reason, answer.Failure);
+        Assert.Contains("could not be read to place its problems", answer.PlacementFailure, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -833,7 +831,8 @@ public sealed class ProblemsPanelTests : IDisposable
         Assert.NotNull(answered);
         var unprovided = Assert.Single(answered);
         Assert.Empty(unprovided.Problems);
-        Assert.Equal(ProblemsFailureKind.Placement, unprovided.FailureKind);
+        Assert.Null(unprovided.Failure);
+        Assert.NotNull(unprovided.PlacementFailure);
     }
 
     [Fact]
@@ -881,7 +880,7 @@ public sealed class ProblemsPanelTests : IDisposable
         Assert.Equal(("Race", "RecordData.json"), (unplaced.FieldPath, Path.GetFileName(unplaced.SourceRelativePath)));
         Assert.Contains("holds no file for", unplaced.Message, StringComparison.Ordinal);
         Assert.NotEqual(unplaced.SourceRelativePath, Assert.Single(failed.Problems, problem => problem.FormKey != gone.Referrer).SourceRelativePath);
-        Assert.Equal((null, null), (failed.Failure, failed.FailureKind));
+        Assert.Equal((null, null), (failed.Failure, failed.PlacementFailure));
         Assert.Single(Assert.Single(answer, p => p.Plugin == Entry(intact).Key).Problems);
     }
 
@@ -923,8 +922,8 @@ public sealed class ProblemsPanelTests : IDisposable
         Assert.NotNull(answered);
         var unprovided = Assert.Single(answered);
         Assert.Empty(unprovided.Problems);
-        Assert.Contains("no mod folder provides it", unprovided.Failure, StringComparison.Ordinal);
-        Assert.Equal(ProblemsFailureKind.Placement, unprovided.FailureKind);
+        Assert.Contains("no mod folder provides it", unprovided.PlacementFailure, StringComparison.Ordinal);
+        Assert.Null(unprovided.Failure);
     }
 
     [Fact]

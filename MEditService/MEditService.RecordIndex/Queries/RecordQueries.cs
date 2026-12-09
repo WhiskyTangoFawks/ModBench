@@ -61,7 +61,7 @@ internal sealed class RecordQueries(
                 HasPluginSource: derivedFrom?.HasPluginSource() ?? false,
                 HasParseFailure: parseFailures.Contains(plugin.Key),
                 PluginSourceUnreadable: derivedFrom == DerivedFrom.BinaryForUnreadableSource ? states.WhyUnreadable(plugin, source) : null,
-                state.LaterRead?.Select(SourceProblem.StoppedAt).ToList(), new(state.Stage, state.Reason), derivedFrom);
+                new(state.Stage, state.Reason, state.Diagnosis), derivedFrom);
         }
 
         if (filter.Current is null)

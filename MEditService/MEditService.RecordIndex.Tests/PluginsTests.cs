@@ -216,7 +216,7 @@ public sealed class IndexedAsOnDiskTests
     }
 
     [Fact]
-    public void EveryPluginsIndexState_NamesAPluginMEditFailedToRead_WithItsReason()
+    public void EveryPluginsIndexState_NamesAPluginMEditFailedToRead()
     {
         var holder = new LoadOrderHolder();
         using var data = new PluginFixtureBuilder("index-of-plugins-failed").WithPlugin("Patch.esp").Build();
@@ -225,9 +225,7 @@ public sealed class IndexedAsOnDiskTests
 
         var plugin = Assert.Single(index.Queries.GetPluginsIndexing().Value());
 
-        Assert.Equal(
-            ("Patch.esp", IndexOfPluginState.Failed, index.Status.Failures.Single().Reason),
-            (plugin.Name, plugin.State, plugin.Reason));
+        Assert.Equal(("Patch.esp", IndexOfPluginState.Failed), (plugin.Name, plugin.State));
     }
 
     [Fact]

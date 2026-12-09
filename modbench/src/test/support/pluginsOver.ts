@@ -10,7 +10,7 @@ import { pluginCommandsWith } from './pluginCommandsWith';
 import { activePlugins } from '../../instanceLoader/pluginOrder';
 import { fakeInstanceAdapter, readingFixture } from './fakeInstanceAdapter';
 import { type PluginAnswer, pluginMetadataFixture, recordTypeCountFixture } from './fixtures';
-import type { loadFailuresOf, PluginAddress, PluginDiagnosisReport, PluginLoadFailure, PluginMetadata, LoadOrderRefusal } from '../../client';
+import type { PluginAddress, PluginDiagnosisReport, PluginMetadata, LoadOrderRefusal } from '../../client';
 import { isReadFailed, type ReadFailed } from '../../wire/readFailed';
 import { READ_SORTING_RULE_FILES } from './readSortingRuleFiles';
 import { holdsLoadOrder } from './says';
@@ -126,13 +126,11 @@ export async function indexedOver(names: readonly string[], { origin = 'ModA', .
  *  plugin the game loads with no line. */
 export interface Shown { name: string; origin?: string; enabled?: boolean; noLine?: boolean }
 
-// What mEdit says with a status: the plugins it indexed, and those whose read failed.
-interface Told { indexed?: readonly PluginAddress[]; failures?: readonly PluginLoadFailure[] }
+// What mEdit says with a status: the plugins it indexed.
+interface Told { indexed?: readonly PluginAddress[] }
 
 // What a reconcile mEdit hands over answers: each plugin's facts, and the malformed-plugin scan.
 interface Reconcile extends Told { diagnoses?: PluginDiagnosisReport[] | ReadFailed }
-
-type IndexOfPlugin = Parameters<typeof loadFailuresOf>[0][number];
 
 /** Settles once the answers the fakes already hold have landed. */
 export const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -174,12 +172,9 @@ export function factsOver(shown: readonly Shown[], { masterlist, userlist, value
   const made = pluginsOver({ ...over, client, instance });
   let version = 0;
   const factsAre = (facts: readonly PluginMetadata[] | ReadFailed) => { client.setQueryAnswer('getPlugins', isReadFailed(facts) ? facts : [...facts]); };
-  const tell = async (progress: { settled: boolean; refusal?: LoadOrderRefusal }, { indexed = [], failures = [] }: Told) => {
-    client.setQueryAnswer('getPluginsIndexing', [
-      ...indexed.map(({ name, origin }): IndexOfPlugin => ({ name, origin, state: 'Indexed' })),
-      ...failures.map((failure): IndexOfPlugin => ({ ...failure, state: 'Failed' })),
-    ]);
-    client.setProgress({ done: indexed.length + failures.length, total: shown.length, version: ++version, ...progress });
+  const tell = async (progress: { settled: boolean; refusal?: LoadOrderRefusal }, { indexed = [] }: Told) => {
+    client.setQueryAnswer('getPluginsIndexing', indexed.map(({ name, origin }) => ({ name, origin, state: 'Indexed' as const })));
+    client.setProgress({ done: indexed.length, total: shown.length, version: ++version, ...progress });
     if (progress.settled || progress.refusal !== undefined) client.change(undefined);
     await settle();
   };
