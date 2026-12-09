@@ -50,7 +50,7 @@ function diagnosticOf({ message, start, end, clearing }: ProblemOnFile): vscode.
 }
 
 interface SourceLanguage extends vscode.Disposable {
-  /** The language status's lines, of only the plugins `asked` keeps (`StatusFeed`). */
+  /** The language status's lines, of only the plugins `asked` keeps (`Feed`). */
   messages(asked?: PluginsAsked): string[];
   /** The line that says mEdit could not take the unsaved plugin source: the one line a read of a record is qualified by. */
   unsavedSourceMessages(): string[];

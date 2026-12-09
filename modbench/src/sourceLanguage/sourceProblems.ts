@@ -7,7 +7,7 @@ import type { PathHop } from '../wire/messages';
 import { pluginAddressKey } from '../wire/pluginAddress';
 import { locationOf, type Segment } from './sourceText';
 import { addNamed, type PluginRecords } from '../drivingLib/namedPlugins';
-import { askedAgain, askingWhenNotLate, failedAsk, settling, type Asked, type FailedAsk, type PluginsAsked, type Position, type StatusFeed } from './feedShape';
+import { askedAgain, askingWhenNotLate, failedAsk, settling, type Asked, type FailedAsk, type PluginsAsked, type Position, type Feed } from './feedShape';
 import { tellingOnSurface, type Told } from '../drivingLib/tellingOnSurface';
 import { lastGoodReadMessage, pluginReason, quotedPluginName } from '../wire/reasons';
 import { answerOf } from '../wire/readFailed';
@@ -116,7 +116,7 @@ function nextHeld(held: Map<string, Contribution>, answered: Map<string, Contrib
 /** Publishes what mEdit answers is wrong in each compiled plugin's source. A plugin mEdit
  *  cannot answer for keeps the links it last had and takes the stops it now answers, and the
  *  language status says why. */
-export function feedSourceProblems(deps: SourceProblemsDeps): StatusFeed {
+export function feedSourceProblems(deps: SourceProblemsDeps): Feed {
   const { client, reporter, publish, languageStatus, unsavedStatus } = deps;
   const tellUnplaced = tellingOnSurface(reporter, 'warning');
   const tellHandOver = tellingOnSurface(reporter, 'warning');
