@@ -37,24 +37,31 @@ export function gameHeld(folder: NamedGameFolder | string, files: HeldGameFiles)
   return { files, depots, ...app === undefined ? {} : { steamApp: app } };
 }
 
-/** The mod folder whose files, by hash, stand for a source folder's. */
-export interface ModFolder { readonly folder: string; readonly manifest: Pick<Manifest, 'files'> }
+/** The mod folder a source folder builds, whose manifest's files, by hash, stand for the source folder's. */
+export interface BuiltModFolder { readonly folder: string; readonly manifest: Pick<Manifest, 'files'> }
 
-/** A source folder's `files`, by their paths in it, with what each is found through. */
-export interface SourceFiles { readonly files: readonly HashedPath[]; readonly through: ModFolder }
+/** A source folder's files, by their paths in it, and the mod folder built from it; none when it was never built. */
+export interface SourceFolder { readonly files: readonly HashedPath[]; readonly built: BuiltModFolder | undefined }
 
 type GameFilesTaken = Awaited<ReturnType<InstanceAdapter['gameFilesTakenBy']>>;
 
+/** The hash `manifest` records of each of `paths`, every line when none is given. */
+export const recordedHashes = (manifest: Pick<Manifest, 'files'>, paths: readonly string[] = [...manifest.files.keys()]): HashedPath[] => paths.flatMap((path) => {
+  const hash = manifest.files.get(path);
+  return typeof hash === 'string' ? [{ path, hash }] : [];
+});
+
 /** The game files a source folder's files may be, by their paths in it. Its layout is its build's, so a file is found as each
- *  file of its mod folder's manifest with the same hash, where deploy puts it. */
+ *  file of its built mod folder's manifest with the same hash, where deploy puts it. */
 export async function gameFilesThrough(
-  adapter: Pick<InstanceAdapter, 'gameFilesTakenBy'>, place: GamePlace, { files, through }: SourceFiles,
+  adapter: Pick<InstanceAdapter, 'gameFilesTakenBy'>, place: GamePlace, { files, built }: SourceFolder,
 ): Promise<GameFilesTaken> {
+  if (built === undefined) return { gameFiles: [], notes: [], unreadable: {} };
   const byHash = new Map<string, string[]>();
-  for (const { path, hash } of files) byHash.set(hash, [...byHash.get(hash) ?? [], path]);
-  const pathsOf = (modPath: string): readonly string[] => byHash.get(through.manifest.files.get(modPath) ?? '') ?? [];
-  const asked = [...through.manifest.files.keys()].filter((modPath) => pathsOf(modPath).length > 0);
-  const taken = await adapter.gameFilesTakenBy(place, through.folder, asked);
+  for (const { path, hash } of files) byHash.set(hash, [...new Set([...byHash.get(hash) ?? [], path])]);
+  const pathsOf = (modPath: string): readonly string[] => byHash.get(built.manifest.files.get(modPath) ?? '') ?? [];
+  const asked = [...built.manifest.files.keys()].filter((modPath) => pathsOf(modPath).length > 0);
+  const taken = await adapter.gameFilesTakenBy(place, built.folder, asked);
   return {
     ...taken,
     gameFiles: taken.gameFiles.flatMap((file) => pathsOf(file.pathInFolder).map((pathInFolder) => ({ ...file, pathInFolder }))),
@@ -62,9 +69,9 @@ export async function gameFilesThrough(
   };
 }
 
-/** The game files a mod's folder may be, or a source folder's `files`. */
+/** The game files a mod's folder may be, or a source folder's. */
 export async function gameFilesOf(
-  adapter: GameAdapter, { mod, folder }: { mod: string; folder: string | SourceFiles }, game: GameToHand | undefined, installed: boolean,
+  adapter: GameAdapter, { mod, folder }: { mod: string; folder: string | SourceFolder }, game: GameToHand | undefined, installed: boolean,
 ): Promise<{ gameFiles: HeldGameFiles; notes: readonly string[] } | { refusal: string }> {
   if (game === undefined || !game.takes(mod)) return { gameFiles: NONE_HELD, notes: [] };
   if (typeof game.folder === 'string') {

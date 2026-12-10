@@ -468,11 +468,14 @@ describe('update manifest', () => {
   describe('a source mod', () => {
     const SOURCE = () => join(root, 'source', 'ModB source');
 
-    // `built`: the files its build recorded in its mod folder's manifest.
-    const among = async (files: Record<string, string> = {}, answers: InstanceAnswers = {}, sourceFiles: Record<string, string> = {}, built?: Record<string, string>) => {
+    const among = async (
+      files: Record<string, string> = {}, answers: InstanceAnswers = {}, sourceFiles: Record<string, string> = {}, modFolderManifestFiles?: Record<string, string>, adapter: Partial<InstanceAdapter> = {},
+    ) => {
       await mkdir(SOURCE(), { recursive: true });
-      const set = await over({ files: { ModA: {}, ModB: files }, sourceFolders: { ModB: SOURCE() }, answers, sourceFiles: { [SOURCE()]: sourceFiles } });
-      if (built !== undefined) await writeManifestIn(join(modsDir, 'ModB'), { ...EMPTY, packages: [{ kind: 'repository', name: 'ModB' }], files: holding(built) });
+      const set = await over({ files: { ModA: {}, ModB: files }, sourceFolders: { ModB: SOURCE() }, answers, sourceFiles: { [SOURCE()]: sourceFiles }, adapterOver: adapter });
+      if (modFolderManifestFiles !== undefined) {
+        await writeManifestIn(join(modsDir, 'ModB'), { ...EMPTY, packages: [{ kind: 'repository', name: 'ModB' }], files: holding(modFolderManifestFiles) });
+      }
       return set;
     };
 
@@ -616,7 +619,7 @@ describe('update manifest', () => {
     });
 
     it('keeps the game folder its manifest names, and the file at its path edited in place, git ignoring it (Update manifest, story 7; The manifest, story 13)', async () => {
-      const { update } = await among({}, vanillaTaken(), { 'plugin.json': HX, 'meshes/vanilla.nif': HB }, { 'meshes/vanilla.nif': HB });
+      const { update } = await among({}, vanillaTaken(), { 'plugin.json': HX, 'meshes/vanilla.nif': HB }, { 'meshes/vanilla.nif': HZ });
       await writeManifestIn(SOURCE(), gameNamed);
 
       const { landed } = await update([], {}, false, ['ModB']);
@@ -631,24 +634,33 @@ describe('update manifest', () => {
         ...GIT_HOLDS(), gameFilesTaken: new Map([['ModB', { gameFiles: [{ root: '/game', path: `Data/${SOUNDS}`, hash: HZ, pathInFolder: SOUNDS }], notes: [], unreadable: {} }]]),
       });
 
-      it('names the game folder as the package of a file whose bytes its mod folder holds, wherever its source folder keeps it', async () => {
-        const { update } = await among({}, deployed(), { 'plugin.json': HX, [`archives/${SOUNDS}`]: HZ }, { [SOUNDS]: HZ });
+      it.each([
+        ['names the game folder as the package of a file whose bytes its mod folder holds, wherever its source folder keeps it', `archives/${SOUNDS}`, { [SOUNDS]: HZ },
+          { ...EMPTY, packages: [{ kind: 'gameFolder' }], files: holding({ [`archives/${SOUNDS}`]: HZ }) }],
+        ['finds none for a file of a mod never built, leaving out the file git ignores (The manifest, story 13)', SOUNDS, undefined, EMPTY],
+        ['finds none for a file whose bytes its built mod folder lacks, leaving out the file git ignores (The manifest, story 13)', SOUNDS, { [SOUNDS]: HB }, EMPTY],
+      ])('%s', async (_case, sourcePath, modFolderManifestFiles, recorded) => {
+        const { update } = await among({}, deployed(), { 'plugin.json': HX, [sourcePath]: HZ }, modFolderManifestFiles);
 
         const { landed } = await update([], {}, false, ['ModB']);
 
-        expect([landed.map(({ notInPackage }) => notInPackage), await heldIn(SOURCE())])
-          .toEqual([[[]], { ...EMPTY, packages: [{ kind: 'gameFolder' }], files: holding({ [`archives/${SOUNDS}`]: HZ }) }]);
+        expect([landed.map(({ notInPackage }) => notInPackage), await heldIn(SOURCE())]).toEqual([[[]], recorded]);
       });
 
       it.each([
-        ['its mod was never built', undefined],
-        ['its built mod folder holds other bytes at the game file\'s path', { [SOUNDS]: HB }],
-      ])('finds none when %s, leaving out the file git ignores (The manifest, story 13)', async (_case, built) => {
-        const { update } = await among({}, deployed(), { 'plugin.json': HX, [SOUNDS]: HZ }, built);
+        ['git cannot list its source folder', () => ({ unheldFolderValue: () => Promise.reject(new Error('fatal: not a git repository')) }), 'a file could not be read: fatal: not a git repository'],
+        ['its mod folder\'s manifest can no longer be read once the update began', () => ({
+          gameRelease: async () => {
+            for (const name of ['one', 'two']) await writeFile(join(modsDir, 'ModB', `${name}.manifest.json`), '{}');
+            return 'Fallout4';
+          },
+        }), 'in its mod folder, '],
+      ])('is refused, naming why, when %s', async (_case, adapter, why) => {
+        const { update } = await among({}, deployed(), { 'plugin.json': HX, [SOUNDS]: HZ }, { [SOUNDS]: HZ }, adapter());
 
-        const { landed } = await update([], {}, false, ['ModB']);
+        const { refused } = await update([], {}, false, ['ModB']);
 
-        expect([landed.map(({ notInPackage }) => notInPackage), await heldIn(SOURCE())]).toEqual([[[]], EMPTY]);
+        expect(refused.map(({ item, reason }) => [item, String(reason).slice(0, why.length)])).toEqual([['ModB', why]]);
       });
     });
 
