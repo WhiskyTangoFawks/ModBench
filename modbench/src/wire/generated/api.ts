@@ -932,6 +932,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/records/holders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Each record, by its FormKey as asked, with every active plugin that holds a copy. */
+        post: operations["GetRecordHolders"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/records/{formKey}/compare": {
         parameters: {
             query?: never;
@@ -2200,6 +2217,13 @@ export interface components {
         RecordFilter: {
             sql: string;
             source: string;
+        };
+        RecordHolders: {
+            formKey: string;
+            holders: components["schemas"]["PluginAddress"][];
+        };
+        RecordHoldersRequest: {
+            formKeys: string[];
         };
         RecordResult: {
             formKey: string;
@@ -4849,6 +4873,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PluginAddress"][];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetRecordHolders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordHoldersRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordHolders"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Service Unavailable */
