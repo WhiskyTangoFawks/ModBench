@@ -11,7 +11,6 @@ import {
   CHECK_THE_DISK, entryNotFound, filesWinningFirst, type ChangeListener, type Reread, isBareName, type DecideModOrder, type DownloadedFile, type DownloadedFileQuery, type DownloadedFiles, type DecidePluginOrder, type DownloadedFileMark, type EntryRef, type FileOrigin, type FileRead, type FileStamp,  type GameFile, type GamePlace, type HashedFile, type InstallationFile, type InstallOutcome, type InstalledPackage, type InstallPackage, type InstallTarget, type InstanceAdapter, type InstanceReading, type ModlistEntry, type ModOrderChange, type OriginFiles, type OriginFileMark, type OriginFileMarked, type ModFolder, type ModFolders, type ModMetadata, type NexusModFile, type OriginFile, type FomodAnswer, type PluginOrderChange, type PublisherTag, type PublisherTagChange, type Subscription } from '../../instanceAdapter/instanceAdapter';
 import { fileOriginOfPlugin, NO_DEPOT_DOWNLOAD } from '../../instanceAdapter/instanceAdapter';
 import { errorMessage } from '../../ports/errorMessage';
-import { trashAll } from '../../ports/trash';
 import { COMMITTED, namesPlugin, NO_FILE_CHANGES } from '../../symbolNames/symbolNames';
 import { modOrderAfter, pluginOrderAfter } from './fakeOrderChanges';
 import { groupModOrder } from '../../instanceAdapter/modGroups';
@@ -95,8 +94,8 @@ export type AdapterCall =
   | { readonly verb: 'markOriginFile'; readonly origin: FileOrigin; readonly relativePath: string; readonly mark: OriginFileMark }
   | { readonly verb: 'moveIntoOverwrite'; readonly moves: Parameters<InstanceAdapter['moveIntoOverwrite']>[0] }
   | { readonly verb: 'renamePlugin'; readonly origin: FileOrigin; readonly from: string; readonly to: string }
-  | { readonly verb: 'trashEntryFolder'; readonly entry: EntryRef }
-  | { readonly verb: 'trashFileIn'; readonly folder: string; readonly relativePath: string }
+  | { readonly verb: 'trashEntryFolders'; readonly entries: readonly EntryRef[] }
+  | { readonly verb: 'trashFilesIn'; readonly folder: string; readonly paths: readonly string[]; readonly asPaths?: ReadonlyMap<string, string> }
   | { readonly verb: 'writeFilesIn'; readonly folder: string; readonly files: Parameters<InstanceAdapter['writeFilesIn']>[1] }
   | { readonly verb: 'followModFolders'; readonly moves: Parameters<InstanceAdapter['followModFolders']>[0] }
   | { readonly verb: 'changePublisherTag'; readonly change: PublisherTagChange; readonly tag: string; readonly paths: readonly string[] }
@@ -669,18 +668,27 @@ export function fakeInstanceAdapter(reading: InstanceReading = readingFixture(),
         });
       },
     },
-    trashEntryFolder: async (entry, trash) => {
-      const held = await write({ verb: 'trashEntryFolder', entry }, () => foldersNow().holding(entry));
-      if (held === undefined) return false;
-      await trashAll(trash, [held.path]);
-      current = { ...current, modFolders: foldersHolding(foldersNow().all.filter((folder) => folder !== held)) };
-      return true;
+    trashEntryFolders: async (entries, trash) => {
+      const held = await write({ verb: 'trashEntryFolders', entries }, () =>
+        entries.flatMap((entry) => { const folder = foldersNow().holding(entry); return folder === undefined ? [] : [{ entry, folder }]; }));
+      if (held.length === 0) return { trashed: [], stayed: [] };
+      const whys = new Map((await trash([...new Set(held.map(({ folder }) => folder.path))])).map(({ path, why }) => [path, why]));
+      const gone = held.filter(({ folder }) => !whys.has(folder.path));
+      current = { ...current, modFolders: foldersHolding(foldersNow().all.filter((folder) => !gone.some((one) => one.folder === folder))) };
+      return {
+        trashed: gone.map(({ entry }) => entry),
+        stayed: held.flatMap(({ entry, folder }) => { const why = whys.get(folder.path); return why === undefined ? [] : [{ entry, why }]; }),
+      };
     },
-    trashFileIn: (folder, relativePath) =>
-      write({ verb: 'trashFileIn', folder, relativePath }, () => {
-        if (reachesOut(relativePath)) throw new Error(`Not a file or folder of "${folder}": "${relativePath}"`);
-        return undefined;
-      }),
+    trashFilesIn: (folder, paths, _trash, asPaths) => {
+      const call: AdapterCall = { verb: 'trashFilesIn', folder, paths, ...asPaths !== undefined && { asPaths } };
+      calls.push(call);
+      const refusal = answers.refusals?.(call);
+      return Promise.resolve(paths.flatMap((path) => {
+        const why = reachesOut(path) ? `Not a file or folder of "${folder}": "${path}"` : refusal;
+        return why === undefined ? [] : [{ path, why }];
+      }));
+    },
     writeFilesIn: (folder, files) =>
       write({ verb: 'writeFilesIn', folder, files }, () => {
         const outside = files.find(({ path }) => reachesOut(path));

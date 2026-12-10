@@ -102,7 +102,7 @@ async function modsRound({ root, adapter, release }: Awaited<ReturnType<typeof i
   await committed(name);
   await adapter.reading();
   await adapter.changeModOrder('Default', () => [{ kind: 'dropMod', mod: name }]);
-  await adapter.trashEntryFolder({ kind: 'mod', name }, TRASH);
+  await adapter.trashEntryFolders([{ kind: 'mod', name }], TRASH);
   await committed(`Uninstall ${name}`);
   await adapter.reading();
   watchers.length = 0;

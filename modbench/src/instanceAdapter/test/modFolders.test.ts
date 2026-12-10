@@ -218,7 +218,9 @@ describe('the MO2 Instance adapter', () => {
     it('moves the folder that holds a separator to the trash', async () => {
       const { trash, sets } = trashFake();
 
-      expect(await adapter.trashEntryFolder({ kind: 'separator', name: 'Unassigned (Modlist Development)' }, trash)).toBe(true);
+      const separator = { kind: 'separator', name: 'Unassigned (Modlist Development)' } as const;
+
+      expect(await adapter.trashEntryFolders([separator], trash)).toEqual({ trashed: [separator], stayed: [] });
 
       expect(sets).toEqual([[join(root, 'mods', 'Unassigned (Modlist Development)_separator')]]);
     });
@@ -227,7 +229,7 @@ describe('the MO2 Instance adapter', () => {
       await mkdir(join(root, 'Escaped'));
       const { trash, sets } = trashFake();
 
-      expect(await adapter.trashEntryFolder({ kind, name: '../Escaped' }, trash)).toBe(false);
+      expect(await adapter.trashEntryFolders([{ kind, name: '../Escaped' }], trash)).toEqual({ trashed: [], stayed: [] });
 
       expect(sets).toEqual([]);
     });
@@ -283,18 +285,23 @@ describe.each(implementationsOver('holdings-instance'))('$name holds the contrac
       expect(await folderNames()).toEqual(['Beta', 'Gamma', 'Omega']);
     });
 
-    it('trashes the folder that holds an entry, then holds none', async () => {
-      expect(await adapter.trashEntryFolder({ kind: 'mod', name: 'ALPHA' }, trash)).toBe(true);
+    it('trashes the folder that holds each entry, then holds none', async () => {
+      const alpha = { kind: 'mod', name: 'ALPHA' } as const;
+      expect(await adapter.trashEntryFolders([alpha], trash)).toEqual({ trashed: [alpha], stayed: [] });
       expect(await folderNames()).toEqual(['Beta', 'Gamma']);
-      expect(await adapter.trashEntryFolder({ kind: 'mod', name: 'Alpha' }, trash)).toBe(false);
+      expect(await adapter.trashEntryFolders([{ kind: 'mod', name: 'Alpha' }], trash)).toEqual({ trashed: [], stayed: [] });
     });
 
-    it('hands the trash the folder that holds an entry, and keeps the folder when the trash refuses it', async () => {
-      const { trash: refusing, sets } = trashFake(() => 'the trash is full');
+    it('hands the trash every entry\'s folder in one call, and keeps each folder the trash refuses, naming why', async () => {
+      const mod = (name: string) => ({ kind: 'mod', name }) as const;
+      const [alpha, beta, gamma] = [mod('Alpha'), mod('Beta'), mod('Gamma')];
+      const betaFolder = await adapter.modFolderPath('Beta') ?? '';
+      const { trash: refusing, sets } = trashFake((path) => (path === betaFolder ? 'the trash is full' : undefined));
 
-      await expect(adapter.trashEntryFolder({ kind: 'mod', name: 'Alpha' }, refusing)).rejects.toThrow('the trash is full');
+      const outcome = await adapter.trashEntryFolders([alpha, beta, gamma], refusing);
 
-      expect({ handed: sets, folders: await folderNames() }).toEqual({ handed: [[await adapter.modFolderPath('Alpha')]], folders: ['Alpha', 'Beta', 'Gamma'] });
+      expect({ outcome, handed: sets.length, folders: await folderNames() })
+        .toEqual({ outcome: { trashed: [alpha, gamma], stayed: [{ entry: beta, why: 'the trash is full' }] }, handed: 1, folders: ['Beta'] });
     });
   });
 });

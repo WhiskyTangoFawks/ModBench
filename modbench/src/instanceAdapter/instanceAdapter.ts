@@ -5,7 +5,7 @@
 import { join } from 'node:path';
 import type { PluginEntry } from '../loadOrderFileCodec/pluginsText';
 import type { LoadAfter, MetadataTexts } from '../sortingRules/lootMetadata';
-import type { MoveToTrash } from '../ports/trash';
+import type { MoveToTrash, Stayed } from '../ports/trash';
 import type { NexusFileInfo } from '../ports/nexusFileInfo';
 import type { NexusPage } from './nexusPage';
 import { PLUGIN_SOURCE_FOLDER } from '../wire/sourceMod';
@@ -399,6 +399,11 @@ interface Written {
 interface ModOrderWritten extends Written {
   /** The changes with their names as written. */
   readonly landed: readonly ModOrderChange[];
+}
+
+export interface EntryFoldersTrashed {
+  readonly trashed: readonly EntryRef[];
+  readonly stayed: readonly { readonly entry: EntryRef; readonly why: string }[];
 }
 
 type DownloadedFileTrashed = { readonly gone: true } | { readonly gone: false; readonly metadataLeftBehind?: string };
@@ -968,14 +973,16 @@ export interface InstanceAdapter extends DataFileReads {
   /** What another program's rename of the file or folder `from` to `to`, in its folder, renames; undefined for anything
    *  else. */
   renamedSymbol(from: string, to: string): Promise<RenamedSymbol | undefined>;
-  /** Moves the folder that holds `entry` out of mods/ into the trash; false when none does. */
-  trashEntryFolder(entry: EntryRef, trash: MoveToTrash): Promise<boolean>;
+  /** Moves the folder that holds each entry out of mods/ into the trash, in one call. Answers the entries it trashed and
+   *  each whose folder stayed, with why; an entry in neither had no folder. */
+  trashEntryFolders(entries: readonly EntryRef[], trash: MoveToTrash): Promise<EntryFoldersTrashed>;
   /** Moves a downloaded file to the trash, then what the manager keeps about it. Rejects when the
    *  file cannot be trashed. `metadataLeftBehind` is the reason what is kept could not follow. */
   trashDownloadedFile(name: string, trash: MoveToTrash): Promise<DownloadedFileTrashed>;
-  /** Trashes the file or folder at `relativePath` in `folder`, removing each folder it empties, answering why not. One gone
-   *  is done. Rejects a path out of `folder`. With `asPath`, it is trashed as that path, which stands aside meanwhile. */
-  trashFileIn(folder: string, relativePath: string, trash: MoveToTrash, asPath?: string): Promise<string | undefined>;
+  /** Trashes each file or folder at its forward-slash path in `folder`, in one call, then removes each folder they empty.
+   *  Answers each path that stayed, or emptied a folder that could not be removed, with why; one gone is done, and one out
+   *  of `folder` stays. A path `asPaths` maps is trashed as the path it maps to, which stands aside meanwhile. */
+  trashFilesIn(folder: string, paths: readonly string[], trash: MoveToTrash, asPaths?: ReadonlyMap<string, string>): Promise<readonly Stayed[]>;
   /** Writes each file at its forward-slash path in `folder`, a folder a manifest builds, with its package's bytes, trashing
    *  the file it replaces. Rejects a path out of the folder, links resolved; a failed write keeps those before. */
   writeFilesIn(folder: string, files: readonly { readonly path: string; readonly from: PackageFile }[], trash: MoveToTrash): Promise<void>;

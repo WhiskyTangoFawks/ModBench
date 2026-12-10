@@ -18,9 +18,9 @@ describe('delete separator: the whole selection of separators, asked once', () =
 
     await run('modbench.separator.delete', groupB, [groupA, groupB]);
 
-    expect(trashSets).toEqual([['/instance/mods/Group A'], ['/instance/mods/Group B']]);
+    expect(trashSets).toEqual([['/instance/mods/Group A', '/instance/mods/Group B']]);
     expect(adapter.calls).toEqual([
-      trashed('separator', 'Group A'), trashed('separator', 'Group B'),
+      trashed('separator', 'Group A', 'Group B'),
       modOrderChange({ kind: 'dropSeparator', separator: 'Group A' }, { kind: 'dropSeparator', separator: 'Group B' }),
     ]);
     expect(reporter.reports).toEqual([]);
@@ -98,7 +98,7 @@ describe('the separator gestures, called by the agent', () => {
 
       const answered = await run('modbench.separator.delete', new AgentCall([group('Group A'), group('Group B')], { force: true }));
 
-      expect(adapter.calls.filter((call) => call.verb === 'trashEntryFolder')).toEqual([trashed('separator', 'Group A'), trashed('separator', 'Group B')]);
+      expect(adapter.calls.filter((call) => call.verb === 'trashEntryFolders')).toEqual([trashed('separator', 'Group A', 'Group B')]);
       expect(answered).toEqual({ applied: true, outcome: { landed: [{ name: 'Group A' }, { name: 'Group B' }], refused: [] }, partial: [] });
       expect([reporter.reports, ask.asked, seen.inputBoxes]).toEqual([[], [], []]);
     });

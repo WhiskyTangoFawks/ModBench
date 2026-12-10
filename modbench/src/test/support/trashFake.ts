@@ -18,5 +18,9 @@ export function trashFake(stays: (path: string) => string | undefined = () => un
   return { trash, sets };
 }
 
+/** The trash for a test whose paths are not on disk: a path `stays` gives a reason for stays where it is. */
+export const trashOffDisk = (stays: (path: string) => string | undefined): MoveToTrash => (paths) =>
+  Promise.resolve(paths.flatMap((path) => { const why = stays(path); return why === undefined ? [] : [{ path, why }]; }));
+
 /** The trash for a test whose paths are not on disk, so none stays. */
-export const NO_TRASH: MoveToTrash = () => Promise.resolve([]);
+export const NO_TRASH: MoveToTrash = trashOffDisk(() => undefined);

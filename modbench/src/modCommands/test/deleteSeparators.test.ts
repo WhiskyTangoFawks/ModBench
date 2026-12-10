@@ -1,18 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import { modFoldersOf, refusing } from '../../test/support/fakeInstanceAdapter';
 import { UNASSIGNED, RADFALL, FIXTURE_ORDER, over, orderWrite } from './modCommandsScene';
-import { NO_TRASH } from '../../test/support/trashFake';
+import { NO_TRASH, trashOffDisk } from '../../test/support/trashFake';
 
 describe('deleteSeparators', () => {
-  it('trashes each folder before its line, and writes every selected line in one write', async () => {
+  it('trashes every folder in one call before their lines, and writes every selected line in one write', async () => {
     const { fake, commands } = over();
 
     const outcome = await commands.deleteSeparators([UNASSIGNED, RADFALL], NO_TRASH);
 
     expect(outcome).toEqual({ applied: true, outcome: { landed: [{ name: UNASSIGNED }, { name: RADFALL }], refused: [] } });
     expect(fake.calls).toEqual([
-      { verb: 'trashEntryFolder', entry: { kind: 'separator', name: UNASSIGNED } },
-      { verb: 'trashEntryFolder', entry: { kind: 'separator', name: RADFALL } },
+      { verb: 'trashEntryFolders', entries: [{ kind: 'separator', name: UNASSIGNED }, { kind: 'separator', name: RADFALL }] },
       orderWrite([{ kind: 'dropSeparator', separator: UNASSIGNED }, { kind: 'dropSeparator', separator: RADFALL }]),
     ]);
   });
@@ -30,17 +29,15 @@ describe('deleteSeparators', () => {
       },
     });
     expect(fake.calls).toEqual([
-      { verb: 'trashEntryFolder', entry: { kind: 'separator', name: UNASSIGNED } },
+      { verb: 'trashEntryFolders', entries: [{ kind: 'separator', name: UNASSIGNED }] },
       orderWrite([{ kind: 'dropSeparator', separator: UNASSIGNED }]),
     ]);
   });
 
   it('writes no line for a separator whose folder the trash refuses, refusing it with the reason, while the others land', async () => {
-    const { fake, commands } = over(FIXTURE_ORDER, {
-      refusals: (call) => (call.verb === 'trashEntryFolder' && call.entry.name === UNASSIGNED ? 'trash unavailable' : undefined),
-    });
+    const { fake, commands } = over();
 
-    const outcome = await commands.deleteSeparators([UNASSIGNED, RADFALL], NO_TRASH);
+    const outcome = await commands.deleteSeparators([UNASSIGNED, RADFALL], trashOffDisk((path) => (path.includes(UNASSIGNED) ? 'trash unavailable' : undefined)));
 
     expect(outcome).toEqual({
       applied: true,
