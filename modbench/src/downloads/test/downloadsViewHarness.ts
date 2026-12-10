@@ -9,6 +9,7 @@ import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { fakeInstanceAdapter } from '../../test/support/fakeInstanceAdapter';
 import { recordingReporter } from '../../test/support/surfacingDoubles';
 import { registered, treeViews } from './downloadsVscode';
+import { NO_TRASH } from '../../test/support/trashFake';
 
 type DownloadsViewDeps = Parameters<typeof createDownloadsView>[0];
 
@@ -28,7 +29,7 @@ export const viewOver = (instance: FakeInstance, deps: Partial<Omit<DownloadsVie
   queryInfo: () => Promise.resolve({ applied: true, outcome: { landed: [], refused: [] } }),
   download: { filesOf: () => Promise.resolve({ applied: true, files: [] }), download: () => Promise.resolve({ applied: false, refusal: 'not under test' }) },
   reporterFor: () => recordingReporter(),
-  trash: () => Promise.resolve([]),
+  trash: NO_TRASH,
   channel: { warn: () => undefined },
   ...deps,
   instance,

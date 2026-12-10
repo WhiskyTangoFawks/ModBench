@@ -137,7 +137,7 @@ public static class RecycleBin {
     return hr == SourceInUse ? "another program has it open" : Marshal.GetExceptionForHR(hr).Message;
   }
 
-  static bool Refused(string[] paths, int[] indices, string[] reasons) {
+  static bool RecycledTogether(string[] paths, int[] indices, string[] reasons) {
     const uint NoUi = 0x0614, AddUndoRecord = 0x20000000, RecycleOnDelete = 0x00080000;
     var operation = (IFileOperation)Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("3ad05575-8857-4850-9277-11b85bdb8e09")));
     operation.SetOperationFlags(NoUi | AddUndoRecord | RecycleOnDelete);
@@ -153,19 +153,19 @@ public static class RecycleBin {
     }
     try { operation.PerformOperations(); }
     catch (COMException e) { foreach (int i in indices) if (reasons[i] == null) reasons[i] = e.Message; }
-    foreach (var sink in sinks) if (sink != null && sink.Refused) return true;
-    return false;
+    foreach (var sink in sinks) if (sink != null && sink.Refused) return false;
+    return true;
   }
 
   public static string[] Recycle(string[] paths) {
     var reasons = new string[paths.Length];
     var all = new int[paths.Length];
     for (int i = 0; i < all.Length; i++) all[i] = i;
-    if (Refused(paths, all, reasons)) {
+    if (!RecycledTogether(paths, all, reasons)) {
       foreach (int i in all) {
         if (!File.Exists(paths[i]) && !Directory.Exists(paths[i])) continue;
         reasons[i] = null;
-        Refused(paths, new[] { i }, reasons);
+        RecycledTogether(paths, new[] { i }, reasons);
       }
     }
     var lines = new System.Collections.Generic.List<string>();

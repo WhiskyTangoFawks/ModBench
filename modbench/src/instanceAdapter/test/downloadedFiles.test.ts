@@ -18,7 +18,7 @@ import { adapterOver, type AdapterAnswers } from '../../test/support/adapterOver
 import { assertOnlyChanged, cloneCorpusFixture, snapshotTree } from '../../test/support/corpusFixture';
 import { onPosix } from '../../test/support/platform';
 import { implementationsOver, type Subject } from './adapterContract';
-import { trashFake } from '../../test/support/trashFake';
+import { trashFake, NO_TRASH } from '../../test/support/trashFake';
 
 vi.mock('vscode', () => fakeVscodeModule());
 const real = vi.hoisted(() => ({
@@ -397,7 +397,7 @@ describe('the MO2 Instance adapter', () => {
       const leftover = join(downloadsFolder(), '.medit_tmp_2147483646_0123456789ab.tmp');
       await writeFile(leftover, 'half written');
 
-      expect(await adapter.trashDownloadedFile('manual.zip', () => Promise.resolve([]))).toEqual({ gone: false });
+      expect(await adapter.trashDownloadedFile('manual.zip', NO_TRASH)).toEqual({ gone: false });
 
       expect(await isThere(leftover)).toBe(false);
     });

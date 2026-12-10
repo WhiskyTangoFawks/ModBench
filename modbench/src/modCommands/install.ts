@@ -8,7 +8,7 @@ import { goneFromDisk } from '../coreLib/commandRefusals';
 import { modNameTakenRefusal, newNameRefusal } from './nameRefusals';
 import type { CommandResult } from '../coreLib/commandResult';
 import { sourceModsOf } from '../manifestAdapter/manifestAdapter';
-import { trashAll, type MoveToTrash } from '../ports/trash';
+import type { MoveToTrash } from '../ports/trash';
 import { BUILD_FILE } from '../wire/sourceMod';
 
 /** What a mod is installed from: an installation file or a folder the user picked, or a downloaded file by its name. An
@@ -66,11 +66,8 @@ async function metadataWritten(adapter: InstanceAdapter, folder: string, package
     await adapter.writeInstalledFrom(folder, packages, trash);
   } catch (err) {
     if (target.kind === 'upgrade') throw err;
-    try {
-      await trashAll(trash, [folder]);
-    } catch (trashing) {
-      throw new Error(`${errorMessage(err)} Removing the new folder failed too: ${errorMessage(trashing)}`, { cause: err });
-    }
+    const [stayed] = await trash([folder]);
+    if (stayed !== undefined) throw new Error(`${errorMessage(err)} Removing the new folder failed too: ${stayed.why}`, { cause: err });
     throw err;
   }
 }

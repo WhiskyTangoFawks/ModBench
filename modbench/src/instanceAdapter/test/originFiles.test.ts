@@ -643,9 +643,11 @@ describe('the MO2 Instance adapter', () => {
       it('hands the trash the tree at the path it had, with the tree there now kept, and removes the aside folder it empties', async () => {
         await setAside();
         const seen: { path: string; held: string[] }[] = [];
-        const trash: MoveToTrash = async ([path = '']) => {
-          seen.push({ path, held: await readdir(path) });
-          await rm(path, { recursive: true });
+        const trash: MoveToTrash = async (paths) => {
+          for (const path of paths) {
+            seen.push({ path, held: await readdir(path) });
+            await rm(path, { recursive: true });
+          }
           return [];
         };
 
@@ -664,9 +666,9 @@ describe('the MO2 Instance adapter', () => {
 
       it('leaves both trees whole, and names the first error and what was not put back, when the trash refuses and the old tree cannot go back', async () => {
         await setAside();
-        const trash: MoveToTrash = async ([path = '']) => {
-          await put(join(path, '..', '..', ASIDE.split('/')[0] ?? '', 'A.esp', 'blocker.txt'));
-          return [{ path, why: 'no trash' }];
+        const trash: MoveToTrash = async (paths) => {
+          for (const path of paths) await put(join(path, '..', '..', ASIDE.split('/')[0] ?? '', 'A.esp', 'blocker.txt'));
+          return paths.map((path) => ({ path, why: 'no trash' }));
         };
 
         const failure = await adapter.trashFileIn(source(), ASIDE, trash, HAD).then(() => undefined, (err: unknown) => err);
@@ -678,9 +680,11 @@ describe('the MO2 Instance adapter', () => {
 
       it('says the old tree is in the trash, and where the tree that stood there is, when that tree cannot be put back', async () => {
         await setAside();
-        const trash: MoveToTrash = async ([path = '']) => {
-          await rm(path, { recursive: true });
-          await put(join(path, 'blocker.txt'));
+        const trash: MoveToTrash = async (paths) => {
+          for (const path of paths) {
+            await rm(path, { recursive: true });
+            await put(join(path, 'blocker.txt'));
+          }
           return [];
         };
 

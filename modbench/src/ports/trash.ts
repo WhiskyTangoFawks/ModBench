@@ -2,7 +2,7 @@
 export interface Stayed { readonly path: string; readonly why: string }
 
 /** Moves each file or folder at `paths` to the system trash, answering each that stayed; one already gone did not. The
- *  trash belongs to the host, so the composition root implements it and every command that trashes is handed it. */
+ *  composition root implements it over the Instance adapter's system trash, and every command that trashes is handed it. */
 export type MoveToTrash = (paths: readonly string[]) => Promise<readonly Stayed[]>;
 
 /** Moves `paths` to the trash, rejecting with why each that stayed did. */

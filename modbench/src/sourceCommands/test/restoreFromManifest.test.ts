@@ -24,8 +24,8 @@ import { fakeInstallationFileReader } from '../../test/support/fakeInstallationF
 import { adapterOver } from '../../test/support/adapterOver';
 import { onDisk, put } from './onDiskScene';
 import { depotDownloadIn, steamGameIn, steamIn } from '../../instanceAdapter/test/steamOnDisk';
-import { trashFake } from '../../test/support/trashFake';
-import type { MoveToTrash, Stayed } from '../../ports/trash';
+import { trashFake, NO_TRASH } from '../../test/support/trashFake';
+import type { MoveToTrash } from '../../ports/trash';
 
 const HA = 'AAAAAAAAAAA=';
 const HB = 'BBBBBBBBBBA=';
@@ -79,7 +79,7 @@ async function over({ files = {}, manifests = {}, answers = {}, sourceFolders = 
     readingFixture({ gameFolder, sourceModFolders: repositoriesOf(sourceFolders), modFolders: modFoldersIn(modsDir, ...mods), ...reading }),
     { folderFiles: new Map(inFolders.map(([folder, inFolder]) => [folder, Object.keys(inFolder)])), hashes, ...answers });
   const client = new InMemoryMEditClient();
-  const deps = { client, adapter: fake.adapter, nexus: nexus ?? nexusAnswering(answeringFrom({})).nexus, trash: (): Promise<readonly Stayed[]> => Promise.resolve([]), loadOrderSnapshot: ORDER_SENT, steps: recordingSteps() };
+  const deps = { client, adapter: fake.adapter, nexus: nexus ?? nexusAnswering(answeringFrom({})).nexus, trash: NO_TRASH, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps() };
   const commands = instanceRepositoryCommands({ ...deps, instanceRoot: root, hostGit: hostWithoutGit });
   return {
     fake, client, hashes, deps, commands,

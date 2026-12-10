@@ -17,3 +17,6 @@ export function trashFake(stays: (path: string) => string | undefined = () => un
   };
   return { trash, sets };
 }
+
+/** The trash for a test whose paths are not on disk, so none stays. */
+export const NO_TRASH: MoveToTrash = () => Promise.resolve([]);

@@ -73,7 +73,7 @@ describe('the folders restore refuses', () => {
   });
 });
 
-const { trash: NO_TRASH } = trashFake((path) => `nothing is there to trash: ${path}`);
+const { trash: REFUSING_TRASH } = trashFake((path) => `nothing is there to trash: ${path}`);
 
 function trashKeepingBytes(folder: string): { readonly trash: MoveToTrash; readonly calls: Record<string, string>[] } {
   const calls: Record<string, string>[] = [];
@@ -130,7 +130,7 @@ describe('writing files from their packages', () => {
   it('leaves nothing of the downloaded file it extracted', async () => {
     const { root, adapter, folder } = holdingMod();
 
-    await adapter.writeFilesIn(folder, [{ path: 'a.nif', from: { kind: 'entry', downloadedFile: join(root, 'Mod.7z'), entry: 'a.nif' } }], NO_TRASH);
+    await adapter.writeFilesIn(folder, [{ path: 'a.nif', from: { kind: 'entry', downloadedFile: join(root, 'Mod.7z'), entry: 'a.nif' } }], REFUSING_TRASH);
 
     expect(await readdir(join(root, 'hash-index'))).toEqual([]);
   });
@@ -140,7 +140,7 @@ describe('writing files from their packages', () => {
     const writing = adapter.writeFilesIn(folder, [
       { path: 'a.nif', from: { kind: 'entry', downloadedFile: join(root, 'Mod.7z'), entry: 'a.nif' } },
       { path, from: { kind: 'entry', downloadedFile: join(root, 'Mod.7z'), entry: 'a.nif' } },
-    ], NO_TRASH);
+    ], REFUSING_TRASH);
 
     await expect(writing).rejects.toThrow(`Not a file of "${folder}": "${path}"`);
     expect(await readdir(folder)).toEqual(['.keep']);
@@ -151,7 +151,7 @@ describe('writing files from their packages', () => {
     await mkdir(join(root, 'elsewhere'));
     await symlink(join(root, 'elsewhere'), join(folder, 'linked'));
 
-    const writing = adapter.writeFilesIn(folder, [{ path: 'linked/a.nif', from: { kind: 'entry', downloadedFile: join(root, 'Mod.7z'), entry: 'a.nif' } }], NO_TRASH);
+    const writing = adapter.writeFilesIn(folder, [{ path: 'linked/a.nif', from: { kind: 'entry', downloadedFile: join(root, 'Mod.7z'), entry: 'a.nif' } }], REFUSING_TRASH);
 
     await expect(writing).rejects.toThrow(`Not a file of "${folder}": "linked/a.nif"`);
     expect(await readdir(join(root, 'elsewhere'))).toEqual([]);

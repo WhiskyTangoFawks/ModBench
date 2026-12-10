@@ -1,5 +1,6 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
+import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -35,6 +36,15 @@ async function heldByAnotherProgram(...paths: string[]): Promise<ChildProcess> {
   const holder = spawn('powershell', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], { env: { ...process.env, HELD: paths.join('|') } });
   await once(holder.stdout, 'data');
   return holder;
+}
+
+const run = promisify(execFile);
+
+async function substituted(folder: string): Promise<string> {
+  for (const letter of 'ZYXWVUTSRQPONMLKJIHGFED') {
+    if (await run('subst', [`${letter}:`, folder]).then(() => true, () => false)) return `${letter}:`;
+  }
+  throw new Error('no drive letter is free');
 }
 
 describe('the system trash', () => {
@@ -88,6 +98,20 @@ describe('the system trash', () => {
       await once(holder, 'exit');
     }
     expect((await readdir(folder)).sort()).toEqual(['a texture.dds', 'b.dds']);
+  });
+
+  onWindows.it('keeps each file the recycle bin cannot hold, which Windows would delete for good, and moves the rest', async () => {
+    await filled(join(folder, 'kept.dds'), join(folder, 'moved.dds'));
+    const drive = await substituted(folder);
+    const kept = `${drive}\\kept.dds`;
+    try {
+      expect(await systemTrash([kept, join(folder, 'moved.dds')])).toEqual([
+        { path: kept, why: `'${kept}' could not go to the recycle bin: the recycle bin cannot hold it, and Windows would delete it for good` },
+      ]);
+    } finally {
+      await run('subst', [drive, '/D']);
+    }
+    expect(await readdir(folder)).toEqual(['kept.dds']);
   });
 
   it('answers each file with why when the trash cannot run', async () => {

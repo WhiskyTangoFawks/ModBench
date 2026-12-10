@@ -31,10 +31,9 @@ import { statusNow } from './statusNow';
 import { COMPILE, EXCLUSION_MARK, folderOf, folders, inSourceFolders, savedAll } from './sourceFoldersScene';
 import { onDisk, pathsIn, put, readManifest, REPOSITORY } from './onDiskScene';
 import { onPosix, onWindows } from '../../test/support/platform';
-import { trashFake } from '../../test/support/trashFake';
+import { trashFake, NO_TRASH } from '../../test/support/trashFake';
 import type { MoveToTrash } from '../../ports/trash';
 
-const NO_TRASH: MoveToTrash = () => Promise.resolve([]);
 
 const fakeAdapter = (answers: InstanceAnswers = {}, gameRelease = 'Fallout4') =>
   fakeInstanceAdapter(readingFixture({
@@ -788,11 +787,14 @@ async function aSourceMod(
   const inTrash: Record<string, string>[] = [];
   let trashRefusal: string | undefined;
   let whileTrashing = (): Promise<unknown> => Promise.resolve();
-  const trash: MoveToTrash = async ([path = '']) => {
+  const trash: MoveToTrash = async (paths) => {
     await whileTrashing();
-    if (trashRefusal !== undefined) return [{ path, why: trashRefusal }];
-    inTrash.push(await textsBelow(path));
-    await rm(path, { recursive: true });
+    const why = trashRefusal;
+    if (why !== undefined) return paths.map((path) => ({ path, why }));
+    for (const path of paths) {
+      inTrash.push(await textsBelow(path));
+      await rm(path, { recursive: true });
+    }
     return [];
   };
   const commands = sourceCommands({ client, adapter, saveUnsaved: () => Promise.resolve([]), loadOrderSnapshot: ORDER_SENT, steps: stepsOf?.(client) ?? stepping, trash });

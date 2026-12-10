@@ -17,7 +17,7 @@ const downloadedFile = (name: string, path: string, meta?: Partial<DownloadedFil
   ({ name, path, metadataPath: `${path}.meta`, size: 1, mtimeMs: 1, excluded: false, meta: meta && { status: 'Downloaded', ...meta } });
 const FRESHLY = downloadedFile(DOWNLOADED_FILE.name, DOWNLOADED_FILE_PATH, { modID: '111', installedKey: '111:222', version: '3.0.0' });
 
-const { trash: NO_TRASH } = trashFake((path) => `the fake adapter trashes nothing: ${path}`);
+const { trash: REFUSING_TRASH } = trashFake((path) => `the fake adapter trashes nothing: ${path}`);
 
 let mods: string;
 
@@ -30,7 +30,7 @@ afterEach(async () => {
 
 function install(
   installed: ModPackage, target: InstallTarget = NEW_MOD, answers: InstanceAnswers = {},
-  files: readonly DownloadedFile[] = [FRESHLY], folders: readonly string[] = [UPGRADED.name], trash = NO_TRASH,
+  files: readonly DownloadedFile[] = [FRESHLY], folders: readonly string[] = [UPGRADED.name], trash = REFUSING_TRASH,
 ) {
   const fake = fakeInstanceAdapter(readingFixture({ modFolders: modFoldersIn(mods, ...folders), downloadedFiles: { kind: 'listed', downloadsDir: '/downloads', files } }), answers);
   const outcome = modCommands(fake.adapter).installMod(installed, target, trash);
@@ -41,7 +41,7 @@ describe('installMod', () => {
   it('refuses a source mod as the mod to upgrade, naming its build file, and installs nothing', async () => {
     const fake = fakeInstanceAdapter(readingFixture({ modFolders: modFoldersIn(mods, UPGRADED.name), sourceModFolders: repositoriesOf({ [UPGRADED.name]: '/source/vats' }) }));
 
-    const result = await modCommands(fake.adapter).installMod(INSTALLATION_FILE, UPGRADED, NO_TRASH);
+    const result = await modCommands(fake.adapter).installMod(INSTALLATION_FILE, UPGRADED, REFUSING_TRASH);
 
     expect(result).toEqual({
       applied: false,
@@ -160,7 +160,7 @@ describe('installMod', () => {
   it('refuses, installing nothing, an installation file when the downloads folder cannot be resolved', async () => {
     const fake = fakeInstanceAdapter(readingFixture({ downloadedFiles: { kind: 'unresolved', reason: 'the downloads folder is unresolvable' } }));
 
-    const result = await modCommands(fake.adapter).installMod(INSTALLATION_FILE, NEW_MOD, NO_TRASH);
+    const result = await modCommands(fake.adapter).installMod(INSTALLATION_FILE, NEW_MOD, REFUSING_TRASH);
 
     expect(result).toEqual({ applied: false, refusal: 'the downloads folder is unresolvable' });
     expect(fake.calls).toEqual([]);
@@ -193,7 +193,7 @@ describe('installMod', () => {
       },
     });
 
-    const result = await modCommands(fake.adapter).installMod(DOWNLOADED_FILE, NEW_MOD, NO_TRASH);
+    const result = await modCommands(fake.adapter).installMod(DOWNLOADED_FILE, NEW_MOD, REFUSING_TRASH);
 
     expect(result).toEqual({ applied: true, downloadedFile: 'Freshly-1-0.7z', downloadedFileRefusal: '"Freshly-1-0.7z" is gone from disk.' });
   });
