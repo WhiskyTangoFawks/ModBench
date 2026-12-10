@@ -417,11 +417,29 @@ public sealed class BuildModHandlerTests : IDisposable
     {
         await InitializedWithALocalizedPlugin();
         new Fallout4Mod(ModKey.FromFileName(Plugin), Fallout4Release.Fallout4).WriteToBinary(Path.Combine(SourceFolder, Plugin));
-        _index.Answer = () => Task.FromResult<string?>("the record index could not read it.");
+        _index.Answer = _ => Task.FromResult<string?>("the record index could not read it.");
 
         var built = await Landed(Decompile());
 
         Assert.Equal("The build stopped at its decompile: the record index could not read it.", built.Failure);
+    }
+
+    [Fact]
+    public async Task ADecompileTheRecordIndexDoesNotReadBack_StopsOnlyTheBuildOfItsOwnMod()
+    {
+        var other = Another("Other");
+        await InitializedWithLocalizedPlugins(new SourceMod(ModName, ModFolder, SourceFolder, Plugin), other);
+        new Fallout4Mod(ModKey.FromFileName(Plugin), Fallout4Release.Fallout4).WriteToBinary(Path.Combine(SourceFolder, Plugin));
+        new Fallout4Mod(ModKey.FromFileName(other.Plugin), Fallout4Release.Fallout4).WriteToBinary(Path.Combine(other.SourceFolder, other.Plugin));
+        Dictionary<string, string> unread = new() { [other.Name] = "it could not read it." };
+        _index.Answer = written => Task.FromResult(unread.GetValueOrDefault(Assert.Single(written.Require()).Plugin.Origin));
+
+        var built = await Build(
+            [Decompile(), new ModToBuild(other.Name, other.SourceFolder, Path.Combine(_root, "build", other.Name), new BuildStep.Decompile([other.Plugin]))]);
+
+        Assert.Equal<(string, string?)>(
+            [(ModName, null), (other.Name, "The build stopped at its decompile: it could not read it.")],
+            built.Applied.Select(mod => (mod.Mod, mod.Failure)).Order());
     }
 
     [Fact]
@@ -513,17 +531,29 @@ public sealed class BuildModHandlerTests : IDisposable
     private string[] SourceFilesOf(string plugin) =>
         [.. Directory.GetFiles(Path.Combine(SourceFolder, "plugin-source", plugin), "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)];
 
-    private async Task InitializedWithALocalizedPlugin()
+    private Task InitializedWithALocalizedPlugin() => InitializedWithLocalizedPlugins(new SourceMod(ModName, ModFolder, SourceFolder, Plugin));
+
+    private sealed record SourceMod(string Name, string ModFolder, string SourceFolder, string Plugin);
+
+    private SourceMod Another(string name) =>
+        new(name, Path.Combine(_root, "mods", name), Path.Combine(_root, "source", name), $"{name}.esp");
+
+    private async Task InitializedWithLocalizedPlugins(params SourceMod[] mods)
     {
-        var plugin = Path.Combine(Directory.CreateDirectory(ModFolder).FullName, Plugin);
-        var written = new Fallout4Mod(ModKey.FromFileName(Plugin), Fallout4Release.Fallout4);
-        written.Doors.AddNew("FixtureDoor").Name = new TranslatedString(Language.English, "The Big Door");
-        written.UsingLocalization = true;
-        written.WriteToBinary(plugin);
-        var provider = new PluginProvider.FromMod(ModName, ModFolder, SourceFolder);
-        _holder.Apply(SnapshotPlugins.Snapshot(Directory.CreateDirectory(Path.Combine(_root, "Data")).FullName, _root, GameRelease.Fallout4,
-            [new LoadOrderEntry(Plugin, plugin, ModName, 0, Enabled: true, Winning: true, NamedProvider: provider)]));
-        Assert.Single((await TestEditService.VersionInGitHandler(_holder).VersionInGitAsync([new ModToVersionInGit(ModName, ModFolder, new SourceFolderContents(SourceFolder, SourceModIn.NewRepository, [], SourceInits.BuildFile), Commit: true)])).Value().Applied);
+        var entries = mods.Select((mod, place) =>
+        {
+            var plugin = Path.Combine(Directory.CreateDirectory(mod.ModFolder).FullName, mod.Plugin);
+            var written = new Fallout4Mod(ModKey.FromFileName(mod.Plugin), Fallout4Release.Fallout4);
+            written.Doors.AddNew("FixtureDoor").Name = new TranslatedString(Language.English, "The Big Door");
+            written.UsingLocalization = true;
+            written.WriteToBinary(plugin);
+            var provider = new PluginProvider.FromMod(mod.Name, mod.ModFolder, mod.SourceFolder);
+            return new LoadOrderEntry(mod.Plugin, plugin, mod.Name, place, Enabled: true, Winning: true, NamedProvider: provider);
+        }).ToList();
+        _holder.Apply(SnapshotPlugins.Snapshot(Directory.CreateDirectory(Path.Combine(_root, "Data")).FullName, _root, GameRelease.Fallout4, entries));
+        var versioned = (await TestEditService.VersionInGitHandler(_holder).VersionInGitAsync([.. mods.Select(mod => new ModToVersionInGit(
+            mod.Name, mod.ModFolder, new SourceFolderContents(mod.SourceFolder, SourceModIn.NewRepository, [], SourceInits.BuildFile), Commit: true))])).Value();
+        Assert.Equal(mods.Length, versioned.Applied.Count);
     }
 
     private ModToBuild Copy(params string[] paths) => new(ModName, SourceFolder, ModFolder, new BuildStep.Copy(paths));
@@ -558,10 +588,12 @@ public sealed class BuildModHandlerTests : IDisposable
         return Assert.Single(result.Applied);
     }
 
-    private async Task<BuildResult> Build(ModToBuild mod, InstanceToBuild? instance = null)
+    private Task<BuildResult> Build(ModToBuild mod, InstanceToBuild? instance = null) => Build([mod], instance);
+
+    private async Task<BuildResult> Build(IReadOnlyList<ModToBuild> mods, InstanceToBuild? instance = null)
     {
         if (_holder.Held is null) _holder.Apply(SnapshotPlugins.Snapshot(_root, _root, GameRelease.Fallout4, []));
-        return (await TestEditService.BuildModHandler(_holder, index: _index.Queries).BuildAsync([mod], instance ?? NoArchives)).Value();
+        return (await TestEditService.BuildModHandler(_holder, index: _index.Queries).BuildAsync(mods, instance ?? NoArchives)).Value();
     }
 
     private static readonly InstanceToBuild Packing = new(ExclusionMark, new ArchiveVariants(

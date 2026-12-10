@@ -482,7 +482,7 @@ public sealed class FieldEditWrittenToItsFileTests : IDisposable
     public async Task AFieldEdit_IsAnsweredOnlyOnceTheRecordIndexHoldsIt()
     {
         var held = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _mod.Index.Answer = () => held.Task;
+        _mod.Index.Answer = _ => held.Task;
 
         var editing = EditingHeightMax();
 
@@ -494,7 +494,7 @@ public sealed class FieldEditWrittenToItsFileTests : IDisposable
     [Fact]
     public async Task AFieldEditWhoseCallerStopsWaiting_StopsWaiting_AndLeavesItsWriteOnDisk()
     {
-        _mod.Index.Answer = () => new TaskCompletionSource<string?>().Task;
+        _mod.Index.Answer = _ => new TaskCompletionSource<string?>().Task;
         using var abandoned = new CancellationTokenSource();
 
         var editing = EditingHeightMax(abandoned.Token);
@@ -507,7 +507,7 @@ public sealed class FieldEditWrittenToItsFileTests : IDisposable
     [Fact]
     public async Task AFieldEditTheRecordIndexCouldNotRead_IsAnsweredAsWritten()
     {
-        _mod.Index.Answer = () => Task.FromResult<string?>("The record index could not read it.");
+        _mod.Index.Answer = _ => Task.FromResult<string?>("The record index could not read it.");
 
         Assert.True((await EditHeightMax()).Applied);
     }
@@ -2276,14 +2276,7 @@ public sealed class EditOverAMasterWhoseMasterNoBuildHasMadeTests
                 [new LoadOrderEntry(LightMasterAndChild.Master.FileName, masterPath, PluginOrigin.DataDirectory, 0, Enabled: true, Winning: true), child, edited]),
             "EditedMod")).RefusalMessages());
         File.Delete(masterPath);
-        var lightMod = Directory.CreateDirectory(Path.Combine(instance.Path, "LightMod")).FullName;
-        CompiledPluginTemplates.WriteCompiledPlugin(lightMod, LightMasterAndChild.MasterMod());
-        File.Delete(Path.Combine(lightMod, LightMasterAndChild.Master.FileName));
-        var source = new ModSource("LightMod", lightMod, lightMod);
-        var master = source.PluginOf(LightMasterAndChild.Master.FileName);
-        var index = HandedWrites.Create();
-        index.Listed.Add(master);
-        index.Styles[master.Key] = MasterStyle.Small;
+        var (source, _, index) = LightMasterNoBuildHasMade.In(instance.Path);
         var holder = new LoadOrderHolder();
         holder.Apply(SnapshotPlugins.Snapshot(data, instance.Path, GameRelease.Starfield, [child, edited], modSources: [source]));
         var editor = new TestEditor(TestEditService.Over(holder, index: index.Queries).GetRequiredService<EditRecordChangesHandler>());

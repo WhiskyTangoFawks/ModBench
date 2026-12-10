@@ -869,6 +869,9 @@ public sealed class PluginSourceNoBuildHasMadeTests : IDisposable
 
     private bool Resolves(OpenedIndex index) => index.Queries.ResolveNames([new NameQuery(PluginName, _entry.Origin)]).Holds(out _, out _);
 
+    private static string NpcDocumentIn(string root) => Directory.EnumerateFiles(root, "*.json", SearchOption.AllDirectories)
+        .Single(file => File.ReadAllText(file).Contains($"\"{NpcEditorId}\"", StringComparison.Ordinal));
+
     private JsonElement[] Rows(OpenedIndex index) =>
         index.Queries.Selected($"SELECT editor_id, is_active FROM npc_ WHERE plugin = '{PluginName}' AND origin = '{_entry.Origin}'");
 
@@ -890,8 +893,7 @@ public sealed class PluginSourceNoBuildHasMadeTests : IDisposable
     [Fact]
     public void APluginNoBuildHasMadeWhosePluginSourceDoesNotRead_FailsToRead_SayingWhy()
     {
-        var npcDocument = Directory.EnumerateFiles(SourceRoot, "*.json", SearchOption.AllDirectories)
-            .Single(file => File.ReadAllText(file).Contains($"\"{NpcEditorId}\"", StringComparison.Ordinal));
+        var npcDocument = NpcDocumentIn(SourceRoot);
         File.WriteAllText(npcDocument, "not a document");
 
         using var index = ReconciledWithNoBuild();
@@ -950,8 +952,7 @@ public sealed class PluginSourceNoBuildHasMadeTests : IDisposable
     public async Task PluginSourceWrittenOfAPluginNoBuildHasMadeThatDoesNotRead_IsAnsweredWhy()
     {
         using var index = ReconciledBeforeItsPluginSourceIsWritten(out var written);
-        var npcDocument = Directory.EnumerateFiles(written, "*.json", SearchOption.AllDirectories)
-            .Single(file => File.ReadAllText(file).Contains($"\"{NpcEditorId}\"", StringComparison.Ordinal));
+        var npcDocument = NpcDocumentIn(written);
         File.WriteAllText(npcDocument, "not a document");
         Directory.Move(written, SourceRoot);
 
@@ -1065,7 +1066,7 @@ public sealed class AMasterNoBuildHasMadeTests : IDisposable
 
         Assert.Equal(
             [KeyValuePair.Create(new PluginAddress(LightMasterAndChild.Master.FileName, "LightMod"), MasterStyle.Small)],
-            index.Queries.GetPluginSourceStyles());
+            index.Queries.GetPluginSourceListing().Styles);
     }
 
     private void ReceiveTheMasterUnbuilt(OpenedIndex index)

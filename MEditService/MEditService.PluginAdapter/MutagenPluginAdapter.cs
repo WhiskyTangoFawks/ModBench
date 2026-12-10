@@ -29,22 +29,22 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
     private readonly RecentPluginMemo<PluginRecordFacts> _facts = new(timeProvider, capacity: 2);
 
     internal static ILoadedMod OpenForRead(
-        ModPath modPath, GameRelease gameRelease, PluginStrings? strings = null, LoadOrderSnapshot? loadOrder = null,
-        Language language = Language.English, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null) =>
+        ModPath modPath, GameRelease gameRelease, PluginStrings? strings, LoadOrderSnapshot loadOrder,
+        Language language, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles) =>
         Open(
             modPath, gameRelease, strings is { } named ? LocalizedStrings.ForRead(named, loadOrder, modPath, gameRelease, language) : null, loadOrder,
             pluginSourceStyles);
 
     // Mutagen reads a string only as a text asks for it, so a read of the header or a count of the records reads no
     // strings file.
-    private static LoadedMod OpenUnstrung(ModPath modPath, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles) =>
+    private static LoadedMod OpenUnstrung(ModPath modPath, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles) =>
         Open(
             modPath, loadOrder.GameRelease, LocalizedStrings.Unread(modPath, loadOrder.GameRelease, loadOrder.StringsLanguage), loadOrder,
             pluginSourceStyles);
 
     // The getter looks its strings up as they are read, so the folder it reads them from lives as long as it does.
     private static LoadedMod Open(
-        ModPath modPath, GameRelease gameRelease, StringsRead? read, LoadOrderSnapshot? loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles)
+        ModPath modPath, GameRelease gameRelease, StringsRead? read, LoadOrderSnapshot? loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles)
     {
         try
         {
@@ -101,7 +101,7 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
     }
 
     private static Answer<T, PluginFailure> Opened<T>(
-        ModPath modPath, PluginStrings strings, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles,
+        ModPath modPath, PluginStrings strings, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles,
         Func<ILoadedMod, T> holding) =>
         Opened(() => OpenForRead(modPath, loadOrder.GameRelease, strings, loadOrder, loadOrder.StringsLanguage, pluginSourceStyles), holding);
 
@@ -174,7 +174,7 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
     private static string? FormIdsOutsideLimit(string pluginPath, string flaggedCopy, GameRelease gameRelease)
     {
         var fileName = Path.GetFileName(pluginPath);
-        using var loaded = Open(new ModPath(ModKey.FromFileName(fileName), flaggedCopy), gameRelease, read: null, loadOrder: null, pluginSourceStyles: null);
+        using var loaded = Open(new ModPath(ModKey.FromFileName(fileName), flaggedCopy), gameRelease, read: null, loadOrder: null, MasterStyles.NoneDeclared);
         if (PluginFlags.LimitOf(loaded.Getter, fileName) is not { } limit) return null;
         var outside = limit.Outside(loaded.Getter.ModKey, loaded.Getter.EnumerateMajorRecords().Select(record => record.FormKey));
         return outside.Count == 0 ? null : limit.Refusal(fileName, outside);
@@ -203,7 +203,7 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
     {
         try
         {
-            var masters = PluginBinaryWalk.MastersOf(new ModPath(ModKey.FromFileName(plugin.Name), plugin.Path), loadOrder);
+            var masters = PluginBinaryWalk.MastersOf(new ModPath(ModKey.FromFileName(plugin.Name), plugin.Path), loadOrder, MasterStyles.NoneDeclared);
             var malformed = Malformations.In(written.Original, loadOrder.GameRelease)
                 .GroupBy(found => found.Record.Location)
                 .Select(record => new MalformedPlaceholders.Malformed(
@@ -301,7 +301,7 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
             var modPath = new ModPath(ModKey.FromFileName(pluginFileName), pluginFilePath);
             if (PluginTrees.DivergenceBetween(modPath, recompiledPath, loadOrder, strings, loadOrder.StringsLanguage) is not { } divergence)
                 return null;
-            var masters = PluginBinaryWalk.MastersOf(modPath, loadOrder);
+            var masters = PluginBinaryWalk.MastersOf(modPath, loadOrder, MasterStyles.NoneDeclared);
             IReadOnlyList<RepairPreview> causes =
             [
                 .. Malformations.In(File.ReadAllBytes(pluginFilePath), loadOrder.GameRelease)
@@ -322,8 +322,8 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
 
             var plugin = ModKey.FromFileName(Path.GetFileName(originalPath));
             var pairing = PluginBinaryWalk.PairByFormKey(
-                originalBytes, PluginBinaryWalk.MastersOf(new ModPath(plugin, originalPath), loadOrder),
-                recompiledBytes, PluginBinaryWalk.MastersOf(new ModPath(plugin, recompiledPath), loadOrder), loadOrder.GameRelease);
+                originalBytes, PluginBinaryWalk.MastersOf(new ModPath(plugin, originalPath), loadOrder, MasterStyles.NoneDeclared),
+                recompiledBytes, PluginBinaryWalk.MastersOf(new ModPath(plugin, recompiledPath), loadOrder, MasterStyles.NoneDeclared), loadOrder.GameRelease);
             IReadOnlyList<RepairPreview> deletedRecordCauses =
             [
                 .. Malformations.In(originalBytes, loadOrder.GameRelease)
@@ -348,7 +348,7 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
     internal static IMod OpenForWrite(
         ModPath modPath, GameRelease gameRelease, PluginStrings? strings = null, LoadOrderSnapshot? loadOrder = null,
         Language language = Language.English)
-        => Import(modPath, gameRelease, strings, loadOrder, MasterStyles.Of(modPath, loadOrder), language);
+        => Import(modPath, gameRelease, strings, loadOrder, MasterStyles.Of(modPath, loadOrder, MasterStyles.NoneDeclared), language);
 
     internal static IMod OpenForWrite(
         ModPath modPath, GameRelease gameRelease, PluginStrings? strings, IReadOnlyCache<IModMasterStyledGetter, ModKey>? masterStyles,

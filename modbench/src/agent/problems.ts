@@ -1,9 +1,10 @@
-import { dirname, normalize, sep } from 'node:path';
+import { dirname, join, normalize, sep } from 'node:path';
 import * as vscode from 'vscode';
 import { z } from 'zod';
 import { PROBLEM_SOURCE } from '../drivingLib/modbenchDiagnostic';
 import { Refusal } from '../drivingLib/refusal';
-import { originFolders } from '../instanceLoader/loadOrderSnapshot';
+import { originFolders, sourceFiles } from '../instanceLoader/loadOrderSnapshot';
+import { PLUGIN_SOURCE_FOLDER } from '../wire/sourceMod';
 import { AGENT_GESTURES } from './gestures';
 import type { PluginsAsked } from './source';
 import { toolName } from './toolNames';
@@ -41,20 +42,29 @@ const clearedBy = ({ value, target }: { value: string | number; target: vscode.U
 
 const INPUT = { paths: z.array(z.string()).optional() };
 
+const overlaps = (paths: readonly string[], folder: string): boolean => paths.some((path) => isAt(path, folder) || isAt(folder, path));
+
+// mEdit finds a plugin's source folder by its name in any case, on Linux too (SourceRepositoryLayout).
+function foldedBelow(root: string, path: string): string {
+  if (!path.startsWith(root + sep)) return path;
+  const [plugin = '', ...rest] = path.slice(root.length + 1).split(sep);
+  return join(root, plugin.toLowerCase(), ...rest);
+}
+
 export const PROBLEMS = {
   name: 'list_problems',
   input: INPUT,
-  /** The plugins whose mod or source folder holds a path `args` names, or lies inside one; every plugin when it names none. */
+  /** The plugins whose mod folder or own plugin source holds a path `args` names, or lies inside one; every plugin when it
+   *  names none. */
   asked: (value: Parameters<typeof originFolders>[0], args: unknown): PluginsAsked | undefined => {
     const paths = z.object(INPUT).safeParse(args).data?.paths?.map(keyOf);
     if (paths === undefined) return undefined;
-    return ({ origin }) => {
-      const { folder, sourceFolder } = originFolders(value, origin);
-      return [folder, sourceFolder].some((held) => {
-        if (held === undefined) return false;
-        const key = keyOf(held);
-        return paths.some((path) => isAt(path, key) || isAt(key, path));
-      });
+    return ({ name, origin }) => {
+      const { folder } = originFolders(value, origin);
+      const source = sourceFiles(value, origin)?.file(PLUGIN_SOURCE_FOLDER);
+      const root = source === undefined ? undefined : keyOf(source);
+      return (folder !== undefined && overlaps(paths, keyOf(folder)))
+        || (root !== undefined && overlaps(paths.map((path) => foldedBelow(root, path)), join(root, name.toLowerCase())));
     };
   },
   /** `folders` are those whose problems a reply too large to be useful counts together. The problems in none of them

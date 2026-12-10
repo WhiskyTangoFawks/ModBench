@@ -8,7 +8,7 @@ namespace MEditService.PluginAdapter;
 
 /// <summary>A plugin file's own bytes for a record: what subrecords it holds, which the overlay does not
 /// say. Located on first use, as only a record the overlay cannot serialize asks.</summary>
-internal sealed class PluginRecordBytes(ModPath path, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle>? pluginSourceStyles = null)
+internal sealed class PluginRecordBytes(ModPath path, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles)
 {
     private static readonly RecordType EditorId = new("EDID");
 

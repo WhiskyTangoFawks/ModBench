@@ -172,7 +172,9 @@ public sealed class SourceRepositoryIsSourceModTests : IDisposable
     public void AModSourcesPluginSource_NamesEachPluginItHoldsAFolderFor()
     {
         CommitOnMain(_sourceFolder);
-        foreach (var folder in new[] { "B.esm", "A.esp", "notes" }) Directory.CreateDirectory(Path.Combine(_sourceFolder, "plugin-source", folder));
+        Directory.CreateDirectory(Path.Combine(_sourceFolder, "plugin-source", "B.esm"));
+        Directory.CreateDirectory(Path.Combine(_sourceFolder, "plugin-source", "A.esp"));
+        Directory.CreateDirectory(Path.Combine(_sourceFolder, "plugin-source", "notes"));
 
         Assert.Equal(["A.esp", "B.esm"], TestAdapters.Source().PluginsWithPluginSourceIn(_sourceFolder).Value());
     }
