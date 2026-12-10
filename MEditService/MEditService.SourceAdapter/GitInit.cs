@@ -133,7 +133,7 @@ internal static class GitInit
             git.Run("config", "user.email", "modbench@localhost");
     }
 
-    // Root-anchored and escaped, so each line names its one file a package yields (plugins.md, Version in git, story 2).
+    // Root-anchored, so a line ignores no file of the same name in another folder (plugins.md, Version in git, story 2).
     private static string GitignoreContent(IReadOnlyList<string> ignored) => string.Concat(ignored.Select(path => $"/{Escaped(path)}\n"));
 
     internal static string Escaped(string path) => Regex.Replace(path, @"[\\*?\[\]#! ]", @"\$0");

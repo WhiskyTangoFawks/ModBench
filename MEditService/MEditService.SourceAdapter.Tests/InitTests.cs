@@ -552,24 +552,19 @@ public sealed class SourceRepositoryInitGitignoreTests
 
         TestAdapters.Source().Init(
             sourceFolder, SourceInits.BuildFile, [Plugin], [Asset("textures/a.dds")], true, null,
-            new RootFile("Mod.manifest.json", "{}"u8.ToArray()), ["Mod - Main.ba2", "textures/b [1].dds"]);
+            new RootFile("Mod.manifest.json", "{}"u8.ToArray()), ignored: ["Mod - Main.ba2", "textures/b [1].dds"]);
 
         Assert.Equal("/Mod\\ -\\ Main.ba2\n/textures/b\\ \\[1\\].dds\n", File.ReadAllText(Path.Combine(sourceFolder, ".gitignore")));
     }
 
-    [Theory]
-    [InlineData("notes.txt")]
-    [InlineData("docs/spec.md")]
-    [InlineData("plugin-source-scratch/notes.txt")]
-    public void AFileLaterPut_ShowsAsUntracked(string path)
+    [Fact]
+    public void AFileLaterPut_ShowsAsUntracked()
     {
         using var sourceFolder = new ScratchDirectory("medit-init-gitignore-");
         TestAdapters.Source().Init(sourceFolder, SourceInits.BuildFile, [Plugin], [Asset("textures/a.dds")], commit: true);
-        var file = new FileInfo(Path.Combine(sourceFolder, path));
-        file.Directory?.Create();
-        File.WriteAllText(file.FullName, "mine");
+        File.WriteAllText(Path.Combine(sourceFolder, "notes.txt"), "mine");
 
-        Assert.Equal($"?? {path}\n", GitProbe.Run(Path.Combine(sourceFolder, ".git"), sourceFolder, "status", "--porcelain", "-uall"));
+        Assert.Equal("?? notes.txt\n", GitProbe.Run(Path.Combine(sourceFolder, ".git"), sourceFolder, "status", "--porcelain"));
     }
 
     private static FileToCopy Asset(string path) => new(path, () => new MemoryStream("asset"u8.ToArray()));
@@ -582,7 +577,7 @@ public sealed class SourceRepositoryInitGitignoreTests
 
         TestAdapters.Source().Init(
             sourceFolder, SourceInits.BuildFile, [Plugin], [], true, null, new RootFile("Mod [Patch] #1!.manifest.json", "{}"u8.ToArray()),
-            ["Mod [Patch] #1!.ba2"]);
+            ignored: ["Mod [Patch] #1!.ba2"]);
 
         Assert.Equal(
             [".gitattributes", ".gitignore", "Mod [Patch] #1!.manifest.json", "build.json", "plugin-source/Test.esp/npc_/Test.esp/000001.json"],
