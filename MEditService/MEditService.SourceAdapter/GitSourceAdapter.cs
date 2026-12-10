@@ -102,10 +102,10 @@ public sealed class GitSourceAdapter(UnsavedDocuments unsaved, TimeProvider time
     public Answer<SourceToBuild, SourceFailure> SourceToBuild(string sourceFolder, IReadOnlyList<string> read) =>
         SourceFailure.Answer(() => SourceAdapter.SourceToBuild.In(sourceFolder, read));
 
-    public Answer<SubmoduleHead, SourceFailure> CommitAtHead(OwnWriteMark mark, Submodule submodule, CancellationToken cancel)
+    public IReadOnlyList<Answer<SubmoduleHead, SourceFailure>> CommitsAtHead(OwnWriteMark mark, IReadOnlyList<Submodule> submodules, CancellationToken cancel)
     {
-        mark.RequireSourceFolder(submodule.Folder);
-        return SourceFailure.Answer(() => Submodules.CommitAtHead(submodule, cancel));
+        foreach (var submodule in submodules) mark.RequireSourceFolder(submodule.Folder);
+        return Submodules.CommitsAtHead(submodules, cancel);
     }
 
     public Answer<SourceChanges, SourceFailure> ChangesToMoveSourceFolder(string sourceFolder, string movedTo, IReadOnlyList<SourceMove> files) =>

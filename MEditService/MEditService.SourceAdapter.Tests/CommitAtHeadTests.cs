@@ -19,7 +19,7 @@ public sealed class SourceCloneUnderUserGitConfigTests : IDisposable
         submodule.Pin(release);
 
         UserGitConfig.With("clone.defaultRemoteName", "upstream", () =>
-            TestAdapters.Source().CommitAtHead(TestMarks.Unheld, new Submodule(submodule.Folder, release, null), CancellationToken.None).Value());
+            Assert.Single(TestAdapters.Source().CommitsAtHead(TestMarks.Unheld, [new Submodule(submodule.Folder, release, null)], CancellationToken.None)).Value());
 
         Assert.Equal(release, PinnedSubmodule.Git(submodule.Folder, "rev-parse", "main").Trim());
     }
@@ -34,7 +34,7 @@ public sealed class CommitAtHeadOfASubmoduleTests : PinnedSourceSubmodule
         Directory.CreateDirectory(SourceFolder);
         Assert.Null(TestAdapters.Source().Init(SourceFolder, SourceInits.BuildFile, [], [], commit: false));
 
-        var failure = TestAdapters.Source().CommitAtHead(TestMarks.Unheld, new Submodule(SourceFolder, _commits["first"], null), CancellationToken.None).Stopped();
+        var failure = Assert.Single(TestAdapters.Source().CommitsAtHead(TestMarks.Unheld, [new Submodule(SourceFolder, _commits["first"], null)], CancellationToken.None)).Stopped();
 
         Assert.Equal($"'{SourceFolder}' holds no commit.", Assert.IsType<SourceFailure.Unreadable>(failure).Reason);
     }
@@ -51,16 +51,31 @@ public sealed class CommitAtHeadOfASubmoduleTests : PinnedSourceSubmodule
     }
 
     [Fact]
-    public void AClone_IsSetAsInitSetsARepository()
+    public void EachSubmoduleOfAClone_IsSetAsInitSetsARepository()
     {
-        CommitAtHead(_commits["second"]).Value();
+        using var other = new PinnedSubmodule(_root, "Other");
+        _submodule.Pin(_commits["second"]);
+        var otherPin = other.Commit(("build.json", "{}"));
+        other.Pin(otherPin);
 
-        Assert.Equal(
-            ("true", "false", "false", "false"),
-            (Setting("core.longpaths"), Setting("core.quotePath"), Setting("commit.gpgsign"), Setting("gc.autoDetach")));
+        TestAdapters.Source().CommitsAtHead(
+            TestMarks.Unheld, [new Submodule(SourceFolder, _commits["second"], null), new Submodule(other.Folder, otherPin, null)], CancellationToken.None);
+
+        Assert.Equal((("true", "false", "false", "false"), ("true", "false", "false", "false")), (Settings(SourceFolder), Settings(other.Folder)));
     }
 
-    private string Setting(string key) => Git(SourceFolder, "config", "--local", "--get", key).Trim();
+    [Fact]
+    public void AClone_BesideAGitlinkThatGitmodulesDoesNotName_IsCheckedOutAtItsPin()
+    {
+        Git(_submodule.Instance, "update-index", "--add", "--cacheinfo", $"160000,{_commits["first"]},unnamed");
+
+        Assert.Equal(_commits["second"], CommitAtHead(_commits["second"]).Value().Commit);
+    }
+
+    private static (string, string, string, string) Settings(string folder) =>
+        (Setting(folder, "core.longpaths"), Setting(folder, "core.quotePath"), Setting(folder, "commit.gpgsign"), Setting(folder, "gc.autoDetach"));
+
+    private static string Setting(string folder, string key) => Git(folder, "config", "--local", "--get", key).Trim();
 
     [Theory]
     [InlineData("main")]
@@ -275,14 +290,20 @@ public sealed class CommitAtHeadOfASubmoduleTests : PinnedSourceSubmodule
     }
 
     [Fact]
-    public void APinItsRemoteDoesNotHold_Fails_NamingThePin_LeavingTheFolderHoldingNothing()
+    public void APinItsRemoteDoesNotHold_Fails_NamingThePin_LeavingTheFolderHoldingNothing_AndTheOthersAreCloned()
     {
         const string Unpushed = "0123456789012345678901234567890123456789";
+        _submodule.Pin(Unpushed);
+        using var other = new PinnedSubmodule(_root, "Other");
+        var otherPin = other.Commit(("build.json", "{}"));
+        other.Pin(otherPin);
 
-        var failure = CommitAtHead(Unpushed).Stopped();
+        var heads = TestAdapters.Source().CommitsAtHead(
+            TestMarks.Unheld, [new Submodule(SourceFolder, Unpushed, null), new Submodule(other.Folder, otherPin, null)], CancellationToken.None);
 
-        Assert.Equal($"its remote holds no commit {Unpushed}", Assert.IsType<SourceFailure.GitFailed>(failure).Reason);
+        Assert.Equal($"its remote holds no commit {Unpushed}", Assert.IsType<SourceFailure.GitFailed>(heads[0].Stopped()).Reason);
         Assert.Empty(Directory.EnumerateFileSystemEntries(SourceFolder));
+        Assert.Equal((otherPin, "{}"), (heads[1].Value().Commit, File.ReadAllText(Path.Combine(other.Folder, "build.json"))));
     }
 
     [Fact]
