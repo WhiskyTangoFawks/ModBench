@@ -73,7 +73,7 @@ export interface LoadOrderStatus {
    *  rather than once the reconcile finishes. */
   failures: PluginLoadFailure[];
   /** Each mod source whose plugin source mEdit could not list, on its folder (plugins.md, A row, Plugin). */
-  unlistablePluginSources: Schemas['UnreadableSource'][];
+  unlistedPluginSources: Schemas['UnreadableSource'][];
   /** Set for the wire's `HeldElsewhere` or `Failed` state, the one place either
    *  reaches the extension, since the put's own outcome reports applied regardless. */
   refusal?: LoadOrderRefusal;
@@ -103,7 +103,7 @@ export function toLoadOrderStatus(wire: Schemas['LoadOrderStatus']): LoadOrderSt
     indexedPlugins: wire.indexedPlugins,
     conflictsComputed: wire.conflictsComputed,
     failures: wire.failures,
-    unlistablePluginSources: wire.unlistablePluginSources,
+    unlistedPluginSources: wire.unlistedPluginSources,
     refusal: refusalOf(wire),
     version: wire.version,
     holdsNone: wire.state === 'None',

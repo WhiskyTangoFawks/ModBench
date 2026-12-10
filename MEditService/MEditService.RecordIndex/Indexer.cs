@@ -100,7 +100,6 @@ internal sealed class Indexer : IDisposable
     // Replaced whole under _lock, never edited in place, so a reader sees a version with its own refusals.
     private Standing _standing = new(0, null, null);
 
-
     private bool Swap(Func<Standing, Standing> change)
     {
         lock (_lock)
@@ -112,7 +111,7 @@ internal sealed class Indexer : IDisposable
         }
     }
 
-    private (long Version, LoadOrderState State, string? Message, bool Validating) _told;
+    private (long Version, LoadOrderState State, string? Message, bool Validating, string Unlisted) _told;
     // Guarded by _lock.
     private long _publishesBegun;
 
@@ -127,15 +126,20 @@ internal sealed class Indexer : IDisposable
         {
             if (telling != _publishesBegun) return;
             _notifications?.Publish(new LoadOrderStatusNotification(status));
-            _told = (status.Version, status.State, status.Message, status.Validating);
+            _told = Told(status);
         }
     }
 
     // A status whose publish faulted is told by the next attempt's close.
+    // A list compares by reference, so the unlisted plugin sources are told by their text.
+    private static (long, LoadOrderState, string?, bool, string) Told(LoadOrderStatus status) =>
+        (status.Version, status.State, status.Message, status.Validating,
+            string.Join("\n", status.UnlistedPluginSources.Select(unlisted => $"{unlisted.Reason}\t{string.Join('\t', unlisted.Paths)}")));
+
     private bool Untold()
     {
         var status = Status;
-        lock (_lock) return _told != (status.Version, status.State, status.Message, status.Validating);
+        lock (_lock) return _told != Told(status);
     }
 
     // Two mechanisms, because one is not enough: the token asks the reconcile loop to stop, the
@@ -373,13 +377,13 @@ internal sealed class Indexer : IDisposable
         if (current is null)
         {
             held = _closedForRebuild is { } rebuilding
-                ? new LoadOrderStatus(LoadOrderState.Reconciling, rebuilding.Planned, rebuilding.Active, [], false, [], UnlistablePluginSources, Version: _standing.Version)
-                : LoadOrderStatus.None with { UnlistablePluginSources = UnlistablePluginSources, Version = _standing.Version };
+                ? new LoadOrderStatus(LoadOrderState.Reconciling, rebuilding.Planned, rebuilding.Active, [], false, [], UnlistedPluginSources, Version: _standing.Version)
+                : LoadOrderStatus.None with { UnlistedPluginSources = UnlistedPluginSources, Version = _standing.Version };
         }
         else
         {
             var state = _conflictsComputed && !_validating ? LoadOrderState.Ready : LoadOrderState.Reconciling;
-            held = new LoadOrderStatus(state, _plannedCount, _activeCount, [.. _indexed], _conflictsComputed, standing, UnlistablePluginSources, Version: _standing.Version, Validating: ValidationAsked());
+            held = new LoadOrderStatus(state, _plannedCount, _activeCount, [.. _indexed], _conflictsComputed, standing, UnlistedPluginSources, Version: _standing.Version, Validating: ValidationAsked());
         }
 
         var shown = current is null && _standing.Retried is { } retried ? retried : _standing;
@@ -398,8 +402,7 @@ internal sealed class Indexer : IDisposable
     /// <summary>What <see cref="IQueries.GetPluginSourceListing"/> answers.</summary>
     public PluginSourceListing PluginSource => Volatile.Read(ref _listing);
 
-    // Each on the mod source's folder, which holds the plugin source the listing reads.
-    private IReadOnlyList<UnreadableSource> UnlistablePluginSources =>
+    private IReadOnlyList<UnreadableSource> UnlistedPluginSources =>
         [.. PluginSource.Unlisted.Select(unlisted => new UnreadableSource(unlisted.Reason, [unlisted.Source.Folder]))];
 
     // Polling, not the notification port: this answers one caller's own bound, not every
@@ -887,7 +890,6 @@ internal sealed class Indexer : IDisposable
         long version = 0;
         string? heldElsewhere = null;
         string? failure = null;
-        var relisted = false;
         refusal = null;
         try
         {
@@ -896,7 +898,6 @@ internal sealed class Indexer : IDisposable
             Interlocked.Increment(ref _listingsBegun);
             var listed = ListPluginSource(handed, out var unlisted);
             var listing = new PluginSourceListing(listed, DeclaredStyles(listed, handed.GameRelease), unlisted);
-            relisted = !unlisted.SequenceEqual(_listing.Unlisted);
             Volatile.Write(ref _listing, listing);
             var snapshot = handed.WithPluginSource(listing.Plugins);
             version = arrived;
@@ -959,7 +960,7 @@ internal sealed class Indexer : IDisposable
                             Retried = null,
                         });
                     }
-                    if (swapped || relisted || progressed || Untold()) PublishStatus();
+                    if (swapped || progressed || Untold()) PublishStatus();
                 }
                 else Swap(standing => standing with { Retried = null });
             }

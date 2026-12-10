@@ -743,7 +743,7 @@ public sealed class FormIdEditTests
 
         var changes = TargetRaceRekeyed(two);
 
-        Assert.Equal([new SourceLeftBehind(null, "The plugin source of UnlistedMod could not be listed: Access to the path is denied.")], changes.LeftBehind);
+        Assert.Equal([new SourceLeftBehind(null, "Access to the path is denied.", "UnlistedMod")], changes.LeftBehind);
         Assert.Equal("000F00:Base.esm", changes.NewFormKey);
     }
 

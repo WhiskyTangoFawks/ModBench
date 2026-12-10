@@ -1875,7 +1875,7 @@ export interface components {
             indexedPlugins: components["schemas"]["PluginAddress"][];
             conflictsComputed: boolean;
             failures: components["schemas"]["PluginLoadFailure"][];
-            unlistablePluginSources: components["schemas"]["UnreadableSource"][];
+            unlistedPluginSources: components["schemas"]["UnreadableSource"][];
             message?: string | null;
             /** Format: int64 */
             version: number;
@@ -2334,6 +2334,7 @@ export interface components {
         SourceLeftBehind: {
             plugin?: components["schemas"]["PluginAddress"] | null;
             reason: string;
+            modSource?: string | null;
         };
         /** @enum {string} */
         SourceModIn: "NewRepository" | "InstanceRepository";

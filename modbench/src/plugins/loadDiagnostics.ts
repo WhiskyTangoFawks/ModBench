@@ -54,7 +54,7 @@ const SEVERITY = { error: vscode.DiagnosticSeverity.Error, warning: vscode.Diagn
 export const problemSeverity = (kind: StatusKind): vscode.DiagnosticSeverity => SEVERITY[STATUS_SEVERITY[kind]];
 
 /** Each mod source whose plugin source mEdit could not list, on its folder, while it stands (plugins.md, A row, Plugin). */
-export function publishUnlistablePluginSources(collection: vscode.DiagnosticCollection, sources: readonly UnreadableSource[]): void {
+export function publishUnlistedPluginSources(collection: vscode.DiagnosticCollection, sources: readonly UnreadableSource[]): void {
   collection.clear();
   for (const { reason, paths } of sources) {
     for (const path of paths) {

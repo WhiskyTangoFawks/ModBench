@@ -38,9 +38,9 @@ public sealed record RenameSourceChanges(
     IReadOnlyList<SourceMove> Moves, IReadOnlyList<string> Deletions, IReadOnlyList<DocumentChange> Documents,
     IReadOnlyList<SourceLeftBehind> LeftBehind);
 
-/// <summary>Another plugin's source that may name the renamed plugin and cannot follow it, and why. With no plugin, the reason
-/// names a mod source whose plugin source could not be listed.</summary>
-public sealed record SourceLeftBehind(PluginAddress? Plugin, string Reason);
+/// <summary>Another plugin's source that may name the renamed plugin and cannot follow it, and why: the plugin's, or, with none,
+/// the plugin source of <paramref name="ModSource"/>, which could not be listed.</summary>
+public sealed record SourceLeftBehind(PluginAddress? Plugin, string Reason, string? ModSource = null);
 
 /// <summary>Why renaming a plugin's source wrote nothing (ADR-0019): each value is a different way out.</summary>
 public enum RenameSourceRefusal

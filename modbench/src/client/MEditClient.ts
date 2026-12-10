@@ -49,7 +49,7 @@ export interface RecordIndexProgress {
   /** Why mEdit refuses the load order, as a work-done report ends with its message. */
   readonly refusal?: LoadOrderRefusal;
   /** Each mod source whose plugin source mEdit could not list, on its folder; absent when it listed every one. */
-  readonly unlistablePluginSources?: readonly UnreadableSource[];
+  readonly unlistedPluginSources?: readonly UnreadableSource[];
 }
 
 /** The backend process as the extension reports it: starting while it comes up, running while

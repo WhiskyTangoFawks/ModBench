@@ -45,7 +45,7 @@ export function keepLoadOrderStatus(
       return {
         done: latest.indexedPlugins.length + latest.failures.length, total: latest.totalPlugins, version: latest.version,
         settled: isSettled(latest) && latest.refusal === undefined, ...(latest.refusal && { refusal: latest.refusal }),
-        ...(latest.unlistablePluginSources.length > 0 && { unlistablePluginSources: latest.unlistablePluginSources }),
+        ...(latest.unlistedPluginSources.length > 0 && { unlistedPluginSources: latest.unlistedPluginSources }),
       };
     },
     onStatus: (listener) => { statusListeners.add(listener); return () => { statusListeners.delete(listener); }; },

@@ -15,7 +15,7 @@ internal static class PluginSources
         var loadOrder = listed.Snapshot;
         var reading = new List<(RegisteredPlugin, PluginProvider.FromMod)>();
         var unread = listed.Unlisted
-            .Select(unlisted => new SourceLeftBehind(null, $"The plugin source of {unlisted.Source.Mod} could not be listed: {unlisted.Reason}"))
+            .Select(unlisted => new SourceLeftBehind(null, unlisted.Reason, unlisted.Source.Mod))
             .ToList();
         foreach (var other in loadOrder.Plugins.Where(other => loadOrder.NamesRecordsOf(plugin, other.Key) && source.IsSourceMod(other)))
         {

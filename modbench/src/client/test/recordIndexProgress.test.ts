@@ -225,13 +225,13 @@ describe('the record index progress a load order status gives', () => {
 
   it('carries each plugin source mEdit could not list, and none once it lists them', async () => {
     const { client, fire } = await runningMEdit();
-    const unlistable = { reason: 'EACCES', paths: ['/source/ModE'] };
+    const unlisted = { reason: 'EACCES', paths: ['/source/ModE'] };
 
-    await fire(loadOrderStatusEventFixture({ unlistablePluginSources: [unlistable] }));
-    const carried = client.recordIndexProgress?.unlistablePluginSources;
+    await fire(loadOrderStatusEventFixture({ unlistedPluginSources: [unlisted] }));
+    const carried = client.recordIndexProgress?.unlistedPluginSources;
     await fire(loadOrderStatusEventFixture());
 
-    expect([carried, client.recordIndexProgress?.unlistablePluginSources]).toEqual([[unlistable], undefined]);
+    expect([carried, client.recordIndexProgress?.unlistedPluginSources]).toEqual([[unlisted], undefined]);
   });
 
   it.each([

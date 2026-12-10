@@ -1054,13 +1054,13 @@ public sealed class PluginSourceThatCannotBeListedTests : IDisposable
         }
 
         Assert.Equal(LoadOrderState.Ready, Told().State);
-        var unreadable = Assert.Single(Told().UnlistablePluginSources);
+        var unreadable = Assert.Single(Told().UnlistedPluginSources);
         Assert.Equal([_unbuilt.ModFolderOf()], unreadable.Paths);
         Assert.Contains(pluginSource, unreadable.Reason, StringComparison.Ordinal);
         Assert.True(index.Queries.ResolveNames([new NameQuery(_handed.Name, _handed.Origin)]).Holds(out _, out _));
 
         index.SignalChange([_handed.Key]);
-        Waits.Reached(() => Told().UnlistablePluginSources.Count == 0, "the plugin source listed again");
+        Waits.Reached(() => Told().UnlistedPluginSources.Count == 0, "the plugin source listed again");
         Assert.True(index.Queries.ResolveNames([new NameQuery(PluginName, _unbuilt.Origin)]).Holds(out _, out _));
     }
 
@@ -1071,14 +1071,14 @@ public sealed class PluginSourceThatCannotBeListedTests : IDisposable
         Directory.Delete(PluginSourceRoot.In(_unbuilt.ModFolderOf(), PluginName), recursive: true);
         var notifications = new InMemoryNotificationPublisher();
         using var index = Indexes.Open(_holder, notifications: notifications);
-        IReadOnlyList<UnreadableSource> Told() => notifications.Notifications.OfType<LoadOrderStatusNotification>().Last().Status.UnlistablePluginSources;
+        IReadOnlyList<UnreadableSource> Told() => notifications.Notifications.OfType<LoadOrderStatusNotification>().Last().Status.UnlistedPluginSources;
         index.Receive(_holder, Snapshot);
 
         FileModes.Set(pluginSource, "000");
         try
         {
             index.SignalChange();
-            Waits.Reached(() => Told().Count == 1, "the check finding the plugin source unlistable");
+            Waits.Reached(() => Told().Count == 1, "the check finding the plugin source unlisted");
         }
         finally
         {

@@ -20,17 +20,18 @@ internal sealed class LoadOrderResolution(
     internal sealed record Listed(
         LoadOrderSnapshot Snapshot, IReadOnlyDictionary<PluginAddress, MasterStyle> Styles, IReadOnlyList<UnlistedPluginSource> Unlisted);
 
-    private Listed ReadListed()
+    internal Listed Listing
     {
-        var listing = index.GetPluginSourceListing();
-        return new(holder.Current.WithPluginSource(listing.Plugins), listing.Styles, listing.Unlisted);
+        get
+        {
+            var listing = index.GetPluginSourceListing();
+            return new(holder.Current.WithPluginSource(listing.Plugins), listing.Styles, listing.Unlisted);
+        }
     }
 
-    internal Listed Listing => ReadListed();
+    internal LoadOrderSnapshot LoadOrder => Listing.Snapshot;
 
-    internal LoadOrderSnapshot LoadOrder => ReadListed().Snapshot;
-
-    internal CopySource SourceOf(PluginAddress plugin, WriteSessions sessions) => SourceIn(ReadListed(), plugin, sessions);
+    internal CopySource SourceOf(PluginAddress plugin, WriteSessions sessions) => SourceIn(Listing, plugin, sessions);
 
     private CopySource SourceIn(Listed listed, PluginAddress plugin, WriteSessions sessions) =>
         new(plugin, listed, adapter, schemaReflector, source, sessions);
@@ -39,7 +40,7 @@ internal sealed class LoadOrderResolution(
     /// over <see cref="LoadOrder"/>, whole, each master read over <paramref name="sessions"/>.</summary>
     internal MastersWalk WalkAmongMastersOf(
         ISourceRepository repository, PluginAddress plugin, IReadOnlyDictionary<string, RecordTableSchema> schemas, WriteSessions sessions) =>
-        WalkIn(ReadListed(), repository, plugin, schemas, sessions);
+        WalkIn(Listing, repository, plugin, schemas, sessions);
 
     private MastersWalk WalkIn(
         Listed listed, ISourceRepository repository, PluginAddress plugin,

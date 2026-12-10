@@ -16,7 +16,7 @@ import { PluginsTreeProvider, type PluginsInstance } from './PluginsTreeProvider
 import { type PluginsTreeNode } from './pluginRows';
 import type { PluginFactsClient } from './pluginFactsFeed';
 import type { RecordBrowser } from './RecordBrowser';
-import { decompileAndRepairLink, problemSeverity, publishPluginProblems, publishRuleFileDiagnostics, publishUnlistablePluginSources } from './loadDiagnostics';
+import { decompileAndRepairLink, problemSeverity, publishPluginProblems, publishRuleFileDiagnostics, publishUnlistedPluginSources } from './loadDiagnostics';
 import { PLUGINS_KEY_ARGS, PLUGIN_ROW_KINDS, onlySelected, pluginsKeyContext } from './gestureEntry';
 import { RecordDecorationProvider } from './RecordDecorationProvider';
 import { ImplicitMasterDecorationProvider } from './ImplicitMasterDecorationProvider';
@@ -106,8 +106,9 @@ export function createPluginsView(deps: PluginsViewDeps): PluginsView {
   const sortingInfoDiagnostics = vscode.languages.createDiagnosticCollection('modbench-sorting-info');
   const ruleFileDiagnostics = vscode.languages.createDiagnosticCollection('modbench-sorting-rule-files');
   const sourceUnreadableDiagnostics = vscode.languages.createDiagnosticCollection('modbench-source-unreadable');
-  const unlistableDiagnostics = vscode.languages.createDiagnosticCollection('modbench-plugin-source-unlistable');
-  const publishUnlistable = () => { publishUnlistablePluginSources(unlistableDiagnostics, client.recordIndexProgress?.unlistablePluginSources ?? []); };
+  const unlistedDiagnostics = vscode.languages.createDiagnosticCollection('modbench-plugin-source-unlisted');
+  const publishUnlisted = () => { publishUnlistedPluginSources(unlistedDiagnostics, client.recordIndexProgress?.unlistedPluginSources ?? []); };
+  publishUnlisted();
   const tree = new PluginsTreeProvider({
     instance,
     records: recordBrowser,
@@ -159,7 +160,7 @@ export function createPluginsView(deps: PluginsViewDeps): PluginsView {
     view.onDidCollapseElement(({ element }) => { if (element.resourceUri) recordBrowser.collapsedRow(element.resourceUri); }),
     vscode.window.registerFileDecorationProvider(recordDecorations),
     changes,
-    client.onDidChangeRecordIndexProgress(publishUnlistable),
+    client.onDidChangeRecordIndexProgress(publishUnlisted),
     vscode.languages.registerCodeLensProvider({ language: 'sql' }, lens),
     ...registerPluginEnableCommands(
       commands, instance, selected.rows, reporterFor('pluginListTree.enableDisable')),
@@ -188,7 +189,7 @@ export function createPluginsView(deps: PluginsViewDeps): PluginsView {
     registerApplySuggestedMoveCommand({
       commands, instance, reporter: reporterFor('pluginListTree.applySuggestedMove'), movesOf: (plugin) => tree.facts.rows.suggestedMovesOf(plugin),
     }, selected.rows),
-    selected, view, tree, failedToReadDiagnostics, sourceUnreadableDiagnostics, unlistableDiagnostics, loadDiagnostics,
+    selected, view, tree, failedToReadDiagnostics, sourceUnreadableDiagnostics, unlistedDiagnostics, loadDiagnostics,
   );
   return {
     view, nameFilter,

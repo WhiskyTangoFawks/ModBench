@@ -41,7 +41,7 @@ public sealed record LoadOrderStatus(
     bool ConflictsComputed,
     IReadOnlyList<PluginLoadFailure> Failures,
     // Each mod source whose plugin source the last listing could not list, on that folder (plugins.md, A row, Plugin).
-    IReadOnlyList<UnreadableSource> UnlistablePluginSources,
+    IReadOnlyList<UnreadableSource> UnlistedPluginSources,
     // Non-null only for HeldElsewhere or Failed: the ready-to-show reason, carried here because
     // neither ever reaches the put's own response.
     string? Message = null,

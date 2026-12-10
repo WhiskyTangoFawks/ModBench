@@ -155,7 +155,7 @@ public sealed class RenameSourceHandlerTests : IDisposable
             .RenameSource(Old, "New.esp", namedByFileName: true, sourceFiles: []));
 
         var changes = result.Changes.Require();
-        Assert.Equal([new SourceLeftBehind(null, "The plugin source of UnlistedMod could not be listed: Access to the path is denied.")], changes.LeftBehind);
+        Assert.Equal([new SourceLeftBehind(null, "Access to the path is denied.", "UnlistedMod")], changes.LeftBehind);
         Assert.NotEmpty(changes.Moves);
     }
 

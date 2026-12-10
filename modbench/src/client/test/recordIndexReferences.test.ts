@@ -116,10 +116,10 @@ describe('the record index plans a rename of a plugin (ADR-0028)', () => {
 
   it('names a mod source whose plugin source could not be listed by mEdit\'s reason alone', async () => {
     const plan = await planned(planClient({
-      getRenameSourceChanges: () => Promise.resolve({ ...SOURCE_CHANGES, leftBehind: [{ plugin: null, reason: 'The plugin source of ModE could not be listed: EACCES' }] }),
+      getRenameSourceChanges: () => Promise.resolve({ ...SOURCE_CHANGES, leftBehind: [{ plugin: null, modSource: 'ModE', reason: 'EACCES' }] }),
     }));
 
-    expect(plan.cannotFollow).toEqual(['The plugin source of ModE could not be listed: EACCES']);
+    expect(plan.cannotFollow).toEqual(["ModE's plugin source, which mEdit could not list: EACCES"]);
   });
 
   it('cannot carry what the plugins mEdit reads name when mEdit cannot say', async () => {

@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 vi.mock('vscode', () => import('../../test/support/vscodeHost'));
 
 import { DiagnosticSeverity, host, Uri } from '../../test/support/vscodeHost';
-import { factsOver, pluginsOf, pluginsOver } from '../../test/support/pluginsOver';
+import { clientHoldingNothing, factsOver, pluginsOf, pluginsOver } from '../../test/support/pluginsOver';
 import { pluginMetadataFixture } from '../../test/support/fixtures';
 import { settled, settled as until } from '../../test/support/eventually';
 import { FakeInstance } from '../../test/support/fakeInstance';
@@ -170,13 +170,22 @@ describe('the Plugins view\'s Problems', () => {
 
   it('puts a mod source whose plugin source mEdit could not list on its folder, until mEdit lists it', async () => {
     const { client } = pluginsOver({ value: placed('ModA') });
-    const shown = () => host.problems('modbench-plugin-source-unlistable').map(([path, shown]) => [path, shown.map(({ message, severity }) => [message, severity])]);
+    const shown = () => host.problems('modbench-plugin-source-unlisted').map(([path, shown]) => [path, shown.map(({ message, severity }) => [message, severity])]);
 
-    holdsLoadOrder(client, { total: 3, unlistable: [{ reason: 'EACCES', paths: ['/source/ModE'] }] });
+    holdsLoadOrder(client, { total: 3, unlisted: [{ reason: 'EACCES', paths: ['/source/ModE'] }] });
     await settled(() => { expect(shown()).toEqual([['/source/ModE', [['Plugin source unreadable: EACCES', DiagnosticSeverity.Error]]]]); });
 
     holdsLoadOrder(client, { total: 3, version: 2 });
     await settled(() => { expect(shown()).toEqual([]); });
+  });
+
+  it('puts a mod source mEdit could not list on its folder when the view opens after mEdit said so', () => {
+    const client = clientHoldingNothing();
+    holdsLoadOrder(client, { total: 3, unlisted: [{ reason: 'EACCES', paths: ['/source/ModE'] }] });
+
+    pluginsOver({ value: placed('ModA'), client });
+
+    expect(host.problems('modbench-plugin-source-unlisted').map(([path]) => path)).toEqual(['/source/ModE']);
   });
 
   it('puts a plugin source unreadable on its plugin source, not on its row\'s own file', async () => {
