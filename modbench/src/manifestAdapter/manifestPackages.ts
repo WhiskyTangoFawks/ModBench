@@ -1,4 +1,4 @@
-import type { PackagesAsked, RepositoryPin } from '../repositoriesLib/statusValues';
+import type { HashedPath, PackagesAsked, RepositoryPin } from '../repositoriesLib/statusValues';
 import type { Manifest, ManifestPackage } from './manifest';
 
 type RepositoryPackage = Extract<ManifestPackage, { kind: 'repository' }>;
@@ -22,6 +22,12 @@ export function packageWithoutHost(pkg: ManifestPackage, repositoryPin: Reposito
     case 'repository': return repositoryPin === 'none' ? [repositoryNoun(pkg.name)] : [];
   }
 }
+
+/** The hash `manifest` records of each of `paths`. */
+export const recordedHashes = (manifest: Pick<Manifest, 'files'>, paths: readonly string[]): HashedPath[] => paths.flatMap((path) => {
+  const hash = manifest.files.get(path);
+  return typeof hash === 'string' ? [{ path, hash }] : [];
+});
 
 /** What the Instance adapter is asked to read for a status of `manifest`. */
 export function packagesAsked(manifest: Manifest): PackagesAsked {

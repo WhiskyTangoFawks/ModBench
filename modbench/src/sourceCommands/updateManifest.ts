@@ -1,8 +1,8 @@
 import { basename, join } from 'node:path';
 import type { MEditClient } from '../client';
-import type { InstallationFile, InstanceAdapter } from '../instanceAdapter/instanceAdapter';
+import type { InstallationFile, InstanceAdapter, SourceFolder } from '../instanceAdapter/instanceAdapter';
 import {
-  exclusionsOfFiles, flaggedHashesIn, isUnderAny, ownFilesOf, filesAPackageYields, sourceModsOf, writeManifestIn, type FlaggedHashes, type HashedPath, type Manifest, type ManifestPackage,
+  exclusionsOfFiles, flaggedHashesIn, isUnderAny, ownFilesOf, filesAPackageYields, recordedHashes, sourceModsOf, writeManifestIn, type FlaggedHashes, type HashedPath, type Manifest, type ManifestPackage,
 } from '../manifestAdapter/manifestAdapter';
 import type { FolderValue } from '../repositoriesLib/statusValues';
 import { errorMessage } from '../ports/errorMessage';
@@ -11,7 +11,7 @@ import { gestureName, phrase, type Message } from '../ports/phrase';
 import { heldManifestIn } from './heldManifest';
 import { possibleHashesOf } from './possibleHashes';
 import { setAsideHeldWhole } from './setAsideHeldWhole';
-import { gameFilesOf, gameHeld, gameToHand, recordedHashes, type GameToHand, type SourceFolder } from './gameFolderFacts';
+import { gameFilesOf, gameHeld, gameToHand, type GameToHand } from './gameFolderFacts';
 import { buildManifest, downloadedFileOf, downloadedFilesOf, nexusFileOf, describedBy, packageKey, type DownloadedFile, type GameHeld, type HashedModFile } from './manifestBuilder';
 
 type Adapter = Pick<InstanceAdapter,

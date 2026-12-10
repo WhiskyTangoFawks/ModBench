@@ -3,9 +3,9 @@
 
 import { basename, join } from 'node:path';
 import { isRefused, type MEditClient } from '../client';
-import type { InstallationFile, InstanceAdapter, PackageFile, Submodule } from '../instanceAdapter/instanceAdapter';
+import { gameFilesThrough, type BuiltModFolder, type InstallationFile, type InstanceAdapter, type PackageFile, type Submodule } from '../instanceAdapter/instanceAdapter';
 import {
-  buildFileIn, exclusionsOf, flaggedHashesIn, folderAgainst, filesAPackageYields, installationFileLack, manifestIn, repositoryOf, sourceModsOf, type BuildFile, type FolderAgainst, type HashedPath, type Manifest,
+  buildFileIn, exclusionsOf, flaggedHashesIn, folderAgainst, filesAPackageYields, installationFileLack, manifestIn, recordedHashes, repositoryOf, sourceModsOf, type BuildFile, type FolderAgainst, type HashedPath, type Manifest,
   type ManifestPackage, type SourceMods,
 } from '../manifestAdapter/manifestAdapter';
 import type { Nexus } from '../nexus/nexus';
@@ -14,7 +14,7 @@ import type { ItemRefusal } from '../ports/selectionOutcome';
 import type { MoveToTrash } from '../ports/trash';
 import { possibleHashesOf } from './possibleHashes';
 import { archiveVariants, buildSourceMod, whyNotTrashed, type BuildPass } from './buildSourceMod';
-import { gameFilesThrough, namedGameFolder, recordedHashes, type BuiltModFolder, type NamedGameFolder } from './gameFolderFacts';
+import { namedGameFolder, type NamedGameFolder } from './gameFolderFacts';
 import { setAsideHeldWhole } from './setAsideHeldWhole';
 import { inModOrder } from './inModOrder';
 import { namedDownloadedFiles } from './namedDownloadedFiles';

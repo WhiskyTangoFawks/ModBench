@@ -14,6 +14,7 @@ import type { FomodMove, FomodState, ReleaseImage } from '../wire/fomodPage';
 import type { FolderRefusal } from './foldersRefused';
 import type { FileStamp } from '../repositoriesLib/stampedReads';
 import type { FolderValue, PackagesAsked, Read, StatusValues, SteamHold } from '../repositoriesLib/statusValues';
+import type { SourceFolder } from './sourceGameFiles';
 import type { DataFileReads } from './gameFolder/dataFileReads';
 import type { ProgramVersions } from './gameFolder/programVersions';
 import type { NonSteamPrefix } from './gameFolder/steamPrefix';
@@ -26,6 +27,7 @@ export type { ProgramVersion, ProgramVersions } from './gameFolder/programVersio
 export type { PluginEntry } from '../loadOrderFileCodec/pluginsText';
 export { dataFolderFile } from './gameFolder/dataFolder';
 export type { Depot } from './gameFolder/steamAppManifest';
+export { gameFilesThrough, type BuiltModFolder, type SourceFolder } from './sourceGameFiles';
 
 export type { InstallationFileReader } from './fileContents/installationFileReader';
 export { INSTALLATION_FILE_EXTENSIONS, isInstallationFileName } from './fileContents/installationFileNames';
@@ -894,8 +896,8 @@ export interface InstanceAdapter extends DataFileReads {
    *  or through a symlink, unless the folder is a repository. */
   filesHeldByGit(folders: readonly string[]): Promise<ReadonlyMap<string, readonly string[]>>;
   /** What the status of the mod whose files `folder` holds reads of the instance, for the packages `asked`, less the
-   *  files git holds there. */
-  modValue(folder: string, asked: PackagesAsked | undefined, heldByGit: readonly string[]): Promise<StatusValues>;
+   *  files git holds there. The game files of `source`'s files are asked too, found through the folder it builds. */
+  modValue(folder: string, asked: PackagesAsked | undefined, heldByGit: readonly string[], source?: SourceFolder): Promise<StatusValues>;
   /** The path a folder holds the file at `path` at, while `exclude` names the paths the modlist excludes. */
   pathInFolder(path: string, exclude: readonly string[]): string;
   /** The file's own path, without the mark the manager reads as excluded, which a manifest's path never carries. */
