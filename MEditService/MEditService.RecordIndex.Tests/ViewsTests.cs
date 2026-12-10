@@ -68,14 +68,6 @@ public sealed class CommitLandingTests : IDisposable
         return new PluginDocument("misc", formKey, $$"""{"FormKey": "{{formKey}}", "EditorID": "Item{{i}}", "Name": "x"}""");
     });
 
-    private static bool IsQuiet(List<LogEntry> log)
-    {
-        int before;
-        lock (log) before = log.Count;
-        Thread.Sleep(TimeSpan.FromMilliseconds(500));
-        lock (log) return log.Count == before;
-    }
-
     private static bool Logged(List<LogEntry> log, string start)
     {
         lock (log) return log.Exists(e => e.Message.StartsWith(start, StringComparison.Ordinal));
@@ -90,7 +82,7 @@ public sealed class CommitLandingTests : IDisposable
         using var index = Indexes.Open(holder, new MadeUpAdapter((Master, () => Items(Master)), (Later, () => Items(Later))), loggerFactory: loggers);
         index.Reconcile(holder, _fixture.DataFolder, [_fixture.Plugins[0]], GameRelease.Fallout4, _fixture.InstanceRoot);
         Waits.Reached(() => Logged(log, Checkpointed), "the first load's checkpoint");
-        Waits.Reached(() => IsQuiet(log), "the first load's checkpoints");
+        Waits.Reached(() => QuietLogs.IsQuiet(log), "the first load's checkpoints");
         lock (log) log.Clear();
         IndexFiles.LogQueries(_fixture.InstanceRoot);
         using var left = new CancellationTokenSource();
