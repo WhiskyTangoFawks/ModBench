@@ -13,7 +13,7 @@ import { registerUpdateManifestEntryPoint } from './updateManifestEntryPoint';
 import type { Instance } from '../instanceLoader/instance';
 import { feedSourceProblems, type ProblemOnFile, type SourceProblemsDeps } from './sourceProblems';
 import { mergedFeeds } from './feedShape';
-import type { PluginsAsked } from '../wire/pluginAddress';
+import type { PluginsAsked } from '../drivingLib/pluginsAsked';
 import { feedPathProblems, type PathProblemsDeps, type PathStanding } from './pathProblems';
 import { feedWorkspaceNotice } from './workspaceNotice';
 

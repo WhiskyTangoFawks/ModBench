@@ -2,9 +2,6 @@ import type { components } from './generated/api';
 
 export type PluginAddress = components['schemas']['PluginAddress'];
 
-/** Keeps the plugins a caller asks about: lines about each plugin name only those it keeps. */
-export type PluginsAsked = (plugin: PluginAddress) => boolean;
-
 /** Where a new plugin can live: an enabled mod or Overwrite, with its folder and, for a source mod, its source folder. */
 export type PluginPlace = components['schemas']['PluginPlace'];
 

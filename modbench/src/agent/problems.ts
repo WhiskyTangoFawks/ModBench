@@ -6,7 +6,7 @@ import { Refusal } from '../drivingLib/refusal';
 import { originFolders, sourceFiles } from '../instanceLoader/loadOrderSnapshot';
 import { PLUGIN_SOURCE_FOLDER } from '../wire/sourceMod';
 import { AGENT_GESTURES } from './gestures';
-import type { PluginsAsked } from '../wire/pluginAddress';
+import type { PluginsAsked } from '../drivingLib/pluginsAsked';
 import { toolName } from './toolNames';
 import { countsOf, fitting } from './tooLarge';
 

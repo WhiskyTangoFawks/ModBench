@@ -5,7 +5,8 @@ import { z } from 'zod';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import type { ReadCancellation } from '../../client/MEditClient';
 import { present } from '../../ports/present';
-import { OVERWRITE_ORIGIN, pluginRowName, type PluginAddress } from '../../wire/pluginAddress';
+import type { PluginsAsked } from '../../drivingLib/pluginsAsked';
+import { OVERWRITE_ORIGIN, pluginRowName } from '../../wire/pluginAddress';
 import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { comparisonOf } from '../../test/support/comparison';
 import { pluginMetadataFixture } from '../../test/support/fixtures';
@@ -151,7 +152,7 @@ describe('the agent server, given an instance value', () => {
       mods: [{ kind: 'mod', name: 'A', enabled: true }, { kind: 'mod', name: 'B', enabled: true }],
       paths: { overwriteDir: '/i/overwrite', downloadsDir: undefined, modDirs: new Map([['A', '/i/mods/A'], ['B', '/i/mods/B']]), sourceDirs: new Map([['A', '/i/source/A']]) },
     });
-    const standing = { ...NO_STANDING, sourceLanguage: (about?: (plugin: PluginAddress) => boolean) => PLUGINS.filter((plugin) => about?.(plugin) ?? true).map(pluginRowName) };
+    const standing = { ...NO_STANDING, sourceLanguage: (about?: PluginsAsked) => PLUGINS.filter((plugin) => about?.(plugin) ?? true).map(pluginRowName) };
     const blocksOf = async (args: Record<string, unknown>) => {
       const { client } = await clientOf(new FakeInstance(value), undefined, undefined, standing);
       const result = CallToolResultSchema.parse(await client.callTool({ name: 'list_problems', arguments: args }));

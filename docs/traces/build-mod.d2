@@ -62,7 +62,7 @@ builtin: "each built-in step, a decompile, compile, copy, pack or unpack, in bui
   engine -> modfolderadapter: "the files a step writes · the archives a pack makes · the loose files it packed, taken out" {class: compile}
   modfolderadapter -> modfolder: "the cache folder" {class: compile}
   engine -> indexer: "read back each plugin a decompile read, per mod" {class: compile}
-  indexer."a plugin no build has made waits for a listing that holds it"
+  indexer."a plugin no listing holds yet: wait for a listing that holds it"
   indexer -> engine: "held, or why not" {class: compile}
   engine."why not: that mod's build stops"
   engine -> http: "the files it made · what it moved aside" {class: compile}

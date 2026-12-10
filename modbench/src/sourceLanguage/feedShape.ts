@@ -1,5 +1,5 @@
 import type { MEditClient, PluginAddress, PluginFilePaths, PluginProblems } from '../client';
-import type { PluginsAsked } from '../wire/pluginAddress';
+import type { PluginsAsked } from '../drivingLib/pluginsAsked';
 import type { ProblemsAsker } from '../drivingLib/problemsAsker';
 import { coalesced } from '../ports/coalesced';
 import { addNamed, type PluginRecords } from '../drivingLib/namedPlugins';
