@@ -15,8 +15,8 @@ export interface DeploymentFolderSetting {
 export const deploymentFolderOf = (setting: Pick<DeploymentFolderSetting, 'inspect'>): string | undefined =>
   setting.inspect()?.workspaceValue || undefined;
 
-const noFolder = (setting: DeploymentFolderSetting) =>
-  ({ applied: false, refusal: `No deployment folder: set ${setting.id} in the workspace settings.` }) as const;
+const noFolderRefusal = (setting: DeploymentFolderSetting): { applied: false; refusal: string } =>
+  ({ applied: false, refusal: `No deployment folder: set ${setting.id} in the workspace settings.` });
 
 /** What the instance holds of the load order: the files the game gets, and the plugin rows, each with its plugins.txt line. */
 export interface LoadOrderToDeploy {
@@ -47,7 +47,7 @@ async function deploy(
   setting: DeploymentFolderSetting, load: LoadOrderToDeploy | undefined,
 ): Promise<DeployResult> {
   const folder = deploymentFolderOf(setting);
-  if (folder === undefined) return noFolder(setting);
+  if (folder === undefined) return noFolderRefusal(setting);
   if (load === undefined) return { applied: false, refusal: 'The instance has not been read.' };
   try {
     const reportable = await reportableIn(adapter, folder);
@@ -61,7 +61,7 @@ export type PurgeResult = CommandResult<Purged>;
 
 async function purge({ deployment, adapter }: { deployment: Deployment; adapter: Adapter }, setting: DeploymentFolderSetting): Promise<PurgeResult> {
   const folder = deploymentFolderOf(setting);
-  if (folder === undefined) return noFolder(setting);
+  if (folder === undefined) return noFolderRefusal(setting);
   try {
     const reportable = await reportableIn(adapter, folder);
     return { applied: true, ...reportable(await deployment.purge(folder)) };
@@ -75,7 +75,7 @@ export type UnmanagedResult = CommandResult<{ folder: string; unmanaged: readonl
 
 async function unmanaged({ deployment, adapter }: { deployment: Deployment; adapter: Adapter }, setting: DeploymentFolderSetting): Promise<UnmanagedResult> {
   const folder = deploymentFolderOf(setting);
-  if (folder === undefined) return noFolder(setting);
+  if (folder === undefined) return noFolderRefusal(setting);
   try {
     const reportable = await reportableIn(adapter, folder);
     const { unmanaged: paths } = reportable({ unmanaged: await deployment.unmanaged(folder) });
@@ -95,7 +95,7 @@ async function moveToOverwrite(
   { adapter, deployment }: { adapter: Adapter; deployment: Deployment }, setting: DeploymentFolderSetting, named: readonly string[] | undefined,
 ): Promise<MoveToOverwriteResult> {
   const folder = deploymentFolderOf(setting);
-  if (folder === undefined) return noFolder(setting);
+  if (folder === undefined) return noFolderRefusal(setting);
   try {
     const game = await adapter.gameFolderOverlapping(folder);
     if (game !== undefined) {

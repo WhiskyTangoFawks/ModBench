@@ -30,7 +30,7 @@ describe('purge', () => {
     expect(result).toEqual({ applied: true, ...PURGED, unmanaged: [] });
   });
 
-  it('is refused, naming the setting, while the setting holds no value', async () => {
+  it('is refused, saying to set the setting in the workspace settings, while the setting holds no value', async () => {
     const { deployment, purgedFrom } = deploymentAnswering(landed);
 
     const result = await deployCommands({ adapter: NO_MOVES, deployment, deploymentFolder: settingHolding(undefined) }).purge();

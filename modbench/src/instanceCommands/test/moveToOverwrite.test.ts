@@ -73,7 +73,7 @@ describe('move to Overwrite', () => {
     expect(adapter.calls).toEqual([{ verb: 'moveIntoOverwrite', moves: [{ from: join('/games/Fallout/Data/a.esp'), relativePath: 'a.esp' }] }]);
   });
 
-  it('is refused, naming the setting, while the setting holds no value', async () => {
+  it('is refused, saying to set the setting in the workspace settings, while the setting holds no value', async () => {
     const commands = deployCommands({ adapter: NO_MOVES, deployment: deploymentAnswering(landed).deployment, deploymentFolder: settingHolding(undefined) });
 
     expect(await commands.moveToOverwrite(['Data/a.esp'])).toEqual({ applied: false, refusal: NO_FOLDER });

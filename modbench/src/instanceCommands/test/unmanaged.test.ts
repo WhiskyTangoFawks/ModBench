@@ -20,7 +20,7 @@ describe('the files the deployment folder holds that deploy does not manage', ()
     expect(result).toEqual({ applied: true, folder: '/games/Fallout4', unmanaged: [] });
   });
 
-  it('are refused, naming the setting, while the setting holds no value', async () => {
+  it('are refused, saying to set the setting in the workspace settings, while the setting holds no value', async () => {
     const { deployment } = deploymentAnswering(landed);
 
     const result = await deployCommands({ adapter: NO_MOVES, deployment, deploymentFolder: settingHolding(undefined) }).unmanaged();
