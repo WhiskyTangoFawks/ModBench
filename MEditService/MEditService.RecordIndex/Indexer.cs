@@ -762,12 +762,18 @@ internal sealed class Indexer : IDisposable
             lock (_lock)
             {
                 opened = _scope is not null;
-                failureStands = _standing.Failure is not null || PluginSource.Unlisted.Count > 0;
+                failureStands = _standing.Failure is not null;
             }
             // The next change tries a failure, or a listing, again (plugins.md, States, story 6; ADR-0003).
-            if (failureStands) AskReconcile();
+            if (failureStands || PluginSource.Unlisted.Count > 0) AskReconcile();
             if (!opened) return;
-            var failure = ValidationFailure(() => read.UnionWith(ValidateNamed(named, files)), CancellationToken.None);
+            var failure = ValidationFailure(() => read.UnionWith(ValidateNamed(named, files)), CancellationToken.None, out var busy);
+            // A busy read with no failure standing is owed, not failed: it is read again as an overtaken one is.
+            if (busy && !failureStands)
+            {
+                _overtaken.UnionWith(named.Concat(files.Keys));
+                failure = null;
+            }
             // Only a check of every plugin clears a failure: one that passes here read only the plugins named.
             if (failure is not null) moved = Swap(standing => standing with { Failure = failure });
             unread = NotReadBecause(failure);
@@ -847,25 +853,46 @@ internal sealed class Indexer : IDisposable
     private void ReconcileHeld(bool check, List<TaskCompletionSource<string?>> checking)
     {
         string? unread = Stopped;
+        var owed = false;
         try
         {
             unread = Reconcile(() =>
             {
                 lock (_turns) return _disposed ? null : _holder.Held;
-            }, check);
+            }, check, out owed);
         }
-        finally { Answer(checking, unread); }
+        finally
+        {
+            if (owed) OweCheck(checking);
+            else Answer(checking, unread);
+        }
+    }
+
+    // The check runs again on the worker's next turn, and its hands wait for it.
+    private void OweCheck(List<TaskCompletionSource<string?>> checking)
+    {
+        lock (_turns)
+        {
+            if (_disposed)
+            {
+                Answer(checking, Closed);
+                return;
+            }
+            _checkHands.AddRange(checking);
+        }
+        AskCheck();
     }
 
     // ADR-0013's one verb, then, for a check of the disk, every plugin validated. The arrival is read once the
     // exclusive right is held, so a refill reconciles the load order held then. Null reconciles nothing.
-    private string? Reconcile(Func<(LoadOrderSnapshot Snapshot, long Version)?> arrival, bool check)
+    private string? Reconcile(Func<(LoadOrderSnapshot Snapshot, long Version)?> arrival, bool check, out bool owed)
     {
         bool arrived;
         string? refusal;
+        owed = false;
         try
         {
-            arrived = ReconcileOrRefuse(arrival, check, out refusal);
+            arrived = ReconcileOrRefuse(arrival, check, out refusal, out owed);
         }
         catch (OperationCanceledException ex)
         {
@@ -881,8 +908,9 @@ internal sealed class Indexer : IDisposable
 
     // A superseded reconcile throws and publishes nothing.
     private bool ReconcileOrRefuse(
-        Func<(LoadOrderSnapshot Snapshot, long Version)?> arrival, bool check, out string? refusal)
+        Func<(LoadOrderSnapshot Snapshot, long Version)?> arrival, bool check, out string? refusal, out bool owed)
     {
+        owed = false;
         _exclusive.Enter();
         var token = CancellationToken.None;
         var superseded = false;
@@ -908,7 +936,9 @@ internal sealed class Indexer : IDisposable
             }
 
             // The swap below clears a failure, so validating is what tries it again, and the status says so until it ends.
-            lock (_lock) check |= _standing.Failure is not null;
+            bool failureStood;
+            lock (_lock) failureStood = _standing.Failure is not null;
+            check |= failureStood;
             if (check) lock (_turns) _validatingTurn = true;
 
             // A fresh attempt starting: the previous attempt's refusals are stale whichever way this one goes.
@@ -924,7 +954,9 @@ internal sealed class Indexer : IDisposable
             progressed |= ReconcileProgressively(scope, snapshot, token);
             lock (_lock) check |= _openedUnchecked;
             if (!check) return true;
-            failure = ValidateHeld(token);
+            failure = ValidateHeld(token, out var busy);
+            // Busy with no failure standing, the check is owed rather than failed (Usable first).
+            if (busy && !failureStood) (failure, owed) = (null, true);
             lock (_lock) _openedUnchecked = false;
             return true;
         }
@@ -1784,14 +1816,15 @@ internal sealed class Indexer : IDisposable
 
     // A check of the disk that changed the status reads Reconciling until the plugins are validated. The message
     // when validation failed or found the index busy, which becomes status data.
-    private string? ValidateHeld(CancellationToken token) => ValidationFailure(() => ValidateIndex(token), token);
+    private string? ValidateHeld(CancellationToken token, out bool busy) => ValidationFailure(() => ValidateIndex(token), token, out busy);
 
     // Past, not the gate's own present: the status stands after the write may have ended.
     private static readonly string HeldByAnotherWrite =
         $"Another write held the record index for {IndexWriteGate.HoldLimit.TotalSeconds:0}s, so it was not checked. The next change checks it again.";
 
-    private string? ValidationFailure(Action validate, CancellationToken token)
+    private string? ValidationFailure(Action validate, CancellationToken token, out bool busy)
     {
+        busy = false;
         if (_disposal.IsCancellationRequested) return null;
         lock (_lock)
         {
@@ -1804,8 +1837,9 @@ internal sealed class Indexer : IDisposable
         }
         catch (IndexWriteGateTimeoutException ex)
         {
-            // Busy, not broken, yet nothing was checked: it fails until a check completes (plugins.md, States, story 6).
+            // Busy, not broken, yet nothing was checked: a failure that stood stands, as plugins.md, States, story 6 says.
             _logger.LogWarning(ex, "Could not validate the record index while another write held it");
+            busy = true;
             return HeldByAnotherWrite;
         }
         catch (Exception ex) when (!CancelledBy(ex, token))
