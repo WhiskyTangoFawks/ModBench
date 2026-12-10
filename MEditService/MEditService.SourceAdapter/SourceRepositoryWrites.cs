@@ -255,7 +255,8 @@ internal sealed class SourceRepositoryWrites(
                 void Stage(TreeCommit commit)
                 {
                     ReplaceTree(journal, _sourceFolder, pluginFileName, SourceRepositoryLayout.PristineFilesOf(pluginFileName, commit.Tree));
-                    git.Run("add", "-A", "--", source);
+                    // Forced, as an init stages: no exclude of the user's drops a file of the plugin's source.
+                    git.Run("add", "-A", "-f", "--", source);
                 }
                 bool AnyStaged() => !git.TryRun(out _, "diff", "--cached", "--quiet", "--", source);
                 Stage(repaired);
