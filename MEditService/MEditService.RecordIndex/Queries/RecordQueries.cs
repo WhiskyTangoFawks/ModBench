@@ -365,8 +365,8 @@ internal sealed class RecordQueries(
     {
         using var reads = RequireReads(cancel, inOneSnapshot: true);
         if (reads.GetCopyText(formKey, plugin) is not var (identity, body)) return null;
-        List<RecordAt> copy = [new(plugin, formKey)];
-        return Choices(AddableTypes(copy[0], identity.RecordType, body, reads.GetCellLocations(copy), reads.GetEveryHolding(copy)), RequireSchemas());
+        RecordAt copy = new(plugin, formKey);
+        return Choices(AddableTypes(copy, identity.RecordType, body, reads.GetCellLocations([copy]), reads.GetEveryHolding([copy])), RequireSchemas());
     }
 
     private IReadOnlyList<string> AddableTypes(

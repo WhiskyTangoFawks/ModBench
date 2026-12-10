@@ -135,10 +135,9 @@ internal sealed class RelationReads(
     /// copy, and the resolver for the links of their records.</summary>
     public (List<RecordDocument?> Documents, LinkResolver Resolver) GetDocuments(IReadOnlyList<RecordCopy> copies)
     {
-        var named = copies.Select((_, i) => $"(form_key = ${3 * i + 1} AND plugin = ${3 * i + 2} AND origin = ${3 * i + 3})");
+        var (named, values) = CopiesNamed([.. copies.Select(copy => new RecordAt(copy.Plugin, copy.FormKey))], "form_key", "plugin", "origin");
         using var context = OpenRead();
-        var located = Located(context, Active, string.Join(" OR ", named),
-            [.. copies.SelectMany(copy => new[] { copy.FormKey, copy.Plugin.Name, copy.Plugin.Origin })]);
+        var located = Located(context, Active, named, values);
         var stored = Stored(context, located.GroupBy(copy => copy.FormKey, StringComparer.OrdinalIgnoreCase).Select(record => record.ToList()))
             .SelectMany(record => record).ToList();
         var resolver = NewLinkResolver();
@@ -870,7 +869,7 @@ internal sealed class RelationReads(
     public IReadOnlyDictionary<RecordAt, CellStructure> GetCellLocations(IReadOnlyList<RecordAt> copies)
     {
         using var context = OpenRead();
-        var (named, values) = CopiesNamed(copies, "cl.cell_form_key", "cl");
+        var (named, values) = CopiesNamed(copies, "cl.cell_form_key", "cl.plugin", "cl.origin");
         var located = new Dictionary<RecordAt, CellStructure>(RecordAt.Comparer);
         foreach (var (copy, structure) in context.Rows($"""
             SELECT cl.cell_form_key, cl.plugin, cl.origin,
@@ -906,7 +905,7 @@ internal sealed class RelationReads(
     public ILookup<RecordAt, HoldingRow> GetEveryHolding(IReadOnlyList<RecordAt> parents)
     {
         using var context = OpenRead();
-        var (named, values) = CopiesNamed(parents, "cc.parent", "cc");
+        var (named, values) = CopiesNamed(parents, "cc.parent", "cc.plugin", "cc.origin");
         return context.Rows($"""
             SELECT cc.parent, cc.plugin, cc.origin, cc.child, cc.slot, cc.slot_index
             FROM holdings cc
@@ -919,12 +918,12 @@ internal sealed class RelationReads(
             .ToLookup(row => row.Parent, row => row.Holding, RecordAt.Comparer);
     }
 
-    // Each copy by its FormKey, plugin and origin (ADR-0012); none at all for no copies.
-    private static (string Where, object?[] Values) CopiesNamed(IReadOnlyList<RecordAt> copies, string formKeyColumn, string alias) =>
+    // An OR of no copies is no SQL.
+    private static (string Where, object?[] Values) CopiesNamed(IReadOnlyList<RecordAt> copies, string formKey, string plugin, string origin) =>
         copies.Count == 0
             ? ("FALSE", [])
             : (string.Join(" OR ", copies.Select((_, i) =>
-                    $"({formKeyColumn} = ${3 * i + 1} AND {alias}.plugin = ${3 * i + 2} AND {alias}.origin = ${3 * i + 3})")),
+                    $"({formKey} = ${3 * i + 1} AND {plugin} = ${3 * i + 2} AND {origin} = ${3 * i + 3})")),
                 [.. copies.SelectMany(copy => new object?[] { copy.FormKey, copy.Plugin.Name, copy.Plugin.Origin })]);
 
     // Column 6 is the row's working_tree_state, 7 the correlated holdings EXISTS Search's
