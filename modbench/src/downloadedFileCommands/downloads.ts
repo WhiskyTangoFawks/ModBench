@@ -10,10 +10,9 @@ import { selectionOutcomeOf, type CommandResult } from '../coreLib/commandResult
 import { change, committedBy, type RenameEditing } from '../coreLib/change';
 import { manifestDownloadedFileReferences } from '../manifestAdapter/manifestAdapter';
 import type { ChangeResult } from '../ports/changeResult';
+import { errorMessage } from '../ports/errorMessage';
 
-type DownloadedFileCommandResult = CommandResult<{ wrote: boolean; metadataLeftBehind?: string }>;
-
-async function mark(adapter: InstanceAdapter, name: string, excluded: 'Excluded' | 'Included'): Promise<DownloadedFileCommandResult> {
+async function mark(adapter: InstanceAdapter, name: string, excluded: 'Excluded' | 'Included'): Promise<CommandResult> {
   try {
     const marked = await adapter.markDownloadedFile(name, excluded);
     if (marked.gone) return { applied: false, refusal: goneFromDisk(name) };
@@ -23,11 +22,11 @@ async function mark(adapter: InstanceAdapter, name: string, excluded: 'Excluded'
   }
 }
 
-function excludeDownloadedFile(adapter: InstanceAdapter, name: string): Promise<DownloadedFileCommandResult> {
+function excludeDownloadedFile(adapter: InstanceAdapter, name: string): Promise<CommandResult> {
   return mark(adapter, name, 'Excluded');
 }
 
-function includeDownloadedFile(adapter: InstanceAdapter, name: string): Promise<DownloadedFileCommandResult> {
+function includeDownloadedFile(adapter: InstanceAdapter, name: string): Promise<CommandResult> {
   return mark(adapter, name, 'Included');
 }
 
@@ -46,26 +45,18 @@ export interface DeletedDownloadedFile {
   metadataLeftBehind?: string;
 }
 
-const leftBehind = (reason?: string): { metadataLeftBehind?: string } => (reason === undefined ? {} : { metadataLeftBehind: reason });
-
-const toDeletedDownloadedFile = (name: string, landed?: { metadataLeftBehind?: string }): DeletedDownloadedFile =>
-  ({ name, ...leftBehind(landed?.metadataLeftBehind) });
-
 // Never touches the mod installed from any of them.
-function deleteDownloadedFiles(
+async function deleteDownloadedFiles(
   adapter: InstanceAdapter, names: readonly string[], trash: MoveToTrash,
 ): Promise<SelectionOutcome<DeletedDownloadedFile>> {
-  return selectionOutcomeOf(names, (name) => deleteDownloadedFile(adapter, name, trash), toDeletedDownloadedFile);
-}
-
-async function deleteDownloadedFile(adapter: InstanceAdapter, name: string, trash: MoveToTrash): Promise<DownloadedFileCommandResult> {
-  try {
-    const trashed = await adapter.trashDownloadedFile(name, trash);
-    if (trashed.gone) return { applied: false, refusal: goneFromDisk(name) };
-    return { applied: true, wrote: true, ...leftBehind(trashed.metadataLeftBehind) };
-  } catch (err) {
-    return refuse(err);
-  }
+  const { trashed, stayed } = await adapter.trashDownloadedFiles(names, trash)
+    .catch((err: unknown) => ({ trashed: [], stayed: names.map((name) => ({ name, why: errorMessage(err) })) }));
+  const whys = new Map(stayed.map(({ name, why }) => [name, why]));
+  const landed = new Set(trashed.map(({ name }) => name));
+  return {
+    landed: trashed,
+    refused: names.filter((name) => !landed.has(name)).map((name) => ({ item: { name }, reason: whys.get(name) ?? goneFromDisk(name) })),
+  };
 }
 
 // commands.md, `modbench.symbol.followRename`: the file and its metadata, each manifest's installation file package and

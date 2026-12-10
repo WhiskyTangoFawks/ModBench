@@ -397,7 +397,7 @@ describe('the MO2 Instance adapter', () => {
       const leftover = join(downloadsFolder(), '.medit_tmp_2147483646_0123456789ab.tmp');
       await writeFile(leftover, 'half written');
 
-      expect(await adapter.trashDownloadedFile('manual.zip', NO_TRASH)).toEqual({ gone: false });
+      expect(await adapter.trashDownloadedFiles(['manual.zip'], NO_TRASH)).toEqual({ trashed: [{ name: 'manual.zip' }], stayed: [] });
 
       expect(await isThere(leftover)).toBe(false);
     });
@@ -591,41 +591,38 @@ describe('the MO2 Instance adapter', () => {
       });
     });
 
-    it('moves a downloaded file to the trash, then its metadata when it has any, and changes nothing else', async () => {
-      const trashed: string[] = [];
-      const trash: MoveToTrash = (paths) => {
-        trashed.push(...paths);
-        return Promise.resolve([]);
-      };
+    it('moves each downloaded file and its metadata, when it has any, to the trash in one call, and changes nothing else', async () => {
+      const { trash, sets } = trashFake();
       const before = await snapshotTree(root);
 
-      expect(await adapter.trashDownloadedFile(DOWNLOADED_FILE, trash)).toEqual({ gone: false });
-      expect(await adapter.trashDownloadedFile('manual.zip', trash)).toEqual({ gone: false });
+      expect(await adapter.trashDownloadedFiles([DOWNLOADED_FILE, 'manual.zip', 'gone.zip'], trash)).toEqual({ trashed: [{ name: DOWNLOADED_FILE }, { name: 'manual.zip' }], stayed: [] });
 
-      expect(trashed).toEqual([join(downloadsFolder(), DOWNLOADED_FILE), join(downloadsFolder(), `${DOWNLOADED_FILE}.meta`), join(downloadsFolder(), 'manual.zip')]);
-      expect(await snapshotTree(root)).toEqual(before);
+      expect(sets).toEqual([[join(downloadsFolder(), DOWNLOADED_FILE), join(downloadsFolder(), `${DOWNLOADED_FILE}.meta`), join(downloadsFolder(), 'manual.zip')]]);
+      assertOnlyChanged(before, await snapshotTree(root), new Set([`downloads/${DOWNLOADED_FILE}`, `downloads/${DOWNLOADED_FILE}.meta`, 'downloads/manual.zip']));
     });
 
-    it('answers a downloaded file already gone as gone, trashing nothing', async () => {
+    it('answers downloaded files already gone in neither list, trashing nothing', async () => {
       const trash = vi.fn<MoveToTrash>();
 
-      expect(await adapter.trashDownloadedFile('gone.zip', trash)).toEqual({ gone: true });
+      expect(await adapter.trashDownloadedFiles(['gone.zip'], trash)).toEqual({ trashed: [], stayed: [] });
 
       expect(trash).not.toHaveBeenCalled();
     });
 
-    it('rejects when the file cannot be trashed, leaving its metadata', async () => {
-      const { trash, sets } = trashFake(() => 'EPERM');
+    it('answers a file that stayed with why, and keeps its metadata as it was, while the rest go', async () => {
+      const metadata = join(downloadsFolder(), `${DOWNLOADED_FILE}.meta`);
+      const kept = await readFile(metadata, 'utf8');
+      const { trash } = trashFake((path) => (path === join(downloadsFolder(), DOWNLOADED_FILE) ? 'EPERM' : undefined));
 
-      await expect(adapter.trashDownloadedFile(DOWNLOADED_FILE, trash)).rejects.toThrow('EPERM');
+      expect(await adapter.trashDownloadedFiles([DOWNLOADED_FILE, 'manual.zip'], trash)).toEqual({ trashed: [{ name: 'manual.zip' }], stayed: [{ name: DOWNLOADED_FILE, why: 'EPERM' }] });
 
-      expect(sets).toEqual([[join(downloadsFolder(), DOWNLOADED_FILE)]]);
+      expect(await readFile(metadata, 'utf8')).toBe(kept);
     });
 
     it('answers the reason when the file landed in the trash but its metadata could not', async () => {
       const { trash } = trashFake((path) => (path.endsWith('.meta') ? 'EPERM' : undefined));
 
-      expect(await adapter.trashDownloadedFile(DOWNLOADED_FILE, trash)).toEqual({ gone: false, metadataLeftBehind: 'EPERM' });
+      expect(await adapter.trashDownloadedFiles([DOWNLOADED_FILE], trash)).toEqual({ trashed: [{ name: DOWNLOADED_FILE, metadataLeftBehind: 'EPERM' }], stayed: [] });
     });
   });
 });
@@ -966,9 +963,9 @@ describe.each(implementationsOver('holdings-instance'))('$name holds the contrac
     });
 
     it('trashes a downloaded file that is there, then it is gone', async () => {
-      expect(await adapter.trashDownloadedFile('Fresh.7z', trash)).toEqual({ gone: false });
+      expect(await adapter.trashDownloadedFiles(['Fresh.7z'], trash)).toEqual({ trashed: [{ name: 'Fresh.7z' }], stayed: [] });
       expect(await downloadedNames()).toEqual([]);
-      expect(await adapter.trashDownloadedFile('Fresh.7z', trash)).toEqual({ gone: true });
+      expect(await adapter.trashDownloadedFiles(['Fresh.7z'], trash)).toEqual({ trashed: [], stayed: [] });
     });
 
     it('writes a mark once, and shows it to the next read', async () => {

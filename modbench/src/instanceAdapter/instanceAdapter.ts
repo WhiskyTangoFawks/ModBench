@@ -406,7 +406,11 @@ export interface EntryFoldersTrashed {
   readonly stayed: readonly { readonly entry: EntryRef; readonly why: string }[];
 }
 
-type DownloadedFileTrashed = { readonly gone: true } | { readonly gone: false; readonly metadataLeftBehind?: string };
+/** `metadataLeftBehind` is the reason what the manager keeps about a trashed file could not follow it. */
+export interface DownloadedFilesTrashed {
+  readonly trashed: readonly { readonly name: string; readonly metadataLeftBehind?: string }[];
+  readonly stayed: readonly { readonly name: string; readonly why: string }[];
+}
 
 type Marked = { readonly gone: true } | ({ readonly gone: false } & Written);
 
@@ -976,9 +980,9 @@ export interface InstanceAdapter extends DataFileReads {
   /** Moves the folder that holds each entry out of mods/ into the trash, in one call. Answers the entries it trashed and
    *  each whose folder stayed, with why; an entry in neither had no folder. */
   trashEntryFolders(entries: readonly EntryRef[], trash: MoveToTrash): Promise<EntryFoldersTrashed>;
-  /** Moves a downloaded file to the trash, then what the manager keeps about it. Rejects when the
-   *  file cannot be trashed. `metadataLeftBehind` is the reason what is kept could not follow. */
-  trashDownloadedFile(name: string, trash: MoveToTrash): Promise<DownloadedFileTrashed>;
+  /** Moves each downloaded file, and what the manager keeps about it, to the trash in one call. Answers the files it
+   *  trashed and each that stayed, with why, keeping what is kept about it; a name in neither was gone. */
+  trashDownloadedFiles(names: readonly string[], trash: MoveToTrash): Promise<DownloadedFilesTrashed>;
   /** Trashes each file or folder at its forward-slash path in `folder`, in one call, then removes each folder they empty.
    *  Answers each path that stayed, or emptied a folder that could not be removed, with why; one gone is done, and one out
    *  of `folder` stays. A path `asPaths` maps is trashed as the path it maps to, which stands aside meanwhile. */
