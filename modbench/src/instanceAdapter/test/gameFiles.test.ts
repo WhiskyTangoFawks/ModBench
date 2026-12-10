@@ -133,15 +133,19 @@ describe('the MO2 adapter\'s game files', () => {
     expect(await adapter.gameFiles(gamePlace(), ['Data/meshes/a.nif', 'Data/b.dds'])).toEqual({ files: [], unreadable: {} });
   });
 
-  it('hands no game file for a path that is a hard link in the Data folder, a link being a deployed file', async () => {
+  const DOWNLOADED = { kind: 'read', answer: '1' } as const;
+  it.each([
+    ['none for one in the game folder, a link there being a deployed file', 'game', () => []],
+    ['a depot download\'s as that depot\'s at the download\'s version, nothing being deployed to a depot download', 'depot_435880',
+      (at: string) => [{ root: at, path: 'Data/DLCworkshop01.esm', hash: HASH_OF_AAAA, steam: { kind: 'depotDownload', depot: '435880', version: DOWNLOADED } }]],
+  ])('hands, of a file that has another hard link, %s', async (_rule, folder, expected) => {
     const adapter = await instance();
-    await put('elsewhere/own.dds', 'cccc');
-    await put('game/Data/Textures/c.dds', 'cccc');
-    await link(join(root, 'elsewhere', 'own.dds'), join(root, 'game', 'Data', 'Textures', 'own.dds'));
+    await put('cache/DLCworkshop01.esm', 'aaaa');
+    await mkdir(join(root, folder, 'Data'), { recursive: true });
+    await link(join(root, 'cache', 'DLCworkshop01.esm'), join(root, folder, 'Data', 'DLCworkshop01.esm'));
+    const place = { ...gamePlace(), depotDownloads: { kind: 'read', answer: [{ folder: join(root, 'depot_435880'), app: 377160, depot: '435880', version: DOWNLOADED }], folders: [root] } } as const;
 
-    const found = await adapter.gameFiles(gamePlace(), ['Data/textures/own.dds', 'Data/textures/c.dds']);
-
-    expect(found).toEqual({ files: [{ root: join(root, 'game'), path: 'Data/Textures/c.dds', hash: HASH_OF_CCCC }], unreadable: {} });
+    expect(await adapter.gameFiles(place, ['Data/DLCworkshop01.esm'])).toEqual({ files: expected(join(root, folder)), unreadable: {} });
   });
 
   onPosix.it.skipIf(process.getuid?.() === 0)('(Windows has no POSIX mode bits, and root reads every folder) answers unreadable, with why, only the paths whose folder cannot be listed, not that they are absent', async () => {
