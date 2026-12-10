@@ -6,6 +6,7 @@
 | ----------------- | ----- | ------------------------------------------------------------------ |
 | `needs-triage`    | State | Not ready: needs the developer's grill                            |
 | `needs-info`      | State | Waiting on the reporter for more information                       |
+| `blocked`         | State | Waiting on something outside this tracker, such as an upstream fix |
 | `ready-for-agent` | State | Ready for an agent to pick up and implement                        |
 | `ready-for-human` | State | Needs judgment, external access, manual testing or a solo session  |
 | `wontfix`         | State | Will not be actioned                                               |
