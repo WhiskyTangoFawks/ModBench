@@ -226,7 +226,7 @@ async function bytesFor(
   const unheld = paths.filter((path) => !byHash.has(manifest.files.get(path) ?? ''));
   const game = unheld.length > 0 && manifest.packages.some(({ kind }) => kind === 'gameFolder')
     ? await gameFilesFor(pass, manifest, folder, unheld, through) : { files: [], unreadable: new Map<string, string>() };
-  if ('lack' in game) return { refusal: skipped([game.lack, ...depotsNamed(manifest)].join('; ')) };
+  if ('lack' in game) return gameLacked(game.lack, manifest);
   const fromTheGame = new Map<string, PackageFile>();
   for (const { path, hash, from } of game.files) if (manifest.files.get(path) === hash && !fromTheGame.has(path)) fromTheGame.set(path, from);
   const sourceOf = (path: string): PackageFile | undefined => fromTheGame.get(path) ?? byHash.get(manifest.files.get(path) ?? '');
@@ -238,16 +238,26 @@ async function bytesFor(
   }));
 }
 
+const gameLacked = (lack: string, manifest: Manifest): { readonly refusal: string } => ({ refusal: skipped([lack, ...depotsNamed(manifest)].join('; ')) });
+
 // instance-repository.md, The manifest, story 13: git ignores each file of a source folder it does not hold, and leaves to the
-// user one no package yields.
+// user one no package yields. A file it cannot tell of skips the mod, as update manifest refuses it.
 async function yieldedAmong(
   pass: FolderPass, manifest: Manifest, folder: string, value: FolderValue, paths: readonly string[], installed: readonly InstallationFile[],
 ): Promise<readonly string[] | { readonly refusal: string }> {
-  if (paths.length === 0) return paths;
-  if (typeof pass.game === 'string' && manifest.packages.some(({ kind }) => kind === 'gameFolder')) return { refusal: skipped([pass.game, ...depotsNamed(manifest)].join('; ')) };
-  const game = typeof pass.game === 'string' ? [] : (await pass.deps.adapter.gameFilesTakenBy(pass.game.place, folder, paths)).gameFiles;
-  const yielded = filesAPackageHolds([...installed.flatMap(({ entries }) => entries), ...game.map(({ pathInFolder, hash }) => ({ path: pathInFolder, hash }))], value);
-  return paths.filter((path) => yielded.has(path));
+  const byPackages = filesAPackageHolds(installed.flatMap(({ entries }) => entries), value);
+  const rest = paths.filter((path) => !byPackages.has(path));
+  if (rest.length === 0) return paths;
+  let byGame: ReadonlySet<string> = new Set();
+  if (typeof pass.game !== 'string') {
+    const { gameFiles, unreadable } = await pass.deps.adapter.gameFilesTakenBy(pass.game.place, folder, rest);
+    const unread = Object.keys(unreadable);
+    if (unread.length > 0) return { refusal: skipped(lackReasons(unread, new Map(Object.entries(unreadable))).join('; ')) };
+    byGame = filesAPackageHolds(gameFiles.map(({ pathInFolder, hash }) => ({ path: pathInFolder, hash })), value);
+  } else if (manifest.packages.some(({ kind }) => kind === 'gameFolder')) return gameLacked(pass.game, manifest);
+  const cannotRead = rest.filter((path) => !byGame.has(path)).map((path) => value.files.get(path)?.read).find((read) => read?.kind === 'unreadable');
+  if (cannotRead?.kind === 'unreadable') return { refusal: skipped(`a file could not be read: ${cannotRead.reason}`) };
+  return paths.filter((path) => byPackages.has(path) || byGame.has(path));
 }
 
 // instance-repository.md, Restore from manifest, story 1: every file whose bytes differ written over the trashed copy, a file

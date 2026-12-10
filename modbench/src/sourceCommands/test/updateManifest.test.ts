@@ -545,6 +545,16 @@ describe('update manifest', () => {
         expect(await heldIn(SOURCE())).toEqual(EMPTY);
       });
 
+      it('again and again, though git holds every file it holds, while it holds a file of the name of one git ignores (The manifest, story 13)', async () => {
+        const { update } = await vendored({ 'tool.dll': HA, 'Author.esp': HZ, 'Author.psc': HX, 'backup/Author.psc': HB }, ['Author.esp', 'Author.psc']);
+
+        await update([], {}, false, ['ModB']);
+        const first = await heldIn(SOURCE());
+        await update([], {}, false, ['ModB']);
+
+        expect([first, await heldIn(SOURCE())]).toEqual(Array(2).fill({ ...authorHeld, files: holding({ 'backup/Author.psc': HB }) }));
+      });
+
       it('while git holds only some of the files it holds', async () => {
         const { update } = await vendored({ 'tool.dll': HA, 'Author.esp': HZ }, ['Author.esp']);
 
@@ -575,6 +585,15 @@ describe('update manifest', () => {
       expect([runs.map(({ landed }) => landed.map(({ otherBytes }) => otherBytes)), await heldIn(SOURCE())]).toEqual([
         [[['assets/A.dds']], [['assets/A.dds']]], { ...EMPTY, packages: [named], files: holding({ 'assets/A.dds': HX, 'assets/b.dds': HB }) },
       ]);
+    });
+
+    it('has its source folder record a file git ignores there that the game yields (The manifest, story 13)', async () => {
+      const gameFilesTaken = new Map([['ModB', { gameFiles: [{ root: '/game', path: 'Data/meshes/vanilla.nif', hash: HZ, pathInFolder: 'meshes/vanilla.nif' }], notes: [], unreadable: {} }]]);
+      const { update } = await among({}, { ...GIT_HOLDS(), gameFilesTaken }, { 'plugin.json': HX, 'meshes/vanilla.nif': HZ });
+
+      await update([], {}, false, ['ModB']);
+
+      expect(await heldIn(SOURCE())).toEqual({ ...EMPTY, packages: [{ kind: 'gameFolder' }], files: holding({ 'meshes/vanilla.nif': HZ }) });
     });
 
     it('is refused, its manifest left as it was, when a file git ignores in its source folder cannot be read, which a package may yield', async () => {
