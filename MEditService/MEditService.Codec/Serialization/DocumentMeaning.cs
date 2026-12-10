@@ -71,14 +71,16 @@ public static class DocumentMeaning
     /// so <paramref name="written"/> holding one at that default is none either; at any other value it is a member
     /// the reader dropped (ADR-0006).</summary>
     internal static string? FirstDifference(JsonElement written, JsonElement produced, object? writtenReadAs, GameRelease gameRelease) =>
-        new Comparison(GameCodecs.For(gameRelease).Annotations, gameRelease).Difference(written, produced, Root, writtenReadAs);
+        new Comparison(gameRelease).Difference(written, produced, Root, writtenReadAs);
 
     private static readonly ConcurrentDictionary<GameRelease, DeclaredDefaults> Defaults = new();
 
     private static readonly JsonSerializerOptions ScalarSpelling = new() { Converters = { new JsonStringEnumConverter() } };
 
-    private sealed class Comparison(SchemaAnnotations? annotations, GameRelease? release = null)
+    private sealed class Comparison(GameRelease? release)
     {
+        private readonly SchemaAnnotations? _annotations = release is { } game ? GameCodecs.For(game).Annotations : null;
+
         public string? Difference(JsonElement written, JsonElement produced, string path, object? writtenReadAs)
         {
             if (written.ValueKind != produced.ValueKind) return path;
@@ -106,7 +108,7 @@ public static class DocumentMeaning
                     ? null
                     : ValueOf(writtenReadAs, member.Name);
                 var orderedByFormat = writtenReadAs is not null
-                    && (memberReadAs is Enum || annotations?.IsSortedByFormat(writtenReadAs.GetType(), member.Name) == true);
+                    && (memberReadAs is Enum || _annotations?.IsSortedByFormat(writtenReadAs.GetType(), member.Name) == true);
                 var found = member.Value.ValueKind == JsonValueKind.Array && orderedByFormat
                     ? UnorderedDifference(member.Value, counterpart, memberPath, memberReadAs)
                     : Difference(member.Value, counterpart, memberPath, memberReadAs);
