@@ -77,9 +77,19 @@ command: "each command step, in build-file order among the built-in steps" {
   sourcecommands."none: the step fails, its program not run"
   sourcecommands -> programs: "run: the step's program, with its arguments, in the cache folder, its environment naming the mod and the cache folder" {class: compile}
   programs -> sourcecommands: "how it ended · the file that holds its output" {class: compile}
+  sourcecommands -> client: "read back: the mod · its source folder" {class: compile}
+  client -> http: envelope {class: compile}
+  http -> engine: envelope {class: compile}
+  engine -> sourceadapter: "list: the plugin source the source folder holds" {class: compile}
+  sourceadapter -> engine: "each plugin, or why it cannot be listed" {class: compile}
+  engine -> indexer: "read back each plugin source listed, as the mod's" {class: compile}
+  indexer -> engine: "held, or why not" {class: compile}
+  engine -> http: "held, or why not" {class: compile}
+  http -> client: "held, or why not" {class: compile}
+  client -> sourcecommands: "held, or why not" {class: compile}
 }
 
-sourcecommands."a failed step, or one that refused a file, stops the mod's build"
+sourcecommands."a failed step, one that refused a file, or one whose read-back failed, stops the mod's build"
 
 sourcecommands -> instanceadapter: "get: the files the build made, hashed" {class: compile}
 instance -> instanceadapter: "the files" {class: compile}

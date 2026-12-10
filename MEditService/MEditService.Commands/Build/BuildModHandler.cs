@@ -45,6 +45,13 @@ public sealed class BuildModHandler
             (applied, refused) => new BuildResult(applied, refused, written));
     }
 
+    /// <summary>Null once the record index holds the plugin source <paramref name="sourceFolder"/> holds now, as <paramref name="mod"/>'s;
+    /// otherwise why not. A command step's program writes plugin source no one hands (source.md, Build, stories 18 and 23; ADR-0029).</summary>
+    public Task<string?> ReadBackSourceAsync(string mod, string sourceFolder, CancellationToken cancel = default) =>
+        _source.PluginsWithPluginSourceIn(sourceFolder).Holds(out var plugins, out var unlisted)
+            ? _held.WhyNotHeld(HeldWrites.ReadBackOf([], plugins.Select(plugin => new PluginAddress(plugin, mod))), cancel)
+            : Task.FromResult<string?>(unlisted.Reason);
+
     private static ModBuildOutcome StoppedIfUnread(ModBuildOutcome built, string? unread) =>
         unread is null || built.Failure is not null ? built : built with { Failure = $"The build stopped at its decompile: {unread}" };
 

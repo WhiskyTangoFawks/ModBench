@@ -699,6 +699,15 @@ class HttpMEditClient implements MEditClient {
     });
   }
 
+  async readBackSource(mod: string, sourceFolder: string): Promise<string | undefined | WriteRefused> {
+    const answer = await this.sendNow({
+      op: `readBackSource(${mod})`,
+      failMsg: `Could not read back the plugin source of ${mod}`,
+      post: () => this.apiClient.POST('/build/read-back-source', { body: { mod, sourceFolder } }),
+    });
+    return isRefused(answer) ? answer : answer.failure ?? undefined;
+  }
+
   cloneSubmodules(submodules: readonly Submodule[]): Promise<SubmodulesCloned | WriteRefused> {
     return this.mutate({
       op: `cloneSubmodules(${submodules.length})`,
