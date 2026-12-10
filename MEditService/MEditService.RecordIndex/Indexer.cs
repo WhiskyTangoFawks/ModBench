@@ -85,8 +85,6 @@ internal sealed class Indexer : IDisposable
         get { lock (_lock) return _closedForRebuild is not null; }
     }
     private IReadOnlyList<PluginLoadFailure> _collisionFailures = [];
-    // Retried: the refusals a reconcile begun with no store open clears, shown until it opens one or ends (plugins.md,
-    // States, story 6).
     private sealed record Standing(
         long Version, string? HeldElsewhere, string? Failure, string? ReReadFailure, string? ListingFailure = null, Standing? Retried = null)
     {
@@ -168,8 +166,7 @@ internal sealed class Indexer : IDisposable
     // Guarded by _lock.
     private bool _openedUnchecked;
 
-    // LoadOrder: the snapshot the scope last reconciled, which holds the masters a plugin is read against: Handed, the one Mod
-    // Management handed, with the plugins its mod sources' plugin source holds (ADR-0012).
+    // A plugin is read against LoadOrder, not Handed: a master may be a plugin no build has made (ADR-0012).
     private sealed record OpenScope(
         HeldPlugins Held, Store.Store Store, Projector Projector, FailedReads Failed, LoadOrderSnapshot LoadOrder, LoadOrderSnapshot Handed,
         IReadOnlyDictionary<PluginAddress, MasterStyle> PluginSourceStyles);
@@ -394,17 +391,11 @@ internal sealed class Indexer : IDisposable
 
     public long Sequence => _scope?.Store.Sequence ?? 0;
 
-    // Published as one, so the plugins never go out ahead of their styles.
-    private sealed record PluginSourceListing(IReadOnlyList<RegisteredPlugin> Plugins, IReadOnlyDictionary<PluginAddress, MasterStyle> Styles);
-
     // Written by the reconcile alone, under the exclusive right.
     private PluginSourceListing _listing = new([], new Dictionary<PluginAddress, MasterStyle>(PluginAddress.Comparer));
 
-    /// <summary>The plugins each mod source's plugin source held at the last reconcile, built or not (ADR-0012).</summary>
-    public IReadOnlyList<RegisteredPlugin> PluginSourceListed => Volatile.Read(ref _listing).Plugins;
-
-    /// <summary>What <see cref="IQueries.GetPluginSourceStyles"/> answers.</summary>
-    public IReadOnlyDictionary<PluginAddress, MasterStyle> PluginSourceStyles => Volatile.Read(ref _listing).Styles;
+    /// <summary>What <see cref="IQueries.GetPluginSource"/> answers.</summary>
+    public PluginSourceListing PluginSource => Volatile.Read(ref _listing);
 
     // Polling, not the notification port: this answers one caller's own bound, not every
     // subscriber, and every write already serializes through IndexWriteGate, so a short poll
@@ -913,7 +904,7 @@ internal sealed class Indexer : IDisposable
             }
 
             // A fresh attempt starting: the previous attempt's refusals are stale whichever way this one goes.
-            // With no store open they show, as Retried, until this attempt opens one or ends.
+            // With no store open they show, as Retried, until this attempt opens one or ends (plugins.md, States, story 6).
             progressed = Swap(standing => _scope is null ? standing.Retrying() : standing.WithoutRefusals());
             token = BeginReconcile();
             if (EnsureScope(snapshot, handed, listing.Styles, out heldElsewhere, out failure) is not { } scope)

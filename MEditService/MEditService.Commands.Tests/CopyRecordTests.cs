@@ -729,17 +729,10 @@ public sealed class CopyOfAPluginWhoseMasterNoBuildHasMadeTests
     public void ACopyOfItsRecord_ReadsItByTheStyleItsMastersPluginSourceDeclares()
     {
         using var instance = new ScratchDirectory("medit-master-unbuilt-copy-");
-        var lightMod = Directory.CreateDirectory(Path.Combine(instance.Path, "LightMod")).FullName;
         var data = Directory.CreateDirectory(Path.Combine(instance.Path, "Data")).FullName;
         var (masterPath, childPath) = LightMasterAndChild.Write(data);
         File.Delete(masterPath);
-        CompiledPluginTemplates.WriteCompiledPlugin(lightMod, LightMasterAndChild.MasterMod());
-        File.Delete(Path.Combine(lightMod, LightMasterAndChild.Master.FileName));
-        var source = new ModSource("LightMod", lightMod, lightMod);
-        var master = source.PluginOf(LightMasterAndChild.Master.FileName);
-        var index = HandedWrites.Create();
-        index.Listed.Add(master);
-        index.Styles[master.Key] = MasterStyle.Small;
+        var (source, master, index) = LightMasterNoBuildHasMade.In(instance.Path);
         var holder = new LoadOrderHolder();
         holder.Apply(SnapshotPlugins.Snapshot(data, instance.Path, GameRelease.Starfield,
             [new LoadOrderEntry(LightMasterAndChild.Child.FileName, childPath, PluginOrigin.DataDirectory, 0, Enabled: true, Winning: true)],
@@ -751,7 +744,7 @@ public sealed class CopyOfAPluginWhoseMasterNoBuildHasMadeTests
                 CopyMode.New, [master.Key], replace: false)
             .OnlyLanded().Require();
 
-        Assert.Contains("\"LightWeaponOverrideDUPLICATE001\"", SourceModTree.Body(lightMod, master.Key, copied), StringComparison.Ordinal);
+        Assert.Contains("\"LightWeaponOverrideDUPLICATE001\"", SourceModTree.Body(source.Folder, master.Key, copied), StringComparison.Ordinal);
     }
 }
 

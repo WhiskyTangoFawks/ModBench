@@ -6,25 +6,24 @@ using MEditService.PluginAdapter;
 using MEditService.RepositoriesLib;
 using MEditService.SourceAdapter;
 using Mutagen.Bethesda;
-using Mutagen.Bethesda.Plugins;
 
 namespace MEditService.Commands.Resolution;
 
 /// <summary>What a copy reads of the record it is copying. One per gesture,
 /// not thread-safe.</summary>
 internal sealed class CopySource(
-    PluginAddress plugin, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles, IPluginAdapter adapter,
-    SchemaReflector schemaReflector, ISourceAdapter source, WriteSessions sessions)
+    PluginAddress plugin, LoadOrderResolution.Listed listed, IPluginAdapter adapter, SchemaReflector schemaReflector, ISourceAdapter source,
+    WriteSessions sessions)
     : IDisposable
 {
-    private readonly GameRelease _release = loadOrder.GameRelease;
+    private readonly GameRelease _release = listed.Snapshot.GameRelease;
 
     private readonly IReadOnlyDictionary<string, RecordTableSchema> _schemas =
-        schemaReflector.GetSchemas(loadOrder.GameRelease);
+        schemaReflector.GetSchemas(listed.Snapshot.GameRelease);
 
-    private readonly ISourceRepository? _tree = loadOrder.Plugin(plugin) is { Provider: PluginProvider.FromMod mod } registered
+    private readonly ISourceRepository? _tree = listed.Snapshot.Plugin(plugin) is { Provider: PluginProvider.FromMod mod } registered
         && source.SourceReads(registered)
-        ? sessions.Over(mod, loadOrder.GameRelease).Repository
+        ? sessions.Over(mod, listed.Snapshot.GameRelease).Repository
         : null;
 
     private IPluginRecords? _records;
@@ -33,7 +32,7 @@ internal sealed class CopySource(
 
     internal PluginAddress Plugin => plugin;
 
-    internal LoadOrderSnapshot Snapshot => loadOrder;
+    internal LoadOrderResolution.Listed Listed => listed;
 
     internal WriteSessions Sessions => sessions;
 
@@ -143,11 +142,11 @@ internal sealed class CopySource(
     // A plugin the load order does not register holds nothing, which is an answer.
     private CopyRead<T?> FromFile<T>(Func<IPluginRecords, Answer<T?, PluginFailure>> read)
     {
-        if (loadOrder.Plugin(plugin) is not { } registered) return default(T);
+        if (listed.Snapshot.Plugin(plugin) is not { } registered) return default(T);
         if (!_opened)
         {
             _opened = true;
-            if (adapter.OpenRecordLookup(registered, loadOrder, _schemas, pluginSourceStyles).Holds(out var records, out var failure)) _records = records;
+            if (adapter.OpenRecordLookup(registered, listed.Snapshot, _schemas, listed.Styles).Holds(out var records, out var failure)) _records = records;
             else _unopened = failure.Reason;
         }
         return _records is { } opened

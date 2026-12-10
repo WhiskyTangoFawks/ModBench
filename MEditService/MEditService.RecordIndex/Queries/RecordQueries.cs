@@ -9,7 +9,6 @@ using MEditService.SourceAdapter;
 using Microsoft.Extensions.Logging;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Assets;
-using Mutagen.Bethesda.Plugins;
 
 namespace MEditService.RecordIndex.Queries;
 
@@ -35,9 +34,7 @@ internal sealed class RecordQueries(
     public Answer<IReadOnlyList<PluginResponse>, IndexRefused> GetPlugins(IReadOnlyCollection<PluginAddress>? plugins, CancellationToken cancel) =>
         _answer.Of(() => PluginResponses(plugins, cancel));
 
-    public IReadOnlyList<RegisteredPlugin> GetPluginSourceListed() => _index.PluginSourceListed;
-
-    public IReadOnlyDictionary<PluginAddress, MasterStyle> GetPluginSourceStyles() => _index.PluginSourceStyles;
+    public PluginSourceListing GetPluginSource() => _index.PluginSource;
 
     private IReadOnlyList<PluginResponse> PluginResponses(IReadOnlyCollection<PluginAddress>? named, CancellationToken cancel)
     {
@@ -682,7 +679,7 @@ internal sealed class RecordQueries(
 
     // Every plugin source, its plugin built or not: the load order handed last, with the plugins its mod sources' plugin source
     // held at the last reconcile (ADR-0012; source.md, Editing plugin source, story 1).
-    private LoadOrderSnapshot WithPluginSource() => _loadOrder.Require().WithPluginSource(_index.PluginSourceListed);
+    private LoadOrderSnapshot WithPluginSource() => _loadOrder.Require().WithPluginSource(_index.PluginSource.Plugins);
 
     private RelationReads RequireReads(CancellationToken cancel, bool inOneSnapshot = false) => _index.RequireReads(cancel, inOneSnapshot);
 

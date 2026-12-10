@@ -2276,14 +2276,7 @@ public sealed class EditOverAMasterWhoseMasterNoBuildHasMadeTests
                 [new LoadOrderEntry(LightMasterAndChild.Master.FileName, masterPath, PluginOrigin.DataDirectory, 0, Enabled: true, Winning: true), child, edited]),
             "EditedMod")).RefusalMessages());
         File.Delete(masterPath);
-        var lightMod = Directory.CreateDirectory(Path.Combine(instance.Path, "LightMod")).FullName;
-        CompiledPluginTemplates.WriteCompiledPlugin(lightMod, LightMasterAndChild.MasterMod());
-        File.Delete(Path.Combine(lightMod, LightMasterAndChild.Master.FileName));
-        var source = new ModSource("LightMod", lightMod, lightMod);
-        var master = source.PluginOf(LightMasterAndChild.Master.FileName);
-        var index = HandedWrites.Create();
-        index.Listed.Add(master);
-        index.Styles[master.Key] = MasterStyle.Small;
+        var (source, _, index) = LightMasterNoBuildHasMade.In(instance.Path);
         var holder = new LoadOrderHolder();
         holder.Apply(SnapshotPlugins.Snapshot(data, instance.Path, GameRelease.Starfield, [child, edited], modSources: [source]));
         var editor = new TestEditor(TestEditService.Over(holder, index: index.Queries).GetRequiredService<EditRecordChangesHandler>());

@@ -103,7 +103,7 @@ internal sealed class PatchRecords(IQueries index, LoadOrderResolution resolutio
 
         private CopyRead<SourceDocument> CarriedCopy(CopySource copy, RecordIdentity container)
         {
-            var release = copy.Snapshot.GameRelease;
+            var release = copy.Listed.Snapshot.GameRelease;
             return RecordCopy.PartialFormCopyOf(copy, container, schemas[container.RecordType], release).Then(partialForm =>
                 partialForm ?? copy.Document(container).Then<SourceDocument>(document =>
                     document with { Body = ContainerDocumentEdits.WithChildSlotsCut(document.Body, document.RecordType, release) }));
