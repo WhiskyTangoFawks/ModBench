@@ -158,13 +158,17 @@ public sealed class ValidationFaultTests : IDisposable
         _index.ReadyWithNoMessage();
     }
 
+    private static Exception GateTimedOut() =>
+        Faults.Of(typeof(IQueries).Assembly.GetType("MEditService.RecordIndex.Store.IndexWriteGateTimeoutException").Require());
+
     [Fact]
-    public void AFailedCheckRetriedWhileAnotherWriteHoldsTheIndex_StillFails()
+    public void AFailedCheckRetriedByAnArrivalWhileAnotherWriteHoldsTheIndex_StillFailsWithItsReason()
     {
         _notifications.FaultsOn = IsPluginChanged;
         ACheckFailed();
+        var reason = _index.Status.Message;
         _notifications.FaultsOn = null;
-        var gateTimedOut = Faults.Of(typeof(IQueries).Assembly.GetType("MEditService.RecordIndex.Store.IndexWriteGateTimeoutException").Require());
+        var gateTimedOut = GateTimedOut();
         _notifications.OnPublish = Faults.On(IsPluginChanged, gateTimedOut);
         RewriteThePlugin("WrittenAgainByAnotherTool");
 
@@ -172,7 +176,23 @@ public sealed class ValidationFaultTests : IDisposable
 
         Waits.Reached(() => { lock (_log) return _log.Any(e => e.Exception == gateTimedOut); }, "the retried check finding the index busy");
         Waits.Reached(() => _index.Status is { Validating: false, State: not LoadOrderState.Reconciling }, "the retried check's status");
-        Assert.Equal(LoadOrderState.Failed, _index.Status.State);
+        Assert.Equal((LoadOrderState.Failed, reason), (_index.Status.State, _index.Status.Message));
+    }
+
+    [Fact]
+    public async Task AFailedReadOfANamedChange_RetriedWhileAnotherWriteHoldsTheIndex_StillFailsWithItsReason()
+    {
+        _notifications.FaultsOn = IsPluginChanged;
+        RewriteThePlugin("WrittenByAnotherTool");
+        await _index.NamedChange(Plugin.Key);
+        var reason = _index.Status.Message;
+        _notifications.FaultsOn = null;
+        _notifications.OnPublish = Faults.On(IsPluginChanged, GateTimedOut());
+        RewriteThePlugin("WrittenAgainByAnotherTool");
+
+        await _index.NamedChange(Plugin.Key);
+
+        Assert.Equal((LoadOrderState.Failed, reason), (_index.Status.State, _index.Status.Message));
     }
 }
 

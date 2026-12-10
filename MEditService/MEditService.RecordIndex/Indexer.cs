@@ -760,7 +760,8 @@ internal sealed class Indexer : IDisposable
             if (failureStands) AskReconcile();
             if (!opened) return;
             var failure = ValidationFailure(() => read.UnionWith(ValidateNamed(named, files)), CancellationToken.None, out var busy);
-            moved = Swap(standing => standing with { ReReadFailure = failure });
+            // A validation the busy index stops neither passes nor fails, so a failure stands.
+            if (!busy) moved = Swap(standing => standing with { ReReadFailure = failure });
             unread = NotReadBecause(failure ?? (busy ? Busy : null));
         }
         finally
@@ -886,7 +887,7 @@ internal sealed class Indexer : IDisposable
         string? heldElsewhere = null;
         string? failure = null;
         string? listingFailure = null;
-        string? retried = null;
+        string? standingFailure = null;
         refusal = null;
         try
         {
@@ -905,9 +906,8 @@ internal sealed class Indexer : IDisposable
             }
 
             // The swap below clears a failure, so validating is what tries it again, and the status says so until it ends.
-            // A validation the busy index stops neither passes nor fails, so the failure stands.
-            lock (_lock) retried = _standing.Failure;
-            check |= retried is not null;
+            lock (_lock) standingFailure = _standing.Failure;
+            check |= standingFailure is not null;
             if (check) lock (_turns) _validatingTurn = true;
 
             // A fresh attempt starting: the previous attempt's refusals are stale whichever way this one goes.
@@ -948,7 +948,8 @@ internal sealed class Indexer : IDisposable
             {
                 if (!superseded)
                 {
-                    var stands = failure ?? (busy ? retried : null);
+                    // A validation the busy index stops neither passes nor fails, so the failure stands.
+                    var stands = failure ?? (busy ? standingFailure : null);
                     bool swapped;
                     lock (_lock)
                     {
