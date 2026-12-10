@@ -104,7 +104,8 @@ public sealed class RecordOwnersTests
         using var index = Indexes.Reconciled(fixture);
         var (unheld, lower) = ($"000FFF:{Base.Name}", shared.ToString().ToLowerInvariant());
 
-        var holders = index.Queries.GetRecordHolders([shared.ToString(), lower, alone.ToString(), unheld]).Value();
+        var holders = index.Queries.GetRecordHolders([shared.ToString(), lower, alone.ToString(), unheld]).Value()
+            .ToDictionary(record => record.FormKey, record => record.Holders);
 
         Assert.Equal(
             new Dictionary<string, IReadOnlyList<PluginAddress>>

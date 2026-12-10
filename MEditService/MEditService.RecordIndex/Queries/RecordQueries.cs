@@ -112,7 +112,7 @@ internal sealed class RecordQueries(
         IReadOnlyCollection<string> formKeys, CancellationToken cancel) =>
         _answer.Of(() => ReadingWholeSet(reads => reads.GetOwners(formKeys), cancel));
 
-    public Answer<IReadOnlyDictionary<string, IReadOnlyList<PluginAddress>>, IndexRefused> GetRecordHolders(
+    public Answer<IReadOnlyList<RecordHolders>, IndexRefused> GetRecordHolders(
         IReadOnlyCollection<string> formKeys, CancellationToken cancel) =>
         _answer.Of(() => ReadingWholeSet(reads => reads.GetHolders(formKeys), cancel));
 

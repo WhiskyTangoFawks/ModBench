@@ -959,7 +959,7 @@ class HttpMEditClient implements MEditClient {
   getRecordHolders(formKeys: readonly string[], token?: ReadCancellation): Promise<ReadonlyMap<string, PluginAddress[]> | ReadFailed> {
     return this.read(`getRecordHolders(${formKeys.length} records)`, (api, signal) => api.POST('/records/holders', {
       body: { formKeys: [...formKeys] }, signal,
-    }), (data) => (data ? new Map(Object.entries(data)) : NO_ANSWER), { token });
+    }), (data) => (data ? new Map(data.map((record) => [record.formKey, record.holders])) : NO_ANSWER), { token });
   }
 
   resolveNames(names: readonly NameQuery[], token?: ReadCancellation): Promise<NamedObject[] | ReadFailed> {

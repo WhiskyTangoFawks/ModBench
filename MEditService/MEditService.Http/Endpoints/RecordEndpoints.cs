@@ -98,9 +98,9 @@ internal static class RecordEndpoints
             return EndpointMapping.Ok(svc.GetRecordHolders(request.FormKeys, cancel));
         })
         .WithName("GetRecordHolders")
-        .WithSummary("Of each record, keyed by its FormKey as asked, every active plugin that holds a copy.")
+        .WithSummary("Each record, by its FormKey as asked, with every active plugin that holds a copy.")
         .WithTags("Records")
-        .Produces<IReadOnlyDictionary<string, IReadOnlyList<PluginAddress>>>()
+        .Produces<IReadOnlyList<RecordHolders>>()
         .ProducesProblem(400)
         .ProducesProblem(503);
 

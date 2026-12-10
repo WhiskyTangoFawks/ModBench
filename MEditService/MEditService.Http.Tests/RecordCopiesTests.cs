@@ -25,10 +25,11 @@ public sealed class RecordCopiesApiTests(LoadedApiFixture<QueriedPluginsFixture>
 
         var response = await loaded.Client.PostAsJsonAsync("/records/holders", new { formKeys = new[] { npc } });
 
-        var holders = await Wire.Answer(response);
+        var record = Assert.Single((await Wire.Answer(response)).EnumerateArray());
+        Assert.Equal(npc, record.GetProperty("formKey").GetString());
         Assert.Equal(
             [(UserPlugin, UserMod), (ChildPlugin, ChildMod)],
-            holders.GetProperty(npc).EnumerateArray().Select(h => (h.GetProperty("name").GetString(), h.GetProperty("origin").GetString())));
+            record.GetProperty("holders").EnumerateArray().Select(h => (h.GetProperty("name").GetString(), h.GetProperty("origin").GetString())));
     }
 
     [Fact]

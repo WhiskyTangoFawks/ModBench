@@ -941,7 +941,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Of each record, keyed by its FormKey as asked, every active plugin that holds a copy. */
+        /** Each record, by its FormKey as asked, with every active plugin that holds a copy. */
         post: operations["GetRecordHolders"];
         delete?: never;
         options?: never;
@@ -2217,6 +2217,10 @@ export interface components {
         RecordFilter: {
             sql: string;
             source: string;
+        };
+        RecordHolders: {
+            formKey: string;
+            holders: components["schemas"]["PluginAddress"][];
         };
         RecordHoldersRequest: {
             formKeys: string[];
@@ -4901,9 +4905,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: components["schemas"]["PluginAddress"][];
-                    };
+                    "application/json": components["schemas"]["RecordHolders"][];
                 };
             };
             /** @description Bad Request */

@@ -19,7 +19,7 @@ internal static class QueriesOfACallerWhoStays
         this IQueries queries, IReadOnlyCollection<string> formKeys) =>
         queries.GetRecordOwners(formKeys, CancellationToken.None);
 
-    internal static Answer<IReadOnlyDictionary<string, IReadOnlyList<PluginAddress>>, IndexRefused> GetRecordHolders(
+    internal static Answer<IReadOnlyList<RecordHolders>, IndexRefused> GetRecordHolders(
         this IQueries queries, IReadOnlyCollection<string> formKeys) =>
         queries.GetRecordHolders(formKeys, CancellationToken.None);
 

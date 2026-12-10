@@ -128,7 +128,7 @@ describe('HttpMEditClient — what each verb sends and reads', () => {
       ...same([{ plugin: shared }, { formKey: sharedKey, editorId: 'SharedNpc' }]),
       path: '/names/resolve', body: { names: [{ name: 'Shared.esp', origin: 'ModA' }, { name: 'SharedNpc' }] } },
     { name: 'getRecordHolders', verb: (c) => c.getRecordHolders([kept.formKey, gone.formKey]),
-      answer: { [kept.formKey]: [patch, other], [gone.formKey]: [] },
+      answer: [{ formKey: kept.formKey, holders: [patch, other] }, { formKey: gone.formKey, holders: [] }],
       reads: new Map([[kept.formKey, [patch, other]], [gone.formKey, []]]),
       path: '/records/holders', body: { formKeys: [kept.formKey, gone.formKey] } },
   ];
