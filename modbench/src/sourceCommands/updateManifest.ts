@@ -122,8 +122,7 @@ function hashedFilesOf(value: FolderValue, ignore: readonly string[]): Hashed {
 const namedInstallationFiles = (held: Manifest | undefined): readonly string[] =>
   held?.packages.flatMap((pkg) => (pkg.kind === 'installationFile' ? [pkg.name] : [])) ?? [];
 
-// Update manifest, story 7: a package its manifest names stays until git holds the files it holds. A mod's own folder is left
-// out, which git never holds.
+// Update manifest, story 7. A mod's own folder is left out, which git never holds.
 async function keepsNamed(
   adapter: Adapter, folder: string, held: Manifest | undefined, downloadedFiles: readonly DownloadedFile[], game: GameHeld | undefined,
 ): Promise<(pkg: ManifestPackage) => boolean> {

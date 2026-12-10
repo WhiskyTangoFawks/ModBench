@@ -232,11 +232,7 @@ public sealed class ValidationFaultTests : IDisposable
     private static readonly Dictionary<string, Func<OpenedIndex, LoadOrderEntry, Task<string?>>> Changes = new()
     {
         ["a named change"] = (index, plugin) => index.NamedChange(plugin.Key),
-        ["a check of the disk"] = (index, _) =>
-        {
-            index.SignalChange();
-            return Task.FromResult<string?>(null);
-        },
+        ["a check of the disk"] = (index, _) => index.Queries.Hold(null, CancellationToken.None),
     };
 
     [Theory]
@@ -245,8 +241,7 @@ public sealed class ValidationFaultTests : IDisposable
     public async Task AChangeWhoseReadFindsTheIndexBusy_IsReadOnceTheWriteLetsGo_AndFailsNothing(string change)
     {
         var gateTimedOut = GateTimedOut();
-        var busyOnce = Faults.InTurn(() => throw gateTimedOut);
-        _notifications.OnPublish = notification => { if (IsPluginChanged(notification)) busyOnce(); };
+        _notifications.OnPublish = Faults.OnceOn(IsPluginChanged, gateTimedOut);
         RewriteThePlugin("WrittenByAnotherTool");
 
         var unread = await Changes[change](_index, Plugin);

@@ -26,7 +26,7 @@ public sealed record HandSpelledDocument(IMajorRecordGetter Record, string Recor
         var npc = new Npc(formKey, Fallout4Release.Fallout4) { EditorID = "HandFlagged", MajorRecordFlagsRaw = 0x80 };
         return new(npc, "npc_", Edited(npc, root =>
         {
-            foreach (var view in RecordFlagViews.All) _ = root.Remove(view);
+            Assert.NotEmpty(RecordFlagViews.All.Where(root.Remove).ToList());
         }), record => record.MajorRecordFlagsRaw);
     }
 

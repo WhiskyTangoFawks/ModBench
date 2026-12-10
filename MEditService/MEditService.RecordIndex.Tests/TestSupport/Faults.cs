@@ -32,4 +32,14 @@ internal static class Faults
     {
         if (on(notification)) throw thrown;
     };
+
+    /// <summary>A publish hook that throws <paramref name="thrown"/> at the first notification <paramref name="on"/> matches.</summary>
+    internal static Action<INotification> OnceOn(Predicate<INotification> on, Exception thrown)
+    {
+        var thrownOnce = 0;
+        return notification =>
+        {
+            if (on(notification) && Interlocked.Exchange(ref thrownOnce, 1) == 0) throw thrown;
+        };
+    }
 }

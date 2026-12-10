@@ -868,7 +868,7 @@ internal sealed class Indexer : IDisposable
         }
     }
 
-    // The check runs again on the worker's next turn, and its hands wait for it.
+    // Each hand of the check waits for the one owed.
     private void OweCheck(List<TaskCompletionSource<string?>> checking)
     {
         lock (_turns)
@@ -1815,7 +1815,7 @@ internal sealed class Indexer : IDisposable
         $"Could not validate this plugin's {(holdsTree ? "source tree" : "binary")} ({reason}).";
 
     // A check of the disk that changed the status reads Reconciling until the plugins are validated. The message
-    // when validation failed or found the index busy, which becomes status data.
+    // when validation failed or found the index busy, which the caller makes status data or a check owed.
     private string? ValidateHeld(CancellationToken token, out bool busy) => ValidationFailure(() => ValidateIndex(token), token, out busy);
 
     // Past, not the gate's own present: the status stands after the write may have ended.
