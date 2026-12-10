@@ -94,12 +94,12 @@ public sealed class SourceRepositoryChangedSinceLastCommitTests : IDisposable
         var rootSegment = PluginSourceRoot.For(PluginName).Split(Path.DirectorySeparatorChar)[0];
         const int widthOfThePorcelainStatusCodeAnEntryParseDrops = 3;
         var lookalikeFolderName = new string('x', widthOfThePorcelainStatusCodeAnEntryParseDrops) + rootSegment;
+        PluginBaselines.Init(_modFolder, [new TreeFile(NpcRelativePathSpelledBeforeAnyRepositoryExistsToAsk, Encoding.UTF8.GetBytes(NpcBody))]);
         var oldFolder = Directory.CreateDirectory(Path.Combine(_modFolder, lookalikeFolderName, PluginName)).FullName;
         File.WriteAllText(Path.Combine(oldFolder, "notes.txt"), "notes");
-        PluginBaselines.Init(_modFolder, [new TreeFile(NpcRelativePathSpelledBeforeAnyRepositoryExistsToAsk, Encoding.UTF8.GetBytes(NpcBody))]);
         var repository = TestAdapters.OpenSourceMod(_modFolder, Release);
         var gitDir = Path.Combine(_modFolder, ".git");
-        GitProbe.Run(gitDir, _modFolder, "add", "-f", $"{lookalikeFolderName}/{PluginName}/notes.txt");
+        GitProbe.Run(gitDir, _modFolder, "add", $"{lookalikeFolderName}/{PluginName}/notes.txt");
         GitProbe.Run(gitDir, _modFolder, "commit", "-q", "-m", "Their own file");
         GitProbe.Run(gitDir, _modFolder, "mv", $"{lookalikeFolderName}/{PluginName}/notes.txt", "notes.txt");
 

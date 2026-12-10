@@ -48,10 +48,11 @@ public sealed class SourceToBuildTests : IDisposable
 
     [Theory]
     [InlineData("textures/new.dds", true)]
-    [InlineData("notes.txt", false)]
+    [InlineData("notes.txt", true)]
+    [InlineData("Mod - Main.ba2", false)]
     public void ASourceWithARemote_SaysWhetherItsWorkingTreeHoldsChangesNoCommitHolds(string written, bool uncommitted)
     {
-        Assert.Null(TestAdapters.Source().Init(_sourceFolder, SourceInits.BuildFile, [], [Texture("textures/a.dds")], commit: true));
+        Assert.Null(TestAdapters.Source().Init(_sourceFolder, SourceInits.BuildFile, [], [Texture("textures/a.dds")], true, ignored: ["Mod - Main.ba2"]));
         Git("remote", "add", "origin", "https://example.com/mod.git");
         Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(_sourceFolder, written)).Require());
         File.WriteAllText(Path.Combine(_sourceFolder, written), "new");

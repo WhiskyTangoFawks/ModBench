@@ -21,7 +21,7 @@ internal static class SourceFolderMove
     {
         var path = Path.Combine(from, SourceRepositoryLayout.IgnoreListFileName);
         if (!File.Exists(path)) return [];
-        var renames = held.ToDictionary(file => GitInit.Unignored(GitInit.Escaped(file.From)), file => GitInit.Unignored(GitInit.Escaped(file.To)), StringComparer.Ordinal);
+        var renames = held.ToDictionary(file => $"!/{GitInit.Escaped(file.From)}", file => $"!/{GitInit.Escaped(file.To)}", StringComparer.Ordinal);
         var lines = File.ReadAllText(path).Split('\n');
         var followed = lines.Select(line => line.EndsWith('\r') && renames.TryGetValue(line[..^1], out var crlf) ? crlf + "\r" : renames.GetValueOrDefault(line, line)).ToArray();
         return followed.SequenceEqual(lines) ? [] : [new DocumentChange(Path.Combine(to, SourceRepositoryLayout.IgnoreListFileName), string.Join('\n', followed))];

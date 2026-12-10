@@ -50,8 +50,9 @@ internal sealed class WriteJournal(string sourceFolder)
 
     private sealed record PutBack(Action Undo, string? Path, string? Description) : IEntry;
 
-    // Distinct from absent (null) and any real content; compared by reference, never by value.
-    private static readonly byte[] Unreadable = [];
+    // Distinct from absent (null) and any real content; compared by reference, never by value. Never
+    // Array.Empty, which an empty file's bytes are.
+    private static readonly byte[] Unreadable = new byte[1];
 
     private readonly List<IEntry> _entries = [];
 
