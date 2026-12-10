@@ -17,9 +17,7 @@ public static class DocumentMeaning
 {
     private const string Root = "the document";
 
-    /// <summary>The path of the first member where <paramref name="held"/> differs in meaning from
-    /// <paramref name="produced"/>, or null when they mean the same. Non-JSON differs at the whole document.</summary>
-    public static string? FirstDifference(byte[] held, byte[] produced)
+    private static string? FirstDifferenceInOrder(byte[] held, byte[] produced)
     {
         if (held.AsSpan().SequenceEqual(produced)) return null;
         try
@@ -34,10 +32,12 @@ public static class DocumentMeaning
         }
     }
 
-    /// <summary>The same answer for a document of <paramref name="recordType"/>, compared by what it reads as.</summary>
+    /// <summary>The path of the first member where <paramref name="held"/> differs in meaning from
+    /// <paramref name="produced"/>, or null when they mean the same. Non-JSON differs at the whole document. A
+    /// document of <paramref name="recordType"/> is compared by what it reads as.</summary>
     public static string? FirstDifference(byte[] held, byte[] produced, GameRelease gameRelease, string? recordType)
     {
-        var inOrder = FirstDifference(held, produced);
+        var inOrder = FirstDifferenceInOrder(held, produced);
         if (inOrder is null || recordType is null or PluginHeader.RecordType) return inOrder;
         if (ReadOrNull(held, gameRelease, recordType) is not { } read) return inOrder;
         using var written = JsonDocument.Parse(held);
