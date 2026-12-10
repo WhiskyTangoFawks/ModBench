@@ -232,7 +232,6 @@ function createMockBackend(): http.Server {
       });
       return;
     }
-    // source.md, Build, story 23: a build reads back the plugin source after each command step.
     if (method === 'POST' && url === '/build/read-back-source') {
       req.on('data', () => {});
       req.on('end', () => {

@@ -421,9 +421,7 @@ internal sealed class SourceRepositoryWrites(
         return new LeafMoves(Differing([(unit.FullPath, to)]), to);
     }
 
-    // A name differing in case alone stays as held, on every platform: where the file system ignores case, it is taken.
-    private static string HeldUnlessRenamed(string held, string to) =>
-        string.Equals(held, to, StringComparison.OrdinalIgnoreCase) ? held : to;
+    private static string HeldUnlessRenamed(string held, string to) => SourceRepositoryLayout.InPlace(held, to) ? held : to;
 
     // The directory moves to where its leaf name puts it, then a document held there under another name moves to the
     // container's own.

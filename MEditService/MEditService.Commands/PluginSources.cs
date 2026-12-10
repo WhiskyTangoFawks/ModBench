@@ -8,7 +8,7 @@ namespace MEditService.Commands;
 internal static class PluginSources
 {
     /// <summary>Each plugin source naming <paramref name="plugin"/>'s records, as the load order says. One that does not
-    /// read is left behind, with why, and so is each mod source the listing could not list, as it may hold one.</summary>
+    /// read is left behind with why, as is each mod source the listing could not list: it may hold one.</summary>
     internal static (IReadOnlyList<(RegisteredPlugin Plugin, PluginProvider.FromMod Mod)> Reading, List<SourceLeftBehind> Unread) Naming(
         ISourceAdapter source, LoadOrderResolution.Listed listed, PluginAddress plugin)
     {

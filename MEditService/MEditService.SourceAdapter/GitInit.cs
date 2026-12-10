@@ -98,7 +98,6 @@ internal static class GitInit
         }
     }
 
-    // Answers each file's path in the source folder.
     private static List<string> WriteEachPlugin(
         string workTree, IReadOnlyList<(IReadOnlyList<TreeFile> Tree, PluginAddress Plugin)> plugins, WriteJournal journal)
     {

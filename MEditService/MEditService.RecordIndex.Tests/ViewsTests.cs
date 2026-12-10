@@ -220,7 +220,6 @@ public sealed class MasterNamedInAnotherCaseTests : IDisposable
         .WithPlugin("Override.esp", mod => mod.Npcs.AddNew("OverrideNpc").Race.SetTo(AddRecords(mod, ModKey.FromFileName("MASTER.ESM"))))
         .Build();
 
-    // A race, a quest holding a topic, and a worldspace holding an exterior cell, each under the master's key as spelled.
     private static FormKey AddRecords(Fallout4Mod mod, ModKey master)
     {
         var release = Fallout4Release.Fallout4;

@@ -2834,7 +2834,6 @@ public sealed class MasterNamedInAnotherCaseInATreeTests : IDisposable
         ["named by the watch"] = (index, plugin, edited) => SavedAndWatched(index, plugin, SourceMods.RepositoryOf(plugin).ChangesToPut(plugin.Key, edited)),
     };
 
-    // The watch names the files the changes touched, so only they are read.
     private static void SavedAndWatched(OpenedIndex index, LoadOrderEntry plugin, Answer<SourceChanges, SourceFailure> changes)
     {
         var made = changes.Value().Under(SourceMods.RepositoryOf(plugin).SourceFolder);

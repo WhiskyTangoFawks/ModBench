@@ -999,8 +999,8 @@ internal sealed class Indexer : IDisposable
         HeldPlugins held, Store.Store store, LoadOrderSnapshot snapshot, LoadOrderSnapshot handed, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles) =>
         new(held, store, new Projector(store, held.Find, _source, _logger), new FailedReads(store, _source), snapshot, handed, pluginSourceStyles);
 
-    // The plugins of a PluginSourceListing. A mod source that cannot be listed keeps those it was listed with and fails no
-    // index: it is an unreadable plugin source, and a plugin file of it is read from its binary (plugins.md, A row, Plugin).
+    // A mod source that cannot be listed keeps the plugins it was last listed with and fails no index: it is an unreadable
+    // plugin source, whose plugin files read from their binaries (plugins.md, A row, Plugin).
     private List<RegisteredPlugin> ListPluginSource(LoadOrderSnapshot handed, out List<UnlistedPluginSource> unlisted)
     {
         List<RegisteredPlugin> listed = [];
