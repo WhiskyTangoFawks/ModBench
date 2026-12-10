@@ -56,6 +56,19 @@ public sealed class InitInTheInstanceRepositoryTests : SourceModInTheInstanceRep
     }
 
     [Fact]
+    public void AnInit_CommitsEachFileItWrites_AndNoOther_ThoughTheUsersExcludesIgnoreIt()
+    {
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(_instance, ".git", "info")).FullName, "exclude"), "*.json\n");
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(_sourceFolder).FullName, "notes.txt"), "mine");
+
+        Assert.Null(InitInInstanceRepository(_sourceFolder, commit: true));
+
+        Assert.Equal(
+            [$"source/{TestMod.Name}/.gitattributes", $"source/{TestMod.Name}/.gitignore", $"source/{TestMod.Name}/build.json", $"source/{TestMod.Name}/{Document}"],
+            Lines(Git("show", "--name-only", "--format=", "HEAD")));
+    }
+
+    [Fact]
     public void AnInit_CommitsTheModFoldersManifestItIsHanded_AndWhatElseIsStagedStaysStaged()
     {
         CommitTheModFoldersManifest();
@@ -250,40 +263,25 @@ public sealed class SourceRepositoryInitCleanupTests : IDisposable
     }
 
     [Fact, Kind(Kinds.Posix)]
-    public void AnInitWhoseCommitFails_LeavesTheHalfMadeRepositoryAsItWas()
+    public void AnInitThatCannotStageItsFiles_LeavesTheHalfMadeRepositoryAsItWas()
     {
         CrashAnInitAfterItMadeTheRepository();
+        File.WriteAllText(Path.Combine(_modFolder, ".git", "index.lock"), "another git's");
         var before = GitDirContents();
-        var asset = UnreadableFileTheCommitCannotAdd();
-        FileModes.Set(asset, "000");
-        try
-        {
-            InitRefused("A.esp");
-        }
-        finally
-        {
-            FileModes.Set(asset, "600");
-        }
+
+        InitRefused("A.esp");
 
         Assert.Subset(GitDirContents().ToHashSet(), before.ToHashSet());
     }
 
-    [Fact, Kind(Kinds.Posix)]
+    [Fact]
     public void AnInitWhoseCommitFails_RestoresTheSourceFileItReplaced()
     {
         var existing = Path.Combine(_modFolder, "plugin-source", "A.esp", "npc_", "A.esp", "000001.json");
         Directory.CreateDirectory(Path.GetDirectoryName(existing).Require());
         File.WriteAllText(existing, "theirs");
-        var asset = UnreadableFileTheCommitCannotAdd();
-        FileModes.Set(asset, "000");
-        try
-        {
-            InitRefused("A.esp");
-        }
-        finally
-        {
-            FileModes.Set(asset, "600");
-        }
+
+        InitRefusedAtItsCommit("A.esp");
 
         Assert.Equal("theirs", File.ReadAllText(existing));
     }
@@ -321,23 +319,14 @@ public sealed class SourceRepositoryInitCleanupTests : IDisposable
 
     private string InitRefused(string plugin) => TestAdapters.Source().Init(_modFolder, [PluginBaselines.OneRecordOf(plugin)]).Require().Reason;
 
-    [Fact, Kind(Kinds.Posix)]
+    [Fact]
     public void AnInitWhoseCommitFails_TakesBackWhatItMade_AndAnInitAgainCreatesTheRepository()
     {
-        var asset = UnreadableFileTheCommitCannotAdd();
-        FileModes.Set(asset, "000");
-        try
-        {
-            InitRefused("A.esp");
-        }
-        finally
-        {
-            FileModes.Set(asset, "600");
-        }
+        InitRefusedAtItsCommit("A.esp");
+
         Assert.False(Directory.Exists(Path.Combine(_modFolder, ".git")));
         Assert.False(File.Exists(Path.Combine(_modFolder, ".gitignore")));
-        Assert.Equal([asset], Directory.GetFiles(Path.Combine(_modFolder, "plugin-source"), "*", SearchOption.AllDirectories));
-        File.Delete(asset);
+        Assert.False(Directory.Exists(Path.Combine(_modFolder, "plugin-source")));
 
         Assert.Null(TestAdapters.Source().Init(_modFolder, [PluginBaselines.OneRecordOf("A.esp")]));
 
@@ -448,12 +437,13 @@ public sealed class SourceRepositoryInitCleanupTests : IDisposable
             .Order(StringComparer.Ordinal)
             .Select(file => (file, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file)))))];
 
-    private string UnreadableFileTheCommitCannotAdd()
+    private string InitRefusedAtItsCommit(string plugin)
     {
-        var path = Path.Combine(_modFolder, "plugin-source", "Other.esp", "Locked.json");
-        Directory.CreateDirectory(Path.GetDirectoryName(path).Require());
-        File.WriteAllText(path, "{}");
-        return path;
+        using var template = new ScratchDirectory("medit-init-template-");
+        GitHooks.Write(template, "pre-commit", "exit 1");
+        var reason = "";
+        UserGitConfig.With("init.templateDir", Path.Combine(template, ".git"), () => reason = InitRefused(plugin));
+        return reason;
     }
 
     private static (IReadOnlyList<TreeFile> Files, PluginAddress Plugin) BaselineWhoseSecondFileNeedsADirectoryTheFirstFileOccupies(string plugin) =>
@@ -545,50 +535,33 @@ public sealed class SourceRepositoryInitGitignoreTests
         GitProbe.Run(Path.Combine(sourceFolder, ".git"), sourceFolder, "ls-tree", "-r", "--name-only", "main")
             .Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
-    private static bool Ignored(string sourceFolder, string path) =>
-        GitProbe.TryRun(Path.Combine(sourceFolder, ".git"), sourceFolder, out _, "check-ignore", path);
-
-    [Theory]
-    [InlineData("Test.esp", true)]
-    [InlineData("textures/new.dds", false)]
-    [InlineData("build.json", false)]
-    [InlineData("docs/build.json", true)]
-    [InlineData("My-plugin-source/notes.txt", true)]
-    public void APathLaterPut_IsTracked_OnlyAsTheBuildFile_UnderThePluginSource_OrInTheFolderOfAnAsset(string path, bool ignored)
-    {
-        using var sourceFolder = new ScratchDirectory("medit-init-gitignore-");
-        TestAdapters.Source().Init(sourceFolder, SourceInits.BuildFile, [Plugin], [Asset("textures/a.dds")], commit: true);
-
-        Assert.Equal(ignored, Ignored(sourceFolder, path));
-    }
-
-    private static FileToCopy Asset(string path) => new(path, () => new MemoryStream("asset"u8.ToArray()));
-
     [Fact]
-    public void AnInitWithAManifest_CommitsItAtTheRoot_ThoughItsNameHoldsGlobCharacters_AndLeavesAFileTheManifestNamesIgnored()
-    {
-        using var sourceFolder = new ScratchDirectory("medit-init-gitignore-");
-        File.WriteAllText(Path.Combine(sourceFolder, "assets.nif"), "a file a package yields");
-
-        TestAdapters.Source().Init(
-            sourceFolder, SourceInits.BuildFile, [Plugin], [], true, null, new RootFile("Mod [Patch] #1!.manifest.json", "{}"u8.ToArray()));
-
-        Assert.Equal(
-            [".gitattributes", ".gitignore", "Mod [Patch] #1!.manifest.json", "build.json", "plugin-source/Test.esp/npc_/Test.esp/000001.json"],
-            CommittedPaths(sourceFolder));
-    }
-
-    [Fact]
-    public void AnIgnoredPathInTheFolderOfAnAsset_IsIgnored_WhileTheAssetStaysTracked()
+    public void TheIgnoreList_NamesEachFileAPackageYields_AndNoOther()
     {
         using var sourceFolder = new ScratchDirectory("medit-init-gitignore-");
 
         TestAdapters.Source().Init(
             sourceFolder, SourceInits.BuildFile, [Plugin], [Asset("textures/a.dds")], true, null,
-            new RootFile("Mod.manifest.json", "{}"u8.ToArray()), ["textures/b [1].dds"]);
+            new RootFile("Mod.manifest.json", "{}"u8.ToArray()), ignored: ["Mod - Main.ba2", "textures/b [1].dds"]);
 
-        Assert.True(Ignored(sourceFolder, "textures/b [1].dds"));
-        Assert.False(Ignored(sourceFolder, "textures/a.dds"));
+        Assert.Equal("/Mod\\ -\\ Main.ba2\n/textures/b\\ \\[1\\].dds\n", File.ReadAllText(Path.Combine(sourceFolder, ".gitignore")));
+    }
+
+    private static FileToCopy Asset(string path) => new(path, () => new MemoryStream("asset"u8.ToArray()));
+
+    [Fact]
+    public void AnInit_CommitsTheManifest_AndLeavesOutAFileAPackageYields_ThoughItsNameHoldsGlobCharacters()
+    {
+        using var sourceFolder = new ScratchDirectory("medit-init-gitignore-");
+        File.WriteAllText(Path.Combine(sourceFolder, "Mod [Patch] #1!.ba2"), "a file a package yields");
+
+        TestAdapters.Source().Init(
+            sourceFolder, SourceInits.BuildFile, [Plugin], [], true, null, new RootFile("Mod [Patch] #1!.manifest.json", "{}"u8.ToArray()),
+            ignored: ["Mod [Patch] #1!.ba2"]);
+
+        Assert.Equal(
+            [".gitattributes", ".gitignore", "Mod [Patch] #1!.manifest.json", "build.json", "plugin-source/Test.esp/npc_/Test.esp/000001.json"],
+            CommittedPaths(sourceFolder));
     }
 }
 
@@ -614,6 +587,20 @@ public sealed class SourceRepositoryInitTests : IDisposable
             [".gitattributes", ".gitignore", "build.json", "plugin-source/A.esp/npc_/A.esp/000001.json", "plugin-source/B.esp/npc_/B.esp/000001.json", "readme.txt", "textures/a.dds"],
             PathsIn("main"));
         Assert.Equal("the build file", Git("show", "main:build.json"));
+    }
+
+    [Fact]
+    public void AFileInTheSourceFolderBeforeTheInit_AtAPathNoPackageYields_IsNotInTheInit_AndShowsUntracked()
+    {
+        File.WriteAllText(Path.Combine(_sourceFolder, "notes.txt"), "mine");
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(_sourceFolder, "textures")).FullName, "mine.dds"), "mine");
+
+        TestAdapters.Source().Init(_sourceFolder, SourceInits.BuildFile, [OneRecordOf("A.esp")], [Asset("textures/a.dds", "texture")], commit: true);
+
+        Assert.Equal(
+            [".gitattributes", ".gitignore", "build.json", "plugin-source/A.esp/npc_/A.esp/000001.json", "textures/a.dds"],
+            PathsIn("main"));
+        Assert.Equal("?? notes.txt\n?? textures/mine.dds\n", Git("status", "--porcelain", "--untracked-files=all"));
     }
 
     [Fact]
