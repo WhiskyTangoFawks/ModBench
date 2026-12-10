@@ -457,6 +457,18 @@ public sealed class BuildModHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task AReadBackAfterACommandStepThatDeletedAPluginsSource_HandsThatPluginToReadBack()
+    {
+        await InitializedWithALocalizedPlugin();
+        Directory.Delete(Path.Combine(SourceFolder, "plugin-source", Plugin), recursive: true);
+
+        var unread = await TestEditService.BuildModHandler(_holder, index: _index.Queries).ReadBackSourceAsync(ModName, SourceFolder);
+
+        Assert.Null(unread);
+        Assert.Equal([HandedPlugin.ReadBackSource(new PluginAddress(Plugin, ModName))], Assert.Single(_index.Hands).Require());
+    }
+
+    [Fact]
     public async Task AReadBackTheRecordIndexDoesNotHold_AnswersWhy()
     {
         await InitializedWithALocalizedPlugin();

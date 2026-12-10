@@ -209,8 +209,8 @@ async function builtByItsSteps(deps: BuildDeps, mod: SourceModToBuild, pass: Bui
       const failed = await stepRan(deps.adapter, mod, () => runStep(step), made);
       const unread = await deps.client.readBackSource(mod.name, mod.sourceFolder);
       if (failed !== undefined) return ran(failed);
-      if (isRefused(unread)) return ran(`The build stopped at its step ${at + 1}: mEdit refused its read-back: ${clause(unread.message)}.`);
-      if (unread !== undefined) return ran(`The build stopped at its step ${at + 1}: ${clause(unread)}.`);
+      const why = isRefused(unread) ? `mEdit refused its read-back: ${unread.message}` : unread;
+      if (why !== undefined) return ran(`The build stopped at its step ${at + 1}: ${clause(why)}.`);
       continue;
     }
     const built = await builtByMEdit(deps, mod, pass, wireStep(step));

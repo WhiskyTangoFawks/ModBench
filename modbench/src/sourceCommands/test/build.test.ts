@@ -329,7 +329,7 @@ describe('sourceCommands build, in mod order', () => {
       'The build stopped at its step 1: it could not read Patch.esp.'],
     ['stops a mod\'s build at a command step whose read-back mEdit refuses, naming why', {}, { refused: true, message: 'mEdit stopped' },
       'The build stopped at its step 1: mEdit refused its read-back: mEdit stopped.'],
-    ['names the step\'s own failure when the step failed, though mEdit could not read it back either', { first: "The build stopped as its step 'first' exited with code 1." },
+    ['reads back after a step that failed, and names the step\'s own failure, though mEdit could not read it back either', { first: "The build stopped as its step 'first' exited with code 1." },
       'it could not read Patch.esp', "The build stopped as its step 'first' exited with code 1."],
   ])('%s (source.md, Build, story 18)', async (_case, stepFailures, unread, failure) => {
     await writeBuildFile(folders.sources.ModA, buildFileOf({ steps: [{ kind: 'command', program: 'first', args: [] }, COMPILE] }));
@@ -341,7 +341,7 @@ describe('sourceCommands build, in mod order', () => {
       client, adapter: fakeAdapter(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(stepFailures), trash: vi.fn(),
     }).build(['ModA']);
 
-    expect([outcome, buildCalls(client)]).toEqual([{ landed: [{ ...landedOf('ModA'), failure }], refused: [] }, []]);
+    expect([outcome, client.calls]).toEqual([{ landed: [{ ...landedOf('ModA'), failure }], refused: [] }, [{ method: 'readBackSource', args: ['ModA', folders.sources.ModA] }]]);
   });
 
   it.each<[string, readonly BuildStep[], unknown, number]>([
