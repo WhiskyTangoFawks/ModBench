@@ -989,6 +989,48 @@ public sealed class IngestRetentionTests : IDisposable
         Assert.Equal(ReferringRecordCount, references?.Count);
     }
 
+    [Fact]
+    public void AColdIndexOfSmallPlugins_CheckpointsOnceForTheWinnerSweep()
+    {
+        var holder = new LoadOrderHolder();
+        using var data = new PluginFixtureBuilder("cold-small")
+            .WithPlugin("A.esp").WithPlugin("B.esp").WithPlugin("C.esp")
+            .Build();
+        var log = new List<LogEntry>();
+        using var loggers = LoggerFactory.Create(b => b.SetMinimumLevel(LogLevel.Debug).AddProvider(new CollectingLoggerProvider(log)));
+
+        using (var cold = Indexes.Open(holder, loggerFactory: loggers))
+        {
+            cold.Reconcile(holder, data.DataFolder, data.Plugins, GameRelease.Fallout4, data.InstanceRoot);
+            Waits.Reached(() => { lock (log) return log.Exists(e => e.Message.StartsWith("Checkpointed the record index", StringComparison.Ordinal)); }, "the checkpoint");
+        }
+
+        lock (log) Assert.Single(log, e => e.Message.StartsWith("Checkpointed the record index", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AnIngestOverTheBound_IsCheckpointedBeforeTheNextPluginLands()
+    {
+        var holder = new LoadOrderHolder();
+        using var data = new PluginFixtureBuilder("cold-large").WithPlugin("A.esp").WithPlugin("B.esp").Build();
+        var log = new List<LogEntry>();
+        using var loggers = LoggerFactory.Create(b => b.SetMinimumLevel(LogLevel.Debug).AddProvider(new CollectingLoggerProvider(log)));
+        using var adapter = new GatedPluginAdapter("B.esp", inner: new MadeUpAdapter(("A.esp", SeventeenMegabytesOfRecords)));
+        using var index = Indexes.Open(holder, adapter, loggers);
+
+        var version = holder.Apply(SnapshotPlugins.Snapshot(data.DataFolder, data.InstanceRoot, GameRelease.Fallout4, data.Plugins));
+        await adapter.WaitUntilParkedAsync();
+
+        Waits.Reached(() => { lock (log) return log.Exists(e => e.Message.StartsWith("Checkpointed the record index", StringComparison.Ordinal)); }, "A's checkpoint");
+        lock (log) Assert.DoesNotContain(log, e => e.Message == "Computing winners");
+        adapter.Release();
+        index.AwaitVersion(version);
+    }
+
+    private static IEnumerable<PluginDocument> SeventeenMegabytesOfRecords() =>
+        Enumerable.Range(0, 17).Select(i => $"{0x800 + i:X6}:A.esp").Select(formKey =>
+            new PluginDocument("npc_", formKey, $$"""{"FormKey": "{{formKey}}", "EditorID": "{{new string('E', 1 << 20)}}"}"""));
+
     private static IEnumerable<PluginDocument> ReferringRecords()
     {
         for (var i = 1; i <= ReferringRecordCount; i++)

@@ -763,6 +763,20 @@ internal sealed class Store : IDisposable
         lock (_projectionLock) _checkpointOwed = true;
     }
 
+    // How much ingests may leave that no read can evict before they owe a checkpoint: DuckDB's default WAL threshold (#2484).
+    private const long IngestedCharsOwingACheckpoint = 16 * 1024 * 1024;
+    private long _ingestedCharsUncheckpointed;
+
+    private void OweCheckpointFor(long ingestedChars)
+    {
+        RequireOpenProjection();
+        lock (_projectionLock)
+        {
+            _ingestedCharsUncheckpointed += ingestedChars;
+            if (_ingestedCharsUncheckpointed >= IngestedCharsOwingACheckpoint) _checkpointOwed = true;
+        }
+    }
+
     internal void NameRows(PluginAddress key, IEnumerable<string> formKeys) => NameRows(key, formKeys, OpenProjection);
 
     internal void NameExistence(IEnumerable<string> formKeys)
@@ -998,7 +1012,7 @@ internal sealed class Store : IDisposable
             lock (_checkpointLock)
             {
                 if (_closed || !CheckpointDue()) return;
-                lock (_projectionLock) _checkpointOwed = false;
+                lock (_projectionLock) (_checkpointOwed, _ingestedCharsUncheckpointed) = (false, 0);
                 var timer = Stopwatch.StartNew();
                 try
                 {
@@ -1094,7 +1108,7 @@ internal sealed class Store : IDisposable
         var ingested = StoreFaults.Translating(() => Ingest.IndexPlugin(documents, plugin, origin, schemas, token));
         if (recordsHeld is { } held && BinaryRefused(registered, ingested.Records, held) is { } refused) return refused;
         BumpSequence();
-        OweCheckpoint();
+        OweCheckpointFor(ingested.BodyChars);
 
         var commitTimer = Stopwatch.StartNew();
         tx.Commit();
