@@ -15,7 +15,7 @@ import type { FileRead } from './instanceAdapter';
 import { handKept, keptTrusted, pathKey, sameStamp, stampFrom, type FileStamp, type Kept } from '../repositoriesLib/stampedReads';
 import { isOwnTemp, ownTempPrefix, renameOver, tempOwner } from '../repositoriesLib/wholeWrites';
 import { digestOf } from './fileContents/contentDigest';
-import type { MoveToTrash } from '../ports/trash';
+import { trashAll, type MoveToTrash } from '../ports/trash';
 import { toldAfter, toldOnceSettled } from '../repositoriesLib/writesTold';
 
 /** ADR-0007, answered without the backend. */
@@ -255,7 +255,7 @@ export function writeTrashing(path: string, text: string, trash: MoveToTrash): P
     const tmp = tempWritePath(path);
     try {
       await writeFile(tmp, text);
-      if (await exists(path)) await trash(path);
+      if (await exists(path)) await trashAll(trash, [path]);
       await renameOver(fsRename, tmp, path);
     } finally {
       await rm(tmp, { force: true });
@@ -463,7 +463,7 @@ export async function undoAll(undos: readonly Undo[], err: unknown): Promise<unk
 /** Trashes the folder at `file` as the path `at`; what `at` holds stands aside. A failure puts each back and
  *  rejects with the first error. Answers why when the trash succeeded but that tree could not be put back. */
 export async function trashedAs(file: string, at: string, trash: MoveToTrash): Promise<string | undefined> {
-  if (at === file) return trash(file).then(() => undefined);
+  if (at === file) return trashAll(trash, [file]).then(() => undefined);
   const kept = `${ownTempPrefix(dirname(at), 'kept')}_${randomBytes(6).toString('hex')}`;
   const undos: Undo[] = [];
   let stoodAside = false;
@@ -475,7 +475,7 @@ export async function trashedAs(file: string, at: string, trash: MoveToTrash): P
     }
     await rename(file, at);
     undos.unshift(() => rename(at, file));
-    await trash(at);
+    await trashAll(trash, [at]);
   } catch (err) {
     throw await undoAll(undos, err);
   }

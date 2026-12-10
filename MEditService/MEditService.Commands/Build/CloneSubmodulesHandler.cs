@@ -62,9 +62,9 @@ public sealed class CloneSubmodulesHandler
     {
         List<SubmoduleCloned> cloned = [];
         List<SubmoduleNotCloned> refused = [];
-        foreach (var submodule in submodules)
+        foreach (var (submodule, answer) in submodules.Zip(_source.CommitsAtHead(mark, submodules, cancel)))
         {
-            if (!_source.CommitAtHead(mark, submodule, cancel).Holds(out var head, out var failure))
+            if (!answer.Holds(out var head, out var failure))
                 refused.Add(new SubmoduleNotCloned(submodule.Folder, CloneRefusal.NotCloned, failure.Reason));
             else if (head.Commit != submodule.Pin)
                 refused.Add(new SubmoduleNotCloned(

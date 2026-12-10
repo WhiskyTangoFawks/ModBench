@@ -66,11 +66,8 @@ async function metadataWritten(adapter: InstanceAdapter, folder: string, package
     await adapter.writeInstalledFrom(folder, packages, trash);
   } catch (err) {
     if (target.kind === 'upgrade') throw err;
-    try {
-      await trash(folder);
-    } catch (trashing) {
-      throw new Error(`${errorMessage(err)} Removing the new folder failed too: ${errorMessage(trashing)}`, { cause: err });
-    }
+    const [stayed] = await trash([folder]);
+    if (stayed !== undefined) throw new Error(`${errorMessage(err)} Removing the new folder failed too: ${stayed.why}`, { cause: err });
     throw err;
   }
 }

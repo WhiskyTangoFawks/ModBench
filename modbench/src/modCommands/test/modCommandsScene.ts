@@ -17,7 +17,6 @@ export const FIXTURE_ORDER = [
 
 export const sourceMods = (repositories: ReadonlyMap<string, string>): Pick<InstanceReading, 'sourceModFolders'> => ({ sourceModFolders: repositories });
 
-export const NO_TRASH = () => Promise.resolve();
 
 export function over(order: readonly ModlistEntry[] = FIXTURE_ORDER, answers: InstanceAnswers = {}, reading: Partial<InstanceReading> = {}) {
   const fake = fakeInstanceAdapter(readingFixture({ mods: order, modFolders: modFoldersOf(...order), ...reading }), answers);

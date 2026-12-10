@@ -2,10 +2,11 @@ import { describe, it, expect } from 'vitest';
 import { masterlistCommands } from '../masterlist';
 import { fakeInstanceAdapter, readingFixture, refusing } from '../../test/support/fakeInstanceAdapter';
 import type { LootMetadata } from '../../lootMetadata/lootMetadata';
+import { NO_TRASH } from '../../test/support/trashFake';
 
 function over(lootMetadata: LootMetadata['fetch'], answers: Parameters<typeof fakeInstanceAdapter>[1] = {}) {
   const fake = fakeInstanceAdapter(readingFixture({ gameRelease: 'Fallout4' }), answers);
-  return { fake, commands: masterlistCommands({ adapter: fake.adapter, lootMetadata: { fetch: lootMetadata }, trash: () => Promise.resolve() }) };
+  return { fake, commands: masterlistCommands({ adapter: fake.adapter, lootMetadata: { fetch: lootMetadata }, trash: NO_TRASH }) };
 }
 
 const serving = (masterlist: string, prelude: string): LootMetadata['fetch'] => () =>

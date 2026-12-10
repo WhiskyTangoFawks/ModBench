@@ -102,16 +102,20 @@ public sealed class CloneSubmodulesHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task ASubmoduleWhosePinItsRemoteLacks_IsNotCloned_NamingWhy()
+    public async Task ASubmoduleWhosePinItsRemoteLacks_IsNotCloned_NamingWhy_AndTheOthersAreCloned()
     {
         _submodule.Commit(("build.json", "{}"));
         const string Unpushed = "0123456789012345678901234567890123456789";
         _submodule.Pin(Unpushed);
+        using var other = new PinnedSubmodule(_root, "Other");
+        var pin = other.Commit(("build.json", "{}"));
+        other.Pin(pin);
 
-        var answer = await TestEditService.CloneSubmodulesHandler().Clone([new Submodule(_submodule.Folder, Unpushed, null)], CancellationToken.None);
+        var answer = await TestEditService.CloneSubmodulesHandler().Clone(
+            [new Submodule(_submodule.Folder, Unpushed, null), new Submodule(other.Folder, pin, null)], CancellationToken.None);
 
         Assert.Equal(
-            (new SubmoduleNotCloned(_submodule.Folder, CloneRefusal.NotCloned, $"its remote holds no commit {Unpushed}"), 0),
-            (Assert.Single(answer.Refused), answer.Applied.Count));
+            (new SubmoduleNotCloned(_submodule.Folder, CloneRefusal.NotCloned, $"its remote holds no commit {Unpushed}"), new SubmoduleCloned(other.Folder)),
+            (Assert.Single(answer.Refused), Assert.Single(answer.Applied)));
     }
 }

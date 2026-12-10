@@ -77,7 +77,8 @@ public abstract class DelegatingSourceAdapter(ISourceAdapter inner) : ISourceAda
     public virtual Answer<SourceToBuild, SourceFailure> SourceToBuild(string sourceFolder, IReadOnlyList<string> read) =>
         inner.SourceToBuild(sourceFolder, read);
 
-    public virtual Answer<SubmoduleHead, SourceFailure> CommitAtHead(OwnWriteMark mark, Submodule submodule, CancellationToken cancel) => inner.CommitAtHead(mark, submodule, cancel);
+    public virtual IReadOnlyList<Answer<SubmoduleHead, SourceFailure>> CommitsAtHead(OwnWriteMark mark, IReadOnlyList<Submodule> submodules, CancellationToken cancel) =>
+        inner.CommitsAtHead(mark, submodules, cancel);
 
     public virtual Answer<SourceChanges, SourceFailure> ChangesToMoveSourceFolder(string sourceFolder, string movedTo, IReadOnlyList<SourceMove> files) =>
         inner.ChangesToMoveSourceFolder(sourceFolder, movedTo, files);

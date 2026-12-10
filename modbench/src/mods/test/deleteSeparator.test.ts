@@ -13,12 +13,12 @@ describe('delete separator: the whole selection of separators, asked once', () =
   const mods = [separator('Group A'), mod('Mod A'), separator('Group B')];
 
   it('deletes every selected separator in one write, its folder first into the trash it was given, and says nothing when all land', async () => {
-    const { run, row, adapter, trash, reporter } = viewOver(mods, { ask: confirming });
+    const { run, row, adapter, trashSets, reporter } = viewOver(mods, { ask: confirming });
     const [groupA, groupB] = [await row('Group A'), await row('Group B')];
 
     await run('modbench.separator.delete', groupB, [groupA, groupB]);
 
-    expect(trash.mock.calls).toEqual([['/instance/mods/Group A'], ['/instance/mods/Group B']]);
+    expect(trashSets).toEqual([['/instance/mods/Group A'], ['/instance/mods/Group B']]);
     expect(adapter.calls).toEqual([
       trashed('separator', 'Group A'), trashed('separator', 'Group B'),
       modOrderChange({ kind: 'dropSeparator', separator: 'Group A' }, { kind: 'dropSeparator', separator: 'Group B' }),

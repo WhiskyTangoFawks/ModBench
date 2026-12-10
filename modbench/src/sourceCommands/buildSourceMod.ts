@@ -303,10 +303,9 @@ async function finished(deps: BuildDeps, mod: SourceModToBuild, built: string, {
   if ('refused' in swap) return unfinished(`The build could not take the mod folder's place: ${swap.refused}`, swap.strandedAt);
   const { aside } = swap;
   if (aside !== undefined) {
-    try {
-      await deps.trash(aside);
-    } catch (err) {
-      const why = `its old folder could not be moved to the trash: ${clause(errorMessage(err))}`;
+    const [stayed] = await deps.trash([aside]);
+    if (stayed !== undefined) {
+      const why = `its old folder could not be moved to the trash: ${clause(stayed.why)}`;
       const back = await ownWrite(deps, mod.folder, () => deps.adapter.unswapFolder(mod.folder, aside));
       if (back !== undefined) return unfinished(`The build took the mod folder's place, but ${why}, nor put back, so it is at '${aside}': ${back}`, aside);
       return unfinished(`The build was not put in the mod folder's place, as ${why}`);

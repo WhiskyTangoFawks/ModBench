@@ -1,6 +1,6 @@
 import { downloadedFileMetadataPath } from './layout';
 import { exists, putIfChanged, removeStaleTempsFor, withLock } from '../files';
-import type { MoveToTrash } from '../../ports/trash';
+import { trashAll, type MoveToTrash } from '../../ports/trash';
 
 /** The one splice of a downloaded file's `.meta`, written whole only when `edit` changed it. A
  *  file with no `.meta` gets one, as MO2's QSettings creates it on first write. */
@@ -17,7 +17,7 @@ export function trashDownloadedFileMeta(downloadsDir: string, name: string, tras
   return withLock(metadata, async () => {
     await removeStaleTempsFor(metadata);
     if (!(await exists(metadata))) return false;
-    await trash(metadata);
+    await trashAll(trash, [metadata]);
     return true;
   });
 }

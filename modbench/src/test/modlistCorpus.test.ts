@@ -10,6 +10,7 @@ import {
   assertOnlyChanged, cloneCorpusFixture, DEFAULT_MODLIST as MODLIST, modFolderNames, snapshotTree,
 } from './support/corpusFixture';
 import { adapterOver, readModlistEntries } from './support/adapterOver';
+import { trashFake } from './support/trashFake';
 import { entryRenameCommands } from '../modCommands/renameEntry';
 import { InMemoryMEditClient } from './support/InMemoryMEditClient';
 import { onDisk } from './onDisk';
@@ -142,12 +143,9 @@ describe('modlist.txt corpus — every entry mutation touches the files it names
   });
 
   it('deleteSeparators of a separator with no folder removes its line alone, and trashes nothing', async () => {
-    const trashed: string[] = [];
+    const { trash, sets } = trashFake();
     const before = await snapshotTree(dir);
-    const outcome = await modCommands(adapterOver(dir)).deleteSeparators(['Radfall - All-In-One Survival Overhaul'], (path) => {
-      trashed.push(path);
-      return Promise.resolve();
-    });
+    const outcome = await modCommands(adapterOver(dir)).deleteSeparators(['Radfall - All-In-One Survival Overhaul'], trash);
     const after = await snapshotTree(dir);
     assertOnlyChanged(before, after, new Set([MODLIST]));
 
@@ -155,22 +153,19 @@ describe('modlist.txt corpus — every entry mutation touches the files it names
       applied: true, outcome: { landed: [{ name: 'Radfall - All-In-One Survival Overhaul' }], refused: [] },
     });
     expect(await separatorNames(dir)).not.toContain('Radfall - All-In-One Survival Overhaul');
-    expect(trashed).toEqual([]);
+    expect(sets).toEqual([]);
   });
 
   it('deleteSeparators removes the line and trashes the folder, and its mods stay where they are', async () => {
     const SEPARATOR_META = 'mods/Unassigned (Modlist Development)_separator/meta.ini';
-    const trashed: string[] = [];
+    const { trash, sets } = trashFake();
     const modsBefore = (await readModlistEntries(dir)).filter((e) => e.kind === 'mod');
     const before = await snapshotTree(dir);
-    await modCommands(adapterOver(dir)).deleteSeparators(['Unassigned (Modlist Development)'], async (path) => {
-      trashed.push(path);
-      await rm(path, { recursive: true });
-    });
+    await modCommands(adapterOver(dir)).deleteSeparators(['Unassigned (Modlist Development)'], trash);
     const after = await snapshotTree(dir);
     assertOnlyChanged(before, after, new Set([MODLIST, SEPARATOR_META]));
 
-    expect(trashed).toEqual([join(dir, 'mods', 'Unassigned (Modlist Development)_separator')]);
+    expect(sets).toEqual([[join(dir, 'mods', 'Unassigned (Modlist Development)_separator')]]);
     expect(await separatorNames(dir)).toEqual(['Radfall - All-In-One Survival Overhaul']);
     expect((await readModlistEntries(dir)).filter((e) => e.kind === 'mod')).toEqual(modsBefore);
   });
@@ -306,7 +301,7 @@ describe('compiler_settings.json corpus — a publisher tag change touches the p
 
     expect(await settings()).toContain('"Ignore": [\n    "mods\\\\Renamed"');
 
-    await commands.uninstallMods(['Renamed'], () => Promise.resolve());
+    await commands.uninstallMods(['Renamed'], trashFake().trash);
 
     expect(await settings()).not.toContain('Renamed');
   });
@@ -315,7 +310,7 @@ describe('compiler_settings.json corpus — a publisher tag change touches the p
     await writeFile(join(dir, SETTINGS), 'not json');
     const before = await snapshotTree(dir);
 
-    const uninstalled = await modCommands(adapterOver(dir)).uninstallMods(['DragIn Manual Extract'], () => Promise.resolve());
+    const uninstalled = await modCommands(adapterOver(dir)).uninstallMods(['DragIn Manual Extract'], trashFake().trash);
 
     expect(uninstalled.applied).toBe(false);
     assertOnlyChanged(before, await snapshotTree(dir), new Set());

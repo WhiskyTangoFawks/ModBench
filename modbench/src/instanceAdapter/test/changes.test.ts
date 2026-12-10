@@ -12,6 +12,7 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { writesToldTo } from '../../repositoriesLib/writesTold';
 import { PROFILE } from './adapterContract';
+import { trashFake } from '../../test/support/trashFake';
 
 const crash = vi.hoisted(() => ({ beforeTheNextRenameLands: false, anotherToolMakes: undefined as string | undefined }));
 vi.mock('vscode', () => fakeVscodeModule());
@@ -211,7 +212,7 @@ describe('a mod folder an install makes new', () => {
     const folder = join(root, 'mods', MOD);
     crash.anotherToolMakes = folder;
 
-    await expect(adapterOver(root, { installationFileReader: fakeInstallationFileReader(['a.esp']) }).install(ARCHIVE, { kind: 'new', name: MOD }, (p) => rm(p)))
+    await expect(adapterOver(root, { installationFileReader: fakeInstallationFileReader(['a.esp']) }).install(ARCHIVE, { kind: 'new', name: MOD }, trashFake().trash))
       .rejects.toThrow(`The folder "${folder}" is in the way`);
 
     expect(await readFile(join(folder, 'theirs.txt'), 'utf8')).toBe('x');

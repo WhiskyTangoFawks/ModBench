@@ -33,7 +33,10 @@ const collectGarbage = exposed;
 const ROUNDS = 400;
 const WARM_UP = 100;
 const PACKAGE_FILES = 100;
-const TRASH: MoveToTrash = (file) => rm(file, { recursive: true, force: true });
+const TRASH: MoveToTrash = async (paths) => {
+  for (const path of paths) await rm(path, { recursive: true, force: true });
+  return [];
+};
 const PLUGIN = { name: 'MyPatch.esp', origin: 'ModA' };
 const NEW = '000900:MyPatch.esp';
 

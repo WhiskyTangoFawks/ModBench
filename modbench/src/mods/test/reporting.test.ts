@@ -13,6 +13,7 @@ import { answers } from '../../test/support/modsVscode';
 import { refusing, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { separator, listed } from './viewScene';
 import { ModsView, IGNORE, viewOver, confirming, filesOfM } from './gestureScene';
+import { trashFake } from '../../test/support/trashFake';
 
 vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
@@ -318,8 +319,7 @@ describe('the Mods view\'s problems (publishing.md, Publisher tags, story 4)', (
 describe('a Mods selection gesture reports a refusal through the shared reporter, once', () => {
   const listed = [separator('Group A'), mod('Mod A'), separator('Group B'), mod('Mod C'), mod('M')];
   const shown = [...listed, mod('Mod B')];
-  const trash = (path: string): Promise<void> =>
-    (['/instance/mods/Mod C', '/instance/mods/Group B'].includes(path) ? Promise.reject(new Error('trash unavailable')) : Promise.resolve());
+  const { trash } = trashFake((path) => (['/instance/mods/Mod C', '/instance/mods/Group B'].includes(path) ? 'trash unavailable' : undefined));
   const fileOf = async ({ row }: ModsView, name: string) => await row(name, await row('M'));
 
   const gestures = {

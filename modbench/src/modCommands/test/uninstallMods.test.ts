@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import type { InstanceAdapter, InstanceReading } from '../../instanceAdapter/instanceAdapter';
 import { refusing, type AdapterCall, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
-import { FIXTURE_ORDER, sourceMods, NO_TRASH, over, orderWrite, verbs } from './modCommandsScene';
+import { FIXTURE_ORDER, sourceMods, over, orderWrite, verbs } from './modCommandsScene';
+import { NO_TRASH } from '../../test/support/trashFake';
 
 const SOURCE = '/instance/source/Harder VATS';
 

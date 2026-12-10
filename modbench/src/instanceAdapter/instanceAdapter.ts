@@ -30,6 +30,7 @@ export type { Depot } from './gameFolder/steamAppManifest';
 export type { InstallationFileReader } from './fileContents/installationFileReader';
 export { INSTALLATION_FILE_EXTENSIONS, isInstallationFileName } from './fileContents/installationFileNames';
 export { downloadedFileReader } from './fileContents/downloadedFileReader';
+export { systemTrash } from './trash';
 
 /** The setting that names the game folder outright: its id
  *  is what fixes a folder not found, its value is read fresh on each resolve, and a change is heard

@@ -1,5 +1,6 @@
 import { failedReadLog } from '../../ports/failedReadLog';
 import { vi } from 'vitest';
+import { trashFake } from './trashFake';
 import type * as vscode from 'vscode';
 import type { InstanceValue } from '../../instanceLoader/instance';
 import { createModsView } from '../../mods/modsView';
@@ -64,7 +65,7 @@ export function modsViewOn<I extends ModsViewDeps['instance'] = FakeInstance>({ 
   const { reporter, tags, reporterFor } = tagRecordingReporterFor();
   const lines: string[] = [];
   const ask = scriptedDialog();
-  const trash = vi.fn<(path: string) => Promise<void>>().mockResolvedValue();
+  const { trash, sets: trashed } = trashFake();
   const focusedView = createFocusedView();
   const held = instance ?? new FakeInstance(value ?? instanceValueFixture());
   const mods = createModsView({
@@ -106,7 +107,7 @@ export function modsViewOn<I extends ModsViewDeps['instance'] = FakeInstance>({ 
     return shown;
   };
   return {
-    mods, view, instance: held, adapter, client, reporter, tags, ask, trash, focusedView,
+    mods, view, instance: held, adapter, client, reporter, tags, ask, trashSets: trashed, focusedView,
     /** Each line the view wrote to the Output. */
     lines,
     rows,

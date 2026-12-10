@@ -1,6 +1,5 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import type { MoveToTrash } from '../../ports/trash';
 import { access, appendFile, mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
@@ -13,6 +12,7 @@ import { installationFileMeta, mo2InstanceHolding, type HeldInstance } from '../
 import { fakeInstallationFileReader } from '../../test/support/fakeInstallationFileReader';
 import { adapterOver } from '../../test/support/adapterOver';
 import { cloneCorpusFixture, DEFAULT_MODLIST } from '../../test/support/corpusFixture';
+import { trashFake } from '../../test/support/trashFake';
 
 vi.mock('vscode', () => fakeVscodeModule());
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -21,7 +21,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 });
 
 const INI = 'ModOrganizer.ini';
-const TRASH: MoveToTrash = (file) => rm(file);
+const { trash: TRASH } = trashFake();
 const DOWNLOADED_FILE = 'Unofficial Fallout 4 Patch-4598-2-1-5-1679096028.7z';
 
 describe('the MO2 Instance adapter', () => {
@@ -531,9 +531,12 @@ describe('writing a mod\'s metadata from its packages through the MO2 Instance a
     if (hostMeta !== undefined) await writeFile(join(root, 'downloads', `${name}.meta`), hostMeta);
   };
   let inTrash: string[];
-  const write = (...packages: (string | InstalledPackage)[]): Promise<void> => adapterOver(root).writeInstalledFrom(modFolder(), packages.map((one) => (typeof one === 'string' ? { name: one } : one)), async (path) => {
-    inTrash.push(await readFile(path, 'utf8'));
-    await rm(path);
+  const write = (...packages: (string | InstalledPackage)[]): Promise<void> => adapterOver(root).writeInstalledFrom(modFolder(), packages.map((one) => (typeof one === 'string' ? { name: one } : one)), async (paths) => {
+    for (const path of paths) {
+      inTrash.push(await readFile(path, 'utf8'));
+      await rm(path);
+    }
+    return [];
   });
 
   beforeEach(async () => {
@@ -642,7 +645,7 @@ const modsDir = join(__dirname, '..', '..', 'test', 'support', 'fixtures', 'mo2-
 const fixtureMeta = (mod: string) => readFileSync(join(modsDir, mod, 'meta.ini'), 'utf8');
 
 const META = 'mods/M/meta.ini';
-const trash = (path: string): Promise<void> => rm(path);
+const { trash } = trashFake();
 
 type Package = InstalledPackage & { readonly meta?: string };
 
