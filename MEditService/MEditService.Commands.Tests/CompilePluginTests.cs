@@ -61,6 +61,25 @@ public sealed class CompileDroppedValueTests : IDisposable
     }
 }
 
+public sealed class CompileByMeaningTests : IDisposable
+{
+    private readonly DocumentEditFixture _fixture = new();
+
+    public void Dispose() => _fixture.Dispose();
+
+    [Theory]
+    [MemberData(nameof(HandSpelledDocument.Cases), MemberType = typeof(HandSpelledDocument))]
+    public async Task ADocumentSpellingItsRecordOtherwiseThanTheCodec_Compiles_ToTheRecordItMeans(string spelling)
+    {
+        var document = HandSpelledDocument.Of(spelling, DocumentEditFixture.KeyOf(0x801));
+        _fixture.SeedRaw(document.Record.FormKey.ToString(), document.RecordType, document.Record.EditorID, document.Text);
+
+        using var compiled = await _fixture.CompiledAsync(_fixture.Plugin);
+
+        Assert.Equal(document.Meaning(document.Record), document.Meaning(compiled.EnumerateMajorRecords().Single(record => record.FormKey == document.Record.FormKey)));
+    }
+}
+
 public sealed class CompilePluginHandlerTests : IDisposable
 {
     private readonly CompileFixture _mod = new();
