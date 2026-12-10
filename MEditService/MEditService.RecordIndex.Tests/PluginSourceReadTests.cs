@@ -1037,10 +1037,12 @@ public sealed class PluginSourceThatCannotBeListedTests : IDisposable
         modSources: [new ModSource(_unbuilt.Origin, _unbuilt.ModFolderOf(), _unbuilt.ModFolderOf())]);
 
     [Fact, Kind(Kinds.Posix)]
-    public void AtTheFirstListing_LeavesTheIndexAnswering_UntilTheNextChangeListsIt()
+    public void AtTheFirstListing_IsItsModSourcesUnreadablePluginSource_NamingTheFolder_UntilTheNextChangeListsIt()
     {
         var pluginSource = Path.GetDirectoryName(PluginSourceRoot.In(_unbuilt.ModFolderOf(), PluginName)).Require();
-        using var index = Indexes.Open(_holder);
+        var notifications = new InMemoryNotificationPublisher();
+        using var index = Indexes.Open(_holder, notifications: notifications);
+        LoadOrderStatus Told() => notifications.Notifications.OfType<LoadOrderStatusNotification>().Last().Status;
         FileModes.Set(pluginSource, "000");
         try
         {
@@ -1051,11 +1053,39 @@ public sealed class PluginSourceThatCannotBeListedTests : IDisposable
             FileModes.Set(pluginSource, "700");
         }
 
-        Assert.Equal(LoadOrderState.Ready, index.Status.State);
+        Assert.Equal(LoadOrderState.Ready, Told().State);
+        var unreadable = Assert.Single(Told().UnlistablePluginSources);
+        Assert.Equal([_unbuilt.ModFolderOf()], unreadable.Paths);
+        Assert.Contains(pluginSource, unreadable.Reason, StringComparison.Ordinal);
         Assert.True(index.Queries.ResolveNames([new NameQuery(_handed.Name, _handed.Origin)]).Holds(out _, out _));
 
         index.SignalChange([_handed.Key]);
-        Waits.Reached(() => index.Queries.ResolveNames([new NameQuery(PluginName, _unbuilt.Origin)]).Holds(out _, out _), "the plugin source listed again");
+        Waits.Reached(() => Told().UnlistablePluginSources.Count == 0, "the plugin source listed again");
+        Assert.True(index.Queries.ResolveNames([new NameQuery(PluginName, _unbuilt.Origin)]).Holds(out _, out _));
+    }
+
+    [Fact, Kind(Kinds.Posix)]
+    public void AfterAListing_IsToldAsACheckFindsItUnlistable_AndAsTheNextListsItAgain()
+    {
+        var pluginSource = Path.GetDirectoryName(PluginSourceRoot.In(_unbuilt.ModFolderOf(), PluginName)).Require();
+        var notifications = new InMemoryNotificationPublisher();
+        using var index = Indexes.Open(_holder, notifications: notifications);
+        IReadOnlyList<UnreadableSource> Told() => notifications.Notifications.OfType<LoadOrderStatusNotification>().Last().Status.UnlistablePluginSources;
+        index.Receive(_holder, Snapshot);
+
+        FileModes.Set(pluginSource, "000");
+        try
+        {
+            index.SignalChange();
+            Waits.Reached(() => Told().Count == 1, "the check finding the plugin source unlistable");
+        }
+        finally
+        {
+            FileModes.Set(pluginSource, "700");
+        }
+
+        index.SignalChange();
+        Waits.Reached(() => Told().Count == 0, "the check listing it again");
     }
 }
 

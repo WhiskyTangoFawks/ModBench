@@ -100,8 +100,8 @@ internal sealed class Indexer : IDisposable
     // Replaced whole under _lock, never edited in place, so a reader sees a version with its own refusals.
     private Standing _standing = new(0, null, null);
 
-    // Guarded by _lock. The last listing could not list a mod source's plugin source, so the next change lists again.
-    private bool _pluginSourceUnlistable;
+    // Guarded by _lock. What the last listing could not list, which the next change lists again.
+    private IReadOnlyList<UnreadableSource> _unlistablePluginSources = [];
 
     private bool Swap(Func<Standing, Standing> change)
     {
@@ -375,13 +375,13 @@ internal sealed class Indexer : IDisposable
         if (current is null)
         {
             held = _closedForRebuild is { } rebuilding
-                ? new LoadOrderStatus(LoadOrderState.Reconciling, rebuilding.Planned, rebuilding.Active, [], false, [], Version: _standing.Version)
-                : LoadOrderStatus.None with { Version = _standing.Version };
+                ? new LoadOrderStatus(LoadOrderState.Reconciling, rebuilding.Planned, rebuilding.Active, [], false, [], _unlistablePluginSources, Version: _standing.Version)
+                : LoadOrderStatus.None with { UnlistablePluginSources = _unlistablePluginSources, Version = _standing.Version };
         }
         else
         {
             var state = _conflictsComputed && !_validating ? LoadOrderState.Ready : LoadOrderState.Reconciling;
-            held = new LoadOrderStatus(state, _plannedCount, _activeCount, [.. _indexed], _conflictsComputed, standing, Version: _standing.Version, Validating: ValidationAsked());
+            held = new LoadOrderStatus(state, _plannedCount, _activeCount, [.. _indexed], _conflictsComputed, standing, _unlistablePluginSources, Version: _standing.Version, Validating: ValidationAsked());
         }
 
         var shown = current is null && _standing.Retried is { } retried ? retried : _standing;
@@ -757,7 +757,7 @@ internal sealed class Indexer : IDisposable
             lock (_lock)
             {
                 opened = _scope is not null;
-                failureStands = _standing.Failure is not null || _pluginSourceUnlistable;
+                failureStands = _standing.Failure is not null || _unlistablePluginSources.Count > 0;
             }
             // The next change tries a failure, or a listing, again (plugins.md, States, story 6; ADR-0003).
             if (failureStands) AskReconcile();
@@ -885,7 +885,7 @@ internal sealed class Indexer : IDisposable
         long version = 0;
         string? heldElsewhere = null;
         string? failure = null;
-        var unlistable = false;
+        IReadOnlyList<UnreadableSource> unlistable = [];
         refusal = null;
         try
         {
@@ -945,11 +945,12 @@ internal sealed class Indexer : IDisposable
             {
                 if (!superseded)
                 {
-                    bool swapped;
+                    bool swapped, relisted;
                     lock (_lock)
                     {
                         _validating = false;
-                        _pluginSourceUnlistable = unlistable;
+                        relisted = !unlistable.Select(ContentOf).SequenceEqual(_unlistablePluginSources.Select(ContentOf));
+                        _unlistablePluginSources = unlistable;
                         swapped = Swap(standing => standing with
                         {
                             Version = Math.Max(standing.Version, version),
@@ -957,13 +958,16 @@ internal sealed class Indexer : IDisposable
                             Retried = null,
                         });
                     }
-                    if (swapped || progressed || Untold()) PublishStatus();
+                    if (swapped || relisted || progressed || Untold()) PublishStatus();
                 }
                 else Swap(standing => standing with { Retried = null });
             }
             finally { ExitExclusive(); }
         }
     }
+
+    // A list's own equality is by reference.
+    private static (string Reason, string Paths) ContentOf(UnreadableSource source) => (source.Reason, string.Join('\n', source.Paths));
 
     private bool CancelledBy(Exception ex, CancellationToken token) =>
         ex is OperationCanceledException && (token.IsCancellationRequested || _disposal.IsCancellationRequested);
@@ -997,11 +1001,11 @@ internal sealed class Indexer : IDisposable
         new(held, store, new Projector(store, held.Find, _source, _logger), new FailedReads(store, _source), snapshot, handed, pluginSourceStyles);
 
     // The plugins of a PluginSourceListing. A mod source that cannot be listed keeps those it was listed with and fails no
-    // index: a plugin file of it is read from its binary, saying why (plugins.md, A row, Plugin).
-    private List<RegisteredPlugin> ListPluginSource(LoadOrderSnapshot handed, out bool unlistable)
+    // index: it is an unreadable plugin source, and a plugin file of it is read from its binary (plugins.md, A row, Plugin).
+    private List<RegisteredPlugin> ListPluginSource(LoadOrderSnapshot handed, out IReadOnlyList<UnreadableSource> unlistable)
     {
         List<RegisteredPlugin> listed = [];
-        unlistable = false;
+        List<UnreadableSource> unlisted = [];
         foreach (var source in handed.ModSources)
         {
             if (_source.PluginsWithPluginSourceIn(source.Folder).Holds(out var names, out var failure))
@@ -1010,9 +1014,10 @@ internal sealed class Indexer : IDisposable
                 continue;
             }
             _logger.LogWarning("Could not list the plugin source of {Mod}: {Reason}", source.Mod, failure.Reason);
-            unlistable = true;
+            unlisted.Add(new UnreadableSource(failure.Reason, [source.Folder]));
             listed.AddRange(_listing.Plugins.Where(plugin => string.Equals(plugin.Origin, source.Mod, StringComparison.OrdinalIgnoreCase)));
         }
+        unlistable = unlisted;
         return listed;
     }
 
