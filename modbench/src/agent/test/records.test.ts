@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import type { ReadCancellation } from '../../client/MEditClient';
 import { present } from '../../ports/present';
-import type { PluginsAsked } from '../../drivingLib/pluginsAsked';
+import type { PluginsAsked } from '../../sourceLanguage/feedShape';
 import { OVERWRITE_ORIGIN, pluginRowName } from '../../wire/pluginAddress';
 import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { comparisonOf } from '../../test/support/comparison';

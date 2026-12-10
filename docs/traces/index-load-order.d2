@@ -45,7 +45,8 @@ loadorder -> indexer: "a snapshot arrived" {class: signal}
 indexer -> sourceadapter: "each mod source's folder" {class: query}
 sourceadapter -> indexer: "the plugins its plugin source holds, or why it cannot be listed" {class: query}
 indexer."a listing that failed: failed, naming it"
-indexer -> sourceadapter: "where masters carry a style: each listed plugin" {class: query}
+indexer."where masters carry a style"
+indexer -> sourceadapter: "each listed plugin" {class: query}
 sourceadapter -> indexer: "the style its header document declares" {class: query}
 indexer."reconcile the plugins that arrived, moved or left, in the handed load order with the plugins plugin source holds"
 indexer -> sourceadapter: "a plugin no build has made" {class: query}

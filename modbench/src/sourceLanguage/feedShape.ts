@@ -1,5 +1,4 @@
 import type { MEditClient, PluginAddress, PluginFilePaths, PluginProblems } from '../client';
-import type { PluginsAsked } from '../drivingLib/pluginsAsked';
 import type { ProblemsAsker } from '../drivingLib/problemsAsker';
 import { coalesced } from '../ports/coalesced';
 import { addNamed, type PluginRecords } from '../drivingLib/namedPlugins';
@@ -52,6 +51,9 @@ export function mergedFeeds(publishFile: (file: string, problems: readonly Probl
     shown = merged;
   };
 }
+
+/** Keeps the plugins a caller asks about: lines about each plugin name only those it keeps. */
+export type PluginsAsked = (plugin: PluginAddress) => boolean;
 
 /** A failed ask of one plugin, or of the whole set when it names none. */
 export interface FailedAsk { plugin?: PluginAddress; why: string }

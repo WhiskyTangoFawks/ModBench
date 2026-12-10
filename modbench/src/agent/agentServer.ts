@@ -17,7 +17,7 @@ import { errorMessage } from '../ports/errorMessage';
 import type { MEditClient, ReadCancellation } from '../client/MEditClient';
 import { indexing } from '../client';
 import type { Source } from './source';
-import type { PluginsAsked } from '../drivingLib/pluginsAsked';
+import type { PluginsAsked } from '../sourceLanguage/feedShape';
 import { AGENT_PORT_SETTING } from './agentPort';
 import { FILE_CONFLICTS } from './fileConflicts';
 import { GESTURE_TOOLS } from './gestures';

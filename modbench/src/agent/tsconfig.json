@@ -18,6 +18,7 @@
     { "path": "../pluginCommands" },
     { "path": "../ports" },
     { "path": "../repositoriesLib" },
+    { "path": "../sourceLanguage" },
     { "path": "../symbols" },
     { "path": "../toolbox" },
     { "path": "../wire" }
