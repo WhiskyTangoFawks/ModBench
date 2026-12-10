@@ -10,7 +10,7 @@ import { ruleFilePluginNames } from '../../sortingRules/lootMetadata';
 import { COMMITTED, namesPlugin, NO_FILE_CHANGES, placeIn, spliced, type SymbolOwner } from '../../symbolNames/symbolNames';
 import { namesIn, ruleFileNames } from './mo2PluginReferences';
 import { pluginCompanionRule, type PluginCompanionRule } from '../../tables/gamePaths';
-import { get, listEntries, readOrAbsent, rename, undoAll, type Undo, withLock, write } from '../files';
+import { get, listEntries, readOrAbsent, rename, undoAll, type Undo, withLocks, write } from '../files';
 import { fileInFolder, fileOriginOfPlugin, isBareName, type FileOrigin, InstanceAdapter } from '../instanceAdapter';
 import { everyPluginOrderFile, sortingRuleFilePaths } from './layout';
 import type { ReadingSource } from '../instanceReading';
@@ -129,11 +129,6 @@ async function writtenWhole(moves: readonly Move[], texts: readonly Line[]): Pro
   } catch (err) {
     throw await undoAll(undos, err);
   }
-}
-
-function withLocks<T>(keys: readonly string[], task: () => Promise<T>): Promise<T> {
-  const [first, ...rest] = keys;
-  return first === undefined ? task() : withLock(first, () => withLocks(rest, task));
 }
 
 export function mo2PluginRename(context: Mo2Context, source: ReadingSource): Pick<InstanceAdapter, 'originHoldsFile'> & { readonly planRename: SymbolOwner['plan'] } {

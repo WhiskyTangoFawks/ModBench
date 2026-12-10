@@ -13,7 +13,7 @@ import {
 import { loadOrderTextOf } from './codecs/loadOrderText';
 import { parseDownloadedFileMeta, setHiddenInText, setInstalledInText, setNexusFileInfoInText, setUninstalledInText } from './codecs/downloads';
 import { readSelectedProfile, setSelectedProfileInText } from './codecs/modOrganizerIni';
-import { spliceDownloadedFileMeta, trashWithMeta } from './downloadedFileMeta';
+import { spliceDownloadedFileMeta, trashDownloadedFiles } from './downloadedFileMeta';
 import { ensureDir, exists, get, putIfChanged, putStreamedIf, readOrAbsent, remove, rename, undoAll, type Undo, withLock, write } from '../files';
 import { trashAll } from '../../ports/trash';
 import { digestOf } from '../fileContents/contentDigest';
@@ -202,12 +202,7 @@ export function mo2Changes(context: Mo2Context, source: ReadingSource): Mo2Chang
 
     copyDownloadedFile: (from, name) => copyDownloadedFile(context, from, name),
 
-    async trashDownloadedFiles(names, trash) {
-      const downloadsDir = await currentDownloadsDir(context);
-      const held: string[] = [];
-      for (const name of new Set(names)) if (await exists(downloadedFilePath(downloadsDir, name))) held.push(name);
-      return trashWithMeta(downloadsDir, held, trash);
-    },
+    trashDownloadedFiles: async (names, trash) => trashDownloadedFiles(await currentDownloadsDir(context), names, trash),
 
     changeUserlist(additions) {
       return putIfChanged(sortingRuleFilePaths(instanceRoot).userlist, (before) => addLoadAfter(before, additions), { ifMissing: '' });

@@ -591,13 +591,13 @@ describe('the MO2 Instance adapter', () => {
       });
     });
 
-    it('moves each downloaded file and its metadata, when it has any, to the trash in one call, and changes nothing else', async () => {
+    it('moves every downloaded file to the trash in one call, then the metadata of those that have any in another, and changes nothing else', async () => {
       const { trash, sets } = trashFake();
       const before = await snapshotTree(root);
 
       expect(await adapter.trashDownloadedFiles([DOWNLOADED_FILE, 'manual.zip', 'gone.zip'], trash)).toEqual({ trashed: [{ name: DOWNLOADED_FILE }, { name: 'manual.zip' }], stayed: [] });
 
-      expect(sets).toEqual([[join(downloadsFolder(), DOWNLOADED_FILE), join(downloadsFolder(), `${DOWNLOADED_FILE}.meta`), join(downloadsFolder(), 'manual.zip')]]);
+      expect(sets).toEqual([[join(downloadsFolder(), DOWNLOADED_FILE), join(downloadsFolder(), 'manual.zip')], [join(downloadsFolder(), `${DOWNLOADED_FILE}.meta`)]]);
       assertOnlyChanged(before, await snapshotTree(root), new Set([`downloads/${DOWNLOADED_FILE}`, `downloads/${DOWNLOADED_FILE}.meta`, 'downloads/manual.zip']));
     });
 
@@ -609,14 +609,12 @@ describe('the MO2 Instance adapter', () => {
       expect(trash).not.toHaveBeenCalled();
     });
 
-    it('answers a file that stayed with why, and keeps its metadata as it was, while the rest go', async () => {
-      const metadata = join(downloadsFolder(), `${DOWNLOADED_FILE}.meta`);
-      const kept = await readFile(metadata, 'utf8');
-      const { trash } = trashFake((path) => (path === join(downloadsFolder(), DOWNLOADED_FILE) ? 'EPERM' : undefined));
+    it('answers a file that stayed with why, never trashing its metadata, while the rest go', async () => {
+      const { trash, sets } = trashFake((path) => (path === join(downloadsFolder(), DOWNLOADED_FILE) ? 'EPERM' : undefined));
 
       expect(await adapter.trashDownloadedFiles([DOWNLOADED_FILE, 'manual.zip'], trash)).toEqual({ trashed: [{ name: 'manual.zip' }], stayed: [{ name: DOWNLOADED_FILE, why: 'EPERM' }] });
 
-      expect(await readFile(metadata, 'utf8')).toBe(kept);
+      expect(sets).toEqual([[join(downloadsFolder(), DOWNLOADED_FILE), join(downloadsFolder(), 'manual.zip')]]);
     });
 
     it('answers the reason when the file landed in the trash but its metadata could not', async () => {

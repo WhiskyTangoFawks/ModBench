@@ -1,5 +1,5 @@
 import { downloadedFileMetadataPath, downloadedFilePath } from './layout';
-import { get, putIfChanged, readOrAbsent, removeStaleTempsFor, withLock, write } from '../files';
+import { exists, putIfChanged, removeStaleTempsFor, withLocks } from '../files';
 import type { MoveToTrash } from '../../ports/trash';
 import { errorMessage } from '../../ports/errorMessage';
 import type { DownloadedFilesTrashed } from '../instanceAdapter';
@@ -12,35 +12,36 @@ export function spliceDownloadedFileMeta(
   return putIfChanged(downloadedFileMetadataPath(downloadsDir, name), edit, { ifMissing: '' });
 }
 
-/** Moves each downloaded file `names` holds, with its `.meta`, to the trash in one call, and removes a write of a `.meta` a
- *  crash left behind. Under each `.meta`'s own lock, so no write in flight loses its temp. A file that stayed gets its
- *  `.meta` back. */
-export function trashWithMeta(downloadsDir: string, names: readonly string[], trash: MoveToTrash): Promise<DownloadedFilesTrashed> {
-  const held = names.map((name) => ({ name, file: downloadedFilePath(downloadsDir, name), metadata: downloadedFileMetadataPath(downloadsDir, name) }));
-  const [first] = held;
-  if (first === undefined) return Promise.resolve({ trashed: [], stayed: [] });
-  const trashing = async (): Promise<DownloadedFilesTrashed> => {
+/** Moves the `.meta` of each downloaded file `names` holds to the trash in one call, and removes a write of one a crash
+ *  left behind. Under each `.meta`'s own lock, so no write in flight loses its temp. Answers why each that stayed did, by
+ *  name. */
+function trashDownloadedFilesMeta(downloadsDir: string, names: readonly string[], trash: MoveToTrash): Promise<ReadonlyMap<string, string>> {
+  const named = new Map(names.map((name) => [downloadedFileMetadataPath(downloadsDir, name), name]));
+  const [first] = named.keys();
+  if (first === undefined) return Promise.resolve(new Map());
+  return withLocks([...named.keys()], async () => {
     // Every `.meta` sits in the downloads folder, so one sweep covers them all.
-    await removeStaleTempsFor(first.metadata);
-    const texts = new Map<string, string>();
-    for (const { metadata } of held) {
-      const text = await readOrAbsent(() => get(metadata), undefined);
-      if (text !== undefined) texts.set(metadata, text);
-    }
-    const paths = held.flatMap(({ file, metadata }) => (texts.has(metadata) ? [file, metadata] : [file]));
-    const whys = new Map((await trash(paths)).map(({ path, why }) => [path, why]));
-    const trashed: { name: string; metadataLeftBehind?: string }[] = [];
-    const stayed: { name: string; why: string }[] = [];
-    for (const { name, file, metadata } of held) {
-      const why = whys.get(file);
-      const left = whys.get(metadata);
-      const text = texts.get(metadata);
-      if (why === undefined) trashed.push({ name, ...left !== undefined && { metadataLeftBehind: left } });
-      else if (text === undefined || left !== undefined) stayed.push({ name, why });
-      else stayed.push({ name, why: await write(metadata, text).then(() => why, (err: unknown) => `${why}; its metadata went to the trash and could not be put back: ${errorMessage(err)}`) });
-    }
-    return { trashed, stayed };
+    await removeStaleTempsFor(first);
+    const there: string[] = [];
+    for (const metadata of named.keys()) if (await exists(metadata)) there.push(metadata);
+    if (there.length === 0) return new Map();
+    return new Map((await trash(there)).map(({ path, why }) => [named.get(path) ?? path, why]));
+  });
+}
+
+/** Moves each downloaded file `names` holds to the trash in one call, then the `.meta` of each that went in another. */
+export async function trashDownloadedFiles(downloadsDir: string, names: readonly string[], trash: MoveToTrash): Promise<DownloadedFilesTrashed> {
+  const fileOf = (name: string): string => downloadedFilePath(downloadsDir, name);
+  const held: string[] = [];
+  for (const name of new Set(names)) if (await exists(fileOf(name))) held.push(name);
+  if (held.length === 0) return { trashed: [], stayed: [] };
+  const whys = new Map((await trash(held.map(fileOf))).map(({ path, why }) => [path, why]));
+  // Only the metadata of a file that went follows it, so a file that stayed keeps its own.
+  const gone = held.filter((name) => !whys.has(fileOf(name)));
+  const left = await trashDownloadedFilesMeta(downloadsDir, gone, trash)
+    .catch((err: unknown) => new Map(gone.map((name) => [name, errorMessage(err)])));
+  return {
+    trashed: gone.map((name) => { const why = left.get(name); return { name, ...why !== undefined && { metadataLeftBehind: why } }; }),
+    stayed: held.flatMap((name) => { const why = whys.get(fileOf(name)); return why === undefined ? [] : [{ name, why }]; }),
   };
-  // Each lock in one order, so two gestures over the same files never wait on each other.
-  return held.map(({ metadata }) => metadata).sort().reduceRight((locked: () => Promise<DownloadedFilesTrashed>, key) => () => withLock(key, locked), trashing)();
 }

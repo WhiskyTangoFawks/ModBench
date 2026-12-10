@@ -980,8 +980,8 @@ export interface InstanceAdapter extends DataFileReads {
   /** Moves the folder that holds each entry out of mods/ into the trash, in one call. Answers the entries it trashed and
    *  each whose folder stayed, with why; an entry in neither had no folder. */
   trashEntryFolders(entries: readonly EntryRef[], trash: MoveToTrash): Promise<EntryFoldersTrashed>;
-  /** Moves each downloaded file, and what the manager keeps about it, to the trash in one call. Answers the files it
-   *  trashed and each that stayed, with why, keeping what is kept about it; a name in neither was gone. */
+  /** Moves each downloaded file to the trash in one call, then what the manager keeps about each that went in another.
+   *  Answers the files it trashed and each that stayed, with why; a name in neither was gone. */
   trashDownloadedFiles(names: readonly string[], trash: MoveToTrash): Promise<DownloadedFilesTrashed>;
   /** Trashes each file or folder at its forward-slash path in `folder`, in one call, then removes each folder they empty.
    *  Answers each path that stayed, or emptied a folder that could not be removed, with why; one gone is done, and one out
