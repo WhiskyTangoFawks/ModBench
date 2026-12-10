@@ -41,7 +41,7 @@ internal sealed class PluginIngest
         _release = release;
     }
 
-    internal readonly record struct Ingested(int Records, long IngestMs, long PrepareMs, long AppendMs);
+    internal readonly record struct Ingested(int Records, long BodyChars, long IngestMs, long PrepareMs, long AppendMs);
 
     // Everything the record index derives from one document, computed off the appender thread; only writing
     // it is sequential. ParseDiagnosis is null for a record whose document was produced.
@@ -61,6 +61,7 @@ internal sealed class PluginIngest
         var timer = Stopwatch.StartNew();
         var counters = new PhaseCounters();
         var records = 0;
+        long bodyChars = 0;
         var nextCopyId = DuckDbSql.Scalar<long>(_connection, $"SELECT coalesce(max(copy_id) + 1, 0) FROM {TableDdlBuilder.MirrorSchema}.records");
         foreach (var prepared in Pipelined(Batches(documents.Records, token), batch => Prepared(batch, plugin, schemas, counters), token))
         {
@@ -69,6 +70,7 @@ internal sealed class PluginIngest
             nextCopyId += prepared.Count;
             counters.AppendMs += appendTimer.ElapsedMilliseconds;
             records += prepared.Count;
+            bodyChars += prepared.Sum(p => (long)p.Body.Length);
         }
 
         if (schemas.ContainsKey(PluginHeader.RecordType))
@@ -77,7 +79,7 @@ internal sealed class PluginIngest
             HeaderIndexer.Index(documents.Header, plugin, origin, nextCopyId, headerAppender, _contentStamp);
         }
         WriteTypeFailures(plugin, origin, documents.Failures);
-        return new Ingested(records, timer.ElapsedMilliseconds, counters.PrepareMs, counters.AppendMs);
+        return new Ingested(records, bodyChars, timer.ElapsedMilliseconds, counters.PrepareMs, counters.AppendMs);
     }
 
     /// <summary>Each FormKey more than one of the plugin's records holds, with their record types.</summary>
