@@ -29,6 +29,10 @@ public interface ISourceAdapter
     /// none for a folder that is no mod source. Why, when it cannot be listed.</summary>
     Answer<IReadOnlyList<string>, SourceFailure> PluginsWithPluginSourceIn(string modSource);
 
+    /// <summary>The plugin source of <paramref name="modSource"/>: the folder <see cref="PluginsWithPluginSourceIn"/> lists, there or
+    /// not.</summary>
+    string PluginSourceIn(string modSource);
+
     /// <summary>Why the plugin's source does not read though its mod is a source mod: no folder, twin folders, or an unlistable plugin
     /// source. Null when it reads, and when its mod is not a source mod.</summary>
     SourceFailure? WhySourceDoesNotRead(RegisteredPlugin plugin);

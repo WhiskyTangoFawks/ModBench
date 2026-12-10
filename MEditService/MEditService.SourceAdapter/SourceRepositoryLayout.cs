@@ -99,9 +99,12 @@ internal sealed class SourceRepositoryLayout(string sourceFolder, GameRelease re
     internal static IReadOnlyList<string> TreesNamedIn(string sourceFolder, string pluginFileName) =>
         NamedIn(Path.Combine(sourceFolder, RootFolderName), pluginFileName);
 
+    /// <summary>The folder holding each plugin's plugin source in <paramref name="modSource"/>.</summary>
+    internal static string PluginSourceIn(string modSource) => Path.Combine(modSource, RootFolderName);
+
     /// <summary>Each folder of the mod's plugin source named as a plugin file.</summary>
     internal static IReadOnlyList<string> PluginsIn(string modSource) =>
-        [.. FoldersIn(Path.Combine(modSource, RootFolderName)).Where(name => PluginFileName.FaultOf(name, out _) == PluginFileNameFault.None)];
+        [.. FoldersIn(PluginSourceIn(modSource)).Where(name => PluginFileName.FaultOf(name, out _) == PluginFileNameFault.None)];
 
     private static List<string> NamedIn(string sources, string pluginFileName) =>
         [.. FoldersIn(sources).Where(name => name.Equals(pluginFileName, StringComparison.OrdinalIgnoreCase))];

@@ -1055,7 +1055,7 @@ public sealed class PluginSourceThatCannotBeListedTests : IDisposable
 
         Assert.Equal(LoadOrderState.Ready, Told().State);
         var unreadable = Assert.Single(Told().UnlistedPluginSources);
-        Assert.Equal([_unbuilt.ModFolderOf()], unreadable.Paths);
+        Assert.Equal([pluginSource], unreadable.Paths);
         Assert.Contains(pluginSource, unreadable.Reason, StringComparison.Ordinal);
         Assert.True(index.Queries.ResolveNames([new NameQuery(_handed.Name, _handed.Origin)]).Holds(out _, out _));
 

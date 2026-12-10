@@ -49,6 +49,8 @@ internal sealed class FakeSourceAdapter : ISourceAdapter
 
     public string? PluginSourceFolderOf(RegisteredPlugin plugin) => throw Unreached();
 
+    public string PluginSourceIn(string modSource) => throw Unreached();
+
     public SourceFailure? WhyGitCannotRun() => null;
 
     public IWriteSession WriteSessionOver(PluginProvider.FromMod provider, GameRelease release, IReadOnlyList<DocumentChange> held) =>

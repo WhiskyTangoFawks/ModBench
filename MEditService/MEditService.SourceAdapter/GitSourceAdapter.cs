@@ -27,6 +27,8 @@ public sealed class GitSourceAdapter(UnsavedDocuments unsaved, TimeProvider time
     public Answer<IReadOnlyList<string>, SourceFailure> PluginsWithPluginSourceIn(string modSource) =>
         SourceFailure.Answer(() => SourceRepository.IsSourceMod(modSource) ? SourceRepositoryLayout.PluginsIn(modSource) : []);
 
+    public string PluginSourceIn(string modSource) => SourceRepositoryLayout.PluginSourceIn(modSource);
+
     public SourceFailure? WhySourceDoesNotRead(RegisteredPlugin plugin) => SourceRepository.WhySourceDoesNotRead(plugin);
 
     public string? PluginSourceFolderOf(RegisteredPlugin plugin) =>

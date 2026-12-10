@@ -403,7 +403,7 @@ internal sealed class Indexer : IDisposable
     public PluginSourceListing PluginSource => Volatile.Read(ref _listing);
 
     private IReadOnlyList<UnreadableSource> UnlistedPluginSources =>
-        [.. PluginSource.Unlisted.Select(unlisted => new UnreadableSource(unlisted.Reason, [unlisted.Source.Folder]))];
+        [.. PluginSource.Unlisted.Select(unlisted => new UnreadableSource(unlisted.Reason, [_source.PluginSourceIn(unlisted.Source.Folder)]))];
 
     // Polling, not the notification port: this answers one caller's own bound, not every
     // subscriber, and every write already serializes through IndexWriteGate, so a short poll
