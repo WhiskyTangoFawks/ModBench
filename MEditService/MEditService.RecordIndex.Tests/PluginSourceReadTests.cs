@@ -2078,17 +2078,20 @@ public sealed class UnsavedDocumentTests : IDisposable
     }
 
     [Fact]
-    public void AHandOverThatValidatesCleanly_LeavesAFailureTheCheckSet()
+    public void AHandOverAfterAFailedCheck_TriesTheCheckAgain()
     {
+        var race = _index.DocumentOf(_race, _compiledPlugin.Key);
         _notifications.FaultsOn = notification => notification is RowsChangedNotification;
         _compiledPlugin.HandEdit(_index.DocumentOf(_npc, _compiledPlugin.Key), "\"CompiledPluginNpc\"", "\"EditedOnDisk\"");
         _index.SignalChange();
         Waits.Reached(() => _index.Status.State == LoadOrderState.Failed, "the check's failed status");
-
         _notifications.FaultsOn = null;
+        _compiledPlugin.HandEdit(race, "\"PresentRace\"", "\"EditedUnsignalled\"");
+
         Hand(new DocumentChange(_file, Typed("\"EditedOnDisk\"", "\"TypedUnsaved\"")));
 
-        Assert.Equal(LoadOrderState.Failed, _index.Status.State);
+        Waits.Reached(() => _index.Status is { State: LoadOrderState.Ready, Validating: false }, "the retried check's status");
+        Assert.Equal("EditedUnsignalled", _index.CopyIn(_race, _compiledPlugin.Key)?.EditorId);
     }
 }
 
