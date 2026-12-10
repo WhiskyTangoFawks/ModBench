@@ -45,8 +45,6 @@ public static class RecordTextCodec
 
     private sealed record Produced(string Text, IMajorRecordGetter? ReadAs = null);
 
-    // The reader takes the raw flags value alone and the codec writes every view beside it, so a document
-    // that omits a view is the record.
     private static string? WhyNotAProducedRecord(string text, GameRelease gameRelease, string? recordType) =>
         WhyNotProduced(
             text,
@@ -54,10 +52,7 @@ public static class RecordTextCodec
             source =>
             {
                 var record = Deserialize(source, gameRelease, recordType);
-                var produced = Document.Parse(SerializeToText(record, gameRelease));
-                var written = Document.Parse(source);
-                var omitted = RecordHeaderFlags.ViewsOf(record.Registration.GetterType, gameRelease).Where(view => written.At(view) is null);
-                return new Produced(omitted.Aggregate(produced, (document, view) => document.Without(view)).Text, record);
+                return new Produced(SerializeToText(record, gameRelease), record);
             },
             NoIdentityMembers);
 
