@@ -682,14 +682,19 @@ export function fakeInstanceAdapter(reading: InstanceReading = readingFixture(),
         stayed: held.flatMap(({ entry, folder }) => { const why = whys.get(folder.path); return why === undefined ? [] : [{ entry, why }]; }),
       };
     },
-    trashFilesIn: (folder, paths, _trash, asPaths) => {
+    trashFilesIn: async (folder, paths, trash, asPaths) => {
       const call: AdapterCall = { verb: 'trashFilesIn', folder, paths, ...asPaths !== undefined && { asPaths } };
       calls.push(call);
       const refusal = answers.refusals?.(call);
-      return Promise.resolve(paths.flatMap((path) => {
+      const refused = paths.flatMap((path) => {
         const why = reachesOut(path) ? `Not a file or folder of "${folder}": "${path}"` : refusal;
         return why === undefined ? [] : [{ path, why }];
-      }));
+      });
+      const at = new Map(paths.filter((path) => !refused.some((one) => one.path === path))
+        .map((path) => [join(folder, asPaths?.get(path) ?? path), path]));
+      if (at.size === 0) return refused;
+      const left = await trash([...at.keys()]).catch((err: unknown) => [...at.keys()].map((path) => ({ path, why: errorMessage(err) })));
+      return [...refused, ...left.map(({ path, why }) => ({ path: at.get(path) ?? path, why }))];
     },
     writeFilesIn: (folder, files) =>
       write({ verb: 'writeFilesIn', folder, files }, () => {

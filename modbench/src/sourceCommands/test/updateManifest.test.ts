@@ -654,7 +654,7 @@ describe('update manifest', () => {
       it.each([
         ['its name gives it no folder', () => ({ modFolderPath: () => Promise.resolve(undefined) }), 'its name gives it no folder'],
         ['git cannot list its source folder', () => ({ unheldFolderValue: () => Promise.reject(new Error('fatal: not a git repository')) }), 'a file could not be read: fatal: not a git repository'],
-        ['its mod folder\'s manifest can no longer be read once the update began', () => ({
+        ['its mod folder\'s manifest cannot be read once the update began', () => ({
           gameRelease: async () => {
             for (const name of ['one', 'two']) await writeFile(join(modsDir, 'ModB', `${name}.manifest.json`), '{}');
             return 'Fallout4';

@@ -26,9 +26,8 @@ interface SubmoduleEntry { readonly name: string; readonly url: string; readonly
 // Why a source mod's entry is not written, and whether the entry it has stays.
 interface EntryNote { readonly note: string; readonly keepsEntry: boolean }
 
-// git reads one repository's remotes a call, so one call to git runs every folder's reads in its own shell. Each line of
-// the input is a folder, escaped for printf's %b. Each answer is three fields, each ended by a NUL: `url`, the remote's
-// URL and the branch checked out; `none`; or `unread` and git's reason. The remote is `origin`, else the first by name.
+// git reads one repository's remotes a call, so one git call reads every folder's in its shell. Input: a folder a
+// line, escaped for printf's %b. The remote is `origin`, else the first by name.
 const REMOTES_SCRIPT = String.raw`unread() { printf 'unread\0%s\0\0' "$(git -C "$folder" "$@" 2>&1 >/dev/null)"; exit 0; }
 while IFS= read -r line; do
   folder=$(printf '%b/' "$line")

@@ -1,8 +1,8 @@
 namespace MEditService.TestSupport;
 
-/// <summary>An instance repository that pins a submodule at <c>source/&lt;name&gt;</c>, checked out nowhere, and the
-/// submodule's remote. Another of another name in the same root pins a second submodule in the same instance repository. A
-/// class that makes one runs in its assembly's process environment collection.</summary>
+/// <summary>An instance repository pinning a submodule at <c>source/name</c>, checked out nowhere, and its remote;
+/// another of another name pins a second there. A class that makes one runs in its assembly's process environment
+/// collection.</summary>
 public sealed class PinnedSubmodule : IDisposable
 {
     private readonly (string Variable, string? Was)[] _environment;

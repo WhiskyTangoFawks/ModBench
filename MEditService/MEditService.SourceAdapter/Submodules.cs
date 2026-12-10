@@ -61,11 +61,11 @@ internal static class Submodules
         }
     }
 
-    /// <summary>A submodule, by its path in the work tree that holds it, and whether git clones it, as its folder holds nothing.</summary>
+    // A submodule, by its path in the work tree that holds it, and whether git clones it, as its folder holds nothing.
     private sealed record Placed(Submodule Submodule, string Path, bool Clones);
 
-    /// <summary>What a submodule's repository holds once it is set: its HEAD, its branch, its remote's default branch and each
-    /// of its branches and its remote's by its tip; or why its clone failed.</summary>
+    // What a submodule's repository holds once it is set: its HEAD, its branch, its remote's default branch and each of
+    // its branches and its remote's by its tip; or why its clone failed.
     private sealed record State(string Status, string Head, string Branch, string OriginHead, IReadOnlyDictionary<string, string> Tips)
     {
         internal string? TipOf(string reference) => Tips.GetValueOrDefault(reference);
@@ -79,15 +79,14 @@ internal static class Submodules
                 .Select(tip => tip.Key[$"refs/remotes/{Origin}/".Length..])];
     }
 
-    /// <summary>Where a submodule detached at its pin lands: on <see cref="Branch"/>, made to track its remote's when
-    /// <see cref="Track"/>, or left detached saying why.</summary>
+    // Where a submodule detached at its pin lands: on its branch, made to track its remote's when Track, or left detached
+    // saying why.
     private sealed record Landing(string? LeftDetached, string? Branch = null, bool Track = false);
 
     private sealed record Outcome(Placed Placed, Answer<SubmoduleHead, SourceFailure> Answer, Landing? Landing = null);
 
-    // Runs body in each folder of the input's paths that holds a .git, in one call to git, so the shell git runs its
-    // aliases with is the one that runs it on every platform. Only the paths named: git submodule foreach walks every
-    // submodule of the index, and stops at one .gitmodules does not name.
+    // Runs body in each folder the input names that holds a .git, in one call to git, so git's own shell runs it on every
+    // platform. git submodule foreach would stop at a submodule .gitmodules does not name.
     private static string EachPath(string fields, string body) => $$"""
         tab=$(printf '\t')
         while IFS="$tab" read -r path {{fields}}; do

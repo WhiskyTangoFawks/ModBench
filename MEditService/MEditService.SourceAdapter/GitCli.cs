@@ -26,9 +26,8 @@ internal static class GitCli
         }
     }
 
-    /// <summary>Has git check out each submodule at <paramref name="folders"/> of the work tree <paramref name="superproject"/>
-    /// at the commit it pins, with each of <paramref name="settings"/>, and answers git's exit code: git stops at the first
-    /// that fails. Asks for no credentials, and stops when <paramref name="cancel"/> does.</summary>
+    /// <summary>Has git check out each submodule at <paramref name="folders"/> at its pin, with each of the settings, and
+    /// answers git's exit code: git stops at the first that fails. Asks for no credentials.</summary>
     internal static int UpdateSubmodules(
         string superproject, IReadOnlyList<string> folders, IEnumerable<(string Key, string Value)> settings, CancellationToken cancel)
     {

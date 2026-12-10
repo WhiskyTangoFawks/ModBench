@@ -12,9 +12,8 @@ export function spliceDownloadedFileMeta(
   return putIfChanged(downloadedFileMetadataPath(downloadsDir, name), edit, { ifMissing: '' });
 }
 
-/** Moves the `.meta` of each downloaded file `names` holds to the trash in one call, and removes a write of one a crash
- *  left behind. Under each `.meta`'s own lock, so no write in flight loses its temp. Answers why each that stayed did, by
- *  name. */
+// Trashes the `.meta` of each of `names` in one call, and removes a write a crash left behind. Under each `.meta`'s
+// lock, so no write in flight loses its temp. Answers why each that stayed did.
 function trashDownloadedFilesMeta(downloadsDir: string, names: readonly string[], trash: MoveToTrash): Promise<ReadonlyMap<string, string>> {
   const named = new Map(names.map((name) => [downloadedFileMetadataPath(downloadsDir, name), name]));
   const [first] = named.keys();

@@ -11,6 +11,7 @@ import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { fakeInstanceAdapter, modFoldersIn, readingFixture, repositoriesOf, type AdapterCall, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { sourceCommands } from '../sourceCommands';
 import { recordingSteps } from '../../test/support/recordingSteps';
+import { NO_TRASH } from '../../test/support/trashFake';
 import { manifestIn, manifestText, writeManifestIn, type Manifest } from '../../manifestAdapter/manifestAdapter';
 import type { Message } from '../../ports/phrase';
 import { isRefused, type ModToVersionInGit } from '../../client';
@@ -160,7 +161,7 @@ describe('sourceCommands versionInGit', () => {
       { repositoryOnDisk: true, ...answers },
     );
     const versioned = (client: InMemoryMEditClient, fake: ReturnType<typeof over>, mods: string[], commit = true) =>
-      sourceCommands({ client, adapter: fake.adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).versionInGit(mods, wholeFolder(commit));
+      sourceCommands({ client, adapter: fake.adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: NO_TRASH }).versionInGit(mods, wholeFolder(commit));
 
     it('lets the folder into the repository, sends the mod\'s manifest to the trash, then commits the folder as Init <mod>, handing mEdit nothing', async () => {
       await modWithManifest('ModC');
