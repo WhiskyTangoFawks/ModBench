@@ -45,7 +45,7 @@ internal sealed class FailingQueries(StoreRebuildRefused? rebuildRefusal = null,
     public Answer<IReadOnlyList<RecordCopyStates>, IndexRefused> GetCopyStates(
         IReadOnlyList<string> formKeys, PluginAddress? plugin, CancellationToken cancel) => throw Failed();
 
-    public Answer<PluginIndexedState, IndexRefused> GetPluginIndexedAsOnDisk(PluginAddress plugin) => throw Failed();
+    public Answer<IReadOnlyList<PluginIndexedState>, IndexRefused> GetPluginsIndexedAsOnDisk(IReadOnlyCollection<PluginAddress> plugins) => throw Failed();
     public Answer<IReadOnlyList<IndexOfPlugin>, IndexRefused> GetPluginsIndexing() => throw Failed();
     public Answer<IReadOnlyList<PluginRecordTypeCount>, IndexRefused> GetPluginRecordTypes(
         PluginAddress plugin, CancellationToken cancel) => throw Failed();

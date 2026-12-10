@@ -839,9 +839,9 @@ class HttpMEditClient implements MEditClient {
     return this.read('GET /plugins/diagnoses', (api, signal) => api.GET('/plugins/diagnoses', { signal }), (data) => data ?? [], { token });
   }
 
-  getPluginIndexing({ name: plugin, origin }: PluginAddress, token?: ReadCancellation): Promise<PluginIndexedState | ReadFailed> {
-    return this.read(`getPluginIndexing(${plugin})`, (api, signal) => api.GET('/plugins/{plugin}/indexed-as-on-disk', {
-      params: { path: { plugin }, query: { origin } }, signal,
+  getPluginIndexing(plugins: readonly PluginAddress[], token?: ReadCancellation): Promise<PluginIndexedState[] | ReadFailed> {
+    return this.read(`getPluginIndexing(${plugins.length} plugins)`, (api, signal) => api.POST('/plugins/indexed-as-on-disk', {
+      body: { plugins: [...plugins] }, signal,
     }), noBodyFails, { token });
   }
 

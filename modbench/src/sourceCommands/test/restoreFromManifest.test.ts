@@ -690,6 +690,7 @@ describe('restore from manifest', () => {
   describe('before a source mod', () => {
     const MODS = ['ModA', 'ModB', 'ModC'].map((name) => ({ kind: 'mod', name, enabled: true }) as const);
     const C_ESP = { origin: { kind: 'mod', name: 'ModC' }, name: 'C.esp' } as const;
+    const C_AT_MODC = { name: 'C.esp', origin: 'ModC' };
     beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }); });
     afterEach(() => { vi.useRealTimers(); });
 
@@ -709,14 +710,14 @@ describe('restore from manifest', () => {
 
     it('waits until the record index holds the plugins of each mod restored before it', async () => {
       const { restore, client } = await aSourceModAfterTwoMods();
-      client.setQueryAnswer('getPluginIndexing', { state: 'NotYet' });
+      client.setQueryAnswer('getPluginIndexing', [{ plugin: C_AT_MODC, state: 'NotYet' }]);
       let ended = false;
 
       const outcome = restore(['ModA', 'ModB', 'ModC']).finally(() => { ended = true; });
       await waiting(client);
       await vi.advanceTimersByTimeAsync(1_000);
       const endedBeforeIndexed = ended;
-      client.setQueryAnswer('getPluginIndexing', { state: 'AsOnDisk' });
+      client.setQueryAnswer('getPluginIndexing', [{ plugin: C_AT_MODC, state: 'AsOnDisk' }]);
       holdsLoadOrder(client);
 
       expect([endedBeforeIndexed, (await outcome).landed.map(({ mod }) => mod)]).toEqual([false, ['ModC', 'ModB', 'ModA']]);
@@ -724,7 +725,7 @@ describe('restore from manifest', () => {
 
     it.each([
       ['is not answered of by mEdit', { failed: 'timed-out', cause: 'mEdit cannot say.' } as const, 0, 'was restored, but plugin C.esp (mEdit cannot say.)'],
-      ['could not be read by mEdit', { state: 'ReadFailed', reason: 'C.esp is not a plugin.' } as const, 0, 'was restored, but plugin C.esp could not be read: C.esp is not a plugin.'],
+      ['could not be read by mEdit', [{ plugin: C_AT_MODC, state: 'ReadFailed' as const, reason: 'C.esp is not a plugin.' }], 0, 'was restored, but plugin C.esp could not be read: C.esp is not a plugin.'],
     ])('names a mod whose plugin %s, and restores the source mod after it', async (_case, indexing, wait, reason) => {
       const { restore, client } = await aSourceModAfterTwoMods();
       client.setQueryAnswer('getPluginIndexing', indexing);
@@ -740,7 +741,7 @@ describe('restore from manifest', () => {
 
     it('ends the wait for the record index when a cancel aborts its signal, naming no plugin', async () => {
       const { restore, client } = await aSourceModAfterTwoMods();
-      client.setQueryAnswer('getPluginIndexing', { state: 'NotYet' });
+      client.setQueryAnswer('getPluginIndexing', [{ plugin: C_AT_MODC, state: 'NotYet' }]);
       const cancel = new AbortController();
 
       const outcome = restore(['ModA', 'ModB', 'ModC'], { signal: cancel.signal });
@@ -759,7 +760,7 @@ describe('restore from manifest', () => {
       await waiting(client);
       await vi.advanceTimersByTimeAsync(1_000);
       const endedBeforeIndexed = ended;
-      client.setQueryAnswer('getPluginIndexing', { state: 'AsOnDisk' });
+      client.setQueryAnswer('getPluginIndexing', [{ plugin: C_AT_MODC, state: 'AsOnDisk' }]);
       holdsLoadOrder(client);
 
       expect([endedBeforeIndexed, (await outcome).refused]).toEqual([false, []]);
@@ -767,7 +768,7 @@ describe('restore from manifest', () => {
 
     it('waits on no mod before a mod that is not a source mod', async () => {
       const { restore, client } = await aSourceModAfterTwoMods();
-      client.setQueryAnswer('getPluginIndexing', { state: 'NotYet' });
+      client.setQueryAnswer('getPluginIndexing', [{ plugin: C_AT_MODC, state: 'NotYet' }]);
 
       const outcome = await restore(['ModB', 'ModC']);
 

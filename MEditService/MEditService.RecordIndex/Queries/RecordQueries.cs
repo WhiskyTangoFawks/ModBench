@@ -605,8 +605,8 @@ internal sealed class RecordQueries(
 
     public Answer<IReadOnlyList<IndexOfPlugin>, IndexRefused> GetPluginsIndexing() => _answer.Of(_index.IndexOfPlugins);
 
-    public Answer<PluginIndexedState, IndexRefused> GetPluginIndexedAsOnDisk(PluginAddress plugin) =>
-        _answer.Of(() => _index.IndexedState(plugin));
+    public Answer<IReadOnlyList<PluginIndexedState>, IndexRefused> GetPluginsIndexedAsOnDisk(IReadOnlyCollection<PluginAddress> plugins) =>
+        _answer.Of(() => _index.IndexedStates(plugins));
 
     // A plugin the record index has not reached holds no record yet, so every link into it would read as a
     // missing record.
