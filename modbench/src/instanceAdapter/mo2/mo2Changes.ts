@@ -22,12 +22,12 @@ import { entryNotFound, type DownloadedFileMark, InstanceAdapter, PluginOrderCha
 import { downloadedFileMetadataPath, downloadedFilePath, everyModlistFile, pluginOrderFiles, settingsFile, sortingRuleFilePaths } from './layout';
 import { parseModlist } from './codecs/modlistText';
 import { addLoadAfter } from '../../sortingRules/lootMetadata';
-import { currentDownloadsDir, entryKey, folderHolding, listedAs, newModFolder, metaGameOfDomain, refuseFolderTaken, type Mo2Context } from './mo2Context';
+import { currentDownloadsDir, entryKey, folderHolding, listedAs, modFoldersAmong, newModFolder, metaGameOfDomain, refuseFolderTaken, type Mo2Context } from './mo2Context';
 import { readPluginsProvided, type ReadingSource } from '../instanceReading';
 import { toldAfter } from '../../repositoriesLib/writesTold';
 
 type Mo2Changes = Pick<InstanceAdapter,
-  | 'changePluginOrder' | 'changePluginOrderOverProvided' | 'createModFolder' | 'renameModFolder' | 'trashEntryFolder' | 'markDownloadedFile' | 'writeNexusFileInfo'
+  | 'changePluginOrder' | 'changePluginOrderOverProvided' | 'createModFolder' | 'renameModFolder' | 'trashEntryFolders' | 'markDownloadedFile' | 'writeNexusFileInfo'
   | 'putDownloadedFile' | 'copyDownloadedFile' | 'trashDownloadedFile' | 'selectProfile' | 'changeUserlist' | 'changeMasterlist'>;
 
 async function heldDownloadedFile(context: Mo2Context, name: string): Promise<{ downloadsDir: string; file: string } | undefined> {
@@ -172,11 +172,15 @@ export function mo2Changes(context: Mo2Context, source: ReadingSource): Mo2Chang
       await rename(holding.path, target);
     },
 
-    async trashEntryFolder(entry, trash) {
-      const folder = await folderHolding(context, entry);
-      if (folder === undefined) return false;
-      await trashAll(trash, [folder.path]);
-      return true;
+    async trashEntryFolders(entries, trash) {
+      const folders = await modFoldersAmong(context);
+      const held = entries.flatMap((entry) => { const folder = folders?.holding(entry); return folder === undefined ? [] : [{ entry, path: folder.path }]; });
+      if (held.length === 0) return { trashed: [], stayed: [] };
+      const whys = new Map((await trash([...new Set(held.map(({ path }) => path))])).map(({ path, why }) => [path, why]));
+      return {
+        trashed: held.filter(({ path }) => !whys.has(path)).map(({ entry }) => entry),
+        stayed: held.flatMap(({ entry, path }) => { const why = whys.get(path); return why === undefined ? [] : [{ entry, why }]; }),
+      };
     },
 
     async markDownloadedFile(name, mark) {

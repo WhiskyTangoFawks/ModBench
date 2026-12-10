@@ -7,7 +7,7 @@ import { recordingReporter } from '../../test/support/surfacingDoubles';
 import { settled } from '../../test/support/eventually';
 
 describe('trashSetAsideOn — scripts.md, Writing, story 8: a file a make replaced goes to the trash', () => {
-  it('trashes each file mEdit names as set aside, where it was set aside', async () => {
+  it('trashes every file mEdit names as set aside in one call, where it was set aside', async () => {
     const client = new InMemoryMEditClient();
     const instance = fakeInstanceAdapter();
     const reporter = recordingReporter();
@@ -16,28 +16,25 @@ describe('trashSetAsideOn — scripts.md, Writing, story 8: a file a make replac
     client.setAside({ folder: '/mods/Patch', paths: ['.medit_tmp_replaced_a/Patch.esp', '.medit_tmp_replaced_b/patch.ESP'] });
 
     await settled(() => expect(instance.calls).toEqual([
-      { verb: 'trashFileIn', folder: '/mods/Patch', relativePath: '.medit_tmp_replaced_a/Patch.esp' },
-      { verb: 'trashFileIn', folder: '/mods/Patch', relativePath: '.medit_tmp_replaced_b/patch.ESP' },
+      { verb: 'trashFilesIn', folder: '/mods/Patch', paths: ['.medit_tmp_replaced_a/Patch.esp', '.medit_tmp_replaced_b/patch.ESP'] },
     ]));
     expect(reporter.reports).toEqual([]);
   });
 
-  it('names a file the trash did not take, where it stays and why, and trashes the rest', async () => {
+  it('names each file the trash did not take, where it stays and why', async () => {
     const client = new InMemoryMEditClient();
-    const refused = '.medit_tmp_replaced_a/Patch.esp';
-    const instance = fakeInstanceAdapter(undefined, {
-      refusals: (call) => (call.verb === 'trashFileIn' && call.relativePath === refused ? 'the trash is full' : undefined),
-    });
+    const instance = fakeInstanceAdapter(undefined, { refusals: (call) => (call.verb === 'trashFilesIn' ? 'the trash is full' : undefined) });
     const reporter = recordingReporter();
     trashSetAsideOn({ client, adapter: instance.adapter, trash: vi.fn(), reporter });
+    const paths = ['.medit_tmp_replaced_a/Patch.esp', '.medit_tmp_replaced_b/Other.esp'];
 
-    client.setAside({ folder: '/mods/Patch', paths: [refused, '.medit_tmp_replaced_b/Other.esp'] });
+    client.setAside({ folder: '/mods/Patch', paths });
 
-    await settled(() => expect(instance.calls).toHaveLength(2));
-    expect(reporter.reports).toEqual([{
+    await settled(() => expect(reporter.reports).toHaveLength(2));
+    expect(reporter.reports).toEqual(paths.map((path) => ({
       severity: 'error',
-      message: `Moving Patch.esp, which a Modbench script replaced, to the trash did not finish. It was at ${join('/mods/Patch', refused)}.`,
+      message: `Moving ${path.split('/')[1] ?? ''}, which a Modbench script replaced, to the trash did not finish. It was at ${join('/mods/Patch', path)}.`,
       detail: 'the trash is full',
-    }]);
+    })));
   });
 });

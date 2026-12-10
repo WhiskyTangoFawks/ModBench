@@ -90,7 +90,7 @@ async function over({ files = {}, manifests = {}, answers = {}, sourceFolders = 
 const folderOf = (mod: string): string => join(modsDir, mod);
 
 const writes = (calls: readonly AdapterCall[]): AdapterCall[] =>
-  calls.filter(({ verb }) => ['writeFilesIn', 'trashFileIn', 'writeInstalledFrom'].includes(verb));
+  calls.filter(({ verb }) => ['writeFilesIn', 'trashFilesIn', 'writeInstalledFrom'].includes(verb));
 
 describe('restore from manifest', () => {
   const heldWholeSetup = () => over({
@@ -129,7 +129,7 @@ describe('restore from manifest', () => {
     const entry = (path: string) => ({ kind: 'entry', downloadedFile: '/downloads/ModA.7z', entry: path });
     expect(writes(fake.calls)).toEqual([
       { verb: 'writeFilesIn', folder: folderOf('ModA'), files: [{ path: 'b.nif', from: entry('b.nif') }, { path: 'c.nif', from: entry('Data/c.nif') }] },
-      { verb: 'trashFileIn', folder: folderOf('ModA'), relativePath: 'mine.txt' },
+      { verb: 'trashFilesIn', folder: folderOf('ModA'), paths: ['mine.txt'] },
       { verb: 'writeInstalledFrom', folder: folderOf('ModA'), packages: [{ name: 'ModA.7z' }] },
     ]);
     expect(outcome).toEqual({ landed: [{ mod: 'ModA', written: ['b.nif', 'c.nif'], namedByNoLine: ['mine.txt'] }], refused: [] });
@@ -205,7 +205,7 @@ describe('restore from manifest', () => {
 
     expect(writes(fake.calls)).toEqual([
       { verb: 'writeFilesIn', folder: folderOf('ModA'), files: [{ path: 'b.nif.mohidden', from: { kind: 'entry', downloadedFile: '/downloads/ModA.7z', entry: 'b.nif' } }] },
-      { verb: 'trashFileIn', folder: folderOf('ModA'), relativePath: 'b.nif' },
+      { verb: 'trashFilesIn', folder: folderOf('ModA'), paths: ['b.nif'] },
       { verb: 'writeInstalledFrom', folder: folderOf('ModA'), packages: [{ name: 'ModA.7z' }] },
     ]);
   });
@@ -327,7 +327,7 @@ describe('restore from manifest', () => {
 
   it.each<[string, InstanceAnswers['refusals'], string]>([
     ['a file could not be written', refusing('writeFilesIn', 'EROFS'), 'was not finished: EROFS. Restoring it again finishes it.'],
-    ['the trash refused a file', refusing('trashFileIn', 'EBUSY'), "was not finished: 'mine.txt' could not be moved to the trash: EBUSY. Restoring it again finishes it."],
+    ['the trash refused a file', refusing('trashFilesIn', "'mine.txt' could not be moved to the trash: EBUSY"), "was not finished: 'mine.txt' could not be moved to the trash: EBUSY. Restoring it again finishes it."],
   ])('names a mod not finished when %s', async (_case, refusals, reason) => {
     const { restore } = await over({
       files: { ModA: { 'b.nif': EDITED, 'mine.txt': 'M' } }, manifests: { ModA: fromTheZip({ 'b.nif': HB }) },
@@ -539,7 +539,7 @@ describe('restore from manifest', () => {
         const entry = { kind: 'entry', downloadedFile: '/downloads/ModA.7z', entry: 'a.nif' };
         expect(writes(fake.calls).filter((call) => 'folder' in call && call.folder === source())).toEqual([
           { verb: 'writeFilesIn', folder: source(), files: [{ path: 'a.nif', from: entry }] },
-          { verb: 'trashFileIn', folder: source(), relativePath: 'B.nif' },
+          { verb: 'trashFilesIn', folder: source(), paths: ['B.nif'] },
         ]);
         expect([client.calls.map(({ method }) => method), outcome.refused]).toEqual([['cloneSubmodules', ...BUILT_AND_SWAPPED], []]);
       });
@@ -575,7 +575,7 @@ describe('restore from manifest', () => {
         await restore(['ModA']);
 
         expect(writes(fake.calls).filter((call) => 'folder' in call && call.folder === source()))
-          .toEqual(trashed.map((relativePath) => ({ verb: 'trashFileIn', folder: source(), relativePath })));
+          .toEqual(trashed.length === 0 ? [] : [{ verb: 'trashFilesIn', folder: source(), paths: trashed }]);
       });
 
       type Arranged = Awaited<ReturnType<typeof sourceMod>>;

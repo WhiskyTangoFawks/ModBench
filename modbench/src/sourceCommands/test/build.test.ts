@@ -388,7 +388,7 @@ describe('sourceCommands build, in mod order', () => {
 
     const outcome = await sourceCommands({ client, adapter: fake.adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: NO_TRASH }).build(['ModA']);
 
-    expect([outcome, fake.calls.filter(({ verb }) => verb === 'trashFileIn'), await recorded('ModA')])
+    expect([outcome, fake.calls.filter(({ verb }) => verb === 'trashFilesIn'), await recorded('ModA')])
       .toEqual([{ landed: [{ ...landedOf('ModA'), refused, failure: 'The build stopped after its step 1, which refused a file.' }], refused: [] }, [], before]);
   });
 
@@ -423,9 +423,9 @@ describe('sourceCommands build, in mod order', () => {
       const client = new InMemoryMEditClient();
       const fake = fakeInstanceAdapter(readingFixture({ modFolders: modFoldersIn(join(folders.root, 'mods'), 'ModA'), sourceModFolders: repositoriesOf(folders.sources) }));
       const log: unknown[] = [];
-      const adapter = { ...fake.adapter, trashFileIn: (...[folder, path, trash, asPath]: Parameters<typeof fake.adapter.trashFileIn>) => {
-        log.push({ trashed: path, in: folder, as: asPath });
-        return fake.adapter.trashFileIn(folder, path, trash, asPath);
+      const adapter = { ...fake.adapter, trashFilesIn: (...[folder, paths, trash, asPaths]: Parameters<typeof fake.adapter.trashFilesIn>) => {
+        log.push({ trashed: paths, in: folder, as: asPaths });
+        return fake.adapter.trashFilesIn(folder, paths, trash, asPaths);
       } };
       client.setCommandHandler('build', (mods: readonly BuildMod[]) => {
         log.push({ step: mods[0]?.step });
@@ -435,18 +435,18 @@ describe('sourceCommands build, in mod order', () => {
       return { outcome, log };
     };
 
-    it('has mEdit decompile once, then sends each plugin source folder mEdit moved aside to the trash as the path it had', async () => {
+    const trashedAsHad = () => ({ trashed: ASIDE.map(({ aside }) => aside), in: folders.sources.ModA, as: new Map(ASIDE.map(({ aside, path }) => [aside, path])) });
+
+    it('has mEdit decompile once, then sends every plugin source folder mEdit moved aside to the trash in one call, each as the path it had', async () => {
       const { log } = await decompiling({ landed: [{ ...builtOf('ModA'), replaced: ASIDE }], refused: [] });
 
-      expect(log).toEqual([
-        { step: { decompile: ['A.esp', 'B.esp'] } }, ...ASIDE.map(({ aside, path }) => ({ trashed: aside, in: folders.sources.ModA, as: path })),
-      ]);
+      expect(log).toEqual([{ step: { decompile: ['A.esp', 'B.esp'] } }, trashedAsHad()]);
     });
 
     it('sends what mEdit moved aside to the trash though the decompile then stopped', async () => {
       const { log, outcome } = await decompiling({ landed: [{ ...builtOf('ModA'), replaced: ASIDE, failure: 'The build stopped at its decompile.' }], refused: [] });
 
-      expect([log.slice(1), outcome]).toEqual([ASIDE.map(({ aside, path }) => ({ trashed: aside, in: folders.sources.ModA, as: path })), { landed: [{ ...landedOf('ModA'), failure: 'The build stopped at its decompile.' }], refused: [] }]);
+      expect([log.slice(1), outcome]).toEqual([[trashedAsHad()], { landed: [{ ...landedOf('ModA'), failure: 'The build stopped at its decompile.' }], refused: [] }]);
     });
 
     it('sends nothing to the trash and refuses the mod when mEdit refuses it (commands.md, An item that cannot proceed writes nothing)', async () => {
