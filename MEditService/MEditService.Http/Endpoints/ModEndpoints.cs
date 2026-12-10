@@ -27,6 +27,16 @@ internal static class ModEndpoints
             .ProducesProblem(500)
             .ProducesProblem(503);
 
+        app.MapPost("/build/read-back-source", ReadBackSource)
+            .WithName("ReadBackBuildSource")
+            .WithTags("Mods")
+            .WithDescription(
+                "After a build's command step, reads back the plugin source the mod's source folder holds, as the mod's, and answers once " +
+                "the record index holds it, so the next step sees what the step's program wrote. The failure says why it does not hold it.")
+            .Produces<SourceReadBack>()
+            .ProducesProblem(400)
+            .ProducesProblem(500);
+
         app.MapPost("/version-in-git", VersionInGit)
             .WithName("VersionInGit")
             .WithTags("Mods")
@@ -63,6 +73,13 @@ internal static class ModEndpoints
             .ProducesProblem(500);
 
         return app;
+    }
+
+    internal static async Task<IResult> ReadBackSource(ReadBackSourceRequest req, BuildModHandler buildModHandler, CancellationToken cancel)
+    {
+        if (string.IsNullOrWhiteSpace(req.Mod) || string.IsNullOrWhiteSpace(req.SourceFolder))
+            return EndpointMapping.BadRequest("A read-back needs a mod and its source folder.");
+        return Results.Ok(new SourceReadBack(await buildModHandler.ReadBackSourceAsync(req.Mod, req.SourceFolder, cancel)));
     }
 
     internal static IResult SourceFolderMoveChanges(SourceFolderMoveChangesRequest req, SourceFolderMoveChangesHandler move, ILoggerFactory loggerFactory)
@@ -138,6 +155,12 @@ internal static class FolderPaths
         paths.All(path => path is not null && !path.Contains('\\', StringComparison.Ordinal) && !Path.IsPathRooted(path)
             && path.Split('/').All(segment => !string.IsNullOrWhiteSpace(segment) && segment is not ("." or "..")));
 }
+
+/// <summary>A mod and the source folder a build's command step ran on.</summary>
+internal sealed record ReadBackSourceRequest(string Mod, string SourceFolder);
+
+/// <summary>Null once the record index holds the plugin source read back; otherwise why not.</summary>
+internal sealed record SourceReadBack(string? Failure);
 
 /// <summary>The mods to build with the instance's facts (ADR-0013): the exclusion mark, and the archive variants, if any.</summary>
 internal sealed record BuildRequest(IReadOnlyList<BuildModRequest> Mods, string ExclusionMark, ArchiveVariantsRequest? Archives);

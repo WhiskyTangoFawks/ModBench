@@ -343,6 +343,9 @@ export interface MEditClient {
   // commands.md, A selection is one gesture, and each item lands on its own. A WriteRefused is the
   // call itself refused, with nothing written.
   build(mods: readonly BuildMod[], facts: BuildFacts): Promise<BuildOutcome | WriteRefused>;
+  // source.md, Build, stories 18 and 23: settles once mEdit holds the plugin source of `sourceFolder` as `mod`'s, as a
+  // command step's program left it. Undefined when it does; why not, when it does not.
+  readBackSource(mod: string, sourceFolder: string): Promise<string | undefined | WriteRefused>;
   // ADR-0022: each submodule cloned at its pin, or named with why it was not.
   cloneSubmodules(submodules: readonly Submodule[]): Promise<SubmodulesCloned | WriteRefused>;
   // ADR-0022: each file's load flags set or cleared in place, no other byte changed.

@@ -14,7 +14,8 @@ internal sealed class HeldWrites(IQueries index, LoadOrderHolder loadOrder, ILog
         if (await WhyNotHeld(written, cancel).ConfigureAwait(false) is { } unread) Unread(unread);
     }
 
-    private async Task<string?> WhyNotHeld(IReadOnlyList<HandedPlugin>? written, CancellationToken cancel) =>
+    /// <summary>Null once the record index holds <paramref name="written"/>, otherwise why not, for the writer to answer.</summary>
+    internal async Task<string?> WhyNotHeld(IReadOnlyList<HandedPlugin>? written, CancellationToken cancel) =>
         written is { Count: 0 } ? null : await index.Hold(written, cancel).ConfigureAwait(false);
 
     /// <summary>A write about to touch the disk, as <see cref="IQueries.Writing"/>, of the plugins <paramref name="named"/>.</summary>
