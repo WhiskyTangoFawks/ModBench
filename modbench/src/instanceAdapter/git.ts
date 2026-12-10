@@ -65,19 +65,20 @@ function writtenBy(folder: string, args: readonly string[], ownIndex: boolean): 
   return writes(args.slice(at + 1), folder, gitDir, ownIndex ? [] : gitDir);
 }
 
+function naming(folder: string, args: readonly string[], ownIndex: boolean): void {
+  const written = writtenBy(folder, args, ownIndex);
+  if (written.length > 0) nameWrites(written);
+}
+
 function gitWith(env: NodeJS.ProcessEnv | undefined, ownIndex: boolean): { git: Git; gitFed: GitFed } {
   const options = env === undefined ? OPTIONS : { ...OPTIONS, env };
-  const naming = (folder: string, args: readonly string[]): void => {
-    const written = writtenBy(folder, args, ownIndex);
-    if (written.length > 0) nameWrites(written);
-  };
   return {
     git: async (folder, ...args) => {
-      naming(folder, args);
+      naming(folder, args, ownIndex);
       return (await execFileAsync('git', ['-C', folder, ...args], options)).stdout;
     },
     gitFed: (folder, input, ...args) => {
-      naming(folder, args);
+      naming(folder, args, ownIndex);
       return fed(execFileAsync('git', ['-C', folder, ...args], options), input);
     },
   };
@@ -100,5 +101,7 @@ export const gitStagingInto = (index: string): { git: Git; gitFed: GitFed } => g
 export const gitWritingInto = (objects: string): { git: Git; gitFed: GitFed } => gitWith({ ...process.env, GIT_OBJECT_DIRECTORY: objects }, false);
 
 /** What git answers in `folder` handed `input`, byte for byte. */
-export const gitFedBytes = (folder: string, input: string | Buffer, ...args: string[]): Promise<Buffer> =>
-  fed(execFileAsync('git', ['-C', folder, ...args], { ...OPTIONS, encoding: 'buffer' }), input);
+export function gitFedBytes(folder: string, input: string | Buffer, ...args: string[]): Promise<Buffer> {
+  naming(folder, args, false);
+  return fed(execFileAsync('git', ['-C', folder, ...args], { ...OPTIONS, encoding: 'buffer' }), input);
+}

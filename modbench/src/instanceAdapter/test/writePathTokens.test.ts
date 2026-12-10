@@ -466,7 +466,7 @@ describe('the MO2 adapter\'s path tokens', () => {
         await adapter.reading();
         return problems.held.get(join(root, file));
       };
-      return { root, shown };
+      return { root, shown, problems };
     }
 
     const unfiltered = (holders: string, remedy: string) =>
@@ -513,24 +513,34 @@ describe('the MO2 adapter\'s path tokens', () => {
       expect([committed, await shown()]).toEqual([unfiltered('HEAD holds', 'Commit it as staged.'), undefined]);
     });
 
+    const unfilteredMetaFiles = async (root: string, mods: readonly string[]): Promise<string[]> => {
+      const files = mods.map((mod) => `mods/${mod}/meta.ini`);
+      await Promise.all(files.map((file) => put(root, file, `[General]\r\ninstallationFile=${onWineDrive(root, '/')}/Mod.7z\r\n`)));
+      git(root, '-c', 'filter.modbench-tokens.clean=cat', 'add', '--', 'mods');
+      return files;
+    };
+
     it('checks five files in as many git runs as two', async () => {
       const checked = async (mods: number) => {
-        const { root } = await instanceRepository([]);
-        const problems = fileProblemsFake();
-        const adapter = adapterOver(root, { gameFolderSettingValue: await gameFolder(), fileProblems: problems });
-        const files = Array.from({ length: mods }, (_, at) => `mods/Mod ${at}/meta.ini`);
-        await put(root, 'profiles/Default/plugins.txt', '');
-        await Promise.all(files.map((file) => put(root, file, `[General]\r\ninstallationFile=${onWineDrive(root, '/')}/Mod.7z\r\n`)));
-        git(root, 'add', '--', 'mods');
-        await adapter.writePathTokens();
+        const { root, shown, problems } = await problemsOver('ModOrganizer.ini', () => SETTINGS([]));
+        const files = await unfilteredMetaFiles(root, Array.from({ length: mods }, (_, at) => `Mod ${at}`));
         gitRuns.mockClear();
-        await adapter.reading();
+        await shown();
         return { runs: gitRuns.mock.calls.length, shown: files.map((file) => problems.held.get(join(root, file))) };
       };
 
       const [two, five] = [await checked(2), await checked(5)];
 
       expect(five).toEqual({ runs: two.runs, shown: Array(5).fill(unfiltered('The index holds', 'Stage the whole file to filter it.')) });
+    });
+
+    onPosix.it('checks a file whose path holds a quote, a backslash and a line break', async () => {
+      const { root, problems, shown } = await problemsOver('ModOrganizer.ini', () => SETTINGS([]));
+      const [file = ''] = await unfilteredMetaFiles(root, ['"Quoted\\\nMod"']);
+
+      await shown();
+
+      expect(problems.held.get(join(root, file))).toEqual(unfiltered('The index holds', 'Stage the whole file to filter it.'));
     });
 
     it('says a file its filter fails on could not be checked, and checks it again on the next reading', async () => {
@@ -548,8 +558,7 @@ describe('the MO2 adapter\'s path tokens', () => {
     it('checks a file while another filter fails on each of its files', async () => {
       const { root, shown } = await problemsOver('ModOrganizer.ini', (instance) => SETTINGS([`path=${onWineDrive(instance, '/')}/tools`]));
       stagedAsTextWithNoFilter(root, 'ModOrganizer.ini');
-      await Promise.all(['Mod A', 'Mod B'].map((mod) => put(root, `mods/${mod}/meta.ini`, '[General]\r\n')));
-      git(root, 'add', '--', 'mods');
+      await unfilteredMetaFiles(root, ['Mod A', 'Mod B']);
       git(root, 'config', 'filter.modbench-tokens.clean', 'false');
 
       expect(await shown()).toEqual(unfiltered('The index holds', 'Stage the whole file to filter it.'));
