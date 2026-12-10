@@ -1066,7 +1066,7 @@ public sealed class AMasterNoBuildHasMadeTests : IDisposable
 
         Assert.Equal(
             [KeyValuePair.Create(new PluginAddress(LightMasterAndChild.Master.FileName, "LightMod"), MasterStyle.Small)],
-            index.Queries.GetPluginSource().Styles);
+            index.Queries.GetPluginSourceListing().Styles);
     }
 
     private void ReceiveTheMasterUnbuilt(OpenedIndex index)

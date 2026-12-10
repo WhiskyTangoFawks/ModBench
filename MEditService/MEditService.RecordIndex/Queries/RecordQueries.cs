@@ -34,7 +34,7 @@ internal sealed class RecordQueries(
     public Answer<IReadOnlyList<PluginResponse>, IndexRefused> GetPlugins(IReadOnlyCollection<PluginAddress>? plugins, CancellationToken cancel) =>
         _answer.Of(() => PluginResponses(plugins, cancel));
 
-    public PluginSourceListing GetPluginSource() => _index.PluginSource;
+    public PluginSourceListing GetPluginSourceListing() => _index.PluginSource;
 
     private IReadOnlyList<PluginResponse> PluginResponses(IReadOnlyCollection<PluginAddress>? named, CancellationToken cancel)
     {

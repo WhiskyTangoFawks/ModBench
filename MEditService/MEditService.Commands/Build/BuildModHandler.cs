@@ -36,7 +36,7 @@ public sealed class BuildModHandler
         var (built, written) = await WrittenFiles.Of(() => ModByMod.OverAsync(
             mods, mod => mod.Name, progress => _notifications.Publish(new BuildProgressNotification(progress)),
             (mod, _) => _build.BuildAsync(writing, mod, instance), CancellationToken.None));
-        // source.md, Build, stories 18 and 23: a read-back that fails stops its own mod's build.
+        // source.md, Build, stories 18 and 23.
         var unread = await writing.HeldOrWhyNot([.. built.Landed.Select(mod => HeldWrites.ReadBackOf([], mod.Outcome.Decompiled))], cancel);
         var stopped = built with { Landed = [.. built.Landed.Zip(unread, (landed, why) => landed with { Outcome = StoppedIfUnread(landed.Outcome, why) })] };
         return stopped.ToResult(

@@ -19,16 +19,16 @@ internal sealed class LoadOrderResolution(
     /// that plugin source declares of each, from one read of the record index's listing (ADR-0012).</summary>
     internal sealed record Listed(LoadOrderSnapshot Snapshot, IReadOnlyDictionary<PluginAddress, MasterStyle> Styles);
 
-    private Listed Read()
+    private Listed ReadListed()
     {
-        var listing = index.GetPluginSource();
+        var listing = index.GetPluginSourceListing();
         return new(holder.Current.WithPluginSource(listing.Plugins), listing.Styles);
     }
 
     /// <summary>The plugins of <see cref="Listed"/>.</summary>
-    internal LoadOrderSnapshot LoadOrder => Read().Snapshot;
+    internal LoadOrderSnapshot LoadOrder => ReadListed().Snapshot;
 
-    internal CopySource SourceOf(PluginAddress plugin, WriteSessions sessions) => SourceIn(Read(), plugin, sessions);
+    internal CopySource SourceOf(PluginAddress plugin, WriteSessions sessions) => SourceIn(ReadListed(), plugin, sessions);
 
     private CopySource SourceIn(Listed listed, PluginAddress plugin, WriteSessions sessions) =>
         new(plugin, listed, adapter, schemaReflector, source, sessions);
@@ -37,7 +37,7 @@ internal sealed class LoadOrderResolution(
     /// over <see cref="LoadOrder"/>, whole, each master read over <paramref name="sessions"/>.</summary>
     internal MastersWalk WalkAmongMastersOf(
         ISourceRepository repository, PluginAddress plugin, IReadOnlyDictionary<string, RecordTableSchema> schemas, WriteSessions sessions) =>
-        WalkIn(Read(), repository, plugin, schemas, sessions);
+        WalkIn(ReadListed(), repository, plugin, schemas, sessions);
 
     private MastersWalk WalkIn(
         Listed listed, ISourceRepository repository, PluginAddress plugin,

@@ -16,7 +16,7 @@ public interface IQueries
     Answer<IReadOnlyList<PluginResponse>, IndexRefused> GetPlugins(IReadOnlyCollection<PluginAddress>? plugins, CancellationToken cancel);
 
     /// <summary>What each mod source's plugin source held at the last reconcile (ADR-0012).</summary>
-    PluginSourceListing GetPluginSource();
+    PluginSourceListing GetPluginSourceListing();
     // A null plugin browses every plugin.
     Answer<PagedResult<RecordSummary>, IndexRefused> GetRecords(
         IReadOnlyList<string>? types, PluginAddress? plugin, string? search, int limit, int offset, CancellationToken cancel);

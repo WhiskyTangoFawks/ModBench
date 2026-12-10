@@ -80,7 +80,7 @@ public class HandedWrites : DispatchProxy
                 StringComparer.OrdinalIgnoreCase), Decision: 7));
         }
         if (targetMethod?.Name == nameof(IQueries.GetLoadOrderDiagnoses)) return Answered(Diagnoses);
-        if (targetMethod?.Name == nameof(IQueries.GetPluginSource))
+        if (targetMethod?.Name == nameof(IQueries.GetPluginSourceListing))
             return new PluginSourceListing([.. Listed], new Dictionary<PluginAddress, MasterStyle>(Styles, PluginAddress.Comparer));
         if (targetMethod?.Name == nameof(IQueries.Writing))
         {

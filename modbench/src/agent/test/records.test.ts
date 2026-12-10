@@ -159,13 +159,14 @@ describe('the agent server, given an instance value', () => {
     };
     beforeEach(() => {
       diagnosticsHeld.held = [];
-      pathsHeld.existing = new Set(['/i', '/i/mods/A', '/i/mods/B/meshes', '/i/source/A', '/i/source/A/plugin-source/Patch.esp', '/i/overwrite']);
+      pathsHeld.existing = new Set(['/i', '/i/mods/A', '/i/mods/B/meshes', '/i/source/A', '/i/source/A/plugin-source/Patch.esp', '/i/source/A/plugin-source/patch.esp/npc', '/i/overwrite']);
     });
 
     it.each([
       ['a mod\'s folder: only its own plugins, not another\'s of the same filename', { paths: ['/i/mods/A'] }, ['Patch.esp (A)', 'Other.esp (A)']],
       ['a folder inside a mod\'s folder', { paths: ['/i/mods/B/meshes'] }, ['Patch.esp (B)']],
       ['a plugin\'s source folder: only that plugin, not another\'s of its mod', { paths: ['/i/source/A/plugin-source/Patch.esp'] }, ['Patch.esp (A)']],
+      ['a folder inside a plugin\'s source folder named in another case, as mEdit finds it', { paths: ['/i/source/A/plugin-source/patch.esp/npc'] }, ['Patch.esp (A)']],
       ['a mod\'s source folder, which holds each of its plugins\' source folders', { paths: ['/i/source/A'] }, ['Patch.esp (A)', 'Other.esp (A)']],
       ['Overwrite', { paths: ['/i/overwrite'] }, ['Late.esp (overwrite/)']],
       ['a folder that holds every plugin\'s folder', { paths: ['/i'] }, PLUGINS.map(pluginRowName)],

@@ -585,7 +585,6 @@ public sealed class UnreopenableIndexFileTests : IDisposable
         NextCheckIsHeldElsewhere(before);
     }
 
-    // Each hook runs as a message starting with its prefix is logged.
     private void WhenLogged(string prefix, Action then) => _whenLogged.Enqueue((prefix, then));
 
     private void WhenFirstLogged(string prefix, Action then)

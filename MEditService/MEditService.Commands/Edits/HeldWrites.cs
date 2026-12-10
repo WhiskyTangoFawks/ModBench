@@ -59,10 +59,10 @@ internal sealed class HeldWrites(IQueries index, LoadOrderHolder loadOrder, ILog
             using (this) return held.Hand(written, cancel);
         }
 
-        /// <summary>Of each of <paramref name="each"/>, null once the record index holds it, otherwise why not, for the writer to answer.</summary>
-        internal Task<string?[]> HeldOrWhyNot(IReadOnlyList<IReadOnlyList<HandedPlugin>> each, CancellationToken cancel)
+        /// <summary>Of each of <paramref name="writes"/>, null once the record index holds it, otherwise why not, for the writer to answer.</summary>
+        internal Task<string?[]> HeldOrWhyNot(IReadOnlyList<IReadOnlyList<HandedPlugin>> writes, CancellationToken cancel)
         {
-            using (this) return Task.WhenAll(each.Select(written => held.WhyNotHeld(written, cancel)));
+            using (this) return Task.WhenAll(writes.Select(written => held.WhyNotHeld(written, cancel)));
         }
 
         internal Task ReadBack(IEnumerable<PluginAddress> files, CancellationToken cancel) => Handed(ReadBackOf(files, []), cancel);

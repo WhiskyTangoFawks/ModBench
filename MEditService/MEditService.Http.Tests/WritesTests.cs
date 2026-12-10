@@ -118,12 +118,15 @@ public sealed class WriteWaitsApiTests : HostedTests
     }
 
     [Fact]
-    public async Task ABuildThatDecompiles_Answers_OnlyOnceTheRecordIndexHasReadIt()
+    public async Task ABuildThatDecompiles_Answers_OnlyOnceTheRecordIndexHasReadIt_StoppingTheBuildWhenItHasNot()
     {
         var fx = await Loaded();
         var folder = Path.GetDirectoryName(fx.Plugins.Single(plugin => plugin.Name == Plugin).Path).Require();
 
-        Assert.True((await AnsweredOnceTheIndexIsBehind(Client.Build([(Origin, folder)], new { decompile = new[] { Plugin } }))).IsSuccessStatusCode);
+        var answered = await AnsweredOnceTheIndexIsBehind(Client.Build([(Origin, folder)], new { decompile = new[] { Plugin } }));
+
+        var built = (await Wire.Answer(answered)).GetProperty("applied").EnumerateArray().Single();
+        Assert.Contains(Behind, built.GetProperty("failure").GetString(), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -394,7 +394,7 @@ internal sealed class Indexer : IDisposable
     // Written by the reconcile alone, under the exclusive right.
     private PluginSourceListing _listing = new([], new Dictionary<PluginAddress, MasterStyle>(PluginAddress.Comparer));
 
-    /// <summary>What <see cref="IQueries.GetPluginSource"/> answers.</summary>
+    /// <summary>What <see cref="IQueries.GetPluginSourceListing"/> answers.</summary>
     public PluginSourceListing PluginSource => Volatile.Read(ref _listing);
 
     // Polling, not the notification port: this answers one caller's own bound, not every
@@ -750,14 +750,14 @@ internal sealed class Indexer : IDisposable
         _overtaken.Clear();
         try
         {
-            bool opened, retried;
+            bool opened, failureStands;
             lock (_lock)
             {
                 opened = _scope is not null;
-                retried = (_standing.Failure ?? _standing.ListingFailure ?? (opened ? null : _standing.ReReadFailure)) is not null;
+                failureStands = _standing.Failure is not null || _standing.ListingFailure is not null || (!opened && _standing.ReReadFailure is not null);
             }
             // plugins.md, States, story 6: the next change tries a failed reconcile, open or listing again.
-            if (retried) AskReconcile();
+            if (failureStands) AskReconcile();
             if (!opened) return;
             var failure = ValidationFailure(() => read.UnionWith(ValidateNamed(named, files)), CancellationToken.None, out var busy);
             moved = Swap(standing => standing with { ReReadFailure = failure });

@@ -42,6 +42,15 @@ const clearedBy = ({ value, target }: { value: string | number; target: vscode.U
 
 const INPUT = { paths: z.array(z.string()).optional() };
 
+const overlaps = (paths: readonly string[], folder: string): boolean => paths.some((path) => isAt(path, folder) || isAt(folder, path));
+
+// mEdit finds a plugin's source folder by its name in any case, on Linux too (SourceRepositoryLayout).
+function foldedBelow(root: string, path: string): string {
+  if (!path.startsWith(root + sep)) return path;
+  const [plugin = '', ...rest] = path.slice(root.length + 1).split(sep);
+  return join(root, plugin.toLowerCase(), ...rest);
+}
+
 export const PROBLEMS = {
   name: 'list_problems',
   input: INPUT,
@@ -51,12 +60,10 @@ export const PROBLEMS = {
     const paths = z.object(INPUT).safeParse(args).data?.paths?.map(keyOf);
     if (paths === undefined) return undefined;
     return ({ name, origin }) => {
-      const pluginSource = sourceFiles(value, origin)?.file(join(PLUGIN_SOURCE_FOLDER, name));
-      return [originFolders(value, origin).folder, pluginSource].some((held) => {
-        if (held === undefined) return false;
-        const key = keyOf(held);
-        return paths.some((path) => isAt(path, key) || isAt(key, path));
-      });
+      const { folder } = originFolders(value, origin);
+      const root = sourceFiles(value, origin)?.file(PLUGIN_SOURCE_FOLDER);
+      return (folder !== undefined && overlaps(paths, keyOf(folder)))
+        || (root !== undefined && overlaps(paths.map((path) => foldedBelow(keyOf(root), path)), join(keyOf(root), name.toLowerCase())));
     };
   },
   /** `folders` are those whose problems a reply too large to be useful counts together. The problems in none of them

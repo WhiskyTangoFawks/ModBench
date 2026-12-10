@@ -431,10 +431,11 @@ public sealed class BuildModHandlerTests : IDisposable
         await InitializedWithLocalizedPlugins(new SourceMod(ModName, ModFolder, SourceFolder, Plugin), other);
         new Fallout4Mod(ModKey.FromFileName(Plugin), Fallout4Release.Fallout4).WriteToBinary(Path.Combine(SourceFolder, Plugin));
         new Fallout4Mod(ModKey.FromFileName(other.Plugin), Fallout4Release.Fallout4).WriteToBinary(Path.Combine(other.SourceFolder, other.Plugin));
-        _index.Answer = written => Task.FromResult(written.Require().Any(handed => handed.Plugin.Origin == other.Name) ? "it could not read it." : null);
+        Dictionary<string, string> unread = new() { [other.Name] = "it could not read it." };
+        _index.Answer = written => Task.FromResult(unread.GetValueOrDefault(Assert.Single(written.Require()).Plugin.Origin));
 
-        var built = await BuildAll(
-            Decompile(), new ModToBuild(other.Name, other.SourceFolder, Path.Combine(_root, "build", other.Name), new BuildStep.Decompile([other.Plugin])));
+        var built = await Build(
+            [Decompile(), new ModToBuild(other.Name, other.SourceFolder, Path.Combine(_root, "build", other.Name), new BuildStep.Decompile([other.Plugin]))]);
 
         Assert.Equal<(string, string?)>(
             [(ModName, null), (other.Name, "The build stopped at its decompile: it could not read it.")],
@@ -587,17 +588,12 @@ public sealed class BuildModHandlerTests : IDisposable
         return Assert.Single(result.Applied);
     }
 
-    private async Task<BuildResult> Build(ModToBuild mod, InstanceToBuild? instance = null)
+    private Task<BuildResult> Build(ModToBuild mod, InstanceToBuild? instance = null) => Build([mod], instance);
+
+    private async Task<BuildResult> Build(IReadOnlyList<ModToBuild> mods, InstanceToBuild? instance = null)
     {
         if (_holder.Held is null) _holder.Apply(SnapshotPlugins.Snapshot(_root, _root, GameRelease.Fallout4, []));
-        return (await TestEditService.BuildModHandler(_holder, index: _index.Queries).BuildAsync([mod], instance ?? NoArchives)).Value();
-    }
-
-    private async Task<BuildResult> BuildAll(params ModToBuild[] mods)
-    {
-        var built = (await TestEditService.BuildModHandler(_holder, index: _index.Queries).BuildAsync(mods, NoArchives)).Value();
-        Assert.Empty(built.Refused);
-        return built;
+        return (await TestEditService.BuildModHandler(_holder, index: _index.Queries).BuildAsync(mods, instance ?? NoArchives)).Value();
     }
 
     private static readonly InstanceToBuild Packing = new(ExclusionMark, new ArchiveVariants(
