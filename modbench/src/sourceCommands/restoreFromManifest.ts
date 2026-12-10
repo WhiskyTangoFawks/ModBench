@@ -5,7 +5,7 @@ import { basename, join } from 'node:path';
 import { isRefused, type MEditClient } from '../client';
 import type { InstallationFile, InstanceAdapter, PackageFile, Submodule } from '../instanceAdapter/instanceAdapter';
 import {
-  buildFileIn, exclusionsOf, flaggedHashesIn, folderAgainst, filesAPackageHolds, installationFileLack, manifestIn, repositoryOf, sourceModsOf, type BuildFile, type FolderAgainst, type Manifest,
+  buildFileIn, exclusionsOf, flaggedHashesIn, folderAgainst, filesAPackageYields, installationFileLack, manifestIn, repositoryOf, sourceModsOf, type BuildFile, type FolderAgainst, type Manifest,
   type ManifestPackage, type SourceMods,
 } from '../manifestAdapter/manifestAdapter';
 import type { Nexus } from '../nexus/nexus';
@@ -245,7 +245,7 @@ const gameLacked = (lack: string, manifest: Manifest): { readonly refusal: strin
 async function yieldedAmong(
   pass: FolderPass, manifest: Manifest, folder: string, value: FolderValue, paths: readonly string[], installed: readonly InstallationFile[],
 ): Promise<readonly string[] | { readonly refusal: string }> {
-  const byPackages = filesAPackageHolds(installed.flatMap(({ entries }) => entries), value);
+  const byPackages = filesAPackageYields(installed.flatMap(({ entries }) => entries), value);
   const rest = paths.filter((path) => !byPackages.has(path));
   if (rest.length === 0) return paths;
   let byGame: ReadonlySet<string> = new Set();
@@ -253,7 +253,7 @@ async function yieldedAmong(
     const { gameFiles, unreadable } = await pass.deps.adapter.gameFilesTakenBy(pass.game.place, folder, rest);
     const unread = Object.keys(unreadable);
     if (unread.length > 0) return { refusal: skipped(lackReasons(unread, new Map(Object.entries(unreadable))).join('; ')) };
-    byGame = filesAPackageHolds(gameFiles.map(({ pathInFolder, hash }) => ({ path: pathInFolder, hash })), value);
+    byGame = filesAPackageYields(gameFiles.map(({ pathInFolder, hash }) => ({ path: pathInFolder, hash })), value);
   } else if (manifest.packages.some(({ kind }) => kind === 'gameFolder')) return gameLacked(pass.game, manifest);
   const cannotRead = rest.filter((path) => !byGame.has(path)).map((path) => value.files.get(path)?.read).find((read) => read?.kind === 'unreadable');
   if (cannotRead?.kind === 'unreadable') return { refusal: skipped(`a file could not be read: ${cannotRead.reason}`) };

@@ -2,8 +2,7 @@ import { basename, join } from 'node:path';
 import type { MEditClient } from '../client';
 import type { InstallationFile, InstanceAdapter } from '../instanceAdapter/instanceAdapter';
 import {
-  exclusionsOfFiles, flaggedHashesIn, isUnderAny, ownFilesOf, filesAPackageHolds, packageHolds, sourceModsOf, writeManifestIn, type FlaggedHashes, type HashedPath, type Manifest,
-  type ManifestPackage,
+  exclusionsOfFiles, flaggedHashesIn, isUnderAny, ownFilesOf, filesAPackageYields, sourceModsOf, writeManifestIn, type FlaggedHashes, type Manifest,
 } from '../manifestAdapter/manifestAdapter';
 import type { FolderValue } from '../repositoriesLib/statusValues';
 import { errorMessage } from '../ports/errorMessage';
@@ -13,7 +12,7 @@ import { heldManifestIn } from './heldManifest';
 import { possibleHashesOf } from './possibleHashes';
 import { setAsideHeldWhole } from './setAsideHeldWhole';
 import { gameFilesOf, gameHeld, gameToHand, type GameToHand } from './gameFolderFacts';
-import { buildManifest, downloadedFileOf, downloadedFilesOf, nexusFileOf, describedBy, packageKey, type DownloadedFile, type GameHeld, type HashedModFile, type Recorded } from './manifestBuilder';
+import { buildManifest, downloadedFileOf, downloadedFilesOf, nexusFileOf, describedBy, packageKey, type DownloadedFile, type GameHeld, type HashedModFile } from './manifestBuilder';
 
 type Adapter = Pick<InstanceAdapter,
   'sourceModFolders' | 'foldersHeldWhole' | 'entryKey' | 'modOrder' | 'gamePlace' | 'gameRelease' | 'gameFiles' | 'gameFilesTakenBy' | 'modFolderPath' | 'installationFile'
@@ -120,14 +119,34 @@ function hashedFilesOf(value: FolderValue, ignore: readonly string[]): Hashed {
   return { files: [...files].map(([path, hash]) => ({ path, hash })), exclude: exclusionsOfFiles(value.exclude, files.keys()), value };
 }
 
+const namedInstallationFiles = (held: Manifest | undefined): readonly string[] =>
+  held?.packages.flatMap((pkg) => (pkg.kind === 'installationFile' ? [pkg.name] : [])) ?? [];
+
+// Update manifest, story 7: a package its manifest names stays until git holds every file it holds. A mod's own folder is left
+// out, which git never holds.
+async function keepsNamed(adapter: Adapter, folder: string, held: Manifest | undefined, downloadedFiles: readonly DownloadedFile[]): Promise<(name: string) => boolean> {
+  const named = namedInstallationFiles(held);
+  if (named.length === 0) return () => false;
+  const paths = ((await adapter.filesHeldByGit([folder])).get(folder) ?? []).filter((path) => path !== '.git' && !path.startsWith('.git/'));
+  const gitHolds = new Set<string>();
+  for (const path of paths) {
+    const read = await adapter.originFileHash(join(folder, path));
+    if (read.kind === 'read') gitHolds.add(read.answer.hash);
+  }
+  return (name) => named.includes(name)
+    && !(downloadedFiles.find(({ package: one }) => one.name === name)?.file.entries ?? []).every(({ hash }) => gitHolds.has(hash));
+}
+
 // instance-repository.md, The manifest, story 13: git ignores each file of a source folder it does not hold, and the manifest
-// records those a package may yield: one a package yields, one that cannot be read, and any while a named package is lacking.
-function mayBeYielded(value: FolderValue, game: GameHeld | undefined, downloadedFiles: readonly DownloadedFile[], held: Manifest | undefined): FolderValue {
-  const named = held?.packages.flatMap((pkg) => (pkg.kind === 'installationFile' ? [pkg.name] : [])) ?? [];
-  if (named.some((name) => !downloadedFiles.some(({ package: pkg }) => pkg.name === name))) return value;
+// records those a package it keeps may yield: one a package yields, one that cannot be read, and any while a named package is
+// lacking.
+function mayBeYielded(
+  value: FolderValue, game: GameHeld | undefined, downloadedFiles: readonly DownloadedFile[], held: Manifest | undefined, keeps: (name: string) => boolean,
+): FolderValue {
+  if (namedInstallationFiles(held).some((name) => !downloadedFiles.some(({ package: pkg }) => pkg.name === name))) return value;
   const hashes = new Set([...value.files.values()].flatMap(({ read }) => (read.kind === 'read' ? [read.answer.hash] : [])));
-  const yielded = filesAPackageHolds([
-    ...downloadedFiles.filter(({ package: pkg, file }) => named.includes(pkg.name) || file.entries.some(({ hash }) => hashes.has(hash))).flatMap(({ file }) => file.entries),
+  const yielded = filesAPackageYields([
+    ...downloadedFiles.filter(({ package: pkg, file }) => keeps(pkg.name) || file.entries.some(({ hash }) => hashes.has(hash))).flatMap(({ file }) => file.entries),
     ...(game?.files ?? []).map(({ pathInFolder, path, hash }) => ({ path: pathInFolder ?? path, hash })),
   ], value);
   return { ...value, files: new Map([...value.files].filter(([pathInFolder, { read }]) => read.kind === 'unreadable' || yielded.has(pathInFolder))) };
@@ -171,26 +190,6 @@ function packageCopiesOf(
   return unknown.length === 0 ? { files: copies } : { unknown };
 }
 
-// Update manifest, story 7; a mod's own folder is left out, which git never holds.
-async function keptPackages(
-  adapter: Adapter, folder: string, held: Manifest | undefined, built: Recorded, downloadedFiles: readonly DownloadedFile[],
-): Promise<readonly ManifestPackage[]> {
-  const builtKeys = new Set(built.manifest.packages.map(packageKey));
-  const named = held?.packages.flatMap((pkg) => (pkg.kind === 'installationFile' && !builtKeys.has(packageKey(pkg)) ? [pkg] : [])) ?? [];
-  if (named.length === 0) return [];
-  const paths = ((await adapter.filesHeldByGit([folder])).get(folder) ?? []).filter((path) => path !== '.git' && !path.startsWith('.git/'));
-  const gitHolds = new Set<string>();
-  for (const path of paths) {
-    const read = await adapter.originFileHash(join(folder, path));
-    if (read.kind === 'read') gitHolds.add(read.answer.hash);
-  }
-  const entriesOf = (name: string): readonly HashedPath[] => downloadedFiles.find(({ package: one }) => one.name === name)?.file.entries ?? [];
-  const gitHoldsAll = ({ name }: { readonly name: string }): boolean => entriesOf(name).every(({ hash }) => gitHolds.has(hash));
-  // The manifest, story 13: a package that holds a file of the name of a recorded file yields it, so it stays.
-  const yieldsUnheld = ({ name }: { readonly name: string }): boolean => [...built.notInPackage, ...built.otherBytes].some(packageHolds(entriesOf(name)).name);
-  return named.filter((pkg) => !gitHoldsAll(pkg) || yieldsUnheld(pkg));
-}
-
 const unaccounted = (paths: readonly string[]): string => {
   const named = paths.map((path) => `'${path}'`).join(', ');
   return paths.length === 1
@@ -210,9 +209,11 @@ async function updateMod(
   if (await folderMissing(adapter, mod.folder)) return refusal('its folder does not exist.');
 
   let hashed: Hashed;
+  let keeps: (name: string) => boolean = () => false;
   try {
     const value = await adapter.unheldFolderValue(mod.folder);
-    hashed = hashedFilesOf(mod.isSourceFolder === true ? mayBeYielded(value, mod.game, downloadedFiles, held) : value, held?.ignore ?? []);
+    if (mod.isSourceFolder === true) keeps = await keepsNamed(adapter, mod.folder, held, downloadedFiles);
+    hashed = hashedFilesOf(mod.isSourceFolder === true ? mayBeYielded(value, mod.game, downloadedFiles, held, keeps) : value, held?.ignore ?? []);
   } catch (err) {
     hashed = { unreadable: `a file could not be read: ${errorMessage(err)}` };
   }
@@ -237,12 +238,8 @@ async function updateMod(
     const named = (names: readonly string[]): string => names.map((name) => `'${name}'`).join(', ');
     return refusal(`its manifest names ${named(built.missingPackages)}, which this machine does not hold, so no package this machine holds tells where ${named(built.hiddenFiles)} come${built.hiddenFiles.length === 1 ? 's' : ''} from.`);
   }
-  let kept: readonly ManifestPackage[] = [];
-  try {
-    if (mod.isSourceFolder === true) kept = await keptPackages(adapter, mod.folder, held, built, downloadedFiles);
-  } catch (err) {
-    return refusal(`a file could not be read: ${errorMessage(err)}`);
-  }
+  const builtKeys = new Set(built.manifest.packages.map(packageKey));
+  const kept = held?.packages.filter((pkg) => pkg.kind === 'installationFile' && !builtKeys.has(packageKey(pkg)) && keeps(pkg.name)) ?? [];
   const withKept = { ...built, manifest: { ...built.manifest, packages: [...built.manifest.packages, ...kept] } };
   const recorded = only === undefined ? withKept : { ...withKept, manifest: laidOver(held, withKept.manifest) };
   let written: boolean;

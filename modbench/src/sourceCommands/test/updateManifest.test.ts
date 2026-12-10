@@ -545,14 +545,14 @@ describe('update manifest', () => {
         expect(await heldIn(SOURCE())).toEqual(EMPTY);
       });
 
-      it('again and again, though git holds every file it holds, while it holds a file of the name of one git ignores (The manifest, story 13)', async () => {
-        const { update } = await vendored({ 'tool.dll': HA, 'Author.esp': HZ, 'Author.psc': HX, 'backup/Author.psc': HB }, ['Author.esp', 'Author.psc']);
+      it('not, again and again, once git holds every file it holds, nor a file git ignores at the path of one (Update manifest, story 7; The manifest, story 13)', async () => {
+        const { update } = await vendored({ 'tool.dll': HA, 'Author.esp': HZ, 'copy/Author.psc': HX, 'Author.psc': HB }, ['Author.esp', 'copy/Author.psc']);
 
         await update([], {}, false, ['ModB']);
         const first = await heldIn(SOURCE());
         await update([], {}, false, ['ModB']);
 
-        expect([first, await heldIn(SOURCE())]).toEqual(Array(2).fill({ ...authorHeld, files: holding({ 'backup/Author.psc': HB }) }));
+        expect([first, await heldIn(SOURCE())]).toEqual([EMPTY, EMPTY]);
       });
 
       it('while git holds only some of the files it holds', async () => {
@@ -572,18 +572,18 @@ describe('update manifest', () => {
       });
     });
 
-    it('has its source folder recorded, again and again, without a file git ignores that no package yields, keeping one at its layout\'s path whose name a package holds with other bytes (The manifest, story 13)', async () => {
+    it('has its source folder recorded, again and again, without a file git ignores that no package yields, keeping one at its package\'s path with other bytes (The manifest, story 13)', async () => {
       const assets: InstallationFile = { path: '/downloads/Assets.7z', size: 7, hash: 'ASSETSHASH0=', entries: [{ path: 'textures/a.dds', hash: HZ }, { path: 'textures/b.dds', hash: HB }] };
       const named = { kind: 'installationFile', name: 'Assets.7z', size: 7, hash: assets.hash } as const;
       const { update } = await among({}, { ...GIT_HOLDS(), downloadedFilesHashed: { files: [assets], notes: [] } }, {
-        'plugin.json': HX, 'assets/A.dds': HX, 'assets/b.dds': HB, '__pycache__/tool.cpython-312.pyc': HX, 'scratch/plan.md': HX,
+        'plugin.json': HX, 'textures/A.dds': HX, 'textures/b.dds': HB, '__pycache__/tool.cpython-312.pyc': HX, 'scratch/plan.md': HX,
       });
-      await writeManifestIn(SOURCE(), { ...EMPTY, packages: [named], files: holding({ 'assets/A.dds': HZ, 'assets/b.dds': HB }) });
+      await writeManifestIn(SOURCE(), { ...EMPTY, packages: [named], files: holding({ 'textures/A.dds': HZ, 'textures/b.dds': HB }) });
 
       const runs = [await update([], {}, false, ['ModB']), await update([], {}, false, ['ModB'])];
 
       expect([runs.map(({ landed }) => landed.map(({ otherBytes }) => otherBytes)), await heldIn(SOURCE())]).toEqual([
-        [[['assets/A.dds']], [['assets/A.dds']]], { ...EMPTY, packages: [named], files: holding({ 'assets/A.dds': HX, 'assets/b.dds': HB }) },
+        [[['textures/A.dds']], [['textures/A.dds']]], { ...EMPTY, packages: [named], files: holding({ 'textures/A.dds': HX, 'textures/b.dds': HB }) },
       ]);
     });
 
