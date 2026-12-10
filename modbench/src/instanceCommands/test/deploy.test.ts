@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { deployCommands } from '../deploy';
-import { FILES, NO_MOVES, SETTING_ID, LOAD, landed, settingHolding, deploymentAnswering, UNREADABLE } from './deployScene';
+import { FILES, NO_MOVES, NO_FOLDER, LOAD, landed, settingHolding, deploymentAnswering, UNREADABLE } from './deployScene';
 
 describe('deploy', () => {
   it('deploys the load order to the workspace\'s deployment folder, and answers what deploy left out', async () => {
@@ -27,12 +27,12 @@ describe('deploy', () => {
     ['holds no value', undefined],
     ['holds an empty value', { workspaceValue: '' }],
     ['holds only a user-level value, which every instance would share', { globalValue: '/deployed' }],
-  ])('is refused, naming the setting, while the setting %s', async (_case, held) => {
+  ])('is refused, saying to set the setting in the workspace settings, while the setting %s', async (_case, held) => {
     const { deployment, deployedTo } = deploymentAnswering(landed);
 
     const result = await deployCommands({ adapter: NO_MOVES, deployment, deploymentFolder: settingHolding(held) }).deploy(LOAD);
 
-    expect([result, deployedTo]).toEqual([{ applied: false, refusal: `No deployment folder: set ${SETTING_ID}.` }, []]);
+    expect([result, deployedTo]).toEqual([{ applied: false, refusal: NO_FOLDER }, []]);
   });
 
   it('is refused while the instance has not been read, so an empty load order removes nothing deploy wrote', async () => {
