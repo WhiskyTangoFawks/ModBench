@@ -167,7 +167,8 @@ public static class CommandHandlers
             sp.GetRequiredService<ILogger<DecompileAndRepairPluginHandler>>()));
 
         services.AddSingleton(sp => new RenameSourceChangesHandler(
-            sp.GetRequiredService<LoadOrderHolder>(), sp.GetRequiredService<ISourceAdapter>(), sp.GetRequiredService<UnsavedDocuments>()));
+            sp.GetRequiredService<LoadOrderHolder>(), sp.GetRequiredService<LoadOrderResolution>(), sp.GetRequiredService<ISourceAdapter>(),
+            sp.GetRequiredService<UnsavedDocuments>()));
 
         services.AddSingleton(sp => new ScriptRenameSourceChangesHandler(sp.GetRequiredService<ISourceAdapter>()));
 
