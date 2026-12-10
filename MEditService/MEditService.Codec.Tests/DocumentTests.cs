@@ -216,7 +216,7 @@ public class FirstChangedBelowTests
 public sealed class DocumentMeaningTests
 {
     private static string? Difference(string held, string produced) =>
-        DocumentMeaning.FirstDifference(Encoding.UTF8.GetBytes(held), Encoding.UTF8.GetBytes(produced));
+        DocumentMeaning.FirstDifference(Encoding.UTF8.GetBytes(held), Encoding.UTF8.GetBytes(produced), GameRelease.Fallout4, recordType: null);
 
     [Theory]
     [InlineData("""{"A":1,"B":2}""", """{ "B": 2, "A": 1 }""")]

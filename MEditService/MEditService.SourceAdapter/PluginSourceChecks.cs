@@ -42,7 +42,8 @@ internal static class PluginSourceChecks
     internal static IReadOnlyList<string> CollidingFormKeys(
         string pluginFileName, PluginSourceFiles source, IEnumerable<FormKey> formKeys, GameRelease gameRelease)
     {
-        var entriesByTail = new Dictionary<string, int>(StringComparer.Ordinal);
+        // A tail matches without case, as Mutagen's ModKey compares a FormKey's plugin.
+        var entriesByTail = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var name in EntryNamesIn(source.Files, SourceRepositoryLayout.RootFor(pluginFileName), gameRelease))
         {
             foreach (var tail in TailsCarriedBy(name))
@@ -132,7 +133,9 @@ internal static class PluginSourceChecks
             .Where(relativePath => !written.Contains(relativePath) && !heldAt.Contains(relativePath))
             .Order(StringComparer.Ordinal)
             .Select(relativePath => new SourceDivergence(SourceDivergenceKind.Unproduced, relativePath)));
-        return new SourceComparison(divergences, misplaced);
+        // A name differing in case alone is in place, as a write keeps it.
+        return new SourceComparison(
+            divergences, [.. misplaced.Where(file => !file.HeldPath.Equals(file.BelongsAt, StringComparison.OrdinalIgnoreCase))]);
     }
 
     private static string? RecordTypeHeldAt(string relativePath, byte[] content, GameRelease gameRelease) =>
@@ -141,7 +144,7 @@ internal static class PluginSourceChecks
             : SourceRepositoryLayout.RecordTypeOf(relativePath, Encoding.UTF8.GetString(DocumentText.StripUtf8Bom(content)), gameRelease);
 
     // A record's file or directory is named by its FormKey and EditorID alone, so one document says where it belongs.
-    // A container's directory stays in the folder holding it.
+    // A container's directory stays in the folder holding it. A name differing in case alone is in place, as a write keeps it.
     internal static string? LayoutPathOf(
         string relativePath, string text, string pluginName, string formKey, string recordType, GameRelease release)
     {
@@ -149,7 +152,7 @@ internal static class PluginSourceChecks
         if (DocumentTokens.EditorIdIn(text) is not { WhyUnreadable: null } editorId) return null;
 
         var belongsAt = BelongsAt(relativePath, pluginName, formKey, recordType, editorId.EditorId, release);
-        return belongsAt is null || belongsAt.Equals(relativePath, StringComparison.Ordinal) ? null : belongsAt;
+        return belongsAt is null || belongsAt.Equals(relativePath, StringComparison.OrdinalIgnoreCase) ? null : belongsAt;
     }
 
     private static string? BelongsAt(
