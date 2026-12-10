@@ -4,6 +4,7 @@ import { failedReason, type ReadState } from '../ports/readState';
 import { errorMessage } from '../ports/errorMessage';
 import { exactPluginAddressKey, samePluginAddress } from '../wire/pluginAddress';
 import type { NamedPlugins } from './pluginAddress';
+import type { PluginsShown } from '../drivingLib/pluginsShown';
 import type { LootInput } from '../sortingRules/judgeOrder';
 import { PluginFacts, type PluginProblem, type SourceUnreadableProblem } from './pluginFacts';
 import { ruleFileDiagnostics, type RuleFileDiagnostic } from '../sortingRules/ruleFileDiagnostics';
@@ -12,14 +13,14 @@ import { judgingReads } from '../sortingRules/lootJudge';
 
 type JudgingReads = ReturnType<typeof judgingReads>;
 import type { ReadRules } from '../sortingRules/lootMetadata';
-import { answerOf, failureReason, isReadFailed, ReadFailedError, type ReadFailed } from '../wire/readFailed';
+import { answerOf, failureReason, isReadFailed, ReadFailedError } from '../wire/readFailed';
 
 /** The mEdit reads every plugin-keyed fact comes from. */
 export type PluginFactsClient = Pick<MEditClient, 'getPlugins' | 'getDiagnoses' | 'recordIndexProgress'>;
 
 export interface PluginFactsFeedDeps {
   client: PluginFactsClient;
-  /** The plugins the tree shows; mEdit's facts about any other are dropped. */
+  /** The plugins the tree shows; mEdit's facts about any other reach the agent alone. */
   shownPlugins: () => readonly PluginAddress[];
   /** The plugins the game loads, as the view lists them: the sorting rules judge the order the game loads them in. */
   activePlugins: () => readonly PluginAddress[];
@@ -51,7 +52,7 @@ export interface PluginFactsFeedDeps {
 
 export type PluginRowFacts = Pick<PluginFacts,
   'expansion' | 'indexFailureMessage' | 'heldElsewhereMessage' | 'readFailureMessage' | 'failedReads' | 'noRecordMatchMessage' | 'hiddenByRecordFilter'
-  | 'mastersOf' | 'isBlueprint' | 'blueprintPlugins' | 'shown' | 'icon' | 'description' | 'tooltipLines' | 'contextFlags' | 'repairedWith' | 'repairable' | 'conditions' | 'suggestedMoves' | 'suggestedMovesOf' | 'brokenRules' | 'sortingNotJudged'>;
+  | 'mastersOf' | 'isBlueprint' | 'blueprintPlugins' | 'icon' | 'description' | 'tooltipLines' | 'contextFlags' | 'repairedWith' | 'repairable' | 'conditions' | 'suggestedMoves' | 'suggestedMovesOf'>;
 
 const refsOf = (plugins: readonly PluginAddress[]) => plugins.map(({ name, origin }) => ({ origin, filename: name }));
 
@@ -60,6 +61,8 @@ const refsOf = (plugins: readonly PluginAddress[]) => plugins.map(({ name, origi
  *  event, never per rendered row. */
 export class PluginFactsFeed implements vscode.Disposable {
   private readonly facts = new PluginFacts();
+  // mEdit's facts about each plugin no row shows (ADR-0012), which no surface of the view reads.
+  private readonly outside = new PluginFacts();
   private readonly changed = new vscode.EventEmitter<NamedPlugins>();
   // Bumped by each reconcile step (a tick, a refusal, unreachable, the hand-off), so a slow read
   // answering after a newer step cannot resurrect a stale answer.
@@ -78,6 +81,15 @@ export class PluginFactsFeed implements vscode.Disposable {
   private rejudgements = 0;
 
   readonly rows: PluginRowFacts = this.facts;
+  /** What the rows show for the agent, and mEdit's facts about each plugin outside them. */
+  readonly agent: PluginsShown = {
+    shown: (plugin) => (this.outside.holds(plugin) ? this.outside : this.facts).shown(plugin),
+    isBlueprint: (plugin) => this.facts.isBlueprint(plugin),
+    tooltipLines: (plugin) => this.facts.tooltipLines(plugin),
+    sortingNotJudged: () => this.facts.sortingNotJudged(),
+    brokenRules: () => this.facts.brokenRules(),
+    suggestedMoves: () => this.facts.suggestedMoves(),
+  };
   readonly onDidChange = this.changed.event;
 
   constructor(private readonly deps: PluginFactsFeedDeps) {}
@@ -119,13 +131,13 @@ export class PluginFactsFeed implements vscode.Disposable {
   async reconciled(): Promise<{ read: number; failed: number; lastGood: number; active: number } | undefined> {
     const generation = ++this.generation;
     this.answers++;
-    const plugins = await this.readPlugins(undefined);
+    const plugins = await this.deps.client.getPlugins(undefined);
     if (generation !== this.generation) return undefined;
     if (isReadFailed(plugins)) return this.factsFailed(failureReason(plugins));
     const active = this.deps.activePlugins();
     const { loot, reads } = await this.lootRules(active, false);
     if (generation !== this.generation) return undefined;
-    this.facts.reconciled(plugins, active, this.deps.lines(), loot);
+    this.facts.reconciled(this.landOutside(plugins), active, this.deps.lines(), loot);
     this.landedReads = reads;
     this.deps.publishFailedToRead(this.facts.problems().failedToRead);
     this.publishSorting();
@@ -225,14 +237,14 @@ export class PluginFactsFeed implements vscode.Disposable {
     if (requested?.length === 0 || this.deps.client.recordIndexProgress === undefined) return;
     const named = this.facts.factsReadFailed() ? undefined : requested;
     const ticks = this.ticks;
-    const plugins = await this.readPlugins(named);
+    const plugins = await this.deps.client.getPlugins(named);
     if (answers !== this.answers) return;
     // mEdit holding no store to answer from fails no facts: a refusal or a hand-off says what it holds.
     if (isReadFailed(plugins)) {
       if (plugins.failed !== 'no-load-order') this.factsFailed(failureReason(plugins));
       return;
     }
-    const sortingChanged = this.facts.refreshed(plugins, named, ticks !== this.ticks);
+    const sortingChanged = this.facts.refreshed(this.landOutside(plugins, named), named, ticks !== this.ticks);
     this.deps.publishFailedToRead(this.facts.problems().failedToRead);
     this.deps.publishSourceUnreadable(this.facts.sourceUnreadableOf(named), named);
     if (this.facts.judgedOrder() !== undefined && sortingChanged) await this.rejudgeAnnouncing(named);
@@ -249,13 +261,12 @@ export class PluginFactsFeed implements vscode.Disposable {
     this.facts.forgetMatches();
   }
 
-  // The plugins of the rows the tree shows, joined by (origin, filename). A failed read is never
-  // swallowed into an empty list, which would read as "nothing held".
-  private async readPlugins(named: NamedPlugins): Promise<PluginMetadata[] | ReadFailed> {
-    const answer = await this.deps.client.getPlugins(named);
-    if (isReadFailed(answer)) return answer;
+  // Lands the facts of the plugins no row shows, and answers the rows' own, joined by (origin, filename).
+  private landOutside(plugins: readonly PluginMetadata[], named?: NamedPlugins): PluginMetadata[] {
     const shown = new Set(this.deps.shownPlugins().map(exactPluginAddressKey));
-    return answer.filter((p) => shown.has(exactPluginAddressKey(p)));
+    const isRow = (p: PluginMetadata) => shown.has(exactPluginAddressKey(p));
+    this.outside.refreshed(plugins.filter((p) => !isRow(p)), named);
+    return plugins.filter(isRow);
   }
 
   // ADR-0019; common.md, States, stories 2 and 6; Reporting, rows 1 and 2.
