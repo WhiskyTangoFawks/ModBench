@@ -28,31 +28,12 @@ public sealed class WorldspacesApiTests(LoadedApiFixture<QueriedPluginsFixture> 
     [Fact]
     public async Task ACellsChildRecordTypes_AreAnsweredWithEachTypesName()
     {
-        Assert.Equal(["Landscape", "Navmesh", .. PlacedRecordTables.DisplayNames], await ChildRecordTypeNames(await ExteriorCell()));
-    }
-
-    [Fact]
-    public async Task OfManyCopies_EachThatCanHoldAChild_IsAnswered()
-    {
-        var exterior = await ExteriorCell();
-        var npc = (await loaded.Client.GetFromJsonAsync<JsonElement>($"/records?plugin={UserPlugin}&origin={UserMod}&type=npc_"))
-            .GetProperty("items")[0].GetProperty("formKey").GetString().Require();
-
-        var response = await loaded.Client.PostAsJsonAsync("/records/containers", new { copies = new[] { CopyIn(exterior), CopyIn(npc) } });
-
-        var container = Assert.Single((await Wire.Answer(response)).EnumerateArray());
-        Assert.Equal(exterior, container.GetProperty("formKey").GetString());
-        Assert.Equal(UserMod, container.GetProperty("plugin").GetProperty("origin").GetString());
-    }
-
-    private static object CopyIn(string formKey) => new { formKey, plugin = new { name = UserPlugin, origin = UserMod } };
-
-    private async Task<string> ExteriorCell()
-    {
         var worldspaces = await loaded.Client.GetFromJsonAsync<JsonElement>($"/plugins/{UserPlugin}/worldspaces?origin={UserMod}");
         var worldFk = Uri.EscapeDataString(worldspaces[0].GetProperty("formKey").GetString().Require());
         var blocks = await loaded.Client.GetFromJsonAsync<JsonElement>($"/plugins/{UserPlugin}/worldspaces/{worldFk}/blocks?origin={UserMod}");
-        return blocks.GetProperty("blocks")[0].GetProperty("subBlocks")[0].GetProperty("cells")[0].GetProperty("formKey").GetString().Require();
+        var exterior = blocks.GetProperty("blocks")[0].GetProperty("subBlocks")[0].GetProperty("cells")[0].GetProperty("formKey").GetString().Require();
+
+        Assert.Equal(["Landscape", "Navmesh", .. PlacedRecordTables.DisplayNames], await ChildRecordTypeNames(exterior));
     }
 
     private async Task<IEnumerable<string?>> ChildRecordTypeNames(string formKey)

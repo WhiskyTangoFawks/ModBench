@@ -107,6 +107,17 @@ internal sealed class RelationReads(
         return (new RecordIdentity(formKey, copy.RecordType, copy.EditorId), copy.Body);
     }
 
+    /// <summary>Each of <paramref name="copies"/> its plugin indexed, active or not, with its document as the record index stores it.</summary>
+    public IReadOnlyList<StoredCopy> GetCopyTexts(IReadOnlyCollection<RecordAt> copies)
+    {
+        if (copies.Count == 0) return [];
+        var named = copies.Select((_, i) => $"(form_key = ${3 * i + 1} AND plugin = ${3 * i + 2} AND origin = ${3 * i + 3})");
+        using var context = OpenRead();
+        var located = Located(context, Registered, string.Join(" OR ", named),
+            [.. copies.SelectMany(copy => new[] { copy.FormKey, copy.Plugin.Name, copy.Plugin.Origin })]);
+        return [.. Stored(context, located.Select(copy => (IReadOnlyList<CopySize>)[copy])).SelectMany(copy => copy)];
+    }
+
     /// <summary>The carrying record of <paramref name="copy"/> in <paramref name="plugin"/>: the record whose own
     /// document carries it, which is the copy itself unless a container's document carries its text.</summary>
     public RecordIdentity? GetCarryingRecord(RecordIdentity copy, PluginAddress plugin)

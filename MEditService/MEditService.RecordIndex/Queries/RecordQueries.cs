@@ -351,22 +351,27 @@ internal sealed class RecordQueries(
         _answer.Of<IReadOnlyList<RecordAt>>(() =>
         {
             using var reads = RequireReads(cancel, inOneSnapshot: true);
-            return [.. copies.Where(copy => ChildRecordTypesOf(reads, copy) is [_, ..])];
+            var containers = reads.GetCopyTexts(copies)
+                .Select(copy => (At: new RecordAt(copy.Plugin, copy.FormKey), copy.RecordType, copy.Body))
+                .Where(copy => AddableTypes(reads, copy.At, copy.RecordType, copy.Body) is [_, ..])
+                .Select(copy => copy.At)
+                .ToHashSet(RecordAt.Comparer);
+            return [.. copies.Where(containers.Contains)];
         });
 
     private List<RecordTypeChoice>? ChildRecordTypesOf(PluginAddress plugin, string formKey, CancellationToken cancel)
     {
         using var reads = RequireReads(cancel, inOneSnapshot: true);
-        return ChildRecordTypesOf(reads, new RecordAt(plugin, formKey)) is { } types ? Choices(types, RequireSchemas()) : null;
+        if (reads.GetCopyText(formKey, plugin) is not var (identity, body)) return null;
+        return Choices(AddableTypes(reads, new RecordAt(plugin, formKey), identity.RecordType, body), RequireSchemas());
     }
 
-    private IReadOnlyList<string>? ChildRecordTypesOf(RelationReads reads, RecordAt copy)
+    private IReadOnlyList<string> AddableTypes(RelationReads reads, RecordAt copy, string recordType, string body)
     {
         var (plugin, formKey) = copy;
-        if (reads.GetCopyText(formKey, plugin) is not var (identity, body)) return null;
         var place = reads.GetCellLocation(plugin, formKey)?.Place;
         var held = reads.GetEveryHolding(plugin, formKey).Select(holding => (holding.Slot, holding.Child));
-        return ChildRecordTypes.Of(identity.RecordType, body, held, place, _loadOrder.Require().GameRelease);
+        return ChildRecordTypes.Of(recordType, body, held, place, _loadOrder.Require().GameRelease);
     }
 
     // Sorted as a plugin's groups are, so the pick reads in the order the tree shows.

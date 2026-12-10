@@ -35,7 +35,7 @@ describe('the Referenced By list — what a plugin copy offers', () => {
   async function listedAs(references: ReferenceResult[], holdChildren: boolean) {
     const listed = await listOf((client) => {
       indexed(references)(client);
-      client.setQueryAnswer('getContainers', holdChildren ? references.map(copyOf) : []);
+      client.setQueryAnswer('getContainers', holdChildren ? references.filter((r) => r.origin === EDITABLE_MOD).map(copyOf) : []);
       client.setQueryAnswer('getPlugins', [editablePlugin('Fallout4.esm'), editablePlugin('E.esp')]);
     });
     return { client: listed.client, offers: listed.children(present(listed.referrers[0], 'the referrer')).map((holder) => holder.contextValue) };

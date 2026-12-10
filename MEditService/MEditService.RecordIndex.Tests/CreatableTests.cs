@@ -100,21 +100,21 @@ public sealed class ChildRecordTypesQueryTests : IDisposable
     [Fact]
     public void OfManyCopies_TheContainersAreThoseThatCanHoldAChild_InTheOrderAsked()
     {
-        RecordAt cell = new(Plugin, InteriorCell), quest = new(Plugin, Quest), shadowed = new(new PluginAddress(PluginName, "OtherMod"), ExteriorCell);
+        RecordAt cell = new(Plugin, InteriorCell), quest = new(Plugin, Quest), overridden = new(new PluginAddress(PluginName, "OtherMod"), ExteriorCell);
 
         var containers = _index.Queries.GetContainers(
-            [cell, new(Plugin, Npc), quest, new(new PluginAddress("Other.esp", PluginOrigin.DataDirectory), Quest), shadowed]).Value();
+            [cell, new(Plugin, Npc), quest, new(new PluginAddress("Other.esp", PluginOrigin.DataDirectory), Quest), overridden]).Value();
 
-        Assert.Equal([cell, quest, shadowed], containers);
+        Assert.Equal([cell, quest, overridden], containers);
     }
 
     [Fact]
     public void ACellOfAPluginThatIsNotActive_IsAnsweredLikeAnyOther()
     {
-        var shadowed = new PluginAddress(PluginName, "OtherMod");
-        Assert.Null(Assert.Single(_index.Queries.GetPlugins().Value(), plugin => plugin.Origin == shadowed.Origin).LoadOrderIndex);
+        var overridden = new PluginAddress(PluginName, "OtherMod");
+        Assert.Null(Assert.Single(_index.Queries.GetPlugins().Value(), plugin => plugin.Origin == overridden.Origin).LoadOrderIndex);
 
-        var types = _index.Queries.GetChildRecordTypes(shadowed, ExteriorCell).Value();
+        var types = _index.Queries.GetChildRecordTypes(overridden, ExteriorCell).Value();
 
         Assert.Equal(["Navmesh", .. PlacedRecordTables.DisplayNames], types?.Select(t => t.DisplayName));
     }
