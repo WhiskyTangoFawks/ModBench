@@ -20,7 +20,7 @@ describe('Instance — what each archive holds', () => {
     runtimeOutput: { origin: 'overwrite', folder: '/overwrite', files: [fileIn('/overwrite', 'B.ba2')], folders: [], notes: [] },
     ...STAMPED,
   };
-  const holding = (archive: string, ...files: string[]) => ({ archive, files, unreadable: null });
+  const holding = (archive: string, ...files: string[]) => ({ archive, files: files.map((path) => ({ path, size: 1 })), unreadable: null });
   const asked = (medit: InMemoryMEditClient) => medit.calls.filter((call) => call.method === 'getArchiveContents').map((call) => call.args);
 
   it('carries what mEdit says each archive at the root of a mod or Overwrite holds, by the path it is read from', async () => {

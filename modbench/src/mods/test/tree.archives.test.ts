@@ -54,7 +54,7 @@ const archiveRoot = async () => {
   return folderUpdates[0]?.[2].uri ?? Uri.file('');
 };
 
-const contents = [{ archive: address.archive, files: ['scripts/a.pex', 'scripts/b.pex', 'readme.txt'] }];
+const contents = [{ archive: address.archive, files: [{ path: 'scripts/a.pex', size: 42 }, { path: 'scripts/b.pex', size: 7 }, { path: 'readme.txt', size: 3 }] }];
 
 function served(client: InMemoryMEditClient) {
   registerArchiveFiles(client);
@@ -77,15 +77,14 @@ describe('the archive file system (mods.md, The tree, story 13)', () => {
     expect(client.calls.filter((call) => call.method === 'getArchiveFile')[0]?.args).toEqual(['Fallout4', '/mods/A/A - Main.ba2', 'scripts/a.pex']);
   });
 
-  it("states a file's size from the unhashed copy mEdit reads, without reading its bytes", async () => {
+  it("states each file's size from the archive's listing, asking mEdit once for the archive (target-architecture.md, A call to another process)", async () => {
     const client = new InMemoryMEditClient();
     client.setQueryAnswer('getArchiveContents', contents);
-    client.setQueryAnswer('getArchiveCopies', [{ file: 'scripts/a.pex', size: 42 }]);
     const { provider } = served(client);
 
-    await expect(provider.stat?.(archivedFileUri(address))).resolves.toMatchObject({ size: 42 });
-    expect(client.calls.filter((call) => call.method === 'getArchiveCopies')[0]?.args).toEqual(['Fallout4', '/mods/A/A - Main.ba2', ['scripts/a.pex'], false]);
-    expect(client.calls.filter((call) => call.method === 'getArchiveFile')).toEqual([]);
+    await expect(provider.stat?.(archivedFileUri(address))).resolves.toMatchObject({ type: 1, size: 42 });
+    await expect(provider.stat?.(archivedFileUri({ ...address, file: 'scripts/b.pex' }))).resolves.toMatchObject({ type: 1, size: 7 });
+    expect(client.calls.map((call) => call.method)).toEqual(['getArchiveContents']);
   });
 
   it('lists an archive once while its size and modified time stand, and again once either changes', async () => {

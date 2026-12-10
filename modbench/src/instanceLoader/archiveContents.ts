@@ -38,7 +38,7 @@ export class ArchiveContentsHeld {
       (stamp.kind === 'read' && this.held.get(path)?.stamp !== stampKey(stamp.answer) ? [path] : []));
     const answered = changed.length === 0 ? [] : await this.reader.getArchiveContents(gameRelease, changed);
     const answers = new Map(isReadFailed(answered) ? [] : answered.map(({ archive, files, unreadable }): [string, ArchiveRead] => [
-      archive, typeof unreadable === 'string' ? { kind: 'unreadable', reason: unreadable } : { kind: 'read', answer: files },
+      archive, typeof unreadable === 'string' ? { kind: 'unreadable', reason: unreadable } : { kind: 'read', answer: files.map(({ path }) => path) },
     ]));
     const held = new Map<string, { readonly stamp: string; readonly read: Extract<ArchiveRead, { readonly kind: 'read' }> }>();
     const reads = new Map(stamps.map(({ path, stamp }): [string, ArchiveRead] => {

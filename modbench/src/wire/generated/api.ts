@@ -278,7 +278,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description What each archive holds, by its absolute path: each file's path in it, with forward slashes, or none and why the archive could not be read. The release says which game's archive format a BSA is read as. */
+        /** @description What each archive holds, by its absolute path: each file's path in it, with forward slashes, and its size as the archive's index records it; or none and why the archive could not be read. The release says which game's archive format a BSA is read as. */
         post: operations["GetArchiveContents"];
         delete?: never;
         options?: never;
@@ -1385,7 +1385,7 @@ export interface components {
     schemas: {
         ArchiveContents: {
             archive: string;
-            files: string[];
+            files: components["schemas"]["ArchivedFile"][];
             unreadable?: string | null;
         };
         ArchiveContentsRequest: {
@@ -1427,6 +1427,11 @@ export interface components {
             /** Format: int64 */
             size: number;
             hash?: string | null;
+        };
+        ArchivedFile: {
+            path: string;
+            /** Format: int64 */
+            size: number;
         };
         AssetType: {
             folder: string;
