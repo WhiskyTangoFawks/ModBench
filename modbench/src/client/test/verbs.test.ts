@@ -127,6 +127,10 @@ describe('HttpMEditClient — what each verb sends and reads', () => {
     { name: 'resolveNames', verb: (c) => c.resolveNames([{ name: 'Shared.esp', origin: 'ModA' }, { name: 'SharedNpc' }]),
       ...same([{ plugin: shared }, { formKey: sharedKey, editorId: 'SharedNpc' }]),
       path: '/names/resolve', body: { names: [{ name: 'Shared.esp', origin: 'ModA' }, { name: 'SharedNpc' }] } },
+    { name: 'getRecordHolders', verb: (c) => c.getRecordHolders([kept.formKey, gone.formKey]),
+      answer: [{ formKey: kept.formKey, holders: [patch, other] }, { formKey: gone.formKey, holders: [] }],
+      reads: new Map([[kept.formKey, [patch, other]], [gone.formKey, []]]),
+      path: '/records/holders', body: { formKeys: [kept.formKey, gone.formKey] } },
   ];
 
   it.each(posts)('$name posts $path once and reads the answer', async ({ verb, answer, reads, path, body }) => {
@@ -143,7 +147,7 @@ describe('HttpMEditClient — what each verb sends and reads', () => {
 
   const answeringChangesOnly = [
     'getCreateChanges', 'getCreateChanges in a container', 'getDeleteChanges', 'getRenameSourceChanges', 'getSourceFolderMoveChanges',
-    'getCopyChanges', 'getComparison with the document text', 'getRecordsComparison', 'getEditChanges', 'getEditChanges of the FormID', 'resolveNames',
+    'getCopyChanges', 'getComparison with the document text', 'getRecordsComparison', 'getEditChanges', 'getEditChanges of the FormID', 'resolveNames', 'getRecordHolders',
   ];
 
   const naming = async (write: () => Promise<unknown>): Promise<{ named: string[]; unnamed: number }> => {
@@ -358,15 +362,6 @@ describe('HttpMEditClient — what each verb sends and reads', () => {
     const { result } = await exchange(verb, answers(204));
 
     expect(result).toBeNull();
-  });
-
-  it('getRecordHolders asks the record\'s holders by plugin and origin', async () => {
-    const { result } = await exchange((c) => c.getRecordHolders(kept.formKey), answers(200, {
-      overrides: [{ plugin: 'Patch.esp', origin: 'PatchMod' }, { plugin: 'Patch.esp', origin: 'OtherMod' }],
-      diffs: [], conflictAll: 'NoConflict',
-    }));
-
-    expect(result).toEqual([{ name: 'Patch.esp', origin: 'PatchMod' }, { name: 'Patch.esp', origin: 'OtherMod' }]);
   });
 
   describe('a write mEdit refuses, or a request that never reaches it', () => {

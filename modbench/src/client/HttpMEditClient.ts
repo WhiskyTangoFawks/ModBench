@@ -956,10 +956,10 @@ class HttpMEditClient implements MEditClient {
       noBodyFails, { token });
   }
 
-  // A 404 (unknown FormKey) is "nothing holds it yet", not a fault.
-  getRecordHolders(formKey: string, token?: ReadCancellation): Promise<PluginAddress[] | ReadFailed> {
-    return this.read(`getRecordHolders(${formKey})`, (api, signal) => api.GET('/records/{formKey}/compare', { params: { path: { formKey } }, signal }),
-      (data) => (data?.overrides ?? []).map((o) => ({ name: o.plugin, origin: o.origin })), { token, absent: { status: 404, answers: [] } });
+  getRecordHolders(formKeys: readonly string[], token?: ReadCancellation): Promise<ReadonlyMap<string, PluginAddress[]> | ReadFailed> {
+    return this.read(`getRecordHolders(${formKeys.length} records)`, (api, signal) => api.POST('/records/holders', {
+      body: { formKeys: [...formKeys] }, signal,
+    }), (data) => (data ? new Map(data.map((record) => [record.formKey, record.holders])) : NO_ANSWER), { token });
   }
 
   resolveNames(names: readonly NameQuery[], token?: ReadCancellation): Promise<NamedObject[] | ReadFailed> {

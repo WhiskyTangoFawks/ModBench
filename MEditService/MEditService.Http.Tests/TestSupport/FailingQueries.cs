@@ -30,6 +30,10 @@ internal sealed class FailingQueries(StoreRebuildRefused? rebuildRefusal = null,
         long version, long? decision, IReadOnlyCollection<string> formKeys, CancellationToken cancel) =>
         ownersRefused ?? throw Failed();
 
+    public Answer<IReadOnlyList<RecordHolders>, IndexRefused> GetRecordHolders(
+        IReadOnlyCollection<string> formKeys, CancellationToken cancel) =>
+        throw Failed();
+
     public Answer<IReadOnlyList<PluginSourceHeld>, IndexRefused> GetPlacesHoldingPluginSource(string name) => throw Failed();
 
     public Answer<CompareResult?, IndexRefused> GetCompare(string formKey, CopyText? text, CancellationToken cancel) =>

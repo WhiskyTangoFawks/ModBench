@@ -19,6 +19,20 @@ public sealed class RecordCopiesApiTests(LoadedApiFixture<QueriedPluginsFixture>
     }
 
     [Fact]
+    public async Task ARecordsHolders_AreAnsweredByPluginAndOrigin()
+    {
+        var npc = await FormKeyOf("npc_");
+
+        var response = await loaded.Client.PostAsJsonAsync("/records/holders", new { formKeys = new[] { npc } });
+
+        var record = Assert.Single((await Wire.Answer(response)).EnumerateArray());
+        Assert.Equal(npc, record.GetProperty("formKey").GetString());
+        Assert.Equal(
+            [(UserPlugin, UserMod), (ChildPlugin, ChildMod)],
+            record.GetProperty("holders").EnumerateArray().Select(h => (h.GetProperty("name").GetString(), h.GetProperty("origin").GetString())));
+    }
+
+    [Fact]
     public async Task AComparisonOfARecordNoPluginHolds_IsAnsweredWithNothingFound()
     {
         var response = await loaded.Client.GetAsync(new Uri("/records/000FFF:Nowhere.esp/compare", UriKind.Relative));

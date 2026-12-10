@@ -125,14 +125,11 @@ async function pickCopyDestinations(
   return picked?.length ? picked.map((item) => item.plugin) : undefined;
 }
 
-// What an override would replace, asked of mEdit once per record before anything is written.
+// What an override would replace, asked of mEdit before anything is written.
 async function copiesAnOverrideReplaces(
   client: RecordCopyClient, records: readonly RecordAt[], destinations: readonly PluginAddress[],
 ): Promise<CopyItem[]> {
-  const holders = new Map<string, PluginAddress[]>();
-  for (const formKey of new Set(records.map((r) => r.formKey))) {
-    holders.set(formKey, answerOf(await client.getRecordHolders(formKey)));
-  }
+  const holders = answerOf(await client.getRecordHolders([...new Set(records.map((r) => r.formKey))]));
   return heldCopies(records, destinations, holders);
 }
 
