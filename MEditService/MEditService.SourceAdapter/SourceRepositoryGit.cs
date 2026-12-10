@@ -255,6 +255,8 @@ internal abstract class SourceRepositoryGit
     // Run in the source folder, so a pathspec is relative to it.
     internal string Run(params string[] args) => GitCli.Run(_gitDir, _workTree, _sourceFolder, args);
 
+    internal void RunFed(string input, params string[] args) => GitCli.RunFed(_gitDir, _workTree, _sourceFolder, input, args);
+
     internal bool TryRun(out string stdout, params string[] args) => GitCli.TryRun(_gitDir, _workTree, _sourceFolder, out stdout, args);
 
     /// <summary>The commit at HEAD, or null before the first commit of an init that committed nothing.</summary>

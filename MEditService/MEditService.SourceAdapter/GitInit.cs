@@ -43,7 +43,7 @@ internal static class GitInit
             throw new InvalidOperationException($"'{sourceFolder}' is already a source mod's source folder, or holds a repository.");
         if (!commit && repair is not null)
             throw new ArgumentException("A repair is a commit, so an init that commits nothing cannot hold one.", nameof(repair));
-        var heldInInit = modFolderManifest is { InInit: true } held ? held.Path : null;
+        var heldInInit = heldIn == SourceModIn.InstanceRepository && modFolderManifest is { InInit: true } held ? held.Path : null;
         var git = heldIn == SourceModIn.NewRepository ? SourceRepositoryGit.Own(sourceFolder) : SourceRepositoryGit.Above(sourceFolder, heldInInit);
 
         WriteJournal journal = new(sourceFolder);
@@ -60,7 +60,15 @@ internal static class GitInit
             journal.Write(Path.Combine(sourceFolder, SourceRepositoryLayout.BuildFileName), buildFile);
             if (manifest is not null) journal.Write(Path.Combine(sourceFolder, manifest.Name), manifest.Content);
             if (modFolderManifest is not null) journal.Write(modFolderManifest.Path, modFolderManifest.File.Content);
-            Track(git, journal, sourceFolder, commit, repair);
+            string[] written =
+            [
+                .. plugins.SelectMany(plugin => plugin.Tree.Select(file => SourceRepositoryLayout.PlacedFileOf(plugin.Plugin.Name, file).RelativePath)),
+                .. assets.Select(asset => asset.Path),
+                SourceRepositoryLayout.IgnoreListFileName, ".gitattributes", SourceRepositoryLayout.BuildFileName,
+                .. manifest is null ? [] : new[] { manifest.Name },
+                .. heldInInit is null ? [] : new[] { Path.GetRelativePath(sourceFolder, heldInInit) },
+            ];
+            Track(git, journal, sourceFolder, written, commit, repair);
             git.FinishInit();
         }
         catch (Exception ex)
@@ -70,18 +78,20 @@ internal static class GitInit
         }
     }
 
+    // Stages exactly the files the init wrote, whatever the folder held before and whatever the user's excludes say
+    // (plugins.md, Version in git, story 3). On stdin, since a plugin source runs to thousands of files.
     private static void Track(
-        SourceRepositoryGit git, WriteJournal journal, string sourceFolder, bool commit, (PluginAddress Plugin, TreeCommit Commit)? repair)
+        SourceRepositoryGit git, WriteJournal journal, string sourceFolder, string[] written, bool commit, (PluginAddress Plugin, TreeCommit Commit)? repair)
     {
         var paths = git.FolderPaths;
-        git.Run(["add", "-A", .. paths]);
+        git.RunFed(string.Concat(written.Select(path => $"{SourceRepositoryGit.LiteralPathspec(path)}\0")), "add", "-f", "--pathspec-from-file=-", "--pathspec-file-nul");
         if (commit)
         {
             git.Run(["commit", "-q", "-m", $"Init {SourceRepositoryLayout.ModNameIn(sourceFolder)}", .. paths]);
             if (repair is var (repaired, repairCommit))
             {
                 SourceRepositoryWrites.ReplaceTree(journal, sourceFolder, repaired.Name, SourceRepositoryLayout.PristineFilesOf(repaired.Name, repairCommit.Tree));
-                git.Run(["add", "-A", .. paths]);
+                git.Run("add", "-A", "-f", "--", SourceRepositoryGit.LiteralPathspec(SourceRepositoryLayout.RootFor(repaired.Name)));
                 git.Run(["commit", "-q", "-m", repairCommit.Message, .. paths]);
             }
         }

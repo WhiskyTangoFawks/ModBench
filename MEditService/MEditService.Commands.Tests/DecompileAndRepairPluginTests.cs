@@ -78,7 +78,8 @@ public sealed class DecompileAndRepairPluginHandlerTests : IDisposable
         Assert.Contains("plugin-source/Clean.esp/", init, StringComparison.Ordinal);
         Assert.True(TreeHolds(_newMod, "HEAD~1", Lossless.Diagnosis), "the init commit holds no placeholder");
         AssertTheRepairChangesOnlyThePlaceholders(_newMod);
-        Assert.Empty(Git(_newMod, "status", "--porcelain"));
+        // The fixture's source folder is its mod folder, where the plugin files stay untracked.
+        Assert.Equal($"?? Clean.esp\n?? \"{Malformed}\"\n", Git(_newMod, "status", "--porcelain"));
         await AssertCompilesAsync(plugin);
     }
 

@@ -51,8 +51,7 @@ public sealed class VersionInGitTraceTests : HostedTests
         OtherTool.WritesTheFile(Path.Combine(modFolder, "meshes", "installed.nif"), "hello");
         OtherTool.WritesTheFile(Path.Combine(modFolder, "textures", "added.dds"), "added after install");
         await Loaded();
-        // Apart from the mod folder, as Modbench makes one, so the init holds none of the mod folder's files.
-        var sourceFolder = Path.Combine(_instance.Root, "source", Origin);
+        var sourceFolder = Client.SourceFolderSentFor(Origin);
 
         var response = await Client.PostAsJsonAsync("/version-in-git", new
         {
