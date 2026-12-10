@@ -351,9 +351,11 @@ internal sealed class RecordQueries(
         _answer.Of<IReadOnlyList<RecordAt>>(() =>
         {
             using var reads = RequireReads(cancel, inOneSnapshot: true);
-            var containers = reads.GetCopyTexts(copies)
+            List<RecordAt> asked = [.. copies.Distinct(RecordAt.Comparer)];
+            var (places, holdings) = (reads.GetCellLocations(asked), reads.GetEveryHolding(asked));
+            var containers = reads.GetCopies(asked)
                 .Select(copy => (At: new RecordAt(copy.Plugin, copy.FormKey), copy.RecordType, copy.Body))
-                .Where(copy => AddableTypes(reads, copy.At, copy.RecordType, copy.Body) is [_, ..])
+                .Where(copy => AddableTypes(copy.At, copy.RecordType, copy.Body, places, holdings) is [_, ..])
                 .Select(copy => copy.At)
                 .ToHashSet(RecordAt.Comparer);
             return [.. copies.Where(containers.Contains)];
@@ -363,16 +365,15 @@ internal sealed class RecordQueries(
     {
         using var reads = RequireReads(cancel, inOneSnapshot: true);
         if (reads.GetCopyText(formKey, plugin) is not var (identity, body)) return null;
-        return Choices(AddableTypes(reads, new RecordAt(plugin, formKey), identity.RecordType, body), RequireSchemas());
+        List<RecordAt> copy = [new(plugin, formKey)];
+        return Choices(AddableTypes(copy[0], identity.RecordType, body, reads.GetCellLocations(copy), reads.GetEveryHolding(copy)), RequireSchemas());
     }
 
-    private IReadOnlyList<string> AddableTypes(RelationReads reads, RecordAt copy, string recordType, string body)
-    {
-        var (plugin, formKey) = copy;
-        var place = reads.GetCellLocation(plugin, formKey)?.Place;
-        var held = reads.GetEveryHolding(plugin, formKey).Select(holding => (holding.Slot, holding.Child));
-        return ChildRecordTypes.Of(recordType, body, held, place, _loadOrder.Require().GameRelease);
-    }
+    private IReadOnlyList<string> AddableTypes(
+        RecordAt copy, string recordType, string body, IReadOnlyDictionary<RecordAt, CellStructure> places, ILookup<RecordAt, HoldingRow> holdings) =>
+        ChildRecordTypes.Of(
+            recordType, body, holdings[copy].Select(holding => (holding.Slot, holding.Child)),
+            places.TryGetValue(copy, out var cell) ? cell.Place : null, _loadOrder.Require().GameRelease);
 
     // Sorted as a plugin's groups are, so the pick reads in the order the tree shows.
     private static List<RecordTypeChoice> Choices(IEnumerable<string> types, IReadOnlyDictionary<string, RecordTableSchema> schemas) =>
