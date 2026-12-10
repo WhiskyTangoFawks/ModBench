@@ -93,6 +93,10 @@ function whitelistAfter(ignoreList: string, whitelist: string): string {
 const isModFolder = async (instanceRoot: string, folder: string): Promise<boolean> =>
   await isWithin(dirname(folder), modsDir(instanceRoot)) && await isWithin(modsDir(instanceRoot), dirname(folder));
 
+// A source folder is a mod's folder too: its build deploys its files as the mod folder's would be deployed.
+const isSourceFolder = async (instanceRoot: string, folder: string): Promise<boolean> =>
+  await isWithin(dirname(folder), sourceRootDir(instanceRoot)) && await isWithin(sourceRootDir(instanceRoot), dirname(folder));
+
 export function mo2Repository(context: Mo2Context, publisherFile: ConfigurationFile | undefined): Mo2Repository {
   const { instanceRoot } = context;
   const whitelist = whitelistIgnoreList(publisherFile?.name);
@@ -181,7 +185,8 @@ export function mo2GameFiles(
 
     async gameFilesTakenBy(place, folder, paths) {
       const { files, notes } = paths === undefined ? await filesBelow(folder) : { files: paths.map((relativePath) => ({ relativePath })), notes: [] };
-      const inGameFolder = await isModFolder(instanceRoot, folder) ? deployedPath : (path: string) => path;
+      const deploys = await isModFolder(instanceRoot, folder) || await isSourceFolder(instanceRoot, folder);
+      const inGameFolder = deploys ? deployedPath : (path: string) => path;
       const asked = files.flatMap(({ relativePath }) => {
         const path = inGameFolder(relativePath);
         return path === undefined ? [] : [{ path, pathInFolder: relativePath }];

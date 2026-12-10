@@ -248,6 +248,16 @@ describe('the MO2 adapter\'s game files', () => {
   });
 });
 
+it('hands the game file where deploy puts each of a source folder\'s files, as it does a mod folder\'s', async () => {
+  const adapter = await instance();
+  await put('game/Data/Fallout4 - Sounds.ba2', 'aaaa');
+  await put('source/LitR/Fallout4 - Sounds.ba2', 'aaaa');
+
+  const taken = await adapter.gameFilesTakenBy(gamePlace(), join(root, 'source', 'LitR'));
+
+  expect(taken).toEqual({ gameFiles: [{ root: gamePlace().root, path: 'Data/Fallout4 - Sounds.ba2', hash: 'Mr+EvxoNp0I=', pathInFolder: 'Fallout4 - Sounds.ba2' }], notes: [], unreadable: {} });
+});
+
 it('answers the game files the files below any folder of the instance may be, not its manifest, named for the folder', async () => {
   const adapter = await instance();
   await put('game/Data/a.nif', 'aaaa');
