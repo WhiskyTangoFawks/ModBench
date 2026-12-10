@@ -50,24 +50,25 @@ internal static class GitInit
         try
         {
             journal.CreateDirectory(sourceFolder);
-            WriteEachPlugin(sourceFolder, plugins, journal);
+            List<string> written = [.. WriteEachPlugin(sourceFolder, plugins, journal)];
             foreach (var asset in assets)
+            {
                 journal.Copy(Path.Combine(sourceFolder, asset.Path), asset.Open);
+                written.Add(asset.Path);
+            }
             git.BeginInit(journal);
-            journal.Write(Path.Combine(sourceFolder, SourceRepositoryLayout.IgnoreListFileName), Encoding.UTF8.GetBytes(GitignoreContent(ignored)));
+            void Write(string path, byte[] content)
+            {
+                journal.Write(Path.Combine(sourceFolder, path), content);
+                written.Add(path);
+            }
+            Write(SourceRepositoryLayout.IgnoreListFileName, Encoding.UTF8.GetBytes(GitignoreContent(ignored)));
             // Each file keeps its line endings as written, whatever the user's git config converts (plugins.md, Version in git, story 4).
-            journal.Write(Path.Combine(sourceFolder, ".gitattributes"), "* -text\n"u8.ToArray());
-            journal.Write(Path.Combine(sourceFolder, SourceRepositoryLayout.BuildFileName), buildFile);
-            if (manifest is not null) journal.Write(Path.Combine(sourceFolder, manifest.Name), manifest.Content);
+            Write(".gitattributes", "* -text\n"u8.ToArray());
+            Write(SourceRepositoryLayout.BuildFileName, buildFile);
+            if (manifest is not null) Write(manifest.Name, manifest.Content);
             if (modFolderManifest is not null) journal.Write(modFolderManifest.Path, modFolderManifest.File.Content);
-            string[] written =
-            [
-                .. plugins.SelectMany(plugin => plugin.Tree.Select(file => SourceRepositoryLayout.PlacedFileOf(plugin.Plugin.Name, file).RelativePath)),
-                .. assets.Select(asset => asset.Path),
-                SourceRepositoryLayout.IgnoreListFileName, ".gitattributes", SourceRepositoryLayout.BuildFileName,
-                .. manifest is null ? [] : new[] { manifest.Name },
-                .. heldInInit is null ? [] : new[] { Path.GetRelativePath(sourceFolder, heldInInit) },
-            ];
+            if (heldInInit is not null) written.Add(Path.GetRelativePath(sourceFolder, heldInInit));
             Track(git, journal, sourceFolder, written, commit, repair);
             git.FinishInit();
         }
@@ -81,7 +82,7 @@ internal static class GitInit
     // Stages exactly the files the init wrote, whatever the folder held before and whatever the user's excludes say
     // (plugins.md, Version in git, story 3). On stdin, since a plugin source runs to thousands of files.
     private static void Track(
-        SourceRepositoryGit git, WriteJournal journal, string sourceFolder, string[] written, bool commit, (PluginAddress Plugin, TreeCommit Commit)? repair)
+        SourceRepositoryGit git, WriteJournal journal, string sourceFolder, IReadOnlyList<string> written, bool commit, (PluginAddress Plugin, TreeCommit Commit)? repair)
     {
         var paths = git.FolderPaths;
         git.RunFed(string.Concat(written.Select(path => $"{SourceRepositoryGit.LiteralPathspec(path)}\0")), "add", "-f", "--pathspec-from-file=-", "--pathspec-file-nul");
@@ -97,20 +98,24 @@ internal static class GitInit
         }
     }
 
-    private static void WriteEachPlugin(
+    // Answers each file's path in the source folder.
+    private static List<string> WriteEachPlugin(
         string workTree, IReadOnlyList<(IReadOnlyList<TreeFile> Tree, PluginAddress Plugin)> plugins, WriteJournal journal)
     {
+        List<string> written = [];
         foreach (var (tree, plugin) in plugins)
         {
             try
             {
                 journal.WriteAll(tree.Select(file => SourceRepositoryLayout.PlacedFileOf(plugin.Name, file)), workTree);
+                written.AddRange(tree.Select(file => SourceRepositoryLayout.PlacedFileOf(plugin.Name, file).RelativePath));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
                 throw new IOException($"{plugin.Name}'s source could not be written: {ex.Message}", ex);
             }
         }
+        return written;
     }
 
     internal static void CreateRepository(SourceRepositoryGit git)

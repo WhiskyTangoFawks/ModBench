@@ -56,9 +56,10 @@ public sealed class InitInTheInstanceRepositoryTests : SourceModInTheInstanceRep
     }
 
     [Fact]
-    public void AnInit_CommitsEachFileItWrites_ThoughTheUsersExcludesIgnoreIt()
+    public void AnInit_CommitsEachFileItWrites_AndNoOther_ThoughTheUsersExcludesIgnoreIt()
     {
         File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(_instance, ".git", "info")).FullName, "exclude"), "*.json\n");
+        File.WriteAllText(Path.Combine(Directory.CreateDirectory(_sourceFolder).FullName, "notes.txt"), "mine");
 
         Assert.Null(InitInInstanceRepository(_sourceFolder, commit: true));
 
@@ -318,7 +319,7 @@ public sealed class SourceRepositoryInitCleanupTests : IDisposable
 
     private string InitRefused(string plugin) => TestAdapters.Source().Init(_modFolder, [PluginBaselines.OneRecordOf(plugin)]).Require().Reason;
 
-    [Fact, Kind(Kinds.Posix)]
+    [Fact]
     public void AnInitWhoseCommitFails_TakesBackWhatItMade_AndAnInitAgainCreatesTheRepository()
     {
         InitRefusedAtItsCommit("A.esp");
@@ -436,21 +437,13 @@ public sealed class SourceRepositoryInitCleanupTests : IDisposable
             .Order(StringComparer.Ordinal)
             .Select(file => (file, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file)))))];
 
-    // Each repository git makes meanwhile holds a pre-commit hook that fails.
     private string InitRefusedAtItsCommit(string plugin)
     {
         using var template = new ScratchDirectory("medit-init-template-");
         GitHooks.Write(template, "pre-commit", "exit 1");
-        var previous = Environment.GetEnvironmentVariable("GIT_TEMPLATE_DIR");
-        Environment.SetEnvironmentVariable("GIT_TEMPLATE_DIR", Path.Combine(template, ".git"));
-        try
-        {
-            return InitRefused(plugin);
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("GIT_TEMPLATE_DIR", previous);
-        }
+        var reason = "";
+        UserGitConfig.With("init.templateDir", Path.Combine(template, ".git"), () => reason = InitRefused(plugin));
+        return reason;
     }
 
     private static (IReadOnlyList<TreeFile> Files, PluginAddress Plugin) BaselineWhoseSecondFileNeedsADirectoryTheFirstFileOccupies(string plugin) =>
@@ -552,16 +545,6 @@ public sealed class SourceRepositoryInitGitignoreTests
             new RootFile("Mod.manifest.json", "{}"u8.ToArray()), ignored: ["Mod - Main.ba2", "textures/b [1].dds"]);
 
         Assert.Equal("/Mod\\ -\\ Main.ba2\n/textures/b\\ \\[1\\].dds\n", File.ReadAllText(Path.Combine(sourceFolder, ".gitignore")));
-    }
-
-    [Fact]
-    public void AFileLaterPut_ShowsAsUntracked()
-    {
-        using var sourceFolder = new ScratchDirectory("medit-init-gitignore-");
-        TestAdapters.Source().Init(sourceFolder, SourceInits.BuildFile, [Plugin], [Asset("textures/a.dds")], commit: true);
-        File.WriteAllText(Path.Combine(sourceFolder, "notes.txt"), "mine");
-
-        Assert.Equal("?? notes.txt\n", GitProbe.Run(Path.Combine(sourceFolder, ".git"), sourceFolder, "status", "--porcelain"));
     }
 
     private static FileToCopy Asset(string path) => new(path, () => new MemoryStream("asset"u8.ToArray()));
