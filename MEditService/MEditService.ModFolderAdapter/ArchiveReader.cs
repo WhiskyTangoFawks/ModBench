@@ -5,8 +5,11 @@ using Mutagen.Bethesda.Archives;
 
 namespace MEditService.ModFolderAdapter;
 
-/// <summary>What the archive at <paramref name="Archive"/> holds: each file's forward-slash path, or none and why it could not be read.</summary>
-public sealed record ArchiveContents(string Archive, IReadOnlyList<string> Files, string? Unreadable);
+/// <summary>What the archive at <paramref name="Archive"/> holds: each file, or none and why it could not be read.</summary>
+public sealed record ArchiveContents(string Archive, IReadOnlyList<ArchivedFile> Files, string? Unreadable);
+
+/// <summary>A file an archive holds: its forward-slash path, and its size as the archive's index records it.</summary>
+public sealed record ArchivedFile(string Path, long Size);
 
 /// <summary>A file in an archive, by the path it was asked for: its size, as the archive's index records it, and when asked
 /// for, the xxHash64 of its bytes, as the extension writes a loose file's.</summary>
@@ -18,7 +21,7 @@ public static class ArchiveReader
     {
         try
         {
-            return new ArchiveContents(archiveAt, [.. EntriesOf(release, archiveAt).Select(entry => entry.Path)], null);
+            return new ArchiveContents(archiveAt, [.. EntriesOf(release, archiveAt).Select(entry => new ArchivedFile(entry.Path, entry.Size))], null);
         }
         catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException))
         {

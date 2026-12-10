@@ -19,7 +19,7 @@ describe('Instance — what a read tells', () => {
       ...GAME_FOUND, ...STAMPED, mods: [mod('A')], modFolders: modFoldersOf('A'), pluginOrder: [{ name: 'A.esp', enabled: true }], archiveList: ['A - Main.ba2'],
       modFiles: new Map([['A', filesOfMod('A', 'A.esp', 'A - Main.ba2', 'Scripts/Quest.pex', 'Strings/A_en.STRINGS')]]),
     });
-    medit.setQueryAnswer('getArchiveContents', [{ archive: '/instance/mods/A/A - Main.ba2', files: ['Scripts/Archived.pex'], unreadable: null }]);
+    medit.setQueryAnswer('getArchiveContents', [{ archive: '/instance/mods/A/A - Main.ba2', files: [{ path: 'Scripts/Archived.pex', size: 1 }], unreadable: null }]);
     await instance.refresh();
     const first = instance.value;
 

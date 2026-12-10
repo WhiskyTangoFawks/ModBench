@@ -10,8 +10,9 @@ internal static class ArchiveEndpoints
             .WithName("GetArchiveContents")
             .WithTags("Mods")
             .WithDescription(
-                "What each archive holds, by its absolute path: each file's path in it, with forward slashes, or none and why the " +
-                "archive could not be read. The release says which game's archive format a BSA is read as.")
+                "What each archive holds, by its absolute path: each file's path in it, with forward slashes, and its size as the " +
+                "archive's index records it; or none and why the archive could not be read. The release says which game's archive " +
+                "format a BSA is read as.")
             .Produces<IReadOnlyList<ArchiveContents>>()
             .ProducesProblem(400);
 
