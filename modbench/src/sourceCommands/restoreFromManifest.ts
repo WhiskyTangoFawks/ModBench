@@ -14,7 +14,7 @@ import type { ItemRefusal } from '../ports/selectionOutcome';
 import type { MoveToTrash } from '../ports/trash';
 import { possibleHashesOf } from './possibleHashes';
 import { archiveVariants, buildSourceMod, whyNotTrashed, type BuildPass } from './buildSourceMod';
-import { namedGameFolder, type NamedGameFolder } from './gameFolderFacts';
+import { gameFilesThrough, namedGameFolder, recordedHashes, type BuiltModFolder, type NamedGameFolder } from './gameFolderFacts';
 import { setAsideHeldWhole } from './setAsideHeldWhole';
 import { inModOrder } from './inModOrder';
 import { namedDownloadedFiles } from './namedDownloadedFiles';
@@ -185,27 +185,16 @@ const depotsNamed = (manifest: Manifest, game?: NamedGameFolder | string): strin
   return [`the Steam console fetches the depots its game folder package names with ${depots.map(([id, version]) => `'download_depot ${steam.app} ${id} ${version}'`).join(' and ')}`, ...lookedIn(game)];
 });
 
-/** The mod folder whose files, by hash, stand for a source folder's. */
-export interface ModFolder { readonly folder: string; readonly manifest: Manifest }
-
-// A source folder's layout moves its files, so they are found as the mod folder's files of the same hash.
 async function gameFilesFor(
-  pass: FolderPass, manifest: Manifest, folder: string, paths: readonly string[], through: ModFolder | undefined,
+  pass: FolderPass, manifest: Manifest, folder: string, paths: readonly string[], through: BuiltModFolder | undefined,
 ): Promise<{ readonly files: readonly { readonly path: string; readonly hash: string; readonly from: PackageFile }[]; readonly unreadable: ReadonlyMap<string, string> } | { readonly lack: string }> {
   if (typeof pass.game === 'string') return { lack: pass.game };
-  const wanted = new Set(paths.map((path) => manifest.files.get(path)));
-  const asking = through === undefined ? { folder, paths } : { folder: through.folder, paths: [...through.manifest.files].filter(([, hash]) => wanted.has(hash ?? undefined)).map(([path]) => path) };
   const { place } = pass.game;
-  const { gameFiles, unreadable } = await pass.deps.adapter.gameFilesTakenBy(place, asking.folder, asking.paths);
-  const ownPathsOf = (pathInFolder: string, hash: string | null | undefined): readonly string[] =>
-    (through === undefined ? [pathInFolder] : paths.filter((path) => manifest.files.get(path) === hash));
-  const files = gameFiles.flatMap((file) => {
-    const from = { kind: 'gameFile' as const, root: file.root, path: file.path };
-    return ownPathsOf(file.pathInFolder, file.hash).map((path) => ({ path, hash: file.hash, from }));
-  });
-  const unread = Object.entries(unreadable).flatMap(([pathInFolder, reason]) =>
-    ownPathsOf(pathInFolder, through?.manifest.files.get(pathInFolder)).map((path): [string, string] => [path, reason]));
-  return { files, unreadable: new Map(unread) };
+  const { gameFiles, unreadable } = through === undefined
+    ? await pass.deps.adapter.gameFilesTakenBy(place, folder, paths)
+    : await gameFilesThrough(pass.deps.adapter, place, { files: recordedHashes(manifest, paths), built: through });
+  const files = gameFiles.map((file) => ({ path: file.pathInFolder, hash: file.hash, from: { kind: 'gameFile' as const, root: file.root, path: file.path } }));
+  return { files, unreadable: new Map(Object.entries(unreadable)) };
 }
 
 // A folder of the game that could not be read may hold the bytes of a file lacked.
@@ -217,7 +206,7 @@ const lackReasons = (lacked: readonly string[], gameUnreadable: ReadonlyMap<stri
 // Where this machine holds the bytes of each file `manifest` names that `paths` asks for, found by hash in any package it
 // names, or why the mod is skipped.
 async function bytesFor(
-  pass: FolderPass, manifest: Manifest, folder: string, paths: readonly string[], through: ModFolder | undefined, installed: readonly InstallationFile[],
+  pass: FolderPass, manifest: Manifest, folder: string, paths: readonly string[], through: BuiltModFolder | undefined, installed: readonly InstallationFile[],
 ): Promise<ReadonlyMap<string, PackageFile> | { readonly refusal: string }> {
   const byHash = new Map<string, PackageFile>();
   for (const file of installed) {
@@ -243,7 +232,7 @@ const gameLacked = (lack: string, manifest: Manifest): { readonly refusal: strin
 // instance-repository.md, The manifest, story 13: git ignores each file of a source folder it does not hold. A file it cannot
 // tell of skips the mod, as update manifest refuses it.
 async function yieldedAmong(
-  pass: FolderPass, manifest: Manifest, folder: string, value: FolderValue, paths: readonly string[], installed: readonly InstallationFile[],
+  pass: FolderPass, manifest: Manifest, through: BuiltModFolder, value: FolderValue, paths: readonly string[], installed: readonly InstallationFile[],
 ): Promise<readonly string[] | { readonly refusal: string }> {
   const named = installed.map(({ entries }) => ({ files: entries, kept: true }));
   const byPackages = filesAPackageYields(value, manifest.ignore, named);
@@ -252,7 +241,11 @@ async function yieldedAmong(
   let game: readonly HashedPath[] = [];
   if (manifest.packages.some(({ kind }) => kind === 'gameFolder')) {
     if (typeof pass.game === 'string') return gameLacked(pass.game, manifest);
-    const { gameFiles, unreadable } = await pass.deps.adapter.gameFilesTakenBy(pass.game.place, folder, rest);
+    const files = rest.flatMap((path) => {
+      const read = value.files.get(path)?.read;
+      return read?.kind === 'read' ? [{ path, hash: read.answer.hash }] : [];
+    });
+    const { gameFiles, unreadable } = await gameFilesThrough(pass.deps.adapter, pass.game.place, { files, built: through });
     const unread = Object.keys(unreadable);
     if (unread.length > 0) return { refusal: skipped(lackReasons(unread, new Map(Object.entries(unreadable))).join('; ')) };
     game = gameFiles.map(({ pathInFolder, hash }) => ({ path: pathInFolder, hash }));
@@ -266,7 +259,7 @@ async function yieldedAmong(
 // instance-repository.md, Restore from manifest, story 1: every file whose bytes differ written over the trashed copy, a file
 // whose exclusion changed moved, and every file the manifest does not name sent to the trash.
 async function restoreFromPackages(
-  pass: FolderPass, mod: string, folder: string, manifest: Manifest, through?: ModFolder,
+  pass: FolderPass, mod: string, folder: string, manifest: Manifest, through?: BuiltModFolder,
 ): Promise<Answer> {
   const { adapter, client } = pass.deps;
   if (client === undefined && manifest.flags.size > 0) return { refusal: skipped('its manifest sets flags, which need mEdit') };
@@ -287,7 +280,7 @@ async function restoreFromPackages(
   if ('refusal' in installed) return installed;
   const bytes = await bytesFor(pass, manifest, folder, toWrite.map(({ path }) => path), through, installed.held);
   if ('refusal' in bytes) return bytes;
-  const namedByNoLine = through === undefined ? against.namedByNoLine : await yieldedAmong(pass, manifest, folder, value, against.namedByNoLine, installed.held);
+  const namedByNoLine = through === undefined ? against.namedByNoLine : await yieldedAmong(pass, manifest, through, value, against.namedByNoLine, installed.held);
   if ('refusal' in namedByNoLine) return namedByNoLine;
   const writes = toWrite.flatMap(({ path }) => {
     const from = bytes.get(path);
@@ -345,7 +338,7 @@ async function clonedAtThePin(pass: Pass, pinned: Submodule): Promise<Cloned> {
 
 /** A source folder made what its manifest says, the manifest it holds having been written by version in git. Answers why not. */
 export async function sourceFolderRestoredFrom(
-  deps: FolderPass['deps'], mod: string, sourceFolder: string, through: ModFolder,
+  deps: FolderPass['deps'], mod: string, sourceFolder: string, through: BuiltModFolder,
 ): Promise<string | undefined> {
   const game = await namedGameFolder(deps.adapter, await deps.adapter.gameRelease());
   const restored = await sourceFolderRestored({ deps, game, options: {} }, mod, sourceFolder, through);
@@ -354,7 +347,7 @@ export async function sourceFolderRestoredFrom(
 
 // ADR-0022: a folder with no manifest is left alone. Its files are reported under the folder's name, beside the mod folder's.
 async function sourceFolderRestored(
-  pass: FolderPass, mod: string, sourceFolder: string, through: ModFolder,
+  pass: FolderPass, mod: string, sourceFolder: string, through: BuiltModFolder,
 ): Promise<{ readonly refusal: string } | { readonly written: readonly string[]; readonly namedByNoLine: readonly string[] }> {
   const held = await manifestHeld(sourceFolder);
   if (held === undefined) return { written: [], namedByNoLine: [] };

@@ -2,7 +2,7 @@ import { basename, join } from 'node:path';
 import type { MEditClient } from '../client';
 import type { InstallationFile, InstanceAdapter } from '../instanceAdapter/instanceAdapter';
 import {
-  exclusionsOfFiles, flaggedHashesIn, isUnderAny, ownFilesOf, filesAPackageYields, sourceModsOf, writeManifestIn, type FlaggedHashes, type Manifest, type ManifestPackage,
+  exclusionsOfFiles, flaggedHashesIn, isUnderAny, ownFilesOf, filesAPackageYields, sourceModsOf, writeManifestIn, type FlaggedHashes, type HashedPath, type Manifest, type ManifestPackage,
 } from '../manifestAdapter/manifestAdapter';
 import type { FolderValue } from '../repositoriesLib/statusValues';
 import { errorMessage } from '../ports/errorMessage';
@@ -11,7 +11,7 @@ import { gestureName, phrase, type Message } from '../ports/phrase';
 import { heldManifestIn } from './heldManifest';
 import { possibleHashesOf } from './possibleHashes';
 import { setAsideHeldWhole } from './setAsideHeldWhole';
-import { gameFilesOf, gameHeld, gameToHand, type GameToHand } from './gameFolderFacts';
+import { gameFilesOf, gameHeld, gameToHand, recordedHashes, type GameToHand, type SourceFolder } from './gameFolderFacts';
 import { buildManifest, downloadedFileOf, downloadedFilesOf, nexusFileOf, describedBy, packageKey, type DownloadedFile, type GameHeld, type HashedModFile } from './manifestBuilder';
 
 type Adapter = Pick<InstanceAdapter,
@@ -83,11 +83,36 @@ async function readMod(
   };
 }
 
+// The hashes a folder's manifest records of `paths`; none when it cannot be read, which updateMod refuses.
+async function linesRecordedIn(folder: string, paths: readonly string[]): Promise<readonly HashedPath[]> {
+  const recorded = await heldManifestIn(folder);
+  return recorded === undefined || 'why' in recorded ? [] : recordedHashes(recorded, paths);
+}
+
+// A source folder's files by the bytes each holds and those its manifest records, as restore finds them, so a file edited
+// since the build is found as the game file it was.
+async function sourceFolderOf(adapter: Adapter, mod: string, folder: string): Promise<SourceFolder | { refusal: string }> {
+  const modFolder = await adapter.modFolderPath(mod);
+  if (modFolder === undefined) return { refusal: 'its name gives it no folder' };
+  const built = await heldManifestIn(modFolder);
+  if (built === undefined) return { files: [], built: undefined };
+  if ('why' in built) return { refusal: `in its mod folder, ${built.why}` };
+  try {
+    const value = await adapter.unheldFolderValue(folder);
+    const held = [...value.files.values()].flatMap(({ path, read }) => (read.kind === 'read' ? [{ path, hash: read.answer.hash }] : []));
+    return { files: [...held, ...await linesRecordedIn(folder, [...value.files.values()].map(({ path }) => path))], built: { folder: modFolder, manifest: built } };
+  } catch (err) {
+    return { refusal: `a file could not be read: ${errorMessage(err)}` };
+  }
+}
+
 // ADR-0022: a source mod's mod folder is its build's to record, and its source folder is recorded here.
 async function readSourceFolder(
   adapter: Adapter, mod: string, folder: string, game: GameToHand,
 ): Promise<{ read: ModToUpdate; notes: readonly string[] } | { refusal: string }> {
-  const taken = await gameFilesOf(adapter, { mod, folder }, { ...game, takes: () => true }, false);
+  const source = await sourceFolderOf(adapter, mod, folder);
+  if ('refusal' in source) return source;
+  const taken = await gameFilesOf(adapter, { mod, folder: source }, { ...game, takes: () => true }, false);
   if ('refusal' in taken) return taken;
   return { read: { name: mod, folder, isSourceFolder: true, ...withGame(game, taken.gameFiles) }, notes: taken.notes };
 }
