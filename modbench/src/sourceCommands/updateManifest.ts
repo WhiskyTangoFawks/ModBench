@@ -11,7 +11,7 @@ import { gestureName, phrase, type Message } from '../ports/phrase';
 import { heldManifestIn } from './heldManifest';
 import { possibleHashesOf } from './possibleHashes';
 import { setAsideHeldWhole } from './setAsideHeldWhole';
-import { gameFilesOf, gameHeld, gameToHand, type GameToHand } from './gameFolderFacts';
+import { gameFilesOf, gameHeld, gameToHand, type GameToHand, type SourceFiles } from './gameFolderFacts';
 import { buildManifest, downloadedFileOf, downloadedFilesOf, nexusFileOf, describedBy, packageKey, type DownloadedFile, type GameHeld, type HashedModFile } from './manifestBuilder';
 
 type Adapter = Pick<InstanceAdapter,
@@ -83,11 +83,29 @@ async function readMod(
   };
 }
 
+// A source folder's files whose bytes its built mod folder records; none when it was never built.
+async function sourceFilesOf(adapter: Adapter, mod: string, folder: string): Promise<SourceFiles | { refusal: string }> {
+  const modFolder = await adapter.modFolderPath(mod);
+  if (modFolder === undefined) return { refusal: 'its name gives it no folder' };
+  const built = await heldManifestIn(modFolder);
+  if (built !== undefined && 'why' in built) return { refusal: `in its mod folder, ${built.why}` };
+  const through = { folder: modFolder, manifest: built ?? { files: new Map() } };
+  if (through.manifest.files.size === 0) return { files: [], through };
+  try {
+    const value = await adapter.unheldFolderValue(folder);
+    return { files: [...value.files.values()].flatMap(({ path, read }) => (read.kind === 'read' ? [{ path, hash: read.answer.hash }] : [])), through };
+  } catch (err) {
+    return { refusal: `a file could not be read: ${errorMessage(err)}` };
+  }
+}
+
 // ADR-0022: a source mod's mod folder is its build's to record, and its source folder is recorded here.
 async function readSourceFolder(
   adapter: Adapter, mod: string, folder: string, game: GameToHand,
 ): Promise<{ read: ModToUpdate; notes: readonly string[] } | { refusal: string }> {
-  const taken = await gameFilesOf(adapter, { mod, folder }, { ...game, takes: () => true }, false);
+  const files = await sourceFilesOf(adapter, mod, folder);
+  if ('refusal' in files) return files;
+  const taken = await gameFilesOf(adapter, { mod, folder: files }, { ...game, takes: () => true }, false);
   if ('refusal' in taken) return taken;
   return { read: { name: mod, folder, isSourceFolder: true, ...withGame(game, taken.gameFiles) }, notes: taken.notes };
 }
