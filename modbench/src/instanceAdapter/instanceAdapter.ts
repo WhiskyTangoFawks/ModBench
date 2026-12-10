@@ -427,7 +427,7 @@ export interface Submodule { readonly folder: string; readonly pin: string; read
 
 /** Where a clone fetches a source mod's repository from: its remote's URL with no credential, or why it has no host
  *  (ADR-0022). */
-export type SourceHost = { readonly kind: 'host'; readonly url: string } | { readonly kind: 'noRemote' } | { readonly kind: 'noHost'; readonly why: string };
+export type SourceHost = { readonly kind: 'host'; readonly url: string } | { readonly kind: 'noHost'; readonly why: string };
 
 /** What the instance repository lacks of a submodule; `unpinned`: `.gitmodules` names it, and the index holds no commit at its path. */
 export interface SubmoduleLacks { readonly lacks: string; readonly unpinned?: true }
@@ -857,8 +857,6 @@ export interface InstanceAdapter extends DataFileReads {
   /** Commits the mod folder `folder` and the ignore list's lines that let it in, and nothing else, as `message`. Rejects,
    *  committing nothing, for a folder outside the mods folder, an unpaired marker HEAD holds, or when git does. */
   commitFolder(folder: string, message: string): Promise<void>;
-  /** The host of the repository in `sourceFolder`, through `origin`, else its first remote by name. */
-  sourceHost(sourceFolder: string): Promise<FileRead<SourceHost>>;
   /** The submodule of the instance repository named `name`, as its index pins it, or what the repository lacks of it. */
   submodule(name: string): Promise<Submodule | SubmoduleLacks>;
   /** Each submodule `.gitmodules` names in the source folder whose folder holds no repository. */

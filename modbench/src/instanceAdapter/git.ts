@@ -100,6 +100,13 @@ export const gitStagingInto = (index: string): { git: Git; gitFed: GitFed } => g
 /** git, each object it writes kept in `objects` and out of the repository. */
 export const gitWritingInto = (objects: string): { git: Git; gitFed: GitFed } => gitWith({ ...process.env, GIT_OBJECT_DIRECTORY: objects }, false);
 
+const SCRIPT = 'modbench-script';
+
+/** What `script`, which writes nothing, prints run in git's own shell from `folder`, handed `input`: Git for Windows puts
+ *  no sh on PATH. */
+export const gitScriptRead = (folder: string, script: string, input: string): Promise<string> =>
+  fed(execFileAsync('git', ['-C', folder, '-c', `alias.${SCRIPT}=!${script}`, SCRIPT], OPTIONS), input);
+
 /** What git answers in `folder` handed `input`, byte for byte. */
 export function gitFedBytes(folder: string, input: string | Buffer, ...args: string[]): Promise<Buffer> {
   naming(folder, args, false);

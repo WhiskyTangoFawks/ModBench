@@ -194,7 +194,6 @@ export interface InstanceAnswers {
   /** What writing the submodules says. */
   submodules?: Awaited<ReturnType<InstanceAdapter['writeSubmodules']>>;
   /** The host of each source folder, by its path; a folder not there has no remote. */
-  hosts?: ReadonlyMap<string, Awaited<ReturnType<InstanceAdapter['sourceHost']>>>;
   /** What the instance repository holds of each submodule, by name. */
   pins?: ReadonlyMap<string, Awaited<ReturnType<InstanceAdapter['submodule']>>>;
   /** Each submodule the source folder holds no repository for. */
@@ -438,7 +437,6 @@ export function fakeInstanceAdapter(reading: InstanceReading = readingFixture(),
     writeIgnoreList: () => record({ verb: 'writeIgnoreList' }, () => record({ verb: 'takeBackIgnoreList' }, undefined)),
     repositoryOnDisk: () => Promise.resolve(answers.repositoryOnDisk ?? false),
     sourceFolderTracked: () => Promise.resolve(false),
-    sourceHost: (folder) => Promise.resolve(answers.hosts?.get(folder) ?? { kind: 'read', answer: { kind: 'noRemote' } }),
     submodule: (name) => Promise.resolve(answers.pins?.get(name) ?? { lacks: `no answer fixed for ${name}` }),
     unclonedSubmodules: () => Promise.resolve(answers.uncloned ?? []),
     removeRepository: () => record({ verb: 'removeRepository' }, undefined),
