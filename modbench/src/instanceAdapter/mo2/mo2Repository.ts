@@ -43,9 +43,9 @@ async function folderLinesWritten(
   });
 }
 
+const ownEntries = (folder: string): Promise<ResolvedEntry[]> => listOwnEntries(folder, ignoreLink);
 // Nothing is deployed to a depot download, so a link there is its own file.
 const allEntries = (folder: string): Promise<ResolvedEntry[]> => listEntries(folder, ignoreSkippedLink, listDirByStamp);
-const ownEntries = (folder: string): Promise<ResolvedEntry[]> => listOwnEntries(folder, ignoreLink);
 
 const lowerCased = (names: readonly ResolvedEntry[]): Map<string, ResolvedEntry> => new Map(names.map((entry) => [entry.name.toLowerCase(), entry]));
 
@@ -72,7 +72,7 @@ function caseBlindFinder(root: string, list: (folder: string) => Promise<Resolve
     }
     return { kind: 'read', answer: found };
   };
-  // The Data folder may be a link, as one on another drive is, where a link below it is a deployed file.
+  // The Data folder may be a link, as one on another drive is, where a link below it in the game folder is a deployed file.
   return async (path: string): Promise<FileRead<string[] | undefined>> => {
     const [first = '', ...below] = path.split('/');
     if (below.length === 0 || first.toLowerCase() !== DATA_FOLDER.toLowerCase()) return walk(root, path.split('/'));
