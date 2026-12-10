@@ -97,20 +97,14 @@ export function mo2OriginFiles(context: Mo2Context): Mo2OriginFiles {
 
     trashFilesIn: (folder, paths, trash, asPaths) => toldOnceSettled(async () => {
       const stayed: Stayed[] = [];
-      const moves: { readonly file: string; readonly at: string }[] = [];
-      const pathOfFile = new Map<string, string>();
+      const moves: { readonly path: string; readonly file: string; readonly at: string }[] = [];
       for (const path of paths) {
         const move = await moveInFolder(folder, path, asPaths?.get(path)).catch(errorMessage);
-        if (move === undefined) continue;
         if (typeof move === 'string') stayed.push({ path, why: move });
-        else {
-          moves.push(move);
-          pathOfFile.set(move.file, path);
-        }
+        else if (move !== undefined) moves.push({ path, ...move });
       }
-      const left = await trashedAs(moves, trash);
-      stayed.push(...left.map(({ path, why }) => ({ path: pathOfFile.get(path) ?? path, why })));
-      return [...stayed, ...await emptiedFoldersLeft(folder, [...pathOfFile.values()])];
+      stayed.push(...await trashedAs(moves, trash));
+      return [...stayed, ...await emptiedFoldersLeft(folder, moves.map(({ path }) => path))];
     }),
 
     async moveIntoOverwrite(moves) {

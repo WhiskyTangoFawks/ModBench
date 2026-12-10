@@ -679,6 +679,14 @@ describe('the MO2 Instance adapter', () => {
         expect(await held()).toEqual([...aside, ...had].sort());
       });
 
+      it('leaves both trees where they were, and names the trash\'s failure, when the trash fails', async () => {
+        await setAside();
+
+        const stayed = await adapter.trashFilesIn(source(), [ASIDE], () => Promise.reject(new Error('gio is missing')), new Map([[ASIDE, HAD]]));
+
+        expect([stayed, await held()]).toEqual([[{ path: ASIDE, why: 'gio is missing' }], [...aside, ...had].sort()]);
+      });
+
       it('leaves both trees whole, and names the trash\'s error and what was not put back, when the trash refuses and the old tree cannot go back', async () => {
         await setAside();
         const trash: MoveToTrash = async (paths) => {
@@ -739,6 +747,16 @@ describe('the MO2 Instance adapter', () => {
       await adapter.trashFilesIn(mod, ['Textures/b.dds'], TRASH);
 
       expect([left.sort(), await readdir(mod)]).toEqual([['Textures', join('Textures', 'b.dds')], []]);
+    });
+
+    it('removes each folder a set leaves empty, one inside another', async () => {
+      const mod = join(root, 'mods', 'Built');
+      await put(join(mod, 'a', 'b', 'x.dds'));
+      await put(join(mod, 'a', 'y.dds'));
+
+      await adapter.trashFilesIn(mod, ['a/y.dds', 'a/b/x.dds'], TRASH);
+
+      expect(await readdir(mod)).toEqual([]);
     });
 
     onPosix.it.skipIf(process.getuid?.() === 0)('(Windows has no POSIX mode bits, and root writes every folder) trashes the file and answers it with why a folder it emptied could not be removed, naming the folder', async () => {

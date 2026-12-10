@@ -26,15 +26,21 @@ describe('trashSetAsideOn — scripts.md, Writing, story 8: a file a make replac
     const instance = fakeInstanceAdapter(undefined, { refusals: (call) => (call.verb === 'trashFilesIn' ? 'the trash is full' : undefined) });
     const reporter = recordingReporter();
     trashSetAsideOn({ client, adapter: instance.adapter, trash: vi.fn(), reporter });
-    const paths = ['.medit_tmp_replaced_a/Patch.esp', '.medit_tmp_replaced_b/Other.esp'];
 
-    client.setAside({ folder: '/mods/Patch', paths });
+    client.setAside({ folder: '/mods/Patch', paths: ['.medit_tmp_replaced_a/Patch.esp', '.medit_tmp_replaced_b/Other.esp'] });
 
     await settled(() => expect(reporter.reports).toHaveLength(2));
-    expect(reporter.reports).toEqual(paths.map((path) => ({
-      severity: 'error',
-      message: `Moving ${path.split('/')[1] ?? ''}, which a Modbench script replaced, to the trash did not finish. It was at ${join('/mods/Patch', path)}.`,
-      detail: 'the trash is full',
-    })));
+    expect(reporter.reports).toEqual([
+      {
+        severity: 'error',
+        message: `Moving Patch.esp, which a Modbench script replaced, to the trash did not finish. It was at ${join('/mods/Patch', '.medit_tmp_replaced_a', 'Patch.esp')}.`,
+        detail: 'the trash is full',
+      },
+      {
+        severity: 'error',
+        message: `Moving Other.esp, which a Modbench script replaced, to the trash did not finish. It was at ${join('/mods/Patch', '.medit_tmp_replaced_b', 'Other.esp')}.`,
+        detail: 'the trash is full',
+      },
+    ]);
   });
 });

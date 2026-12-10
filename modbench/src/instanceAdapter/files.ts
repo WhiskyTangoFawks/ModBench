@@ -478,26 +478,30 @@ async function movedTo(file: string, at: string): Promise<{ readonly undos: read
   }
 }
 
-/** Trashes each `file` as its path `at`, in one call; what `at` holds stands aside meanwhile, then goes back. Answers each
- *  file that stayed, put back where it was, and each whose stood-aside tree could not go back, with why. */
-export async function trashedAs(moves: readonly { readonly file: string; readonly at: string }[], trash: MoveToTrash): Promise<readonly Stayed[]> {
+/** Trashes each `file` as its path `at`, in one call; what `at` holds stands aside meanwhile, then goes back. Answers, by
+ *  its `path`, each file that stayed, put back where it was, and each whose stood-aside tree could not go back, with why. */
+export async function trashedAs(
+  moves: readonly { readonly path: string; readonly file: string; readonly at: string }[], trash: MoveToTrash,
+): Promise<readonly Stayed[]> {
   const stayed: Stayed[] = [];
-  const standing: { readonly file: string; readonly at: string; readonly undos: readonly Undo[]; readonly kept?: string }[] = [];
-  for (const { file, at } of moves) {
+  const standing: { readonly path: string; readonly file: string; readonly at: string; readonly undos: readonly Undo[]; readonly kept?: string }[] = [];
+  for (const move of moves) {
     try {
-      standing.push({ file, at, ...await movedTo(file, at) });
+      standing.push({ ...move, ...await movedTo(move.file, move.at) });
     } catch (err) {
-      stayed.push({ path: file, why: errorMessage(err) });
+      stayed.push({ path: move.path, why: errorMessage(err) });
     }
   }
   if (standing.length === 0) return stayed;
-  const whys = new Map((await trash(standing.map(({ at }) => at))).map(({ path, why }) => [path, why]));
-  for (const { file, at, undos, kept } of standing) {
+  const ats = standing.map(({ at }) => at);
+  const left = await trash(ats).catch((err: unknown) => ats.map((at) => ({ path: at, why: errorMessage(err) })));
+  const whys = new Map(left.map(({ path, why }) => [path, why]));
+  for (const { path, at, undos, kept } of standing) {
     const why = whys.get(at);
-    if (why !== undefined) stayed.push({ path: file, why: errorMessage(await undoAll(undos, new Error(why))) });
+    if (why !== undefined) stayed.push({ path, why: errorMessage(await undoAll(undos, new Error(why))) });
     else if (kept !== undefined) {
       await rename(kept, at).catch((err: unknown) => {
-        stayed.push({ path: file, why: `'${at}' was moved to the trash, but the tree that stood there could not be put back and is at ${kept}: ${errorMessage(err)}` });
+        stayed.push({ path, why: `'${at}' was moved to the trash, but the tree that stood there could not be put back and is at ${kept}: ${errorMessage(err)}` });
       });
     }
   }

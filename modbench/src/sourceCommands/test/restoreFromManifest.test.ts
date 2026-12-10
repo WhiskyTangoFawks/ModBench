@@ -327,7 +327,7 @@ describe('restore from manifest', () => {
 
   it.each<[string, InstanceAnswers['refusals'], string]>([
     ['a file could not be written', refusing('writeFilesIn', 'EROFS'), 'was not finished: EROFS. Restoring it again finishes it.'],
-    ['the trash refused a file', refusing('trashFilesIn', "'mine.txt' could not be moved to the trash: EBUSY"), "was not finished: 'mine.txt' could not be moved to the trash: EBUSY. Restoring it again finishes it."],
+    ['the trash refused a file', refusing('trashFilesIn', 'EBUSY'), 'was not finished: EBUSY. Restoring it again finishes it.'],
   ])('names a mod not finished when %s', async (_case, refusals, reason) => {
     const { restore } = await over({
       files: { ModA: { 'b.nif': EDITED, 'mine.txt': 'M' } }, manifests: { ModA: fromTheZip({ 'b.nif': HB }) },
@@ -565,8 +565,8 @@ describe('restore from manifest', () => {
       });
 
       it.each([
-        ['sends to the trash', 'names the game folder', () => ({ ...gameFileLaidOut, files: { 'assets/x.nif': HA } }), ['vanilla.nif']],
-        ['leaves alone', 'names no game folder', () => ({ ...sourceHolds, files: { 'a.nif': HA } }), []],
+        ['sends to the trash', 'names the game folder', () => ({ ...gameFileLaidOut, files: { 'assets/x.nif': HA } }), () => [{ verb: 'trashFilesIn', folder: source(), paths: ['vanilla.nif'] }]],
+        ['leaves alone', 'names no game folder', () => ({ ...sourceHolds, files: { 'a.nif': HA } }), () => []],
       ])('%s a file no line names in its source folder at a path the game yields, when its manifest %s (The manifest, story 13)', async (_does, _names, holds, trashed) => {
         const { restore, fake } = await sourceMod({ gameFilesTaken: takenFromTheGame(['Data/vanilla.nif', HC, 'vanilla.nif']) }, [], {
           ...holds(), files: { ...holds().files, 'vanilla.nif': EDITED, 'junk.txt': 'J' },
@@ -575,7 +575,7 @@ describe('restore from manifest', () => {
         await restore(['ModA']);
 
         expect(writes(fake.calls).filter((call) => 'folder' in call && call.folder === source()))
-          .toEqual(trashed.length === 0 ? [] : [{ verb: 'trashFilesIn', folder: source(), paths: trashed }]);
+          .toEqual(trashed());
       });
 
       type Arranged = Awaited<ReturnType<typeof sourceMod>>;
