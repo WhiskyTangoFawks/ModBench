@@ -955,7 +955,7 @@ internal sealed class Indexer : IDisposable
             lock (_lock) check |= _openedUnchecked;
             if (!check) return true;
             failure = ValidateHeld(token, out var mayOwe);
-            // Busy with no failure standing, the check is owed rather than failed (Usable first).
+            // Stopped by the gate once, with no failure standing, the check is owed rather than failed (Usable first).
             if (mayOwe && !failureStood) (failure, owed) = (null, true);
             lock (_lock) _openedUnchecked = false;
             return true;
@@ -1828,6 +1828,8 @@ internal sealed class Indexer : IDisposable
     private string? ValidationFailure(Action validate, CancellationToken token, out bool mayOwe)
     {
         mayOwe = false;
+        var heldBefore = _gateHeldAtTheLast;
+        _gateHeldAtTheLast = false;
         if (_disposal.IsCancellationRequested) return null;
         lock (_lock)
         {
@@ -1836,19 +1838,17 @@ internal sealed class Indexer : IDisposable
         try
         {
             validate();
-            _gateHeldAtTheLast = false;
             return null;
         }
         catch (IndexWriteGateTimeoutException ex)
         {
             // Busy, not broken, yet nothing was checked: a failure that stood stands, as plugins.md, States, story 6 says.
             _logger.LogWarning(ex, "Could not validate the record index while another write held it");
-            (mayOwe, _gateHeldAtTheLast) = (!_gateHeldAtTheLast, true);
+            (mayOwe, _gateHeldAtTheLast) = (!heldBefore, true);
             return HeldByAnotherWrite;
         }
         catch (Exception ex) when (!CancelledBy(ex, token))
         {
-            _gateHeldAtTheLast = false;
             // Every type, out of memory included: the failure becomes status data (plugins.md,
             // States, story 6), and the next check of the disk tries again.
             _logger.LogError(ex, "Validating the record index failed unexpectedly");

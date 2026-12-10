@@ -33,13 +33,14 @@ internal static class Faults
         if (on(notification)) throw thrown;
     };
 
-    /// <summary>A publish hook that throws <paramref name="thrown"/> at the first notification <paramref name="on"/> matches.</summary>
-    internal static Action<INotification> OnceOn(Predicate<INotification> on, Exception thrown)
+    /// <summary>A publish hook that, at the nth notification <paramref name="on"/> matches, throws the nth of
+    /// <paramref name="turns"/>; a null turn, or one past the last, throws nothing.</summary>
+    internal static Action<INotification> InTurnOn(Predicate<INotification> on, params Exception?[] turns)
     {
-        var thrownOnce = 0;
+        var turn = InTurn([.. turns.Select(thrown => thrown is null ? null : new Action(() => throw thrown))]);
         return notification =>
         {
-            if (on(notification) && Interlocked.Exchange(ref thrownOnce, 1) == 0) throw thrown;
+            if (on(notification)) turn();
         };
     }
 }

@@ -241,7 +241,7 @@ public sealed class ValidationFaultTests : IDisposable
     public async Task AChangeWhoseReadFindsTheIndexBusy_IsReadOnceTheWriteLetsGo_AndFailsNothing(string change)
     {
         var gateTimedOut = GateTimedOut();
-        _notifications.OnPublish = Faults.OnceOn(IsPluginChanged, gateTimedOut);
+        _notifications.OnPublish = Faults.InTurnOn(IsPluginChanged, gateTimedOut);
         RewriteThePlugin("WrittenByAnotherTool");
 
         var unread = await Changes[change](_index, Plugin);
@@ -250,6 +250,22 @@ public sealed class ValidationFaultTests : IDisposable
         _index.ReadyWithNoMessage();
         Assert.Null(unread);
         lock (_log) Assert.Contains(_log, e => e.Exception == gateTimedOut);
+        Assert.DoesNotContain(_notifications.Notifications.OfType<LoadOrderStatusNotification>(), n => n.Status.State == LoadOrderState.Failed);
+    }
+
+    [Fact]
+    public async Task TwoBusyPeriods_ApartByAReadThatEnded_FailNothing()
+    {
+        var gateTimedOut = GateTimedOut();
+        _notifications.OnPublish = Faults.InTurnOn(IsPluginChanged, gateTimedOut, gateTimedOut);
+
+        RewriteThePlugin("WrittenFirst");
+        var first = await _index.NamedChange(Plugin.Key);
+        RewriteThePlugin("WrittenSecond");
+        var second = await _index.NamedChange(Plugin.Key);
+
+        Assert.Equal<(string?, string?)>((null, null), (first, second));
+        lock (_log) Assert.Equal(2, _log.Count(e => e.Exception == gateTimedOut));
         Assert.DoesNotContain(_notifications.Notifications.OfType<LoadOrderStatusNotification>(), n => n.Status.State == LoadOrderState.Failed);
     }
 
