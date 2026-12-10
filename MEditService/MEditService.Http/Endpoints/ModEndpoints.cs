@@ -75,11 +75,11 @@ internal static class ModEndpoints
         return app;
     }
 
-    internal static async Task<IResult> ReadBackSource(ReadBackSourceRequest req, BuildModHandler buildModHandler, CancellationToken cancel)
+    internal static async Task<IResult> ReadBackSource(ReadBackSourceRequest req, ReadBackBuildSourceHandler readBack, CancellationToken cancel)
     {
         if (string.IsNullOrWhiteSpace(req.Mod) || string.IsNullOrWhiteSpace(req.SourceFolder))
             return EndpointMapping.BadRequest("A read-back needs a mod and its source folder.");
-        return Results.Ok(new SourceReadBack(await buildModHandler.ReadBackSourceAsync(req.Mod, req.SourceFolder, cancel)));
+        return EndpointMapping.Answered(await readBack.ReadBackAsync(req.Mod, req.SourceFolder, cancel));
     }
 
     internal static IResult SourceFolderMoveChanges(SourceFolderMoveChangesRequest req, SourceFolderMoveChangesHandler move, ILoggerFactory loggerFactory)
@@ -158,9 +158,6 @@ internal static class FolderPaths
 
 /// <summary>A mod and the source folder a build's command step ran on.</summary>
 internal sealed record ReadBackSourceRequest(string Mod, string SourceFolder);
-
-/// <summary>Null once the record index holds the plugin source read back; otherwise why not.</summary>
-internal sealed record SourceReadBack(string? Failure);
 
 /// <summary>The mods to build with the instance's facts (ADR-0013): the exclusion mark, and the archive variants, if any.</summary>
 internal sealed record BuildRequest(IReadOnlyList<BuildModRequest> Mods, string ExclusionMark, ArchiveVariantsRequest? Archives);

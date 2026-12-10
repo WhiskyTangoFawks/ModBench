@@ -315,6 +315,9 @@ internal static class EndpointMapping
         return Refusal(refused);
     }
 
+    /// <summary>A read-back answers 200 whether or not the record index holds it: its failure stops the build, which says why.</summary>
+    internal static IResult Answered(SourceReadBack readBack) => Results.Ok(readBack);
+
     internal static void LogRefusal<TRefusal>(ILogger logger, string gesture, TRefusal refusal, string? message) =>
         logger.LogWarning("Refused {Gesture}: {Refusal} — {Message}", gesture, refusal, message);
 
