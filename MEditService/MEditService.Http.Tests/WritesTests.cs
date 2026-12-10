@@ -46,14 +46,19 @@ public sealed class WriteWaitsApiTests : HostedTests
         await AssertTheWriteWaitsForTheIndex(Client.VersionInGit([Origin]));
     }
 
-    private async Task AssertTheWriteWaitsForTheIndex(Task<HttpResponseMessage> gesture)
+    private async Task<HttpResponseMessage> AnsweredOnceTheIndexIsBehind(Task<HttpResponseMessage> gesture)
     {
         var cancel = await _writerAwaits.Task.WaitAsync(Generous);
         Assert.True(cancel.CanBeCanceled, "the wait takes the request's token");
 
         _indexReads.SetResult(Behind);
 
-        Assert.True((await gesture.WaitAsync(Generous)).IsSuccessStatusCode);
+        return await gesture.WaitAsync(Generous);
+    }
+
+    private async Task AssertTheWriteWaitsForTheIndex(Task<HttpResponseMessage> gesture)
+    {
+        Assert.True((await AnsweredOnceTheIndexIsBehind(gesture)).IsSuccessStatusCode);
         Assert.Contains(Logged, entry => entry.Level == LogLevel.Warning && entry.Message.Contains(Behind, StringComparison.Ordinal));
     }
 
@@ -113,12 +118,15 @@ public sealed class WriteWaitsApiTests : HostedTests
     }
 
     [Fact]
-    public async Task ABuildThatDecompiles_Answers_OnlyOnceTheRecordIndexHasReadIt()
+    public async Task ABuildThatDecompiles_Answers_OnlyOnceTheRecordIndexHasReadIt_StoppingTheBuildWhenItHasNot()
     {
         var fx = await Loaded();
         var folder = Path.GetDirectoryName(fx.Plugins.Single(plugin => plugin.Name == Plugin).Path).Require();
 
-        await AssertTheWriteWaitsForTheIndex(Client.Build([(Origin, folder)], new { decompile = new[] { Plugin } }));
+        var answered = await AnsweredOnceTheIndexIsBehind(Client.Build([(Origin, folder)], new { decompile = new[] { Plugin } }));
+
+        var built = (await Wire.Answer(answered)).GetProperty("applied").EnumerateArray().Single();
+        Assert.Contains(Behind, built.GetProperty("failure").GetString(), StringComparison.Ordinal);
     }
 
     [Fact]

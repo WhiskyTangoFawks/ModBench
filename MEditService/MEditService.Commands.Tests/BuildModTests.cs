@@ -413,6 +413,18 @@ public sealed class BuildModHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task ADecompileTheRecordIndexDoesNotReadBack_StopsTheBuild_SayingWhy()
+    {
+        await InitializedWithALocalizedPlugin();
+        new Fallout4Mod(ModKey.FromFileName(Plugin), Fallout4Release.Fallout4).WriteToBinary(Path.Combine(SourceFolder, Plugin));
+        _index.Answer = () => Task.FromResult<string?>("the record index could not read it.");
+
+        var built = await Landed(Decompile());
+
+        Assert.Equal("The build stopped at its decompile: the record index could not read it.", built.Failure);
+    }
+
+    [Fact]
     public async Task ADecompileOfALocalizedPlugin_ReadsItsTextFromTheStringsFilesBesideItInTheSourceFolder()
     {
         await InitializedWithALocalizedPlugin();

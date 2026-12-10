@@ -1743,7 +1743,7 @@ public sealed class CopyStatesTests(CopyStatesTests.FourPlugins plugins) : IClas
                 mod.MiscItems.Set(Named(Item, "Item"));
                 mod.MiscItems.Set(Named(ChangedTwice, "Changed"));
             })
-            .WithPlugin(Inactive.Name, _ => { }, enabled: false)
+            .WithPlugin(Inactive.Name, mod => mod.MiscItems.Set(Named(Item, "Item")), enabled: false)
             .Build();
 
     private static Dictionary<PluginAddress, ConflictThis?> StatesOf(OpenedIndex index, FormKey record, PluginAddress? plugin = null) =>
@@ -1852,9 +1852,17 @@ public sealed class CopyStatesTests(CopyStatesTests.FourPlugins plugins) : IClas
     }
 
     [Fact]
-    public void APluginNotActive_IsRefused_ForItHasNoMastersInTheLoadOrder()
+    public void APluginNotActive_IsJudgedWithItsMasters_LoadingAfterThem()
     {
-        var refused = _index.Queries.GetCopyStates([Item.ToString()], Inactive).Refused();
+        var states = StatesOf(_index, Item, Inactive);
+
+        Assert.Equal([(First, ConflictThis.Master), (Inactive, ConflictThis.IdenticalToMaster)], states.Select(state => (state.Key, state.Value)));
+    }
+
+    [Fact]
+    public void APluginTheRecordIndexDoesNotHold_IsRefused()
+    {
+        var refused = _index.Queries.GetCopyStates([Item.ToString()], Inactive with { Name = "Nowhere.esp" }).Refused();
 
         Assert.Equal(IndexRefusal.NameRefused, refused.Refusal);
     }

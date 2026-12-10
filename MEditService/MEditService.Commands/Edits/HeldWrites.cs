@@ -11,9 +11,11 @@ internal sealed class HeldWrites(IQueries index, LoadOrderHolder loadOrder, ILog
 {
     internal async Task Hand(IReadOnlyList<HandedPlugin>? written, CancellationToken cancel)
     {
-        if (written is { Count: 0 }) return;
-        if (await index.Hold(written, cancel).ConfigureAwait(false) is { } unread) Unread(unread);
+        if (await WhyNotHeld(written, cancel).ConfigureAwait(false) is { } unread) Unread(unread);
     }
+
+    private async Task<string?> WhyNotHeld(IReadOnlyList<HandedPlugin>? written, CancellationToken cancel) =>
+        written is { Count: 0 } ? null : await index.Hold(written, cancel).ConfigureAwait(false);
 
     /// <summary>A write about to touch the disk, as <see cref="IQueries.Writing"/>, of the plugins <paramref name="named"/>.</summary>
     internal OwnWrite Writing(IReadOnlyList<HandedPlugin>? named) => Writing(named?.Select(handed => handed.Plugin));
@@ -55,6 +57,12 @@ internal sealed class HeldWrites(IQueries index, LoadOrderHolder loadOrder, ILog
         internal Task Handed(IReadOnlyList<HandedPlugin>? written, CancellationToken cancel)
         {
             using (this) return held.Hand(written, cancel);
+        }
+
+        /// <summary>Null once the record index holds <paramref name="written"/>, otherwise why not, for the writer to answer.</summary>
+        internal Task<string?> HeldOrWhyNot(IReadOnlyList<HandedPlugin> written, CancellationToken cancel)
+        {
+            using (this) return held.WhyNotHeld(written, cancel);
         }
 
         internal Task ReadBack(IEnumerable<PluginAddress> files, CancellationToken cancel) => Handed(ReadBackOf(files, []), cancel);

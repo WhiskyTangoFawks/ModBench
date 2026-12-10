@@ -233,8 +233,8 @@ internal sealed class RecordQueries(
     {
         using var reads = _index.RequireWholeSetReads(cancel);
         var snapshot = _loadOrder.Require();
-        if (plugin is { } judged && !snapshot.Active.Any(active => PluginAddress.Comparer.Equals(active.Key, judged)))
-            return new IndexRefused(IndexRefusal.NameRefused, $"{judged.Name} ({judged.Origin}) is not active.");
+        if (plugin is { } judged && WithPluginSource().Plugin(judged) is null)
+            return new IndexRefused(IndexRefusal.NameRefused, $"The record index holds no {judged.Name} ({judged.Origin}).");
 
         var formIds = LoadIndex.FormIdsOf(snapshot, reads.OpenedPlugins);
         var copyStates = new Dictionary<string, IReadOnlyList<CopyState>>(StringComparer.OrdinalIgnoreCase);
