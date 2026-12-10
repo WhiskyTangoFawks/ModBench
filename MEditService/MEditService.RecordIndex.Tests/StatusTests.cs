@@ -253,6 +253,23 @@ public sealed class ValidationFaultTests : IDisposable
         ItsCheckFindsTheIndexBusy(gateTimedOut);
         FailedNaming(_index.Status, gateTimedOut);
     }
+
+    [Fact]
+    public async Task ACheckThatFoundTheIndexBusy_IsTriedAgainByTheNextNamedChange_WhichClearsTheFailure()
+    {
+        var gateTimedOut = GateTimedOut();
+        _notifications.OnPublish = Faults.On(IsPluginChanged, gateTimedOut);
+        RewriteThePlugin("WrittenByAnotherTool");
+        _index.SignalChange();
+        ItsCheckFindsTheIndexBusy(gateTimedOut);
+        _notifications.OnPublish = null;
+        RewriteThePlugin("WrittenUnsignalled");
+
+        await _index.NamedChange(Bystander.Key);
+
+        TheRewriteNoChangeNamedIsRead();
+        _index.ReadyWithNoMessage();
+    }
 }
 
 public sealed class GuardedReadRefusalTests

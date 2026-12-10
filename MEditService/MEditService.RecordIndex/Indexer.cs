@@ -756,7 +756,7 @@ internal sealed class Indexer : IDisposable
                 opened = _scope is not null;
                 failureStands = _standing.Failure is not null || _standing.ListingFailure is not null;
             }
-            // plugins.md, States, story 6: the next change tries a failed reconcile, open or listing again.
+            // plugins.md, States, story 6: the next change tries a failure again.
             if (failureStands) AskReconcile();
             if (!opened) return;
             var failure = ValidationFailure(() => read.UnionWith(ValidateNamed(named, files)), CancellationToken.None);
@@ -1773,7 +1773,7 @@ internal sealed class Indexer : IDisposable
         $"Could not validate this plugin's {(holdsTree ? "source tree" : "binary")} ({reason}).";
 
     // A check of the disk that changed the status reads Reconciling until the plugins are validated. The message
-    // when validation failed outright, which becomes status data.
+    // when validation failed or found the index busy, which becomes status data.
     private string? ValidateHeld(CancellationToken token) => ValidationFailure(() => ValidateIndex(token), token);
 
     private string? ValidationFailure(Action validate, CancellationToken token)
@@ -1792,7 +1792,7 @@ internal sealed class Indexer : IDisposable
         {
             // Busy, not broken, yet nothing was checked: it fails until a check completes (plugins.md, States, story 6).
             _logger.LogWarning(ex, "Could not validate the record index while another write held it");
-            return $"mEdit's record index was not checked: {ex.Message} The next change checks it again.";
+            return $"{ex.Message} The next change checks the record index again.";
         }
         catch (Exception ex) when (!CancelledBy(ex, token))
         {
