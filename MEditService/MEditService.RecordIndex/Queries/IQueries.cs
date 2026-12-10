@@ -30,6 +30,10 @@ public interface IQueries
     Answer<DecidedOwners, IndexRefused> GetRecordOwnersForAWrite(
         long version, long? decision, IReadOnlyCollection<string> formKeys, CancellationToken cancel);
 
+    /// <summary>Of each of <paramref name="formKeys"/>, keyed as asked, every active plugin that holds a copy of it.</summary>
+    Answer<IReadOnlyDictionary<string, IReadOnlyList<PluginAddress>>, IndexRefused> GetRecordHolders(
+        IReadOnlyCollection<string> formKeys, CancellationToken cancel);
+
     Answer<CompareResult?, IndexRefused> GetCompare(string formKey, CopyText? text, CancellationToken cancel);
 
     Answer<CompareRecordsAnswer, IndexRefused> GetCompareRecords(IReadOnlyList<RecordCopy> copies, CancellationToken cancel);

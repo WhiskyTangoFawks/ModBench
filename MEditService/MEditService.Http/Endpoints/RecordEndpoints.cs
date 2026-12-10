@@ -89,6 +89,21 @@ internal static class RecordEndpoints
         .Produces<IReadOnlyList<PluginAddress>>()
         .ProducesProblem(503);
 
+        app.MapPost("/records/holders", (RecordHoldersRequest request, IQueries svc, CancellationToken cancel) =>
+        {
+            if (logger.IsEnabled(LogLevel.Information))
+            {
+                logger.LogInformation("Received GetRecordHolders for {Count} records", request.FormKeys.Count);
+            }
+            return EndpointMapping.Ok(svc.GetRecordHolders(request.FormKeys, cancel));
+        })
+        .WithName("GetRecordHolders")
+        .WithSummary("Of each record, keyed by its FormKey as asked, every active plugin that holds a copy.")
+        .WithTags("Records")
+        .Produces<IReadOnlyDictionary<string, IReadOnlyList<PluginAddress>>>()
+        .ProducesProblem(400)
+        .ProducesProblem(503);
+
         app.MapGet("/records/{formKey}/compare", (string formKey, IQueries svc, CancellationToken cancel) =>
         {
             if (logger.IsEnabled(LogLevel.Information))
@@ -593,6 +608,8 @@ internal sealed record RecordEditRequest(
 internal sealed record RecordEditChangesRequest(RecordEditRequest Edit);
 
 internal sealed record CompareRecordsRequest(IReadOnlyList<RecordCopy> Copies);
+
+internal sealed record RecordHoldersRequest(IReadOnlyList<string> FormKeys);
 
 internal sealed record CopyStatesRequest(IReadOnlyList<string> FormKeys, PluginAddress? Plugin = null);
 

@@ -86,6 +86,36 @@ public sealed class RecordOwnersTests
         Assert.Equal([Base], alone[lower]);
         Assert.Equal([Base], Assert.Single(twice).Value);
     }
+
+    [Fact]
+    public void OneAskOfManyRecords_AnswersEachActivePluginHoldingEach_KeyedAsAsked()
+    {
+        FormKey shared = default, alone = default;
+        static void OverridesShared(Fallout4Mod mod, IReadOnlyList<Fallout4Mod> built)
+        {
+            mod.ModHeader.MasterReferences.Add(new MasterReference { Master = ModKey.FromFileName(Base.Name) });
+            mod.Npcs.Set(built.Single(m => m.ModKey.FileName == Base.Name).Npcs.First().DeepCopy());
+        }
+        using var fixture = new PluginFixtureBuilder("records-holders")
+            .WithPlugin(Base.Name, mod => (shared, alone) = (mod.Npcs.AddNew("Shared").FormKey, mod.Npcs.AddNew("Alone").FormKey), origin: Base.Origin)
+            .WithPlugin(Over.Name, OverridesShared, origin: Over.Origin)
+            .WithPlugin("Inactive.esp", OverridesShared, enabled: false, origin: "InactiveMod")
+            .BuildScattered();
+        using var index = Indexes.Reconciled(fixture);
+        var (unheld, lower) = ($"000FFF:{Base.Name}", shared.ToString().ToLowerInvariant());
+
+        var holders = index.Queries.GetRecordHolders([shared.ToString(), lower, alone.ToString(), unheld]).Value();
+
+        Assert.Equal(
+            new Dictionary<string, IReadOnlyList<PluginAddress>>
+            {
+                [shared.ToString()] = [Base, Over],
+                [lower] = [Base, Over],
+                [alone.ToString()] = [Base],
+                [unheld] = [],
+            },
+            holders);
+    }
 }
 
 public sealed class OwnersForAWriteReadinessTests

@@ -55,6 +55,15 @@ internal sealed class RelationReads(
             .ToDictionary(formKey => formKey, formKey => (IReadOnlyList<PluginAddress>)[.. owners[formKey]], StringComparer.OrdinalIgnoreCase);
     }
 
+    public IReadOnlyDictionary<string, IReadOnlyList<PluginAddress>> GetHolders(IReadOnlyCollection<string> formKeys)
+    {
+        using var context = OpenRead();
+        var holders = Located(context, Active, "form_key IN (SELECT unnest($1::VARCHAR[]))", formKeys.ToList())
+            .ToLookup(copy => copy.FormKey, copy => copy.Plugin, StringComparer.OrdinalIgnoreCase);
+        return formKeys.Distinct(StringComparer.Ordinal)
+            .ToDictionary(formKey => formKey, formKey => (IReadOnlyList<PluginAddress>)[.. holders[formKey]], StringComparer.Ordinal);
+    }
+
     private static readonly string Active = TableDdlBuilder.ActiveJoin("r", "plugin", "origin");
     private static readonly string Registered = TableDdlBuilder.RegisteredJoin("r", "plugin", "origin");
 

@@ -387,8 +387,8 @@ export interface MEditClient {
   /** Every active plugin's copies, or one plugin's: at most `atMost`, 20 unless told, and how many match. */
   searchRecords(query: string, validTypes: string[], plugin?: PluginAddress, atMost?: number, token?: ReadCancellation): Promise<RecordPage | ReadFailed>;
   getRecordOwners(formKey: string, token?: ReadCancellation): Promise<PluginAddress[] | ReadFailed>;
-  /** Every plugin that holds a copy of the record, its own included. */
-  getRecordHolders(formKey: string, token?: ReadCancellation): Promise<PluginAddress[] | ReadFailed>;
+  /** Of each record, keyed by its FormKey as asked, every active plugin that holds a copy, its own included. */
+  getRecordHolders(formKeys: readonly string[], token?: ReadCancellation): Promise<ReadonlyMap<string, PluginAddress[]> | ReadFailed>;
   /** One record as every active plugin has it, untransformed (target-architecture.d2 `modbench_driving.editor`).
    *  Null: no active plugin holds it and no `text` gives it. With `text`, that plugin's column reads
    *  from it, outside the conflict states if inactive. */
