@@ -86,9 +86,9 @@ internal sealed class Indexer : IDisposable
     }
     private IReadOnlyList<PluginLoadFailure> _collisionFailures = [];
     private sealed record Standing(
-        long Version, string? HeldElsewhere, string? Failure, string? ReReadFailure, string? ListingFailure = null, Standing? Retried = null)
+        long Version, string? HeldElsewhere, string? Failure, string? ListingFailure = null, Standing? Retried = null)
     {
-        public Standing WithoutRefusals() => this with { HeldElsewhere = null, Failure = null, ReReadFailure = null, ListingFailure = null };
+        public Standing WithoutRefusals() => this with { HeldElsewhere = null, Failure = null, ListingFailure = null };
 
         public Standing Retrying()
         {
@@ -98,7 +98,7 @@ internal sealed class Indexer : IDisposable
     }
 
     // Replaced whole under _lock, never edited in place, so a reader sees a version with its own refusals.
-    private Standing _standing = new(0, null, null, null);
+    private Standing _standing = new(0, null, null);
 
     private bool Swap(Func<Standing, Standing> change)
     {
@@ -384,7 +384,7 @@ internal sealed class Indexer : IDisposable
         var shown = current is null && _standing.Retried is { } retried ? retried : _standing;
         if (shown.HeldElsewhere is { } heldElsewhere)
             return held with { State = LoadOrderState.HeldElsewhere, Message = heldElsewhere };
-        if ((shown.Failure ?? shown.ReReadFailure ?? shown.ListingFailure) is { } failure)
+        if ((shown.Failure ?? shown.ListingFailure) is { } failure)
             return held with { State = LoadOrderState.Failed, Message = failure };
         return held;
     }
@@ -735,7 +735,7 @@ internal sealed class Indexer : IDisposable
         finally { lock (_turns) _validatingTurn = validating; }
         lock (_lock)
         {
-            if (!ReferenceEquals(_scope, scope)) throw new IndexFaultException(_standing.ReReadFailure ?? NotReopened);
+            if (!ReferenceEquals(_scope, scope)) throw new IndexFaultException(_standing.Failure ?? NotReopened);
         }
         return true;
     }
@@ -754,14 +754,15 @@ internal sealed class Indexer : IDisposable
             lock (_lock)
             {
                 opened = _scope is not null;
-                failureStands = _standing.Failure is not null || _standing.ListingFailure is not null || (!opened && _standing.ReReadFailure is not null);
+                failureStands = _standing.Failure is not null || _standing.ListingFailure is not null;
             }
-            // plugins.md, States, story 6: the next change tries a failed reconcile, open or listing again.
+            // plugins.md, States, story 6: the next change tries a failure again.
             if (failureStands) AskReconcile();
             if (!opened) return;
-            var failure = ValidationFailure(() => read.UnionWith(ValidateNamed(named, files)), CancellationToken.None, out var busy);
-            moved = Swap(standing => standing with { ReReadFailure = failure });
-            unread = NotReadBecause(failure ?? (busy ? Busy : null));
+            var failure = ValidationFailure(() => read.UnionWith(ValidateNamed(named, files)), CancellationToken.None);
+            // Only a check of every plugin clears a failure: one that passes here read only the plugins named.
+            if (failure is not null) moved = Swap(standing => standing with { Failure = failure });
+            unread = NotReadBecause(failure);
         }
         finally
         {
@@ -774,8 +775,6 @@ internal sealed class Indexer : IDisposable
     }
 
     private const string Stopped = "mEdit's record index stopped before it read the plugin source mEdit wrote.";
-
-    private const string Busy = "another write held the record index, and the next check of the disk reads it.";
 
     private static string? NotReadBecause(string? reason) => reason is null ? null : NotReadYet + reason;
 
@@ -856,10 +855,9 @@ internal sealed class Indexer : IDisposable
     {
         bool arrived;
         string? refusal;
-        bool busy;
         try
         {
-            arrived = ReconcileOrRefuse(arrival, check, out refusal, out busy);
+            arrived = ReconcileOrRefuse(arrival, check, out refusal);
         }
         catch (OperationCanceledException ex)
         {
@@ -868,16 +866,15 @@ internal sealed class Indexer : IDisposable
             return Stopped;
         }
         if (!arrived) return Stopped;
-        return NotReadBecause(refusal ?? (busy ? Busy : null));
+        return NotReadBecause(refusal);
     }
 
     private const string NotReadYet = "mEdit's record index has not read the plugin source mEdit wrote: ";
 
     // A superseded reconcile throws and publishes nothing.
     private bool ReconcileOrRefuse(
-        Func<(LoadOrderSnapshot Snapshot, long Version)?> arrival, bool check, out string? refusal, out bool busy)
+        Func<(LoadOrderSnapshot Snapshot, long Version)?> arrival, bool check, out string? refusal)
     {
-        busy = false;
         _exclusive.Enter();
         var token = CancellationToken.None;
         var superseded = false;
@@ -920,8 +917,8 @@ internal sealed class Indexer : IDisposable
             progressed |= ReconcileProgressively(scope, snapshot, token);
             lock (_lock) check |= _openedUnchecked;
             if (!check) return true;
-            failure = ValidateHeld(token, out busy);
-            if (!busy) lock (_lock) _openedUnchecked = false;
+            failure = ValidateHeld(token);
+            lock (_lock) _openedUnchecked = false;
             return true;
         }
         catch (Exception ex) when (CancelledBy(ex, token))
@@ -1776,12 +1773,11 @@ internal sealed class Indexer : IDisposable
         $"Could not validate this plugin's {(holdsTree ? "source tree" : "binary")} ({reason}).";
 
     // A check of the disk that changed the status reads Reconciling until the plugins are validated. The message
-    // when validation failed outright, which becomes status data.
-    private string? ValidateHeld(CancellationToken token, out bool busy) => ValidationFailure(() => ValidateIndex(token), token, out busy);
+    // when validation failed or found the index busy, which becomes status data.
+    private string? ValidateHeld(CancellationToken token) => ValidationFailure(() => ValidateIndex(token), token);
 
-    private string? ValidationFailure(Action validate, CancellationToken token, out bool busy)
+    private string? ValidationFailure(Action validate, CancellationToken token)
     {
-        busy = false;
         if (_disposal.IsCancellationRequested) return null;
         lock (_lock)
         {
@@ -1794,10 +1790,9 @@ internal sealed class Indexer : IDisposable
         }
         catch (IndexWriteGateTimeoutException ex)
         {
-            // Busy, not broken: validation is idempotent, and the next check of the disk validates again.
-            _logger.LogWarning(ex, "Could not validate the record index while another write held it; the next check of the disk validates it");
-            busy = true;
-            return null;
+            // Busy, not broken, yet nothing was checked: it fails until a check completes (plugins.md, States, story 6).
+            _logger.LogWarning(ex, "Could not validate the record index while another write held it");
+            return $"{ex.Message} The next change checks the record index again.";
         }
         catch (Exception ex) when (!CancelledBy(ex, token))
         {
