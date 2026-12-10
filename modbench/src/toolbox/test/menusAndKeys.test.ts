@@ -314,9 +314,9 @@ describe('Deploy', () => {
   });
 
   it('answers a refusal to an agent call, and reports nothing', async () => {
-    const { reporter, run } = deployAnswering({ applied: false, refusal: 'No deployment folder: set modbench.deployment.folder.' });
+    const { reporter, run } = deployAnswering({ applied: false, refusal: 'No deployment folder: set modbench.deployment.folder in the workspace settings.' });
 
-    expect([await run(new AgentCall([], {})), reporter.reports]).toEqual([{ applied: false, refusal: 'No deployment folder: set modbench.deployment.folder.' }, []]);
+    expect([await run(new AgentCall([], {})), reporter.reports]).toEqual([{ applied: false, refusal: 'No deployment folder: set modbench.deployment.folder in the workspace settings.' }, []]);
   });
 
   it('deploys no load order while the instance has not been read', async () => {
@@ -328,11 +328,11 @@ describe('Deploy', () => {
   });
 
   it('reports a refused deploy at error, saying why', async () => {
-    const { reporter, run } = deployAnswering({ applied: false, refusal: 'No deployment folder: set modbench.deployment.folder.' });
+    const { reporter, run } = deployAnswering({ applied: false, refusal: 'No deployment folder: set modbench.deployment.folder in the workspace settings.' });
 
     await run();
 
-    expect(reporter.reports).toEqual([{ severity: 'error', message: 'Could not deploy.', detail: 'No deployment folder: set modbench.deployment.folder.' }]);
+    expect(reporter.reports).toEqual([{ severity: 'error', message: 'Could not deploy.', detail: 'No deployment folder: set modbench.deployment.folder in the workspace settings.' }]);
   });
 
   it('warns of each file it left out, naming it and the path that holds a file deploy did not write', async () => {
@@ -418,9 +418,9 @@ describe('Purge and Move to Overwrite, called by an agent', () => {
   });
 
   it('answers a refused purge with its reason', async () => {
-    const { reporter, runPurge } = deployAnswering(NOTHING_DEPLOYED, { purged: { applied: false, refusal: 'No deployment folder.' } });
+    const { reporter, runPurge } = deployAnswering(NOTHING_DEPLOYED, { purged: { applied: false, refusal: 'No deployment folder: set modbench.deployment.folder in the workspace settings.' } });
 
-    expect([await runPurge(none), reporter.reports]).toEqual([{ applied: false, refusal: 'No deployment folder.' }, []]);
+    expect([await runPurge(none), reporter.reports]).toEqual([{ applied: false, refusal: 'No deployment folder: set modbench.deployment.folder in the workspace settings.' }, []]);
   });
 
   it('moves the files it names, or every one it does not manage when it names none', async () => {
@@ -454,11 +454,11 @@ describe('Purge', () => {
   });
 
   it('reports a refused purge at error, saying why', async () => {
-    const { reporter, runPurge } = deployAnswering(NOTHING_DEPLOYED, { purged: { applied: false, refusal: 'No deployment folder: set modbench.deployment.folder.' } });
+    const { reporter, runPurge } = deployAnswering(NOTHING_DEPLOYED, { purged: { applied: false, refusal: 'No deployment folder: set modbench.deployment.folder in the workspace settings.' } });
 
     await runPurge();
 
-    expect(reporter.reports).toEqual([{ severity: 'error', message: 'Could not purge.', detail: 'No deployment folder: set modbench.deployment.folder.' }]);
+    expect(reporter.reports).toEqual([{ severity: 'error', message: 'Could not purge.', detail: 'No deployment folder: set modbench.deployment.folder in the workspace settings.' }]);
   });
 
   it('warns of each plugins.txt deploy renamed that it left, naming it', async () => {
@@ -560,11 +560,11 @@ describe('the deploy task', () => {
   });
 
   it('fails with a refusal, writing it to the terminal and the Output', async () => {
-    const { written, closedWith, reporter } = await deployAsATask({ applied: false, refusal: 'No deployment folder: set modbench.deployment.folder.' });
+    const { written, closedWith, reporter } = await deployAsATask({ applied: false, refusal: 'No deployment folder: set modbench.deployment.folder in the workspace settings.' });
 
     expect([written, closedWith, reporter.shownFailures]).toEqual([
-      'Could not deploy. No deployment folder: set modbench.deployment.folder.\r\n', [1],
-      [{ severity: 'error', message: 'Could not deploy.', detail: 'No deployment folder: set modbench.deployment.folder.' }],
+      'Could not deploy. No deployment folder: set modbench.deployment.folder in the workspace settings.\r\n', [1],
+      [{ severity: 'error', message: 'Could not deploy.', detail: 'No deployment folder: set modbench.deployment.folder in the workspace settings.' }],
     ]);
   });
 
