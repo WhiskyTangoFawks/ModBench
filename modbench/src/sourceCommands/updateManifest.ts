@@ -122,8 +122,7 @@ function hashedFilesOf(value: FolderValue, ignore: readonly string[]): Hashed {
 const namedInstallationFiles = (held: Manifest | undefined): readonly string[] =>
   held?.packages.flatMap((pkg) => (pkg.kind === 'installationFile' ? [pkg.name] : [])) ?? [];
 
-// Update manifest, story 7: a package its manifest names stays until git holds every file it holds. A mod's own folder is left
-// out, which git never holds.
+// Update manifest, story 7. A mod's own folder is left out, which git never holds.
 async function keepsNamed(adapter: Adapter, folder: string, held: Manifest | undefined, downloadedFiles: readonly DownloadedFile[]): Promise<(name: string) => boolean> {
   const named = namedInstallationFiles(held);
   if (named.length === 0) return () => false;
@@ -137,17 +136,17 @@ async function keepsNamed(adapter: Adapter, folder: string, held: Manifest | und
     && !(downloadedFiles.find(({ package: one }) => one.name === name)?.file.entries ?? []).every(({ hash }) => gitHolds.has(hash));
 }
 
-// instance-repository.md, The manifest, story 13: git ignores each file of a source folder it does not hold, and the manifest
-// records those a package it keeps may yield: one a package yields, one that cannot be read, and any while a named package is
-// lacking.
+// instance-repository.md, The manifest, story 13: git ignores each file of a source folder it does not hold. Its packages are
+// those story 7 keeps and those that hold a file's bytes. A file it cannot tell of stays, for the update to refuse.
 function mayBeYielded(
   value: FolderValue, game: GameHeld | undefined, downloadedFiles: readonly DownloadedFile[], held: Manifest | undefined, keeps: (name: string) => boolean,
 ): FolderValue {
   if (namedInstallationFiles(held).some((name) => !downloadedFiles.some(({ package: pkg }) => pkg.name === name))) return value;
-  const hashes = new Set([...value.files.values()].flatMap(({ read }) => (read.kind === 'read' ? [read.answer.hash] : [])));
+  const hashes = new Set([...value.files.values()].flatMap(({ path, read }) => (read.kind === 'read' && !isUnderAny(held?.ignore ?? [], path) ? [read.answer.hash] : [])));
+  const gameFiles = (game?.files ?? []).map(({ pathInFolder, path, hash }) => ({ path: pathInFolder ?? path, hash }));
   const yielded = filesAPackageYields([
     ...downloadedFiles.filter(({ package: pkg, file }) => keeps(pkg.name) || file.entries.some(({ hash }) => hashes.has(hash))).flatMap(({ file }) => file.entries),
-    ...(game?.files ?? []).map(({ pathInFolder, path, hash }) => ({ path: pathInFolder ?? path, hash })),
+    ...gameFiles.some(({ hash }) => hashes.has(hash)) ? gameFiles : [],
   ], value);
   return { ...value, files: new Map([...value.files].filter(([pathInFolder, { read }]) => read.kind === 'unreadable' || yielded.has(pathInFolder))) };
 }

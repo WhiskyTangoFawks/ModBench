@@ -240,8 +240,8 @@ async function bytesFor(
 
 const gameLacked = (lack: string, manifest: Manifest): { readonly refusal: string } => ({ refusal: skipped([lack, ...depotsNamed(manifest)].join('; ')) });
 
-// instance-repository.md, The manifest, story 13: git ignores each file of a source folder it does not hold, and leaves to the
-// user one no package yields. A file it cannot tell of skips the mod, as update manifest refuses it.
+// instance-repository.md, The manifest, story 13: git ignores each file of a source folder it does not hold. A file it cannot
+// tell of skips the mod, as update manifest refuses it.
 async function yieldedAmong(
   pass: FolderPass, manifest: Manifest, folder: string, value: FolderValue, paths: readonly string[], installed: readonly InstallationFile[],
 ): Promise<readonly string[] | { readonly refusal: string }> {
@@ -249,12 +249,13 @@ async function yieldedAmong(
   const rest = paths.filter((path) => !byPackages.has(path));
   if (rest.length === 0) return paths;
   let byGame: ReadonlySet<string> = new Set();
-  if (typeof pass.game !== 'string') {
+  if (manifest.packages.some(({ kind }) => kind === 'gameFolder')) {
+    if (typeof pass.game === 'string') return gameLacked(pass.game, manifest);
     const { gameFiles, unreadable } = await pass.deps.adapter.gameFilesTakenBy(pass.game.place, folder, rest);
     const unread = Object.keys(unreadable);
     if (unread.length > 0) return { refusal: skipped(lackReasons(unread, new Map(Object.entries(unreadable))).join('; ')) };
     byGame = filesAPackageYields(gameFiles.map(({ pathInFolder, hash }) => ({ path: pathInFolder, hash })), value);
-  } else if (manifest.packages.some(({ kind }) => kind === 'gameFolder')) return gameLacked(pass.game, manifest);
+  }
   const cannotRead = rest.filter((path) => !byGame.has(path)).map((path) => value.files.get(path)?.read).find((read) => read?.kind === 'unreadable');
   if (cannotRead?.kind === 'unreadable') return { refusal: skipped(`a file could not be read: ${cannotRead.reason}`) };
   return paths.filter((path) => byPackages.has(path) || byGame.has(path));
