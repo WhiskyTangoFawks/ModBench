@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { adapterOver } from '../../test/support/adapterOver';
-import { type InstanceAdapter as Adapter, type InstanceAdapter, CHECK_THE_DISK, type Reread } from '../instanceAdapter';
+import { type InstanceAdapter as Adapter, type InstanceAdapter, CHECK_THE_DISK, type Reread, type SubmoduleNote } from '../instanceAdapter';
 import { BUILD_FILE } from '../../wire/sourceMod';
 import { onPosix } from '../../test/support/platform';
 import { diskCheckedBy } from '../../repositoriesLib/writesTold';
@@ -890,28 +890,29 @@ describe('the MO2 adapter\'s repository', () => {
         expect(urlOf()).toBe(`https://example.test/${read}.git`);
       });
 
-      const UNSAFE = 'its remote holds a credential that cannot safely be left out of its URL';
-      const LOCAL = 'its remote is on this machine alone';
+      const UNSAFE = 'its remote holds a credential that cannot safely be left out of its URL, so it is no submodule';
+      const LOCAL = 'its remote is on this machine alone, so it is no submodule';
+      const entry = (url: string): string[] => [`submodule.Mod A.url ${url}`];
+      const note = (why: string): SubmoduleNote[] => [{ mod: 'Mod A', note: why }];
 
-      it.each([
-        ['https://example.test/a.git', { kind: 'host', url: 'https://example.test/a.git' }],
-        ['https://user:token@example.test/a.git', { kind: 'host', url: 'https://example.test/a.git' }],
-        ['ssh://git:secret@example.test/a.git', { kind: 'host', url: 'ssh://git@example.test/a.git' }],
-        ['git@example.test:owner/a.git', { kind: 'host', url: 'git@example.test:owner/a.git' }],
-        ['https://user:p@ss@example.test/a.git', { kind: 'noHost', why: UNSAFE }],
-        ['user:secret@example.test:a.git', { kind: 'noHost', why: UNSAFE }],
-        ['../a', { kind: 'noHost', why: LOCAL }],
-        ['C:\\srv\\a.git', { kind: 'noHost', why: LOCAL }],
-        ['file:///srv/a.git', { kind: 'noHost', why: LOCAL }],
-      ] as const)('reads the remote %s as %j', async (remote, host) => {
+      it.each<[string, SubmoduleNote[], string[]]>([
+        ['https://example.test/a.git', [], entry('https://example.test/a.git')],
+        ['https://user:token@example.test/a.git', [], entry('https://example.test/a.git')],
+        ['ssh://git:secret@example.test/a.git', [], entry('ssh://git@example.test/a.git')],
+        ['git@example.test:owner/a.git', [], entry('git@example.test:owner/a.git')],
+        ['https://user:p@ss@example.test/a.git', note(UNSAFE), []],
+        ['user:secret@example.test:a.git', note(UNSAFE), []],
+        ['../a', note(LOCAL), []],
+        ['C:\\srv\\a.git', note(LOCAL), []],
+        ['file:///srv/a.git', note(LOCAL), []],
+      ])('reads the remote %s, naming %j and writing %j', async (remote, notes, named) => {
         const adapter = await instance();
         runGit('init', '--quiet');
         await sourceMod('Mod A', remote);
 
         const report = await everySourceModNamedForItsRepository(adapter);
 
-        expect([report.notes, submodulesNamed()]).toEqual(host.kind === 'host'
-          ? [[], [`submodule.Mod A.url ${host.url}`]] : [[{ mod: 'Mod A', note: `${host.why}, so it is no submodule` }], []]);
+        expect([report.notes, submodulesNamed()]).toEqual([notes, named]);
       });
     });
 
@@ -1392,6 +1393,18 @@ describe('the MO2 adapter\'s submodules', () => {
     };
 
     expect(await runsFinding(5)).toBe(await runsFinding(2));
+  });
+
+  it('reads the submodules once for every mod that asks at the same time', async () => {
+    const adapter = await holding(['branch=main']);
+    spawns.mockClear();
+    await adapter.submodule('Mod Source');
+    const once = gitRuns().length;
+    spawns.mockClear();
+
+    const answers = await Promise.all(['Mod Source', 'Mod Source', 'Other'].map((name) => adapter.submodule(name)));
+
+    expect([gitRuns().length, answers.map((answer) => 'pin' in answer)]).toEqual([once, [true, true, false]]);
   });
 });
 

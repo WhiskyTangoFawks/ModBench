@@ -425,10 +425,6 @@ export type OriginFileMarked =
  *  the instance repository pins and the branch it follows. */
 export interface Submodule { readonly folder: string; readonly pin: string; readonly branch?: string }
 
-/** Where a clone fetches a source mod's repository from: its remote's URL with no credential, or why it has no host
- *  (ADR-0022). */
-export type SourceHost = { readonly kind: 'host'; readonly url: string } | { readonly kind: 'noHost'; readonly why: string };
-
 /** What the instance repository lacks of a submodule; `unpinned`: `.gitmodules` names it, and the index holds no commit at its path. */
 export interface SubmoduleLacks { readonly lacks: string; readonly unpinned?: true }
 

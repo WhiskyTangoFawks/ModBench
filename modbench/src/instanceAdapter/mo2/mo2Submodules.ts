@@ -52,7 +52,6 @@ function entryOf(folder: string, [kind, text = '', branch = '']: readonly string
   return branch === '' ? { note: 'it has a remote but no branch checked out, so its entry stays as it was', keepsEntry: true } : { name: basename(folder), url: host.url, branch };
 }
 
-// Each folder's entry, or none for a repository with no remote, or why it has none.
 async function entriesOf(instanceRoot: string, folders: readonly string[]): Promise<ReadonlyMap<string, SubmoduleEntry | undefined | EntryNote>> {
   if (folders.length === 0) return new Map();
   let fields: string[];
@@ -184,9 +183,11 @@ async function writtenState(instanceRoot: string): Promise<Written> {
   return { entries, ignoreList: await get(ignoreListFile(instanceRoot), '') };
 }
 
+type Submodules = ReadonlyMap<string, Submodule | SubmoduleLacks>;
+
 // The index holds a submodule's pin as a gitlink, mode 160000. Each pathspec lists what sits beside a submodule and
 // nothing beneath: a glob's `*` matches no `/`.
-async function submodulesIn(instanceRoot: string): Promise<ReadonlyMap<string, Submodule | SubmoduleLacks>> {
+async function submodulesIn(instanceRoot: string): Promise<Submodules> {
   const listed = [...await submodulesListed(submodulesFile(instanceRoot))].flatMap(([name, { path = '', branch = '' }]) => (path === '' ? [] : [{ name, path, branch }]));
   const parents = new Set(listed.map(({ path }) => `:(glob)${path.slice(0, path.lastIndexOf('/') + 1).replace(/[*?[\\]/g, '\\$&')}*`));
   const staged = new Map<string, string>();
@@ -213,12 +214,12 @@ export const pushRefusalWritten = (context: Mo2Context): Promise<boolean> =>
     return isOwnHook(join(hooks, PRE_PUSH_HOOK_NAME));
   }, () => false);
 
-const keptSubmodules = keptByIndex<Awaited<ReturnType<typeof submodulesIn>>>();
+const keptSubmodules = keptByIndex<Submodules>();
 
 export function mo2Submodules(context: Mo2Context): Mo2Submodules {
   const { instanceRoot } = context;
-  const submodules = (): ReturnType<typeof submodulesIn> => keptSubmodules(instanceRoot, '', () => submodulesIn(instanceRoot));
-  const named = (all: Awaited<ReturnType<typeof submodulesIn>>, name: string): Submodule | SubmoduleLacks =>
+  const submodules = (): Promise<Submodules> => keptSubmodules(instanceRoot, '', () => submodulesIn(instanceRoot));
+  const named = (all: Submodules, name: string): Submodule | SubmoduleLacks =>
     all.get(name) ?? { lacks: `${submodulesFile(instanceRoot)} names no submodule '${name}'` };
   return {
     async writeSubmodules(acted, sourceMods) {

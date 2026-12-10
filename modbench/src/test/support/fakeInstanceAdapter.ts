@@ -193,7 +193,6 @@ export interface InstanceAnswers {
   pathTokenLeft?: string;
   /** What writing the submodules says. */
   submodules?: Awaited<ReturnType<InstanceAdapter['writeSubmodules']>>;
-  /** The host of each source folder, by its path; a folder not there has no remote. */
   /** What the instance repository holds of each submodule, by name. */
   pins?: ReadonlyMap<string, Awaited<ReturnType<InstanceAdapter['submodule']>>>;
   /** Each submodule the source folder holds no repository for. */

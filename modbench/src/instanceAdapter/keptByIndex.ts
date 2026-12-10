@@ -47,18 +47,30 @@ interface Kept<T> {
 }
 
 /** What git answers from the index and .gitmodules, kept under its `key` while both keep their stamps and its `version`
- *  stays. A key keeps its latest version only. A failed read, or one `keeps` refuses, is not kept. */
+ *  stays. A key keeps its latest version only. A failed read, or one `keeps` refuses, is not kept. A caller that asks
+ *  while a read under the same stamps and version runs shares it. */
 export function keptByIndex<T>(keeps: (value: T) => boolean = () => true): (repository: string, key: string, read: () => Promise<T>, version?: string) => Promise<T> {
   const kept = new Map<string, Kept<T>>();
+  const reading = new Map<string, Kept<Promise<T>>>();
+  const holds = <V>(held: Kept<V> | undefined, version: string, stamps: readonly MaybeStamped[]): held is Kept<V> =>
+    held !== undefined && held.version === version && sameStamps(held.stamps, stamps);
   return async (repository, key, read, version = '') => {
     const where = `${repository}\0${key}`;
     const stamps = await indexStamps(repository);
     const held = kept.get(where);
-    if (held !== undefined && held.version === version && sameStamps(held.stamps, stamps)) return held.value;
+    if (holds(held, version, stamps)) return held.value;
+    const running = reading.get(where);
+    if (holds(running, version, stamps)) return running.value;
     const readFromMs = Date.now();
-    const value = await read();
-    if (keeps(value) && stamps.every((stamp) => stamp === undefined || settledBefore(stamp, readFromMs))) kept.set(where, { version, stamps, value });
-    else kept.delete(where);
-    return value;
+    const value = read();
+    reading.set(where, { version, stamps, value });
+    try {
+      const answer = await value;
+      if (keeps(answer) && stamps.every((stamp) => stamp === undefined || settledBefore(stamp, readFromMs))) kept.set(where, { version, stamps, value: answer });
+      else kept.delete(where);
+      return answer;
+    } finally {
+      if (reading.get(where)?.value === value) reading.delete(where);
+    }
   };
 }
