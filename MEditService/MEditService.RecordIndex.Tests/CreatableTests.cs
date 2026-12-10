@@ -17,6 +17,7 @@ public sealed class ChildRecordTypesQueryTests : IDisposable
     private const string ExteriorCell = "000803:Holds.esp";
     private const string TopCell = "000805:Holds.esp";
     private const string ExteriorCellWithLandscape = "000808:Holds.esp";
+    private const string Npc = "000806:Holds.esp";
     private static readonly PluginAddress Plugin = new(PluginName, PluginOrigin.DataDirectory);
 
     private readonly ScatteredFixtureData _fixture;
@@ -29,6 +30,7 @@ public sealed class ChildRecordTypesQueryTests : IDisposable
             .WithPlugin(PluginName, mod =>
             {
                 mod.Quests.Add(new Quest(FormKey.Factory(Quest), Fallout4Release.Fallout4));
+                mod.Npcs.Add(new Npc(FormKey.Factory(Npc), Fallout4Release.Fallout4));
 
                 var subBlock = new CellSubBlock { BlockNumber = 0, GroupType = GroupTypeEnum.InteriorCellSubBlock };
                 subBlock.Cells.Add(Cell(InteriorCell));
@@ -93,6 +95,17 @@ public sealed class ChildRecordTypesQueryTests : IDisposable
     public void ARecordThePluginDoesNotHold_HasNoAnswer()
     {
         Assert.Null(_index.Queries.GetChildRecordTypes(new PluginAddress("Other.esp", PluginOrigin.DataDirectory), Quest).Value());
+    }
+
+    [Fact]
+    public void OfManyCopies_TheContainersAreThoseThatCanHoldAChild_InTheOrderAsked()
+    {
+        RecordAt cell = new(Plugin, InteriorCell), quest = new(Plugin, Quest), shadowed = new(new PluginAddress(PluginName, "OtherMod"), ExteriorCell);
+
+        var containers = _index.Queries.GetContainers(
+            [cell, new(Plugin, Npc), quest, new(new PluginAddress("Other.esp", PluginOrigin.DataDirectory), Quest), shadowed]).Value();
+
+        Assert.Equal([cell, quest, shadowed], containers);
     }
 
     [Fact]

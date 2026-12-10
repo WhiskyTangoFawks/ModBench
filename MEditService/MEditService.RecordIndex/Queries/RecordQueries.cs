@@ -347,14 +347,26 @@ internal sealed class RecordQueries(
         PluginAddress plugin, string formKey, CancellationToken cancel) =>
         _answer.Of<IReadOnlyList<RecordTypeChoice>?>(() => ChildRecordTypesOf(plugin, formKey, cancel));
 
+    public Answer<IReadOnlyList<RecordAt>, IndexRefused> GetContainers(IReadOnlyCollection<RecordAt> copies, CancellationToken cancel) =>
+        _answer.Of<IReadOnlyList<RecordAt>>(() =>
+        {
+            using var reads = RequireReads(cancel, inOneSnapshot: true);
+            return [.. copies.Where(copy => ChildRecordTypesOf(reads, copy) is [_, ..])];
+        });
+
     private List<RecordTypeChoice>? ChildRecordTypesOf(PluginAddress plugin, string formKey, CancellationToken cancel)
     {
         using var reads = RequireReads(cancel, inOneSnapshot: true);
+        return ChildRecordTypesOf(reads, new RecordAt(plugin, formKey)) is { } types ? Choices(types, RequireSchemas()) : null;
+    }
+
+    private IReadOnlyList<string>? ChildRecordTypesOf(RelationReads reads, RecordAt copy)
+    {
+        var (plugin, formKey) = copy;
         if (reads.GetCopyText(formKey, plugin) is not var (identity, body)) return null;
-        var schemas = RequireSchemas();
         var place = reads.GetCellLocation(plugin, formKey)?.Place;
         var held = reads.GetEveryHolding(plugin, formKey).Select(holding => (holding.Slot, holding.Child));
-        return Choices(ChildRecordTypes.Of(identity.RecordType, body, held, place, _loadOrder.Require().GameRelease), schemas);
+        return ChildRecordTypes.Of(identity.RecordType, body, held, place, _loadOrder.Require().GameRelease);
     }
 
     // Sorted as a plugin's groups are, so the pick reads in the order the tree shows.

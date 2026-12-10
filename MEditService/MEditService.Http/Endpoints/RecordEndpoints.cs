@@ -104,6 +104,15 @@ internal static class RecordEndpoints
         .ProducesProblem(400)
         .ProducesProblem(503);
 
+        app.MapPost("/records/containers", (RecordContainersRequest request, IQueries svc, CancellationToken cancel) =>
+            EndpointMapping.Ok(svc.GetContainers(request.Copies, cancel)))
+        .WithName("GetContainers")
+        .WithSummary("Of the copies, in the order asked, each that can hold a child record.")
+        .WithTags("Records")
+        .Produces<IReadOnlyList<RecordAt>>()
+        .ProducesProblem(400)
+        .ProducesProblem(503);
+
         app.MapGet("/records/{formKey}/compare", (string formKey, IQueries svc, CancellationToken cancel) =>
         {
             if (logger.IsEnabled(LogLevel.Information))
@@ -610,6 +619,8 @@ internal sealed record RecordEditChangesRequest(RecordEditRequest Edit);
 internal sealed record CompareRecordsRequest(IReadOnlyList<RecordCopy> Copies);
 
 internal sealed record RecordHoldersRequest(IReadOnlyList<string> FormKeys);
+
+internal sealed record RecordContainersRequest(IReadOnlyList<RecordAt> Copies);
 
 internal sealed record CopyStatesRequest(IReadOnlyList<string> FormKeys, PluginAddress? Plugin = null);
 
