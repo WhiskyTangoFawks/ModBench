@@ -105,7 +105,7 @@ public sealed class RenameSourceHandlerTests : IDisposable
     public void RenameSource_APluginSourceNoBuildHasMadeThatNamesIt_FollowsIt()
     {
         File.Delete(Path.Combine(_sourceMod, Patch.Name));
-        Apply(Old.Name, patchBuilt: false);
+        Apply(Old.Name);
         var index = HandedWrites.Create();
         index.Listed.Add(new ModSource(SourceModName, _sourceMod, _sourceMod).PluginOf(Patch.Name));
 
@@ -304,7 +304,7 @@ public sealed class RenameSourceHandlerTests : IDisposable
         Apply(newName);
     }
 
-    private void Apply(string compiledPlugin, bool patchBuilt = true)
+    private void Apply(string compiledPlugin)
     {
         List<LoadOrderEntry> entries =
         [
@@ -312,7 +312,8 @@ public sealed class RenameSourceHandlerTests : IDisposable
             new(compiledPlugin, Path.Combine(_sourceMod, compiledPlugin), SourceModName, 1, Enabled: true, Winning: true),
             new("Other.esp", Path.Combine(_nonSourceMod, "Other.esp"), NonSourceModName, 2, Enabled: true, Winning: true),
         ];
-        if (patchBuilt) entries.Add(new(Patch.Name, Path.Combine(_sourceMod, Patch.Name), SourceModName, 3, Enabled: true, Winning: true));
+        if (File.Exists(Path.Combine(_sourceMod, Patch.Name)))
+            entries.Add(new(Patch.Name, Path.Combine(_sourceMod, Patch.Name), SourceModName, 3, Enabled: true, Winning: true));
         if (File.Exists(Path.Combine(_sourceMod, "Loose.esp")))
             entries.Add(new("Loose.esp", Path.Combine(_sourceMod, "Loose.esp"), SourceModName, 4, Enabled: true, Winning: true));
         _holder.Apply(SnapshotPlugins.Snapshot(_dataFolder, _root, GameRelease.Fallout4, entries));
