@@ -134,9 +134,17 @@ export function filesNoPackageHolds(manifest: Manifest, packageFiles: readonly H
   return { notInPackage: ordered(unheld.filter((path) => !paths.has(folded(path)))), otherBytes: ordered(unheld.filter((path) => paths.has(folded(path)))) };
 }
 
-/** The paths `folder` holds that one of `packageFiles` yields: holds its bytes, or a file of its name (The manifest, story 13). */
-export function filesAPackageYields(packageFiles: readonly HashedPath[], folder: Pick<FolderValue, 'files'>): ReadonlySet<string> {
-  const { hashes, paths } = byBytesAndPath(packageFiles);
+/** A package that may yield a mod source's files, and whether its manifest keeps it (Update manifest, story 7). */
+export interface YieldingPackage {
+  readonly files: readonly HashedPath[];
+  readonly kept: boolean;
+}
+
+/** The paths of a mod source's `folder` a package yields by its bytes or at its path (The manifest, story 13): one its
+ *  manifest keeps, the game included, or one holding the bytes of a file `ignore` leaves in. */
+export function filesAPackageYields(folder: Pick<FolderValue, 'files'>, ignore: readonly string[], packages: readonly YieldingPackage[]): ReadonlySet<string> {
+  const held = new Set([...folder.files.values()].flatMap(({ path, read }) => (read.kind === 'read' && !isUnderAny(ignore, path) ? [read.answer.hash] : [])));
+  const { hashes, paths } = byBytesAndPath(packages.filter(({ files, kept }) => kept || files.some(({ hash }) => held.has(hash))).flatMap(({ files }) => files));
   return new Set([...folder.files].flatMap(([pathInFolder, { path, read }]) =>
     (paths.has(folded(path)) || (read.kind === 'read' && hashes.has(read.answer.hash)) ? [pathInFolder] : [])));
 }

@@ -158,18 +158,10 @@ function namesIn(body: string, list: 'places'): string[] {
 let rebuildIndexShouldFail = false;
 let signalFindsAnotherWindowHoldingTheIndex = false;
 const RAW_INDEX_LOCKED_DETAIL = 'raw backend detail: index lock held by pid 4242';
-type MockLoadOrderStatus = {
-  state: 'None' | 'Reconciling' | 'Ready' | 'HeldElsewhere' | 'Failed';
-  totalPlugins: number;
-  activePlugins: number;
-  indexedPlugins: { name: string; origin: string }[];
-  conflictsComputed: boolean;
-  failures: { name: string; origin: string; reason: string }[];
-  version: number;
-  message?: string;
+let loadOrderStatus: components['schemas']['LoadOrderStatus'] = {
+  state: 'None', totalPlugins: 0, activePlugins: 0, indexedPlugins: [], conflictsComputed: false, failures: [],
+  unlistedPluginSources: [], version: 0, validating: false,
 };
-let loadOrderStatus: MockLoadOrderStatus =
-  { state: 'None', totalPlugins: 0, activePlugins: 0, indexedPlugins: [], conflictsComputed: false, failures: [], version: 0 };
 let loadOrderVersion = 0;
 
 const sseClients: http.ServerResponse[] = [];
@@ -240,7 +232,6 @@ function createMockBackend(): http.Server {
       });
       return;
     }
-    // source.md, Build, story 23: a build reads back the plugin source after each command step.
     if (method === 'POST' && url === '/build/read-back-source') {
       req.on('data', () => {});
       req.on('end', () => {

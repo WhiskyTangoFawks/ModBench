@@ -32,4 +32,15 @@ internal static class Faults
     {
         if (on(notification)) throw thrown;
     };
+
+    /// <summary>A publish hook that, at the nth notification <paramref name="on"/> matches, throws the nth of
+    /// <paramref name="turns"/>; a null turn, or one past the last, throws nothing.</summary>
+    internal static Action<INotification> InTurnOn(Predicate<INotification> on, params Exception?[] turns)
+    {
+        var turn = InTurn([.. turns.Select(thrown => thrown is null ? null : new Action(() => throw thrown))]);
+        return notification =>
+        {
+            if (on(notification)) turn();
+        };
+    }
 }

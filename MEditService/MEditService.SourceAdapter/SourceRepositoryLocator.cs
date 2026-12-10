@@ -209,28 +209,11 @@ internal sealed class SourceRepositoryLocator(string sourceFolder, GameRelease r
         }
     }
 
-    // Each entry under its leaf's name tail, whole or after an " - ", so a FormKey finds its entries without a scan of the listing.
-    // A tail matches without case, as Mutagen's ModKey compares a FormKey's plugin.
     private Dictionary<string, List<string>> EntriesByTail(string sourceRoot)
     {
         if (_entriesByTail.TryGetValue(sourceRoot, out var cached)) return cached;
-        var byTail = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-        void Add(string tail, string entry)
-        {
-            if (!byTail.TryGetValue(tail, out var entries)) byTail[tail] = entries = [];
-            entries.Add(entry);
-        }
-        foreach (var entry in EntriesUnder(sourceRoot))
-        {
-            var leaf = Path.GetFileName(entry);
-            Add(leaf, entry);
-            for (var at = leaf.IndexOf(EditorIdSeparator, StringComparison.Ordinal); at >= 0; at = leaf.IndexOf(EditorIdSeparator, at + 1, StringComparison.Ordinal))
-                Add(leaf[(at + EditorIdSeparator.Length)..], entry);
-        }
-        return _entriesByTail[sourceRoot] = byTail;
+        return _entriesByTail[sourceRoot] = SourceRepositoryLayout.ByLeafTail(EntriesUnder(sourceRoot).Select(entry => (Path.GetFileName(entry), entry)));
     }
-
-    private const string EditorIdSeparator = " - ";
 
     private bool IsAContainersDocument(string file) =>
         SourceRepositoryLayout.InAContainerGroup(Path.GetRelativePath(_sourceFolder, file), _release)

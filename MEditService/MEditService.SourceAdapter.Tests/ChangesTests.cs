@@ -1047,6 +1047,10 @@ public sealed class ChangesToAPluginNamedInAnotherCaseTests : TreeOfAPluginNamed
     public void TwoDocumentsWhoseNamesDifferInCaseAlone_CollideOnTheirFormKey() =>
         AssertCollidesWithATwinNamed("FixtureNpc - 000800_FIXTURE.esp.json");
 
+    [Fact]
+    public void TwoDocuments_OneWhoseEditorIdEndsInADash_CollideOnTheirFormKey() =>
+        AssertCollidesWithATwinNamed("Other - - 000800_Fixture.esp.json");
+
     private void AssertCollidesWithATwinNamed(string twin)
     {
         File.WriteAllText(Path.Combine(Path.GetDirectoryName(Path.Combine(_modFolder, NpcDocument)).Require(), twin), NpcBody);

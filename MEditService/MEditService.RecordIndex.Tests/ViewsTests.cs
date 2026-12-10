@@ -220,7 +220,6 @@ public sealed class MasterNamedInAnotherCaseTests : IDisposable
         .WithPlugin("Override.esp", mod => mod.Npcs.AddNew("OverrideNpc").Race.SetTo(AddRecords(mod, ModKey.FromFileName("MASTER.ESM"))))
         .Build();
 
-    // A race, a quest holding a topic, and a worldspace holding an exterior cell, each under the master's key as spelled.
     private static FormKey AddRecords(Fallout4Mod mod, ModKey master)
     {
         var release = Fallout4Release.Fallout4;
@@ -269,6 +268,19 @@ public sealed class MasterNamedInAnotherCaseTests : IDisposable
             _index.Queries.Selected("SELECT DISTINCT unnest([parent, child]) AS held FROM holdings WHERE plugin = 'Override.esp' ORDER BY held")
                 .Select(row => row.GetProperty("held").GetString()));
     }
+}
+
+public sealed class MasterArrivingAfterItsOverrideTests : IDisposable
+{
+    private static readonly FormKey MasterRace = new(ModKey.FromFileName("Master.esm"), 0x800);
+
+    private readonly PluginFixtureData _fixture = new PluginFixtureBuilder("master-arriving-after-its-override")
+        .WithPlugin("Master.esm", mod => mod.Races.Add(new Race(MasterRace, Fallout4Release.Fallout4) { EditorID = "MasterRace" }))
+        .WithPlugin("Override.esp", mod => mod.Races.Add(
+            new Race(new FormKey(ModKey.FromFileName("MASTER.ESM"), MasterRace.ID), Fallout4Release.Fallout4) { EditorID = "MasterRace" }))
+        .Build();
+
+    public void Dispose() => _fixture.Dispose();
 
     private IReadOnlyList<LoadOrderEntry> OverrideAlone => [.. _fixture.Plugins.Where(plugin => plugin.Name == "Override.esp")];
 

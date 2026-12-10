@@ -32,9 +32,8 @@ public static class DocumentMeaning
         }
     }
 
-    /// <summary>The path of the first member where <paramref name="held"/> differs in meaning from
-    /// <paramref name="produced"/>, or null when they mean the same. Non-JSON differs at the whole document. A
-    /// document of <paramref name="recordType"/> is compared by what it reads as.</summary>
+    /// <summary>Where <paramref name="held"/> first differs in meaning from <paramref name="produced"/>, or null.
+    /// Non-JSON differs at the whole document; one of <paramref name="recordType"/> compares by what it reads as.</summary>
     public static string? FirstDifference(byte[] held, byte[] produced, GameRelease gameRelease, string? recordType)
     {
         var inOrder = FirstDifferenceInOrder(held, produced);
@@ -63,12 +62,9 @@ public static class DocumentMeaning
     internal static string? FirstDifference(JsonElement written, JsonElement produced) =>
         new Comparison(null).Difference(written, produced, Root, null);
 
-    /// <summary>The same answer, where <paramref name="written"/> reads as <paramref name="writtenReadAs"/>: a set of
-    /// flags, and a list the format sorts, the format writes in its own order (ADR-0030), so any order means the same.
-    /// The reader takes the record flags from the raw value alone, and the codec writes every view of it, so a view
-    /// <paramref name="written"/> leaves out is no difference. The codec leaves out a member at its declared default,
-    /// so <paramref name="written"/> holding one at that default is none either; at any other value it is a member
-    /// the reader dropped (ADR-0006).</summary>
+    /// <summary>The same, read as <paramref name="writtenReadAs"/>. Flag and sorted-list order (ADR-0030), an
+    /// omitted record-flag view and a member at its default are no difference; at another value, the reader dropped
+    /// it (ADR-0006).</summary>
     internal static string? FirstDifference(JsonElement written, JsonElement produced, object? writtenReadAs, GameRelease gameRelease) =>
         new Comparison(gameRelease).Difference(written, produced, Root, writtenReadAs);
 

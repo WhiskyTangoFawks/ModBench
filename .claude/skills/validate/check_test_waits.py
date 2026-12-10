@@ -58,8 +58,8 @@ ALLOWED = {
         'the status read waits for the publish in flight: ' + NO_WAITING_READ,
     (RECORD_INDEX_TESTS + 'LoadOrderReadTests.cs', 'await Task.Delay(TimeSpan.FromMilliseconds(500));'):
         'no third reconcile follows: nothing announces a turn the worker does not take',
-    (RECORD_INDEX_TESTS + 'ViewsTests.cs', 'Thread.Sleep(TimeSpan.FromMilliseconds(500));'):
-        'no checkpoint of the first load follows: nothing announces that none is still owed',
+    (RECORD_INDEX_TESTS + 'TestSupport/QuietLogs.cs', 'Thread.Sleep(TimeSpan.FromMilliseconds(500));'):
+        'no further checkpoint follows: nothing announces that none is still owed',
     (RECORD_INDEX_TESTS + 'RecordOwnersTests.cs', 'Thread.Sleep(TimeSpan.FromMilliseconds(200));'):
         'the owners read waits for the parked re-derivation: ' + NO_WAITING_READ,
     (RECORD_INDEX_TESTS + 'FilterTests.cs',

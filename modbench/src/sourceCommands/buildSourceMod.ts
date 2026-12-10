@@ -195,9 +195,8 @@ function whyStoppedAfter({ failure, refused, archivesRefused }: StepBuilt, at: n
   return `The build stopped after its step ${at + 1}, which refused ${refusedHere === 1 ? 'a file' : `${refusedHere} files`}.`;
 }
 
-// source.md, Build, stories 1 and 18: each step runs in order, and a failed step stops the mod's build. A first step that
-// fails refuses the mod. Story 23 and ADR-0029: mEdit reads back what a command step's program wrote to plugin source before
-// the step after it runs.
+// source.md, Build, stories 1 and 18: steps run in order; a failed step stops the build, a failed first one refuses
+// the mod. Story 23, ADR-0029: mEdit reads back a command step's plugin source before the next.
 async function builtByItsSteps(deps: BuildDeps, mod: SourceModToBuild, pass: BuildPass): Promise<Built | Ran> {
   const made = new Map<string, Made>();
   let outcome: ModBuilt = { mod: mod.name, compiled: [], refused: [], archivesRefused: [] };

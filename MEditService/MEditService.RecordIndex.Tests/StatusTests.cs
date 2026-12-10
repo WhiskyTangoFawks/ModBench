@@ -174,25 +174,25 @@ public sealed class ValidationFaultTests : IDisposable
     private void TheRewriteNoChangeNamedIsRead() =>
         Waits.Reached(() => _index.ListedIn(Plugin.Key).Any(row => row.EditorId == "WrittenUnsignalled"), "the rewrite no change named read");
 
-    [Fact]
-    public async Task AFailedReadOfANamedChange_IsTriedAgainByTheNextArrival()
+    private static readonly Dictionary<string, Func<ValidationFaultTests, Task>> NextChanges = new()
+    {
+        ["the next arrival"] = tests =>
+        {
+            tests._holder.Apply(tests._holder.Current);
+            return Task.CompletedTask;
+        },
+        ["a named change to another plugin"] = tests => tests._index.NamedChange(tests.Bystander.Key),
+    };
+
+    [Theory]
+    [InlineData("the next arrival")]
+    [InlineData("a named change to another plugin")]
+    public async Task AFailedReadOfANamedChange_IsTriedAgainByTheNextChange(string change)
     {
         await ANamedReadFailed();
         RewriteThePlugin("WrittenUnsignalled");
 
-        _holder.Apply(_holder.Current);
-
-        TheRewriteNoChangeNamedIsRead();
-        _index.ReadyWithNoMessage();
-    }
-
-    [Fact]
-    public async Task AFailedReadOfANamedChange_IsTriedAgainByANamedChangeToAnotherPlugin()
-    {
-        await ANamedReadFailed();
-        RewriteThePlugin("WrittenUnsignalled");
-
-        await _index.NamedChange(Bystander.Key);
+        await NextChanges[change](this);
 
         TheRewriteNoChangeNamedIsRead();
         _index.ReadyWithNoMessage();
@@ -229,46 +229,70 @@ public sealed class ValidationFaultTests : IDisposable
         FailedSayingAnotherWriteHeldTheIndex(_index.Status);
     }
 
-    [Fact]
-    public async Task ANamedChangeWhoseReadFindsTheIndexBusy_Fails()
+    private static readonly Dictionary<string, Func<OpenedIndex, LoadOrderEntry, Task<string?>>> Changes = new()
+    {
+        ["a named change"] = (index, plugin) => index.NamedChange(plugin.Key),
+        ["a check of the disk"] = (index, _) => index.Queries.Hold(null, CancellationToken.None),
+    };
+
+    [Theory]
+    [InlineData("a named change")]
+    [InlineData("a check of the disk")]
+    public async Task AChangeWhoseReadFindsTheIndexBusy_IsReadOnceTheWriteLetsGo_AndFailsNothing(string change)
     {
         var gateTimedOut = GateTimedOut();
-        _notifications.OnPublish = Faults.On(IsPluginChanged, gateTimedOut);
+        _notifications.OnPublish = Faults.InTurnOn(IsPluginChanged, gateTimedOut);
         RewriteThePlugin("WrittenByAnotherTool");
 
-        await _index.NamedChange(Plugin.Key);
+        var unread = await Changes[change](_index, Plugin);
 
-        FailedSayingAnotherWriteHeldTheIndex(_index.Status);
-    }
-
-    [Fact]
-    public void ACheckOfTheDiskThatFindsTheIndexBusy_Fails()
-    {
-        var gateTimedOut = GateTimedOut();
-        _notifications.OnPublish = Faults.On(IsPluginChanged, gateTimedOut);
-        RewriteThePlugin("WrittenByAnotherTool");
-
-        _index.SignalChange();
-
-        ItsCheckFindsTheIndexBusy(gateTimedOut);
-        FailedSayingAnotherWriteHeldTheIndex(_index.Status);
-    }
-
-    [Fact]
-    public async Task ACheckThatFoundTheIndexBusy_IsTriedAgainByTheNextNamedChange_WhichClearsTheFailure()
-    {
-        var gateTimedOut = GateTimedOut();
-        _notifications.OnPublish = Faults.On(IsPluginChanged, gateTimedOut);
-        RewriteThePlugin("WrittenByAnotherTool");
-        _index.SignalChange();
-        ItsCheckFindsTheIndexBusy(gateTimedOut);
-        _notifications.OnPublish = null;
-        RewriteThePlugin("WrittenUnsignalled");
-
-        await _index.NamedChange(Bystander.Key);
-
-        TheRewriteNoChangeNamedIsRead();
+        Waits.Reached(() => _index.ListedIn(Plugin.Key).Any(row => row.EditorId == "WrittenByAnotherTool"), "the rewrite read");
         _index.ReadyWithNoMessage();
+        Assert.Null(unread);
+        lock (_log) Assert.Contains(_log, e => e.Exception == gateTimedOut);
+        Assert.DoesNotContain(_notifications.Notifications.OfType<LoadOrderStatusNotification>(), n => n.Status.State == LoadOrderState.Failed);
+    }
+
+    [Fact]
+    public async Task TwoBusyPeriods_ApartByAReadThatEnded_FailNothing()
+    {
+        var gateTimedOut = GateTimedOut();
+        _notifications.OnPublish = Faults.InTurnOn(IsPluginChanged, gateTimedOut, gateTimedOut);
+
+        RewriteThePlugin("WrittenFirst");
+        var first = await _index.NamedChange(Plugin.Key);
+        RewriteThePlugin("WrittenSecond");
+        var second = await _index.NamedChange(Plugin.Key);
+
+        Assert.Equal<(string?, string?)>((null, null), (first, second));
+        lock (_log) Assert.Equal(2, _log.Count(e => e.Exception == gateTimedOut));
+        Assert.DoesNotContain(_notifications.Notifications.OfType<LoadOrderStatusNotification>(), n => n.Status.State == LoadOrderState.Failed);
+    }
+
+    private Action<INotification> AWriteHoldingTheIndexForEachReadOfAFreshRewrite()
+    {
+        var gateTimedOut = GateTimedOut();
+        var rewrites = 0;
+        return notification =>
+        {
+            if (!IsPluginChanged(notification)) return;
+            RewriteThePlugin($"RewrittenWhileHeld{++rewrites}");
+            throw gateTimedOut;
+        };
+    }
+
+    [Theory]
+    [InlineData("a named change")]
+    [InlineData("a check of the disk")]
+    public async Task AChangeWhoseOwedReadFindsTheIndexBusyAgain_Fails_SayingAnotherWriteHeldIt(string change)
+    {
+        _notifications.OnPublish = AWriteHoldingTheIndexForEachReadOfAFreshRewrite();
+        RewriteThePlugin("WrittenByAnotherTool");
+
+        var unread = await Changes[change](_index, Plugin);
+
+        Assert.Contains("Another write held the record index", unread, StringComparison.Ordinal);
+        FailedSayingAnotherWriteHeldTheIndex(_index.Status);
     }
 }
 

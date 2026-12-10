@@ -762,12 +762,18 @@ internal sealed class Indexer : IDisposable
             lock (_lock)
             {
                 opened = _scope is not null;
-                failureStands = _standing.Failure is not null || PluginSource.Unlisted.Count > 0;
+                failureStands = _standing.Failure is not null;
             }
             // The next change tries a failure, or a listing, again (plugins.md, States, story 6; ADR-0003).
-            if (failureStands) AskReconcile();
+            if (failureStands || PluginSource.Unlisted.Count > 0) AskReconcile();
             if (!opened) return;
-            var failure = ValidationFailure(() => read.UnionWith(ValidateNamed(named, files)), CancellationToken.None);
+            var failure = ValidationFailure(() => read.UnionWith(ValidateNamed(named, files)), CancellationToken.None, out var mayOwe);
+            // A read the gate stopped once, with no failure standing, is owed, not failed: it is read again as an overtaken one is.
+            if (mayOwe && !failureStands)
+            {
+                _overtaken.UnionWith(named.Concat(files.Keys));
+                failure = null;
+            }
             // Only a check of every plugin clears a failure: one that passes here read only the plugins named.
             if (failure is not null) moved = Swap(standing => standing with { Failure = failure });
             unread = NotReadBecause(failure);
@@ -847,25 +853,46 @@ internal sealed class Indexer : IDisposable
     private void ReconcileHeld(bool check, List<TaskCompletionSource<string?>> checking)
     {
         string? unread = Stopped;
+        var owed = false;
         try
         {
             unread = Reconcile(() =>
             {
                 lock (_turns) return _disposed ? null : _holder.Held;
-            }, check);
+            }, check, out owed);
         }
-        finally { Answer(checking, unread); }
+        finally
+        {
+            if (owed) OweCheck(checking);
+            else Answer(checking, unread);
+        }
+    }
+
+    // Each hand of the check waits for the one owed.
+    private void OweCheck(List<TaskCompletionSource<string?>> checking)
+    {
+        lock (_turns)
+        {
+            if (_disposed)
+            {
+                Answer(checking, Closed);
+                return;
+            }
+            _checkHands.AddRange(checking);
+        }
+        AskCheck();
     }
 
     // ADR-0013's one verb, then, for a check of the disk, every plugin validated. The arrival is read once the
     // exclusive right is held, so a refill reconciles the load order held then. Null reconciles nothing.
-    private string? Reconcile(Func<(LoadOrderSnapshot Snapshot, long Version)?> arrival, bool check)
+    private string? Reconcile(Func<(LoadOrderSnapshot Snapshot, long Version)?> arrival, bool check, out bool owed)
     {
         bool arrived;
         string? refusal;
+        owed = false;
         try
         {
-            arrived = ReconcileOrRefuse(arrival, check, out refusal);
+            arrived = ReconcileOrRefuse(arrival, check, out refusal, out owed);
         }
         catch (OperationCanceledException ex)
         {
@@ -881,8 +908,9 @@ internal sealed class Indexer : IDisposable
 
     // A superseded reconcile throws and publishes nothing.
     private bool ReconcileOrRefuse(
-        Func<(LoadOrderSnapshot Snapshot, long Version)?> arrival, bool check, out string? refusal)
+        Func<(LoadOrderSnapshot Snapshot, long Version)?> arrival, bool check, out string? refusal, out bool owed)
     {
+        owed = false;
         _exclusive.Enter();
         var token = CancellationToken.None;
         var superseded = false;
@@ -908,7 +936,9 @@ internal sealed class Indexer : IDisposable
             }
 
             // The swap below clears a failure, so validating is what tries it again, and the status says so until it ends.
-            lock (_lock) check |= _standing.Failure is not null;
+            bool failureStood;
+            lock (_lock) failureStood = _standing.Failure is not null;
+            check |= failureStood;
             if (check) lock (_turns) _validatingTurn = true;
 
             // A fresh attempt starting: the previous attempt's refusals are stale whichever way this one goes.
@@ -924,7 +954,9 @@ internal sealed class Indexer : IDisposable
             progressed |= ReconcileProgressively(scope, snapshot, token);
             lock (_lock) check |= _openedUnchecked;
             if (!check) return true;
-            failure = ValidateHeld(token);
+            failure = ValidateHeld(token, out var mayOwe);
+            // Stopped by the gate once, with no failure standing, the check is owed rather than failed (Usable first).
+            if (mayOwe && !failureStood) (failure, owed) = (null, true);
             lock (_lock) _openedUnchecked = false;
             return true;
         }
@@ -999,8 +1031,8 @@ internal sealed class Indexer : IDisposable
         HeldPlugins held, Store.Store store, LoadOrderSnapshot snapshot, LoadOrderSnapshot handed, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles) =>
         new(held, store, new Projector(store, held.Find, _source, _logger), new FailedReads(store, _source), snapshot, handed, pluginSourceStyles);
 
-    // The plugins of a PluginSourceListing. A mod source that cannot be listed keeps those it was listed with and fails no
-    // index: it is an unreadable plugin source, and a plugin file of it is read from its binary (plugins.md, A row, Plugin).
+    // A mod source that cannot be listed keeps the plugins it was last listed with and fails no index: it is an unreadable
+    // plugin source, whose plugin files read from their binaries (plugins.md, A row, Plugin).
     private List<RegisteredPlugin> ListPluginSource(LoadOrderSnapshot handed, out List<UnlistedPluginSource> unlisted)
     {
         List<RegisteredPlugin> listed = [];
@@ -1783,15 +1815,21 @@ internal sealed class Indexer : IDisposable
         $"Could not validate this plugin's {(holdsTree ? "source tree" : "binary")} ({reason}).";
 
     // A check of the disk that changed the status reads Reconciling until the plugins are validated. The message
-    // when validation failed or found the index busy, which becomes status data.
-    private string? ValidateHeld(CancellationToken token) => ValidationFailure(() => ValidateIndex(token), token);
+    // when validation failed or found the index busy, which the caller makes status data or a check owed.
+    private string? ValidateHeld(CancellationToken token, out bool mayOwe) => ValidationFailure(() => ValidateIndex(token), token, out mayOwe);
 
     // Past, not the gate's own present: the status stands after the write may have ended.
     private static readonly string HeldByAnotherWrite =
         $"Another write held the record index for {IndexWriteGate.HoldLimit.TotalSeconds:0}s, so it was not checked. The next change checks it again.";
 
-    private string? ValidationFailure(Action validate, CancellationToken token)
+    // Worker-only: the last validation found the gate held. One held again by then is stuck, not long, and is reported.
+    private bool _gateHeldAtTheLast;
+
+    private string? ValidationFailure(Action validate, CancellationToken token, out bool mayOwe)
     {
+        mayOwe = false;
+        var heldBefore = _gateHeldAtTheLast;
+        _gateHeldAtTheLast = false;
         if (_disposal.IsCancellationRequested) return null;
         lock (_lock)
         {
@@ -1804,8 +1842,9 @@ internal sealed class Indexer : IDisposable
         }
         catch (IndexWriteGateTimeoutException ex)
         {
-            // Busy, not broken, yet nothing was checked: it fails until a check completes (plugins.md, States, story 6).
+            // Busy, not broken, yet nothing was checked: a failure that stood stands, as plugins.md, States, story 6 says.
             _logger.LogWarning(ex, "Could not validate the record index while another write held it");
+            (mayOwe, _gateHeldAtTheLast) = (!heldBefore, true);
             return HeldByAnotherWrite;
         }
         catch (Exception ex) when (!CancelledBy(ex, token))
