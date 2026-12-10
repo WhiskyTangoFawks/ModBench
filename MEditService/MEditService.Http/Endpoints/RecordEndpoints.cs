@@ -552,8 +552,7 @@ internal static class RecordEndpoints
     {
         if (records.Count == 0)
             return EndpointMapping.BadRequest("At least one record is required.");
-        if (records.Any(Unaddressed))
-            return EndpointMapping.BadRequest("Every record needs a FormKey, a plugin name and an origin.");
+        if (AddressProblem(records) is { } unaddressed) return unaddressed;
         if (validateOptions() is { } invalid) return invalid;
 
         return await answer(records);

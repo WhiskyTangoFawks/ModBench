@@ -166,8 +166,8 @@ function withFiles(value: StatusSource, mod: ModPlaced): ModAndSourceFolder {
 // Its source folder's game files are found through the mod folder (sourceFolderOf).
 const askedBoth = (own: Asked, source: Asked): Asked => {
   if (source === undefined) return own;
-  const sources = { installationFiles: source.installationFiles, ...source.repository === undefined ? {} : { repository: source.repository } };
-  return own === undefined ? sources : { ...own, installationFiles: [...new Set([...own.installationFiles, ...sources.installationFiles])] };
+  const packages = { installationFiles: source.installationFiles, ...source.repository === undefined ? {} : { repository: source.repository } };
+  return own === undefined ? packages : { ...own, installationFiles: [...new Set([...own.installationFiles, ...packages.installationFiles])] };
 };
 
 type ManifestRead = Awaited<ReturnType<typeof manifestAt>>;
@@ -175,10 +175,10 @@ type ManifestRead = Awaited<ReturnType<typeof manifestAt>>;
 const manifestOf = ({ read }: ManifestRead) => (read !== undefined && 'manifest' in read ? read.manifest : undefined);
 
 // The files a source folder's manifest asks the game files of, as restore finds them: by the hash each line records.
-function sourceFolderOf(modFolder: string, built: ManifestRead, named: ManifestRead, asked: Asked): SourceFolder | undefined {
+function sourceFolderOf(modFolder: string, modManifest: ManifestRead, named: ManifestRead, asked: Asked): SourceFolder | undefined {
   const recorded = manifestOf(named);
   if (asked?.gameFiles === undefined || recorded === undefined) return undefined;
-  const manifest = manifestOf(built);
+  const manifest = manifestOf(modManifest);
   return { files: recordedHashes(recorded, asked.gameFiles), built: manifest && { folder: modFolder, manifest } };
 }
 

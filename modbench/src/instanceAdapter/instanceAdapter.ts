@@ -980,7 +980,7 @@ export interface InstanceAdapter extends DataFileReads {
    *  Answers the files it trashed and each that stayed, with why; a name in neither was gone. */
   trashDownloadedFiles(names: readonly string[], trash: MoveToTrash): Promise<DownloadedFilesTrashed>;
   /** Trashes each path in `folder` in one call, removing each folder they empty. Answers, with why, each that stayed or
-   *  left a folder; one gone is done, one outside stays. One `asPaths` maps goes as its mapping, which stands aside. */
+   *  emptied a folder that stayed; one gone is done. One `asPaths` maps is trashed as that path, which stands aside. */
   trashFilesIn(folder: string, paths: readonly string[], trash: MoveToTrash, asPaths?: ReadonlyMap<string, string>): Promise<readonly Stayed[]>;
   /** Writes each file at its forward-slash path in `folder`, a folder a manifest builds, with its package's bytes, trashing
    *  the file it replaces. Rejects a path out of the folder, links resolved; a failed write keeps those before. */

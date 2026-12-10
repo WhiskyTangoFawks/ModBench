@@ -46,8 +46,8 @@ interface Kept<T> {
   readonly value: T;
 }
 
-/** What git answers from the index and .gitmodules, kept under `key` while their stamps and `version` stay. A failed
- *  read, or one `keeps` refuses, is not kept. A read in flight is shared once its stamps settle (ADR-0003). */
+/** What git answers from the index and .gitmodules, kept by `key` while their stamps and `version` stay, unless it
+ *  failed or `keeps` refuses it. A read in flight is shared only under stamps settled before it began (ADR-0003). */
 export function keptByIndex<T>(keeps: (value: T) => boolean = () => true): (repository: string, key: string, read: () => Promise<T>, version?: string) => Promise<T> {
   const kept = new Map<string, Kept<T>>();
   const reading = new Map<string, Kept<Promise<T>>>();
