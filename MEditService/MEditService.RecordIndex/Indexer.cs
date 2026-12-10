@@ -111,7 +111,7 @@ internal sealed class Indexer : IDisposable
         }
     }
 
-    private (long Version, LoadOrderState State, string? Message, bool Validating, string Unlisted) _told;
+    private (long Version, LoadOrderState State, string? Message, bool Validating, string Unlisted) _told = (0, LoadOrderState.None, null, false, "");
     // Guarded by _lock.
     private long _publishesBegun;
 
