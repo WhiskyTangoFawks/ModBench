@@ -102,6 +102,23 @@ public sealed class RenameSourceHandlerTests : IDisposable
     }
 
     [Fact]
+    public void RenameSource_APluginSourceNoBuildHasMadeThatNamesIt_FollowsIt()
+    {
+        File.Delete(Path.Combine(_sourceMod, Patch.Name));
+        Apply(Old.Name);
+        var index = HandedWrites.Create();
+        index.Listed.Add(new ModSource(SourceModName, _sourceMod, _sourceMod).PluginOf(Patch.Name));
+
+        var result = new Read(TestEditService.Over(_holder, index: index.Queries).GetRequiredService<RenameSourceChangesHandler>()
+            .RenameSource(Old, "New.esp", namedByFileName: true, sourceFiles: []));
+
+        var changes = result.Changes.Require();
+        Assert.Empty(changes.LeftBehind);
+        Assert.Contains(changes.Documents, document => document.Path.StartsWith(PluginSourceRoot.In(_sourceMod, Patch.Name), StringComparison.Ordinal)
+            && document.Text.Contains(":New.esp", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void RenameSource_OfACopyItsFileNameDoesNotName_LeavesEveryOtherPluginSourceNamingTheCopyThatWins()
     {
         var result = new Read(Changes.RenameSource(Old, "New.esp", namedByFileName: false, sourceFiles: []));
@@ -294,8 +311,9 @@ public sealed class RenameSourceHandlerTests : IDisposable
             new(MasterName, Path.Combine(_dataFolder, MasterName), PluginOrigin.DataDirectory, 0, Enabled: true, Winning: true),
             new(compiledPlugin, Path.Combine(_sourceMod, compiledPlugin), SourceModName, 1, Enabled: true, Winning: true),
             new("Other.esp", Path.Combine(_nonSourceMod, "Other.esp"), NonSourceModName, 2, Enabled: true, Winning: true),
-            new(Patch.Name, Path.Combine(_sourceMod, Patch.Name), SourceModName, 3, Enabled: true, Winning: true),
         ];
+        if (File.Exists(Path.Combine(_sourceMod, Patch.Name)))
+            entries.Add(new(Patch.Name, Path.Combine(_sourceMod, Patch.Name), SourceModName, 3, Enabled: true, Winning: true));
         if (File.Exists(Path.Combine(_sourceMod, "Loose.esp")))
             entries.Add(new("Loose.esp", Path.Combine(_sourceMod, "Loose.esp"), SourceModName, 4, Enabled: true, Winning: true));
         _holder.Apply(SnapshotPlugins.Snapshot(_dataFolder, _root, GameRelease.Fallout4, entries));

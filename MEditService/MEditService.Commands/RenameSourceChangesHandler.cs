@@ -1,3 +1,4 @@
+using MEditService.Commands.Resolution;
 using MEditService.LoadOrder;
 using MEditService.RepositoriesLib;
 using MEditService.SourceAdapter;
@@ -9,12 +10,13 @@ namespace MEditService.Commands;
 public sealed class RenameSourceChangesHandler
 {
     private readonly LoadOrderHolder _loadOrder;
+    private readonly LoadOrderResolution _resolution;
     private readonly ISourceAdapter _source;
     private readonly UnsavedDocuments _unsaved;
 
     // Internal so only CommandHandlers.AddCommandHandlers builds one, like every other handler.
-    internal RenameSourceChangesHandler(LoadOrderHolder loadOrder, ISourceAdapter source, UnsavedDocuments unsaved) =>
-        (_loadOrder, _source, _unsaved) = (loadOrder, source, unsaved);
+    internal RenameSourceChangesHandler(LoadOrderHolder loadOrder, LoadOrderResolution resolution, ISourceAdapter source, UnsavedDocuments unsaved) =>
+        (_loadOrder, _resolution, _source, _unsaved) = (loadOrder, resolution, source, unsaved);
 
     /// <summary>The changes renaming the plugin makes to plugin source over the unsaved documents mEdit holds, and to
     /// <paramref name="sourceFiles"/>, written nowhere (ADR-0001). Another plugin source follows only when
@@ -41,7 +43,7 @@ public sealed class RenameSourceChangesHandler
             landed =>
             {
                 if (!SourceFilesMoved(target, sourceFiles, RepositoryOf).Holds(out var files, out var refusal)) return refusal;
-                var (followed, leftBehind) = namedByFileName ? Following(loadOrder, target.Plugin, newName, RepositoryOf) : (SourceChanges.None, []);
+                var (followed, leftBehind) = namedByFileName ? Following(_resolution.LoadOrder, target.Plugin, newName, RepositoryOf) : (SourceChanges.None, []);
                 return RenameSourceResult.Landed(
                     new SourceChanges(landed.Moves, landed.Deletions, landed.Documents).Then(files).Then(followed), leftBehind);
             },
@@ -94,7 +96,7 @@ public sealed class RenameSourceChangesHandler
         return RenameSourceResult.Landed(changes.Under(repository.SourceFolder), []);
     }
 
-    // Each other plugin source with the renamed plugin's FormKeys under the new name.
+    // Each other plugin source, built or not (ADR-0012), with the renamed plugin's FormKeys under the new name.
     private (SourceChanges Followed, IReadOnlyList<SourceLeftBehind> LeftBehind) Following(
         LoadOrderSnapshot loadOrder, RegisteredPlugin renamed, string newName, Func<PluginProvider.FromMod, ISourceRepository> repositoryOf)
     {
