@@ -2,7 +2,6 @@ using System.Collections.ObjectModel;
 using MEditService.Codec.Schema;
 using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
-using MEditService.PluginAdapter;
 using MEditService.Ports;
 using MEditService.RecordIndex.Store;
 using MEditService.RepositoriesLib;
@@ -34,6 +33,8 @@ internal sealed class RecordQueries(
 
     public Answer<IReadOnlyList<PluginResponse>, IndexRefused> GetPlugins(IReadOnlyCollection<PluginAddress>? plugins, CancellationToken cancel) =>
         _answer.Of(() => PluginResponses(plugins, cancel));
+
+    public PluginSourceListing GetPluginSourceListing() => _index.PluginSource;
 
     private IReadOnlyList<PluginResponse> PluginResponses(IReadOnlyCollection<PluginAddress>? named, CancellationToken cancel)
     {
@@ -229,8 +230,8 @@ internal sealed class RecordQueries(
     {
         using var reads = _index.RequireWholeSetReads(cancel);
         var snapshot = _loadOrder.Require();
-        if (plugin is { } judged && !snapshot.Active.Any(active => PluginAddress.Comparer.Equals(active.Key, judged)))
-            return new IndexRefused(IndexRefusal.NameRefused, $"{judged.Name} ({judged.Origin}) is not active.");
+        if (plugin is { } judged && WithPluginSource().Plugin(judged) is null)
+            return new IndexRefused(IndexRefusal.NameRefused, $"The record index holds no {judged.Name} ({judged.Origin}).");
 
         var formIds = LoadIndex.FormIdsOf(snapshot, reads.OpenedPlugins);
         var copyStates = new Dictionary<string, IReadOnlyList<CopyState>>(StringComparer.OrdinalIgnoreCase);
@@ -589,11 +590,11 @@ internal sealed class RecordQueries(
     // missing record.
     public Answer<IReadOnlyList<PluginProblems>, IndexRefused> GetProblems(PluginAddress? plugin, RecordsAsked? asked, CancellationToken cancel) =>
         _answer.Of(() => BesideTheDisk((reads, ownWriting) =>
-            ProblemsPanel.Of(_index, reads, _loadOrder.Require(), source, ownWriting, plugin, asked, cancel), cancel));
+            ProblemsPanel.Of(_index, reads, WithPluginSource(), source, ownWriting, plugin, asked, cancel), cancel));
 
     public Answer<IReadOnlyList<PluginFilePaths>, IndexRefused> GetFilePaths(PluginAddress? plugin, RecordsAsked? asked, CancellationToken cancel) =>
         _answer.Of(() => BesideTheDisk((reads, ownWriting) =>
-            FilePathsPanel.Of(_index, reads, _loadOrder.Require(), source, ownWriting, plugin, asked, cancel), cancel));
+            FilePathsPanel.Of(_index, reads, WithPluginSource(), source, ownWriting, plugin, asked, cancel), cancel));
 
     public LoadOrderStatus GetStatus() => _index.Status;
 
@@ -626,7 +627,7 @@ internal sealed class RecordQueries(
         _answer.Flat<IReadOnlyList<NamedObject>>(() =>
         {
             using var reads = _index.RequireWholeSetReads(cancel, inOneSnapshot: true);
-            var snapshot = _loadOrder.Require();
+            var snapshot = WithPluginSource();
             var matches = names.Select(query => (Query: query, Matches: NamedBy(query, snapshot, reads))).ToList();
             var unresolved = matches.Where(m => m.Matches.Count != 1).ToList();
             if (unresolved.Count > 0)
@@ -675,6 +676,9 @@ internal sealed class RecordQueries(
             Templated: document.Templated);
 
     private bool Indexed => _index.Status.State == LoadOrderState.Ready;
+
+    // The load order handed last with the plugins of the last PluginSourceListing (source.md, Editing plugin source, story 1).
+    private LoadOrderSnapshot WithPluginSource() => _loadOrder.Require().WithPluginSource(_index.PluginSource.Plugins);
 
     private RelationReads RequireReads(CancellationToken cancel, bool inOneSnapshot = false) => _index.RequireReads(cancel, inOneSnapshot);
 

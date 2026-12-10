@@ -52,8 +52,19 @@ export function mergedFeeds(publishFile: (file: string, problems: readonly Probl
   };
 }
 
-/** `settled` resolves once every change heard has its answer published. */
-export interface Feed { stop: () => void; settled: () => Promise<void> }
+/** Keeps the plugins a caller asks about: lines about each plugin name only those it keeps. */
+export type PluginsAsked = (plugin: PluginAddress) => boolean;
+
+/** A failed ask of one plugin, or of the whole set when it names none. */
+export interface FailedAsk { plugin?: PluginAddress; why: string }
+
+/** Why the first failed ask that `asked` keeps failed: an ask of the whole set, or of a plugin `asked` keeps. */
+export const failedAsk = (failures: Iterable<FailedAsk>, asked: PluginsAsked): string | undefined =>
+  [...failures].find(({ plugin }) => plugin === undefined || asked(plugin))?.why;
+
+/** `settled` resolves once every change heard has its answer published. `status` is the language status's text. It names
+ *  only the plugins `asked` keeps, or all of them with no `asked`. A line about the whole source always stays. */
+export interface Feed { stop: () => void; settled: () => Promise<void>; status: (asked?: PluginsAsked) => string | undefined }
 
 export interface Settling {
   /** Makes the function a change calls: one `body` run follows the calls of a turn, and never two at once. */

@@ -17,7 +17,7 @@ internal static class LoadOrderEndpoints
             .WithDescription(
                 "Reconciles the load order against this snapshot (ADR-0013): every plugin file in " +
                 "the instance, each with its origin, path, provider, strings files and archives, the active plugins in load order, " +
-                "the plugins loaded with no line, the archives the game loads, the loose strings files it reads and the language a translated text shows in, as Mod Management decided them. " +
+                "the plugins loaded with no line, the archives the game loads, the loose strings files it reads, each mod source (ADR-0012), and the language a translated text shows in, as Mod Management decided them. " +
                 "Every archive and strings file carries its stamp. " +
                 "Plugins new to the snapshot are opened and " +
                 "registered (indexed only if never seen), plugins absent from it are unregistered, " +
@@ -49,14 +49,17 @@ internal static class LoadOrderEndpoints
         // Never defaulted here (ADR-0013).
         if (req.Active is not { } active || req.LoadedWithNoLine is not { } loadedWithNoLine
             || req.Archives is not { } archives || req.ListedArchives is not { } listedArchives || req.StringsFiles is not { } stringsFiles || !AllStamped(archives, stringsFiles)
-            || req.Places is not { } places || places.Any(place => string.IsNullOrEmpty(place?.Name) || string.IsNullOrEmpty(place.Folder)))
+            || req.Places is not { } places || places.Any(place => string.IsNullOrEmpty(place?.Name) || string.IsNullOrEmpty(place.Folder))
+            || req.ModSources is not { } modSources
+            || modSources.Any(source => string.IsNullOrEmpty(source?.Mod) || string.IsNullOrEmpty(source.ModFolder) || string.IsNullOrEmpty(source.Folder)))
         {
-            return EndpointMapping.BadRequest("The snapshot must state its active plugins, those loaded with no line, its archives, the archives a game INI lists, its strings files and its places.");
+            return EndpointMapping.BadRequest(
+                "The snapshot must state its active plugins, those loaded with no line, its archives, the archives a game INI lists, its strings files, its places and its mod sources.");
         }
 
         var result = handler.Put(
             req.DataFolder, req.InstanceRoot, gameRelease,
-            registered, active, loadedWithNoLine, archives, stringsFiles, places, stringsLanguage, listedArchives);
+            registered, active, loadedWithNoLine, archives, stringsFiles, places, modSources, stringsLanguage, listedArchives);
         return EndpointMapping.Answered("Put load order", logger, result);
     }
 
@@ -86,7 +89,8 @@ internal static class LoadOrderEndpoints
 internal sealed record LoadOrderRequest(
     IReadOnlyList<LoadOrderPlugin> Plugins, IReadOnlyList<PluginAddress> Active,
     IReadOnlyList<PluginAddress> LoadedWithNoLine, IReadOnlyList<StampedFile> Archives, IReadOnlyList<string> ListedArchives,
-    IReadOnlyList<StampedFile> StringsFiles, IReadOnlyList<PluginPlace> Places, string DataFolder, string InstanceRoot, string GameRelease, string StringsLanguage);
+    IReadOnlyList<StampedFile> StringsFiles, IReadOnlyList<PluginPlace> Places, IReadOnlyList<ModSource> ModSources, string DataFolder, string InstanceRoot,
+    string GameRelease, string StringsLanguage);
 
 internal sealed record LoadOrderPlugin(
     string Name, string Path, string Origin, PluginProviderRequest Provider, int? Line, bool LineNamesIt, IReadOnlyList<StampedFile> Archives,

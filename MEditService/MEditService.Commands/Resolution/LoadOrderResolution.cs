@@ -3,37 +3,50 @@ using MEditService.Codec.Serialization;
 using MEditService.Commands.Edits;
 using MEditService.LoadOrder;
 using MEditService.PluginAdapter;
+using MEditService.RecordIndex.Queries;
 using MEditService.RepositoriesLib;
 using MEditService.SourceAdapter;
+using Mutagen.Bethesda.Plugins;
 
 namespace MEditService.Commands.Resolution;
 
 /// <summary>What the load order says about a record (target-architecture.d2 medit_core.commands).
 /// An internal module of Commands, tested through the gestures.</summary>
 internal sealed class LoadOrderResolution(
-    LoadOrderHolder loadOrder, IPluginAdapter adapter, SchemaReflector schemaReflector, ISourceAdapter source)
+    LoadOrderHolder holder, IQueries index, IPluginAdapter adapter, SchemaReflector schemaReflector, ISourceAdapter source)
 {
-    internal CopySource SourceOf(PluginAddress plugin, WriteSessions sessions) => SourceIn(loadOrder.Current, plugin, sessions);
+    /// <summary>The load order handed last with the plugins of one <see cref="PluginSourceListing"/>, and its styles.</summary>
+    internal sealed record Listed(LoadOrderSnapshot Snapshot, IReadOnlyDictionary<PluginAddress, MasterStyle> Styles);
 
-    private CopySource SourceIn(LoadOrderSnapshot snapshot, PluginAddress plugin, WriteSessions sessions) =>
-        new(plugin, snapshot, adapter, schemaReflector, source, sessions);
+    private Listed ReadListed()
+    {
+        var listing = index.GetPluginSourceListing();
+        return new(holder.Current.WithPluginSource(listing.Plugins), listing.Styles);
+    }
+
+    internal LoadOrderSnapshot LoadOrder => ReadListed().Snapshot;
+
+    internal CopySource SourceOf(PluginAddress plugin, WriteSessions sessions) => SourceIn(ReadListed(), plugin, sessions);
+
+    private CopySource SourceIn(Listed listed, PluginAddress plugin, WriteSessions sessions) =>
+        new(plugin, listed, adapter, schemaReflector, source, sessions);
 
     /// <summary>The walk to the left among the masters <paramref name="plugin"/>'s source tree requires,
-    /// over the load order held now, whole, each master read over <paramref name="sessions"/>.</summary>
+    /// over <see cref="LoadOrder"/>, whole, each master read over <paramref name="sessions"/>.</summary>
     internal MastersWalk WalkAmongMastersOf(
         ISourceRepository repository, PluginAddress plugin, IReadOnlyDictionary<string, RecordTableSchema> schemas, WriteSessions sessions) =>
-        WalkIn(loadOrder.Current, repository, plugin, schemas, sessions);
+        WalkIn(ReadListed(), repository, plugin, schemas, sessions);
 
     private MastersWalk WalkIn(
-        LoadOrderSnapshot snapshot, ISourceRepository repository, PluginAddress plugin,
+        Listed listed, ISourceRepository repository, PluginAddress plugin,
         IReadOnlyDictionary<string, RecordTableSchema> schemas, WriteSessions sessions) =>
-        new(this, snapshot, plugin, sessions, new Lazy<Answer<IReadOnlySet<string>, SourceFailure>>(() => RequiredMasters.InTheTree(repository, plugin, schemas)));
+        new(this, listed, plugin, sessions, new Lazy<Answer<IReadOnlySet<string>, SourceFailure>>(() => RequiredMasters.InTheTree(repository, plugin, schemas)));
 
     /// <summary>The first master the copy needs that <paramref name="destination"/> loads before, an underride:
     /// its origin, then each plugin holding a record <paramref name="body"/> references (ADR-0008; xEdit).</summary>
     internal string? MasterLoadingAfter(RecordIdentity identity, string body, PluginAddress destination)
     {
-        var current = loadOrder.Current;
+        var current = holder.Current;
         var required = new RequiredMasters(destination);
         required.Add(new PluginDocument(identity.RecordType, identity.FormKey, body), schemaReflector.GetSchemas(current.GameRelease)[identity.RecordType]);
         var originName = RecordMasters.PluginNamedBy(identity.FormKey);
@@ -55,13 +68,13 @@ internal sealed class LoadOrderResolution(
         out string? text)
     {
         text = null;
-        var snapshot = source.Snapshot;
+        var snapshot = source.Listed.Snapshot;
         if (!source.IsPartialForm(identity).Holds(out var sourcePartial, out var why))
             return WriteTargets.RefuseUnreadableSource(identity.FormKey, why);
         if (!sourcePartial && snapshot.LoadsBefore(source.Plugin, destinationPlugin) != true) return null;
 
         var masters = WalkIn(
-            snapshot, destinationRepository, destinationPlugin, schemaReflector.GetSchemas(snapshot.GameRelease), source.Sessions);
+            source.Listed, destinationRepository, destinationPlugin, schemaReflector.GetSchemas(snapshot.GameRelease), source.Sessions);
         switch (masters.NearestCopy(identity.FormKey, _ => true, PartialFormFlag.Bit))
         {
             case LeftCopy.Unreadable unreadable:
@@ -103,8 +116,10 @@ internal sealed class LoadOrderResolution(
     }
 
     internal sealed class MastersWalk(
-        LoadOrderResolution resolution, LoadOrderSnapshot snapshot, PluginAddress plugin, WriteSessions sessions, Lazy<Answer<IReadOnlySet<string>, SourceFailure>> masters)
+        LoadOrderResolution resolution, Listed listed, PluginAddress plugin, WriteSessions sessions, Lazy<Answer<IReadOnlySet<string>, SourceFailure>> masters)
     {
+        private readonly LoadOrderSnapshot _snapshot = listed.Snapshot;
+
         /// <summary>The nearest master's copy of <paramref name="formKey"/> that <paramref name="says"/> accepts,
         /// passing over one whose header holds a flag of <paramref name="passOver"/>. An unreadable copy ends the walk.</summary>
         internal LeftCopy NearestCopy(string formKey, Func<Document, bool> says, long passOver = 0) =>
@@ -144,12 +159,12 @@ internal sealed class LoadOrderResolution(
             if (!masters.Value.Holds(out var required, out var unread))
                 return new LeftCopy.UnreadableMastersTree(plugin, unread.Reason, WriteFailure.KindOf(unread));
             // With no line no judgement applies, so every judged master is to its left (commands.md § Principles).
-            var asked = snapshot.JudgedCopies().Where(copy => snapshot.LoadsBefore(copy.Key, plugin) != false)
+            var asked = _snapshot.JudgedCopies().Where(copy => _snapshot.LoadsBefore(copy.Key, plugin) != false)
                 .Reverse().Select(registered => registered.Key)
                 .Where(left => required.Contains(left.Name));
             foreach (var left in asked)
             {
-                using var source = resolution.SourceIn(snapshot, left, sessions);
+                using var source = resolution.SourceIn(listed, left, sessions);
                 if (!answer(source).Holds(out var text, out var why)) return new LeftCopy.UnreadableCopy(left, askedAbout, why.Why, why.Kind);
                 if (text is not null) return new LeftCopy.Found(text, left);
             }

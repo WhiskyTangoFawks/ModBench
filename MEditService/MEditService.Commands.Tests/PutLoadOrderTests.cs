@@ -18,7 +18,11 @@ public sealed class PutLoadOrderHandlerTests : IDisposable
     private static RegisteredPlugin Plugin(string name) => new(name, "ModA", $"C:\\Instance\\mods\\ModA\\{name}", new PluginProvider.FromMod("ModA", "C:\\Instance\\mods\\ModA", "C:\\Instance\\mods\\ModA"), Line: null, PluginStrings.None);
 
     private Answer<PutLoadOrderApplied, PutLoadOrderRefused> Put(GameRelease release, RegisteredPlugin[] plugins, params RegisteredPlugin[] active) =>
-        Handler.Put(_dataFolder, _instanceRoot, release, plugins, [.. active.Select(p => p.Key)], [], [], [], [], Language.English, []);
+        Put(release, plugins, [], active);
+
+    private Answer<PutLoadOrderApplied, PutLoadOrderRefused> Put(
+        GameRelease release, RegisteredPlugin[] plugins, ModSource[] modSources, params RegisteredPlugin[] active) =>
+        Handler.Put(_dataFolder, _instanceRoot, release, plugins, [.. active.Select(p => p.Key)], [], [], [], [], modSources, Language.English, []);
 
     private static PutLoadOrderRefused Refused(Answer<PutLoadOrderApplied, PutLoadOrderRefused> answer)
     {
@@ -76,10 +80,21 @@ public sealed class PutLoadOrderHandlerTests : IDisposable
     {
         var gone = Path.Combine(_dataFolder, "no-such-data");
 
-        var result = Refused(Handler.Put(gone, _instanceRoot, GameRelease.Fallout4, [Plugin("A.esp")], [], [], [], [], [], Language.English, []));
+        var result = Refused(Handler.Put(gone, _instanceRoot, GameRelease.Fallout4, [Plugin("A.esp")], [], [], [], [], [], [], Language.English, []));
 
         Assert.Equal(PutLoadOrderRefusal.DataFolderNotFound, result.Refusal);
         Assert.Contains(gone, result.Message, StringComparison.Ordinal);
         Assert.Null(_holder.Held);
+    }
+
+    [Fact]
+    public void TheModSourcesHanded_AreHeldWithTheLoadOrder_AsHanded()
+    {
+        var source = new ModSource("ModS", "C:\\Instance\\mods\\ModS", "C:\\Instance\\source\\ModS");
+
+        Assert.True(Put(GameRelease.Fallout4, [Plugin("A.esp")], [source]).Holds(out _, out _));
+
+        Assert.Equal([Plugin("A.esp")], _holder.Current.Plugins);
+        Assert.Equal([source], _holder.Current.ModSources);
     }
 }

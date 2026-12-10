@@ -23,13 +23,12 @@ public sealed class EditRecordChangesHandler
     private readonly CellLanding _cellLanding;
     private readonly ISourceAdapter _source;
     private readonly UnsavedDocuments _unsaved;
-    private readonly LoadOrderHolder _loadOrder;
 
     internal EditRecordChangesHandler(
         WriteTargets targets, LoadOrderResolution resolution, SchemaReflector schemaReflector, ISourceAdapter source, UnsavedDocuments unsaved,
-        LoadOrderHolder loadOrder, ILogger<EditRecordChangesHandler> logger)
+        ILogger<EditRecordChangesHandler> logger)
     {
-        (_targets, _resolution, _schemaReflector, _source, _unsaved, _loadOrder, _logger) = (targets, resolution, schemaReflector, source, unsaved, loadOrder, logger);
+        (_targets, _resolution, _schemaReflector, _source, _unsaved, _logger) = (targets, resolution, schemaReflector, source, unsaved, logger);
         _formKeyChange = new(logger);
         _cellLanding = new(resolution, schemaReflector, logger);
     }
@@ -58,7 +57,7 @@ public sealed class EditRecordChangesHandler
             EditSource(plugin, formKey, envelope, sessions), refused => refused, $"Could not read the source of {formKey}", _logger).Outcome;
         if (!outcome.Applied) return new(outcome, [], [], [], null);
         if (outcome.NewFormKey is not { } newFormKey) return new(outcome, [plugin], [], [], null);
-        var (followed, leftBehind) = FormKeyChange.Follow(_source, _loadOrder.Current, plugin, FormKey.Factory(formKey).ToString(), newFormKey, sessions);
+        var (followed, leftBehind) = FormKeyChange.Follow(_source, _resolution.LoadOrder, plugin, FormKey.Factory(formKey).ToString(), newFormKey, sessions);
         var changed = (IReadOnlyList<PluginAddress>)[plugin, .. followed.Where(other => !PluginAddress.Comparer.Equals(other, plugin))];
         return copiesWithNoPluginSource().Holds(out var copies, out var unread)
             ? new(outcome, changed, leftBehind, copies, null)

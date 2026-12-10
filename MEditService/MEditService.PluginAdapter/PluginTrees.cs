@@ -41,7 +41,7 @@ internal static class PluginTrees
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            PluginFailure.ThrowIfNotTheFilesAnswer(ex, new PluginRecordBytes(modPath, loadOrder));
+            PluginFailure.ThrowIfNotTheFilesAnswer(ex, new PluginRecordBytes(modPath, loadOrder, MasterStyles.NoneDeclared));
             var failure = PluginFailure.Of(ex);
             return failure is PluginFailure.Unparsed unparsed
                 ? (PluginFailure)unparsed.ScannedFor(failing => MalformationsAt(failing, modPath, loadOrder))
@@ -52,7 +52,7 @@ internal static class PluginTrees
     // The failing record is matched as the loss branch of CompareBytesAsync matches its own.
     private static MalformationScan MalformationsAt(PluginDiagnosis failing, ModPath modPath, LoadOrderSnapshot loadOrder)
     {
-        var masters = PluginBinaryWalk.MastersOf(modPath, loadOrder);
+        var masters = PluginBinaryWalk.MastersOf(modPath, loadOrder, MasterStyles.NoneDeclared);
         bool AtFailure(Malformations.Found found)
         {
             var formKey = masters.GetFormKey(found.Record.FormID, reference: false).ToString();
@@ -109,7 +109,7 @@ internal static class PluginTrees
         try
         {
             if (!(await ReadIntoAsync(game, files, scratchDir, cancel)).Holds(out var recompiled, out var unread)) return unread;
-            if (!MasterStyles.Of(masterOrder.Select(name => ModKey.FromFileName(name)), loadOrder).Holds(out var styles, out unread)) return unread;
+            if (!MasterStyles.Of(masterOrder.Select(name => ModKey.FromFileName(name)), loadOrder, MasterStyles.NoneDeclared).Holds(out var styles, out unread)) return unread;
             await MutagenPluginAdapter.WriteAsync(recompiled, destinationPath, masterOrder, styles);
             return PluginAnswer.Of(destinationPath);
         }
@@ -323,7 +323,7 @@ public sealed class CompiledTree
     public async Task<Answer<T, PluginFailure>> SaveAsync<T>(
         string pluginPath, IReadOnlyList<string> masterOrder, IEnumerable<string> masters, Func<PreparedPluginSave, T> land)
     {
-        if (!MasterStyles.Of(masters.Select(name => ModKey.FromFileName(name)), _loadOrder).Holds(out var styles, out var unread)) return unread;
+        if (!MasterStyles.Of(masters.Select(name => ModKey.FromFileName(name)), _loadOrder, MasterStyles.NoneDeclared).Holds(out var styles, out var unread)) return unread;
         SpellPluginsAsTheLoadOrderDoes(masterOrder);
         var landing = false;
         try

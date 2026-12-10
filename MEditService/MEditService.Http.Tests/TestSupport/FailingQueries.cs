@@ -16,6 +16,8 @@ internal sealed class FailingQueries(StoreRebuildRefused? rebuildRefusal = null,
 {
     public Answer<IReadOnlyList<PluginResponse>, IndexRefused> GetPlugins(IReadOnlyCollection<PluginAddress>? plugins, CancellationToken cancel) => throw Failed();
 
+    public PluginSourceListing GetPluginSourceListing() => throw Failed();
+
     public Answer<PagedResult<RecordSummary>, IndexRefused> GetRecords(
         IReadOnlyList<string>? types, PluginAddress? plugin, string? search, int limit, int offset, CancellationToken cancel) =>
         throw Failed();

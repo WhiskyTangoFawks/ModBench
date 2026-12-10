@@ -1,3 +1,4 @@
+using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
 using MEditService.PluginAdapter;
 using MEditService.RecordIndex.Queries;
@@ -299,7 +300,8 @@ public sealed class IndexedAsOnDiskTests
     private sealed class FailsToRead() : DelegatingPluginAdapter(TestAdapters.Mutagen())
     {
         public override Answer<PluginContent, PluginFailure> ReadContent(
-            ModPath modPath, LoadOrderSnapshot loadOrder, PluginStrings strings) => PluginFailures.Unparsed();
+            ModPath modPath, LoadOrderSnapshot loadOrder, PluginStrings strings, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles) =>
+            PluginFailures.Unparsed();
     }
 }
 

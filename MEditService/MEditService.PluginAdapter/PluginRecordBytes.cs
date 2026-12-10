@@ -8,13 +8,13 @@ namespace MEditService.PluginAdapter;
 
 /// <summary>A plugin file's own bytes for a record: what subrecords it holds, which the overlay does not
 /// say. Located on first use, as only a record the overlay cannot serialize asks.</summary>
-internal sealed class PluginRecordBytes(ModPath path, LoadOrderSnapshot loadOrder)
+internal sealed class PluginRecordBytes(ModPath path, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles)
 {
     private static readonly RecordType EditorId = new("EDID");
 
     private readonly Lazy<ILookup<FormKey, (int Start, int Length)>> _locations = new(() =>
     {
-        var masters = PluginBinaryWalk.MastersOf(path, loadOrder);
+        var masters = PluginBinaryWalk.MastersOf(path, loadOrder, pluginSourceStyles);
         return PluginBinaryWalk.Records(File.ReadAllBytes(path.Path), loadOrder.GameRelease).ToLookup(
             record => masters.GetFormKey(record.FormID, reference: false), record => (record.Location, checked((int)record.TotalLength)));
     });

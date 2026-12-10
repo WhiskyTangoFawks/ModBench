@@ -13,7 +13,9 @@ import { pluginOrderOf } from './pluginOrder';
 import { findPluginsOutsideLoadOrder } from './pluginsOutsideLoadOrder';
 import { pluginCompanionRule, type PluginCompanionRule } from '../tables/gamePaths';
 import type { InstanceValue } from './instance';
-import { DATA_DIRECTORY_ORIGIN, OVERWRITE_ORIGIN, exactPluginAddressKey, originAddressOf, pluginNameKey, type PluginAddress, type PluginPlace, type StampedFile } from '../wire/pluginAddress';
+import {
+  DATA_DIRECTORY_ORIGIN, OVERWRITE_ORIGIN, exactPluginAddressKey, originAddressOf, pluginNameKey, type ModSource, type PluginAddress, type PluginPlace, type StampedFile,
+} from '../wire/pluginAddress';
 import { lastBuilt } from '../ports/lastBuilt';
 
 export type { DataFolderFiles, DataFolderPlugins } from '../instanceAdapter/instanceAdapter';
@@ -67,6 +69,8 @@ export interface LoadOrderSnapshotValue<F = StampedFile> {
   readonly stringsFiles: F[];
   /** Each enabled mod that has a mod folder, then Overwrite: where the plugin create gesture offers to put a plugin. */
   readonly places: PluginPlace[];
+  /** Each mod source, whether or not its build has made its mod (ADR-0012). */
+  readonly modSources: ModSource[];
 }
 
 /** What the snapshot's archives and strings files are resolved from. */
@@ -100,10 +104,24 @@ export const NO_SOURCE_FILES: SourceFilesOf = () => undefined;
 /** The facts `sourceFiles` reads that change. */
 export const SOURCE_FILES_READ = { mods: true, paths: true } as const;
 
-/** The files of the source folder the Instance adapter answered for the origin's mod (ADR-0007).
- *  `undefined` for Overwrite and the game folder, which are no mod (ADR-0012). */
+/** The folders the instance holds of an origin: a mod's folder and its source folder (ADR-0007), and Overwrite's
+ *  folder. The game folder is no mod (ADR-0012), and has neither here. */
+export interface OriginFolders { readonly folder: string | undefined; readonly sourceFolder: string | undefined }
+
+export function originFolders(value: Pick<InstanceValue, keyof typeof SOURCE_FILES_READ | 'entryKey'>, origin: string): OriginFolders {
+  return byOrigin<OriginFolders>(origin, {
+    overwrite: { folder: value.paths.overwriteDir, sourceFolder: undefined },
+    data: { folder: undefined, sourceFolder: undefined },
+    mod: (name) => {
+      const mod = modOfOrigin(value, name)?.name ?? name;
+      return { folder: value.paths.modDirs.get(mod), sourceFolder: value.paths.sourceDirs.get(mod) };
+    },
+  });
+}
+
+/** The files of the source folder the Instance adapter answered for the origin's mod (`originFolders`). */
 export function sourceFiles(value: Pick<InstanceValue, keyof typeof SOURCE_FILES_READ | 'entryKey'>, origin: string): SourceFiles | undefined {
-  const folder = byOrigin(origin, { overwrite: undefined, data: undefined, mod: (name) => value.paths.sourceDirs.get(modOfOrigin(value, name)?.name ?? name) });
+  const folder = originFolders(value, origin).sourceFolder;
   return folder === undefined ? undefined : { file: (relativePath) => fileInFolder(folder, relativePath) };
 }
 
@@ -334,6 +352,7 @@ export function loadOrderSnapshotOf(value: {
   readonly sourceDirs: ReadonlyMap<string, string>;
   /** Where a new plugin can live (`pluginPlacesOf`). */
   readonly places: readonly PluginPlace[];
+  readonly modSources: readonly ModSource[];
   readonly archives: ArchiveSources;
 }):LoadOrderSnapshotValue<string> | LoadOrderSnapshotRefusal | undefined {
   // Without the game's masters or its archives the snapshot would be silently wrong (principles.md), so
@@ -383,6 +402,7 @@ export function loadOrderSnapshotOf(value: {
     loadedWithNoLine: loadedWithNoLine.map(({ name, origin }) => ({ name, origin })),
     ...archivesAndStringsOf(value.archives, dataFolder, active),
     places: [...value.places],
+    modSources: [...value.modSources],
   };
 }
 

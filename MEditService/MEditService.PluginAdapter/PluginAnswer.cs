@@ -9,7 +9,7 @@ using Mutagen.Bethesda.Plugins.Exceptions;
 namespace MEditService.PluginAdapter;
 
 /// <summary>Builds the answers <see cref="Answer{T, TFailure}"/> carries.</summary>
-public static class PluginAnswer
+internal static class PluginAnswer
 {
     public static Answer<T, PluginFailure> Of<T>(T value) => value;
 }

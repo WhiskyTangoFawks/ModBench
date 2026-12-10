@@ -87,7 +87,7 @@ public sealed class CompilePluginHandlerTests : IDisposable
         byte[]? whenBegun = null;
         _mod.Index.WhenWriting = () => whenBegun = File.ReadAllBytes(file);
         var (handed, held) = (new TaskCompletionSource(), new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously));
-        _mod.Index.Answer = () =>
+        _mod.Index.Answer = _ =>
         {
             handed.SetResult();
             return held.Task;

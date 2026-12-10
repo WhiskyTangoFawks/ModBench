@@ -11,18 +11,22 @@ public static class PluginFlags
 {
     // Plain statics, not extension methods: an extension named IsMaster on IModFlagsGetter is never
     // considered, because member lookup finds that interface's own IsMaster property first.
-    public static bool IsLight(IModFlagsGetter mod, string fileName) => mod.IsSmallMaster || IsEsl(fileName);
+    internal static bool IsLight(IModFlagsGetter mod, string fileName) => mod.IsSmallMaster || IsEsl(fileName);
 
     /// <summary>Mutagen's <c>MasterStyle.Medium</c>, read off the flags without
     /// <c>GetMasterStyle</c>, which throws on a header that is both light and medium. Such a plugin
     /// counts as light, the style Mutagen checks first.</summary>
-    public static bool IsMedium(IModFlagsGetter mod, string fileName) =>
+    internal static bool IsMedium(IModFlagsGetter mod, string fileName) =>
         mod.CanBeMediumMaster && mod.IsMediumMaster && !IsLight(mod, fileName);
 
     /// <summary>The game loads a <c>.esl</c> as a master where it has light plugins, as libloot's
     /// <c>is_master_file</c> reads it.</summary>
-    public static bool IsMaster(IModFlagsGetter mod, string fileName) =>
+    internal static bool IsMaster(IModFlagsGetter mod, string fileName) =>
         mod.IsMaster || fileName.EndsWith(".esm", StringComparison.OrdinalIgnoreCase) || (mod.CanBeSmallMaster && IsEsl(fileName));
+
+    /// <summary>MO2's rule (pluginlist.cpp, ESPInfo): the blueprint bit counts only on a master.</summary>
+    public static bool IsBlueprint(IModFlagsGetter mod, string fileName, int headerFlags, int blueprintFlag) =>
+        (headerFlags & blueprintFlag) != 0 && IsMaster(mod, fileName);
 
     /// <summary>The local FormIDs <paramref name="mod"/>'s light or medium flag, or its <c>.esl</c> name,
     /// limits its native records to, or null for a plugin none limits.</summary>

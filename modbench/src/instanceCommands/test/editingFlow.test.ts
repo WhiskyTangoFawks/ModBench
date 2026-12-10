@@ -14,7 +14,7 @@ const REFUSED: LoadOrderSource = { refusal: 'a.esp has no mod folder' };
 
 function valueWith(name: string): LoadOrderSource {
   const plugin = { name, path: `/game/Data/${name}`, origin: 'Base Mod', provider: { kind: 'Game' as const }, line: null, lineNamesIt: false, archives: [], stringsFiles: [] };
-  return { plugins: [plugin], active: [{ name, origin: 'Base Mod' }], loadedWithNoLine: [], listedArchives: [], archivesByPlugin: [], stringsFiles: [], places: [], dataFolder: '/game/Data', gameRelease: 'Fallout4' };
+  return { plugins: [plugin], active: [{ name, origin: 'Base Mod' }], loadedWithNoLine: [], listedArchives: [], archivesByPlugin: [], stringsFiles: [], places: [], modSources: [], dataFolder: '/game/Data', gameRelease: 'Fallout4' };
 }
 
 type Told = PutLoadOrderResult;
@@ -63,7 +63,7 @@ describe('the load order is put again when what Editing read of the plugins chan
   const address = (name: string) => ({ name, origin: 'Base Mod' });
   const starfield: LoadOrderSource = {
     plugins: [], active: ['Starfield.esm', 'Blueprint.esm', 'A.esp'].map(address), loadedWithNoLine: ['Starfield.esm', 'Blueprint.esm'].map(address),
-    listedArchives: [], archivesByPlugin: [], stringsFiles: [], places: [], dataFolder: '/game/Data', gameRelease: 'Fallout4',
+    listedArchives: [], archivesByPlugin: [], stringsFiles: [], places: [], modSources: [], dataFolder: '/game/Data', gameRelease: 'Fallout4',
   };
   const activeSent = (client: InMemoryMEditClient): string[][] => client.puts().map((put) => put.active.map(({ name }) => name));
 

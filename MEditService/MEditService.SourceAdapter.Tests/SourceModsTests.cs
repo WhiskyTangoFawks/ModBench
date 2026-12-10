@@ -1,7 +1,11 @@
+using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
 using MEditService.SourceAdapter.Tests.TestSupport;
 using MEditService.TestSupport;
 using Mutagen.Bethesda;
+using Mutagen.Bethesda.Fallout4;
+using Mutagen.Bethesda.Plugins;
+using Mutagen.Bethesda.Plugins.Records;
 using Noggog;
 using static MEditService.SourceAdapter.Tests.TestSupport.PluginBaselines;
 
@@ -15,6 +19,8 @@ public sealed class ChangedPathTests : IDisposable
     {
         var mod = SourceFolderOf("Mod");
         RepositoryAt(Path.Combine(mod, ".git"), mod);
+        var unbuilt = SourceFolderOf("Unbuilt");
+        RepositoryAt(Path.Combine(unbuilt, ".git"), unbuilt);
         PinnedAsASubmodule(SourceFolderOf("Pinned"), Directory.CreateDirectory(Path.Combine(_instance, ".git", "modules", "Pinned")).FullName);
     }
 
@@ -43,13 +49,17 @@ public sealed class ChangedPathTests : IDisposable
     private LoadOrderSnapshot LoadOrder => SnapshotPlugins.Snapshot(_instance, _instance, GameRelease.Fallout4,
         [.. new[] { "Mod", "Pinned" }.Select((mod, line) => new LoadOrderEntry(
             $"{mod}.esp", Path.Combine(_instance, "mods", mod, $"{mod}.esp"), mod, line, Enabled: true, Winning: true,
-            NamedProvider: new PluginProvider.FromMod(mod, Path.Combine(_instance, "mods", mod), Path.Combine(_instance, "source", mod))))]);
+            NamedProvider: new PluginProvider.FromMod(mod, Path.Combine(_instance, "mods", mod), Path.Combine(_instance, "source", mod))))],
+        modSources: [.. new[] { "Mod", "Pinned", "Unbuilt" }.Select(mod => new ModSource(mod, Path.Combine(_instance, "mods", mod), Path.Combine(_instance, "source", mod)))]);
 
     [Theory]
     [InlineData("source/Mod/plugin-source/Mod.esp/Npcs/Npc.json", "Mod.esp")]
     [InlineData("source/Mod/build.json", "unnamed")]
     [InlineData("source/Mod/.git/refs/heads/main", "unnamed")]
-    [InlineData("source/Mod/plugin-source/Other.esp/Npcs/Npc.json", "unnamed")]
+    [InlineData("source/Mod/plugin-source/Other.esp/Npcs/Npc.json", "Other.esp")]
+    [InlineData("source/Unbuilt/plugin-source/Unbuilt.esp/Npcs/Npc.json", "Unbuilt.esp")]
+    [InlineData("source/Unbuilt/plugin-source/Unbuilt.esp", "Unbuilt.esp")]
+    [InlineData("source/Unbuilt/build.json", "unnamed")]
     [InlineData("source/Mod/plugin-source/Mod.esp", "Mod.esp")]
     [InlineData("source/Mod", "unnamed")]
     [InlineData(".git/modules", "unnamed")]
@@ -159,6 +169,43 @@ public sealed class SourceRepositoryIsSourceModTests : IDisposable
     }
 
     [Fact]
+    public void AModSourcesPluginSource_NamesEachPluginItHoldsAFolderFor()
+    {
+        CommitOnMain(_sourceFolder);
+        Directory.CreateDirectory(Path.Combine(_sourceFolder, "plugin-source", "B.esm"));
+        Directory.CreateDirectory(Path.Combine(_sourceFolder, "plugin-source", "A.esp"));
+        Directory.CreateDirectory(Path.Combine(_sourceFolder, "plugin-source", "notes"));
+
+        Assert.Equal(["A.esp", "B.esm"], TestAdapters.Source().PluginsWithPluginSourceIn(_sourceFolder).Value());
+    }
+
+    [Fact]
+    public void ATreesHeaderDocument_SaysWhatItsPluginsHeaderWould()
+    {
+        var mod = new Fallout4Mod(ModKey.FromFileName(PluginAt.Name), Fallout4Release.Fallout4);
+        mod.ModHeader.MasterReferences.Add(new MasterReference { Master = ModKey.FromFileName("Fallout4.esm") });
+        TestAdapters.Source().Init(_sourceFolder, [([new TreeFile(DocumentFileNames.Root, HeaderDocument.Write(mod))], PluginAt)]).Wrote();
+
+        Assert.Equal(["Fallout4.esm"], TestAdapters.Source().HeaderOf(Registered, GameRelease.Fallout4).Value().Masters);
+    }
+
+    [Fact]
+    public void ATreesHeaderDocumentThatDoesNotRead_SaysSo()
+    {
+        TestAdapters.Source().Init(_sourceFolder, [([new TreeFile(DocumentFileNames.Root, "{ \"ModKey\": 7 }"u8.ToArray())], PluginAt)]).Wrote();
+
+        Assert.Contains($"{PluginAt.Name}'s header document does not read", TestAdapters.Source().HeaderOf(Registered, GameRelease.Fallout4).Stopped().Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void APluginSourceInNoModSource_NamesNoPlugin()
+    {
+        MakeTree(_sourceFolder);
+
+        Assert.Empty(TestAdapters.Source().PluginsWithPluginSourceIn(_sourceFolder).Value());
+    }
+
+    [Fact]
     public void APluginTheGameProvides_IsOfNoSourceMod_AndItsSourceDoesNotRead()
     {
         MakeTree(CommitOnMain(_sourceFolder));
@@ -220,6 +267,21 @@ public sealed class SourceModsOfAPluginNamedInAnotherCaseTests : TreeOfAPluginNa
             var held = Assert.Single(TestAdapters.Source().PlacesHoldingPluginSourceOf([new PluginPlace(TestMod.Name, _modFolder, _modFolder)], TreeName));
             Assert.Equal(TestMod.Name, held.Place);
             Assert.Contains(sources, held.WhyUnreadable, StringComparison.Ordinal);
+        }
+        finally
+        {
+            FileModes.Set(sources, "700");
+        }
+    }
+
+    [Fact, Kind(Kinds.Posix)]
+    public void APluginSourceThatCannotBeListed_SaysWhyItNamesNoPlugin_NotAThrow()
+    {
+        var sources = Path.Combine(_modFolder, "plugin-source");
+        FileModes.Set(sources, "000");
+        try
+        {
+            Assert.Contains(sources, TestAdapters.Source().PluginsWithPluginSourceIn(_modFolder).Stopped().Reason, StringComparison.Ordinal);
         }
         finally
         {

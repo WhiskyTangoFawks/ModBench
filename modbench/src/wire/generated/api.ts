@@ -28,7 +28,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** @description Reconciles the load order against this snapshot (ADR-0013): every plugin file in the instance, each with its origin, path, provider, strings files and archives, the active plugins in load order, the plugins loaded with no line, the archives the game loads, the loose strings files it reads and the language a translated text shows in, as Mod Management decided them. Every archive and strings file carries its stamp. Plugins new to the snapshot are opened and registered (indexed only if never seen), plugins absent from it are unregistered, plugins whose load index moved are re-registered SQL-only; then one winner sweep. A file changed on disk is read again at POST /signal-change, never here. Answers as soon as the snapshot is applied; the sweep runs after, reported on GET /load-order/status and the load-order-status notification. */
+        /** @description Reconciles the load order against this snapshot (ADR-0013): every plugin file in the instance, each with its origin, path, provider, strings files and archives, the active plugins in load order, the plugins loaded with no line, the archives the game loads, the loose strings files it reads, each mod source (ADR-0012), and the language a translated text shows in, as Mod Management decided them. Every archive and strings file carries its stamp. Plugins new to the snapshot are opened and registered (indexed only if never seen), plugins absent from it are unregistered, plugins whose load index moved are re-registered SQL-only; then one winner sweep. A file changed on disk is read again at POST /signal-change, never here. Answers as soon as the snapshot is applied; the sweep runs after, reported on GET /load-order/status and the load-order-status notification. */
         put: operations["PutLoadOrder"];
         post?: never;
         delete?: never;
@@ -1841,6 +1841,7 @@ export interface components {
             listedArchives: string[];
             stringsFiles: components["schemas"]["StampedFile"][];
             places: components["schemas"]["PluginPlace"][];
+            modSources: components["schemas"]["ModSource"][];
             dataFolder: string;
             instanceRoot: string;
             gameRelease: string;
@@ -1889,6 +1890,11 @@ export interface components {
             made: string[];
             replaced: components["schemas"]["ReplacedTree"][];
             ignored: string[];
+        };
+        ModSource: {
+            mod: string;
+            modFolder: string;
+            folder: string;
         };
         ModToVersionInGitRequest: {
             name: string;
