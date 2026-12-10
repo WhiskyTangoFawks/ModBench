@@ -14,10 +14,11 @@ import {
 } from './support/corpusFixture';
 import { adapterOver, readDownloadedFile, readModlistEntries } from './support/adapterOver';
 import { fakeInstallationFileReader } from './support/fakeInstallationFileReader';
+import { trashFake } from './support/trashFake';
 
 
 
-const trash = async (path: string): Promise<void> => { await rm(path, { recursive: true }); };
+const { trash } = trashFake();
 
 describe('mod lifecycle corpus (uninstall)', () => {
   let dir: string;

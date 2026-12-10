@@ -4,7 +4,6 @@
 import { randomUUID } from 'node:crypto';
 import { copyFile, rename } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
-import type { MoveToTrash } from '../../ports/trash';
 import { ensureDir, exists, makeTempDir, realPathIfThere, remove, withLock } from '../files';
 import { ownTempPrefix } from '../../repositoriesLib/wholeWrites';
 import type { InstanceAdapter, PackageFile } from '../instanceAdapter';
@@ -29,19 +28,6 @@ async function landsInside(folder: string, path: string): Promise<boolean> {
   }
 }
 
-// A temp beside the target, then one rename, so a reader never meets half a file.
-async function putCopy(from: string, to: string, trash: MoveToTrash): Promise<void> {
-  await ensureDir(dirname(to));
-  const temp = `${ownTempPrefix(dirname(to), 'package')}_${randomUUID()}`;
-  try {
-    await copyFile(from, temp);
-    if (await exists(to)) await trash(to);
-    await toldAfter([to], () => rename(temp, to));
-  } finally {
-    await remove(temp);
-  }
-}
-
 const entriesByDownloadedFile = (files: readonly { to: string; from: PackageFile }[]): Map<string, { to: string; entry: string }[]> => {
   const grouped = new Map<string, { to: string; entry: string }[]>();
   for (const { to, from } of files) {
@@ -60,20 +46,38 @@ export function packageFilesWriter(scratch: string, reader: InstallationFileRead
         if (reachesOut(path) || !(await landsInside(folder, to))) throw new Error(`Not a file of "${folder}": "${path}"`);
         targets.push({ to, from });
       }
-      for (const { to, from } of targets) {
-        if (from.kind === 'gameFile') await putCopy(join(from.root, from.path), to, trash);
-      }
-      for (const [downloadedFile, entries] of entriesByDownloadedFile(targets)) {
-        await withLock(join(scratch, EXTRACTION_PREFIX), async () => {
-          await ensureDir(scratch);
-          const extraction = await makeTempDir(join(scratch, EXTRACTION_PREFIX));
-          try {
-            await reader.extract(downloadedFile, extraction);
-            for (const { to, entry } of entries) await putCopy(join(extraction, entry), to, trash);
-          } finally {
-            await remove(extraction);
-          }
-        });
+      // Each copy waits in a temp beside its target, then one rename puts it there, so a reader never meets half a file.
+      const copies: { readonly temp: string; readonly to: string }[] = [];
+      const copy = async (from: string, to: string): Promise<void> => {
+        await ensureDir(dirname(to));
+        const temp = `${ownTempPrefix(dirname(to), 'package')}_${randomUUID()}`;
+        copies.push({ temp, to });
+        await copyFile(from, temp);
+      };
+      try {
+        for (const { to, from } of targets) {
+          if (from.kind === 'gameFile') await copy(join(from.root, from.path), to);
+        }
+        for (const [downloadedFile, entries] of entriesByDownloadedFile(targets)) {
+          await withLock(join(scratch, EXTRACTION_PREFIX), async () => {
+            await ensureDir(scratch);
+            const extraction = await makeTempDir(join(scratch, EXTRACTION_PREFIX));
+            try {
+              await reader.extract(downloadedFile, extraction);
+              for (const { to, entry } of entries) await copy(join(extraction, entry), to);
+            } finally {
+              await remove(extraction);
+            }
+          });
+        }
+        const replaced: string[] = [];
+        for (const { to } of copies) if (await exists(to)) replaced.push(to);
+        const stayed = await trash(replaced);
+        const kept = new Set(stayed.map(({ path }) => path));
+        for (const { temp, to } of copies) if (!kept.has(to)) await toldAfter([to], () => rename(temp, to));
+        if (stayed.length > 0) throw new Error(stayed.map(({ why }) => why).join('; '));
+      } finally {
+        for (const { temp } of copies) await remove(temp);
       }
     },
   };

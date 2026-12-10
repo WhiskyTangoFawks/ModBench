@@ -21,6 +21,8 @@ import { GAME_FOLDER_SETTING_ID } from './support/gameFolderSetting';
 import { cloneCorpusFixture } from './support/corpusFixture';
 import { adapterOver } from './support/adapterOver';
 import { recordedSyncs } from './recordedSyncs';
+import { trashFake } from './support/trashFake';
+import type { MoveToTrash } from '../ports/trash';
 
 const MOD = 'zz Timing Probe';
 const RENAMED = 'zz Renamed Probe';
@@ -66,7 +68,8 @@ async function wired() {
   return { adapter, commands: modCommands(adapter), gesture, landed, loader, modSync, syncWrote: wrote };
 }
 
-const trash = (path: string) => toldAfter([path], () => rm(path, { recursive: true, force: true }));
+const fromDisk = trashFake().trash;
+const trash: MoveToTrash = (paths) => toldAfter(paths, () => fromDisk(paths));
 
 describe('a mod gesture\'s writes land, and mod sync, waiting for its end, writes nothing', () => {
   it('lands a new empty mod\'s folder and its line', async () => {

@@ -16,6 +16,7 @@ import { parseDownloadedFileMeta, setHiddenInText, setInstalledInText, setNexusF
 import { readSelectedProfile, setSelectedProfileInText } from './codecs/modOrganizerIni';
 import { spliceDownloadedFileMeta, trashDownloadedFileMeta } from './downloadedFileMeta';
 import { ensureDir, exists, get, putIfChanged, putStreamedIf, readOrAbsent, remove, rename, undoAll, type Undo, withLock, write } from '../files';
+import { trashAll } from '../../ports/trash';
 import { digestOf } from '../fileContents/contentDigest';
 import { entryNotFound, type DownloadedFileMark, InstanceAdapter, PluginOrderChange } from '../instanceAdapter';
 import { downloadedFileMetadataPath, downloadedFilePath, everyModlistFile, pluginOrderFiles, settingsFile, sortingRuleFilePaths } from './layout';
@@ -174,7 +175,7 @@ export function mo2Changes(context: Mo2Context, source: ReadingSource): Mo2Chang
     async trashEntryFolder(entry, trash) {
       const folder = await folderHolding(context, entry);
       if (folder === undefined) return false;
-      await trash(folder.path);
+      await trashAll(trash, [folder.path]);
       return true;
     },
 
@@ -202,7 +203,7 @@ export function mo2Changes(context: Mo2Context, source: ReadingSource): Mo2Chang
       const held = await heldDownloadedFile(context, name);
       if (held === undefined) return { gone: true };
       const { downloadsDir, file } = held;
-      await trash(file);
+      await trashAll(trash, [file]);
       try {
         await trashDownloadedFileMeta(downloadsDir, name, trash);
       } catch (err) {
@@ -221,11 +222,14 @@ export function mo2Changes(context: Mo2Context, source: ReadingSource): Mo2Chang
         const undos: Undo[] = [];
         const written: string[] = [];
         try {
+          const changed: { readonly path: string; readonly text: string; readonly before?: string }[] = [];
           for (const [path, text] of [[paths.masterlist, masterlist], [paths.prelude, prelude]] as const) {
             const before = (await exists(path)) ? await get(path) : undefined;
-            if (before === text) continue;
-            undos.unshift(() => (before === undefined ? remove(path) : write(path, before)));
-            if (before !== undefined) await trash(path);
+            if (before !== text) changed.push({ path, text, ...before !== undefined && { before } });
+          }
+          for (const { path, before } of changed) undos.unshift(() => (before === undefined ? remove(path) : write(path, before)));
+          await trashAll(trash, changed.flatMap(({ path, before }) => (before === undefined ? [] : [path])));
+          for (const { path, text } of changed) {
             await write(path, text);
             written.push(basename(path));
           }

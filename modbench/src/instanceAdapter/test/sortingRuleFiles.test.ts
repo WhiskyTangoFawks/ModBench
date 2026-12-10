@@ -1,6 +1,5 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import type { MoveToTrash } from '../../ports/trash';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { expectKind } from '../../test/support/expectKind';
@@ -9,6 +8,7 @@ import { type InstanceAdapter } from '../instanceAdapter';
 import { adapterOver } from '../../test/support/adapterOver';
 import { cloneCorpusFixture } from '../../test/support/corpusFixture';
 import { implementations, type Subject } from './adapterContract';
+import { trashFake } from '../../test/support/trashFake';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -69,29 +69,26 @@ describe('the MO2 Instance adapter', () => {
   });
 
   describe('the masterlist', () => {
-    const trashing = (trashed: string[]): MoveToTrash => (path) => {
-      trashed.push(basename(path));
-      return rm(path);
-    };
+    const names = (sets: readonly (readonly string[])[]): string[][] => sets.map((set) => set.map((path) => basename(path)));
 
     it('sends each file it replaces to the trash before the write, and leaves an absent or unchanged file alone', async () => {
       await writeFile(join(root, 'masterlist.yaml'), 'my edit');
       await writeFile(join(root, 'prelude.yaml'), 'common: []\n');
-      const trashed: string[] = [];
+      const { trash, sets } = trashFake();
 
-      await adapter.changeMasterlist({ masterlist: 'plugins: []\n', prelude: 'common: []\n' }, trashing(trashed));
+      await adapter.changeMasterlist({ masterlist: 'plugins: []\n', prelude: 'common: []\n' }, trash);
       await rm(join(root, 'masterlist.yaml'));
-      await adapter.changeMasterlist({ masterlist: 'plugins: []\n', prelude: 'common: [x]\n' }, trashing(trashed));
+      await adapter.changeMasterlist({ masterlist: 'plugins: []\n', prelude: 'common: [x]\n' }, trash);
 
-      expect(trashed).toEqual(['masterlist.yaml', 'prelude.yaml']);
+      expect(names(sets)).toEqual([['masterlist.yaml'], ['prelude.yaml']]);
       expect(await readFile(join(root, 'masterlist.yaml'), 'utf8')).toBe('plugins: []\n');
     });
 
     it('is written whole with the prelude at the instance root, and a second identical write changes nothing', async () => {
       const files = { masterlist: 'plugins: []\n', prelude: 'common: []\n' };
 
-      expect(await adapter.changeMasterlist(files, trashing([]))).toEqual({ written: ['masterlist.yaml', 'prelude.yaml'] });
-      expect(await adapter.changeMasterlist(files, trashing([]))).toEqual({ written: [] });
+      expect(await adapter.changeMasterlist(files, trashFake().trash)).toEqual({ written: ['masterlist.yaml', 'prelude.yaml'] });
+      expect(await adapter.changeMasterlist(files, trashFake().trash)).toEqual({ written: [] });
 
       expect([await readFile(join(root, 'masterlist.yaml'), 'utf8'), await readFile(join(root, 'prelude.yaml'), 'utf8')]).toEqual(['plugins: []\n', 'common: []\n']);
     });
@@ -100,30 +97,26 @@ describe('the MO2 Instance adapter', () => {
       await writeFile(join(root, 'masterlist.yaml'), 'pinned masterlist');
       await mkdir(join(root, 'prelude.yaml'));
 
-      await expect(adapter.changeMasterlist({ masterlist: 'new masterlist', prelude: 'new prelude' }, trashing([]))).rejects.toThrow(/EISDIR/);
+      await expect(adapter.changeMasterlist({ masterlist: 'new masterlist', prelude: 'new prelude' }, trashFake().trash)).rejects.toThrow(/EISDIR/);
 
       expect(await readFile(join(root, 'masterlist.yaml'), 'utf8')).toBe('pinned masterlist');
     });
 
-    it('puts both files back as they were when the trash takes the prelude and then fails', async () => {
+    it('hands the trash both files it replaces in one call, and puts both back as they were when the trash takes one and leaves the other', async () => {
       await writeFile(join(root, 'masterlist.yaml'), 'pinned masterlist');
       await writeFile(join(root, 'prelude.yaml'), 'pinned prelude');
-      const trashed: string[] = [];
-      const failing: MoveToTrash = async (path) => {
-        await trashing(trashed)(path);
-        if (basename(path) === 'prelude.yaml') throw new Error('the trash failed');
-      };
+      const { trash, sets } = trashFake((path) => (basename(path) === 'prelude.yaml' ? 'the trash failed' : undefined));
 
-      await expect(adapter.changeMasterlist({ masterlist: 'new masterlist', prelude: 'new prelude' }, failing)).rejects.toThrow('the trash failed');
+      await expect(adapter.changeMasterlist({ masterlist: 'new masterlist', prelude: 'new prelude' }, trash)).rejects.toThrow('the trash failed');
 
-      expect(trashed).toEqual(['masterlist.yaml', 'prelude.yaml']);
+      expect(names(sets)).toEqual([['masterlist.yaml', 'prelude.yaml']]);
       expect([await readFile(join(root, 'masterlist.yaml'), 'utf8'), await readFile(join(root, 'prelude.yaml'), 'utf8')]).toEqual(['pinned masterlist', 'pinned prelude']);
     });
 
     it('takes the masterlist away again when it was absent and the prelude cannot be written', async () => {
       await mkdir(join(root, 'prelude.yaml'));
 
-      await expect(adapter.changeMasterlist({ masterlist: 'new masterlist', prelude: 'new prelude' }, trashing([]))).rejects.toThrow(/EISDIR/);
+      await expect(adapter.changeMasterlist({ masterlist: 'new masterlist', prelude: 'new prelude' }, trashFake().trash)).rejects.toThrow(/EISDIR/);
 
       await expect(readFile(join(root, 'masterlist.yaml'), 'utf8')).rejects.toThrow(/ENOENT/);
     });

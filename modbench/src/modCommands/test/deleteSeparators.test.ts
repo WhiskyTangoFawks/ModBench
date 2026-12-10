@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { modFoldersOf, refusing } from '../../test/support/fakeInstanceAdapter';
-import { UNASSIGNED, RADFALL, FIXTURE_ORDER, NO_TRASH, over, orderWrite } from './modCommandsScene';
+import { UNASSIGNED, RADFALL, FIXTURE_ORDER, over, orderWrite } from './modCommandsScene';
+import { NO_TRASH } from '../../test/support/trashFake';
 
 describe('deleteSeparators', () => {
   it('trashes each folder before its line, and writes every selected line in one write', async () => {

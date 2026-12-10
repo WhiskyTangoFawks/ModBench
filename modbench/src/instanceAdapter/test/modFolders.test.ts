@@ -1,6 +1,5 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import type { MoveToTrash } from '../../ports/trash';
 import { access, mkdir, readdir, readFile, rename as fsRename, rm, symlink, writeFile } from 'node:fs/promises';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { present } from '../../ports/present';
@@ -10,9 +9,10 @@ import { adapterOver } from '../../test/support/adapterOver';
 import { assertOnlyChanged, cloneCorpusFixture, modFolderNames, snapshotTree } from '../../test/support/corpusFixture';
 import { onPosix } from '../../test/support/platform';
 import { implementationsOver, type Subject } from './adapterContract';
+import { trashFake } from '../../test/support/trashFake';
 
 vi.mock('vscode', () => fakeVscodeModule());
-const TRASH: MoveToTrash = (file) => rm(file);
+const { trash: TRASH } = trashFake();
 
 async function isThere(path: string): Promise<boolean> {
   try {
@@ -216,31 +216,25 @@ describe('the MO2 Instance adapter', () => {
     });
 
     it('moves the folder that holds a separator to the trash', async () => {
-      const trashed: string[] = [];
+      const { trash, sets } = trashFake();
 
-      expect(await adapter.trashEntryFolder({ kind: 'separator', name: 'Unassigned (Modlist Development)' }, (path) => {
-        trashed.push(path);
-        return Promise.resolve();
-      })).toBe(true);
+      expect(await adapter.trashEntryFolder({ kind: 'separator', name: 'Unassigned (Modlist Development)' }, trash)).toBe(true);
 
-      expect(trashed).toEqual([join(root, 'mods', 'Unassigned (Modlist Development)_separator')]);
+      expect(sets).toEqual([[join(root, 'mods', 'Unassigned (Modlist Development)_separator')]]);
     });
 
     it.each(['mod', 'separator'] as const)('trashes no folder outside mods/ for a %s line another tool wrote with a / in its name', async (kind) => {
       await mkdir(join(root, 'Escaped'));
-      const trashed: string[] = [];
+      const { trash, sets } = trashFake();
 
-      expect(await adapter.trashEntryFolder({ kind, name: '../Escaped' }, (path) => {
-        trashed.push(path);
-        return Promise.resolve();
-      })).toBe(false);
+      expect(await adapter.trashEntryFolder({ kind, name: '../Escaped' }, trash)).toBe(false);
 
-      expect(trashed).toEqual([]);
+      expect(sets).toEqual([]);
     });
   });
 });
 
-const trash = (path: string): Promise<void> => rm(path, { recursive: true, force: true });
+const { trash } = trashFake();
 
 describe.each(implementationsOver('holdings-instance'))('$name holds the contract of what the instance holds', (implementation) => {
   let subject: Subject;
@@ -296,12 +290,11 @@ describe.each(implementationsOver('holdings-instance'))('$name holds the contrac
     });
 
     it('hands the trash the folder that holds an entry, and keeps the folder when the trash refuses it', async () => {
-      const handed: string[] = [];
-      const refusing = (path: string): Promise<void> => { handed.push(path); return Promise.reject(new Error('the trash is full')); };
+      const { trash: refusing, sets } = trashFake(() => 'the trash is full');
 
       await expect(adapter.trashEntryFolder({ kind: 'mod', name: 'Alpha' }, refusing)).rejects.toThrow('the trash is full');
 
-      expect({ handed, folders: await folderNames() }).toEqual({ handed: [await adapter.modFolderPath('Alpha')], folders: ['Alpha', 'Beta', 'Gamma'] });
+      expect({ handed: sets, folders: await folderNames() }).toEqual({ handed: [[await adapter.modFolderPath('Alpha')]], folders: ['Alpha', 'Beta', 'Gamma'] });
     });
   });
 });
