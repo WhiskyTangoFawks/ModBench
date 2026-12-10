@@ -207,10 +207,10 @@ public sealed class ValidationFaultTests : IDisposable
         Waits.Reached(() => _index.Status is { Validating: false, State: not LoadOrderState.Reconciling }, "the check's status");
     }
 
-    private static void FailedNaming(LoadOrderStatus status, Exception gateTimedOut)
+    private static void FailedSayingAnotherWriteHeldTheIndex(LoadOrderStatus status)
     {
         Assert.Equal(LoadOrderState.Failed, status.State);
-        Assert.Contains(gateTimedOut.Message, status.Message, StringComparison.Ordinal);
+        Assert.Equal("Another write held the record index for 120s, so it was not checked. The next change checks it again.", status.Message);
     }
 
     [Fact]
@@ -226,7 +226,7 @@ public sealed class ValidationFaultTests : IDisposable
         _holder.Apply(_holder.Current);
 
         ItsCheckFindsTheIndexBusy(gateTimedOut);
-        FailedNaming(_index.Status, gateTimedOut);
+        FailedSayingAnotherWriteHeldTheIndex(_index.Status);
     }
 
     [Fact]
@@ -238,7 +238,7 @@ public sealed class ValidationFaultTests : IDisposable
 
         await _index.NamedChange(Plugin.Key);
 
-        FailedNaming(_index.Status, gateTimedOut);
+        FailedSayingAnotherWriteHeldTheIndex(_index.Status);
     }
 
     [Fact]
@@ -251,7 +251,7 @@ public sealed class ValidationFaultTests : IDisposable
         _index.SignalChange();
 
         ItsCheckFindsTheIndexBusy(gateTimedOut);
-        FailedNaming(_index.Status, gateTimedOut);
+        FailedSayingAnotherWriteHeldTheIndex(_index.Status);
     }
 
     [Fact]
