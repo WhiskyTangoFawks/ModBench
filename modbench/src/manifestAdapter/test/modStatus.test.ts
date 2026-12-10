@@ -207,7 +207,8 @@ describe('a mod\'s status against its manifest', () => {
     it.each([
       ['a package holds its bytes at another path', [{ path: '00 Core/meshes/a.nif', hash: HELLO }], [], [], []],
       ['a package holds a file of its name, its path in any case, with other bytes', [{ path: 'Meshes/A.NIF', hash: EDITED }], [], ['meshes/a.nif'], ['meshes/a.nif']],
-      ['no package holds its bytes, though one holds a file of its base name at another path', [{ path: '00 Core/a.nif', hash: EDITED }], ['meshes/a.nif'], [], ['meshes/a.nif']],
+      ['a package holds a file of its name at another path, with other bytes', [{ path: '00 Core/a.nif', hash: EDITED }], [], ['meshes/a.nif'], ['meshes/a.nif']],
+      ['no package holds its bytes nor a file of its name', [{ path: 'meshes/b.nif', hash: EDITED }], ['meshes/a.nif'], [], ['meshes/a.nif']],
     ])('says why when %s', async (_case, held, notInPackage, otherBytes, unpackaged) => {
       entries = held;
       await write('meshes/a.nif', HELLO);
@@ -432,7 +433,7 @@ describe('the files a package or the installation file holds (publishing.md, Wha
       downloadedFiles: new Map(Object.entries(downloaded).map(([name, hash]) => [name, { kind: 'read' as const, answer: { hash, entries: [] } }])),
       gameFiles: [], repositoryPin: 'none',
     };
-    return [...filesAPackageHolds(packageFilesOf({ packages, exclude: [], ignore: [], flags: new Map(), files: new Map() }, values, installationFile), values)].sort();
+    return [...filesAPackageHolds(packageFilesOf({ packages, exclude: [], ignore: [], flags: new Map(), files: new Map() }, values, installationFile), values.folder)].sort();
   };
 
   it.each([

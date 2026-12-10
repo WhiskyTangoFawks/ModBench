@@ -2,7 +2,7 @@ import { basename, join } from 'node:path';
 import type { MEditClient } from '../client';
 import type { InstallationFile, InstanceAdapter } from '../instanceAdapter/instanceAdapter';
 import {
-  exclusionsOfFiles, flaggedHashesIn, isUnderAny, ownFilesOf, packageYields, sourceModsOf, writeManifestIn, type FlaggedHashes, type Manifest,
+  exclusionsOfFiles, flaggedHashesIn, isUnderAny, ownFilesOf, filesAPackageHolds, sourceModsOf, writeManifestIn, type FlaggedHashes, type Manifest,
   type ManifestPackage,
 } from '../manifestAdapter/manifestAdapter';
 import type { FolderValue } from '../repositoriesLib/statusValues';
@@ -126,11 +126,11 @@ function yieldedIn(value: FolderValue, game: GameHeld | undefined, downloadedFil
   const named = held?.packages.flatMap((pkg) => (pkg.kind === 'installationFile' ? [pkg.name] : [])) ?? [];
   if (named.some((name) => !downloadedFiles.some(({ package: pkg }) => pkg.name === name))) return value;
   const hashes = new Set([...value.files.values()].flatMap(({ read }) => (read.kind === 'read' ? [read.answer.hash] : [])));
-  const yields = packageYields([
+  const yielded = filesAPackageHolds([
     ...downloadedFiles.filter(({ package: pkg, file }) => named.includes(pkg.name) || file.entries.some(({ hash }) => hashes.has(hash))).flatMap(({ file }) => file.entries),
     ...(game?.files ?? []).map(({ pathInFolder, path, hash }) => ({ path: pathInFolder ?? path, hash })),
-  ]);
-  return { ...value, files: new Map([...value.files].filter(([, file]) => file.read.kind === 'unreadable' || yields(file))) };
+  ], value);
+  return { ...value, files: new Map([...value.files].filter(([pathInFolder, { read }]) => read.kind === 'unreadable' || yielded.has(pathInFolder))) };
 }
 
 // On a case-blind folder a manifest line names its file in whatever case the disk gives it.

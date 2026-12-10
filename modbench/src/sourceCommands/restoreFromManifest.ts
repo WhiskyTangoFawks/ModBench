@@ -5,7 +5,7 @@ import { basename, join } from 'node:path';
 import { isRefused, type MEditClient } from '../client';
 import type { InstallationFile, InstanceAdapter, PackageFile, Submodule } from '../instanceAdapter/instanceAdapter';
 import {
-  buildFileIn, exclusionsOf, flaggedHashesIn, folderAgainst, installationFileLack, manifestIn, packageYields, repositoryOf, sourceModsOf, type BuildFile, type FolderAgainst, type Manifest,
+  buildFileIn, exclusionsOf, flaggedHashesIn, folderAgainst, filesAPackageHolds, installationFileLack, manifestIn, repositoryOf, sourceModsOf, type BuildFile, type FolderAgainst, type Manifest,
   type ManifestPackage, type SourceMods,
 } from '../manifestAdapter/manifestAdapter';
 import type { Nexus } from '../nexus/nexus';
@@ -240,14 +240,14 @@ async function bytesFor(
 
 // instance-repository.md, The manifest, story 13: git ignores each file of a source folder it does not hold, and leaves to the
 // user one no package yields.
-async function yieldedAmong(pass: FolderPass, folder: string, value: FolderValue, paths: readonly string[], installed: readonly InstallationFile[]): Promise<readonly string[]> {
+async function yieldedAmong(
+  pass: FolderPass, manifest: Manifest, folder: string, value: FolderValue, paths: readonly string[], installed: readonly InstallationFile[],
+): Promise<readonly string[] | { readonly refusal: string }> {
   if (paths.length === 0) return paths;
+  if (typeof pass.game === 'string' && manifest.packages.some(({ kind }) => kind === 'gameFolder')) return { refusal: skipped([pass.game, ...depotsNamed(manifest)].join('; ')) };
   const game = typeof pass.game === 'string' ? [] : (await pass.deps.adapter.gameFilesTakenBy(pass.game.place, folder, paths)).gameFiles;
-  const yields = packageYields([...installed.flatMap(({ entries }) => entries), ...game.map(({ pathInFolder, hash }) => ({ path: pathInFolder, hash }))]);
-  return paths.filter((path) => {
-    const file = value.files.get(path);
-    return file !== undefined && yields(file);
-  });
+  const yielded = filesAPackageHolds([...installed.flatMap(({ entries }) => entries), ...game.map(({ pathInFolder, hash }) => ({ path: pathInFolder, hash }))], value);
+  return paths.filter((path) => yielded.has(path));
 }
 
 // instance-repository.md, Restore from manifest, story 1: every file whose bytes differ written over the trashed copy, a file
@@ -274,7 +274,8 @@ async function restoreFromPackages(
   if ('refusal' in installed) return installed;
   const bytes = await bytesFor(pass, manifest, folder, toWrite.map(({ path }) => path), through, installed.held);
   if ('refusal' in bytes) return bytes;
-  const namedByNoLine = through === undefined ? against.namedByNoLine : await yieldedAmong(pass, folder, value, against.namedByNoLine, installed.held);
+  const namedByNoLine = through === undefined ? against.namedByNoLine : await yieldedAmong(pass, manifest, folder, value, against.namedByNoLine, installed.held);
+  if ('refusal' in namedByNoLine) return namedByNoLine;
   const writes = toWrite.flatMap(({ path }) => {
     const from = bytes.get(path);
     return from === undefined ? [] : [{ path: adapter.pathInFolder(path, manifest.exclude), from }];

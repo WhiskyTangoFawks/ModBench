@@ -1,7 +1,7 @@
 export type * from './manifest';
 export * from './buildFile';
 export {
-  depotsDownloadsHold, filesAPackageHolds, filesNoPackageHolds, packageFilesOf, packageHolds, packageYields, folderAgainst, heldWholeStatus, namesNoVersionOf, statusFrom, unreadableStatus, type DepotDownloaded, type FlaggedHashes, type FolderAgainst, type ModAt, type ModStatus,
+  depotsDownloadsHold, filesAPackageHolds, filesNoPackageHolds, packageFilesOf, packageHolds, folderAgainst, heldWholeStatus, namesNoVersionOf, statusFrom, unreadableStatus, type DepotDownloaded, type FlaggedHashes, type FolderAgainst, type ModAt, type ModStatus,
 } from './modStatus';
 export type { HashedPath } from '../repositoriesLib/statusValues';
 export { flaggedFilesIn, flaggedHashesFrom, flaggedHashesIn, type FlaggedRead, type PossibleHashes } from './flaggedHashes';

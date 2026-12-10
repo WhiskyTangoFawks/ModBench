@@ -125,21 +125,13 @@ export function folderAgainst(
   };
 }
 
-/** Each file of `manifest` no package holds the bytes of, split by whether a package holds a file of its name: its path,
- *  in any case (GLOSSARY). A source mod's build makes its files, so none is one. */
+/** Each file of `manifest` no package holds the bytes of, split by whether a package holds a file of its name (Status,
+ *  story 5). A source mod's build makes its files, so none is one. */
 export function filesNoPackageHolds(manifest: Manifest, packageFiles: readonly HashedPath[]): Pick<ModStatus, 'notInPackage' | 'otherBytes'> {
   if (repositoryOf(manifest) !== undefined) return { notInPackage: [], otherBytes: [] };
-  const hashes = new Set(packageFiles.map(({ hash }) => hash));
-  const paths = new Set(packageFiles.map(({ path }) => folded(path)));
-  const unheld = [...manifest.files].flatMap(([path, hash]) => (hash === null || hashes.has(hash) ? [] : [path]));
-  return { notInPackage: ordered(unheld.filter((path) => !paths.has(folded(path)))), otherBytes: ordered(unheld.filter((path) => paths.has(folded(path)))) };
-}
-
-/** Whether one of `packageFiles` yields a file: holds its bytes, or a file at its path in any case. */
-export function packageYields(packageFiles: readonly HashedPath[]): (file: FolderFile) => boolean {
-  const hashes = new Set(packageFiles.map(({ hash }) => hash));
-  const paths = new Set(packageFiles.map(({ path }) => folded(path)));
-  return ({ path, read }) => paths.has(folded(path)) || (read.kind === 'read' && hashes.has(read.answer.hash));
+  const holds = packageHolds(packageFiles);
+  const unheld = [...manifest.files].flatMap(([path, hash]) => (hash === null || holds.bytes(hash) ? [] : [path]));
+  return { notInPackage: ordered(unheld.filter((path) => !holds.name(path))), otherBytes: ordered(unheld.filter(holds.name)) };
 }
 
 /** A depot whose download alone, of Steam's, holds the bytes of the files `only`; `atInstall`, the files whose bytes the Steam
@@ -276,12 +268,10 @@ export function packageHolds(packageFiles: readonly HashedPath[]): { readonly na
   return { name: (path) => names.has(fileNameOf(path)), bytes: (hash) => hashes.has(hash) };
 }
 
-/** The paths the folder in `values` holds that one of `packageFiles` holds, by bytes or by file name in any case; none while
- *  `values` are not read. */
-export function filesAPackageHolds(packageFiles: readonly HashedPath[], values: StatusValues): ReadonlySet<string> {
-  if (values.kind !== 'read') return new Set();
+/** The paths `folder` holds that one of `packageFiles` holds, by bytes or by file name in any case. */
+export function filesAPackageHolds(packageFiles: readonly HashedPath[], folder: Pick<FolderValue, 'files'>): ReadonlySet<string> {
   const holds = packageHolds(packageFiles);
-  return new Set([...values.folder.files].flatMap(([pathInFolder, { path, read }]) =>
+  return new Set([...folder.files].flatMap(([pathInFolder, { path, read }]) =>
     (!isManifestPath(pathInFolder) && (holds.name(path) || (read.kind === 'read' && holds.bytes(read.answer.hash))) ? [pathInFolder] : [])));
 }
 

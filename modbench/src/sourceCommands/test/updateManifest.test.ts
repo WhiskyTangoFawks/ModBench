@@ -562,19 +562,19 @@ describe('update manifest', () => {
       });
     });
 
-    it('has its source folder recorded, again and again, without a file git ignores at a path no package yields, keeping one a package yields with other bytes (The manifest, story 13)', async () => {
-      const assets: InstallationFile = { path: '/downloads/Assets.7z', size: 7, hash: 'ASSETSHASH0=', entries: [{ path: 'textures/a.dds', hash: HA }] };
+    it('has its source folder recorded, again and again, without a file git ignores that no package yields, keeping one at its layout\'s path whose name a package holds with other bytes (The manifest, story 13)', async () => {
+      const assets: InstallationFile = { path: '/downloads/Assets.7z', size: 7, hash: 'ASSETSHASH0=', entries: [{ path: 'textures/a.dds', hash: HZ }, { path: 'textures/b.dds', hash: HB }] };
       const named = { kind: 'installationFile', name: 'Assets.7z', size: 7, hash: assets.hash } as const;
       const { update } = await among({}, { ...GIT_HOLDS(), downloadedFilesHashed: { files: [assets], notes: [] } }, {
-        'plugin.json': HX, 'Textures/A.dds': HB, '__pycache__/tool.cpython-312.pyc': HZ, 'scratch/plan.md': HX,
+        'plugin.json': HX, 'assets/A.dds': HX, 'assets/b.dds': HB, '__pycache__/tool.cpython-312.pyc': HX, 'scratch/plan.md': HX,
       });
-      await writeManifestIn(SOURCE(), { ...EMPTY, packages: [named], files: holding({ 'Textures/A.dds': HA }) });
+      await writeManifestIn(SOURCE(), { ...EMPTY, packages: [named], files: holding({ 'assets/A.dds': HZ, 'assets/b.dds': HB }) });
 
-      await update([], {}, false, ['ModB']);
-      const first = await heldIn(SOURCE());
-      await update([], {}, false, ['ModB']);
+      const runs = [await update([], {}, false, ['ModB']), await update([], {}, false, ['ModB'])];
 
-      expect([first, await heldIn(SOURCE())]).toEqual(Array(2).fill({ ...EMPTY, packages: [named], files: holding({ 'Textures/A.dds': HB }) }));
+      expect([runs.map(({ landed }) => landed.map(({ otherBytes }) => otherBytes)), await heldIn(SOURCE())]).toEqual([
+        [[['assets/A.dds']], [['assets/A.dds']]], { ...EMPTY, packages: [named], files: holding({ 'assets/A.dds': HX, 'assets/b.dds': HB }) },
+      ]);
     });
 
     it('is refused, its manifest left as it was, when a file git ignores in its source folder cannot be read, which a package may yield', async () => {

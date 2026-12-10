@@ -563,18 +563,25 @@ describe('restore from manifest', () => {
         expect(refused.map(({ reason }) => reason)).toEqual(["was skipped: a folder that may hold the game file of 'assets/x.nif' could not be read: EACCES."]);
       });
 
-      it.each([
-        ['sends to the trash', 'found', ['vanilla.nif']],
-        ['leaves alone', 'not found', []],
-      ])('%s a file no line names in its source folder at a path the game yields, the game folder %s (The manifest, story 13)', async (_does, found, trashed) => {
-        const { restore, fake, deps } = await sourceMod({ gameFilesTaken: takenFromTheGame(['Data/vanilla.nif', HC, 'vanilla.nif']) }, [], {
+      it('sends to the trash a file no line names in its source folder at a path the game yields (The manifest, story 13)', async () => {
+        const { restore, fake } = await sourceMod({ gameFilesTaken: takenFromTheGame(['Data/vanilla.nif', HC, 'vanilla.nif']) }, [], {
           ...gameFileLaidOut, files: { 'assets/x.nif': HA, 'vanilla.nif': EDITED, 'junk.txt': 'J' },
         });
-        if (found === 'not found') Object.assign(deps.adapter, { gamePlace: () => Promise.resolve(undefined) });
 
         await restore(['ModA']);
 
-        expect(writes(fake.calls).filter((call) => 'folder' in call && call.folder === source())).toEqual(trashed.map((relativePath) => ({ verb: 'trashFileIn', folder: source(), relativePath })));
+        expect(writes(fake.calls).filter((call) => 'folder' in call && call.folder === source())).toEqual([{ verb: 'trashFileIn', folder: source(), relativePath: 'vanilla.nif' }]);
+      });
+
+      it('is skipped, naming why, and not built, when its source folder holds a file no line names and the game folder its manifest names is not found', async () => {
+        const { restore, fake, client, deps } = await sourceMod({}, [], { ...gameFileLaidOut, files: { 'assets/x.nif': HA, 'junk.txt': 'J' } });
+        Object.assign(deps.adapter, { gamePlace: () => Promise.resolve(undefined) });
+
+        const outcome = await restore(['ModA']);
+
+        expect([outcome.refused, writes(fake.calls), client.calls.map(({ method }) => method)]).toEqual([
+          [{ item: 'ModA', reason: 'was skipped: the game folder was not found.' }], [], ['cloneSubmodules'],
+        ]);
       });
 
       it('reports the files restored in its source folder with the mod\'s, under the folder\'s name', async () => {
