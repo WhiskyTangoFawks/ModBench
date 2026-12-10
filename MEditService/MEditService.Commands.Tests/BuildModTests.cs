@@ -443,6 +443,62 @@ public sealed class BuildModHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task AReadBackAfterACommandStep_HandsEachPluginTheModSourcesPluginSourceHoldsToReadBack_OneTheStepMadeToo()
+    {
+        await InitializedWithALocalizedPlugin();
+        Directory.CreateDirectory(Path.Combine(SourceFolder, "plugin-source", "Made.esp"));
+
+        var unread = await TestEditService.BuildModHandler(_holder, index: _index.Queries).ReadBackSourceAsync(ModName, SourceFolder);
+
+        Assert.Null(unread);
+        Assert.Equal(
+            [HandedPlugin.ReadBackSource(new PluginAddress(Plugin, ModName)), HandedPlugin.ReadBackSource(new PluginAddress("Made.esp", ModName))],
+            Assert.Single(_index.Hands).Require());
+    }
+
+    [Fact]
+    public async Task AReadBackAfterACommandStepThatDeletedAPluginsSource_HandsThatPluginToReadBack()
+    {
+        await InitializedWithALocalizedPlugin();
+        Directory.Delete(Path.Combine(SourceFolder, "plugin-source", Plugin), recursive: true);
+
+        var unread = await TestEditService.BuildModHandler(_holder, index: _index.Queries).ReadBackSourceAsync(ModName, SourceFolder);
+
+        Assert.Null(unread);
+        Assert.Equal([HandedPlugin.ReadBackSource(new PluginAddress(Plugin, ModName))], Assert.Single(_index.Hands).Require());
+    }
+
+    [Fact]
+    public async Task AReadBackTheRecordIndexDoesNotHold_AnswersWhy()
+    {
+        await InitializedWithALocalizedPlugin();
+        _index.Answer = _ => Task.FromResult<string?>("the record index could not read it.");
+
+        var unread = await TestEditService.BuildModHandler(_holder, index: _index.Queries).ReadBackSourceAsync(ModName, SourceFolder);
+
+        Assert.Equal("the record index could not read it.", unread);
+    }
+
+    [Fact, Kind(Kinds.Posix)]
+    public async Task AReadBackOfPluginSourceThatCannotBeListed_AnswersWhy_HandingNothing()
+    {
+        await InitializedWithALocalizedPlugin();
+        var sources = Path.Combine(SourceFolder, "plugin-source");
+        FileModes.Set(sources, "000");
+        try
+        {
+            var unread = await TestEditService.BuildModHandler(_holder, index: _index.Queries).ReadBackSourceAsync(ModName, SourceFolder);
+
+            Assert.Contains(sources, unread, StringComparison.Ordinal);
+            Assert.Empty(_index.Hands);
+        }
+        finally
+        {
+            FileModes.Set(sources, "700");
+        }
+    }
+
+    [Fact]
     public async Task ADecompileOfALocalizedPlugin_ReadsItsTextFromTheStringsFilesBesideItInTheSourceFolder()
     {
         await InitializedWithALocalizedPlugin();
