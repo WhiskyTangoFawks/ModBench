@@ -14,7 +14,7 @@ public sealed class ArchiveContentsApiTests(LoadedApiFixture<TestPluginFixture> 
     public void Dispose() => _root.Dispose();
 
     [Fact]
-    public async Task AnArchive_IsAnsweredWithTheFilesItHolds()
+    public async Task AnArchive_IsAnsweredWithTheFilesItHolds_AndTheSizeOfEach()
     {
         Assert.Null(new ArchivePacker(new ModFolderRepository()).Pack(TestMarks.Unheld,
             _root, "Mod - Main.ba2", [new ArchiveFile("scripts/a.pex", () => new MemoryStream([1]))], new Ba2Variant(1, Ba2Contents.General, Compressed: false)));
@@ -25,7 +25,8 @@ public sealed class ArchiveContentsApiTests(LoadedApiFixture<TestPluginFixture> 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var contents = Assert.Single((await response.Body()).EnumerateArray());
         Assert.Equal(archive, contents.GetProperty("archive").GetString());
-        Assert.Equal("scripts/a.pex", Assert.Single(contents.GetProperty("files").EnumerateArray()).GetString());
+        var file = Assert.Single(contents.GetProperty("files").EnumerateArray());
+        Assert.Equal(("scripts/a.pex", 1L), (file.GetProperty("path").GetString(), file.GetProperty("size").GetInt64()));
     }
 
     [Fact]
