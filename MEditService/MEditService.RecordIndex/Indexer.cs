@@ -767,9 +767,9 @@ internal sealed class Indexer : IDisposable
             // The next change tries a failure, or a listing, again (plugins.md, States, story 6; ADR-0003).
             if (failureStands || PluginSource.Unlisted.Count > 0) AskReconcile();
             if (!opened) return;
-            var failure = ValidationFailure(() => read.UnionWith(ValidateNamed(named, files)), CancellationToken.None, out var busy);
-            // A busy read with no failure standing is owed, not failed: it is read again as an overtaken one is.
-            if (busy && !failureStands)
+            var failure = ValidationFailure(() => read.UnionWith(ValidateNamed(named, files)), CancellationToken.None, out var mayOwe);
+            // A read the gate stopped once, with no failure standing, is owed, not failed: it is read again as an overtaken one is.
+            if (mayOwe && !failureStands)
             {
                 _overtaken.UnionWith(named.Concat(files.Keys));
                 failure = null;
@@ -954,9 +954,9 @@ internal sealed class Indexer : IDisposable
             progressed |= ReconcileProgressively(scope, snapshot, token);
             lock (_lock) check |= _openedUnchecked;
             if (!check) return true;
-            failure = ValidateHeld(token, out var busy);
+            failure = ValidateHeld(token, out var mayOwe);
             // Busy with no failure standing, the check is owed rather than failed (Usable first).
-            if (busy && !failureStood) (failure, owed) = (null, true);
+            if (mayOwe && !failureStood) (failure, owed) = (null, true);
             lock (_lock) _openedUnchecked = false;
             return true;
         }
@@ -1816,15 +1816,18 @@ internal sealed class Indexer : IDisposable
 
     // A check of the disk that changed the status reads Reconciling until the plugins are validated. The message
     // when validation failed or found the index busy, which the caller makes status data or a check owed.
-    private string? ValidateHeld(CancellationToken token, out bool busy) => ValidationFailure(() => ValidateIndex(token), token, out busy);
+    private string? ValidateHeld(CancellationToken token, out bool mayOwe) => ValidationFailure(() => ValidateIndex(token), token, out mayOwe);
 
     // Past, not the gate's own present: the status stands after the write may have ended.
     private static readonly string HeldByAnotherWrite =
         $"Another write held the record index for {IndexWriteGate.HoldLimit.TotalSeconds:0}s, so it was not checked. The next change checks it again.";
 
-    private string? ValidationFailure(Action validate, CancellationToken token, out bool busy)
+    // Worker-only: the last validation found the gate held. One held again by then is stuck, not long, and is reported.
+    private bool _gateHeldAtTheLast;
+
+    private string? ValidationFailure(Action validate, CancellationToken token, out bool mayOwe)
     {
-        busy = false;
+        mayOwe = false;
         if (_disposal.IsCancellationRequested) return null;
         lock (_lock)
         {
@@ -1833,17 +1836,19 @@ internal sealed class Indexer : IDisposable
         try
         {
             validate();
+            _gateHeldAtTheLast = false;
             return null;
         }
         catch (IndexWriteGateTimeoutException ex)
         {
             // Busy, not broken, yet nothing was checked: a failure that stood stands, as plugins.md, States, story 6 says.
             _logger.LogWarning(ex, "Could not validate the record index while another write held it");
-            busy = true;
+            (mayOwe, _gateHeldAtTheLast) = (!_gateHeldAtTheLast, true);
             return HeldByAnotherWrite;
         }
         catch (Exception ex) when (!CancelledBy(ex, token))
         {
+            _gateHeldAtTheLast = false;
             // Every type, out of memory included: the failure becomes status data (plugins.md,
             // States, story 6), and the next check of the disk tries again.
             _logger.LogError(ex, "Validating the record index failed unexpectedly");

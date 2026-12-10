@@ -252,6 +252,32 @@ public sealed class ValidationFaultTests : IDisposable
         lock (_log) Assert.Contains(_log, e => e.Exception == gateTimedOut);
         Assert.DoesNotContain(_notifications.Notifications.OfType<LoadOrderStatusNotification>(), n => n.Status.State == LoadOrderState.Failed);
     }
+
+    private Action<INotification> AWriteHoldingTheIndexForEachReadOfAFreshRewrite()
+    {
+        var gateTimedOut = GateTimedOut();
+        var rewrites = 0;
+        return notification =>
+        {
+            if (!IsPluginChanged(notification)) return;
+            RewriteThePlugin($"RewrittenWhileHeld{++rewrites}");
+            throw gateTimedOut;
+        };
+    }
+
+    [Theory]
+    [InlineData("a named change")]
+    [InlineData("a check of the disk")]
+    public async Task AChangeWhoseOwedReadFindsTheIndexBusyAgain_Fails_SayingAnotherWriteHeldIt(string change)
+    {
+        _notifications.OnPublish = AWriteHoldingTheIndexForEachReadOfAFreshRewrite();
+        RewriteThePlugin("WrittenByAnotherTool");
+
+        var unread = await Changes[change](_index, Plugin);
+
+        Assert.Contains("Another write held the record index", unread, StringComparison.Ordinal);
+        FailedSayingAnotherWriteHeldTheIndex(_index.Status);
+    }
 }
 
 public sealed class GuardedReadRefusalTests
