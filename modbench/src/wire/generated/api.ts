@@ -201,6 +201,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/build/read-back-source": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description After a build's command step, reads back the plugin source the mod's source folder holds, as the mod's, and answers once the record index holds it, so the next step sees what the step's program wrote. The failure says why it does not hold it. */
+        post: operations["ReadBackBuildSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/version-in-git": {
         parameters: {
             query?: never;
@@ -2109,6 +2126,10 @@ export interface components {
             /** Format: int64 */
             version: number;
         };
+        ReadBackSourceRequest: {
+            mod: string;
+            sourceFolder: string;
+        };
         /** @enum {string} */
         ReadStage: "NotReadYet" | "Read" | "FirstReadFailed" | "ShowingLastGoodRead";
         RebuildIndexRequest: {
@@ -2337,6 +2358,9 @@ export interface components {
         SourceRange: {
             start: components["schemas"]["SourcePosition"];
             end: components["schemas"]["SourcePosition"];
+        };
+        SourceReadBack: {
+            failure?: string | null;
         };
         StampedFile: {
             path: string;
@@ -2877,6 +2901,48 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    ReadBackBuildSource: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadBackSourceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceReadBack"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -210,10 +210,10 @@ describe('the agent server, running a gesture', () => {
   });
 
   it('answers a refused deploy with its refusal', async () => {
-    fired.outcome = { applied: false, refusal: 'No deployment folder: set modbench.deployment.folder.' };
+    fired.outcome = { applied: false, refusal: 'No deployment folder: set modbench.deployment.folder in the workspace settings.' };
     const { client } = await served();
 
-    expect(await call(client, 'instance_deploy', {})).toEqual({ isError: true, text: JSON.stringify({ refusal: 'No deployment folder: set modbench.deployment.folder.' }) });
+    expect(await call(client, 'instance_deploy', {})).toEqual({ isError: true, text: JSON.stringify({ refusal: 'No deployment folder: set modbench.deployment.folder in the workspace settings.' }) });
   });
 
   it('refuses in part, answering what landed and what was refused and why, in the Output and in no notification', async () => {

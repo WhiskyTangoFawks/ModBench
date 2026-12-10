@@ -23,7 +23,7 @@ type QueryMethod =
   | 'getContainerChildren' | 'setFilter' | 'clearFilter' | 'getActiveFilter' | 'getFilterCleared' | 'getPluginsIndexing';
 
 type CommandMethod =
-  | 'createPlugin' | 'getRenameSourceChanges' | 'getSourceFolderMoveChanges' | 'followSourceFolderMove' | 'rebuildIndex' | 'versionInGit' | 'build' | 'cloneSubmodules' | 'setPluginFileFlags' | 'getCreateChanges' | 'getDeleteChanges'
+  | 'createPlugin' | 'getRenameSourceChanges' | 'getSourceFolderMoveChanges' | 'followSourceFolderMove' | 'rebuildIndex' | 'versionInGit' | 'build' | 'readBackSource' | 'cloneSubmodules' | 'setPluginFileFlags' | 'getCreateChanges' | 'getDeleteChanges'
   | 'getCopyChanges' | 'decompile' | 'decompileAndRepair';
 
 // Homomorphic over `MEditClient`'s own keys, so indexing either by a generic `K` below — read or
@@ -380,6 +380,10 @@ export class InMemoryMEditClient implements MEditClient {
   }
   build(...args: Parameters<MEditClient['build']>): ReturnType<MEditClient['build']> {
     return this.command('build', args);
+  }
+
+  readBackSource(...args: Parameters<MEditClient['readBackSource']>): ReturnType<MEditClient['readBackSource']> {
+    return this.command('readBackSource', args);
   }
 
   cloneSubmodules(...args: Parameters<MEditClient['cloneSubmodules']>): ReturnType<MEditClient['cloneSubmodules']> {
