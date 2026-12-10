@@ -83,23 +83,24 @@ async function readMod(
   };
 }
 
-// The hashes a folder's manifest records; none when it cannot be read, which updateMod refuses.
-async function linesRecordedIn(folder: string): Promise<readonly HashedPath[]> {
+// The hashes a folder's manifest records of `paths`; none when it cannot be read, which updateMod refuses.
+async function linesRecordedIn(folder: string, paths: readonly string[]): Promise<readonly HashedPath[]> {
   const recorded = await heldManifestIn(folder);
-  return recorded === undefined || 'why' in recorded ? [] : recordedHashes(recorded);
+  return recorded === undefined || 'why' in recorded ? [] : recordedHashes(recorded, paths);
 }
 
 // A source folder's files by the bytes each holds and those its manifest records, as restore finds them, so a file edited
 // since the build is found as the game file it was.
 async function sourceFolderOf(adapter: Adapter, mod: string, folder: string): Promise<SourceFolder | { refusal: string }> {
   const modFolder = await adapter.modFolderPath(mod);
-  const built = modFolder === undefined ? undefined : await heldManifestIn(modFolder);
-  if (modFolder === undefined || built === undefined) return { files: [], built: undefined };
+  if (modFolder === undefined) return { refusal: 'its name gives it no folder' };
+  const built = await heldManifestIn(modFolder);
+  if (built === undefined) return { files: [], built: undefined };
   if ('why' in built) return { refusal: `in its mod folder, ${built.why}` };
   try {
     const value = await adapter.unheldFolderValue(folder);
     const held = [...value.files.values()].flatMap(({ path, read }) => (read.kind === 'read' ? [{ path, hash: read.answer.hash }] : []));
-    return { files: [...held, ...await linesRecordedIn(folder)], built: { folder: modFolder, manifest: built } };
+    return { files: [...held, ...await linesRecordedIn(folder, [...value.files.values()].map(({ path }) => path))], built: { folder: modFolder, manifest: built } };
   } catch (err) {
     return { refusal: `a file could not be read: ${errorMessage(err)}` };
   }

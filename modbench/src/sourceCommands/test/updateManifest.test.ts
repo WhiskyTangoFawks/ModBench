@@ -608,14 +608,18 @@ describe('update manifest', () => {
     const gameNamed: Manifest = { ...EMPTY, packages: [{ kind: 'gameFolder' }], files: holding({ 'meshes/vanilla.nif': HZ }) };
 
     it.each([
-      ['records a file whose bytes the game holds', HZ, gameNamed],
-      ['leaves out a file at a game file\'s path while no file takes the game\'s bytes and its manifest names no game folder', HB, EMPTY],
-    ])('%s in its source folder, git ignoring it (The manifest, story 13)', async (_case, bytes, recorded) => {
-      const { update } = await among({}, vanillaTaken(), { 'plugin.json': HX, 'meshes/vanilla.nif': bytes }, { 'meshes/vanilla.nif': HZ });
+      ['records a file in its source folder whose bytes the game holds, git ignoring it', HZ, undefined, gameNamed],
+      ['leaves out a file in its source folder at a game file\'s path while no file takes the game\'s bytes and its manifest names no game folder, git ignoring it', HB, undefined, EMPTY],
+      ['drops the game folder its manifest names once the file it recorded is gone (Update manifest, stories 2 and 7)', undefined, gameNamed, EMPTY],
+    ])('%s, and an update again writes nothing (The manifest, story 13)', async (_case, bytes, held, recorded) => {
+      const { update } = await among({}, vanillaTaken(), { 'plugin.json': HX, ...bytes === undefined ? {} : { 'meshes/vanilla.nif': bytes } }, { 'meshes/vanilla.nif': HZ });
+      if (held !== undefined) await writeManifestIn(SOURCE(), held);
 
       await update([], {}, false, ['ModB']);
+      const first = await heldIn(SOURCE());
+      const again = await update([], {}, false, ['ModB']);
 
-      expect(await heldIn(SOURCE())).toEqual(recorded);
+      expect([first, again.landed.map(({ manifestWritten }) => manifestWritten)]).toEqual([recorded, [false]]);
     });
 
     it('keeps the game folder its manifest names, and the file at its path edited in place, git ignoring it (Update manifest, story 7; The manifest, story 13)', async () => {
@@ -648,6 +652,7 @@ describe('update manifest', () => {
       });
 
       it.each([
+        ['its name gives it no folder', () => ({ modFolderPath: () => Promise.resolve(undefined) }), 'its name gives it no folder'],
         ['git cannot list its source folder', () => ({ unheldFolderValue: () => Promise.reject(new Error('fatal: not a git repository')) }), 'a file could not be read: fatal: not a git repository'],
         ['its mod folder\'s manifest can no longer be read once the update began', () => ({
           gameRelease: async () => {

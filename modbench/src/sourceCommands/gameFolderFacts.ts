@@ -45,8 +45,8 @@ export interface SourceFolder { readonly files: readonly HashedPath[]; readonly 
 
 type GameFilesTaken = Awaited<ReturnType<InstanceAdapter['gameFilesTakenBy']>>;
 
-/** The hash `manifest` records of each of `paths`, every line when none is given. */
-export const recordedHashes = (manifest: Pick<Manifest, 'files'>, paths: readonly string[] = [...manifest.files.keys()]): HashedPath[] => paths.flatMap((path) => {
+/** The hash `manifest` records of each of `paths`. */
+export const recordedHashes = (manifest: Pick<Manifest, 'files'>, paths: readonly string[]): HashedPath[] => paths.flatMap((path) => {
   const hash = manifest.files.get(path);
   return typeof hash === 'string' ? [{ path, hash }] : [];
 });
