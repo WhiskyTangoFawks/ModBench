@@ -56,7 +56,8 @@ public sealed class DecompileAndRepairPluginHandlerTests : IDisposable
         Assert.True(TreeHolds(_sourceMod, "HEAD~1", fixture.Diagnosis), "no placeholder names the diagnosis");
         Assert.Contains(fixture.Change.Require(), Git(_sourceMod, "log", "-1", "--format=%B"), StringComparison.Ordinal);
         AssertTheRepairChangesOnlyThePlaceholders(_sourceMod);
-        Assert.Empty(Git(_sourceMod, "status", "--porcelain"));
+        // The fixture's source folder is its mod folder, where the plugin file stays untracked.
+        Assert.Empty(Git(_sourceMod, "status", "--porcelain", "--", "plugin-source"));
         await AssertCompilesAsync(plugin);
     }
 
