@@ -3,7 +3,8 @@ import type { DeploymentFolderSetting, LoadOrderToDeploy } from '../deploy';
 
 export const NOT_IN_GAME = { gameFolderOverlapping: (folder: string) => Promise.resolve(folder.startsWith('/games/Fallout4') || folder === '/games' ? '/games/Fallout4' : undefined) };
 export const NO_MOVES = { moveIntoOverwrite: () => Promise.resolve(undefined), ...NOT_IN_GAME };
-export const SETTING_ID = 'modbench.deployment.folder';
+const SETTING_ID = 'modbench.deployment.folder';
+export const NO_FOLDER = `No deployment folder: set ${SETTING_ID} in the workspace settings.`;
 export const FILES: FileTheGameGets[] = [{ relativePath: 'a.esp', winner: '/instance/mods/Mod/a.esp' }];
 export const LOAD: LoadOrderToDeploy = { files: FILES, plugins: [], gameName: 'Fallout 4' };
 
