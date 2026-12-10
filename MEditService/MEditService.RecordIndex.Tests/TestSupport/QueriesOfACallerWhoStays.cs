@@ -45,6 +45,9 @@ internal static class QueriesOfACallerWhoStays
     internal static Answer<IReadOnlyList<RecordTypeChoice>?, IndexRefused> GetChildRecordTypes(this IQueries queries, PluginAddress plugin, string formKey) =>
         queries.GetChildRecordTypes(plugin, formKey, CancellationToken.None);
 
+    internal static Answer<IReadOnlyList<RecordAt>, IndexRefused> GetContainers(this IQueries queries, IReadOnlyCollection<RecordAt> copies) =>
+        queries.GetContainers(copies, CancellationToken.None);
+
     internal static Answer<IReadOnlyList<ReferenceResult>, IndexRefused> GetReferencesInActiveOrCompiledPlugins(this IQueries queries, string targetFormKey) =>
         queries.GetReferencesInActiveOrCompiledPlugins(targetFormKey, CancellationToken.None);
 
