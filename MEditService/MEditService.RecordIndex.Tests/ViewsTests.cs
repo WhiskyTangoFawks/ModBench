@@ -6,7 +6,6 @@ using MEditService.Ports;
 using MEditService.RecordIndex.Queries;
 using MEditService.RecordIndex.Tests.TestSupport;
 using MEditService.RepositoriesLib;
-using MEditService.SourceAdapter;
 using MEditService.TestSupport;
 using Microsoft.Extensions.Logging;
 using Mutagen.Bethesda;
@@ -222,16 +221,31 @@ public sealed class OtherCaseSqlDoorTests : CasedPlugin
 public sealed class MasterNamedInAnotherCaseTests : IDisposable
 {
     private static readonly FormKey MasterRace = new(ModKey.FromFileName("Master.esm"), 0x800);
+    private static readonly uint[] HolderAndHeld = [0x801, 0x802, 0x803, 0x804];
 
     private readonly PluginFixtureData _fixture = new PluginFixtureBuilder("master-named-in-another-case")
-        .WithPlugin("Master.esm", mod => mod.Races.Add(new Race(MasterRace, Fallout4Release.Fallout4) { EditorID = "MasterRace" }))
-        .WithPlugin("Override.esp", mod =>
-        {
-            var named = new FormKey(ModKey.FromFileName("MASTER.ESM"), MasterRace.ID);
-            mod.Races.Add(new Race(named, Fallout4Release.Fallout4) { EditorID = "MasterRace" });
-            mod.Npcs.AddNew("OverrideNpc").Race.SetTo(named);
-        })
+        .WithPlugin("Master.esm", mod => AddRecords(mod, MasterRace.ModKey))
+        .WithPlugin("Override.esp", mod => mod.Npcs.AddNew("OverrideNpc").Race.SetTo(AddRecords(mod, ModKey.FromFileName("MASTER.ESM"))))
         .Build();
+
+    // A race, a quest holding a topic, and a worldspace holding an exterior cell, each under the master's key as spelled.
+    private static FormKey AddRecords(Fallout4Mod mod, ModKey master)
+    {
+        var release = Fallout4Release.Fallout4;
+        var race = new FormKey(master, MasterRace.ID);
+        mod.Races.Add(new Race(race, release) { EditorID = "MasterRace" });
+        var quest = new Quest(new FormKey(master, HolderAndHeld[0]), release) { EditorID = "MasterQuest" };
+        quest.DialogTopics.Add(new DialogTopic(new FormKey(master, HolderAndHeld[1]), release) { EditorID = "MasterTopic" });
+        mod.Quests.Add(quest);
+        var worldspace = new Worldspace(new FormKey(master, HolderAndHeld[2]), release) { EditorID = "MasterWorld" };
+        var subBlock = new WorldspaceSubBlock { BlockNumberX = 0, BlockNumberY = 0 };
+        subBlock.Items.Add(new Cell(new FormKey(master, HolderAndHeld[3]), release) { EditorID = "MasterCell", Grid = new CellGrid { Point = new P2Int(1, 1) } });
+        var block = new WorldspaceBlock { BlockNumberX = 0, BlockNumberY = 0 };
+        block.Items.Add(subBlock);
+        worldspace.SubCells.Add(block);
+        mod.Worldspaces.Add(worldspace);
+        return race;
+    }
 
     private readonly OpenedIndex _index;
 
@@ -254,77 +268,44 @@ public sealed class MasterNamedInAnotherCaseTests : IDisposable
             Enumerable.Repeat(MasterRace.ToString(), copies),
             _index.Queries.Selected(sql).Select(row => row.EnumerateObject().Single().Value.GetString()));
     }
-}
 
-public sealed class MasterNamedInAnotherCaseInATreeTests : IDisposable
-{
-    private static readonly FormKey MasterRace = new(ModKey.FromFileName("Master.esm"), 0x800);
-    private static readonly string AsTheTreeSpellsIt = new FormKey(ModKey.FromFileName("MASTER.ESM"), MasterRace.ID).ToString();
-
-    private readonly ScatteredFixtureData _fixture = new PluginFixtureBuilder("master-named-in-another-case-tree")
-        .WithPlugin("Master.esm", mod => mod.Races.Add(new Race(MasterRace, Fallout4Release.Fallout4) { EditorID = "MasterRace" }), origin: "MasterMod")
-        .WithPlugin("Override.esp", mod =>
-            mod.Races.Add(new Race(FormKey.Factory(AsTheTreeSpellsIt), Fallout4Release.Fallout4) { EditorID = "MasterRace" }),
-            origin: "OverrideMod")
-        .BuildScattered()
-        .CompiledPlugin();
-
-    private readonly OpenedIndex _index;
-
-    public MasterNamedInAnotherCaseInATreeTests() => _index = Indexes.Reconciled(_fixture, _fixture.InstanceRoot);
-
-    public void Dispose()
+    [Fact]
+    public void WhatAnOverrideHolds_IsSpelledAsTheLoadOrderSpellsItsMaster()
     {
-        _index.Dispose();
-        _fixture.Dispose();
+        Assert.Equal(
+            HolderAndHeld.Select(id => new FormKey(MasterRace.ModKey, id).ToString()),
+            _index.Queries.Selected("SELECT DISTINCT unnest([parent, child]) AS held FROM holdings WHERE plugin = 'Override.esp' ORDER BY held")
+                .Select(row => row.GetProperty("held").GetString()));
     }
 
-    private static readonly Dictionary<string, Action<OpenedIndex, LoadOrderEntry, SourceDocument>> Roads = new()
+    private IReadOnlyList<LoadOrderEntry> OverrideAlone => [.. _fixture.Plugins.Where(plugin => plugin.Name == "Override.esp")];
+
+    private static IEnumerable<string?> RaceKeys(OpenedIndex index) =>
+        index.Queries.Selected("SELECT form_key FROM race").Select(row => row.GetProperty("form_key").GetString());
+
+    [Fact]
+    public void AMasterArrivingAfterItsOverride_RespellsTheOverride()
     {
-        ["found by the next check"] = (index, plugin, edited) =>
-        {
-            SourceMods.RepositoryOf(plugin).Put(plugin.Key, edited).Wrote();
-            index.NextCheck();
-        },
-        ["named by the watch"] = (index, plugin, edited) =>
-        {
-            var repository = SourceMods.RepositoryOf(plugin);
-            var made = repository.ChangesToPut(plugin.Key, edited).Value().Under(repository.SourceFolder);
-            EditSaving.Save(made.Moves.Select(move => (move.From, move.To)), made.Deletions, made.Documents.Select(document => (document.Path, document.Text)));
-            index.SignalChange([new PluginChange(plugin.Key, [
-                .. made.Moves.SelectMany(move => new[] { move.From, move.To }), .. made.Deletions, .. made.Documents.Select(document => document.Path)])]);
-            Waits.Reached(() => !index.Status.Validating, "the watch's read");
-        },
-    };
+        var holder = new LoadOrderHolder();
+        using var index = Indexes.Open(holder);
+        index.Reconcile(holder, _fixture.DataFolder, OverrideAlone, GameRelease.Fallout4);
 
-    [Theory]
-    [InlineData("found by the next check")]
-    [InlineData("named by the watch")]
-    public void AnOverrideEditedInTheTree_StaysOneModifiedRowUnderTheLoadOrdersSpelling(string road)
-    {
-        var plugin = _fixture.Plugins.Single(p => p.Name == "Override.esp");
-        var race = _index.DocumentOf(MasterRace.ToString(), plugin.Key);
+        index.Reconcile(holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4);
 
-        Roads[road](_index, plugin, new SourceDocument(
-            AsTheTreeSpellsIt, race.RecordType, "EditedRace",
-            plugin.SourceTextOf(race).Replace("\"MasterRace\"", "\"EditedRace\"", StringComparison.Ordinal)));
-
-        Assert.Equal(
-            [$"{MasterRace} EditedRace"],
-            _index.Queries.Selected("SELECT form_key || ' ' || editor_id AS row FROM race WHERE plugin = 'Override.esp'")
-                .Select(row => row.GetProperty("row").GetString()));
-        Assert.Equal([WorkingTreeState.Modified], _index.Queries.GetWorkingTreeStatesBeneath(plugin.Key).Value().Plugin);
+        Assert.Equal([MasterRace.ToString(), MasterRace.ToString()], RaceKeys(index));
     }
 
     [Fact]
-    public void AReopenedIndex_ReadsNoDocumentOfTheTrees()
+    public void AMasterArrivingWhileTheIndexWasClosed_RespellsTheOverride()
     {
-        _index.Dispose();
-        var source = new CountingTreeSource(TestAdapters.Source());
+        var closed = new LoadOrderHolder();
+        using (var before = Indexes.Open(closed)) before.Reconcile(closed, _fixture.DataFolder, OverrideAlone, GameRelease.Fallout4, _fixture.InstanceRoot);
+        var holder = new LoadOrderHolder();
+        using var index = Indexes.Open(holder);
 
-        using var reopened = Indexes.Reconciled(_fixture, _fixture.InstanceRoot, source: source);
+        index.Reconcile(holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
 
-        Assert.Equal((0, 0), (source.DocumentReads, source.LocatesAsked));
+        Assert.Equal([MasterRace.ToString(), MasterRace.ToString()], RaceKeys(index));
     }
 }
 

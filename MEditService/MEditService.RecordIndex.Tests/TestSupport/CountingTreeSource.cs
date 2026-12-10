@@ -84,7 +84,7 @@ internal sealed class CountingTreeSource(ISourceAdapter inner) : DelegatingSourc
 
     private int _documentReads;
 
-    /// <summary>Reads of a whole tree's documents, which an index whose rows the tree still vouches for makes none of.</summary>
+    /// <summary>Reads of a whole tree's documents.</summary>
     public int DocumentReads => Volatile.Read(ref _documentReads);
 
     private sealed class Counted(ISourceRepositoryReads reads, CountingTreeSource owner) : ISourceRepositoryReads

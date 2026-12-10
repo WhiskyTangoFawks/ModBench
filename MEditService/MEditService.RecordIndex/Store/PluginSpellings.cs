@@ -14,7 +14,6 @@ internal sealed class PluginSpellings
 
     private readonly Dictionary<string, string>.AlternateLookup<ReadOnlySpan<char>> _spelled;
 
-    // The first spelling of a name wins.
     public PluginSpellings(IEnumerable<string> names)
     {
         var spelled = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -26,6 +25,12 @@ internal sealed class PluginSpellings
         IsIdAndColon(formKey, 0) && Respelling(formKey.AsSpan(IdAndColon)) is { } name
             ? string.Concat(formKey.AsSpan(0, IdAndColon), name)
             : formKey;
+
+    public List<string> Names(IEnumerable<string> names) => [.. names.Select(name => Respelling(name) ?? name)];
+
+    /// <summary>Whether a name rows spelled as <paramref name="spelled"/> is spelled otherwise now.</summary>
+    public bool Moved(IReadOnlyList<string> spelled, IEnumerable<string> names) =>
+        Names(names).Exists(now => spelled.Any(then => then.Equals(now, StringComparison.OrdinalIgnoreCase) && !then.Equals(now, StringComparison.Ordinal)));
 
     public PluginDocument Of(PluginDocument document) => KeysOf(document) with { Text = Text(document.Text) };
 

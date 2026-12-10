@@ -64,7 +64,7 @@ internal sealed class Projector(
 
     private IReadOnlyList<string> LearnedFrom(PluginAddress key, IReadOnlyDictionary<string, RecordChange> changes)
     {
-        var learned = Spelled(changes.Select(change => KeyValuePair.Create(change.Key, StateOf(change.Value))));
+        var learned = AsTheRowsSpell(changes.Select(change => KeyValuePair.Create(change.Key, StateOf(change.Value))));
         var differing = KeysDiffering(index.HeldWorkingTreeStates(key), learned).ToList();
         if (differing.Count == 0) return [];
 
@@ -93,7 +93,7 @@ internal sealed class Projector(
         if (!repository.ReadFiles(key, files, written).Holds(out var read, out _) || read is null) return false;
         if (AsRead(key, read)) return true;
         if (!repository.ChangedSinceLastCommitIn(key, files, written).Holds(out var changedIn, out _)) return false;
-        var changes = Spelled(changedIn);
+        var changes = AsTheRowsSpell(changedIn);
 
         _matched.TryRemove(key, out _);
         // A record whose row says the last commit holds it, which no named file held there, came from a file no change named.
@@ -130,8 +130,7 @@ internal sealed class Projector(
         return [.. moved.Select(row => row.FormKey)];
     }
 
-    // The source's keys as the rows spell them.
-    private Dictionary<string, T> Spelled<T>(IEnumerable<KeyValuePair<string, T>> bySourceKey)
+    private Dictionary<string, T> AsTheRowsSpell<T>(IEnumerable<KeyValuePair<string, T>> bySourceKey)
     {
         var spellings = index.Spellings;
         var byKey = new Dictionary<string, T>(StringComparer.Ordinal);
@@ -301,7 +300,7 @@ internal sealed class Projector(
     private ValidationReport Reconcile(
         RegisteredPlugin plugin, RecordStamps stamps, FilesStamp repository, Dictionary<string, string> heldStamps)
     {
-        var onDisk = Spelled(stamps.ByFormKey);
+        var onDisk = AsTheRowsSpell(stamps.ByFormKey);
         var key = plugin.Key;
         // A document the record index never saw moves which records the plugin has, which only a rebuild
         // expresses; the report names the records gained.
