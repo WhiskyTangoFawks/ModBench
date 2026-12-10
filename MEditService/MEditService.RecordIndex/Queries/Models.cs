@@ -152,6 +152,9 @@ public record RecordCopy(string FormKey, PluginAddress Plugin, string? DocumentT
 /// no plugin of the stack holds has no copy.</summary>
 public sealed record RecordCopyStates(string FormKey, IReadOnlyList<CopyState> Copies);
 
+/// <summary>Every active plugin that holds a copy of the record.</summary>
+public sealed record RecordHolders(string FormKey, IReadOnlyList<PluginAddress> Holders);
+
 public sealed record CopyState(PluginAddress Plugin, ConflictThis? ConflictThis);
 
 /// <summary>A copy whose text names a plugin, and whether its plugin has plugin source, which a rename can change.</summary>
