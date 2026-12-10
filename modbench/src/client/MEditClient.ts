@@ -357,7 +357,7 @@ export interface MEditClient {
   // filter, active filter). A read answers its value, or a ReadFailed (ADR-0019).
   getPlugins(plugins?: readonly PluginAddress[], token?: ReadCancellation): Promise<PluginMetadata[] | ReadFailed>;
   getDiagnoses(token?: ReadCancellation): Promise<PluginDiagnosisReport[] | ReadFailed>;
-  /** Each plugin, as asked and in the order asked, with whether mEdit holds it as on disk. */
+  /** Of each plugin asked, whether mEdit holds it as on disk (ADR-0003). */
   getPluginIndexing(plugins: readonly PluginAddress[], token?: ReadCancellation): Promise<PluginIndexedState[] | ReadFailed>;
   // Fails while mEdit has not finished indexing: a plugin it has not reached would read as clean.
   // Named `keys`, only those records are asked of; an answer that changes nothing is the answer last given, the same object.

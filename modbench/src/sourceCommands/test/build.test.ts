@@ -715,6 +715,20 @@ describe('sourceCommands build, between mods', () => {
     });
   });
 
+  it('ends the wait at once, naming the plugin, when mEdit\'s answer leaves one out', async () => {
+    const { client, built } = buildingModBThenModA(modBHoldsPlugins);
+    client.setQueryAnswer('getPluginIndexing', [{ plugin: B_ESP, state: 'AsOnDisk' }]);
+
+    const outcome = built();
+    await settled(() => { expect(builtMods(client)).toEqual(['ModB']); });
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    expect(await outcome).toEqual({
+      landed: [landedOf('ModB')],
+      refused: [{ item: 'ModA', reason: 'was not built: ModB\'s plugin B2.esp (mEdit gave no answer for it)' }],
+    });
+  });
+
   it('ends the wait at once, with mEdit\'s reason, for a plugin mEdit failed to read beside one it holds', async () => {
     const { client, built } = buildingModBThenModA(modBHoldsPlugins);
     client.setQueryAnswer('getPluginIndexing', [{ plugin: B_ESP, state: 'ReadFailed', reason: 'B.esp is not a plugin.' }, { plugin: B2_ESP, state: 'AsOnDisk' }]);
