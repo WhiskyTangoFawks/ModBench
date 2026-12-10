@@ -981,6 +981,54 @@ public sealed class ChangesToAPluginNamedInAnotherCaseTests : TreeOfAPluginNamed
 
         Assert.Contains(weaponBody, TreeDocuments.Of(Repository, AsTreeNamesIt).Select(document => document.Body));
     }
+
+    [Fact]
+    public void APutOfARecordWhoseFormKeySpellsThePluginInAnotherCase_RewritesItsDocument()
+    {
+        const string renamed = "{\n  \"FormKey\": \"000800:FIXTURE.ESP\",\n  \"EditorID\": \"FixtureNpc\",\n  \"Name\": \"Renamed\"\n}";
+
+        Repository.Put(AsTreeNamesIt, new SourceDocument("000800:FIXTURE.ESP", "npc_", "FixtureNpc", renamed)).Wrote();
+
+        var npc = Path.Combine(_modFolder, NpcDocument);
+        Assert.Equal([(npc, renamed)], Directory.EnumerateFiles(Path.GetDirectoryName(npc).Require()).Select(file => (file, File.ReadAllText(file))));
+    }
+
+    [Fact]
+    public void APutOfAContainerWhoseFormKeySpellsThePluginInAnotherCase_RewritesItsDocument()
+    {
+        Repository.Put(AsTreeNamesIt, new SourceDocument("000A00:Fixture.esp", "cell", "SomeCell", CellBody("000A00:Fixture.esp"))).Wrote();
+        var cell = Directory.GetDirectories(_modFolder, "SomeCell - *", SearchOption.AllDirectories).Single();
+
+        Repository.Put(AsTreeNamesIt, new SourceDocument("000A00:FIXTURE.ESP", "cell", "SomeCell", CellBody("000A00:FIXTURE.ESP"))).Wrote();
+
+        Assert.Equal(
+            [(cell, CellBody("000A00:FIXTURE.ESP"))],
+            Directory.GetDirectories(Path.GetDirectoryName(cell).Require())
+                .Select(directory => (directory, File.ReadAllText(PluginSourceRoot.ContainerDocument(directory)))));
+    }
+
+    [Fact]
+    public void ADocumentWhoseFormKeySpellsThePluginInAnotherCaseThanItsName_IsNoMisplacedFile()
+    {
+        var recased = RecordTextCodec.SerializeToText(
+            new Npc(FormKey.Factory("000800:FIXTURE.ESP"), Fallout4Release.Fallout4) { EditorID = "FixtureNpc" }, GameRelease.Fallout4);
+        Repository.Put(AsTreeNamesIt, new SourceDocument("000800:FIXTURE.ESP", "npc_", "FixtureNpc", recased)).Wrote();
+
+        Assert.DoesNotContain(Repository.StampsOf(AsTreeNamesIt).Problems, problem => problem.SourceRelativePath == NpcDocument);
+    }
+
+    [Fact]
+    public void TwoDocumentsWhoseNamesSpellOneFormKeysPluginInTwoCases_CollideOnIt()
+    {
+        File.WriteAllText(
+            Path.Combine(Path.GetDirectoryName(Path.Combine(_modFolder, NpcDocument)).Require(), "Other - 000800_FIXTURE.esp.json"),
+            NpcBody);
+
+        Assert.Equal(["000800:Fixture.esp"], Repository.TreeOf(AsTreeNamesIt).Value().CollidingFormKeys([FormKey.Factory(NpcFormKey)]).Value());
+    }
+
+    private static string CellBody(string formKey) =>
+        $"{{\n  \"FormKey\": \"{formKey}\",\n  \"EditorID\": \"SomeCell\"\n}}";
 }
 
 public sealed class CellChangesInAWorldspaceTests : SourceModOfAWorldspace

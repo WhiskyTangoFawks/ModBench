@@ -210,10 +210,11 @@ internal sealed class SourceRepositoryLocator(string sourceFolder, GameRelease r
     }
 
     // Each entry under its leaf's name tail, whole or after an " - ", so a FormKey finds its entries without a scan of the listing.
+    // A tail matches without case, as Mutagen's ModKey compares a FormKey's plugin.
     private Dictionary<string, List<string>> EntriesByTail(string sourceRoot)
     {
         if (_entriesByTail.TryGetValue(sourceRoot, out var cached)) return cached;
-        var byTail = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var byTail = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         void Add(string tail, string entry)
         {
             if (!byTail.TryGetValue(tail, out var entries)) byTail[tail] = entries = [];
