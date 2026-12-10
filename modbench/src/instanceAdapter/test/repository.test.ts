@@ -1395,16 +1395,23 @@ describe('the MO2 adapter\'s submodules', () => {
     expect(await runsFinding(5)).toBe(await runsFinding(2));
   });
 
-  it('reads the submodules once for every mod that asks at the same time', async () => {
+  it('reads the submodules once for every mod that asks at the same time, once the index and .gitmodules have settled', async () => {
     const adapter = await holding(['branch=main']);
+    const runsAskingThrice = async (): Promise<number> => {
+      spawns.mockClear();
+      const answers = await Promise.all(['Mod Source', 'Mod Source', 'Other'].map((name) => adapter.submodule(name)));
+      expect(answers.map((answer) => 'pin' in answer)).toEqual([true, true, false]);
+      return gitRuns().length;
+    };
     spawns.mockClear();
     await adapter.submodule('Mod Source');
     const once = gitRuns().length;
-    spawns.mockClear();
 
-    const answers = await Promise.all(['Mod Source', 'Mod Source', 'Other'].map((name) => adapter.submodule(name)));
+    const unsettled = await runsAskingThrice();
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + HOUR_MS });
+    const settled = await runsAskingThrice().finally(() => vi.useRealTimers());
 
-    expect([gitRuns().length, answers.map((answer) => 'pin' in answer)]).toEqual([once, [true, true, false]]);
+    expect([unsettled, settled]).toEqual([3 * once, once]);
   });
 });
 

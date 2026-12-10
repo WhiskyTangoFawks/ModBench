@@ -48,7 +48,7 @@ interface Kept<T> {
 
 /** What git answers from the index and .gitmodules, kept under its `key` while both keep their stamps and its `version`
  *  stays. A key keeps its latest version only. A failed read, or one `keeps` refuses, is not kept. A caller that asks
- *  while a read under the same stamps and version runs shares it. */
+ *  while a read runs under the same version and stamps, settled before it began, shares it (ADR-0003). */
 export function keptByIndex<T>(keeps: (value: T) => boolean = () => true): (repository: string, key: string, read: () => Promise<T>, version?: string) => Promise<T> {
   const kept = new Map<string, Kept<T>>();
   const reading = new Map<string, Kept<Promise<T>>>();
@@ -62,11 +62,12 @@ export function keptByIndex<T>(keeps: (value: T) => boolean = () => true): (repo
     const running = reading.get(where);
     if (holds(running, version, stamps)) return running.value;
     const readFromMs = Date.now();
+    const settled = stamps.every((stamp) => stamp === undefined || settledBefore(stamp, readFromMs));
     const value = read();
-    reading.set(where, { version, stamps, value });
+    if (settled) reading.set(where, { version, stamps, value });
     try {
       const answer = await value;
-      if (keeps(answer) && stamps.every((stamp) => stamp === undefined || settledBefore(stamp, readFromMs))) kept.set(where, { version, stamps, value: answer });
+      if (keeps(answer) && settled) kept.set(where, { version, stamps, value: answer });
       else kept.delete(where);
       return answer;
     } finally {
