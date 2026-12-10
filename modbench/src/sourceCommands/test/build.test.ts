@@ -579,8 +579,10 @@ describe('sourceCommands build, between mods', () => {
   let root: string;
   let SOURCES: Record<string, string>;
   const ORDER = [{ kind: 'mod', name: 'ModA', enabled: true }, { kind: 'mod', name: 'ModB', enabled: true }] as const;
-  const NOT_YET = { state: 'NotYet' } as const;
-  const AS_ON_DISK = { state: 'AsOnDisk' } as const;
+  const B_ESP = { name: 'B.esp', origin: 'ModB' };
+  const B2_ESP = { name: 'B2.esp', origin: 'ModB' };
+  const NOT_YET = [{ plugin: B_ESP, state: 'NotYet' as const }, { plugin: B2_ESP, state: 'NotYet' as const }];
+  const AS_ON_DISK = [{ plugin: B_ESP, state: 'AsOnDisk' as const }, { plugin: B2_ESP, state: 'AsOnDisk' as const }];
 
   const buildingModBThenModA = (mods: ReturnType<typeof pluginFilesHeld>, loadOrderSnapshot: LoadOrderSnapshot = ORDER_SENT) => {
     const client = new InMemoryMEditClient();
@@ -591,7 +593,7 @@ describe('sourceCommands build, between mods', () => {
   };
   const builtMods = (client: InMemoryMEditClient): unknown[] => client.calls.filter((call) => call.method === 'build').map((call) => JSON.stringify(call.args[0]).match(/"name":"(\w+)"/)?.[1]);
   const askedOfMEdit = (client: InMemoryMEditClient): unknown[] => client.calls.filter((call) => call.method === 'getPluginIndexing').map((call) => call.args[0]);
-  const modBHoldsPlugin = pluginFilesHeld({ origin: { kind: 'mod', name: 'ModB' }, name: 'B.esp' });
+  const modBHoldsPlugins = pluginFilesHeld({ origin: { kind: 'mod', name: 'ModB' }, name: 'B.esp' }, { origin: { kind: 'mod', name: 'ModB' }, name: 'B2.esp' });
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), 'between-builds-'));
     SOURCES = { ModA: join(root, 'ModA'), ModB: join(root, 'Old ModB') };
@@ -611,30 +613,30 @@ describe('sourceCommands build, between mods', () => {
     ['a settled load order', (client: InMemoryMEditClient) => { holdsLoadOrder(client); }],
     ['a change it names in the record index', (client: InMemoryMEditClient) => { client.change([{ plugin: { name: 'B.esp', origin: 'ModB' } }]); }],
   ])('builds the next mod, with no recheck waited out, once mEdit tells %s and holds the plugins as they are on disk', async (_event, event) => {
-    const { client, built } = buildingModBThenModA(modBHoldsPlugin);
+    const { client, built } = buildingModBThenModA(modBHoldsPlugins);
     client.setQueryAnswer('getPluginIndexing', NOT_YET);
 
     const outcome = built();
-    await settled(() => { expect(askedOfMEdit(client)).toContainEqual({ name: 'B.esp', origin: 'ModB' }); });
+    await settled(() => { expect(askedOfMEdit(client)).toContainEqual([B_ESP, B2_ESP]); });
     client.setQueryAnswer('getPluginIndexing', AS_ON_DISK);
     event(client);
 
     expect(await outcome).toMatchObject({ landed: [{ mod: 'ModB' }, { mod: 'ModA' }], refused: [] });
   });
 
-  it.each<[string, ReturnType<typeof pluginFilesHeld>, boolean]>([
-    ['mEdit already holds the plugins as on disk', modBHoldsPlugin, true],
-    ['the built mod gives no plugin', pluginFilesHeld(), false],
+  it.each<[string, ReturnType<typeof pluginFilesHeld>, unknown[]]>([
+    ['mEdit already holds the plugins as on disk, asking of them in one call', modBHoldsPlugins, [[B_ESP, B2_ESP]]],
+    ['the built mod gives no plugin, asking nothing', pluginFilesHeld(), []],
   ])('builds the next mod at once when %s', async (_case, mods, asked) => {
     const { client, built } = buildingModBThenModA(mods);
     client.setQueryAnswer('getPluginIndexing', AS_ON_DISK);
 
     expect(await built()).toMatchObject({ landed: [{ mod: 'ModB' }, { mod: 'ModA' }] });
-    expect(askedOfMEdit(client).length > 0).toBe(asked);
+    expect(askedOfMEdit(client)).toEqual(asked);
   });
 
   it('asks nothing after the last mod, whether it is one of several or alone', async () => {
-    const { client, built } = buildingModBThenModA(modBHoldsPlugin);
+    const { client, built } = buildingModBThenModA(modBHoldsPlugins);
     client.setQueryAnswer('getPluginIndexing', NOT_YET);
 
     const alone = await built(['ModB']);
@@ -644,7 +646,7 @@ describe('sourceCommands build, between mods', () => {
   });
 
   it('waits past two minutes while mEdit still indexes the plugin, then builds the next mod', async () => {
-    const { client, built } = buildingModBThenModA(modBHoldsPlugin);
+    const { client, built } = buildingModBThenModA(modBHoldsPlugins);
     client.setQueryAnswer('getPluginIndexing', NOT_YET);
 
     const outcome = built();
@@ -664,7 +666,7 @@ describe('sourceCommands build, between mods', () => {
     ['refused', { failed: 'refused', refusal: 'mEdit cannot say yet.' }],
     ['no-load-order', { failed: 'no-load-order' }],
   ] as const)('keeps waiting while mEdit answers %s, a read not yet answerable', async (_kind, answer) => {
-    const { client, built } = buildingModBThenModA(modBHoldsPlugin);
+    const { client, built } = buildingModBThenModA(modBHoldsPlugins);
     client.setQueryAnswer('getPluginIndexing', answer);
 
     const outcome = built();
@@ -681,7 +683,7 @@ describe('sourceCommands build, between mods', () => {
   });
 
   it.each(['no-answer', 'timed-out', 'unreachable', 'unreadable', 'local'] as const)('refuses the mods after one whose plugin read failed as %s, naming why', async (failed) => {
-    const { client, built } = buildingModBThenModA(modBHoldsPlugin);
+    const { client, built } = buildingModBThenModA(modBHoldsPlugins);
     client.setQueryAnswer('getPluginIndexing', { failed, cause: 'mEdit cannot say.' });
 
     const outcome = built();
@@ -699,7 +701,7 @@ describe('sourceCommands build, between mods', () => {
     ['refuses it', { refusal: 'ModB has no mod folder.' }, 'ModB has no mod folder.'],
     ['holds none', undefined, 'mEdit was handed no load order'],
   ])('refuses the mods after one whose plugin mEdit has not indexed, naming why, when the instance %s to send', async (_case, snapshot, why) => {
-    const { client, built } = buildingModBThenModA(modBHoldsPlugin, () => snapshot);
+    const { client, built } = buildingModBThenModA(modBHoldsPlugins, () => snapshot);
     client.setQueryAnswer('getPluginIndexing', NOT_YET);
 
     const outcome = built();
@@ -713,9 +715,9 @@ describe('sourceCommands build, between mods', () => {
     });
   });
 
-  it('ends the wait at once, with mEdit\'s reason, for a plugin mEdit failed to read', async () => {
-    const { client, built } = buildingModBThenModA(modBHoldsPlugin);
-    client.setQueryAnswer('getPluginIndexing', { state: 'ReadFailed', reason: 'B.esp is not a plugin.' });
+  it('ends the wait at once, with mEdit\'s reason, for a plugin mEdit failed to read beside one it holds', async () => {
+    const { client, built } = buildingModBThenModA(modBHoldsPlugins);
+    client.setQueryAnswer('getPluginIndexing', [{ plugin: B_ESP, state: 'ReadFailed', reason: 'B.esp is not a plugin.' }, { plugin: B2_ESP, state: 'AsOnDisk' }]);
 
     const outcome = built();
     await settled(() => { expect(builtMods(client)).toEqual(['ModB']); });
@@ -723,7 +725,7 @@ describe('sourceCommands build, between mods', () => {
 
     expect(await outcome).toEqual({
       landed: [landedOf('ModB')],
-      refused: [{ item: 'ModA', reason: expect.stringContaining('plugin B.esp could not be read: B.esp is not a plugin.') as unknown }],
+      refused: [{ item: 'ModA', reason: 'was not built: ModB\'s plugin B.esp could not be read: B.esp is not a plugin.' }],
     });
   });
 });

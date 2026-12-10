@@ -158,11 +158,16 @@ public sealed class IndexedPluginApiTests(LoadedApiFixture<QueriedPluginsFixture
     }
 
     [Fact]
-    public async Task APluginTheRecordIndexHasRead_IsIndexedAsOnDisk()
+    public async Task OfThePluginsAsked_OneTheRecordIndexHasRead_IsIndexedAsOnDisk_AndOneItHoldsNot_IsNotYet()
     {
-        var indexed = await loaded.Client.GetFromJsonAsync<JsonElement>($"/plugins/{UserPlugin}/indexed-as-on-disk?origin={UserMod}");
+        var response = await loaded.Client.PostAsJsonAsync("/plugins/indexed-as-on-disk", new
+        {
+            plugins = new[] { new { name = UserPlugin, origin = UserMod }, new { name = "Absent.esp", origin = UserMod } },
+        });
 
-        Assert.Equal("AsOnDisk", indexed.GetProperty("state").GetString());
+        var indexed = (await response.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray()
+            .Select(plugin => (plugin.GetProperty("plugin").GetProperty("name").GetString(), plugin.GetProperty("state").GetString()));
+        Assert.Equal([(UserPlugin, "AsOnDisk"), ("Absent.esp", "NotYet")], indexed);
     }
 
     [Fact]

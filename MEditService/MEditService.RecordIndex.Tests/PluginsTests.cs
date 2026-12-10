@@ -197,23 +197,26 @@ public sealed class IndexedAsOnDiskTests
         using var index = Indexes.Open(holder);
         index.Reconcile(holder, data.DataFolder, data.Plugins, GameRelease.Fallout4, data.InstanceRoot);
         Assert.Contains(Patch, index.Status.IndexedPlugins);
-        Assert.Equal(PluginIndexing.AsOnDisk, index.Queries.GetPluginIndexedAsOnDisk(Patch).Value().State);
+        Assert.Equal(PluginIndexing.AsOnDisk, AsOnDisk(index, Patch).State);
 
         PluginBinaries.Rewrite(Path.Combine(data.DataFolder, "Patch.esp"), m => m.Npcs.AddNew("New"));
 
         Assert.Contains(Patch, index.Status.IndexedPlugins);
-        Assert.Equal(PluginIndexing.NotYet, index.Queries.GetPluginIndexedAsOnDisk(Patch).Value().State);
+        Assert.Equal(PluginIndexing.NotYet, AsOnDisk(index, Patch).State);
     }
 
     [Fact]
-    public void APluginTheIndexHoldsNoRowsFor_IsNotYet()
+    public void OfThePluginsAsked_OneTheIndexHoldsNoRowsFor_IsNotYet_BesideOneItHolds()
     {
         var holder = new LoadOrderHolder();
         using var data = new PluginFixtureBuilder("as-on-disk-none").WithPlugin("Patch.esp").Build();
         using var index = Indexes.Open(holder);
         index.Reconcile(holder, data.DataFolder, data.Plugins, GameRelease.Fallout4, data.InstanceRoot);
+        var other = new PluginAddress("Other.esp", PluginOrigin.DataDirectory);
 
-        Assert.Equal(PluginIndexing.NotYet, index.Queries.GetPluginIndexedAsOnDisk(new PluginAddress("Other.esp", PluginOrigin.DataDirectory)).Value().State);
+        var states = index.Queries.GetPluginsIndexedAsOnDisk([other, Patch]).Value();
+
+        Assert.Equal([(other, PluginIndexing.NotYet), (Patch, PluginIndexing.AsOnDisk)], states.Select(state => (state.Plugin, state.State)));
     }
 
     [Fact]
@@ -236,12 +239,12 @@ public sealed class IndexedAsOnDiskTests
         using var data = new PluginFixtureBuilder("as-on-disk-fixed").WithPlugin("Patch.esp", m => m.Npcs.AddNew("Broken")).Build();
         using var index = Indexes.Open(holder, new FailsToRead());
         index.Reconcile(holder, data.DataFolder, data.Plugins, GameRelease.Fallout4, data.InstanceRoot);
-        var failed = index.Queries.GetPluginIndexedAsOnDisk(Patch).Value();
+        var failed = AsOnDisk(index, Patch);
         Assert.Equal((PluginIndexing.ReadFailed, index.Status.Failures.Single().Reason), (failed.State, failed.Reason));
 
         PluginBinaries.Rewrite(Path.Combine(data.DataFolder, "Patch.esp"), m => m.Npcs.AddNew("Fixed"));
 
-        Assert.Equal(PluginIndexing.NotYet, index.Queries.GetPluginIndexedAsOnDisk(Patch).Value().State);
+        Assert.Equal(PluginIndexing.NotYet, AsOnDisk(index, Patch).State);
     }
 
     [Fact]
@@ -255,10 +258,10 @@ public sealed class IndexedAsOnDiskTests
         using var index = Indexes.Reconciled(fixture);
 
         PluginBinaries.Touch(mod.Path);
-        Assert.Equal(PluginIndexing.NotYet, index.Queries.GetPluginIndexedAsOnDisk(mod.Key).Value().State);
+        Assert.Equal(PluginIndexing.NotYet, AsOnDisk(index, mod.Key).State);
 
         index.NextCheckUntil(
-            () => index.Queries.GetPluginIndexedAsOnDisk(mod.Key).Value().State == PluginIndexing.AsOnDisk, "the rewritten binary as on disk");
+            () => AsOnDisk(index, mod.Key).State == PluginIndexing.AsOnDisk, "the rewritten binary as on disk");
     }
 
     [Fact]
@@ -276,7 +279,7 @@ public sealed class IndexedAsOnDiskTests
         PluginBinaries.Touch(mod.Path);
         index.NextCheckUntil(() => index.CopyIn(npc.ToString(), mod.Key)?.EditorId == "EditedBeforeTheBuild", "the edit refreshed");
 
-        Assert.Equal(PluginIndexing.AsOnDisk, index.Queries.GetPluginIndexedAsOnDisk(mod.Key).Value().State);
+        Assert.Equal(PluginIndexing.AsOnDisk, AsOnDisk(index, mod.Key).State);
     }
 
     [Fact]
@@ -294,8 +297,11 @@ public sealed class IndexedAsOnDiskTests
         File.Delete(mod.Path);
         index.NextCheckUntil(() => index.CopyIn(npc.ToString(), mod.Key)?.EditorId == "EditedMidBuild", "the edit refreshed");
 
-        Assert.Equal(PluginIndexing.NotYet, index.Queries.GetPluginIndexedAsOnDisk(mod.Key).Value().State);
+        Assert.Equal(PluginIndexing.NotYet, AsOnDisk(index, mod.Key).State);
     }
+
+    private static PluginIndexedState AsOnDisk(OpenedIndex index, PluginAddress plugin) =>
+        Assert.Single(index.Queries.GetPluginsIndexedAsOnDisk([plugin]).Value());
 
     private sealed class FailsToRead() : DelegatingPluginAdapter(TestAdapters.Mutagen())
     {

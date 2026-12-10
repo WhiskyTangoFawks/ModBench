@@ -428,8 +428,8 @@ public sealed record PluginDependants(IReadOnlyList<PluginAddress> Dependants, I
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum PluginIndexing { AsOnDisk, NotYet, ReadFailed }
 
-/// <summary><paramref name="Reason"/> is mEdit's, and set only when the read failed (ADR-0019).</summary>
-public sealed record PluginIndexedState(PluginIndexing State, string? Reason = null);
+/// <summary><paramref name="Plugin"/> as asked. <paramref name="Reason"/> is mEdit's, and set only when the read failed (ADR-0019).</summary>
+public sealed record PluginIndexedState(PluginAddress Plugin, PluginIndexing State, string? Reason = null);
 
 /// <summary>Whether the record index holds a plugin's rows yet, or failed to read it (ADR-0019).</summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]

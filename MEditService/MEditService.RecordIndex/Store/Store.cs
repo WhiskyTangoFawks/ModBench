@@ -527,11 +527,26 @@ internal sealed class Store : IDisposable
     /// <summary>The disk claim <paramref name="key"/>'s rows carry, or null when nothing backs them.
     /// Validate's non-compiled half asks for both at once: the path to re-hash and the hash the
     /// rows were built under.</summary>
-    public (string FilePath, string ContentHash)? IndexedFile(PluginAddress key)
+    public (string FilePath, string ContentHash)? IndexedFile(PluginAddress key) =>
+        IndexedFiles([key]).TryGetValue(key, out var claim) ? claim : null;
+
+    /// <summary><see cref="IndexedFile"/> of each of <paramref name="keys"/> that a claim backs, in one query (ADR-0010).</summary>
+    public Dictionary<PluginAddress, (string FilePath, string ContentHash)> IndexedFiles(IReadOnlyCollection<PluginAddress> keys)
     {
-        return DuckDbSql.Rows(
-            Connection, $"SELECT file_path, content_hash FROM {FilesRelation} WHERE plugin = $1 AND origin = $2",
-            reader => (ResolvedFilePath(reader.GetString(0)), reader.GetString(1)), key.Name, key.Origin) is [var claim] ? claim : null;
+        var claims = new Dictionary<PluginAddress, (string FilePath, string ContentHash)>(PluginAddress.Comparer);
+        foreach (var (key, claim) in DuckDbSql.Rows(
+            Connection, $"""
+                SELECT f.plugin, f.origin, f.file_path, f.content_hash
+                FROM {FilesRelation} f
+                JOIN (SELECT unnest($1::VARCHAR[]) AS plugin, unnest($2::VARCHAR[]) AS origin) k
+                  ON k.plugin = f.plugin AND k.origin = f.origin
+                """,
+            reader => (reader.GetPluginAddress(), (ResolvedFilePath(reader.GetString(2)), reader.GetString(3))),
+            keys.Select(key => key.Name).ToList(), keys.Select(key => key.Origin).ToList()))
+        {
+            claims[key] = claim;
+        }
+        return claims;
     }
 
     /// <summary>Every plugin's disk claim and derivation, and the document stamps of those of <paramref name="comparing"/>

@@ -1,6 +1,7 @@
 import type { MEditClient, PluginAddress } from '../client';
 import type { InstanceAdapter } from '../instanceAdapter/instanceAdapter';
 import { failureReason, isNotYetAnswerable, isReadFailed } from '../wire/readFailed';
+import { pluginAddressKey } from '../wire/pluginAddress';
 import { isPluginAtRoot } from '../tables/pluginFile';
 
 const RECHECK_MS = 250;
@@ -28,7 +29,11 @@ export async function whyNotIndexed({ client, adapter, loadOrderSnapshot }: Deps
     if (files === undefined) return [];
     return files.files.filter((file) => !file.excluded && isPluginAtRoot(file.relativePath)).map((file) => ({ mod, plugin: { name: file.relativePath, origin: files.origin } }));
   });
-  const standings = (): Promise<Standing[]> => Promise.all(held.map(async ({ mod, plugin }) => ({ mod, plugin, ...standingOf(plugin, await client.getPluginIndexing(plugin)) })));
+  if (held.length === 0) return new Map();
+  const standings = async (): Promise<Standing[]> => {
+    const answer = await client.getPluginIndexing(held.map(({ plugin }) => plugin));
+    return held.map(({ mod, plugin }) => ({ mod, plugin, ...standingOf(plugin, answer) }));
+  };
   const whyByMod = (now: readonly Standing[]): Map<string, string> => {
     const why = new Map<string, string[]>();
     for (const standing of now) {
@@ -59,8 +64,10 @@ export async function whyNotIndexed({ client, adapter, loadOrderSnapshot }: Deps
 function standingOf(plugin: PluginAddress, answer: Awaited<ReturnType<MEditClient['getPluginIndexing']>>): Verdict {
   if (isReadFailed(answer) && isNotYetAnswerable(answer)) return { kind: 'waiting' };
   if (isReadFailed(answer)) return { kind: 'failed', why: `plugin ${plugin.name} (${failureReason(answer)})` };
-  if (answer.state === 'AsOnDisk') return { kind: 'done' };
-  if (answer.state === 'ReadFailed') return { kind: 'failed', why: `plugin ${plugin.name} could not be read: ${answer.reason ?? 'mEdit gave no reason'}` };
+  const own = answer.find((indexed) => pluginAddressKey(indexed.plugin) === pluginAddressKey(plugin));
+  if (own === undefined) return { kind: 'failed', why: `plugin ${plugin.name} (mEdit gave no answer for it)` };
+  if (own.state === 'AsOnDisk') return { kind: 'done' };
+  if (own.state === 'ReadFailed') return { kind: 'failed', why: `plugin ${plugin.name} could not be read: ${own.reason ?? 'mEdit gave no reason'}` };
   return { kind: 'waiting' };
 }
 

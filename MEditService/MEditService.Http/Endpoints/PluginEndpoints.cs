@@ -116,19 +116,18 @@ internal static class PluginEndpoints
             .ProducesProblem(503)
             .ProducesProblem(500);
 
-        app.MapGet("/plugins/{plugin}/indexed-as-on-disk", (string plugin, string? origin, IQueries svc) =>
-        {
-            if (!EndpointMapping.PluginAt(plugin, origin, out var address, out var refused)) return refused;
-            return EndpointMapping.Ok(svc.GetPluginIndexedAsOnDisk(address));
-        })
-            .WithName("GetPluginIndexedAsOnDisk")
+        app.MapPost("/plugins/indexed-as-on-disk", (NamedPluginsRequest request, IQueries svc) =>
+            request.Plugins is not { } plugins || plugins.Any(Unnamed)
+                ? EndpointMapping.BadRequest("Name the plugins, each with a name and an origin.")
+                : EndpointMapping.Ok(svc.GetPluginsIndexedAsOnDisk(plugins)))
+            .WithName("GetPluginsIndexedAsOnDisk")
             .WithTags(Tag)
             .WithDescription(
-                "Whether the record index's rows for the plugin were built from the file now on disk (ADR-0003): " +
+                "Of each plugin named, as named and in the order named, whether the record index's rows for it were built from the file now on disk (ADR-0003): " +
                 "AsOnDisk, for a compiled plugin once its source tree is validated after the file last changed, and when no file claim backs the rows; " +
                 "NotYet when the file changed since or the record index holds no rows for it; ReadFailed, with mEdit's reason, " +
                 "when its last read of the plugin failed.")
-            .Produces<PluginIndexedState>()
+            .Produces<IReadOnlyList<PluginIndexedState>>()
             .ProducesProblem(400)
             .ProducesProblem(503);
 

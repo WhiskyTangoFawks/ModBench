@@ -128,8 +128,9 @@ public sealed class ChangeNamingPluginsTests : IDisposable
         SignalNamingUntil(Touched(_named), _named);
         _index.Settled();
 
-        Assert.Equal(PluginIndexing.NotYet, _index.Queries.GetPluginIndexedAsOnDisk(_unnamed.Key).Value().State);
-        Assert.Equal(PluginIndexing.AsOnDisk, _index.Queries.GetPluginIndexedAsOnDisk(_named.Key).Value().State);
+        Assert.Equal(
+            [PluginIndexing.NotYet, PluginIndexing.AsOnDisk],
+            _index.Queries.GetPluginsIndexedAsOnDisk([_unnamed.Key, _named.Key]).Value().Select(state => state.State));
     }
 
     [Fact]
@@ -635,7 +636,7 @@ public sealed class PluginReadStateTests : IDisposable
         index.Queries.GetPluginsIndexing().Value().Single(plugin => plugin.Name == name).State;
 
     private static PluginIndexing AsOnDisk(OpenedIndex index, LoadOrderEntry plugin) =>
-        index.Queries.GetPluginIndexedAsOnDisk(plugin.Key).Value().State;
+        Assert.Single(index.Queries.GetPluginsIndexedAsOnDisk([plugin.Key]).Value()).State;
 
     [Fact]
     public void APluginThatFailedToOpen_IsFailedInEveryAnswer()
@@ -668,7 +669,7 @@ public sealed class PluginReadStateTests : IDisposable
         File.WriteAllText(Named("Fine.esp").Path, "not a plugin");
         using var index = Indexes.Reconciled(_fixture.DataFolder, _fixture.Plugins, _fixture.InstanceRoot);
 
-        var state = index.Queries.GetPluginIndexedAsOnDisk(new PluginAddress("fine.esp", "ModA")).Value();
+        var state = Assert.Single(index.Queries.GetPluginsIndexedAsOnDisk([new PluginAddress("fine.esp", "ModA")]).Value());
 
         Assert.Equal(PluginIndexing.ReadFailed, state.State);
     }
