@@ -93,7 +93,7 @@ internal static class Submodules
         while IFS="$tab" read -r path {{fields}}; do
           [ -e "$path/.git" ] || continue
           (
-            cd "$path" || exit 0
+            cd "./$path" || exit 0
         {{body}}
           )
         done <<EOF
@@ -124,7 +124,7 @@ internal static class Submodules
     // Each clone set as init sets a repository, and each submodule's state read.
     private static Dictionary<string, State> Settle(string superproject, IReadOnlyList<Placed> placed, bool cancelled, bool stopped)
     {
-        var input = string.Join('\n', placed.Where(each => !(each.Clones && cancelled)).Select(each => $"{each.Path}\t{each.Submodule.Pin}\t{Mode(each, stopped)}"));
+        var input = string.Join('\n', placed.Where(each => !(each.Clones && cancelled)).DistinctBy(each => each.Path).Select(each => $"{each.Path}\t{each.Submodule.Pin}\t{Mode(each, stopped)}"));
         return Records(GitCli.RunScript(superproject, s_settle, input), 6).ToDictionary(
             record => record[0],
             record => new State(record[1], record[2], record[3], record[4], record[5].Split('\n', StringSplitOptions.RemoveEmptyEntries)
@@ -184,6 +184,7 @@ internal static class Submodules
     {
         if (landing.Count == 0) return [];
         foreach (var folder in landing.Select(each => each.Placed.Submodule.Folder)) WrittenFiles.Name(folder, SourceRepositoryGit.GitDirOf(folder));
+        landing = [.. landing.DistinctBy(each => each.Placed.Path)];
         var branchOf = landing.ToDictionary(each => each.Placed.Path, each => each.Landing?.Branch, StringComparer.Ordinal);
         var input = string.Join('\n', landing.Select(each => $"{each.Placed.Path}\t{each.Landing?.Branch}\t{(each.Landing?.Track == true ? 1 : 0)}"));
         return Records(GitCli.RunScript(superproject, s_land, input), 2).ToDictionary(
