@@ -54,7 +54,7 @@ internal static class GitInit
             foreach (var asset in assets)
                 journal.Copy(Path.Combine(sourceFolder, asset.Path), asset.Open);
             git.BeginInit(journal);
-            journal.Write(Path.Combine(sourceFolder, SourceRepositoryLayout.IgnoreListFileName), Encoding.UTF8.GetBytes(GitignoreContent(manifest, assets, ignored)));
+            journal.Write(Path.Combine(sourceFolder, SourceRepositoryLayout.IgnoreListFileName), Encoding.UTF8.GetBytes(GitignoreContent(ignored)));
             // Each file keeps its line endings as written, whatever the user's git config converts (plugins.md, Version in git, story 4).
             journal.Write(Path.Combine(sourceFolder, ".gitattributes"), "* -text\n"u8.ToArray());
             journal.Write(Path.Combine(sourceFolder, SourceRepositoryLayout.BuildFileName), buildFile);
@@ -133,21 +133,8 @@ internal static class GitInit
             git.Run("config", "user.email", "modbench@localhost");
     }
 
-    // Root-anchored, so no same-named folder deeper is un-ignored. An un-ignore outranks the user's global
-    // excludes. The ignored paths come last: a package yields them (ADR-0022).
-    private static string GitignoreContent(RootFile? manifest, IReadOnlyList<FileToCopy> assets, IReadOnlyList<string> ignored) =>
-        "*\n" +
-        $"!/{SourceRepositoryLayout.IgnoreListFileName}\n" +
-        "!/.gitattributes\n" +
-        $"!/{SourceRepositoryLayout.BuildFileName}\n" +
-        $"{Unignored($"{SourceRepositoryLayout.RootFolderName}/")}\n" +
-        (manifest is null ? "" : $"{Unignored(Escaped(manifest.Name))}\n") +
-        string.Concat(assets.Select(asset => RootEntryOf(asset.Path)).Distinct(StringComparer.Ordinal).Select(entry => $"{Unignored(entry)}\n")) +
-        string.Concat(ignored.Select(path => $"/{Escaped(path)}\n"));
-
-    private static string RootEntryOf(string path) => path.Split('/') is [var file] ? Escaped(file) : $"{Escaped(path.Split('/')[0])}/";
-
-    internal static string Unignored(string entry) => entry.EndsWith('/') ? $"!/{entry}\n!/{entry}**" : $"!/{entry}";
+    // Root-anchored and escaped, so each line names its one file a package yields (plugins.md, Version in git, story 2).
+    private static string GitignoreContent(IReadOnlyList<string> ignored) => string.Concat(ignored.Select(path => $"/{Escaped(path)}\n"));
 
     internal static string Escaped(string path) => Regex.Replace(path, @"[\\*?\[\]#! ]", @"\$0");
 }

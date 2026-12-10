@@ -545,50 +545,48 @@ public sealed class SourceRepositoryInitGitignoreTests
         GitProbe.Run(Path.Combine(sourceFolder, ".git"), sourceFolder, "ls-tree", "-r", "--name-only", "main")
             .Split('\n', StringSplitOptions.RemoveEmptyEntries);
 
-    private static bool Ignored(string sourceFolder, string path) =>
-        GitProbe.TryRun(Path.Combine(sourceFolder, ".git"), sourceFolder, out _, "check-ignore", path);
-
-    [Theory]
-    [InlineData("Test.esp", true)]
-    [InlineData("textures/new.dds", false)]
-    [InlineData("build.json", false)]
-    [InlineData("docs/build.json", true)]
-    [InlineData("My-plugin-source/notes.txt", true)]
-    public void APathLaterPut_IsTracked_OnlyAsTheBuildFile_UnderThePluginSource_OrInTheFolderOfAnAsset(string path, bool ignored)
-    {
-        using var sourceFolder = new ScratchDirectory("medit-init-gitignore-");
-        TestAdapters.Source().Init(sourceFolder, SourceInits.BuildFile, [Plugin], [Asset("textures/a.dds")], commit: true);
-
-        Assert.Equal(ignored, Ignored(sourceFolder, path));
-    }
-
-    private static FileToCopy Asset(string path) => new(path, () => new MemoryStream("asset"u8.ToArray()));
-
     [Fact]
-    public void AnInitWithAManifest_CommitsItAtTheRoot_ThoughItsNameHoldsGlobCharacters_AndLeavesAFileTheManifestNamesIgnored()
-    {
-        using var sourceFolder = new ScratchDirectory("medit-init-gitignore-");
-        File.WriteAllText(Path.Combine(sourceFolder, "assets.nif"), "a file a package yields");
-
-        TestAdapters.Source().Init(
-            sourceFolder, SourceInits.BuildFile, [Plugin], [], true, null, new RootFile("Mod [Patch] #1!.manifest.json", "{}"u8.ToArray()));
-
-        Assert.Equal(
-            [".gitattributes", ".gitignore", "Mod [Patch] #1!.manifest.json", "build.json", "plugin-source/Test.esp/npc_/Test.esp/000001.json"],
-            CommittedPaths(sourceFolder));
-    }
-
-    [Fact]
-    public void AnIgnoredPathInTheFolderOfAnAsset_IsIgnored_WhileTheAssetStaysTracked()
+    public void TheIgnoreList_NamesEachFileAPackageYields_AndNoOther()
     {
         using var sourceFolder = new ScratchDirectory("medit-init-gitignore-");
 
         TestAdapters.Source().Init(
             sourceFolder, SourceInits.BuildFile, [Plugin], [Asset("textures/a.dds")], true, null,
-            new RootFile("Mod.manifest.json", "{}"u8.ToArray()), ["textures/b [1].dds"]);
+            new RootFile("Mod.manifest.json", "{}"u8.ToArray()), ["Mod - Main.ba2", "textures/b [1].dds"]);
 
-        Assert.True(Ignored(sourceFolder, "textures/b [1].dds"));
-        Assert.False(Ignored(sourceFolder, "textures/a.dds"));
+        Assert.Equal("/Mod\\ -\\ Main.ba2\n/textures/b\\ \\[1\\].dds\n", File.ReadAllText(Path.Combine(sourceFolder, ".gitignore")));
+    }
+
+    [Theory]
+    [InlineData("notes.txt")]
+    [InlineData("docs/spec.md")]
+    [InlineData("plugin-source-scratch/notes.txt")]
+    public void AFileLaterPut_ShowsAsUntracked(string path)
+    {
+        using var sourceFolder = new ScratchDirectory("medit-init-gitignore-");
+        TestAdapters.Source().Init(sourceFolder, SourceInits.BuildFile, [Plugin], [Asset("textures/a.dds")], commit: true);
+        var file = new FileInfo(Path.Combine(sourceFolder, path));
+        file.Directory?.Create();
+        File.WriteAllText(file.FullName, "mine");
+
+        Assert.Equal($"?? {path}\n", GitProbe.Run(Path.Combine(sourceFolder, ".git"), sourceFolder, "status", "--porcelain", "-uall"));
+    }
+
+    private static FileToCopy Asset(string path) => new(path, () => new MemoryStream("asset"u8.ToArray()));
+
+    [Fact]
+    public void AnInit_CommitsTheManifest_AndLeavesOutAFileAPackageYields_ThoughItsNameHoldsGlobCharacters()
+    {
+        using var sourceFolder = new ScratchDirectory("medit-init-gitignore-");
+        File.WriteAllText(Path.Combine(sourceFolder, "Mod [Patch] #1!.ba2"), "a file a package yields");
+
+        TestAdapters.Source().Init(
+            sourceFolder, SourceInits.BuildFile, [Plugin], [], true, null, new RootFile("Mod [Patch] #1!.manifest.json", "{}"u8.ToArray()),
+            ["Mod [Patch] #1!.ba2"]);
+
+        Assert.Equal(
+            [".gitattributes", ".gitignore", "Mod [Patch] #1!.manifest.json", "build.json", "plugin-source/Test.esp/npc_/Test.esp/000001.json"],
+            CommittedPaths(sourceFolder));
     }
 }
 
