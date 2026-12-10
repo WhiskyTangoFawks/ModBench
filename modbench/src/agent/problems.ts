@@ -1,9 +1,10 @@
-import { dirname, normalize, sep } from 'node:path';
+import { dirname, join, normalize, sep } from 'node:path';
 import * as vscode from 'vscode';
 import { z } from 'zod';
 import { PROBLEM_SOURCE } from '../drivingLib/modbenchDiagnostic';
 import { Refusal } from '../drivingLib/refusal';
-import { originFolders } from '../instanceLoader/loadOrderSnapshot';
+import { originFolders, sourceFiles } from '../instanceLoader/loadOrderSnapshot';
+import { PLUGIN_SOURCE_FOLDER } from '../wire/sourceMod';
 import { AGENT_GESTURES } from './gestures';
 import type { PluginsAsked } from './source';
 import { toolName } from './toolNames';
@@ -44,13 +45,14 @@ const INPUT = { paths: z.array(z.string()).optional() };
 export const PROBLEMS = {
   name: 'list_problems',
   input: INPUT,
-  /** The plugins whose mod or source folder holds a path `args` names, or lies inside one; every plugin when it names none. */
+  /** The plugins whose mod folder or own plugin source holds a path `args` names, or lies inside one; every plugin when it
+   *  names none. */
   asked: (value: Parameters<typeof originFolders>[0], args: unknown): PluginsAsked | undefined => {
     const paths = z.object(INPUT).safeParse(args).data?.paths?.map(keyOf);
     if (paths === undefined) return undefined;
-    return ({ origin }) => {
-      const { folder, sourceFolder } = originFolders(value, origin);
-      return [folder, sourceFolder].some((held) => {
+    return ({ name, origin }) => {
+      const pluginSource = sourceFiles(value, origin)?.file(join(PLUGIN_SOURCE_FOLDER, name));
+      return [originFolders(value, origin).folder, pluginSource].some((held) => {
         if (held === undefined) return false;
         const key = keyOf(held);
         return paths.some((path) => isAt(path, key) || isAt(key, path));

@@ -482,7 +482,7 @@ public sealed class FieldEditWrittenToItsFileTests : IDisposable
     public async Task AFieldEdit_IsAnsweredOnlyOnceTheRecordIndexHoldsIt()
     {
         var held = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _mod.Index.Answer = () => held.Task;
+        _mod.Index.Answer = _ => held.Task;
 
         var editing = EditingHeightMax();
 
@@ -494,7 +494,7 @@ public sealed class FieldEditWrittenToItsFileTests : IDisposable
     [Fact]
     public async Task AFieldEditWhoseCallerStopsWaiting_StopsWaiting_AndLeavesItsWriteOnDisk()
     {
-        _mod.Index.Answer = () => new TaskCompletionSource<string?>().Task;
+        _mod.Index.Answer = _ => new TaskCompletionSource<string?>().Task;
         using var abandoned = new CancellationTokenSource();
 
         var editing = EditingHeightMax(abandoned.Token);
@@ -507,7 +507,7 @@ public sealed class FieldEditWrittenToItsFileTests : IDisposable
     [Fact]
     public async Task AFieldEditTheRecordIndexCouldNotRead_IsAnsweredAsWritten()
     {
-        _mod.Index.Answer = () => Task.FromResult<string?>("The record index could not read it.");
+        _mod.Index.Answer = _ => Task.FromResult<string?>("The record index could not read it.");
 
         Assert.True((await EditHeightMax()).Applied);
     }

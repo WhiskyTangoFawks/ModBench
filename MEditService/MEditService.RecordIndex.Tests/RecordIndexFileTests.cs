@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using MEditService.Codec.Schema;
 using MEditService.Codec.Serialization;
@@ -440,18 +441,15 @@ public sealed class UnreopenableIndexFileTests : IDisposable
     private readonly ILoggerFactory _loggers;
     private readonly string _indexFolder;
     private readonly OpenedIndex _index;
-    private bool _otherWindowTakesTheFile;
     private ForeignIndexHolder? _otherWindow;
     private bool _indexFolderLocked;
-    private Action<string>? _logged;
+    private readonly ConcurrentQueue<(string Prefix, Action Then)> _whenLogged = [];
 
     public UnreopenableIndexFileTests()
     {
         _loggers = LoggerFactory.Create(b => b.SetMinimumLevel(LogLevel.Debug).AddProvider(new CollectingLoggerProvider([], entry =>
         {
-            Volatile.Read(ref _logged)?.Invoke(entry.Message);
-            if (Volatile.Read(ref _otherWindowTakesTheFile) && entry.Message.StartsWith(Initializing, StringComparison.Ordinal))
-                _otherWindow ??= ForeignIndexHolder.Hold(IndexFiles.In(_fixture.InstanceRoot));
+            foreach (var (prefix, then) in _whenLogged.Where(hook => entry.Message.StartsWith(hook.Prefix, StringComparison.Ordinal))) then();
         })));
         _index = Indexes.Open(_holder, new AbortingDuckDbsCheckpoint(_fixture.InstanceRoot, Aborted, nthRead: 2), _loggers, _notifications);
         _index.Reconcile(_holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
@@ -506,9 +504,9 @@ public sealed class UnreopenableIndexFileTests : IDisposable
         ReopenFailsOnANamedChange();
         var before = _notifications.Notifications.Count;
         List<LoadOrderStatus> asTheStoreOpens = [];
-        Volatile.Write(ref _logged, message =>
+        WhenLogged(Initializing, () =>
         {
-            if (message.StartsWith(Initializing, StringComparison.Ordinal)) lock (asTheStoreOpens) asTheStoreOpens.Add(_index.Status);
+            lock (asTheStoreOpens) asTheStoreOpens.Add(_index.Status);
         });
 
         await NextNamedChange();
@@ -527,14 +525,11 @@ public sealed class UnreopenableIndexFileTests : IDisposable
         var gone = Path.Combine(_fixture.InstanceRoot, "no-such-instance");
         var stopping = new TaskCompletionSource();
         Task<StoreRebuildRefused?>? rebuild = null;
-        Volatile.Write(ref _logged, message =>
+        WhenLogged("Asked the reconcile in flight to stop", () => stopping.TrySetResult());
+        WhenFirstLogged(Initializing, () =>
         {
-            if (message.StartsWith("Asked the reconcile in flight to stop", StringComparison.Ordinal)) stopping.TrySetResult();
-            else if (message.StartsWith(Initializing, StringComparison.Ordinal) && Volatile.Read(ref rebuild) is null)
-            {
-                Volatile.Write(ref rebuild, Task.Run(() => _index.Queries.RebuildStore(GameRelease.Fallout4, gone)));
-                Waits.Signalled(stopping.Task.Wait, "the rebuild asking the retry to stop");
-            }
+            Volatile.Write(ref rebuild, Task.Run(() => _index.Queries.RebuildStore(GameRelease.Fallout4, gone)));
+            Waits.Signalled(stopping.Task.Wait, "the rebuild asking the retry to stop");
         });
 
         await NextNamedChange();
@@ -572,7 +567,7 @@ public sealed class UnreopenableIndexFileTests : IDisposable
     [ForeignIndexHolderFact]
     public void AFatalErrorDuringTheCheck_WhoseReopenFindsAnotherWindowHoldingTheFile_IsHeldElsewhere_UntilARefreshOnceThatWindowCloses()
     {
-        Volatile.Write(ref _otherWindowTakesTheFile, true);
+        AnotherWindowTakesTheFileAsTheStoreOpens();
         var before = _notifications.Notifications.Count;
 
         RewriteAborted();
@@ -584,11 +579,26 @@ public sealed class UnreopenableIndexFileTests : IDisposable
     public void AStoreInvalidatedBeforeTheCheck_WhoseReopenFindsAnotherWindowHoldingTheFile_IsHeldElsewhere_UntilARefreshOnceThatWindowCloses()
     {
         IndexFiles.Invalidate(_fixture.InstanceRoot);
-        Volatile.Write(ref _otherWindowTakesTheFile, true);
+        AnotherWindowTakesTheFileAsTheStoreOpens();
         var before = _notifications.Notifications.Count;
 
         NextCheckIsHeldElsewhere(before);
     }
+
+    // Each hook runs as a message starting with its prefix is logged.
+    private void WhenLogged(string prefix, Action then) => _whenLogged.Enqueue((prefix, then));
+
+    private void WhenFirstLogged(string prefix, Action then)
+    {
+        var ran = 0;
+        WhenLogged(prefix, () =>
+        {
+            if (Interlocked.Exchange(ref ran, 1) == 0) then();
+        });
+    }
+
+    private void AnotherWindowTakesTheFileAsTheStoreOpens() =>
+        WhenFirstLogged(Initializing, () => _otherWindow = ForeignIndexHolder.Hold(IndexFiles.In(_fixture.InstanceRoot)));
 
     private void LockIndexFolder()
     {

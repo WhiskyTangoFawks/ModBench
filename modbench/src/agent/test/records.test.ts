@@ -146,7 +146,7 @@ describe('the agent server, given an instance value', () => {
   });
 
   describe('list_problems\' lines from the source language about each plugin', () => {
-    const PLUGINS = [{ name: 'Patch.esp', origin: 'A' }, { name: 'Patch.esp', origin: 'B' }, { name: 'Late.esp', origin: OVERWRITE_ORIGIN }];
+    const PLUGINS = [{ name: 'Patch.esp', origin: 'A' }, { name: 'Other.esp', origin: 'A' }, { name: 'Patch.esp', origin: 'B' }, { name: 'Late.esp', origin: OVERWRITE_ORIGIN }];
     const value = instanceValueFixture({
       mods: [{ kind: 'mod', name: 'A', enabled: true }, { kind: 'mod', name: 'B', enabled: true }],
       paths: { overwriteDir: '/i/overwrite', downloadsDir: undefined, modDirs: new Map([['A', '/i/mods/A'], ['B', '/i/mods/B']]), sourceDirs: new Map([['A', '/i/source/A']]) },
@@ -159,13 +159,14 @@ describe('the agent server, given an instance value', () => {
     };
     beforeEach(() => {
       diagnosticsHeld.held = [];
-      pathsHeld.existing = new Set(['/i', '/i/mods/A', '/i/mods/B/meshes', '/i/source/A/plugin-source/Patch.esp', '/i/overwrite']);
+      pathsHeld.existing = new Set(['/i', '/i/mods/A', '/i/mods/B/meshes', '/i/source/A', '/i/source/A/plugin-source/Patch.esp', '/i/overwrite']);
     });
 
     it.each([
-      ['a mod\'s folder: only its own plugin, not another\'s of the same filename', { paths: ['/i/mods/A'] }, ['Patch.esp (A)']],
+      ['a mod\'s folder: only its own plugins, not another\'s of the same filename', { paths: ['/i/mods/A'] }, ['Patch.esp (A)', 'Other.esp (A)']],
       ['a folder inside a mod\'s folder', { paths: ['/i/mods/B/meshes'] }, ['Patch.esp (B)']],
-      ['a folder inside a plugin\'s source folder', { paths: ['/i/source/A/plugin-source/Patch.esp'] }, ['Patch.esp (A)']],
+      ['a plugin\'s source folder: only that plugin, not another\'s of its mod', { paths: ['/i/source/A/plugin-source/Patch.esp'] }, ['Patch.esp (A)']],
+      ['a mod\'s source folder, which holds each of its plugins\' source folders', { paths: ['/i/source/A'] }, ['Patch.esp (A)', 'Other.esp (A)']],
       ['Overwrite', { paths: ['/i/overwrite'] }, ['Late.esp (overwrite/)']],
       ['a folder that holds every plugin\'s folder', { paths: ['/i'] }, PLUGINS.map(pluginRowName)],
       ['no paths: every plugin', {}, PLUGINS.map(pluginRowName)],
@@ -179,7 +180,7 @@ describe('the agent server, given an instance value', () => {
 
       const [reply, ...lines] = await blocksOf({ paths: ['/i/mods/A'] });
 
-      expect([z.object({ tooLarge: z.string() }).parse(JSON.parse(present(reply, 'a reply'))).tooLarge, lines]).toEqual([TOO_LARGE, ['Patch.esp (A)']]);
+      expect([z.object({ tooLarge: z.string() }).parse(JSON.parse(present(reply, 'a reply'))).tooLarge, lines]).toEqual([TOO_LARGE, ['Patch.esp (A)', 'Other.esp (A)']]);
     });
   });
 

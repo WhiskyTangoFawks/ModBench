@@ -145,6 +145,18 @@ public sealed class ValidationFaultTests : IDisposable
             () => _index.ListedIn(Plugin.Key).Any(row => row.EditorId == "WrittenAgainByAnotherTool"), "the second rewrite read");
         Assert.Equal(LoadOrderState.Ready, _index.Status.State);
     }
+
+    [Fact]
+    public async Task AFailedCheck_IsTriedAgainByTheNextNamedChange_WhichClearsTheFailure()
+    {
+        _notifications.FaultsOn = IsPluginChanged;
+        ACheckFailed();
+        _notifications.FaultsOn = null;
+
+        await _index.NamedChange(Plugin.Key);
+
+        _index.ReadyWithNoMessage();
+    }
 }
 
 public sealed class GuardedReadRefusalTests

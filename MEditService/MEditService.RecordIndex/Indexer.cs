@@ -759,14 +759,14 @@ internal sealed class Indexer : IDisposable
         _overtaken.Clear();
         try
         {
-            bool opened, failed, listingFailed;
+            bool opened, retried;
             lock (_lock)
             {
-                (opened, failed, listingFailed) =
-                    (_scope is not null, (_standing.Failure ?? _standing.ReReadFailure) is not null, _standing.ListingFailure is not null);
+                opened = _scope is not null;
+                retried = (_standing.Failure ?? _standing.ListingFailure ?? (opened ? null : _standing.ReReadFailure)) is not null;
             }
-            // plugins.md, States, story 6: the next change tries a failed open, or a failed listing, again.
-            if (listingFailed || (!opened && failed)) AskReconcile();
+            // plugins.md, States, story 6: the next change tries a failed reconcile, open or listing again.
+            if (retried) AskReconcile();
             if (!opened) return;
             var failure = ValidationFailure(() => read.UnionWith(ValidateNamed(named, files)), CancellationToken.None, out var busy);
             moved = Swap(standing => standing with { ReReadFailure = failure });

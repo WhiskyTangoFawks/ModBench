@@ -13,7 +13,7 @@ public class HandedWrites : DispatchProxy
 {
     private readonly List<IReadOnlyList<HandedPlugin>?> _hands = [];
 
-    public Func<Task<string?>> Answer { get; set; } = () => Task.FromResult<string?>(null);
+    public Func<IReadOnlyList<HandedPlugin>?, Task<string?>> Answer { get; set; } = _ => Task.FromResult<string?>(null);
 
     public IReadOnlyList<IReadOnlyList<HandedPlugin>?> Hands
     {
@@ -94,7 +94,7 @@ public class HandedWrites : DispatchProxy
         var (written, cancel) = ((IReadOnlyList<HandedPlugin>?)args.Require()[0], (CancellationToken)args.Require()[1].Require());
         lock (_hands) _hands.Add(written);
         Step("hand", written?.Select(handed => handed.Plugin));
-        return Answer().WaitAsync(cancel);
+        return Answer(written).WaitAsync(cancel);
     }
 }
 
