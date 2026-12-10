@@ -1007,14 +1007,36 @@ public sealed class ChangesToAPluginNamedInAnotherCaseTests : TreeOfAPluginNamed
                 .Select(directory => (directory, File.ReadAllText(PluginSourceRoot.ContainerDocument(directory)))));
     }
 
+    private Npc PutTheNpcRecased()
+    {
+        var npc = new Npc(FormKey.Factory("000800:FIXTURE.ESP"), Fallout4Release.Fallout4) { EditorID = "FixtureNpc" };
+        Repository.Put(AsTreeNamesIt, new SourceDocument(
+            "000800:FIXTURE.ESP", "npc_", "FixtureNpc", RecordTextCodec.SerializeToText(npc, GameRelease.Fallout4))).Wrote();
+        return npc;
+    }
+
     [Fact]
     public void ADocumentWhoseFormKeySpellsThePluginInAnotherCaseThanItsName_IsNoMisplacedFile()
     {
-        var recased = RecordTextCodec.SerializeToText(
-            new Npc(FormKey.Factory("000800:FIXTURE.ESP"), Fallout4Release.Fallout4) { EditorID = "FixtureNpc" }, GameRelease.Fallout4);
-        Repository.Put(AsTreeNamesIt, new SourceDocument("000800:FIXTURE.ESP", "npc_", "FixtureNpc", recased)).Wrote();
+        PutTheNpcRecased();
 
         Assert.DoesNotContain(Repository.StampsOf(AsTreeNamesIt).Problems, problem => problem.SourceRelativePath == NpcDocument);
+    }
+
+    [Fact]
+    public async Task ADocumentWhoseFormKeySpellsThePluginInAnotherCaseThanItsName_IsInPlaceForCompile()
+    {
+        var mod = new Fallout4Mod(ModKey.FromFileName(TreeName), Fallout4Release.Fallout4);
+        mod.Npcs.Add(PutTheNpcRecased());
+        using var door = new ScratchDirectory("medit-another-case-door-");
+        await Fallout4WholeMod.Serialize(mod, door);
+        var serialized = Directory.EnumerateFiles(door, "*", SearchOption.AllDirectories)
+            .Select(file => new TreeFile(Path.GetRelativePath(door, file), File.ReadAllBytes(file))).ToList();
+
+        var comparison = Repository.TreeOf(AsTreeNamesIt).Value().Compare(serialized).Value();
+
+        Assert.Empty(comparison.Misplaced);
+        Assert.DoesNotContain(comparison.Divergences, divergence => divergence.Path.Contains("Npcs", StringComparison.Ordinal));
     }
 
     [Fact]

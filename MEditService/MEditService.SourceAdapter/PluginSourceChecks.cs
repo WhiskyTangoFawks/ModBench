@@ -133,7 +133,9 @@ internal static class PluginSourceChecks
             .Where(relativePath => !written.Contains(relativePath) && !heldAt.Contains(relativePath))
             .Order(StringComparer.Ordinal)
             .Select(relativePath => new SourceDivergence(SourceDivergenceKind.Unproduced, relativePath)));
-        return new SourceComparison(divergences, misplaced);
+        // A name differing in case alone is in place, as a write keeps it.
+        return new SourceComparison(
+            divergences, [.. misplaced.Where(file => !file.HeldPath.Equals(file.BelongsAt, StringComparison.OrdinalIgnoreCase))]);
     }
 
     private static string? RecordTypeHeldAt(string relativePath, byte[] content, GameRelease gameRelease) =>
