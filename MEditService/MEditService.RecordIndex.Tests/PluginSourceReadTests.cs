@@ -1065,9 +1065,10 @@ public sealed class PluginSourceThatCannotBeListedTests : IDisposable
     }
 
     [Fact, Kind(Kinds.Posix)]
-    public void AfterAListing_IsToldAsACheckFindsItUnlistable_AndAsTheNextListsItAgain()
+    public void AnEmptyPluginSource_IsToldAsACheckFindsItUnlistable_AndAsTheNextChangeListsItAgain()
     {
         var pluginSource = Path.GetDirectoryName(PluginSourceRoot.In(_unbuilt.ModFolderOf(), PluginName)).Require();
+        Directory.Delete(PluginSourceRoot.In(_unbuilt.ModFolderOf(), PluginName), recursive: true);
         var notifications = new InMemoryNotificationPublisher();
         using var index = Indexes.Open(_holder, notifications: notifications);
         IReadOnlyList<UnreadableSource> Told() => notifications.Notifications.OfType<LoadOrderStatusNotification>().Last().Status.UnlistablePluginSources;
@@ -1084,8 +1085,8 @@ public sealed class PluginSourceThatCannotBeListedTests : IDisposable
             FileModes.Set(pluginSource, "700");
         }
 
-        index.SignalChange();
-        Waits.Reached(() => Told().Count == 0, "the check listing it again");
+        index.SignalChange([_handed.Key]);
+        Waits.Reached(() => Told().Count == 0, "the next change listing it again");
     }
 }
 

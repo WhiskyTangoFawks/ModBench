@@ -83,8 +83,11 @@ interface PluginReadNow {
   state: ReadState;
 }
 
+/** The Problems panel's words for a plugin source that is unreadable (plugins.md, A row, Plugin). */
+export const sourceUnreadableText = (reason: string): string => `Plugin source unreadable: ${reason}`;
+
 const sourceUnreadableOf = (p: PluginMetadata): SourceUnreadableProblem | undefined => p.pluginSourceUnreadable == null ? undefined : {
-  plugin: p.name, origin: p.origin, text: `Plugin source unreadable: ${p.pluginSourceUnreadable.reason}`,
+  plugin: p.name, origin: p.origin, text: sourceUnreadableText(p.pluginSourceUnreadable.reason),
   paths: p.pluginSourceUnreadable.paths,
 };
 

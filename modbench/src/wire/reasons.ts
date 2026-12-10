@@ -10,3 +10,7 @@ export const lastGoodReadMessage = (reasons: readonly string[]): string | undefi
 export const quotedPluginName = ({ name, origin }: PluginAddress): string => `"${name}" (${origin})`;
 
 export const pluginReason = (plugin: PluginAddress, reason: string): string => `${quotedPluginName(plugin)}: ${reason}`;
+
+/** A plugin source that could not follow a rename, and why. With no plugin, mEdit's reason names the mod source it could not list. */
+export const leftBehindLine = ({ plugin, reason }: { plugin?: PluginAddress | null; reason: string }): string =>
+  plugin == null ? reason : `${plugin.name} (${plugin.origin}): ${reason}`;

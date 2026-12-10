@@ -223,6 +223,17 @@ describe('the record index progress a load order status gives', () => {
     expect(client.recordIndexProgress).toEqual({ done: 3, total: 3, version: 1, settled: false });
   });
 
+  it('carries each plugin source mEdit could not list, and none once it lists them', async () => {
+    const { client, fire } = await runningMEdit();
+    const unlistable = { reason: 'EACCES', paths: ['/source/ModE'] };
+
+    await fire(loadOrderStatusEventFixture({ unlistablePluginSources: [unlistable] }));
+    const carried = client.recordIndexProgress?.unlistablePluginSources;
+    await fire(loadOrderStatusEventFixture());
+
+    expect([carried, client.recordIndexProgress?.unlistablePluginSources]).toEqual([[unlistable], undefined]);
+  });
+
   it.each([
     ['None', undefined],
     ['Reconciling', { done: 0, total: 0, version: 1, settled: false }],

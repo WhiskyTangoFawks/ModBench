@@ -110,6 +110,14 @@ describe('a change of the FormKey', () => {
     }]);
   });
 
+  it('names a mod source whose plugin source could not be listed by mEdit\'s reason alone', async () => {
+    const { reporter, edit } = makeDeps(applied({ ...rekeyed, leftBehind: [{ plugin: null, reason: 'The plugin source of ModE could not be listed: EACCES' }] }));
+
+    await edit(height);
+
+    expect(reporter.reports.map(({ detail }) => detail)).toEqual(['The plugin source of ModE could not be listed: EACCES']);
+  });
+
   it('says nothing when every reference followed', async () => {
     const { reporter, edit } = makeDeps(applied(rekeyed));
 

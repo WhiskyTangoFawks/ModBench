@@ -1875,6 +1875,7 @@ export interface components {
             indexedPlugins: components["schemas"]["PluginAddress"][];
             conflictsComputed: boolean;
             failures: components["schemas"]["PluginLoadFailure"][];
+            unlistablePluginSources: components["schemas"]["UnreadableSource"][];
             message?: string | null;
             /** Format: int64 */
             version: number;
@@ -2331,7 +2332,7 @@ export interface components {
             modFolderManifestInInit?: boolean | null;
         };
         SourceLeftBehind: {
-            plugin: components["schemas"]["PluginAddress"];
+            plugin?: components["schemas"]["PluginAddress"] | null;
             reason: string;
         };
         /** @enum {string} */

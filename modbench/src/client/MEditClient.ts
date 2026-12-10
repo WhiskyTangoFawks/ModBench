@@ -18,7 +18,7 @@ export interface RowsRead { readonly rows: unknown[]; readonly more: boolean }
 
 export type { SourceModIn };
 import type { ReadFailed } from '../wire/readFailed';
-import type { ArchivedCopy, FlaggedPluginFile, FlaggedPluginHashes } from '../wire/messages';
+import type { ArchivedCopy, FlaggedPluginFile, FlaggedPluginHashes, UnreadableSource } from '../wire/messages';
 import type { ItemRefusal } from '../ports/selectionOutcome';
 import type { Disposable } from './eventEmitter';
 
@@ -48,6 +48,8 @@ export interface RecordIndexProgress {
   readonly settled: boolean;
   /** Why mEdit refuses the load order, as a work-done report ends with its message. */
   readonly refusal?: LoadOrderRefusal;
+  /** Each mod source whose plugin source mEdit could not list, on its folder; absent when it listed every one. */
+  readonly unlistablePluginSources?: readonly UnreadableSource[];
 }
 
 /** The backend process as the extension reports it: starting while it comes up, running while

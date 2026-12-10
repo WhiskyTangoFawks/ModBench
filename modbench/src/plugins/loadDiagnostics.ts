@@ -4,7 +4,8 @@ import { commandLink } from '../drivingLib/quickFixes';
 import type { PluginAddress } from '../client';
 import type { NamedPlugins } from './pluginAddress';
 import { exactPluginAddressKey } from '../wire/pluginAddress';
-import { STATUS_SEVERITY, type PluginProblem, type StatusKind } from './pluginFacts';
+import { STATUS_SEVERITY, sourceUnreadableText, type PluginProblem, type StatusKind } from './pluginFacts';
+import type { UnreadableSource } from '../wire/messages';
 import type { RuleFileDiagnostic } from '../sortingRules/ruleFileDiagnostics';
 
 /** Puts each entry on the files `filesOf` answers for it. One call answers for the plugins `named`, or for the whole load
@@ -51,6 +52,16 @@ const SEVERITY = { error: vscode.DiagnosticSeverity.Error, warning: vscode.Diagn
 
 /** A status's problem, at the severity its row shows. */
 export const problemSeverity = (kind: StatusKind): vscode.DiagnosticSeverity => SEVERITY[STATUS_SEVERITY[kind]];
+
+/** Each mod source whose plugin source mEdit could not list, on its folder, while it stands (plugins.md, A row, Plugin). */
+export function publishUnlistablePluginSources(collection: vscode.DiagnosticCollection, sources: readonly UnreadableSource[]): void {
+  collection.clear();
+  for (const { reason, paths } of sources) {
+    for (const path of paths) {
+      collection.set(vscode.Uri.file(path), [modbenchDiagnostic(new vscode.Range(0, 0, 0, 0), sourceUnreadableText(reason), problemSeverity('sourceUnreadable'))]);
+    }
+  }
+}
 
 /** The sorting rule files' own lines, each at its level. */
 export function publishRuleFileDiagnostics(collection: vscode.DiagnosticCollection, entries: readonly RuleFileDiagnostic[]): void {

@@ -4,6 +4,7 @@ import { reportPartial } from '../drivingLib/agentGesture';
 import { renameOutcome } from '../drivingLib/renameOutcome';
 import type { PluginAddress } from '../wire/pluginAddress';
 import type { PathHop } from '../wire/messages';
+import { leftBehindLine } from '../wire/reasons';
 import type { RecordDocument } from '../textDocuments/recordDocument';
 import { applyWorkspaceChanges, type FileMove, type WorkspaceChanges } from '../textDocuments/applyWorkspaceChanges';
 import { applyAnswered } from '../textDocuments/applyAnswered';
@@ -88,7 +89,7 @@ type Applied = Extract<RecordEditChangesOutcome, { applied: true }>;
 function reportLeftBehind(reporter: Reporter, formKey: string, newFormKey: string, { leftBehind, copiesLeftBehind, copiesUnread }: Applied): void {
   const cannotFollow = [
     ...copiesLeftBehind.map(({ formKey: copy, plugin }) => `${copy} in ${plugin.name} (${plugin.origin})`),
-    ...leftBehind.map(({ plugin, reason }) => `${plugin.name} (${plugin.origin}): ${reason}`),
+    ...leftBehind.map(leftBehindLine),
     ...copiesUnread ? [`the plugins mEdit reads: ${copiesUnread}`] : [],
   ];
   const outcome = renameOutcome({ applied: true, cannotFollow }, { named: formKey, newName: newFormKey, landed: newFormKey, definition: 'its file' });

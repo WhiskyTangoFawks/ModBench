@@ -43,7 +43,7 @@ public sealed class RenameSourceChangesHandler
             landed =>
             {
                 if (!SourceFilesMoved(target, sourceFiles, RepositoryOf).Holds(out var files, out var refusal)) return refusal;
-                var (followed, leftBehind) = namedByFileName ? Following(_resolution.LoadOrder, target.Plugin, newName, RepositoryOf) : (SourceChanges.None, []);
+                var (followed, leftBehind) = namedByFileName ? Following(_resolution.Listing, target.Plugin, newName, RepositoryOf) : (SourceChanges.None, []);
                 return RenameSourceResult.Landed(
                     new SourceChanges(landed.Moves, landed.Deletions, landed.Documents).Then(files).Then(followed), leftBehind);
             },
@@ -98,11 +98,11 @@ public sealed class RenameSourceChangesHandler
 
     // Each other plugin source, built or not (ADR-0012), with the renamed plugin's FormKeys under the new name.
     private (SourceChanges Followed, IReadOnlyList<SourceLeftBehind> LeftBehind) Following(
-        LoadOrderSnapshot loadOrder, RegisteredPlugin renamed, string newName, Func<PluginProvider.FromMod, ISourceRepository> repositoryOf)
+        LoadOrderResolution.Listed listed, RegisteredPlugin renamed, string newName, Func<PluginProvider.FromMod, ISourceRepository> repositoryOf)
     {
         var followed = SourceChanges.None;
-        var (reading, leftBehind) = PluginSources.Naming(_source, loadOrder, renamed.Key);
-        leftBehind.RemoveAll(left => PluginAddress.Comparer.Equals(left.Plugin, renamed.Key));
+        var (reading, leftBehind) = PluginSources.Naming(_source, listed, renamed.Key);
+        leftBehind.RemoveAll(left => left.Plugin is { } other && PluginAddress.Comparer.Equals(other, renamed.Key));
         foreach (var (other, mod) in reading.Where(other => !PluginAddress.Comparer.Equals(other.Plugin.Key, renamed.Key)))
         {
             var repository = repositoryOf(mod);

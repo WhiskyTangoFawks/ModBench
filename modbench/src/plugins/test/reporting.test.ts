@@ -168,6 +168,17 @@ describe('the Plugins view\'s Problems', () => {
     await settled(() => { expect(host.problems('modbench-diagnosis').map(([, shown]) => shown.map(({ code }) => code))).toEqual([codes]); });
   });
 
+  it('puts a mod source whose plugin source mEdit could not list on its folder, until mEdit lists it', async () => {
+    const { client } = pluginsOver({ value: placed('ModA') });
+    const shown = () => host.problems('modbench-plugin-source-unlistable').map(([path, shown]) => [path, shown.map(({ message, severity }) => [message, severity])]);
+
+    holdsLoadOrder(client, { total: 3, unlistable: [{ reason: 'EACCES', paths: ['/source/ModE'] }] });
+    await settled(() => { expect(shown()).toEqual([['/source/ModE', [['Plugin source unreadable: EACCES', DiagnosticSeverity.Error]]]]); });
+
+    holdsLoadOrder(client, { total: 3, version: 2 });
+    await settled(() => { expect(shown()).toEqual([]); });
+  });
+
   it('puts a plugin source unreadable on its plugin source, not on its row\'s own file', async () => {
     const { client } = pluginsOver({ value: placed('ModA') });
     client.setQueryAnswer('getPlugins', [pluginMetadataFixture({ name: 'Test.esp', origin: 'ModA', pluginSourceUnreadable: { reason: 'Twin folders.', paths: ['/source/plugin-source/Test.esp'] } })]);
