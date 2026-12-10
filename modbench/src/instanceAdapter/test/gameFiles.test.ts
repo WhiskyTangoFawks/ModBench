@@ -93,6 +93,23 @@ describe('the MO2 adapter\'s game files', () => {
     ]));
   });
 
+  it('hands a depot download\'s file that has another hard link as that depot\'s, at the download\'s version, nothing being deployed to a depot download', async () => {
+    const adapter = await instance();
+    await put('cache/DLCworkshop01.esm', 'aaaa');
+    await mkdir(join(root, 'depot_435880', 'Data'), { recursive: true });
+    await link(join(root, 'cache', 'DLCworkshop01.esm'), join(root, 'depot_435880', 'Data', 'DLCworkshop01.esm'));
+    const version = { kind: 'read', answer: '1' } as const;
+    const place = {
+      ...gamePlace(), depots: [{ id: '435880', version: '2' }],
+      depotDownloads: { kind: 'read', answer: [{ folder: join(root, 'depot_435880'), app: 377160, depot: '435880', version }], folders: [root] },
+    } as const;
+
+    expect(await adapter.gameFiles(place, ['Data/DLCworkshop01.esm'])).toEqual({
+      files: [{ root: join(root, 'depot_435880'), path: 'Data/DLCworkshop01.esm', hash: HASH_OF_AAAA, steam: { kind: 'depotDownload', depot: '435880', version, installed: '2' } }],
+      unreadable: {},
+    });
+  });
+
   it('hands the game folder\'s files, with the reason for each path, when the depot downloads could not be listed', async () => {
     const adapter = await instance();
     await put('game/Fallout4.exe', 'cccc');

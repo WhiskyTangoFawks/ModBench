@@ -43,13 +43,17 @@ async function folderLinesWritten(
   });
 }
 
+// Nothing is deployed to a depot download, so a link there is its own file.
+const allEntries = (folder: string): Promise<ResolvedEntry[]> => listEntries(folder, ignoreSkippedLink, listDirByStamp);
+const ownEntries = (folder: string): Promise<ResolvedEntry[]> => listOwnEntries(folder, ignoreLink);
+
 const lowerCased = (names: readonly ResolvedEntry[]): Map<string, ResolvedEntry> => new Map(names.map((entry) => [entry.name.toLowerCase(), entry]));
 
 // The game's folder is as case-sensitive as its file system, and a mod's paths are the game's, which ignores case.
-function caseBlindFinder(root: string) {
+function caseBlindFinder(root: string, list: (folder: string) => Promise<ResolvedEntry[]>) {
   const listings = new Map<string, Promise<FileRead<Map<string, ResolvedEntry>>>>();
   const listingOf = (folder: string): Promise<FileRead<Map<string, ResolvedEntry>>> => {
-    const kept = listings.get(folder) ?? listOwnEntries(folder, ignoreLink).then(
+    const kept = listings.get(folder) ?? list(folder).then(
       (entries): FileRead<Map<string, ResolvedEntry>> => ({ kind: 'read', answer: lowerCased(entries) }),
       (err: unknown): FileRead<Map<string, ResolvedEntry>> => errnoCode(err) === 'ENOENT'
         ? { kind: 'read', answer: new Map() } : { kind: 'unreadable', reason: errorMessage(err) },
@@ -162,7 +166,7 @@ export function mo2GameFiles(
   const gameFiles: InstanceAdapter['gameFiles'] = async (place, modFilePaths) => {
     const { depotDownloads } = place;
     const listed = depotDownloads.kind === 'read' ? depotDownloads.answer : [];
-    const places = placesOf(place, listed).map((one) => ({ ...one, find: caseBlindFinder(one.at) }));
+    const places = placesOf(place, listed).map((one) => ({ ...one, find: caseBlindFinder(one.at, one.steam?.kind === 'depotDownload' ? allEntries : ownEntries) }));
     const files = new Map<string, GameFile>();
     const unreadable: Record<string, string> = {};
     for (const modFilePath of modFilePaths) {
