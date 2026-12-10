@@ -82,6 +82,11 @@ internal sealed class CountingTreeSource(ISourceAdapter inner) : DelegatingSourc
     /// <summary>Each read of a whole tree: a listing of its files, or a read of every document.</summary>
     public int WholeTreeReads => Volatile.Read(ref _wholeReads);
 
+    private int _documentReads;
+
+    /// <summary>Reads of a whole tree's documents, which an index whose rows the tree still vouches for makes none of.</summary>
+    public int DocumentReads => Volatile.Read(ref _documentReads);
+
     private sealed class Counted(ISourceRepositoryReads reads, CountingTreeSource owner) : ISourceRepositoryReads
     {
         public RecordStamps StampsOf(PluginAddress plugin)
@@ -97,6 +102,7 @@ internal sealed class CountingTreeSource(ISourceAdapter inner) : DelegatingSourc
         public Answer<T, SourceFailure> ReadDocuments<T>(PluginAddress plugin, Func<IPluginDocuments, T> read)
         {
             Interlocked.Increment(ref owner._wholeReads);
+            Interlocked.Increment(ref owner._documentReads);
             return reads.ReadDocuments(plugin, read);
         }
 

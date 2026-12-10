@@ -1187,6 +1187,7 @@ internal sealed class Indexer : IDisposable
         var (held, store) = (scope.Held, scope.Store);
         FailCollisions(snapshot.CollisionReasons());
         _readLanguage = snapshot.StringsLanguage;
+        store.Spellings = new([.. snapshot.Active.Select(plugin => plugin.Name), .. snapshot.Plugins.Select(plugin => plugin.Name)]);
         var resolved = snapshot.Plugins;
         // A hash is kept only for a file the load order names, or the kept hashes grow by every path
         // a session ever read.

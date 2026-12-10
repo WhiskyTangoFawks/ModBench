@@ -22,15 +22,17 @@ internal sealed class WorkingTreeOverlay
     private readonly IReadOnlyDictionary<string, RecordTableSchema> _schemas;
     private readonly RecordTypes _types;
     private readonly GameRelease _release;
+    private readonly Func<PluginSpellings> _spellings;
 
     public WorkingTreeOverlay(
         DuckDBConnection connection, ILogger logger, IReadOnlyDictionary<string, RecordTableSchema> schemas, GameRelease release,
-        Func<string, string> contentStamp, Func<Language> stringsLanguage)
+        Func<string, string> contentStamp, Func<Language> stringsLanguage, Func<PluginSpellings> spellings)
     {
+        _spellings = spellings;
         _contentStamp = contentStamp;
         _connection = connection;
         _containers = new ContainerDocuments(release);
-        _ingest = new PluginIngest(connection, logger, release, contentStamp, stringsLanguage);
+        _ingest = new PluginIngest(connection, logger, release, contentStamp, stringsLanguage, spellings);
         _types = RecordTypes.For(release);
         _release = release;
         _schemas = schemas;
@@ -49,6 +51,10 @@ internal sealed class WorkingTreeOverlay
     /// <paramref name="gone"/>. A held record keeps its type and its place. Returns the keys that moved, and those gained or lost.</summary>
     public (List<string> Moved, List<string> Existence) ProjectDocuments(PluginAddress key, IReadOnlyList<PluginDocument> written, IReadOnlyList<string> gone)
     {
+        var spellings = _spellings();
+        written = [.. written.Select(spellings.KeysOf)];
+        gone = [.. gone.Select(spellings.FormKey)];
+
         // The documents' own keys are named whether or not their bytes moved: the caller asked about
         // them, and a subscriber re-reading one it was told about costs one query.
         var movedKeys = new List<string>([.. written.Select(d => d.FormKey), .. gone]);

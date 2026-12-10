@@ -6,6 +6,7 @@ using MEditService.Ports;
 using MEditService.RecordIndex.Queries;
 using MEditService.RecordIndex.Tests.TestSupport;
 using MEditService.RepositoriesLib;
+using MEditService.SourceAdapter;
 using MEditService.TestSupport;
 using Microsoft.Extensions.Logging;
 using Mutagen.Bethesda;
@@ -215,6 +216,115 @@ public sealed class OtherCaseSqlDoorTests : CasedPlugin
     public void ASqlDoorFilterOnALinkUnderAnotherCase_MatchesTheLinkingRecord()
     {
         Assert.Equal(1, _index.Matching($"SELECT form_key FROM npc_ WHERE \"Race\" = '{UnderAnotherCase("CasedRace")}'"));
+    }
+}
+
+public sealed class MasterNamedInAnotherCaseTests : IDisposable
+{
+    private static readonly FormKey MasterRace = new(ModKey.FromFileName("Master.esm"), 0x800);
+
+    private readonly PluginFixtureData _fixture = new PluginFixtureBuilder("master-named-in-another-case")
+        .WithPlugin("Master.esm", mod => mod.Races.Add(new Race(MasterRace, Fallout4Release.Fallout4) { EditorID = "MasterRace" }))
+        .WithPlugin("Override.esp", mod =>
+        {
+            var named = new FormKey(ModKey.FromFileName("MASTER.ESM"), MasterRace.ID);
+            mod.Races.Add(new Race(named, Fallout4Release.Fallout4) { EditorID = "MasterRace" });
+            mod.Npcs.AddNew("OverrideNpc").Race.SetTo(named);
+        })
+        .Build();
+
+    private readonly OpenedIndex _index;
+
+    public MasterNamedInAnotherCaseTests() => _index = Indexes.Reconciled(_fixture);
+
+    public void Dispose()
+    {
+        _index.Dispose();
+        _fixture.Dispose();
+    }
+
+    [Theory]
+    [InlineData("SELECT form_key FROM records WHERE editor_id = 'MasterRace'", 2)]
+    [InlineData("SELECT form_key FROM race", 2)]
+    [InlineData("SELECT target_form_key FROM form_references WHERE source_plugin = 'Override.esp'", 1)]
+    [InlineData("SELECT \"Race\" FROM npc_", 1)]
+    public void AFormKeyNamingAPluginInAnotherCase_IsSpelledAsTheLoadOrderSpellsThePlugin(string sql, int copies)
+    {
+        Assert.Equal(
+            Enumerable.Repeat(MasterRace.ToString(), copies),
+            _index.Queries.Selected(sql).Select(row => row.EnumerateObject().Single().Value.GetString()));
+    }
+}
+
+public sealed class MasterNamedInAnotherCaseInATreeTests : IDisposable
+{
+    private static readonly FormKey MasterRace = new(ModKey.FromFileName("Master.esm"), 0x800);
+    private static readonly string AsTheTreeSpellsIt = new FormKey(ModKey.FromFileName("MASTER.ESM"), MasterRace.ID).ToString();
+
+    private readonly ScatteredFixtureData _fixture = new PluginFixtureBuilder("master-named-in-another-case-tree")
+        .WithPlugin("Master.esm", mod => mod.Races.Add(new Race(MasterRace, Fallout4Release.Fallout4) { EditorID = "MasterRace" }), origin: "MasterMod")
+        .WithPlugin("Override.esp", mod =>
+            mod.Races.Add(new Race(FormKey.Factory(AsTheTreeSpellsIt), Fallout4Release.Fallout4) { EditorID = "MasterRace" }),
+            origin: "OverrideMod")
+        .BuildScattered()
+        .CompiledPlugin();
+
+    private readonly OpenedIndex _index;
+
+    public MasterNamedInAnotherCaseInATreeTests() => _index = Indexes.Reconciled(_fixture, _fixture.InstanceRoot);
+
+    public void Dispose()
+    {
+        _index.Dispose();
+        _fixture.Dispose();
+    }
+
+    private static readonly Dictionary<string, Action<OpenedIndex, LoadOrderEntry, SourceDocument>> Roads = new()
+    {
+        ["found by the next check"] = (index, plugin, edited) =>
+        {
+            SourceMods.RepositoryOf(plugin).Put(plugin.Key, edited).Wrote();
+            index.NextCheck();
+        },
+        ["named by the watch"] = (index, plugin, edited) =>
+        {
+            var repository = SourceMods.RepositoryOf(plugin);
+            var made = repository.ChangesToPut(plugin.Key, edited).Value().Under(repository.SourceFolder);
+            EditSaving.Save(made.Moves.Select(move => (move.From, move.To)), made.Deletions, made.Documents.Select(document => (document.Path, document.Text)));
+            index.SignalChange([new PluginChange(plugin.Key, [
+                .. made.Moves.SelectMany(move => new[] { move.From, move.To }), .. made.Deletions, .. made.Documents.Select(document => document.Path)])]);
+            Waits.Reached(() => !index.Status.Validating, "the watch's read");
+        },
+    };
+
+    [Theory]
+    [InlineData("found by the next check")]
+    [InlineData("named by the watch")]
+    public void AnOverrideEditedInTheTree_StaysOneModifiedRowUnderTheLoadOrdersSpelling(string road)
+    {
+        var plugin = _fixture.Plugins.Single(p => p.Name == "Override.esp");
+        var race = _index.DocumentOf(MasterRace.ToString(), plugin.Key);
+
+        Roads[road](_index, plugin, new SourceDocument(
+            AsTheTreeSpellsIt, race.RecordType, "EditedRace",
+            plugin.SourceTextOf(race).Replace("\"MasterRace\"", "\"EditedRace\"", StringComparison.Ordinal)));
+
+        Assert.Equal(
+            [$"{MasterRace} EditedRace"],
+            _index.Queries.Selected("SELECT form_key || ' ' || editor_id AS row FROM race WHERE plugin = 'Override.esp'")
+                .Select(row => row.GetProperty("row").GetString()));
+        Assert.Equal([WorkingTreeState.Modified], _index.Queries.GetWorkingTreeStatesBeneath(plugin.Key).Value().Plugin);
+    }
+
+    [Fact]
+    public void AReopenedIndex_ReadsNoDocumentOfTheTrees()
+    {
+        _index.Dispose();
+        var source = new CountingTreeSource(TestAdapters.Source());
+
+        using var reopened = Indexes.Reconciled(_fixture, _fixture.InstanceRoot, source: source);
+
+        Assert.Equal((0, 0), (source.DocumentReads, source.LocatesAsked));
     }
 }
 

@@ -320,8 +320,8 @@ internal sealed class Store : IDisposable
         DiscardFileWrittenUnderAnotherVersion(indexVersion);
         _schemas = _schemaReflector.GetSchemas(release);
         Release = release;
-        _pluginIngest = new PluginIngest(Connection, _logger, release, contentStamp, () => _stringsLanguage);
-        _workingTreeOverlay = new WorkingTreeOverlay(Connection, _logger, _schemas, release, contentStamp, () => _stringsLanguage);
+        _pluginIngest = new PluginIngest(Connection, _logger, release, contentStamp, () => _stringsLanguage, () => Spellings);
+        _workingTreeOverlay = new WorkingTreeOverlay(Connection, _logger, _schemas, release, contentStamp, () => _stringsLanguage, () => Spellings);
         TableDdlBuilder.CreateTables(Connection);
         lock (_projectionLock) _sequence = DuckDbSql.Scalar<long>(Connection, $"SELECT value FROM {SequenceRelation}");
         _stringsLanguage = Enum.Parse<Language>(DuckDbSql.ScalarString(Connection, $"SELECT language FROM {TableDdlBuilder.StringsLanguageRelation}")
@@ -585,6 +585,9 @@ internal sealed class Store : IDisposable
         _stringsLanguage = language;
         BumpSequence();
     }
+
+    /// <summary>How the FormKeys of the next read spell each plugin name, the load order's names first.</summary>
+    public PluginSpellings Spellings { get; set; } = PluginSpellings.AsWritten;
 
     /// <summary>What <paramref name="key"/>'s rows took their strings from, or null when none.</summary>
     public string? IndexedStringsRead(PluginAddress key) =>
