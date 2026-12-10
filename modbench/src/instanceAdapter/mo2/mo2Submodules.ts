@@ -4,11 +4,11 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { gitPath } from '../foldersHeldWhole';
 import { errnoCode } from '../../ports/errno';
-import { git } from '../git';
+import { git, gitScriptRead } from '../git';
 import { keptByIndex } from '../keptByIndex';
 import { errorMessage } from '../../ports/errorMessage';
 import { exists, get, ignoreSkippedLink, isRepository, listDirByStamp, listFolders, putIfChanged, putIfChangedUntold, readOrAbsent, remove, stampKept, textByStamp } from '../files';
-import type { InstanceAdapter, SourceHost, Submodule, SubmoduleLacks, SubmoduleNote, UnclonedSubmodule } from '../instanceAdapter';
+import type { InstanceAdapter, Submodule, SubmoduleLacks, SubmoduleNote, UnclonedSubmodule } from '../instanceAdapter';
 import {
   ignoreListFile, modsDir, sourceModLinesOf, sourceModPath, sourceRootDir, submodulesFile, leavesOutSourceFolders, withHeldWholeFollowed, withSourceModLines, type SourceFolders,
 } from './layout';
@@ -19,45 +19,77 @@ import { toldAfter } from '../../repositoriesLib/writesTold';
 import { sourceFoldersTracked } from './sourceModFolders';
 import { hostOf } from '../remoteHost';
 
-type Mo2Submodules = Pick<InstanceAdapter, 'writeSubmodules' | 'writeSourceModLines' | 'followFoldersInRepository' | 'sourceHost' | 'submodule' | 'unclonedSubmodules' | 'refuseUnpublishedPins' | 'checkPushRefusalFree' | 'removeRepository' | 'repositoryOnDisk' | 'sourceFolderTracked'>;
+type Mo2Submodules = Pick<InstanceAdapter, 'writeSubmodules' | 'writeSourceModLines' | 'followFoldersInRepository' | 'submodule' | 'unclonedSubmodules' | 'refuseUnpublishedPins' | 'checkPushRefusalFree' | 'removeRepository' | 'repositoryOnDisk' | 'sourceFolderTracked'>;
 
 interface SubmoduleEntry { readonly name: string; readonly url: string; readonly branch: string }
 
 // Why a source mod's entry is not written, and whether the entry it has stays.
 interface EntryNote { readonly note: string; readonly keepsEntry: boolean }
 
-// git lists remotes by name.
-async function sourceHostOf(folder: string): Promise<SourceHost> {
-  const remotes = (await git(folder, 'remote')).split('\n').filter((remote) => remote !== '');
-  const remote = remotes.includes('origin') ? 'origin' : remotes[0];
-  return remote === undefined ? { kind: 'noRemote' } : hostOf((await git(folder, 'remote', 'get-url', remote)).trim());
+// git reads one repository's remotes a call, so one call to git runs every folder's reads in its own shell. Each line of
+// the input is a folder, escaped for printf's %b. Each answer is three fields, each ended by a NUL: `url`, the remote's
+// URL and the branch checked out; `none`; or `unread` and git's reason. The remote is `origin`, else the first by name.
+const REMOTES_SCRIPT = String.raw`unread() { printf 'unread\0%s\0\0' "$(git -C "$folder" "$@" 2>&1 >/dev/null)"; exit 0; }
+while IFS= read -r line; do
+  folder=$(printf '%b/' "$line")
+  (
+    remotes=$(git -C "$folder" remote 2>/dev/null) || unread remote
+    remote=
+    for each in $remotes; do if [ -z "$remote" ] || [ "$each" = origin ]; then remote=$each; fi; done
+    [ -n "$remote" ] || { printf 'none\0\0\0'; exit 0; }
+    url=$(git -C "$folder" remote get-url "$remote" 2>/dev/null) || unread remote get-url "$remote"
+    printf 'url\0%s\0%s\0' "$url" "$(git -C "$folder" symbolic-ref -q --short HEAD)"
+  ) </dev/null
+done`;
+
+const unreadRemote = (why: string): EntryNote => ({ note: `its remote could not be read, so its entry stays as it was: ${why}`, keepsEntry: true });
+
+function entryOf(folder: string, [kind, text = '', branch = '']: readonly string[]): SubmoduleEntry | undefined | EntryNote {
+  if (kind === 'none') return undefined;
+  if (kind !== 'url') return unreadRemote(text);
+  const host = hostOf(text);
+  if (host.kind === 'noHost') return { note: `${host.why}, so it is no submodule`, keepsEntry: false };
+  return branch === '' ? { note: 'it has a remote but no branch checked out, so its entry stays as it was', keepsEntry: true } : { name: basename(folder), url: host.url, branch };
 }
 
-async function submoduleOf(folder: string): Promise<SubmoduleEntry | undefined | EntryNote> {
+async function entriesOf(instanceRoot: string, folders: readonly string[]): Promise<ReadonlyMap<string, SubmoduleEntry | undefined | EntryNote>> {
+  if (folders.length === 0) return new Map();
+  let fields: string[];
   try {
-    const host = await sourceHostOf(folder);
-    if (host.kind === 'noRemote') return undefined;
-    if (host.kind === 'noHost') return { note: `${host.why}, so it is no submodule`, keepsEntry: false };
-    const branch = (await git(folder, 'symbolic-ref', '--short', 'HEAD').catch(() => '')).trim();
-    return branch === '' ? { note: 'it has a remote but no branch checked out, so its entry stays as it was', keepsEntry: true } : { name: basename(folder), url: host.url, branch };
+    const input = folders.map((folder) => `${folder.replace(/\\/g, '\\\\').replace(/\n/g, '\\n')}\n`).join('');
+    fields = (await gitScriptRead(instanceRoot, REMOTES_SCRIPT, input)).split('\0');
   } catch (err) {
-    return { note: `its remote could not be read, so its entry stays as it was: ${errorMessage(err)}`, keepsEntry: true };
+    return new Map(folders.map((folder) => [folder, unreadRemote(errorMessage(err))]));
   }
+  return new Map(folders.map((folder, i) => [folder, entryOf(folder, fields.slice(3 * i, 3 * i + 3))]));
 }
 
-const submodulePathsIn = stampKept(async (file: string): Promise<ReadonlyMap<string, string>> => {
-  const listed = await git(dirname(file), 'config', '-f', file, '--null', '--list');
-  return new Map(listed.split('\0').filter((entry) => entry !== '').flatMap((entry) => {
-    const [key = '', value = ''] = entry.split('\n');
-    return key.startsWith('submodule.') && key.endsWith('.path') ? [[key.slice('submodule.'.length, -'.path'.length), value] as const] : [];
-  }));
+// What Modbench reads and writes of a submodule's entry in `.gitmodules`.
+interface Listed { readonly path?: string; readonly url?: string; readonly branch?: string }
+
+const submodulesListedIn = stampKept(async (file: string): Promise<ReadonlyMap<string, Listed>> => {
+  const entries = new Map<string, Listed>();
+  for (const entry of (await git(dirname(file), 'config', '-f', file, '--null', '--list')).split('\0')) {
+    const [, name, key] = /^submodule\.(.+)\.(path|url|branch)\n/.exec(entry) ?? [];
+    if (name !== undefined && key !== undefined) entries.set(name, { ...entries.get(name), [key]: entry.slice(entry.indexOf('\n') + 1) });
+  }
+  return entries;
 });
 
-const submodulePaths = (file: string): Promise<ReadonlyMap<string, string>> => readOrAbsent(() => submodulePathsIn(file), new Map());
+const submodulesListed = (file: string): Promise<ReadonlyMap<string, Listed>> => readOrAbsent(() => submodulesListedIn(file), new Map());
 
-async function sourceEntries(file: string): Promise<string[]> {
-  return [...await submodulePaths(file)].flatMap(([name, path]) => (path.startsWith(sourceModPath('')) ? [name] : []));
+const sourceEntries = (listed: ReadonlyMap<string, Listed>): string[] =>
+  [...listed].flatMap(([name, { path }]) => (path?.startsWith(sourceModPath('')) === true ? [name] : []));
+
+// ADR-0022
+async function actedRepositories(acted: readonly string[] | 'every', sourceMods: ReadonlyMap<string, string>): Promise<ReadonlyMap<string, string>> {
+  const repositories = new Map<string, string>();
+  for (const [mod, folder] of sourceMods) if ((acted === 'every' || acted.includes(mod)) && await isRepository(folder)) repositories.set(mod, folder);
+  return repositories;
 }
+
+const isWritten = (listed: Listed | undefined, { name, url, branch }: SubmoduleEntry): boolean =>
+  listed?.path === sourceModPath(name) && listed.url === url && listed.branch === branch;
 
 // An unset key is exit code 5.
 async function entryRemoved(instanceRoot: string, file: string, name: string): Promise<void> {
@@ -76,7 +108,7 @@ async function entryWritten(instanceRoot: string, file: string, { name, url, bra
 
 /** The source folders a clone gets: those `.gitmodules` names, or `submodules`, and each other that holds no repository of its own. */
 export async function sourceFoldersOf(instanceRoot: string, submodules?: ReadonlySet<string>): Promise<SourceFolders> {
-  const entries = submodules ?? new Set(await sourceEntries(submodulesFile(instanceRoot)));
+  const entries = submodules ?? new Set(sourceEntries(await submodulesListed(submodulesFile(instanceRoot))));
   const folders = await readOrAbsent(() => listFolders(sourceRootDir(instanceRoot), ignoreSkippedLink, listDirByStamp), []);
   const plain: string[] = [];
   for (const name of folders) if (!entries.has(name) && !(await isRepository(join(sourceRootDir(instanceRoot), name)))) plain.push(name);
@@ -133,13 +165,6 @@ async function hooksFolder({ instanceRoot, repository: reads }: Mo2Context): Pro
 
 const hookExists = (hook: string): Error => new Error(`${hook} already exists; Modbench does not write over it.`);
 
-// git config --get exits 1 for a key that is not set.
-const configured = (instanceRoot: string, file: string, key: string): Promise<string> =>
-  git(instanceRoot, 'config', '-f', file, '--get', key).then((value) => value.trim(), (err: unknown) => {
-    if (typeof err === 'object' && err !== null && 'code' in err && err.code === 1) return '';
-    throw err;
-  });
-
 interface Written { readonly entries: ReadonlyMap<string, string>; readonly ignoreList: string }
 
 // Each submodule's lines in `.gitmodules` by its name, and the ignore list: what a call to writeSubmodules can write.
@@ -158,15 +183,25 @@ async function writtenState(instanceRoot: string): Promise<Written> {
   return { entries, ignoreList: await get(ignoreListFile(instanceRoot), '') };
 }
 
-// The index holds a submodule's pin as a gitlink, mode 160000.
-async function submoduleIn(instanceRoot: string, name: string): Promise<Submodule | SubmoduleLacks> {
-  const file = submodulesFile(instanceRoot);
-  const path = await configured(instanceRoot, file, `submodule.${name}.path`);
-  if (path === '') return { lacks: `${file} names no submodule '${name}'` };
-  const [mode, pin] = (await git(instanceRoot, 'ls-files', '--stage', '--', path)).split(/\s/);
-  if (mode !== '160000' || pin === undefined) return { lacks: `the instance repository pins no commit at ${path}`, unpinned: true };
-  const branch = await configured(instanceRoot, file, `submodule.${name}.branch`);
-  return { folder: resolve(instanceRoot, path), pin, ...(branch === '' ? {} : { branch }) };
+type Submodules = ReadonlyMap<string, Submodule | SubmoduleLacks>;
+
+// The index holds a submodule's pin as a gitlink, mode 160000. Each pathspec lists what sits beside a submodule and
+// nothing beneath: a glob's `*` matches no `/`.
+async function submodulesIn(instanceRoot: string): Promise<Submodules> {
+  const listed = [...await submodulesListed(submodulesFile(instanceRoot))].flatMap(([name, { path = '', branch = '' }]) => (path === '' ? [] : [{ name, path, branch }]));
+  const parents = new Set(listed.map(({ path }) => `:(glob)${path.slice(0, path.lastIndexOf('/') + 1).replace(/[*?[\\]/g, '\\$&')}*`));
+  const staged = new Map<string, string>();
+  if (parents.size > 0) {
+    for (const line of (await git(instanceRoot, 'ls-files', '--stage', '-z', '--', ...parents)).split('\0')) {
+      const [mode, pin] = line.split(' ');
+      if (mode === '160000' && pin !== undefined) staged.set(line.slice(line.indexOf('\t') + 1), pin);
+    }
+  }
+  return new Map(listed.map(({ name, path, branch }) => {
+    const pin = staged.get(path);
+    return [name, pin === undefined ? { lacks: `the instance repository pins no commit at ${path}`, unpinned: true }
+      : { folder: resolve(instanceRoot, path), pin, ...(branch === '' ? {} : { branch }) }];
+  }));
 }
 
 const isOwnHook = (hook: string): Promise<boolean> => textByStamp(hook).then((text) => text === PRE_PUSH_HOOK, () => false);
@@ -179,10 +214,13 @@ export const pushRefusalWritten = (context: Mo2Context): Promise<boolean> =>
     return isOwnHook(join(hooks, PRE_PUSH_HOOK_NAME));
   }, () => false);
 
-const keptSubmodules = keptByIndex<Awaited<ReturnType<typeof submoduleIn>>>();
+const keptSubmodules = keptByIndex<Submodules>();
 
 export function mo2Submodules(context: Mo2Context): Mo2Submodules {
   const { instanceRoot } = context;
+  const submodules = (): Promise<Submodules> => keptSubmodules(instanceRoot, '', () => submodulesIn(instanceRoot));
+  const named = (all: Submodules, name: string): Submodule | SubmoduleLacks =>
+    all.get(name) ?? { lacks: `${submodulesFile(instanceRoot)} names no submodule '${name}'` };
   return {
     async writeSubmodules(acted, sourceMods) {
       if (!(await isRepository(instanceRoot))) return { notes: [], other: [], written: [] };
@@ -197,22 +235,24 @@ export function mo2Submodules(context: Mo2Context): Mo2Submodules {
         other.push(`which source mods it wrote could not be read, so none is named: ${errorMessage(err)}`);
       }
       const kept = new Set<string>();
-      let existing: string[] = [];
+      let listed: ReadonlyMap<string, Listed> = new Map();
       try {
-        existing = await sourceEntries(file);
+        listed = await submodulesListed(file);
       } catch (err) {
         other.push(`${file} could not be read, so no source mod's entry is changed: ${errorMessage(err)}`);
       }
-      for (const [mod, folder] of sourceMods) {
-        // ADR-0022
-        if ((acted !== 'every' && !acted.includes(mod)) || !(await isRepository(folder))) continue;
-        const found = await submoduleOf(folder);
+      const existing = sourceEntries(listed);
+      const repositories = await actedRepositories(acted, sourceMods);
+      const entries = await entriesOf(instanceRoot, [...new Set(repositories.values())]);
+      for (const [mod, folder] of repositories) {
+        const found = entries.get(folder);
         const name = basename(folder);
         if (found !== undefined && 'note' in found) {
           notes.push({ mod, note: found.note });
           if (found.keepsEntry && existing.includes(name)) kept.add(name);
         } else if (found !== undefined) {
           kept.add(name);
+          if (isWritten(listed.get(name), found)) continue;
           try {
             await entryWritten(instanceRoot, file, found);
           } catch (err) {
@@ -274,27 +314,24 @@ export function mo2Submodules(context: Mo2Context): Mo2Submodules {
         }, before));
       }
       const file = submodulesFile(instanceRoot);
-      const paths = await submodulePaths(file);
+      const listed = await submodulesListed(file);
       for (const { from, to } of moves) {
-        const [name] = [...paths].find(([, path]) => path === gitPath(instanceRoot, from)) ?? [];
+        const [name] = [...listed].find(([, { path }]) => path === gitPath(instanceRoot, from)) ?? [];
         if (name === undefined) continue;
         if (name !== basename(to)) await git(instanceRoot, 'config', '-f', file, '--rename-section', `submodule.${name}`, `submodule.${basename(to)}`);
         await git(instanceRoot, 'config', '-f', file, `submodule.${basename(to)}.path`, gitPath(instanceRoot, to));
       }
     },
 
-    sourceHost: (folder) => sourceHostOf(folder).then(
-      (answer) => ({ kind: 'read' as const, answer }), (err: unknown) => ({ kind: 'unreadable' as const, reason: errorMessage(err) })),
-
-    submodule: (name) => keptSubmodules(instanceRoot, name, () => submoduleIn(instanceRoot, name)).catch((err: unknown) =>
+    submodule: (name) => submodules().then((all) => named(all, name), (err: unknown) =>
       ({ lacks: `the instance repository's submodule '${name}' could not be read: ${errorMessage(err)}` })),
 
     async unclonedSubmodules() {
       if (!(await isRepository(instanceRoot))) return [];
+      const all = await submodules();
       const uncloned: UnclonedSubmodule[] = [];
-      for (const name of await sourceEntries(submodulesFile(instanceRoot))) {
-        if (await isRepository(join(sourceRootDir(instanceRoot), name))) continue;
-        uncloned.push({ name, ...await keptSubmodules(instanceRoot, name, () => submoduleIn(instanceRoot, name)) });
+      for (const name of sourceEntries(await submodulesListed(submodulesFile(instanceRoot)))) {
+        if (!(await isRepository(join(sourceRootDir(instanceRoot), name)))) uncloned.push({ name, ...named(all, name) });
       }
       return uncloned;
     },

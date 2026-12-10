@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { adapterOver } from '../../test/support/adapterOver';
-import { type InstanceAdapter as Adapter, type InstanceAdapter, CHECK_THE_DISK, type Reread } from '../instanceAdapter';
+import { type InstanceAdapter as Adapter, type InstanceAdapter, CHECK_THE_DISK, type Reread, type SubmoduleNote } from '../instanceAdapter';
 import { BUILD_FILE } from '../../wire/sourceMod';
 import { onPosix } from '../../test/support/platform';
 import { diskCheckedBy } from '../../repositoriesLib/writesTold';
@@ -673,8 +673,8 @@ describe('the MO2 adapter\'s repository', () => {
       return path;
     }
 
-    const submodulesNamed = (): string[] =>
-      runGit('config', '-f', '.gitmodules', '--get-regexp', String.raw`^submodule\..*\.url$`).split('\n').filter(Boolean).sort();
+    const submodulesNamed = (): string[] => (existsSync(join(root, '.gitmodules'))
+      ? runGit('config', '-f', '.gitmodules', '--get-regexp', String.raw`^submodule\..*\.url$`).split('\n').filter(Boolean).sort() : []);
 
     it('writes its entry in .gitmodules with its remote and its branch, and leaves out a repository with no remote, so git stages it alone as a submodule', async () => {
       const adapter = await instance();
@@ -798,6 +798,37 @@ describe('the MO2 adapter\'s repository', () => {
       expect(ignoreList.split('\n')).toEqual(expect.arrayContaining(['!/source/Kept']) as unknown);
     });
 
+    it('reads three source mods\' repositories in as many git runs as one, when each is as the last call left it', async () => {
+      const runsReading = async (count: number): Promise<number> => {
+        const adapter = await instance();
+        runGit('init', '--quiet');
+        await adapter.writeIgnoreList();
+        for (let i = 0; i < count; i++) await sourceMod(`Mod ${i}`, `https://example.test/${i}.git`);
+        const sourceMods = await adapter.sourceModFolders();
+        await adapter.writeSubmodules('every', sourceMods);
+        vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + HOUR_MS });
+        spawns.mockClear();
+        const report = await adapter.writeSubmodules('every', sourceMods);
+        const runs = gitRuns().length;
+        vi.useRealTimers();
+        expect([report, submodulesNamed().length]).toEqual([{ notes: [], other: [], written: [] }, count]);
+        await rm(root, { recursive: true, force: true });
+        return runs;
+      };
+
+      expect(await runsReading(3)).toBe(await runsReading(1));
+    });
+
+    onPosix.it('(a folder name holds a backslash only on POSIX) reads the remote of a source mod whose folder name holds a backslash and a quote', async () => {
+      const adapter = await instance();
+      runGit('init', '--quiet');
+      await sourceMod(String.raw`Mod \n "A"`, 'https://example.test/a.git');
+
+      const report = await everySourceModNamedForItsRepository(adapter);
+
+      expect([report.notes, submodulesNamed()]).toEqual([[], [String.raw`submodule.Mod \n "A".url https://example.test/a.git`]]);
+    });
+
     it('writes the entry of a source mod by its repository\'s folder, whatever the mod is called', async () => {
       const adapter = await instance();
       runGit('init', '--quiet');
@@ -847,38 +878,41 @@ describe('the MO2 adapter\'s repository', () => {
       it.each([
         ['fork', 'origin', 'origin'],
         ['upstream', 'fork', 'fork'],
-      ])('reads origin, else the first remote by name, of %s and %s', async (first, second, read) => {
+      ])('writes origin, else the first remote by name, of %s and %s', async (first, second, read) => {
         const adapter = await instance();
+        runGit('init', '--quiet');
         const folder = await sourceMod('Mod A');
         git(folder, 'remote', 'add', first, `https://example.test/${first}.git`);
         git(folder, 'remote', 'add', second, `https://example.test/${second}.git`);
 
-        expect(await adapter.sourceHost(folder)).toEqual({ kind: 'read', answer: { kind: 'host', url: `https://example.test/${read}.git` } });
+        await everySourceModNamedForItsRepository(adapter);
+
+        expect(urlOf()).toBe(`https://example.test/${read}.git`);
       });
 
-      const UNSAFE = 'its remote holds a credential that cannot safely be left out of its URL';
-      const LOCAL = 'its remote is on this machine alone';
+      const UNSAFE = 'its remote holds a credential that cannot safely be left out of its URL, so it is no submodule';
+      const LOCAL = 'its remote is on this machine alone, so it is no submodule';
+      const entry = (url: string): string[] => [`submodule.Mod A.url ${url}`];
+      const note = (why: string): SubmoduleNote[] => [{ mod: 'Mod A', note: why }];
 
-      it.each([
-        ['https://example.test/a.git', { kind: 'host', url: 'https://example.test/a.git' }],
-        ['https://user:token@example.test/a.git', { kind: 'host', url: 'https://example.test/a.git' }],
-        ['ssh://git:secret@example.test/a.git', { kind: 'host', url: 'ssh://git@example.test/a.git' }],
-        ['git@example.test:owner/a.git', { kind: 'host', url: 'git@example.test:owner/a.git' }],
-        ['https://user:p@ss@example.test/a.git', { kind: 'noHost', why: UNSAFE }],
-        ['user:secret@example.test:a.git', { kind: 'noHost', why: UNSAFE }],
-        ['../a', { kind: 'noHost', why: LOCAL }],
-        ['C:\\srv\\a.git', { kind: 'noHost', why: LOCAL }],
-        ['file:///srv/a.git', { kind: 'noHost', why: LOCAL }],
-      ])('reads the remote %s as %j', async (remote, host) => {
+      it.each<[string, SubmoduleNote[], string[]]>([
+        ['https://example.test/a.git', [], entry('https://example.test/a.git')],
+        ['https://user:token@example.test/a.git', [], entry('https://example.test/a.git')],
+        ['ssh://git:secret@example.test/a.git', [], entry('ssh://git@example.test/a.git')],
+        ['git@example.test:owner/a.git', [], entry('git@example.test:owner/a.git')],
+        ['https://user:p@ss@example.test/a.git', note(UNSAFE), []],
+        ['user:secret@example.test:a.git', note(UNSAFE), []],
+        ['../a', note(LOCAL), []],
+        ['C:\\srv\\a.git', note(LOCAL), []],
+        ['file:///srv/a.git', note(LOCAL), []],
+      ])('reads the remote %s, naming %j and writing %j', async (remote, notes, named) => {
         const adapter = await instance();
+        runGit('init', '--quiet');
+        await sourceMod('Mod A', remote);
 
-        expect(await adapter.sourceHost(await sourceMod('Mod A', remote))).toEqual({ kind: 'read', answer: host });
-      });
+        const report = await everySourceModNamedForItsRepository(adapter);
 
-      it('reads a repository with no remote as having none', async () => {
-        const adapter = await instance();
-
-        expect(await adapter.sourceHost(await sourceMod('Mod A'))).toEqual({ kind: 'read', answer: { kind: 'noRemote' } });
+        expect([report.notes, submodulesNamed()]).toEqual([notes, named]);
       });
     });
 
@@ -1342,6 +1376,43 @@ describe('the MO2 adapter\'s submodules', () => {
     await mkdir(join(root, 'source', 'Mod Source', '.git'), { recursive: true });
     expect(await pinned.unclonedSubmodules()).toEqual([]);
   });
+
+  it('finds five uncloned submodules in as many git runs as two', async () => {
+    const runsFinding = async (count: number): Promise<number> => {
+      const adapter = await instance();
+      runGit('init', '--quiet');
+      for (let i = 0; i < count; i++) {
+        runGit('config', '-f', '.gitmodules', `submodule.Mod ${i}.path`, `source/Mod ${i}`);
+        runGit('update-index', '--add', '--cacheinfo', `160000,${PIN},source/Mod ${i}`);
+      }
+      spawns.mockClear();
+      expect(await adapter.unclonedSubmodules()).toHaveLength(count);
+      const runs = gitRuns().length;
+      await rm(root, { recursive: true, force: true });
+      return runs;
+    };
+
+    expect(await runsFinding(5)).toBe(await runsFinding(2));
+  });
+
+  it('reads the submodules once for every mod that asks at the same time, once the index and .gitmodules have settled', async () => {
+    const adapter = await holding(['branch=main']);
+    const runsAskingThrice = async (): Promise<number> => {
+      spawns.mockClear();
+      const answers = await Promise.all(['Mod Source', 'Mod Source', 'Other'].map((name) => adapter.submodule(name)));
+      expect(answers.map((answer) => 'pin' in answer)).toEqual([true, true, false]);
+      return gitRuns().length;
+    };
+    spawns.mockClear();
+    await adapter.submodule('Mod Source');
+    const once = gitRuns().length;
+
+    const unsettled = await runsAskingThrice();
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + HOUR_MS });
+    const settled = await runsAskingThrice().finally(() => vi.useRealTimers());
+
+    expect([unsettled, settled]).toEqual([3 * once, once]);
+  });
 });
 
 describe('a mod folder committed', () => {
@@ -1630,7 +1701,6 @@ describe('the git a gesture runs names each file it writes, and nothing it only 
     }, (at) => [join(at, '.git')]],
     ['a source mod\'s submodule entry written by git config -f, its branch read', async (adapter) => adapter.writeSubmodules('every', await adapter.sourceModFolders()), (at) => [join(at, '.gitmodules')]],
     ['the repository\'s own config written for the path tokens', (adapter) => adapter.writePathTokens(), (at) => [join(at, '.git')]],
-    ['a source mod\'s remotes read', (adapter) => adapter.sourceHost(join(root, 'source', 'Mod A')), () => []],
     ['a submodule read from .gitmodules', async (adapter) => {
       await adapter.writeSubmodules('every', await adapter.sourceModFolders());
       named.length = 0;

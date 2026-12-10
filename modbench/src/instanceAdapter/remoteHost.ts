@@ -1,6 +1,8 @@
 // Where a source mod's remote is hosted, as its remote's URL names it.
 
-import type { SourceHost } from './instanceAdapter';
+/** Where a clone fetches a source mod's repository from: its remote's URL with no credential, or why it has no host
+ *  (ADR-0022). */
+type SourceHost = { readonly kind: 'host'; readonly url: string } | { readonly kind: 'noHost'; readonly why: string };
 
 const UNSAFE = 'its remote holds a credential that cannot safely be left out of its URL';
 
