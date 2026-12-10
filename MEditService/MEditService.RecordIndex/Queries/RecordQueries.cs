@@ -677,8 +677,7 @@ internal sealed class RecordQueries(
 
     private bool Indexed => _index.Status.State == LoadOrderState.Ready;
 
-    // Every plugin source, its plugin built or not: the load order handed last, with the plugins its mod sources' plugin source
-    // held at the last reconcile (ADR-0012; source.md, Editing plugin source, story 1).
+    // The load order handed last with the plugins of the last PluginSourceListing (source.md, Editing plugin source, story 1).
     private LoadOrderSnapshot WithPluginSource() => _loadOrder.Require().WithPluginSource(_index.PluginSource.Plugins);
 
     private RelationReads RequireReads(CancellationToken cancel, bool inOneSnapshot = false) => _index.RequireReads(cancel, inOneSnapshot);

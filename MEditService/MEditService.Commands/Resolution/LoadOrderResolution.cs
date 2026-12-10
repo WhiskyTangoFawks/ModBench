@@ -15,8 +15,7 @@ namespace MEditService.Commands.Resolution;
 internal sealed class LoadOrderResolution(
     LoadOrderHolder holder, IQueries index, IPluginAdapter adapter, SchemaReflector schemaReflector, ISourceAdapter source)
 {
-    /// <summary>The load order handed last, with every plugin its mod sources' plugin source holds, built or not, and the style
-    /// that plugin source declares of each, from one read of the record index's listing (ADR-0012).</summary>
+    /// <summary>The load order handed last with the plugins of one <see cref="PluginSourceListing"/>, and its styles.</summary>
     internal sealed record Listed(LoadOrderSnapshot Snapshot, IReadOnlyDictionary<PluginAddress, MasterStyle> Styles);
 
     private Listed ReadListed()
@@ -25,7 +24,6 @@ internal sealed class LoadOrderResolution(
         return new(holder.Current.WithPluginSource(listing.Plugins), listing.Styles);
     }
 
-    /// <summary>The plugins of <see cref="Listed"/>.</summary>
     internal LoadOrderSnapshot LoadOrder => ReadListed().Snapshot;
 
     internal CopySource SourceOf(PluginAddress plugin, WriteSessions sessions) => SourceIn(ReadListed(), plugin, sessions);

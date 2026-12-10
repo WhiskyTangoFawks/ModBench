@@ -12,7 +12,7 @@ namespace MEditService.PluginAdapter;
 /// FormID of a plugin without its masters' styles, and only each master's own header says it.</summary>
 internal static class MasterStyles
 {
-    /// <summary>For a read with no load order, or with the one Mod Management handed, which holds no plugin no build has made.</summary>
+    /// <summary>For a read with no load order, or with the one Mod Management handed, in which every plugin has a file.</summary>
     internal static readonly IReadOnlyDictionary<PluginAddress, MasterStyle> NoneDeclared = new Dictionary<PluginAddress, MasterStyle>(PluginAddress.Comparer);
 
     /// <summary>Null for a game whose masters share one style, or with no load order to find them in. A

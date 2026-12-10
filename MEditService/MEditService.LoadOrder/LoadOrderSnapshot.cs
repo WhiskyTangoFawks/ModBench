@@ -125,14 +125,14 @@ public sealed class LoadOrderSnapshot : IEquatable<LoadOrderSnapshot>
 
     private readonly IReadOnlyList<ModSource> _modSources = [];
 
-    /// <summary>Each mod source, whether or not its build has made a plugin (ADR-0012).</summary>
+    /// <summary>Each mod source, whether or not its build has made its mod (ADR-0012).</summary>
     public IReadOnlyList<ModSource> ModSources
     {
         get => _modSources;
         init => _modSources = [.. value];
     }
 
-    /// <summary>This load order with <paramref name="listed"/>, the plugins its mod sources' plugin source holds, after its
+    /// <summary>This load order with <paramref name="listed"/>, the plugins of the record index's PluginSourceListing, after its
     /// plugin files. A plugin file stands for its plugin source (ADR-0012).</summary>
     public LoadOrderSnapshot WithPluginSource(IReadOnlyList<RegisteredPlugin> listed)
     {
