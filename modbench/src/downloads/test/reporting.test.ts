@@ -64,7 +64,7 @@ describe('a Downloads gesture that writes ends when its writes return, with the 
     const { adapter } = downloadsFake();
     const trashing: InstanceAdapter = {
       ...adapter,
-      trashDownloadedFile: (name, trashFile) => { progressSteps.push('trash'); return adapter.trashDownloadedFile(name, trashFile); },
+      trashDownloadedFiles: (names, trashFile) => { progressSteps.push('trash'); return adapter.trashDownloadedFiles(names, trashFile); },
     };
     await everyRow(listing('foo.7z'), { commands: downloadedFileCommands(trashing) });
 

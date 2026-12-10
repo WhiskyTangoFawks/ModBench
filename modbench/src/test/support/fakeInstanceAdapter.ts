@@ -85,7 +85,7 @@ export type AdapterCall =
   | { readonly verb: 'writeNexusFileInfo'; readonly name: string; readonly info: NexusFileInfo }
   | { readonly verb: 'putDownloadedFile'; readonly name: string; readonly info: NexusFileInfo }
   | { readonly verb: 'copyDownloadedFile'; readonly from: string; readonly name: string }
-  | { readonly verb: 'trashDownloadedFile'; readonly name: string }
+  | { readonly verb: 'trashDownloadedFiles'; readonly names: readonly string[] }
   | { readonly verb: 'selectProfile'; readonly profile: string }
   | { readonly verb: 'changeUserlist'; readonly additions: readonly LoadAfter[] }
   | { readonly verb: 'changeMasterlist'; readonly masterlist: string; readonly prelude: string }
@@ -535,14 +535,19 @@ export function fakeInstanceAdapter(reading: InstanceReading = readingFixture(),
       }),
     writeNexusFileInfo: (name, info) =>
       write({ verb: 'writeNexusFileInfo', name, info }, () => (downloadedFileNamed(name) === undefined ? { gone: true } as const : { gone: false, wrote: true } as const)),
-    trashDownloadedFile: (name) =>
-      write({ verb: 'trashDownloadedFile', name }, () => {
-        if (downloadedFileNamed(name) === undefined) return { gone: true } as const;
-        if (current.downloadedFiles.kind === 'listed') {
-          current = { ...current, downloadedFiles: { ...current.downloadedFiles, files: current.downloadedFiles.files?.filter((file) => file.name !== name) } };
-        }
-        return { gone: false, ...(answers.metadataLeftBehind === undefined ? {} : { metadataLeftBehind: answers.metadataLeftBehind }) } as const;
-      }),
+    trashDownloadedFiles: async (names, trash) => {
+      const held = await write({ verb: 'trashDownloadedFiles', names }, () => names.flatMap((name) => downloadedFileNamed(name) ?? []));
+      if (held.length === 0) return { trashed: [], stayed: [] };
+      const whys = new Map((await trash(held.map(({ path }) => path))).map(({ path, why }) => [path, why]));
+      const gone = held.filter(({ path }) => !whys.has(path));
+      if (current.downloadedFiles.kind === 'listed') {
+        current = { ...current, downloadedFiles: { ...current.downloadedFiles, files: current.downloadedFiles.files?.filter((file) => !gone.includes(file)) } };
+      }
+      return {
+        trashed: gone.map(({ name }) => ({ name, ...answers.metadataLeftBehind !== undefined && { metadataLeftBehind: answers.metadataLeftBehind } })),
+        stayed: held.flatMap(({ name, path }) => { const why = whys.get(path); return why === undefined ? [] : [{ name, why }]; }),
+      };
+    },
     changeUserlist: (additions) =>
       write({ verb: 'changeUserlist', additions }, () => {
         const { userlist } = current.sortingRuleFiles;

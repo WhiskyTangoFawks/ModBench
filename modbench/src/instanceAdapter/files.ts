@@ -46,6 +46,11 @@ export function withLock<T>(key: string, task: () => Promise<T>): Promise<T> {
   return toldOnceSettled(() => chained(key, task));
 }
 
+/** Runs `task` under the lock of each key, taken in one order so two holders of the same keys never deadlock. */
+export function withLocks<T>(keys: readonly string[], task: () => Promise<T>): Promise<T> {
+  return [...new Set(keys)].sort().reduceRight((locked: () => Promise<T>, key) => () => withLock(key, locked), task)();
+}
+
 function chained<T>(key: string, task: () => Promise<T>): Promise<T> {
   const prior = chains.get(key) ?? Promise.resolve();
   const next = prior.then(task, task);
