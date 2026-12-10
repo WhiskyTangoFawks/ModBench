@@ -191,7 +191,7 @@ export function createPluginsView(deps: PluginsViewDeps): PluginsView {
     view, nameFilter,
     sortingRuleLines: () => tree.sortingRuleLines(),
     standingLines: () => [...tree.standingLines(), sync.message(), tree.facts.rows.heldElsewhereMessage()].filter((line) => line !== undefined),
-    pluginsShown: tree.facts.rows,
+    pluginsShown: tree.facts.agent,
     viewOrder: tree.viewOrder,
     followed: { get selection() { return selected.rows(); }, onDidChangeSelection: view.onDidChangeSelection }, loadOrderPut,
     copyValue: { text: pluginsCopyValueText(selected.rows), reporterTag: 'pluginListTree.copyValue' },
