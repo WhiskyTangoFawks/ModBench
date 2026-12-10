@@ -28,7 +28,7 @@ export const viewOver = (instance: FakeInstance, deps: Partial<Omit<DownloadsVie
   queryInfo: () => Promise.resolve({ applied: true, outcome: { landed: [], refused: [] } }),
   download: { filesOf: () => Promise.resolve({ applied: true, files: [] }), download: () => Promise.resolve({ applied: false, refusal: 'not under test' }) },
   reporterFor: () => recordingReporter(),
-  trash: () => Promise.resolve(),
+  trash: () => Promise.resolve([]),
   channel: { warn: () => undefined },
   ...deps,
   instance,

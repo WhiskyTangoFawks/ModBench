@@ -31,6 +31,10 @@ import { statusNow } from './statusNow';
 import { COMPILE, EXCLUSION_MARK, folderOf, folders, inSourceFolders, savedAll } from './sourceFoldersScene';
 import { onDisk, pathsIn, put, readManifest, REPOSITORY } from './onDiskScene';
 import { onPosix, onWindows } from '../../test/support/platform';
+import { trashFake } from '../../test/support/trashFake';
+import type { MoveToTrash } from '../../ports/trash';
+
+const NO_TRASH: MoveToTrash = () => Promise.resolve([]);
 
 const fakeAdapter = (answers: InstanceAnswers = {}, gameRelease = 'Fallout4') =>
   fakeInstanceAdapter(readingFixture({
@@ -66,7 +70,7 @@ describe('sourceCommands build', () => {
     const sent: BuildMod[] = [];
     buildingEach(client, sent);
 
-    await sourceCommands({ client, adapter: fakeAdapter({ folderFiles: new Map([[folderOf('ModA'), [`b.dds${EXCLUSION_MARK}`, 'c.dds']]]) }), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() })
+    await sourceCommands({ client, adapter: fakeAdapter({ folderFiles: new Map([[folderOf('ModA'), [`b.dds${EXCLUSION_MARK}`, 'c.dds']]]) }), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: NO_TRASH })
       .build(['ModA', 'ModB']);
 
     const facts = { exclusionMark: EXCLUSION_MARK, archives: { general: BA2, textures: BA2 } };
@@ -89,7 +93,7 @@ describe('sourceCommands build', () => {
     const client = new InMemoryMEditClient();
     buildingEach(client);
 
-    await sourceCommands({ client, adapter: fakeAdapter(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).build(['ModA']);
+    await sourceCommands({ client, adapter: fakeAdapter(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: NO_TRASH }).build(['ModA']);
 
     expect(buildCalls(client)).toMatchObject([{ args: [[{ name: 'ModA', exclude: ['docs'] }], expect.anything()] }]);
   });
@@ -98,7 +102,7 @@ describe('sourceCommands build', () => {
     await writeFile(join(folderOf('ModA'), 'ModA.manifest.json'), '{');
     const client = new InMemoryMEditClient();
 
-    const outcome = await sourceCommands({ client, adapter: fakeAdapter(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).build(['ModA']);
+    const outcome = await sourceCommands({ client, adapter: fakeAdapter(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: NO_TRASH }).build(['ModA']);
 
     expect([client.calls, outcome]).toEqual([[], { landed: [], refused: [{ item: 'ModA', reason: "was not built: its manifest is not valid JSON at line 1: Expected property name or '}' in JSON at position 1." }] }]);
   });
@@ -114,7 +118,7 @@ describe('sourceCommands build', () => {
       return Promise.resolve(folder.endsWith('Old ModB') ? [`${folder}/plugin-source/B.esp/Cell.json`] : []);
     };
 
-    const outcome = await sourceCommands({ client, adapter: fakeAdapter(), saveUnsaved, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).build(['ModA', 'ModB']);
+    const outcome = await sourceCommands({ client, adapter: fakeAdapter(), saveUnsaved, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: NO_TRASH }).build(['ModA', 'ModB']);
 
     expect(saved).toEqual([folders.sources.ModA, folders.sources.ModB]);
     expect(predicates.map((saves) => [
@@ -131,7 +135,7 @@ describe('sourceCommands build', () => {
     const client = new InMemoryMEditClient();
     buildingEach(client);
 
-    await sourceCommands({ client, adapter: fakeAdapter({}, release), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).build(['ModA']);
+    await sourceCommands({ client, adapter: fakeAdapter({}, release), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: NO_TRASH }).build(['ModA']);
 
     expect(buildCalls(client).map((call) => call.args[1])).toEqual([{ exclusionMark: EXCLUSION_MARK, archives: { general, textures } }]);
   });
@@ -140,7 +144,7 @@ describe('sourceCommands build', () => {
     const client = new InMemoryMEditClient();
     buildingEach(client);
 
-    await sourceCommands({ client, adapter: fakeAdapter({}, 'Oblivion'), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).build(['ModA']);
+    await sourceCommands({ client, adapter: fakeAdapter({}, 'Oblivion'), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: NO_TRASH }).build(['ModA']);
 
     expect(buildCalls(client).map((call) => call.args[1])).toEqual([{ exclusionMark: EXCLUSION_MARK, archives: null }]);
   });
@@ -151,7 +155,7 @@ describe('sourceCommands build', () => {
     const client = new InMemoryMEditClient();
     buildingEach(client);
 
-    const outcome = await sourceCommands({ client, adapter: fakeAdapter(answers), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).build(mods);
+    const outcome = await sourceCommands({ client, adapter: fakeAdapter(answers), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: NO_TRASH }).build(mods);
 
     expect(buildCalls(client)).toMatchObject([{ args: [[{ name: sent }], expect.anything()] }]);
     expect(outcome).toEqual({ landed: [landedOf(sent)], refused: [{ item, reason }] });
@@ -162,7 +166,7 @@ describe('sourceCommands build', () => {
     const sourceFolders = new Map([['ModA', folders.sources.ModA]]);
     const adapter = fakeInstanceAdapter(readingFixture({ modFolders: modFoldersIn(join(folders.root, 'mods'), 'ModA'), sourceModFolders: repositoriesOf({}) }), { sourceFolders }).adapter;
 
-    const outcome = await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).build(['ModA']);
+    const outcome = await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: NO_TRASH }).build(['ModA']);
 
     expect([client.calls, outcome]).toEqual([[], { landed: [], refused: [{ item: 'ModA', reason: `its ${BUILD_FILE} is not staged in the instance repository: stage it.` }] }]);
   });
@@ -173,7 +177,7 @@ describe('sourceCommands build', () => {
     const sourceFolders = new Map([['ModA', folders.sources.ModA]]);
     const adapter = fakeInstanceAdapter(readingFixture({ modFolders: modFoldersIn(join(folders.root, 'mods'), 'ModA'), sourceModFolders: repositoriesOf({}) }), { sourceFolders }).adapter;
 
-    const outcome = await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).build(['ModA']);
+    const outcome = await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: NO_TRASH }).build(['ModA']);
 
     expect(outcome).toEqual({ landed: [], refused: [{ item: 'ModA', reason: 'was not built: its build file is in a format before version 1, and Modbench reads only version 1.' }] });
   });
@@ -186,7 +190,7 @@ describe('sourceCommands build', () => {
     const client = new InMemoryMEditClient();
     const fake = fakeInstanceAdapter(readingFixture({ sourceModFolders: repositoriesOf(folders.sources) }));
 
-    const outcome = await sourceCommands({ client, adapter: fake.adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).build(['ModA']);
+    const outcome = await sourceCommands({ client, adapter: fake.adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: NO_TRASH }).build(['ModA']);
 
     expect([client.calls, fake.calls, outcome]).toEqual([[], [], { landed: [], refused: [{ item: 'ModA', reason: reason.replace('<ModA>', folders.sources.ModA) }] }]);
   });
@@ -201,7 +205,7 @@ describe('sourceCommands build, in mod order', () => {
     const client = new InMemoryMEditClient();
     buildingEach(client);
 
-    const outcome = await sourceCommands({ client, adapter: winningFirst(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).build(['ModA', 'ModB']);
+    const outcome = await sourceCommands({ client, adapter: winningFirst(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: NO_TRASH }).build(['ModA', 'ModB']);
 
     expect(buildCalls(client).map((call) => call.args[0])).toMatchObject([[{ name: 'ModB' }], [{ name: 'ModA' }]]);
     expect(outcome).toMatchObject({ landed: [{ mod: 'ModB' }, { mod: 'ModA' }] });
@@ -211,7 +215,7 @@ describe('sourceCommands build, in mod order', () => {
     const client = new InMemoryMEditClient();
     buildingEach(client);
 
-    const outcome = await sourceCommands({ client, adapter: winningFirst(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).build([], true);
+    const outcome = await sourceCommands({ client, adapter: winningFirst(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: NO_TRASH }).build([], true);
 
     expect(outcome).toMatchObject({ landed: [{ mod: 'ModB' }, { mod: 'ModA' }] });
   });
@@ -221,7 +225,7 @@ describe('sourceCommands build, in mod order', () => {
     client.setCommandHandler('build', (mods: readonly BuildMod[]) =>
       Promise.resolve(mods[0]?.name === 'ModB' ? { landed: [builtOf('ModB')], refused: [] } : { refused: true as const, message: 'mEdit stopped' }));
 
-    const outcome = await sourceCommands({ client, adapter: winningFirst(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).build(['ModA', 'ModB']);
+    const outcome = await sourceCommands({ client, adapter: winningFirst(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: NO_TRASH }).build(['ModA', 'ModB']);
 
     expect(outcome).toEqual({ landed: [landedOf('ModB')], refused: [{ item: 'ModA', reason: 'was not built: mEdit stopped' }] });
   });
@@ -246,7 +250,7 @@ describe('sourceCommands build, in mod order', () => {
       },
     };
 
-    await sourceCommands({ client, adapter: winningFirst(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: logging, trash: vi.fn() }).build(['ModA', 'ModB']);
+    await sourceCommands({ client, adapter: winningFirst(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: logging, trash: NO_TRASH }).build(['ModA', 'ModB']);
 
     const builtB = sent[0]?.folder;
     expect(log).toEqual([['build', 'ModB', builtB], ['step', builtB, undefined], ['build', 'ModA', expect.any(String) as unknown]]);
@@ -273,7 +277,7 @@ describe('sourceCommands build, in mod order', () => {
       });
       const saving = (folder: string) => { if (stopAt.save !== undefined && folder === folders.sources[stopAt.save]) stop.abort(); return Promise.resolve([]); };
 
-      const outcome = await sourceCommands({ client, adapter: winningFirst(), saveUnsaved: saving, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() })
+      const outcome = await sourceCommands({ client, adapter: winningFirst(), saveUnsaved: saving, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: NO_TRASH })
         .build(['ModA', 'ModB'], false, stop.signal);
 
       expect(outcome).toMatchObject(expected);
@@ -290,7 +294,7 @@ describe('sourceCommands build, in mod order', () => {
       return steps.stepRunnerOf(mod, signal)(step);
     } };
 
-    const outcome = await sourceCommands({ client, adapter: winningFirst(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: stoppedDuring, trash: vi.fn() })
+    const outcome = await sourceCommands({ client, adapter: winningFirst(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: stoppedDuring, trash: NO_TRASH })
       .build(['ModA', 'ModB'], false, stop.signal);
 
     expect(outcome).toEqual({
@@ -304,7 +308,7 @@ describe('sourceCommands build, in mod order', () => {
     buildingEach(client);
     const steps = recordingSteps({ first: "The build stopped as its step 'first' exited with code 1." });
 
-    const outcome = await sourceCommands({ client, adapter: fakeAdapter(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps, trash: vi.fn() }).build(['ModA']);
+    const outcome = await sourceCommands({ client, adapter: fakeAdapter(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps, trash: NO_TRASH }).build(['ModA']);
 
     expect([steps.runs.map(({ step }) => step), buildCalls(client)]).toEqual([[{ kind: 'command', program: 'first', args: [] }], []]);
     expect(outcome).toEqual({ landed: [{ ...landedOf('ModA'), failure: "The build stopped as its step 'first' exited with code 1." }], refused: [] });
@@ -319,7 +323,7 @@ describe('sourceCommands build, in mod order', () => {
     const steps = recordingSteps();
     const logging: CommandSteps = { stepRunnerOf: (mod) => (ran) => { log.push(ran.program); return steps.stepRunnerOf(mod)(ran); } };
 
-    await sourceCommands({ client, adapter: fakeAdapter(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: logging, trash: vi.fn() }).build(['ModA']);
+    await sourceCommands({ client, adapter: fakeAdapter(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: logging, trash: NO_TRASH }).build(['ModA']);
 
     expect(log).toEqual(['first', ['read back', 'ModA', folders.sources.ModA], 'build']);
   });
@@ -338,7 +342,7 @@ describe('sourceCommands build, in mod order', () => {
     client.setCommandResult('readBackSource', unread);
 
     const outcome = await sourceCommands({
-      client, adapter: fakeAdapter(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(stepFailures), trash: vi.fn(),
+      client, adapter: fakeAdapter(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(stepFailures), trash: NO_TRASH,
     }).build(['ModA']);
 
     expect([outcome, client.calls]).toEqual([{ landed: [{ ...landedOf('ModA'), failure }], refused: [] }, [{ method: 'readBackSource', args: ['ModA', folders.sources.ModA] }]]);
@@ -356,7 +360,7 @@ describe('sourceCommands build, in mod order', () => {
       ? { landed: [builtOf('ModA')], refused: [] }
       : { landed: [], refused: [{ item: 'ModA', reason: "'/s' holds no 'textures' to copy." }] }));
 
-    const outcome = await sourceCommands({ client, adapter: fakeAdapter(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).build(['ModA']);
+    const outcome = await sourceCommands({ client, adapter: fakeAdapter(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: NO_TRASH }).build(['ModA']);
 
     expect([outcome, client.calls.length]).toEqual([expected, calls]);
   });
@@ -367,7 +371,7 @@ describe('sourceCommands build, in mod order', () => {
     const refused = [{ item: { name: 'A.esp', origin: 'ModA' }, reason: 'A.esp was not compiled.', refusal: 'WriteFailed' as const }];
     client.setCommandHandler('build', () => Promise.resolve({ landed: [{ ...builtOf('ModA'), refused: refused }], refused: [] }));
 
-    const outcome = await sourceCommands({ client, adapter: fakeAdapter(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).build(['ModA']);
+    const outcome = await sourceCommands({ client, adapter: fakeAdapter(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: NO_TRASH }).build(['ModA']);
 
     expect([outcome, client.calls.length]).toEqual([{ landed: [{ ...landedOf('ModA'), refused, failure: 'The build stopped after its step 1, which refused a file.' }], refused: [] }, 1]);
   });
@@ -383,7 +387,7 @@ describe('sourceCommands build, in mod order', () => {
     const refused = [{ item: { name: 'A.esp', origin: 'ModA' }, reason: "A.esp's plugin source is unreadable, so it cannot be compiled.", refusal: 'PluginSourceUnreadable' as const }];
     client.setCommandHandler('build', () => Promise.resolve({ landed: [{ ...builtOf('ModA'), refused: refused }], refused: [] }));
 
-    const outcome = await sourceCommands({ client, adapter: fake.adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).build(['ModA']);
+    const outcome = await sourceCommands({ client, adapter: fake.adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: NO_TRASH }).build(['ModA']);
 
     expect([outcome, fake.calls.filter(({ verb }) => verb === 'trashFileIn'), await recorded('ModA')])
       .toEqual([{ landed: [{ ...landedOf('ModA'), refused, failure: 'The build stopped after its step 1, which refused a file.' }], refused: [] }, [], before]);
@@ -397,7 +401,7 @@ describe('sourceCommands build, in mod order', () => {
       client.setCommandHandler('build', () => Promise.resolve({
         landed: [{ ...builtOf('ModA'), refused: [{ item: { name: 'A.esp', origin: 'ModA' }, reason: FACT, refusal: 'SourceRegenerable' as const }] }], refused: [],
       }));
-      const outcome = await sourceCommands({ client, adapter: fakeAdapter(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).build(['ModA']);
+      const outcome = await sourceCommands({ client, adapter: fakeAdapter(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: NO_TRASH }).build(['ModA']);
       return isRefused(outcome) ? undefined : outcome.landed[0]?.refused[0]?.reason;
     };
 
@@ -428,7 +432,7 @@ describe('sourceCommands build, in mod order', () => {
         log.push({ step: mods[0]?.step });
         return Promise.resolve(answer);
       });
-      const outcome = await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).build(['ModA']);
+      const outcome = await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: NO_TRASH }).build(['ModA']);
       return { outcome, log };
     };
 
@@ -458,7 +462,7 @@ describe('sourceCommands build, in mod order', () => {
     const client = new InMemoryMEditClient();
     client.setCommandHandler('build', () => Promise.resolve({ landed: [{ ...builtOf('ModA'), archivesRefused: [{ item: 'Base.ba2', reason: 'it cannot be read' }] }], refused: [] }));
 
-    const outcome = await sourceCommands({ client, adapter: fakeAdapter(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).build(['ModA']);
+    const outcome = await sourceCommands({ client, adapter: fakeAdapter(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: NO_TRASH }).build(['ModA']);
 
     expect('landed' in outcome ? outcome.landed[0]?.archivesRefused : undefined).toEqual([{ item: 'Base.ba2', reason: 'it cannot be read', ...marked }]);
   });
@@ -470,7 +474,7 @@ describe('sourceCommands build, in mod order', () => {
       return { landed: [builtOf('ModA')], refused: [] };
     });
 
-    const outcome = await sourceCommands({ client, adapter: fakeAdapter(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).build(['ModA']);
+    const outcome = await sourceCommands({ client, adapter: fakeAdapter(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: NO_TRASH }).build(['ModA']);
 
     expect(outcome).toEqual({
       landed: [{ ...landedOf('ModA'), failure: expect.stringMatching(/^The build could not write its manifest: /) as unknown }], refused: [],
@@ -489,7 +493,7 @@ describe('sourceCommands build, in mod order', () => {
     });
     const adapter = fakeAdapter({ folderFiles });
 
-    const outcome = await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).build(['ModA']);
+    const outcome = await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: NO_TRASH }).build(['ModA']);
 
     expect(outcome).toEqual({
       landed: [{ ...landedOf('ModA'), failure: `The build could not write its manifest: 'a.esp' could not be read: no answer fixed for ${join(built, 'a.esp')}.` }], refused: [],
@@ -501,7 +505,7 @@ describe('sourceCommands build, in mod order', () => {
 describe('sourceCommands build over a folder that cannot take the mod folder\'s place', () => {
   inSourceFolders();
   type Swap = Awaited<ReturnType<ReturnType<typeof fakeAdapter>['swapFolder']>>;
-  const building = (client: InMemoryMEditClient, adapter: Partial<ReturnType<typeof fakeAdapter>>, trash = vi.fn()) =>
+  const building = (client: InMemoryMEditClient, adapter: Partial<ReturnType<typeof fakeAdapter>>, trash = NO_TRASH) =>
     sourceCommands({ client, adapter: { ...fakeAdapter(), ...adapter }, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash }).build(['ModA']);
   const madeIn = async (act: () => Promise<unknown>): Promise<[unknown, number]> => {
     const before = await readdir(dirname(folderOf('ModA')));
@@ -521,7 +525,7 @@ describe('sourceCommands build over a folder that cannot take the mod folder\'s 
     const swapFolder = vi.fn<() => Promise<Swap>>().mockResolvedValueOnce(swap);
     const unswapFolder = vi.fn<() => Promise<string | undefined>>().mockResolvedValueOnce(back);
 
-    expect(await madeIn(() => building(client, { swapFolder, unswapFolder }, vi.fn().mockRejectedValue(new Error('EBUSY')))))
+    expect(await madeIn(() => building(client, { swapFolder, unswapFolder }, trashFake(() => 'EBUSY').trash)))
       .toEqual([{ landed: [{ ...landedOf('ModA'), failure }], refused: [] }, kept]);
   });
 
@@ -564,7 +568,7 @@ describe('sourceCommands build over a folder it cannot read', () => {
     const unreadable = { ...fakeAdapter(), folderValue: () => Promise.reject(new Error('EACCES')) };
     const client = new InMemoryMEditClient();
 
-    const outcome = await sourceCommands({ client, adapter: unreadable, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).build(['ModA']);
+    const outcome = await sourceCommands({ client, adapter: unreadable, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: NO_TRASH }).build(['ModA']);
 
     expect([outcome, client.calls]).toEqual([{ landed: [], refused: [{ item: 'ModA', reason: 'was not built: its folder could not be read: EACCES.' }] }, []]);
   });
@@ -583,7 +587,7 @@ describe('sourceCommands build, between mods', () => {
     const client = new InMemoryMEditClient();
     client.setCommandHandler('build', (sent: readonly BuildMod[]) => Promise.resolve({ landed: sent.map(({ name }) => builtOf(name)), refused: [] }));
     const adapter = fakeInstanceAdapter(readingFixture({ mods: [...ORDER], modFolders: modFoldersIn(join(root, 'mods'), 'ModA', 'ModB'), sourceModFolders: repositoriesOf(SOURCES), ...mods })).adapter;
-    const built = (mods: readonly string[] = ['ModA', 'ModB']) => sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot, steps: recordingSteps(), trash: vi.fn() }).build(mods);
+    const built = (mods: readonly string[] = ['ModA', 'ModB']) => sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot, steps: recordingSteps(), trash: NO_TRASH }).build(mods);
     return { client, built };
   };
   const builtMods = (client: InMemoryMEditClient): unknown[] => client.calls.filter((call) => call.method === 'build').map((call) => JSON.stringify(call.args[0]).match(/"name":"(\w+)"/)?.[1]);
@@ -784,11 +788,12 @@ async function aSourceMod(
   const inTrash: Record<string, string>[] = [];
   let trashRefusal: string | undefined;
   let whileTrashing = (): Promise<unknown> => Promise.resolve();
-  const trash = async (path: string): Promise<void> => {
+  const trash: MoveToTrash = async ([path = '']) => {
     await whileTrashing();
-    if (trashRefusal !== undefined) throw new Error(trashRefusal);
+    if (trashRefusal !== undefined) return [{ path, why: trashRefusal }];
     inTrash.push(await textsBelow(path));
     await rm(path, { recursive: true });
+    return [];
   };
   const commands = sourceCommands({ client, adapter, saveUnsaved: () => Promise.resolve([]), loadOrderSnapshot: ORDER_SENT, steps: stepsOf?.(client) ?? stepping, trash });
   const status = async () => statusNow(adapter, { name: 'Mod', folder: join(onDisk.root, 'mods', 'Mod') });
@@ -1238,9 +1243,9 @@ describe('a mod installed from an installation file, then decompiled and committ
     await put('profiles/Default/plugins.txt', '');
     await put('downloads/Mod.7z', 'the downloaded file');
     const adapter = adapterOver(onDisk.root, { installationFileReader: fakeInstallationFileReader(['Mod.esp', ...ASSETS]) });
-    expect(await adapter.install({ kind: 'archive', path: join(onDisk.root, 'downloads', 'Mod.7z') }, { kind: 'new', name: 'Mod' }, (path) => rm(path)))
+    expect(await adapter.install({ kind: 'archive', path: join(onDisk.root, 'downloads', 'Mod.7z') }, { kind: 'new', name: 'Mod' }, trashFake().trash))
       .toEqual({ landed: true });
-    await adapter.writeInstalledFrom(join(onDisk.root, 'mods', 'Mod'), [{ name: 'Mod.7z' }], (path) => rm(path));
+    await adapter.writeInstalledFrom(join(onDisk.root, 'mods', 'Mod'), [{ name: 'Mod.7z' }], trashFake().trash);
     if (ignore.length > 0) await writeManifestIn(join(onDisk.root, 'mods', 'Mod'), { packages: [], exclude: [], ignore, flags: new Map(), files: new Map() });
     for (const path of ignore) await put(`mods/Mod/${path}`, 'the game wrote this');
     await leftAlone(adapter);
@@ -1264,11 +1269,11 @@ describe('a mod installed from an installation file, then decompiled and committ
       for (const path of MADE) await putIn(mod?.folder ?? '', path, `bytes of ${path}`);
       return { landed: [{ mod: 'Mod', compiled: [], refused: [], archivesRefused: [], made: [...MADE] }], refused: [] };
     });
-    const commands = sourceCommands({ client, adapter, saveUnsaved: () => Promise.resolve([]), loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: (path) => rm(path, { recursive: true }) });
+    const commands = sourceCommands({ client, adapter, saveUnsaved: () => Promise.resolve([]), loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: trashFake().trash });
     expect(await commands.versionInGit(['Mod'], { where: 'NewRepository', commit: true })).toMatchObject({ refused: [] });
     const manifestText = (): Promise<string> => readFile(join(onDisk.root, 'mods', 'Mod', 'Mod.manifest.json'), 'utf8');
     const instanceRepository = instanceRepositoryCommands({
-      client, adapter, nexus: { download: () => Promise.reject(new Error('no download')) }, trash: (path) => rm(path, { recursive: true }), loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(),
+      client, adapter, nexus: { download: () => Promise.reject(new Error('no download')) }, trash: trashFake().trash, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(),
       instanceRoot: onDisk.root, hostGit: hostWithoutGit,
     });
     const restoreSourceFolder = () => instanceRepository.restoreFromManifest(['Mod'], {}, false);

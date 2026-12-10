@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { modCommands, type ModPackage } from '../modCommands';
 import type { DownloadedFile, DownloadedFileMeta, InstallPackage, InstallTarget } from '../../instanceAdapter/instanceAdapter';
 import { fakeInstanceAdapter, modFoldersIn, readingFixture, refusing, repositoriesOf, type AdapterCall, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
+import { trashFake } from '../../test/support/trashFake';
 
 const MOD = 'Freshly Installed Mod';
 const INSTALLATION_FILE: InstallPackage = { kind: 'archive', path: '/elsewhere/Freshly-1-0.7z' };
@@ -16,7 +17,7 @@ const downloadedFile = (name: string, path: string, meta?: Partial<DownloadedFil
   ({ name, path, metadataPath: `${path}.meta`, size: 1, mtimeMs: 1, excluded: false, meta: meta && { status: 'Downloaded', ...meta } });
 const FRESHLY = downloadedFile(DOWNLOADED_FILE.name, DOWNLOADED_FILE_PATH, { modID: '111', installedKey: '111:222', version: '3.0.0' });
 
-const NO_TRASH = (path: string): Promise<void> => Promise.reject(new Error(`the fake adapter trashes nothing: ${path}`));
+const { trash: NO_TRASH } = trashFake((path) => `the fake adapter trashes nothing: ${path}`);
 
 let mods: string;
 
@@ -93,10 +94,10 @@ describe('installMod', () => {
   });
 
   it.each([['a new mod', NEW_MOD, 1], ['an upgrade', UPGRADED, 0]] as const)('refuses %s whose metadata could not be written, and leaves a new mod no folder', async (_, target, trashed) => {
-    const gone: string[] = [];
-    const { result } = await install(INSTALLATION_FILE, target, { refusals: refusing('writeInstalledFrom', 'EROFS') }, [FRESHLY], [UPGRADED.name], (path) => { gone.push(path); return Promise.resolve(); });
+    const { trash, sets } = trashFake();
+    const { result } = await install(INSTALLATION_FILE, target, { refusals: refusing('writeInstalledFrom', 'EROFS') }, [FRESHLY], [UPGRADED.name], trash);
 
-    expect([result, gone.length]).toEqual([{ applied: false, refusal: 'EROFS' }, trashed]);
+    expect([result, sets.length]).toEqual([{ applied: false, refusal: 'EROFS' }, trashed]);
   });
 
   it('refuses with why the adapter failed', async () => {

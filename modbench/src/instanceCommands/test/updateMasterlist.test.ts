@@ -5,7 +5,7 @@ import type { LootMetadata } from '../../lootMetadata/lootMetadata';
 
 function over(lootMetadata: LootMetadata['fetch'], answers: Parameters<typeof fakeInstanceAdapter>[1] = {}) {
   const fake = fakeInstanceAdapter(readingFixture({ gameRelease: 'Fallout4' }), answers);
-  return { fake, commands: masterlistCommands({ adapter: fake.adapter, lootMetadata: { fetch: lootMetadata }, trash: () => Promise.resolve() }) };
+  return { fake, commands: masterlistCommands({ adapter: fake.adapter, lootMetadata: { fetch: lootMetadata }, trash: () => Promise.resolve([]) }) };
 }
 
 const serving = (masterlist: string, prelude: string): LootMetadata['fetch'] => () =>

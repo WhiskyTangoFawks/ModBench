@@ -8,7 +8,7 @@ import { exclusionsOfFiles, holdsManifest, isUnderAny, manifestNameOf, writeMani
 import { gestureName, phrase, withRemedy, type Message } from '../ports/phrase';
 import { errorMessage } from '../ports/errorMessage';
 import type { ItemRefusal } from '../ports/selectionOutcome';
-import type { MoveToTrash } from '../ports/trash';
+import { trashAll, type MoveToTrash } from '../ports/trash';
 import { archiveFormatsOf, type ArchiveFormat } from '../tables/gamePaths';
 import type { CommandSteps } from './steps';
 
@@ -304,7 +304,7 @@ async function finished(deps: BuildDeps, mod: SourceModToBuild, built: string, {
   const { aside } = swap;
   if (aside !== undefined) {
     try {
-      await deps.trash(aside);
+      await trashAll(deps.trash, [aside]);
     } catch (err) {
       const why = `its old folder could not be moved to the trash: ${clause(errorMessage(err))}`;
       const back = await ownWrite(deps, mod.folder, () => deps.adapter.unswapFolder(mod.folder, aside));

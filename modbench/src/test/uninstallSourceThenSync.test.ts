@@ -10,6 +10,7 @@ import { modCommands, modSyncOver } from '../modCommands/modCommands';
 import type { InstanceAdapter } from '../instanceAdapter/instanceAdapter';
 import { adapterOver, readModlistEntries } from './support/adapterOver';
 import { cloneCorpusFixture } from './support/corpusFixture';
+import { trashFake } from './support/trashFake';
 import { writeBuildFile } from './support/buildFiles';
 import { writeManifestIn } from '../manifestAdapter/manifestAdapter';
 
@@ -43,7 +44,7 @@ describe('an uninstall whose line write fails', () => {
   it('keeps the repository its manifest names, and leaves a line that mod sync then drops', async () => {
     const { root, source, adapter } = await instanceWithSourceMod();
     const lineWriteFails: InstanceAdapter = { ...adapter, changeModOrder: () => Promise.reject(new Error('disk full')) };
-    const trash = (path: string): Promise<void> => rm(path, { recursive: true, force: true });
+    const { trash } = trashFake();
 
     const outcome = await modCommands(lineWriteFails).uninstallMods([MOD], trash);
     expect(outcome).toMatchObject({ applied: true, outcome: { landed: [{ name: MOD, lineRefusal: 'disk full' }] } });

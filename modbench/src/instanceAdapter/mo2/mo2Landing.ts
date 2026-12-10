@@ -7,7 +7,7 @@ import { effectiveModId } from './codecs/nexusFileName';
 import { changeOwnedKeysInText, type MetaIni, metaIniOf, MOD_META_FILE_NAME, type OwnedMetaKeys, parseMetaIni, writeMetaIni } from './codecs/metaIni';
 import type { InstallationFileReader } from '../fileContents/installationFileReader';
 import { copyTree, ensureDir, get, ignoreSkippedLink, listDir, makeDir, makeTempDir, remove, rename, sameBytes, withLock, write, writeTrashing } from '../files';
-import type { MoveToTrash } from '../../ports/trash';
+import { trashAll, type MoveToTrash } from '../../ports/trash';
 import { fileInFolder, type InstallPackage, type InstallTarget, InstanceAdapter, type ModFolder } from '../instanceAdapter';
 import { isManifestPath } from '../../repositoriesLib/manifestPath';
 import { modMetaFileIn, modsDir, stagingPrefix } from './layout';
@@ -85,13 +85,15 @@ async function filesUnder(folder: string, at = ''): Promise<string[]> {
 const isTheMods = (path: string): boolean => isManifestPath(path) || path === MOD_META_FILE_NAME;
 
 // A folder that holds no file left as it was goes to the trash whole, so an upgrade that replaces it costs one move.
-async function trashEveryOther(folder: string, at: string, left: ReadonlySet<string>, trash: MoveToTrash): Promise<void> {
+async function everyOther(folder: string, at: string, left: ReadonlySet<string>): Promise<string[]> {
+  const others: string[] = [];
   for (const entry of await listDir(fileInFolder(folder, at))) {
     const path = pathIn(at, entry.name);
     if (left.has(path) || isTheMods(path)) continue;
-    if (entry.isDirectory() && [...left].some((held) => held.startsWith(`${path}/`))) await trashEveryOther(folder, path, left, trash);
-    else await trash(fileInFolder(folder, path));
+    if (entry.isDirectory() && [...left].some((held) => held.startsWith(`${path}/`))) others.push(...await everyOther(folder, path, left));
+    else others.push(fileInFolder(folder, path));
   }
+  return others;
 }
 
 // A file the release holds with the same bytes is left as it was, so it costs no copy in the trash.
@@ -103,7 +105,7 @@ const landUpgrade = (mod: string, folder: string, trash: MoveToTrash): Land => a
     for (const path of release) {
       if (held.has(path) && await sameBytes(fileInFolder(folder, path), fileInFolder(root, path))) left.add(path);
     }
-    await trashEveryOther(folder, '', left, trash);
+    await trashAll(trash, await everyOther(folder, '', left));
     for (const path of release.filter((one) => !left.has(one))) {
       await ensureDir(dirname(fileInFolder(folder, path)));
       await moveEntry(fileInFolder(root, path), fileInFolder(folder, path));

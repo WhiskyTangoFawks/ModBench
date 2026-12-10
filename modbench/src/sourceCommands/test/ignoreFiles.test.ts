@@ -40,7 +40,7 @@ function over(held: Partial<Manifest> | undefined, files: Record<string, string>
       if (held !== undefined) await writeManifestIn(folder, { ...EMPTY, ...held });
       return instanceRepositoryCommands({
         client: new InMemoryMEditClient(), adapter: fake.adapter, nexus: nexusAnswering(answeringFrom({})).nexus, instanceRoot: root,
-        hostGit: hostWithoutGit, trash: () => Promise.resolve(), loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(),
+        hostGit: hostWithoutGit, trash: () => Promise.resolve([]), loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(),
       }).ignoreFiles(files_, ignore);
     },
     manifest: async () => {

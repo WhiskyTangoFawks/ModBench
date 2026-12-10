@@ -13,7 +13,7 @@ function commandsOver(answers: InstanceAnswers = {}, hostGit?: HostGit<string>) 
   const repositories: string[] = [];
   const commands = instanceRepositoryCommands({
     client: new InMemoryMEditClient(), adapter: adapter.adapter, nexus: nexusAnswering(answeringFrom({})).nexus, instanceRoot: '/instance',
-    hostGit: hostGit ?? hostGitRecordingInits(repositories), trash: () => Promise.resolve(), loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(),
+    hostGit: hostGit ?? hostGitRecordingInits(repositories), trash: () => Promise.resolve([]), loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(),
   });
   return { commands, adapter, repositories };
 }

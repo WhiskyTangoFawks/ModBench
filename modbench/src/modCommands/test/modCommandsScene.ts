@@ -1,6 +1,7 @@
 import { modCommands } from '../modCommands';
 import type { InstanceReading, ModlistEntry, ModOrderChange } from '../../instanceAdapter/instanceAdapter';
 import { fakeInstanceAdapter, modFoldersOf, readingFixture, type AdapterCall, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
+import type { MoveToTrash } from '../../ports/trash';
 
 export const mod = (name: string, enabled = true): ModlistEntry => ({ kind: 'mod', name, enabled });
 
@@ -17,7 +18,7 @@ export const FIXTURE_ORDER = [
 
 export const sourceMods = (repositories: ReadonlyMap<string, string>): Pick<InstanceReading, 'sourceModFolders'> => ({ sourceModFolders: repositories });
 
-export const NO_TRASH = () => Promise.resolve();
+export const NO_TRASH: MoveToTrash = () => Promise.resolve([]);
 
 export function over(order: readonly ModlistEntry[] = FIXTURE_ORDER, answers: InstanceAnswers = {}, reading: Partial<InstanceReading> = {}) {
   const fake = fakeInstanceAdapter(readingFixture({ mods: order, modFolders: modFoldersOf(...order), ...reading }), answers);

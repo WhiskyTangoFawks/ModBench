@@ -18,6 +18,7 @@ import { adapterOver, type AdapterAnswers } from '../../test/support/adapterOver
 import { assertOnlyChanged, cloneCorpusFixture, snapshotTree } from '../../test/support/corpusFixture';
 import { onPosix } from '../../test/support/platform';
 import { implementationsOver, type Subject } from './adapterContract';
+import { trashFake } from '../../test/support/trashFake';
 
 vi.mock('vscode', () => fakeVscodeModule());
 const real = vi.hoisted(() => ({
@@ -396,7 +397,7 @@ describe('the MO2 Instance adapter', () => {
       const leftover = join(downloadsFolder(), '.medit_tmp_2147483646_0123456789ab.tmp');
       await writeFile(leftover, 'half written');
 
-      expect(await adapter.trashDownloadedFile('manual.zip', () => Promise.resolve())).toEqual({ gone: false });
+      expect(await adapter.trashDownloadedFile('manual.zip', () => Promise.resolve([]))).toEqual({ gone: false });
 
       expect(await isThere(leftover)).toBe(false);
     });
@@ -592,9 +593,9 @@ describe('the MO2 Instance adapter', () => {
 
     it('moves a downloaded file to the trash, then its metadata when it has any, and changes nothing else', async () => {
       const trashed: string[] = [];
-      const trash = (path: string): Promise<void> => {
-        trashed.push(path);
-        return Promise.resolve();
+      const trash: MoveToTrash = (paths) => {
+        trashed.push(...paths);
+        return Promise.resolve([]);
       };
       const before = await snapshotTree(root);
 
@@ -614,19 +615,15 @@ describe('the MO2 Instance adapter', () => {
     });
 
     it('rejects when the file cannot be trashed, leaving its metadata', async () => {
-      const trashed: string[] = [];
-      const trash = (path: string): Promise<void> => {
-        trashed.push(path);
-        return Promise.reject(new Error('EPERM'));
-      };
+      const { trash, sets } = trashFake(() => 'EPERM');
 
       await expect(adapter.trashDownloadedFile(DOWNLOADED_FILE, trash)).rejects.toThrow('EPERM');
 
-      expect(trashed).toEqual([join(downloadsFolder(), DOWNLOADED_FILE)]);
+      expect(sets).toEqual([[join(downloadsFolder(), DOWNLOADED_FILE)]]);
     });
 
     it('answers the reason when the file landed in the trash but its metadata could not', async () => {
-      const trash = (path: string): Promise<void> => (path.endsWith('.meta') ? Promise.reject(new Error('EPERM')) : Promise.resolve());
+      const { trash } = trashFake((path) => (path.endsWith('.meta') ? 'EPERM' : undefined));
 
       expect(await adapter.trashDownloadedFile(DOWNLOADED_FILE, trash)).toEqual({ gone: false, metadataLeftBehind: 'EPERM' });
     });
@@ -944,7 +941,7 @@ describe('the download directory ModOrganizer.ini names', () => {
     expect(downloadsDir).toBe(join(root, ...below));
   });
 });
-const trash = (path: string): Promise<void> => rm(path, { recursive: true, force: true });
+const { trash } = trashFake();
 
 describe.each(implementationsOver('holdings-instance'))('$name holds the contract of what the instance holds', (implementation) => {
   let subject: Subject;

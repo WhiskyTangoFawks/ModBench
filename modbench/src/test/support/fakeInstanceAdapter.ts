@@ -11,6 +11,7 @@ import {
   CHECK_THE_DISK, entryNotFound, filesWinningFirst, type ChangeListener, type Reread, isBareName, type DecideModOrder, type DownloadedFile, type DownloadedFileQuery, type DownloadedFiles, type DecidePluginOrder, type DownloadedFileMark, type EntryRef, type FileOrigin, type FileRead, type FileStamp,  type GameFile, type GamePlace, type HashedFile, type InstallationFile, type InstallOutcome, type InstalledPackage, type InstallPackage, type InstallTarget, type InstanceAdapter, type InstanceReading, type ModlistEntry, type ModOrderChange, type OriginFiles, type OriginFileMark, type OriginFileMarked, type ModFolder, type ModFolders, type ModMetadata, type NexusModFile, type OriginFile, type FomodAnswer, type PluginOrderChange, type PublisherTag, type PublisherTagChange, type Subscription } from '../../instanceAdapter/instanceAdapter';
 import { fileOriginOfPlugin, NO_DEPOT_DOWNLOAD } from '../../instanceAdapter/instanceAdapter';
 import { errorMessage } from '../../ports/errorMessage';
+import { trashAll } from '../../ports/trash';
 import { COMMITTED, namesPlugin, NO_FILE_CHANGES } from '../../symbolNames/symbolNames';
 import { modOrderAfter, pluginOrderAfter } from './fakeOrderChanges';
 import { groupModOrder } from '../../instanceAdapter/modGroups';
@@ -671,7 +672,7 @@ export function fakeInstanceAdapter(reading: InstanceReading = readingFixture(),
     trashEntryFolder: async (entry, trash) => {
       const held = await write({ verb: 'trashEntryFolder', entry }, () => foldersNow().holding(entry));
       if (held === undefined) return false;
-      await trash(held.path);
+      await trashAll(trash, [held.path]);
       current = { ...current, modFolders: foldersHolding(foldersNow().all.filter((folder) => folder !== held)) };
       return true;
     },

@@ -13,6 +13,8 @@ import { isOwnTemp } from '../../repositoriesLib/wholeWrites';
 import { fileProblemsFake } from '../../test/support/fileProblemsFake';
 import { onPosix, onWindows } from '../../test/support/platform';
 import { runningNode } from './runningProgram';
+import { trashFake } from '../../test/support/trashFake';
+import type { MoveToTrash } from '../../ports/trash';
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
@@ -71,7 +73,19 @@ describe('the folders restore refuses', () => {
   });
 });
 
-const NO_TRASH = (path: string): Promise<void> => Promise.reject(new Error(`nothing is there to trash: ${path}`));
+const { trash: NO_TRASH } = trashFake((path) => `nothing is there to trash: ${path}`);
+
+function trashKeepingBytes(folder: string): { readonly trash: MoveToTrash; readonly calls: Record<string, string>[] } {
+  const calls: Record<string, string>[] = [];
+  const { trash: fromDisk } = trashFake();
+  return {
+    calls,
+    trash: async (paths) => {
+      calls.push(Object.fromEntries(await Promise.all(paths.map(async (path) => [relative(folder, path).split(sep).join('/'), await readFile(path, 'utf8')] as const))));
+      return fromDisk(paths);
+    },
+  };
+}
 
 function holdingMod(files: Readonly<Record<string, string>> = {}) {
   const instance = mo2InstanceHolding(
@@ -83,10 +97,9 @@ function holdingMod(files: Readonly<Record<string, string>> = {}) {
 }
 
 describe('writing files from their packages', () => {
-  it('writes each entry at its path in the folder, one entry at two paths, and a game file, sending a file that is there to the trash first', async () => {
-    const { root, adapter, folder, textIn } = holdingMod({ 'mods/Mod/a.nif': 'my edit' });
-    const inTrash: Record<string, string> = {};
-    const trash = async (path: string): Promise<void> => { inTrash[relative(folder, path)] = await readFile(path, 'utf8'); await rm(path); };
+  it('writes each entry at its path in the folder, one entry at two paths, and a game file, sending the files that are there to the trash first, in one call', async () => {
+    const { root, adapter, folder, textIn } = holdingMod({ 'mods/Mod/a.nif': 'my edit', 'mods/Mod/textures/b.dds': 'my texture' });
+    const { trash, calls } = trashKeepingBytes(folder);
 
     await adapter.writeFilesIn(folder, [
       { path: 'a.nif', from: { kind: 'entry', downloadedFile: join(root, 'Mod.7z'), entry: 'a.nif' } },
@@ -98,7 +111,20 @@ describe('writing files from their packages', () => {
     expect(await Promise.all(['a.nif', 'textures/b.dds', 'copy/b.dds', 'Fallout4.esm'].map(textIn))).toEqual([
       'bytes of a.nif', 'bytes of textures/b.dds', 'bytes of textures/b.dds', 'the game\'s bytes',
     ]);
-    expect(inTrash).toEqual({ 'a.nif': 'my edit' });
+    expect(calls).toEqual([{ 'a.nif': 'my edit', 'textures/b.dds': 'my texture' }]);
+  });
+
+  it('keeps a file the trash leaves as it was, writes the rest, and rejects naming it', async () => {
+    const { root, adapter, folder, textIn } = holdingMod({ 'mods/Mod/a.nif': 'my edit', 'mods/Mod/textures/b.dds': 'my texture' });
+    const { trash } = trashFake((path) => (basename(path) === 'a.nif' ? `'${path}' is open in another program` : undefined));
+
+    await expect(adapter.writeFilesIn(folder, [
+      { path: 'a.nif', from: { kind: 'entry', downloadedFile: join(root, 'Mod.7z'), entry: 'a.nif' } },
+      { path: 'textures/b.dds', from: { kind: 'entry', downloadedFile: join(root, 'Mod.7z'), entry: 'textures/b.dds' } },
+    ], trash)).rejects.toThrow(`'${join(folder, 'a.nif')}' is open in another program`);
+
+    expect([await textIn('a.nif'), await textIn('textures/b.dds'), (await readdir(folder, { recursive: true })).sort()])
+      .toEqual(['my edit', 'bytes of textures/b.dds', ['.keep', 'a.nif', 'textures', join('textures', 'b.dds')]]);
   });
 
   it('leaves nothing of the downloaded file it extracted', async () => {

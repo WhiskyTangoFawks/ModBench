@@ -17,6 +17,8 @@ import { settled } from '../../test/support/eventually';
 import { instanceOnDisk, mo2InstanceHolding } from '../../test/support/instanceOnDisk';
 import { expectKind } from '../../test/support/expectKind';
 import { onPosix } from '../../test/support/platform';
+import type { MoveToTrash } from '../../ports/trash';
+import { trashFake } from '../../test/support/trashFake';
 
 vi.mock('vscode', () => fakeVscodeModule());
 const real = vi.hoisted(() => ({ rename: undefined as typeof import('node:fs/promises').rename | undefined }));
@@ -48,15 +50,21 @@ describe('installing a mod through the MO2 Instance adapter', () => {
   const holding = (files: readonly string[], over: Partial<InstallationFileReader> = {}): InstanceAdapter =>
     adapterOver(root, { installationFileReader: { ...fakeInstallationFileReader(files), ...over } });
   let inTrash: Record<string, string | string[]>;
-  const trash = async (path: string): Promise<void> => {
-    const isFolder = (await stat(path)).isDirectory();
-    inTrash[relative(folder(UPGRADED), path).split(sep).join('/')] = isFolder ? [...(await snapshotTree(path)).keys()].sort() : await readFile(path, 'utf8');
-    await rm(path, { recursive: true });
+  let trashed: (readonly string[])[];
+  const trash: MoveToTrash = async (paths) => {
+    trashed.push(paths);
+    for (const path of paths) {
+      const isFolder = (await stat(path)).isDirectory();
+      inTrash[relative(folder(UPGRADED), path).split(sep).join('/')] = isFolder ? [...(await snapshotTree(path)).keys()].sort() : await readFile(path, 'utf8');
+      await rm(path, { recursive: true });
+    }
+    return [];
   };
 
   beforeEach(() => {
     root = cloneCorpusFixture();
     inTrash = {};
+    trashed = [];
   });
   afterEach(async () => {
     vi.mocked(fsRename).mockImplementation(actualRename);
@@ -415,7 +423,7 @@ describe('installing a mod through the MO2 Instance adapter', () => {
       expect(await snapshotTree(repository)).toEqual(before);
     });
 
-    it('sends each file it replaces or removes to the trash (mods.md, What install does, story 3), a folder that keeps none whole, and leaves a file the release holds with the same bytes', async () => {
+    it('sends each file it replaces or removes to the trash in one call (mods.md, What install does, story 3), a folder that keeps none whole, and leaves a file the release holds with the same bytes', async () => {
       await writeFile(join(folder(UPGRADED), 'Kept.esp'), 'bytes of Kept.esp');
       await writeFile(join(folder(UPGRADED), 'Changed.esp'), 'mine');
 
@@ -423,6 +431,7 @@ describe('installing a mod through the MO2 Instance adapter', () => {
 
       expect(inTrash).toMatchObject({ 'Changed.esp': 'mine', 'Old.esp': '', '.gitignore': 'shipped', 'plugin-source': ['shipped/Old.json'] });
       expect(Object.keys(inTrash)).not.toContain('Kept.esp');
+      expect(trashed).toHaveLength(1);
       expect(await filesIn(folder(UPGRADED))).toEqual(['Changed.esp', 'Kept.esp', 'New.esp', 'meta.ini']);
     });
 
@@ -521,7 +530,7 @@ describe('installing a mod through the MO2 Instance adapter', () => {
 
 const ARCHIVE: InstallPackage = { kind: 'archive', path: '/elsewhere/Release-1-0.7z' };
 const MANUAL: FomodAnswer = { kind: 'manual' };
-const trash = (path: string): Promise<void> => rm(path, { recursive: true, force: true });
+const { trash } = trashFake();
 const INSTALLER = { xml: /no choices were given for its steps/, script: /its installer is a script/ };
 
 describe('where a release\'s files start, as an install lands them', () => {

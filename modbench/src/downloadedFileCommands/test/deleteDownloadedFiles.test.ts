@@ -3,7 +3,7 @@ import { assertSelectionOutcome } from '../../test/support/surfacingDoubles';
 import type { MoveToTrash } from '../../ports/trash';
 import { commandsOver } from './downloadedFilesScene';
 
-const noopTrash: MoveToTrash = () => Promise.resolve();
+const noopTrash: MoveToTrash = () => Promise.resolve([]);
 
 describe('deleting downloaded files', () => {
   it('hands the adapter each name, and lands it', async () => {

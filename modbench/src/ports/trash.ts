@@ -1,3 +1,12 @@
-/** Moves a file or a folder to the system trash. The trash belongs to the host, so the composition root
- *  implements it and every command that trashes is handed it. */
-export type MoveToTrash = (path: string) => Promise<void>;
+/** A path the trash left where it was, and why, in words that name it. */
+export interface Stayed { readonly path: string; readonly why: string }
+
+/** Moves each file or folder at `paths` to the system trash, answering each that stayed; one already gone did not. The
+ *  trash belongs to the host, so the composition root implements it and every command that trashes is handed it. */
+export type MoveToTrash = (paths: readonly string[]) => Promise<readonly Stayed[]>;
+
+/** Moves `paths` to the trash, rejecting with why each that stayed did. */
+export async function trashAll(trash: MoveToTrash, paths: readonly string[]): Promise<void> {
+  const stayed = await trash(paths);
+  if (stayed.length > 0) throw new Error(stayed.map(({ why }) => why).join('; '));
+}
