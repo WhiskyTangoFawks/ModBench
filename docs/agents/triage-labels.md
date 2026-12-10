@@ -11,7 +11,7 @@
 | `wontfix`         | State | Will not be actioned                                               |
 | `epic`            | Kind  | A bounded scope over the specs, sliced into tickets                |
 | `enhancement`     | Kind  | A request for new behaviour, not yet a spec                        |
-| `bug`             | Kind  | Something doesn't work                                             |
+| `bug`             | Kind  | Code seen to fail                                                  |
 | `mutagen`         | Gate  | Upstream Mutagen bug, on the `Mutagen Bugs` milestone              |
 
 Every open issue carries exactly one state label. An implementation ticket carries no kind label. When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
