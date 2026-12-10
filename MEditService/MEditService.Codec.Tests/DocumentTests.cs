@@ -319,6 +319,14 @@ public sealed class DocumentMeaningTests
     }
 
     [Fact]
+    public void ARecordsDocumentHoldingAMemberDeclaredOnAnAbstractBase_AtTheDefaultTheCodecLeavesOut_HasNoDifference()
+    {
+        var produced = NpcText();
+
+        Assert.Null(NpcDifference(Edited(produced, root => root["MajorRecordFlagsRaw"] = 0), produced));
+    }
+
+    [Fact]
     public void ARecordsDocumentHoldingAMemberAnotherDocumentLeavesOut_AtAnotherValue_DiffersAtThatMember()
     {
         var produced = RecipeText();

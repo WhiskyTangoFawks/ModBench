@@ -7,7 +7,6 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using MEditService.Codec.Schema;
-using Microsoft.Extensions.Logging.Abstractions;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Plugins.Records;
 
@@ -73,7 +72,9 @@ public static class DocumentMeaning
     internal static string? FirstDifference(JsonElement written, JsonElement produced, object? writtenReadAs, GameRelease gameRelease) =>
         new Comparison(gameRelease).Difference(written, produced, Root, writtenReadAs);
 
-    private static readonly ConcurrentDictionary<GameRelease, DeclaredDefaults> Defaults = new();
+    // The instance the codec builds from an empty document of the type itself, not of the type declaring a member: a
+    // member declared on an abstract base has its default where the codec builds it.
+    private static readonly ConcurrentDictionary<(Type ReadAs, GameRelease Release), object?> Empty = new();
 
     private static readonly JsonSerializerOptions ScalarSpelling = new() { Converters = { new JsonStringEnumConverter() } };
 
@@ -127,13 +128,27 @@ public static class DocumentMeaning
         private bool AtItsDeclaredDefault(JsonProperty member, object? writtenReadAs)
         {
             if (release is not { } game || writtenReadAs is null || member.Value.ValueKind is JsonValueKind.Object or JsonValueKind.Array
-                || PropertyOf(writtenReadAs, member.Name) is not { } property)
+                || PropertyOf(writtenReadAs, member.Name) is not { } property
+                || Empty.GetOrAdd((writtenReadAs.GetType(), game), EmptyOf) is not { } empty)
             {
                 return false;
             }
-            var declared = Defaults.GetOrAdd(game, static key => new DeclaredDefaults(key, NullLogger.Instance)).Of(property);
+            var declared = ReflectedTypes.ReadOrNull(empty, property);
             return (declared is null or string or bool or Enum || declared.GetType().IsPrimitive)
                 && Difference(member.Value, JsonSerializer.SerializeToElement(declared, ScalarSpelling), Root, null) is null;
+        }
+
+        // A type the codec builds no empty instance of declares no default to compare.
+        private static object? EmptyOf((Type ReadAs, GameRelease Release) key)
+        {
+            try
+            {
+                return RecordTextCodec.DeserializeEmpty(key.ReadAs, key.Release);
+            }
+            catch (Exception ex) when (OutOfMemoryOrCancellation.In(ex) is null)
+            {
+                return null;
+            }
         }
 
         private string? ArrayDifference(JsonElement written, JsonElement produced, string path, object? writtenReadAs)

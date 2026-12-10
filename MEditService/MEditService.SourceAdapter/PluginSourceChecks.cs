@@ -111,7 +111,7 @@ internal static class PluginSourceChecks
         var held = source.Files.ToDictionary(file => file.RelativePath, file => file.Content, StringComparer.Ordinal);
         var header = SourceRepositoryLayout.HeaderDocumentFor(pluginFileName);
 
-        var misplaced = MisplacedFiles(pluginFileName, regenerated, held);
+        var misplaced = MisplacedFiles(pluginFileName, regenerated, held, gameRelease);
         var belongingAt = misplaced.Select(file => file.BelongsAt).ToHashSet(StringComparer.Ordinal);
         var heldAt = misplaced.Select(file => file.HeldPath).ToHashSet(StringComparer.Ordinal);
 
@@ -166,7 +166,7 @@ internal static class PluginSourceChecks
     // A held file the codec writes nowhere and a file it writes where nothing is held, with the same
     // meaning, are one record at a leaf name the layout does not give it. Differing meaning stays a divergence.
     private static List<MisplacedFile> MisplacedFiles(
-        string pluginFileName, IReadOnlyList<TreeFile> regenerated, Dictionary<string, byte[]> held)
+        string pluginFileName, IReadOnlyList<TreeFile> regenerated, Dictionary<string, byte[]> held, GameRelease gameRelease)
     {
         var unheld = regenerated.Where(file => !held.ContainsKey(file.RelativePath)).ToList();
         var misplaced = new List<MisplacedFile>();
@@ -177,7 +177,8 @@ internal static class PluginSourceChecks
         {
             if (FormKeyOf(heldPath, content, pluginFileName) is not { } formKey) continue;
 
-            var at = unheld.FindIndex(file => DocumentMeaning.FirstDifference(DocumentText.StripUtf8Bom(content), file.Content) is null);
+            var recordType = RecordTypeHeldAt(heldPath, content, gameRelease);
+            var at = unheld.FindIndex(file => DocumentMeaning.FirstDifference(DocumentText.StripUtf8Bom(content), file.Content, gameRelease, recordType) is null);
             if (at < 0) continue;
 
             misplaced.Add(new MisplacedFile(formKey, heldPath, unheld[at].RelativePath));
