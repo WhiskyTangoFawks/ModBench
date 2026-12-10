@@ -25,10 +25,14 @@ internal sealed class PluginIngest
     private readonly RecordTypes _types;
     private readonly GameRelease _release;
     private readonly Func<Language> _stringsLanguage;
+    private readonly Func<PluginSpellings> _spellings;
 
-    public PluginIngest(DuckDBConnection connection, ILogger logger, GameRelease release, Func<string, string> contentStamp, Func<Language> stringsLanguage)
+    public PluginIngest(
+        DuckDBConnection connection, ILogger logger, GameRelease release, Func<string, string> contentStamp, Func<Language> stringsLanguage,
+        Func<PluginSpellings> spellings)
     {
         _stringsLanguage = stringsLanguage;
+        _spellings = spellings;
         _contentStamp = contentStamp;
         _connection = connection;
         _logger = logger;
@@ -246,8 +250,9 @@ internal sealed class PluginIngest
     }
 
     internal PreparedRecord PrepareRecord(
-        PluginDocument document, string pluginFileName, RecordTableSchema schema, List<ContainerDocuments.ChildDocument>? childDocuments = null)
+        PluginDocument written, string pluginFileName, RecordTableSchema schema, List<ContainerDocuments.ChildDocument>? childDocuments = null)
     {
+        var document = _spellings().Of(written);
         var root = Document.Parse(document.Text);
         var editorId = root.EditorId.EditorId;
 
@@ -292,7 +297,7 @@ internal sealed class PluginIngest
         var body = ContainerDocumentEdits.WithChildSlotsCut(document.Text, document.RecordType, _release);
         return new PreparedRecord(
             document.RecordType, document.FormKey, body,
-            _contentStamp(document.Text), refs,
+            _contentStamp(written.Text), refs,
             RecordMasters.Of(pluginFileName, document.FormKey, refs.Select(r => r.TargetFormKey)), holdings, cellLocations,
             refused ? [] : NamesIn(body, schema, document.FormKey, document.RecordType, editorId), editorId, document.ParseDiagnosis,
             refused ? default : DerivedColumns.Of(root, _stringsLanguage()));

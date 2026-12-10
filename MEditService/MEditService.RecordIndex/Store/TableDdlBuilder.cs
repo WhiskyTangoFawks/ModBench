@@ -46,7 +46,7 @@ internal sealed class TableDdlBuilder(SchemaReflector reflector)
         new("cell_location", "plugin", "origin", HoldsRecords: true, DerivesLoadOrder: false, DerivesWinner: false),
         new("document_names", "plugin", "origin", HoldsRecords: true, DerivesLoadOrder: false, DerivesWinner: false),
         new("record_type_failure", "plugin", "origin", HoldsRecords: false, DerivesLoadOrder: false, DerivesWinner: false),
-        new(PluginDerivationTable, "plugin", "origin", HoldsRecords: false, DerivesLoadOrder: false, DerivesWinner: false),
+        new(PluginDerivationTable, "plugin", "origin", HoldsRecords: false, DerivesLoadOrder: false, DerivesWinner: false, Columns: "t.* EXCLUDE (spelled_names)"),
         new(PluginDiagnosisTable, "plugin", "origin", HoldsRecords: false, DerivesLoadOrder: false, DerivesWinner: false),
     ];
 
@@ -296,6 +296,7 @@ internal sealed class TableDdlBuilder(SchemaReflector reflector)
                 origin       VARCHAR {FilenameIdentity} NOT NULL DEFAULT '{PluginOrigin.DataDirectory}',
                 derived_from VARCHAR NOT NULL,
                 names_language VARCHAR NOT NULL,
+                spelled_names VARCHAR[] NOT NULL,
                 PRIMARY KEY (plugin, origin)
             )
             """);

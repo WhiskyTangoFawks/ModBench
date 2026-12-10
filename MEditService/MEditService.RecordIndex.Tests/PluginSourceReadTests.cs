@@ -2769,3 +2769,89 @@ public sealed class WorkingTreeRenamedCellReadsTests : IDisposable
         Assert.Equal("RenamedTempRef", effective.EditorId);
     }
 }
+
+public sealed class MasterNamedInAnotherCaseInATreeTests : IDisposable
+{
+    private static readonly FormKey MasterRace = new(ModKey.FromFileName("Master.esm"), 0x800);
+    private static readonly string AsTheTreeSpellsIt = new FormKey(ModKey.FromFileName("MASTER.ESM"), MasterRace.ID).ToString();
+
+    private readonly ScatteredFixtureData _fixture = new PluginFixtureBuilder("master-named-in-another-case-tree")
+        .WithPlugin("Master.esm", mod => mod.Races.Add(new Race(MasterRace, Fallout4Release.Fallout4) { EditorID = "MasterRace" }), origin: "MasterMod")
+        .WithPlugin("Override.esp", mod =>
+            mod.Races.Add(new Race(FormKey.Factory(AsTheTreeSpellsIt), Fallout4Release.Fallout4) { EditorID = "MasterRace" }),
+            origin: "OverrideMod")
+        .BuildScattered()
+        .CompiledPlugin();
+
+    private readonly OpenedIndex _index;
+
+    public MasterNamedInAnotherCaseInATreeTests() => _index = Indexes.Reconciled(_fixture, _fixture.InstanceRoot);
+
+    public void Dispose()
+    {
+        _index.Dispose();
+        _fixture.Dispose();
+    }
+
+    private static readonly Dictionary<string, Action<OpenedIndex, LoadOrderEntry, SourceDocument>> Roads = new()
+    {
+        ["found by the next check"] = (index, plugin, edited) =>
+        {
+            SourceMods.RepositoryOf(plugin).Put(plugin.Key, edited).Wrote();
+            index.NextCheck();
+        },
+        ["named by the watch"] = (index, plugin, edited) => SavedAndWatched(index, plugin, SourceMods.RepositoryOf(plugin).ChangesToPut(plugin.Key, edited)),
+    };
+
+    // The watch names the files the changes touched, so only they are read.
+    private static void SavedAndWatched(OpenedIndex index, LoadOrderEntry plugin, Answer<SourceChanges, SourceFailure> changes)
+    {
+        var made = changes.Value().Under(SourceMods.RepositoryOf(plugin).SourceFolder);
+        EditSaving.Save(made.Moves.Select(move => (move.From, move.To)), made.Deletions, made.Documents.Select(document => (document.Path, document.Text)));
+        index.SignalChange([new PluginChange(plugin.Key, [
+            .. made.Moves.SelectMany(move => new[] { move.From, move.To }), .. made.Deletions, .. made.Documents.Select(document => document.Path)])]);
+        Waits.Reached(() => !index.Status.Validating, "the watch's read");
+    }
+
+    [Theory]
+    [InlineData("found by the next check")]
+    [InlineData("named by the watch")]
+    public void AnOverrideEditedInTheTree_StaysOneModifiedRowUnderTheLoadOrdersSpelling(string road)
+    {
+        var plugin = _fixture.Plugins.Single(p => p.Name == "Override.esp");
+        var race = _index.DocumentOf(MasterRace.ToString(), plugin.Key);
+
+        Roads[road](_index, plugin, new SourceDocument(
+            AsTheTreeSpellsIt, race.RecordType, "EditedRace",
+            plugin.SourceTextOf(race).Replace("\"MasterRace\"", "\"EditedRace\"", StringComparison.Ordinal)));
+
+        Assert.Equal(
+            [$"{MasterRace} EditedRace"],
+            _index.Queries.Selected("SELECT form_key || ' ' || editor_id AS row FROM race WHERE plugin = 'Override.esp'")
+                .Select(row => row.GetProperty("row").GetString()));
+        Assert.Equal([WorkingTreeState.Modified], _index.Queries.GetWorkingTreeStatesBeneath(plugin.Key).Value().Plugin);
+    }
+
+    [Fact]
+    public void AnOverrideTakenOutOfTheTree_LeavesTheMastersCopyAlone()
+    {
+        var plugin = _fixture.Plugins.Single(p => p.Name == "Override.esp");
+
+        SavedAndWatched(_index, plugin, SourceMods.RepositoryOf(plugin).ChangesToRemove(plugin.Key, new RecordIdentity(AsTheTreeSpellsIt, "race", "MasterRace")));
+
+        Assert.Equal(
+            ["Master.esm"],
+            _index.Queries.Selected("SELECT plugin FROM race").Select(row => row.GetProperty("plugin").GetString()));
+    }
+
+    [Fact]
+    public void AReopenedIndex_ReadsNoDocumentOfTheTrees()
+    {
+        _index.Dispose();
+        var source = new CountingTreeSource(TestAdapters.Source());
+
+        using var reopened = Indexes.Reconciled(_fixture, _fixture.InstanceRoot, source: source);
+
+        Assert.Equal((0, 0), (source.DocumentReads, source.LocatesAsked));
+    }
+}
