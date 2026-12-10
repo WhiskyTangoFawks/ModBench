@@ -75,13 +75,11 @@ internal static class ModEndpoints
         return app;
     }
 
-    internal static async Task<IResult> ReadBackSource(
-        ReadBackSourceRequest req, ReadBackBuildSourceHandler readBack, ILoggerFactory loggerFactory, CancellationToken cancel)
+    internal static async Task<IResult> ReadBackSource(ReadBackSourceRequest req, ReadBackBuildSourceHandler readBack, CancellationToken cancel)
     {
         if (string.IsNullOrWhiteSpace(req.Mod) || string.IsNullOrWhiteSpace(req.SourceFolder))
             return EndpointMapping.BadRequest("A read-back needs a mod and its source folder.");
-        return EndpointMapping.Answered(
-            "Read back build source", loggerFactory.CreateLogger(nameof(ModEndpoints)), req.SourceFolder, await readBack.ReadBackAsync(req.Mod, req.SourceFolder, cancel));
+        return EndpointMapping.Answered(await readBack.ReadBackAsync(req.Mod, req.SourceFolder, cancel));
     }
 
     internal static IResult SourceFolderMoveChanges(SourceFolderMoveChangesRequest req, SourceFolderMoveChangesHandler move, ILoggerFactory loggerFactory)

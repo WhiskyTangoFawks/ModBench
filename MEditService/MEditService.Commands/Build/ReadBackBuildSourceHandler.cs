@@ -20,7 +20,7 @@ public sealed class ReadBackBuildSourceHandler
         (_loadOrder, _source, _held) = (loadOrder, source, held);
 
     /// <summary>Answers once the record index holds the plugin source <paramref name="sourceFolder"/> holds now, as <paramref name="mod"/>'s,
-    /// and the plugins the load order sources from it, whose source may be gone; otherwise why not.</summary>
+    /// and the plugins the load order sources from it, whose source may be gone.</summary>
     public async Task<SourceReadBack> ReadBackAsync(string mod, string sourceFolder, CancellationToken cancel = default)
     {
         if (!_source.PluginsWithPluginSourceIn(sourceFolder).Holds(out var listed, out var unlisted)) return new SourceReadBack(unlisted.Reason);

@@ -449,7 +449,7 @@ public sealed class BuildModHandlerTests : IDisposable
         await InitializedWithALocalizedPlugin();
         Directory.CreateDirectory(Path.Combine(SourceFolder, "plugin-source", "Made.esp"));
 
-        var unread = (await ReadBack()).Failure;
+        var unread = await Unread();
 
         Assert.Null(unread);
         Assert.Equal(
@@ -463,7 +463,7 @@ public sealed class BuildModHandlerTests : IDisposable
         await InitializedWithALocalizedPlugin();
         Directory.Delete(Path.Combine(SourceFolder, "plugin-source", Plugin), recursive: true);
 
-        var unread = (await ReadBack()).Failure;
+        var unread = await Unread();
 
         Assert.Null(unread);
         Assert.Equal([HandedPlugin.ReadBackSource(new PluginAddress(Plugin, ModName))], Assert.Single(_index.Hands).Require());
@@ -475,7 +475,7 @@ public sealed class BuildModHandlerTests : IDisposable
         await InitializedWithALocalizedPlugin();
         _index.Answer = _ => Task.FromResult<string?>("the record index could not read it.");
 
-        var unread = (await ReadBack()).Failure;
+        var unread = await Unread();
 
         Assert.Equal("the record index could not read it.", unread);
     }
@@ -488,7 +488,7 @@ public sealed class BuildModHandlerTests : IDisposable
         FileModes.Set(sources, "000");
         try
         {
-            var unread = (await ReadBack()).Failure;
+            var unread = await Unread();
 
             Assert.Contains(sources, unread, StringComparison.Ordinal);
             Assert.Empty(_index.Hands);
@@ -653,8 +653,8 @@ public sealed class BuildModHandlerTests : IDisposable
         return (await TestEditService.BuildModHandler(_holder, index: _index.Queries).BuildAsync(mods, instance ?? NoArchives)).Value();
     }
 
-    private Task<SourceReadBack> ReadBack() =>
-        TestEditService.Over(_holder, index: _index.Queries).GetRequiredService<ReadBackBuildSourceHandler>().ReadBackAsync(ModName, SourceFolder);
+    private async Task<string?> Unread() =>
+        (await TestEditService.Over(_holder, index: _index.Queries).GetRequiredService<ReadBackBuildSourceHandler>().ReadBackAsync(ModName, SourceFolder)).Failure;
 
     private static readonly InstanceToBuild Packing = new(ExclusionMark, new ArchiveVariants(
         new Ba2Variant(1, Ba2Contents.General, Compressed: false), new Ba2Variant(1, Ba2Contents.Textures, Compressed: false)));
