@@ -38,7 +38,7 @@ export const confirming: AskQuestion = (_message, _options, ...buttons) => Promi
 
 export const modOrderChange = (...changes: ModOrderChange[]): AdapterCall => ({ verb: 'changeModOrder', profile: 'Default', changes });
 
-export const trashed = (kind: 'mod' | 'separator', name: string): AdapterCall => ({ verb: 'trashEntryFolder', entry: { kind, name } });
+export const trashed = (kind: 'mod' | 'separator', ...names: string[]): AdapterCall => ({ verb: 'trashEntryFolders', entries: names.map((name) => ({ kind, name })) });
 
 export const validatorOfThePrompt = (): ((value: string) => unknown) => {
   const options = present(seen.inputBoxes.at(-1), 'the options of the prompt the gesture opened');

@@ -23,8 +23,8 @@ describe('a Mods gesture that writes ends on the Instance loader\'s read, with t
       const modA = await row('Mod A');
       return run('modbench.mod.move', modA, [modA], { place: { kind: 'ungrouped' }, end: 'losing' });
     }, ['changeModOrder']],
-    ['uninstall', async ({ run, row }) => run('modbench.mod.uninstall', await row('Mod A')), ['trashEntryFolder', 'changeModOrder']],
-    ['separator delete', async ({ run, row }) => run('modbench.separator.delete', await row('Group A')), ['trashEntryFolder', 'changeModOrder']],
+    ['uninstall', async ({ run, row }) => run('modbench.mod.uninstall', await row('Mod A')), ['trashEntryFolders', 'changeModOrder']],
+    ['separator delete', async ({ run, row }) => run('modbench.separator.delete', await row('Group A')), ['trashEntryFolders', 'changeModOrder']],
     ['separator add', async ({ run, row }) => {
       typing('New Group');
       return run('modbench.separator.add', await row('Group A'));
