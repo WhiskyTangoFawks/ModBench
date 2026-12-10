@@ -6,6 +6,7 @@ using MEditService.ModFolderAdapter;
 using MEditService.RecordIndex.Queries;
 using MEditService.SourceAdapter;
 using MEditService.TestSupport;
+using Microsoft.Extensions.DependencyInjection;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
@@ -448,7 +449,7 @@ public sealed class BuildModHandlerTests : IDisposable
         await InitializedWithALocalizedPlugin();
         Directory.CreateDirectory(Path.Combine(SourceFolder, "plugin-source", "Made.esp"));
 
-        var unread = await TestEditService.BuildModHandler(_holder, index: _index.Queries).ReadBackSourceAsync(ModName, SourceFolder);
+        var unread = (await ReadBack()).Failure;
 
         Assert.Null(unread);
         Assert.Equal(
@@ -462,7 +463,7 @@ public sealed class BuildModHandlerTests : IDisposable
         await InitializedWithALocalizedPlugin();
         Directory.Delete(Path.Combine(SourceFolder, "plugin-source", Plugin), recursive: true);
 
-        var unread = await TestEditService.BuildModHandler(_holder, index: _index.Queries).ReadBackSourceAsync(ModName, SourceFolder);
+        var unread = (await ReadBack()).Failure;
 
         Assert.Null(unread);
         Assert.Equal([HandedPlugin.ReadBackSource(new PluginAddress(Plugin, ModName))], Assert.Single(_index.Hands).Require());
@@ -474,7 +475,7 @@ public sealed class BuildModHandlerTests : IDisposable
         await InitializedWithALocalizedPlugin();
         _index.Answer = _ => Task.FromResult<string?>("the record index could not read it.");
 
-        var unread = await TestEditService.BuildModHandler(_holder, index: _index.Queries).ReadBackSourceAsync(ModName, SourceFolder);
+        var unread = (await ReadBack()).Failure;
 
         Assert.Equal("the record index could not read it.", unread);
     }
@@ -487,7 +488,7 @@ public sealed class BuildModHandlerTests : IDisposable
         FileModes.Set(sources, "000");
         try
         {
-            var unread = await TestEditService.BuildModHandler(_holder, index: _index.Queries).ReadBackSourceAsync(ModName, SourceFolder);
+            var unread = (await ReadBack()).Failure;
 
             Assert.Contains(sources, unread, StringComparison.Ordinal);
             Assert.Empty(_index.Hands);
@@ -651,6 +652,9 @@ public sealed class BuildModHandlerTests : IDisposable
         if (_holder.Held is null) _holder.Apply(SnapshotPlugins.Snapshot(_root, _root, GameRelease.Fallout4, []));
         return (await TestEditService.BuildModHandler(_holder, index: _index.Queries).BuildAsync(mods, instance ?? NoArchives)).Value();
     }
+
+    private Task<SourceReadBack> ReadBack() =>
+        TestEditService.Over(_holder, index: _index.Queries).GetRequiredService<ReadBackBuildSourceHandler>().ReadBackAsync(ModName, SourceFolder);
 
     private static readonly InstanceToBuild Packing = new(ExclusionMark, new ArchiveVariants(
         new Ba2Variant(1, Ba2Contents.General, Compressed: false), new Ba2Variant(1, Ba2Contents.Textures, Compressed: false)));

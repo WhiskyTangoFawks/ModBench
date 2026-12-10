@@ -199,6 +199,9 @@ public static class CommandHandlers
             sp.GetRequiredService<INotificationPublisher>(),
             sp.GetRequiredService<HeldWrites>()));
 
+        services.AddSingleton(sp => new ReadBackBuildSourceHandler(
+            sp.GetRequiredService<LoadOrderHolder>(), sp.GetRequiredService<ISourceAdapter>(), sp.GetRequiredService<HeldWrites>()));
+
         services.AddSingleton(sp => new CloneSubmodulesHandler(
             sp.GetRequiredService<ISourceAdapter>(), sp.GetRequiredService<LoadOrderHolder>(), sp.GetRequiredService<HeldWrites>()));
 
