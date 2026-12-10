@@ -23,7 +23,8 @@ import { publishRepository } from '../repositoryContext';
 import { registerRebuildRecordIndexCommand, registerRefreshCommand } from '../toolboxCommands';
 import { executeCommand, handlers, stringsLanguage } from './toolboxCommandsVscode';
 import { type RefreshDeps, register, inToolboxCommandTests } from './toolboxCommandsScene';
-import { value, UNCHANGED, NOTHING_DEPLOYED, NOT_PURGED, NO_FOLDER, deployAnswering, inDeployTests } from './deployScene';
+import { value, UNCHANGED, NOTHING_DEPLOYED, NOT_PURGED, deployAnswering, inDeployTests } from './deployScene';
+import { NO_FOLDER } from '../../instanceCommands/test/deployScene';
 
 inToolboxCommandTests();
 inDeployTests();

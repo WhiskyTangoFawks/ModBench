@@ -1001,7 +1001,8 @@ public sealed class IngestRetentionTests : IDisposable
         using var index = Indexes.Open(holder, new MadeUpAdapter(("A.esp", () => MegabyteNpcs(megabytesInA))), loggers);
 
         index.Reconcile(holder, data.DataFolder, data.Plugins, GameRelease.Fallout4, data.InstanceRoot);
-        Waits.Reached(() => QuietLogs.IsQuiet(log), "the reconcile's checkpoints");
+        Waits.Reached(() => Checkpoints(log) >= checkpoints, "the reconcile's checkpoints");
+        Waits.Reached(() => QuietLogs.IsQuiet(log), "no checkpoint after them");
 
         Assert.Equal(checkpoints, Checkpoints(log));
     }

@@ -297,12 +297,7 @@ public sealed class DocumentMeaningTests
     }
 
     private static string RecipeText() =>
-        RecordTextCodec.SerializeToText(
-            new ConstructibleObject(new FormKey(ModKey.FromFileName("Meaning.esp"), 0x800), Fallout4Release.Fallout4)
-            {
-                Conditions = [new ConditionFloat { CompareOperator = CompareOperator.LessThan, Data = new FunctionConditionData { Function = Condition.Function.GetRandomPercent } }],
-            },
-            GameRelease.Fallout4);
+        RecordTextCodec.SerializeToText(ConditionedRecipe.Of(new FormKey(ModKey.FromFileName("Meaning.esp"), 0x800)), GameRelease.Fallout4);
 
     private static string? RecipeDifference(string held, string produced) =>
         DocumentMeaning.FirstDifference(Encoding.UTF8.GetBytes(held), Encoding.UTF8.GetBytes(produced), GameRelease.Fallout4, "cobj");

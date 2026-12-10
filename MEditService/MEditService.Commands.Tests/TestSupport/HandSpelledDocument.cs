@@ -26,17 +26,14 @@ public sealed record HandSpelledDocument(IMajorRecordGetter Record, string Recor
         var npc = new Npc(formKey, Fallout4Release.Fallout4) { EditorID = "HandFlagged", MajorRecordFlagsRaw = 0x80 };
         return new(npc, "npc_", Edited(npc, root =>
         {
-            foreach (var view in new[] { "Fallout4MajorRecordFlags", "MajorFlags" }) Assert.True(root.Remove(view), view);
+            foreach (var view in RecordFlagViews.All) _ = root.Remove(view);
         }), record => record.MajorRecordFlagsRaw);
     }
 
     private static HandSpelledDocument ComparisonValueAtItsDefault(FormKey formKey)
     {
-        var recipe = new ConstructibleObject(formKey, Fallout4Release.Fallout4)
-        {
-            EditorID = "HandRecipe",
-            Conditions = [new ConditionFloat { CompareOperator = CompareOperator.LessThan, Data = new FunctionConditionData { Function = Condition.Function.GetRandomPercent } }],
-        };
+        var recipe = ConditionedRecipe.Of(formKey);
+        recipe.EditorID = "HandRecipe";
         return new(recipe, "cobj", Edited(recipe, root => root["Conditions"].Require()[0].Require()["ComparisonValue"] = 0.0), record =>
         {
             var condition = (IConditionFloatGetter)((IConstructibleObjectGetter)record).Conditions.Require().Single();

@@ -11,7 +11,6 @@ import { handlers, executeCommand, collections } from './toolboxCommandsVscode';
 
 export const value = instanceValueFixture();
 export const UNCHANGED = { kind: 'unchanged', renamed: [] } as const;
-export const NO_FOLDER = 'No deployment folder: set modbench.deployment.folder in the workspace settings.';
 export const NOTHING_DEPLOYED = { applied: true, wrote: false, leftOut: [], unmanaged: [], lost: [], leftAside: [], pluginsTxt: UNCHANGED } as const;
 
 export const subscribers: InstanceSubscriber[] = [];
