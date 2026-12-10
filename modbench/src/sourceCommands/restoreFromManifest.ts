@@ -5,7 +5,7 @@ import { basename, join } from 'node:path';
 import { isRefused, type MEditClient } from '../client';
 import type { InstallationFile, InstanceAdapter, PackageFile, Submodule } from '../instanceAdapter/instanceAdapter';
 import {
-  buildFileIn, exclusionsOf, flaggedHashesIn, folderAgainst, filesAPackageYields, installationFileLack, manifestIn, repositoryOf, sourceModsOf, type BuildFile, type FolderAgainst, type Manifest,
+  buildFileIn, exclusionsOf, flaggedHashesIn, folderAgainst, filesAPackageYields, installationFileLack, manifestIn, repositoryOf, sourceModsOf, type BuildFile, type FolderAgainst, type HashedPath, type Manifest,
   type ManifestPackage, type SourceMods,
 } from '../manifestAdapter/manifestAdapter';
 import type { Nexus } from '../nexus/nexus';
@@ -245,20 +245,22 @@ const gameLacked = (lack: string, manifest: Manifest): { readonly refusal: strin
 async function yieldedAmong(
   pass: FolderPass, manifest: Manifest, folder: string, value: FolderValue, paths: readonly string[], installed: readonly InstallationFile[],
 ): Promise<readonly string[] | { readonly refusal: string }> {
-  const byPackages = filesAPackageYields(installed.flatMap(({ entries }) => entries), value);
+  const named = installed.map(({ entries }) => ({ files: entries, kept: true }));
+  const byPackages = filesAPackageYields(value, manifest.ignore, named);
   const rest = paths.filter((path) => !byPackages.has(path));
   if (rest.length === 0) return paths;
-  let byGame: ReadonlySet<string> = new Set();
+  let game: readonly HashedPath[] = [];
   if (manifest.packages.some(({ kind }) => kind === 'gameFolder')) {
     if (typeof pass.game === 'string') return gameLacked(pass.game, manifest);
     const { gameFiles, unreadable } = await pass.deps.adapter.gameFilesTakenBy(pass.game.place, folder, rest);
     const unread = Object.keys(unreadable);
     if (unread.length > 0) return { refusal: skipped(lackReasons(unread, new Map(Object.entries(unreadable))).join('; ')) };
-    byGame = filesAPackageYields(gameFiles.map(({ pathInFolder, hash }) => ({ path: pathInFolder, hash })), value);
+    game = gameFiles.map(({ pathInFolder, hash }) => ({ path: pathInFolder, hash }));
   }
-  const cannotRead = rest.filter((path) => !byGame.has(path)).map((path) => value.files.get(path)?.read).find((read) => read?.kind === 'unreadable');
+  const yielded = filesAPackageYields(value, manifest.ignore, [...named, { files: game, kept: true }]);
+  const cannotRead = rest.filter((path) => !yielded.has(path)).map((path) => value.files.get(path)?.read).find((read) => read?.kind === 'unreadable');
   if (cannotRead?.kind === 'unreadable') return { refusal: skipped(`a file could not be read: ${cannotRead.reason}`) };
-  return paths.filter((path) => byPackages.has(path) || byGame.has(path));
+  return paths.filter((path) => yielded.has(path));
 }
 
 // instance-repository.md, Restore from manifest, story 1: every file whose bytes differ written over the trashed copy, a file

@@ -596,12 +596,16 @@ describe('update manifest', () => {
       expect(await heldIn(SOURCE())).toEqual({ ...EMPTY, ignore: ['cache'] });
     });
 
+    const gameNamed: Manifest = { ...EMPTY, packages: [{ kind: 'gameFolder' }], files: holding({ 'meshes/vanilla.nif': HZ }) };
     it.each([
-      ['records a file whose bytes the game holds', HZ, { ...EMPTY, packages: [{ kind: 'gameFolder' }], files: holding({ 'meshes/vanilla.nif': HZ }) }],
-      ['leaves out a file at a game file\'s path while no file takes the game\'s bytes', HB, EMPTY],
-    ])('%s in its source folder, git ignoring it (The manifest, story 13)', async (_case, bytes, recorded) => {
+      ['records a file whose bytes the game holds', HZ, undefined, gameNamed],
+      ['leaves out a file at a game file\'s path while no file takes the game\'s bytes and its manifest names no game folder', HB, undefined, EMPTY],
+      ['keeps the game folder its manifest names, and the file at its path edited in place (Update manifest, story 7)', HB, gameNamed,
+        { ...gameNamed, files: holding({ 'meshes/vanilla.nif': HB }) }],
+    ])('%s in its source folder, git ignoring it (The manifest, story 13)', async (_case, bytes, held, recorded) => {
       const gameFilesTaken = new Map([['ModB', { gameFiles: [{ root: '/game', path: 'Data/meshes/vanilla.nif', hash: HZ, pathInFolder: 'meshes/vanilla.nif' }], notes: [], unreadable: {} }]]);
       const { update } = await among({}, { ...GIT_HOLDS(), gameFilesTaken }, { 'plugin.json': HX, 'meshes/vanilla.nif': bytes });
+      if (held !== undefined) await writeManifestIn(SOURCE(), held);
 
       await update([], {}, false, ['ModB']);
 
