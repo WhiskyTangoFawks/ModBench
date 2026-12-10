@@ -7,16 +7,16 @@ import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { recordingReporter } from '../../test/support/surfacingDoubles';
 import { downloadedFileCommands } from '../../downloadedFileCommands/downloads';
 import { downloadsFake, invoke, listing, row, inGestureTests } from './downloadsScene';
+import { trashOffDisk } from '../../test/support/trashFake';
 
 inGestureTests();
 
 describe('modbench.downloadedFile.delete — a multi-name selection', () => {
   it('given the right-clicked row and the selection, deletes the whole selection in one call, refuses the file that cannot go, and reports once', async () => {
-    const fake = downloadsFake({
-      refusals: (call) => (call.verb === 'trashDownloadedFile' && call.name === 'locked.7z' ? 'EPERM: operation not permitted' : undefined),
-    });
+    const fake = downloadsFake();
     const reporter = recordingReporter();
-    await everyRow(listing('a.7z', 'b.7z', 'locked.7z'), { commands: downloadedFileCommands(fake.adapter), reporterFor: () => reporter });
+    const trash = trashOffDisk((path) => (path.endsWith('locked.7z') ? 'EPERM: operation not permitted' : undefined));
+    await everyRow(listing('a.7z', 'b.7z', 'locked.7z'), { commands: downloadedFileCommands(fake.adapter), reporterFor: () => reporter, trash });
 
     await invoke('modbench.downloadedFile.delete', await rowNamed('b.7z'), [await rowNamed('a.7z'), await rowNamed('b.7z'), await rowNamed('locked.7z')]);
 
@@ -24,7 +24,7 @@ describe('modbench.downloadedFile.delete — a multi-name selection', () => {
       landed: [{ name: 'a.7z' }, { name: 'b.7z' }],
       refused: [{ item: { name: 'locked.7z' }, reason: 'EPERM: operation not permitted' }],
     };
-    expect(fake.calls).toEqual(['a.7z', 'b.7z', 'locked.7z'].map((name) => ({ verb: 'trashDownloadedFile', name })));
+    expect(fake.calls).toEqual([{ verb: 'trashDownloadedFiles', names: ['a.7z', 'b.7z', 'locked.7z'] }]);
     expect(reporter.selectionOutcomeCalls).toEqual([
       { message: 'Could not delete 1 of 3 downloaded files.', outcome },
     ]);

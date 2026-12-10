@@ -167,7 +167,7 @@ describe('the Downloads gestures called by the agent', () => {
     const answered = await invoke('modbench.downloadedFile.delete', named('a.7z'));
 
     expect(answered).toEqual({ applied: true, outcome: { landed: [{ name: 'a.7z' }], refused: [] }, partial: [] });
-    expect(fake.calls).toEqual([{ verb: 'trashDownloadedFile', name: 'a.7z' }]);
+    expect(fake.calls).toEqual([{ verb: 'trashDownloadedFiles', names: ['a.7z'] }]);
     expect(reporter.reports).toEqual([]);
   });
 

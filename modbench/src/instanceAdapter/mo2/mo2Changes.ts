@@ -4,7 +4,6 @@
 import { constants } from 'node:fs';
 import { copyFile } from 'node:fs/promises';
 import { basename, dirname } from 'node:path';
-import { errorMessage } from '../../ports/errorMessage';
 import type { NexusFileInfo } from '../../ports/nexusFileInfo';
 import { firstLines } from '../../loadOrderFileCodec/firstLines';
 import {
@@ -14,7 +13,7 @@ import {
 import { loadOrderTextOf } from './codecs/loadOrderText';
 import { parseDownloadedFileMeta, setHiddenInText, setInstalledInText, setNexusFileInfoInText, setUninstalledInText } from './codecs/downloads';
 import { readSelectedProfile, setSelectedProfileInText } from './codecs/modOrganizerIni';
-import { spliceDownloadedFileMeta, trashDownloadedFileMeta } from './downloadedFileMeta';
+import { spliceDownloadedFileMeta, trashDownloadedFiles } from './downloadedFileMeta';
 import { ensureDir, exists, get, putIfChanged, putStreamedIf, readOrAbsent, remove, rename, undoAll, type Undo, withLock, write } from '../files';
 import { trashAll } from '../../ports/trash';
 import { digestOf } from '../fileContents/contentDigest';
@@ -28,7 +27,7 @@ import { toldAfter } from '../../repositoriesLib/writesTold';
 
 type Mo2Changes = Pick<InstanceAdapter,
   | 'changePluginOrder' | 'changePluginOrderOverProvided' | 'createModFolder' | 'renameModFolder' | 'trashEntryFolders' | 'markDownloadedFile' | 'writeNexusFileInfo'
-  | 'putDownloadedFile' | 'copyDownloadedFile' | 'trashDownloadedFile' | 'selectProfile' | 'changeUserlist' | 'changeMasterlist'>;
+  | 'putDownloadedFile' | 'copyDownloadedFile' | 'trashDownloadedFiles' | 'selectProfile' | 'changeUserlist' | 'changeMasterlist'>;
 
 async function heldDownloadedFile(context: Mo2Context, name: string): Promise<{ downloadsDir: string; file: string } | undefined> {
   const downloadsDir = await currentDownloadsDir(context);
@@ -203,18 +202,7 @@ export function mo2Changes(context: Mo2Context, source: ReadingSource): Mo2Chang
 
     copyDownloadedFile: (from, name) => copyDownloadedFile(context, from, name),
 
-    async trashDownloadedFile(name, trash) {
-      const held = await heldDownloadedFile(context, name);
-      if (held === undefined) return { gone: true };
-      const { downloadsDir, file } = held;
-      await trashAll(trash, [file]);
-      try {
-        await trashDownloadedFileMeta(downloadsDir, name, trash);
-      } catch (err) {
-        return { gone: false, metadataLeftBehind: errorMessage(err) };
-      }
-      return { gone: false };
-    },
+    trashDownloadedFiles: async (names, trash) => trashDownloadedFiles(await currentDownloadsDir(context), names, trash),
 
     changeUserlist(additions) {
       return putIfChanged(sortingRuleFilePaths(instanceRoot).userlist, (before) => addLoadAfter(before, additions), { ifMissing: '' });
