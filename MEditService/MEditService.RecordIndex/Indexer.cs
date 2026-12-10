@@ -1187,6 +1187,7 @@ internal sealed class Indexer : IDisposable
         var (held, store) = (scope.Held, scope.Store);
         FailCollisions(snapshot.CollisionReasons());
         _readLanguage = snapshot.StringsLanguage;
+        store.Spellings = new([.. snapshot.Active.Select(plugin => plugin.Name), .. snapshot.Plugins.Select(plugin => plugin.Name)]);
         var resolved = snapshot.Plugins;
         // A hash is kept only for a file the load order names, or the kept hashes grow by every path
         // a session ever read.
@@ -1210,11 +1211,14 @@ internal sealed class Indexer : IDisposable
         var derivations = store.Reads.GetDerivations();
         var stringsReads = store.Reads.GetStringsReads();
         var namesLanguages = store.Reads.GetNamesLanguages();
-        // A plugin's text is read through its strings files, so other ones are a new read of it (ADR-0003).
+        var spelled = store.IndexedStamps([]);
+        // A plugin's text is read through its strings files, so other ones are a new read of it (ADR-0003). So is a
+        // plugin whose rows spell it or a master otherwise than the load order now does.
         var restrung = resolved
             .Where(r => open.TryGetValue(r.Key, out var h)
                 && (!h.Strings.Equals(r.Strings)
-                    || !StringsStillRead(snapshot, r, derivations.TryGetValue(r.Key, out var d) ? d : null, stringsReads.GetValueOrDefault(r.Key), namesLanguages.GetValueOrDefault(r.Key))))
+                    || !StringsStillRead(snapshot, r, derivations.TryGetValue(r.Key, out var d) ? d : null, stringsReads.GetValueOrDefault(r.Key), namesLanguages.GetValueOrDefault(r.Key))
+                    || spelled.SpelledOtherwise(h, store.Spellings)))
             .ToList();
         // A plugin in an error state whose bytes have not changed is not arriving: retrying it would
         // pay the failed parse again on every snapshot that merely mentions it.
@@ -1398,7 +1402,8 @@ internal sealed class Indexer : IDisposable
         // twice for no new answer.
         var truth = scope.Projector.TruthOf(plugin.Registered);
         var derivedFrom = indexed.DerivationOf(plugin.Key);
-        if (!StringsStillRead(scope.LoadOrder, plugin.Registered, derivedFrom, scope.Store.IndexedStringsRead(plugin.Key), indexed.NamesLanguageOf(plugin.Key))) return false;
+        if (!StringsStillRead(scope.LoadOrder, plugin.Registered, derivedFrom, scope.Store.IndexedStringsRead(plugin.Key), indexed.NamesLanguageOf(plugin.Key))
+            || indexed.SpelledOtherwise(plugin, scope.Store.Spellings)) return false;
         if (truth != DerivedFrom.SourceTree) return derivedFrom == truth;
 
         try
