@@ -63,9 +63,11 @@ public sealed class ValidatingStatusTests : IDisposable
 public sealed class ValidationFaultTests : IDisposable
 {
     private const string PluginName = "NonCompiledPlugin.esp";
+    private const string BystanderName = "Bystander.esp";
 
     private readonly ScatteredFixtureData _fixture = new PluginFixtureBuilder("validation-fault")
         .WithPlugin(PluginName, mod => mod.Npcs.AddNew("NonCompiledPluginNpc"), origin: "NonSourceMod")
+        .WithPlugin(BystanderName, mod => mod.Npcs.AddNew("BystanderNpc"), origin: "BystanderMod")
         .BuildScattered();
     private readonly LoadOrderHolder _holder = new();
     private readonly List<LogEntry> _log = [];
@@ -88,7 +90,9 @@ public sealed class ValidationFaultTests : IDisposable
         _fixture.Dispose();
     }
 
-    private LoadOrderEntry Plugin => _fixture.Plugins.Single();
+    private LoadOrderEntry Plugin => _fixture.Plugins.Single(plugin => plugin.Name == PluginName);
+
+    private LoadOrderEntry Bystander => _fixture.Plugins.Single(plugin => plugin.Name == BystanderName);
 
     private static bool IsPluginChanged(INotification notification) => notification is PluginChangedNotification;
 
@@ -158,15 +162,62 @@ public sealed class ValidationFaultTests : IDisposable
         _index.ReadyWithNoMessage();
     }
 
+    private async Task ANamedReadFailed()
+    {
+        _notifications.FaultsOn = IsPluginChanged;
+        RewriteThePlugin("WrittenByAnotherTool");
+        await _index.NamedChange(Plugin.Key);
+        Assert.Equal(LoadOrderState.Failed, _index.Status.State);
+        _notifications.FaultsOn = null;
+    }
+
+    private void TheRewriteNoChangeNamedIsRead() =>
+        Waits.Reached(() => _index.ListedIn(Plugin.Key).Any(row => row.EditorId == "WrittenUnsignalled"), "the rewrite no change named read");
+
+    [Fact]
+    public async Task AFailedReadOfANamedChange_IsTriedAgainByTheNextArrival()
+    {
+        await ANamedReadFailed();
+        RewriteThePlugin("WrittenUnsignalled");
+
+        _holder.Apply(_holder.Current);
+
+        TheRewriteNoChangeNamedIsRead();
+        _index.ReadyWithNoMessage();
+    }
+
+    [Fact]
+    public async Task AFailedReadOfANamedChange_IsTriedAgainByANamedChangeToAnotherPlugin()
+    {
+        await ANamedReadFailed();
+        RewriteThePlugin("WrittenUnsignalled");
+
+        await _index.NamedChange(Bystander.Key);
+
+        TheRewriteNoChangeNamedIsRead();
+        _index.ReadyWithNoMessage();
+    }
+
     private static Exception GateTimedOut() =>
         Faults.Of(typeof(IQueries).Assembly.GetType("MEditService.RecordIndex.Store.IndexWriteGateTimeoutException").Require());
 
+    private void ItsCheckFindsTheIndexBusy(Exception gateTimedOut)
+    {
+        Waits.Reached(() => { lock (_log) return _log.Any(e => e.Exception == gateTimedOut); }, "the check finding the index busy");
+        Waits.Reached(() => _index.Status is { Validating: false, State: not LoadOrderState.Reconciling }, "the check's status");
+    }
+
+    private static void FailedNaming(LoadOrderStatus status, Exception gateTimedOut)
+    {
+        Assert.Equal(LoadOrderState.Failed, status.State);
+        Assert.Contains(gateTimedOut.Message, status.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
-    public void AFailedCheckRetriedByAnArrivalWhileAnotherWriteHoldsTheIndex_StillFailsWithItsReason()
+    public void AFailedCheckRetriedByAnArrivalWhileAnotherWriteHoldsTheIndex_StillFails()
     {
         _notifications.FaultsOn = IsPluginChanged;
         ACheckFailed();
-        var reason = _index.Status.Message;
         _notifications.FaultsOn = null;
         var gateTimedOut = GateTimedOut();
         _notifications.OnPublish = Faults.On(IsPluginChanged, gateTimedOut);
@@ -174,25 +225,33 @@ public sealed class ValidationFaultTests : IDisposable
 
         _holder.Apply(_holder.Current);
 
-        Waits.Reached(() => { lock (_log) return _log.Any(e => e.Exception == gateTimedOut); }, "the retried check finding the index busy");
-        Waits.Reached(() => _index.Status is { Validating: false, State: not LoadOrderState.Reconciling }, "the retried check's status");
-        Assert.Equal((LoadOrderState.Failed, reason), (_index.Status.State, _index.Status.Message));
+        ItsCheckFindsTheIndexBusy(gateTimedOut);
+        FailedNaming(_index.Status, gateTimedOut);
     }
 
     [Fact]
-    public async Task AFailedReadOfANamedChange_RetriedWhileAnotherWriteHoldsTheIndex_StillFailsWithItsReason()
+    public async Task ANamedChangeWhoseReadFindsTheIndexBusy_Fails()
     {
-        _notifications.FaultsOn = IsPluginChanged;
+        var gateTimedOut = GateTimedOut();
+        _notifications.OnPublish = Faults.On(IsPluginChanged, gateTimedOut);
         RewriteThePlugin("WrittenByAnotherTool");
-        await _index.NamedChange(Plugin.Key);
-        var reason = _index.Status.Message;
-        _notifications.FaultsOn = null;
-        _notifications.OnPublish = Faults.On(IsPluginChanged, GateTimedOut());
-        RewriteThePlugin("WrittenAgainByAnotherTool");
 
         await _index.NamedChange(Plugin.Key);
 
-        Assert.Equal((LoadOrderState.Failed, reason), (_index.Status.State, _index.Status.Message));
+        FailedNaming(_index.Status, gateTimedOut);
+    }
+
+    [Fact]
+    public void ACheckOfTheDiskThatFindsTheIndexBusy_Fails()
+    {
+        var gateTimedOut = GateTimedOut();
+        _notifications.OnPublish = Faults.On(IsPluginChanged, gateTimedOut);
+        RewriteThePlugin("WrittenByAnotherTool");
+
+        _index.SignalChange();
+
+        ItsCheckFindsTheIndexBusy(gateTimedOut);
+        FailedNaming(_index.Status, gateTimedOut);
     }
 }
 
