@@ -903,6 +903,10 @@ internal sealed class Indexer : IDisposable
                     snapshot.DataFolderPath, snapshot.InstanceRoot, snapshot.Plugins.Count, snapshot.GameRelease);
             }
 
+            // The swap below clears a failure, so validating is what tries it again, and the status says so until it ends.
+            lock (_lock) check |= _standing.Failure is not null;
+            if (check) lock (_turns) _validatingTurn = true;
+
             // A fresh attempt starting: the previous attempt's refusals are stale whichever way this one goes.
             // With no store open they show, as Retried, until this attempt opens one or ends (plugins.md, States, story 6).
             progressed = Swap(standing => _scope is null ? standing.Retrying() : standing.WithoutRefusals());
