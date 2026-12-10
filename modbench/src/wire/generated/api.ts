@@ -558,17 +558,17 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/plugins/{plugin}/indexed-as-on-disk": {
+    "/plugins/indexed-as-on-disk": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** @description Whether the record index's rows for the plugin were built from the file now on disk (ADR-0003): AsOnDisk, for a compiled plugin once its source tree is validated after the file last changed, and when no file claim backs the rows; NotYet when the file changed since or the record index holds no rows for it; ReadFailed, with mEdit's reason, when its last read of the plugin failed. */
-        get: operations["GetPluginIndexedAsOnDisk"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** @description Of each plugin named, as named and in the order named, whether the record index's rows for it were built from the file now on disk (ADR-0003): AsOnDisk, for a compiled plugin once its source tree is validated after the file last changed, and when no file claim backs the rows; NotYet when the file changed since or the record index holds no rows for it; ReadFailed, with mEdit's reason, when its last read of the plugin failed. */
+        post: operations["GetPluginsIndexedAsOnDisk"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2079,6 +2079,7 @@ export interface components {
             description?: string | null;
         };
         PluginIndexedState: {
+            plugin: components["schemas"]["PluginAddress"];
             state: components["schemas"]["PluginIndexing"];
             reason?: string | null;
         };
@@ -3784,18 +3785,18 @@ export interface operations {
             };
         };
     };
-    GetPluginIndexedAsOnDisk: {
+    GetPluginsIndexedAsOnDisk: {
         parameters: {
-            query?: {
-                origin?: string;
-            };
+            query?: never;
             header?: never;
-            path: {
-                plugin: string;
-            };
+            path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NamedPluginsRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -3803,7 +3804,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PluginIndexedState"];
+                    "application/json": components["schemas"]["PluginIndexedState"][];
                 };
             };
             /** @description Bad Request */
