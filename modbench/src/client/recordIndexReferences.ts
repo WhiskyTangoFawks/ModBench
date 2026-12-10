@@ -1,5 +1,6 @@
 import { COMMITTED, namesPlugin, samePlugin, type HeldTexts, type PluginSymbol, type SymbolOwner } from '../symbolNames/symbolNames';
 import { failureReason, isReadFailed } from '../wire/readFailed';
+import { leftBehindLine } from '../wire/reasons';
 import { isRefused, type MEditClient, type RenameSourceAsked } from './MEditClient';
 
 const MEDIT_READS = 'the plugins mEdit reads';
@@ -39,7 +40,7 @@ export function recordIndexReferences(
       const { moves, deletions, documents, leftBehind } = changes;
       return {
         changes: { moves, deletions, documents },
-        cannotFollow: [...leftBehind.map(({ plugin, reason }) => `${plugin.name} (${plugin.origin}): ${reason}`), ...inNoSource],
+        cannotFollow: [...leftBehind.map(leftBehindLine), ...inNoSource],
         commit: () => Promise.resolve(COMMITTED),
       };
     },

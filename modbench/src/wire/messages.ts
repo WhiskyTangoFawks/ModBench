@@ -55,6 +55,7 @@ export const WEBVIEW_TO_EXTENSION = {
 
 /** Why a compiled plugin's source does not read, and whether decompile gets past it. */
 export type UnreadableSource = components['schemas']['UnreadableSource'];
+export type SourceLeftBehind = components['schemas']['SourceLeftBehind'];
 /** A file in an archive: its size, and when asked for, its digest as a loose copy's is written. */
 export type ArchivedCopy = components['schemas']['ArchivedCopy'];
 /** A plugin file, by its absolute path, with the load flags its manifest sets in it. */

@@ -1,5 +1,6 @@
 using MEditService.Commands.Tests.TestSupport;
 using MEditService.LoadOrder;
+using MEditService.RecordIndex.Queries;
 using MEditService.SourceAdapter;
 using MEditService.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
@@ -141,6 +142,21 @@ public sealed class RenameSourceHandlerTests : IDisposable
         Assert.Equal(Patch, left.Plugin);
         Assert.Contains("PatchNpc", left.Reason, StringComparison.Ordinal);
         Assert.NotEmpty(result.Changes.Require().Moves);
+    }
+
+    [Fact]
+    public void RenameSource_AModSourceWhosePluginSourceCouldNotBeListed_IsLeftBehind_NamingIt_AndTheRenameLands()
+    {
+        var index = HandedWrites.Create();
+        var unlisted = Path.Combine(_root, "mods", "UnlistedMod");
+        index.Unlisted.Add(new UnlistedPluginSource(new ModSource("UnlistedMod", unlisted, unlisted), "Access to the path is denied."));
+
+        var result = new Read(TestEditService.Over(_holder, index: index.Queries).GetRequiredService<RenameSourceChangesHandler>()
+            .RenameSource(Old, "New.esp", namedByFileName: true, sourceFiles: []));
+
+        var changes = result.Changes.Require();
+        Assert.Equal([new SourceLeftBehind(null, "Access to the path is denied.", "UnlistedMod")], changes.LeftBehind);
+        Assert.NotEmpty(changes.Moves);
     }
 
     [Fact]

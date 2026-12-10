@@ -1,4 +1,5 @@
 import type { LoadOrderRefusal, PluginAddress } from '../../client/MEditClient';
+import type { UnreadableSource } from '../../wire/messages';
 import type { InMemoryMEditClient } from './InMemoryMEditClient';
 
 export interface Holds {
@@ -9,18 +10,19 @@ export interface Holds {
   readonly indexed?: readonly PluginAddress[];
   readonly failed?: readonly PluginAddress[];
   readonly refusal?: LoadOrderRefusal;
+  readonly unlisted?: readonly UnreadableSource[];
 }
 
 /** mEdit holds a load order: how far it has indexed it, which plugins it holds or failed, and, once settled or refused, the change that says everything. */
 export function holdsLoadOrder(client: InMemoryMEditClient, holds: Holds = {}): void {
-  const { settled = true, version = 1, indexed = [], failed = [], refusal } = holds;
+  const { settled = true, version = 1, indexed = [], failed = [], refusal, unlisted } = holds;
   client.setQueryAnswer('getPluginsIndexing', [
     ...indexed.map(({ name, origin }) => ({ name, origin, state: 'Indexed' as const })),
     ...failed.map(({ name, origin }) => ({ name, origin, state: 'Failed' as const })),
   ]);
   client.setProgress({
     done: indexed.length + failed.length, total: holds.total ?? indexed.length + failed.length, version, settled: settled && refusal === undefined,
-    ...(refusal && { refusal }),
+    ...(refusal && { refusal }), ...(unlisted && { unlistedPluginSources: unlisted }),
   });
   if (settled || refusal !== undefined) client.change(undefined);
 }

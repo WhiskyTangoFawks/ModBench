@@ -32,6 +32,8 @@ public abstract class DelegatingSourceAdapter(ISourceAdapter inner) : ISourceAda
 
     public virtual string? PluginSourceFolderOf(RegisteredPlugin plugin) => inner.PluginSourceFolderOf(plugin);
 
+    public virtual string PluginSourceIn(string modSource) => inner.PluginSourceIn(modSource);
+
     public virtual ISourceRepository OverFolder(PluginProvider.FromMod provider, GameRelease release) => inner.OverFolder(provider, release);
 
     public virtual IWriteSession WriteSessionOver(PluginProvider.FromMod provider, GameRelease release, IReadOnlyList<DocumentChange> held) =>
