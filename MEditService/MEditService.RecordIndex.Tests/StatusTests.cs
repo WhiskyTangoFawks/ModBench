@@ -157,6 +157,23 @@ public sealed class ValidationFaultTests : IDisposable
 
         _index.ReadyWithNoMessage();
     }
+
+    [Fact]
+    public void AFailedCheckRetriedWhileAnotherWriteHoldsTheIndex_StillFails()
+    {
+        _notifications.FaultsOn = IsPluginChanged;
+        ACheckFailed();
+        _notifications.FaultsOn = null;
+        var gateTimedOut = Faults.Of(typeof(IQueries).Assembly.GetType("MEditService.RecordIndex.Store.IndexWriteGateTimeoutException").Require());
+        _notifications.OnPublish = Faults.On(IsPluginChanged, gateTimedOut);
+        RewriteThePlugin("WrittenAgainByAnotherTool");
+
+        _holder.Apply(_holder.Current);
+
+        Waits.Reached(() => { lock (_log) return _log.Any(e => e.Exception == gateTimedOut); }, "the retried check finding the index busy");
+        Waits.Reached(() => _index.Status is { Validating: false, State: not LoadOrderState.Reconciling }, "the retried check's status");
+        Assert.Equal(LoadOrderState.Failed, _index.Status.State);
+    }
 }
 
 public sealed class GuardedReadRefusalTests

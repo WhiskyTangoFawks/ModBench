@@ -886,6 +886,7 @@ internal sealed class Indexer : IDisposable
         string? heldElsewhere = null;
         string? failure = null;
         string? listingFailure = null;
+        string? retried = null;
         refusal = null;
         try
         {
@@ -904,7 +905,9 @@ internal sealed class Indexer : IDisposable
             }
 
             // The swap below clears a failure, so validating is what tries it again, and the status says so until it ends.
-            lock (_lock) check |= _standing.Failure is not null;
+            // A validation the busy index stops neither passes nor fails, so the failure stands.
+            lock (_lock) retried = _standing.Failure;
+            check |= retried is not null;
             if (check) lock (_turns) _validatingTurn = true;
 
             // A fresh attempt starting: the previous attempt's refusals are stale whichever way this one goes.
@@ -945,6 +948,7 @@ internal sealed class Indexer : IDisposable
             {
                 if (!superseded)
                 {
+                    var stands = failure ?? (busy ? retried : null);
                     bool swapped;
                     lock (_lock)
                     {
@@ -952,7 +956,7 @@ internal sealed class Indexer : IDisposable
                         swapped = Swap(standing => standing with
                         {
                             Version = Math.Max(standing.Version, version),
-                            Failure = failure ?? standing.Failure,
+                            Failure = stands ?? standing.Failure,
                             ListingFailure = listingFailure,
                             Retried = null,
                         });
