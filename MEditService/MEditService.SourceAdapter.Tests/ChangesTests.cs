@@ -1040,11 +1040,16 @@ public sealed class ChangesToAPluginNamedInAnotherCaseTests : TreeOfAPluginNamed
     }
 
     [Fact]
-    public void TwoDocumentsWhoseNamesSpellOneFormKeysPluginInTwoCases_CollideOnIt()
+    public void TwoDocumentsWhoseNamesSpellOneFormKeysPluginInTwoCases_CollideOnIt() =>
+        AssertCollidesWithATwinNamed("Other - 000800_FIXTURE.esp.json");
+
+    [Fact, Kind(Kinds.Posix)]
+    public void TwoDocumentsWhoseNamesDifferInCaseAlone_CollideOnTheirFormKey() =>
+        AssertCollidesWithATwinNamed("FixtureNpc - 000800_FIXTURE.esp.json");
+
+    private void AssertCollidesWithATwinNamed(string twin)
     {
-        File.WriteAllText(
-            Path.Combine(Path.GetDirectoryName(Path.Combine(_modFolder, NpcDocument)).Require(), "Other - 000800_FIXTURE.esp.json"),
-            NpcBody);
+        File.WriteAllText(Path.Combine(Path.GetDirectoryName(Path.Combine(_modFolder, NpcDocument)).Require(), twin), NpcBody);
 
         Assert.Equal(["000800:Fixture.esp"], Repository.TreeOf(AsTreeNamesIt).Value().CollidingFormKeys([FormKey.Factory(NpcFormKey)]).Value());
     }
