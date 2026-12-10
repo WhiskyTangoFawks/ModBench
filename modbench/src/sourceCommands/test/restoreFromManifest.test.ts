@@ -525,19 +525,20 @@ describe('restore from manifest', () => {
     describe('whose source folder has a manifest', () => {
       const sourceHolds = {
         manifest: fromTheZip({ 'a.nif': HA }),
-        files: { 'a.nif': EDITED, 'b.nif': EDITED, 'junk.txt': 'J', 'plugin.json': EDITED, '.git': 'G', '.git/HEAD': 'H' },
+        files: { 'a.nif': EDITED, 'B.nif': EDITED, 'junk.txt': 'J', 'locked.txt': 'L', 'plugin.json': EDITED, '.git': 'G', '.git/HEAD': 'H' },
         heldByGit: ['plugin.json'],
       };
 
-      it('has its source folder restored from it before the build, leaving alone a file git holds, edited or not, git\'s own, and one git ignores at a path no package yields (The manifest, story 13)', async () => {
-        const { restore, client, fake } = await sourceMod({}, [], sourceHolds);
+      it('has its source folder restored from it before the build, leaving alone a file git holds, edited or not, git\'s own, and one git ignores at a path no package yields, read or not (The manifest, story 13)', async () => {
+        const { restore, client, fake, hashes } = await sourceMod({}, [], sourceHolds);
+        hashes.delete(join(source(), 'locked.txt'));
 
         const outcome = await restore(['ModA']);
 
         const entry = { kind: 'entry', downloadedFile: '/downloads/ModA.7z', entry: 'a.nif' };
         expect(writes(fake.calls).filter((call) => 'folder' in call && call.folder === source())).toEqual([
           { verb: 'writeFilesIn', folder: source(), files: [{ path: 'a.nif', from: entry }] },
-          { verb: 'trashFileIn', folder: source(), relativePath: 'b.nif' },
+          { verb: 'trashFileIn', folder: source(), relativePath: 'B.nif' },
         ]);
         expect([client.calls.map(({ method }) => method), outcome.refused]).toEqual([['cloneSubmodules', ...BUILT_AND_SWAPPED], []]);
       });
@@ -562,14 +563,18 @@ describe('restore from manifest', () => {
         expect(refused.map(({ reason }) => reason)).toEqual(["was skipped: a folder that may hold the game file of 'assets/x.nif' could not be read: EACCES."]);
       });
 
-      it('sends to the trash a file no line names at a path the game yields, from its source folder (The manifest, story 13)', async () => {
-        const { restore, fake } = await sourceMod({ gameFilesTaken: takenFromTheGame(['Data/vanilla.nif', HC, 'vanilla.nif']) }, [], {
+      it.each([
+        ['sends to the trash', 'found', ['vanilla.nif']],
+        ['leaves alone', 'not found', []],
+      ])('%s a file no line names in its source folder at a path the game yields, the game folder %s (The manifest, story 13)', async (_does, found, trashed) => {
+        const { restore, fake, deps } = await sourceMod({ gameFilesTaken: takenFromTheGame(['Data/vanilla.nif', HC, 'vanilla.nif']) }, [], {
           ...gameFileLaidOut, files: { 'assets/x.nif': HA, 'vanilla.nif': EDITED, 'junk.txt': 'J' },
         });
+        if (found === 'not found') Object.assign(deps.adapter, { gamePlace: () => Promise.resolve(undefined) });
 
         await restore(['ModA']);
 
-        expect(writes(fake.calls).filter((call) => 'folder' in call && call.folder === source())).toEqual([{ verb: 'trashFileIn', folder: source(), relativePath: 'vanilla.nif' }]);
+        expect(writes(fake.calls).filter((call) => 'folder' in call && call.folder === source())).toEqual(trashed.map((relativePath) => ({ verb: 'trashFileIn', folder: source(), relativePath })));
       });
 
       it('reports the files restored in its source folder with the mod\'s, under the folder\'s name', async () => {
@@ -577,7 +582,7 @@ describe('restore from manifest', () => {
 
         const [landed] = (await restore(['ModA'])).landed;
 
-        expect([landed?.written, landed?.namedByNoLine]).toEqual([['ModA/a.nif', 'a.esp'], ['ModA/b.nif', 'mine.txt']]);
+        expect([landed?.written, landed?.namedByNoLine]).toEqual([['ModA/a.nif', 'a.esp'], ['ModA/B.nif', 'mine.txt']]);
       });
 
       it('is skipped, naming why, and not built, when git cannot list its source folder', async () => {

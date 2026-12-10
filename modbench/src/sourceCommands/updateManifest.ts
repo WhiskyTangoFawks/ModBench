@@ -2,7 +2,7 @@ import { basename, join } from 'node:path';
 import type { MEditClient } from '../client';
 import type { InstallationFile, InstanceAdapter } from '../instanceAdapter/instanceAdapter';
 import {
-  exclusionsOfFiles, flaggedHashesIn, isUnderAny, ownFilesOf, packageYields, sourceModsOf, writeManifestIn, type FlaggedHashes, type HashedPath, type Manifest,
+  exclusionsOfFiles, flaggedHashesIn, isUnderAny, ownFilesOf, packageYields, sourceModsOf, writeManifestIn, type FlaggedHashes, type Manifest,
   type ManifestPackage,
 } from '../manifestAdapter/manifestAdapter';
 import type { FolderValue } from '../repositoriesLib/statusValues';
@@ -114,29 +114,23 @@ async function folderMissing(adapter: Adapter, folder: string): Promise<boolean>
 
 type Hashed = { readonly files: readonly HashedModFile[]; readonly exclude: readonly string[]; readonly value: FolderValue } | { readonly unreadable: string };
 
-async function hashedFilesOf(adapter: Adapter, folder: string, ignore: readonly string[], kept: (value: FolderValue) => FolderValue): Promise<Hashed> {
-  const value = kept(await adapter.unheldFolderValue(folder));
+function hashedFilesOf(value: FolderValue, ignore: readonly string[]): Hashed {
   const files = ownFilesOf(value, ignore);
   if ('why' in files) return { unreadable: files.why };
   return { files: [...files].map(([path, hash]) => ({ path, hash })), exclude: exclusionsOfFiles(value.exclude, files.keys()), value };
 }
 
-// instance-repository.md, The manifest, story 13: git ignores each file of a source folder it does not hold. Its packages are
-// those that hold a file's bytes, those its manifest names, and the game folder. A line names a path a package yields when that
-// package holds its bytes, or when this machine lacks one the manifest names.
-function yieldedIn(value: FolderValue, mod: ModToUpdate, downloadedFiles: readonly DownloadedFile[], held: Manifest | undefined): FolderValue {
-  const hashes = new Set([...value.files.values()].flatMap(({ read }) => (read.kind === 'read' ? [read.answer.hash] : [])));
+// instance-repository.md, The manifest, story 13: git ignores each file of a source folder it does not hold. A file that cannot
+// be read, or any file while this machine lacks a package the manifest names, may be one a package yields.
+function yieldedIn(value: FolderValue, game: GameHeld | undefined, downloadedFiles: readonly DownloadedFile[], held: Manifest | undefined): FolderValue {
   const named = held?.packages.flatMap((pkg) => (pkg.kind === 'installationFile' ? [pkg.name] : [])) ?? [];
-  const isNamed = ({ package: pkg }: DownloadedFile): boolean => named.includes(pkg.name);
-  const lacking = named.some((name) => !downloadedFiles.some(({ package: pkg }) => pkg.name === name));
-  const packageFiles: HashedPath[] = [
-    ...downloadedFiles.filter((one) => isNamed(one) || one.file.entries.some(({ hash }) => hashes.has(hash))).flatMap(({ file }) => file.entries),
-    ...(mod.game?.files ?? []).map(({ pathInFolder, path, hash }) => ({ path: pathInFolder ?? path, hash })),
-  ];
-  const packageHashes = new Set(packageFiles.map(({ hash }) => hash));
-  const lines = [...held?.files ?? []].flatMap(([path, hash]) => (hash !== null && (lacking || packageHashes.has(hash)) ? [{ path, hash }] : []));
-  const yields = packageYields([...packageFiles, ...lines]);
-  return { ...value, files: new Map([...value.files].filter(([, file]) => yields(file))) };
+  if (named.some((name) => !downloadedFiles.some(({ package: pkg }) => pkg.name === name))) return value;
+  const hashes = new Set([...value.files.values()].flatMap(({ read }) => (read.kind === 'read' ? [read.answer.hash] : [])));
+  const yields = packageYields([
+    ...downloadedFiles.filter(({ package: pkg, file }) => named.includes(pkg.name) || file.entries.some(({ hash }) => hashes.has(hash))).flatMap(({ file }) => file.entries),
+    ...(game?.files ?? []).map(({ pathInFolder, path, hash }) => ({ path: pathInFolder ?? path, hash })),
+  ]);
+  return { ...value, files: new Map([...value.files].filter(([, file]) => file.read.kind === 'unreadable' || yields(file))) };
 }
 
 // On a case-blind folder a manifest line names its file in whatever case the disk gives it.
@@ -215,8 +209,8 @@ async function updateMod(
 
   let hashed: Hashed;
   try {
-    const kept = (value: FolderValue): FolderValue => (mod.isSourceFolder === true ? yieldedIn(value, mod, downloadedFiles, held) : value);
-    hashed = await hashedFilesOf(adapter, mod.folder, held?.ignore ?? [], kept);
+    const value = await adapter.unheldFolderValue(mod.folder);
+    hashed = hashedFilesOf(mod.isSourceFolder === true ? yieldedIn(value, mod.game, downloadedFiles, held) : value, held?.ignore ?? []);
   } catch (err) {
     hashed = { unreadable: `a file could not be read: ${errorMessage(err)}` };
   }
