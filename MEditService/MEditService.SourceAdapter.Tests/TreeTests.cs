@@ -351,6 +351,19 @@ public sealed class SourceRepositoryDivergenceTests : IDisposable
     }
 
     [Fact]
+    public void AFileRenamedByHand_HoldingAMemberAtTheDefaultTheCodecLeavesOut_IsMisplaced_NotADivergence()
+    {
+        var serialized = Serialized();
+        var npcPath = RenameTheNpcFile(out var renamedPath);
+        File.WriteAllText(Path.Combine(_modFolder, renamedPath), NpcBody.Replace("\n}", ",\n  \"MajorRecordFlagsRaw\": 0\n}", StringComparison.Ordinal));
+
+        var comparison = Repository.TreeOf(Plugin).Value().Compare(serialized).Value();
+
+        Assert.Empty(comparison.Divergences);
+        Assert.Equal([new MisplacedFile(NpcFormKey, renamedPath, npcPath)], comparison.Misplaced);
+    }
+
+    [Fact]
     public void AContainersDirectoryRenamedByHand_IsMisplaced_NamingWhereItsDocumentBelongs_AndNoDivergence()
     {
         Repository.Put(Plugin, new SourceDocument(CellFormKey, "cell", "Room", CellBody)).Wrote();
