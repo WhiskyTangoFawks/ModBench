@@ -24,8 +24,8 @@ public enum LoadOrderState
     /// <see cref="LoadOrderStatus.Message"/> names it; nothing here is held.</summary>
     HeldElsewhere,
 
-    /// <summary>Indexing the snapshot failed: the reconcile threw something neither known refusal names, or a mod source's
-    /// plugin source could not be listed. <see cref="LoadOrderStatus.Message"/> names it (ADR-0019).</summary>
+    /// <summary>Indexing the snapshot failed: the reconcile threw something neither known refusal names.
+    /// <see cref="LoadOrderStatus.Message"/> names it (ADR-0019).</summary>
     Failed,
 }
 

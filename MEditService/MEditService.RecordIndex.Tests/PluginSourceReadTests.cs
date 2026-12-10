@@ -761,6 +761,30 @@ public sealed class PluginSourceUnreadableTests : IDisposable
         Assert.Contains(PluginName.ToLowerInvariant(), unread, StringComparison.Ordinal);
     }
 
+    [Fact, Kind(Kinds.Posix)]
+    public void APluginWhoseModSourceCannotBeListed_ShowsItsPluginFile_WithWhyOnItsPluginSource_AndTheIndexAnswers()
+    {
+        var sources = Path.GetDirectoryName(SourceRoot).Require();
+        var holder = new LoadOrderHolder();
+        using var index = Indexes.Open(holder);
+        FileModes.Set(sources, "000");
+        try
+        {
+            index.Receive(holder, SnapshotPlugins.Snapshot(_fixture.DataFolder, _fixture.InstanceRoot, GameRelease.Fallout4, _fixture.Plugins,
+                modSources: [new ModSource(_entry.Origin, _entry.ModFolderOf(), _entry.ModFolderOf())]));
+
+            Assert.Equal(LoadOrderState.Ready, index.Status.State);
+            Assert.Equal(NpcEditorId, index.DocumentOf(_npc, Plugin).EditorId);
+            var unreadable = index.PluginResponseOf(Plugin)?.PluginSourceUnreadable.Require();
+            Assert.Contains(sources, unreadable?.Reason, StringComparison.Ordinal);
+            Assert.Equal([SourceRoot], unreadable?.Paths);
+        }
+        finally
+        {
+            FileModes.Set(sources, "700");
+        }
+    }
+
     [Fact]
     public void APluginSourceThatFailsItsRead_SaysWhichFileStoppedIt_OnEachFile()
     {
@@ -1013,7 +1037,7 @@ public sealed class PluginSourceThatCannotBeListedTests : IDisposable
         modSources: [new ModSource(_unbuilt.Origin, _unbuilt.ModFolderOf(), _unbuilt.ModFolderOf())]);
 
     [Fact, Kind(Kinds.Posix)]
-    public void AtTheFirstListing_FailsIndexing_NamingItsModSourceAndWhy_UntilTheNextChangeListsIt()
+    public void AtTheFirstListing_LeavesTheIndexAnswering_UntilTheNextChangeListsIt()
     {
         var pluginSource = Path.GetDirectoryName(PluginSourceRoot.In(_unbuilt.ModFolderOf(), PluginName)).Require();
         using var index = Indexes.Open(_holder);
@@ -1027,13 +1051,11 @@ public sealed class PluginSourceThatCannotBeListedTests : IDisposable
             FileModes.Set(pluginSource, "700");
         }
 
-        Assert.Equal(LoadOrderState.Failed, index.Status.State);
-        Assert.Contains($"Could not list the plugin source of {_unbuilt.Origin}: ", index.Status.Message, StringComparison.Ordinal);
-        Assert.Contains(pluginSource, index.Status.Message, StringComparison.Ordinal);
+        Assert.Equal(LoadOrderState.Ready, index.Status.State);
+        Assert.True(index.Queries.ResolveNames([new NameQuery(_handed.Name, _handed.Origin)]).Holds(out _, out _));
 
         index.SignalChange([_handed.Key]);
-        Waits.Reached(() => index.Status.State == LoadOrderState.Ready, "the plugin source listed again");
-        Assert.True(index.Queries.ResolveNames([new NameQuery(PluginName, _unbuilt.Origin)]).Holds(out _, out _));
+        Waits.Reached(() => index.Queries.ResolveNames([new NameQuery(PluginName, _unbuilt.Origin)]).Holds(out _, out _), "the plugin source listed again");
     }
 }
 

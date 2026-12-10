@@ -86,9 +86,9 @@ internal sealed class Indexer : IDisposable
     }
     private IReadOnlyList<PluginLoadFailure> _collisionFailures = [];
     private sealed record Standing(
-        long Version, string? HeldElsewhere, string? Failure, string? ListingFailure = null, Standing? Retried = null)
+        long Version, string? HeldElsewhere, string? Failure, Standing? Retried = null)
     {
-        public Standing WithoutRefusals() => this with { HeldElsewhere = null, Failure = null, ListingFailure = null };
+        public Standing WithoutRefusals() => this with { HeldElsewhere = null, Failure = null };
 
         public Standing Retrying()
         {
@@ -99,6 +99,9 @@ internal sealed class Indexer : IDisposable
 
     // Replaced whole under _lock, never edited in place, so a reader sees a version with its own refusals.
     private Standing _standing = new(0, null, null);
+
+    // Guarded by _lock. The last listing could not list a mod source's plugin source, so the next change lists again.
+    private bool _pluginSourceUnlistable;
 
     private bool Swap(Func<Standing, Standing> change)
     {
@@ -384,7 +387,7 @@ internal sealed class Indexer : IDisposable
         var shown = current is null && _standing.Retried is { } retried ? retried : _standing;
         if (shown.HeldElsewhere is { } heldElsewhere)
             return held with { State = LoadOrderState.HeldElsewhere, Message = heldElsewhere };
-        if ((shown.Failure ?? shown.ListingFailure) is { } failure)
+        if (shown.Failure is { } failure)
             return held with { State = LoadOrderState.Failed, Message = failure };
         return held;
     }
@@ -754,9 +757,9 @@ internal sealed class Indexer : IDisposable
             lock (_lock)
             {
                 opened = _scope is not null;
-                failureStands = _standing.Failure is not null || _standing.ListingFailure is not null;
+                failureStands = _standing.Failure is not null || _pluginSourceUnlistable;
             }
-            // plugins.md, States, story 6: the next change tries a failure again.
+            // The next change tries a failure, or a listing, again (plugins.md, States, story 6; ADR-0003).
             if (failureStands) AskReconcile();
             if (!opened) return;
             var failure = ValidationFailure(() => read.UnionWith(ValidateNamed(named, files)), CancellationToken.None);
@@ -882,14 +885,14 @@ internal sealed class Indexer : IDisposable
         long version = 0;
         string? heldElsewhere = null;
         string? failure = null;
-        string? listingFailure = null;
+        var unlistable = false;
         refusal = null;
         try
         {
             if (arrival() is not { } resolved) return false;
             var (handed, arrived) = resolved;
             Interlocked.Increment(ref _listingsBegun);
-            var listed = ListPluginSource(handed, out listingFailure);
+            var listed = ListPluginSource(handed, out unlistable);
             var listing = new PluginSourceListing(listed, DeclaredStyles(listed, handed.GameRelease));
             Volatile.Write(ref _listing, listing);
             var snapshot = handed.WithPluginSource(listing.Plugins);
@@ -946,11 +949,11 @@ internal sealed class Indexer : IDisposable
                     lock (_lock)
                     {
                         _validating = false;
+                        _pluginSourceUnlistable = unlistable;
                         swapped = Swap(standing => standing with
                         {
                             Version = Math.Max(standing.Version, version),
                             Failure = failure ?? standing.Failure,
-                            ListingFailure = listingFailure,
                             Retried = null,
                         });
                     }
@@ -993,12 +996,12 @@ internal sealed class Indexer : IDisposable
         HeldPlugins held, Store.Store store, LoadOrderSnapshot snapshot, LoadOrderSnapshot handed, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles) =>
         new(held, store, new Projector(store, held.Find, _source, _logger), new FailedReads(store, _source), snapshot, handed, pluginSourceStyles);
 
-    // The plugins of a PluginSourceListing. A mod source that cannot be listed keeps those it was listed with and fails the
-    // indexing, naming it (plugins.md, States, story 6).
-    private List<RegisteredPlugin> ListPluginSource(LoadOrderSnapshot handed, out string? listingFailure)
+    // The plugins of a PluginSourceListing. A mod source that cannot be listed keeps those it was listed with and fails no
+    // index: a plugin file of it is read from its binary, saying why (plugins.md, A row, Plugin).
+    private List<RegisteredPlugin> ListPluginSource(LoadOrderSnapshot handed, out bool unlistable)
     {
         List<RegisteredPlugin> listed = [];
-        List<string> unlistable = [];
+        unlistable = false;
         foreach (var source in handed.ModSources)
         {
             if (_source.PluginsWithPluginSourceIn(source.Folder).Holds(out var names, out var failure))
@@ -1007,10 +1010,9 @@ internal sealed class Indexer : IDisposable
                 continue;
             }
             _logger.LogWarning("Could not list the plugin source of {Mod}: {Reason}", source.Mod, failure.Reason);
-            unlistable.Add($"Could not list the plugin source of {source.Mod}: {failure.Reason}");
+            unlistable = true;
             listed.AddRange(_listing.Plugins.Where(plugin => string.Equals(plugin.Origin, source.Mod, StringComparison.OrdinalIgnoreCase)));
         }
-        listingFailure = unlistable.Count == 0 ? null : string.Join(" ", unlistable);
         return listed;
     }
 
@@ -1776,6 +1778,10 @@ internal sealed class Indexer : IDisposable
     // when validation failed or found the index busy, which becomes status data.
     private string? ValidateHeld(CancellationToken token) => ValidationFailure(() => ValidateIndex(token), token);
 
+    // Past, not the gate's own present: the status stands after the write may have ended.
+    private static readonly string HeldByAnotherWrite =
+        $"Another write held the record index for {IndexWriteGate.HoldLimit.TotalSeconds:0}s, so it was not checked. The next change checks it again.";
+
     private string? ValidationFailure(Action validate, CancellationToken token)
     {
         if (_disposal.IsCancellationRequested) return null;
@@ -1792,7 +1798,7 @@ internal sealed class Indexer : IDisposable
         {
             // Busy, not broken, yet nothing was checked: it fails until a check completes (plugins.md, States, story 6).
             _logger.LogWarning(ex, "Could not validate the record index while another write held it");
-            return $"{ex.Message} The next change checks the record index again.";
+            return HeldByAnotherWrite;
         }
         catch (Exception ex) when (!CancelledBy(ex, token))
         {
