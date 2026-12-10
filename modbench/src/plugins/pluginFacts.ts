@@ -224,6 +224,11 @@ export class PluginFacts {
     return new Map([...byPlugin].map(([key, { address, broken, moves }]) => [key, { address, signature: JSON.stringify([broken, moves]) }]));
   }
 
+  /** Whether mEdit's last answer covers the plugin. */
+  holds(address: PluginAddress): boolean {
+    return this.answers.has(exactPluginAddressKey(address));
+  }
+
   /** Whether mEdit has read the plugin, and it is a blueprint plugin. */
   isBlueprint(plugin: PluginAddress): boolean {
     return this.reads.get(plugin)?.blueprint === true;
