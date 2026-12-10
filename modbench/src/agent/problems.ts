@@ -61,9 +61,10 @@ export const PROBLEMS = {
     if (paths === undefined) return undefined;
     return ({ name, origin }) => {
       const { folder } = originFolders(value, origin);
-      const root = sourceFiles(value, origin)?.file(PLUGIN_SOURCE_FOLDER);
+      const source = sourceFiles(value, origin)?.file(PLUGIN_SOURCE_FOLDER);
+      const root = source === undefined ? undefined : keyOf(source);
       return (folder !== undefined && overlaps(paths, keyOf(folder)))
-        || (root !== undefined && overlaps(paths.map((path) => foldedBelow(keyOf(root), path)), join(keyOf(root), name.toLowerCase())));
+        || (root !== undefined && overlaps(paths.map((path) => foldedBelow(root, path)), join(root, name.toLowerCase())));
     };
   },
   /** `folders` are those whose problems a reply too large to be useful counts together. The problems in none of them
