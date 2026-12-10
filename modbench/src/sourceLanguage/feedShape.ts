@@ -1,4 +1,5 @@
 import type { MEditClient, PluginAddress, PluginFilePaths, PluginProblems } from '../client';
+import type { PluginsAsked } from '../wire/pluginAddress';
 import type { ProblemsAsker } from '../drivingLib/problemsAsker';
 import { coalesced } from '../ports/coalesced';
 import { addNamed, type PluginRecords } from '../drivingLib/namedPlugins';
@@ -52,9 +53,6 @@ export function mergedFeeds(publishFile: (file: string, problems: readonly Probl
   };
 }
 
-/** Keeps the plugins whose lines a caller asks for. */
-export type PluginsAsked = (plugin: PluginAddress) => boolean;
-
 /** A failed ask of one plugin, or of the whole set when it names none. */
 export interface FailedAsk { plugin?: PluginAddress; why: string }
 
@@ -62,8 +60,8 @@ export interface FailedAsk { plugin?: PluginAddress; why: string }
 export const failedAsk = (failures: Iterable<FailedAsk>, asked: PluginsAsked): string | undefined =>
   [...failures].find(({ plugin }) => plugin === undefined || asked(plugin))?.why;
 
-/** `settled` resolves once every change heard has its answer published. `status` is the language status's text,
- *  naming only the plugins `asked` keeps, all of them when none is given; a line about the whole source stays. */
+/** `settled` resolves once every change heard has its answer published. `status` is the language status's text. It names
+ *  only the plugins `asked` keeps, or all of them with no `asked`. A line about the whole source always stays. */
 export interface Feed { stop: () => void; settled: () => Promise<void>; status: (asked?: PluginsAsked) => string | undefined }
 
 export interface Settling {

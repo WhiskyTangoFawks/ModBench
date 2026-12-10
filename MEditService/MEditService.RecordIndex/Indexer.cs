@@ -553,8 +553,8 @@ internal sealed class Indexer : IDisposable
         return again;
     }
 
-    // ADR-0012: a hand naming a plugin the load order does not hold, as plugin source written where none was listed, waits for
-    // a listing begun after it, and is then named again.
+    // ADR-0012: a hand naming a plugin the load order does not hold, such as plugin source written where none was listed, waits
+    // for a listing begun after it, and is then named again.
     private List<Hand> UnlistedAgain(IEnumerable<Hand> hands)
     {
         var loadOrder = _scope?.LoadOrder;
@@ -811,8 +811,8 @@ internal sealed class Indexer : IDisposable
         named.UnionWith(files.Keys.Where(key => !readAlone.Contains(key, PluginAddress.Comparer)));
         var holding = scope.Held.Plugins.Where(plugin => named.Contains(plugin.Key)).ToList();
         if (holding.Count > 0 || scope.Store.SweepOwed) Validate(scope, holding, CancellationToken.None);
-        // A plugin that failed to open is not held: the reconcile opens it again. One no plugin file stands for joins and leaves
-        // as its plugin source does, which the reconcile lists again (ADR-0012).
+        // A plugin that failed to open is not held: the reconcile opens it again. One with no plugin file joins and leaves when
+        // its plugin source does, which the reconcile lists again (ADR-0012).
         if (named.Any(key => scope.Handed.Plugin(key) is null)
             || scope.LoadOrder.Plugins.Any(plugin => named.Contains(plugin.Key) && scope.Held.Find(plugin.Key) is null)) AskReconcile();
         return [.. holding.Select(plugin => plugin.Key), .. readAlone];
@@ -992,8 +992,8 @@ internal sealed class Indexer : IDisposable
         HeldPlugins held, Store.Store store, LoadOrderSnapshot snapshot, LoadOrderSnapshot handed, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles) =>
         new(held, store, new Projector(store, held.Find, _source, _logger), new FailedReads(store, _source), snapshot, handed, pluginSourceStyles);
 
-    // ADR-0012: the plugins each mod source's plugin source holds, built or not. One that cannot be listed keeps those it was
-    // listed with and fails the indexing, naming it (plugins.md, States, story 6).
+    // The plugins of a PluginSourceListing. A mod source that cannot be listed keeps those it was listed with and fails the
+    // indexing, naming it (plugins.md, States, story 6).
     private List<RegisteredPlugin> ListPluginSource(LoadOrderSnapshot handed, out string? listingFailure)
     {
         List<RegisteredPlugin> listed = [];
@@ -1013,8 +1013,8 @@ internal sealed class Indexer : IDisposable
         return listed;
     }
 
-    // Every listed plugin's style where masters carry one (ADR-0012), as a file can go before the next listing. With no header
-    // read, its own read says why.
+    // Every listed plugin's style where masters carry one (ADR-0012), since a file can go before the next listing. With no
+    // header read, its own read says why.
     private Dictionary<PluginAddress, MasterStyle> DeclaredStyles(IReadOnlyList<RegisteredPlugin> listed, GameRelease release)
     {
         Dictionary<PluginAddress, MasterStyle> styles = new(PluginAddress.Comparer);

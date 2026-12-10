@@ -35,14 +35,20 @@ instanceloader -> activation: value {class: loadorder}
 activation."on each value, and on a change to the strings language setting"
 activation -> instancecommands: "put load order: the snapshot" {class: loadorder}
 instancecommands."send only a snapshot that changed"
-instancecommands -> client: "snapshot: the game release · every plugin and what provides it · the active plugins · the strings language" {class: loadorder}
-client -> http: "snapshot: the game release · every plugin and what provides it · the active plugins · the strings language" {class: loadorder}
+instancecommands -> client: "snapshot: the game release · every plugin and what provides it · the active plugins · the strings language · each mod source" {class: loadorder}
+client -> http: "snapshot: the game release · every plugin and what provides it · the active plugins · the strings language · each mod source" {class: loadorder}
 http -> commands: put load order {class: loadorder}
 commands -> loadorder: snapshot {class: loadorder}
 commands -> http: "applied: the version" {class: loadorder}
 http -> client: the version {class: loadorder}
 loadorder -> indexer: "a snapshot arrived" {class: signal}
+indexer -> sourceadapter: "each mod source's folder" {class: query}
+sourceadapter -> indexer: "the plugins its plugin source holds, or why it cannot be listed" {class: query}
+sourceadapter -> indexer: "each listed plugin's header document: its style" {class: query}
+indexer."a listing that failed: failed, naming it"
+indexer."the handed load order, with the plugins plugin source holds"
 indexer."reconcile the plugins that arrived, moved or left"
+sourceadapter -> indexer: "a plugin no build has made: its header document" {class: query}
 changes: "each change the watch sees, and each write Modbench names" {
   instanceadapter -> instanceloader: "the paths that changed, or a check is due" {class: signal}
   instanceloader -> activation: "the paths that changed, or a check is due" {class: signal}

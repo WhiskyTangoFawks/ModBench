@@ -17,8 +17,7 @@ internal static class LoadOrderEndpoints
             .WithDescription(
                 "Reconciles the load order against this snapshot (ADR-0013): every plugin file in " +
                 "the instance, each with its origin, path, provider, strings files and archives, the active plugins in load order, " +
-                "the plugins loaded with no line, the archives the game loads, the loose strings files it reads, each mod source, and the language a translated text shows in, as Mod Management decided them. " +
-                "Each plugin a mod source's plugin source holds is a plugin of its mod, the plugin its build makes, whether or not a build has made it. " +
+                "the plugins loaded with no line, the archives the game loads, the loose strings files it reads, each mod source (ADR-0012), and the language a translated text shows in, as Mod Management decided them. " +
                 "Every archive and strings file carries its stamp. " +
                 "Plugins new to the snapshot are opened and " +
                 "registered (indexed only if never seen), plugins absent from it are unregistered, " +
