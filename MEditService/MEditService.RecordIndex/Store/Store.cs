@@ -763,7 +763,7 @@ internal sealed class Store : IDisposable
         lock (_projectionLock) _checkpointOwed = true;
     }
 
-    // How much ingests may leave that no read can evict before they owe a checkpoint: DuckDB's default WAL threshold (#2484).
+    // Rows written in bulk bypass the WAL, so DuckDB never counts them toward its threshold: ingests owe a checkpoint at its default.
     private const long IngestedCharsOwingACheckpoint = 16 * 1024 * 1024;
     private long _ingestedCharsUncheckpointed;
 
