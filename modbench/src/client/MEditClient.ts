@@ -369,6 +369,8 @@ export interface MEditClient {
   getCreatableRecordTypes(token?: ReadCancellation): Promise<RecordTypeChoice[] | ReadFailed>;
   /** The types the plugin's copy of a container record can hold, in name order. */
   getChildRecordTypes(plugin: PluginAddress, formKey: string, token?: ReadCancellation): Promise<RecordTypeChoice[] | ReadFailed>;
+  /** Of `copies`, in the order asked, each that can hold a child record. */
+  getContainers(copies: readonly RecordAt[], token?: ReadCancellation): Promise<RecordAt[] | ReadFailed>;
   getCreatablePluginExtensions(token?: ReadCancellation): Promise<string[] | ReadFailed>;
   /** The header flag combinations a new plugin of the file name's extension may take. */
   getCreatablePluginFlags(name: string, token?: ReadCancellation): Promise<string[][] | ReadFailed>;

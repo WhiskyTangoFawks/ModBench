@@ -898,6 +898,12 @@ class HttpMEditClient implements MEditClient {
     }), (data) => data ?? [], { token });
   }
 
+  getContainers(copies: readonly RecordAt[], token?: ReadCancellation): Promise<RecordAt[] | ReadFailed> {
+    return this.read(`getContainers(${copies.length} records)`, (api, signal) => api.POST('/records/containers', {
+      body: { copies: [...copies] }, signal,
+    }), (data) => data ?? [], { token });
+  }
+
   getCreatablePluginExtensions(token?: ReadCancellation): Promise<string[] | ReadFailed> {
     return this.read('getCreatablePluginExtensions', (api, signal) => api.GET('/plugins/creatable-extensions', { signal }), (data) => data ?? [], { token });
   }

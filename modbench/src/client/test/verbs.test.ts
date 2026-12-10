@@ -131,6 +131,8 @@ describe('HttpMEditClient — what each verb sends and reads', () => {
       answer: [{ formKey: kept.formKey, holders: [patch, other] }, { formKey: gone.formKey, holders: [] }],
       reads: new Map([[kept.formKey, [patch, other]], [gone.formKey, []]]),
       path: '/records/holders', body: { formKeys: [kept.formKey, gone.formKey] } },
+    { name: 'getContainers', verb: (c) => c.getContainers([kept, gone]), ...same([kept]),
+      path: '/records/containers', body: { copies: [kept, gone] } },
   ];
 
   it.each(posts)('$name posts $path once and reads the answer', async ({ verb, answer, reads, path, body }) => {
@@ -147,7 +149,7 @@ describe('HttpMEditClient — what each verb sends and reads', () => {
 
   const answeringChangesOnly = [
     'getCreateChanges', 'getCreateChanges in a container', 'getDeleteChanges', 'getRenameSourceChanges', 'getSourceFolderMoveChanges',
-    'getCopyChanges', 'getComparison with the document text', 'getRecordsComparison', 'getEditChanges', 'getEditChanges of the FormID', 'resolveNames', 'getRecordHolders',
+    'getCopyChanges', 'getComparison with the document text', 'getRecordsComparison', 'getEditChanges', 'getEditChanges of the FormID', 'resolveNames', 'getRecordHolders', 'getContainers',
   ];
 
   const naming = async (write: () => Promise<unknown>): Promise<{ named: string[]; unnamed: number }> => {

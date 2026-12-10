@@ -30,33 +30,37 @@ describe('the Referenced By list — where a referrer is held', () => {
 describe('the Referenced By list — what a plugin copy offers', () => {
   const EDITABLE_MOD = 'EditableMod';
   const editablePlugin = (name: string) => pluginMetadataFixture({ name, origin: EDITABLE_MOD, hasPluginSource: true, isImmutable: false });
-  const HOLDS_CHILDREN = [{ type: 'dial', displayName: 'Dialog Topic' }];
+  const copyOf = ({ plugin, origin, formKey }: ReferenceResult) => ({ plugin: { name: plugin, origin }, formKey });
 
-  async function listedAs(references: ReferenceResult[], children: typeof HOLDS_CHILDREN) {
+  async function listedAs(references: ReferenceResult[], holdChildren: boolean) {
     const listed = await listOf((client) => {
       indexed(references)(client);
-      client.setQueryAnswer('getChildRecordTypes', children);
+      client.setQueryAnswer('getContainers', holdChildren ? references.map(copyOf) : []);
       client.setQueryAnswer('getPlugins', [editablePlugin('Fallout4.esm'), editablePlugin('E.esp')]);
     });
     return { client: listed.client, offers: listed.children(present(listed.referrers[0], 'the referrer')).map((holder) => holder.contextValue) };
   }
 
   it.each([
-    ['an editable plugin, for a record that can hold a child', EDITABLE_MOD, HOLDS_CHILDREN, 'referencedByHolder editable container'],
-    ['an editable plugin, for a record that can hold none', EDITABLE_MOD, [], 'referencedByHolder editable'],
-    ['a plugin that is not editable', 'Fallout4.esm', HOLDS_CHILDREN, 'referencedByHolder'],
-  ])('is stated by whether mEdit answers its plugin can be edited, for %s', async (_, origin, children, expected) => {
-    expect((await listedAs([reference({ formKey: '000002:Fallout4.esm', origin })], children)).offers).toEqual([expected]);
+    ['an editable plugin, for a record that can hold a child', EDITABLE_MOD, true, 'referencedByHolder editable container'],
+    ['an editable plugin, for a record that can hold none', EDITABLE_MOD, false, 'referencedByHolder editable'],
+    ['a plugin that is not editable', 'Fallout4.esm', true, 'referencedByHolder'],
+  ])('is stated by whether mEdit answers its plugin can be edited, for %s', async (_, origin, holdChildren, expected) => {
+    expect((await listedAs([reference({ formKey: '000002:Fallout4.esm', origin })], holdChildren)).offers).toEqual([expected]);
   });
 
-  it('asks what a record can hold of an editable plugin\'s copy only', async () => {
-    const { client } = await listedAs([
+  it('asks, in one call, which of the editable plugins\' copies can hold a child', async () => {
+    const editable = [
       reference({ formKey: '000002:Fallout4.esm', origin: EDITABLE_MOD, plugin: 'E.esp' }),
+      reference({ formKey: '000003:Fallout4.esm', origin: EDITABLE_MOD, plugin: 'E.esp' }),
+    ];
+    const { client } = await listedAs([
+      ...editable,
       reference({ formKey: '000002:Fallout4.esm', origin: 'SourceMod' }),
-      reference({ formKey: '000002:Fallout4.esm', origin: 'Fallout4.esm' }),
-    ], HOLDS_CHILDREN);
-    expect(client.calls.filter((c) => c.method === 'getChildRecordTypes')).toEqual([
-      { method: 'getChildRecordTypes', args: [{ name: 'E.esp', origin: EDITABLE_MOD }, '000002:Fallout4.esm'] },
+      reference({ formKey: '000003:Fallout4.esm', origin: 'Fallout4.esm' }),
+    ], true);
+    expect(client.calls.filter((c) => c.method === 'getContainers')).toEqual([
+      { method: 'getContainers', args: [editable.map(copyOf)] },
     ]);
   });
 
@@ -80,7 +84,7 @@ describe('the Referenced By list — what a plugin copy offers', () => {
     const { children, referrers: [referrer] } = await listOf((client) => {
       indexed([reference({ formKey: '000002:Fallout4.esm', origin: EDITABLE_MOD })])(client);
       client.setQueryAnswer('getPlugins', [editablePlugin('Fallout4.esm')]);
-      client.setQueryFailure('getChildRecordTypes', { failed: 'refused', refusal: 'boom' });
+      client.setQueryFailure('getContainers', { failed: 'refused', refusal: 'boom' });
     });
     expect(children(present(referrer, 'the referrer')).map((h) => h.contextValue)).toEqual(['referencedByHolder editable']);
   });
