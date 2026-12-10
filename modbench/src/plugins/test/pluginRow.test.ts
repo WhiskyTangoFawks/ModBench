@@ -61,14 +61,14 @@ const sourceUnreadable = reconciledWith({ pluginSourceUnreadable: twinFolders('A
 const malformed: RowScene = [[A], (facts) => facts.reconciled([held()], { diagnoses: [diagnosis('first'), diagnosis('second')] })];
 
 describe('the facts mEdit answers of each plugin, read at a reconcile', () => {
-  it('takes the facts of the plugins it shows, and counts every plugin mEdit read in the Output, as the record index does', async () => {
+  it('takes the facts of the plugins it shows, and counts them in the Output', async () => {
     const facts = factsOver([A]);
 
     await facts.reconciled([heldA({ hasPluginSource: true }), heldA({ name: 'Unshown.esp' })]);
 
     expect(await compiled(facts)).toBe(true);
     expect(facts.output.filter((line) => line.includes('applying reconciled load order'))).toEqual([
-      expect.stringContaining('applying reconciled load order to tree: 2 read, 0 failed'),
+      '[loadOrder] applying reconciled load order to tree: 1 read, 0 failed, of 1 plugins',
     ]);
   });
 
@@ -703,6 +703,14 @@ describe('what a row shows of its plugin, as data for the agent (agent.md, Any a
       told: [...facts.reporters.values()].flatMap(({ shownFailures }) => shownFailures),
     }).toEqual({ agent: ['failed to read', 'plugin source unreadable'], message: undefined, problems: [], told: [] });
   });
+
+  it('is the malformed status of a plugin outside the order', async () => {
+    const facts = factsOver([A]);
+
+    await facts.reconciled([held(), held(OUTSIDE)], { diagnoses: [diagnosis('first', OUTSIDE)] });
+
+    await settled(() => { expect(facts.agent.shown(OUTSIDE).statuses).toEqual([{ status: 'malformed', tooltip: 'Malformed: first' }]); });
+  });
 });
 
 describe('an answer for named plugins changes only theirs (ADR-0029, Consequences, bullet 5)', () => {
@@ -725,13 +733,14 @@ describe('an answer for named plugins changes only theirs (ADR-0029, Consequence
     expect([facts.agent.shown(A).masters, facts.agent.shown(B).masters]).toEqual([['Z.esm'], ['Y.esm']]);
   });
 
-  it('takes the masters of a named plugin outside the order', async () => {
+  it('takes the masters of a named plugin outside the order and keeps the others\'', async () => {
+    const other = { name: 'D.esp', origin: 'DisabledMod' };
     const facts = factsOver([A]);
-    await facts.reconciled([held(), held({ ...OUTSIDE, masters: ['X.esm'] })]);
+    await facts.reconciled([held(), held({ ...OUTSIDE, masters: ['X.esm'] }), held({ ...other, masters: ['Y.esm'] })]);
 
     await facts.changed([held({ ...OUTSIDE, masters: ['Z.esm'] })], [OUTSIDE]);
 
-    expect(facts.agent.shown(OUTSIDE).masters).toEqual(['Z.esm']);
+    expect([facts.agent.shown(OUTSIDE).masters, facts.agent.shown(other).masters]).toEqual([['Z.esm'], ['Y.esm']]);
   });
 
   it('judges a rule\'s condition on an inactive named plugin by its new answer', async () => {

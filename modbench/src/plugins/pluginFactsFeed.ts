@@ -137,7 +137,9 @@ export class PluginFactsFeed implements vscode.Disposable {
     const active = this.deps.activePlugins();
     const { loot, reads } = await this.lootRules(active, false);
     if (generation !== this.generation) return undefined;
-    this.facts.reconciled(this.landOutside(plugins), active, this.deps.lines(), loot);
+    const { rows, others } = this.partition(plugins);
+    this.outside.refreshed(others);
+    this.facts.reconciled(rows, active, this.deps.lines(), loot);
     this.landedReads = reads;
     this.deps.publishFailedToRead(this.facts.problems().failedToRead);
     this.publishSorting();
@@ -147,7 +149,7 @@ export class PluginFactsFeed implements vscode.Disposable {
     // Fire-and-forget: the hand-off must not wait on a whole-load-order scan. A failed scan is
     // ADR-0019's background tier, and retries at the next reconcile.
     void this.scanDiagnoses(generation);
-    const states = plugins.map((p) => pluginReadStateOf(p.readState));
+    const states = rows.map((p) => pluginReadStateOf(p.readState));
     const countOf = (holds: (state: ReadState) => boolean) => states.filter(holds).length;
     return {
       read: countOf(({ kind }) => kind === 'landed'), failed: countOf((state) => failedReason(state) !== undefined),
@@ -244,7 +246,9 @@ export class PluginFactsFeed implements vscode.Disposable {
       if (plugins.failed !== 'no-load-order') this.factsFailed(failureReason(plugins));
       return;
     }
-    const sortingChanged = this.facts.refreshed(this.landOutside(plugins, named), named, ticks !== this.ticks);
+    const { rows, others } = this.partition(plugins);
+    this.outside.refreshed(others, named);
+    const sortingChanged = this.facts.refreshed(rows, named, ticks !== this.ticks);
     this.deps.publishFailedToRead(this.facts.problems().failedToRead);
     this.deps.publishSourceUnreadable(this.facts.sourceUnreadableOf(named), named);
     if (this.facts.judgedOrder() !== undefined && sortingChanged) await this.rejudgeAnnouncing(named);
@@ -261,12 +265,11 @@ export class PluginFactsFeed implements vscode.Disposable {
     this.facts.forgetMatches();
   }
 
-  // Lands the facts of the plugins no row shows, and answers the rows' own, joined by (origin, filename).
-  private landOutside(plugins: readonly PluginMetadata[], named?: NamedPlugins): PluginMetadata[] {
+  // Joined by (origin, filename).
+  private partition(plugins: readonly PluginMetadata[]): { rows: PluginMetadata[]; others: PluginMetadata[] } {
     const shown = new Set(this.deps.shownPlugins().map(exactPluginAddressKey));
     const isRow = (p: PluginMetadata) => shown.has(exactPluginAddressKey(p));
-    this.outside.refreshed(plugins.filter((p) => !isRow(p)), named);
-    return plugins.filter(isRow);
+    return { rows: plugins.filter(isRow), others: plugins.filter((p) => !isRow(p)) };
   }
 
   // ADR-0019; common.md, States, stories 2 and 6; Reporting, rows 1 and 2.
@@ -282,6 +285,7 @@ export class PluginFactsFeed implements vscode.Disposable {
       if (generation !== this.generation) return;
       // One derivation, two surfaces — the tree badge and the Problems panel cannot disagree.
       this.facts.diagnosed(reports);
+      this.outside.diagnosed(reports);
       this.deps.publishDiagnoses(this.facts.problems().malformed);
       this.changed.fire(undefined);
     } catch (err) {
