@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { join } from 'node:path';
 import { fakeInstanceAdapter, readingFixture } from '../../test/support/fakeInstanceAdapter';
 import { deployCommands } from '../deploy';
-import { NOT_IN_GAME, NO_MOVES, SETTING_ID, landed, settingHolding, deploymentAnswering } from './deployScene';
+import { NOT_IN_GAME, NO_MOVES, NO_FOLDER, landed, settingHolding, deploymentAnswering } from './deployScene';
 
 describe('move to Overwrite', () => {
   const HELD = ['Data/MCM/settings.ini', 'game.exe', 'Data/.hidden', 'Data/Root/x.ini', 'Data/a.esp'];
@@ -76,6 +76,6 @@ describe('move to Overwrite', () => {
   it('is refused, naming the setting, while the setting holds no value', async () => {
     const commands = deployCommands({ adapter: NO_MOVES, deployment: deploymentAnswering(landed).deployment, deploymentFolder: settingHolding(undefined) });
 
-    expect(await commands.moveToOverwrite(['Data/a.esp'])).toEqual({ applied: false, refusal: `No deployment folder: set ${SETTING_ID}.` });
+    expect(await commands.moveToOverwrite(['Data/a.esp'])).toEqual({ applied: false, refusal: NO_FOLDER });
   });
 });

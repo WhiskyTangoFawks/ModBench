@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { deployCommands } from '../deploy';
-import { NO_MOVES, SETTING_ID, PURGED, landed, settingHolding, deploymentAnswering, UNREADABLE } from './deployScene';
+import { NO_MOVES, NO_FOLDER, PURGED, landed, settingHolding, deploymentAnswering, UNREADABLE } from './deployScene';
 
 describe('a game folder that cannot be read', () => {
   it('refuses purge before it removes anything', async () => {
@@ -35,7 +35,7 @@ describe('purge', () => {
 
     const result = await deployCommands({ adapter: NO_MOVES, deployment, deploymentFolder: settingHolding(undefined) }).purge();
 
-    expect([result, purgedFrom]).toEqual([{ applied: false, refusal: `No deployment folder: set ${SETTING_ID}.` }, []]);
+    expect([result, purgedFrom]).toEqual([{ applied: false, refusal: NO_FOLDER }, []]);
   });
 
   it('is refused with the reason the deployment cannot purge', async () => {

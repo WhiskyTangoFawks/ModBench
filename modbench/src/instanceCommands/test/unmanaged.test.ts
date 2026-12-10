@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { join } from 'node:path';
 import { deployCommands } from '../deploy';
-import { NO_MOVES, SETTING_ID, landed, settingHolding, deploymentAnswering } from './deployScene';
+import { NO_MOVES, NO_FOLDER, landed, settingHolding, deploymentAnswering } from './deployScene';
 
 describe('the files the deployment folder holds that deploy does not manage', () => {
   it('are the deployment\'s, each with where it is', async () => {
@@ -25,6 +25,6 @@ describe('the files the deployment folder holds that deploy does not manage', ()
 
     const result = await deployCommands({ adapter: NO_MOVES, deployment, deploymentFolder: settingHolding(undefined) }).unmanaged();
 
-    expect(result).toEqual({ applied: false, refusal: `No deployment folder: set ${SETTING_ID}.` });
+    expect(result).toEqual({ applied: false, refusal: NO_FOLDER });
   });
 });
