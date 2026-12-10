@@ -52,6 +52,7 @@ const buildingEach = (client: InMemoryMEditClient, sent: BuildMod[] = []): void 
     sent.push(...mods);
     return Promise.resolve({ landed: mods.map((mod) => builtOf(mod.name)), refused: [] });
   });
+  client.setCommandResult('readBackSource', undefined);
 };
 const buildCalls = (client: InMemoryMEditClient) => client.calls.filter(({ method }) => method === 'build');
 
@@ -236,6 +237,7 @@ describe('sourceCommands build, in mod order', () => {
       log.push(...mods.map(({ name, folder }) => ['build', name, folder]));
       return Promise.resolve({ landed: mods.map((mod) => builtOf(mod.name)), refused: [] });
     });
+    client.setCommandResult('readBackSource', undefined);
     const steps = recordingSteps();
     const logging: CommandSteps = {
       stepRunnerOf: (mod) => async (ran) => {
@@ -304,8 +306,42 @@ describe('sourceCommands build, in mod order', () => {
 
     const outcome = await sourceCommands({ client, adapter: fakeAdapter(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps, trash: vi.fn() }).build(['ModA']);
 
-    expect([steps.runs.map(({ step }) => step), client.calls]).toEqual([[{ kind: 'command', program: 'first', args: [] }], []]);
+    expect([steps.runs.map(({ step }) => step), buildCalls(client)]).toEqual([[{ kind: 'command', program: 'first', args: [] }], []]);
     expect(outcome).toEqual({ landed: [{ ...landedOf('ModA'), failure: "The build stopped as its step 'first' exited with code 1." }], refused: [] });
+  });
+
+  it('has mEdit read back the mod\'s plugin source after each command step, before the step after it runs (source.md, Build, story 23; ADR-0029)', async () => {
+    await writeBuildFile(folders.sources.ModA, buildFileOf({ steps: [{ kind: 'command', program: 'first', args: [] }, COMPILE] }));
+    const log: unknown[] = [];
+    const client = new InMemoryMEditClient();
+    client.setCommandHandler('build', (mods: readonly BuildMod[]) => { log.push('build'); return Promise.resolve({ landed: mods.map((mod) => builtOf(mod.name)), refused: [] }); });
+    client.setCommandHandler('readBackSource', (mod: string, sourceFolder: string) => { log.push(['read back', mod, sourceFolder]); return Promise.resolve(undefined); });
+    const steps = recordingSteps();
+    const logging: CommandSteps = { stepRunnerOf: (mod) => (ran) => { log.push(ran.program); return steps.stepRunnerOf(mod)(ran); } };
+
+    await sourceCommands({ client, adapter: fakeAdapter(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: logging, trash: vi.fn() }).build(['ModA']);
+
+    expect(log).toEqual(['first', ['read back', 'ModA', folders.sources.ModA], 'build']);
+  });
+
+  it.each<[string, Record<string, string>, string | { refused: true; message: string }, string]>([
+    ['stops a mod\'s build at a command step mEdit cannot read back, naming why, running no step after it', {}, 'it could not read Patch.esp',
+      'The build stopped at its step 1: it could not read Patch.esp.'],
+    ['stops a mod\'s build at a command step whose read-back mEdit refuses, naming why', {}, { refused: true, message: 'mEdit stopped' },
+      'The build stopped at its step 1: mEdit refused its read-back: mEdit stopped.'],
+    ['reads back after a step that failed, and names the step\'s own failure, though mEdit could not read it back either', { first: "The build stopped as its step 'first' exited with code 1." },
+      'it could not read Patch.esp', "The build stopped as its step 'first' exited with code 1."],
+  ])('%s (source.md, Build, story 18)', async (_case, stepFailures, unread, failure) => {
+    await writeBuildFile(folders.sources.ModA, buildFileOf({ steps: [{ kind: 'command', program: 'first', args: [] }, COMPILE] }));
+    const client = new InMemoryMEditClient();
+    buildingEach(client);
+    client.setCommandResult('readBackSource', unread);
+
+    const outcome = await sourceCommands({
+      client, adapter: fakeAdapter(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(stepFailures), trash: vi.fn(),
+    }).build(['ModA']);
+
+    expect([outcome, client.calls]).toEqual([{ landed: [{ ...landedOf('ModA'), failure }], refused: [] }, [{ method: 'readBackSource', args: ['ModA', folders.sources.ModA] }]]);
   });
 
   it.each<[string, readonly BuildStep[], unknown, number]>([
@@ -738,6 +774,7 @@ async function aSourceMod(
     for (const path of made) await putIn(mods[0]?.folder ?? '', path, await readFile(join(onDisk.root, 'source', 'Mod', path.replace(/\.mohidden(?=\/|$)/g, '')), 'utf8').catch(() => 'built'));
     return { landed: [{ mod: 'Mod', compiled: [], refused: [], archivesRefused: [], made: [...made] }], refused: [] };
   });
+  client.setCommandResult('readBackSource', undefined);
   const steps = recordingSteps();
   const stepping: CommandSteps = { stepRunnerOf: (mod, signal) => async (ran) => {
     await fileSystemClockMovedOn();

@@ -25,10 +25,14 @@ internal sealed class PluginIngest
     private readonly RecordTypes _types;
     private readonly GameRelease _release;
     private readonly Func<Language> _stringsLanguage;
+    private readonly Func<PluginSpellings> _spellings;
 
-    public PluginIngest(DuckDBConnection connection, ILogger logger, GameRelease release, Func<string, string> contentStamp, Func<Language> stringsLanguage)
+    public PluginIngest(
+        DuckDBConnection connection, ILogger logger, GameRelease release, Func<string, string> contentStamp, Func<Language> stringsLanguage,
+        Func<PluginSpellings> spellings)
     {
         _stringsLanguage = stringsLanguage;
+        _spellings = spellings;
         _contentStamp = contentStamp;
         _connection = connection;
         _logger = logger;
@@ -37,7 +41,7 @@ internal sealed class PluginIngest
         _release = release;
     }
 
-    internal readonly record struct Ingested(int Records, long IngestMs, long PrepareMs, long AppendMs);
+    internal readonly record struct Ingested(int Records, long BodyChars, long IngestMs, long PrepareMs, long AppendMs);
 
     // Everything the record index derives from one document, computed off the appender thread; only writing
     // it is sequential. ParseDiagnosis is null for a record whose document was produced.
@@ -57,6 +61,7 @@ internal sealed class PluginIngest
         var timer = Stopwatch.StartNew();
         var counters = new PhaseCounters();
         var records = 0;
+        long bodyChars = 0;
         var nextCopyId = DuckDbSql.Scalar<long>(_connection, $"SELECT coalesce(max(copy_id) + 1, 0) FROM {TableDdlBuilder.MirrorSchema}.records");
         foreach (var prepared in Pipelined(Batches(documents.Records, token), batch => Prepared(batch, plugin, schemas, counters), token))
         {
@@ -65,6 +70,7 @@ internal sealed class PluginIngest
             nextCopyId += prepared.Count;
             counters.AppendMs += appendTimer.ElapsedMilliseconds;
             records += prepared.Count;
+            bodyChars += prepared.Sum(p => (long)p.Body.Length);
         }
 
         if (schemas.ContainsKey(PluginHeader.RecordType))
@@ -73,7 +79,7 @@ internal sealed class PluginIngest
             HeaderIndexer.Index(documents.Header, plugin, origin, nextCopyId, headerAppender, _contentStamp);
         }
         WriteTypeFailures(plugin, origin, documents.Failures);
-        return new Ingested(records, timer.ElapsedMilliseconds, counters.PrepareMs, counters.AppendMs);
+        return new Ingested(records, bodyChars, timer.ElapsedMilliseconds, counters.PrepareMs, counters.AppendMs);
     }
 
     /// <summary>Each FormKey more than one of the plugin's records holds, with their record types.</summary>
@@ -246,8 +252,9 @@ internal sealed class PluginIngest
     }
 
     internal PreparedRecord PrepareRecord(
-        PluginDocument document, string pluginFileName, RecordTableSchema schema, List<ContainerDocuments.ChildDocument>? childDocuments = null)
+        PluginDocument written, string pluginFileName, RecordTableSchema schema, List<ContainerDocuments.ChildDocument>? childDocuments = null)
     {
+        var document = _spellings().Of(written);
         var root = Document.Parse(document.Text);
         var editorId = root.EditorId.EditorId;
 
@@ -292,7 +299,7 @@ internal sealed class PluginIngest
         var body = ContainerDocumentEdits.WithChildSlotsCut(document.Text, document.RecordType, _release);
         return new PreparedRecord(
             document.RecordType, document.FormKey, body,
-            _contentStamp(document.Text), refs,
+            _contentStamp(written.Text), refs,
             RecordMasters.Of(pluginFileName, document.FormKey, refs.Select(r => r.TargetFormKey)), holdings, cellLocations,
             refused ? [] : NamesIn(body, schema, document.FormKey, document.RecordType, editorId), editorId, document.ParseDiagnosis,
             refused ? default : DerivedColumns.Of(root, _stringsLanguage()));

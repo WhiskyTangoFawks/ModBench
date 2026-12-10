@@ -474,7 +474,9 @@ describe('update manifest', () => {
     };
 
     const SOURCE_FILES = { 'tool.dll': HA, 'plugin.json': HX, '.git': HB, '.git/HEAD': HB };
-    const GIT_HOLDS = () => ({ heldByGit: new Map([[SOURCE(), ['plugin.json']]]) });
+    const TOOLS: InstallationFile = { path: '/downloads/Tools.7z', size: 7, hash: 'TOOLSHASH00=', entries: [{ path: 'tool.dll', hash: HA }] };
+    const TOOLS_HELD: Manifest = { ...EMPTY, packages: [{ kind: 'installationFile', name: 'Tools.7z', size: 7, hash: TOOLS.hash }], files: holding({ 'tool.dll': HA }) };
+    const GIT_HOLDS = (): InstanceAnswers => ({ heldByGit: new Map([[SOURCE(), ['plugin.json']]]), downloadedFilesHashed: { files: [TOOLS], notes: [] } });
 
     it('is refused when named as a mod, naming build and its source folder, and nothing of it is written', async () => {
       const { update, manifestOf, fake } = await among({ 'extra.nif': HX }, GIT_HOLDS(), SOURCE_FILES);
@@ -511,14 +513,14 @@ describe('update manifest', () => {
       const result = await update(['ModA'], {}, false, ['ModB']);
 
       expect([result.landed.map(({ mod }) => mod), result.refused.map(({ item, reason }) => ({ item, reason: String(reason) })), await manifestOf('ModB'), await heldIn(SOURCE())]).toEqual([
-        ['ModA', 'ModB'], [], undefined, { ...EMPTY, files: holding({ 'tool.dll': HA }) },
+        ['ModA', 'ModB'], [], undefined, TOOLS_HELD,
       ]);
     });
 
     describe('names a package its manifest names', () => {
       const AUTHOR: InstallationFile = { path: '/downloads/Author.7z', size: 7, hash: 'AUTHORHASH0=', entries: [{ path: 'Author.esp', hash: HZ }, { path: 'Author.psc', hash: HX }] };
       const PACKAGE = { kind: 'installationFile', name: 'Author.7z', size: 7, hash: AUTHOR.hash } as const;
-      const authorHeld: Manifest = { ...EMPTY, packages: [PACKAGE], files: holding({ 'tool.dll': HA }) };
+      const authorHeld: Manifest = { ...EMPTY, packages: [PACKAGE] };
 
       const vendored = async (sourceFiles: Record<string, string>, heldByGit: string[]) => {
         const set = await among({}, { heldByGit: new Map([[SOURCE(), heldByGit]]), downloadedFilesHashed: { files: [AUTHOR], notes: [] } }, sourceFiles);
@@ -540,7 +542,17 @@ describe('update manifest', () => {
 
         await update([], {}, false, ['ModB']);
 
-        expect(await heldIn(SOURCE())).toEqual({ ...EMPTY, files: holding({ 'tool.dll': HA }) });
+        expect(await heldIn(SOURCE())).toEqual(EMPTY);
+      });
+
+      it('not, again and again, once git holds every file it holds, nor a file git ignores at the path of one (Update manifest, story 7; The manifest, story 13)', async () => {
+        const { update } = await vendored({ 'tool.dll': HA, 'Author.esp': HZ, 'copy/Author.psc': HX, 'Author.psc': HB }, ['Author.esp', 'copy/Author.psc']);
+
+        await update([], {}, false, ['ModB']);
+        const first = await heldIn(SOURCE());
+        await update([], {}, false, ['ModB']);
+
+        expect([first, await heldIn(SOURCE())]).toEqual([EMPTY, EMPTY]);
       });
 
       it('while git holds only some of the files it holds', async () => {
@@ -560,6 +572,69 @@ describe('update manifest', () => {
       });
     });
 
+    it('has its source folder recorded, again and again, without a file git ignores that no package yields, keeping one at its package\'s path with other bytes (The manifest, story 13)', async () => {
+      const assets: InstallationFile = { path: '/downloads/Assets.7z', size: 7, hash: 'ASSETSHASH0=', entries: [{ path: 'textures/a.dds', hash: HZ }, { path: 'textures/b.dds', hash: HB }] };
+      const named = { kind: 'installationFile', name: 'Assets.7z', size: 7, hash: assets.hash } as const;
+      const { update } = await among({}, { ...GIT_HOLDS(), downloadedFilesHashed: { files: [assets], notes: [] } }, {
+        'plugin.json': HX, 'textures/A.dds': HX, 'textures/b.dds': HB, '__pycache__/tool.cpython-312.pyc': HX, 'scratch/plan.md': HX,
+      });
+      await writeManifestIn(SOURCE(), { ...EMPTY, packages: [named], files: holding({ 'textures/A.dds': HZ, 'textures/b.dds': HB }) });
+
+      const runs = [await update([], {}, false, ['ModB']), await update([], {}, false, ['ModB'])];
+
+      expect([runs.map(({ landed }) => landed.map(({ otherBytes }) => otherBytes)), await heldIn(SOURCE())]).toEqual([
+        [[['textures/A.dds']], [['textures/A.dds']]], { ...EMPTY, packages: [named], files: holding({ 'textures/A.dds': HX, 'textures/b.dds': HB }) },
+      ]);
+    });
+
+    it('has its source folder recorded without a file git ignores at the path of a package that holds only the bytes of a file its manifest ignores (The manifest, stories 11 and 13)', async () => {
+      const { update } = await among({}, GIT_HOLDS(), { 'plugin.json': HX, 'cache/x.bin': HA, 'tool.dll': HB });
+      await writeManifestIn(SOURCE(), { ...EMPTY, ignore: ['cache'] });
+
+      await update([], {}, false, ['ModB']);
+
+      expect(await heldIn(SOURCE())).toEqual({ ...EMPTY, ignore: ['cache'] });
+    });
+
+    const vanillaTaken = (): InstanceAnswers => ({
+      ...GIT_HOLDS(), gameFilesTaken: new Map([['ModB', { gameFiles: [{ root: '/game', path: 'Data/meshes/vanilla.nif', hash: HZ, pathInFolder: 'meshes/vanilla.nif' }], notes: [], unreadable: {} }]]),
+    });
+    const gameNamed: Manifest = { ...EMPTY, packages: [{ kind: 'gameFolder' }], files: holding({ 'meshes/vanilla.nif': HZ }) };
+
+    it.each([
+      ['records a file whose bytes the game holds', HZ, gameNamed],
+      ['leaves out a file at a game file\'s path while no file takes the game\'s bytes and its manifest names no game folder', HB, EMPTY],
+    ])('%s in its source folder, git ignoring it (The manifest, story 13)', async (_case, bytes, recorded) => {
+      const { update } = await among({}, vanillaTaken(), { 'plugin.json': HX, 'meshes/vanilla.nif': bytes });
+
+      await update([], {}, false, ['ModB']);
+
+      expect(await heldIn(SOURCE())).toEqual(recorded);
+    });
+
+    it('keeps the game folder its manifest names, and the file at its path edited in place, git ignoring it (Update manifest, story 7; The manifest, story 13)', async () => {
+      const { update } = await among({}, vanillaTaken(), { 'plugin.json': HX, 'meshes/vanilla.nif': HB });
+      await writeManifestIn(SOURCE(), gameNamed);
+
+      const { landed } = await update([], {}, false, ['ModB']);
+
+      expect([landed.flatMap(({ notInPackage, otherBytes }) => [...notInPackage, ...otherBytes]), await heldIn(SOURCE())])
+        .toEqual([['meshes/vanilla.nif'], { ...gameNamed, files: holding({ 'meshes/vanilla.nif': HB }) }]);
+    });
+
+    it.each([
+      ['a file git ignores in its source folder cannot be read, which a package may yield', () => ({ ...GIT_HOLDS(), hashes: new Map() }), { 'plugin.json': HX, 'scratch/locked.md': HZ }, () => TOOLS_HELD],
+      ['this machine lacks a package its source folder\'s manifest names, which may yield a file git ignores (Update manifest, story 5)', GIT_HOLDS, { 'plugin.json': HX, 'textures/a.dds': HB, 'scratch/plan.md': HZ },
+        (): Manifest => ({ ...EMPTY, packages: [{ kind: 'installationFile', name: 'Lacked.7z', size: 7, hash: 'LACKEDHASH0=' }], files: holding({ 'textures/a.dds': HB }) })],
+    ])('is refused, its manifest left as it was, when %s', async (_case, answers, sourceFiles, manifest) => {
+      const { update } = await among({}, answers(), sourceFiles);
+      await writeManifestIn(SOURCE(), manifest());
+
+      const result = await update([], {}, false, ['ModB']);
+
+      expect([result.refused.map(({ item }) => item), await heldIn(SOURCE())]).toEqual([['ModB'], manifest()]);
+    });
+
     it('has its repository entry written when named as a source folder', async () => {
       const { update, fake } = await among({}, GIT_HOLDS(), SOURCE_FILES);
 
@@ -573,7 +648,7 @@ describe('update manifest', () => {
 
       await update(['ModA', 'ModB'], {}, true);
 
-      expect(await heldIn(SOURCE())).toEqual({ ...EMPTY, files: holding({ 'tool.dll': HA }) });
+      expect(await heldIn(SOURCE())).toEqual(TOOLS_HELD);
     });
 
     it('is refused when named as a source folder though no source folder builds it', async () => {

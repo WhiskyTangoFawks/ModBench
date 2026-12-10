@@ -129,11 +129,28 @@ export function folderAgainst(
  *  in any case (GLOSSARY). A source mod's build makes its files, so none is one. */
 export function filesNoPackageHolds(manifest: Manifest, packageFiles: readonly HashedPath[]): Pick<ModStatus, 'notInPackage' | 'otherBytes'> {
   if (repositoryOf(manifest) !== undefined) return { notInPackage: [], otherBytes: [] };
-  const hashes = new Set(packageFiles.map(({ hash }) => hash));
-  const paths = new Set(packageFiles.map(({ path }) => folded(path)));
+  const { hashes, paths } = byBytesAndPath(packageFiles);
   const unheld = [...manifest.files].flatMap(([path, hash]) => (hash === null || hashes.has(hash) ? [] : [path]));
   return { notInPackage: ordered(unheld.filter((path) => !paths.has(folded(path)))), otherBytes: ordered(unheld.filter((path) => paths.has(folded(path)))) };
 }
+
+/** A package that may yield a mod source's files, and whether its manifest keeps it (Update manifest, story 7). */
+export interface YieldingPackage {
+  readonly files: readonly HashedPath[];
+  readonly kept: boolean;
+}
+
+/** The paths of a mod source's `folder` a package yields by its bytes or at its path (The manifest, story 13): one its
+ *  manifest keeps, the game included, or one holding the bytes of a file `ignore` leaves in. */
+export function filesAPackageYields(folder: Pick<FolderValue, 'files'>, ignore: readonly string[], packages: readonly YieldingPackage[]): ReadonlySet<string> {
+  const held = new Set([...folder.files.values()].flatMap(({ path, read }) => (read.kind === 'read' && !isUnderAny(ignore, path) ? [read.answer.hash] : [])));
+  const { hashes, paths } = byBytesAndPath(packages.filter(({ files, kept }) => kept || files.some(({ hash }) => held.has(hash))).flatMap(({ files }) => files));
+  return new Set([...folder.files].flatMap(([pathInFolder, { path, read }]) =>
+    (paths.has(folded(path)) || (read.kind === 'read' && hashes.has(read.answer.hash)) ? [pathInFolder] : [])));
+}
+
+const byBytesAndPath = (packageFiles: readonly HashedPath[]): { readonly hashes: ReadonlySet<string>; readonly paths: ReadonlySet<string> } =>
+  ({ hashes: new Set(packageFiles.map(({ hash }) => hash)), paths: new Set(packageFiles.map(({ path }) => folded(path))) });
 
 /** A depot whose download alone, of Steam's, holds the bytes of the files `only`; `atInstall`, the files whose bytes the Steam
  *  install holds and the download holds other bytes of, by their paths. */

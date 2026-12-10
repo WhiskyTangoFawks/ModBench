@@ -17,7 +17,7 @@ type Adapter = Pick<InstanceAdapter, 'ownPath' | 'filesIn' | 'folderValue' | 'tr
 type FolderValue = Awaited<ReturnType<InstanceAdapter['folderValue']>>;
 
 export interface BuildDeps {
-  readonly client: Pick<MEditClient, 'build' | 'beginOwnWrite'>;
+  readonly client: Pick<MEditClient, 'build' | 'readBackSource' | 'beginOwnWrite'>;
   readonly adapter: Adapter;
   readonly steps: CommandSteps;
   readonly trash: MoveToTrash;
@@ -195,8 +195,8 @@ function whyStoppedAfter({ failure, refused, archivesRefused }: StepBuilt, at: n
   return `The build stopped after its step ${at + 1}, which refused ${refusedHere === 1 ? 'a file' : `${refusedHere} files`}.`;
 }
 
-// source.md, Build, stories 1 and 18: each step runs in order, and a failed step stops the mod's build. A first step that
-// fails refuses the mod.
+// source.md, Build, stories 1 and 18: steps run in order; a failed step stops the build, a failed first one refuses
+// the mod. Story 23, ADR-0029: mEdit reads back a command step's plugin source before the next.
 async function builtByItsSteps(deps: BuildDeps, mod: SourceModToBuild, pass: BuildPass): Promise<Built | Ran> {
   const made = new Map<string, Made>();
   let outcome: ModBuilt = { mod: mod.name, compiled: [], refused: [], archivesRefused: [] };
@@ -206,7 +206,10 @@ async function builtByItsSteps(deps: BuildDeps, mod: SourceModToBuild, pass: Bui
     if (pass.signal?.aborted) return ran(`The build was stopped before its step ${at + 1}.`);
     if (step.kind === 'command') {
       const failed = await stepRan(deps.adapter, mod, () => runStep(step), made);
+      const unread = await deps.client.readBackSource(mod.name, mod.sourceFolder);
       if (failed !== undefined) return ran(failed);
+      const why = isRefused(unread) ? `mEdit refused its read-back: ${unread.message}` : unread;
+      if (why !== undefined) return ran(`The build stopped at its step ${at + 1}: ${clause(why)}.`);
       continue;
     }
     const built = await builtByMEdit(deps, mod, pass, wireStep(step));

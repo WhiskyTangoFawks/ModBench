@@ -6,6 +6,7 @@ using MEditService.ModFolderAdapter;
 using MEditService.RecordIndex.Queries;
 using MEditService.SourceAdapter;
 using MEditService.TestSupport;
+using Microsoft.Extensions.DependencyInjection;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
@@ -443,6 +444,62 @@ public sealed class BuildModHandlerTests : IDisposable
     }
 
     [Fact]
+    public async Task AReadBackAfterACommandStep_HandsEachPluginTheModSourcesPluginSourceHoldsToReadBack_OneTheStepMadeToo()
+    {
+        await InitializedWithALocalizedPlugin();
+        Directory.CreateDirectory(Path.Combine(SourceFolder, "plugin-source", "Made.esp"));
+
+        var unread = await Unread();
+
+        Assert.Null(unread);
+        Assert.Equal(
+            [HandedPlugin.ReadBackSource(new PluginAddress(Plugin, ModName)), HandedPlugin.ReadBackSource(new PluginAddress("Made.esp", ModName))],
+            Assert.Single(_index.Hands).Require());
+    }
+
+    [Fact]
+    public async Task AReadBackAfterACommandStepThatDeletedAPluginsSource_HandsThatPluginToReadBack()
+    {
+        await InitializedWithALocalizedPlugin();
+        Directory.Delete(Path.Combine(SourceFolder, "plugin-source", Plugin), recursive: true);
+
+        var unread = await Unread();
+
+        Assert.Null(unread);
+        Assert.Equal([HandedPlugin.ReadBackSource(new PluginAddress(Plugin, ModName))], Assert.Single(_index.Hands).Require());
+    }
+
+    [Fact]
+    public async Task AReadBackTheRecordIndexDoesNotHold_AnswersWhy()
+    {
+        await InitializedWithALocalizedPlugin();
+        _index.Answer = _ => Task.FromResult<string?>("the record index could not read it.");
+
+        var unread = await Unread();
+
+        Assert.Equal("the record index could not read it.", unread);
+    }
+
+    [Fact, Kind(Kinds.Posix)]
+    public async Task AReadBackOfPluginSourceThatCannotBeListed_AnswersWhy_HandingNothing()
+    {
+        await InitializedWithALocalizedPlugin();
+        var sources = Path.Combine(SourceFolder, "plugin-source");
+        FileModes.Set(sources, "000");
+        try
+        {
+            var unread = await Unread();
+
+            Assert.Contains(sources, unread, StringComparison.Ordinal);
+            Assert.Empty(_index.Hands);
+        }
+        finally
+        {
+            FileModes.Set(sources, "700");
+        }
+    }
+
+    [Fact]
     public async Task ADecompileOfALocalizedPlugin_ReadsItsTextFromTheStringsFilesBesideItInTheSourceFolder()
     {
         await InitializedWithALocalizedPlugin();
@@ -595,6 +652,9 @@ public sealed class BuildModHandlerTests : IDisposable
         if (_holder.Held is null) _holder.Apply(SnapshotPlugins.Snapshot(_root, _root, GameRelease.Fallout4, []));
         return (await TestEditService.BuildModHandler(_holder, index: _index.Queries).BuildAsync(mods, instance ?? NoArchives)).Value();
     }
+
+    private async Task<string?> Unread() =>
+        (await TestEditService.Over(_holder, index: _index.Queries).GetRequiredService<ReadBackBuildSourceHandler>().ReadBackAsync(ModName, SourceFolder)).Failure;
 
     private static readonly InstanceToBuild Packing = new(ExclusionMark, new ArchiveVariants(
         new Ba2Variant(1, Ba2Contents.General, Compressed: false), new Ba2Variant(1, Ba2Contents.Textures, Compressed: false)));

@@ -1,5 +1,6 @@
 using MEditService.Codec.Schema;
 using MEditService.Codec.Serialization;
+using MEditService.Commands.Resolution;
 using MEditService.LoadOrder;
 using MEditService.RepositoriesLib;
 using MEditService.SourceAdapter;
@@ -15,13 +16,13 @@ internal sealed class FormKeyChange(ILogger logger)
     /// <paramref name="newFormKey"/> instead, in <paramref name="sessions"/>. Answers each plugin it changed, and each it
     /// left as it was, with why.</summary>
     internal static (IReadOnlyList<PluginAddress> Changed, IReadOnlyList<SourceLeftBehind> LeftBehind) Follow(
-        ISourceAdapter source, LoadOrderSnapshot loadOrder, PluginAddress plugin, string formKey, string newFormKey, WriteSessions sessions)
+        ISourceAdapter source, LoadOrderResolution.Listed listed, PluginAddress plugin, string formKey, string newFormKey, WriteSessions sessions)
     {
-        var (reading, leftBehind) = PluginSources.Naming(source, loadOrder, plugin);
+        var (reading, leftBehind) = PluginSources.Naming(source, listed, plugin);
         var changed = new List<PluginAddress>();
         foreach (var (naming, mod) in reading)
         {
-            var session = sessions.Over(mod, loadOrder.GameRelease);
+            var session = sessions.Over(mod, listed.Snapshot.GameRelease);
             var before = session.Changes;
             if (session.Atomically(() => session.Apply(session.Repository.ChangesToFollowFormKeyChange(naming.Key, formKey, newFormKey))) is { } failure)
                 leftBehind.Add(new(naming.Key, failure.Reason));

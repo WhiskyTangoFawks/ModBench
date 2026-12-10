@@ -219,6 +219,19 @@ public sealed class MakePatchPluginHandlerTests : IDisposable
         Assert.Equal(("PatchNpc", "PatchCell"), (written.Npcs.Single().EditorID, InteriorCellsOf(written).Single().EditorID));
     }
 
+    [Theory]
+    [MemberData(nameof(HandSpelledDocument.Cases), MemberType = typeof(HandSpelledDocument))]
+    public async Task ARecordSpelledOtherwiseThanTheCodecSpellsIt_IsMadeAsCompileMakesIt_IntoTheRecordItMeans(string spelling)
+    {
+        var document = HandSpelledDocument.Of(spelling, FormKey.Factory($"000800:{Patch}"));
+
+        var made = await Handler.Make(Mod, Patch, [], [new GivenRecord(document.Text, document.RecordType)]);
+
+        Assert.True(made.Holds(out _, out var refused), refused?.Message);
+        using var written = Written();
+        Assert.Equal(document.Meaning(document.Record), document.Meaning(written.EnumerateMajorRecords().Single()));
+    }
+
     [Fact]
     public async Task ARecordTheCodecWouldWriteOtherwise_IsRefusedAsCompileRefuses_InTheWordsOfAMake()
     {

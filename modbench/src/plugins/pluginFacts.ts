@@ -83,8 +83,11 @@ interface PluginReadNow {
   state: ReadState;
 }
 
+/** The Problems panel's words for a plugin source that is unreadable (plugins.md, A row, Plugin). */
+export const sourceUnreadableText = (reason: string): string => `Plugin source unreadable: ${reason}`;
+
 const sourceUnreadableOf = (p: PluginMetadata): SourceUnreadableProblem | undefined => p.pluginSourceUnreadable == null ? undefined : {
-  plugin: p.name, origin: p.origin, text: `Plugin source unreadable: ${p.pluginSourceUnreadable.reason}`,
+  plugin: p.name, origin: p.origin, text: sourceUnreadableText(p.pluginSourceUnreadable.reason),
   paths: p.pluginSourceUnreadable.paths,
 };
 
@@ -222,6 +225,11 @@ export class PluginFacts {
     for (const address of this.sortingNames) entry(address).broken = this.sorting.get(address) ?? [];
     for (const move of this.offered) entry(move.mover).moves.push(move);
     return new Map([...byPlugin].map(([key, { address, broken, moves }]) => [key, { address, signature: JSON.stringify([broken, moves]) }]));
+  }
+
+  /** Whether mEdit's last answer covers the plugin. */
+  holds(address: PluginAddress): boolean {
+    return this.answers.has(exactPluginAddressKey(address));
   }
 
   /** Whether mEdit has read the plugin, and it is a blueprint plugin. */

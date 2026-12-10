@@ -320,8 +320,8 @@ internal sealed class Store : IDisposable
         DiscardFileWrittenUnderAnotherVersion(indexVersion);
         _schemas = _schemaReflector.GetSchemas(release);
         Release = release;
-        _pluginIngest = new PluginIngest(Connection, _logger, release, contentStamp, () => _stringsLanguage);
-        _workingTreeOverlay = new WorkingTreeOverlay(Connection, _logger, _schemas, release, contentStamp, () => _stringsLanguage);
+        _pluginIngest = new PluginIngest(Connection, _logger, release, contentStamp, () => _stringsLanguage, () => Spellings);
+        _workingTreeOverlay = new WorkingTreeOverlay(Connection, _logger, _schemas, release, contentStamp, () => _stringsLanguage, () => Spellings);
         TableDdlBuilder.CreateTables(Connection);
         lock (_projectionLock) _sequence = DuckDbSql.Scalar<long>(Connection, $"SELECT value FROM {SequenceRelation}");
         _stringsLanguage = Enum.Parse<Language>(DuckDbSql.ScalarString(Connection, $"SELECT language FROM {TableDdlBuilder.StringsLanguageRelation}")
@@ -540,17 +540,22 @@ internal sealed class Store : IDisposable
     {
         var plugins = new Dictionary<PluginAddress, IndexedPlugin>(PluginAddress.Comparer);
         foreach (var (key, filePath, contentHash, _) in IndexedFiles())
-            plugins[key] = new IndexedPlugin((filePath, contentHash), null, null);
-        foreach (var (key, stamp, namesLanguage) in DuckDbSql.Rows(
-            Connection, $"SELECT plugin, origin, derived_from, names_language FROM {PluginDerivationRelation}",
-            reader => (Key: reader.GetPluginAddress(), Stamp: reader.GetString(2), Language: reader.GetString(3))))
+            plugins[key] = new IndexedPlugin((filePath, contentHash), null, null, []);
+        foreach (var (key, stamp, namesLanguage, spelledNames) in DuckDbSql.Rows(
+            Connection, $"SELECT plugin, origin, derived_from, names_language, spelled_names FROM {PluginDerivationRelation}",
+            reader => (Key: reader.GetPluginAddress(), Stamp: reader.GetString(2), Language: reader.GetString(3), Spelled: reader.GetFieldValue<List<string>>(4))))
         {
             if (!Enum.TryParse<DerivedFrom>(stamp, out var derivedFrom))
             {
                 _logger.LogWarning("The record index holds an unknown derivation {Derivation} for {Plugin} ({Origin}); treating its rows as derived from none", stamp, key.Name, key.Origin);
                 continue;
             }
-            plugins[key] = (plugins.TryGetValue(key, out var indexed) ? indexed : new IndexedPlugin(null, null, null)) with { DerivedFrom = derivedFrom, NamesLanguage = namesLanguage };
+            plugins[key] = (plugins.TryGetValue(key, out var indexed) ? indexed : new IndexedPlugin(null, null, null, [])) with
+            {
+                DerivedFrom = derivedFrom,
+                NamesLanguage = namesLanguage,
+                SpelledNames = spelledNames,
+            };
         }
         List<PluginAddress> trees = [.. comparing.Where(key => plugins.GetValueOrDefault(key)?.DerivedFrom == DerivedFrom.SourceTree)];
         return new IndexedStamps(plugins, trees.Count > 0 ? HeldDocumentStamps(trees) : []);
@@ -586,6 +591,9 @@ internal sealed class Store : IDisposable
         BumpSequence();
     }
 
+    /// <summary>How the FormKeys of the next read spell each plugin name, the load order's names first.</summary>
+    public PluginSpellings Spellings { get; set; } = PluginSpellings.AsWritten;
+
     /// <summary>What <paramref name="key"/>'s rows took their strings from, or null when none.</summary>
     public string? IndexedStringsRead(PluginAddress key) =>
         DuckDbSql.ScalarString(Connection, $"SELECT strings_read FROM {FilesRelation} WHERE plugin = $1 AND origin = $2", key.Name, key.Origin);
@@ -598,14 +606,14 @@ internal sealed class Store : IDisposable
             key.Name, key.Origin);
     }
 
-    // The plugin half of an Index() call, inside its transaction. With no file named, or none there (an in-memory mod, a
-    // plugin no build has made), no file row vouches for those rows, and the next load re-indexes.
-    public void StampPluginFacts(string plugin, string origin, string? filePath, DerivedFrom derivedFrom, string? stringsRead)
+    // Runs inside an Index() call's transaction. With no file named, or none there (an in-memory mod, a plugin no build has
+    // made), no file row vouches for these rows, and the next load re-indexes.
+    public void StampPluginFacts(string plugin, string origin, string? filePath, DerivedFrom derivedFrom, string? stringsRead, List<string> spelledNames)
     {
         DeletePluginFacts(plugin, origin);
         DuckDbSql.Execute(Connection, $"""
-            INSERT INTO {PluginDerivationRelation} (plugin, origin, derived_from, names_language) VALUES ($1, $2, $3, $4)
-            """, plugin, origin, derivedFrom.ToString(), _stringsLanguage.ToString());
+            INSERT INTO {PluginDerivationRelation} (plugin, origin, derived_from, names_language, spelled_names) VALUES ($1, $2, $3, $4, $5)
+            """, plugin, origin, derivedFrom.ToString(), _stringsLanguage.ToString(), spelledNames);
         if (filePath == null || !_plugins.Exists(filePath)) return;
         if (ClaimOf(filePath) is { } claim) StampFileClaim(plugin, origin, filePath, claim, stringsRead);
     }
@@ -752,6 +760,20 @@ internal sealed class Store : IDisposable
     {
         RequireOpenProjection();
         lock (_projectionLock) _checkpointOwed = true;
+    }
+
+    // Rows written in bulk bypass the WAL, so DuckDB never counts them toward its threshold: ingests owe a checkpoint at its default.
+    private const long IngestedCharsOwingACheckpoint = 16 * 1024 * 1024;
+    private long _ingestedCharsUncheckpointed;
+
+    private void OweCheckpointFor(long ingestedChars)
+    {
+        RequireOpenProjection();
+        lock (_projectionLock)
+        {
+            _ingestedCharsUncheckpointed += ingestedChars;
+            if (_ingestedCharsUncheckpointed >= IngestedCharsOwingACheckpoint) _checkpointOwed = true;
+        }
     }
 
     internal void NameRows(PluginAddress key, IEnumerable<string> formKeys) => NameRows(key, formKeys, OpenProjection);
@@ -989,7 +1011,7 @@ internal sealed class Store : IDisposable
             lock (_checkpointLock)
             {
                 if (_closed || !CheckpointDue()) return;
-                lock (_projectionLock) _checkpointOwed = false;
+                lock (_projectionLock) (_checkpointOwed, _ingestedCharsUncheckpointed) = (false, 0);
                 var timer = Stopwatch.StartNew();
                 try
                 {
@@ -1080,12 +1102,12 @@ internal sealed class Store : IDisposable
         UpsertRegistration(registered);
         // And the facts about these rows — the disk claim, the derivation, the diagnosis — replaced
         // with them rather than beside them.
-        StampPluginFacts(plugin, origin, filePath, derivedFrom, stringsRead);
+        StampPluginFacts(plugin, origin, filePath, derivedFrom, stringsRead, Spellings.Names([plugin, .. registered.Masters]));
 
         var ingested = StoreFaults.Translating(() => Ingest.IndexPlugin(documents, plugin, origin, schemas, token));
         if (recordsHeld is { } held && BinaryRefused(registered, ingested.Records, held) is { } refused) return refused;
         BumpSequence();
-        OweCheckpoint();
+        OweCheckpointFor(ingested.BodyChars);
 
         var commitTimer = Stopwatch.StartNew();
         tx.Commit();
@@ -1400,7 +1422,8 @@ internal sealed class Store : IDisposable
 
 }
 
-internal sealed record IndexedPlugin((string FilePath, string ContentHash)? File, DerivedFrom? DerivedFrom, string? NamesLanguage);
+internal sealed record IndexedPlugin(
+    (string FilePath, string ContentHash)? File, DerivedFrom? DerivedFrom, string? NamesLanguage, IReadOnlyList<string> SpelledNames);
 
 /// <summary>What the store held of each plugin's rows when it was asked: the file they were built from, and the truth.</summary>
 internal sealed class IndexedStamps(
@@ -1414,4 +1437,8 @@ internal sealed class IndexedStamps(
     public DerivedFrom? DerivationOf(PluginAddress key) => plugins.TryGetValue(key, out var indexed) ? indexed.DerivedFrom : null;
 
     public string? NamesLanguageOf(PluginAddress key) => plugins.TryGetValue(key, out var indexed) ? indexed.NamesLanguage : null;
+
+    /// <summary>Whether the plugin's rows spell it or a master otherwise than <paramref name="spellings"/> does.</summary>
+    public bool SpelledOtherwise(PluginMetadata plugin, PluginSpellings spellings) =>
+        plugins.TryGetValue(plugin.Key, out var indexed) && spellings.Moved(indexed.SpelledNames, [plugin.Name, .. plugin.Masters]);
 }

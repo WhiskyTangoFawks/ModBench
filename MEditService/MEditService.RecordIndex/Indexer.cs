@@ -86,9 +86,9 @@ internal sealed class Indexer : IDisposable
     }
     private IReadOnlyList<PluginLoadFailure> _collisionFailures = [];
     private sealed record Standing(
-        long Version, string? HeldElsewhere, string? Failure, string? ReReadFailure, string? ListingFailure = null, Standing? Retried = null)
+        long Version, string? HeldElsewhere, string? Failure, Standing? Retried = null)
     {
-        public Standing WithoutRefusals() => this with { HeldElsewhere = null, Failure = null, ReReadFailure = null, ListingFailure = null };
+        public Standing WithoutRefusals() => this with { HeldElsewhere = null, Failure = null };
 
         public Standing Retrying()
         {
@@ -98,7 +98,7 @@ internal sealed class Indexer : IDisposable
     }
 
     // Replaced whole under _lock, never edited in place, so a reader sees a version with its own refusals.
-    private Standing _standing = new(0, null, null, null);
+    private Standing _standing = new(0, null, null);
 
     private bool Swap(Func<Standing, Standing> change)
     {
@@ -111,7 +111,7 @@ internal sealed class Indexer : IDisposable
         }
     }
 
-    private (long Version, LoadOrderState State, string? Message, bool Validating) _told;
+    private (long Version, LoadOrderState State, string? Message, bool Validating, string Unlisted) _told = (0, LoadOrderState.None, null, false, "");
     // Guarded by _lock.
     private long _publishesBegun;
 
@@ -126,15 +126,20 @@ internal sealed class Indexer : IDisposable
         {
             if (telling != _publishesBegun) return;
             _notifications?.Publish(new LoadOrderStatusNotification(status));
-            _told = (status.Version, status.State, status.Message, status.Validating);
+            _told = Told(status);
         }
     }
 
     // A status whose publish faulted is told by the next attempt's close.
+    // A list compares by reference, so the unlisted plugin sources are told by their text.
+    private static (long, LoadOrderState, string?, bool, string) Told(LoadOrderStatus status) =>
+        (status.Version, status.State, status.Message, status.Validating,
+            string.Join("\n", status.UnlistedPluginSources.Select(unlisted => $"{unlisted.Reason}\t{string.Join('\t', unlisted.Paths)}")));
+
     private bool Untold()
     {
         var status = Status;
-        lock (_lock) return _told != (status.Version, status.State, status.Message, status.Validating);
+        lock (_lock) return _told != Told(status);
     }
 
     // Two mechanisms, because one is not enough: the token asks the reconcile loop to stop, the
@@ -372,19 +377,19 @@ internal sealed class Indexer : IDisposable
         if (current is null)
         {
             held = _closedForRebuild is { } rebuilding
-                ? new LoadOrderStatus(LoadOrderState.Reconciling, rebuilding.Planned, rebuilding.Active, [], false, [], Version: _standing.Version)
-                : LoadOrderStatus.None with { Version = _standing.Version };
+                ? new LoadOrderStatus(LoadOrderState.Reconciling, rebuilding.Planned, rebuilding.Active, [], false, [], UnlistedPluginSources, Version: _standing.Version)
+                : LoadOrderStatus.None with { UnlistedPluginSources = UnlistedPluginSources, Version = _standing.Version };
         }
         else
         {
             var state = _conflictsComputed && !_validating ? LoadOrderState.Ready : LoadOrderState.Reconciling;
-            held = new LoadOrderStatus(state, _plannedCount, _activeCount, [.. _indexed], _conflictsComputed, standing, Version: _standing.Version, Validating: ValidationAsked());
+            held = new LoadOrderStatus(state, _plannedCount, _activeCount, [.. _indexed], _conflictsComputed, standing, UnlistedPluginSources, Version: _standing.Version, Validating: ValidationAsked());
         }
 
         var shown = current is null && _standing.Retried is { } retried ? retried : _standing;
         if (shown.HeldElsewhere is { } heldElsewhere)
             return held with { State = LoadOrderState.HeldElsewhere, Message = heldElsewhere };
-        if ((shown.Failure ?? shown.ReReadFailure ?? shown.ListingFailure) is { } failure)
+        if (shown.Failure is { } failure)
             return held with { State = LoadOrderState.Failed, Message = failure };
         return held;
     }
@@ -392,10 +397,13 @@ internal sealed class Indexer : IDisposable
     public long Sequence => _scope?.Store.Sequence ?? 0;
 
     // Written by the reconcile alone, under the exclusive right.
-    private PluginSourceListing _listing = new([], new Dictionary<PluginAddress, MasterStyle>(PluginAddress.Comparer));
+    private PluginSourceListing _listing = new([], new Dictionary<PluginAddress, MasterStyle>(PluginAddress.Comparer), []);
 
     /// <summary>What <see cref="IQueries.GetPluginSourceListing"/> answers.</summary>
     public PluginSourceListing PluginSource => Volatile.Read(ref _listing);
+
+    private IReadOnlyList<UnreadableSource> UnlistedPluginSources =>
+        [.. PluginSource.Unlisted.Select(unlisted => new UnreadableSource(unlisted.Reason, [_source.PluginSourceIn(unlisted.Source.Folder)]))];
 
     // Polling, not the notification port: this answers one caller's own bound, not every
     // subscriber, and every write already serializes through IndexWriteGate, so a short poll
@@ -735,7 +743,7 @@ internal sealed class Indexer : IDisposable
         finally { lock (_turns) _validatingTurn = validating; }
         lock (_lock)
         {
-            if (!ReferenceEquals(_scope, scope)) throw new IndexFaultException(_standing.ReReadFailure ?? NotReopened);
+            if (!ReferenceEquals(_scope, scope)) throw new IndexFaultException(_standing.Failure ?? NotReopened);
         }
         return true;
     }
@@ -754,14 +762,21 @@ internal sealed class Indexer : IDisposable
             lock (_lock)
             {
                 opened = _scope is not null;
-                failureStands = _standing.Failure is not null || _standing.ListingFailure is not null || (!opened && _standing.ReReadFailure is not null);
+                failureStands = _standing.Failure is not null;
             }
-            // plugins.md, States, story 6: the next change tries a failed reconcile, open or listing again.
-            if (failureStands) AskReconcile();
+            // The next change tries a failure, or a listing, again (plugins.md, States, story 6; ADR-0003).
+            if (failureStands || PluginSource.Unlisted.Count > 0) AskReconcile();
             if (!opened) return;
-            var failure = ValidationFailure(() => read.UnionWith(ValidateNamed(named, files)), CancellationToken.None, out var busy);
-            moved = Swap(standing => standing with { ReReadFailure = failure });
-            unread = NotReadBecause(failure ?? (busy ? Busy : null));
+            var failure = ValidationFailure(() => read.UnionWith(ValidateNamed(named, files)), CancellationToken.None, out var mayOwe);
+            // A read the gate stopped once, with no failure standing, is owed, not failed: it is read again as an overtaken one is.
+            if (mayOwe && !failureStands)
+            {
+                _overtaken.UnionWith(named.Concat(files.Keys));
+                failure = null;
+            }
+            // Only a check of every plugin clears a failure: one that passes here read only the plugins named.
+            if (failure is not null) moved = Swap(standing => standing with { Failure = failure });
+            unread = NotReadBecause(failure);
         }
         finally
         {
@@ -774,8 +789,6 @@ internal sealed class Indexer : IDisposable
     }
 
     private const string Stopped = "mEdit's record index stopped before it read the plugin source mEdit wrote.";
-
-    private const string Busy = "another write held the record index, and the next check of the disk reads it.";
 
     private static string? NotReadBecause(string? reason) => reason is null ? null : NotReadYet + reason;
 
@@ -840,26 +853,46 @@ internal sealed class Indexer : IDisposable
     private void ReconcileHeld(bool check, List<TaskCompletionSource<string?>> checking)
     {
         string? unread = Stopped;
+        var owed = false;
         try
         {
             unread = Reconcile(() =>
             {
                 lock (_turns) return _disposed ? null : _holder.Held;
-            }, check);
+            }, check, out owed);
         }
-        finally { Answer(checking, unread); }
+        finally
+        {
+            if (owed) OweCheck(checking);
+            else Answer(checking, unread);
+        }
+    }
+
+    // Each hand of the check waits for the one owed.
+    private void OweCheck(List<TaskCompletionSource<string?>> checking)
+    {
+        lock (_turns)
+        {
+            if (_disposed)
+            {
+                Answer(checking, Closed);
+                return;
+            }
+            _checkHands.AddRange(checking);
+        }
+        AskCheck();
     }
 
     // ADR-0013's one verb, then, for a check of the disk, every plugin validated. The arrival is read once the
     // exclusive right is held, so a refill reconciles the load order held then. Null reconciles nothing.
-    private string? Reconcile(Func<(LoadOrderSnapshot Snapshot, long Version)?> arrival, bool check)
+    private string? Reconcile(Func<(LoadOrderSnapshot Snapshot, long Version)?> arrival, bool check, out bool owed)
     {
         bool arrived;
         string? refusal;
-        bool busy;
+        owed = false;
         try
         {
-            arrived = ReconcileOrRefuse(arrival, check, out refusal, out busy);
+            arrived = ReconcileOrRefuse(arrival, check, out refusal, out owed);
         }
         catch (OperationCanceledException ex)
         {
@@ -868,16 +901,16 @@ internal sealed class Indexer : IDisposable
             return Stopped;
         }
         if (!arrived) return Stopped;
-        return NotReadBecause(refusal ?? (busy ? Busy : null));
+        return NotReadBecause(refusal);
     }
 
     private const string NotReadYet = "mEdit's record index has not read the plugin source mEdit wrote: ";
 
     // A superseded reconcile throws and publishes nothing.
     private bool ReconcileOrRefuse(
-        Func<(LoadOrderSnapshot Snapshot, long Version)?> arrival, bool check, out string? refusal, out bool busy)
+        Func<(LoadOrderSnapshot Snapshot, long Version)?> arrival, bool check, out string? refusal, out bool owed)
     {
-        busy = false;
+        owed = false;
         _exclusive.Enter();
         var token = CancellationToken.None;
         var superseded = false;
@@ -885,15 +918,14 @@ internal sealed class Indexer : IDisposable
         long version = 0;
         string? heldElsewhere = null;
         string? failure = null;
-        string? listingFailure = null;
         refusal = null;
         try
         {
             if (arrival() is not { } resolved) return false;
             var (handed, arrived) = resolved;
             Interlocked.Increment(ref _listingsBegun);
-            var listed = ListPluginSource(handed, out listingFailure);
-            var listing = new PluginSourceListing(listed, DeclaredStyles(listed, handed.GameRelease));
+            var listed = ListPluginSource(handed, out var unlisted);
+            var listing = new PluginSourceListing(listed, DeclaredStyles(listed, handed.GameRelease), unlisted);
             Volatile.Write(ref _listing, listing);
             var snapshot = handed.WithPluginSource(listing.Plugins);
             version = arrived;
@@ -904,7 +936,9 @@ internal sealed class Indexer : IDisposable
             }
 
             // The swap below clears a failure, so validating is what tries it again, and the status says so until it ends.
-            lock (_lock) check |= _standing.Failure is not null;
+            bool failureStood;
+            lock (_lock) failureStood = _standing.Failure is not null;
+            check |= failureStood;
             if (check) lock (_turns) _validatingTurn = true;
 
             // A fresh attempt starting: the previous attempt's refusals are stale whichever way this one goes.
@@ -920,8 +954,10 @@ internal sealed class Indexer : IDisposable
             progressed |= ReconcileProgressively(scope, snapshot, token);
             lock (_lock) check |= _openedUnchecked;
             if (!check) return true;
-            failure = ValidateHeld(token, out busy);
-            if (!busy) lock (_lock) _openedUnchecked = false;
+            failure = ValidateHeld(token, out var mayOwe);
+            // Stopped by the gate once, with no failure standing, the check is owed rather than failed (Usable first).
+            if (mayOwe && !failureStood) (failure, owed) = (null, true);
+            lock (_lock) _openedUnchecked = false;
             return true;
         }
         catch (Exception ex) when (CancelledBy(ex, token))
@@ -953,7 +989,6 @@ internal sealed class Indexer : IDisposable
                         {
                             Version = Math.Max(standing.Version, version),
                             Failure = failure ?? standing.Failure,
-                            ListingFailure = listingFailure,
                             Retried = null,
                         });
                     }
@@ -996,12 +1031,12 @@ internal sealed class Indexer : IDisposable
         HeldPlugins held, Store.Store store, LoadOrderSnapshot snapshot, LoadOrderSnapshot handed, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles) =>
         new(held, store, new Projector(store, held.Find, _source, _logger), new FailedReads(store, _source), snapshot, handed, pluginSourceStyles);
 
-    // The plugins of a PluginSourceListing. A mod source that cannot be listed keeps those it was listed with and fails the
-    // indexing, naming it (plugins.md, States, story 6).
-    private List<RegisteredPlugin> ListPluginSource(LoadOrderSnapshot handed, out string? listingFailure)
+    // A mod source that cannot be listed keeps the plugins it was last listed with and fails no index: it is an unreadable
+    // plugin source, whose plugin files read from their binaries (plugins.md, A row, Plugin).
+    private List<RegisteredPlugin> ListPluginSource(LoadOrderSnapshot handed, out List<UnlistedPluginSource> unlisted)
     {
         List<RegisteredPlugin> listed = [];
-        List<string> unlistable = [];
+        unlisted = [];
         foreach (var source in handed.ModSources)
         {
             if (_source.PluginsWithPluginSourceIn(source.Folder).Holds(out var names, out var failure))
@@ -1010,10 +1045,9 @@ internal sealed class Indexer : IDisposable
                 continue;
             }
             _logger.LogWarning("Could not list the plugin source of {Mod}: {Reason}", source.Mod, failure.Reason);
-            unlistable.Add($"Could not list the plugin source of {source.Mod}: {failure.Reason}");
+            unlisted.Add(new UnlistedPluginSource(source, failure.Reason));
             listed.AddRange(_listing.Plugins.Where(plugin => string.Equals(plugin.Origin, source.Mod, StringComparison.OrdinalIgnoreCase)));
         }
-        listingFailure = unlistable.Count == 0 ? null : string.Join(" ", unlistable);
         return listed;
     }
 
@@ -1188,6 +1222,7 @@ internal sealed class Indexer : IDisposable
         var (held, store) = (scope.Held, scope.Store);
         FailCollisions(snapshot.CollisionReasons());
         _readLanguage = snapshot.StringsLanguage;
+        store.Spellings = new([.. snapshot.Active.Select(plugin => plugin.Name), .. snapshot.Plugins.Select(plugin => plugin.Name)]);
         var resolved = snapshot.Plugins;
         // A hash is kept only for a file the load order names, or the kept hashes grow by every path
         // a session ever read.
@@ -1211,11 +1246,14 @@ internal sealed class Indexer : IDisposable
         var derivations = store.Reads.GetDerivations();
         var stringsReads = store.Reads.GetStringsReads();
         var namesLanguages = store.Reads.GetNamesLanguages();
-        // A plugin's text is read through its strings files, so other ones are a new read of it (ADR-0003).
+        var spelled = store.IndexedStamps([]);
+        // A plugin's text is read through its strings files, so other ones are a new read of it (ADR-0003). So is a
+        // plugin whose rows spell it or a master otherwise than the load order now does.
         var restrung = resolved
             .Where(r => open.TryGetValue(r.Key, out var h)
                 && (!h.Strings.Equals(r.Strings)
-                    || !StringsStillRead(snapshot, r, derivations.TryGetValue(r.Key, out var d) ? d : null, stringsReads.GetValueOrDefault(r.Key), namesLanguages.GetValueOrDefault(r.Key))))
+                    || !StringsStillRead(snapshot, r, derivations.TryGetValue(r.Key, out var d) ? d : null, stringsReads.GetValueOrDefault(r.Key), namesLanguages.GetValueOrDefault(r.Key))
+                    || spelled.SpelledOtherwise(h, store.Spellings)))
             .ToList();
         // A plugin in an error state whose bytes have not changed is not arriving: retrying it would
         // pay the failed parse again on every snapshot that merely mentions it.
@@ -1399,7 +1437,8 @@ internal sealed class Indexer : IDisposable
         // twice for no new answer.
         var truth = scope.Projector.TruthOf(plugin.Registered);
         var derivedFrom = indexed.DerivationOf(plugin.Key);
-        if (!StringsStillRead(scope.LoadOrder, plugin.Registered, derivedFrom, scope.Store.IndexedStringsRead(plugin.Key), indexed.NamesLanguageOf(plugin.Key))) return false;
+        if (!StringsStillRead(scope.LoadOrder, plugin.Registered, derivedFrom, scope.Store.IndexedStringsRead(plugin.Key), indexed.NamesLanguageOf(plugin.Key))
+            || indexed.SpelledOtherwise(plugin, scope.Store.Spellings)) return false;
         if (truth != DerivedFrom.SourceTree) return derivedFrom == truth;
 
         try
@@ -1776,12 +1815,21 @@ internal sealed class Indexer : IDisposable
         $"Could not validate this plugin's {(holdsTree ? "source tree" : "binary")} ({reason}).";
 
     // A check of the disk that changed the status reads Reconciling until the plugins are validated. The message
-    // when validation failed outright, which becomes status data.
-    private string? ValidateHeld(CancellationToken token, out bool busy) => ValidationFailure(() => ValidateIndex(token), token, out busy);
+    // when validation failed or found the index busy, which the caller makes status data or a check owed.
+    private string? ValidateHeld(CancellationToken token, out bool mayOwe) => ValidationFailure(() => ValidateIndex(token), token, out mayOwe);
 
-    private string? ValidationFailure(Action validate, CancellationToken token, out bool busy)
+    // Past, not the gate's own present: the status stands after the write may have ended.
+    private static readonly string HeldByAnotherWrite =
+        $"Another write held the record index for {IndexWriteGate.HoldLimit.TotalSeconds:0}s, so it was not checked. The next change checks it again.";
+
+    // Worker-only: the last validation found the gate held. One held again by then is stuck, not long, and is reported.
+    private bool _gateHeldAtTheLast;
+
+    private string? ValidationFailure(Action validate, CancellationToken token, out bool mayOwe)
     {
-        busy = false;
+        mayOwe = false;
+        var heldBefore = _gateHeldAtTheLast;
+        _gateHeldAtTheLast = false;
         if (_disposal.IsCancellationRequested) return null;
         lock (_lock)
         {
@@ -1794,10 +1842,10 @@ internal sealed class Indexer : IDisposable
         }
         catch (IndexWriteGateTimeoutException ex)
         {
-            // Busy, not broken: validation is idempotent, and the next check of the disk validates again.
-            _logger.LogWarning(ex, "Could not validate the record index while another write held it; the next check of the disk validates it");
-            busy = true;
-            return null;
+            // Busy, not broken, yet nothing was checked: a failure that stood stands, as plugins.md, States, story 6 says.
+            _logger.LogWarning(ex, "Could not validate the record index while another write held it");
+            (mayOwe, _gateHeldAtTheLast) = (!heldBefore, true);
+            return HeldByAnotherWrite;
         }
         catch (Exception ex) when (!CancelledBy(ex, token))
         {

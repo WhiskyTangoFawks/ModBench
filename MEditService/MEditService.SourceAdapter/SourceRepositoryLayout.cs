@@ -99,9 +99,12 @@ internal sealed class SourceRepositoryLayout(string sourceFolder, GameRelease re
     internal static IReadOnlyList<string> TreesNamedIn(string sourceFolder, string pluginFileName) =>
         NamedIn(Path.Combine(sourceFolder, RootFolderName), pluginFileName);
 
+    /// <summary>The folder holding each plugin's plugin source in <paramref name="modSource"/>.</summary>
+    internal static string PluginSourceIn(string modSource) => Path.Combine(modSource, RootFolderName);
+
     /// <summary>Each folder of the mod's plugin source named as a plugin file.</summary>
     internal static IReadOnlyList<string> PluginsIn(string modSource) =>
-        [.. FoldersIn(Path.Combine(modSource, RootFolderName)).Where(name => PluginFileName.FaultOf(name, out _) == PluginFileNameFault.None)];
+        [.. FoldersIn(PluginSourceIn(modSource)).Where(name => PluginFileName.FaultOf(name, out _) == PluginFileNameFault.None)];
 
     private static List<string> NamedIn(string sources, string pluginFileName) =>
         [.. FoldersIn(sources).Where(name => name.Equals(pluginFileName, StringComparison.OrdinalIgnoreCase))];
@@ -332,6 +335,29 @@ internal sealed class SourceRepositoryLayout(string sourceFolder, GameRelease re
     }
 
     internal static string FileNameFor(FormKey formKey, string? editorId) => LeafNameFor(formKey, editorId, isDirectory: false);
+
+    /// <summary>Each entry under each tail of its leaf name: whole, and after each " - ", so a FormKey finds its entries
+    /// without a scan. A tail matches without case, as Mutagen's ModKey compares a FormKey's plugin.</summary>
+    internal static Dictionary<string, List<T>> ByLeafTail<T>(IEnumerable<(string Leaf, T Entry)> entries)
+    {
+        const string separator = " - ";
+        var byTail = new Dictionary<string, List<T>>(StringComparer.OrdinalIgnoreCase);
+        void Add(string tail, T entry)
+        {
+            if (!byTail.TryGetValue(tail, out var held)) byTail[tail] = held = [];
+            held.Add(entry);
+        }
+        foreach (var (leaf, entry) in entries)
+        {
+            Add(leaf, entry);
+            for (var at = leaf.IndexOf(separator, StringComparison.Ordinal); at >= 0; at = leaf.IndexOf(separator, at + 1, StringComparison.Ordinal))
+                Add(leaf[(at + separator.Length)..], entry);
+        }
+        return byTail;
+    }
+
+    // A path differing in case alone is in place, on every platform: where the file system ignores case, it already is.
+    internal static bool InPlace(string held, string belongsAt) => held.Equals(belongsAt, StringComparison.OrdinalIgnoreCase);
 
     internal static string FilesafeFormKey(string formKey) => FilesafeFormKey(FormKey.Factory(formKey));
 

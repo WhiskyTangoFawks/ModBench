@@ -188,4 +188,17 @@ public sealed class BuildCommandStepTraceTests : HostedTests
         using var compiled = Fallout4Mod.CreateFromBinaryOverlay(new ModPath(ModKey.FromFileName(Plugin), Path.Combine(BuildFolder, Plugin)), Fallout4Release.Fallout4);
         Assert.Equal([Changed], compiled.MiscItems.Select(item => item.FormKey));
     }
+
+    [Fact]
+    public async Task AReadBackAfterACommandStep_HoldsWhatItsProgramWroteToPluginSource()
+    {
+        await LoadedWithAModNoBuildHasMade();
+        await Built(new { decompile = new[] { Plugin } });
+        File.Delete(Assert.Single(Directory.GetFiles(Path.Combine(SourceFolder, "plugin-source", Plugin), "Identical*", SearchOption.AllDirectories)));
+
+        var readBack = await Answer(await Client.PostAsJsonAsync("/build/read-back-source", new { mod = Mod, sourceFolder = SourceFolder }));
+
+        Assert.Equal(JsonValueKind.Null, readBack.GetProperty("failure").ValueKind);
+        Assert.Equal([Changed.ToString()], await Overrides());
+    }
 }

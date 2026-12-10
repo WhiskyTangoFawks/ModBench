@@ -72,6 +72,8 @@ export interface LoadOrderStatus {
   /** Plugins that could not be opened or indexed (ADR-0019), as they are discovered
    *  rather than once the reconcile finishes. */
   failures: PluginLoadFailure[];
+  /** Each mod source whose plugin source mEdit could not list, on its folder (plugins.md, A row, Plugin). */
+  unlistedPluginSources: Schemas['UnreadableSource'][];
   /** Set for the wire's `HeldElsewhere` or `Failed` state, the one place either
    *  reaches the extension, since the put's own outcome reports applied regardless. */
   refusal?: LoadOrderRefusal;
@@ -101,6 +103,7 @@ export function toLoadOrderStatus(wire: Schemas['LoadOrderStatus']): LoadOrderSt
     indexedPlugins: wire.indexedPlugins,
     conflictsComputed: wire.conflictsComputed,
     failures: wire.failures,
+    unlistedPluginSources: wire.unlistedPluginSources,
     refusal: refusalOf(wire),
     version: wire.version,
     holdsNone: wire.state === 'None',

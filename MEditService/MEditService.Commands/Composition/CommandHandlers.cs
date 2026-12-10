@@ -167,7 +167,8 @@ public static class CommandHandlers
             sp.GetRequiredService<ILogger<DecompileAndRepairPluginHandler>>()));
 
         services.AddSingleton(sp => new RenameSourceChangesHandler(
-            sp.GetRequiredService<LoadOrderHolder>(), sp.GetRequiredService<ISourceAdapter>(), sp.GetRequiredService<UnsavedDocuments>()));
+            sp.GetRequiredService<LoadOrderHolder>(), sp.GetRequiredService<LoadOrderResolution>(), sp.GetRequiredService<ISourceAdapter>(),
+            sp.GetRequiredService<UnsavedDocuments>()));
 
         services.AddSingleton(sp => new ScriptRenameSourceChangesHandler(sp.GetRequiredService<ISourceAdapter>()));
 
@@ -197,6 +198,9 @@ public static class CommandHandlers
             sp.GetRequiredService<ISourceAdapter>(),
             sp.GetRequiredService<INotificationPublisher>(),
             sp.GetRequiredService<HeldWrites>()));
+
+        services.AddSingleton(sp => new ReadBackBuildSourceHandler(
+            sp.GetRequiredService<LoadOrderHolder>(), sp.GetRequiredService<ISourceAdapter>(), sp.GetRequiredService<HeldWrites>()));
 
         services.AddSingleton(sp => new CloneSubmodulesHandler(
             sp.GetRequiredService<ISourceAdapter>(), sp.GetRequiredService<LoadOrderHolder>(), sp.GetRequiredService<HeldWrites>()));

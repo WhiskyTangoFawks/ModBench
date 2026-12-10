@@ -57,7 +57,7 @@ public sealed class EditRecordChangesHandler
             EditSource(plugin, formKey, envelope, sessions), refused => refused, $"Could not read the source of {formKey}", _logger).Outcome;
         if (!outcome.Applied) return new(outcome, [], [], [], null);
         if (outcome.NewFormKey is not { } newFormKey) return new(outcome, [plugin], [], [], null);
-        var (followed, leftBehind) = FormKeyChange.Follow(_source, _resolution.LoadOrder, plugin, FormKey.Factory(formKey).ToString(), newFormKey, sessions);
+        var (followed, leftBehind) = FormKeyChange.Follow(_source, _resolution.Listing, plugin, FormKey.Factory(formKey).ToString(), newFormKey, sessions);
         var changed = (IReadOnlyList<PluginAddress>)[plugin, .. followed.Where(other => !PluginAddress.Comparer.Equals(other, plugin))];
         return copiesWithNoPluginSource().Holds(out var copies, out var unread)
             ? new(outcome, changed, leftBehind, copies, null)

@@ -1,3 +1,4 @@
+using MEditService.Commands.Resolution;
 using MEditService.LoadOrder;
 using MEditService.SourceAdapter;
 
@@ -7,12 +8,15 @@ namespace MEditService.Commands;
 internal static class PluginSources
 {
     /// <summary>Each plugin source naming <paramref name="plugin"/>'s records, as the load order says. One that does not
-    /// read is left behind, with why.</summary>
+    /// read is left behind with why, as is each mod source the listing could not list: it may hold one.</summary>
     internal static (IReadOnlyList<(RegisteredPlugin Plugin, PluginProvider.FromMod Mod)> Reading, List<SourceLeftBehind> Unread) Naming(
-        ISourceAdapter source, LoadOrderSnapshot loadOrder, PluginAddress plugin)
+        ISourceAdapter source, LoadOrderResolution.Listed listed, PluginAddress plugin)
     {
+        var loadOrder = listed.Snapshot;
         var reading = new List<(RegisteredPlugin, PluginProvider.FromMod)>();
-        var unread = new List<SourceLeftBehind>();
+        var unread = listed.Unlisted
+            .Select(unlisted => new SourceLeftBehind(null, unlisted.Reason, unlisted.Source.Mod))
+            .ToList();
         foreach (var other in loadOrder.Plugins.Where(other => loadOrder.NamesRecordsOf(plugin, other.Key) && source.IsSourceMod(other)))
         {
             if (other.Provider is not PluginProvider.FromMod mod) continue;

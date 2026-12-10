@@ -1,5 +1,6 @@
 using MEditService.Commands.Tests.TestSupport;
 using MEditService.LoadOrder;
+using MEditService.RecordIndex.Queries;
 using MEditService.SourceAdapter;
 using MEditService.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
@@ -102,6 +103,23 @@ public sealed class RenameSourceHandlerTests : IDisposable
     }
 
     [Fact]
+    public void RenameSource_APluginSourceNoBuildHasMadeThatNamesIt_FollowsIt()
+    {
+        File.Delete(Path.Combine(_sourceMod, Patch.Name));
+        Apply(Old.Name);
+        var index = HandedWrites.Create();
+        index.Listed.Add(new ModSource(SourceModName, _sourceMod, _sourceMod).PluginOf(Patch.Name));
+
+        var result = new Read(TestEditService.Over(_holder, index: index.Queries).GetRequiredService<RenameSourceChangesHandler>()
+            .RenameSource(Old, "New.esp", namedByFileName: true, sourceFiles: []));
+
+        var changes = result.Changes.Require();
+        Assert.Empty(changes.LeftBehind);
+        Assert.Contains(changes.Documents, document => document.Path.StartsWith(PluginSourceRoot.In(_sourceMod, Patch.Name), StringComparison.Ordinal)
+            && document.Text.Contains(":New.esp", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void RenameSource_OfACopyItsFileNameDoesNotName_LeavesEveryOtherPluginSourceNamingTheCopyThatWins()
     {
         var result = new Read(Changes.RenameSource(Old, "New.esp", namedByFileName: false, sourceFiles: []));
@@ -124,6 +142,21 @@ public sealed class RenameSourceHandlerTests : IDisposable
         Assert.Equal(Patch, left.Plugin);
         Assert.Contains("PatchNpc", left.Reason, StringComparison.Ordinal);
         Assert.NotEmpty(result.Changes.Require().Moves);
+    }
+
+    [Fact]
+    public void RenameSource_AModSourceWhosePluginSourceCouldNotBeListed_IsLeftBehind_NamingIt_AndTheRenameLands()
+    {
+        var index = HandedWrites.Create();
+        var unlisted = Path.Combine(_root, "mods", "UnlistedMod");
+        index.Unlisted.Add(new UnlistedPluginSource(new ModSource("UnlistedMod", unlisted, unlisted), "Access to the path is denied."));
+
+        var result = new Read(TestEditService.Over(_holder, index: index.Queries).GetRequiredService<RenameSourceChangesHandler>()
+            .RenameSource(Old, "New.esp", namedByFileName: true, sourceFiles: []));
+
+        var changes = result.Changes.Require();
+        Assert.Equal([new SourceLeftBehind(null, "Access to the path is denied.", "UnlistedMod")], changes.LeftBehind);
+        Assert.NotEmpty(changes.Moves);
     }
 
     [Fact]
@@ -294,8 +327,9 @@ public sealed class RenameSourceHandlerTests : IDisposable
             new(MasterName, Path.Combine(_dataFolder, MasterName), PluginOrigin.DataDirectory, 0, Enabled: true, Winning: true),
             new(compiledPlugin, Path.Combine(_sourceMod, compiledPlugin), SourceModName, 1, Enabled: true, Winning: true),
             new("Other.esp", Path.Combine(_nonSourceMod, "Other.esp"), NonSourceModName, 2, Enabled: true, Winning: true),
-            new(Patch.Name, Path.Combine(_sourceMod, Patch.Name), SourceModName, 3, Enabled: true, Winning: true),
         ];
+        if (File.Exists(Path.Combine(_sourceMod, Patch.Name)))
+            entries.Add(new(Patch.Name, Path.Combine(_sourceMod, Patch.Name), SourceModName, 3, Enabled: true, Winning: true));
         if (File.Exists(Path.Combine(_sourceMod, "Loose.esp")))
             entries.Add(new("Loose.esp", Path.Combine(_sourceMod, "Loose.esp"), SourceModName, 4, Enabled: true, Winning: true));
         _holder.Apply(SnapshotPlugins.Snapshot(_dataFolder, _root, GameRelease.Fallout4, entries));

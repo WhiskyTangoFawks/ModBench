@@ -18,7 +18,7 @@ export interface RowsRead { readonly rows: unknown[]; readonly more: boolean }
 
 export type { SourceModIn };
 import type { ReadFailed } from '../wire/readFailed';
-import type { ArchivedCopy, FlaggedPluginFile, FlaggedPluginHashes } from '../wire/messages';
+import type { ArchivedCopy, FlaggedPluginFile, FlaggedPluginHashes, UnreadableSource } from '../wire/messages';
 import type { ItemRefusal } from '../ports/selectionOutcome';
 import type { Disposable } from './eventEmitter';
 
@@ -48,6 +48,8 @@ export interface RecordIndexProgress {
   readonly settled: boolean;
   /** Why mEdit refuses the load order, as a work-done report ends with its message. */
   readonly refusal?: LoadOrderRefusal;
+  /** Each mod source whose plugin source mEdit could not list, on its folder; absent when it listed every one. */
+  readonly unlistedPluginSources?: readonly UnreadableSource[];
 }
 
 /** The backend process as the extension reports it: starting while it comes up, running while
@@ -343,6 +345,9 @@ export interface MEditClient {
   // commands.md, A selection is one gesture, and each item lands on its own. A WriteRefused is the
   // call itself refused, with nothing written.
   build(mods: readonly BuildMod[], facts: BuildFacts): Promise<BuildOutcome | WriteRefused>;
+  // source.md, Build, stories 18 and 23: settles once mEdit holds the plugin source of `sourceFolder` as `mod`'s, as a
+  // command step's program left it. Undefined when it does; why not, when it does not.
+  readBackSource(mod: string, sourceFolder: string): Promise<string | undefined | WriteRefused>;
   // ADR-0022: each submodule cloned at its pin, or named with why it was not.
   cloneSubmodules(submodules: readonly Submodule[]): Promise<SubmodulesCloned | WriteRefused>;
   // ADR-0022: each file's load flags set or cleared in place, no other byte changed.

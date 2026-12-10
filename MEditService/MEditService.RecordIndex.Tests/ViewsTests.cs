@@ -68,14 +68,6 @@ public sealed class CommitLandingTests : IDisposable
         return new PluginDocument("misc", formKey, $$"""{"FormKey": "{{formKey}}", "EditorID": "Item{{i}}", "Name": "x"}""");
     });
 
-    private static bool IsQuiet(List<LogEntry> log)
-    {
-        int before;
-        lock (log) before = log.Count;
-        Thread.Sleep(TimeSpan.FromMilliseconds(500));
-        lock (log) return log.Count == before;
-    }
-
     private static bool Logged(List<LogEntry> log, string start)
     {
         lock (log) return log.Exists(e => e.Message.StartsWith(start, StringComparison.Ordinal));
@@ -90,7 +82,7 @@ public sealed class CommitLandingTests : IDisposable
         using var index = Indexes.Open(holder, new MadeUpAdapter((Master, () => Items(Master)), (Later, () => Items(Later))), loggerFactory: loggers);
         index.Reconcile(holder, _fixture.DataFolder, [_fixture.Plugins[0]], GameRelease.Fallout4, _fixture.InstanceRoot);
         Waits.Reached(() => Logged(log, Checkpointed), "the first load's checkpoint");
-        Waits.Reached(() => IsQuiet(log), "the first load's checkpoints");
+        Waits.Reached(() => QuietLogs.IsQuiet(log), "the first load's checkpoints");
         lock (log) log.Clear();
         IndexFiles.LogQueries(_fixture.InstanceRoot);
         using var left = new CancellationTokenSource();
@@ -215,6 +207,109 @@ public sealed class OtherCaseSqlDoorTests : CasedPlugin
     public void ASqlDoorFilterOnALinkUnderAnotherCase_MatchesTheLinkingRecord()
     {
         Assert.Equal(1, _index.Matching($"SELECT form_key FROM npc_ WHERE \"Race\" = '{UnderAnotherCase("CasedRace")}'"));
+    }
+}
+
+public sealed class MasterNamedInAnotherCaseTests : IDisposable
+{
+    private static readonly FormKey MasterRace = new(ModKey.FromFileName("Master.esm"), 0x800);
+    private static readonly uint[] HolderAndHeld = [0x801, 0x802, 0x803, 0x804];
+
+    private readonly PluginFixtureData _fixture = new PluginFixtureBuilder("master-named-in-another-case")
+        .WithPlugin("Master.esm", mod => AddRecords(mod, MasterRace.ModKey))
+        .WithPlugin("Override.esp", mod => mod.Npcs.AddNew("OverrideNpc").Race.SetTo(AddRecords(mod, ModKey.FromFileName("MASTER.ESM"))))
+        .Build();
+
+    private static FormKey AddRecords(Fallout4Mod mod, ModKey master)
+    {
+        var release = Fallout4Release.Fallout4;
+        var race = new FormKey(master, MasterRace.ID);
+        mod.Races.Add(new Race(race, release) { EditorID = "MasterRace" });
+        var quest = new Quest(new FormKey(master, HolderAndHeld[0]), release) { EditorID = "MasterQuest" };
+        quest.DialogTopics.Add(new DialogTopic(new FormKey(master, HolderAndHeld[1]), release) { EditorID = "MasterTopic" });
+        mod.Quests.Add(quest);
+        var worldspace = new Worldspace(new FormKey(master, HolderAndHeld[2]), release) { EditorID = "MasterWorld" };
+        var subBlock = new WorldspaceSubBlock { BlockNumberX = 0, BlockNumberY = 0 };
+        subBlock.Items.Add(new Cell(new FormKey(master, HolderAndHeld[3]), release) { EditorID = "MasterCell", Grid = new CellGrid { Point = new P2Int(1, 1) } });
+        var block = new WorldspaceBlock { BlockNumberX = 0, BlockNumberY = 0 };
+        block.Items.Add(subBlock);
+        worldspace.SubCells.Add(block);
+        mod.Worldspaces.Add(worldspace);
+        return race;
+    }
+
+    private readonly OpenedIndex _index;
+
+    public MasterNamedInAnotherCaseTests() => _index = Indexes.Reconciled(_fixture);
+
+    public void Dispose()
+    {
+        _index.Dispose();
+        _fixture.Dispose();
+    }
+
+    [Theory]
+    [InlineData("SELECT form_key FROM records WHERE editor_id = 'MasterRace'", 2)]
+    [InlineData("SELECT form_key FROM race", 2)]
+    [InlineData("SELECT target_form_key FROM form_references WHERE source_plugin = 'Override.esp'", 1)]
+    [InlineData("SELECT \"Race\" FROM npc_", 1)]
+    public void AFormKeyNamingAPluginInAnotherCase_IsSpelledAsTheLoadOrderSpellsThePlugin(string sql, int copies)
+    {
+        Assert.Equal(
+            Enumerable.Repeat(MasterRace.ToString(), copies),
+            _index.Queries.Selected(sql).Select(row => row.EnumerateObject().Single().Value.GetString()));
+    }
+
+    [Fact]
+    public void WhatAnOverrideHolds_IsSpelledAsTheLoadOrderSpellsItsMaster()
+    {
+        Assert.Equal(
+            HolderAndHeld.Select(id => new FormKey(MasterRace.ModKey, id).ToString()),
+            _index.Queries.Selected("SELECT DISTINCT unnest([parent, child]) AS held FROM holdings WHERE plugin = 'Override.esp' ORDER BY held")
+                .Select(row => row.GetProperty("held").GetString()));
+    }
+}
+
+public sealed class MasterArrivingAfterItsOverrideTests : IDisposable
+{
+    private static readonly FormKey MasterRace = new(ModKey.FromFileName("Master.esm"), 0x800);
+
+    private readonly PluginFixtureData _fixture = new PluginFixtureBuilder("master-arriving-after-its-override")
+        .WithPlugin("Master.esm", mod => mod.Races.Add(new Race(MasterRace, Fallout4Release.Fallout4) { EditorID = "MasterRace" }))
+        .WithPlugin("Override.esp", mod => mod.Races.Add(
+            new Race(new FormKey(ModKey.FromFileName("MASTER.ESM"), MasterRace.ID), Fallout4Release.Fallout4) { EditorID = "MasterRace" }))
+        .Build();
+
+    public void Dispose() => _fixture.Dispose();
+
+    private IReadOnlyList<LoadOrderEntry> OverrideAlone => [.. _fixture.Plugins.Where(plugin => plugin.Name == "Override.esp")];
+
+    private static IEnumerable<string?> RaceKeys(OpenedIndex index) =>
+        index.Queries.Selected("SELECT form_key FROM race").Select(row => row.GetProperty("form_key").GetString());
+
+    [Fact]
+    public void AMasterArrivingAfterItsOverride_RespellsTheOverride()
+    {
+        var holder = new LoadOrderHolder();
+        using var index = Indexes.Open(holder);
+        index.Reconcile(holder, _fixture.DataFolder, OverrideAlone, GameRelease.Fallout4);
+
+        index.Reconcile(holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4);
+
+        Assert.Equal([MasterRace.ToString(), MasterRace.ToString()], RaceKeys(index));
+    }
+
+    [Fact]
+    public void AMasterArrivingWhileTheIndexWasClosed_RespellsTheOverride()
+    {
+        var closed = new LoadOrderHolder();
+        using (var before = Indexes.Open(closed)) before.Reconcile(closed, _fixture.DataFolder, OverrideAlone, GameRelease.Fallout4, _fixture.InstanceRoot);
+        var holder = new LoadOrderHolder();
+        using var index = Indexes.Open(holder);
+
+        index.Reconcile(holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
+
+        Assert.Equal([MasterRace.ToString(), MasterRace.ToString()], RaceKeys(index));
     }
 }
 

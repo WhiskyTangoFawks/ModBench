@@ -196,7 +196,7 @@
           "type": "string",
           "default": "",
           "scope": "machine-overridable",
-          "description": "The folder Deploy writes the active profile's load order into, as hardlinks. Set it for each instance, on the same volume as the instance."
+          "description": "The folder Deploy writes the active profile's load order into, as hardlinks. Set it in each instance's workspace settings, on the same volume as the instance. A user-level value is ignored."
         },
         "modbench.mods.gameFolder": {
           "type": "string",

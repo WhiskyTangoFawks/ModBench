@@ -114,6 +114,14 @@ describe('the record index plans a rename of a plugin (ADR-0028)', () => {
     expect(plan.cannotFollow).toEqual(["Broken.esp (SourceMod): 'Npc.json' is no JSON document."]);
   });
 
+  it('names a mod source whose plugin source could not be listed by mEdit\'s reason alone', async () => {
+    const plan = await planned(planClient({
+      getRenameSourceChanges: () => Promise.resolve({ ...SOURCE_CHANGES, leftBehind: [{ plugin: null, modSource: 'ModE', reason: 'EACCES' }] }),
+    }));
+
+    expect(plan.cannotFollow).toEqual(["ModE's plugin source, which mEdit could not list: EACCES"]);
+  });
+
   it('cannot carry what the plugins mEdit reads name when mEdit cannot say', async () => {
     const plan = await planned(planClient({ getPluginNameReferences: () => Promise.resolve({ failed: 'refused', refusal: 'mEdit is still indexing plugins.' }) }));
 

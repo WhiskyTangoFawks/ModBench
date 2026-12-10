@@ -12,6 +12,7 @@
     { "path": "../nexus" },
     { "path": "../ports" },
     { "path": "../programs" },
+    { "path": "../repositoriesLib" },
     { "path": "../symbolNames" },
     { "path": "../tables" },
     { "path": "../wire" }

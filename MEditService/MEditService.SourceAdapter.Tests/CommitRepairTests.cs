@@ -60,6 +60,17 @@ public sealed class SourceRepositoryCommitRepairTests : IDisposable
     }
 
     [Fact]
+    public void ARepair_CommitsARecordFileTheUsersExcludesIgnore()
+    {
+        System.IO.File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(_modFolder, ".git", "info")).FullName, "exclude"), "*.json\n");
+        var added = new TreeCommit([File("npc_/A.esp/000001.json", "{\"repaired\":1}"), File("npc_/A.esp/000002.json", "{\"added\":1}")], "Repair A.esp");
+
+        Assert.Null(Repository.CommitRepair(TestMarks.Unheld, Address, Baseline, added));
+
+        Assert.Equal("{\"added\":1}", Git("cat-file", "-p", "HEAD:plugin-source/A.esp/npc_/A.esp/000002.json"));
+    }
+
+    [Fact]
     public void ARepair_LeavesWhatIsStagedOutsideThePluginsSource_StagedAndUncommitted()
     {
         var other = Path.Combine(Directory.CreateDirectory(Path.Combine(_modFolder, "plugin-source", "B.esp")).FullName, "b.json");

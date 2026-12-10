@@ -56,7 +56,7 @@ public sealed class DecompileAndRepairPluginHandlerTests : IDisposable
         Assert.True(TreeHolds(_sourceMod, "HEAD~1", fixture.Diagnosis), "no placeholder names the diagnosis");
         Assert.Contains(fixture.Change.Require(), Git(_sourceMod, "log", "-1", "--format=%B"), StringComparison.Ordinal);
         AssertTheRepairChangesOnlyThePlaceholders(_sourceMod);
-        Assert.Empty(Git(_sourceMod, "status", "--porcelain"));
+        Assert.Equal($"?? First.esp\n?? \"{Malformed}\"\n", Git(_sourceMod, "status", "--porcelain"));
         await AssertCompilesAsync(plugin);
     }
 
@@ -77,7 +77,7 @@ public sealed class DecompileAndRepairPluginHandlerTests : IDisposable
         Assert.Contains("plugin-source/Clean.esp/", init, StringComparison.Ordinal);
         Assert.True(TreeHolds(_newMod, "HEAD~1", Lossless.Diagnosis), "the init commit holds no placeholder");
         AssertTheRepairChangesOnlyThePlaceholders(_newMod);
-        Assert.Empty(Git(_newMod, "status", "--porcelain"));
+        Assert.Equal($"?? Clean.esp\n?? \"{Malformed}\"\n", Git(_newMod, "status", "--porcelain"));
         await AssertCompilesAsync(plugin);
     }
 

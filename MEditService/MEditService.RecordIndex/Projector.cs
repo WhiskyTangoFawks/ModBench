@@ -64,7 +64,7 @@ internal sealed class Projector(
 
     private IReadOnlyList<string> LearnedFrom(PluginAddress key, IReadOnlyDictionary<string, RecordChange> changes)
     {
-        var learned = changes.ToDictionary(change => change.Key, change => StateOf(change.Value), StringComparer.Ordinal);
+        var learned = AsTheRowsSpell(changes.Select(change => KeyValuePair.Create(change.Key, StateOf(change.Value))));
         var differing = KeysDiffering(index.HeldWorkingTreeStates(key), learned).ToList();
         if (differing.Count == 0) return [];
 
@@ -92,7 +92,8 @@ internal sealed class Projector(
         var repository = Over(plugin);
         if (!repository.ReadFiles(key, files, written).Holds(out var read, out _) || read is null) return false;
         if (AsRead(key, read)) return true;
-        if (!repository.ChangedSinceLastCommitIn(key, files, written).Holds(out var changes, out _)) return false;
+        if (!repository.ChangedSinceLastCommitIn(key, files, written).Holds(out var changedIn, out _)) return false;
+        var changes = AsTheRowsSpell(changedIn);
 
         _matched.TryRemove(key, out _);
         // A record whose row says the last commit holds it, which no named file held there, came from a file no change named.
@@ -119,7 +120,7 @@ internal sealed class Projector(
             && string.Equals(row.ContentHash, source.ContentStamp(document.Text), StringComparison.Ordinal));
     }
 
-    private List<string> SetWorkingTreeStates(PluginAddress key, IReadOnlyCollection<string> formKeys, IReadOnlyDictionary<string, RecordChange> changes)
+    private List<string> SetWorkingTreeStates(PluginAddress key, IReadOnlyCollection<string> formKeys, Dictionary<string, RecordChange> changes)
     {
         List<(string FormKey, WorkingTreeState State)> moved = [.. index.WorkingTreeStatesOf(key, formKeys)
             .Select(held => (FormKey: held.Key, Held: held.Value, Now: changes.TryGetValue(held.Key, out var change) ? StateOf(change) : WorkingTreeState.None))
@@ -127,6 +128,14 @@ internal sealed class Projector(
             .Select(row => (row.FormKey, row.Now))];
         if (moved.Count > 0) index.SetWorkingTreeStates(key, moved);
         return [.. moved.Select(row => row.FormKey)];
+    }
+
+    private Dictionary<string, T> AsTheRowsSpell<T>(IEnumerable<KeyValuePair<string, T>> bySourceKey)
+    {
+        var spellings = index.Spellings;
+        var byKey = new Dictionary<string, T>(StringComparer.Ordinal);
+        foreach (var (key, value) in bySourceKey) byKey[spellings.FormKey(key)] = value;
+        return byKey;
     }
 
     // A key absent from one side reads as that value's default: a clean row, or no row.
@@ -291,7 +300,7 @@ internal sealed class Projector(
     private ValidationReport Reconcile(
         RegisteredPlugin plugin, RecordStamps stamps, FilesStamp repository, Dictionary<string, string> heldStamps)
     {
-        var onDisk = stamps.ByFormKey;
+        var onDisk = AsTheRowsSpell(stamps.ByFormKey);
         var key = plugin.Key;
         // A document the record index never saw moves which records the plugin has, which only a rebuild
         // expresses; the report names the records gained.

@@ -761,6 +761,30 @@ public sealed class PluginSourceUnreadableTests : IDisposable
         Assert.Contains(PluginName.ToLowerInvariant(), unread, StringComparison.Ordinal);
     }
 
+    [Fact, Kind(Kinds.Posix)]
+    public void APluginWhoseModSourceCannotBeListed_ShowsItsPluginFile_WithWhyOnItsPluginSource_AndTheIndexAnswers()
+    {
+        var sources = Path.GetDirectoryName(SourceRoot).Require();
+        var holder = new LoadOrderHolder();
+        using var index = Indexes.Open(holder);
+        FileModes.Set(sources, "000");
+        try
+        {
+            index.Receive(holder, SnapshotPlugins.Snapshot(_fixture.DataFolder, _fixture.InstanceRoot, GameRelease.Fallout4, _fixture.Plugins,
+                modSources: [new ModSource(_entry.Origin, _entry.ModFolderOf(), _entry.ModFolderOf())]));
+
+            Assert.Equal(LoadOrderState.Ready, index.Status.State);
+            Assert.Equal(NpcEditorId, index.DocumentOf(_npc, Plugin).EditorId);
+            var unreadable = index.PluginResponseOf(Plugin)?.PluginSourceUnreadable.Require();
+            Assert.Contains(sources, unreadable?.Reason, StringComparison.Ordinal);
+            Assert.Equal([SourceRoot], unreadable?.Paths);
+        }
+        finally
+        {
+            FileModes.Set(sources, "700");
+        }
+    }
+
     [Fact]
     public void APluginSourceThatFailsItsRead_SaysWhichFileStoppedIt_OnEachFile()
     {
@@ -1013,10 +1037,12 @@ public sealed class PluginSourceThatCannotBeListedTests : IDisposable
         modSources: [new ModSource(_unbuilt.Origin, _unbuilt.ModFolderOf(), _unbuilt.ModFolderOf())]);
 
     [Fact, Kind(Kinds.Posix)]
-    public void AtTheFirstListing_FailsIndexing_NamingItsModSourceAndWhy_UntilTheNextChangeListsIt()
+    public void AtTheFirstListing_IsItsModSourcesUnreadablePluginSource_NamingTheFolder_UntilTheNextChangeListsIt()
     {
         var pluginSource = Path.GetDirectoryName(PluginSourceRoot.In(_unbuilt.ModFolderOf(), PluginName)).Require();
-        using var index = Indexes.Open(_holder);
+        var notifications = new InMemoryNotificationPublisher();
+        using var index = Indexes.Open(_holder, notifications: notifications);
+        LoadOrderStatus Told() => notifications.Notifications.OfType<LoadOrderStatusNotification>().Last().Status;
         FileModes.Set(pluginSource, "000");
         try
         {
@@ -1027,13 +1053,40 @@ public sealed class PluginSourceThatCannotBeListedTests : IDisposable
             FileModes.Set(pluginSource, "700");
         }
 
-        Assert.Equal(LoadOrderState.Failed, index.Status.State);
-        Assert.Contains($"Could not list the plugin source of {_unbuilt.Origin}: ", index.Status.Message, StringComparison.Ordinal);
-        Assert.Contains(pluginSource, index.Status.Message, StringComparison.Ordinal);
+        Assert.Equal(LoadOrderState.Ready, Told().State);
+        var unreadable = Assert.Single(Told().UnlistedPluginSources);
+        Assert.Equal([pluginSource], unreadable.Paths);
+        Assert.Contains(pluginSource, unreadable.Reason, StringComparison.Ordinal);
+        Assert.True(index.Queries.ResolveNames([new NameQuery(_handed.Name, _handed.Origin)]).Holds(out _, out _));
 
         index.SignalChange([_handed.Key]);
-        Waits.Reached(() => index.Status.State == LoadOrderState.Ready, "the plugin source listed again");
+        Waits.Reached(() => Told().UnlistedPluginSources.Count == 0, "the plugin source listed again");
         Assert.True(index.Queries.ResolveNames([new NameQuery(PluginName, _unbuilt.Origin)]).Holds(out _, out _));
+    }
+
+    [Fact, Kind(Kinds.Posix)]
+    public void AnEmptyPluginSource_IsToldAsACheckFindsItUnlistable_AndAsTheNextChangeListsItAgain()
+    {
+        var pluginSource = Path.GetDirectoryName(PluginSourceRoot.In(_unbuilt.ModFolderOf(), PluginName)).Require();
+        Directory.Delete(PluginSourceRoot.In(_unbuilt.ModFolderOf(), PluginName), recursive: true);
+        var notifications = new InMemoryNotificationPublisher();
+        using var index = Indexes.Open(_holder, notifications: notifications);
+        IReadOnlyList<UnreadableSource> Told() => notifications.Notifications.OfType<LoadOrderStatusNotification>().Last().Status.UnlistedPluginSources;
+        index.Receive(_holder, Snapshot);
+
+        FileModes.Set(pluginSource, "000");
+        try
+        {
+            index.SignalChange();
+            Waits.Reached(() => Told().Count == 1, "the check finding the plugin source unlisted");
+        }
+        finally
+        {
+            FileModes.Set(pluginSource, "700");
+        }
+
+        index.SignalChange([_handed.Key]);
+        Waits.Reached(() => Told().Count == 0, "the next change listing it again");
     }
 }
 
@@ -2745,5 +2798,90 @@ public sealed class WorkingTreeRenamedCellReadsTests : IDisposable
             .Temporary.Single(p => p.FormKey == temporaryRef);
 
         Assert.Equal("RenamedTempRef", effective.EditorId);
+    }
+}
+
+public sealed class MasterNamedInAnotherCaseInATreeTests : IDisposable
+{
+    private static readonly FormKey MasterRace = new(ModKey.FromFileName("Master.esm"), 0x800);
+    private static readonly string AsTheTreeSpellsIt = new FormKey(ModKey.FromFileName("MASTER.ESM"), MasterRace.ID).ToString();
+
+    private readonly ScatteredFixtureData _fixture = new PluginFixtureBuilder("master-named-in-another-case-tree")
+        .WithPlugin("Master.esm", mod => mod.Races.Add(new Race(MasterRace, Fallout4Release.Fallout4) { EditorID = "MasterRace" }), origin: "MasterMod")
+        .WithPlugin("Override.esp", mod =>
+            mod.Races.Add(new Race(FormKey.Factory(AsTheTreeSpellsIt), Fallout4Release.Fallout4) { EditorID = "MasterRace" }),
+            origin: "OverrideMod")
+        .BuildScattered()
+        .CompiledPlugin();
+
+    private readonly OpenedIndex _index;
+
+    public MasterNamedInAnotherCaseInATreeTests() => _index = Indexes.Reconciled(_fixture, _fixture.InstanceRoot);
+
+    public void Dispose()
+    {
+        _index.Dispose();
+        _fixture.Dispose();
+    }
+
+    private static readonly Dictionary<string, Action<OpenedIndex, LoadOrderEntry, SourceDocument>> Roads = new()
+    {
+        ["found by the next check"] = (index, plugin, edited) =>
+        {
+            SourceMods.RepositoryOf(plugin).Put(plugin.Key, edited).Wrote();
+            index.NextCheck();
+        },
+        ["named by the watch"] = (index, plugin, edited) => SavedAndWatched(index, plugin, SourceMods.RepositoryOf(plugin).ChangesToPut(plugin.Key, edited)),
+    };
+
+    private static void SavedAndWatched(OpenedIndex index, LoadOrderEntry plugin, Answer<SourceChanges, SourceFailure> changes)
+    {
+        var made = changes.Value().Under(SourceMods.RepositoryOf(plugin).SourceFolder);
+        EditSaving.Save(made.Moves.Select(move => (move.From, move.To)), made.Deletions, made.Documents.Select(document => (document.Path, document.Text)));
+        index.SignalChange([new PluginChange(plugin.Key, [
+            .. made.Moves.SelectMany(move => new[] { move.From, move.To }), .. made.Deletions, .. made.Documents.Select(document => document.Path)])]);
+        Waits.Reached(() => !index.Status.Validating, "the watch's read");
+    }
+
+    [Theory]
+    [InlineData("found by the next check")]
+    [InlineData("named by the watch")]
+    public void AnOverrideEditedInTheTree_StaysOneModifiedRowUnderTheLoadOrdersSpelling(string road)
+    {
+        var plugin = _fixture.Plugins.Single(p => p.Name == "Override.esp");
+        var race = _index.DocumentOf(MasterRace.ToString(), plugin.Key);
+
+        Roads[road](_index, plugin, new SourceDocument(
+            AsTheTreeSpellsIt, race.RecordType, "EditedRace",
+            plugin.SourceTextOf(race).Replace("\"MasterRace\"", "\"EditedRace\"", StringComparison.Ordinal)));
+
+        Assert.Equal(
+            [$"{MasterRace} EditedRace"],
+            _index.Queries.Selected("SELECT form_key || ' ' || editor_id AS row FROM race WHERE plugin = 'Override.esp'")
+                .Select(row => row.GetProperty("row").GetString()));
+        Assert.Equal([WorkingTreeState.Modified], _index.Queries.GetWorkingTreeStatesBeneath(plugin.Key).Value().Plugin);
+    }
+
+    [Fact]
+    public void AnOverrideTakenOutOfTheTree_LeavesTheMastersCopyAlone()
+    {
+        var plugin = _fixture.Plugins.Single(p => p.Name == "Override.esp");
+
+        SavedAndWatched(_index, plugin, SourceMods.RepositoryOf(plugin).ChangesToRemove(plugin.Key, new RecordIdentity(AsTheTreeSpellsIt, "race", "MasterRace")));
+
+        Assert.Equal(
+            ["Master.esm"],
+            _index.Queries.Selected("SELECT plugin FROM race").Select(row => row.GetProperty("plugin").GetString()));
+    }
+
+    [Fact]
+    public void AReopenedIndex_ReadsNoDocumentOfTheTrees()
+    {
+        _index.Dispose();
+        var source = new CountingTreeSource(TestAdapters.Source());
+
+        using var reopened = Indexes.Reconciled(_fixture, _fixture.InstanceRoot, source: source);
+
+        Assert.Equal((0, 0), (source.DocumentReads, source.LocatesAsked));
     }
 }

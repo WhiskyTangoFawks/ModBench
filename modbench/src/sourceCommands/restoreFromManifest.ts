@@ -5,7 +5,7 @@ import { basename, join } from 'node:path';
 import { isRefused, type MEditClient } from '../client';
 import type { InstallationFile, InstanceAdapter, PackageFile, Submodule } from '../instanceAdapter/instanceAdapter';
 import {
-  buildFileIn, exclusionsOf, flaggedHashesIn, folderAgainst, installationFileLack, manifestIn, repositoryOf, sourceModsOf, type BuildFile, type FolderAgainst, type Manifest,
+  buildFileIn, exclusionsOf, flaggedHashesIn, folderAgainst, filesAPackageYields, installationFileLack, manifestIn, repositoryOf, sourceModsOf, type BuildFile, type FolderAgainst, type HashedPath, type Manifest,
   type ManifestPackage, type SourceMods,
 } from '../manifestAdapter/manifestAdapter';
 import type { Nexus } from '../nexus/nexus';
@@ -32,7 +32,7 @@ type FolderOf = (name: string) => Promise<string | undefined>;
 type FolderValue = Awaited<ReturnType<InstanceAdapter['folderValue']>>;
 
 export interface RestoreDeps {
-  readonly client: Pick<MEditClient, 'cloneSubmodules' | 'setPluginFileFlags' | 'getFlaggedPluginHashes' | 'build' | 'beginOwnWrite' | 'getPluginIndexing' | 'onDidChange'>;
+  readonly client: Pick<MEditClient, 'cloneSubmodules' | 'setPluginFileFlags' | 'getFlaggedPluginHashes' | 'build' | 'readBackSource' | 'beginOwnWrite' | 'getPluginIndexing' | 'onDidChange'>;
   readonly adapter: Adapter;
   readonly nexus: Pick<Nexus, 'download'>;
   readonly loadOrderSnapshot: LoadOrderSnapshot;
@@ -216,17 +216,17 @@ const lackReasons = (lacked: readonly string[], gameUnreadable: ReadonlyMap<stri
 
 // Where this machine holds the bytes of each file `manifest` names that `paths` asks for, found by hash in any package it
 // names, or why the mod is skipped.
-async function bytesFor(pass: FolderPass, manifest: Manifest, folder: string, paths: readonly string[], through: ModFolder | undefined): Promise<ReadonlyMap<string, PackageFile> | { readonly refusal: string }> {
-  const held = await installationFilesFor(pass, manifest);
-  if ('refusal' in held) return held;
+async function bytesFor(
+  pass: FolderPass, manifest: Manifest, folder: string, paths: readonly string[], through: ModFolder | undefined, installed: readonly InstallationFile[],
+): Promise<ReadonlyMap<string, PackageFile> | { readonly refusal: string }> {
   const byHash = new Map<string, PackageFile>();
-  for (const file of held.held) {
+  for (const file of installed) {
     for (const entry of file.entries) if (!byHash.has(entry.hash)) byHash.set(entry.hash, { kind: 'entry', downloadedFile: file.path, entry: entry.path });
   }
   const unheld = paths.filter((path) => !byHash.has(manifest.files.get(path) ?? ''));
   const game = unheld.length > 0 && manifest.packages.some(({ kind }) => kind === 'gameFolder')
     ? await gameFilesFor(pass, manifest, folder, unheld, through) : { files: [], unreadable: new Map<string, string>() };
-  if ('lack' in game) return { refusal: skipped([game.lack, ...depotsNamed(manifest)].join('; ')) };
+  if ('lack' in game) return gameLacked(game.lack, manifest);
   const fromTheGame = new Map<string, PackageFile>();
   for (const { path, hash, from } of game.files) if (manifest.files.get(path) === hash && !fromTheGame.has(path)) fromTheGame.set(path, from);
   const sourceOf = (path: string): PackageFile | undefined => fromTheGame.get(path) ?? byHash.get(manifest.files.get(path) ?? '');
@@ -238,6 +238,31 @@ async function bytesFor(pass: FolderPass, manifest: Manifest, folder: string, pa
   }));
 }
 
+const gameLacked = (lack: string, manifest: Manifest): { readonly refusal: string } => ({ refusal: skipped([lack, ...depotsNamed(manifest)].join('; ')) });
+
+// instance-repository.md, The manifest, story 13: git ignores each file of a source folder it does not hold. A file it cannot
+// tell of skips the mod, as update manifest refuses it.
+async function yieldedAmong(
+  pass: FolderPass, manifest: Manifest, folder: string, value: FolderValue, paths: readonly string[], installed: readonly InstallationFile[],
+): Promise<readonly string[] | { readonly refusal: string }> {
+  const named = installed.map(({ entries }) => ({ files: entries, kept: true }));
+  const byPackages = filesAPackageYields(value, manifest.ignore, named);
+  const rest = paths.filter((path) => !byPackages.has(path));
+  if (rest.length === 0) return paths;
+  let game: readonly HashedPath[] = [];
+  if (manifest.packages.some(({ kind }) => kind === 'gameFolder')) {
+    if (typeof pass.game === 'string') return gameLacked(pass.game, manifest);
+    const { gameFiles, unreadable } = await pass.deps.adapter.gameFilesTakenBy(pass.game.place, folder, rest);
+    const unread = Object.keys(unreadable);
+    if (unread.length > 0) return { refusal: skipped(lackReasons(unread, new Map(Object.entries(unreadable))).join('; ')) };
+    game = gameFiles.map(({ pathInFolder, hash }) => ({ path: pathInFolder, hash }));
+  }
+  const yielded = filesAPackageYields(value, manifest.ignore, [...named, { files: game, kept: true }]);
+  const cannotRead = rest.filter((path) => !yielded.has(path)).map((path) => value.files.get(path)?.read).find((read) => read?.kind === 'unreadable');
+  if (cannotRead?.kind === 'unreadable') return { refusal: skipped(`a file could not be read: ${cannotRead.reason}`) };
+  return paths.filter((path) => yielded.has(path));
+}
+
 // instance-repository.md, Restore from manifest, story 1: every file whose bytes differ written over the trashed copy, a file
 // whose exclusion changed moved, and every file the manifest does not name sent to the trash.
 async function restoreFromPackages(
@@ -245,20 +270,25 @@ async function restoreFromPackages(
 ): Promise<Answer> {
   const { adapter, client } = pass.deps;
   if (client === undefined && manifest.flags.size > 0) return { refusal: skipped('its manifest sets flags, which need mEdit') };
+  let value: FolderValue;
   let against: FolderAgainst;
   try {
-    const held = await adapter.unheldFolderValue(folder);
+    value = await adapter.unheldFolderValue(folder);
     const flagged = client === undefined
       ? new Map<string, readonly string[]>()
-      : await flaggedHashesIn(manifest, held, folder, possibleHashesOf(client, adapter));
+      : await flaggedHashesIn(manifest, value, folder, possibleHashesOf(client, adapter));
     if ('cannotTell' in flagged) return { refusal: skipped(flagged.cannotTell) };
-    against = folderAgainst(manifest, held, flagged);
+    against = folderAgainst(manifest, value, flagged);
   } catch (err) {
     return { refusal: skipped(`a file could not be read: ${errorMessage(err)}`) };
   }
   const toWrite = against.files.filter(({ hash, holdsItsBytes }) => hash !== null && holdsItsBytes !== true);
-  const bytes = await bytesFor(pass, manifest, folder, toWrite.map(({ path }) => path), through);
+  const installed = await installationFilesFor(pass, manifest);
+  if ('refusal' in installed) return installed;
+  const bytes = await bytesFor(pass, manifest, folder, toWrite.map(({ path }) => path), through, installed.held);
   if ('refusal' in bytes) return bytes;
+  const namedByNoLine = through === undefined ? against.namedByNoLine : await yieldedAmong(pass, manifest, folder, value, against.namedByNoLine, installed.held);
+  if ('refusal' in namedByNoLine) return namedByNoLine;
   const writes = toWrite.flatMap(({ path }) => {
     const from = bytes.get(path);
     return from === undefined ? [] : [{ path: adapter.pathInFolder(path, manifest.exclude), from }];
@@ -271,10 +301,10 @@ async function restoreFromPackages(
   }
   const flagged = client === undefined ? undefined : await flagsSet({ adapter, client }, manifest, folder, writes.map(({ path }) => path));
   if (flagged !== undefined) return { refusal: notFinished(flagged) };
-  const trashed = [...moved, ...against.namedByNoLine];
+  const trashed = [...moved, ...namedByNoLine];
   const why = await whyNotTrashed(adapter, pass.deps.trash, folder, trashed);
   if (why !== undefined) return { refusal: notFinished(why) };
-  return { landed: { mod, written: writes.map(({ path }) => path), namedByNoLine: against.namedByNoLine } };
+  return { landed: { mod, written: writes.map(({ path }) => path), namedByNoLine } };
 }
 
 // formats/manifest.md, `flags`: a plugin written from its package is the copy with the manifest's flags set in it.

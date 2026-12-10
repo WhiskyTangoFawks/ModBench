@@ -24,8 +24,8 @@ public enum LoadOrderState
     /// <see cref="LoadOrderStatus.Message"/> names it; nothing here is held.</summary>
     HeldElsewhere,
 
-    /// <summary>Indexing the snapshot failed: the reconcile threw something neither known refusal names, or a mod source's
-    /// plugin source could not be listed. <see cref="LoadOrderStatus.Message"/> names it (ADR-0019).</summary>
+    /// <summary>Indexing the snapshot failed: the reconcile threw something neither known refusal names.
+    /// <see cref="LoadOrderStatus.Message"/> names it (ADR-0019).</summary>
     Failed,
 }
 
@@ -40,6 +40,8 @@ public sealed record LoadOrderStatus(
     IReadOnlyList<PluginAddress> IndexedPlugins,
     bool ConflictsComputed,
     IReadOnlyList<PluginLoadFailure> Failures,
+    // Each mod source whose plugin source the last listing could not list, on that folder (plugins.md, A row, Plugin).
+    IReadOnlyList<UnreadableSource> UnlistedPluginSources,
     // Non-null only for HeldElsewhere or Failed: the ready-to-show reason, carried here because
     // neither ever reaches the put's own response.
     string? Message = null,
@@ -51,5 +53,5 @@ public sealed record LoadOrderStatus(
     bool Validating = false)
 {
     public static readonly LoadOrderStatus None =
-        new(LoadOrderState.None, 0, 0, [], ConflictsComputed: false, []);
+        new(LoadOrderState.None, 0, 0, [], ConflictsComputed: false, [], []);
 }

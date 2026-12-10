@@ -42,19 +42,15 @@ internal static class PluginSourceChecks
     internal static IReadOnlyList<string> CollidingFormKeys(
         string pluginFileName, PluginSourceFiles source, IEnumerable<FormKey> formKeys, GameRelease gameRelease)
     {
-        var entriesByTail = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (var name in EntryNamesIn(source.Files, SourceRepositoryLayout.RootFor(pluginFileName), gameRelease))
-        {
-            foreach (var tail in TailsCarriedBy(name))
-                entriesByTail[tail] = entriesByTail.GetValueOrDefault(tail) + 1;
-        }
+        var entriesByTail = SourceRepositoryLayout.ByLeafTail(
+            EntryNamesIn(source.Files, SourceRepositoryLayout.RootFor(pluginFileName), gameRelease).Select(name => (name, name)));
 
         var colliding = new List<string>();
         foreach (var formKey in formKeys)
         {
             var filesafe = SourceRepositoryLayout.LeafNameFor(formKey, editorId: null, isDirectory: true);
-            var units = entriesByTail.GetValueOrDefault(filesafe)
-                        + entriesByTail.GetValueOrDefault(filesafe + SourceRepositoryLayout.JsonSuffix);
+            var units = (entriesByTail.GetValueOrDefault(filesafe)?.Count ?? 0)
+                        + (entriesByTail.GetValueOrDefault(filesafe + SourceRepositoryLayout.JsonSuffix)?.Count ?? 0);
             if (units > 1) colliding.Add(formKey.ToString());
         }
         return colliding;
@@ -111,7 +107,7 @@ internal static class PluginSourceChecks
         var held = source.Files.ToDictionary(file => file.RelativePath, file => file.Content, StringComparer.Ordinal);
         var header = SourceRepositoryLayout.HeaderDocumentFor(pluginFileName);
 
-        var misplaced = MisplacedFiles(pluginFileName, regenerated, held);
+        var misplaced = MisplacedFiles(pluginFileName, regenerated, held, gameRelease);
         var belongingAt = misplaced.Select(file => file.BelongsAt).ToHashSet(StringComparer.Ordinal);
         var heldAt = misplaced.Select(file => file.HeldPath).ToHashSet(StringComparer.Ordinal);
 
@@ -132,7 +128,7 @@ internal static class PluginSourceChecks
             .Where(relativePath => !written.Contains(relativePath) && !heldAt.Contains(relativePath))
             .Order(StringComparer.Ordinal)
             .Select(relativePath => new SourceDivergence(SourceDivergenceKind.Unproduced, relativePath)));
-        return new SourceComparison(divergences, misplaced);
+        return new SourceComparison(divergences, [.. misplaced.Where(file => !SourceRepositoryLayout.InPlace(file.HeldPath, file.BelongsAt))]);
     }
 
     private static string? RecordTypeHeldAt(string relativePath, byte[] content, GameRelease gameRelease) =>
@@ -149,7 +145,7 @@ internal static class PluginSourceChecks
         if (DocumentTokens.EditorIdIn(text) is not { WhyUnreadable: null } editorId) return null;
 
         var belongsAt = BelongsAt(relativePath, pluginName, formKey, recordType, editorId.EditorId, release);
-        return belongsAt is null || belongsAt.Equals(relativePath, StringComparison.Ordinal) ? null : belongsAt;
+        return belongsAt is null || SourceRepositoryLayout.InPlace(relativePath, belongsAt) ? null : belongsAt;
     }
 
     private static string? BelongsAt(
@@ -163,12 +159,13 @@ internal static class PluginSourceChecks
             SourceRepositoryLayout.LeafNameFor(FormKey.Factory(formKey), editorId, isDirectory: true)));
     }
 
-    // A held file the codec writes nowhere and a file it writes where nothing is held, with the same
-    // meaning, are one record at a leaf name the layout does not give it. Differing meaning stays a divergence.
+    // A held file the codec writes nowhere and an unheld one it writes, alike in meaning, are a record at a leaf
+    // name the layout does not give it. Meaning holds the FormKey, so only same-FormKey files compare.
     private static List<MisplacedFile> MisplacedFiles(
-        string pluginFileName, IReadOnlyList<TreeFile> regenerated, Dictionary<string, byte[]> held)
+        string pluginFileName, IReadOnlyList<TreeFile> regenerated, Dictionary<string, byte[]> held, GameRelease gameRelease)
     {
-        var unheld = regenerated.Where(file => !held.ContainsKey(file.RelativePath)).ToList();
+        var unheld = regenerated.Where(file => !held.ContainsKey(file.RelativePath))
+            .Select(file => (File: file, FormKey: FormKeyOf(file.RelativePath, file.Content, pluginFileName))).ToList();
         var misplaced = new List<MisplacedFile>();
         if (unheld.Count == 0) return misplaced;
 
@@ -177,10 +174,12 @@ internal static class PluginSourceChecks
         {
             if (FormKeyOf(heldPath, content, pluginFileName) is not { } formKey) continue;
 
-            var at = unheld.FindIndex(file => DocumentMeaning.FirstDifference(DocumentText.StripUtf8Bom(content), file.Content) is null);
+            var recordType = RecordTypeHeldAt(heldPath, content, gameRelease);
+            var at = unheld.FindIndex(candidate => candidate.FormKey == formKey
+                && DocumentMeaning.FirstDifference(DocumentText.StripUtf8Bom(content), candidate.File.Content, gameRelease, recordType) is null);
             if (at < 0) continue;
 
-            misplaced.Add(new MisplacedFile(formKey, heldPath, unheld[at].RelativePath));
+            misplaced.Add(new MisplacedFile(formKey, heldPath, unheld[at].File.RelativePath));
             unheld.RemoveAt(at);
         }
         return misplaced;
@@ -210,21 +209,6 @@ internal static class PluginSourceChecks
                 yield return Path.GetFileName(directory);
                 directory = Path.GetDirectoryName(directory);
             }
-        }
-    }
-
-    // More than one candidate arises only when an EditorID itself contains " - "; a non-FormKey
-    // candidate is simply never looked up.
-    private static IEnumerable<string> TailsCarriedBy(string leaf)
-    {
-        yield return leaf;
-
-        const string separator = " - ";
-        var at = leaf.IndexOf(separator, StringComparison.Ordinal);
-        while (at >= 0)
-        {
-            yield return leaf[(at + separator.Length)..];
-            at = leaf.IndexOf(separator, at + separator.Length, StringComparison.Ordinal);
         }
     }
 }

@@ -43,24 +43,33 @@ internal static class GitInit
             throw new InvalidOperationException($"'{sourceFolder}' is already a source mod's source folder, or holds a repository.");
         if (!commit && repair is not null)
             throw new ArgumentException("A repair is a commit, so an init that commits nothing cannot hold one.", nameof(repair));
-        var heldInInit = modFolderManifest is { InInit: true } held ? held.Path : null;
+        var heldInInit = heldIn == SourceModIn.InstanceRepository && modFolderManifest is { InInit: true } held ? held.Path : null;
         var git = heldIn == SourceModIn.NewRepository ? SourceRepositoryGit.Own(sourceFolder) : SourceRepositoryGit.Above(sourceFolder, heldInInit);
 
         WriteJournal journal = new(sourceFolder);
         try
         {
             journal.CreateDirectory(sourceFolder);
-            WriteEachPlugin(sourceFolder, plugins, journal);
+            List<string> written = [.. WriteEachPlugin(sourceFolder, plugins, journal)];
             foreach (var asset in assets)
+            {
                 journal.Copy(Path.Combine(sourceFolder, asset.Path), asset.Open);
+                written.Add(asset.Path);
+            }
             git.BeginInit(journal);
-            journal.Write(Path.Combine(sourceFolder, SourceRepositoryLayout.IgnoreListFileName), Encoding.UTF8.GetBytes(GitignoreContent(manifest, assets, ignored)));
+            void Write(string path, byte[] content)
+            {
+                journal.Write(Path.Combine(sourceFolder, path), content);
+                written.Add(path);
+            }
+            Write(SourceRepositoryLayout.IgnoreListFileName, Encoding.UTF8.GetBytes(GitignoreContent(ignored)));
             // Each file keeps its line endings as written, whatever the user's git config converts (plugins.md, Version in git, story 4).
-            journal.Write(Path.Combine(sourceFolder, ".gitattributes"), "* -text\n"u8.ToArray());
-            journal.Write(Path.Combine(sourceFolder, SourceRepositoryLayout.BuildFileName), buildFile);
-            if (manifest is not null) journal.Write(Path.Combine(sourceFolder, manifest.Name), manifest.Content);
+            Write(".gitattributes", "* -text\n"u8.ToArray());
+            Write(SourceRepositoryLayout.BuildFileName, buildFile);
+            if (manifest is not null) Write(manifest.Name, manifest.Content);
             if (modFolderManifest is not null) journal.Write(modFolderManifest.Path, modFolderManifest.File.Content);
-            Track(git, journal, sourceFolder, commit, repair);
+            if (heldInInit is not null) written.Add(Path.GetRelativePath(sourceFolder, heldInInit));
+            Track(git, journal, sourceFolder, written, commit, repair);
             git.FinishInit();
         }
         catch (Exception ex)
@@ -70,37 +79,42 @@ internal static class GitInit
         }
     }
 
+    // Stages exactly the files the init wrote, whatever the folder held before and whatever the user's excludes say
+    // (plugins.md, Version in git, story 3). On stdin, since a plugin source runs to thousands of files.
     private static void Track(
-        SourceRepositoryGit git, WriteJournal journal, string sourceFolder, bool commit, (PluginAddress Plugin, TreeCommit Commit)? repair)
+        SourceRepositoryGit git, WriteJournal journal, string sourceFolder, IReadOnlyList<string> written, bool commit, (PluginAddress Plugin, TreeCommit Commit)? repair)
     {
         var paths = git.FolderPaths;
-        git.Run(["add", "-A", .. paths]);
+        git.RunFed(string.Concat(written.Select(path => $"{SourceRepositoryGit.LiteralPathspec(path)}\0")), "add", "-f", "--pathspec-from-file=-", "--pathspec-file-nul");
         if (commit)
         {
             git.Run(["commit", "-q", "-m", $"Init {SourceRepositoryLayout.ModNameIn(sourceFolder)}", .. paths]);
             if (repair is var (repaired, repairCommit))
             {
                 SourceRepositoryWrites.ReplaceTree(journal, sourceFolder, repaired.Name, SourceRepositoryLayout.PristineFilesOf(repaired.Name, repairCommit.Tree));
-                git.Run(["add", "-A", .. paths]);
+                git.Run("add", "-A", "-f", "--", SourceRepositoryGit.LiteralPathspec(SourceRepositoryLayout.RootFor(repaired.Name)));
                 git.Run(["commit", "-q", "-m", repairCommit.Message, .. paths]);
             }
         }
     }
 
-    private static void WriteEachPlugin(
+    private static List<string> WriteEachPlugin(
         string workTree, IReadOnlyList<(IReadOnlyList<TreeFile> Tree, PluginAddress Plugin)> plugins, WriteJournal journal)
     {
+        List<string> written = [];
         foreach (var (tree, plugin) in plugins)
         {
             try
             {
                 journal.WriteAll(tree.Select(file => SourceRepositoryLayout.PlacedFileOf(plugin.Name, file)), workTree);
+                written.AddRange(tree.Select(file => SourceRepositoryLayout.PlacedFileOf(plugin.Name, file).RelativePath));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
             {
                 throw new IOException($"{plugin.Name}'s source could not be written: {ex.Message}", ex);
             }
         }
+        return written;
     }
 
     internal static void CreateRepository(SourceRepositoryGit git)
@@ -133,21 +147,8 @@ internal static class GitInit
             git.Run("config", "user.email", "modbench@localhost");
     }
 
-    // Root-anchored, so no same-named folder deeper is un-ignored. An un-ignore outranks the user's global
-    // excludes. The ignored paths come last: a package yields them (ADR-0022).
-    private static string GitignoreContent(RootFile? manifest, IReadOnlyList<FileToCopy> assets, IReadOnlyList<string> ignored) =>
-        "*\n" +
-        $"!/{SourceRepositoryLayout.IgnoreListFileName}\n" +
-        "!/.gitattributes\n" +
-        $"!/{SourceRepositoryLayout.BuildFileName}\n" +
-        $"{Unignored($"{SourceRepositoryLayout.RootFolderName}/")}\n" +
-        (manifest is null ? "" : $"{Unignored(Escaped(manifest.Name))}\n") +
-        string.Concat(assets.Select(asset => RootEntryOf(asset.Path)).Distinct(StringComparer.Ordinal).Select(entry => $"{Unignored(entry)}\n")) +
-        string.Concat(ignored.Select(path => $"/{Escaped(path)}\n"));
-
-    private static string RootEntryOf(string path) => path.Split('/') is [var file] ? Escaped(file) : $"{Escaped(path.Split('/')[0])}/";
-
-    internal static string Unignored(string entry) => entry.EndsWith('/') ? $"!/{entry}\n!/{entry}**" : $"!/{entry}";
+    // Root-anchored, so a line ignores no file of the same name in another folder (plugins.md, Version in git, story 2).
+    private static string GitignoreContent(IReadOnlyList<string> ignored) => string.Concat(ignored.Select(path => $"/{Escaped(path)}\n"));
 
     internal static string Escaped(string path) => Regex.Replace(path, @"[\\*?\[\]#! ]", @"\$0");
 }

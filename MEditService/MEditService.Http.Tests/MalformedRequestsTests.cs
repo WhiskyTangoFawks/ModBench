@@ -36,6 +36,8 @@ public sealed class MalformedRequestApiTests(LoadedApiFixture<TestPluginFixture>
             "\"archives\": {\"general\": {\"ba2\": {\"version\": 1, \"compressed\": true}, \"bsa\": {\"version\": 105, \"compressed\": true}}, " +
             "\"textures\": {\"ba2\": {\"version\": 1, \"compressed\": true}}}}"
         },
+        { "POST /build/read-back-source", "no mod", """{"sourceFolder": "s"}""" },
+        { "POST /build/read-back-source", "no source folder", """{"mod": "ModBuildOutcome"}""" },
         { "POST /version-in-git", "no mod", """{"mods": []}""" },
         { "POST /version-in-git", "a mod without a name", """{"mods": [{"name": "", "modFolder": "m", "commit": true, "sourceFolder": {"path": "s", "in": "NewRepository", "buildFile": "{}"}}]}""" },
         { "POST /version-in-git", "a mod without a folder", """{"mods": [{"name": "VersionedMod", "commit": true, "sourceFolder": {"path": "s", "in": "NewRepository", "buildFile": "{}"}}]}""" },

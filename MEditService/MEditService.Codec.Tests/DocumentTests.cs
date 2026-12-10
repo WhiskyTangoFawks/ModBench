@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json.Nodes;
 using MEditService.Codec.Serialization;
 using MEditService.TestSupport;
 using Mutagen.Bethesda;
@@ -215,7 +216,7 @@ public class FirstChangedBelowTests
 public sealed class DocumentMeaningTests
 {
     private static string? Difference(string held, string produced) =>
-        DocumentMeaning.FirstDifference(Encoding.UTF8.GetBytes(held), Encoding.UTF8.GetBytes(produced));
+        DocumentMeaning.FirstDifference(Encoding.UTF8.GetBytes(held), Encoding.UTF8.GetBytes(produced), GameRelease.Fallout4, recordType: null);
 
     [Theory]
     [InlineData("""{"A":1,"B":2}""", """{ "B": 2, "A": 1 }""")]
@@ -277,5 +278,54 @@ public sealed class DocumentMeaningTests
         var produced = NpcText();
 
         Assert.Equal("Keywords[0]", NpcDifference(WithReversed(produced, "Keywords"), produced));
+    }
+
+    private static string Edited(string text, Action<JsonObject> edit)
+    {
+        var root = JsonNode.Parse(text).Require().AsObject();
+        edit(root);
+        return root.ToJsonString();
+    }
+
+    [Fact]
+    public void ARecordsDocumentHoldingTheRawFlagsAlone_HasNoDifferenceFromOneSpellingEveryView()
+    {
+        var npc = new Npc(new FormKey(ModKey.FromFileName("Meaning.esp"), 0x800), Fallout4Release.Fallout4) { MajorRecordFlagsRaw = 0x40420 };
+        var produced = RecordTextCodec.SerializeToText(npc, GameRelease.Fallout4);
+
+        Assert.Null(NpcDifference(Edited(produced, root => RecordFlagViews.All.ToList().ForEach(view => root.Remove(view))), produced));
+    }
+
+    private static string RecipeText() =>
+        RecordTextCodec.SerializeToText(ConditionedRecipe.Of(new FormKey(ModKey.FromFileName("Meaning.esp"), 0x800)), GameRelease.Fallout4);
+
+    private static string? RecipeDifference(string held, string produced) =>
+        DocumentMeaning.FirstDifference(Encoding.UTF8.GetBytes(held), Encoding.UTF8.GetBytes(produced), GameRelease.Fallout4, "cobj");
+
+    private static string RecipeWithComparisonValue(string produced, double value) =>
+        Edited(produced, root => root["Conditions"].Require()[0].Require()["ComparisonValue"] = value);
+
+    [Fact]
+    public void ARecordsDocumentHoldingAMemberAtTheDefaultTheCodecLeavesOut_HasNoDifference()
+    {
+        var produced = RecipeText();
+
+        Assert.Null(RecipeDifference(RecipeWithComparisonValue(produced, 0.0), produced));
+    }
+
+    [Fact]
+    public void ARecordsDocumentHoldingAMemberDeclaredOnAnAbstractBase_AtTheDefaultTheCodecLeavesOut_HasNoDifference()
+    {
+        var produced = NpcText();
+
+        Assert.Null(NpcDifference(Edited(produced, root => root["MajorRecordFlagsRaw"] = 0), produced));
+    }
+
+    [Fact]
+    public void ARecordsDocumentHoldingAMemberAnotherDocumentLeavesOut_AtAnotherValue_DiffersAtThatMember()
+    {
+        var produced = RecipeText();
+
+        Assert.Equal("Conditions[0].ComparisonValue", RecipeDifference(RecipeWithComparisonValue(produced, 1.0), produced));
     }
 }

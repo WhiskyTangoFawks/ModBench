@@ -9,6 +9,7 @@ using MEditService.Commands.Edits;
 using MEditService.Commands.Tests.TestSupport;
 using MEditService.LoadOrder;
 using MEditService.PluginAdapter;
+using MEditService.RecordIndex.Queries;
 using MEditService.RepositoriesLib;
 using MEditService.SourceAdapter;
 using MEditService.TestSupport;
@@ -731,6 +732,19 @@ public sealed class FormIdEditTests
         Assert.Contains("Broken.json", left.Reason, StringComparison.Ordinal);
         Assert.Equal("000F00:Base.esm", changes.NewFormKey);
         Assert.DoesNotContain(changes.Documents, document => document.Path.StartsWith(two.ReferencerModFolder, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void EditingTheFormId_LeavesBehindAModSourceWhosePluginSourceCouldNotBeListed_NamingIt_AndStillChangesTheRecord()
+    {
+        using var two = TwoModReferenceFixture.Create();
+        var unlisted = Path.Combine(two.DataFolder, "UnlistedMod");
+        two.Index.Unlisted.Add(new UnlistedPluginSource(new ModSource("UnlistedMod", unlisted, unlisted), "Access to the path is denied."));
+
+        var changes = TargetRaceRekeyed(two);
+
+        Assert.Equal([new SourceLeftBehind(null, "Access to the path is denied.", "UnlistedMod")], changes.LeftBehind);
+        Assert.Equal("000F00:Base.esm", changes.NewFormKey);
     }
 
     [Fact]
