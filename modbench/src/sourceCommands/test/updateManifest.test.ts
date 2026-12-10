@@ -474,7 +474,9 @@ describe('update manifest', () => {
     };
 
     const SOURCE_FILES = { 'tool.dll': HA, 'plugin.json': HX, '.git': HB, '.git/HEAD': HB };
-    const GIT_HOLDS = () => ({ heldByGit: new Map([[SOURCE(), ['plugin.json']]]) });
+    const TOOLS: InstallationFile = { path: '/downloads/Tools.7z', size: 7, hash: 'TOOLSHASH00=', entries: [{ path: 'tool.dll', hash: HA }] };
+    const TOOLS_HELD: Manifest = { ...EMPTY, packages: [{ kind: 'installationFile', name: 'Tools.7z', size: 7, hash: TOOLS.hash }], files: holding({ 'tool.dll': HA }) };
+    const GIT_HOLDS = (): InstanceAnswers => ({ heldByGit: new Map([[SOURCE(), ['plugin.json']]]), downloadedFilesHashed: { files: [TOOLS], notes: [] } });
 
     it('is refused when named as a mod, naming build and its source folder, and nothing of it is written', async () => {
       const { update, manifestOf, fake } = await among({ 'extra.nif': HX }, GIT_HOLDS(), SOURCE_FILES);
@@ -511,14 +513,14 @@ describe('update manifest', () => {
       const result = await update(['ModA'], {}, false, ['ModB']);
 
       expect([result.landed.map(({ mod }) => mod), result.refused.map(({ item, reason }) => ({ item, reason: String(reason) })), await manifestOf('ModB'), await heldIn(SOURCE())]).toEqual([
-        ['ModA', 'ModB'], [], undefined, { ...EMPTY, files: holding({ 'tool.dll': HA }) },
+        ['ModA', 'ModB'], [], undefined, TOOLS_HELD,
       ]);
     });
 
     describe('names a package its manifest names', () => {
       const AUTHOR: InstallationFile = { path: '/downloads/Author.7z', size: 7, hash: 'AUTHORHASH0=', entries: [{ path: 'Author.esp', hash: HZ }, { path: 'Author.psc', hash: HX }] };
       const PACKAGE = { kind: 'installationFile', name: 'Author.7z', size: 7, hash: AUTHOR.hash } as const;
-      const authorHeld: Manifest = { ...EMPTY, packages: [PACKAGE], files: holding({ 'tool.dll': HA }) };
+      const authorHeld: Manifest = { ...EMPTY, packages: [PACKAGE] };
 
       const vendored = async (sourceFiles: Record<string, string>, heldByGit: string[]) => {
         const set = await among({}, { heldByGit: new Map([[SOURCE(), heldByGit]]), downloadedFilesHashed: { files: [AUTHOR], notes: [] } }, sourceFiles);
@@ -540,7 +542,7 @@ describe('update manifest', () => {
 
         await update([], {}, false, ['ModB']);
 
-        expect(await heldIn(SOURCE())).toEqual({ ...EMPTY, files: holding({ 'tool.dll': HA }) });
+        expect(await heldIn(SOURCE())).toEqual(EMPTY);
       });
 
       it('while git holds only some of the files it holds', async () => {
@@ -560,6 +562,32 @@ describe('update manifest', () => {
       });
     });
 
+    it.each([
+      ['the package\'s', 'textures/a.dds'],
+      ['a line of its manifest names, the layout\'s', 'assets/a.dds'],
+    ])('has its source folder recorded without a file git ignores at a path no package yields, keeping one at %s path with other bytes (The manifest, story 13)', async (_path, edited) => {
+      const assets: InstallationFile = { path: '/downloads/Assets.7z', size: 7, hash: 'ASSETSHASH0=', entries: [{ path: 'textures/a.dds', hash: HA }] };
+      const named = { kind: 'installationFile', name: 'Assets.7z', size: 7, hash: assets.hash } as const;
+      const { update } = await among({}, { ...GIT_HOLDS(), downloadedFilesHashed: { files: [assets], notes: [] } }, {
+        'plugin.json': HX, [edited]: HB, '__pycache__/tool.cpython-312.pyc': HZ, 'scratch/plan.md': HA.replace('A', 'S'),
+      });
+      await writeManifestIn(SOURCE(), { ...EMPTY, packages: [named], files: holding({ [edited]: HA }) });
+
+      await update([], {}, false, ['ModB']);
+
+      expect(await heldIn(SOURCE())).toEqual({ ...EMPTY, packages: [named], files: holding({ [edited]: HB }) });
+    });
+
+    it('keeps each line of its source folder\'s manifest while this machine lacks a package it names, which may yield it (The manifest, story 13)', async () => {
+      const lacked: Manifest = { ...EMPTY, packages: [{ kind: 'installationFile', name: 'Lacked.7z', size: 7, hash: 'LACKEDHASH0=' }], files: holding({ 'textures/a.dds': HB }) };
+      const { update } = await among({}, GIT_HOLDS(), { 'plugin.json': HX, 'textures/a.dds': HB, 'scratch/plan.md': HZ });
+      await writeManifestIn(SOURCE(), lacked);
+
+      await update([], {}, false, ['ModB']);
+
+      expect(await heldIn(SOURCE())).toEqual(lacked);
+    });
+
     it('has its repository entry written when named as a source folder', async () => {
       const { update, fake } = await among({}, GIT_HOLDS(), SOURCE_FILES);
 
@@ -573,7 +601,7 @@ describe('update manifest', () => {
 
       await update(['ModA', 'ModB'], {}, true);
 
-      expect(await heldIn(SOURCE())).toEqual({ ...EMPTY, files: holding({ 'tool.dll': HA }) });
+      expect(await heldIn(SOURCE())).toEqual(TOOLS_HELD);
     });
 
     it('is refused when named as a source folder though no source folder builds it', async () => {

@@ -135,6 +135,14 @@ export function filesNoPackageHolds(manifest: Manifest, packageFiles: readonly H
   return { notInPackage: ordered(unheld.filter((path) => !paths.has(folded(path)))), otherBytes: ordered(unheld.filter((path) => paths.has(folded(path)))) };
 }
 
+/** Whether one of `packageFiles` yields a file: holds its bytes, or a file at its path in any case. A file that could not
+ *  be read may be one (The manifest, story 13). */
+export function packageYields(packageFiles: readonly HashedPath[]): (file: FolderFile) => boolean {
+  const hashes = new Set(packageFiles.map(({ hash }) => hash));
+  const paths = new Set(packageFiles.map(({ path }) => folded(path)));
+  return ({ path, read }) => read.kind === 'unreadable' || hashes.has(read.answer.hash) || paths.has(folded(path));
+}
+
 /** A depot whose download alone, of Steam's, holds the bytes of the files `only`; `atInstall`, the files whose bytes the Steam
  *  install holds and the download holds other bytes of, by their paths. */
 export interface DepotDownloaded {
