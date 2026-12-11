@@ -3,7 +3,7 @@ import type { RecordCopy } from './recordCopy';
 import { isColumnCopies, isString, isViewState } from './messages';
 
 /** What the host sets on a record page's `window` before its script runs: the file's page names its
- *  record, columns and place; a page whose read failed carries the reason. */
+ *  record, columns and place; a page whose read failed carries its error row's words. */
 export type RecordPageGlobals = {
   mEditFormKey?: string;
   mEditColumns?: RecordCopy[];

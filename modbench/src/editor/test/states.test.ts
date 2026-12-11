@@ -258,7 +258,7 @@ describe('what a record tab\'s webview posts', () => {
       const { tab, outputChannel } = await refusedTab();
       await readAnswered(tab);
 
-      expect(lastLoadAnswer(tab)).toEqual({ type: 'recordLoadAnswered', requestId: 'r1', ok: false, reason: 'No load order has been received.' });
+      expect(lastLoadAnswer(tab)).toEqual({ type: 'recordLoadAnswered', requestId: 'r1', ok: false, error: 'Failed to load: No load order has been received.' });
       expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${GUN} in A.esp (ModA): No load order has been received.`);
     });
 
@@ -272,7 +272,7 @@ describe('what a record tab\'s webview posts', () => {
       await settled(() => expect(loadRecordPosts(tab)).toHaveLength(postsBefore + 1));
       tab.receive({ ...loadRequest, requestId: 'r2' });
       await readAnswered(tab, 'r2');
-      expect(lastLoadAnswer(tab)).toEqual({ type: 'recordLoadAnswered', requestId: 'r2', ok: false, reason: 'No load order has been received.' });
+      expect(lastLoadAnswer(tab)).toEqual({ type: 'recordLoadAnswered', requestId: 'r2', ok: false, error: 'Failed to load: No load order has been received.' });
       expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${GUN} in A.esp (ModA): No load order has been received.`);
     });
 
@@ -317,7 +317,7 @@ describe('what a record tab\'s webview posts', () => {
 
     tab.receive(request('r1'));
 
-    await settled(() => expect(loadAnswered(tab)).toEqual([expect.objectContaining({ requestId: 'r1', ok: false, reason: 'boom' })]));
+    await settled(() => expect(loadAnswered(tab)).toEqual([expect.objectContaining({ requestId: 'r1', ok: false, error: 'Failed to load: boom' })]));
     expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${GUN} in A.esp (ModA): boom`);
   });
 
@@ -414,7 +414,7 @@ describe('what a record tab\'s webview posts', () => {
     tab.receive(request('r2'));
 
     await settled(() => expect(loadAnswered(tab).at(-1)).toEqual(expect.objectContaining({
-      requestId: 'r2', ok: false, reason: 'boom', message,
+      requestId: 'r2', ok: false, error: 'Failed to load: boom', message,
     })));
   });
 
@@ -588,7 +588,7 @@ describe('what a record tab\'s webview posts', () => {
       it('is refused, not gone, when only a plugin other than the tab\'s holds it', async () => {
         const { tab } = await answeredFor({ compare: null, missing: [{ ...gone, reason: 'NotInPlugin', message: `${GUN} is not in A.esp (ModA).` }] });
 
-        expect(tab.webview.postMessage).toHaveBeenCalledWith(expect.objectContaining({ ok: false, reason: `${GUN} is not in A.esp (ModA).` }));
+        expect(tab.webview.postMessage).toHaveBeenCalledWith(expect.objectContaining({ ok: false, error: `Failed to load: ${GUN} is not in A.esp (ModA).` }));
       });
     });
 
@@ -674,7 +674,7 @@ describe('what a record tab\'s webview posts', () => {
       tab.receive(loadRequest);
       await readAnswered(tab);
 
-      expect(loadAnswered(tab)).toEqual([{ type: 'recordLoadAnswered', requestId: 'r1', ok: false, reason: 'mEdit could not be reached.' }]);
+      expect(loadAnswered(tab)).toEqual([{ type: 'recordLoadAnswered', requestId: 'r1', ok: false, error: 'Failed to load: mEdit could not be reached.' }]);
       expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${GUN} in A.esp (ModA): mEdit could not be reached.`);
       expect(tab.title).toBe(GUN);
     });

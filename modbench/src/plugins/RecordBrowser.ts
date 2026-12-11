@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { RedrawEmitter } from '../drivingLib/heldRedraw';
 import { PLUGINS_KEY_ARGS } from './gestureEntry';
 import { ErrorNode } from '../drivingLib/errorNode';
+import { failedToLoad } from '../drivingLib/readStateShown';
 import type {
   RecordSummary,
   WorldspaceSummary, CellSummary, ChildRecordSummary, WorldspaceBlock, WorldspaceSubBlock,
@@ -331,7 +332,7 @@ export class RecordBrowser implements vscode.TreeDataProvider<RecordBrowserNode>
       return answer;
     } catch (e) {
       if (!(e instanceof ReadFailedError)) throw e;
-      this.beneathFailures.set(key, `Failed to load: ${this.err(e)}`);
+      this.beneathFailures.set(key, failedToLoad(this.err(e)));
       this._onDidChangeBeneathFailure.fire();
       return undefined;
     }

@@ -8,6 +8,7 @@ import { byLevel, byName } from './fileTree';
 import { fileStates, worstCell, worstRow } from './conflictStates';
 import { present } from '../ports/present';
 import { readStateOf } from '../ports/readState';
+import { failedToLoad } from '../drivingLib/readStateShown';
 
 /** The facts a conflict table reads. */
 export const CONFLICT_TABLE_READS = { mods: true, stackedCopies: true } as const;
@@ -83,12 +84,14 @@ const fileRowsIn = (rows: readonly ConflictRow[]): FileRow[] =>
 /** The table before any read lands: empty, so "not read yet" never reads as "no conflicts" (common.md, States, story 1). */
 export const UNREAD_TABLE: ConflictTable = { kind: 'table', columns: [], rows: [] };
 
+export const errorTable = (reason: string): ConflictTable => ({ kind: 'error', label: failedToLoad(reason), reason });
+
 type Scope = { readonly shown: ConflictTable } | { readonly files: StackedFile[] };
 
 function scopeOf(view: TableView, name: string): Scope {
   const state = readStateOf(view);
   if (state.kind === 'unread') return { shown: UNREAD_TABLE };
-  if (state.kind === 'failedFirst') return { shown: { kind: 'error', reason: state.reason } };
+  if (state.kind === 'failedFirst') return { shown: errorTable(state.reason) };
   const { value } = view;
   const listed = value.mods.find((entry): entry is Mod => entry.kind === 'mod' && entry.name === name);
   if (listed === undefined) return { shown: message(`"${name}" is gone from the mod list.`) };

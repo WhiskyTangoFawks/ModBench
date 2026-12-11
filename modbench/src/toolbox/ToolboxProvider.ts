@@ -3,11 +3,10 @@ import { RedrawEmitter } from '../drivingLib/heldRedraw';
 import { TOOLBOX_VIEW } from './toolboxCommands';
 import { gameFolderNotFoundLine } from './gameFolderNotFoundLog';
 import { ErrorNode } from '../drivingLib/errorNode';
-import { messageLine } from '../drivingLib/messageLine';
 import { logOncePerFailure } from '../drivingLib/logOncePerFailure';
-import { rowsOf } from '../drivingLib/readStateShown';
+import { instanceMessage, rowsOf } from '../drivingLib/readStateShown';
 import { readStateOf } from '../ports/readState';
-import { instanceMessages, MESSAGE_READS, type InstanceOf, type InstanceValue, type ProgramVersion } from '../instanceLoader/instance';
+import { MESSAGE_READS, type InstanceOf, type InstanceValue, type ProgramVersion } from '../instanceLoader/instance';
 import type { PluginsTxtWhere } from '../deployment/pluginsTxtPlace';
 import { deploymentFolderOf, type DeploymentFolderSetting } from '../instanceCommands/deploy';
 
@@ -133,7 +132,7 @@ export class ToolboxProvider implements vscode.TreeDataProvider<vscode.TreeItem>
   }
 
   viewMessage(): string | undefined {
-    return this.gesture ?? (this.deps.instance && messageLine(...instanceMessages(this.deps.instance)));
+    return this.gesture ?? (this.deps.instance && instanceMessage(this.deps.instance));
   }
 
   getTreeItem(element: vscode.TreeItem): vscode.TreeItem {

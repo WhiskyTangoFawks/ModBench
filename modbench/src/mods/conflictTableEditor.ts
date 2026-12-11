@@ -3,7 +3,6 @@
 
 import { mayBeLateMessage } from '../wire/messages';
 import type { FailedReadLog } from '../ports/failedReadLog';
-import { lastGoodReadMessage } from '../wire/reasons';
 import { hasLanded, readStateOf } from '../ports/readState';
 import * as vscode from 'vscode';
 import { WEBVIEW_SCRIPTS } from '../wire/webviewPages';
@@ -17,7 +16,8 @@ import {
 import { modOrigin, originLabel, sameOrigin } from '../instanceLoader/fileConflictIndex';
 import { originsTouched } from './originsTouched';
 import { TOUCHING_READ } from '../instanceLoader/filesChanged';
-import { CONFLICT_TABLE_READS, UNREAD_TABLE, conflictPaths, conflictTable } from './conflictTable';
+import { CONFLICT_TABLE_READS, UNREAD_TABLE, conflictPaths, conflictTable, errorTable } from './conflictTable';
+import { readsMessage } from '../drivingLib/readStateShown';
 import type { FileCopies, FileToCompare } from './sameCopies';
 import { copiesToRead } from './copiesToRead';
 import { gestureEntry, singularArgument } from '../drivingLib/gestureEntry';
@@ -46,12 +46,6 @@ const TABLE_FOLLOWS = { ...CONFLICT_TABLE_READS, ...TOUCHING_READ } as const;
 type TableInstance = Pick<InstanceOf<keyof typeof TABLE_FOLLOWS>, 'value' | 'sequence' | 'readFailure' | 'mayBeLate' | 'subscribe' | 'onReadFailure' | 'onMayBeLate'>;
 
 type CopiesOf = (files: readonly FileToCompare[]) => Promise<FileCopies[]>;
-
-// The reason of a later instance read failure, which the message line leads with (common.md, States, story 6).
-const instanceReasons = (view: Pick<TableInstance, 'readFailure' | 'sequence' | 'mayBeLate'>): string[] => {
-  const state = readStateOf(view);
-  return state.kind === 'failedLater' ? [state.reason] : [];
-};
 
 class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider {
   constructor(
@@ -112,13 +106,13 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
         const table = conflictTable(view, mod, copies, this.cellValue());
         const state = readStateOf(view);
         if (hasLanded(state)) lastGood = table;
-        post(table, state.kind === 'failedLater' ? lastGoodReadMessage([state.reason]) : undefined);
+        post(table, readsMessage([state], []));
       } catch (err) {
         if (mine !== newest) return;
         const reason = errorMessage(err);
         this.failedReads.failed(copiesKey, reason, () => { this.reporter.shownOnSurface('error', `Failed to read the copies of "${mod}"'s conflicts.`, reason); });
-        if (lastGood === undefined) post({ kind: 'error', reason });
-        else post(lastGood, lastGoodReadMessage([...instanceReasons(view), reason]));
+        if (lastGood === undefined) post(errorTable(reason));
+        else post(lastGood, readsMessage([readStateOf(view), { kind: 'failedLater', reason, late: view.mayBeLate }], []));
       }
     };
     const subscription = this.instance.subscribe((value, _sequence, told) => {

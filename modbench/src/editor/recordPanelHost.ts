@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import type { MEditClient } from '../client';
 import { samePluginAddress } from '../wire/pluginAddress';
 import { showWebviewPage } from '../drivingLib/webviewPage';
+import { failedToLoad } from '../drivingLib/readStateShown';
 import { routeRecordPanelMessage, routerDepsForTab, type SharedRecordPanelDeps, type TabDocument } from './recordPanelMessageRouter';
 import type { EditAddress, RecordTab } from './recordTab';
 import type { RecordTabs } from './recordTabs';
@@ -192,7 +193,7 @@ export class RecordEditorProvider implements vscode.CustomTextEditorProvider {
         this.deps.routerDeps.failedReads.failed(fsPath, reason, () => { this.deps.routerDeps.channel.warn(`Failed to read ${fsPath}: ${reason}`); });
         if (reason === shownReason) return;
         shownReason = reason;
-        showWebviewPage(panel.webview, this.deps.context.extensionUri, { script: WEBVIEW_SCRIPTS.RECORD_PANEL, globals: { mEditLoadError: reason } satisfies RecordPageGlobals });
+        showWebviewPage(panel.webview, this.deps.context.extensionUri, { script: WEBVIEW_SCRIPTS.RECORD_PANEL, globals: { mEditLoadError: failedToLoad(reason) } satisfies RecordPageGlobals });
       };
       try {
         const record = await this.deps.client.getRecordOfFile(fsPath);

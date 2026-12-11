@@ -195,7 +195,7 @@ describe('RecordPanel — LOAD_RECORD state management', () => {
 
   it('clears error and shows data after a successful refresh following a load failure', async () => {
     const load = vi.fn()
-      .mockResolvedValueOnce({ ok: false, reason: 'mEdit could not read the record.' })
+      .mockResolvedValueOnce({ ok: false, error: 'Failed to load: mEdit could not read the record.' })
       .mockResolvedValue(loaded(compareResult, { plugins: pluginsResponse }));
     renderPanel(compareResult, { load });
     await waitFor(() => expect(screen.getByText('Failed to load: mEdit could not read the record.')).toBeInTheDocument());
@@ -206,9 +206,9 @@ describe('RecordPanel — LOAD_RECORD state management', () => {
     await waitFor(() => screen.getByText(/TestNPC/, { selector: 'div' }));
   });
 
-  it('shows "Failed to load:" and the reason the page was given when no record could be read for its tab, and reads nothing', () => {
+  it('shows the error row\'s words the page was given when no record could be read for its tab, and reads nothing', () => {
     vi.stubGlobal('mEditFormKey', undefined);
-    vi.stubGlobal('mEditLoadError', 'Gun.json declares no FormKey.');
+    vi.stubGlobal('mEditLoadError', 'Failed to load: Gun.json declares no FormKey.');
     const { client } = renderPanel(compareResult);
 
     expect(screen.getByText('Failed to load: Gun.json declares no FormKey.')).toBeInTheDocument();
@@ -305,7 +305,7 @@ describe('RecordPanel — states', () => {
   it('says the last good read, with the reason, beside the gone record, until a good read replaces it', async () => {
     const load = vi.fn()
       .mockResolvedValueOnce(goneRead())
-      .mockResolvedValueOnce({ ok: false, reason: 'mEdit could not read the record.', message: 'Showing the last good read: mEdit could not read the record.' })
+      .mockResolvedValueOnce({ ok: false, error: 'Failed to load: mEdit could not read the record.', message: 'Showing the last good read: mEdit could not read the record.' })
       .mockResolvedValue(loaded(compareResult));
     renderPanel(compareResult, { load });
     await waitFor(() => screen.getByText('000001:Fallout4.esm is gone.'));
@@ -333,7 +333,7 @@ describe('RecordPanel — states', () => {
   it('keeps the rows and says "Showing the last good read:" when a later read fails, until the next good one', async () => {
     const load = vi.fn()
       .mockResolvedValueOnce(loaded(compareResult))
-      .mockResolvedValueOnce({ ok: false, reason: 'mEdit could not read the record.', message: 'Showing the last good read: mEdit could not read the record.' })
+      .mockResolvedValueOnce({ ok: false, error: 'Failed to load: mEdit could not read the record.', message: 'Showing the last good read: mEdit could not read the record.' })
       .mockResolvedValue(loaded(compareResult));
     renderPanel(compareResult, { load });
     await waitFor(() => screen.getByText('Override Name'));
