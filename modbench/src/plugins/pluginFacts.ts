@@ -10,6 +10,7 @@ import { pluginCanBeEdited } from '../wire/pluginEditable';
 import { ByPluginAddress, type NamedPlugins } from './pluginAddress';
 import type { PluginConditions } from '../drivingLib/recordRowContext';
 import type { PluginShown } from '../drivingLib/pluginsShown';
+import type { ViewReads } from '../drivingLib/readStateShown';
 
 /** A diagnostic on one plugin's file, as the Problems panel shows it. */
 export type PluginProblem = Pick<PluginDiagnosisReport, 'plugin' | 'origin' | 'text'>;
@@ -47,12 +48,6 @@ interface FactsRead {
 
 const stateOf = ({ what, sequence, failure }: FactsRead): ReadState =>
   readStateOf({ sequence, readFailure: failure === undefined ? undefined : `${what}: ${failure}`, mayBeLate: false });
-
-/** A view's reads, by whether a row stands for each, as the message line's rule takes them (`readsMessage`). */
-export interface ViewReads {
-  readonly withRows: readonly ReadState[];
-  readonly withoutRows: readonly ReadState[];
-}
 
 /** What a plugin row expands into: its records, the error row naming why not, or the still-indexing row. */
 export type Expansion = { kind: 'records' } | { kind: 'error'; message: string } | { kind: 'indexing' };
@@ -405,13 +400,9 @@ export class PluginFacts {
     };
   }
 
-  /** Each plugin whose read failed, why, and whether it shows its last good read: a line in the Output each (common.md,
-   *  States, stories 2 and 6). */
-  failedReads(): { plugin: PluginAddress; reason: string; later: boolean }[] {
-    return this.readStates.values().flatMap(({ plugin, state }) => {
-      const reason = failedReason(state);
-      return reason === undefined ? [] : [{ plugin, reason, later: state.kind === 'failedLater' }];
-    });
+  /** Each plugin's read state, as mEdit decided it. */
+  pluginReads(): readonly PluginReadNow[] {
+    return [...this.readStates.values()];
   }
 
   /** The failed index (plugins.md, States 6). */

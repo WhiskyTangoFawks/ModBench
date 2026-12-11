@@ -262,10 +262,8 @@ export async function profilesActiveFirst(adapter: InstanceAdapter): Promise<str
   return [active, ...listed.filter((profile) => profile !== active)];
 }
 
-// `modbench.separator.delete` over the selection. The trash cannot be undone, so each folder goes
-// before its line: a refused trash writes nothing for that separator (commands.md, *A failed
-// gesture writes nothing*). A separator is its line in every profile (mods.md, Rename mod, story 3), so a line another
-// profile kept would bring the separator back through its mod sync.
+// `modbench.separator.delete`. The trash cannot be undone, so each folder goes before its line (commands.md, *A failed
+// gesture writes nothing*). Every profile loses the line, as one kept would bring the separator back through its mod sync.
 async function deleteSeparators(
   adapter: InstanceAdapter, names: readonly string[], trash: MoveToTrash,
 ): Promise<SelectionResult<TrashedEntry>> {

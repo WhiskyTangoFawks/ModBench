@@ -11,8 +11,7 @@ import type { CopyReads } from '../mods/sameCopies';
 import type { ArchivedCopies } from '../mods/archivedCopies';
 import type { PluginsShown } from '../drivingLib/pluginsShown';
 import type { InstanceView } from '../instanceLoader/instance';
-import { failedToLoad, instanceMessage } from '../drivingLib/readStateShown';
-import type { ReadState } from '../ports/readState';
+import { failedToLoad, instanceMessage, joinedStanding, readsMessage, type Standing } from '../drivingLib/readStateShown';
 import type { Log } from '../ports/log';
 import type { Reporter } from '../ports/reporter';
 import { errorMessage } from '../ports/errorMessage';
@@ -51,11 +50,9 @@ export interface AgentServerOptions {
   mEdit: Pick<MEditClient, 'recordIndexMayBeLate' | 'refreshRecordIndexLateness' | 'resolveNames' | 'selectRows' | 'getComparison' | 'getRecordOwners' | 'getPlugins' | 'getCopyDocument' | 'getRenderedDocument' | 'programEnvironment'>;
   symbols: SymbolIndex;
   problemsCaughtUp: () => Promise<void>;
-  statuses: Pick<ModStatuses, 'current' | 'readStates'> | undefined;
+  statuses: Pick<ModStatuses, 'current'> | undefined;
   deployment: DeploymentRead | undefined;
-  standing: Record<Exclude<Source, 'instance' | 'recordIndex'>, (asked?: PluginsAsked) => readonly string[]>;
-  /** The Plugins view's reads (`ViewReads` in plugins/pluginFacts.ts). */
-  pluginReads: () => { readonly withRows: readonly ReadState[]; readonly withoutRows: readonly ReadState[] };
+  standing: Record<Exclude<Source, 'instance' | 'recordIndex'>, (asked?: PluginsAsked) => Standing>;
   pluginsShown: PluginsShown | undefined;
   reporter: Reporter;
   log: Log;
@@ -67,7 +64,7 @@ export interface AgentServer {
 }
 
 type Instance = NonNullable<AgentServerOptions['instance']>;
-type OpenOptions = AgentServerOptions & { instance: Instance; copyReads: CopyReads; archivedCopies: ArchivedCopies; statuses: Pick<ModStatuses, 'current' | 'readStates'>; deployment: DeploymentRead; pluginsShown: PluginsShown };
+type OpenOptions = AgentServerOptions & { instance: Instance; copyReads: CopyReads; archivedCopies: ArchivedCopies; statuses: Pick<ModStatuses, 'current'>; deployment: DeploymentRead; pluginsShown: PluginsShown };
 
 function currentValue(instance: Instance) {
   if (instance.sequence === 0) throw new Refusal(instance.readFailure === undefined ? 'The instance has not been read yet.' : failedToLoad(instance.readFailure));
@@ -135,25 +132,20 @@ const RECORD_READS: readonly Source[] = ['instance', 'recordIndex', 'plugins', '
 
 const SYMBOL_READS: readonly Source[] = [...RECORD_READS, 'modList'];
 
-function mcpServerOf({ instance, copyReads, archivedCopies, mEdit, symbols, problemsCaughtUp, statuses, deployment, standing: standingSources, pluginReads, pluginsShown, log }: OpenOptions): McpServer {
+function mcpServerOf({ instance, copyReads, archivedCopies, mEdit, symbols, problemsCaughtUp, statuses, deployment, standing: standingSources, pluginsShown, log }: OpenOptions): McpServer {
   const server = new McpServer({ name: 'modbench', version: '0' }, { instructions: INSTRUCTIONS });
-  const sources: Record<Exclude<Source, 'instance'>, (asked?: PluginsAsked) => readonly string[]> = {
+  const sources: Record<Source, (asked?: PluginsAsked) => Standing> = {
     ...standingSources,
-    recordIndex: () => (mEdit.recordIndexMayBeLate ? ['The record index may be late: this answer may predate a change.'] : []),
+    instance: () => ({ lines: instance.mayBeLate ? ['The instance may be late: this answer may predate a change to its files.'] : [] }),
+    recordIndex: () => ({ lines: mEdit.recordIndexMayBeLate ? ['The record index may be late: this answer may predate a change.'] : [] }),
   };
-  // Each read's state the tool reads, in one line as a view's message line says them (common.md, States, stories 2, 6
-  // and 11).
-  const instanceLines = (read: readonly Source[]): (string | undefined)[] => {
-    const plugins = read.includes('plugins') ? pluginReads() : { withRows: [], withoutRows: [] };
-    const statusReads = read.includes('modList') ? statuses.readStates() : [];
-    return [
-      instanceMessage(instance, plugins.withRows, [...statusReads, ...plugins.withoutRows]),
-      instance.mayBeLate ? 'The instance may be late: this answer may predate a change to its files.' : undefined,
-    ];
+  // The reads of every source the tool reads in one line, as a view's message line says them (common.md, States,
+  // stories 2 and 6), then each source's own lines.
+  const standingOf = (read: readonly Source[], asked?: PluginsAsked) => {
+    const standing = joinedStanding(read.map((source) => sources[source](asked)));
+    const message = read.includes('instance') ? instanceMessage(instance, standing) : readsMessage(standing);
+    return [...new Set([message, ...standing.lines ?? []])].filter((line) => line !== undefined);
   };
-  const linesOf = (read: readonly Source[], asked?: PluginsAsked) => (source: Source): readonly string[] =>
-    (source === 'instance' ? instanceLines(read).filter((line) => line !== undefined) : sources[source](asked));
-  const standingOf = (read: readonly Source[], asked?: PluginsAsked) => [...new Set(read.flatMap(linesOf(read, asked)))];
   const reading = (...read: Source[]) => () => standingOf(read);
   register(server, log, reading('instance'), { ...LIST_PROFILES, input: NO_INPUT }, () => LIST_PROFILES.of(currentValue(instance), deployment));
   for (const list of INSTANCE_LISTS) register(server, log, reading(...list.reads), list, (args) => list.of(currentValue(instance), args));

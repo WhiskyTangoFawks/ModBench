@@ -6,7 +6,8 @@ import { pluginAddressKey } from '../wire/pluginAddress';
 import { locationOf, type Segment } from './sourceText';
 import { mEditFailedLater, pluginFeed, type Asked, type PluginsAsked, type Position, type Feed } from './feedShape';
 import { tellingOnSurface, type Told } from '../drivingLib/tellingOnSurface';
-import { readsMessage } from '../drivingLib/readStateShown';
+import { standingMessage, type Standing } from '../drivingLib/readStateShown';
+import type { FailedReadLog } from '../ports/failedReadLog';
 import { keyOf, WHOLE_SET } from '../drivingLib/askedAgain';
 import { pluginReason, quotedPluginName } from '../wire/reasons';
 
@@ -22,12 +23,11 @@ export interface SourceProblemsDeps {
   ask: Pick<Asked, 'getPluginProblems' | 'onPluginChanged' | 'onAskedAgain'>;
   sourceFiles: SourceFilesOf;
   reporter: Pick<Reporter, 'report' | 'shownOnSurface'>;
+  failedReads: FailedReadLog;
   /** Replaces every problem published before. */
   publish: (problems: ProblemsByFile) => void;
   /** Says why the Problems panel shows the last good read; undefined when it shows the latest. */
   languageStatus: (text: string | undefined) => void;
-  /** Says why mEdit could not take the unsaved plugin source; undefined when it could. */
-  unsavedStatus: (text: string | undefined) => void;
 }
 
 const FIRST_LINE = { line: 0, character: 0 };
@@ -113,10 +113,9 @@ function nextHeld(held: Map<string, Contribution>, answered: Map<string, Contrib
 /** Publishes what mEdit answers is wrong in each compiled plugin's source. A plugin mEdit
  *  cannot answer for keeps the links it last had and takes the stops it now answers, and the
  *  language status says why. */
-export function feedSourceProblems(deps: SourceProblemsDeps): Feed {
-  const { client, reporter, publish, languageStatus, unsavedStatus } = deps;
+export function feedSourceProblems(deps: SourceProblemsDeps): Feed & { unsaved: () => Standing } {
+  const { client, reporter, failedReads, publish, languageStatus } = deps;
   const tellUnplaced = tellingOnSurface(reporter, 'warning');
-  const tellHandOver = tellingOnSurface(reporter, 'warning');
   let held = new Map<string, Contribution>();
   let unplacedHeld = new Map<string, Unplaced>();
   let published = false;
@@ -124,16 +123,14 @@ export function feedSourceProblems(deps: SourceProblemsDeps): Feed {
   // mEdit's read of a plugin that failed, and mEdit's last take of the unsaved source, leave the problems last read.
   const lastGood = (reasons: string[]) => reasons.map((reason) => mEditFailedLater(client, reason));
   const handOverStates = () => lastGood(handOverFailed === undefined ? [] : [handOverFailed]);
-  const status = (asked: PluginsAsked = () => true) => readsMessage([], [
+  const standing = (asked: PluginsAsked = () => true): Standing => ({ withoutRows: [
     ...feed.failed(asked), ...handOverStates(),
     ...lastGood([...unplacedHeld.values()].filter(({ plugin }) => asked(plugin)).map(({ plugin, why }) => pluginReason(plugin, why))),
-  ]);
-  const showStatus = () => { languageStatus(status()); };
+  ] });
+  const showStatus = () => { languageStatus(standingMessage(standing())); };
   const handedOver = (failure: WriteRefused | undefined) => {
-    const why = failure?.message;
-    tellHandOver(why === undefined ? [] : [{ key: 'handOver', message: 'The Problems panel shows what mEdit last took of the unsaved plugin source.', why }]);
-    handOverFailed = why;
-    unsavedStatus(readsMessage([], handOverStates()));
+    handOverFailed = failure?.message;
+    failedReads.told('handOver', 'what mEdit took of the unsaved plugin source', handOverStates()[0] ?? { kind: 'landed', late: false });
     showStatus();
   };
   const take = (answers: PluginProblems[], plugin: PluginAddress | undefined) => {
@@ -146,9 +143,9 @@ export function feedSourceProblems(deps: SourceProblemsDeps): Feed {
     tellUnplaced([...unplacedHeld.values()].flatMap(({ key, message, toTell }) => (toTell === undefined ? [] : [{ key, message, why: toTell }])));
   };
   const feed = pluginFeed({
-    client, ask: deps.ask, reporter, read: 'getPluginProblems', what: 'the problems of plugin source',
+    client, ask: deps.ask, failedReads, read: 'getPluginProblems', what: 'the problems of plugin source',
     query: (plugin, keys) => deps.ask.getPluginProblems(plugin, keys), take, changed: showStatus,
   });
   const offHandOver = client.onUnsavedHandOver(handedOver);
-  return { stop: () => { feed.stop(); offHandOver(); }, settled: feed.settled, status };
+  return { stop: () => { feed.stop(); offHandOver(); }, settled: feed.settled, standing, unsaved: () => ({ withoutRows: handOverStates() }) };
 }

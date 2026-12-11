@@ -569,8 +569,6 @@ export class Instance implements Subscription {
     } catch (err) {
       this.setLate(this.heardSinceRun());
       const failure = errorMessage(err);
-      // One line per reason: the failure is held until a read lands, so the same failure again is not new.
-      if (failure !== this.failure) this.options.log.error(`[instance] Failed to read the instance: ${failure}`);
       this.failure = failure;
       this.unread = { named: new Set(run.named), disk: run.disk };
       return { settled: this.notify(this.failureListeners, 'read-failure', (listener) => listener()), failed: new Error(failure) };

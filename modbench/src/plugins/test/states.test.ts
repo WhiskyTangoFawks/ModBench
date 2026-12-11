@@ -46,8 +46,8 @@ const AOfModA = { name: 'A.esp', origin: 'ModA' };
 const BOfModA = { name: 'B.esp', origin: 'ModA' };
 const B_FAILS = [pluginMetadataFixture(AOfModA), failedFirst('RACE parse', BOfModA)];
 const B_FAILS_LATER = [pluginMetadataFixture(AOfModA), failedLater('RACE parse', BOfModA)];
-const FAILED_B = { severity: 'error', message: 'Failed to read "B.esp" (ModA).', detail: 'RACE parse' };
-const FAILED_B_LATER = { severity: 'error', message: 'Failed to read "B.esp" (ModA), so it shows the last good read.', detail: 'RACE parse' };
+const FAILED_B = { severity: 'error', message: 'Failed to load "B.esp" (ModA).', detail: 'RACE parse' };
+const FAILED_B_LATER = { severity: 'warning', message: 'Showing the last good read of "B.esp" (ModA).', detail: 'RACE parse' };
 const OPENS = 'opens on modbench.pluginListTree';
 const HELD_IN_ANOTHER_WINDOW = { kind: 'heldElsewhere', message: 'This instance\'s index is open in another Modbench window.' } as const;
 const FAILED = (message: string) => ({ kind: 'failed', message }) as const;
@@ -69,7 +69,7 @@ function following() {
   const lines = (start: string) => made.output.filter((line) => line.startsWith(start));
   let release = (): void => undefined;
   return {
-    ...made, registered, reporter: made.reporter('loadOrder'),
+    ...made, registered, reporter: made.reporter('loadOrder'), read: made.reporter('read'),
     tell: async (holds?: Holds) => { if (holds === undefined) holdsNoLoadOrder(client); else holdsLoadOrder(client, holds); await settle(); },
     handOffs: () => lines('[loadOrder] applying reconciled load order to tree'),
     failures: () => lines('[loadOrder] Indexing failed'),
@@ -276,7 +276,7 @@ describe('the Plugins view\'s progress and rows follow the record index status, 
     await settle();
 
     const row = await made.item((await made.pluginRows())('B.esp'));
-    expect([row.description, made.reporter.shownFailures, made.handOffs()]).toEqual(['failed to read', [FAILED_B], []]);
+    expect([row.description, made.read.shownFailures, made.handOffs()]).toEqual(['failed to read', [FAILED_B], []]);
   });
 
   it('shows the failed read a tick names though the next tick lands before the answer', async () => {
@@ -548,7 +548,7 @@ describe('a reconcile that reached Ready, reported and then applied whoever star
     await made.tell(ready(1));
     await handedOver(made, 1);
 
-    expect([made.reporter.shownFailures, made.reporter.reports]).toEqual([[FAILED_B], []]);
+    expect([made.read.shownFailures, made.reporter.reports]).toEqual([[FAILED_B], []]);
   });
 
   it('tells a later read that failed as showing the last good read, and the first read that failed once its rows are gone', async () => {
@@ -556,16 +556,16 @@ describe('a reconcile that reached Ready, reported and then applied whoever star
     made.client.setQueryAnswer('getPlugins', B_FAILS_LATER);
     await made.tell(ready(1));
     await handedOver(made, 1);
-    const toldWhileRowsStood = [...made.reporter.shownFailures];
+    const toldWhileRowsStood = [...made.read.shownFailures];
     made.client.setQueryAnswer('getPlugins', B_FAILS);
 
     await made.tell(ready(2));
     await handedOver(made, 2);
 
-    expect([toldWhileRowsStood, made.reporter.shownFailures, made.reporter.reports]).toEqual([[FAILED_B_LATER], [FAILED_B_LATER, FAILED_B], []]);
+    expect([toldWhileRowsStood, made.read.shownFailures, made.reporter.reports]).toEqual([[FAILED_B_LATER], [FAILED_B_LATER, FAILED_B], []]);
   });
 
-  it('tells a later read that failed once, as it begins, however its reason changes', async () => {
+  it('tells a later read that failed again when its reason changes', async () => {
     const made = following();
     made.client.setQueryAnswer('getPlugins', B_FAILS_LATER);
     await made.tell(ready(1));
@@ -575,7 +575,7 @@ describe('a reconcile that reached Ready, reported and then applied whoever star
     await made.tell(ready(2));
     await handedOver(made, 2);
 
-    expect(made.reporter.shownFailures).toEqual([FAILED_B_LATER]);
+    expect(made.read.shownFailures).toEqual([FAILED_B_LATER, { ...FAILED_B_LATER, detail: 'RACE parse, further on' }]);
   });
 
   it('tells a failed read once across a refusal and the reconciles after it', async () => {
@@ -588,7 +588,7 @@ describe('a reconcile that reached Ready, reported and then applied whoever star
     await made.tell(ready(3));
     await handedOver(made, 2);
 
-    expect(made.reporter.shownFailures).toEqual([FAILED_B]);
+    expect(made.read.shownFailures).toEqual([FAILED_B]);
   });
 
   it.each<[string, PluginMetadata[], string]>([
@@ -674,7 +674,7 @@ describe('another window holds the record index (ADR-0010)', () => {
   ])('%s', async (_label, tell, lines) => {
     const facts = await over([[A], tell]);
 
-    expect(facts.plugins.standing.plugins()).toEqual(lines);
+    expect(facts.plugins.standing.plugins().lines).toEqual(lines);
   });
 });
 
@@ -760,7 +760,7 @@ describe('a read that failed (common.md, States, stories 2 and 6)', () => {
 
     await facts.reconciled([failing, failedFirst('RACE parse', B)], { diagnoses: REFUSED });
 
-    expect([facts.plugins.reads(), facts.plugins.standing.plugins()]).toEqual([{
+    expect(facts.plugins.standing.plugins()).toEqual({
       withRows: [
         { kind: 'failedLater', reason: '"A.esp" (SomeMod): Unexpected end at 12. Duplicate FormKey.', late: false },
         { kind: 'failedFirst', reason: 'RACE parse', late: false },
@@ -768,7 +768,8 @@ describe('a read that failed (common.md, States, stories 2 and 6)', () => {
       withoutRows: [
         { kind: 'landed', late: false }, { kind: 'failedLater', reason: `the malformed-plugin scan: ${SAID}`, late: false }, { kind: 'landed', late: false },
       ],
-    }, []]);
+      lines: [],
+    });
   });
 
   it('puts the instance read failure and every failed read under one prefix', async () => {
@@ -1059,7 +1060,7 @@ describe('the Plugins view\'s message line and name filter', () => {
       await sync.refuse(SYNC_REASON);
       await messageIs(`${NO_RECORD_MATCH} ${SYNC_MESSAGE}`, 'both messages');
 
-      expect(plugins.standing.plugins()).toEqual([SYNC_MESSAGE]);
+      expect(plugins.standing.plugins().lines).toEqual([SYNC_MESSAGE]);
     });
 
     it('says it beside the view\'s own message, and drops only its own once the sync lands', async () => {
@@ -1137,7 +1138,7 @@ describe('the message line takes the first message that holds (common.md, States
     it('hold the missing masterlist apart from the plugins\' own, the view\'s line saying it', async () => {
       const made = await withoutMasterlist();
 
-      expect([await made.settledMessage(), made.plugins.standing.plugins(), made.plugins.standing.sortingRules()]).toEqual([
+      expect([await made.settledMessage(), made.plugins.standing.plugins().lines, made.plugins.standing.sortingRules().lines]).toEqual([
         expect.stringMatching(/No masterlist/), [], [expect.stringMatching(/^No masterlist/)],
       ]);
     });
@@ -1146,7 +1147,7 @@ describe('the message line takes the first message that holds (common.md, States
       const made = scene(valueOf([]));
       await made.rows();
 
-      expect([await made.settledMessage(), made.plugins.standing.plugins()]).toEqual([NO_PLUGINS_MESSAGE, []]);
+      expect([await made.settledMessage(), made.plugins.standing.plugins().lines]).toEqual([NO_PLUGINS_MESSAGE, []]);
     });
 
     it('leave out the instance\'s last good read, which the instance says to the agent', async () => {
@@ -1155,7 +1156,7 @@ describe('the message line takes the first message that holds (common.md, States
 
       made.instance.fail('the modlist is unreadable');
 
-      expect([await made.settledMessage(), made.plugins.standing.plugins()]).toEqual(['Showing the last good read: the modlist is unreadable', []]);
+      expect([await made.settledMessage(), made.plugins.standing.plugins().lines]).toEqual(['Showing the last good read: the modlist is unreadable', []]);
     });
   });
 

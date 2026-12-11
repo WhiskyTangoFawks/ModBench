@@ -172,10 +172,11 @@ export class RecordTab {
     }
   }
 
-  /** The words above the grid for a read that failed with `reason`: the last good read's, once a read has
+  /** A read that failed with `reason`: its state, and the words above the grid, the last good read's once a read has
    *  landed (common.md, States, story 6); none before that, where the reason itself replaces the grid. */
-  lastGoodReadWhenFailed(reason: string): string | undefined {
-    return readsMessage([readStateOf({ sequence: this.sequence, readFailure: reason, mayBeLate: false }), ...this.heldReads], []);
+  whenFailed(reason: string): { state: ReadState; message: string | undefined } {
+    const state = readStateOf({ sequence: this.sequence, readFailure: reason, mayBeLate: false });
+    return { state, message: readsMessage({ withRows: [state, ...this.heldReads] }) };
   }
 
   /** An edit moved the plugin's record from `from` to `to`, which the tab shows: it reads `to` once

@@ -282,8 +282,7 @@ export class PluginsTreeProvider
   }
 
   standingMessage(): string | undefined {
-    const { withRows, withoutRows } = this.facts.rows.viewReads();
-    return messageLine(instanceMessage(this.instance, withRows, withoutRows), ...this.sortingRuleLines());
+    return messageLine(instanceMessage(this.instance, this.facts.rows.viewReads()), ...this.sortingRuleLines());
   }
 
   /** What the sorting rules say. */

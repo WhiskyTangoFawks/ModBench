@@ -1,11 +1,11 @@
 import type { MEditClient, PluginAddress, PluginFilePaths, PluginProblems } from '../client';
 import { askingOnChange, type ProblemsAsker } from '../drivingLib/problemsAsker';
 import { keyOf, WHOLE_SET, type Read } from '../drivingLib/askedAgain';
-import { tellingOnSurface } from '../drivingLib/tellingOnSurface';
 import { coalesced } from '../ports/coalesced';
 import { errorMessage } from '../ports/errorMessage';
 import { readStateOf, type ReadState } from '../ports/readState';
-import type { Reporter } from '../ports/reporter';
+import type { FailedReadLog } from '../ports/failedReadLog';
+import type { Standing } from '../drivingLib/readStateShown';
 import { pluginReason } from '../wire/reasons';
 import { failureReason, isNotYetAnswerable, isReadFailed, localFailure, type ReadFailed } from '../wire/readFailed';
 import { addNamed, type PluginRecords } from '../drivingLib/namedPlugins';
@@ -40,16 +40,16 @@ export function mergedFeeds(publishFile: (file: string, problems: readonly Probl
 /** Keeps the plugins a caller asks about: lines about each plugin name only those it keeps. */
 export type PluginsAsked = (plugin: PluginAddress) => boolean;
 
-/** `settled` resolves once every change heard has its answer published. `status` is the language status's text. It names
- *  only the plugins `asked` keeps, or all of them with no `asked`. A line about the whole source always stays. */
-export interface Feed { stop: () => void; settled: () => Promise<void>; status: (asked?: PluginsAsked) => string | undefined }
+/** `settled` resolves once every change heard has its answer published. `standing` is what the language status says. It
+ *  names only the plugins `asked` keeps, or all of them with no `asked`. A line about the whole source always stays. */
+export interface Feed { stop: () => void; settled: () => Promise<void>; standing: (asked?: PluginsAsked) => Standing }
 
 type Lateness = Pick<MEditClient, 'recordIndexMayBeLate' | 'onDidChangeRecordIndexMayBeLate'>;
 
 export interface PluginFeedDeps<A> {
   client: Lateness;
   ask: Pick<Asked, 'onPluginChanged' | 'onAskedAgain'>;
-  reporter: Pick<Reporter, 'report' | 'shownOnSurface'>;
+  failedReads: FailedReadLog;
   read: Read;
   /** What the read answers, for its Output lines. */
   what: string;
@@ -75,9 +75,9 @@ export const mEditFailedLater = (client: Pick<Lateness, 'recordIndexMayBeLate'>,
   readStateOf({ sequence: 1, readFailure, mayBeLate: client.recordIndexMayBeLate });
 
 /** Asks mEdit the whole set at the start and again on each change that names no plugin, and only the plugin a change
- *  names, holding those while the record index may be late. A failed ask's state is the read's, told once in the Output. */
+ *  names, holding those while the record index may be late. */
 export function pluginFeed<A>(deps: PluginFeedDeps<A>): PluginFeed {
-  const { client, ask, reporter, what } = deps;
+  const { client, ask, failedReads, what } = deps;
   const failures = new Map<string, Failure>();
   const landed = new Set<string>();
   const hasLanded = (target: string) => landed.has(WHOLE_SET) || landed.has(target);
@@ -86,19 +86,16 @@ export function pluginFeed<A>(deps: PluginFeedDeps<A>): PluginFeed {
     readStateOf({ sequence: hasLanded(target) ? 1 : 0, readFailure: reasonOf(failure), mayBeLate: client.recordIndexMayBeLate });
   const states = (asked: PluginsAsked = () => true) =>
     [...failures].filter(([, { plugin }]) => plugin === undefined || asked(plugin)).map(([target, failure]) => stateOf(target, failure));
-  const tell = tellingOnSurface(reporter, 'warning');
-  const tellFailures = () => {
-    tell([...failures].map(([target, failure]) => ({
-      key: target,
-      message: stateOf(target, failure).kind === 'failedFirst' ? `The Problems panel could not load ${what}.` : `The Problems panel shows the last good read of ${what}.`,
-      why: reasonOf(failure),
-    })));
+  const tell = (target: string) => {
+    const failure = failures.get(target);
+    failedReads.told(`${deps.read}\n${target}`, what, failure === undefined ? { kind: 'landed', late: false } : stateOf(target, failure));
   };
   const askOf = async (plugin?: PluginAddress, keys?: readonly string[]) => {
     const target = keyOf(plugin);
     const answer = await deps.query(plugin, keys).catch((error: unknown) => localFailure(errorMessage(error)));
+    const told = target === WHOLE_SET ? [target, ...failures.keys()] : [target];
     if (!isReadFailed(answer)) {
-      for (const failed of failures.keys()) if (target === WHOLE_SET || failed === target) failures.delete(failed);
+      for (const failed of told) failures.delete(failed);
       landed.add(target);
       deps.take(answer, plugin);
     } else if (isNotYetAnswerable(answer) && !hasLanded(target)) {
@@ -107,7 +104,7 @@ export function pluginFeed<A>(deps: PluginFeedDeps<A>): PluginFeed {
     } else {
       failures.set(target, { plugin, why: failureReason(answer) });
     }
-    tellFailures();
+    for (const each of told) tell(each);
     deps.changed();
   };
   let wholeWanted = true;

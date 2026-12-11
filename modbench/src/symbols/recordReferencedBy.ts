@@ -48,7 +48,7 @@ export function recordReferencedBy({ client, reporter, anchorOf, failedReads }: 
         return;
       }
       const list = String(++lists);
-      view.setInput(referencedByInput(title, anchor, () => readReferencedBy(client, formKey, list, reporter, failedReads)));
+      view.setInput(referencedByInput(title, anchor, () => readReferencedBy(client, formKey, list, failedReads)));
     });
   };
 }

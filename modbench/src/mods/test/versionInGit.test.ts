@@ -45,7 +45,7 @@ describe('the Mods view says the phase of a version in git fired from it', () =>
     const fired = run('modbench.mod.versionInGit', new AgentCall([{ kind: 'mod', name: 'Source mod Patch Mod' }], { commit: true, where: 'NewRepository' }));
 
     await settled(() => { expect(view.message).toBe('Version in git "Source mod Patch Mod"…'); });
-    expect(mods.standingLines()).toEqual([]);
+    expect(mods.standing().lines).toEqual([]);
     release();
     await fired;
     await settled(() => { expect(view.message).toBeUndefined(); });

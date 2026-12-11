@@ -10,7 +10,6 @@ import { failureReason, isReadFailed } from '../wire/readFailed';
 import { pluginCanBeEdited } from '../wire/pluginEditable';
 import { messageLine } from '../drivingLib/messageLine';
 import { pluginAddressKey } from '../wire/pluginAddress';
-import type { Reporter } from '../ports/reporter';
 
 function openCommand(row: { readonly argument: RecordArgument }): vscode.Command {
   return { command: 'modbench.record.open', title: 'Open Record', arguments: [{ argument: row.argument }] };
@@ -174,17 +173,17 @@ async function editabilityFromPlugins(client: Pick<MEditClient, 'getPlugins'>): 
 /** What references `target` in the active and compiled plugins, read once (editor-referenced-by.md, Asking, story 4).
  *  `list` tells this list from the others. A failed read: an error row and an Output line (common.md, States, story 2). */
 export async function readReferencedBy(
-  client: ReferencedByClient, target: string, list: string, reporter: Pick<Reporter, 'shownOnSurface'>, failedReads: FailedReadLog,
+  client: ReferencedByClient, target: string, list: string, failedReads: FailedReadLog,
 ): Promise<ReferencedByList> {
   const read = await client.getReferencesInActiveOrCompiledPlugins(target);
   const indexing = client.recordIndexMayBeLate ? INDEXING_MESSAGE : undefined;
   const key = `referenced-by ${target}`;
   if (isReadFailed(read)) {
     const reason = failureReason(read);
-    failedReads.failed(key, reason, () => { reporter.shownOnSurface('error', `Could not list what references ${target}.`, reason); });
+    failedReads.told(key, `what references ${target}`, { kind: 'failedFirst', reason, late: false });
     return { provider: new ReferencedByTreeProvider([new ErrorNode(reason)]), message: indexing };
   }
-  failedReads.landed(key);
+  failedReads.told(key, `what references ${target}`, { kind: 'landed', late: false });
   const conditionsOf = await editabilityFromPlugins(client);
   const found = groupBy(read, r => r.formKey).flatMap(copies => referrerOf(copies) ?? []);
   const containers = await containersAmong(client, found.flatMap(({ first, holdings }) => holdings

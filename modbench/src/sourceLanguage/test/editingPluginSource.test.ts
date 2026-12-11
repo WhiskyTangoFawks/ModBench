@@ -14,6 +14,7 @@ import { EMPTY_SNAPSHOT } from '../../test/support/fixtures';
 import { holdsLoadOrder, changeNamesPlugin } from '../../test/support/says';
 import { settled as until } from '../../test/support/eventually';
 import { isReadFailed, type ReadFailed } from '../../wire/readFailed';
+import { standingMessage } from '../../drivingLib/readStateShown';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { DATA_DIRECTORY_ORIGIN, type PluginAddress } from '../../wire/pluginAddress';
 
@@ -359,7 +360,7 @@ describe('the links a plugin source holds to missing records, in the Problems pa
 
     expect([...(await problems()).keys()]).toEqual([FILE]);
     expect(reporter.shownFailures).toEqual([
-      { severity: 'warning', message: 'The Problems panel shows the last good read of the problems of plugin source.', detail: 'mEdit did not answer in time.' },
+      { severity: 'warning', message: 'Showing the last good read of the problems of plugin source.', detail: 'mEdit did not answer in time.' },
     ]);
   });
 
@@ -461,7 +462,7 @@ describe('the links of plugin source, when mEdit cannot take the unsaved plugin 
 
     expect(status()).toBe(lastRead(CONNECTION_RESET.message));
     expect(reporter.shownFailures).toEqual([
-      { severity: 'warning', message: 'The Problems panel shows what mEdit last took of the unsaved plugin source.', detail: CONNECTION_RESET.message },
+      { severity: 'warning', message: 'Showing the last good read of what mEdit took of the unsaved plugin source.', detail: CONNECTION_RESET.message },
     ]);
   });
 
@@ -478,10 +479,10 @@ describe('the links of plugin source, when mEdit cannot take the unsaved plugin 
     const { client, language } = feed();
 
     client.settleHandOver(CONNECTION_RESET);
-    const whileRefused = language.unsavedSourceMessages();
+    const whileRefused = standingMessage(language.unsavedSource());
     client.settleHandOver(undefined);
 
-    expect([whileRefused, language.unsavedSourceMessages()]).toEqual([[lastRead(CONNECTION_RESET.message)], []]);
+    expect([whileRefused, standingMessage(language.unsavedSource())]).toEqual([lastRead(CONNECTION_RESET.message), undefined]);
   });
 
   it('gives no line for an ask of the Problems panel that failed', async () => {
@@ -491,7 +492,7 @@ describe('the links of plugin source, when mEdit cannot take the unsaved plugin 
     reconciledAgain(client);
     await until(() => { expect(status()).toContain('mEdit did not answer in time.'); });
 
-    expect(language.unsavedSourceMessages()).toEqual([]);
+    expect(standingMessage(language.unsavedSource())).toBeUndefined();
   });
 });
 
@@ -527,22 +528,19 @@ describe('the language status lines an agent reads, of the plugins it asks about
     client.setQueryAnswer('getPluginProblems', [PLUGIN, SAME_NAME].map((plugin) => ({ plugin, problems: [], failure: `${plugin.origin} unplaced` })));
     client.setQueryAnswer('getPluginFilePaths', [PLUGIN, SAME_NAME].map((plugin) => ({ plugin, paths: [], scripts: [], unread: [`${plugin.origin} unread`] })));
   } });
+  const ONLY_ASKED = 'Showing the last good read: "Refers.esp" (ReferringMod): ReferringMod unplaced. Some paths are not checked: "Refers.esp" (ReferringMod): ReferringMod unread';
 
   it.each([
-    ['name only the plugins asked about, apart from one of the same filename in another mod', ({ origin }: PluginAddress) => origin === PLUGIN.origin, [
-      'Showing the last good read: "Refers.esp" (ReferringMod): ReferringMod unplaced',
-      'Some paths are not checked: "Refers.esp" (ReferringMod): ReferringMod unread',
-    ]],
-    ['are absent when no plugin they name is asked about', () => false, []],
-    ['name every plugin when none is asked about by name', undefined, [
-      'Showing the last good read: "Refers.esp" (ReferringMod): ReferringMod unplaced; "Refers.esp" (OtherMod): OtherMod unplaced',
-      'Some paths are not checked: "Refers.esp" (ReferringMod): ReferringMod unread; "Refers.esp" (OtherMod): OtherMod unread',
-    ]],
-  ])('%s', async (_label, about, lines) => {
+    ['name only the plugins asked about, apart from one of the same filename in another mod', ({ origin }: PluginAddress) => origin === PLUGIN.origin, ONLY_ASKED],
+    ['are absent when no plugin they name is asked about', () => false, undefined],
+    ['name every plugin when none is asked about by name', undefined,
+      'Showing the last good read: "Refers.esp" (ReferringMod): ReferringMod unplaced; "Refers.esp" (OtherMod): OtherMod unplaced. ' +
+      'Some paths are not checked: "Refers.esp" (ReferringMod): ReferringMod unread; "Refers.esp" (OtherMod): OtherMod unread'],
+  ])('%s', async (_label, about, line) => {
     const { language, problems } = notes();
     await problems();
 
-    expect(language.messages(about)).toEqual(lines);
+    expect(standingMessage(language.standing(about))).toEqual(line);
   });
 
   it.each(['getPluginProblems', 'getPluginFilePaths'] as const)('name a failed %s of one plugin only when that plugin is asked about', async (query) => {
@@ -552,11 +550,8 @@ describe('the language status lines an agent reads, of the plugins it asks about
 
     client.change([{ plugin: SAME_NAME, keys: [REFERRER] }]);
 
-    await until(() => { expect(language.messages().join()).toContain('"Refers.esp" (OtherMod): mEdit did not answer in time'); });
-    expect(language.messages(({ origin }) => origin === PLUGIN.origin)).toEqual([
-      'Showing the last good read: "Refers.esp" (ReferringMod): ReferringMod unplaced',
-      'Some paths are not checked: "Refers.esp" (ReferringMod): ReferringMod unread',
-    ]);
+    await until(() => { expect(standingMessage(language.standing())).toContain('"Refers.esp" (OtherMod): mEdit did not answer in time'); });
+    expect(standingMessage(language.standing(({ origin }) => origin === PLUGIN.origin))).toEqual(ONLY_ASKED);
   });
 
   it('keep a line about the whole source, whatever the plugins asked about', async () => {
@@ -566,13 +561,13 @@ describe('the language status lines an agent reads, of the plugins it asks about
 
     reconciledAgain(client);
 
-    await until(() => { expect(language.messages(() => false)).toEqual(['Showing the last good read: mEdit did not answer in time.']); });
+    await until(() => { expect(standingMessage(language.standing(() => false))).toEqual('Showing the last good read: mEdit did not answer in time.'); });
   });
 });
 
 describe.each([
-  ['problems', 'getPluginProblems', LINKS_STATUS, 'The Problems panel could not load the problems of plugin source.'],
-  ['paths', 'getPluginFilePaths', PATHS_STATUS, 'The Problems panel could not load the paths plugin source names.'],
+  ['problems', 'getPluginProblems', LINKS_STATUS, 'Failed to load the problems of plugin source.'],
+  ['paths', 'getPluginFilePaths', PATHS_STATUS, 'Failed to load the paths plugin source names.'],
 ] as const)('a first read of plugin source\'s %s that fails (common.md, States, story 2; Reporting, row 1)', (_what, query, statusId, told) => {
   const failedFirst = () => sourceLanguageOver({ arrange: (client) => { client.setQueryFailureOnce(query, { failed: 'timed-out' }); } });
 
@@ -581,7 +576,7 @@ describe.each([
     await problems();
 
     expect([host.status(statusId), reporter.shownFailures]).toEqual([
-      'Failed to load: mEdit did not answer in time.', [{ severity: 'warning', message: told, detail: 'mEdit did not answer in time.' }],
+      'Failed to load: mEdit did not answer in time.', [{ severity: 'error', message: told, detail: 'mEdit did not answer in time.' }],
     ]);
   });
 
@@ -758,8 +753,7 @@ describe('the paths a plugin source names that nothing answers, in the Problems 
 
     const notEvery = 'The Problems panel does not check every path "Names.esp" (NamingMod) names.';
     expect([shown.size, reporter.shownFailures.map(({ message, detail }) => [message, detail]), status()]).toEqual([
-      1, [[notEvery, '000801:Names.esp: no schema'], [notEvery, 'TextureSet.json: stopped'],
-        ['The Problems panel shows the last good read of the paths "Names.esp" (NamingMod) names.', 'the source is unreadable']],
+      1, [[notEvery, '000801:Names.esp: no schema'], [notEvery, 'TextureSet.json: stopped']],
       'Showing the last good read: "Names.esp" (NamingMod): the source is unreadable. '
         + 'Some paths are not checked: "Names.esp" (NamingMod): 000801:Names.esp: no schema; "Names.esp" (NamingMod): TextureSet.json: stopped',
     ]);

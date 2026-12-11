@@ -222,25 +222,25 @@ describe('a record file\'s tab', () => {
     const client = fileClient();
     const why = `${FILE} declares no FormKey, so it is no record's document.`;
     client.setQueryFailure('getRecordOfFile', { failed: 'refused', refusal: why });
-    const { openFile, outputChannel } = makeEditor(client);
+    const { openFile } = makeEditor(client);
 
     const tab = await openFile(FILE);
 
     expect(pageGlobal(tab, 'mEditLoadError')).toEqual(`Failed to load: ${why}`);
     expect(pageGlobal(tab, 'mEditFormKey')).toBeUndefined();
-    expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${FILE}: ${why}`);
+    expect(reporter.shownOnSurface).toHaveBeenCalledWith('error', `Failed to load ${FILE}.`, why);
   });
 
   it('shows the empty panel, and no line in the Output, when mEdit refuses while a load order is on its way, then the record once it arrives', async () => {
     const client = fileClient();
     client.setQueryFailureOnce('getRecordOfFile', { failed: 'no-load-order', refusal: 'No load order has been received.' });
     client.setQueryAnswer('getRecordOfFile', holding(GUN));
-    const { openFile, outputChannel } = makeEditor(client);
+    const { openFile } = makeEditor(client);
 
     const tab = await openFile(FILE);
 
     expect(pageGlobal(tab, 'mEditLoadError')).toBeUndefined();
-    expect(outputChannel.warn).not.toHaveBeenCalled();
+    expect(reporter.shownOnSurface).not.toHaveBeenCalled();
 
     client.change(undefined);
 
@@ -252,12 +252,12 @@ describe('a record file\'s tab', () => {
     const client = fileClient();
     const refusal = { failed: 'no-load-order', refusal: 'No load order has been received.' } as const;
     client.setQueryFailure('getRecordOfFile', refusal);
-    const { openFile, outputChannel } = makeEditor(client);
+    const { openFile } = makeEditor(client);
 
     const tab = await openFile(FILE);
 
     expect(pageGlobal(tab, 'mEditLoadError')).toEqual(`Failed to load: ${refusal.refusal}`);
-    expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${FILE}: ${refusal.refusal}`);
+    expect(reporter.shownOnSurface).toHaveBeenCalledWith('error', `Failed to load ${FILE}.`, refusal.refusal);
   });
 
   it('empties the panel of an earlier failure when mEdit then refuses while a load order is on its way', async () => {

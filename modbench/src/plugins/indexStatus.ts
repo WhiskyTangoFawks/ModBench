@@ -1,8 +1,7 @@
 import type * as vscode from 'vscode';
 import { isMEditGone, type MEditClient } from '../client';
 import { isReadFailed } from '../wire/readFailed';
-import type { Reporter } from '../ports/reporter';
-import { tellingOnSurface, type Told } from '../drivingLib/tellingOnSurface';
+import type { FailedReadLog } from '../ports/failedReadLog';
 import { pluginAddressKey } from '../wire/pluginAddress';
 import { quotedPluginName } from '../wire/reasons';
 import type { PluginsViewProgress } from './pluginRowCommands';
@@ -39,7 +38,7 @@ interface IndexStatusDeps {
   statusBar: Pick<StatusBar, 'ready' | 'showMEditState'>;
   registerRepositories: () => void;
   log: (level: 'info' | 'warn' | 'error', msg: string) => void;
-  reporter: Pick<Reporter, 'report' | 'shownOnSurface'>;
+  failedReads: FailedReadLog;
 }
 
 // plugins.md, States 2–4 and 6: the record index status the stream carries drives the Plugins view,
@@ -48,21 +47,10 @@ interface IndexStatusDeps {
 export type FollowedNarrator = ReconcileNarrator & { hearNow(): Promise<void> };
 
 export function followIndexStatus(deps: IndexStatusDeps): { narrator: FollowedNarrator } & vscode.Disposable {
-  const { client, facts, progress, statusBar, registerRepositories, log, reporter } = deps;
-  // common.md, States, stories 2 and 6: a line in the Output for each failed read mEdit's answer says. A later read's
-  // is told once as it begins, as a document typed into fails again and again.
-  const tellFirst = tellingOnSurface(reporter, 'error');
-  const tellLater = tellingOnSurface(reporter, 'error');
-  let laterBegan = new Map<string, Told>();
+  const { client, facts, progress, statusBar, registerRepositories, log, failedReads } = deps;
+  // mEdit's read of each plugin (common.md, States, stories 2 and 6).
   const tellFailedReads = facts.onDidChange(() => {
-    const failed = facts.rows.failedReads();
-    tellFirst(failed.filter(({ later }) => !later).map(({ plugin, reason }) =>
-      ({ key: pluginAddressKey(plugin), message: `Failed to read ${quotedPluginName(plugin)}.`, why: reason })));
-    laterBegan = new Map(failed.filter(({ later }) => later).map(({ plugin, reason }) => {
-      const key = pluginAddressKey(plugin);
-      return [key, laterBegan.get(key) ?? { key, message: `Failed to read ${quotedPluginName(plugin)}, so it shows the last good read.`, why: reason }];
-    }));
-    tellLater([...laterBegan.values()]);
+    for (const { plugin, state } of facts.rows.pluginReads()) failedReads.told(`plugin ${pluginAddressKey(plugin)}`, quotedPluginName(plugin), state);
   });
   const narrator = createReconcileNarrator({
     showProgress: (until) => void progress.while(() => until),

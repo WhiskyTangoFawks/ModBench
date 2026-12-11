@@ -3,6 +3,8 @@ import { modbenchDiagnostic } from '../drivingLib/modbenchDiagnostic';
 import { commandLink } from '../drivingLib/quickFixes';
 import type { MEditClient } from '../client';
 import type { Reporter } from '../ports/reporter';
+import type { FailedReadLog } from '../ports/failedReadLog';
+import { joinedStanding, type Standing } from '../drivingLib/readStateShown';
 import { isPluginSourcePath, PLUGIN_SOURCE_GLOB } from '../instanceAdapter/instanceAdapter';
 import { heldText } from '../textDocuments/heldText';
 import { heldOrSavedText } from '../textDocuments/fileText';
@@ -19,6 +21,7 @@ import { feedWorkspaceNotice } from './workspaceNotice';
 interface SourceLanguageDeps extends Pick<SourceProblemsDeps, 'sourceFiles'> {
   instance: Pick<Instance, 'value' | 'subscribe'> | undefined;
   reporter: Pick<Reporter, 'shownOnSurface' | 'report'>;
+  failedReads: FailedReadLog;
   client: Pick<MEditClient, 'handUnsavedDocument' | 'getComparison'> & SourceProblemsDeps['client'] & PathProblemsDeps['client'];
   ask: SourceProblemsDeps['ask'] & PathProblemsDeps['ask'];
   /** What holds a path a plugin source names. */
@@ -50,10 +53,10 @@ function diagnosticOf({ message, start, end, clearing }: ProblemOnFile): vscode.
 }
 
 interface SourceLanguage extends vscode.Disposable {
-  /** The language status's lines, of only the plugins `asked` keeps (`Feed`). */
-  messages(asked?: PluginsAsked): string[];
-  /** The line that says mEdit could not take the unsaved plugin source: the one line a read of a record is qualified by. */
-  unsavedSourceMessages(): string[];
+  /** What the language status says, of only the plugins `asked` keeps (`Feed`). */
+  standing(asked?: PluginsAsked): Standing;
+  /** Whether mEdit took the unsaved plugin source: the one read a read of a record is qualified by. */
+  unsavedSource(): Standing;
   problemsCaughtUp(): Promise<void>;
 }
 
@@ -77,7 +80,7 @@ function languageStatusItem(id: string) {
   };
 }
 
-function sourceProblems(deps: SourceLanguageDeps): Pick<SourceLanguage, 'dispose' | 'messages' | 'unsavedSourceMessages' | 'problemsCaughtUp'> {
+function sourceProblems(deps: SourceLanguageDeps): Pick<SourceLanguage, 'dispose' | 'standing' | 'unsavedSource' | 'problemsCaughtUp'> {
   const collection = vscode.languages.createDiagnosticCollection('modbench-source');
   const feedOf = mergedFeeds((file, onFile) => {
     if (onFile.length === 0) collection.delete(vscode.Uri.file(file));
@@ -85,13 +88,13 @@ function sourceProblems(deps: SourceLanguageDeps): Pick<SourceLanguage, 'dispose
   });
   const linkStatus = languageStatusItem('modbench.sourceProblems');
   const pathStatus = languageStatusItem('modbench.sourcePaths');
-  let unsaved: string | undefined;
-  const feeds = [
-    feedSourceProblems({ ...deps, publish: feedOf('links'), languageStatus: linkStatus.show, unsavedStatus: (text) => { unsaved = text; } }),
-    feedPathProblems({ ...deps, paths: deps.pathStanding, readText: heldOrSavedText, publish: feedOf('paths'), languageStatus: pathStatus.show }),
-  ];
+  const links = feedSourceProblems({ ...deps, publish: feedOf('links'), languageStatus: linkStatus.show });
+  const feeds = [links, feedPathProblems({ ...deps, paths: deps.pathStanding, readText: heldOrSavedText, publish: feedOf('paths'), languageStatus: pathStatus.show })];
   const disposable = new vscode.Disposable(() => { for (const { stop } of feeds) stop(); collection.dispose(); linkStatus.dispose(); pathStatus.dispose(); });
-  return { dispose: () => { disposable.dispose(); }, problemsCaughtUp: async () => { await Promise.all(feeds.map(({ settled }) => settled())); }, messages: (asked) => feeds.flatMap(({ status }) => status(asked) ?? []), unsavedSourceMessages: () => (unsaved === undefined ? [] : [unsaved]) };
+  return {
+    dispose: () => { disposable.dispose(); }, problemsCaughtUp: async () => { await Promise.all(feeds.map(({ settled }) => settled())); },
+    standing: (asked) => joinedStanding(feeds.map(({ standing }) => standing(asked))), unsavedSource: links.unsaved,
+  };
 }
 
 export function createSourceLanguage(deps: SourceLanguageDeps): SourceLanguage {
@@ -101,5 +104,5 @@ export function createSourceLanguage(deps: SourceLanguageDeps): SourceLanguage {
     handUnsavedPluginSource(deps.client, isPluginSourcePath),
     registerEnumCompletion(deps), problems, workspaceNotice(deps.instance), ...entryPoints,
   );
-  return { dispose: () => { disposable.dispose(); }, messages: (asked) => problems.messages(asked), unsavedSourceMessages: () => problems.unsavedSourceMessages(), problemsCaughtUp: () => problems.problemsCaughtUp() };
+  return { dispose: () => { disposable.dispose(); }, standing: (asked) => problems.standing(asked), unsavedSource: () => problems.unsavedSource(), problemsCaughtUp: () => problems.problemsCaughtUp() };
 }

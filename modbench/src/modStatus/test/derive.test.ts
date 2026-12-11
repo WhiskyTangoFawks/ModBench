@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { join } from 'node:path';
 import type { ModFolder } from '../../instanceAdapter/instanceAdapter';
 import { ModStatuses, type StatusSource } from '../modStatuses';
-import { state, folderOf, folder, valueOf, instance, hashEntries, statusesLogging, told } from './modStatusScene';
+import { state, folderOf, folder, valueOf, instance, hashEntries, statusesLogging, told, readsLogged } from './modStatusScene';
 
 describe('Mod status (mod-status trace)', () => {
   it('derives no status while the instance holds no repository', async () => {
@@ -162,7 +162,7 @@ describe('Mod status (mod-status trace)', () => {
       let gitFails = true;
       const statuses = new ModStatuses({
         ...instance, foldersHeldWhole: (folders) => (gitFails ? Promise.reject(new Error('git is gone')) : instance.foldersHeldWhole(folders)),
-      }, (line) => { state.logged.push(line); }, hashEntries);
+      }, readsLogged(), hashEntries);
       const value = valueOf([{ kind: 'mod', name: 'A' }, { kind: 'mod', name: 'B' }], [folder('mod', 'A', a), folder('mod', 'B', b)]);
       statuses.derive(value);
       await statuses.current();

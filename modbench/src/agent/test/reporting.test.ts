@@ -76,8 +76,8 @@ describe('the agent server, given an instance value', () => {
 
   describe('the standing lines it answers beside', () => {
     const EVERY_SOURCE = {
-      plugins: () => ['the game folder was not found'], sortingRules: () => ['No masterlist'],
-      modList: () => ['modlist.txt is not synced'], sourceLanguage: () => ['a source problem'], unsavedSource: () => ['the unsaved plugin source was not taken'],
+      plugins: () => ({ lines: ['the game folder was not found'] }), sortingRules: () => ({ lines: ['No masterlist'] }),
+      modList: () => ({ lines: ['modlist.txt is not synced'] }), sourceLanguage: () => ({ lines: ['a source problem'] }), unsavedSource: () => ({ lines: ['the unsaved plugin source was not taken'] }),
     };
     const LAST_GOOD_READ = 'Showing the last good read: the modlist is unreadable';
     const blocksOf = async (client: Awaited<ReturnType<typeof clientOf>>['client'], tool: string) =>
@@ -87,7 +87,7 @@ describe('the agent server, given an instance value', () => {
       let said = ['modlist.txt is not synced'];
       const instance = new FakeInstance(VALUE);
       instance.fail('the modlist is unreadable');
-      const { client } = await clientOf(instance, undefined, undefined, { ...NO_STANDING, modList: () => said });
+      const { client } = await clientOf(instance, undefined, undefined, { ...NO_STANDING, modList: () => ({ lines: said }) });
 
       expect(await blocksOf(client, 'list_mods')).toEqual([LAST_GOOD_READ, 'modlist.txt is not synced']);
 
@@ -136,7 +136,7 @@ describe('the agent server, given an instance value', () => {
     it('say a line two sources raise once', async () => {
       const instance = new FakeInstance(VALUE);
       instance.fail('the modlist is unreadable');
-      const { client } = await clientOf(instance, undefined, undefined, { ...NO_STANDING, modList: () => [LAST_GOOD_READ] });
+      const { client } = await clientOf(instance, undefined, undefined, { ...NO_STANDING, modList: () => ({ lines: [LAST_GOOD_READ] }) });
 
       expect(await blocksOf(client, 'list_mods')).toEqual([LAST_GOOD_READ]);
     });

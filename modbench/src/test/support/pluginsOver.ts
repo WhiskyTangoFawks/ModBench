@@ -21,6 +21,8 @@ import { recordingReporter, scriptedDialog, type RecordingReporter } from './sur
 import { pluginArgumentOf } from '../../drivingLib/argument';
 import { pluginAddressKey } from '../../wire/pluginAddress';
 import { host, ThemeIcon } from './vscodeHost';
+import { failedReadLog } from '../../ports/failedReadLog';
+import { failedReadLine } from '../../drivingLib/readStateShown';
 
 type Deps = Parameters<typeof createPlugins>[0];
 type InstanceDeps = Parameters<ReturnType<typeof createPlugins>['onInstance']>[0];
@@ -70,7 +72,7 @@ export function pluginsOver({
     show: () => { revealed += 1; },
   };
   const plugins = createPlugins({
-    client, facts: instance, channel, reporterFor, registerRepositories: () => Promise.resolve(), ask: scriptedDialog(),
+    client, facts: instance, channel, reporterFor, failedReads: failedReadLog(failedReadLine(reporterFor('read'))), registerRepositories: () => Promise.resolve(), ask: scriptedDialog(),
     sourceEditing: { applyWorkspaceChanges: () => Promise.resolve(), oneAtATime: (job) => job(), refreshSourceControlFor: () => undefined },
     ...over,
   });

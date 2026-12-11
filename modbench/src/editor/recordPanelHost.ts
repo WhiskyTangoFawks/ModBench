@@ -190,7 +190,7 @@ export class RecordEditorProvider implements vscode.CustomTextEditorProvider {
           return;
         }
         const reason = failureReason(failure);
-        this.deps.routerDeps.failedReads.failed(fsPath, reason, () => { this.deps.routerDeps.channel.warn(`Failed to read ${fsPath}: ${reason}`); });
+        this.deps.routerDeps.failedReads.told(fsPath, fsPath, { kind: 'failedFirst', reason, late: false });
         if (reason === shownReason) return;
         shownReason = reason;
         showWebviewPage(panel.webview, this.deps.context.extensionUri, { script: WEBVIEW_SCRIPTS.RECORD_PANEL, globals: { mEditLoadError: failedToLoad(reason) } satisfies RecordPageGlobals });
@@ -202,7 +202,7 @@ export class RecordEditorProvider implements vscode.CustomTextEditorProvider {
           fail(record);
           return;
         }
-        this.deps.routerDeps.failedReads.landed(fsPath);
+        this.deps.routerDeps.failedReads.told(fsPath, fsPath, { kind: 'landed', late: false });
         if (record === null) {
           await this.reopenAsText(tab);
           return;

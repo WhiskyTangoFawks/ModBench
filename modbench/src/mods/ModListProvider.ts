@@ -332,7 +332,7 @@ export class ModListProvider
   }
 
   standingMessage(): string | undefined {
-    return instanceMessage(this.instance, [], this.statuses.readStates());
+    return instanceMessage(this.instance, { withoutRows: this.statuses.readStates() });
   }
 
   // No stable API names the focused row. VS Code appends the row a click selects to the selection

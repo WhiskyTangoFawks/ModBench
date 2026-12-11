@@ -59,7 +59,7 @@ const text = (body: string): SortingRuleFile => ({ path: '/i/f.yaml', kind: 'tex
 const absent: SortingRuleFile = { path: '/i/f.yaml', kind: 'absent' };
 
 const ruleFileLinesOf = (parts: Partial<SortingRuleFiles>) =>
-  pluginsOver({ value: instanceValueFixture({ sortingRuleFiles: { masterlist: text('plugins: []\n'), prelude: absent, userlist: absent, ...parts } }) }).plugins.standing.sortingRules();
+  pluginsOver({ value: instanceValueFixture({ sortingRuleFiles: { masterlist: text('plugins: []\n'), prelude: absent, userlist: absent, ...parts } }) }).plugins.standing.sortingRules().lines;
 
 describe('the sorting rules, read again (ADR-0029, Consequences, bullet 4)', () => {
   it('reads the rule files again only for a change that names them', async () => {
