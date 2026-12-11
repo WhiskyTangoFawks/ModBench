@@ -9,7 +9,6 @@ describe('Mod status (mod-status trace)', () => {
 
   describe('the files a package holds, by bytes or by name (publishing.md, What ships, story 2)', () => {
     const PACKAGE = file('S.7z');
-    const VANILLA = 'VmFuaWxsYUE=';
     beforeEach(() => {
       state.hashingContents = true;
       state.downloads = new Map([['S.7z', { hash: PACKAGE.hash, entries: [{ path: 'copied.json', hash: 'same' }, { path: 'Data/Plugin.esp', hash: 'author' }] }]]);
@@ -40,14 +39,15 @@ describe('Mod status (mod-status trace)', () => {
 
       expect(state.asked).toEqual(['ModA']);
     });
-    it('holds a source mod\'s file the game holds, found through its mod folder where its source folder\'s layout differs', async () => {
+    it('holds a source mod\'s file whose bytes the game holds, which its source folder\'s manifest names as a game file wherever its layout keeps it', async () => {
+      const VANILLA = 'VmFuaWxsYUE=';
       const mod = await folderOf('ModA', { 'plugin.esp': VANILLA });
-      await writeManifestIn(mod, { ...EMPTY, files: new Map([['plugin.esp', VANILLA]]) });
+      await writeManifestIn(mod, EMPTY);
       const source = join(state.root, 'source', 'ModA');
       await mkdir(source, { recursive: true });
       await writeManifestIn(source, { ...EMPTY, packages: [{ kind: 'gameFolder' }], files: new Map([['Plugins/plugin.esp', VANILLA]]) });
       state.place = { root: '/game', depots: [], depotProblems: [], depotDownloads: NO_DEPOT_DOWNLOAD };
-      state.gameFilesTaken = new Map([['ModA', { gameFiles: [{ root: '/game', path: 'Data/plugin.esp', hash: VANILLA, pathInFolder: 'plugin.esp' }], notes: [], unreadable: {} }]]);
+      state.gameFiles = [{ root: '/game', path: 'Data/Plugin.esp', hash: VANILLA }];
       const statuses = statusesLogging();
 
       statuses.derive(valueOf([{ kind: 'mod', name: 'ModA' }], [folder('mod', 'ModA', mod)], { paths: { downloadsDir: '/downloads', sourceDirs: new Map([['ModA', source]]) } }));

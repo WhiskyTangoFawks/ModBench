@@ -16,7 +16,8 @@ import { filesHeldByGit } from '../filesHeldByGit';
 import { folderValueOver, modValueOver, unheldFolderValueOver } from '../modValue';
 import { mo2Context } from './contextOver';
 import { mo2Landing } from './mo2Landing';
-import { mo2GameFiles, mo2Repository } from './mo2Repository';
+import { mo2Repository } from './mo2Repository';
+import { gameFolderFiles } from '../gameFolder/gameFiles';
 import { mo2Submodules, sourceModLinesFollowed } from './mo2Submodules';
 import { mo2PathTokens, pathTokensFollowed, unfilteredShown } from './mo2PathTokens';
 import { mo2PluginRename } from './mo2PluginRename';
@@ -94,7 +95,7 @@ export function mo2InstanceAdapter(options: Mo2InstanceOptions, publisherFile: C
     gameFolderOverlapping: async (folder) => overlappedGameRoot(await gameFolder(), folder),
     nonSteamPrefix: (folder) => nonSteamPrefixRunning(steamRootOn(machine), folder),
     gamePlace: async () => gamePlaceOf(await gameFolder(), await context.resolveSteamGame((await source.settings()).gameRelease)),
-    ...mo2Reads(context, source), ...mo2Installation(context, hashes), ...mo2Changes(context, source), ...mo2ModOrder(context), ...mo2OriginFiles(context), originHoldsFile, ...mo2PluginReferences(context, planRename), ...mo2EntryReferences(context, source), ...mo2RenamedSymbol(context), ...mo2Landing(context, installationFileReader, source, fomodEngine), ...mo2Repository(context, publisherFile), ...mo2GameFiles(context, hashes, deployedPath), ...mo2Submodules(context), ...mo2PathTokens(context, gameFolder, publisherFile),
+    ...mo2Reads(context, source), ...mo2Installation(context, hashes), ...mo2Changes(context, source), ...mo2ModOrder(context), ...mo2OriginFiles(context), originHoldsFile, ...mo2PluginReferences(context, planRename), ...mo2EntryReferences(context, source), ...mo2RenamedSymbol(context), ...mo2Landing(context, installationFileReader, source, fomodEngine), ...mo2Repository(context, publisherFile), ...gameFolderFiles(hashes), ...mo2Submodules(context), ...mo2PathTokens(context, gameFolder, publisherFile),
     ...packageFilesWriter(hashIndexDir(instanceRoot), installationFileReader),
     ...dataFileReads(gameFolder),
     originFileHash: hashes.originFileHash,
@@ -106,7 +107,7 @@ export function mo2InstanceAdapter(options: Mo2InstanceOptions, publisherFile: C
     filesHeldByGit: (folders) => filesHeldByGit(instanceRoot, folders),
     unheldFolderValue: async (folder) => unheldFolderValueOver(adapter, (await filesHeldByGit(instanceRoot, [folder])).get(folder) ?? [], folder),
     ...buildFolders,
-    modValue: (folder, asked, heldByGit, source) => modValueOver(adapter, folder, asked, heldByGit, source),
+    modValue: (folder, asked, heldByGit) => modValueOver(adapter, folder, asked, heldByGit),
     subscribe: (listener) => context.watch.subscribe(listener),
   };
   return adapter;

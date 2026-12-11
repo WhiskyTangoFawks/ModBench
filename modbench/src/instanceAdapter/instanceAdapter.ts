@@ -14,7 +14,6 @@ import type { FomodMove, FomodState, ReleaseImage } from '../wire/fomodPage';
 import type { FolderRefusal } from './foldersRefused';
 import type { FileStamp } from '../repositoriesLib/stampedReads';
 import type { FolderValue, PackagesAsked, Read, StatusValues, SteamHold } from '../repositoriesLib/statusValues';
-import type { SourceFolder } from './sourceGameFiles';
 import type { DataFileReads } from './gameFolder/dataFileReads';
 import type { ProgramVersions } from './gameFolder/programVersions';
 import type { NonSteamPrefix } from './gameFolder/steamPrefix';
@@ -27,7 +26,6 @@ export type { ProgramVersion, ProgramVersions } from './gameFolder/programVersio
 export type { PluginEntry } from '../loadOrderFileCodec/pluginsText';
 export { dataFolderFile } from './gameFolder/dataFolder';
 export type { Depot } from './gameFolder/steamAppManifest';
-export { gameFilesThrough, type BuiltModFolder, type SourceFolder } from './sourceGameFiles';
 
 export type { InstallationFileReader } from './fileContents/installationFileReader';
 export { INSTALLATION_FILE_EXTENSIONS, isInstallationFileName } from './fileContents/installationFileNames';
@@ -514,21 +512,10 @@ export interface GameFile {
   readonly steam?: SteamHold;
 }
 
-export interface GameFileTaken extends GameFile {
-  readonly pathInFolder: string;
-}
-
-interface GameFilesRead {
+/** Every file the game holds, and why a folder that may hold more could not be read. */
+export interface GameFilesRead {
   readonly files: readonly GameFile[];
-  readonly unreadable: Readonly<Record<string, string>>;
-}
-
-// The game files a mod's files take, each entry its folder's listing skipped, and by a file's path in the folder, why a
-// folder that may hold more of its game files could not be read.
-interface GameFilesTaken {
-  readonly gameFiles: readonly GameFileTaken[];
-  readonly notes: readonly string[];
-  readonly unreadable: Readonly<Record<string, string>>;
+  readonly unreadable?: string;
 }
 
 /** Where a package holds a file's bytes: an entry, by its path inside a downloaded file, or a game file, by its path under a
@@ -831,12 +818,9 @@ export interface InstanceAdapter extends DataFileReads {
   writeModMetadata(mod: string, metadata: ModMetadata, trash: MoveToTrash): Promise<void>;
   /** The files in every mod's folder where the mod manager keeps its metadata, by path in it, which no build makes. */
   readonly metadataFilesInModFolder: readonly string[];
-  /** The game files of `place`, in its game folder, Steam install and depot downloads, at `paths`, each with its hash. A path
-   *  a folder could not read is `unreadable`, with why, beside the files the others hold. */
-  gameFiles(place: GamePlace, paths: readonly string[]): Promise<GameFilesRead>;
-  /** The game files of `place` that the files below `folder` may be: a mod's file where deploy puts it, any other at its own path.
-   *  `paths`: the files asked for; else every file the folder holds. */
-  gameFilesTakenBy(place: GamePlace, folder: string, paths?: readonly string[]): Promise<GameFilesTaken>;
+  /** Every file of `place`'s game folder, Steam install and depot downloads, hashed. A link in the game folder or the install
+   *  is a deployed file, so none of them. */
+  gameFiles(place: GamePlace): Promise<GameFilesRead>;
   /** Writes the instance repository's ignore list: a whitelist of what the repository holds, after the lines of an ignore
    *  list already there. Answers the call that takes back what it wrote. */
   writeIgnoreList(): Promise<() => Promise<void>>;
@@ -896,8 +880,8 @@ export interface InstanceAdapter extends DataFileReads {
    *  or through a symlink, unless the folder is a repository. */
   filesHeldByGit(folders: readonly string[]): Promise<ReadonlyMap<string, readonly string[]>>;
   /** What the status of the mod whose files `folder` holds reads of the instance, for the packages `asked`, less the
-   *  files git holds there. The game files of `source`'s files are asked too, found through the folder it builds. */
-  modValue(folder: string, asked: PackagesAsked | undefined, heldByGit: readonly string[], source?: SourceFolder): Promise<StatusValues>;
+   *  files git holds there. */
+  modValue(folder: string, asked: PackagesAsked | undefined, heldByGit: readonly string[]): Promise<StatusValues>;
   /** The path a folder holds the file at `path` at, while `exclude` names the paths the modlist excludes. */
   pathInFolder(path: string, exclude: readonly string[]): string;
   /** The file's own path, without the mark the manager reads as excluded, which a manifest's path never carries. */

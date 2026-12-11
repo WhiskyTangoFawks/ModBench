@@ -44,8 +44,7 @@ const NOT_FINISHED = 'was not finished: the restore was cancelled. Restoring it 
 const holding = (files: Record<string, string | null>): Manifest['files'] => new Map(Object.entries(files));
 const fromTheZip = (files: Record<string, string>, over: Partial<Manifest> = {}): Manifest => ({ ...EMPTY, packages: [MOD_7Z], files: holding(files), ...over });
 const read = <T>(answer: T): FileRead<T> => ({ kind: 'read', answer });
-const takenFromTheGame = (...files: [string, string, string, string?][]): InstanceAnswers['gameFilesTaken'] =>
-  new Map([['ModA', { gameFiles: files.map(([path, hash, pathInFolder, root = '/game']) => ({ root, path, hash, pathInFolder })), notes: [], unreadable: {} }]]);
+const gameHolds = (path: string, hash: string, root = '/game'): InstanceAnswers => ({ gameFiles: [{ root, path, hash }] });
 
 let root: string;
 let modsDir: string;
@@ -224,18 +223,18 @@ describe('restore from manifest', () => {
     const takingFromTheGame = (answers: InstanceAnswers) =>
       over({ manifests: { ModA: { ...EMPTY, packages: [{ kind: 'gameFolder' }], files: holding({ 'a.nif': HA }) } }, answers });
 
-    it('writes the game file the folder\'s file may be, with the bytes its manifest records', async () => {
-      const { restore, fake } = await takingFromTheGame({ gameFilesTaken: takenFromTheGame(['Data/A.nif', HA, 'a.nif']) });
+    it('writes the game file that holds the bytes its manifest records, wherever the game holds it', async () => {
+      const { restore, fake } = await takingFromTheGame(gameHolds('Data/Meshes/A.nif', HA));
 
       await restore(['ModA']);
 
       expect(writes(fake.calls)).toEqual([
-        { verb: 'writeFilesIn', folder: folderOf('ModA'), files: [{ path: 'a.nif', from: { kind: 'gameFile', root: '/game', path: 'Data/A.nif' } }] },
+        { verb: 'writeFilesIn', folder: folderOf('ModA'), files: [{ path: 'a.nif', from: { kind: 'gameFile', root: '/game', path: 'Data/Meshes/A.nif' } }] },
       ]);
     });
 
     it('writes the file from the folder of the game place that holds it', async () => {
-      const { restore, fake } = await takingFromTheGame({ gameFilesTaken: takenFromTheGame(['Data/A.nif', HA, 'a.nif', '/steam']) });
+      const { restore, fake } = await takingFromTheGame(gameHolds('Data/A.nif', HA, '/steam'));
 
       await restore(['ModA']);
 
@@ -247,13 +246,13 @@ describe('restore from manifest', () => {
     it.each<[string, [string, string][], unknown]>([
       ['takes each file from the folder that holds its bytes', [['a.nif', HA], ['b.nif', HB]], { landed: [{ mod: 'ModA', written: ['a.nif', 'b.nif'], namedByNoLine: [] }], refused: [] }],
       ['is skipped, naming why of each file no folder it read holds the bytes of', [], {
-        landed: [], refused: [{ item: 'ModA', reason: "was skipped: no package it names holds the bytes of 'a.nif'; a folder that may hold the game file of 'b.nif' could not be read: EACCES." }],
+        landed: [], refused: [{ item: 'ModA', reason: "was skipped: a folder that may hold the game file of 'a.nif' could not be read: EACCES; a folder that may hold the game file of 'b.nif' could not be read: EACCES." }],
       }],
     ])('%s, though a folder that may hold one could not be read', async (_case, held, expected) => {
-      const gameFiles = held.map(([path, hash]) => ({ root: '/game', path: `Data/${path}`, hash, pathInFolder: path }));
+      const gameFiles = held.map(([path, hash]) => ({ root: '/game', path: `Data/${path}`, hash }));
       const { restore } = await over({
         manifests: { ModA: { ...EMPTY, packages: [{ kind: 'gameFolder' }], files: holding({ 'a.nif': HA, 'b.nif': HB }) } },
-        answers: { gameFilesTaken: new Map([['ModA', { gameFiles, notes: [], unreadable: { 'b.nif': 'EACCES' } }]]) },
+        answers: { gameFiles, unreadableGameFiles: 'EACCES' },
       });
 
       const { landed, refused } = await restore(['ModA']);
@@ -477,7 +476,7 @@ describe('restore from manifest', () => {
   });
 
   describe('a source mod with a remote', () => {
-    const source = (): string => join(root, 'source', 'ModA source');
+    const source = (): string => join(root, 'source', 'ModA');
     const pinned = (): { folder: string; pin: string; branch: string } => ({ folder: source(), pin: 'abc', branch: 'main' });
     const BUILT = { mod: 'ModA', compiled: [], refused: [], archivesRefused: [], made: ['a.esp', 'b.nif'] };
     const BUILT_AND_SWAPPED = ['build', 'beginOwnWrite', 'endOwnWrite'];
@@ -544,10 +543,10 @@ describe('restore from manifest', () => {
         expect([client.calls.map(({ method }) => method), outcome.refused]).toEqual([['cloneSubmodules', ...BUILT_AND_SWAPPED], []]);
       });
 
-      const gameFileLaidOut = { manifest: { ...EMPTY, packages: [{ kind: 'gameFolder' } as const], files: holding({ 'assets/x.nif': HA }) }, files: {}, heldByGit: [], modFiles: { 'x.nif': HA } };
+      const gameFileLaidOut = { manifest: { ...EMPTY, packages: [{ kind: 'gameFolder' } as const], files: holding({ 'assets/x.nif': HA }) }, files: {}, heldByGit: [] };
 
-      it('writes a game file its manifest names at the layout\'s path from the game folder, as the mod folder holds it', async () => {
-        const { restore, fake } = await sourceMod({ gameFilesTaken: takenFromTheGame(['Data/x.nif', HA, 'x.nif']) }, [], gameFileLaidOut);
+      it('writes a game file its manifest names from the game file that holds its bytes, at its own path', async () => {
+        const { restore, fake } = await sourceMod(gameHolds('Data/x.nif', HA), [], gameFileLaidOut);
 
         await restore(['ModA']);
 
@@ -556,8 +555,8 @@ describe('restore from manifest', () => {
         ]);
       });
 
-      it('is skipped, naming why at the layout\'s path, when a folder that may hold a game file the mod folder holds could not be read', async () => {
-        const { restore } = await sourceMod({ gameFilesTaken: new Map([['ModA', { gameFiles: [], notes: [], unreadable: { 'x.nif': 'EACCES' } }]]) }, [], gameFileLaidOut);
+      it('is skipped, naming why, when a folder that may hold a game file its manifest names could not be read', async () => {
+        const { restore } = await sourceMod({ unreadableGameFiles: 'EACCES' }, [], gameFileLaidOut);
 
         const { refused } = await restore(['ModA']);
 
@@ -565,11 +564,12 @@ describe('restore from manifest', () => {
       });
 
       it.each([
-        ['sends to the trash', 'names the game folder', () => ({ ...gameFileLaidOut, files: { 'assets/x.nif': HA } }), () => [{ verb: 'trashFilesIn', folder: source(), paths: ['meshes/vanilla.nif'] }]],
+        ['sends to the trash', 'names the game folder', () => ({ ...gameFileLaidOut, files: { 'assets/x.nif': HA } }), () => [{ verb: 'trashFilesIn', folder: source(), paths: ['vanilla.nif'] }]],
         ['leaves alone', 'names no game folder', () => ({ ...sourceHolds, files: { 'a.nif': HA } }), () => []],
-      ])('%s a file no line names in its source folder whose bytes its mod folder holds at a path the game yields, when its manifest %s (The manifest, story 13)', async (_does, _names, holds, trashed) => {
-        const { restore, fake } = await sourceMod({ gameFilesTaken: takenFromTheGame(['Data/vanilla.nif', HC, 'vanilla.nif']) }, [], {
-          ...holds(), files: { ...holds().files, 'meshes/vanilla.nif': EDITED, 'vanilla.nif': 'V', 'junk.txt': 'J' }, modFiles: { 'vanilla.nif': EDITED },
+      ])('%s a file no line names in its source folder whose bytes the game yields, when its manifest %s (The manifest, story 13)', async (_does, _names, holds, trashed) => {
+        const VANILLA = 'VVVVVVVVVVA=';
+        const { restore, fake } = await sourceMod(gameHolds('Data/vanilla.nif', VANILLA), [], {
+          ...holds(), files: { ...holds().files, 'vanilla.nif': VANILLA, 'junk.txt': 'J' },
         });
 
         await restore(['ModA']);
@@ -582,11 +582,11 @@ describe('restore from manifest', () => {
 
       it.each([
         ['the game folder its manifest names is not found', {}, ({ deps }: Arranged) => Object.assign(deps.adapter, { gamePlace: () => Promise.resolve(undefined) }), 'was skipped: the game folder was not found.'],
-        ['a folder that may hold its game file cannot be read', { 'junk.txt': 'EACCES' }, () => undefined, "was skipped: a folder that may hold the game file of 'junk.txt' could not be read: EACCES."],
+        ['a folder that may hold its game file cannot be read', { unreadableGameFiles: 'EACCES' }, () => undefined, "was skipped: a folder that may hold the game file of 'junk.txt' could not be read: EACCES."],
         ['it cannot be read', {}, ({ hashes }: Arranged) => hashes.delete(join(source(), 'junk.txt')), 'was skipped: a file could not be read: no answer fixed for'],
       ])('is skipped, naming why, and not built, when its source folder holds a file no line names and %s (The manifest, story 13)', async (_case, unreadable, arrange, why) => {
-        const arranged = await sourceMod({ gameFilesTaken: new Map([['ModA', { gameFiles: [], notes: [], unreadable }]]) }, [], {
-          ...gameFileLaidOut, files: { 'assets/x.nif': HA, 'junk.txt': HC }, modFiles: { ...gameFileLaidOut.modFiles, 'junk.txt': HC },
+        const arranged = await sourceMod(unreadable, [], {
+          ...gameFileLaidOut, files: { 'assets/x.nif': HA, 'junk.txt': 'J' },
         });
         arrange(arranged);
 
@@ -601,7 +601,7 @@ describe('restore from manifest', () => {
 
         const [landed] = (await restore(['ModA'])).landed;
 
-        expect([landed?.written, landed?.namedByNoLine]).toEqual([['ModA source/a.nif', 'a.esp'], ['ModA source/B.nif', 'mine.txt']]);
+        expect([landed?.written, landed?.namedByNoLine]).toEqual([['ModA/a.nif', 'a.esp'], ['ModA/B.nif', 'mine.txt']]);
       });
 
       it('is skipped, naming why, and not built, when git cannot list its source folder', async () => {

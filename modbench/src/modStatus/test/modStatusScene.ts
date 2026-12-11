@@ -24,7 +24,7 @@ interface StatusState {
   downloads: ReadonlyMap<string, { hash: string; entries: { path: string; hash: string }[] }>;
   installationFiles: ReadonlyMap<string, Awaited<ReturnType<InstanceAdapter['installationFile']>>>;
   place: InstanceAnswers['place'];
-  gameFilesTaken: InstanceAnswers['gameFilesTaken'];
+  gameFiles: InstanceAnswers['gameFiles'];
 }
 
 const answers: InstanceAnswers = {
@@ -41,14 +41,14 @@ const answers: InstanceAnswers = {
   get place() {
     return state.place;
   },
-  get gameFilesTaken() {
-    return state.gameFilesTaken;
+  get gameFiles() {
+    return state.gameFiles;
   },
 };
 
 export const state: StatusState = {
   root: '', logged: [], asked: [], written: new Map(), fake: fakeInstanceAdapter(readingFixture(), answers), heldWhole: new Set(), heldByGit: new Map(), listings: 0,
-  whileListing: () => undefined, failingInstallationReads: 0, hashingContents: false, entryHashes: new Map(), hashedEntries: [], downloads: new Map(), installationFiles: new Map(), place: undefined, gameFilesTaken: undefined,
+  whileListing: () => undefined, failingInstallationReads: 0, hashingContents: false, entryHashes: new Map(), hashedEntries: [], downloads: new Map(), installationFiles: new Map(), place: undefined, gameFiles: undefined,
 };
 
 beforeEach(async () => {
@@ -67,7 +67,7 @@ beforeEach(async () => {
   state.downloads = new Map();
   state.written = new Map();
   state.place = undefined;
-  state.gameFilesTaken = undefined;
+  state.gameFiles = undefined;
   state.fake = fakeInstanceAdapter(readingFixture(), answers);
 });
 afterEach(async () => {
@@ -105,9 +105,9 @@ export const instance: Pick<InstanceAdapter, 'modValue' | 'installationFile' | '
   installationFile: (mod) => (state.failingInstallationReads-- > 0
     ? Promise.reject(new Error('the installation file could not be asked'))
     : Promise.resolve(state.installationFiles.get(mod) ?? { kind: 'read', answer: undefined })),
-  modValue: (folder, wanted, held, source) => {
+  modValue: (folder, wanted, held) => {
     state.asked.push(basename(folder));
-    return state.fake.adapter.modValue(folder, wanted, held, source);
+    return state.fake.adapter.modValue(folder, wanted, held);
   },
 };
 

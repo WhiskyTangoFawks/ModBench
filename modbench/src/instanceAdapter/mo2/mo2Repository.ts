@@ -1,24 +1,15 @@
-// What MO2's implementation lets the instance repository hold, and which game files a mod's files take.
+// What MO2's implementation lets the instance repository hold.
 
-import { dirname, join, relative } from 'node:path';
+import { join, relative } from 'node:path';
 import { commitFolder } from '../commitFolder';
-import { errnoCode } from '../../ports/errno';
-import { errorMessage } from '../../ports/errorMessage';
-import { exists, existsByStamp, get, GIT_DIR, ignoreSkippedLink, listDirByStamp, listFolders, readOrAbsent, listEntries, putIfChanged, remove, type ResolvedEntry } from '../files';
-import { ignoreLink, listOwnEntries } from '../gameFolder/ownEntries';
-import type { HashIndex } from '../fileContents/hashIndex';
-import { isBareName, type DeployedPath, type FileRead, type GameFile, type InstanceAdapter } from '../instanceAdapter';
-import type { SteamHold } from '../../repositoriesLib/statusValues';
-import { placesOf } from '../gameFolder/gamePlace';
-import { DATA_FOLDER } from '../gameFolder/gameFolderResolver';
-import { isWithin } from '../gameFolder/pathWithin';
+import { exists, existsByStamp, get, GIT_DIR, ignoreSkippedLink, listDirByStamp, listFolders, readOrAbsent, listEntries, putIfChanged, remove } from '../files';
+import { isBareName, type InstanceAdapter } from '../instanceAdapter';
 import {
   hashIndexDir, ignoreListFile, isManifestPath, modsDir, recordIndexDir,
   sortingRuleFilePaths, sourceRootDir, submodulesFile, whitelistIgnoreList, withHeldWholeLines, withSourceModLines,
 } from './layout';
 import type { ConfigurationFile, ManagerAdapter } from '../publisher';
 import type { Mo2Context } from './mo2Context';
-import { filesBelow } from './mo2Files';
 import { sourceFoldersOf } from './mo2Submodules';
 
 type Mo2Repository = Pick<InstanceAdapter, 'writeIgnoreList' | 'writeHeldWholeLines' | 'commitFolder'> & Pick<ManagerAdapter, 'filesKept'>;
@@ -43,44 +34,6 @@ async function folderLinesWritten(
   });
 }
 
-const ownEntries = (folder: string): Promise<ResolvedEntry[]> => listOwnEntries(folder, ignoreLink);
-// Nothing is deployed to a depot download, so a link there is its own file.
-const allEntries = (folder: string): Promise<ResolvedEntry[]> => listEntries(folder, ignoreSkippedLink, listDirByStamp);
-
-const lowerCased = (names: readonly ResolvedEntry[]): Map<string, ResolvedEntry> => new Map(names.map((entry) => [entry.name.toLowerCase(), entry]));
-
-// The game's folder is as case-sensitive as its file system, and a mod's paths are the game's, which ignores case.
-function caseBlindFinder(root: string, list: (folder: string) => Promise<ResolvedEntry[]>) {
-  const listings = new Map<string, Promise<FileRead<Map<string, ResolvedEntry>>>>();
-  const listingOf = (folder: string): Promise<FileRead<Map<string, ResolvedEntry>>> => {
-    const kept = listings.get(folder) ?? list(folder).then(
-      (entries): FileRead<Map<string, ResolvedEntry>> => ({ kind: 'read', answer: lowerCased(entries) }),
-      (err: unknown): FileRead<Map<string, ResolvedEntry>> => errnoCode(err) === 'ENOENT'
-        ? { kind: 'read', answer: new Map() } : { kind: 'unreadable', reason: errorMessage(err) },
-    );
-    listings.set(folder, kept);
-    return kept;
-  };
-  const walk = async (from: string, segments: readonly string[]): Promise<FileRead<string[] | undefined>> => {
-    const found: string[] = [];
-    for (const [i, segment] of segments.entries()) {
-      const listing = await listingOf(join(from, ...found));
-      if (listing.kind === 'unreadable') return listing;
-      const entry = listing.answer.get(segment.toLowerCase());
-      if (entry === undefined || entry.isDirectory === (i === segments.length - 1)) return { kind: 'read', answer: undefined };
-      found.push(entry.name);
-    }
-    return { kind: 'read', answer: found };
-  };
-  // The Data folder may be a link, as one on another drive is, where a link below it in the game folder is a deployed file.
-  return async (path: string): Promise<FileRead<string[] | undefined>> => {
-    const [first = '', ...below] = path.split('/');
-    if (below.length === 0 || first.toLowerCase() !== DATA_FOLDER.toLowerCase()) return walk(root, path.split('/'));
-    const found = await walk(join(root, DATA_FOLDER), below);
-    return found.kind === 'read' && found.answer !== undefined ? { kind: 'read', answer: [DATA_FOLDER, ...found.answer] } : found;
-  };
-}
-
 // The lines around the whitelist are the user's to manage (docs/wiki/workflows.md), so only a missing whitelist is appended.
 function whitelistAfter(ignoreList: string, whitelist: string): string {
   const whitelistLines = whitelist.trimEnd().split('\n');
@@ -92,10 +45,6 @@ function whitelistAfter(ignoreList: string, whitelist: string): string {
   const separator = ignoreList === '' || ignoreList.endsWith('\n') ? '' : lineEnding;
   return separator + whitelist.replaceAll('\n', lineEnding);
 }
-
-// MO2 reads a mod folder as the game reads its Data folder.
-const isModFolder = async (instanceRoot: string, folder: string): Promise<boolean> =>
-  await isWithin(dirname(folder), modsDir(instanceRoot)) && await isWithin(modsDir(instanceRoot), dirname(folder));
 
 export function mo2Repository(context: Mo2Context, publisherFile: ConfigurationFile | undefined): Mo2Repository {
   const { instanceRoot } = context;
@@ -148,56 +97,6 @@ export function mo2Repository(context: Mo2Context, publisherFile: ConfigurationF
         if (lines === undefined) throw new Error('the .gitignore HEAD holds has a marker of the mod folders held whole with no match, so the lines that let the folder in cannot be committed');
         return lines;
       });
-    },
-  };
-}
-
-/** Which game files a mod's files take. */
-export function mo2GameFiles(
-  { instanceRoot }: Mo2Context, { gameFileHash }: Pick<HashIndex, 'gameFileHash'>, deployedPath: DeployedPath,
-): Pick<InstanceAdapter, 'gameFiles' | 'gameFilesTakenBy'> {
-  const gameFileIn = async (find: ReturnType<typeof caseBlindFinder>, root: string, steam: SteamHold | undefined, modFilePath: string): Promise<FileRead<GameFile | undefined>> => {
-    const found = await find(modFilePath);
-    if (found.kind === 'unreadable' || found.answer === undefined) return found.kind === 'unreadable' ? found : { kind: 'read', answer: undefined };
-    const path = found.answer.join('/');
-    const hashed = await gameFileHash(join(root, ...found.answer));
-    return hashed.kind === 'unreadable' ? hashed : { kind: 'read', answer: { root, path, hash: hashed.answer.hash, ...steam === undefined ? {} : { steam } } };
-  };
-  const gameFiles: InstanceAdapter['gameFiles'] = async (place, modFilePaths) => {
-    const { depotDownloads } = place;
-    const listed = depotDownloads.kind === 'read' ? depotDownloads.answer : [];
-    const places = placesOf(place, listed).map((one) => ({ ...one, find: caseBlindFinder(one.at, one.steam?.kind === 'depotDownload' ? allEntries : ownEntries) }));
-    const files = new Map<string, GameFile>();
-    const unreadable: Record<string, string> = {};
-    for (const modFilePath of modFilePaths) {
-      const reads: FileRead<GameFile | undefined>[] = depotDownloads.kind === 'unreadable' ? [depotDownloads] : [];
-      for (const { at, steam, find } of places) reads.push(await gameFileIn(find, at, steam, modFilePath));
-      for (const read of reads) {
-        if (read.kind === 'unreadable') unreadable[modFilePath] ??= read.reason;
-        else if (read.answer !== undefined) files.set(`${read.answer.root}/${read.answer.path.toLowerCase()}`, read.answer);
-      }
-    }
-    return { files: [...files.values()], unreadable };
-  };
-
-  return {
-    gameFiles,
-
-    async gameFilesTakenBy(place, folder, paths) {
-      const { files, notes } = paths === undefined ? await filesBelow(folder) : { files: paths.map((relativePath) => ({ relativePath })), notes: [] };
-      const inGameFolder = await isModFolder(instanceRoot, folder) ? deployedPath : (path: string) => path;
-      const asked = files.flatMap(({ relativePath }) => {
-        const path = inGameFolder(relativePath);
-        return path === undefined ? [] : [{ path, pathInFolder: relativePath }];
-      });
-      const taken = await gameFiles(place, asked.map(({ path }) => path));
-      const gameFilesTaken = asked.flatMap(({ path, pathInFolder }) =>
-        taken.files.filter((file) => file.path.toLowerCase() === path.toLowerCase()).map((file) => ({ ...file, pathInFolder })));
-      const unreadable = Object.fromEntries(asked.flatMap(({ path, pathInFolder }) => {
-        const reason = taken.unreadable[path];
-        return reason === undefined ? [] : [[pathInFolder, reason]];
-      }));
-      return { gameFiles: gameFilesTaken, notes, unreadable };
     },
   };
 }

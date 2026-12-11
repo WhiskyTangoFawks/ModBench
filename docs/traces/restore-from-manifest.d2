@@ -100,11 +100,11 @@ download: "an installation file this machine lacks, whose page on Nexus the mani
   instanceadapter -> sourcecommands: "the installation file, hashed" {class: compile}
 }
 
-sourcecommands -> instanceadapter: "get: the game files at the path of each file no installation file holds" {class: compile}
-instanceadapter -> gamefolder: "get: the game files at the path of each file no installation file holds" {class: compile}
+sourcecommands -> instanceadapter: "get: the game files, once a file no installation file holds needs them" {class: compile}
+instanceadapter -> gamefolder: "get: every file the game holds" {class: compile}
 gamedata -> gamefolder: "the files of the stock game folder, the Steam install and each depot download" {class: compile}
 gamefolder -> instanceadapter: "the game files, hashed" {class: compile}
-instanceadapter -> sourcecommands: "the game files, hashed" {class: compile}
+instanceadapter -> sourcecommands: "the game files, hashed: each file's bytes taken from one that holds its hash" {class: compile}
 sourcecommands -> instanceadapter: "each file whose bytes differ, from its package" {class: compile}
 instanceadapter -> instance: "the files · the trash" {class: compile}
 
