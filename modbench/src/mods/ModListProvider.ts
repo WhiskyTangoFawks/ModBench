@@ -8,10 +8,10 @@ import { modNameOf } from '../instanceLoader/modName';
 import { TOUCHING_READ } from '../instanceLoader/filesChanged';
 import { fileOrderConflictOf, modOrigin, OVERWRITE_LABEL, RUNTIME_OUTPUT } from '../instanceLoader/fileConflictIndex';
 import { modEntryOf, originsTouched } from './originsTouched';
-import { managerRunningMessage, MESSAGE_READS, type InstanceOf, type ModGroup, type ModGroups, type Told } from '../instanceLoader/instance';
+import { MESSAGE_READS, type InstanceOf, type ModGroup, type ModGroups, type Told } from '../instanceLoader/instance';
 import { gameFolderFileOver, unreadableArchiveReason } from './modFileStates';
 import { firstReadOf, type FirstRead } from '../drivingLib/instanceFirstRead';
-import { readsMessage, rowsOf } from '../drivingLib/readStateShown';
+import { instanceMessage, rowsOf } from '../drivingLib/readStateShown';
 import { hasLanded, readStateOf } from '../ports/readState';
 import { ErrorNode } from '../drivingLib/errorNode';
 import { messageLine } from '../drivingLib/messageLine';
@@ -332,7 +332,7 @@ export class ModListProvider
   }
 
   standingMessage(): string | undefined {
-    return messageLine(managerRunningMessage(this.instanceValue), readsMessage([readStateOf(this.instance)], statusReadStates(this.statuses, this.instanceValue)));
+    return instanceMessage(this.instance, [], statusReadStates(this.statuses, this.instanceValue));
   }
 
   // No stable API names the focused row. VS Code appends the row a click selects to the selection

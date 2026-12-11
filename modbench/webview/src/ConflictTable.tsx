@@ -82,7 +82,7 @@ export function ConflictTableView() {
   const bar = <LateBar late={late === true} />;
   if (table.kind === 'message') return <>{bar}<p>{table.text}</p></>;
   if (table.kind === 'error') {
-    return <>{bar}<p title={table.reason}><span className="codicon codicon-error" aria-hidden /> Failed to load: {table.reason}</p></>;
+    return <>{bar}<p title={table.reason}><span className="codicon codicon-error" aria-hidden /> {table.label}</p></>;
   }
 
   const rows = shownRows(table.rows, collapsed, null, 0);

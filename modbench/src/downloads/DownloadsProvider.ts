@@ -8,13 +8,12 @@ import {
   downloadedFileContextValue, filterExcludedRows, sortDownloadedFileRows, type DownloadedFileSortColumn,
 } from './downloadedFileRows';
 import {
-  instanceMessages, MESSAGE_READS, type LocatedDownloadedFileRow, type DownloadedFileRow, type DownloadedFileStatus, type InstanceOf, type InstanceValue,
+  MESSAGE_READS, type LocatedDownloadedFileRow, type DownloadedFileRow, type DownloadedFileStatus, type InstanceOf, type InstanceValue,
 } from '../instanceLoader/instance';
 import { firstReadOf, type FirstRead } from '../drivingLib/instanceFirstRead';
-import { rowsOf } from '../drivingLib/readStateShown';
+import { instanceMessage, rowsOf } from '../drivingLib/readStateShown';
 import { readStateOf } from '../ports/readState';
 import { ErrorNode } from '../drivingLib/errorNode';
-import { messageLine } from '../drivingLib/messageLine';
 import type { DownloadedFileArgument } from '../drivingLib/argument';
 
 // Mirrors the reference tool's own colour-coded Status cell. The icon is always set explicitly so
@@ -116,7 +115,7 @@ export class DownloadsProvider implements vscode.TreeDataProvider<DownloadsTreeN
   }
 
   viewMessage(): string | undefined {
-    return messageLine(...instanceMessages(this.instance));
+    return instanceMessage(this.instance);
   }
 
   dispose(): void {

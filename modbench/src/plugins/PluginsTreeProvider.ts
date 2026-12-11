@@ -4,11 +4,11 @@ import type { Reporter } from '../ports/reporter';
 import type { PluginDiagnosisReport, PluginAddress, LoadOrderSnapshot } from '../client';
 import { originsOfLinesNotRestored } from '../pluginCommands/pluginsNotRestored';
 import { linesWithoutFile, modsWithManifests } from '../instanceLoader/linesNotRestored';
-import { managerRunningMessage, MESSAGE_READS, type Instance, type InstanceOf, type InstanceView, type Told } from '../instanceLoader/instance';
+import { MESSAGE_READS, type Instance, type InstanceOf, type InstanceView, type Told } from '../instanceLoader/instance';
 import { messageLine } from '../drivingLib/messageLine';
 import type { SortDirection } from '../drivingLib/sortDirectionToggle';
 import { firstReadOf, type FirstRead } from '../drivingLib/instanceFirstRead';
-import { readsMessage, rowsOf } from '../drivingLib/readStateShown';
+import { instanceMessage, rowsOf } from '../drivingLib/readStateShown';
 import { hasLanded, readStateOf } from '../ports/readState';
 import type { LastModStatuses, PluginsDrop } from '../pluginCommands/plugins';
 import { failurePrefixIcon } from './failurePrefixIcon';
@@ -283,10 +283,7 @@ export class PluginsTreeProvider
 
   standingMessage(): string | undefined {
     const { withRows, withoutRows } = this.facts.rows.viewReads();
-    return messageLine(
-      managerRunningMessage(this.instanceValue), readsMessage([readStateOf(this.instance), ...withRows], withoutRows),
-      ...this.sortingRuleLines(),
-    );
+    return messageLine(instanceMessage(this.instance, withRows, withoutRows), ...this.sortingRuleLines());
   }
 
   /** What the sorting rules say. */

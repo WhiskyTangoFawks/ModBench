@@ -93,14 +93,14 @@ export function requestRecordLoad(formKey: string, columns: RecordCopy[]): Promi
   return requestReply(
     EXTENSION_TO_WEBVIEW.RECORD_LOAD_ANSWERED,
     (msg): RecordLoadAnswer => {
-      if (msg.type !== EXTENSION_TO_WEBVIEW.RECORD_LOAD_ANSWERED) return { ok: false, reason: 'Mismatched reply.' };
+      if (msg.type !== EXTENSION_TO_WEBVIEW.RECORD_LOAD_ANSWERED) return { ok: false, error: 'Mismatched reply.' };
       return msg.ok
         ? {
           ok: true, ...(msg.compare === null ? { compare: null, gone: msg.gone, copiesLacking: msg.copiesLacking } : { compare: msg.compare }), plugins: msg.plugins, comparisonComplete: msg.comparisonComplete,
           message: msg.message, documentPlugin: msg.documentPlugin, modsByOrigin: msg.modsByOrigin, fileCopyAlone: msg.fileCopyAlone,
           fileOverriddenBy: msg.fileOverriddenBy, columnStatuses: msg.columnStatuses,
         }
-        : { ok: false, reason: msg.reason, message: msg.message };
+        : { ok: false, error: msg.error, message: msg.message };
     },
     requestId => ({ type: WEBVIEW_TO_EXTENSION.REQUEST_RECORD_LOAD, requestId, formKey, columns }),
   );

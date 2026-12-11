@@ -107,9 +107,9 @@ describe('RecordPanelClient, a record\'s read', () => {
 
   it('fails the whole load when the host answers refused', async () => {
     const promise = createRecordPanelClient().load('000001:A.esp');
-    answer(lastRequestId(), { ok: false, reason: 'No such record.' });
+    answer(lastRequestId(), { ok: false, error: 'Failed to load: No such record.' });
 
-    expect(await promise).toEqual({ ok: false, reason: 'No such record.' });
+    expect(await promise).toEqual({ ok: false, error: 'Failed to load: No such record.' });
   });
 
   it('leaves plugins null when the host answers with a null plugin list', async () => {
@@ -316,10 +316,10 @@ describe('a record\'s read, asked of the host', () => {
     const requestId = postedRequestId(WEBVIEW_TO_EXTENSION.REQUEST_RECORD_LOAD);
 
     window.dispatchEvent(new MessageEvent('message', {
-      data: { type: EXTENSION_TO_WEBVIEW.RECORD_LOAD_ANSWERED, requestId, ok: false, reason: 'No such record.' },
+      data: { type: EXTENSION_TO_WEBVIEW.RECORD_LOAD_ANSWERED, requestId, ok: false, error: 'Failed to load: No such record.' },
     }));
 
-    expect(await resultPromise).toEqual({ ok: false, reason: 'No such record.' });
+    expect(await resultPromise).toEqual({ ok: false, error: 'Failed to load: No such record.' });
   });
 });
 

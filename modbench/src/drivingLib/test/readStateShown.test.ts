@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { readsMessage, rowsOf } from '../readStateShown';
+import { instanceMessage, readsMessage, rowsOf } from '../readStateShown';
 import { readStateOf } from '../../ports/readState';
 
 describe('the rows a view shows for its read', () => {
@@ -24,5 +24,18 @@ describe('the message line for the reads behind a view', () => {
     ['the last good read and a failed load as two statements', [state(1, 'a')], [state(0, 'b')], 'Showing the last good read: a. Failed to load: b'],
   ])('says %s', (_name, withRows, withoutRows, said) => {
     expect(readsMessage(withRows, withoutRows)).toBe(said);
+  });
+});
+
+describe('the message line of a view of the instance', () => {
+  it('says the mod manager is running before the instance\'s last good read, then the view\'s own reads', () => {
+    const instance = {
+      value: { managerRunning: { kind: 'running' as const }, managerNames: { manager: 'Fake manager', modOrderFile: 'modlist.txt', downloadedFileMetadataFile: 'meta.ini' } },
+      sequence: 2, readFailure: 'EACCES modlist.txt', mayBeLate: false,
+    };
+    expect(instanceMessage(instance, [], [readStateOf({ sequence: 0, readFailure: 'git is gone.', mayBeLate: false })])).toBe(
+      'Fake manager is running, and overwrites your changes when it launches a program or exits. '
+      + 'Showing the last good read: EACCES modlist.txt. Failed to load: git is gone.',
+    );
   });
 });

@@ -10,8 +10,8 @@ import { z } from 'zod';
 import type { CopyReads } from '../mods/sameCopies';
 import type { ArchivedCopies } from '../mods/archivedCopies';
 import type { PluginsShown } from '../drivingLib/pluginsShown';
-import { managerRunningMessage, type InstanceView } from '../instanceLoader/instance';
-import { readsMessage } from '../drivingLib/readStateShown';
+import type { InstanceView } from '../instanceLoader/instance';
+import { instanceMessage, readsMessage } from '../drivingLib/readStateShown';
 import { readStateOf, type ReadState } from '../ports/readState';
 import type { Log } from '../ports/log';
 import type { Reporter } from '../ports/reporter';
@@ -70,7 +70,7 @@ type Instance = NonNullable<AgentServerOptions['instance']>;
 type OpenOptions = AgentServerOptions & { instance: Instance; copyReads: CopyReads; archivedCopies: ArchivedCopies; statuses: Pick<ModStatuses, 'current' | 'readStates'>; deployment: DeploymentRead; pluginsShown: PluginsShown };
 
 function currentValue(instance: Instance) {
-  if (instance.sequence === 0) throw new Refusal(instance.readFailure === undefined ? 'The instance has not been read yet.' : `Failed to load: ${instance.readFailure}`);
+  if (instance.sequence === 0) throw new Refusal(readsMessage([], [readStateOf(instance)]) ?? 'The instance has not been read yet.');
   return instance.value;
 }
 
@@ -144,13 +144,11 @@ function mcpServerOf({ instance, copyReads, archivedCopies, mEdit, symbols, prob
   // Each read's state the tool reads, in one line as a view's message line says them (common.md, States, stories 2, 6
   // and 11).
   const instanceLines = (read: readonly Source[]): (string | undefined)[] => {
-    const state = readStateOf(instance);
     const plugins = read.includes('plugins') ? pluginReads() : { withRows: [], withoutRows: [] };
     const statusReads = read.includes('modList') ? statusReadStates(statuses, instance.value) : [];
     return [
-      managerRunningMessage(instance.value),
-      readsMessage([state, ...plugins.withRows], [...statusReads, ...plugins.withoutRows]),
-      state.late ? 'The instance may be late: this answer may predate a change to its files.' : undefined,
+      instanceMessage(instance, plugins.withRows, [...statusReads, ...plugins.withoutRows]),
+      instance.mayBeLate ? 'The instance may be late: this answer may predate a change to its files.' : undefined,
     ];
   };
   const linesOf = (read: readonly Source[], asked?: PluginsAsked) => (source: Source): readonly string[] =>

@@ -12,7 +12,7 @@ import { pluginCanBeEdited } from '../../src/wire/pluginEditable';
 // slice of state untouched.
 type LoadResult =
   | (LoadedPanel & PanelRead)
-  | { ok: false; reason: string; message?: string };
+  | { ok: false; error: string; message?: string };
 
 // Null is records held by no plugin at all, which `gone` names (editor.md, States, story 4).
 type PanelRead =
@@ -64,7 +64,7 @@ export function createRecordPanelClient(): RecordPanelClient {
     showColumns: keepColumns,
     async load(formKey) {
       const answer = await requestRecordLoad(formKey, keptColumns() ?? []);
-      if (!answer.ok) return { ok: false, reason: answer.reason, message: answer.message };
+      if (!answer.ok) return { ok: false, error: answer.error, message: answer.message };
       // Keyed by compound identity (ADR-0012), so one origin's mutability never wins for another
       // origin's plugin of the same filename.
       const pluginList = answer.plugins;

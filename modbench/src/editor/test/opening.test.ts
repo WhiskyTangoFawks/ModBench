@@ -226,7 +226,7 @@ describe('a record file\'s tab', () => {
 
     const tab = await openFile(FILE);
 
-    expect(pageGlobal(tab, 'mEditLoadError')).toEqual(why);
+    expect(pageGlobal(tab, 'mEditLoadError')).toEqual(`Failed to load: ${why}`);
     expect(pageGlobal(tab, 'mEditFormKey')).toBeUndefined();
     expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${FILE}: ${why}`);
   });
@@ -256,7 +256,7 @@ describe('a record file\'s tab', () => {
 
     const tab = await openFile(FILE);
 
-    expect(pageGlobal(tab, 'mEditLoadError')).toEqual(refusal.refusal);
+    expect(pageGlobal(tab, 'mEditLoadError')).toEqual(`Failed to load: ${refusal.refusal}`);
     expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${FILE}: ${refusal.refusal}`);
   });
 
@@ -266,7 +266,7 @@ describe('a record file\'s tab', () => {
     client.setQueryFailure('getRecordOfFile', { failed: 'no-load-order', refusal: 'No load order has been received.' });
     const { openFile } = makeEditor(client);
     const tab = await openFile(FILE);
-    expect(pageGlobal(tab, 'mEditLoadError')).toEqual('mEdit could not be reached.');
+    expect(pageGlobal(tab, 'mEditLoadError')).toEqual('Failed to load: mEdit could not be reached.');
 
     client.change(undefined);
 
@@ -279,7 +279,7 @@ describe('a record file\'s tab', () => {
     client.setQueryAnswer('getRecordOfFile', holding(GUN));
     const { openFile } = makeEditor(client);
     const tab = await openFile(FILE);
-    expect(pageGlobal(tab, 'mEditLoadError')).toEqual('mEdit could not be reached.');
+    expect(pageGlobal(tab, 'mEditLoadError')).toEqual('Failed to load: mEdit could not be reached.');
 
     client.change(undefined);
 
@@ -634,7 +634,7 @@ describe('several records opened at once', () => {
       const { tab, client } = await loadWithAColumn(missing(AMMO, 'NotInPlugin'));
 
       expect(tab.webview.postMessage).toHaveBeenCalledWith(
-        { type: 'recordLoadAnswered', requestId: 'r1', ok: false, reason: `${AMMO} is not in B.esp (ModB).` });
+        { type: 'recordLoadAnswered', requestId: 'r1', ok: false, error: `Failed to load: ${AMMO} is not in B.esp (ModB).` });
       expect(comparisonsAsked(client)).toEqual([]);
     });
 
