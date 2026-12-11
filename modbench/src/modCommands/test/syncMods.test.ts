@@ -11,14 +11,14 @@ describe('syncMods', () => {
   const folder = (name: string): EntryRef => ({ kind: 'mod', name });
   const sepFolder = (name: string): EntryRef => ({ kind: 'separator', name });
 
-  it('adds a line for a folder with none and drops each line whose folder is gone, in one write', async () => {
-    const run = syncing([mod('Kept'), mod('Gone Mod'), separator('Gone Sep')], [folder('Kept'), folder('Hand Extracted Mod')]);
+  it('adds a line for a folder with none, drops each mod line whose folder is gone, and makes the folder of each separator with none, in one write', async () => {
+    const run = syncing([mod('Kept'), mod('Gone Mod'), separator('Folderless Sep')], [folder('Kept'), folder('Hand Extracted Mod')]);
 
     const outcome = await sync(run);
 
-    expect(outcome).toEqual({ applied: true, added: ['Hand Extracted Mod'], dropped: ['Gone Mod', 'Gone Sep (separator)'] });
+    expect(outcome).toEqual({ applied: true, added: ['Hand Extracted Mod'], dropped: ['Gone Mod'] });
     expect(run.fake.calls).toEqual([orderWrite([
-      { kind: 'dropMod', mod: 'Gone Mod' }, { kind: 'dropSeparator', separator: 'Gone Sep' },
+      { kind: 'dropMod', mod: 'Gone Mod' }, { kind: 'makeSeparatorFolder', separator: 'Folderless Sep' },
       { kind: 'addAtWinningEnd', entry: { kind: 'mod', name: 'Hand Extracted Mod' } },
     ])]);
   });
