@@ -11,8 +11,8 @@ import type { CopyReads } from '../mods/sameCopies';
 import type { ArchivedCopies } from '../mods/archivedCopies';
 import type { PluginsShown } from '../drivingLib/pluginsShown';
 import type { InstanceView } from '../instanceLoader/instance';
-import { instanceMessage, readsMessage } from '../drivingLib/readStateShown';
-import { readStateOf, type ReadState } from '../ports/readState';
+import { failedToLoad, instanceMessage } from '../drivingLib/readStateShown';
+import type { ReadState } from '../ports/readState';
 import type { Log } from '../ports/log';
 import type { Reporter } from '../ports/reporter';
 import { errorMessage } from '../ports/errorMessage';
@@ -70,7 +70,7 @@ type Instance = NonNullable<AgentServerOptions['instance']>;
 type OpenOptions = AgentServerOptions & { instance: Instance; copyReads: CopyReads; archivedCopies: ArchivedCopies; statuses: Pick<ModStatuses, 'current' | 'readStates'>; deployment: DeploymentRead; pluginsShown: PluginsShown };
 
 function currentValue(instance: Instance) {
-  if (instance.sequence === 0) throw new Refusal(readsMessage([], [readStateOf(instance)]) ?? 'The instance has not been read yet.');
+  if (instance.sequence === 0) throw new Refusal(instance.readFailure === undefined ? 'The instance has not been read yet.' : failedToLoad(instance.readFailure));
   return instance.value;
 }
 

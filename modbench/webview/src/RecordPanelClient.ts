@@ -3,7 +3,7 @@ import { columnKey, copyColumnKey } from '../../src/wire/columnKey';
 import { pluginAddressOf, samePluginAddress } from '../../src/wire/pluginAddress';
 import { pageGlobals, requestRecordLoad } from './nativeBridge';
 import { tabState } from './vscode';
-import { isColumnCopies, type ColumnStatus, type ModRepository } from '../../src/wire/messages';
+import { isColumnCopies, type ColumnStatus, type ModRepository, type RecordLoadAnswer } from '../../src/wire/messages';
 import type { RecordCopy } from '../../src/wire/recordCopy';
 import { pluginCanBeEdited } from '../../src/wire/pluginEditable';
 
@@ -12,7 +12,7 @@ import { pluginCanBeEdited } from '../../src/wire/pluginEditable';
 // slice of state untouched.
 type LoadResult =
   | (LoadedPanel & PanelRead)
-  | { ok: false; error: string; message?: string };
+  | Extract<RecordLoadAnswer, { ok: false }>;
 
 // Null is records held by no plugin at all, which `gone` names (editor.md, States, story 4).
 type PanelRead =
