@@ -4,7 +4,6 @@ import { judgeOrder, type LootInput, type OfferedMove } from '../sortingRules/ju
 import type { UnreadableSource } from '../wire/messages';
 import { exactPluginAddressKey, OVERWRITE_ORIGIN, pluginNameKey, samePluginAddress } from '../wire/pluginAddress';
 import { pluginReason } from '../wire/reasons';
-import { readsMessage } from '../drivingLib/readStateShown';
 import { failedReason, hasLanded, readStateOf, type ReadState } from '../ports/readState';
 import { pluginOriginName } from '../instanceLoader/pluginStanding';
 import { pluginCanBeEdited } from '../wire/pluginEditable';
@@ -48,6 +47,12 @@ interface FactsRead {
 
 const stateOf = ({ what, sequence, failure }: FactsRead): ReadState =>
   readStateOf({ sequence, readFailure: failure === undefined ? undefined : `${what}: ${failure}`, mayBeLate: false });
+
+/** A view's reads, by whether a row stands for each, as the message line's rule takes them (`readsMessage`). */
+export interface ViewReads {
+  readonly withRows: readonly ReadState[];
+  readonly withoutRows: readonly ReadState[];
+}
 
 /** What a plugin row expands into: its records, the error row naming why not, or the still-indexing row. */
 export type Expansion = { kind: 'records' } | { kind: 'error'; message: string } | { kind: 'indexing' };
@@ -391,11 +396,13 @@ export class PluginFacts {
     return { kind: 'indexing' };
   }
 
-  /** The message line's part for the reads behind the view: the instance's, when given, each plugin's, and each read of
-   *  mEdit's facts (common.md, States, stories 2 and 6). */
-  readFailureMessage(instance?: ReadState): string | undefined {
-    const plugins = this.readStates.values().map(({ plugin, state }): ReadState => (state.kind === 'failedLater' ? { ...state, reason: pluginReason(plugin, state.reason) } : state));
-    return readsMessage([...instance === undefined ? [] : [instance], ...plugins], [this.factsRead, this.scanRead, this.judgingRead].map(stateOf));
+  /** The reads behind the view (common.md, States, stories 2 and 6): each plugin's, whose row stands whatever its state,
+   *  naming the plugin, and each read of mEdit's facts, which has no row. */
+  viewReads(): ViewReads {
+    return {
+      withRows: this.readStates.values().map(({ plugin, state }): ReadState => ('reason' in state ? { ...state, reason: pluginReason(plugin, state.reason) } : state)),
+      withoutRows: [this.factsRead, this.scanRead, this.judgingRead].map(stateOf),
+    };
   }
 
   /** Each plugin whose read failed, why, and whether it shows its last good read: a line in the Output each (common.md,

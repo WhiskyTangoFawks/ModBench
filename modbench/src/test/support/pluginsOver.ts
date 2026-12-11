@@ -112,7 +112,7 @@ export async function pluginsIndexedOver(plugins: readonly IndexedPlugin[], { va
     }),
   });
   holdsLoadOrder(client, { indexed: plugins.map(({ name, origin }) => ({ name, origin })) });
-  await settled(() => { if (made.plugins.standing.mEdit().length > 0) throw new Error('mEdit is not Ready'); });
+  await settled(() => { if (host.statusBarItems.at(-1)?.text.startsWith('$(check)') !== true) throw new Error('mEdit is not Ready'); });
   return { ...made, fake, row: await made.pluginRows() };
 }
 

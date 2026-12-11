@@ -67,28 +67,15 @@ describe('the status bar, one item saying what mEdit is doing', () => {
   });
 
   it.each([
-    ['before the snapshot is indexed', () => Promise.resolve(), ['mEdit is Running']],
-    ['once it is indexed', (made: ReturnType<typeof statusBar>) => made.ready(), []],
-    ['during a first index', (made: ReturnType<typeof statusBar>) => { made.client.setProgress(FILLING); return Promise.resolve(); }, ['mEdit is Indexing (1 of 3 plugins)']],
-    ['during a reconcile after Ready', async (made: ReturnType<typeof statusBar>) => { await made.ready(); made.client.setProgress(FILLING); }, ['mEdit is Indexing (1 of 3 plugins)']],
-  ] as const)('tells the agent the item\'s words unless it says Ready: %s', async (_case, arrange, lines) => {
-    const made = statusBar();
-
-    await arrange(made);
-
-    expect(made.plugins.standing.mEdit()).toEqual(lines);
-  });
-
-  it.each([
     ['refused', () => (client: InMemoryMEditClient) => { client.setProgress({ ...FILLING, refusal: { kind: 'failed', message: 'bad' } }); }],
     ['dropped', () => holdsNoLoadOrder],
-  ] as const)('gives the item and the agent mEdit\'s own state once the load order is %s, over an earlier Ready', async (_case, drop) => {
+  ] as const)('gives the item mEdit\'s own state once the load order is %s, over an earlier Ready', async (_case, drop) => {
     const made = statusBar();
     await made.ready();
 
     drop()(made.client);
 
-    await until(() => { expect([theItem().text, made.plugins.standing.mEdit()]).toEqual(['$(plug) mEdit: Running', ['mEdit is Running']]); });
+    await until(() => { expect(theItem().text).toBe('$(plug) mEdit: Running'); });
   });
 
   it('does nothing on a click', () => {
