@@ -477,7 +477,7 @@ describe('restore from manifest', () => {
   });
 
   describe('a source mod with a remote', () => {
-    const source = (): string => join(root, 'source', 'ModA source');
+    const source = (): string => join(root, 'source', 'ModA');
     const pinned = (): { folder: string; pin: string; branch: string } => ({ folder: source(), pin: 'abc', branch: 'main' });
     const BUILT = { mod: 'ModA', compiled: [], refused: [], archivesRefused: [], made: ['a.esp', 'b.nif'] };
     const BUILT_AND_SWAPPED = ['build', 'beginOwnWrite', 'endOwnWrite'];
@@ -565,11 +565,11 @@ describe('restore from manifest', () => {
       });
 
       it.each([
-        ['sends to the trash', 'names the game folder', () => ({ ...gameFileLaidOut, files: { 'assets/x.nif': HA } }), () => [{ verb: 'trashFilesIn', folder: source(), paths: ['meshes/vanilla.nif'] }]],
+        ['sends to the trash', 'names the game folder', () => ({ ...gameFileLaidOut, files: { 'assets/x.nif': HA } }), () => [{ verb: 'trashFilesIn', folder: source(), paths: ['vanilla.nif'] }]],
         ['leaves alone', 'names no game folder', () => ({ ...sourceHolds, files: { 'a.nif': HA } }), () => []],
-      ])('%s a file no line names in its source folder whose bytes its mod folder holds at a path the game yields, when its manifest %s (The manifest, story 13)', async (_does, _names, holds, trashed) => {
+      ])('%s a file no line names in its source folder at a path the game yields, when its manifest %s (The manifest, story 13)', async (_does, _names, holds, trashed) => {
         const { restore, fake } = await sourceMod({ gameFilesTaken: takenFromTheGame(['Data/vanilla.nif', HC, 'vanilla.nif']) }, [], {
-          ...holds(), files: { ...holds().files, 'meshes/vanilla.nif': EDITED, 'vanilla.nif': 'V', 'junk.txt': 'J' }, modFiles: { 'vanilla.nif': EDITED },
+          ...holds(), files: { ...holds().files, 'vanilla.nif': EDITED, 'junk.txt': 'J' },
         });
 
         await restore(['ModA']);
@@ -586,7 +586,7 @@ describe('restore from manifest', () => {
         ['it cannot be read', {}, ({ hashes }: Arranged) => hashes.delete(join(source(), 'junk.txt')), 'was skipped: a file could not be read: no answer fixed for'],
       ])('is skipped, naming why, and not built, when its source folder holds a file no line names and %s (The manifest, story 13)', async (_case, unreadable, arrange, why) => {
         const arranged = await sourceMod({ gameFilesTaken: new Map([['ModA', { gameFiles: [], notes: [], unreadable }]]) }, [], {
-          ...gameFileLaidOut, files: { 'assets/x.nif': HA, 'junk.txt': HC }, modFiles: { ...gameFileLaidOut.modFiles, 'junk.txt': HC },
+          ...gameFileLaidOut, files: { 'assets/x.nif': HA, 'junk.txt': 'J' },
         });
         arrange(arranged);
 
@@ -601,7 +601,7 @@ describe('restore from manifest', () => {
 
         const [landed] = (await restore(['ModA'])).landed;
 
-        expect([landed?.written, landed?.namedByNoLine]).toEqual([['ModA source/a.nif', 'a.esp'], ['ModA source/B.nif', 'mine.txt']]);
+        expect([landed?.written, landed?.namedByNoLine]).toEqual([['ModA/a.nif', 'a.esp'], ['ModA/B.nif', 'mine.txt']]);
       });
 
       it('is skipped, naming why, and not built, when git cannot list its source folder', async () => {
