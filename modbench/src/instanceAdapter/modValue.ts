@@ -3,6 +3,7 @@ import { errorMessage } from '../ports/errorMessage';
 import type { FolderFile, FolderValue, PackagesAsked, RepositoryPin, StatusValues } from '../repositoriesLib/statusValues';
 import { ownPathOf } from './excludedPaths';
 import type { FileRead, InstallationFile, InstanceAdapter } from './instanceAdapter';
+import { gameFilesThrough, type SourceFolder } from './sourceGameFiles';
 
 type ValuesRead = Extract<StatusValues, { kind: 'read' }>;
 
@@ -38,13 +39,13 @@ export async function unheldFolderValueOver(reads: FolderReads, heldByGit: reado
 type ModReads = FolderReads & Pick<InstanceAdapter, 'downloadedFile' | 'gamePlace' | 'gameFilesTakenBy' | 'submodule' | 'sourceFolderTracked'>;
 
 // None when the game folder is not found.
-async function gameFilesOver(reads: ModReads, folder: string, paths: readonly string[]): Promise<Pick<ValuesRead, 'gameFiles' | 'gameFilesUnreadable'>> {
+async function gameFilesOver(reads: ModReads, folder: string, paths: readonly string[], source: SourceFolder | undefined): Promise<Pick<ValuesRead, 'gameFiles' | 'gameFilesUnreadable'>> {
   const place = await reads.gamePlace();
   if (place === undefined) return { gameFiles: undefined };
-  const taken = await reads.gameFilesTakenBy(place, folder, paths);
-  const [unreadable] = Object.values(taken.unreadable);
+  const taken = [await reads.gameFilesTakenBy(place, folder, paths), ...source === undefined ? [] : [await gameFilesThrough(reads, place, source)]];
+  const [unreadable] = taken.flatMap((one) => Object.values(one.unreadable));
   return {
-    gameFiles: taken.gameFiles.map(({ pathInFolder, hash, steam }) => ({ path: pathInFolder, hash, ...steam === undefined ? {} : { steam } })),
+    gameFiles: taken.flatMap((one) => one.gameFiles).map(({ pathInFolder, hash, steam }) => ({ path: pathInFolder, hash, ...steam === undefined ? {} : { steam } })),
     ...unreadable === undefined ? {} : { gameFilesUnreadable: unreadable },
   };
 }
@@ -58,13 +59,15 @@ async function pinOf(reads: ModReads, repository: string): Promise<RepositoryPin
 
 /** What a mod's status reads of the instance besides its manifest and the files git holds in it; a read that rejects
  *  leaves the rest unreadable. Nothing of the folder is read when no manifest is `asked` for. */
-export async function modValueOver(reads: ModReads, folder: string, asked: PackagesAsked | undefined, heldByGit: readonly string[]): Promise<StatusValues> {
+export async function modValueOver(
+  reads: ModReads, folder: string, asked: PackagesAsked | undefined, heldByGit: readonly string[], source?: SourceFolder,
+): Promise<StatusValues> {
   if (asked === undefined) return { kind: 'notAsked' };
   try {
     const folderValue = await unheldFolderValueOver(reads, heldByGit, folder);
     const downloadedFiles = new Map<string, FileRead<InstallationFile | undefined>>();
     for (const name of asked.installationFiles) downloadedFiles.set(name, await reads.downloadedFile(name));
-    const gameRead = asked.gameFiles === undefined ? { gameFiles: [] } : await gameFilesOver(reads, folder, asked.gameFiles);
+    const gameRead = asked.gameFiles === undefined && source === undefined ? { gameFiles: [] } : await gameFilesOver(reads, folder, asked.gameFiles ?? [], source);
     const repositoryPin = asked.repository === undefined ? 'none' : await pinOf(reads, asked.repository);
     return { kind: 'read', folder: folderValue, downloadedFiles, ...gameRead, repositoryPin };
   } catch (err) {

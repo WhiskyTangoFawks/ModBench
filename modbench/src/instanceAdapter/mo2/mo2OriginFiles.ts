@@ -3,6 +3,8 @@
 import { dirname, isAbsolute, relative, sep } from 'node:path';
 import { errnoCode } from '../../ports/errno';
 import { errorMessage } from '../../ports/errorMessage';
+import type { Stayed } from '../../ports/trash';
+import { toldOnceSettled } from '../../repositoriesLib/writesTold';
 import { ensureDir, exists, factsOf, realPathIfThere, remove, removeIfEmpty, rename, trashedAs, undoAll, withLock, type Undo } from '../files';
 import { ownPathOf, pathInFolderOf } from '../excludedPaths';
 import { fileInFolder, type FileOrigin, type InstanceAdapter, OriginFileMark, OriginFileMarked } from '../instanceAdapter';
@@ -10,7 +12,7 @@ import { EXCLUDED_SUFFIX, excludedName, includedName, isExcludedName, overwriteD
 import { originFileOf } from './mo2Files';
 import { originFolder, type Mo2Context } from './mo2Context';
 
-type Mo2OriginFiles = Pick<InstanceAdapter, 'originFile' | 'markOriginFile' | 'moveIntoOverwrite' | 'trashFileIn' | 'exclusionMark' | 'pathInFolder' | 'ownPath'>;
+type Mo2OriginFiles = Pick<InstanceAdapter, 'originFile' | 'markOriginFile' | 'moveIntoOverwrite' | 'trashFilesIn' | 'exclusionMark' | 'pathInFolder' | 'ownPath'>;
 
 function fileUnder(folder: string | undefined, relativePath: string): string | undefined {
   const reachesOut = relativePath.split('/').some((segment) => ['', '.', '..'].includes(segment) || segment.includes('\\'));
@@ -34,6 +36,33 @@ async function staysIn(folder: string, path: string): Promise<boolean> {
   if (real === undefined) return true;
   const inFolder = relative(await realPathIfThere(folder) ?? folder, real);
   return !isAbsolute(inFolder) && inFolder.split(sep)[0] !== '..';
+}
+
+// The file at `path` in `folder` and the path to trash it as, nothing when it is gone, or why it is not of the folder.
+async function moveInFolder(folder: string, path: string, asPath: string | undefined): Promise<{ readonly file: string; readonly at: string } | string | undefined> {
+  const file = fileUnder(folder, path);
+  const at = asPath === undefined ? file : fileUnder(folder, asPath);
+  const outside = `Not a file or folder of "${folder}": "${path}"`;
+  if (file === undefined || at === undefined) return outside;
+  if (await realPathIfThere(file) === undefined) return undefined;
+  if (!(await staysIn(folder, file)) || !(await staysIn(folder, at))) return outside;
+  return { file, at };
+}
+
+// Removes each folder above `paths` left empty, deepest first, answering a path that emptied one that could not be.
+async function emptiedFoldersLeft(folder: string, paths: readonly string[]): Promise<readonly Stayed[]> {
+  const emptiedBy = new Map<string, string>();
+  for (const path of paths) {
+    const segments = path.split('/');
+    for (let depth = segments.length - 1; depth > 0; depth--) emptiedBy.set(segments.slice(0, depth).join('/'), path);
+  }
+  const stayed: Stayed[] = [];
+  for (const [above, path] of [...emptiedBy].sort(([a], [b]) => b.split('/').length - a.split('/').length)) {
+    await removeIfEmpty(fileInFolder(folder, above)).catch((err: unknown) => {
+      stayed.push({ path, why: `trashing '${path}' left the folder '${above}' empty, and it could not be removed: ${errorMessage(err)}` });
+    });
+  }
+  return stayed;
 }
 
 export function mo2OriginFiles(context: Mo2Context): Mo2OriginFiles {
@@ -66,23 +95,17 @@ export function mo2OriginFiles(context: Mo2Context): Mo2OriginFiles {
       });
     },
 
-    async trashFileIn(folder, relativePath, trash, asPath) {
-      const file = fileUnder(folder, relativePath);
-      const outside = new Error(`Not a file or folder of "${folder}": "${relativePath}"`);
-      const trashedAt = asPath === undefined ? file : fileUnder(folder, asPath);
-      if (file === undefined || trashedAt === undefined) throw outside;
-      if (await realPathIfThere(file) === undefined) return undefined;
-      if (!(await staysIn(folder, file)) || !(await staysIn(folder, trashedAt))) throw outside;
-      const notPutBack = await trashedAs(file, trashedAt, trash);
-      if (notPutBack !== undefined) return notPutBack;
-      const above = relativePath.split('/').slice(0, -1);
-      try {
-        while (above.length > 0 && await removeIfEmpty(fileInFolder(folder, above.join('/')))) above.pop();
-        return undefined;
-      } catch (err) {
-        return `trashing '${relativePath}' left the folder '${above.join('/')}' empty, and it could not be removed: ${errorMessage(err)}`;
+    trashFilesIn: (folder, paths, trash, asPaths) => toldOnceSettled(async () => {
+      const stayed: Stayed[] = [];
+      const moves: { readonly path: string; readonly file: string; readonly at: string }[] = [];
+      for (const path of paths) {
+        const move = await moveInFolder(folder, path, asPaths?.get(path)).catch(errorMessage);
+        if (typeof move === 'string') stayed.push({ path, why: move });
+        else if (move !== undefined) moves.push({ path, ...move });
       }
-    },
+      stayed.push(...await trashedAs(moves, trash));
+      return [...stayed, ...await emptiedFoldersLeft(folder, moves.map(({ path }) => path))];
+    }),
 
     async moveIntoOverwrite(moves) {
       const folder = overwriteDir(context.instanceRoot);

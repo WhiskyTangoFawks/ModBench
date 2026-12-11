@@ -30,6 +30,10 @@ public interface IQueries
     Answer<DecidedOwners, IndexRefused> GetRecordOwnersForAWrite(
         long version, long? decision, IReadOnlyCollection<string> formKeys, CancellationToken cancel);
 
+    /// <summary>Each of <paramref name="formKeys"/>, once for each spelling asked, with every active plugin that holds a copy of it.</summary>
+    Answer<IReadOnlyList<RecordHolders>, IndexRefused> GetRecordHolders(
+        IReadOnlyCollection<string> formKeys, CancellationToken cancel);
+
     Answer<CompareResult?, IndexRefused> GetCompare(string formKey, CopyText? text, CancellationToken cancel);
 
     Answer<CompareRecordsAnswer, IndexRefused> GetCompareRecords(IReadOnlyList<RecordCopy> copies, CancellationToken cancel);
@@ -49,6 +53,8 @@ public interface IQueries
     // Null when the plugin holds no such record.
     Answer<IReadOnlyList<RecordTypeChoice>?, IndexRefused> GetChildRecordTypes(
         PluginAddress plugin, string formKey, CancellationToken cancel);
+    /// <summary>Of <paramref name="copies"/>, in the order asked, each that can hold a child record.</summary>
+    Answer<IReadOnlyList<RecordAt>, IndexRefused> GetContainers(IReadOnlyCollection<RecordAt> copies, CancellationToken cancel);
     Answer<IReadOnlyList<ReferenceResult>, IndexRefused> GetReferencesInActiveOrCompiledPlugins(
         string targetFormKey, CancellationToken cancel);
     Answer<PlacedReferences, IndexRefused> GetPlacedReferences(string targetFormKey, CancellationToken cancel);
@@ -82,7 +88,8 @@ public interface IQueries
 
     Answer<IReadOnlyList<LoadOrderDiagnosis>, IndexRefused> GetLoadOrderDiagnoses(CancellationToken cancel);
     Answer<PluginDependants, IndexRefused> GetDependants(PluginAddress plugin, CancellationToken cancel);
-    Answer<PluginIndexedState, IndexRefused> GetPluginIndexedAsOnDisk(PluginAddress plugin);
+    /// <summary>Each of <paramref name="plugins"/>, as asked and in the order asked, with whether the record index holds it as on disk.</summary>
+    Answer<IReadOnlyList<PluginIndexedState>, IndexRefused> GetPluginsIndexedAsOnDisk(IReadOnlyCollection<PluginAddress> plugins);
     Answer<IReadOnlyList<IndexOfPlugin>, IndexRefused> GetPluginsIndexing();
     Answer<IReadOnlyList<PluginProblems>, IndexRefused> GetProblems(PluginAddress? plugin, RecordsAsked? asked, CancellationToken cancel);
     Answer<IReadOnlyList<PluginFilePaths>, IndexRefused> GetFilePaths(PluginAddress? plugin, RecordsAsked? asked, CancellationToken cancel);

@@ -17,6 +17,7 @@ public sealed class ChildRecordTypesQueryTests : IDisposable
     private const string ExteriorCell = "000803:Holds.esp";
     private const string TopCell = "000805:Holds.esp";
     private const string ExteriorCellWithLandscape = "000808:Holds.esp";
+    private const string Npc = "000806:Holds.esp";
     private static readonly PluginAddress Plugin = new(PluginName, PluginOrigin.DataDirectory);
 
     private readonly ScatteredFixtureData _fixture;
@@ -29,6 +30,7 @@ public sealed class ChildRecordTypesQueryTests : IDisposable
             .WithPlugin(PluginName, mod =>
             {
                 mod.Quests.Add(new Quest(FormKey.Factory(Quest), Fallout4Release.Fallout4));
+                mod.Npcs.Add(new Npc(FormKey.Factory(Npc), Fallout4Release.Fallout4));
 
                 var subBlock = new CellSubBlock { BlockNumber = 0, GroupType = GroupTypeEnum.InteriorCellSubBlock };
                 subBlock.Cells.Add(Cell(InteriorCell));
@@ -96,12 +98,23 @@ public sealed class ChildRecordTypesQueryTests : IDisposable
     }
 
     [Fact]
+    public void OfManyCopies_TheContainersAreThoseThatCanHoldAChild_InTheOrderAsked()
+    {
+        RecordAt cell = new(Plugin, InteriorCell), quest = new(Plugin, Quest), overridden = new(new PluginAddress(PluginName, "OtherMod"), ExteriorCell);
+
+        var containers = _index.Queries.GetContainers(
+            [cell, new(Plugin, Npc), quest, new(new PluginAddress("Other.esp", PluginOrigin.DataDirectory), Quest), overridden]).Value();
+
+        Assert.Equal([cell, quest, overridden], containers);
+    }
+
+    [Fact]
     public void ACellOfAPluginThatIsNotActive_IsAnsweredLikeAnyOther()
     {
-        var shadowed = new PluginAddress(PluginName, "OtherMod");
-        Assert.Null(Assert.Single(_index.Queries.GetPlugins().Value(), plugin => plugin.Origin == shadowed.Origin).LoadOrderIndex);
+        var overridden = new PluginAddress(PluginName, "OtherMod");
+        Assert.Null(Assert.Single(_index.Queries.GetPlugins().Value(), plugin => plugin.Origin == overridden.Origin).LoadOrderIndex);
 
-        var types = _index.Queries.GetChildRecordTypes(shadowed, ExteriorCell).Value();
+        var types = _index.Queries.GetChildRecordTypes(overridden, ExteriorCell).Value();
 
         Assert.Equal(["Navmesh", .. PlacedRecordTables.DisplayNames], types?.Select(t => t.DisplayName));
     }

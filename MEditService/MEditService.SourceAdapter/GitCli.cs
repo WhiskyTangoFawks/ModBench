@@ -26,21 +26,36 @@ internal static class GitCli
         }
     }
 
-    /// <summary>Has git check out the submodule at <paramref name="folder"/> at the commit its repository pins, with each of
-    /// <paramref name="settings"/>. Asks for no credentials, and stops when <paramref name="cancel"/> does.</summary>
-    internal static void UpdateSubmodule(string folder, IEnumerable<(string Key, string Value)> settings, CancellationToken cancel)
+    /// <summary>Has git check out each submodule at <paramref name="folders"/> at its pin, with each of the settings, and
+    /// answers git's exit code: git stops at the first that fails. Asks for no credentials.</summary>
+    internal static int UpdateSubmodules(
+        string superproject, IReadOnlyList<string> folders, IEnumerable<(string Key, string Value)> settings, CancellationToken cancel)
     {
-        var path = Path.TrimEndingDirectorySeparator(folder);
-        var parentPath = Path.GetDirectoryName(path) ?? path;
-        WrittenFiles.CreateDirectory(parentPath);
-        var parent = Path.GetFullPath(parentPath);
-        WrittenFiles.Name([path, .. SourceRepositoryGit.WorkTreeAbove(path) is { } superproject ? [SourceRepositoryGit.GitDirOf(superproject)] : Array.Empty<string>()]);
-        string[] args = [.. settings.SelectMany(setting => new[] { "-c", $"{setting.Key}={setting.Value}" }), "submodule", "update", "-q", "--init", "--", Path.GetFileName(path)];
-        var psi = StartInfo(args, parent);
+        foreach (var folder in folders) WrittenFiles.CreateDirectory(Path.GetDirectoryName(folder) ?? folder);
+        WrittenFiles.Name([.. folders, SourceRepositoryGit.GitDirOf(superproject)]);
+        string[] args =
+        [
+            .. settings.SelectMany(setting => new[] { "-c", $"{setting.Key}={setting.Value}" }), "submodule", "update", "-q", "--init", "--",
+            .. folders.Select(folder => SourceRepositoryGit.LiteralPathspec(Path.GetRelativePath(superproject, folder))),
+        ];
+        var psi = StartInfo(args, superproject);
         psi.Environment["GIT_TERMINAL_PROMPT"] = "0";
-        var (exitCode, _, stderr) = Execute(psi, parent, cancel);
-        if (cancel.IsCancellationRequested) throw SourceStopException.GitFailed("the clone was cancelled");
-        if (exitCode != 0) throw Failed("submodule", args, exitCode, stderr);
+        var (exitCode, _, stderr) = Execute(psi, superproject, cancel);
+        if (exitCode != 0) Log.Warning("git {Args} failed ({ExitCode}): {Stderr}", args, exitCode, stderr);
+        return exitCode;
+    }
+
+    /// <summary>Has git's shell run <paramref name="script"/> in the work tree <paramref name="workTree"/>, with
+    /// <paramref name="input"/> in <c>$MODBENCH_INPUT</c>, and answers what it prints.</summary>
+    internal static string RunScript(string workTree, string script, string input)
+    {
+        string[] args = ["-c", $"alias.modbench-script=!{script}", "modbench-script"];
+        var psi = StartInfo(args, workTree);
+        psi.Environment["MODBENCH_INPUT"] = input;
+        var (exitCode, stdout, stderr) = Execute(psi, workTree, CancellationToken.None);
+        if (exitCode != 0) throw Failed("script", ["modbench-script"], exitCode, stderr);
+        if (stderr.Length > 0) Log.Warning("git's script wrote: {Stderr}", stderr);
+        return stdout;
     }
 
     /// <summary>Runs git in <paramref name="at"/>, a folder of <paramref name="workTree"/>, where a pathspec is relative to it.</summary>

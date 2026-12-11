@@ -1,6 +1,6 @@
 import type { FailedReadLog } from '../ports/failedReadLog';
 import * as vscode from 'vscode';
-import type { MEditClient, PluginAddress, ReferenceResult } from '../client';
+import type { MEditClient, PluginAddress, RecordAt, ReferenceResult } from '../client';
 import type { CopyValueAdapter } from '../drivingLib/copyValue';
 import { ErrorNode } from '../drivingLib/errorNode';
 import type { RecordArgument } from '../drivingLib/recordArgument';
@@ -101,33 +101,40 @@ function groupBy<T>(items: readonly T[], keyOf: (item: T) => string): T[][] {
   return [...groups.values()];
 }
 
-// Create record is offered where the plugin's copy of the record can hold a child, which is what
-// create's own pick reads.
-async function holdsChildren(client: Pick<MEditClient, 'getChildRecordTypes'>, plugin: PluginAddress, formKey: string): Promise<boolean> {
-  const types = await client.getChildRecordTypes(plugin, formKey);
-  return !isReadFailed(types) && types.length > 0;
+interface Referrer {
+  readonly first: ReferenceResult;
+  /** Each plugin holding the referrer, with the fields of its copy that reference the target. */
+  readonly holdings: readonly { readonly address: PluginAddress; readonly fields: readonly ReferenceResult[] }[];
 }
 
-interface Lookups {
-  readonly list: string;
-  readonly conditionsOf: ConditionsOf;
-  readonly client: ReferencedByClient;
-}
-
-async function referrerNode({ list, conditionsOf, client }: Lookups, copies: readonly ReferenceResult[]): Promise<ReferencedByReferrerNode | undefined> {
+function referrerOf(copies: readonly ReferenceResult[]): Referrer | undefined {
   const [first] = copies;
   if (!first) return undefined;
+  return {
+    first,
+    holdings: groupBy(copies, r => JSON.stringify([r.origin, r.plugin])).flatMap(fields => {
+      const [held] = fields;
+      return held ? [{ address: { name: held.plugin, origin: held.origin }, fields }] : [];
+    }),
+  };
+}
+
+const copyKey = ({ plugin, formKey }: RecordAt): string => JSON.stringify([pluginAddressKey(plugin), formKey]);
+
+// Create record is offered where the plugin's copy of the record can hold a child, which is what
+// create's own pick reads.
+async function containersAmong(client: Pick<MEditClient, 'getContainers'>, copies: readonly RecordAt[]): Promise<ReadonlySet<string>> {
+  if (copies.length === 0) return new Set();
+  const containers = await client.getContainers(copies);
+  return new Set(isReadFailed(containers) ? [] : containers.map(copyKey));
+}
+
+function referrerNode(list: string, conditionsOf: ConditionsOf, containers: ReadonlySet<string>, { first, holdings }: Referrer): ReferencedByReferrerNode {
   const editorId = first.editorId ?? undefined;
-  const holders = await Promise.all(groupBy(copies, r => JSON.stringify([r.origin, r.plugin])).flatMap(fields => {
-    const [held] = fields;
-    if (!held) return [];
-    const address = { name: held.plugin, origin: held.origin };
-    return [(async () => {
-      const conditions = conditionsOf(address);
-      const container = conditions.editable && await holdsChildren(client, address, first.formKey);
-      return new ReferencedByHolderNode(list, first.formKey, editorId, address, fields.map(r => r.fieldPath), conditions, container);
-    })()];
-  }));
+  const holders = holdings.map(({ address, fields }) => new ReferencedByHolderNode(
+    list, first.formKey, editorId, address, fields.map(r => r.fieldPath), conditionsOf(address),
+    containers.has(copyKey({ plugin: address, formKey: first.formKey })),
+  ));
   return new ReferencedByReferrerNode(list, first.formKey, editorId, first.recordTypeName, holders);
 }
 
@@ -155,7 +162,7 @@ export interface ReferencedByList {
   message: string | undefined;
 }
 
-export type ReferencedByClient = Pick<MEditClient, 'getReferencesInActiveOrCompiledPlugins' | 'getChildRecordTypes' | 'getPlugins' | 'recordIndexMayBeLate'>;
+export type ReferencedByClient = Pick<MEditClient, 'getReferencesInActiveOrCompiledPlugins' | 'getContainers' | 'getPlugins' | 'recordIndexMayBeLate'>;
 
 async function editabilityFromPlugins(client: Pick<MEditClient, 'getPlugins'>): Promise<ConditionsOf> {
   const plugins = await client.getPlugins();
@@ -178,9 +185,12 @@ export async function readReferencedBy(
     return { provider: new ReferencedByTreeProvider([new ErrorNode(reason)]), message: indexing };
   }
   failedReads.landed(key);
-  const lookups = { list, conditionsOf: await editabilityFromPlugins(client), client };
-  const referrers = (await Promise.all(groupBy(read, r => r.formKey).map(copies => referrerNode(lookups, copies))))
-    .flatMap(referrer => referrer ?? []).sort(byTypeThenLabel);
+  const conditionsOf = await editabilityFromPlugins(client);
+  const found = groupBy(read, r => r.formKey).flatMap(copies => referrerOf(copies) ?? []);
+  const containers = await containersAmong(client, found.flatMap(({ first, holdings }) => holdings
+    .filter(({ address }) => conditionsOf(address).editable)
+    .map(({ address }) => ({ plugin: address, formKey: first.formKey }))));
+  const referrers = found.map(referrer => referrerNode(list, conditionsOf, containers, referrer)).sort(byTypeThenLabel);
   return {
     provider: new ReferencedByTreeProvider(referrers),
     message: messageLine(referrers.length === 0 ? NO_REFERENCES_MESSAGE : undefined, indexing),

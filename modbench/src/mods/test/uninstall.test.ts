@@ -26,14 +26,14 @@ describe('uninstall over the selection', () => {
   });
 
   it('uninstalls the selection once confirmed: each folder into the trash it was given, then each line', async () => {
-    const { run, row, adapter, trash } = viewOver(mods, { ask: confirming });
+    const { run, row, adapter, trashSets } = viewOver(mods, { ask: confirming });
     const [modA, modB] = [await row('Mod A'), await row('Mod B')];
 
     await run('modbench.mod.uninstall', modA, [modA, modB]);
 
-    expect(trash.mock.calls).toEqual([['/instance/mods/Mod A'], ['/instance/mods/Mod B']]);
+    expect(trashSets).toEqual([['/instance/mods/Mod A', '/instance/mods/Mod B']]);
     expect(adapter.calls).toEqual([
-      trashed('mod', 'Mod A'), trashed('mod', 'Mod B'),
+      trashed('mod', 'Mod A', 'Mod B'),
       modOrderChange({ kind: 'dropMod', mod: 'Mod A' }, { kind: 'dropMod', mod: 'Mod B' }),
     ]);
   });
@@ -92,7 +92,7 @@ describe('the mod gestures, called by the agent', () => {
 
       const answered = await run('modbench.mod.uninstall', new AgentCall(ofMods('Mod A', 'Mod B').argument, { force: true }));
 
-      expect(adapter.calls.filter((call) => call.verb === 'trashEntryFolder')).toEqual([trashed('mod', 'Mod A'), trashed('mod', 'Mod B')]);
+      expect(adapter.calls.filter((call) => call.verb === 'trashEntryFolders')).toEqual([trashed('mod', 'Mod A', 'Mod B')]);
       expect(answered).toEqual({ applied: true, outcome: { landed: [{ name: 'Mod A' }, { name: 'Mod B' }], refused: [] }, partial: [] });
       expect(ask.asked).toEqual([]);
     });

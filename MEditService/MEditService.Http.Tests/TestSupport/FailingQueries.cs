@@ -30,6 +30,10 @@ internal sealed class FailingQueries(StoreRebuildRefused? rebuildRefusal = null,
         long version, long? decision, IReadOnlyCollection<string> formKeys, CancellationToken cancel) =>
         ownersRefused ?? throw Failed();
 
+    public Answer<IReadOnlyList<RecordHolders>, IndexRefused> GetRecordHolders(
+        IReadOnlyCollection<string> formKeys, CancellationToken cancel) =>
+        throw Failed();
+
     public Answer<IReadOnlyList<PluginSourceHeld>, IndexRefused> GetPlacesHoldingPluginSource(string name) => throw Failed();
 
     public Answer<CompareResult?, IndexRefused> GetCompare(string formKey, CopyText? text, CancellationToken cancel) =>
@@ -41,7 +45,7 @@ internal sealed class FailingQueries(StoreRebuildRefused? rebuildRefusal = null,
     public Answer<IReadOnlyList<RecordCopyStates>, IndexRefused> GetCopyStates(
         IReadOnlyList<string> formKeys, PluginAddress? plugin, CancellationToken cancel) => throw Failed();
 
-    public Answer<PluginIndexedState, IndexRefused> GetPluginIndexedAsOnDisk(PluginAddress plugin) => throw Failed();
+    public Answer<IReadOnlyList<PluginIndexedState>, IndexRefused> GetPluginsIndexedAsOnDisk(IReadOnlyCollection<PluginAddress> plugins) => throw Failed();
     public Answer<IReadOnlyList<IndexOfPlugin>, IndexRefused> GetPluginsIndexing() => throw Failed();
     public Answer<IReadOnlyList<PluginRecordTypeCount>, IndexRefused> GetPluginRecordTypes(
         PluginAddress plugin, CancellationToken cancel) => throw Failed();
@@ -56,6 +60,8 @@ internal sealed class FailingQueries(StoreRebuildRefused? rebuildRefusal = null,
 
     public Answer<IReadOnlyList<RecordTypeChoice>?, IndexRefused> GetChildRecordTypes(
         PluginAddress plugin, string formKey, CancellationToken cancel) => throw Failed();
+    public Answer<IReadOnlyList<RecordAt>, IndexRefused> GetContainers(IReadOnlyCollection<RecordAt> copies, CancellationToken cancel) =>
+        throw Failed();
 
     public Answer<IReadOnlyList<ReferenceResult>, IndexRefused> GetReferencesInActiveOrCompiledPlugins(
         string targetFormKey, CancellationToken cancel) => throw Failed();

@@ -21,7 +21,7 @@ public sealed class ArchiveReaderTests : IDisposable
 
     [Theory]
     [MemberData(nameof(Variants))]
-    public void AnArchive_HoldsEachFileByItsForwardSlashPath(string format, GameRelease release)
+    public void AnArchive_HoldsEachFileByItsForwardSlashPath_WithItsSize(string format, GameRelease release)
     {
         ArchiveFile[] files =
         [
@@ -34,7 +34,7 @@ public sealed class ArchiveReaderTests : IDisposable
         var contents = ArchiveReader.Contents(release, archive);
 
         Assert.Equal((archive, (string?)null), (contents.Archive, contents.Unreadable));
-        Assert.Equal(["meshes/actors/a.nif", "scripts/a.pex"], contents.Files.Order(StringComparer.OrdinalIgnoreCase));
+        Assert.Equal([new ArchivedFile("meshes/actors/a.nif", 4), new ArchivedFile("scripts/a.pex", 6)], contents.Files.OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase));
     }
 
     [Fact]

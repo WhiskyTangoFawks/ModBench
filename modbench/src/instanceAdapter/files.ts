@@ -15,7 +15,7 @@ import type { FileRead } from './instanceAdapter';
 import { handKept, keptTrusted, pathKey, sameStamp, stampFrom, type FileStamp, type Kept } from '../repositoriesLib/stampedReads';
 import { isOwnTemp, ownTempPrefix, renameOver, tempOwner } from '../repositoriesLib/wholeWrites';
 import { digestOf } from './fileContents/contentDigest';
-import type { MoveToTrash } from '../ports/trash';
+import { trashAll, type MoveToTrash, type Stayed } from '../ports/trash';
 import { toldAfter, toldOnceSettled } from '../repositoriesLib/writesTold';
 
 /** ADR-0007, answered without the backend. */
@@ -44,6 +44,11 @@ const chains = new Map<string, Promise<unknown>>();
  *  here takes until `task` settles, and answers what it answered once the loader holds what it wrote. */
 export function withLock<T>(key: string, task: () => Promise<T>): Promise<T> {
   return toldOnceSettled(() => chained(key, task));
+}
+
+/** Runs `task` under the lock of each key, taken in one order so two holders of the same keys never deadlock. */
+export function withLocks<T>(keys: readonly string[], task: () => Promise<T>): Promise<T> {
+  return [...new Set(keys)].sort().reduceRight((locked: () => Promise<T>, key) => () => withLock(key, locked), task)();
 }
 
 function chained<T>(key: string, task: () => Promise<T>): Promise<T> {
@@ -255,7 +260,7 @@ export function writeTrashing(path: string, text: string, trash: MoveToTrash): P
     const tmp = tempWritePath(path);
     try {
       await writeFile(tmp, text);
-      if (await exists(path)) await trash(path);
+      if (await exists(path)) await trashAll(trash, [path]);
       await renameOver(fsRename, tmp, path);
     } finally {
       await rm(tmp, { force: true });
@@ -460,32 +465,52 @@ export async function undoAll(undos: readonly Undo[], err: unknown): Promise<unk
   return new Error(`${errorMessage(err)}; not put back: ${failures.join('; ')}`);
 }
 
-/** Trashes the folder at `file` as the path `at`; what `at` holds stands aside. A failure puts each back and
- *  rejects with the first error. Answers why when the trash succeeded but that tree could not be put back. */
-export async function trashedAs(file: string, at: string, trash: MoveToTrash): Promise<string | undefined> {
-  if (at === file) return trash(file).then(() => undefined);
-  const kept = `${ownTempPrefix(dirname(at), 'kept')}_${randomBytes(6).toString('hex')}`;
+// Moves `file` to `at`, what `at` holds standing aside at `kept`; a failure puts each back and rejects with the first error.
+async function movedTo(file: string, at: string): Promise<{ readonly undos: readonly Undo[]; readonly kept?: string }> {
   const undos: Undo[] = [];
-  let stoodAside = false;
+  if (at === file) return { undos };
   try {
-    if (await exists(at)) {
+    const kept = await exists(at) ? `${ownTempPrefix(dirname(at), 'kept')}_${randomBytes(6).toString('hex')}` : undefined;
+    if (kept !== undefined) {
       await rename(at, kept);
-      stoodAside = true;
       undos.unshift(() => rename(kept, at));
     }
     await rename(file, at);
     undos.unshift(() => rename(at, file));
-    await trash(at);
+    return { undos, ...kept !== undefined && { kept } };
   } catch (err) {
     throw await undoAll(undos, err);
   }
-  if (!stoodAside) return undefined;
-  try {
-    await rename(kept, at);
-    return undefined;
-  } catch (err) {
-    return `'${at}' was moved to the trash, but the tree that stood there could not be put back and is at ${kept}: ${errorMessage(err)}`;
+}
+
+/** Trashes each `file` as its path `at`, in one call; what `at` holds stands aside meanwhile, then goes back. Answers, by
+ *  `path`, each file that stayed, put back, and each whose stood-aside tree could not go back, with why. */
+export async function trashedAs(
+  moves: readonly { readonly path: string; readonly file: string; readonly at: string }[], trash: MoveToTrash,
+): Promise<readonly Stayed[]> {
+  const stayed: Stayed[] = [];
+  const standing: { readonly path: string; readonly file: string; readonly at: string; readonly undos: readonly Undo[]; readonly kept?: string }[] = [];
+  for (const move of moves) {
+    try {
+      standing.push({ ...move, ...await movedTo(move.file, move.at) });
+    } catch (err) {
+      stayed.push({ path: move.path, why: errorMessage(err) });
+    }
   }
+  if (standing.length === 0) return stayed;
+  const ats = standing.map(({ at }) => at);
+  const left = await trash(ats).catch((err: unknown) => ats.map((at) => ({ path: at, why: errorMessage(err) })));
+  const whys = new Map(left.map(({ path, why }) => [path, why]));
+  for (const { path, at, undos, kept } of standing) {
+    const why = whys.get(at);
+    if (why !== undefined) stayed.push({ path, why: errorMessage(await undoAll(undos, new Error(why))) });
+    else if (kept !== undefined) {
+      await rename(kept, at).catch((err: unknown) => {
+        stayed.push({ path, why: `'${at}' was moved to the trash, but the tree that stood there could not be put back and is at ${kept}: ${errorMessage(err)}` });
+      });
+    }
+  }
+  return stayed;
 }
 
 /** What `read` answers, or why it could not, rather than failing whatever asked. */

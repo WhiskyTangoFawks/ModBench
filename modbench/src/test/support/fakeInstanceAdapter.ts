@@ -85,7 +85,7 @@ export type AdapterCall =
   | { readonly verb: 'writeNexusFileInfo'; readonly name: string; readonly info: NexusFileInfo }
   | { readonly verb: 'putDownloadedFile'; readonly name: string; readonly info: NexusFileInfo }
   | { readonly verb: 'copyDownloadedFile'; readonly from: string; readonly name: string }
-  | { readonly verb: 'trashDownloadedFile'; readonly name: string }
+  | { readonly verb: 'trashDownloadedFiles'; readonly names: readonly string[] }
   | { readonly verb: 'selectProfile'; readonly profile: string }
   | { readonly verb: 'changeUserlist'; readonly additions: readonly LoadAfter[] }
   | { readonly verb: 'changeMasterlist'; readonly masterlist: string; readonly prelude: string }
@@ -94,8 +94,8 @@ export type AdapterCall =
   | { readonly verb: 'markOriginFile'; readonly origin: FileOrigin; readonly relativePath: string; readonly mark: OriginFileMark }
   | { readonly verb: 'moveIntoOverwrite'; readonly moves: Parameters<InstanceAdapter['moveIntoOverwrite']>[0] }
   | { readonly verb: 'renamePlugin'; readonly origin: FileOrigin; readonly from: string; readonly to: string }
-  | { readonly verb: 'trashEntryFolder'; readonly entry: EntryRef }
-  | { readonly verb: 'trashFileIn'; readonly folder: string; readonly relativePath: string }
+  | { readonly verb: 'trashEntryFolders'; readonly entries: readonly EntryRef[] }
+  | { readonly verb: 'trashFilesIn'; readonly folder: string; readonly paths: readonly string[]; readonly asPaths?: ReadonlyMap<string, string> }
   | { readonly verb: 'writeFilesIn'; readonly folder: string; readonly files: Parameters<InstanceAdapter['writeFilesIn']>[1] }
   | { readonly verb: 'followModFolders'; readonly moves: Parameters<InstanceAdapter['followModFolders']>[0] }
   | { readonly verb: 'changePublisherTag'; readonly change: PublisherTagChange; readonly tag: string; readonly paths: readonly string[] }
@@ -193,8 +193,6 @@ export interface InstanceAnswers {
   pathTokenLeft?: string;
   /** What writing the submodules says. */
   submodules?: Awaited<ReturnType<InstanceAdapter['writeSubmodules']>>;
-  /** The host of each source folder, by its path; a folder not there has no remote. */
-  hosts?: ReadonlyMap<string, Awaited<ReturnType<InstanceAdapter['sourceHost']>>>;
   /** What the instance repository holds of each submodule, by name. */
   pins?: ReadonlyMap<string, Awaited<ReturnType<InstanceAdapter['submodule']>>>;
   /** Each submodule the source folder holds no repository for. */
@@ -438,7 +436,6 @@ export function fakeInstanceAdapter(reading: InstanceReading = readingFixture(),
     writeIgnoreList: () => record({ verb: 'writeIgnoreList' }, () => record({ verb: 'takeBackIgnoreList' }, undefined)),
     repositoryOnDisk: () => Promise.resolve(answers.repositoryOnDisk ?? false),
     sourceFolderTracked: () => Promise.resolve(false),
-    sourceHost: (folder) => Promise.resolve(answers.hosts?.get(folder) ?? { kind: 'read', answer: { kind: 'noRemote' } }),
     submodule: (name) => Promise.resolve(answers.pins?.get(name) ?? { lacks: `no answer fixed for ${name}` }),
     unclonedSubmodules: () => Promise.resolve(answers.uncloned ?? []),
     removeRepository: () => record({ verb: 'removeRepository' }, undefined),
@@ -479,7 +476,7 @@ export function fakeInstanceAdapter(reading: InstanceReading = readingFixture(),
     foldersInReach: (folders) => Promise.resolve(folders.filter((folder) => answers.outOfReach?.has(folder) !== true)),
     filesHeldByGit: (folders) => Promise.resolve(new Map(folders.map((folder) => [folder, answers.heldByGit?.get(folder) ?? []]))),
     unheldFolderValue: (folder) => unheldFolderValueOver(adapter, answers.heldByGit?.get(folder) ?? [], folder),
-    modValue: (folder, asked, heldByGit) => modValueOver(adapter, folder, asked, heldByGit),
+    modValue: (folder, asked, heldByGit, source) => modValueOver(adapter, folder, asked, heldByGit, source),
     textHash,
     dataFileChecksum: (path, winner) => Promise.resolve({ kind: 'read', value: answers.dataFiles?.get(winner ?? path)?.checksum }),
     dataFileVersion: (path, winner) => Promise.resolve({ kind: 'read', value: answers.dataFiles?.get(winner ?? path)?.version }),
@@ -535,14 +532,19 @@ export function fakeInstanceAdapter(reading: InstanceReading = readingFixture(),
       }),
     writeNexusFileInfo: (name, info) =>
       write({ verb: 'writeNexusFileInfo', name, info }, () => (downloadedFileNamed(name) === undefined ? { gone: true } as const : { gone: false, wrote: true } as const)),
-    trashDownloadedFile: (name) =>
-      write({ verb: 'trashDownloadedFile', name }, () => {
-        if (downloadedFileNamed(name) === undefined) return { gone: true } as const;
-        if (current.downloadedFiles.kind === 'listed') {
-          current = { ...current, downloadedFiles: { ...current.downloadedFiles, files: current.downloadedFiles.files?.filter((file) => file.name !== name) } };
-        }
-        return { gone: false, ...(answers.metadataLeftBehind === undefined ? {} : { metadataLeftBehind: answers.metadataLeftBehind }) } as const;
-      }),
+    trashDownloadedFiles: async (names, trash) => {
+      const held = await write({ verb: 'trashDownloadedFiles', names }, () => names.flatMap((name) => downloadedFileNamed(name) ?? []));
+      if (held.length === 0) return { trashed: [], stayed: [] };
+      const whys = new Map((await trash(held.map(({ path }) => path))).map(({ path, why }) => [path, why]));
+      const gone = held.filter(({ path }) => !whys.has(path));
+      if (current.downloadedFiles.kind === 'listed') {
+        current = { ...current, downloadedFiles: { ...current.downloadedFiles, files: current.downloadedFiles.files?.filter((file) => !gone.includes(file)) } };
+      }
+      return {
+        trashed: gone.map(({ name }) => ({ name, ...answers.metadataLeftBehind !== undefined && { metadataLeftBehind: answers.metadataLeftBehind } })),
+        stayed: held.flatMap(({ name, path }) => { const why = whys.get(path); return why === undefined ? [] : [{ name, why }]; }),
+      };
+    },
     changeUserlist: (additions) =>
       write({ verb: 'changeUserlist', additions }, () => {
         const { userlist } = current.sortingRuleFiles;
@@ -668,18 +670,32 @@ export function fakeInstanceAdapter(reading: InstanceReading = readingFixture(),
         });
       },
     },
-    trashEntryFolder: async (entry, trash) => {
-      const held = await write({ verb: 'trashEntryFolder', entry }, () => foldersNow().holding(entry));
-      if (held === undefined) return false;
-      await trash(held.path);
-      current = { ...current, modFolders: foldersHolding(foldersNow().all.filter((folder) => folder !== held)) };
-      return true;
+    trashEntryFolders: async (entries, trash) => {
+      const held = await write({ verb: 'trashEntryFolders', entries }, () =>
+        entries.flatMap((entry) => { const folder = foldersNow().holding(entry); return folder === undefined ? [] : [{ entry, folder }]; }));
+      if (held.length === 0) return { trashed: [], stayed: [] };
+      const whys = new Map((await trash([...new Set(held.map(({ folder }) => folder.path))])).map(({ path, why }) => [path, why]));
+      const gone = held.filter(({ folder }) => !whys.has(folder.path));
+      current = { ...current, modFolders: foldersHolding(foldersNow().all.filter((folder) => !gone.some((one) => one.folder === folder))) };
+      return {
+        trashed: gone.map(({ entry }) => entry),
+        stayed: held.flatMap(({ entry, folder }) => { const why = whys.get(folder.path); return why === undefined ? [] : [{ entry, why }]; }),
+      };
     },
-    trashFileIn: (folder, relativePath) =>
-      write({ verb: 'trashFileIn', folder, relativePath }, () => {
-        if (reachesOut(relativePath)) throw new Error(`Not a file or folder of "${folder}": "${relativePath}"`);
-        return undefined;
-      }),
+    trashFilesIn: async (folder, paths, trash, asPaths) => {
+      const call: AdapterCall = { verb: 'trashFilesIn', folder, paths, ...asPaths !== undefined && { asPaths } };
+      calls.push(call);
+      const refusal = answers.refusals?.(call);
+      const refused = paths.flatMap((path) => {
+        const why = reachesOut(path) ? `Not a file or folder of "${folder}": "${path}"` : refusal;
+        return why === undefined ? [] : [{ path, why }];
+      });
+      const at = new Map(paths.filter((path) => !refused.some((one) => one.path === path))
+        .map((path) => [join(folder, asPaths?.get(path) ?? path), path]));
+      if (at.size === 0) return refused;
+      const left = await trash([...at.keys()]).catch((err: unknown) => [...at.keys()].map((path) => ({ path, why: errorMessage(err) })));
+      return [...refused, ...left.map(({ path, why }) => ({ path: at.get(path) ?? path, why }))];
+    },
     writeFilesIn: (folder, files) =>
       write({ verb: 'writeFilesIn', folder, files }, () => {
         const outside = files.find(({ path }) => reachesOut(path));

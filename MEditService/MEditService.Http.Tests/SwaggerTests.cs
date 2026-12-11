@@ -48,6 +48,8 @@ public sealed class SwaggerSchemaTests
     [InlineData("get", "/records")]
     [InlineData("get", "/records/{formKey}/owners")]
     [InlineData("get", "/records/{formKey}/compare")]
+    [InlineData("post", "/records/holders")]
+    [InlineData("post", "/plugins/indexed-as-on-disk")]
     [InlineData("get", "/plugins/{plugin}/record-types")]
     [InlineData("get", "/plugins/{plugin}/records/{formKey}/children")]
     [InlineData("get", "/plugins/{plugin}/worldspaces")]

@@ -55,6 +55,14 @@ internal sealed class RelationReads(
             .ToDictionary(formKey => formKey, formKey => (IReadOnlyList<PluginAddress>)[.. owners[formKey]], StringComparer.OrdinalIgnoreCase);
     }
 
+    public IReadOnlyList<RecordHolders> GetHolders(IReadOnlyCollection<string> formKeys)
+    {
+        using var context = OpenRead();
+        var holders = Located(context, Active, "form_key IN (SELECT unnest($1::VARCHAR[]))", formKeys.ToList())
+            .ToLookup(copy => copy.FormKey, copy => copy.Plugin, StringComparer.OrdinalIgnoreCase);
+        return [.. formKeys.Distinct(StringComparer.Ordinal).Select(formKey => new RecordHolders(formKey, [.. holders[formKey]]))];
+    }
+
     private static readonly string Active = TableDdlBuilder.ActiveJoin("r", "plugin", "origin");
     private static readonly string Registered = TableDdlBuilder.RegisteredJoin("r", "plugin", "origin");
 
@@ -127,10 +135,9 @@ internal sealed class RelationReads(
     /// copy, and the resolver for the links of their records.</summary>
     public (List<RecordDocument?> Documents, LinkResolver Resolver) GetDocuments(IReadOnlyList<RecordCopy> copies)
     {
-        var named = copies.Select((_, i) => $"(form_key = ${3 * i + 1} AND plugin = ${3 * i + 2} AND origin = ${3 * i + 3})");
+        var (named, values) = CopiesNamed([.. copies.Select(copy => new RecordAt(copy.Plugin, copy.FormKey))], "form_key", "plugin", "origin");
         using var context = OpenRead();
-        var located = Located(context, Active, string.Join(" OR ", named),
-            [.. copies.SelectMany(copy => new[] { copy.FormKey, copy.Plugin.Name, copy.Plugin.Origin })]);
+        var located = Located(context, Active, named, values);
         var stored = Stored(context, located.GroupBy(copy => copy.FormKey, StringComparer.OrdinalIgnoreCase).Select(record => record.ToList()))
             .SelectMany(record => record).ToList();
         var resolver = NewLinkResolver();
@@ -857,12 +864,31 @@ internal sealed class RelationReads(
             [.. children.Where(child => child.Group != "persistent").Select(child => child.Summary)]);
     }
 
-    /// <summary>One cell's own structural parentage, or null when it isn't a cell this plugin
-    /// indexed. Ref-invariant: no gesture moves a cell.</summary>
-    public CellStructure? GetCellLocation(PluginAddress plugin, string cellFormKey)
+    /// <summary>The structural parentage of each of <paramref name="copies"/> that is a cell its plugin indexed.
+    /// Ref-invariant: no gesture moves a cell.</summary>
+    public IReadOnlyDictionary<RecordAt, CellStructure> GetCellLocations(IReadOnlyList<RecordAt> copies)
     {
         using var context = OpenRead();
-        return GetCellLocation(context, cellFormKey, plugin.Name, plugin.Origin);
+        var (named, values) = CopiesNamed(copies, "cl.cell_form_key", "cl.plugin", "cl.origin");
+        var located = new Dictionary<RecordAt, CellStructure>(RecordAt.Comparer);
+        foreach (var (copy, structure) in context.Rows($"""
+            SELECT cl.cell_form_key, cl.plugin, cl.origin,
+                   (SELECT h.parent FROM holdings h
+                    WHERE h.child = cl.cell_form_key AND h.plugin = cl.plugin AND h.origin = cl.origin
+                    LIMIT 1),
+                   cl.block_x, cl.block_y, cl.sub_x, cl.sub_y
+            FROM cell_location cl
+            WHERE {named}
+            """, reader =>
+            {
+                var parent = reader.GetStringOrNull(3);
+                return (Copy: new RecordAt(new PluginAddress(reader.GetString(1), reader.GetString(2)), reader.GetString(0)),
+                    Structure: new CellStructure(
+                        parent, NullableInt(reader, 4), NullableInt(reader, 5), NullableInt(reader, 6), NullableInt(reader, 7),
+                        IsInterior: parent is null));
+            }, values))
+            located.TryAdd(copy, structure);
+        return located;
     }
 
     /// <summary>Everything <paramref name="parentFormKey"/> holds, placed references and cells
@@ -874,13 +900,31 @@ internal sealed class RelationReads(
             context, plugin.Name, plugin.Origin, parentFormKey, store.Filter.AlsoKeeps("cc", "child"), NavigatorSql.FormIdOrder("r.form_key_plugin", "cc.child"));
     }
 
-    /// <summary>Every child <paramref name="parentFormKey"/> holds, whatever filter is in force, by slot and
+    /// <summary>Every child each of <paramref name="parents"/> holds, whatever filter is in force, by slot and
     /// place in it.</summary>
-    public IReadOnlyList<HoldingRow> GetEveryHolding(PluginAddress plugin, string parentFormKey)
+    public ILookup<RecordAt, HoldingRow> GetEveryHolding(IReadOnlyList<RecordAt> parents)
     {
         using var context = OpenRead();
-        return GetHoldings(context, plugin.Name, plugin.Origin, parentFormKey, inFilter: "", "cc.slot, cc.slot_index");
+        var (named, values) = CopiesNamed(parents, "cc.parent", "cc.plugin", "cc.origin");
+        return context.Rows($"""
+            SELECT cc.parent, cc.plugin, cc.origin, cc.child, cc.slot, cc.slot_index
+            FROM holdings cc
+            WHERE {named}
+            ORDER BY cc.slot, cc.slot_index
+            """, reader => (
+                Parent: new RecordAt(new PluginAddress(reader.GetString(1), reader.GetString(2)), reader.GetString(0)),
+                Holding: new HoldingRow(reader.GetString(0), reader.GetString(3), reader.GetString(4), reader.GetInt32(5))),
+            values)
+            .ToLookup(row => row.Parent, row => row.Holding, RecordAt.Comparer);
     }
+
+    // An OR of no copies is no SQL.
+    private static (string Where, object?[] Values) CopiesNamed(IReadOnlyList<RecordAt> copies, string formKey, string plugin, string origin) =>
+        copies.Count == 0
+            ? ("FALSE", [])
+            : (string.Join(" OR ", copies.Select((_, i) =>
+                    $"({formKey} = ${3 * i + 1} AND {plugin} = ${3 * i + 2} AND {origin} = ${3 * i + 3})")),
+                [.. copies.SelectMany(copy => new object?[] { copy.FormKey, copy.Plugin.Name, copy.Plugin.Origin })]);
 
     // Column 6 is the row's working_tree_state, 7 the correlated holdings EXISTS Search's
     // SELECT adds, 8 this record's own diagnosis, 9 the same fact widened to its children and 10
@@ -959,24 +1003,6 @@ internal sealed class RelationReads(
     // Inactive plugins are indexed too (ADR-0012): any plugin's row gives the type.
     private static string? FindRecordTypeInAnyPlugin(ReadContext context, string formKey) =>
         context.ScalarString($"SELECT record_type FROM {TableDdlBuilder.MirrorSchema}.records WHERE form_key = $1 LIMIT 1", formKey);
-
-    private static CellStructure? GetCellLocation(ReadContext context, string cellFormKey, string plugin, string origin)
-    {
-        return context.Rows("""
-            SELECT (SELECT h.parent FROM holdings h
-                    WHERE h.child = cl.cell_form_key AND h.plugin = cl.plugin AND h.origin = cl.origin
-                    LIMIT 1),
-                   cl.block_x, cl.block_y, cl.sub_x, cl.sub_y
-            FROM cell_location cl
-            WHERE cl.cell_form_key = $1 AND cl.plugin = $2 AND cl.origin = $3
-            """, reader =>
-        {
-            var parent = reader.GetStringOrNull(0);
-            return new CellStructure(
-                parent, NullableInt(reader, 1), NullableInt(reader, 2), NullableInt(reader, 3), NullableInt(reader, 4),
-                IsInterior: parent is null);
-        }, cellFormKey, plugin, origin) is [var structure, ..] ? structure : null;
-    }
 
     private static List<HoldingRow> GetHoldings(
         ReadContext context, string plugin, string origin, string parentFormKey, string inFilter, string order)

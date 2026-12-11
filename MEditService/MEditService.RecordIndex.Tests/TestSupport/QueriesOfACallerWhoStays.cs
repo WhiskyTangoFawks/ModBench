@@ -19,6 +19,10 @@ internal static class QueriesOfACallerWhoStays
         this IQueries queries, IReadOnlyCollection<string> formKeys) =>
         queries.GetRecordOwners(formKeys, CancellationToken.None);
 
+    internal static Answer<IReadOnlyList<RecordHolders>, IndexRefused> GetRecordHolders(
+        this IQueries queries, IReadOnlyCollection<string> formKeys) =>
+        queries.GetRecordHolders(formKeys, CancellationToken.None);
+
     internal static Answer<DecidedOwners, IndexRefused> GetRecordOwnersForAWrite(
         this IQueries queries, long version, IReadOnlyCollection<string> formKeys, long? decision = null) =>
         queries.GetRecordOwnersForAWrite(version, decision, formKeys, CancellationToken.None);
@@ -40,6 +44,9 @@ internal static class QueriesOfACallerWhoStays
 
     internal static Answer<IReadOnlyList<RecordTypeChoice>?, IndexRefused> GetChildRecordTypes(this IQueries queries, PluginAddress plugin, string formKey) =>
         queries.GetChildRecordTypes(plugin, formKey, CancellationToken.None);
+
+    internal static Answer<IReadOnlyList<RecordAt>, IndexRefused> GetContainers(this IQueries queries, IReadOnlyCollection<RecordAt> copies) =>
+        queries.GetContainers(copies, CancellationToken.None);
 
     internal static Answer<IReadOnlyList<ReferenceResult>, IndexRefused> GetReferencesInActiveOrCompiledPlugins(this IQueries queries, string targetFormKey) =>
         queries.GetReferencesInActiveOrCompiledPlugins(targetFormKey, CancellationToken.None);

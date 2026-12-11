@@ -97,7 +97,7 @@ export async function modFolderNamed(context: Mo2Context, name: string, folders:
   return listed?.holding({ kind: 'mod', name })?.path ?? exact;
 }
 
-async function modFoldersAmong(context: Mo2Context): Promise<ModFolders | undefined> {
+export async function modFoldersAmong(context: Mo2Context): Promise<ModFolders | undefined> {
   const all = await listModFolders(context, ignoreSkippedLink);
   return all === undefined ? undefined : modFoldersOf(all);
 }

@@ -112,9 +112,9 @@ public interface ISourceAdapter
     /// as its working tree says now.</summary>
     Answer<SourceToBuild, SourceFailure> SourceToBuild(string sourceFolder, IReadOnlyList<string> read);
 
-    /// <summary>The commit at HEAD of <paramref name="submodule"/>. git first checks out an empty folder at the pin, on its
-    /// branch when that branch is at the pin; a failed or cancelled clone leaves the folder empty.</summary>
-    Answer<SubmoduleHead, SourceFailure> CommitAtHead(OwnWriteMark mark, Submodule submodule, CancellationToken cancel);
+    /// <summary>The commit at HEAD of each of <paramref name="submodules"/>, in order. git first checks out each empty folder
+    /// at its pin, on its branch when that is at the pin; an unfinished clone leaves it empty.</summary>
+    IReadOnlyList<Answer<SubmoduleHead, SourceFailure>> CommitsAtHead(OwnWriteMark mark, IReadOnlyList<Submodule> submodules, CancellationToken cancel);
 
     /// <summary>The source folder <paramref name="sourceFolder"/> moving to <paramref name="movedTo"/>, then each of
     /// <paramref name="files"/> it holds, and its ignore list naming them; written nowhere. <see cref="SourceFailure.Taken"/>

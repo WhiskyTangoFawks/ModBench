@@ -282,15 +282,19 @@ internal sealed class Indexer : IDisposable
         }
     }
 
-    /// <summary>Asked of the file now on disk, not the last snapshot (ADR-0003); a plugin nothing on disk backs is as it was read.</summary>
-    public PluginIndexedState IndexedState(PluginAddress key)
+    /// <summary>Asked of the files now on disk, not the last snapshot (ADR-0003); a plugin nothing on disk backs is as it was read.</summary>
+    public IReadOnlyList<PluginIndexedState> IndexedStates(IReadOnlyCollection<PluginAddress> keys)
     {
-        var state = ReadStatesOf(out var scope).Of(key);
+        var states = ReadStatesOf(out var scope);
         if (scope is null) throw new NoLoadOrderException();
-        if (state.FileFailures.Count > 0) return new(PluginIndexing.ReadFailed, state.Reason);
-        if (!state.HasRows) return new(PluginIndexing.NotYet);
-        var asOnDisk = scope.Store.IndexedFile(key) is not { } claim || scope.Store.FileContentHash(claim.FilePath) == claim.ContentHash;
-        return new(asOnDisk ? PluginIndexing.AsOnDisk : PluginIndexing.NotYet);
+        var claims = scope.Store.IndexedFiles(keys);
+        return [.. keys.Select(key => states.Of(key) switch
+        {
+            { FileFailures: [_, ..] } failed => new PluginIndexedState(key, PluginIndexing.ReadFailed, failed.Reason),
+            { HasRows: false } => new PluginIndexedState(key, PluginIndexing.NotYet),
+            _ => new PluginIndexedState(key, !claims.TryGetValue(key, out var claim) || scope.Store.FileContentHash(claim.FilePath) == claim.ContentHash
+                ? PluginIndexing.AsOnDisk : PluginIndexing.NotYet),
+        })];
     }
 
     /// <summary>What the holders recorded of each read, for PluginReadStates to decide, over the rows <paramref name="withRows"/>

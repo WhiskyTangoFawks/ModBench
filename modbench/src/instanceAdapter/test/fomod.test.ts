@@ -14,6 +14,7 @@ import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { onPosix } from '../../test/support/platform';
 import { mo2InstanceHolding } from '../../test/support/instanceOnDisk';
 import { adapterOver } from '../../test/support/adapterOver';
+import { trashFake } from '../../test/support/trashFake';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -71,7 +72,7 @@ describe('the FOMOD installer', () => {
     instance = undefined;
   });
   afterEach(() => rm(base, { recursive: true, force: true }));
-  const trash = (path: string): Promise<void> => rm(path, { recursive: true, force: true });
+  const { trash } = trashFake();
 
   async function release(moduleConfig: string | Buffer, files: readonly string[], configPath = 'fomod/ModuleConfig.xml'): Promise<void> {
     for (const path of [...files, configPath]) {

@@ -138,13 +138,16 @@ internal static class GitInit
         ("core.quotePath", "false"),
     ];
 
+    /// <summary>The commit identity Modbench pins in a repository it makes.</summary>
+    internal static readonly (string Key, string Value)[] Identity = [("user.name", "Modbench"), ("user.email", "modbench@localhost")];
+
     // Pins a repo-local identity only when the global one is unset; never overwrites a real identity.
     internal static void EnsureCommitIdentity(SourceRepositoryGit git)
     {
-        if (!git.TryRun(out _, "config", "--get", "user.name"))
-            git.Run("config", "user.name", "Modbench");
-        if (!git.TryRun(out _, "config", "--get", "user.email"))
-            git.Run("config", "user.email", "modbench@localhost");
+        foreach (var (key, value) in Identity)
+        {
+            if (!git.TryRun(out _, "config", "--get", key)) git.Run("config", key, value);
+        }
     }
 
     // Root-anchored, so a line ignores no file of the same name in another folder (plugins.md, Version in git, story 2).

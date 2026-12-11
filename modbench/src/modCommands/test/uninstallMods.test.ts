@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import type { InstanceAdapter, InstanceReading } from '../../instanceAdapter/instanceAdapter';
 import { refusing, type AdapterCall, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
-import { FIXTURE_ORDER, sourceMods, NO_TRASH, over, orderWrite, verbs } from './modCommandsScene';
+import { FIXTURE_ORDER, sourceMods, over, orderWrite, verbs } from './modCommandsScene';
+import { NO_TRASH, trashOffDisk } from '../../test/support/trashFake';
 
 const SOURCE = '/instance/source/Harder VATS';
 
@@ -17,7 +18,7 @@ describe('uninstallMods', () => {
 
     expect(outcome).toEqual({ applied: true, outcome: { landed: [{ name: 'Unofficial Patch' }], refused: [] } });
     expect(fake.calls).toEqual([
-      { verb: 'trashEntryFolder', entry: { kind: 'mod', name: 'Unofficial Patch' } },
+      { verb: 'trashEntryFolders', entries: [{ kind: 'mod', name: 'Unofficial Patch' }] },
       orderWrite([{ kind: 'dropMod', mod: 'Unofficial Patch' }]),
       { verb: 'markDownloadedFile', name: INSTALLATION_FILE, mark: 'Uninstalled' },
     ]);
@@ -44,8 +45,8 @@ describe('uninstallMods', () => {
       applied: true,
       outcome: { landed: [{ name: 'Harder VATS' }], refused: [{ item: { name: 'No Such Mod' }, reason: 'Mod not found in modlist: No Such Mod' }] },
     });
-    expect(fake.calls.filter((call) => call.verb === 'trashEntryFolder')).toEqual([
-      { verb: 'trashEntryFolder', entry: { kind: 'mod', name: 'Harder VATS' } },
+    expect(fake.calls.filter((call) => call.verb === 'trashEntryFolders')).toEqual([
+      { verb: 'trashEntryFolders', entries: [{ kind: 'mod', name: 'Harder VATS' }] },
     ]);
     expect(verbs(fake.calls)).not.toContain('markDownloadedFile');
   });
@@ -53,10 +54,9 @@ describe('uninstallMods', () => {
   it('writes nothing for a mod whose folder the trash refuses, refusing it with the reason, while the others land and mark, leaving the refused mod\'s downloaded file unmarked', async () => {
     const { fake, commands } = over(FIXTURE_ORDER, {
       ...installedFrom(['Harder VATS', 'Harder VATS-1-0.7z'], ['Unofficial Patch', INSTALLATION_FILE]),
-      refusals: (call) => (call.verb === 'trashEntryFolder' && call.entry.name === 'Harder VATS' ? 'trash unavailable' : undefined),
     });
 
-    const outcome = await commands.uninstallMods(['Harder VATS', 'Unofficial Patch'], NO_TRASH);
+    const outcome = await commands.uninstallMods(['Harder VATS', 'Unofficial Patch'], trashOffDisk((path) => (path.includes('Harder VATS') ? 'trash unavailable' : undefined)));
 
     expect(outcome).toEqual({
       applied: true,
@@ -110,7 +110,7 @@ describe('uninstallMods', () => {
     await commands.uninstallMods(['Unofficial Patch'], NO_TRASH);
 
     expect(writesBeforeRead).toEqual([0]);
-    expect(verbs(fake.calls)[0]).toBe('trashEntryFolder');
+    expect(verbs(fake.calls)[0]).toBe('trashEntryFolders');
   });
 
   it('lands the mod carrying why its installation file could not be read, marking no downloaded file', async () => {
@@ -143,7 +143,7 @@ describe('publisher tags follow a mod (publishing.md, Publisher tags, story 3)',
     await commands.uninstallMods(['Harder VATS', 'ENBoost', 'No Such Mod'], NO_TRASH);
 
     expect(fake.calls.filter((call) => call.verb === 'followModFolders')).toEqual([follow({ from: '/instance/mods/Harder VATS' }, { from: '/instance/mods/ENBoost' })]);
-    expect(verbs(fake.calls).indexOf('followModFolders')).toBeGreaterThan(verbs(fake.calls).lastIndexOf('trashEntryFolder'));
+    expect(verbs(fake.calls).indexOf('followModFolders')).toBeGreaterThan(verbs(fake.calls).lastIndexOf('trashEntryFolders'));
   });
 
   it('uninstall refuses the whole selection, trashing and unlisting nothing, when the configuration cannot be read', async () => {
@@ -164,7 +164,7 @@ describe('publisher tags follow a mod (publishing.md, Publisher tags, story 3)',
   });
 
   it('uninstall removes none for a mod whose folder the trash refuses', async () => {
-    const { fake, commands } = publisherOver({ refusals: refusing('trashEntryFolder', 'trash unavailable') });
+    const { fake, commands } = publisherOver({ refusals: refusing('trashEntryFolders', 'trash unavailable') });
 
     await commands.uninstallMods(['Harder VATS'], NO_TRASH);
 

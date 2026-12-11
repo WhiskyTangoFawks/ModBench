@@ -1,6 +1,5 @@
-import * as vscode from 'vscode';
+import { systemTrash } from './instanceAdapter/instanceAdapter';
 import { toldAfter } from './repositoriesLib/writesTold';
 import type { MoveToTrash } from './ports/trash';
 
-export const moveToTrash: MoveToTrash = (path) =>
-  toldAfter([path], () => Promise.resolve(vscode.workspace.fs.delete(vscode.Uri.file(path), { recursive: true, useTrash: true })));
+export const moveToTrash: MoveToTrash = (paths) => toldAfter(paths, () => systemTrash(paths));

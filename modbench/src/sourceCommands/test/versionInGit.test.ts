@@ -11,6 +11,7 @@ import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { fakeInstanceAdapter, modFoldersIn, readingFixture, repositoriesOf, type AdapterCall, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { sourceCommands } from '../sourceCommands';
 import { recordingSteps } from '../../test/support/recordingSteps';
+import { NO_TRASH } from '../../test/support/trashFake';
 import { manifestIn, manifestText, writeManifestIn, type Manifest } from '../../manifestAdapter/manifestAdapter';
 import type { Message } from '../../ports/phrase';
 import { isRefused, type ModToVersionInGit } from '../../client';
@@ -149,7 +150,7 @@ describe('sourceCommands versionInGit', () => {
   describe('as the mod\'s whole folder in the instance repository', () => {
     const wholeFolder = (commit: boolean) => ({ where: 'WholeFolder', commit }) as const;
     const FOLDER_C = (): string => folderOf('ModC');
-    const verbs = (calls: readonly AdapterCall[]) => calls.filter((call) => ['writeHeldWholeLines', 'trashFileIn', 'commitFolder'].includes(call.verb));
+    const verbs = (calls: readonly AdapterCall[]) => calls.filter((call) => ['writeHeldWholeLines', 'trashFilesIn', 'commitFolder'].includes(call.verb));
     async function modWithManifest(mod: string, ignore: string[] = []): Promise<void> {
       await mkdir(folderOf(mod), { recursive: true });
       for (const path of ignore) await writeFile(join(folderOf(mod), path), 'x');
@@ -160,7 +161,7 @@ describe('sourceCommands versionInGit', () => {
       { repositoryOnDisk: true, ...answers },
     );
     const versioned = (client: InMemoryMEditClient, fake: ReturnType<typeof over>, mods: string[], commit = true) =>
-      sourceCommands({ client, adapter: fake.adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).versionInGit(mods, wholeFolder(commit));
+      sourceCommands({ client, adapter: fake.adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: NO_TRASH }).versionInGit(mods, wholeFolder(commit));
 
     it('lets the folder into the repository, sends the mod\'s manifest to the trash, then commits the folder as Init <mod>, handing mEdit nothing', async () => {
       await modWithManifest('ModC');
@@ -171,7 +172,7 @@ describe('sourceCommands versionInGit', () => {
 
       expect([handed, verbs(fake.calls), outcome]).toEqual([[], [
         { verb: 'writeHeldWholeLines', modFolders: [FOLDER_C()], held: true },
-        { verb: 'trashFileIn', folder: FOLDER_C(), relativePath: 'ModC.manifest.json' },
+        { verb: 'trashFilesIn', folder: FOLDER_C(), paths: ['ModC.manifest.json'] },
         { verb: 'commitFolder', folder: FOLDER_C(), message: 'Init ModC' },
       ], { landed: [{ mod: 'ModC', plugins: [] }], refused: [] }]);
     });
@@ -213,12 +214,12 @@ describe('sourceCommands versionInGit', () => {
 
     it('takes the folder back out of the repository, and refuses the mod, when its manifest could not go to the trash', async () => {
       await modWithManifest('ModC');
-      const fake = over({ refusals: (call) => (call.verb === 'trashFileIn' ? 'the trash is full' : undefined) });
+      const fake = over({ refusals: (call) => (call.verb === 'trashFilesIn' ? 'the trash is full' : undefined) });
 
       const outcome = await versioned(committing().client, fake, ['ModC']);
 
       expect([verbs(fake.calls).map((call) => call.verb), outcome]).toEqual([
-        ['writeHeldWholeLines', 'trashFileIn', 'writeHeldWholeLines'],
+        ['writeHeldWholeLines', 'trashFilesIn', 'writeHeldWholeLines'],
         { landed: [], refused: [{ item: 'ModC', reason: 'its manifest could not go to the trash: the trash is full' }] },
       ]);
       expect(verbs(fake.calls).at(-1)).toEqual({ verb: 'writeHeldWholeLines', modFolders: [FOLDER_C()], held: false });
@@ -257,7 +258,7 @@ describe('sourceCommands versionInGit', () => {
     it('names the ignore list that still lets in the folder when it could not be taken back', async () => {
       await modWithManifest('ModC');
       const fake = over({
-        refusals: (call) => (call.verb === 'trashFileIn' ? 'the trash is full' : call.verb === 'writeHeldWholeLines' && !call.held ? 'a marker with no match' : undefined),
+        refusals: (call) => (call.verb === 'trashFilesIn' ? 'the trash is full' : call.verb === 'writeHeldWholeLines' && !call.held ? 'a marker with no match' : undefined),
       });
 
       const outcome = await versioned(committing().client, fake, ['ModC']);

@@ -33,7 +33,10 @@ const collectGarbage = exposed;
 const ROUNDS = 400;
 const WARM_UP = 100;
 const PACKAGE_FILES = 100;
-const TRASH: MoveToTrash = (file) => rm(file, { recursive: true, force: true });
+const TRASH: MoveToTrash = async (paths) => {
+  for (const path of paths) await rm(path, { recursive: true, force: true });
+  return [];
+};
 const PLUGIN = { name: 'MyPatch.esp', origin: 'ModA' };
 const NEW = '000900:MyPatch.esp';
 
@@ -99,7 +102,7 @@ async function modsRound({ root, adapter, release }: Awaited<ReturnType<typeof i
   await committed(name);
   await adapter.reading();
   await adapter.changeModOrder('Default', () => [{ kind: 'dropMod', mod: name }]);
-  await adapter.trashEntryFolder({ kind: 'mod', name }, TRASH);
+  await adapter.trashEntryFolders([{ kind: 'mod', name }], TRASH);
   await committed(`Uninstall ${name}`);
   await adapter.reading();
   watchers.length = 0;

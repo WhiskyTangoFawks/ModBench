@@ -24,6 +24,8 @@ import { fakeInstallationFileReader } from '../../test/support/fakeInstallationF
 import { adapterOver } from '../../test/support/adapterOver';
 import { onDisk, put } from './onDiskScene';
 import { depotDownloadIn, steamGameIn, steamIn } from '../../instanceAdapter/test/steamOnDisk';
+import { trashFake, NO_TRASH } from '../../test/support/trashFake';
+import type { MoveToTrash } from '../../ports/trash';
 
 const HA = 'AAAAAAAAAAA=';
 const HB = 'BBBBBBBBBBA=';
@@ -77,7 +79,7 @@ async function over({ files = {}, manifests = {}, answers = {}, sourceFolders = 
     readingFixture({ gameFolder, sourceModFolders: repositoriesOf(sourceFolders), modFolders: modFoldersIn(modsDir, ...mods), ...reading }),
     { folderFiles: new Map(inFolders.map(([folder, inFolder]) => [folder, Object.keys(inFolder)])), hashes, ...answers });
   const client = new InMemoryMEditClient();
-  const deps = { client, adapter: fake.adapter, nexus: nexus ?? nexusAnswering(answeringFrom({})).nexus, trash: () => Promise.resolve(), loadOrderSnapshot: ORDER_SENT, steps: recordingSteps() };
+  const deps = { client, adapter: fake.adapter, nexus: nexus ?? nexusAnswering(answeringFrom({})).nexus, trash: NO_TRASH, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps() };
   const commands = instanceRepositoryCommands({ ...deps, instanceRoot: root, hostGit: hostWithoutGit });
   return {
     fake, client, hashes, deps, commands,
@@ -88,7 +90,7 @@ async function over({ files = {}, manifests = {}, answers = {}, sourceFolders = 
 const folderOf = (mod: string): string => join(modsDir, mod);
 
 const writes = (calls: readonly AdapterCall[]): AdapterCall[] =>
-  calls.filter(({ verb }) => ['writeFilesIn', 'trashFileIn', 'writeInstalledFrom'].includes(verb));
+  calls.filter(({ verb }) => ['writeFilesIn', 'trashFilesIn', 'writeInstalledFrom'].includes(verb));
 
 describe('restore from manifest', () => {
   const heldWholeSetup = () => over({
@@ -127,7 +129,7 @@ describe('restore from manifest', () => {
     const entry = (path: string) => ({ kind: 'entry', downloadedFile: '/downloads/ModA.7z', entry: path });
     expect(writes(fake.calls)).toEqual([
       { verb: 'writeFilesIn', folder: folderOf('ModA'), files: [{ path: 'b.nif', from: entry('b.nif') }, { path: 'c.nif', from: entry('Data/c.nif') }] },
-      { verb: 'trashFileIn', folder: folderOf('ModA'), relativePath: 'mine.txt' },
+      { verb: 'trashFilesIn', folder: folderOf('ModA'), paths: ['mine.txt'] },
       { verb: 'writeInstalledFrom', folder: folderOf('ModA'), packages: [{ name: 'ModA.7z' }] },
     ]);
     expect(outcome).toEqual({ landed: [{ mod: 'ModA', written: ['b.nif', 'c.nif'], namedByNoLine: ['mine.txt'] }], refused: [] });
@@ -203,7 +205,7 @@ describe('restore from manifest', () => {
 
     expect(writes(fake.calls)).toEqual([
       { verb: 'writeFilesIn', folder: folderOf('ModA'), files: [{ path: 'b.nif.mohidden', from: { kind: 'entry', downloadedFile: '/downloads/ModA.7z', entry: 'b.nif' } }] },
-      { verb: 'trashFileIn', folder: folderOf('ModA'), relativePath: 'b.nif' },
+      { verb: 'trashFilesIn', folder: folderOf('ModA'), paths: ['b.nif'] },
       { verb: 'writeInstalledFrom', folder: folderOf('ModA'), packages: [{ name: 'ModA.7z' }] },
     ]);
   });
@@ -325,7 +327,7 @@ describe('restore from manifest', () => {
 
   it.each<[string, InstanceAnswers['refusals'], string]>([
     ['a file could not be written', refusing('writeFilesIn', 'EROFS'), 'was not finished: EROFS. Restoring it again finishes it.'],
-    ['the trash refused a file', refusing('trashFileIn', 'EBUSY'), "was not finished: 'mine.txt' could not be moved to the trash: EBUSY. Restoring it again finishes it."],
+    ['the trash refused a file', refusing('trashFilesIn', 'EBUSY'), 'was not finished: EBUSY. Restoring it again finishes it.'],
   ])('names a mod not finished when %s', async (_case, refusals, reason) => {
     const { restore } = await over({
       files: { ModA: { 'b.nif': EDITED, 'mine.txt': 'M' } }, manifests: { ModA: fromTheZip({ 'b.nif': HB }) },
@@ -475,7 +477,7 @@ describe('restore from manifest', () => {
   });
 
   describe('a source mod with a remote', () => {
-    const source = (): string => join(root, 'source', 'ModA');
+    const source = (): string => join(root, 'source', 'ModA source');
     const pinned = (): { folder: string; pin: string; branch: string } => ({ folder: source(), pin: 'abc', branch: 'main' });
     const BUILT = { mod: 'ModA', compiled: [], refused: [], archivesRefused: [], made: ['a.esp', 'b.nif'] };
     const BUILT_AND_SWAPPED = ['build', 'beginOwnWrite', 'endOwnWrite'];
@@ -537,7 +539,7 @@ describe('restore from manifest', () => {
         const entry = { kind: 'entry', downloadedFile: '/downloads/ModA.7z', entry: 'a.nif' };
         expect(writes(fake.calls).filter((call) => 'folder' in call && call.folder === source())).toEqual([
           { verb: 'writeFilesIn', folder: source(), files: [{ path: 'a.nif', from: entry }] },
-          { verb: 'trashFileIn', folder: source(), relativePath: 'B.nif' },
+          { verb: 'trashFilesIn', folder: source(), paths: ['B.nif'] },
         ]);
         expect([client.calls.map(({ method }) => method), outcome.refused]).toEqual([['cloneSubmodules', ...BUILT_AND_SWAPPED], []]);
       });
@@ -563,17 +565,17 @@ describe('restore from manifest', () => {
       });
 
       it.each([
-        ['sends to the trash', 'names the game folder', () => ({ ...gameFileLaidOut, files: { 'assets/x.nif': HA } }), ['vanilla.nif']],
-        ['leaves alone', 'names no game folder', () => ({ ...sourceHolds, files: { 'a.nif': HA } }), []],
-      ])('%s a file no line names in its source folder at a path the game yields, when its manifest %s (The manifest, story 13)', async (_does, _names, holds, trashed) => {
+        ['sends to the trash', 'names the game folder', () => ({ ...gameFileLaidOut, files: { 'assets/x.nif': HA } }), () => [{ verb: 'trashFilesIn', folder: source(), paths: ['meshes/vanilla.nif'] }]],
+        ['leaves alone', 'names no game folder', () => ({ ...sourceHolds, files: { 'a.nif': HA } }), () => []],
+      ])('%s a file no line names in its source folder whose bytes its mod folder holds at a path the game yields, when its manifest %s (The manifest, story 13)', async (_does, _names, holds, trashed) => {
         const { restore, fake } = await sourceMod({ gameFilesTaken: takenFromTheGame(['Data/vanilla.nif', HC, 'vanilla.nif']) }, [], {
-          ...holds(), files: { ...holds().files, 'vanilla.nif': EDITED, 'junk.txt': 'J' },
+          ...holds(), files: { ...holds().files, 'meshes/vanilla.nif': EDITED, 'vanilla.nif': 'V', 'junk.txt': 'J' }, modFiles: { 'vanilla.nif': EDITED },
         });
 
         await restore(['ModA']);
 
         expect(writes(fake.calls).filter((call) => 'folder' in call && call.folder === source()))
-          .toEqual(trashed.map((relativePath) => ({ verb: 'trashFileIn', folder: source(), relativePath })));
+          .toEqual(trashed());
       });
 
       type Arranged = Awaited<ReturnType<typeof sourceMod>>;
@@ -584,7 +586,7 @@ describe('restore from manifest', () => {
         ['it cannot be read', {}, ({ hashes }: Arranged) => hashes.delete(join(source(), 'junk.txt')), 'was skipped: a file could not be read: no answer fixed for'],
       ])('is skipped, naming why, and not built, when its source folder holds a file no line names and %s (The manifest, story 13)', async (_case, unreadable, arrange, why) => {
         const arranged = await sourceMod({ gameFilesTaken: new Map([['ModA', { gameFiles: [], notes: [], unreadable }]]) }, [], {
-          ...gameFileLaidOut, files: { 'assets/x.nif': HA, 'junk.txt': 'J' },
+          ...gameFileLaidOut, files: { 'assets/x.nif': HA, 'junk.txt': HC }, modFiles: { ...gameFileLaidOut.modFiles, 'junk.txt': HC },
         });
         arrange(arranged);
 
@@ -599,7 +601,7 @@ describe('restore from manifest', () => {
 
         const [landed] = (await restore(['ModA'])).landed;
 
-        expect([landed?.written, landed?.namedByNoLine]).toEqual([['ModA/a.nif', 'a.esp'], ['ModA/B.nif', 'mine.txt']]);
+        expect([landed?.written, landed?.namedByNoLine]).toEqual([['ModA source/a.nif', 'a.esp'], ['ModA source/B.nif', 'mine.txt']]);
       });
 
       it('is skipped, naming why, and not built, when git cannot list its source folder', async () => {
@@ -688,6 +690,7 @@ describe('restore from manifest', () => {
   describe('before a source mod', () => {
     const MODS = ['ModA', 'ModB', 'ModC'].map((name) => ({ kind: 'mod', name, enabled: true }) as const);
     const C_ESP = { origin: { kind: 'mod', name: 'ModC' }, name: 'C.esp' } as const;
+    const C_AT_MODC = { name: 'C.esp', origin: 'ModC' };
     beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] }); });
     afterEach(() => { vi.useRealTimers(); });
 
@@ -707,14 +710,14 @@ describe('restore from manifest', () => {
 
     it('waits until the record index holds the plugins of each mod restored before it', async () => {
       const { restore, client } = await aSourceModAfterTwoMods();
-      client.setQueryAnswer('getPluginIndexing', { state: 'NotYet' });
+      client.setQueryAnswer('getPluginIndexing', [{ plugin: C_AT_MODC, state: 'NotYet' }]);
       let ended = false;
 
       const outcome = restore(['ModA', 'ModB', 'ModC']).finally(() => { ended = true; });
       await waiting(client);
       await vi.advanceTimersByTimeAsync(1_000);
       const endedBeforeIndexed = ended;
-      client.setQueryAnswer('getPluginIndexing', { state: 'AsOnDisk' });
+      client.setQueryAnswer('getPluginIndexing', [{ plugin: C_AT_MODC, state: 'AsOnDisk' }]);
       holdsLoadOrder(client);
 
       expect([endedBeforeIndexed, (await outcome).landed.map(({ mod }) => mod)]).toEqual([false, ['ModC', 'ModB', 'ModA']]);
@@ -722,7 +725,7 @@ describe('restore from manifest', () => {
 
     it.each([
       ['is not answered of by mEdit', { failed: 'timed-out', cause: 'mEdit cannot say.' } as const, 0, 'was restored, but plugin C.esp (mEdit cannot say.)'],
-      ['could not be read by mEdit', { state: 'ReadFailed', reason: 'C.esp is not a plugin.' } as const, 0, 'was restored, but plugin C.esp could not be read: C.esp is not a plugin.'],
+      ['could not be read by mEdit', [{ plugin: C_AT_MODC, state: 'ReadFailed' as const, reason: 'C.esp is not a plugin.' }], 0, 'was restored, but plugin C.esp could not be read: C.esp is not a plugin.'],
     ])('names a mod whose plugin %s, and restores the source mod after it', async (_case, indexing, wait, reason) => {
       const { restore, client } = await aSourceModAfterTwoMods();
       client.setQueryAnswer('getPluginIndexing', indexing);
@@ -738,7 +741,7 @@ describe('restore from manifest', () => {
 
     it('ends the wait for the record index when a cancel aborts its signal, naming no plugin', async () => {
       const { restore, client } = await aSourceModAfterTwoMods();
-      client.setQueryAnswer('getPluginIndexing', { state: 'NotYet' });
+      client.setQueryAnswer('getPluginIndexing', [{ plugin: C_AT_MODC, state: 'NotYet' }]);
       const cancel = new AbortController();
 
       const outcome = restore(['ModA', 'ModB', 'ModC'], { signal: cancel.signal });
@@ -757,7 +760,7 @@ describe('restore from manifest', () => {
       await waiting(client);
       await vi.advanceTimersByTimeAsync(1_000);
       const endedBeforeIndexed = ended;
-      client.setQueryAnswer('getPluginIndexing', { state: 'AsOnDisk' });
+      client.setQueryAnswer('getPluginIndexing', [{ plugin: C_AT_MODC, state: 'AsOnDisk' }]);
       holdsLoadOrder(client);
 
       expect([endedBeforeIndexed, (await outcome).refused]).toEqual([false, []]);
@@ -765,7 +768,7 @@ describe('restore from manifest', () => {
 
     it('waits on no mod before a mod that is not a source mod', async () => {
       const { restore, client } = await aSourceModAfterTwoMods();
-      client.setQueryAnswer('getPluginIndexing', { state: 'NotYet' });
+      client.setQueryAnswer('getPluginIndexing', [{ plugin: C_AT_MODC, state: 'NotYet' }]);
 
       const outcome = await restore(['ModB', 'ModC']);
 
@@ -891,7 +894,7 @@ async function anInstanceOfMod(): Promise<void> {
   await put('profiles/Default/modlist.txt', '# This file was automatically generated by Mod Organizer.\r\n+Mod\r\n');
 }
 
-const commandsOver = (adapter: ReturnType<typeof adapterOver>, trash: (path: string) => Promise<void>) => instanceRepositoryCommands({
+const commandsOver = (adapter: ReturnType<typeof adapterOver>, trash: MoveToTrash) => instanceRepositoryCommands({
   client: new InMemoryMEditClient(), adapter, nexus: nexusAnswering(answeringFrom({})).nexus, trash, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), instanceRoot: onDisk.root, hostGit: hostWithoutGit,
 });
 
@@ -908,7 +911,13 @@ async function aModFromADownloadedFileAndTheGameFolder() {
     gameFolderSettingValue: gameRoot, installationFileReader: fakeInstallationFileReader(['a.nif', 'textures/b.dds']),
   });
   const inTrash: Record<string, string> = {};
-  const trash = async (path: string): Promise<void> => { inTrash[relative(join(onDisk.root, 'mods'), path).replaceAll('\\', '/')] = await readFile(path, 'utf8'); await rm(path); };
+  const trash: MoveToTrash = async (paths) => {
+    for (const path of paths) {
+      inTrash[relative(join(onDisk.root, 'mods'), path).replaceAll('\\', '/')] = await readFile(path, 'utf8');
+      await rm(path);
+    }
+    return [];
+  };
   const commands = commandsOver(adapter, trash);
   return {
     update: () => commands.updateManifest(['Mod'], {}, false, []),
@@ -971,7 +980,7 @@ describe('restore from manifest over an instance on disk (instance-repository.md
     const steam = { app: 377160, depots: { 377162: '5847529232406005096' } };
     await writeManifestIn(join(onDisk.root, 'mods', 'Mod'), { ...EMPTY, packages: [{ kind: 'gameFolder', host: { steam } }], files: holding({ 'a.ba2': await adapter.textHash('old a.ba2') }) });
 
-    const outcome = await commandsOver(adapter, (path) => rm(path)).restoreFromManifest(['Mod'], {}, false);
+    const outcome = await commandsOver(adapter, trashFake().trash).restoreFromManifest(['Mod'], {}, false);
 
     expect([outcome.refused, await readFile(join(onDisk.root, 'mods', 'Mod', 'a.ba2'), 'utf8')]).toEqual([[], 'old a.ba2']);
   });

@@ -1,7 +1,8 @@
 namespace MEditService.TestSupport;
 
-/// <summary>An instance repository that pins a submodule at <c>source/&lt;name&gt;</c>, checked out nowhere, and the
-/// submodule's remote. A class that makes one runs in its assembly's process environment collection.</summary>
+/// <summary>An instance repository pinning a submodule at <c>source/name</c>, checked out nowhere, and its remote;
+/// another of another name pins a second there. A class that makes one runs in its assembly's process environment
+/// collection.</summary>
 public sealed class PinnedSubmodule : IDisposable
 {
     private readonly (string Variable, string? Was)[] _environment;
@@ -20,7 +21,7 @@ public sealed class PinnedSubmodule : IDisposable
         foreach (var (variable, value) in allowing) Environment.SetEnvironmentVariable(variable, value);
 
         Name = name;
-        Remote = Directory.CreateDirectory(Path.Combine(root, "remote")).FullName;
+        Remote = Directory.CreateDirectory(Path.Combine(root, "remotes", name)).FullName;
         Instance = Directory.CreateDirectory(Path.Combine(root, "instance")).FullName;
         Folder = Path.Combine(Instance, "source", name);
         Git(Instance, "init", "-q", "-b", "main");

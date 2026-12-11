@@ -7,13 +7,14 @@ import { instanceRepositoryCommands } from '../instanceRepositoryCommands';
 import type { HostGit } from '../../ports/repository';
 import { hostGitFailingToActivate, hostGitRecordingInits, hostWithoutGit } from '../../test/support/hostGitDouble';
 import { answeringFrom, nexusAnswering } from '../../test/support/nexusDouble';
+import { NO_TRASH } from '../../test/support/trashFake';
 
 function commandsOver(answers: InstanceAnswers = {}, hostGit?: HostGit<string>) {
   const adapter = fakeInstanceAdapter(readingFixture(), answers);
   const repositories: string[] = [];
   const commands = instanceRepositoryCommands({
     client: new InMemoryMEditClient(), adapter: adapter.adapter, nexus: nexusAnswering(answeringFrom({})).nexus, instanceRoot: '/instance',
-    hostGit: hostGit ?? hostGitRecordingInits(repositories), trash: () => Promise.resolve(), loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(),
+    hostGit: hostGit ?? hostGitRecordingInits(repositories), trash: NO_TRASH, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(),
   });
   return { commands, adapter, repositories };
 }

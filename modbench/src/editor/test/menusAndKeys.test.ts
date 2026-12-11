@@ -542,8 +542,10 @@ describe('modbench.record.copy, one command over the selection: the mode picked,
   it('asks once, for the whole selection, to replace every copy the picked destinations already hold, then copies with replace', async () => {
     const client = new InMemoryMEditClient();
     destinations(client);
-    client.setQueryAnswerOnce('getRecordHolders', [{ name: 'MyPatch.esp', origin: 'ModA' }, PATCH]);
-    client.setQueryAnswerOnce('getRecordHolders', [{ name: 'MyPatch.esp', origin: 'ModA' }, PATCH, OTHER]);
+    client.setQueryAnswer('getRecordHolders', new Map([
+      [SOURCE.formKey, [{ name: 'MyPatch.esp', origin: 'ModA' }, PATCH]],
+      [SECOND.formKey, [{ name: 'MyPatch.esp', origin: 'ModA' }, PATCH, OTHER]],
+    ]));
     client.setCommandResult('getCopyChanges', { applied: [], refused: [] });
     pick('Override', [PATCH, OTHER]);
     const { ask } = invoke(client, 'Replace');
@@ -558,13 +560,14 @@ describe('modbench.record.copy, one command over the selection: the mode picked,
       'Second [000802:MyPatch.esp] in Patch.esp (PatchMod)',
       'Second [000802:MyPatch.esp] in Other.esp (OtherMod)',
     ]);
+    expect(client.calls.filter((c) => c.method === 'getRecordHolders').map((c) => c.args)).toEqual([[[SOURCE.formKey, SECOND.formKey]]]);
     expect(copyCalls(client)).toEqual([[[SOURCE, SECOND], 'Override', [PATCH, OTHER], true]]);
   });
 
   it('copies nothing when the replacement is not confirmed', async () => {
     const client = new InMemoryMEditClient();
     destinations(client);
-    client.setQueryAnswer('getRecordHolders', [PATCH]);
+    client.setQueryAnswer('getRecordHolders', new Map([[SOURCE.formKey, [PATCH]]]));
     pick('Override', [PATCH, OTHER]);
     const { ask, reporter } = invoke(client, undefined);
 
@@ -578,7 +581,7 @@ describe('modbench.record.copy, one command over the selection: the mode picked,
   it('asks nothing when no picked destination holds a copy', async () => {
     const client = new InMemoryMEditClient();
     destinations(client);
-    client.setQueryAnswer('getRecordHolders', [{ name: 'MyPatch.esp', origin: 'ModA' }]);
+    client.setQueryAnswer('getRecordHolders', new Map([[SOURCE.formKey, [{ name: 'MyPatch.esp', origin: 'ModA' }]]]));
     client.setCommandResult('getCopyChanges', { applied: [], refused: [] });
     pick('Override', [PATCH]);
     const { ask } = invoke(client);
@@ -593,8 +596,7 @@ describe('modbench.record.copy, one command over the selection: the mode picked,
     const client = new InMemoryMEditClient();
     destinations(client);
     const elsewhere = { formKey: '000900:Patch.esp', plugin: { name: 'Patch.esp', origin: 'PatchMod' } };
-    client.setQueryAnswerOnce('getRecordHolders', [{ name: 'MyPatch.esp', origin: 'ModA' }]);
-    client.setQueryAnswerOnce('getRecordHolders', [PATCH]);
+    client.setQueryAnswer('getRecordHolders', new Map([[SOURCE.formKey, [{ name: 'MyPatch.esp', origin: 'ModA' }]], [elsewhere.formKey, [PATCH]]]));
     client.setCommandResult('getCopyChanges', {
       applied: [
         copyChanges(SOURCE, PATCH),
@@ -1217,7 +1219,7 @@ describe('the copies an override would replace', () => {
   async function replaceAsked(holders: readonly PluginAddress[]): Promise<unknown> {
     const client = new InMemoryMEditClient();
     client.setQueryAnswer('getPlugins', [plugin('Source.esp', 'SourceMod', 3), plugin('Patch.esp', 'PatchMod', 5)]);
-    client.setQueryAnswer('getRecordHolders', [...holders]);
+    client.setQueryAnswer('getRecordHolders', new Map([[npc.formKey, [...holders]]]));
     client.setCommandResult('getCopyChanges', { applied: [], refused: [] });
     showQuickPick.mockImplementationOnce((modes) => Promise.resolve(modes.find(hasMode('Override'))));
     showQuickPick.mockImplementationOnce((destinations) => Promise.resolve(destinations));

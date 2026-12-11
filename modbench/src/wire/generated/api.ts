@@ -278,7 +278,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description What each archive holds, by its absolute path: each file's path in it, with forward slashes, or none and why the archive could not be read. The release says which game's archive format a BSA is read as. */
+        /** @description What each archive holds, by its absolute path: each file's path in it, with forward slashes, and its size as the archive's index records it; or none and why the archive could not be read. The release says which game's archive format a BSA is read as. */
         post: operations["GetArchiveContents"];
         delete?: never;
         options?: never;
@@ -558,17 +558,17 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/plugins/{plugin}/indexed-as-on-disk": {
+    "/plugins/indexed-as-on-disk": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** @description Whether the record index's rows for the plugin were built from the file now on disk (ADR-0003): AsOnDisk, for a compiled plugin once its source tree is validated after the file last changed, and when no file claim backs the rows; NotYet when the file changed since or the record index holds no rows for it; ReadFailed, with mEdit's reason, when its last read of the plugin failed. */
-        get: operations["GetPluginIndexedAsOnDisk"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** @description Of each plugin named, as named and in the order named, whether the record index's rows for it were built from the file now on disk (ADR-0003): AsOnDisk, for a compiled plugin once its source tree is validated after the file last changed, and when no file claim backs the rows; NotYet when the file changed since or the record index holds no rows for it; ReadFailed, with mEdit's reason, when its last read of the plugin failed. */
+        post: operations["GetPluginsIndexedAsOnDisk"];
         delete?: never;
         options?: never;
         head?: never;
@@ -926,6 +926,40 @@ export interface paths {
         get: operations["GetRecordOwners"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/records/holders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Each record, by its FormKey as asked, with every active plugin that holds a copy. */
+        post: operations["GetRecordHolders"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/records/containers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Of the copies, in the order asked, each that can hold a child record. */
+        post: operations["GetContainers"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1351,7 +1385,7 @@ export interface components {
     schemas: {
         ArchiveContents: {
             archive: string;
-            files: string[];
+            files: components["schemas"]["ArchivedFile"][];
             unreadable?: string | null;
         };
         ArchiveContentsRequest: {
@@ -1393,6 +1427,11 @@ export interface components {
             /** Format: int64 */
             size: number;
             hash?: string | null;
+        };
+        ArchivedFile: {
+            path: string;
+            /** Format: int64 */
+            size: number;
         };
         AssetType: {
             folder: string;
@@ -2040,6 +2079,7 @@ export interface components {
             description?: string | null;
         };
         PluginIndexedState: {
+            plugin: components["schemas"]["PluginAddress"];
             state: components["schemas"]["PluginIndexing"];
             reason?: string | null;
         };
@@ -2141,6 +2181,9 @@ export interface components {
             plugin: components["schemas"]["PluginAddress"];
             formKey: string;
         };
+        RecordContainersRequest: {
+            copies: components["schemas"]["RecordAt"][];
+        };
         RecordCopied: {
             record: components["schemas"]["RecordAt"];
             destination: components["schemas"]["PluginAddress"];
@@ -2200,6 +2243,13 @@ export interface components {
         RecordFilter: {
             sql: string;
             source: string;
+        };
+        RecordHolders: {
+            formKey: string;
+            holders: components["schemas"]["PluginAddress"][];
+        };
+        RecordHoldersRequest: {
+            formKeys: string[];
         };
         RecordResult: {
             formKey: string;
@@ -3735,18 +3785,18 @@ export interface operations {
             };
         };
     };
-    GetPluginIndexedAsOnDisk: {
+    GetPluginsIndexedAsOnDisk: {
         parameters: {
-            query?: {
-                origin?: string;
-            };
+            query?: never;
             header?: never;
-            path: {
-                plugin: string;
-            };
+            path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NamedPluginsRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -3754,7 +3804,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PluginIndexedState"];
+                    "application/json": components["schemas"]["PluginIndexedState"][];
                 };
             };
             /** @description Bad Request */
@@ -4849,6 +4899,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PluginAddress"][];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetRecordHolders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordHoldersRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordHolders"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetContainers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordContainersRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordAt"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Service Unavailable */

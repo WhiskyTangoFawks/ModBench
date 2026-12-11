@@ -218,9 +218,8 @@ interface TrashedEntry {
 const dropOf = (entry: EntryRef): ModOrderChange =>
   (entry.kind === 'mod' ? { kind: 'dropMod', mod: entry.name } : { kind: 'dropSeparator', separator: entry.name });
 
-// `deleteSeparators` and `uninstallMods` share this shape: trash each entry's folder before its
-// line. An entry never trashed refuses outright on a line failure; a trashed one still lands,
-// carrying the failure rather than folding it into a refusal.
+// Trashes every entry's folder in one call, before its line. An entry never trashed refuses outright
+// on a line failure; a trashed one still lands, carrying the failure rather than a refusal.
 async function trashThenUnlist(
   adapter: InstanceAdapter, kind: EntryKind, names: readonly string[], trash: MoveToTrash,
 ): Promise<SelectionResult<TrashedEntry>> {
@@ -232,17 +231,13 @@ async function trashThenUnlist(
   }
   const refused: ItemRefusal<TrashedEntry>[] = names.filter((name) => !isListed(adapter, order, { kind, name }))
     .map((name) => ({ item: { name }, reason: entryNotFound({ kind, name }) }));
-  const toUnlist: string[] = [];
-  const trashed = new Set<string>();
-  const listed = names.filter((n) => isListed(adapter, order, { kind, name: n }));
-  for (const name of listed) {
-    try {
-      if (await adapter.trashEntryFolder({ kind, name }, trash)) trashed.add(name);
-      toUnlist.push(name);
-    } catch (err) {
-      refused.push({ item: { name }, reason: errorMessage(err) });
-    }
-  }
+  const listed = names.filter((n) => isListed(adapter, order, { kind, name: n })).map((name) => ({ kind, name }));
+  const folders = await adapter.trashEntryFolders(listed, trash)
+    .catch((err: unknown) => ({ trashed: [], stayed: listed.map((entry) => ({ entry, why: errorMessage(err) })) }));
+  const trashed = new Set(folders.trashed.map(({ name }) => name));
+  for (const { entry, why } of folders.stayed) refused.push({ item: { name: entry.name }, reason: why });
+  const stayed = new Set(folders.stayed.map(({ entry }) => entry.name));
+  const toUnlist = listed.flatMap(({ name }) => (stayed.has(name) ? [] : [name]));
   const lines = await changeModOrder(adapter, () => toUnlist.map((name) => dropOf({ kind, name })));
   const landedEntry = (name: string, lineRefusal?: string): TrashedEntry => ({
     name, ...(lineRefusal !== undefined && { lineRefusal }),

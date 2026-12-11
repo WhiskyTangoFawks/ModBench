@@ -1,6 +1,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { MoveToTrash } from '../../ports/trash';
+import { trashFake } from '../../test/support/trashFake';
 import { access, appendFile, chmod, mkdir, readdir, readFile, realpath, rename as fsRename, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
 import { type PathLike } from 'node:fs';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
@@ -36,7 +37,7 @@ const actualRename = (from: PathLike, to: PathLike): Promise<void> => present(re
 const actualStat = present(real.stat, 'the real stat');
 const actualReaddir = present(real.readdir, 'the real readdir');
 const actualReadFile = present(real.readFile, 'the real readFile');
-const TRASH: MoveToTrash = (file) => rm(file);
+const { trash: TRASH } = trashFake();
 
 const text = (root: string, relative: string): Promise<string> => readFile(join(root, relative), 'utf8');
 
@@ -453,7 +454,7 @@ describe('the MO2 Instance adapter', () => {
 
       await expect(adapter.originFile(modOrigin, path)).rejects.toThrow(notAFile);
       await expect(adapter.markOriginFile(modOrigin, path, 'Excluded')).rejects.toThrow(notAFile);
-      await expect(adapter.trashFileIn(folder, path, TRASH)).rejects.toThrow(`Not a file or folder of "${folder}": "${path}"`);
+      expect(await adapter.trashFilesIn(folder, [path], TRASH)).toEqual([{ path, why: `Not a file or folder of "${folder}": "${path}"` }]);
     });
 
     it.each([
@@ -609,24 +610,35 @@ describe('the MO2 Instance adapter', () => {
       await expect(adapter.markOriginFile({ kind: 'mod', name: '../profiles' }, 'a.esp', 'Excluded')).rejects.toThrow(/Not a file of/);
     });
 
-    it('moves a mod\'s file to the trash', async () => {
-      await put(join(root, 'mods', 'Harder VATS', 'Textures', 'a.dds'));
-      const trashed: string[] = [];
+    it('moves a mod\'s files to the trash in one call', async () => {
+      const mod = join(root, 'mods', 'Harder VATS');
+      await put(join(mod, 'Textures', 'a.dds'));
+      await put(join(mod, 'Meshes', 'b.nif'));
+      const { trash, sets } = trashFake();
 
-      await adapter.trashFileIn(join(root, 'mods', 'Harder VATS'), 'Textures/a.dds', (file) => {
-        trashed.push(file);
-        return Promise.resolve();
-      });
+      expect(await adapter.trashFilesIn(mod, ['Textures/a.dds', 'Meshes/b.nif'], trash)).toEqual([]);
 
-      expect(trashed).toEqual([join(root, 'mods', 'Harder VATS', 'Textures', 'a.dds')]);
+      expect(sets).toEqual([[join(mod, 'Textures', 'a.dds'), join(mod, 'Meshes', 'b.nif')]]);
+    });
+
+    it('tries every file, and names each the trash left where it was', async () => {
+      const mod = join(root, 'mods', 'Built');
+      await put(join(mod, 'a.dds'));
+      await put(join(mod, 'Textures', 'held.dds'));
+      await put(join(mod, 'c.dds'));
+      const { trash } = trashFake((path) => (path.endsWith('held.dds') ? `'${path}' is held open` : undefined));
+
+      const stayed = await adapter.trashFilesIn(mod, ['a.dds', 'Textures/held.dds', 'c.dds'], trash);
+
+      expect([stayed, (await readdir(mod, { recursive: true })).sort()])
+        .toEqual([[{ path: 'Textures/held.dds', why: `'${join(mod, 'Textures', 'held.dds')}' is held open` }], ['Textures', join('Textures', 'held.dds')]]);
     });
 
     it('moves a folder to the trash whole, and removes each folder it leaves empty', async () => {
       const source = join(root, 'source', 'Mod');
       await put(join(source, 'plugin-source', 'A.esp', 'npc_', '1.json'));
-      const trash: MoveToTrash = (path) => rm(path, { recursive: true });
 
-      await adapter.trashFileIn(source, 'plugin-source/A.esp', trash);
+      await adapter.trashFilesIn(source, ['plugin-source/A.esp'], TRASH);
 
       expect(await readdir(source)).toEqual([]);
     });
@@ -646,12 +658,15 @@ describe('the MO2 Instance adapter', () => {
       it('hands the trash the tree at the path it had, with the tree there now kept, and removes the aside folder it empties', async () => {
         await setAside();
         const seen: { path: string; held: string[] }[] = [];
-        const trash: MoveToTrash = async (path) => {
-          seen.push({ path, held: await readdir(path) });
-          await rm(path, { recursive: true });
+        const trash: MoveToTrash = async (paths) => {
+          for (const path of paths) {
+            seen.push({ path, held: await readdir(path) });
+            await rm(path, { recursive: true });
+          }
+          return [];
         };
 
-        await adapter.trashFileIn(source(), ASIDE, trash, HAD);
+        await adapter.trashFilesIn(source(), [ASIDE], trash, new Map([[ASIDE, HAD]]));
 
         expect([seen, await held()]).toEqual([[{ path: join(source(), HAD), held: ['old.json'] }], had]);
       });
@@ -659,42 +674,53 @@ describe('the MO2 Instance adapter', () => {
       it('leaves both trees where they were, and reports the trash\'s error, when the trash refuses', async () => {
         await setAside();
 
-        await expect(adapter.trashFileIn(source(), ASIDE, () => Promise.reject(new Error('no trash')), HAD)).rejects.toThrow(/^no trash$/);
+        expect(await adapter.trashFilesIn(source(), [ASIDE], trashFake(() => 'no trash').trash, new Map([[ASIDE, HAD]]))).toEqual([{ path: ASIDE, why: 'no trash' }]);
 
         expect(await held()).toEqual([...aside, ...had].sort());
       });
 
-      it('leaves both trees whole, and names the first error and what was not put back, when the trash refuses and the old tree cannot go back', async () => {
+      it('leaves both trees where they were, and names the trash\'s failure, when the trash fails', async () => {
         await setAside();
-        const trash: MoveToTrash = async (path) => {
-          await put(join(path, '..', '..', ASIDE.split('/')[0] ?? '', 'A.esp', 'blocker.txt'));
-          return Promise.reject(new Error('no trash'));
+
+        const stayed = await adapter.trashFilesIn(source(), [ASIDE], () => Promise.reject(new Error('gio is missing')), new Map([[ASIDE, HAD]]));
+
+        expect([stayed, await held()]).toEqual([[{ path: ASIDE, why: 'gio is missing' }], [...aside, ...had].sort()]);
+      });
+
+      it('leaves both trees whole, and names the trash\'s error and what was not put back, when the trash refuses and the old tree cannot go back', async () => {
+        await setAside();
+        const trash: MoveToTrash = async (paths) => {
+          for (const path of paths) await put(join(path, '..', '..', ASIDE.split('/')[0] ?? '', 'A.esp', 'blocker.txt'));
+          return paths.map((path) => ({ path, why: 'no trash' }));
         };
 
-        const failure = await adapter.trashFileIn(source(), ASIDE, trash, HAD).then(() => undefined, (err: unknown) => err);
+        const [stayed] = await adapter.trashFilesIn(source(), [ASIDE], trash, new Map([[ASIDE, HAD]]));
 
         const left = await held();
-        expect([String(failure).includes('no trash; not put back'), left.includes(join(HAD, 'old.json')), left.some((name) => name.endsWith('new.json') && name.includes('.medit_tmp_'))])
+        expect([stayed?.why.includes('no trash; not put back'), left.includes(join(HAD, 'old.json')), left.some((name) => name.endsWith('new.json') && name.includes('.medit_tmp_'))])
           .toEqual([true, true, true]);
       });
 
       it('says the old tree is in the trash, and where the tree that stood there is, when that tree cannot be put back', async () => {
         await setAside();
-        const trash: MoveToTrash = async (path) => {
-          await rm(path, { recursive: true });
-          await put(join(path, 'blocker.txt'));
+        const trash: MoveToTrash = async (paths) => {
+          for (const path of paths) {
+            await rm(path, { recursive: true });
+            await put(join(path, 'blocker.txt'));
+          }
+          return [];
         };
 
-        const why = await adapter.trashFileIn(source(), ASIDE, trash, HAD);
+        const [stayed] = await adapter.trashFilesIn(source(), [ASIDE], trash, new Map([[ASIDE, HAD]]));
 
         const kept = (await held()).find((name) => name.endsWith('new.json') && name.includes('.medit_tmp_')) ?? '';
-        expect(why).toContain(`was moved to the trash, but the tree that stood there could not be put back and is at ${join(source(), dirname(kept))}`);
+        expect(stayed?.why).toContain(`was moved to the trash, but the tree that stood there could not be put back and is at ${join(source(), dirname(kept))}`);
       });
 
       it('leaves both trees where they were when the path it had cannot be written', async () => {
         await put(join(source(), '.medit_tmp_aside_x', 'A.esp', 'old.json'));
 
-        await expect(adapter.trashFileIn(source(), ASIDE, () => Promise.resolve(), 'missing/A.esp')).rejects.toThrow('ENOENT');
+        expect(await adapter.trashFilesIn(source(), [ASIDE], TRASH, new Map([[ASIDE, 'missing/A.esp']]))).toEqual([{ path: ASIDE, why: expect.stringContaining('ENOENT') as unknown }]);
 
         expect(await held()).toEqual(aside.slice().sort());
       });
@@ -703,11 +729,11 @@ describe('the MO2 Instance adapter', () => {
         await put(join(source(), '.medit_tmp_aside_x', 'A.esp', 'old.json'));
         await put(join(root, 'outside', 'A.esp', 'other.json'));
         await symlink(join(root, 'outside'), join(source(), 'linked'));
-        const trash = vi.fn(() => Promise.resolve());
+        const { trash, sets } = trashFake();
 
-        await expect(adapter.trashFileIn(source(), ASIDE, trash, 'linked/A.esp')).rejects.toThrow(/Not a file or folder of/);
+        expect(await adapter.trashFilesIn(source(), [ASIDE], trash, new Map([[ASIDE, 'linked/A.esp']]))).toEqual([{ path: ASIDE, why: expect.stringMatching(/^Not a file or folder of/) as unknown }]);
 
-        expect([trash.mock.calls.length, await readdir(join(root, 'outside', 'A.esp'))]).toEqual([0, ['other.json']]);
+        expect([sets, await readdir(join(root, 'outside', 'A.esp'))]).toEqual([[], ['other.json']]);
       });
     });
 
@@ -715,48 +741,51 @@ describe('the MO2 Instance adapter', () => {
       const mod = join(root, 'mods', 'Built');
       await put(join(mod, 'Textures', 'sub', 'a.dds'));
       await put(join(mod, 'Textures', 'b.dds'));
-      const trash: MoveToTrash = (file) => rm(file);
 
-      await adapter.trashFileIn(mod, 'Textures/sub/a.dds', trash);
+      await adapter.trashFilesIn(mod, ['Textures/sub/a.dds'], TRASH);
       const left = await readdir(mod, { recursive: true });
-      await adapter.trashFileIn(mod, 'Textures/b.dds', trash);
+      await adapter.trashFilesIn(mod, ['Textures/b.dds'], TRASH);
 
       expect([left.sort(), await readdir(mod)]).toEqual([['Textures', join('Textures', 'b.dds')], []]);
     });
 
-    onPosix.it.skipIf(process.getuid?.() === 0)('(Windows has no POSIX mode bits, and root writes every folder) trashes the file and answers why a folder it emptied could not be removed, naming the folder', async () => {
+    it('removes each folder a set leaves empty, one inside another', async () => {
+      const mod = join(root, 'mods', 'Built');
+      await put(join(mod, 'a', 'b', 'x.dds'));
+      await put(join(mod, 'a', 'y.dds'));
+
+      await adapter.trashFilesIn(mod, ['a/y.dds', 'a/b/x.dds'], TRASH);
+
+      expect(await readdir(mod)).toEqual([]);
+    });
+
+    onPosix.it.skipIf(process.getuid?.() === 0)('(Windows has no POSIX mode bits, and root writes every folder) trashes the file and answers it with why a folder it emptied could not be removed, naming the folder', async () => {
       const mod = join(root, 'mods', 'Built');
       await put(join(mod, 'locked', 'sub', 'a.dds'));
       await chmod(join(mod, 'locked'), 0o555);
 
-      const why = await adapter.trashFileIn(mod, 'locked/sub/a.dds', (file) => rm(file)).finally(() => chmod(join(mod, 'locked'), 0o755));
+      const stayed = await adapter.trashFilesIn(mod, ['locked/sub/a.dds'], TRASH).finally(() => chmod(join(mod, 'locked'), 0o755));
 
-      expect([why, await readdir(join(mod, 'locked', 'sub'))])
-        .toEqual([expect.stringMatching(/^trashing 'locked\/sub\/a.dds' left the folder 'locked\/sub' empty, and it could not be removed: EACCES/), []]);
+      expect([stayed, await readdir(join(mod, 'locked', 'sub'))])
+        .toEqual([[{ path: 'locked/sub/a.dds', why: expect.stringMatching(/^trashing 'locked\/sub\/a.dds' left the folder 'locked\/sub' empty, and it could not be removed: EACCES/) as unknown }], []]);
     });
 
     it('takes a file already gone as trashed', async () => {
-      const trashed: string[] = [];
+      const { trash, sets } = trashFake();
 
-      await adapter.trashFileIn(join(root, 'mods', 'Harder VATS'), 'Textures/gone.dds', (file) => {
-        trashed.push(file);
-        return Promise.resolve();
-      });
+      expect(await adapter.trashFilesIn(join(root, 'mods', 'Harder VATS'), ['Textures/gone.dds'], trash)).toEqual([]);
 
-      expect(trashed).toEqual([]);
+      expect(sets).toEqual([]);
     });
 
     onPosix.it('(a link needs no privilege on POSIX) refuses to trash a file a link in the mod\'s folder resolves outside it, trashing nothing', async () => {
       await put(join(root, 'outside', 'a.txt'));
       await symlink(join(root, 'outside'), join(root, 'mods', 'Harder VATS', 'linked'));
-      const trashed: string[] = [];
+      const { trash, sets } = trashFake();
 
-      await expect(adapter.trashFileIn(join(root, 'mods', 'Harder VATS'), 'linked/a.txt', (file) => {
-        trashed.push(file);
-        return Promise.resolve();
-      })).rejects.toThrow(/Not a file or folder of/);
+      expect(await adapter.trashFilesIn(join(root, 'mods', 'Harder VATS'), ['linked/a.txt'], trash)).toEqual([{ path: 'linked/a.txt', why: expect.stringMatching(/^Not a file or folder of/) as unknown }]);
 
-      expect(trashed).toEqual([]);
+      expect(sets).toEqual([]);
     });
   });
 });
@@ -764,7 +793,7 @@ describe('the MO2 Instance adapter', () => {
 const ALPHA: FileOrigin = { kind: 'mod', name: 'Alpha' };
 const BETA: FileOrigin = { kind: 'mod', name: 'Beta' };
 const GAMMA: FileOrigin = { kind: 'mod', name: 'Gamma' };
-const trash = (path: string): Promise<void> => rm(path, { recursive: true, force: true });
+const { trash } = trashFake();
 
 describe.each(implementationsOver('holdings-instance'))('$name holds the contract of what the instance holds', (implementation) => {
   let subject: Subject;
@@ -834,7 +863,7 @@ describe.each(implementationsOver('holdings-instance'))('$name holds the contrac
       await expect(adapter.originFile(ALPHA, '../Beta/Taken.esp')).rejects.toThrow(notAFile);
       await expect(adapter.markOriginFile(ALPHA, '../Beta/Taken.esp', 'Excluded')).rejects.toThrow(notAFile);
       const alpha = await adapter.modFolderPath('Alpha') ?? '';
-      await expect(adapter.trashFileIn(alpha, '../Beta/Taken.esp', trash)).rejects.toThrow(`Not a file or folder of "${alpha}": "../Beta/Taken.esp"`);
+      expect(await adapter.trashFilesIn(alpha, ['../Beta/Taken.esp'], trash)).toEqual([{ path: '../Beta/Taken.esp', why: `Not a file or folder of "${alpha}": "../Beta/Taken.esp"` }]);
     });
   });
 });

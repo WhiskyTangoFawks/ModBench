@@ -10,6 +10,7 @@ import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { hostWithoutGit } from '../../test/support/hostGitDouble';
 import { answeringFrom, nexusAnswering } from '../../test/support/nexusDouble';
 import { instanceRepositoryCommands } from '../instanceRepositoryCommands';
+import { NO_TRASH } from '../../test/support/trashFake';
 
 type FileToIgnore = Parameters<ReturnType<typeof instanceRepositoryCommands>['ignoreFiles']>[0][number];
 
@@ -40,7 +41,7 @@ function over(held: Partial<Manifest> | undefined, files: Record<string, string>
       if (held !== undefined) await writeManifestIn(folder, { ...EMPTY, ...held });
       return instanceRepositoryCommands({
         client: new InMemoryMEditClient(), adapter: fake.adapter, nexus: nexusAnswering(answeringFrom({})).nexus, instanceRoot: root,
-        hostGit: hostWithoutGit, trash: () => Promise.resolve(), loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(),
+        hostGit: hostWithoutGit, trash: NO_TRASH, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(),
       }).ignoreFiles(files_, ignore);
     },
     manifest: async () => {

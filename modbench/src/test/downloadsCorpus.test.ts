@@ -9,6 +9,7 @@ import { downloadedFileCommands } from '../downloadedFileCommands/downloads';
 import { heldTexts } from '../symbolNames/symbolNames';
 import { assertOnlyChanged, cloneCorpusFixture, snapshotTree } from './support/corpusFixture';
 import { adapterOver, readDownloadedFile } from './support/adapterOver';
+import { trashFake } from './support/trashFake';
 
 const NAME = 'Unofficial Fallout 4 Patch-4598-2-1-5-1679096028.7z';
 
@@ -33,7 +34,7 @@ describe('downloaded file commands over the committed corpus fixture: one path e
   });
 
   it('delete lands, and the row is gone', async () => {
-    const outcome = await downloadedFileCommands(adapterOver(dir)).deleteDownloadedFiles([NAME], (path) => rm(path));
+    const outcome = await downloadedFileCommands(adapterOver(dir)).deleteDownloadedFiles([NAME], trashFake().trash);
 
     expect({ outcome, row: await readDownloadedFile(dir, NAME) }).toEqual({ outcome: { landed: [{ name: NAME }], refused: [] }, row: undefined });
   });

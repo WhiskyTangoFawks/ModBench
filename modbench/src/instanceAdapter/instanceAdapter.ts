@@ -5,7 +5,7 @@
 import { join } from 'node:path';
 import type { PluginEntry } from '../loadOrderFileCodec/pluginsText';
 import type { LoadAfter, MetadataTexts } from '../sortingRules/lootMetadata';
-import type { MoveToTrash } from '../ports/trash';
+import type { MoveToTrash, Stayed } from '../ports/trash';
 import type { NexusFileInfo } from '../ports/nexusFileInfo';
 import type { NexusPage } from './nexusPage';
 import { PLUGIN_SOURCE_FOLDER } from '../wire/sourceMod';
@@ -14,6 +14,7 @@ import type { FomodMove, FomodState, ReleaseImage } from '../wire/fomodPage';
 import type { FolderRefusal } from './foldersRefused';
 import type { FileStamp } from '../repositoriesLib/stampedReads';
 import type { FolderValue, PackagesAsked, Read, StatusValues, SteamHold } from '../repositoriesLib/statusValues';
+import type { SourceFolder } from './sourceGameFiles';
 import type { DataFileReads } from './gameFolder/dataFileReads';
 import type { ProgramVersions } from './gameFolder/programVersions';
 import type { NonSteamPrefix } from './gameFolder/steamPrefix';
@@ -26,10 +27,12 @@ export type { ProgramVersion, ProgramVersions } from './gameFolder/programVersio
 export type { PluginEntry } from '../loadOrderFileCodec/pluginsText';
 export { dataFolderFile } from './gameFolder/dataFolder';
 export type { Depot } from './gameFolder/steamAppManifest';
+export { gameFilesThrough, type BuiltModFolder, type SourceFolder } from './sourceGameFiles';
 
 export type { InstallationFileReader } from './fileContents/installationFileReader';
 export { INSTALLATION_FILE_EXTENSIONS, isInstallationFileName } from './fileContents/installationFileNames';
 export { downloadedFileReader } from './fileContents/downloadedFileReader';
+export { systemTrash } from './trash';
 
 /** The setting that names the game folder outright: its id
  *  is what fixes a folder not found, its value is read fresh on each resolve, and a change is heard
@@ -400,7 +403,16 @@ interface ModOrderWritten extends Written {
   readonly landed: readonly ModOrderChange[];
 }
 
-type DownloadedFileTrashed = { readonly gone: true } | { readonly gone: false; readonly metadataLeftBehind?: string };
+interface EntryFoldersTrashed {
+  readonly trashed: readonly EntryRef[];
+  readonly stayed: readonly { readonly entry: EntryRef; readonly why: string }[];
+}
+
+/** `metadataLeftBehind` is the reason what the manager keeps about a trashed file could not follow it. */
+export interface DownloadedFilesTrashed {
+  readonly trashed: readonly { readonly name: string; readonly metadataLeftBehind?: string }[];
+  readonly stayed: readonly { readonly name: string; readonly why: string }[];
+}
 
 type Marked = { readonly gone: true } | ({ readonly gone: false } & Written);
 
@@ -414,10 +426,6 @@ export type OriginFileMarked =
 /** A source mod's repository as the instance repository holds it (ADR-0022): the folder git checks it out in, the commit
  *  the instance repository pins and the branch it follows. */
 export interface Submodule { readonly folder: string; readonly pin: string; readonly branch?: string }
-
-/** Where a clone fetches a source mod's repository from: its remote's URL with no credential, or why it has no host
- *  (ADR-0022). */
-export type SourceHost = { readonly kind: 'host'; readonly url: string } | { readonly kind: 'noRemote' } | { readonly kind: 'noHost'; readonly why: string };
 
 /** What the instance repository lacks of a submodule; `unpinned`: `.gitmodules` names it, and the index holds no commit at its path. */
 export interface SubmoduleLacks { readonly lacks: string; readonly unpinned?: true }
@@ -847,8 +855,6 @@ export interface InstanceAdapter extends DataFileReads {
   /** Commits the mod folder `folder` and the ignore list's lines that let it in, and nothing else, as `message`. Rejects,
    *  committing nothing, for a folder outside the mods folder, an unpaired marker HEAD holds, or when git does. */
   commitFolder(folder: string, message: string): Promise<void>;
-  /** The host of the repository in `sourceFolder`, through `origin`, else its first remote by name. */
-  sourceHost(sourceFolder: string): Promise<FileRead<SourceHost>>;
   /** The submodule of the instance repository named `name`, as its index pins it, or what the repository lacks of it. */
   submodule(name: string): Promise<Submodule | SubmoduleLacks>;
   /** Each submodule `.gitmodules` names in the source folder whose folder holds no repository. */
@@ -890,8 +896,8 @@ export interface InstanceAdapter extends DataFileReads {
    *  or through a symlink, unless the folder is a repository. */
   filesHeldByGit(folders: readonly string[]): Promise<ReadonlyMap<string, readonly string[]>>;
   /** What the status of the mod whose files `folder` holds reads of the instance, for the packages `asked`, less the
-   *  files git holds there. */
-  modValue(folder: string, asked: PackagesAsked | undefined, heldByGit: readonly string[]): Promise<StatusValues>;
+   *  files git holds there. The game files of `source`'s files are asked too, found through the folder it builds. */
+  modValue(folder: string, asked: PackagesAsked | undefined, heldByGit: readonly string[], source?: SourceFolder): Promise<StatusValues>;
   /** The path a folder holds the file at `path` at, while `exclude` names the paths the modlist excludes. */
   pathInFolder(path: string, exclude: readonly string[]): string;
   /** The file's own path, without the mark the manager reads as excluded, which a manifest's path never carries. */
@@ -967,14 +973,15 @@ export interface InstanceAdapter extends DataFileReads {
   /** What another program's rename of the file or folder `from` to `to`, in its folder, renames; undefined for anything
    *  else. */
   renamedSymbol(from: string, to: string): Promise<RenamedSymbol | undefined>;
-  /** Moves the folder that holds `entry` out of mods/ into the trash; false when none does. */
-  trashEntryFolder(entry: EntryRef, trash: MoveToTrash): Promise<boolean>;
-  /** Moves a downloaded file to the trash, then what the manager keeps about it. Rejects when the
-   *  file cannot be trashed. `metadataLeftBehind` is the reason what is kept could not follow. */
-  trashDownloadedFile(name: string, trash: MoveToTrash): Promise<DownloadedFileTrashed>;
-  /** Trashes the file or folder at `relativePath` in `folder`, removing each folder it empties, answering why not. One gone
-   *  is done. Rejects a path out of `folder`. With `asPath`, it is trashed as that path, which stands aside meanwhile. */
-  trashFileIn(folder: string, relativePath: string, trash: MoveToTrash, asPath?: string): Promise<string | undefined>;
+  /** Moves the folder that holds each entry out of mods/ into the trash, in one call. Answers the entries it trashed and
+   *  each whose folder stayed, with why; an entry in neither had no folder. */
+  trashEntryFolders(entries: readonly EntryRef[], trash: MoveToTrash): Promise<EntryFoldersTrashed>;
+  /** Moves each downloaded file to the trash in one call, then what the manager keeps about each that went in another.
+   *  Answers the files it trashed and each that stayed, with why; a name in neither was gone. */
+  trashDownloadedFiles(names: readonly string[], trash: MoveToTrash): Promise<DownloadedFilesTrashed>;
+  /** Trashes each path in `folder` in one call, removing each folder they empty. Answers, with why, each that stayed or
+   *  emptied a folder that stayed; one gone is done. One `asPaths` maps is trashed as that path, which stands aside. */
+  trashFilesIn(folder: string, paths: readonly string[], trash: MoveToTrash, asPaths?: ReadonlyMap<string, string>): Promise<readonly Stayed[]>;
   /** Writes each file at its forward-slash path in `folder`, a folder a manifest builds, with its package's bytes, trashing
    *  the file it replaces. Rejects a path out of the folder, links resolved; a failed write keeps those before. */
   writeFilesIn(folder: string, files: readonly { readonly path: string; readonly from: PackageFile }[], trash: MoveToTrash): Promise<void>;

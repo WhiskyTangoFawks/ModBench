@@ -152,6 +152,9 @@ public record RecordCopy(string FormKey, PluginAddress Plugin, string? DocumentT
 /// no plugin of the stack holds has no copy.</summary>
 public sealed record RecordCopyStates(string FormKey, IReadOnlyList<CopyState> Copies);
 
+/// <summary>Every active plugin that holds a copy of the record.</summary>
+public sealed record RecordHolders(string FormKey, IReadOnlyList<PluginAddress> Holders);
+
 public sealed record CopyState(PluginAddress Plugin, ConflictThis? ConflictThis);
 
 /// <summary>A copy whose text names a plugin, and whether its plugin has plugin source, which a rename can change.</summary>
@@ -425,8 +428,8 @@ public sealed record PluginDependants(IReadOnlyList<PluginAddress> Dependants, I
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum PluginIndexing { AsOnDisk, NotYet, ReadFailed }
 
-/// <summary><paramref name="Reason"/> is mEdit's, and set only when the read failed (ADR-0019).</summary>
-public sealed record PluginIndexedState(PluginIndexing State, string? Reason = null);
+/// <summary><paramref name="Plugin"/> as asked. <paramref name="Reason"/> is mEdit's, and set only when the read failed (ADR-0019).</summary>
+public sealed record PluginIndexedState(PluginAddress Plugin, PluginIndexing State, string? Reason = null);
 
 /// <summary>Whether the record index holds a plugin's rows yet, or failed to read it (ADR-0019).</summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]

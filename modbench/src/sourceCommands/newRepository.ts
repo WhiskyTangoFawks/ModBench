@@ -160,7 +160,7 @@ const notMetadata = (adapter: Pick<Adapter, 'metadataFilesInModFolder'>, paths: 
 };
 
 // The source folder is new, and the installation file a mod was made from is on this machine.
-const replacesNothing: MoveToTrash = (path) => Promise.reject(new Error(`'${path}' is in the source folder already`));
+const replacesNothing: MoveToTrash = (paths) => Promise.resolve(paths.map((path) => ({ path, why: `'${path}' is in the source folder already` })));
 const downloadsNothing: RestoreDeps['nexus'] = { download: () => Promise.resolve({ found: false, reason: 'version in git downloads nothing' }) };
 
 const NOT_IN_INIT = 'the instance repository cannot hold its manifest, which names its repository, as its folder is beyond the repository\'s reach';

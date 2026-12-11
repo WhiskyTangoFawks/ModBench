@@ -29,13 +29,12 @@ export function archivedFileUri({ gameRelease, archive, file }: ArchivedFileAddr
 
 interface Listing {
   readonly stamp: string;
-  readonly files: readonly string[];
-  readonly fileSet: ReadonlySet<string>;
+  readonly sizeByPath: ReadonlyMap<string, number>;
   readonly folders: ReadonlySet<string>;
 }
 
-const foldersOf = (files: readonly string[]): Set<string> =>
-  new Set(files.flatMap((file) => file.split('/').slice(0, -1).map((_, depth, names) => names.slice(0, depth + 1).join('/'))));
+const foldersOf = (files: Iterable<string>): Set<string> =>
+  new Set([...files].flatMap((file) => file.split('/').slice(0, -1).map((_, depth, names) => names.slice(0, depth + 1).join('/'))));
 
 // mods.md, The tree, story 13: Modbench never writes inside an archive.
 class ArchiveFileSystem implements vscode.FileSystemProvider {
@@ -43,20 +42,17 @@ class ArchiveFileSystem implements vscode.FileSystemProvider {
 
   private readonly listings = new Map<string, Listing>();
 
-  constructor(private readonly client: Pick<MEditClient, 'getArchiveFile' | 'getArchiveContents' | 'getArchiveCopies'>) {}
+  constructor(private readonly client: Pick<MEditClient, 'getArchiveFile' | 'getArchiveContents'>) {}
 
   watch(): vscode.Disposable { return new vscode.Disposable(() => undefined); }
 
   async stat(uri: vscode.Uri): Promise<vscode.FileStat> {
     const { address, path } = this.addressed(uri);
-    const { fileSet, folders } = await this.listing(address);
+    const { sizeByPath, folders } = await this.listing(address);
     if (path === '' || folders.has(path)) return directoryStat();
-    if (!fileSet.has(path)) throw vscode.FileSystemError.FileNotFound(uri);
-    const copies = await this.client.getArchiveCopies(address.gameRelease, address.archive, [path], false);
-    if (isReadFailed(copies)) throw vscode.FileSystemError.Unavailable(failureReason(copies));
-    const copy = copies.find((held) => held.file === path);
-    if (copy === undefined) throw vscode.FileSystemError.FileNotFound(uri);
-    return { type: vscode.FileType.File, ctime: 0, mtime: 0, size: copy.size };
+    const size = sizeByPath.get(path);
+    if (size === undefined) throw vscode.FileSystemError.FileNotFound(uri);
+    return { type: vscode.FileType.File, ctime: 0, mtime: 0, size };
   }
 
   readFile(uri: vscode.Uri): Promise<Uint8Array> {
@@ -67,11 +63,11 @@ class ArchiveFileSystem implements vscode.FileSystemProvider {
   async readDirectory(uri: vscode.Uri): Promise<[string, vscode.FileType][]> {
     const { address, path } = this.addressed(uri);
     const prefix = path === '' ? '' : `${path}/`;
-    const { files, folders } = await this.listing(address);
+    const { sizeByPath, folders } = await this.listing(address);
     const inside = (entry: string): boolean => entry.startsWith(prefix) && !entry.slice(prefix.length).includes('/');
     return [
       ...[...folders].filter(inside).map((folder): [string, vscode.FileType] => [folder.slice(prefix.length), vscode.FileType.Directory]),
-      ...files.filter(inside).map((file): [string, vscode.FileType] => [file.slice(prefix.length), vscode.FileType.File]),
+      ...[...sizeByPath.keys()].filter(inside).map((file): [string, vscode.FileType] => [file.slice(prefix.length), vscode.FileType.File]),
     ];
   }
 
@@ -92,7 +88,8 @@ class ArchiveFileSystem implements vscode.FileSystemProvider {
     const contents = answered.find((entry) => entry.archive === archive);
     if (contents === undefined) throw vscode.FileSystemError.Unavailable('mEdit did not list the archive.');
     if (typeof contents.unreadable === 'string') throw vscode.FileSystemError.Unavailable(contents.unreadable);
-    const listing = { stamp, files: contents.files, fileSet: new Set(contents.files), folders: foldersOf(contents.files) };
+    const sizeByPath = new Map(contents.files.map(({ path, size }) => [path, size]));
+    const listing = { stamp, sizeByPath, folders: foldersOf(sizeByPath.keys()) };
     this.listings.set(archive, listing);
     return listing;
   }
@@ -111,7 +108,7 @@ class ArchiveFileSystem implements vscode.FileSystemProvider {
 
 const directoryStat = (): vscode.FileStat => ({ type: vscode.FileType.Directory, ctime: 0, mtime: 0, size: 0 });
 
-export function registerArchiveFiles(client: Pick<MEditClient, 'getArchiveFile' | 'getArchiveContents' | 'getArchiveCopies'>): vscode.Disposable {
+export function registerArchiveFiles(client: Pick<MEditClient, 'getArchiveFile' | 'getArchiveContents'>): vscode.Disposable {
   return vscode.workspace.registerFileSystemProvider(ARCHIVE_SCHEME, new ArchiveFileSystem(client), { isReadonly: true });
 }
 

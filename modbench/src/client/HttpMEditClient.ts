@@ -839,9 +839,9 @@ class HttpMEditClient implements MEditClient {
     return this.read('GET /plugins/diagnoses', (api, signal) => api.GET('/plugins/diagnoses', { signal }), (data) => data ?? [], { token });
   }
 
-  getPluginIndexing({ name: plugin, origin }: PluginAddress, token?: ReadCancellation): Promise<PluginIndexedState | ReadFailed> {
-    return this.read(`getPluginIndexing(${plugin})`, (api, signal) => api.GET('/plugins/{plugin}/indexed-as-on-disk', {
-      params: { path: { plugin }, query: { origin } }, signal,
+  getPluginIndexing(plugins: readonly PluginAddress[], token?: ReadCancellation): Promise<PluginIndexedState[] | ReadFailed> {
+    return this.read(`getPluginIndexing(${plugins.length} plugins)`, (api, signal) => api.POST('/plugins/indexed-as-on-disk', {
+      body: { plugins: [...plugins] }, signal,
     }), noBodyFails, { token });
   }
 
@@ -895,6 +895,12 @@ class HttpMEditClient implements MEditClient {
   getChildRecordTypes({ name: plugin, origin }: PluginAddress, formKey: string, token?: ReadCancellation): Promise<RecordTypeChoice[] | ReadFailed> {
     return this.read(`getChildRecordTypes(${plugin}, ${formKey})`, (api, signal) => api.GET('/plugins/{plugin}/records/{formKey}/child-record-types', {
       params: { path: { plugin, formKey }, query: { origin } }, signal,
+    }), (data) => data ?? [], { token });
+  }
+
+  getContainers(copies: readonly RecordAt[], token?: ReadCancellation): Promise<RecordAt[] | ReadFailed> {
+    return this.read(`getContainers(${copies.length} records)`, (api, signal) => api.POST('/records/containers', {
+      body: { copies: [...copies] }, signal,
     }), (data) => data ?? [], { token });
   }
 
@@ -956,10 +962,10 @@ class HttpMEditClient implements MEditClient {
       noBodyFails, { token });
   }
 
-  // A 404 (unknown FormKey) is "nothing holds it yet", not a fault.
-  getRecordHolders(formKey: string, token?: ReadCancellation): Promise<PluginAddress[] | ReadFailed> {
-    return this.read(`getRecordHolders(${formKey})`, (api, signal) => api.GET('/records/{formKey}/compare', { params: { path: { formKey } }, signal }),
-      (data) => (data?.overrides ?? []).map((o) => ({ name: o.plugin, origin: o.origin })), { token, absent: { status: 404, answers: [] } });
+  getRecordHolders(formKeys: readonly string[], token?: ReadCancellation): Promise<ReadonlyMap<string, PluginAddress[]> | ReadFailed> {
+    return this.read(`getRecordHolders(${formKeys.length} records)`, (api, signal) => api.POST('/records/holders', {
+      body: { formKeys: [...formKeys] }, signal,
+    }), (data) => (data ? new Map(data.map((record) => [record.formKey, record.holders])) : NO_ANSWER), { token });
   }
 
   resolveNames(names: readonly NameQuery[], token?: ReadCancellation): Promise<NamedObject[] | ReadFailed> {

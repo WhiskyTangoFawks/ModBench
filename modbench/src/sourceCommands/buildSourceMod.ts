@@ -12,7 +12,7 @@ import type { MoveToTrash } from '../ports/trash';
 import { archiveFormatsOf, type ArchiveFormat } from '../tables/gamePaths';
 import type { CommandSteps } from './steps';
 
-type Adapter = Pick<InstanceAdapter, 'ownPath' | 'filesIn' | 'folderValue' | 'trashFileIn' | 'fileStamp' | 'buildFolderFor' | 'swapFolder' | 'unswapFolder' | 'removeBuildFolder'>;
+type Adapter = Pick<InstanceAdapter, 'ownPath' | 'filesIn' | 'folderValue' | 'trashFilesIn' | 'fileStamp' | 'buildFolderFor' | 'swapFolder' | 'unswapFolder' | 'removeBuildFolder'>;
 
 type FolderValue = Awaited<ReturnType<InstanceAdapter['folderValue']>>;
 
@@ -69,19 +69,14 @@ function sourceModManifest(mod: SourceModToBuild, files: ReadonlyMap<string, str
   return { packages: [{ kind: 'repository', name: basename(mod.sourceFolder) }], exclude, ignore: mod.ignore, flags: new Map(), files };
 }
 
-/** Why one of `paths` in `folder` could not be moved to the trash, or a folder that left empty removed, if one could not. */
+/** Why each of `paths` in `folder` that could not be moved to the trash, or emptied a folder that could not be removed,
+ *  was not, if one was not. */
 export async function whyNotTrashed(
-  adapter: Pick<InstanceAdapter, 'trashFileIn'>, trash: MoveToTrash, folder: string, paths: readonly string[], asPath: (path: string) => string | undefined = () => undefined,
+  adapter: Pick<InstanceAdapter, 'trashFilesIn'>, trash: MoveToTrash, folder: string, paths: readonly string[], asPaths?: ReadonlyMap<string, string>,
 ): Promise<string | undefined> {
-  for (const path of paths) {
-    try {
-      const emptied = await adapter.trashFileIn(folder, path, trash, asPath(path));
-      if (emptied !== undefined) return emptied;
-    } catch (err) {
-      return `'${path}' could not be moved to the trash: ${errorMessage(err)}`;
-    }
-  }
-  return undefined;
+  if (paths.length === 0) return undefined;
+  const stayed = await adapter.trashFilesIn(folder, paths, trash, asPaths);
+  return stayed.length === 0 ? undefined : stayed.map(({ why }) => why).join('; ');
 }
 
 // source.md, Build, story 3: how a step made a file. A run's is recorded by its path alone.
@@ -173,7 +168,7 @@ async function builtByMEdit(deps: BuildDeps, mod: SourceModToBuild, pass: BuildP
 // source.md, Build, story 17: the plugin source a decompile replaced goes to the trash, as the path it had.
 async function whyAsideNotTrashed(deps: BuildDeps, mod: SourceModToBuild, { replaced }: StepBuilt): Promise<string | undefined> {
   const pathsHad = new Map((replaced ?? []).map(({ aside, path }) => [aside, path]));
-  return whyNotTrashed(deps.adapter, deps.trash, mod.sourceFolder, [...pathsHad.keys()], (aside) => pathsHad.get(aside));
+  return whyNotTrashed(deps.adapter, deps.trash, mod.sourceFolder, [...pathsHad.keys()], pathsHad);
 }
 
 const refusedPlugin = withRemedy<PluginAddress, StepBuilt['refused'][number]['refusal']>({
@@ -303,10 +298,9 @@ async function finished(deps: BuildDeps, mod: SourceModToBuild, built: string, {
   if ('refused' in swap) return unfinished(`The build could not take the mod folder's place: ${swap.refused}`, swap.strandedAt);
   const { aside } = swap;
   if (aside !== undefined) {
-    try {
-      await deps.trash(aside);
-    } catch (err) {
-      const why = `its old folder could not be moved to the trash: ${clause(errorMessage(err))}`;
+    const [stayed] = await deps.trash([aside]);
+    if (stayed !== undefined) {
+      const why = `its old folder could not be moved to the trash: ${clause(stayed.why)}`;
       const back = await ownWrite(deps, mod.folder, () => deps.adapter.unswapFolder(mod.folder, aside));
       if (back !== undefined) return unfinished(`The build took the mod folder's place, but ${why}, nor put back, so it is at '${aside}': ${back}`, aside);
       return unfinished(`The build was not put in the mod folder's place, as ${why}`);

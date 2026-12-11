@@ -1,4 +1,4 @@
-import type { GamePlace, InstanceAdapter } from '../instanceAdapter/instanceAdapter';
+import { gameFilesThrough, type GamePlace, type InstanceAdapter, type SourceFolder } from '../instanceAdapter/instanceAdapter';
 import type { SourceMods } from '../manifestAdapter/manifestAdapter';
 import type { GameHeld } from './manifestBuilder';
 
@@ -37,14 +37,16 @@ export function gameHeld(folder: NamedGameFolder | string, files: HeldGameFiles)
   return { files, depots, ...app === undefined ? {} : { steamApp: app } };
 }
 
+/** The game files a mod's folder may be, or a source folder's. */
 export async function gameFilesOf(
-  adapter: GameAdapter, { mod, folder }: { mod: string; folder: string }, game: GameToHand | undefined, installed: boolean,
+  adapter: GameAdapter, { mod, folder }: { mod: string; folder: string | SourceFolder }, game: GameToHand | undefined, installed: boolean,
 ): Promise<{ gameFiles: HeldGameFiles; notes: readonly string[] } | { refusal: string }> {
   if (game === undefined || !game.takes(mod)) return { gameFiles: NONE_HELD, notes: [] };
   if (typeof game.folder === 'string') {
     return { gameFiles: NONE_HELD, notes: installed ? [] : [`${game.folder}, so its manifest cannot name the game folder as its package`] };
   }
-  const { gameFiles, notes, unreadable: byPath } = await adapter.gameFilesTakenBy(game.folder.place, folder);
+  const { place } = game.folder;
+  const { gameFiles, notes, unreadable: byPath } = typeof folder === 'string' ? await adapter.gameFilesTakenBy(place, folder) : await gameFilesThrough(adapter, place, folder);
   const [unreadable] = Object.values(byPath);
   if (unreadable !== undefined) {
     return installed ? { gameFiles: NONE_HELD, notes: [`the game files its files may be could not be read: ${unreadable}`] } : { refusal: unreadable };

@@ -8,12 +8,13 @@ import { manifestsIn, sourceModsOf, type SourceMods } from '../manifestAdapter/m
 import { errorMessage } from '../ports/errorMessage';
 import type { ItemRefusal } from '../ports/selectionOutcome';
 import type { MoveToTrash } from '../ports/trash';
+import { whyNotTrashed } from './buildSourceMod';
 import { heldManifestIn } from './heldManifest';
 import { NO_INSTANCE_REPOSITORY } from './newRepository';
 import { setAsideHeldWhole } from './setAsideHeldWhole';
 
 type Adapter = Pick<InstanceAdapter,
-  'repositoryOnDisk' | 'modOrder' | 'entryKey' | 'sourceModFolders' | 'modFolderPath' | 'foldersHeldWhole' | 'writeHeldWholeLines' | 'trashFileIn' | 'commitFolder'>;
+  'repositoryOnDisk' | 'modOrder' | 'entryKey' | 'sourceModFolders' | 'modFolderPath' | 'foldersHeldWhole' | 'writeHeldWholeLines' | 'trashFilesIn' | 'commitFolder'>;
 
 interface WholeFolderRequest {
   readonly mods: readonly string[];
@@ -49,13 +50,9 @@ async function foldersToHold(adapter: Adapter, mods: readonly string[]): Promise
   return { folders, refused };
 }
 
-async function manifestsTrashed(adapter: Pick<Adapter, 'trashFileIn'>, trash: MoveToTrash, folder: string): Promise<string | undefined> {
+async function manifestsTrashed(adapter: Pick<Adapter, 'trashFilesIn'>, trash: MoveToTrash, folder: string): Promise<string | undefined> {
   try {
-    for (const name of await manifestsIn(folder)) {
-      const why = await adapter.trashFileIn(folder, name, trash);
-      if (why !== undefined) return why;
-    }
-    return undefined;
+    return await whyNotTrashed(adapter, trash, folder, await manifestsIn(folder));
   } catch (err) {
     return errorMessage(err);
   }

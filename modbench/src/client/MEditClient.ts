@@ -357,7 +357,8 @@ export interface MEditClient {
   // filter, active filter). A read answers its value, or a ReadFailed (ADR-0019).
   getPlugins(plugins?: readonly PluginAddress[], token?: ReadCancellation): Promise<PluginMetadata[] | ReadFailed>;
   getDiagnoses(token?: ReadCancellation): Promise<PluginDiagnosisReport[] | ReadFailed>;
-  getPluginIndexing(plugin: PluginAddress, token?: ReadCancellation): Promise<PluginIndexedState | ReadFailed>;
+  /** Of each plugin asked, whether mEdit holds it as on disk (ADR-0003). */
+  getPluginIndexing(plugins: readonly PluginAddress[], token?: ReadCancellation): Promise<PluginIndexedState[] | ReadFailed>;
   // Fails while mEdit has not finished indexing: a plugin it has not reached would read as clean.
   // Named `keys`, only those records are asked of; an answer that changes nothing is the answer last given, the same object.
   getPluginProblems(plugin?: PluginAddress, token?: ReadCancellation, keys?: readonly string[]): Promise<PluginProblems[] | ReadFailed>;
@@ -369,6 +370,8 @@ export interface MEditClient {
   getCreatableRecordTypes(token?: ReadCancellation): Promise<RecordTypeChoice[] | ReadFailed>;
   /** The types the plugin's copy of a container record can hold, in name order. */
   getChildRecordTypes(plugin: PluginAddress, formKey: string, token?: ReadCancellation): Promise<RecordTypeChoice[] | ReadFailed>;
+  /** Of `copies`, in the order asked, each that can hold a child record. */
+  getContainers(copies: readonly RecordAt[], token?: ReadCancellation): Promise<RecordAt[] | ReadFailed>;
   getCreatablePluginExtensions(token?: ReadCancellation): Promise<string[] | ReadFailed>;
   /** The header flag combinations a new plugin of the file name's extension may take. */
   getCreatablePluginFlags(name: string, token?: ReadCancellation): Promise<string[][] | ReadFailed>;
@@ -387,8 +390,8 @@ export interface MEditClient {
   /** Every active plugin's copies, or one plugin's: at most `atMost`, 20 unless told, and how many match. */
   searchRecords(query: string, validTypes: string[], plugin?: PluginAddress, atMost?: number, token?: ReadCancellation): Promise<RecordPage | ReadFailed>;
   getRecordOwners(formKey: string, token?: ReadCancellation): Promise<PluginAddress[] | ReadFailed>;
-  /** Every plugin that holds a copy of the record, its own included. */
-  getRecordHolders(formKey: string, token?: ReadCancellation): Promise<PluginAddress[] | ReadFailed>;
+  /** Of each record, keyed by its FormKey as asked, every active plugin that holds a copy, its own included. */
+  getRecordHolders(formKeys: readonly string[], token?: ReadCancellation): Promise<ReadonlyMap<string, PluginAddress[]> | ReadFailed>;
   /** One record as every active plugin has it, untransformed (target-architecture.d2 `modbench_driving.editor`).
    *  Null: no active plugin holds it and no `text` gives it. With `text`, that plugin's column reads
    *  from it, outside the conflict states if inactive. */

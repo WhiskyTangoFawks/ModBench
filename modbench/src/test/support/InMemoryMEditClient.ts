@@ -14,7 +14,7 @@ import type { ProgramEnvironment } from '../../ports/programEnvironment';
 const LONGEST_TIMER_MS = 2 ** 31 - 1;
 
 type QueryMethod =
-  | 'getPlugins' | 'getDiagnoses' | 'getPluginIndexing' | 'getPluginProblems' | 'getPluginFilePaths' | 'getRecordTypes' | 'getWorkingTreeStatesBeneath' | 'getCreatableRecordTypes' | 'getChildRecordTypes' | 'getCreatablePluginExtensions' | 'getCreatablePluginFlags' | 'getPlacesHoldingPluginSource' | 'getArchiveContents' | 'getArchiveFile' | 'getArchiveCopies' | 'getFlaggedPluginHashes'
+  | 'getPlugins' | 'getDiagnoses' | 'getPluginIndexing' | 'getPluginProblems' | 'getPluginFilePaths' | 'getRecordTypes' | 'getWorkingTreeStatesBeneath' | 'getCreatableRecordTypes' | 'getChildRecordTypes' | 'getContainers' | 'getCreatablePluginExtensions' | 'getCreatablePluginFlags' | 'getPlacesHoldingPluginSource' | 'getArchiveContents' | 'getArchiveFile' | 'getArchiveCopies' | 'getFlaggedPluginHashes'
   | 'getRecords' | 'searchRecords'
   | 'getRecordOwners' | 'getRecordHolders' | 'resolveNames' | 'selectRows' | 'getComparison' | 'getRecordsComparison' | 'getReferencesInActiveOrCompiledPlugins' | 'getPlacedReferences' | 'getPluginNameReferences' | 'getScriptReferences' | 'getPlacedScriptReferences' | 'getPlacedFileReferences' | 'getPlacedPluginNameReferences' | 'getPluginSourceNames' | 'getScriptRenameSourceChanges'
   | 'getRenderedDocument' | 'getCopyDocument' | 'getRecordOfFile'
@@ -417,6 +417,9 @@ export class InMemoryMEditClient implements MEditClient {
   }
   getChildRecordTypes(...args: Parameters<MEditClient['getChildRecordTypes']>): ReturnType<MEditClient['getChildRecordTypes']> {
     return this.query('getChildRecordTypes', args);
+  }
+  getContainers(...args: Parameters<MEditClient['getContainers']>): ReturnType<MEditClient['getContainers']> {
+    return this.query('getContainers', args);
   }
   getCreatablePluginExtensions(): ReturnType<MEditClient['getCreatablePluginExtensions']> {
     return this.query('getCreatablePluginExtensions', []);
