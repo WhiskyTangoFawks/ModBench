@@ -346,7 +346,7 @@ export type InstallOutcome =
 
 /** Names match as the manager matches them. An entry added at the winning end is disabled. A
  *  separator added is enabled and gets its folder, after its `anchor` mod or before the
- *  first mod of its `anchor` separator's group. */
+ *  first mod of its `anchor` separator's group. A listed separator's folder is made, its line left as it is. */
 export type ModOrderChange =
   | { readonly kind: 'enable'; readonly mod: string; readonly enabled: boolean }
   | { readonly kind: 'moveMods'; readonly mods: readonly string[]; readonly place: MovePlace; readonly end: OrderEnd }
@@ -361,7 +361,8 @@ export type ModOrderChange =
   | { readonly kind: 'renameSeparator'; readonly from: string; readonly to: string }
   | { readonly kind: 'renameMod'; readonly from: string; readonly to: string }
   | { readonly kind: 'dropMod'; readonly mod: string }
-  | { readonly kind: 'dropSeparator'; readonly separator: string };
+  | { readonly kind: 'dropSeparator'; readonly separator: string }
+  | { readonly kind: 'makeSeparatorFolder'; readonly separator: string };
 
 /** Plugin names compare as ADR-0012 says. A plugin added is
  *  disabled and lands at the winning end; a move lands its plugins, in their own order, at

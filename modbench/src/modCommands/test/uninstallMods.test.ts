@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { InstanceAdapter, InstanceReading } from '../../instanceAdapter/instanceAdapter';
-import { refusing, type AdapterCall, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
+import { modFoldersOf, refusing, type AdapterCall, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { FIXTURE_ORDER, sourceMods, over, orderWrite, verbs } from './modCommandsScene';
 import { NO_TRASH, trashOffDisk } from '../../test/support/trashFake';
 
@@ -71,13 +71,17 @@ describe('uninstallMods', () => {
     ]);
   });
 
-  it('a mod whose line cannot go after its folder was trashed still lands, carrying the part that failed, and marks nothing for it', async () => {
-    const { fake, commands } = over(FIXTURE_ORDER, { ...installedFrom(['Unofficial Patch', INSTALLATION_FILE]), refusals: refusing('changeModOrder', 'disk full') });
+  it('a mod whose line cannot go after its folder was trashed still lands, carrying the part that failed, and marks nothing for it; one with no folder to trash is refused with the write\'s reason', async () => {
+    const { fake, commands } = over(
+      FIXTURE_ORDER, { ...installedFrom(['Unofficial Patch', INSTALLATION_FILE]), refusals: refusing('changeModOrder', 'disk full') },
+      { modFolders: modFoldersOf(...FIXTURE_ORDER.filter((entry) => entry.name !== 'Harder VATS')) },
+    );
 
-    const outcome = await commands.uninstallMods(['Unofficial Patch'], NO_TRASH);
+    const outcome = await commands.uninstallMods(['Unofficial Patch', 'Harder VATS'], NO_TRASH);
 
     expect(outcome).toEqual({
-      applied: true, outcome: { landed: [{ name: 'Unofficial Patch', lineRefusal: 'disk full' }], refused: [] },
+      applied: true,
+      outcome: { landed: [{ name: 'Unofficial Patch', lineRefusal: 'disk full' }], refused: [{ item: { name: 'Harder VATS' }, reason: 'disk full' }] },
     });
     expect(verbs(fake.calls)).not.toContain('markDownloadedFile');
   });

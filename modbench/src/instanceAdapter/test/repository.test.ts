@@ -40,7 +40,7 @@ const PUBLISHER_FILE = 'compiler_settings.json';
 const WHITELIST = `${[
   '/*', '!/.gitignore', '!/.gitmodules', '!/ModOrganizer.ini', '!/userlist.yaml', `!/${PUBLISHER_FILE}`, '!/source/', '/source/*',
   '!/profiles/', '/profiles/*', '!/profiles/*/', '/profiles/*/*', '!/profiles/*/modlist.txt', '!/profiles/*/plugins.txt', '!/profiles/*/loadorder.txt',
-  '!/profiles/*/*.[iI][nN][iI]', '!/mods/', '/mods/*', '!/mods/*/', '/mods/*/*', '!/mods/*/*.manifest.json', '!/mods/*_separator/[mM][eE][tT][aA][..][iI][nN][iI]',
+  '!/profiles/*/*.[iI][nN][iI]', '!/mods/', '/mods/*', '!/mods/*/', '/mods/*/*', '!/mods/*/*.manifest.json',
 ].join('\n')}\n`;
 
 const heldWhole = (name: string): string =>
@@ -139,19 +139,6 @@ describe('the MO2 adapter\'s repository', () => {
 
       expect(runGit('status', '--porcelain', '--', '*.yaml').split('\n').filter((line) => line !== '').map((line) => line.slice(3)).sort())
         .toEqual(['userlist.yaml']);
-    });
-
-    it('lets the repository hold each separator\'s folder by its metadata, which a clone needs, and no mod\'s metadata', async () => {
-      const adapter = await instance();
-      runGit('init', '--quiet');
-      await put('mods/Group [1]_separator/meta.ini', '[General]\r\n');
-      await put('mods/Group [1]_separator/notes.txt');
-      await put('mods/Mod A/meta.ini', '[General]\r\n');
-
-      await adapter.writeIgnoreList();
-
-      expect(runGit('status', '--porcelain', '--untracked-files=all', '--', 'mods').split('\n').filter((line) => line !== '').map((line) => line.slice(3)))
-        .toEqual(['"mods/Group [1]_separator/meta.ini"']);
     });
 
     it('takes back only its own lines, keeping a line another program added after them', async () => {
