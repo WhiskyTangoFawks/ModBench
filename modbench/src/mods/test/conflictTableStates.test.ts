@@ -305,7 +305,7 @@ describe('a mod\'s conflict table, open in a tab', () => {
       await settled(() => {
         expect([shownOn(panel), reporter.shownFailures, reporter.reports]).toEqual([
           [{ type: CONFLICT_TABLE_SHOWN, table: { kind: 'error', label: 'Failed to load: disk gone', reason: 'disk gone' }, late: false }],
-          [{ severity: 'error', message: 'Failed to read the copies of "High"\'s conflicts.', detail: 'disk gone' }],
+          [{ severity: 'error', message: 'Failed to load the copies of "High"\'s conflicts.', detail: 'disk gone' }],
           [],
         ]);
       });
@@ -316,6 +316,7 @@ describe('a mod\'s conflict table, open in a tab', () => {
       const opened = await readyOn(instance);
       const second = await openedOn(opened, 'High');
       second.receive(READY);
+      await settled(() => { expect(second.posted).not.toEqual([]); });
 
       opened.copies.stampFailure = 'disk gone';
       await publishedTo(instance, shared());

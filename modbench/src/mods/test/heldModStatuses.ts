@@ -3,6 +3,7 @@ import type { ModStatus } from '../../manifestAdapter/manifestAdapter';
 import { ModStatuses } from '../../modStatus/modStatuses';
 import { readStateOf, type ReadState } from '../../ports/readState';
 import { fakeInstanceAdapter } from '../../test/support/fakeInstanceAdapter';
+import { failedReadLog } from '../../ports/failedReadLog';
 
 type Entries = ReadonlyMap<string, FileRead<readonly string[]>>;
 
@@ -24,7 +25,7 @@ export class HeldModStatuses extends ModStatuses {
   private readonly listeners = new Set<(mods: 'every' | ReadonlySet<string>) => void>();
 
   constructor() {
-    super(fakeInstanceAdapter().adapter, () => undefined, () => Promise.resolve([]));
+    super(fakeInstanceAdapter().adapter, failedReadLog(() => undefined), () => Promise.resolve([]));
   }
 
   /** A derivation reads `statuses`, and what `beside` names, and tells each listener the mods it changed. */
@@ -58,7 +59,7 @@ export class HeldModStatuses extends ModStatuses {
 
   override readStates(): ReadState[] {
     return this.statuses.flatMap(({ mod, unreadable }) => (unreadable === undefined ? [] : [
-      readStateOf({ sequence: this.lastGood.has(mod) ? 1 : 0, readFailure: `the status of "${mod}" could not be read: ${unreadable}.`, mayBeLate: false }),
+      readStateOf({ sequence: this.lastGood.has(mod) ? 1 : 0, readFailure: `the status of "${mod}": ${unreadable}.`, mayBeLate: false }),
     ]));
   }
 }

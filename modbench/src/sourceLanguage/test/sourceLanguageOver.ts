@@ -7,6 +7,8 @@ import { toldOver } from '../../test/support/fakeInstance';
 import { problemsAsker } from '../../drivingLib/problemsAsker';
 import { recordingReporter } from '../../test/support/surfacingDoubles';
 import { host } from './vscodeHost';
+import { failedReadLog } from '../../ports/failedReadLog';
+import { failedReadLine } from '../../drivingLib/readStateShown';
 
 type Deps = Parameters<typeof createSourceLanguage>[0];
 export type PathStanding = Deps['pathStanding'];
@@ -61,7 +63,7 @@ export function sourceLanguageOver({ arrange, ...over }: Over = {}) {
   arrange?.(client);
   const reporter = recordingReporter();
   const language = createSourceLanguage({
-    client, ask: problemsAsker(client, RETRY_AFTER_MS), instance: undefined, sourceFiles: sourceFolders, reporter,
+    client, ask: problemsAsker(client, RETRY_AFTER_MS), instance: undefined, sourceFiles: sourceFolders, reporter, failedReads: failedReadLog(failedReadLine(reporter)),
     pathStanding: pathStandingOf().standing, ...over,
   });
   const asked = (method: 'getPluginProblems' | 'getPluginFilePaths') => client.calls.filter((call) => call.method === method).map(({ args }) => args);

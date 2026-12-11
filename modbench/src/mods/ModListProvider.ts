@@ -25,7 +25,7 @@ import { modRowUri, overwriteRowUri, separatorRowUri } from './modIndicators';
 import type { OpenRows } from './openRows';
 import { groupSeparators, type SeparatorEntry, type SeparatorGroup, type SeparatorLeaf } from './separatorGroups';
 import { countsInBadge, differingFiles, ignoreEntriesOf, ignoredFiles, lackedLine, statusDescription } from './statusText';
-import { statusReadStates, type ModStatuses } from '../modStatus/modStatuses';
+import type { ModStatuses } from '../modStatus/modStatuses';
 import type { ModStatus } from '../manifestAdapter/manifestAdapter';
 import { blankIcon } from '../drivingLib/blankIcon';
 import type { SortDirection } from '../drivingLib/sortDirectionToggle';
@@ -332,7 +332,7 @@ export class ModListProvider
   }
 
   standingMessage(): string | undefined {
-    return instanceMessage(this.instance, [], statusReadStates(this.statuses, this.instanceValue));
+    return instanceMessage(this.instance, { withoutRows: this.statuses.readStates() });
   }
 
   // No stable API names the focused row. VS Code appends the row a click selects to the selection

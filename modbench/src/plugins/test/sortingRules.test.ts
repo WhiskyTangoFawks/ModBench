@@ -59,7 +59,7 @@ const text = (body: string): SortingRuleFile => ({ path: '/i/f.yaml', kind: 'tex
 const absent: SortingRuleFile = { path: '/i/f.yaml', kind: 'absent' };
 
 const ruleFileLinesOf = (parts: Partial<SortingRuleFiles>) =>
-  pluginsOver({ value: instanceValueFixture({ sortingRuleFiles: { masterlist: text('plugins: []\n'), prelude: absent, userlist: absent, ...parts } }) }).plugins.standing.sortingRules();
+  pluginsOver({ value: instanceValueFixture({ sortingRuleFiles: { masterlist: text('plugins: []\n'), prelude: absent, userlist: absent, ...parts } }) }).plugins.standing.sortingRules().lines;
 
 describe('the sorting rules, read again (ADR-0029, Consequences, bullet 4)', () => {
   it('reads the rule files again only for a change that names them', async () => {
@@ -339,9 +339,9 @@ describe('judging again as the rules change while a judgement is in flight', () 
   it('says the last good read shows on the message line, and the throw in the Output, when a read of a file throws', async () => {
     const facts = await judgingThrew();
 
-    expect([facts.message(), facts.output.filter((line) => line.includes('the read broke'))]).toEqual([
+    expect([facts.message(), facts.reporter('read').shownFailures]).toEqual([
       'Showing the last good read: the files the sorting rules judge: the read broke',
-      ['[loadOrder] judging the sorting rules again threw: the read broke'],
+      [{ severity: 'warning', message: 'Showing the last good read of the files the sorting rules judge.', detail: 'the read broke' }],
     ]);
   });
 
@@ -354,7 +354,7 @@ describe('judging again as the rules change while a judgement is in flight', () 
     await facts.masterlistIs(MISSING);
     await facts.masterlistIs(MISSING);
 
-    expect([gates, facts.output.filter((line) => line.includes('the read broke'))]).toEqual([[], ['[loadOrder] judging the sorting rules again threw: the read broke']]);
+    expect([gates, facts.reporter('read').shownFailures.map(({ detail }) => detail)]).toEqual([[], ['the read broke']]);
   });
 
   it('clears the message line once a judgement lands after one whose read threw', async () => {

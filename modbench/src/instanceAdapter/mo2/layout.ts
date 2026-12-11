@@ -320,8 +320,8 @@ export function submoduleNames(gitmodules: string): EntryInText[] {
   return names;
 }
 
-// A mod folder's files let in, then its metadata file left out, which git's last matching line makes the rule. A separator
-// is its folder, so its metadata file stays.
+// A mod folder's files let in, then its metadata file left out, which git's last matching line makes the rule. A separator's
+// folder holds nothing but its metadata file, so holding it whole holds that file.
 function heldWholeLinesOf(name: string): string[] {
   const folder = `/${MODS}/${escapedForIgnoreList(name)}`;
   return name.endsWith(separatorModName('')) ? [`!${folder}/*`] : [`!${folder}/*`, `${folder}/${MOD_META_FILE_NAME}`];

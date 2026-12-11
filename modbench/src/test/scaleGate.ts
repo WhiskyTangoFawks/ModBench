@@ -355,7 +355,7 @@ export async function costOf(mods: number, gesture: Gesture): Promise<Cost & {
   const inputBoxes = vi.spyOn(vscode.window, 'createInputBox');
   const landingSubscription = instance.subscribe(landing);
   const open = new OpenRows(instance);
-  const statuses = new ModStatuses(adapter, () => undefined, () => Promise.resolve([]));
+  const statuses = new ModStatuses(adapter, failedReadLog(() => undefined), () => Promise.resolve([]));
   const statusing = instance.subscribe(async (value, _sequence, changed) => {
     statuses.derive(value, changed);
     await statuses.current();
@@ -365,12 +365,12 @@ export async function costOf(mods: number, gesture: Gesture): Promise<Cost & {
   const decorations = registerModDecorations(instance, open, settings);
   const modDecorations = registering.mock.calls.length;
   const editors = vi.spyOn(vscode.window, 'registerCustomEditorProvider');
-  const conflictTable = registerConflictTable(instance, () => Promise.resolve([]), vscode.Uri.file(root), () => [], recordingReporter(), failedReadLog(), settings);
+  const conflictTable = registerConflictTable(instance, () => Promise.resolve([]), vscode.Uri.file(root), () => [], recordingReporter(), failedReadLog(() => undefined), settings);
   const table = conflictTableOf(editors.mock.calls, modName(1));
   editors.mockRestore();
   const pluginsInstance = pending.tracked(instance);
   const pluginsBox = createPlugins({
-    client: counted, facts: pluginsInstance, channel: { ...quiet, show: () => undefined }, reporterFor: () => recordingReporter(),
+    client: counted, facts: pluginsInstance, channel: { ...quiet, show: () => undefined }, reporterFor: () => recordingReporter(), failedReads: failedReadLog(() => undefined),
     registerRepositories: () => Promise.resolve(), ask: scriptedDialog(),
     sourceEditing: { applyWorkspaceChanges: () => Promise.resolve(), oneAtATime: (job) => job(), refreshSourceControlFor: () => undefined },
   });

@@ -13,7 +13,7 @@ import {
   type SeparatorsPlace,
 } from '../instanceAdapter';
 import { ignoreSkippedLink } from '../files';
-import { mo2FolderName, modlistFile, separatorDir, separatorFolderName } from './layout';
+import { mo2FolderName, modlistFile, separatorDir } from './layout';
 import {
   entryKey, folderHolding, listedAs, listModFolders, modFoldersOf, refuseFolderTaken, type Mo2Context,
 } from './mo2Context';
@@ -48,12 +48,12 @@ function alreadyDone(order: readonly ModlistEntry[], change: ModOrderChange): bo
     case 'dropMod': return listedAs(order, { kind: 'mod', name: change.mod }) === undefined;
     case 'renameMod': return listedAs(order, { kind: 'mod', name: change.from }) === undefined;
     case 'dropSeparator': return listedAs(order, { kind: 'separator', name: change.separator }) === undefined;
-    case 'makeSeparatorFolder': return separatorFolderName(change.separator) === undefined;
     case 'enable':
     case 'moveMods':
     case 'moveSeparators':
     case 'addSeparator':
     case 'renameSeparator':
+    case 'makeSeparatorFolder':
       return false;
   }
 }

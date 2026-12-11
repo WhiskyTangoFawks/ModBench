@@ -219,16 +219,8 @@ describe('the MO2 Instance adapter', () => {
       expect(await isThere(separatorFolder('Radfall - All-In-One Survival Overhaul'))).toBe(true);
     });
 
-    it('makes no folder for a listed separator whose name MO2 gives none, landing no change for it, and the rest lands', async () => {
-      appendFileSync(join(root, DEFAULT_MODLIST), '-Two  Spaces_separator\r\n');
-
-      const written = await change([{ kind: 'makeSeparatorFolder', separator: 'Two  Spaces' }, { kind: 'dropMod', mod: 'Harder VATS' }]);
-
-      expect(written.landed).toEqual([{ kind: 'dropMod', mod: 'Harder VATS' }]);
-
-      expect(modNames((await adapter.reading()).mods)).toContain('separator:Two  Spaces:false');
-      expect(modNames((await adapter.reading()).mods)).not.toContain('mod:Harder VATS:false');
-      expect(await isThere(separatorFolder('Two  Spaces'))).toBe(false);
+    it('gives a folder to a separator name MO2 keeps as it is, and none to one MO2 would simplify', () => {
+      expect([adapter.separatorGetsFolder('Radfall - All-In-One Survival Overhaul'), adapter.separatorGetsFolder('Two  Spaces')]).toEqual([true, false]);
     });
 
     it('adds a separator beside an anchor named in another case', async () => {

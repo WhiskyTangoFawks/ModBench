@@ -46,6 +46,22 @@ describe('deleteSeparators', () => {
     expect(fake.calls.at(-1)).toEqual(orderWrite([{ kind: 'dropSeparator', separator: RADFALL }]));
   });
 
+  it('lands a separator whose line another profile could not drop, naming that profile and why (mods.md, Rename mod, story 3)', async () => {
+    const { commands } = over(FIXTURE_ORDER, { refusals: (call) => (call.verb === 'changeModOrder' && call.profile === 'Secondary' ? 'disk full' : undefined) }, { profiles: ['Default', 'Secondary'] });
+
+    const outcome = await commands.deleteSeparators([UNASSIGNED], NO_TRASH);
+
+    expect(outcome).toEqual({ applied: true, outcome: { landed: [{ name: UNASSIGNED, lineRefusal: 'profile "Secondary"\'s modlist.txt: disk full' }], refused: [] } });
+  });
+
+  it('refuses, trashing and writing nothing, while the profiles cannot be read', async () => {
+    const { fake, commands } = over(FIXTURE_ORDER, { unreadReads: { profiles: 'profiles unreadable' } });
+
+    const outcome = await commands.deleteSeparators([UNASSIGNED], NO_TRASH);
+
+    expect([outcome, fake.calls]).toEqual([{ applied: false, refusal: 'profiles unreadable' }, []]);
+  });
+
   it('refuses a separator whose line cannot go with the write\'s reason, its folder trashed or not, as mod sync makes the folder again', async () => {
     const { commands } = over(FIXTURE_ORDER, { refusals: refusing('changeModOrder', 'disk full') }, { modFolders: modFoldersOf(...FIXTURE_ORDER.filter((entry) => entry.name !== RADFALL)) });
 

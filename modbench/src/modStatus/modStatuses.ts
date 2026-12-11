@@ -7,6 +7,7 @@ import {
   buildFileAgainst, filesAPackageHolds, flaggedFilesIn, flaggedHashesFrom, heldWholeStatus, isManifestPath, manifestAt, packageFilesOf, packagesAskedAt, statusFrom, unreadableStatus, type FlaggedRead, type ModAt, type ModStatus,
 } from '../manifestAdapter/manifestAdapter';
 import { readStateOf, type ReadState } from '../ports/readState';
+import type { FailedReadLog } from '../ports/failedReadLog';
 import { entriesNoPackageHolds, type ArchiveEntries, type EntriesNoPackageHolds, type HashEntries } from './archiveEntries';
 
 export type { HashEntries };
@@ -195,15 +196,14 @@ const bothTouched = (one: Touched, other: Touched): Touched => (one === 'every' 
 const statusesChanged = (before: ReadonlyMap<string, ModStatus>, after: ReadonlyMap<string, ModStatus>): Set<string> =>
   new Set([...before.keys(), ...after.keys()].filter((mod) => before.get(mod) !== after.get(mod) && JSON.stringify(before.get(mod)) !== JSON.stringify(after.get(mod))));
 
+const GIT_READ = 'the mod statuses';
+
+const modRead = (mod: string): string => `the status of "${mod}"`;
+
 const listenedBy = <L>(listeners: Set<L>, listener: L): Listening => {
   listeners.add(listener);
   return { dispose: () => { listeners.delete(listener); } };
 };
-
-/** The states of Mod status's reads a surface shows: none while the instance holds no repository (instance-repository.md,
- *  Status, story 1). */
-export const statusReadStates = (statuses: Pick<ModStatuses, 'readStates'>, { holdsRepository }: Pick<StatusSource, 'holdsRepository'>): ReadState[] =>
-  (holdsRepository ? statuses.readStates() : []);
 
 /** Each mod's status, derived from the latest instance value while the instance holds a repository. An unreadable
  *  status keeps the last good one shown, says why once in the Output, and holds its read's state (common.md, Reporting). */
@@ -214,6 +214,7 @@ export class ModStatuses {
   private readonly shown = new Map<string, ModStatus>();
   private readonly unreadable = new Map<string, string>();
   private gitFailure: string | undefined;
+  private holdsRepository = false;
   private waiting: { value: StatusSource; touched: Touched } | undefined;
   // A derivation failed, so the next derives every mod, those it would have derived among them.
   private failedLast = false;
@@ -226,7 +227,7 @@ export class ModStatuses {
   private readonly changed = new Set<(mods: 'every' | ReadonlySet<string>) => void>();
   private readonly messageChanged = new Set<() => void>();
 
-  constructor(private readonly reads: Pick<InstanceAdapter, 'modValue' | 'installationFile' | 'foldersHeldWhole' | 'filesHeldByGit'>, private readonly log: (line: string) => void, private readonly hashEntries: HashEntries) {}
+  constructor(private readonly reads: Pick<InstanceAdapter, 'modValue' | 'installationFile' | 'foldersHeldWhole' | 'filesHeldByGit'>, private readonly failedReads: FailedReadLog, private readonly hashEntries: HashEntries) {}
 
   /** Derives again from `value` the status of each mod `changed` touches, and every mod's without it; of the values handed
    *  while one derives, the latest alone derives next, the mods each touched. */
@@ -269,13 +270,23 @@ export class ModStatuses {
     return listenedBy(this.changed, listener);
   }
 
-  /** The state of each read behind the statuses (common.md, States, stories 2 and 6). While git cannot answer, no mod's
-   *  is read; a read has landed while a status it read stays shown. */
+  /** Each read behind the statuses (common.md, States, stories 2 and 6): none while the instance holds no repository
+   *  (instance-repository.md, Status, story 1). While git cannot answer, no mod's is read. */
   readStates(): ReadState[] {
-    const read = (landed: boolean, readFailure: string | undefined): ReadState => readStateOf({ sequence: landed ? 1 : 0, readFailure, mayBeLate: false });
-    const git = read(this.shown.size > 0, this.gitFailure === undefined ? undefined : `the mod statuses: git could not say which folders it holds: ${this.gitFailure}.`);
+    if (!this.holdsRepository) return [];
+    const named = (what: string, state: ReadState): ReadState => (state.kind === 'failedFirst' || state.kind === 'failedLater' ? { ...state, reason: `${what}: ${state.reason}.` } : state);
+    const git = named(GIT_READ, this.gitRead());
     if (this.gitFailure !== undefined) return [git];
-    return [git, ...[...this.unreadable].map(([mod, why]) => read(this.shown.has(mod), `the status of "${mod}" could not be read: ${why}.`))];
+    return [git, ...[...this.unreadable.keys()].map((mod) => named(modRead(mod), this.modRead(mod)))];
+  }
+
+  private gitRead(): ReadState {
+    const readFailure = this.gitFailure === undefined || !this.holdsRepository ? undefined : `git could not say which folders it holds: ${this.gitFailure}`;
+    return readStateOf({ sequence: this.shown.size > 0 ? 1 : 0, readFailure, mayBeLate: false });
+  }
+
+  private modRead(mod: string): ReadState {
+    return readStateOf({ sequence: this.shown.has(mod) ? 1 : 0, readFailure: this.unreadable.get(mod), mayBeLate: false });
   }
 
   onMessageChanged(listener: () => void): Listening {
@@ -326,12 +337,14 @@ export class ModStatuses {
   }
 
   private async deriveFrom(value: StatusSource, touched: Touched): Promise<void> {
+    this.holdsRepository = value.holdsRepository;
     const folders = this.foldersOf(value);
     const listed = value.holdsRepository ? folders.placed : [];
     const mods = (touched === 'every' || listed.length === 0 ? listed : [...touched].flatMap((name) => folders.byName.get(name) ?? [])).map((mod) => withFiles(value, mod));
     const held = await this.heldAmong(mods);
     if (held === undefined) {
-      this.derived = new Map(listed.map(({ name }) => [name, unreadableStatus(name, `git could not say which folders it holds: ${this.gitFailure}`)]));
+      // common.md, States, story 6.
+      if (this.shown.size === 0) this.derived = new Map(listed.map(({ name }) => [name, unreadableStatus(name, `git could not say which folders it holds: ${this.gitFailure}`)]));
       this.failedLast = true;
       for (const listener of this.changed) listener('every');
       return;
@@ -349,7 +362,7 @@ export class ModStatuses {
   private setGitFailure(why: string | undefined): void {
     if (this.gitFailure === why) return;
     this.gitFailure = why;
-    if (why !== undefined) this.log(`[modList] Git could not say which folders it holds: ${why}`);
+    this.failedReads.told(GIT_READ, GIT_READ, this.gitRead());
     for (const listener of this.messageChanged) listener();
   }
 
@@ -409,20 +422,21 @@ export class ModStatuses {
     if (changed.size > 0) for (const listener of this.messageChanged) listener();
   }
 
-  // A status read stands for the mod's last good one; one that could not be read is told once.
+  // A status read stands for the mod's last good one.
   private show(derived: ReadonlyMap<string, ModStatus>): void {
     for (const mod of [...this.shown.keys(), ...this.unreadable.keys()].filter((held) => !derived.has(held))) {
       this.shown.delete(mod);
       this.unreadable.delete(mod);
+      this.failedReads.forget(modRead(mod));
     }
     for (const status of derived.values()) {
       if (status.unreadable === undefined) {
         this.unreadable.delete(status.mod);
         this.shown.set(status.mod, status);
-        continue;
+      } else {
+        this.unreadable.set(status.mod, status.unreadable);
       }
-      if (this.unreadable.get(status.mod) !== status.unreadable) this.log(`[modList] The status of "${status.mod}" could not be read: ${status.unreadable}`);
-      this.unreadable.set(status.mod, status.unreadable);
+      this.failedReads.told(modRead(status.mod), modRead(status.mod), this.modRead(status.mod));
     }
   }
 }

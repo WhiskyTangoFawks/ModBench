@@ -156,6 +156,15 @@ describe('modlist.txt corpus — every entry mutation touches the files it names
     expect(sets).toEqual([]);
   });
 
+  it('deleteSeparators drops the separator\'s line in every profile, so no profile\'s mod sync brings it back', async () => {
+    const SECONDARY = 'profiles/Secondary/modlist.txt';
+    await appendFile(join(dir, SECONDARY), '-Unassigned (Modlist Development)_separator\n');
+
+    await modCommands(adapterOver(dir)).deleteSeparators(['Unassigned (Modlist Development)'], trashFake().trash);
+
+    expect((await snapshotTree(dir)).get(SECONDARY)?.toString()).not.toContain('Unassigned (Modlist Development)');
+  });
+
   it('deleteSeparators removes the line and trashes the folder, and its mods stay where they are', async () => {
     const SEPARATOR_META = 'mods/Unassigned (Modlist Development)_separator/meta.ini';
     const { trash, sets } = trashFake();

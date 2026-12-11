@@ -6,6 +6,8 @@ import type { EntryRef, FileRead, InstanceAdapter, ModFolder } from '../../insta
 import type { Manifest } from '../../manifestAdapter/manifestAdapter';
 import { ModStatuses, type HashEntries, type StatusSource } from '../modStatuses';
 import { fakeInstanceAdapter, readingFixture, type FakeInstanceAdapter, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
+import { failedReadLog, type FailedReadLog } from '../../ports/failedReadLog';
+import { failedReason } from '../../ports/readState';
 
 interface StatusState {
   root: string;
@@ -116,7 +118,10 @@ export const hashEntries: HashEntries = (_gameName, archive, entries) => {
   return Promise.resolve(entries.map((entry) => state.entryHashes.get(`${basename(archive)}/${entry}`) ?? { kind: 'unreadable', reason: `${entry} is not in ${basename(archive)}` }));
 };
 
-export const statusesLogging = (): ModStatuses => new ModStatuses(instance, (line) => { state.logged.push(line); }, hashEntries);
+/** The one Output log of failed reads, each line its read's what and reason. */
+export const readsLogged = (): FailedReadLog => failedReadLog((what, read) => { state.logged.push(`${what}: ${failedReason(read)}`); });
+
+export const statusesLogging = (): ModStatuses => new ModStatuses(instance, readsLogged(), hashEntries);
 
 type ByEntry = Parameters<NonNullable<Parameters<ModStatuses['derive']>[1]>['keys']>[0];
 

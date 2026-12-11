@@ -13,6 +13,7 @@ import { HeldModStatuses } from './heldModStatuses';
 import { currentBox, LISTED_MODS, listing, listed } from './viewScene';
 import { viewHolding } from './statusRowScene';
 import { modEntry, filtered, redraws, nameOf } from './treeScene';
+import { failedReadLog } from '../../ports/failedReadLog';
 
 vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
@@ -50,7 +51,7 @@ describe('the Mods view\'s status of each mod (mods.md, The view; common.md, Rep
   });
 
   it('counts each mod Mod status derives with no manifest', async () => {
-    const statuses = new ModStatuses(fakeInstanceAdapter().adapter, () => undefined, () => Promise.resolve([]));
+    const statuses = new ModStatuses(fakeInstanceAdapter().adapter, failedReadLog(() => undefined), () => Promise.resolve([]));
     const { view } = modsViewOn({ value: holdingModA, statuses });
 
     statuses.derive(holdingModA);
@@ -64,16 +65,16 @@ describe('the Mods view\'s status of each mod (mods.md, The view; common.md, Rep
     const folder = join(root, 'ModA');
     await manifestedIn(folder);
     const holdingManifested = instanceValueFixture({ holdsRepository: true, mods: [mod('ModA')], modFolders: [{ kind: 'mod', name: 'ModA', path: folder, modName: 'ModA' }] });
-    const statuses = new ModStatuses(fakeInstanceAdapter(readingFixture(), { unlistableFolders: new Map([[folder, 'EACCES']]) }).adapter, () => undefined, () => Promise.resolve([]));
+    const statuses = new ModStatuses(fakeInstanceAdapter(readingFixture(), { unlistableFolders: new Map([[folder, 'EACCES']]) }).adapter, failedReadLog(() => undefined), () => Promise.resolve([]));
     const { view } = modsViewOn({ value: holdingManifested, statuses });
 
     statuses.derive(holdingManifested);
 
-    await settled(() => { expect(view.message).toBe('Failed to load: the status of "ModA" could not be read: a file could not be read: EACCES.'); });
+    await settled(() => { expect(view.message).toBe('Failed to load: the status of "ModA": a file could not be read: EACCES.'); });
   });
 
   it('says on the message line that the statuses failed to load when git fails at the first derive, while a filter shows no match too', async () => {
-    const statuses = new ModStatuses({ ...fakeInstanceAdapter().adapter, foldersHeldWhole: () => Promise.reject(new Error('git is gone')) }, () => undefined, () => Promise.resolve([]));
+    const statuses = new ModStatuses({ ...fakeInstanceAdapter().adapter, foldersHeldWhole: () => Promise.reject(new Error('git is gone')) }, failedReadLog(() => undefined), () => Promise.resolve([]));
     const shown = modsViewOn({ value: holdingModA, statuses });
     const { view } = shown;
 

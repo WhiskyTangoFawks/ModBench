@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { seen } from '../../test/support/modsVscode';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { scriptedDialog } from '../../test/support/surfacingDoubles';
-import { refusing } from '../../test/support/fakeInstanceAdapter';
+import { refusing, type AdapterCall } from '../../test/support/fakeInstanceAdapter';
 import { mod } from '../../test/support/indexedValue';
 import { separator } from './viewScene';
 import { viewOver, confirming, modOrderChange, trashed } from './gestureScene';
@@ -71,6 +71,17 @@ describe('delete separator: the whole selection of separators, asked once', () =
     expect([adapter.calls, reporter.reports]).toEqual([[], []]);
   });
 
+  it('warns of a deleted separator whose line another profile kept, naming the profile and why', async () => {
+    const answers = { refusals: (call: AdapterCall) => (call.verb === 'changeModOrder' && call.profile === 'Secondary' ? 'disk full' : undefined) };
+    const { run, row, reporter } = viewOver(mods, { answers, reading: { profiles: ['Default', 'Secondary'] }, ask: confirming });
+
+    await run('modbench.separator.delete', await row('Group A'));
+
+    expect(reporter.reports).toEqual([
+      { severity: 'warning', message: '"Group A" was deleted, but its modlist.txt line in another profile could not be removed.', detail: 'profile "Secondary"\'s modlist.txt: disk full' },
+    ]);
+  });
+
   it('refuses a delete whose line could not be removed, naming the separator and why (mods.md, Reporting, story 3)', async () => {
     const { run, row, reporter } = viewOver(mods, { answers: { refusals: refusing('changeModOrder', 'disk full') }, ask: confirming });
 
@@ -95,7 +106,7 @@ describe('the separator gestures, called by the agent', () => {
       const answered = await run('modbench.separator.delete', new AgentCall([group('Group A'), group('Group B')], { force: true }));
 
       expect(adapter.calls.filter((call) => call.verb === 'trashEntryFolders')).toEqual([trashed('separator', 'Group A', 'Group B')]);
-      expect(answered).toEqual({ applied: true, outcome: { landed: [{ name: 'Group A' }, { name: 'Group B' }], refused: [] } });
+      expect(answered).toEqual({ applied: true, outcome: { landed: [{ name: 'Group A' }, { name: 'Group B' }], refused: [] }, partial: [] });
       expect([reporter.reports, ask.asked, seen.inputBoxes]).toEqual([[], [], []]);
     });
 

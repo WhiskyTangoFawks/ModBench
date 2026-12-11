@@ -4,8 +4,8 @@ import type { Reporter } from '../ports/reporter';
 import { originAddressOf, pluginAddressKey } from '../wire/pluginAddress';
 import type { FilesChanged } from '../instanceLoader/filesChanged';
 import { keyOf, WHOLE_SET } from '../drivingLib/askedAgain';
-import { messageLine } from '../drivingLib/messageLine';
-import { readsMessage } from '../drivingLib/readStateShown';
+import { standingMessage, type Standing } from '../drivingLib/readStateShown';
+import type { FailedReadLog } from '../ports/failedReadLog';
 import { mEditFailedLater, pluginFeed, positionAt, type Asked, type PluginsAsked, type Feed } from './feedShape';
 import { tellingOnSurface } from '../drivingLib/tellingOnSurface';
 import { joinedReasons, pluginReason, quotedPluginName } from '../wire/reasons';
@@ -29,6 +29,7 @@ export interface PathProblemsDeps {
   sourceFiles: SourceFilesOf;
   readText: (path: string) => Promise<string>;
   reporter: Pick<Reporter, 'report' | 'shownOnSurface'>;
+  failedReads: FailedReadLog;
   paths: PathStanding;
   /** Replaces every path problem published before. */
   publish: (problems: ProblemsByFile) => void;
@@ -76,19 +77,18 @@ export function feedPathProblems(deps: PathProblemsDeps): Feed {
   const tell = tellingOnSurface(reporter, 'warning');
   let shown = 0;
 
-  const status = (asked: PluginsAsked = () => true) => {
+  const standing = (asked: PluginsAsked = () => true): Standing => {
     const kept = [...held.values()].filter(({ answer }) => asked(answer.plugin)).map(({ answer }) => answer);
     // mEdit's read of a plugin that failed leaves the paths it last read.
     const failed = kept.flatMap(({ plugin, failure }) => (failure == null ? [] : [mEditFailedLater(client, pluginReason(plugin, failure))]));
     const unread = kept.flatMap(({ plugin, unread }) => unread.map((line) => pluginReason(plugin, line)));
-    return messageLine(readsMessage([], [...feed.failed(asked), ...failed]), unread.length > 0 ? `Some paths are not checked: ${joinedReasons(unread)}` : undefined);
+    return { withoutRows: [...feed.failed(asked), ...failed], lines: unread.length > 0 ? [`Some paths are not checked: ${joinedReasons(unread)}`] : [] };
   };
-  const showStatus = () => { languageStatus(status()); };
+  const showStatus = () => { languageStatus(standingMessage(standing())); };
+  // The Plugins view tells mEdit's failed read of a plugin.
   const tellStanding = () => {
-    tell([...held].flatMap(([key, { answer }]) => [
-      ...answer.unread.map((line) => ({ key: `${key}\n${line}`, message: `The Problems panel does not check every path ${quotedPluginName(answer.plugin)} names.`, why: line })),
-      ...answer.failure == null ? [] : [{ key: `${key}\nfailure`, message: `The Problems panel shows the last good read of the paths ${quotedPluginName(answer.plugin)} names.`, why: answer.failure }],
-    ]));
+    tell([...held].flatMap(([key, { answer }]) => answer.unread.map((line) =>
+      ({ key: `${key}\n${line}`, message: `The Problems panel does not check every path ${quotedPluginName(answer.plugin)} names.`, why: line }))));
   };
   // Each plugin's problems as its answer was last judged; a change that reaches a plugin forgets its own alone.
   const judgedOf = new Map<string, { answer: PluginFilePaths; problems: ProblemsByFile }>();
@@ -144,12 +144,12 @@ export function feedPathProblems(deps: PathProblemsDeps): Feed {
     if (changed) void judge();
   };
   const feed = pluginFeed({
-    client, ask: deps.ask, reporter, read: 'getPluginFilePaths', what: 'the paths plugin source names',
+    client, ask: deps.ask, failedReads: deps.failedReads, read: 'getPluginFilePaths', what: 'the paths plugin source names',
     query: (plugin, keys) => deps.ask.getPluginFilePaths(plugin, keys), take, changed: showStatus,
   });
   const judging = paths.subscribe((changed) => {
     forget(changed);
     void judge();
   });
-  return { stop: () => { feed.stop(); judging.dispose(); }, settled: feed.settled, status };
+  return { stop: () => { feed.stop(); judging.dispose(); }, settled: feed.settled, standing };
 }

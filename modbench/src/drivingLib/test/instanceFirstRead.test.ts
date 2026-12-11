@@ -4,7 +4,10 @@ import { FakeInstance } from '../../test/support/fakeInstance';
 const { executeCommand } = vi.hoisted(() => ({ executeCommand: vi.fn() }));
 vi.mock('vscode', () => ({ commands: { executeCommand } }));
 
-import { firstReadOf, markFirstReadLanded } from '../instanceFirstRead';
+import { firstReadOf, markFirstReadLanded, tellInstanceRead } from '../instanceFirstRead';
+import { failedReadLog } from '../../ports/failedReadLog';
+import { failedReadLine } from '../readStateShown';
+import { recordingReporter } from '../../test/support/surfacingDoubles';
 import { INSTANCE_READ_KEY } from '../../test/support/manifest';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 
@@ -52,5 +55,22 @@ describe("the instance's first read", () => {
     markFirstReadLanded(instance).dispose();
     instance.publish(instanceValueFixture());
     expect(writesOfTheReadKey()).toEqual([]);
+  });
+});
+
+describe("the instance's read in the Output (common.md, States, stories 2 and 6)", () => {
+  it('tells a first read that failed before it was told, and each later read that fails', () => {
+    const instance = new FakeInstance(instanceValueFixture(), 0);
+    instance.fail('ModOrganizer.ini is empty');
+    const reporter = recordingReporter();
+    tellInstanceRead(instance, failedReadLog(failedReadLine(reporter)));
+
+    instance.publish(instanceValueFixture());
+    instance.fail('plugins.txt is locked');
+
+    expect(reporter.shownFailures).toEqual([
+      { severity: 'error', message: 'Failed to load the instance.', detail: 'ModOrganizer.ini is empty' },
+      { severity: 'warning', message: 'Showing the last good read of the instance.', detail: 'plugins.txt is locked' },
+    ]);
   });
 });

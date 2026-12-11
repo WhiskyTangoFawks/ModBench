@@ -12,7 +12,8 @@ import { createPluginsView, type PluginsView, type PluginsViewDeps } from './plu
 import type { ReconcileNarrator } from './reconcileNarrator';
 import type { PluginSyncRun } from '../pluginCommands/plugins';
 import { pluginSyncOn, registerPluginSyncCommand } from './pluginSync';
-import type { ViewReads } from './pluginFacts';
+import type { Standing } from '../drivingLib/readStateShown';
+import type { FailedReadLog } from '../ports/failedReadLog';
 export { PLUGINS_KEY_ARGS };
 
 type PluginsClient = PluginsViewDeps['client'] & ConstructorParameters<typeof RecordBrowser>[0]
@@ -23,6 +24,7 @@ export interface PluginsDeps {
   facts: Pick<Instance, 'refresh'>;
   channel: Pick<vscode.LogOutputChannel, 'error' | 'info' | 'warn' | 'show'>;
   reporterFor: (tag: string) => Reporter;
+  failedReads: FailedReadLog;
   /** Registers the source mods' repositories: a reconcile reached Ready. */
   registerRepositories: () => Promise<void>;
   ask: AskQuestion;
@@ -49,10 +51,8 @@ interface PluginsOnInstance extends vscode.Disposable {
 }
 
 export interface Plugins extends vscode.Disposable {
-  /** The lines the agent reads with the plugins, besides their reads' states. */
-  readonly standing: { plugins: () => string[]; sortingRules: () => string[] };
-  /** The Plugins view's reads, for the agent. */
-  reads(): ViewReads;
+  /** What the agent reads with the plugins and with their sorting rules. */
+  readonly standing: { plugins: () => Standing; sortingRules: () => Standing };
   /** The Plugins view, over an Instance that was found. */
   onInstance(deps: PluginsInstanceDeps): PluginsOnInstance;
 }
@@ -62,23 +62,20 @@ export function createPlugins(deps: PluginsDeps): Plugins {
   const statusBar = createStatusBar(client, reporterFor);
   const recordBrowser = new RecordBrowser(client);
   const recordWrite = recordWriteOver(PLUGINS_KEY_ARGS.view, deps.facts);
-  let pluginLines: () => string[] = () => [];
+  let pluginStanding: () => Standing = () => ({});
   let ruleLines: () => string[] = () => [];
-  let viewReads: () => ViewReads = () => ({ withRows: [], withoutRows: [] });
   return {
-    standing: { plugins: () => pluginLines(), sortingRules: () => ruleLines() },
-    reads: () => viewReads(),
+    standing: { plugins: () => pluginStanding(), sortingRules: () => ({ lines: ruleLines() }) },
     onInstance: ({ syncPlugins, ...instanceDeps }) => {
       const syncing = pluginSyncOn({ instance: instanceDeps.instance, syncPlugins, channel });
       const syncCommand = registerPluginSyncCommand(syncing.pluginSync);
       const view = createPluginsView({
-        ...instanceDeps, pluginSync: syncing.pluginSync, recordBrowser, client, statusBar, channel, registerRepositories: deps.registerRepositories, reporterFor,
+        ...instanceDeps, pluginSync: syncing.pluginSync, recordBrowser, client, statusBar, channel, registerRepositories: deps.registerRepositories, reporterFor, failedReads: deps.failedReads,
         ask: deps.ask, recordWrite, sourceEditing: deps.sourceEditing,
         log: (level, msg) => channel[level](msg),
       });
-      pluginLines = view.standingLines;
+      pluginStanding = view.standing;
       ruleLines = view.sortingRuleLines;
-      viewReads = view.reads;
       const editingInPluginsView = {
         ...editingView({
           narrator: view.narrator, progress: view.progress, log: channel, revealLog: () => channel.show(true), loadOrderPut: view.loadOrderPut,

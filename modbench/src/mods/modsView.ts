@@ -1,4 +1,5 @@
 import type { FailedReadLog } from '../ports/failedReadLog';
+import type { Standing } from '../drivingLib/readStateShown';
 import * as vscode from 'vscode';
 import type { EntryRef, Instance, InstanceView } from '../instanceLoader/instance';
 import type { ModCommands } from '../modCommands/modCommands';
@@ -101,8 +102,8 @@ interface ModsView extends vscode.Disposable {
   relatesRows: RelatesRows;
   drawsHighlight: DrawsHighlight;
   symbolRows: ModRows;
-  /** The lines that bear on a read of the mods, for the agent, without the instance's own. */
-  standingLines(): string[];
+  /** What bears on a read of the mods, for the agent, without the instance's own read. */
+  standing(): Standing;
   /** The tooltip of the row the view shows for the entry; undefined where it shows none. */
   tooltipOf: (entry: EntryRef) => string | undefined;
 }
@@ -226,7 +227,7 @@ export function createModsView(deps: ModsViewDeps): ModsView {
       dataPathOf: (clicked) => clicked instanceof FileNode ? clicked.file.relativePath : clicked instanceof ArchivedFileNode ? clicked.path : undefined,
       fileTooltip: (path) => winningCopyTooltip(instance.value, path),
     },
-    standingLines: () => [modSync.message()].filter((line) => line !== undefined),
+    standing: () => ({ withoutRows: statuses.readStates(), lines: [modSync.message()].filter((line) => line !== undefined) }),
     tooltipOf: (entry) => { const { tooltip } = provider.entryRow(entry) ?? {}; return typeof tooltip === 'string' ? tooltip : undefined; },
     dispose: () => { disposable.dispose(); },
   };

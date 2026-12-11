@@ -12,7 +12,7 @@ import {
 import { fileOriginOfPlugin, NO_DEPOT_DOWNLOAD } from '../../instanceAdapter/instanceAdapter';
 import { errorMessage } from '../../ports/errorMessage';
 import { COMMITTED, namesPlugin, NO_FILE_CHANGES } from '../../symbolNames/symbolNames';
-import { modOrderAfter, pluginOrderAfter } from './fakeOrderChanges';
+import { modOrderAfter, pluginOrderAfter, separatorGetsFolder } from './fakeOrderChanges';
 import { groupModOrder } from '../../instanceAdapter/modGroups';
 import { parseNexusPage } from '../../instanceAdapter/nexusPage';
 import { pluginsProvidedOf } from '../../instanceAdapter/pluginsProvided';
@@ -610,6 +610,8 @@ export function fakeInstanceAdapter(reading: InstanceReading = readingFixture(),
       }),
     moveIntoOverwrite: (moves) => write<string | undefined>({ verb: 'moveIntoOverwrite', moves }, () => undefined),
     entryKey,
+    // As the manager does, the fake gives a folder to no name it would simplify.
+    separatorGetsFolder,
     exclusionMark: EXCLUSION_MARK,
     pathInFolder: (path, exclude) => pathInFolderOf(path, exclude, EXCLUSION_MARK),
     ownPath: (pathInFolder) => ownPathOf(pathInFolder, EXCLUSION_MARK).path,

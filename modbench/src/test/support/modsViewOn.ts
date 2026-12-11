@@ -25,6 +25,7 @@ import { progressSteps } from './recordedProgress';
 import { present } from '../../ports/present';
 import { FakeCancellationToken, DataTransfer, TreeItem, Uri } from './vscodeMock';
 import { forgetSeen, seen } from './modsVscode';
+import { failedReadLine } from '../../drivingLib/readStateShown';
 
 type ModsViewDeps = Parameters<typeof createModsView>[0];
 type Row = vscode.TreeItem;
@@ -68,8 +69,9 @@ export function modsViewOn<I extends ModsViewDeps['instance'] = FakeInstance>({ 
   const { trash, sets: trashed } = trashFake();
   const focusedView = createFocusedView();
   const held = instance ?? new FakeInstance(value ?? instanceValueFixture());
+  const failedReads = failedReadLog(failedReadLine(reporter));
   const mods = createModsView({
-    failedReads: failedReadLog(),
+    failedReads,
     instance: held,
     commands: modCommands(adapter.adapter),
     renames: entryRenameCommands({ adapter: adapter.adapter, client }),
@@ -93,7 +95,7 @@ export function modsViewOn<I extends ModsViewDeps['instance'] = FakeInstance>({ 
       commands: { updateManifest: vi.fn(), restoreFromManifest: vi.fn(), ignoreFiles: vi.fn() },
     },
     checkForUpdates: vi.fn(),
-    statuses: new ModStatuses(adapter.adapter, () => undefined, () => Promise.resolve([])),
+    statuses: new ModStatuses(adapter.adapter, failedReads, () => Promise.resolve([])),
     archivedCopies: new ArchivedCopies(client, () => Promise.resolve({ kind: 'unreadable', reason: 'no stamp' })),
     ...deps,
   });

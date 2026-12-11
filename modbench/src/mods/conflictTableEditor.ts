@@ -66,6 +66,7 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
     const mod = modOfUri(uri);
     panel.title = `Conflicts: ${mod}`;
     const copiesKey = `conflicts ${mod}`;
+    const what = `the copies of "${mod}"'s conflicts`;
     let newest = 0;
     let told = new Set<string>();
     let lastGood: ConflictTable | undefined;
@@ -94,7 +95,6 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
         read = new Set(files.flatMap(({ copies }) => copies.map(({ at }) => pathKey(at.kind === 'loose' ? at.path : at.archive))));
         const copies = await this.copiesOf(files);
         if (mine !== newest) return;
-        this.failedReads.landed(copiesKey);
         const unreadable = copies.flatMap(({ relativePath, copies: each }) => each.flatMap((copy) =>
           (copy.kind === 'unreadable' ? [{ key: JSON.stringify([copy.origin, relativePath, copy.reason]), relativePath, copy }] : [])));
         for (const { key, relativePath, copy } of unreadable) {
@@ -106,13 +106,14 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
         const table = conflictTable(view, mod, copies, this.cellValue());
         const state = readStateOf(view);
         if (hasLanded(state)) lastGood = table;
-        post(table, readsMessage([state], []));
+        this.failedReads.told(copiesKey, what, { kind: 'landed', late: view.mayBeLate });
+        post(table, readsMessage({ withRows: [state] }));
       } catch (err) {
         if (mine !== newest) return;
         const reason = errorMessage(err);
-        this.failedReads.failed(copiesKey, reason, () => { this.reporter.shownOnSurface('error', `Failed to read the copies of "${mod}"'s conflicts.`, reason); });
+        this.failedReads.told(copiesKey, what, readStateOf({ sequence: lastGood === undefined ? 0 : 1, readFailure: reason, mayBeLate: view.mayBeLate }));
         if (lastGood === undefined) post(errorTable(reason));
-        else post(lastGood, readsMessage([readStateOf(view), { kind: 'failedLater', reason, late: view.mayBeLate }], []));
+        else post(lastGood, readsMessage({ withRows: [readStateOf(view), { kind: 'failedLater', reason, late: view.mayBeLate }] }));
       }
     };
     const subscription = this.instance.subscribe((value, _sequence, told) => {
