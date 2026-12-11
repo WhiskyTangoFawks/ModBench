@@ -36,11 +36,11 @@ export interface FolderValue {
   readonly ignoresCase: boolean;
 }
 
-/** What a status asks the instance for beyond a folder: the downloaded files by name, the paths of the game files the
- *  folder's files may be, and the repository whose host it asks for. */
+/** What a status asks the instance for beyond a folder: the downloaded files by name, the game's files, and the repository
+ *  whose host it asks for. */
 export interface PackagesAsked {
   readonly installationFiles: readonly string[];
-  readonly gameFiles?: readonly string[];
+  readonly gameFiles?: true;
   readonly repository?: string;
 }
 

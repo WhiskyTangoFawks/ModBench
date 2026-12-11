@@ -155,11 +155,10 @@ export interface InstanceAnswers {
   unreadableQueries?: ReadonlyMap<string, string>;
   /** What each downloaded file's query holds beyond its MD5 and the game, by name. */
   queries?: ReadonlyMap<string, Partial<DownloadedFileQuery>>;
-  /** What the game files a mod's files take answer, by mod name; a mod not there takes none. */
-  gameFilesTaken?: ReadonlyMap<string, Awaited<ReturnType<InstanceAdapter['gameFilesTakenBy']>>>;
-  /** The game files the game folder holds, by their lower-cased path; a path not there has none. */
-  gameFiles?: ReadonlyMap<string, GameFile>;
-  unreadableGameFiles?: ReadonlyMap<string, string>;
+  /** Every file the game holds; none when not said. */
+  gameFiles?: readonly GameFile[];
+  /** Why a folder that may hold more of the game's files could not be read. */
+  unreadableGameFiles?: string;
   /** The game folder with its depots; the game folder found, with none, when not said. */
   place?: GamePlace;
   /** Why each mod's metadata cannot be read, by mod name. */
@@ -402,25 +401,7 @@ export function fakeInstanceAdapter(reading: InstanceReading = readingFixture(),
       if (reason !== undefined) return Promise.resolve({ kind: 'unreadable', reason });
       return Promise.resolve({ kind: 'read', answer: downloadedFileNamed(name) === undefined ? undefined : { games: ['fallout4'], md5: md5Of(name), ...answers.queries?.get(name) } });
     },
-    gameFiles: (_place, paths) => {
-      const held = answers;
-      return Promise.resolve({
-        files: paths.flatMap((path) => held.gameFiles?.get(path.toLowerCase()) ?? []),
-        unreadable: Object.fromEntries(paths.flatMap((path) => {
-          const reason = held.unreadableGameFiles?.get(path.toLowerCase());
-          return reason === undefined ? [] : [[path, reason]];
-        })),
-      });
-    },
-    gameFilesTakenBy: (_place, folder, paths) => {
-      const taken = answers.gameFilesTaken?.get(basename(folder)) ?? { gameFiles: [], notes: [], unreadable: {} };
-      const asked = paths === undefined ? undefined : new Set(paths.map((path) => path.toLowerCase()));
-      const isAsked = (pathInFolder: string): boolean => asked === undefined || asked.has(pathInFolder.toLowerCase());
-      return Promise.resolve({
-        ...taken, gameFiles: taken.gameFiles.filter(({ pathInFolder }) => isAsked(pathInFolder)),
-        unreadable: Object.fromEntries(Object.entries(taken.unreadable).filter(([pathInFolder]) => isAsked(pathInFolder))),
-      });
-    },
+    gameFiles: () => Promise.resolve({ files: answers.gameFiles ?? [], ...answers.unreadableGameFiles === undefined ? {} : { unreadable: answers.unreadableGameFiles } }),
     modMetadata: (mod) => {
       const reason = answers.unreadableMetadata?.get(mod);
       return Promise.resolve(reason === undefined ? { kind: 'read', answer: answers.metadata?.get(mod) ?? {} } : { kind: 'unreadable', reason });

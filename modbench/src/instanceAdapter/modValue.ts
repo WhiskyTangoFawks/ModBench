@@ -35,18 +35,14 @@ export async function unheldFolderValueOver(reads: FolderReads, heldByGit: reado
   return folderValueOver({ ...reads, filesIn }, folder);
 }
 
-type ModReads = FolderReads & Pick<InstanceAdapter, 'downloadedFile' | 'gamePlace' | 'gameFilesTakenBy' | 'submodule' | 'sourceFolderTracked'>;
+type ModReads = FolderReads & Pick<InstanceAdapter, 'downloadedFile' | 'gamePlace' | 'gameFiles' | 'submodule' | 'sourceFolderTracked'>;
 
 // None when the game folder is not found.
-async function gameFilesOver(reads: ModReads, folder: string, paths: readonly string[]): Promise<Pick<ValuesRead, 'gameFiles' | 'gameFilesUnreadable'>> {
+async function gameFilesOver(reads: ModReads): Promise<Pick<ValuesRead, 'gameFiles' | 'gameFilesUnreadable'>> {
   const place = await reads.gamePlace();
   if (place === undefined) return { gameFiles: undefined };
-  const taken = await reads.gameFilesTakenBy(place, folder, paths);
-  const [unreadable] = Object.values(taken.unreadable);
-  return {
-    gameFiles: taken.gameFiles.map(({ pathInFolder, hash, steam }) => ({ path: pathInFolder, hash, ...steam === undefined ? {} : { steam } })),
-    ...unreadable === undefined ? {} : { gameFilesUnreadable: unreadable },
-  };
+  const { files, unreadable } = await reads.gameFiles(place);
+  return { gameFiles: files.map(({ path, hash, steam }) => ({ path, hash, ...steam === undefined ? {} : { steam } })), ...unreadable === undefined ? {} : { gameFilesUnreadable: unreadable } };
 }
 
 async function pinOf(reads: ModReads, repository: string): Promise<RepositoryPin> {
@@ -64,7 +60,7 @@ export async function modValueOver(reads: ModReads, folder: string, asked: Packa
     const folderValue = await unheldFolderValueOver(reads, heldByGit, folder);
     const downloadedFiles = new Map<string, FileRead<InstallationFile | undefined>>();
     for (const name of asked.installationFiles) downloadedFiles.set(name, await reads.downloadedFile(name));
-    const gameRead = asked.gameFiles === undefined ? { gameFiles: [] } : await gameFilesOver(reads, folder, asked.gameFiles);
+    const gameRead = asked.gameFiles === undefined ? { gameFiles: [] } : await gameFilesOver(reads);
     const repositoryPin = asked.repository === undefined ? 'none' : await pinOf(reads, asked.repository);
     return { kind: 'read', folder: folderValue, downloadedFiles, ...gameRead, repositoryPin };
   } catch (err) {

@@ -109,7 +109,7 @@ describe('a mod as a value', () => {
   });
 
   it('reads no game file when the game folder is not found', async () => {
-    const value = await adapter.modValue(folder(), { installationFiles: [], gameFiles: ['a.esp'] }, []);
+    const value = await adapter.modValue(folder(), { installationFiles: [], gameFiles: true }, []);
 
     expect(value).toMatchObject({ kind: 'read', gameFiles: undefined });
   });
@@ -136,7 +136,7 @@ describe('a mod as a value', () => {
       const game = await gameOnDisk({ 'Data/a.esp': 'game' });
       await chmod(join(game, 'Data'), 0o000);
       try {
-        const value = await adapterOver(root, { gameFolderSettingValue: game }).modValue(folder(), { installationFiles: [], gameFiles: ['a.esp'] }, []);
+        const value = await adapterOver(root, { gameFolderSettingValue: game }).modValue(folder(), { installationFiles: [], gameFiles: true }, []);
 
         expect(value).toMatchObject({ kind: 'read', gameFiles: [], gameFilesUnreadable: expect.stringContaining('EACCES') as unknown });
       } finally {

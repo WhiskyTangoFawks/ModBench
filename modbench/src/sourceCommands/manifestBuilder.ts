@@ -1,6 +1,6 @@
 import { basename } from 'node:path';
 import { depotsDownloadsHold, filesNoPackageHolds, isAddress, namesNoVersionOf, ordinal, type DepotDownloaded, type Manifest, type ManifestPackage, type NexusFile } from '../manifestAdapter/manifestAdapter';
-import type { Depot, GameFileTaken, InstallationFile, InstanceAdapter } from '../instanceAdapter/instanceAdapter';
+import type { Depot, GameFile, InstallationFile, InstanceAdapter } from '../instanceAdapter/instanceAdapter';
 
 /** A file of a folder by its own path, with its hash. */
 export interface HashedModFile {
@@ -8,10 +8,10 @@ export interface HashedModFile {
   readonly hash: string;
 }
 
-/** The game files a mod's files may be, each with the folder that holds it and where Steam holds it, the game's Steam app, and
- *  the depots its Steam install records. */
+/** Every file the game holds, each with the folder that holds it and where Steam holds it, the game's Steam app, and the depots
+ *  its Steam install records. */
 export interface GameHeld {
-  readonly files: readonly (Omit<GameFileTaken, 'pathInFolder'> & { readonly pathInFolder?: string })[];
+  readonly files: readonly GameFile[];
   readonly steamApp?: number;
   readonly depots: readonly Depot[];
 }
@@ -97,7 +97,7 @@ function gameFolderPackage(
   game: GameHeld, taken: readonly HashedModFile[], held: Manifest | undefined,
 ): { package: ManifestPackage; notes: string[]; atOtherVersion: readonly string[] } {
   if (game.steamApp === undefined || !taken.every((file) => steamHolds(game, file))) return { package: { kind: 'gameFolder' }, notes: [], atOtherVersion: [] };
-  const found = depotsDownloadsHold(taken, game.files.map(({ pathInFolder, path, ...file }) => ({ ...file, path: pathInFolder ?? path })));
+  const found = depotsDownloadsHold(taken, game.files);
   const depots = new Map(game.depots.map(({ id, version }) => [id, version]));
   for (const { depot, version } of found) {
     if (version.kind === 'read') depots.set(depot, version.answer);
@@ -167,10 +167,10 @@ export function buildManifest(
     flags: new Map([...held?.flags ?? []].filter(([path]) => files.some((file) => file.path === path))),
     files: new Map(files.map(({ path, hash }) => [path, hash])),
   };
+  const unfetched = new Set(gameFolder?.atOtherVersion.map((path) => manifest.files.get(path)));
   const packageFiles = [
     ...used.flatMap(({ file }) => file.entries),
-    ...game === undefined || gameFolder === undefined ? [] : game.files.flatMap(({ pathInFolder, path, hash, steam }) =>
-      (steam !== undefined && gameFolder.atOtherVersion.includes(pathInFolder ?? path) && manifest.files.get(pathInFolder ?? path) === hash ? [] : [{ path: pathInFolder ?? path, hash }])),
+    ...game === undefined || gameFolder === undefined ? [] : game.files.filter(({ hash, steam }) => steam === undefined || !unfetched.has(hash)),
     ...unplaced,
   ];
   const notes = [

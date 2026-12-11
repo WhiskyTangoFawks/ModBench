@@ -153,7 +153,7 @@ const byBytesAndPath = (packageFiles: readonly HashedPath[]): { readonly hashes:
   ({ hashes: new Set(packageFiles.map(({ hash }) => hash)), paths: new Set(packageFiles.map(({ path }) => folded(path))) });
 
 /** A depot whose download alone, of Steam's, holds the bytes of the files `only`; `atInstall`, the files whose bytes the Steam
- *  install holds and the download holds other bytes of, by their paths. */
+ *  install holds and the download holds other bytes at that game file's path. */
 export interface DepotDownloaded {
   readonly depot: string;
   /** The ID Steam gives the version downloaded. */
@@ -171,7 +171,9 @@ export interface DepotDownloaded {
 export const namesNoVersionOf = ({ depot, version, only }: DepotDownloaded): string =>
   `names no version of depot ${depot}, though only its depot download holds the bytes of ${only.map((path) => `'${path}'`).join(', ')}${version.kind === 'unreadable' ? `: ${version.reason}` : ''}`;
 
-const installHolds = (gameFiles: readonly GameFileValue[], hash: string): boolean => gameFiles.some((one) => one.hash === hash && one.steam?.kind === 'install');
+const installFilesOf = (gameFiles: readonly GameFileValue[], hash: string): GameFileValue[] => gameFiles.filter((one) => one.hash === hash && one.steam?.kind === 'install');
+
+const installHolds = (gameFiles: readonly GameFileValue[], hash: string): boolean => installFilesOf(gameFiles, hash).length > 0;
 
 type Downloaded = Extract<SteamHold, { kind: 'depotDownload' }>;
 type DepotDownloadFile = GameFileValue & { readonly steam: Downloaded };
@@ -213,7 +215,7 @@ export function depotsDownloadsHold(files: readonly HashedPath[], gameFiles: rea
     const needed = files.filter(({ hash }) => !installHolds(gameFiles, hash) && ofDepot.some((one) => one.hash === hash));
     if (needed.length === 0) return [];
     const [{ download: { version, installed }, files: ofVersion, holds }, ...others] = versionsCovering(needed, ofDepot);
-    const atInstall = files.filter(({ path, hash }) => installHolds(gameFiles, hash) && ofVersion.some((one) => folded(one.path) === folded(path) && one.hash !== hash)).map(({ path }) => path);
+    const atInstall = files.filter(({ hash }) => installFilesOf(gameFiles, hash).some(({ path }) => ofVersion.some((one) => folded(one.path) === folded(path) && one.hash !== hash))).map(({ path }) => path);
     const atOtherVersions = others.map((other) => ({ version: other.download.version, only: other.holds.map(({ path }) => path) }));
     return [{ depot, version, ...installed === undefined ? {} : { installed }, only: holds.map(({ path }) => path), atInstall, ...atOtherVersions.length === 0 ? {} : { atOtherVersions } }];
   });

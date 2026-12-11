@@ -14,13 +14,13 @@ import type { MoveToTrash } from '../ports/trash';
 import { pluginCompanionRule } from '../tables/gamePaths';
 import { isPluginAtRoot } from '../tables/pluginFile';
 import { heldManifestIn } from './heldManifest';
-import { gameFilesOf, gameHeld, gameToHand, NONE_HELD, type GameToHand } from './gameFolderFacts';
+import { gameFilesOf, gameHeld, gameToHand, type GameToHand } from './gameFolderFacts';
 import { sourceFolderRestoredFrom, type FolderRestoreAdapter, type RestoreDeps } from './restoreFromManifest';
 import { buildManifest, downloadedFileOf, downloadedFilesOf, nexusFileOf, describedBy, type DownloadedFile, type GameHeld, type HashedModFile } from './manifestBuilder';
 
 type Adapter = Pick<InstanceAdapter,
   'sourceFolder' | 'installationFile' | 'downloadedFile' | 'downloadedFilesHashed' | 'modFolderPath' | 'metadataFilesInModFolder' | 'filesIn' | 'originFileHash' | 'textHash' | 'nexusFileAt'
-  | 'gameRelease' | 'gamePlace' | 'modOrder' | 'gameFiles' | 'gameFilesTakenBy' | 'sourceModFolders' | 'entryKey' | 'folderValue' | 'foldersInReach' | 'repositoryOnDisk' | 'writeSourceModLines'>
+  | 'gameRelease' | 'gamePlace' | 'modOrder' | 'gameFiles' | 'sourceModFolders' | 'entryKey' | 'folderValue' | 'foldersInReach' | 'repositoryOnDisk' | 'writeSourceModLines'>
   & FolderRestoreAdapter;
 
 /** The source folder version in git makes for a mod, the repository that holds it, and the manifest that links the mod
@@ -63,9 +63,8 @@ async function modRead(adapter: Adapter, mod: string, game: GameToHand): Promise
   const installation = await adapter.installationFile(mod);
   const folder = await adapter.modFolderPath(mod);
   if (folder === undefined) return { refusal: 'its name gives it no folder' };
-  const taken = typeof game.folder === 'string' ? { gameFiles: NONE_HELD, notes: [] } : await gameFilesOf(adapter, { mod, folder }, game, false);
+  const taken = await gameFilesOf(mod, game, false);
   if ('refusal' in taken) return taken;
-  if (taken.notes.length > 0) return { refusal: taken.notes.join('; ') };
   const held = await heldManifestIn(folder);
   if (held !== undefined && 'why' in held) return { refusal: held.why };
   if (typeof game.folder === 'string' && held?.packages.some(({ kind }) => kind === 'gameFolder')) {
@@ -175,7 +174,7 @@ async function foldersUnfinished(
     const folder = made.get(mod);
     if (folder === undefined) continue;
     const notRestored = await sourceFolderRestoredFrom(
-      { adapter, nexus: downloadsNothing, trash: replacesNothing }, mod, folder.sourceFolder.path, { folder: folder.modFolder, manifest: folder.link },
+      { adapter, nexus: downloadsNothing, trash: replacesNothing }, mod, folder.sourceFolder.path,
     ).catch(errorMessage);
     const whys = [
       ...folder.sourceFolder.in === 'InstanceRepository' && folder.sourceFolder.modFolderManifestInInit !== true ? [NOT_IN_INIT] : [],

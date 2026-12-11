@@ -15,7 +15,7 @@ import { gameFilesOf, gameHeld, gameToHand, type GameToHand } from './gameFolder
 import { buildManifest, downloadedFileOf, downloadedFilesOf, nexusFileOf, describedBy, packageKey, type DownloadedFile, type GameHeld, type HashedModFile } from './manifestBuilder';
 
 type Adapter = Pick<InstanceAdapter,
-  'sourceModFolders' | 'foldersHeldWhole' | 'entryKey' | 'modOrder' | 'gamePlace' | 'gameRelease' | 'gameFiles' | 'gameFilesTakenBy' | 'modFolderPath' | 'installationFile'
+  'sourceModFolders' | 'foldersHeldWhole' | 'entryKey' | 'modOrder' | 'gamePlace' | 'gameRelease' | 'gameFiles' | 'modFolderPath' | 'installationFile'
   | 'downloadedFilesHashed' | 'filesHeldByGit' | 'originFileHash' | 'unheldFolderValue' | 'fileStamp' | 'nexusFileAt' | 'writeSubmodules'>;
 
 export interface UpdateManifestDeps {
@@ -72,7 +72,7 @@ async function readMod(
   if (folder === undefined) return { refusal: 'its name gives it no folder' };
   const installed = await adapter.installationFile(mod);
   const installationFile = installed.kind === 'read' ? installed.answer : undefined;
-  const taken = await gameFilesOf(adapter, { mod, folder }, game, installationFile !== undefined);
+  const taken = await gameFilesOf(mod, game, installationFile !== undefined);
   if ('refusal' in taken) return taken;
   return {
     read: {
@@ -85,9 +85,9 @@ async function readMod(
 
 // ADR-0022: a source mod's mod folder is its build's to record, and its source folder is recorded here.
 async function readSourceFolder(
-  adapter: Adapter, mod: string, folder: string, game: GameToHand,
+  mod: string, folder: string, game: GameToHand,
 ): Promise<{ read: ModToUpdate; notes: readonly string[] } | { refusal: string }> {
-  const taken = await gameFilesOf(adapter, { mod, folder }, { ...game, takes: () => true }, false);
+  const taken = await gameFilesOf(mod, { ...game, takes: () => true }, false);
   if ('refusal' in taken) return taken;
   return { read: { name: mod, folder, isSourceFolder: true, ...withGame(game, taken.gameFiles) }, notes: taken.notes };
 }
@@ -97,12 +97,10 @@ const withGame = (game: GameToHand, held: Parameters<typeof gameHeld>[1]): { gam
   return heldFromGame === undefined ? {} : { game: heldFromGame };
 };
 
-const takesFromTheGame = (mod: Pick<ModToUpdate, 'game'>): boolean => (mod.game?.files.length ?? 0) > 0;
+const depotProblemsOf = (game: GameToHand, takenFrom: boolean): readonly string[] =>
+  (typeof game.folder === 'string' || !takenFrom ? [] : game.folder.place.depotProblems);
 
-const depotProblemsOf = (game: GameToHand, mods: readonly ModToUpdate[]): readonly string[] =>
-  (typeof game.folder === 'string' || !mods.some(takesFromTheGame) ? [] : game.folder.place.depotProblems);
-
-type Answer = { readonly refusal: string } | { readonly landed: ModUpdated; readonly notes: readonly string[] };
+type Answer = { readonly refusal: string } | { readonly landed: ModUpdated; readonly notes: readonly string[]; readonly takesFromTheGame: boolean };
 
 const refusal = (why: string): { refusal: string } => ({ refusal: `was not updated: ${why}` });
 
@@ -142,15 +140,26 @@ async function keepsNamed(
   return (pkg) => named.has(packageKey(pkg)) && !(filesOf(pkg) ?? []).every(({ hash }) => gitHolds.has(hash));
 }
 
+// Update manifest, story 5: a source folder's file whose bytes only a depot version this machine lacks holds would read as
+// yielded by no package, and story 13 would drop it.
+function depotVersionUnheld(held: Manifest | undefined, game: GameHeld): string | undefined {
+  const named = held?.packages.find((pkg) => pkg.kind === 'gameFolder');
+  const depots = named?.kind === 'gameFolder' ? Object.entries(named.host?.steam.depots ?? {}) : [];
+  const isHeld = (depot: string, version: string): boolean => game.depots.some(({ id, version: at }) => id === depot && at === version)
+    || game.files.some(({ steam }) => steam?.kind === 'depotDownload' && steam.depot === depot && steam.version.kind === 'read' && steam.version.answer === version);
+  const [depot, version] = depots.find(([id, at]) => !isHeld(id, at)) ?? [];
+  return depot === undefined ? undefined
+    : `its manifest names depot ${depot} at ${version}, which neither the Steam install nor a depot download on this machine is at, so no package this machine holds tells which of its files the game yields.`;
+}
+
 // instance-repository.md, The manifest, story 13: git ignores each file of a source folder it does not hold. A file it cannot
 // tell of stays, for the update to refuse.
 function mayBeYielded(
   value: FolderValue, game: GameHeld | undefined, downloadedFiles: readonly DownloadedFile[], held: Manifest | undefined, keeps: (pkg: ManifestPackage) => boolean,
 ): FolderValue {
   if (namedInstallationFiles(held).some((name) => !downloadedFiles.some(({ package: pkg }) => pkg.name === name))) return value;
-  const gameFiles = (game?.files ?? []).map(({ pathInFolder, path, hash }) => ({ path: pathInFolder ?? path, hash }));
   const yielded = filesAPackageYields(value, held?.ignore ?? [], [
-    { files: gameFiles, kept: keeps({ kind: 'gameFolder' }) }, ...downloadedFiles.map(({ package: pkg, file }) => ({ files: file.entries, kept: keeps(pkg) })),
+    { files: game?.files ?? [], kept: keeps({ kind: 'gameFolder' }) }, ...downloadedFiles.map(({ package: pkg, file }) => ({ files: file.entries, kept: keeps(pkg) })),
   ]);
   return { ...value, files: new Map([...value.files].filter(([pathInFolder, { read }]) => read.kind === 'unreadable' || yielded.has(pathInFolder))) };
 }
@@ -210,6 +219,8 @@ async function updateMod(
     return refusal('its manifest names the game folder, and the game folder was not found.');
   }
   if (await folderMissing(adapter, mod.folder)) return refusal('its folder does not exist.');
+  const unheldDepot = mod.isSourceFolder === true && mod.game !== undefined ? depotVersionUnheld(held, mod.game) : undefined;
+  if (unheldDepot !== undefined) return refusal(unheldDepot);
 
   let hashed: Hashed;
   let keeps: (pkg: ManifestPackage) => boolean = () => false;
@@ -251,7 +262,10 @@ async function updateMod(
   } catch (err) {
     return refusal(`its manifest could not be written: ${errorMessage(err)}`);
   }
-  return { landed: { mod: mod.name, manifestWritten: written, repositoryWritten: false, notInPackage: recorded.notInPackage, otherBytes: recorded.otherBytes }, notes: recorded.notes };
+  return {
+    landed: { mod: mod.name, manifestWritten: written, repositoryWritten: false, notInPackage: recorded.notInPackage, otherBytes: recorded.otherBytes },
+    notes: recorded.notes, takesFromTheGame: built.manifest.packages.some(({ kind }) => kind === 'gameFolder'),
+  };
 }
 
 async function submodulesWritten(
@@ -304,7 +318,7 @@ export async function updateManifest(
     if (signal?.aborted) break;
     const folder = sourceMods.folderOf(mod);
     if (folder === undefined) refused.push({ item: mod, reason: 'no source folder builds it' });
-    else await record(mod, () => readSourceFolder(adapter, mod, folder, game));
+    else await record(mod, () => readSourceFolder(mod, folder, game));
   }
   const nothingUpdated = (): UpdateManifestResult => ({ ...cancelledIf(signal), landed: [], refused, notes, repositoryNotes: [] });
   if (signal?.aborted || read.length === 0) return nothingUpdated();
@@ -315,6 +329,7 @@ export async function updateManifest(
   const downloadedFiles = downloadedFilesOf(downloaded.files, nexusFileOf(adapter));
   const landed: ModUpdated[] = [];
   const acted: string[] = [];
+  let takenFrom = false;
   for (const [at, mod] of read.entries()) {
     if (signal?.aborted) break;
     onProgress?.({ phase: 'Updating', mod: mod.name, modsDone: at, modsTotal: read.length });
@@ -322,13 +337,14 @@ export async function updateManifest(
     acted.push(mod.name);
     if ('refusal' in answer) { refused.push({ item: mod.name, reason: answer.refusal }); continue; }
     landed.push(answer.landed);
+    takenFrom ||= answer.takesFromTheGame;
     notes.push(...answer.notes.map((note) => ({ mod: mod.name, note })));
   }
   const submodules = await submodulesWritten(adapter, everyMod ? 'every' : acted, sourceMods.folders);
   return {
     ...cancelledIf(signal), landed: withRepositoryWritten(landed, submodules.written), refused, notes: [...notes, ...submodules.notes],
     repositoryNotes: [
-      ...downloaded.notes, ...depotProblemsOf(game, read), ...submodules.repositoryNotes,
+      ...downloaded.notes, ...depotProblemsOf(game, takenFrom), ...submodules.repositoryNotes,
     ],
   };
 }

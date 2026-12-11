@@ -74,7 +74,7 @@ async function placed(path: string, body: string, at: Date = LONG_AGO): Promise<
 
 const gamePlace = (root: string): GamePlace => ({ root, depots: [], depotProblems: [], depotDownloads: NO_DEPOT_DOWNLOAD });
 const gameHash = async (adapter: InstanceAdapter, root: string, path: string): Promise<string | undefined> =>
-  (await adapter.gameFiles(gamePlace(root), [path])).files[0]?.hash;
+  (await adapter.gameFiles(gamePlace(root))).files.find((file) => file.path === path)?.hash;
 
 const indexText = (root: string): Promise<string> => readFile(join(root, 'hash-index', 'hashes.jsonl'), 'utf8').catch(() => '');
 
@@ -96,8 +96,8 @@ describe('the sizes and hashes of the record index', () => {
     await placed(join(root, 'Game', 'Game.esm'), 'aaaa');
     const origin = await placed(join(root, 'mods', 'M', 'Game.esm'), 'aaaa');
 
-    expect([await adapter.gameFiles(gamePlace(join(root, 'Game')), ['Game.esm']), await adapter.originFileHash(origin)]).toEqual([
-      { files: [{ root: join(root, 'Game'), path: 'Game.esm', hash: HASH_OF_AAAA }], unreadable: {} },
+    expect([await adapter.gameFiles(gamePlace(join(root, 'Game'))), await adapter.originFileHash(origin)]).toEqual([
+      { files: [{ root: join(root, 'Game'), path: 'Game.esm', hash: HASH_OF_AAAA }] },
       { kind: 'read', answer: { size: 4, hash: HASH_OF_AAAA } },
     ]);
   });

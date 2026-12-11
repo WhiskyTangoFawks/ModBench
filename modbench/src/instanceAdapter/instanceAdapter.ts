@@ -512,21 +512,10 @@ export interface GameFile {
   readonly steam?: SteamHold;
 }
 
-export interface GameFileTaken extends GameFile {
-  readonly pathInFolder: string;
-}
-
-interface GameFilesRead {
+/** Every file the game holds, and why a folder that may hold more could not be read. */
+export interface GameFilesRead {
   readonly files: readonly GameFile[];
-  readonly unreadable: Readonly<Record<string, string>>;
-}
-
-// The game files a mod's files take, each entry its folder's listing skipped, and by a file's path in the folder, why a
-// folder that may hold more of its game files could not be read.
-interface GameFilesTaken {
-  readonly gameFiles: readonly GameFileTaken[];
-  readonly notes: readonly string[];
-  readonly unreadable: Readonly<Record<string, string>>;
+  readonly unreadable?: string;
 }
 
 /** Where a package holds a file's bytes: an entry, by its path inside a downloaded file, or a game file, by its path under a
@@ -829,12 +818,9 @@ export interface InstanceAdapter extends DataFileReads {
   writeModMetadata(mod: string, metadata: ModMetadata, trash: MoveToTrash): Promise<void>;
   /** The files in every mod's folder where the mod manager keeps its metadata, by path in it, which no build makes. */
   readonly metadataFilesInModFolder: readonly string[];
-  /** The game files of `place`, in its game folder, Steam install and depot downloads, at `paths`, each with its hash. A path
-   *  a folder could not read is `unreadable`, with why, beside the files the others hold. */
-  gameFiles(place: GamePlace, paths: readonly string[]): Promise<GameFilesRead>;
-  /** The game files of `place` that the files below `folder` may be: a mod's file where deploy puts it, any other at its own path.
-   *  `paths`: the files asked for; else every file the folder holds. */
-  gameFilesTakenBy(place: GamePlace, folder: string, paths?: readonly string[]): Promise<GameFilesTaken>;
+  /** Every file the game holds in `place`: its game folder's, its Steam install's and each depot download's, each with its
+   *  hash. A link in the game folder or the install is a deployed file, so it is none of them. */
+  gameFiles(place: GamePlace): Promise<GameFilesRead>;
   /** Writes the instance repository's ignore list: a whitelist of what the repository holds, after the lines of an ignore
    *  list already there. Answers the call that takes back what it wrote. */
   writeIgnoreList(): Promise<() => Promise<void>>;

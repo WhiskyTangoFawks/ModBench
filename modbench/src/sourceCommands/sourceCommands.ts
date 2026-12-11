@@ -21,7 +21,7 @@ interface SourceCommandsDeps {
   client: Pick<MEditClient, 'build' | 'readBackSource' | 'beginOwnWrite' | 'versionInGit' | 'getPluginIndexing' | 'onDidChange'>;
   adapter: Pick<InstanceAdapter,
     'reading' | 'modOrder' | 'entryKey' | 'downloadedFile' | 'downloadedFilesHashed' | 'downloadedFileHolding' | 'installationFile' | 'metadataFilesInModFolder' | 'sourceFolder' | 'sourceModFolders'
-    | 'gameRelease' | 'modFolderPath' | 'exclusionMark' | 'pathInFolder' | 'ownPath' | 'nexusFileAt' | 'gamePlace' | 'gameFiles' | 'gameFilesTakenBy' | 'textHash' | 'filesIn'
+    | 'gameRelease' | 'modFolderPath' | 'exclusionMark' | 'pathInFolder' | 'ownPath' | 'nexusFileAt' | 'gamePlace' | 'gameFiles' | 'textHash' | 'filesIn'
     | 'originFileHash' | 'folderValue' | 'writeFilesIn' | 'trashFilesIn' | 'fileStamp' | 'buildFolderFor' | 'swapFolder' | 'unswapFolder' | 'removeBuildFolder' | 'copyDownloadedFile' | 'putDownloadedFile' | 'unheldFolderValue' | 'filesHeldByGit'
     | 'repositoryOnDisk' | 'writeSourceModLines' | 'writeHeldWholeLines' | 'commitFolder' | 'foldersHeldWhole' | 'foldersInReach'>;
   /** Saves the unsaved documents under a folder that `picked` picks, as Text documents holds them; answers the paths VS

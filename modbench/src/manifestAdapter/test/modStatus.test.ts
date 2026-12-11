@@ -216,8 +216,8 @@ describe('a mod\'s status against its manifest', () => {
       expect(await status()).toEqual(heldAs({ notInPackage, otherBytes, unpackaged }));
     });
 
-    it('reads the game folder as a package that holds the game files the folder\'s files may be', async () => {
-      gameFiles = [{ path: 'a.nif', hash: HELLO }];
+    it('reads the game folder as a package that holds each game file\'s bytes, wherever the game holds it', async () => {
+      gameFiles = [{ path: 'Data/a.nif', hash: HELLO }];
       await write('a.nif', HELLO);
       await manifested(manifest({ 'a.nif': HELLO }, { packages: [{ kind: 'gameFolder', host: { steam: { app: 1 } } }] }));
 
@@ -225,8 +225,8 @@ describe('a mod\'s status against its manifest', () => {
     });
 
     it.each<[string, GameFileValue[], string[], (packages: ManifestPackage[]) => ModStatus]>([
-      ['is read while the Steam install holds the bytes of each file no installation file holds', [{ path: 'b.nif', hash: PACK, steam: { kind: 'install' } }], [], (packages) => heldAs({ packages })],
-      ['is unreadable while only another folder holds the bytes of a file no installation file holds', [{ path: 'b.nif', hash: PACK }], [], () => nothing({ unreadable: 'a file could not be read: EACCES' })],
+      ['is read while the Steam install holds the bytes of each file no installation file holds', [{ path: 'Data/b.nif', hash: PACK, steam: { kind: 'install' } }], [], (packages) => heldAs({ packages })],
+      ['is unreadable while only another folder holds the bytes of a file no installation file holds', [{ path: 'Data/b.nif', hash: PACK }], [], () => nothing({ unreadable: 'a file could not be read: EACCES' })],
       ['names the package this machine lacks, which could hold them', [], ['Mod.zip'], (packages) => heldAs({ packages, packagesLacking: ["installation file 'Mod.zip' is missing"] })],
     ])('%s, though a folder that may hold its game files could not be read', async (_case, held, lacked, expected) => {
       const packages: ManifestPackage[] = [MOD_ZIP, { kind: 'gameFolder', host: { steam: { app: 1 } } }];
@@ -246,19 +246,19 @@ describe('a mod\'s status against its manifest', () => {
     const downloaded = (version: Read<string>, installed?: string): SteamHold => ({ kind: 'depotDownload', depot: '2', version, ...installed === undefined ? {} : { installed } });
     it.each<[string, GameFileValue[], ManifestPackage, Partial<ModStatus>]>([
       ['its files need at two versions: the Steam install\'s for some, its download\'s for others',
-        [{ path: 'a.nif', hash: HELLO, steam: INSTALL }, { path: 'a.nif', hash: EDITED, steam: downloaded(AT_22, '21') }, { path: 'b.nif', hash: PACK, steam: downloaded(AT_22, '21') }],
+        [{ path: 'Data/a.nif', hash: HELLO, steam: INSTALL }, { path: 'Data/a.nif', hash: EDITED, steam: downloaded(AT_22, '21') }, { path: 'Data/b.nif', hash: PACK, steam: downloaded(AT_22, '21') }],
         { kind: 'gameFolder', host: { steam: { app: 1, depots: { 2: '22' } } } },
-        { depotsAtTwoVersions: [{ depot: '2', version: AT_22, installed: '21', only: ['b.nif'], atInstall: ['a.nif'] }] }],
+        { depotsAtTwoVersions: [{ depot: '2', version: AT_22, installed: '21', only: ['b.nif'], atInstall: ['a.nif', 'c.nif'] }] }],
       ['its files need at two versions, and none at no version, though the game folder package names no host',
-        [{ path: 'a.nif', hash: HELLO, steam: INSTALL }, { path: 'a.nif', hash: EDITED, steam: downloaded(AT_22) }, { path: 'b.nif', hash: PACK, steam: downloaded(AT_22) }],
+        [{ path: 'Data/a.nif', hash: HELLO, steam: INSTALL }, { path: 'Data/a.nif', hash: EDITED, steam: downloaded(AT_22) }, { path: 'Data/b.nif', hash: PACK, steam: downloaded(AT_22) }],
         { kind: 'gameFolder' },
-        { noHost: ['the game folder'], depotsAtTwoVersions: [{ depot: '2', version: AT_22, only: ['b.nif'], atInstall: ['a.nif'] }] }],
+        { noHost: ['the game folder'], depotsAtTwoVersions: [{ depot: '2', version: AT_22, only: ['b.nif'], atInstall: ['a.nif', 'c.nif'] }] }],
       ['its host names no version of, though only its download holds the bytes of some of its files',
-        [{ path: 'a.nif', hash: HELLO, steam: INSTALL }, { path: 'b.nif', hash: PACK, steam: downloaded(UNTOLD) }],
+        [{ path: 'Data/a.nif', hash: HELLO, steam: INSTALL }, { path: 'Data/b.nif', hash: PACK, steam: downloaded(UNTOLD) }],
         { kind: 'gameFolder', host: { steam: { app: 1, depots: { 1: '11' } } } },
         { depotsNamedAtNoVersion: [{ depot: '2', version: UNTOLD, only: ['b.nif'], atInstall: [] }] }],
       ['its files need at two versions: one download\'s for some, another\'s for others',
-        [{ path: 'a.nif', hash: EDITED, steam: INSTALL }, { path: 'a.nif', hash: HELLO, steam: downloaded(AT_22) }, { path: 'b.nif', hash: PACK, steam: downloaded({ kind: 'read', answer: '23' }) }],
+        [{ path: 'Data/a.nif', hash: EDITED, steam: INSTALL }, { path: 'Data/a.nif', hash: HELLO, steam: downloaded(AT_22) }, { path: 'Data/b.nif', hash: PACK, steam: downloaded({ kind: 'read', answer: '23' }) }],
         { kind: 'gameFolder', host: { steam: { app: 1, depots: { 2: '22' } } } },
         { depotsAtTwoVersions: [{ depot: '2', version: AT_22, only: ['a.nif', 'c.nif'], atInstall: [], atOtherVersions: [{ version: { kind: 'read', answer: '23' }, only: ['b.nif'] }] }] }],
     ])('names a depot %s (Status, story 2)', async (_case, held, gameFolder, problems) => {
@@ -278,7 +278,7 @@ describe('a mod\'s status against its manifest', () => {
       const download = { kind: 'depotDownload', depot: '2', version: { kind: 'read', answer: '22' }, installed: '21' } as const;
       arrange();
       entries = [{ path: 'a.nif', hash: HELLO }];
-      gameFiles = [{ path: 'a.nif', hash: HELLO, steam: { kind: 'install' } }, { path: 'a.nif', hash: EDITED, steam: download }, { path: 'b.nif', hash: PACK, steam: download }];
+      gameFiles = [{ path: 'Data/a.nif', hash: HELLO, steam: { kind: 'install' } }, { path: 'Data/a.nif', hash: EDITED, steam: download }, { path: 'Data/b.nif', hash: PACK, steam: download }];
       await write('a.nif', HELLO);
       await write('b.nif', PACK);
       await manifested(manifest({ 'a.nif': HELLO, 'b.nif': PACK }, { packages: [MOD_ZIP, { kind: 'gameFolder', host: { steam: { app: 1, depots: { 2: '22' } } } }] }));

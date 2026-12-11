@@ -28,7 +28,7 @@ export function packagesAsked(manifest: Manifest): PackagesAsked {
   const repository = repositoryOf(manifest)?.name;
   return {
     installationFiles: manifest.packages.flatMap((pkg) => (pkg.kind === 'installationFile' ? [pkg.name] : [])),
-    ...manifest.packages.some(({ kind }) => kind === 'gameFolder') ? { gameFiles: [...manifest.files.keys()] } : {},
+    ...manifest.packages.some(({ kind }) => kind === 'gameFolder') ? { gameFiles: true } as const : {},
     ...repository === undefined ? {} : { repository },
   };
 }

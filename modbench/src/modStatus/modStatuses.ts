@@ -165,7 +165,7 @@ function withFiles(value: StatusSource, mod: ModPlaced): ModAndSourceFolder {
 // The installation files and game files of both: the packages of a source mod's source folder are read in the one pass over its folder.
 const askedBoth = (own: Asked, other: Asked): Asked => {
   if (own === undefined || other === undefined) return own ?? other;
-  const gameFiles = own.gameFiles === undefined && other.gameFiles === undefined ? undefined : [...new Set([...own.gameFiles ?? [], ...other.gameFiles ?? []])];
+  const gameFiles = own.gameFiles ?? other.gameFiles;
   return { ...own, installationFiles: [...new Set([...own.installationFiles, ...other.installationFiles])], ...gameFiles === undefined ? {} : { gameFiles } };
 };
 
