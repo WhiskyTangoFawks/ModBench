@@ -10,7 +10,7 @@ export { buildFileAgainst, buildFileIn, holdsManifest, isBuildFileOf, manifestAt
 export { exclusionsOf, exclusionsOfFiles, isUnderAny, ownFilesOf } from './folderPaths';
 export { installationFileLack } from './packageLack';
 export { isManifestPath } from '../repositoriesLib/manifestPath';
-export { isAddress, recordedHashes, repositoryOf } from './manifestPackages';
+export { isAddress, repositoryOf } from './manifestPackages';
 export { sourceModsOf, type SourceMods } from './sourceMods';
 export { manifestFileReferences } from './manifestFileReferences';
 export { manifestDownloadedFileReferences, manifestEntryReferences, manifestEntryNames } from './manifestEntryReferences';

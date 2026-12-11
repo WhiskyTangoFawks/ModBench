@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { mkdir, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { NO_DEPOT_DOWNLOAD, type InstanceAdapter } from '../../instanceAdapter/instanceAdapter';
+import type { InstanceAdapter } from '../../instanceAdapter/instanceAdapter';
 import { writeManifestIn } from '../../manifestAdapter/manifestAdapter';
 import { state, EMPTY, folderOf, file, folder, valueOf, statusesLogging } from './modStatusScene';
 
@@ -9,7 +9,6 @@ describe('Mod status (mod-status trace)', () => {
 
   describe('the files a package holds, by bytes or by name (publishing.md, What ships, story 2)', () => {
     const PACKAGE = file('S.7z');
-    const VANILLA = 'VmFuaWxsYUE=';
     beforeEach(() => {
       state.hashingContents = true;
       state.downloads = new Map([['S.7z', { hash: PACKAGE.hash, entries: [{ path: 'copied.json', hash: 'same' }, { path: 'Data/Plugin.esp', hash: 'author' }] }]]);
@@ -39,21 +38,6 @@ describe('Mod status (mod-status trace)', () => {
       await statuses.current();
 
       expect(state.asked).toEqual(['ModA']);
-    });
-    it('holds a source mod\'s file the game holds, found through its mod folder where its source folder\'s layout differs', async () => {
-      const mod = await folderOf('ModA', { 'plugin.esp': VANILLA });
-      await writeManifestIn(mod, { ...EMPTY, files: new Map([['plugin.esp', VANILLA]]) });
-      const source = join(state.root, 'source', 'ModA');
-      await mkdir(source, { recursive: true });
-      await writeManifestIn(source, { ...EMPTY, packages: [{ kind: 'gameFolder' }], files: new Map([['Plugins/plugin.esp', VANILLA]]) });
-      state.place = { root: '/game', depots: [], depotProblems: [], depotDownloads: NO_DEPOT_DOWNLOAD };
-      state.gameFilesTaken = new Map([['ModA', { gameFiles: [{ root: '/game', path: 'Data/plugin.esp', hash: VANILLA, pathInFolder: 'plugin.esp' }], notes: [], unreadable: {} }]]);
-      const statuses = statusesLogging();
-
-      statuses.derive(valueOf([{ kind: 'mod', name: 'ModA' }], [folder('mod', 'ModA', mod)], { paths: { downloadsDir: '/downloads', sourceDirs: new Map([['ModA', source]]) } }));
-      await statuses.current();
-
-      expect([...statuses.heldByPackage('ModA')]).toEqual(['plugin.esp']);
     });
     it('holds the files of another mod that its own folder\'s package holds by name, though the bytes differ', async () => {
       const mod = await folderOf('ModA', { 'copied.json': 'edited', 'made.dds': 'built' });

@@ -1,10 +1,10 @@
 // target-architecture.d2's Mod status; the mod-status trace.
 
 import { basename } from 'node:path';
-import type { EntryRef, GameFolder, InstanceAdapter, ModFolder, Reread, SourceFolder } from '../instanceAdapter/instanceAdapter';
+import type { EntryRef, GameFolder, InstanceAdapter, ModFolder, Reread } from '../instanceAdapter/instanceAdapter';
 import { pathKey } from '../repositoriesLib/stampedReads';
 import {
-  buildFileAgainst, filesAPackageHolds, flaggedFilesIn, flaggedHashesFrom, heldWholeStatus, isManifestPath, manifestAt, packageFilesOf, packagesAskedAt, recordedHashes, statusFrom, unreadableStatus, type FlaggedRead, type ModAt, type ModStatus,
+  buildFileAgainst, filesAPackageHolds, flaggedFilesIn, flaggedHashesFrom, heldWholeStatus, isManifestPath, manifestAt, packageFilesOf, packagesAskedAt, statusFrom, unreadableStatus, type FlaggedRead, type ModAt, type ModStatus,
 } from '../manifestAdapter/manifestAdapter';
 import { entriesNoPackageHolds, type ArchiveEntries, type EntriesNoPackageHolds, type HashEntries } from './archiveEntries';
 
@@ -162,26 +162,14 @@ function withFiles(value: StatusSource, mod: ModPlaced): ModAndSourceFolder {
   return { ...mod, files: files.map(({ relativePath }) => relativePath), sourcePaths: new Map(files.map(({ relativePath, sourcePath }) => [relativePath, sourcePath])) };
 }
 
-// The installation files of both: the packages of a source mod's source folder are read in the one pass over its folder.
-// Its source folder's game files are found through the mod folder (sourceFolderOf).
-const askedBoth = (own: Asked, source: Asked): Asked => {
-  if (source === undefined) return own;
-  const packages = { installationFiles: source.installationFiles, ...source.repository === undefined ? {} : { repository: source.repository } };
-  return own === undefined ? packages : { ...own, installationFiles: [...new Set([...own.installationFiles, ...packages.installationFiles])] };
+// The installation files and game files of both: the packages of a source mod's source folder are read in the one pass over its folder.
+const askedBoth = (own: Asked, other: Asked): Asked => {
+  if (own === undefined || other === undefined) return own ?? other;
+  const gameFiles = own.gameFiles === undefined && other.gameFiles === undefined ? undefined : [...new Set([...own.gameFiles ?? [], ...other.gameFiles ?? []])];
+  return { ...own, installationFiles: [...new Set([...own.installationFiles, ...other.installationFiles])], ...gameFiles === undefined ? {} : { gameFiles } };
 };
 
 type ManifestRead = Awaited<ReturnType<typeof manifestAt>>;
-
-const manifestOf = ({ read }: ManifestRead) => (read !== undefined && 'manifest' in read ? read.manifest : undefined);
-
-// The files a source folder's manifest asks the game files of, as restore finds them: by the hash each line records.
-function sourceFolderOf(modFolder: string, modManifest: ManifestRead, named: ManifestRead, asked: Asked): SourceFolder | undefined {
-  const recorded = manifestOf(named);
-  if (asked?.gameFiles === undefined || recorded === undefined) return undefined;
-  const manifest = manifestOf(modManifest);
-  return { files: recordedHashes(recorded, asked.gameFiles), built: manifest && { folder: modFolder, manifest } };
-}
-
 type Values = Awaited<ReturnType<InstanceAdapter['modValue']>>;
 
 function judged(mod: ModAt, manifest: ManifestRead, values: Values, flagged: StatusSource['flaggedHashes'], sourcePaths: ReadonlyMap<string, string>): ModStatus {
@@ -380,14 +368,13 @@ export class ModStatuses {
   private async statusAgainstManifest(mod: ModAndSourceFolder, heldByGit: readonly string[], value: StatusSource, installation: Promise<Installed>): Promise<Derived> {
     const manifest = await manifestAt(mod.folder);
     const named = mod.sourceFolder === undefined ? manifest : await manifestAt(mod.sourceFolder);
-    const sourceAsked = named === manifest ? undefined : packagesAskedAt(named);
-    const values = await this.reads.modValue(mod.folder, askedBoth(packagesAskedAt(manifest), sourceAsked), heldByGit, sourceFolderOf(mod.folder, manifest, named, sourceAsked));
+    const values = await this.reads.modValue(mod.folder, askedBoth(packagesAskedAt(manifest), packagesAskedAt(named)), heldByGit);
     const status = judged(mod, manifest, values, value.flaggedHashes, mod.sourcePaths);
     if (status.unreadable !== undefined) return { status, packaged: new Set(), entries: new Map() };
     const unpackaged = status.noManifest ? mod.files.filter((path) => !isGitsOwn(path)) : status.unpackaged;
     const installed = await installation;
     const installationFile = installed.kind === 'read' && installed.answer !== undefined ? { name: basename(installed.answer.path), entries: installed.answer.entries } : undefined;
-    const packaging = manifestOf(named);
+    const packaging = named.read !== undefined && 'manifest' in named.read ? named.read.manifest : undefined;
     const packageFiles = packaging === undefined ? [] : packageFilesOf(packaging, values, installationFile);
     const packaged = filesAPackageHolds(packageFiles, values);
     const unpackagedPaths = [...new Set([...unpackaged, ...heldByGit])].sort();
