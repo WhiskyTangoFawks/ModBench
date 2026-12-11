@@ -21,7 +21,7 @@ import { pushRefusalWritten } from './mo2Submodules';
 import { get, ignoreSkippedLink, keptUntilNamed, parsedBy, textByStamp, isRepository, listDirByStamp, listEntries, listFolders, readOrAbsent, readOrReason, identityOf, type ResolvedEntry, type SkippedLink, stampByStamp } from '../files';
 import { isOwnTemp } from '../../repositoriesLib/wholeWrites';
 import { anyCase, type DeployedPath, type DownloadedFile, type DownloadedFiles, type GameFolder, type InstanceAdapter, type ManagerNames, type ManagerRunning, type ModFolder, type ModFolders, type ModMeta, type SortingRuleFile } from '../instanceAdapter';
-import { DATA_FOLDER_GLOB, DOWNLOADS_WATCH_GLOB, PROFILE_WATCH_PATTERN, profileDir, downloadedFilePath, downloadedFileMetadataPath, modlistFile, modMetaFileIn, modSourceDir, pluginsFile, profilesDir, settingsFile, sortingRuleFilePaths } from './layout';
+import { DATA_FOLDER_GLOB, DOWNLOADS_WATCH_GLOB, PROFILE_WATCH_PATTERN, profileDir, downloadedFilePath, downloadedFileMetadataPath, modlistFile, modMetaFileIn, modSourceDir, pluginsFile, profilesDir, separatorFolderName, settingsFile, sortingRuleFilePaths } from './layout';
 import { fileNamedIn, mo2Archives } from './mo2Archives';
 import type { ReadingSource } from '../instanceReading';
 import type { ConfigurationFile } from '../publisher';
@@ -267,6 +267,7 @@ export function mo2Reads(
     foldersRefused: (folders, asked) => foldersRefused(instanceRoot, folders, asked),
     sourceFolder: (mod) => modSourceDir(instanceRoot, mod),
     entryKey,
+    separatorGetsFolder: (separator) => separatorFolderName(separator) !== undefined,
     fileStamp: (path) => readOrReason(() => stampByStamp(path)),
   };
   return reads;

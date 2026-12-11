@@ -610,6 +610,8 @@ export function fakeInstanceAdapter(reading: InstanceReading = readingFixture(),
       }),
     moveIntoOverwrite: (moves) => write<string | undefined>({ verb: 'moveIntoOverwrite', moves }, () => undefined),
     entryKey,
+    // As the manager does, the fake gives a folder to no name it would simplify.
+    separatorGetsFolder: (separator) => separator === separator.trim().replace(/\s+/g, ' '),
     exclusionMark: EXCLUSION_MARK,
     pathInFolder: (path, exclude) => pathInFolderOf(path, exclude, EXCLUSION_MARK),
     ownPath: (pathInFolder) => ownPathOf(pathInFolder, EXCLUSION_MARK).path,

@@ -351,8 +351,8 @@ async function createEmptyMod(adapter: InstanceAdapter, name: string): Promise<C
   return line;
 }
 
-/** `made` names each separator whose folder mod sync made; `kept`, each whose line it kept with no
- *  folder, its name being one the manager gives none (Never silently wrong). */
+// `made` names each separator whose folder mod sync made; `kept`, each whose line it kept with no
+// folder, its name being one the manager gives none (Never silently wrong).
 type ModSyncResult =
   | { applied: true; added: string[]; dropped: string[]; made: string[]; kept: string[] }
   | { applied: false; refusal: string };
@@ -364,12 +364,15 @@ const describeEntry = (entry: EntryRef): string => (entry.kind === 'mod' ? entry
 async function syncMods(adapter: InstanceAdapter): Promise<ModSyncResult> {
   let added: string[] = [];
   let dropped: string[] = [];
-  let folderlessSeparators: string[] = [];
-  const outcome = await changeModOrderLanding(adapter, (order, folders) => {
+  let made: string[] = [];
+  let kept: string[] = [];
+  const outcome = await changeModOrder(adapter, (order, folders) => {
     if (folders === undefined) throw new Error(NO_MOD_FOLDERS);
     const folderless = order.filter((entry) => folders.holding(entry) === undefined);
     const goneMods = folderless.filter((entry) => entry.kind === 'mod');
-    folderlessSeparators = folderless.flatMap((entry) => (entry.kind === 'separator' ? [entry.name] : []));
+    const separators = folderless.flatMap((entry) => (entry.kind === 'separator' ? [entry.name] : []));
+    made = separators.filter((separator) => adapter.separatorGetsFolder(separator));
+    kept = separators.filter((separator) => !adapter.separatorGetsFolder(separator));
     const held = new Set(order.flatMap((entry) => folders.holding(entry)?.path ?? []));
     const unlisted = folders.all.filter((folder) => !held.has(folder.path))
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -379,13 +382,12 @@ async function syncMods(adapter: InstanceAdapter): Promise<ModSyncResult> {
     // order from the winning end.
     return [
       ...goneMods.map(dropOf),
-      ...folderlessSeparators.map((separator): ModOrderChange => ({ kind: 'makeSeparatorFolder', separator })),
+      ...made.map((separator): ModOrderChange => ({ kind: 'makeSeparatorFolder', separator })),
       ...[...unlisted].reverse().map((folder): ModOrderChange => ({ kind: 'addAtWinningEnd', entry: { kind: folder.kind, name: folder.name } })),
     ];
   });
   if (!outcome.applied) return outcome;
-  const made = outcome.landed.flatMap((change) => (change.kind === 'makeSeparatorFolder' ? [change.separator] : []));
-  return { applied: true, added, dropped, made, kept: folderlessSeparators.filter((separator) => !made.includes(separator)) };
+  return { applied: true, added, dropped, made, kept };
 }
 
 /** Mod sync over the active profile. */

@@ -29,9 +29,7 @@ describe('syncMods', () => {
     const outcome = await sync(run);
 
     expect(outcome).toEqual({ applied: true, added: [], dropped: [], made: ['Folderless Sep'], kept: ['Two  Spaces'] });
-    expect(run.fake.calls).toEqual([orderWrite([
-      { kind: 'makeSeparatorFolder', separator: 'Two  Spaces' }, { kind: 'makeSeparatorFolder', separator: 'Folderless Sep' },
-    ])]);
+    expect(run.fake.calls).toEqual([orderWrite([{ kind: 'makeSeparatorFolder', separator: 'Folderless Sep' }])]);
   });
 
   it('drops the line of a source mod whose folder is gone, though its repository is there', async () => {
