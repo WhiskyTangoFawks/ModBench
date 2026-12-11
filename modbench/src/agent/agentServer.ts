@@ -30,7 +30,7 @@ import { withNotRestored } from './notRestored';
 import { Refusal } from '../drivingLib/refusal';
 import { parseOrRefuse } from './refusal';
 import { LIST_MOD_STATUSES } from './modStatuses';
-import { statusReadStates, type ModStatuses } from '../modStatus/modStatuses';
+import type { ModStatuses } from '../modStatus/modStatuses';
 import { READ_RECORD } from './readRecord';
 import { FIND_DEFINITION, LIST_REFERENCES } from './symbols';
 import type { SymbolIndex } from '../symbols/symbolIndex';
@@ -145,7 +145,7 @@ function mcpServerOf({ instance, copyReads, archivedCopies, mEdit, symbols, prob
   // and 11).
   const instanceLines = (read: readonly Source[]): (string | undefined)[] => {
     const plugins = read.includes('plugins') ? pluginReads() : { withRows: [], withoutRows: [] };
-    const statusReads = read.includes('modList') ? statusReadStates(statuses, instance.value) : [];
+    const statusReads = read.includes('modList') ? statuses.readStates() : [];
     return [
       instanceMessage(instance, plugins.withRows, [...statusReads, ...plugins.withoutRows]),
       instance.mayBeLate ? 'The instance may be late: this answer may predate a change to its files.' : undefined,

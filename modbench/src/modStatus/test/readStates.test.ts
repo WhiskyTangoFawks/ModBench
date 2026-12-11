@@ -2,14 +2,14 @@ import { describe, it, expect } from 'vitest';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeManifestIn } from '../../manifestAdapter/manifestAdapter';
-import { ModStatuses, statusReadStates } from '../modStatuses';
+import { ModStatuses } from '../modStatuses';
 import { state, EMPTY, folderOf, folder, valueOf, instance, hashEntries, statusesLogging } from './modStatusScene';
 
 const WHY = 'its manifest is not valid JSON at line 1: Unexpected token \'<\', "<<<<<<< HEAD\n" is not valid JSON';
 const GIT_GONE = 'the mod statuses: git could not say which folders it holds: git is gone.';
 
 describe("Mod status's reads (mod-status trace; common.md, States, stories 2 and 6)", () => {
-  it('keeps the last good statuses, and its git read failed later, when git cannot say what it holds, once in the Output', async () => {
+  it('keeps the last good statuses as the rows, and its git read failed later, when git cannot say what it holds, once in the Output', async () => {
     const [first, second] = [await folderOf('ModA', { 'mine.txt': '' }), await folderOf('ModB', { 'mine.txt': '' })];
     let gitFails = false;
     const statuses = new ModStatuses({
@@ -23,10 +23,10 @@ describe("Mod status's reads (mod-status trace; common.md, States, stories 2 and
     statuses.derive(value);
     await statuses.current();
     statuses.derive(value);
-    await statuses.current();
+    const rows = await statuses.current();
 
-    expect([statuses.of('ModA')?.noManifest, statusReadStates(statuses, value), state.logged]).toEqual([
-      true, [{ kind: 'failedLater', reason: GIT_GONE, late: false }], ['[modList] Git could not say which folders it holds: git is gone'],
+    expect([rows.get('ModA')?.unreadable, rows.get('ModA')?.noManifest, statuses.readStates(), state.logged]).toEqual([
+      undefined, true, [{ kind: 'failedLater', reason: GIT_GONE, late: false }], ['[modList] Git could not say which folders it holds: git is gone'],
     ]);
   });
   it('marks every mod\'s status unreadable with the reason while git cannot say what it holds, and reads clean again once it can', async () => {
@@ -43,7 +43,7 @@ describe("Mod status's reads (mod-status trace; common.md, States, stories 2 and
     statuses.derive(value);
     const recovered = (await statuses.current()).get('ModA');
 
-    expect([failing, recovered?.unreadable, recovered?.noManifest, statusReadStates(statuses, value)]).toEqual([
+    expect([failing, recovered?.unreadable, recovered?.noManifest, statuses.readStates()]).toEqual([
       'git could not say which folders it holds: git is gone', undefined, true, [{ kind: 'landed', late: false }],
     ]);
   });
@@ -58,7 +58,7 @@ describe("Mod status's reads (mod-status trace; common.md, States, stories 2 and
     statuses.derive(value);
     await statuses.current();
 
-    expect([statusReadStates(statuses, value), statuses.of('ModA')]).toEqual([[{ kind: 'failedFirst', reason: GIT_GONE, late: false }], undefined]);
+    expect([statuses.readStates(), statuses.of('ModA')]).toEqual([[{ kind: 'failedFirst', reason: GIT_GONE, late: false }], undefined]);
   });
   it('has no read while the instance holds no repository, though git failed', async () => {
     const mod = await folderOf('ModA', { 'mine.txt': '' });
@@ -66,8 +66,10 @@ describe("Mod status's reads (mod-status trace; common.md, States, stories 2 and
     const value = valueOf([{ kind: 'mod', name: 'ModA' }], [folder('mod', 'ModA', mod)]);
     statuses.derive(value);
     await statuses.current();
+    statuses.derive({ ...value, holdsRepository: false });
+    await statuses.current();
 
-    expect(statusReadStates(statuses, { ...value, holdsRepository: false })).toEqual([]);
+    expect(statuses.readStates()).toEqual([]);
   });
   it('has a mod\'s read failed first when its status never read', async () => {
     const mod = await folderOf('ModA');
@@ -78,7 +80,7 @@ describe("Mod status's reads (mod-status trace; common.md, States, stories 2 and
     statuses.derive(value);
     await statuses.current();
 
-    expect(statusReadStates(statuses, value)[1]).toEqual({ kind: 'failedFirst', reason: `the status of "ModA" could not be read: ${WHY}.`, late: false });
+    expect(statuses.readStates()[1]).toEqual({ kind: 'failedFirst', reason: `the status of "ModA" could not be read: ${WHY}.`, late: false });
   });
   it('keeps an unreadable mod\'s last good status shown, its read failed later, once in the Output until it reads, and answers it as read', async () => {
     const mod = await folderOf('ModA');
@@ -90,7 +92,7 @@ describe("Mod status's reads (mod-status trace; common.md, States, stories 2 and
     await writeFile(join(mod, 'ModA.manifest.json'), '<<<<<<< HEAD\n');
     statuses.derive(value);
     const read = (await statuses.current()).get('ModA');
-    const whileUnreadable = [statuses.of('ModA')?.noManifest, statusReadStates(statuses, value)];
+    const whileUnreadable = [statuses.of('ModA')?.noManifest, statuses.readStates()];
     await writeFile(join(mod, 'ModA.manifest.json'), '<<<<<<< HEAD\n');
     statuses.derive(value);
     await statuses.current();
@@ -98,7 +100,7 @@ describe("Mod status's reads (mod-status trace; common.md, States, stories 2 and
     statuses.derive(value);
     await statuses.current();
 
-    expect([read?.unreadable, ...whileUnreadable, statusReadStates(statuses, value), statuses.of('ModA')?.noManifest, state.logged]).toEqual([
+    expect([read?.unreadable, ...whileUnreadable, statuses.readStates(), statuses.of('ModA')?.noManifest, state.logged]).toEqual([
       WHY, true, [{ kind: 'landed', late: false }, { kind: 'failedLater', reason: `the status of "ModA" could not be read: ${WHY}.`, late: false }],
       [{ kind: 'landed', late: false }], false, [`[modList] The status of "ModA" could not be read: ${WHY}`],
     ]);

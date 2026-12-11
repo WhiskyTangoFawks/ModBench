@@ -200,11 +200,6 @@ const listenedBy = <L>(listeners: Set<L>, listener: L): Listening => {
   return { dispose: () => { listeners.delete(listener); } };
 };
 
-/** The states of Mod status's reads a surface shows: none while the instance holds no repository (instance-repository.md,
- *  Status, story 1). */
-export const statusReadStates = (statuses: Pick<ModStatuses, 'readStates'>, { holdsRepository }: Pick<StatusSource, 'holdsRepository'>): ReadState[] =>
-  (holdsRepository ? statuses.readStates() : []);
-
 /** Each mod's status, derived from the latest instance value while the instance holds a repository. An unreadable
  *  status keeps the last good one shown, says why once in the Output, and holds its read's state (common.md, Reporting). */
 export class ModStatuses {
@@ -214,6 +209,7 @@ export class ModStatuses {
   private readonly shown = new Map<string, ModStatus>();
   private readonly unreadable = new Map<string, string>();
   private gitFailure: string | undefined;
+  private holdsRepository = false;
   private waiting: { value: StatusSource; touched: Touched } | undefined;
   // A derivation failed, so the next derives every mod, those it would have derived among them.
   private failedLast = false;
@@ -269,9 +265,11 @@ export class ModStatuses {
     return listenedBy(this.changed, listener);
   }
 
-  /** The state of each read behind the statuses (common.md, States, stories 2 and 6). While git cannot answer, no mod's
-   *  is read; a read has landed while a status it read stays shown. */
+  /** The state of each read behind the statuses (common.md, States, stories 2 and 6): none while the latest derivation's
+   *  instance held no repository (instance-repository.md, Status, story 1). While git cannot answer, no mod's is read; a
+   *  read has landed while a status it read stays shown. */
   readStates(): ReadState[] {
+    if (!this.holdsRepository) return [];
     const read = (landed: boolean, readFailure: string | undefined): ReadState => readStateOf({ sequence: landed ? 1 : 0, readFailure, mayBeLate: false });
     const git = read(this.shown.size > 0, this.gitFailure === undefined ? undefined : `the mod statuses: git could not say which folders it holds: ${this.gitFailure}.`);
     if (this.gitFailure !== undefined) return [git];
@@ -326,12 +324,14 @@ export class ModStatuses {
   }
 
   private async deriveFrom(value: StatusSource, touched: Touched): Promise<void> {
+    this.holdsRepository = value.holdsRepository;
     const folders = this.foldersOf(value);
     const listed = value.holdsRepository ? folders.placed : [];
     const mods = (touched === 'every' || listed.length === 0 ? listed : [...touched].flatMap((name) => folders.byName.get(name) ?? [])).map((mod) => withFiles(value, mod));
     const held = await this.heldAmong(mods);
     if (held === undefined) {
-      this.derived = new Map(listed.map(({ name }) => [name, unreadableStatus(name, `git could not say which folders it holds: ${this.gitFailure}`)]));
+      // common.md, States, story 6: the statuses a good read gave stay the rows.
+      if (this.shown.size === 0) this.derived = new Map(listed.map(({ name }) => [name, unreadableStatus(name, `git could not say which folders it holds: ${this.gitFailure}`)]));
       this.failedLast = true;
       for (const listener of this.changed) listener('every');
       return;
