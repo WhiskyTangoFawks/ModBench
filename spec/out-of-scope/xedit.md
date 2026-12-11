@@ -69,6 +69,7 @@ Gestures Modbench does differently.
 | 45 | Benign navmesh overrides, in the default clean script | Kept | Removes a navmesh override whose only differences its priority table ranks benign | Ruling: a copy's benign state comes from the priority table (divergence 7). |
 | 46 | The record panel's columns | In plugin order | In the order the game loads | ADR-0026. |
 | 47 | A new record's FormKey | The one after the highest of the plugin's own records | The plugin header's Next Object ID, which a delete never lowers | Limitation: no user needs a deleted record's FormKey kept from reuse, and Spriggit's format holds no Next Object ID ([ADR-0030](../adr/0030-the-plugin-source-is-spriggits-json-format.md)). |
+| 48 | A static collection's model path | A SCOL with parts whose `Model.File` names no file the game gets is not a problem | The Assets manager lists it as missing | Ruling: the game draws a static collection from its parts when its pre-merged `CM*.NIF` is missing. |
 
 ## Omissions by object
 
