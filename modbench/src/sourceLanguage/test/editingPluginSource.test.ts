@@ -13,6 +13,7 @@ import { comparisonOf, fieldOf, type Field } from '../../test/support/comparison
 import { EMPTY_SNAPSHOT } from '../../test/support/fixtures';
 import { holdsLoadOrder, changeNamesPlugin } from '../../test/support/says';
 import { settled as until } from '../../test/support/eventually';
+import { isReadFailed, type ReadFailed } from '../../wire/readFailed';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { DATA_DIRECTORY_ORIGIN, type PluginAddress } from '../../wire/pluginAddress';
 
@@ -41,8 +42,12 @@ function late(client: InMemoryMEditClient): () => void {
 
 type Shown = Awaited<ReturnType<ReturnType<typeof sourceLanguageOver>['problems']>>;
 
-function feed(sourceFiles = sourceFolders, answeredAtSubscribe?: PluginProblems[] | PromiseLike<PluginProblems[]>) {
-  const made = sourceLanguageOver({ sourceFiles, arrange: (client) => { if (answeredAtSubscribe) client.setQueryAnswerOnce('getPluginProblems', answeredAtSubscribe); } });
+function feed(sourceFiles = sourceFolders, answeredAtSubscribe?: PluginProblems[] | PromiseLike<PluginProblems[]> | ReadFailed) {
+  const made = sourceLanguageOver({ sourceFiles, arrange: (client) => {
+    if (answeredAtSubscribe === undefined) return;
+    if (isReadFailed(answeredAtSubscribe)) client.setQueryFailureOnce('getPluginProblems', answeredAtSubscribe);
+    else client.setQueryAnswerOnce('getPluginProblems', answeredAtSubscribe);
+  } });
   const { client, problems } = made;
   const answered = async (answer: PluginProblems[], change?: RecordIndexChange): Promise<Shown> => {
     client.setQueryAnswer('getPluginProblems', answer.map((each) => ({ ...each })));
@@ -54,6 +59,8 @@ function feed(sourceFiles = sourceFolders, answeredAtSubscribe?: PluginProblems[
 }
 
 afterEach(() => { vi.useRealTimers(); });
+
+const NOT_STARTED: ReadFailed = { failed: 'not-started' };
 
 const FILE = '/source/ReferringMod/Refers.esp/Npc.json';
 
@@ -184,15 +191,14 @@ describe('the links a plugin source holds to missing records, in the Problems pa
     expect(asked().map((args) => args[2])).toEqual([undefined, [REFERRER]]);
   });
 
-  it('asks nothing on a save until the record index is ready, after mEdit could not answer at subscribe', async () => {
-    const refused = Promise.reject(new Error('mEdit is down.'));
-    const { client, answered, asked } = feed(sourceFolders, refused);
-    await refused.catch(() => undefined);
+  it('says nothing when mEdit cannot answer at subscribe, and asks nothing on a save until the record index is ready', async () => {
+    const { client, reporter, answered, asked, status, problems } = feed(sourceFolders, NOT_STARTED);
+    await problems();
     changeNamesPlugin(client, { name: PLUGIN.name, origin: PLUGIN.origin }, [REFERRER]);
 
     await answered([]);
 
-    expect(asked()).toHaveLength(2);
+    expect([asked().length, status(), reporter.shownFailures]).toEqual([2, undefined, []]);
   });
 
   it('asks nothing on a save when the record index began to be late while the ask at subscribe was in flight', async () => {

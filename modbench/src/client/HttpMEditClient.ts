@@ -793,7 +793,8 @@ class HttpMEditClient implements MEditClient {
     const api = this.startedApiClient;
     if (api === undefined) {
       this.log.error(`[HttpMEditClient] ${what}: mEdit has not started`);
-      return UNREACHABLE;
+      // common.md, States, story 1: a read asked before mEdit has started is not read yet, never a failure.
+      return this.lifecycle.status === 'starting' ? NOT_STARTED : UNREACHABLE;
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
     const settled = call(api, controller.signal).then(({ data, error, response }): A | ReadFailed | Promise<A | ReadFailed> => {
@@ -1141,6 +1142,7 @@ class HttpMEditClient implements MEditClient {
 const CANCELLED = localFailure('The read was cancelled.');
 const NO_ANSWER: ReadFailed = { failed: 'no-answer' };
 const UNREACHABLE: ReadFailed = { failed: 'unreachable' };
+const NOT_STARTED: ReadFailed = { failed: 'not-started' };
 
 function noBodyFails<D>(data: D | undefined): D | ReadFailed {
   return data === undefined ? NO_ANSWER : data;
