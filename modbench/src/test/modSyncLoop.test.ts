@@ -124,7 +124,7 @@ describe('mod sync, as the Instance value drives it', () => {
 
 describe('mod sync, as each landed value drives it', () => {
   it('runs on every value that lands, from the first', async () => {
-    const syncMods = vi.fn<ModSyncRun>(() => Promise.resolve({ applied: true, added: [], dropped: [] }));
+    const syncMods = vi.fn<ModSyncRun>(() => Promise.resolve({ applied: true, added: [], dropped: [], made: [], kept: [] }));
     const instance = new FakeInstance(instanceValueFixture());
     const { modSync } = modSyncOn({ instance, channel: channelDouble(), syncMods });
 
@@ -142,7 +142,7 @@ describe('mod sync, as each landed value drives it', () => {
     const channel = channelDouble();
     const { modSync } = modSyncOn({
       instance, channel,
-      syncMods: () => Promise.resolve({ applied: true, added: ['New Mod'], dropped: [] }),
+      syncMods: () => Promise.resolve({ applied: true, added: ['New Mod'], dropped: [], made: [], kept: [] }),
     });
 
     instance.publish(instance.value);

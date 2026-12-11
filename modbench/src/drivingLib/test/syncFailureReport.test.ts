@@ -191,4 +191,19 @@ describe('the sync wording', () => {
     await refused.run();
     expect(refused.message()).toBe(unsynced);
   });
+
+  it('a mod sync names each separator whose folder it made, and each it kept with no folder, while that stands, once', async () => {
+    const channel = leveledLog();
+    const kept = [['Two  Spaces'], ['Two  Spaces'], [], ['Two  Spaces']];
+    const sync = createModSync(() => Promise.resolve({ applied: true as const, added: [], dropped: [], made: ['Empty'], kept: present(kept.shift(), 'a run') }), channel, 'modlist.txt');
+
+    await sync.run();
+    await sync.run();
+    await sync.run();
+    await sync.run();
+
+    const made = '[modCommands] mod sync made 1 folder(s) in mods/ for modlist.txt separator line(s) with none: Empty';
+    const keptLine = '[modCommands] mod sync kept 1 modlist.txt separator line(s) whose name gives no folder in mods/: Two  Spaces';
+    expect(channel.lines.info).toEqual([made, keptLine, made, made, made, keptLine]);
+  });
 });

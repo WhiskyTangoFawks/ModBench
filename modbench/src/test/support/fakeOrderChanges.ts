@@ -20,18 +20,21 @@ function requireUnlisted(order: readonly ModlistEntry[], separator: string): voi
   if (isListed(order, { kind: 'separator', name: separator })) throw new Error(`Separator already in modlist: ${separator}`);
 }
 
+// As the manager does, the fake gives a folder to no name it would simplify.
+const givesFolder = (separator: string): boolean => separator === separator.trim().replace(/\s+/g, ' ');
+
 function alreadyDone(order: readonly ModlistEntry[], change: ModOrderChange): boolean {
   switch (change.kind) {
     case 'addAtWinningEnd': return isListed(order, change.entry);
     case 'dropMod': return !isListed(order, { kind: 'mod', name: change.mod });
     case 'renameMod': return !isListed(order, { kind: 'mod', name: change.from });
     case 'dropSeparator': return !isListed(order, { kind: 'separator', name: change.separator });
+    case 'makeSeparatorFolder': return !givesFolder(change.separator);
     case 'enable':
     case 'moveMods':
     case 'moveSeparators':
     case 'addSeparator':
     case 'renameSeparator':
-    case 'makeSeparatorFolder':
       return false;
   }
 }

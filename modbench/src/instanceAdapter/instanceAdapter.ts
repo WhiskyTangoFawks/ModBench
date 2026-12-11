@@ -346,7 +346,8 @@ export type InstallOutcome =
 
 /** Names match as the manager matches them. An entry added at the winning end is disabled. A
  *  separator added is enabled and gets its folder, after its `anchor` mod or before the
- *  first mod of its `anchor` separator's group. A listed separator's folder is made, its line left as it is. */
+ *  first mod of its `anchor` separator's group. A listed separator's folder is made, its line left as it is;
+ *  one whose name the manager gives no folder changes nothing. */
 export type ModOrderChange =
   | { readonly kind: 'enable'; readonly mod: string; readonly enabled: boolean }
   | { readonly kind: 'moveMods'; readonly mods: readonly string[]; readonly place: MovePlace; readonly end: OrderEnd }
