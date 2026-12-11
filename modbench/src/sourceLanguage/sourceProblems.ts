@@ -4,11 +4,10 @@ import type { Reporter } from '../ports/reporter';
 import type { PathHop } from '../wire/messages';
 import { pluginAddressKey } from '../wire/pluginAddress';
 import { locationOf, type Segment } from './sourceText';
-import { pluginFeed, type Asked, type PluginsAsked, type Position, type Feed } from './feedShape';
+import { mEditFailedLater, pluginFeed, type Asked, type PluginsAsked, type Position, type Feed } from './feedShape';
 import { tellingOnSurface, type Told } from '../drivingLib/tellingOnSurface';
 import { readsMessage } from '../drivingLib/readStateShown';
 import { keyOf, WHOLE_SET } from '../drivingLib/askedAgain';
-import { readStateOf } from '../ports/readState';
 import { pluginReason, quotedPluginName } from '../wire/reasons';
 
 type SourceProblem = PluginProblems['problems'][number];
@@ -123,7 +122,7 @@ export function feedSourceProblems(deps: SourceProblemsDeps): Feed {
   let published = false;
   let handOverFailed: string | undefined;
   // mEdit's read of a plugin that failed, and mEdit's last take of the unsaved source, leave the problems last read.
-  const lastGood = (reasons: string[]) => reasons.map((readFailure) => readStateOf({ sequence: 1, readFailure, mayBeLate: client.recordIndexMayBeLate }));
+  const lastGood = (reasons: string[]) => reasons.map((reason) => mEditFailedLater(client, reason));
   const handOverStates = () => lastGood(handOverFailed === undefined ? [] : [handOverFailed]);
   const status = (asked: PluginsAsked = () => true) => readsMessage([], [
     ...feed.failed(asked), ...handOverStates(),
@@ -148,7 +147,7 @@ export function feedSourceProblems(deps: SourceProblemsDeps): Feed {
   };
   const feed = pluginFeed({
     client, ask: deps.ask, reporter, read: 'getPluginProblems', what: 'the problems of plugin source',
-    asked: (plugin, keys) => deps.ask.getPluginProblems(plugin, keys), take, changed: showStatus,
+    query: (plugin, keys) => deps.ask.getPluginProblems(plugin, keys), take, changed: showStatus,
   });
   const offHandOver = client.onUnsavedHandOver(handedOver);
   return { stop: () => { feed.stop(); offHandOver(); }, settled: feed.settled, status };

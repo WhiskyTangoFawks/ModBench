@@ -586,6 +586,18 @@ describe.each([
     expect([host.status(statusId), reporter.shownFailures]).toEqual([undefined, []]);
   });
 
+  it('says nothing once its retry is one mEdit cannot answer yet', async () => {
+    vi.useFakeTimers();
+    const { client, problems } = failedFirst();
+    await until(() => { expect(host.status(statusId)).toBeDefined(); });
+    client.setQueryFailureOnce(query, { failed: 'no-load-order' });
+
+    await vi.advanceTimersByTimeAsync(RETRY_AFTER_MS);
+    await problems();
+
+    expect(host.status(statusId)).toBeUndefined();
+  });
+
   it('is cleared by the next good read', async () => {
     vi.useFakeTimers();
     const { problems } = failedFirst();
@@ -738,8 +750,10 @@ describe('the paths a plugin source names that nothing answers, in the Problems 
 
     const shown = await problems();
 
-    expect([shown.size, reporter.shownFailures.map(({ detail }) => detail), status()]).toEqual([
-      1, ['000801:Names.esp: no schema', 'TextureSet.json: stopped', 'the source is unreadable'],
+    const notEvery = 'The Problems panel does not check every path "Names.esp" (NamingMod) names.';
+    expect([shown.size, reporter.shownFailures.map(({ message, detail }) => [message, detail]), status()]).toEqual([
+      1, [[notEvery, '000801:Names.esp: no schema'], [notEvery, 'TextureSet.json: stopped'],
+        ['The Problems panel shows the last good read of the paths "Names.esp" (NamingMod) names.', 'the source is unreadable']],
       'Showing the last good read: "Names.esp" (NamingMod): the source is unreadable. '
         + 'Some paths are not checked: "Names.esp" (NamingMod): 000801:Names.esp: no schema; "Names.esp" (NamingMod): TextureSet.json: stopped',
     ]);

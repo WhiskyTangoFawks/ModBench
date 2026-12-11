@@ -1,13 +1,12 @@
 import type { MEditClient, PluginAddress, PluginFilePaths } from '../client';
 import type { SourceFilesOf } from '../instanceLoader/loadOrderSnapshot';
 import type { Reporter } from '../ports/reporter';
-import { readStateOf } from '../ports/readState';
 import { originAddressOf, pluginAddressKey } from '../wire/pluginAddress';
 import type { FilesChanged } from '../instanceLoader/filesChanged';
 import { keyOf, WHOLE_SET } from '../drivingLib/askedAgain';
 import { messageLine } from '../drivingLib/messageLine';
 import { readsMessage } from '../drivingLib/readStateShown';
-import { pluginFeed, positionAt, type Asked, type PluginsAsked, type Feed } from './feedShape';
+import { mEditFailedLater, pluginFeed, positionAt, type Asked, type PluginsAsked, type Feed } from './feedShape';
 import { tellingOnSurface } from '../drivingLib/tellingOnSurface';
 import { joinedReasons, pluginReason, quotedPluginName } from '../wire/reasons';
 import type { ProblemOnFile, ProblemsByFile } from './sourceProblems';
@@ -80,7 +79,7 @@ export function feedPathProblems(deps: PathProblemsDeps): Feed {
   const status = (asked: PluginsAsked = () => true) => {
     const kept = [...held.values()].filter(({ answer }) => asked(answer.plugin)).map(({ answer }) => answer);
     // mEdit's read of a plugin that failed leaves the paths it last read.
-    const failed = kept.flatMap(({ plugin, failure }) => (failure == null ? [] : [readStateOf({ sequence: 1, readFailure: pluginReason(plugin, failure), mayBeLate: client.recordIndexMayBeLate })]));
+    const failed = kept.flatMap(({ plugin, failure }) => (failure == null ? [] : [mEditFailedLater(client, pluginReason(plugin, failure))]));
     const unread = kept.flatMap(({ plugin, unread }) => unread.map((line) => pluginReason(plugin, line)));
     return messageLine(readsMessage([], [...feed.failed(asked), ...failed]), unread.length > 0 ? `Some paths are not checked: ${joinedReasons(unread)}` : undefined);
   };
@@ -146,7 +145,7 @@ export function feedPathProblems(deps: PathProblemsDeps): Feed {
   };
   const feed = pluginFeed({
     client, ask: deps.ask, reporter, read: 'getPluginFilePaths', what: 'the paths plugin source names',
-    asked: (plugin, keys) => deps.ask.getPluginFilePaths(plugin, keys), take, changed: showStatus,
+    query: (plugin, keys) => deps.ask.getPluginFilePaths(plugin, keys), take, changed: showStatus,
   });
   const judging = paths.subscribe((changed) => {
     forget(changed);

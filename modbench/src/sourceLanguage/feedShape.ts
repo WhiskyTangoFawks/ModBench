@@ -7,7 +7,7 @@ import { errorMessage } from '../ports/errorMessage';
 import { readStateOf, type ReadState } from '../ports/readState';
 import type { Reporter } from '../ports/reporter';
 import { pluginReason } from '../wire/reasons';
-import { answerOf, isNotYetAnswerable, isReadFailed, type ReadFailed } from '../wire/readFailed';
+import { failureReason, isNotYetAnswerable, isReadFailed, localFailure, type ReadFailed } from '../wire/readFailed';
 import { addNamed, type PluginRecords } from '../drivingLib/namedPlugins';
 import type { ProblemOnFile, ProblemsByFile } from './sourceProblems';
 
@@ -53,8 +53,8 @@ export interface PluginFeedDeps<A> {
   read: Read;
   /** What the read answers, for its Output lines. */
   what: string;
-  /** The read of the plugin, or of the whole set when none is named. */
-  asked: (plugin: PluginAddress | undefined, keys: readonly string[] | undefined) => Promise<A[] | ReadFailed>;
+  /** Asks mEdit `read` of the plugin, or of the whole set when none is named. */
+  query: (plugin: PluginAddress | undefined, keys: readonly string[] | undefined) => Promise<A[] | ReadFailed>;
   /** Places an answer of the plugin, or of the whole set when none is named. */
   take: (answers: A[], plugin: PluginAddress | undefined) => void;
   /** Told after each ask settles, answered or failed. */
@@ -69,6 +69,10 @@ export interface PluginFeed extends Pick<Feed, 'stop' | 'settled'> {
 }
 
 interface Failure { plugin?: PluginAddress; why: string }
+
+/** A plugin's read that mEdit answers failed after its rows landed: mEdit decides its state (target-architecture.md). */
+export const mEditFailedLater = (client: Pick<Lateness, 'recordIndexMayBeLate'>, readFailure: string): ReadState =>
+  readStateOf({ sequence: 1, readFailure, mayBeLate: client.recordIndexMayBeLate });
 
 /** Asks mEdit the whole set at the start and again on each change that names no plugin, and only the plugin a change
  *  names, holding those while the record index may be late. A failed ask's state is the read's, told once in the Output. */
@@ -86,22 +90,22 @@ export function pluginFeed<A>(deps: PluginFeedDeps<A>): PluginFeed {
   const tellFailures = () => {
     tell([...failures].map(([target, failure]) => ({
       key: target,
-      message: hasLanded(target) ? `The Problems panel shows the last good read of ${what}.` : `The Problems panel could not load ${what}.`,
+      message: stateOf(target, failure).kind === 'failedFirst' ? `The Problems panel could not load ${what}.` : `The Problems panel shows the last good read of ${what}.`,
       why: reasonOf(failure),
     })));
   };
   const askOf = async (plugin?: PluginAddress, keys?: readonly string[]) => {
     const target = keyOf(plugin);
-    try {
-      const answer = await deps.asked(plugin, keys);
-      // An ask mEdit cannot answer yet is answered once its load order settles, so a read not yet landed stays unread.
-      if (isReadFailed(answer) && isNotYetAnswerable(answer) && !hasLanded(target)) return;
-      const answers = answerOf(answer);
+    const answer = await deps.query(plugin, keys).catch((error: unknown) => localFailure(errorMessage(error)));
+    if (!isReadFailed(answer)) {
       for (const failed of failures.keys()) if (target === WHOLE_SET || failed === target) failures.delete(failed);
       landed.add(target);
-      deps.take(answers, plugin);
-    } catch (error) {
-      failures.set(target, { plugin, why: errorMessage(error) });
+      deps.take(answer, plugin);
+    } else if (isNotYetAnswerable(answer) && !hasLanded(target)) {
+      // Answered once mEdit's load order settles, which asks again: a read not yet landed is unread till then.
+      failures.delete(target);
+    } else {
+      failures.set(target, { plugin, why: failureReason(answer) });
     }
     tellFailures();
     deps.changed();
@@ -125,9 +129,10 @@ export function pluginFeed<A>(deps: PluginFeedDeps<A>): PluginFeed {
     heldWhileLate.clear();
     for (const each of named) askPlugin(each);
   });
+  const onChange = askingOnChange(askWhole, askWhenNotLate);
   const unsubscribe = [
-    ask.onPluginChanged(askingOnChange(askWhole, askWhenNotLate)),
-    ask.onAskedAgain(deps.read, (plugin) => { if (plugin) askWhenNotLate({ plugin }); else askWhole(); }),
+    ask.onPluginChanged(onChange),
+    ask.onAskedAgain(deps.read, (plugin) => { onChange({ plugin }); }),
     () => { lateness.dispose(); },
   ];
   askWanted();
