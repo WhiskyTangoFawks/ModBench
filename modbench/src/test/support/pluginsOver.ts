@@ -112,7 +112,7 @@ export async function pluginsIndexedOver(plugins: readonly IndexedPlugin[], { va
     }),
   });
   holdsLoadOrder(client, { indexed: plugins.map(({ name, origin }) => ({ name, origin })) });
-  await settled(() => { if (made.plugins.standing.mEdit().length > 0) throw new Error('mEdit is not Ready'); });
+  await settled(() => { if (!mEditIsReady()) throw new Error('mEdit is not Ready'); });
   return { ...made, fake, row: await made.pluginRows() };
 }
 
@@ -133,6 +133,9 @@ interface Told { indexed?: readonly PluginAddress[] }
 interface Reconcile extends Told { diagnoses?: PluginDiagnosisReport[] | ReadFailed }
 
 /** Settles once the answers the fakes already hold have landed. */
+/** The status bar says Ready: the snapshot is indexed. */
+export const mEditIsReady = (): boolean => host.statusBarItems.at(-1)?.text.startsWith('$(check)') === true;
+
 export const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 /** An answer the test lands when it chooses. */

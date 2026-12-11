@@ -474,7 +474,7 @@ function start(context: vscode.ExtensionContext): void {
     pathStanding: views.pathStanding,
   });
   const symbols = symbolsOver({ meditClient, asker, outputChannel, reporterFor, failedReads, opened, views, focusedRecord: editor.focusedRecord });
-  const agentServer = serveAgent({ port: agentPort(), instance: views.instance, copyReads: views.copyReads, archivedCopies: views.archivedCopies, symbols: symbols.symbols, problemsCaughtUp: () => sourceLanguage.problemsCaughtUp(), statuses: views.statuses, deployment: views.deployment, pluginsShown: views.pluginsShown, standing: { mEdit: () => plugins.standing.mEdit(), plugins: () => plugins.standing.plugins(), sortingRules: () => plugins.standing.sortingRules(), modList: () => views.modsLines(), sourceLanguage: (asked) => sourceLanguage.messages(asked), unsavedSource: () => sourceLanguage.unsavedSourceMessages() }, mEdit: meditClient, reporter: reporterFor('agent'), log: outputChannel });
+  const agentServer = serveAgent({ port: agentPort(), instance: views.instance, copyReads: views.copyReads, archivedCopies: views.archivedCopies, symbols: symbols.symbols, problemsCaughtUp: () => sourceLanguage.problemsCaughtUp(), statuses: views.statuses, deployment: views.deployment, pluginsShown: views.pluginsShown, pluginReads: () => plugins.reads(), standing: { plugins: () => plugins.standing.plugins(), sortingRules: () => plugins.standing.sortingRules(), modList: () => views.modsLines(), sourceLanguage: (asked) => sourceLanguage.messages(asked), unsavedSource: () => sourceLanguage.unsavedSourceMessages() }, mEdit: meditClient, reporter: reporterFor('agent'), log: outputChannel });
   context.subscriptions.push(
     asker,
     views,

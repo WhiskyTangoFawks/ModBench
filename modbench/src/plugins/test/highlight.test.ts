@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('vscode', () => import('../../test/support/vscodeHost'));
 
-import { clientHoldingNothing, pluginsOver, settle, pluginsOf } from '../../test/support/pluginsOver';
+import { clientHoldingNothing, mEditIsReady, pluginsOver, settle, pluginsOf } from '../../test/support/pluginsOver';
 import type { LoadOrderPlugin, PluginWithNoLine } from '../../instanceLoader/loadOrderSnapshot';
 import type { Mod } from '../../instanceLoader/instance';
 import { pluginMetadataFixture } from '../../test/support/fixtures';
@@ -28,7 +28,7 @@ async function relating(plugins: LoadOrderPlugin[], masters: Record<string, stri
   client.setQueryAnswer('getPluginsIndexing', []);
   const made = pluginsOver({ client, value: instanceValueFixture({ mods: [mod('Alpha'), mod('Beta')], plugins, pluginsLoadedWithNoLine }) });
   holdsLoadOrder(client, { indexed: plugins });
-  await until(() => { expect(made.plugins.standing.mEdit()).toEqual([]); });
+  await until(() => { expect(mEditIsReady()).toBe(true); });
   const row = await made.pluginRows();
   return {
     relatedTo: (...selected: readonly LoadOrderPlugin[]) => made.shown.relatesRows.related(selected.map(({ name, origin }) => row(name, origin))),

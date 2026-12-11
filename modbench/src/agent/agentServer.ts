@@ -10,14 +10,13 @@ import { z } from 'zod';
 import type { CopyReads } from '../mods/sameCopies';
 import type { ArchivedCopies } from '../mods/archivedCopies';
 import type { PluginsShown } from '../drivingLib/pluginsShown';
-import { instanceMessages, managerRunningMessage, type InstanceView } from '../instanceLoader/instance';
+import { managerRunningMessage, type InstanceView } from '../instanceLoader/instance';
 import { readsMessage } from '../drivingLib/readStateShown';
-import { readStateOf } from '../ports/readState';
+import { readStateOf, type ReadState } from '../ports/readState';
 import type { Log } from '../ports/log';
 import type { Reporter } from '../ports/reporter';
 import { errorMessage } from '../ports/errorMessage';
 import type { MEditClient, ReadCancellation } from '../client/MEditClient';
-import { indexing } from '../client';
 import type { Source } from './source';
 import type { PluginsAsked } from '../sourceLanguage/feedShape';
 import { AGENT_PORT_SETTING } from './agentPort';
@@ -49,12 +48,14 @@ export interface AgentServerOptions {
   instance: Pick<InstanceView, 'value' | 'sequence' | 'readFailure' | 'mayBeLate'> | undefined;
   copyReads: CopyReads | undefined;
   archivedCopies: ArchivedCopies | undefined;
-  mEdit: Pick<MEditClient, 'recordIndexMayBeLate' | 'recordIndexProgress' | 'refreshRecordIndexLateness' | 'resolveNames' | 'selectRows' | 'getComparison' | 'getRecordOwners' | 'getPlugins' | 'getCopyDocument' | 'getRenderedDocument' | 'programEnvironment'>;
+  mEdit: Pick<MEditClient, 'recordIndexMayBeLate' | 'refreshRecordIndexLateness' | 'resolveNames' | 'selectRows' | 'getComparison' | 'getRecordOwners' | 'getPlugins' | 'getCopyDocument' | 'getRenderedDocument' | 'programEnvironment'>;
   symbols: SymbolIndex;
   problemsCaughtUp: () => Promise<void>;
   statuses: Pick<ModStatuses, 'current' | 'readStates'> | undefined;
   deployment: DeploymentRead | undefined;
   standing: Record<Exclude<Source, 'instance' | 'recordIndex'>, (asked?: PluginsAsked) => readonly string[]>;
+  /** The Plugins view's reads (`ViewReads` in plugins/pluginFacts.ts). */
+  pluginReads: () => { readonly withRows: readonly ReadState[]; readonly withoutRows: readonly ReadState[] };
   pluginsShown: PluginsShown | undefined;
   reporter: Reporter;
   log: Log;
@@ -134,29 +135,33 @@ const RECORD_READS: readonly Source[] = ['instance', 'recordIndex', 'plugins', '
 
 const SYMBOL_READS: readonly Source[] = [...RECORD_READS, 'modList'];
 
-function mcpServerOf({ instance, copyReads, archivedCopies, mEdit, symbols, problemsCaughtUp, statuses, deployment, standing: standingSources, pluginsShown, log }: OpenOptions): McpServer {
+function mcpServerOf({ instance, copyReads, archivedCopies, mEdit, symbols, problemsCaughtUp, statuses, deployment, standing: standingSources, pluginReads, pluginsShown, log }: OpenOptions): McpServer {
   const server = new McpServer({ name: 'modbench', version: '0' }, { instructions: INSTRUCTIONS });
-  const sources: Record<Source, (asked?: PluginsAsked) => readonly string[]> = {
+  const sources: Record<Exclude<Source, 'instance'>, (asked?: PluginsAsked) => readonly string[]> = {
     ...standingSources,
-    instance: () => instanceMessages(instance).filter((line) => line !== undefined),
-    // While mEdit indexes, the mEdit line says Indexing, and so says the record index may be late.
-    recordIndex: () => [...standingSources.mEdit(), ...(mEdit.recordIndexMayBeLate && !indexing(mEdit.recordIndexProgress) ? ['The record index may be late: this answer may predate a write.'] : [])],
+    recordIndex: () => (mEdit.recordIndexMayBeLate ? ['The record index may be late: this answer may predate a change.'] : []),
   };
-  // common.md, States, stories 2 and 6.
-  const linesOf = (read: readonly Source[], asked?: PluginsAsked) => (source: Source): readonly string[] => {
-    if (source === 'instance') {
-      const statusReads = read.includes('modList') ? statusReadStates(statuses, instance.value) : [];
-      return [managerRunningMessage(instance.value), readsMessage([readStateOf(instance)], statusReads)].filter((line) => line !== undefined);
-    }
-    return sources[source](asked);
+  // Each read's state the tool reads, in one line as a view's message line says them (common.md, States, stories 2, 6
+  // and 11).
+  const instanceLines = (read: readonly Source[]): (string | undefined)[] => {
+    const state = readStateOf(instance);
+    const plugins = read.includes('plugins') ? pluginReads() : { withRows: [], withoutRows: [] };
+    const statusReads = read.includes('modList') ? statusReadStates(statuses, instance.value) : [];
+    return [
+      managerRunningMessage(instance.value),
+      readsMessage([state, ...plugins.withRows], [...statusReads, ...plugins.withoutRows]),
+      state.late ? 'The instance may be late: this answer may predate a change to its files.' : undefined,
+    ];
   };
+  const linesOf = (read: readonly Source[], asked?: PluginsAsked) => (source: Source): readonly string[] =>
+    (source === 'instance' ? instanceLines(read).filter((line) => line !== undefined) : sources[source](asked));
   const standingOf = (read: readonly Source[], asked?: PluginsAsked) => [...new Set(read.flatMap(linesOf(read, asked)))];
   const reading = (...read: Source[]) => () => standingOf(read);
   register(server, log, reading('instance'), { ...LIST_PROFILES, input: NO_INPUT }, () => LIST_PROFILES.of(currentValue(instance), deployment));
   for (const list of INSTANCE_LISTS) register(server, log, reading(...list.reads), list, (args) => list.of(currentValue(instance), args));
   const naming = (args?: unknown) => (namesAnOrigin(args) ? withNotRestored(currentValue(instance), statuses) : Promise.resolve(currentValue(instance)));
-  register(server, log, reading('instance', 'mEdit', 'plugins', 'sortingRules'), LIST_PLUGINS, async (args) => LIST_PLUGINS.of(await withNotRestored(currentValue(instance), statuses), pluginsShown, args));
-  register(server, log, reading('instance', 'mEdit', 'plugins', 'sortingRules'), LIST_SORTING_RULES, (args) => LIST_SORTING_RULES.of(pluginsShown, args));
+  register(server, log, reading('instance', 'recordIndex', 'plugins', 'sortingRules'), LIST_PLUGINS, async (args) => LIST_PLUGINS.of(await withNotRestored(currentValue(instance), statuses), pluginsShown, args));
+  register(server, log, reading('instance', 'recordIndex', 'plugins', 'sortingRules'), LIST_SORTING_RULES, (args) => LIST_SORTING_RULES.of(pluginsShown, args));
   register(server, log, reading('instance', 'modList'), LIST_MOD_STATUSES, (args) => LIST_MOD_STATUSES.of(currentValue(instance), statuses, args));
   register(server, log, reading('instance', 'modList'), FILE_CONFLICTS, (args) => FILE_CONFLICTS.of(currentValue(instance), copyReads, archivedCopies, args));
   register(server, log, reading('instance', 'modList'), RESOLVE_INSTANCE_NAMES, (args) => RESOLVE_INSTANCE_NAMES.of(currentValue(instance), args));

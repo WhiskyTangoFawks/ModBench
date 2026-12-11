@@ -11,6 +11,7 @@ import type { DrawsHighlight, RelatesRows } from '../drivingLib/highlightFollows
 import type { CopyValueAdapter } from '../drivingLib/copyValue';
 import type { RecordWrite } from '../drivingLib/writingGesture';
 import type { PluginsShown } from '../drivingLib/pluginsShown';
+import type { ViewReads } from './pluginFacts';
 import type { SourceEditing } from '../textDocuments/sourceEditing';
 import { PluginsTreeProvider, type PluginsInstance } from './PluginsTreeProvider';
 import { type PluginsTreeNode } from './pluginRows';
@@ -85,8 +86,9 @@ export interface PluginsView extends vscode.Disposable {
   drawsHighlight: DrawsHighlight;
   symbolRows: PluginRows;
   narrator: FollowedNarrator;
-  /** The lines that bear on a read of the plugins, for the agent. */
+  /** The lines that bear on a read of the plugins, for the agent, besides the reads' states. */
   standingLines: () => string[];
+  reads: () => ViewReads;
   sortingRuleLines: () => string[];
   pluginsShown: PluginsShown;
   viewOrder: PluginsTreeProvider['viewOrder'];
@@ -194,7 +196,8 @@ export function createPluginsView(deps: PluginsViewDeps): PluginsView {
   return {
     view, nameFilter,
     sortingRuleLines: () => tree.sortingRuleLines(),
-    standingLines: () => [...tree.standingLines(), sync.message(), tree.facts.rows.heldElsewhereMessage()].filter((line) => line !== undefined),
+    standingLines: () => [tree.gameFolderOrIndexFailure(), sync.message(), tree.facts.rows.heldElsewhereMessage()].filter((line) => line !== undefined),
+    reads: () => tree.facts.rows.viewReads(),
     pluginsShown: tree.facts.agent,
     viewOrder: tree.viewOrder,
     followed: { get selection() { return selected.rows(); }, onDidChangeSelection: view.onDidChangeSelection }, loadOrderPut,
