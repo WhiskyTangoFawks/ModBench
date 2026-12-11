@@ -10,8 +10,6 @@ export interface StatusBar extends vscode.Disposable {
   ready(activePlugins: number): void;
   /** While the snapshot is not indexed. */
   showMEditState(): void;
-  /** The words the item shows, without its icon, unless it says Ready. */
-  standing(): string | undefined;
 }
 
 export function createStatusBar(
@@ -49,7 +47,6 @@ export function createStatusBar(
   return {
     ready: (activePlugins) => { indexedActivePlugins = activePlugins; show(); },
     showMEditState: showStatus,
-    standing: () => indexedActivePlugins === undefined || indexingProgress() !== undefined ? `mEdit is ${shown().state}` : undefined,
     dispose: () => { for (const unsubscribe of unsubscribes) unsubscribe(); item.dispose(); },
   };
 }

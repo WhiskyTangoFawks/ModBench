@@ -8,7 +8,7 @@ import { managerRunningMessage, MESSAGE_READS, type Instance, type InstanceOf, t
 import { messageLine } from '../drivingLib/messageLine';
 import type { SortDirection } from '../drivingLib/sortDirectionToggle';
 import { firstReadOf, type FirstRead } from '../drivingLib/instanceFirstRead';
-import { rowsOf } from '../drivingLib/readStateShown';
+import { readsMessage, rowsOf } from '../drivingLib/readStateShown';
 import { hasLanded, readStateOf } from '../ports/readState';
 import type { LastModStatuses, PluginsDrop } from '../pluginCommands/plugins';
 import { failurePrefixIcon } from './failurePrefixIcon';
@@ -282,18 +282,11 @@ export class PluginsTreeProvider
   }
 
   standingMessage(): string | undefined {
+    const { withRows, withoutRows } = this.facts.rows.viewReads();
     return messageLine(
-      managerRunningMessage(this.instanceValue), this.facts.rows.readFailureMessage(readStateOf(this.instance)),
+      managerRunningMessage(this.instanceValue), readsMessage([readStateOf(this.instance), ...withRows], withoutRows),
       ...this.sortingRuleLines(),
     );
-  }
-
-  /** The lines that bear on a read of the plugins, without the instance's own: the agent's instance lines say those. */
-  standingLines(): string[] {
-    return [
-      this.gameFolderOrIndexFailure(),
-      this.facts.rows.readFailureMessage(),
-    ].filter((line) => line !== undefined);
   }
 
   /** What the sorting rules say. */
@@ -313,7 +306,8 @@ export class PluginsTreeProvider
       ?? (this.recordFilterSource === undefined ? undefined : this.facts.rows.noRecordMatchMessage(this.recordFilterSource));
   }
 
-  private gameFolderOrIndexFailure(): string | undefined {
+  /** The game folder not found (common.md, States 5), else a failed index (plugins.md, States 6). */
+  gameFolderOrIndexFailure(): string | undefined {
     const { gameFolder } = this.instanceValue;
     if (hasLanded(readStateOf(this.instance)) && gameFolder.kind !== 'found') {
       return `Game folder not found: set ${gameFolder.setting}. The Toolbox's Game row names each place Modbench looked.`;

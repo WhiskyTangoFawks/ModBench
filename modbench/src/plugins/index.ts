@@ -12,6 +12,7 @@ import { createPluginsView, type PluginsView, type PluginsViewDeps } from './plu
 import type { ReconcileNarrator } from './reconcileNarrator';
 import type { PluginSyncRun } from '../pluginCommands/plugins';
 import { pluginSyncOn, registerPluginSyncCommand } from './pluginSync';
+import type { ViewReads } from './pluginFacts';
 export { PLUGINS_KEY_ARGS };
 
 type PluginsClient = PluginsViewDeps['client'] & ConstructorParameters<typeof RecordBrowser>[0]
@@ -48,8 +49,10 @@ interface PluginsOnInstance extends vscode.Disposable {
 }
 
 export interface Plugins extends vscode.Disposable {
-  /** The lines the agent reads with mEdit's answers and with the plugins. */
-  readonly standing: { mEdit: () => string[]; plugins: () => string[]; sortingRules: () => string[] };
+  /** The lines the agent reads with the plugins, besides their reads' states. */
+  readonly standing: { plugins: () => string[]; sortingRules: () => string[] };
+  /** The Plugins view's reads, for the agent. */
+  reads(): ViewReads;
   /** The Plugins view, over an Instance that was found. */
   onInstance(deps: PluginsInstanceDeps): PluginsOnInstance;
 }
@@ -61,8 +64,10 @@ export function createPlugins(deps: PluginsDeps): Plugins {
   const recordWrite = recordWriteOver(PLUGINS_KEY_ARGS.view, deps.facts);
   let pluginLines: () => string[] = () => [];
   let ruleLines: () => string[] = () => [];
+  let viewReads: () => ViewReads = () => ({ withRows: [], withoutRows: [] });
   return {
-    standing: { mEdit: () => [statusBar.standing()].filter((line) => line !== undefined), plugins: () => pluginLines(), sortingRules: () => ruleLines() },
+    standing: { plugins: () => pluginLines(), sortingRules: () => ruleLines() },
+    reads: () => viewReads(),
     onInstance: ({ syncPlugins, ...instanceDeps }) => {
       const syncing = pluginSyncOn({ instance: instanceDeps.instance, syncPlugins, channel });
       const syncCommand = registerPluginSyncCommand(syncing.pluginSync);
@@ -73,6 +78,7 @@ export function createPlugins(deps: PluginsDeps): Plugins {
       });
       pluginLines = view.standingLines;
       ruleLines = view.sortingRuleLines;
+      viewReads = view.reads;
       const editingInPluginsView = {
         ...editingView({
           narrator: view.narrator, progress: view.progress, log: channel, revealLog: () => channel.show(true), loadOrderPut: view.loadOrderPut,

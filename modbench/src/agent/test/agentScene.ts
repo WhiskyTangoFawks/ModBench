@@ -53,10 +53,12 @@ export const NO_TOOLBOX = {
   game: { name: 'Fallout 4', folder: GAME_FOLDER_NOT_FOUND, versions: { kind: 'unresolved' } },
   gameFolderLinks: 0, holdsRepository: false, deployment: { folder: null },
 };
-export const NO_STANDING = { mEdit: () => [], plugins: () => [], sortingRules: () => [], modList: () => [], sourceLanguage: () => [], unsavedSource: () => [] };
+export const NO_STANDING = { plugins: () => [], sortingRules: () => [], modList: () => [], sourceLanguage: () => [], unsavedSource: () => [] };
 export const NO_DEPLOYMENT = { folder: () => undefined, pluginsTxtPlace: () => Promise.resolve({ why: 'none' }) };
 
 export const statusRead: { asked: number; answer: readonly ModStatus[]; states: ReadState[] } = { asked: 0, answer: [], states: [] };
+export const pluginsRead: { withRows: ReadState[]; withoutRows: ReadState[] } = { withRows: [], withoutRows: [] };
+
 export const statuses = {
   current: () => { statusRead.asked += 1; return Promise.resolve(new Map(statusRead.answer.map((held) => [held.mod, held]))); },
   readStates: () => statusRead.states,
@@ -95,7 +97,7 @@ export async function serve(instance: FakeInstance | undefined, port = 0, mEdit 
   const errored: string[] = [];
   const copyReads = fakeInstanceAdapter(readingFixture(), copyAnswers).adapter;
   const server = serveAgent({
-    port, instance, copyReads, archivedCopies: new ArchivedCopies(mEdit, (path) => copyReads.fileStamp(path)), mEdit, symbols, problemsCaughtUp: () => feeds.caughtUp(), reporter, statuses, deployment, standing, pluginsShown,
+    port, instance, copyReads, archivedCopies: new ArchivedCopies(mEdit, (path) => copyReads.fileStamp(path)), mEdit, symbols, problemsCaughtUp: () => feeds.caughtUp(), reporter, statuses, deployment, standing, pluginsShown, pluginReads: () => pluginsRead,
     log: { ...SILENT_LOG, info: (line) => lines.push(line), warn: (line) => { lines.push(line); warned.push(line); }, error: (line) => { lines.push(line); errored.push(line); } },
   });
   running.push(server);
@@ -170,7 +172,7 @@ export function inAgentTests(): void {
     running.splice(0).forEach((server) => { server.dispose(); });
     await Promise.all(blockers.splice(0).map((blocker) => new Promise((done) => blocker.close(done))));
   });
-  afterEach(() => { shownRead.answer = new Map(); sortingRead.rules = []; sortingRead.moves = []; sortingRead.notJudged = undefined; statusRead.states = []; });
+  afterEach(() => { shownRead.answer = new Map(); sortingRead.rules = []; sortingRead.moves = []; sortingRead.notJudged = undefined; statusRead.states = []; pluginsRead.withRows = []; pluginsRead.withoutRows = []; });
   beforeEach(() => { symbolReads.asked = []; symbolReads.definition = { file: '/mods/Mod' }; symbolReads.references = { references: [], leftOut: [] }; });
   afterEach(() => { feeds.caughtUp = () => Promise.resolve(); });
 }

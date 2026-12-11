@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('vscode', () => import('../../test/support/vscodeHost'));
 
-import { settle, clientHoldingNothing, pluginsOver, pluginsOf, factsOver } from '../../test/support/pluginsOver';
+import { settle, clientHoldingNothing, mEditIsReady, pluginsOver, pluginsOf, factsOver } from '../../test/support/pluginsOver';
 import type { PutLoadOrderResult } from '../../instanceCommands/loadOrder';
 import type { PluginMetadata } from '../../client';
 import { holdsLoadOrder, holdsNoLoadOrder, type Holds } from '../../test/support/says';
@@ -186,7 +186,7 @@ describe("a put's own outcome shown", () => {
     answer([]);
     await putting;
 
-    expect([before, made.plugins.standing.mEdit(), made.reporter('loadOrder').reports]).toEqual([false, [], []]);
+    expect([before, mEditIsReady(), made.reporter('loadOrder').reports]).toEqual([false, true, []]);
   });
 
   it('shows nothing when no snapshot was sent', async () => {
@@ -752,6 +752,23 @@ describe('a read that failed (common.md, States, stories 2 and 6)', () => {
 
       expect(facts.message()).toBeUndefined();
     });
+  });
+
+  it('gives the agent each read as its state, a plugin\'s later failure naming the plugin, and no line of their words', async () => {
+    const facts = factsOver([A, B]);
+    await facts.reconciled([failing, failedFirst('RACE parse', B)]);
+
+    await facts.reconciled([failing, failedFirst('RACE parse', B)], { diagnoses: REFUSED });
+
+    expect([facts.plugins.reads(), facts.plugins.standing.plugins()]).toEqual([{
+      withRows: [
+        { kind: 'failedLater', reason: '"A.esp" (SomeMod): Unexpected end at 12. Duplicate FormKey.', late: false },
+        { kind: 'failedFirst', reason: 'RACE parse', late: false },
+      ],
+      withoutRows: [
+        { kind: 'landed', late: false }, { kind: 'failedLater', reason: `the malformed-plugin scan: ${SAID}`, late: false }, { kind: 'landed', late: false },
+      ],
+    }, []]);
   });
 
   it('puts the instance read failure and every failed read under one prefix', async () => {
