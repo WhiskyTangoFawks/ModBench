@@ -53,7 +53,7 @@ export function mo2FolderName(name: string): string {
 const modFolderName = (modName: string): string | undefined => (isBareName(modName) ? modName : undefined);
 
 // Another tool can write a separator name MO2 never gives a folder; such a separator builds no path.
-const separatorFolderName = (separatorName: string): string | undefined =>
+export const separatorFolderName = (separatorName: string): string | undefined =>
   mo2FolderName(separatorName) === separatorName ? separatorModName(separatorName) : undefined;
 
 export const separatorDir = (instanceRoot: string, separatorName: string): string | undefined => {

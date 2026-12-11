@@ -219,10 +219,12 @@ describe('the MO2 Instance adapter', () => {
       expect(await isThere(separatorFolder('Radfall - All-In-One Survival Overhaul'))).toBe(true);
     });
 
-    it('makes no folder for a listed separator whose name MO2 gives none, and the rest lands', async () => {
+    it('makes no folder for a listed separator whose name MO2 gives none, landing no change for it, and the rest lands', async () => {
       appendFileSync(join(root, DEFAULT_MODLIST), '-Two  Spaces_separator\r\n');
 
-      await change([{ kind: 'makeSeparatorFolder', separator: 'Two  Spaces' }, { kind: 'dropMod', mod: 'Harder VATS' }]);
+      const written = await change([{ kind: 'makeSeparatorFolder', separator: 'Two  Spaces' }, { kind: 'dropMod', mod: 'Harder VATS' }]);
+
+      expect(written.landed).toEqual([{ kind: 'dropMod', mod: 'Harder VATS' }]);
 
       expect(modNames((await adapter.reading()).mods)).toContain('separator:Two  Spaces:false');
       expect(modNames((await adapter.reading()).mods)).not.toContain('mod:Harder VATS:false');
@@ -362,6 +364,17 @@ describe('the MO2 Instance adapter', () => {
         }
 
         expect(await isThere(separatorFolder('New Separator'))).toBe(false);
+      });
+
+      it('takes a listed separator\'s made folder away when the line written with it cannot be, so the next mod sync makes it, and says so', async () => {
+        await chmod(modlist(), 0o444);
+        try {
+          await expect(change([{ kind: 'makeSeparatorFolder', separator: 'Radfall - All-In-One Survival Overhaul' }, { kind: 'dropMod', mod: 'Harder VATS' }])).rejects.toThrow();
+        } finally {
+          await chmod(modlist(), 0o644);
+        }
+
+        expect(await isThere(separatorFolder('Radfall - All-In-One Survival Overhaul'))).toBe(false);
       });
 
       it('puts every folder back newest first, so a separator added and then renamed in one change leaves no first folder behind', async () => {

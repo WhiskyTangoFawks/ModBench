@@ -13,7 +13,7 @@ import {
   type SeparatorsPlace,
 } from '../instanceAdapter';
 import { ignoreSkippedLink } from '../files';
-import { mo2FolderName, modlistFile, separatorDir } from './layout';
+import { mo2FolderName, modlistFile, separatorDir, separatorFolderName } from './layout';
 import {
   entryKey, folderHolding, listedAs, listModFolders, modFoldersOf, refuseFolderTaken, type Mo2Context,
 } from './mo2Context';
@@ -48,12 +48,12 @@ function alreadyDone(order: readonly ModlistEntry[], change: ModOrderChange): bo
     case 'dropMod': return listedAs(order, { kind: 'mod', name: change.mod }) === undefined;
     case 'renameMod': return listedAs(order, { kind: 'mod', name: change.from }) === undefined;
     case 'dropSeparator': return listedAs(order, { kind: 'separator', name: change.separator }) === undefined;
+    case 'makeSeparatorFolder': return separatorFolderName(change.separator) === undefined;
     case 'enable':
     case 'moveMods':
     case 'moveSeparators':
     case 'addSeparator':
     case 'renameSeparator':
-    case 'makeSeparatorFolder':
       return false;
   }
 }
@@ -144,16 +144,9 @@ export function mo2ModOrder(context: Mo2Context): Mo2ModOrder {
     await refuseFolderTaken(context, { kind: 'separator', name }, separatorFolderOf(name));
   };
 
-  // A separator's folder moves with its line; anything else in mod order is a line alone. A folder
-  // made for a listed separator stays though the write fails: the line it serves stands either way.
-  // A name MO2 gives no folder has none to make.
+  // A separator's folder moves with its line; anything else in mod order is a line alone.
   const moveFolders = async (change: ModOrderChange): Promise<Undo | undefined> => {
-    if (change.kind === 'makeSeparatorFolder') {
-      const folder = separatorDir(instanceRoot, change.separator);
-      if (folder !== undefined) await ensureDir(folder);
-      return undefined;
-    }
-    if (change.kind === 'addSeparator') {
+    if (change.kind === 'addSeparator' || change.kind === 'makeSeparatorFolder') {
       const folder = separatorFolderOf(change.separator);
       await ensureDir(folder);
       return () => remove(folder);

@@ -100,7 +100,7 @@ describe('the Mods view says when the list is empty', () => {
     const instance = new FakeInstance(listing([]), SEQUENCE_NOT_READ_YET);
     const outcomes = [
       { applied: false as const, refusal: '/instance/mods does not exist' },
-      { applied: true as const, added: [], dropped: [] },
+      { applied: true as const, added: [], dropped: [], made: [], kept: [] },
     ];
     let run = 0;
     const modSync = modSyncAnswering(() => Promise.resolve(present(outcomes[run++], 'an outcome for this run')));

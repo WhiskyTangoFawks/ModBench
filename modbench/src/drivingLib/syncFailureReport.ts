@@ -20,7 +20,7 @@ export function joinSyncMessages(...parts: SyncMessage[]): SyncMessage {
 }
 
 type SyncOutcome =
-  | { applied: true; added: readonly string[]; dropped: readonly string[] }
+  | { applied: true; added: readonly string[]; dropped: readonly string[]; made?: readonly string[]; kept?: readonly string[] }
   | { applied: false; refusal: string }
   // Wrote nothing for a cause the instance's state tells once, so the command has none of its own.
   | { applied: false; toldAsInstanceState: true };
@@ -104,6 +104,9 @@ interface SyncLabels {
   unsynced: string;
   added: string;
   dropped: string;
+  made?: string;
+  /** Every run keeps these lines again, so they are told only when they change. */
+  kept?: string;
 }
 
 /** A system command: its runs, its failure message and its Output lines. */
@@ -115,9 +118,10 @@ export interface Sync<T extends SyncOutcome = SyncOutcome> extends SyncMessage, 
 function createSync<T extends SyncOutcome>(sync: () => Promise<T>, channel: SyncChannel, labels: SyncLabels): Sync<T> {
   const failures = reportSyncFailures(labels.command, labels.unsynced, (line) => channel.error(`${labels.prefix} ${line}`));
   const runs = trackSyncRuns();
-  const tell = (verb: string, what: string, names: readonly string[]): void => {
+  const tell = (verb: string, what: string | undefined, names: readonly string[] = []): void => {
     if (names.length > 0) channel.info(`${labels.prefix} ${labels.command} ${verb} ${names.length} ${what}: ${names.join(', ')}`);
   };
+  let keptTold: readonly string[] = [];
   return {
     run: () => {
       const run = (async () => {
@@ -125,6 +129,10 @@ function createSync<T extends SyncOutcome>(sync: () => Promise<T>, channel: Sync
         if (outcome === undefined) return undefined;
         tell('added', labels.added, outcome.added);
         tell('dropped', labels.dropped, outcome.dropped);
+        tell('made', labels.made, outcome.made);
+        const kept = outcome.kept ?? [];
+        if (kept.join('\n') !== keptTold.join('\n')) tell('kept', labels.kept, kept);
+        keptTold = kept;
         return outcome;
       })();
       runs.begin(run);
@@ -143,6 +151,8 @@ export function createModSync<T extends SyncOutcome>(sync: () => Promise<T>, cha
     unsynced: `${modOrderFile} is not synced`,
     added: `${modOrderFile} line(s) for folder(s) in mods/ with no line`,
     dropped: `${modOrderFile} line(s) whose folder is gone from mods/`,
+    made: `folder(s) in mods/ for ${modOrderFile} separator line(s) with none`,
+    kept: `${modOrderFile} separator line(s) whose name gives no folder in mods/`,
   });
 }
 
