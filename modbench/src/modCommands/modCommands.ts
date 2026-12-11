@@ -256,13 +256,39 @@ async function trashThenUnlist(
   };
 }
 
+/** The instance's profiles, the active one first. */
+export async function profilesActiveFirst(adapter: InstanceAdapter): Promise<string[]> {
+  const [active, listed] = await Promise.all([adapter.activeProfile(), adapter.profiles()]);
+  return [active, ...listed.filter((profile) => profile !== active)];
+}
+
 // `modbench.separator.delete` over the selection. The trash cannot be undone, so each folder goes
 // before its line: a refused trash writes nothing for that separator (commands.md, *A failed
-// gesture writes nothing*).
-function deleteSeparators(
+// gesture writes nothing*). A separator is its line in every profile (mods.md, Rename mod, story 3), so a line another
+// profile kept would bring the separator back through its mod sync.
+async function deleteSeparators(
   adapter: InstanceAdapter, names: readonly string[], trash: MoveToTrash,
 ): Promise<SelectionResult<TrashedEntry>> {
-  return trashThenUnlist(adapter, 'separator', names, trash);
+  let others: string[];
+  try {
+    others = (await profilesActiveFirst(adapter)).slice(1);
+  } catch (err) {
+    return refuse(err);
+  }
+  const deleted = await trashThenUnlist(adapter, 'separator', names, trash);
+  if (!deleted.applied) return deleted;
+  const drops = deleted.outcome.landed.map(({ name }) => dropOf({ kind: 'separator', name }));
+  const kept: string[] = [];
+  for (const profile of drops.length === 0 ? [] : others) {
+    try {
+      await adapter.changeModOrder(profile, () => drops);
+    } catch (err) {
+      kept.push(`profile "${profile}"'s ${adapter.names.modOrderFile}: ${errorMessage(err)}`);
+    }
+  }
+  if (kept.length === 0) return deleted;
+  const lineRefusal = kept.join('; ');
+  return { applied: true, outcome: { ...deleted.outcome, landed: deleted.outcome.landed.map((entry) => ({ ...entry, lineRefusal })) } };
 }
 
 const readOrRefuse = async <T>(read: () => Promise<FileRead<T>>): Promise<FileRead<T>> => {
