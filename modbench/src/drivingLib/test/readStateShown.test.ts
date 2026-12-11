@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { failedReadLine, instanceMessage, readsMessage, rowsOf } from '../readStateShown';
-import { readStateOf, type ReadState } from '../../ports/readState';
-import { failedReadLog } from '../../ports/failedReadLog';
+import { readStateOf } from '../../ports/readState';
 import { recordingReporter } from '../../test/support/surfacingDoubles';
 import { FakeInstance } from '../../test/support/fakeInstance';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
@@ -42,31 +41,13 @@ describe('the message line of a view of the instance', () => {
   });
 });
 
-describe('the Output line for a failed read (common.md, States, stories 2 and 6; Reporting, rows 1 and 2)', () => {
-  const state = (sequence: number, readFailure?: string): ReadState => readStateOf({ sequence, readFailure, mayBeLate: false });
-  const logged = () => {
-    const reporter = recordingReporter();
-    return { reporter, log: failedReadLog(failedReadLine(reporter)) };
-  };
-
+describe('the Output line for a failed read (common.md, Reporting, rows 1 and 2)', () => {
   it.each([
-    ['a failed first read as an error naming what failed to load', state(0, 'ENOENT'), { severity: 'error', message: 'Failed to load the instance.', detail: 'ENOENT' }],
-    ['a failed later read as a warning naming what shows its last good read', state(1, 'EACCES'), { severity: 'warning', message: 'Showing the last good read of the instance.', detail: 'EACCES' }],
+    ['a failed first read as an error naming what failed to load', readStateOf({ sequence: 0, readFailure: 'ENOENT', mayBeLate: false }), { severity: 'error', message: 'Failed to load the instance.', detail: 'ENOENT' }],
+    ['a failed later read as a warning naming what shows its last good read', readStateOf({ sequence: 1, readFailure: 'EACCES', mayBeLate: false }), { severity: 'warning', message: 'Showing the last good read of the instance.', detail: 'EACCES' }],
   ])('says %s, and why', (_name, read, line) => {
-    const { reporter, log } = logged();
-    log.told('instance', 'the instance', read);
+    const reporter = recordingReporter();
+    failedReadLine(reporter)('the instance', read);
     expect(reporter.shownFailures).toEqual([line]);
-  });
-
-  it('writes one line for a read however many surfaces tell it, again when its line changes, and again once it failed anew after it stopped', () => {
-    const { reporter, log } = logged();
-    for (const read of [state(1, 'a'), state(1, 'a'), state(1, 'b'), state(0, 'b'), state(2), state(2, 'b'), state(0)]) log.told('instance', 'the instance', read);
-    expect(reporter.shownFailures.map(({ severity, detail }) => [severity, detail])).toEqual([['warning', 'a'], ['warning', 'b'], ['error', 'b'], ['warning', 'b']]);
-  });
-
-  it('writes nothing for a read that has not failed', () => {
-    const { reporter, log } = logged();
-    for (const read of [state(0), state(1)]) log.told('instance', 'the instance', read);
-    expect(reporter.shownFailures).toEqual([]);
   });
 });

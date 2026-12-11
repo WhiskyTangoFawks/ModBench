@@ -9,6 +9,8 @@ export type FailedReadLine = (what: string, state: ReadState) => void;
  *  changes or it fails anew after it stopped failing. */
 export interface FailedReadLog {
   told: (key: string, what: string, state: ReadState) => void;
+  /** The read left every view, so it is told again should it come back failing. */
+  forget: (key: string) => void;
 }
 
 export function failedReadLog(line: FailedReadLine): FailedReadLog {
@@ -22,5 +24,6 @@ export function failedReadLog(line: FailedReadLine): FailedReadLog {
       failing.set(key, said);
       line(what, state);
     },
+    forget(key) { failing.delete(key); },
   };
 }

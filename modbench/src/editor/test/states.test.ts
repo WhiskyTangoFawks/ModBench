@@ -238,6 +238,18 @@ describe('what a record tab\'s webview posts', () => {
       expect(reporter.shownOnSurface).not.toHaveBeenCalled();
     });
 
+    it('answers nothing and writes no line in the Output for a read before mEdit has started, while a load order is on its way', async () => {
+      const mEdit = client();
+      mEdit.setQueryFailure('getComparison', { failed: 'not-started' });
+      const { openDocument } = makeEditor(mEdit);
+      const tab = await openDocument(cell);
+
+      tab.receive(loadRequest);
+      await aMacrotask();
+
+      expect([loadAnswered(tab), reporter.shownOnSurface.mock.calls]).toEqual([[], []]);
+    });
+
     it('answers nothing, as it does a tab that has read nothing, while a load order is on its way and the tab has already read', async () => {
       const mEdit = client();
       const { openDocument } = makeEditor(mEdit);

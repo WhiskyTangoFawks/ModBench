@@ -231,9 +231,12 @@ describe('a record file\'s tab', () => {
     expect(reporter.shownOnSurface).toHaveBeenCalledWith('error', `Failed to load ${FILE}.`, why);
   });
 
-  it('shows the empty panel, and no line in the Output, when mEdit refuses while a load order is on its way, then the record once it arrives', async () => {
+  it.each([
+    ['mEdit refuses', { failed: 'no-load-order', refusal: 'No load order has been received.' }],
+    ['mEdit has not started', { failed: 'not-started' }],
+  ] as const)('shows the empty panel, and no line in the Output, when %s while a load order is on its way, then the record once it arrives', async (_case, failure) => {
     const client = fileClient();
-    client.setQueryFailureOnce('getRecordOfFile', { failed: 'no-load-order', refusal: 'No load order has been received.' });
+    client.setQueryFailureOnce('getRecordOfFile', failure);
     client.setQueryAnswer('getRecordOfFile', holding(GUN));
     const { openFile } = makeEditor(client);
 

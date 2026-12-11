@@ -792,9 +792,13 @@ class HttpMEditClient implements MEditClient {
     if (controller.signal.aborted) return CANCELLED;
     const api = this.startedApiClient;
     if (api === undefined) {
-      this.log.error(`[HttpMEditClient] ${what}: mEdit has not started`);
-      // common.md, States, story 1: a read asked before mEdit has started is not read yet, never a failure.
-      return this.lifecycle.status === 'starting' ? NOT_STARTED : UNREACHABLE;
+      // common.md, States, story 1.
+      if (this.lifecycle.status === 'starting') {
+        this.log.info(`[HttpMEditClient] ${what}: mEdit has not started`);
+        return NOT_STARTED;
+      }
+      this.log.error(`[HttpMEditClient] ${what}: mEdit is not running`);
+      return UNREACHABLE;
     }
     let timer: ReturnType<typeof setTimeout> | undefined;
     const settled = call(api, controller.signal).then(({ data, error, response }): A | ReadFailed | Promise<A | ReadFailed> => {

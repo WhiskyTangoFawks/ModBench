@@ -26,6 +26,7 @@ import { pluginReason, quotedPluginName } from '../wire/reasons';
 import { failedToLoad, readsMessage } from '../drivingLib/readStateShown';
 import type { ReadState } from '../ports/readState';
 import { failureReason, isReadFailed, localFailure, type ReadFailed } from '../wire/readFailed';
+import { notReadYet } from './loadOrderComing';
 
 type TitleFromRead = (formKey: string, columns: readonly TitledColumn[] | undefined) => void;
 
@@ -230,7 +231,7 @@ const rejectedAsFailure = <T>(read: Promise<T | ReadFailed>): Promise<T | ReadFa
 // A failed read is logged under `key` (ADR-0019).
 function loggedRead<T>(deps: RouteRecordPanelMessageDeps, key: string, what: string, read: T | ReadFailed): T | ReadFailed {
   if (!isReadFailed(read)) deps.failedReads.told(key, what, LANDED);
-  else if (read.failed !== 'no-load-order' || !deps.loadOrderComing()) deps.failedReads.told(key, what, { kind: 'failedFirst', reason: failureReason(read), late: false });
+  else if (!notReadYet(read, deps.loadOrderComing)) deps.failedReads.told(key, what, { kind: 'failedFirst', reason: failureReason(read), late: false });
   return read;
 }
 
@@ -239,7 +240,7 @@ function answerFailed(
   m: Extract<WebviewToExtension, { type: typeof WEBVIEW_TO_EXTENSION.REQUEST_RECORD_LOAD }>,
   read: ReadFailed,
 ): void {
-  if (read.failed === 'no-load-order' && deps.loadOrderComing()) return;
+  if (notReadYet(read, deps.loadOrderComing)) return;
   const reason = failureReason(read);
   const { state, message } = deps.whenFailed(reason);
   deps.failedReads.told(recordReadKey(deps.plugin, m.formKey), recordWhat(deps.plugin, m.formKey), state);

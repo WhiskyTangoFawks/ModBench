@@ -343,7 +343,7 @@ export class ModStatuses {
     const mods = (touched === 'every' || listed.length === 0 ? listed : [...touched].flatMap((name) => folders.byName.get(name) ?? [])).map((mod) => withFiles(value, mod));
     const held = await this.heldAmong(mods);
     if (held === undefined) {
-      // common.md, States, story 6: the statuses a good read gave stay the rows.
+      // common.md, States, story 6.
       if (this.shown.size === 0) this.derived = new Map(listed.map(({ name }) => [name, unreadableStatus(name, `git could not say which folders it holds: ${this.gitFailure}`)]));
       this.failedLast = true;
       for (const listener of this.changed) listener('every');
@@ -427,6 +427,7 @@ export class ModStatuses {
     for (const mod of [...this.shown.keys(), ...this.unreadable.keys()].filter((held) => !derived.has(held))) {
       this.shown.delete(mod);
       this.unreadable.delete(mod);
+      this.failedReads.forget(modRead(mod));
     }
     for (const status of derived.values()) {
       if (status.unreadable === undefined) {

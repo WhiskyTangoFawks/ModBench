@@ -256,7 +256,6 @@ async function trashThenUnlist(
   };
 }
 
-/** The instance's profiles, the active one first. */
 export async function profilesActiveFirst(adapter: InstanceAdapter): Promise<string[]> {
   const [active, listed] = await Promise.all([adapter.activeProfile(), adapter.profiles()]);
   return [active, ...listed.filter((profile) => profile !== active)];

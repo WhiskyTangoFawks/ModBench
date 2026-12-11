@@ -3,7 +3,6 @@ import { isMEditGone, type MEditClient } from '../client';
 import { isReadFailed } from '../wire/readFailed';
 import type { FailedReadLog } from '../ports/failedReadLog';
 import { pluginAddressKey } from '../wire/pluginAddress';
-import { quotedPluginName } from '../wire/reasons';
 import type { PluginsViewProgress } from './pluginRowCommands';
 import type { PluginFactsFeed } from './pluginFactsFeed';
 import { createReconcileNarrator, type Heard, type ReconcileNarrator } from './reconcileNarrator';
@@ -48,9 +47,13 @@ export type FollowedNarrator = ReconcileNarrator & { hearNow(): Promise<void> };
 
 export function followIndexStatus(deps: IndexStatusDeps): { narrator: FollowedNarrator } & vscode.Disposable {
   const { client, facts, progress, statusBar, registerRepositories, log, failedReads } = deps;
-  // mEdit's read of each plugin (common.md, States, stories 2 and 6).
+  // Each read behind the view (common.md, States, stories 2 and 6).
+  let told: readonly string[] = [];
   const tellFailedReads = facts.onDidChange(() => {
-    for (const { plugin, state } of facts.rows.pluginReads()) failedReads.told(`plugin ${pluginAddressKey(plugin)}`, quotedPluginName(plugin), state);
+    const reads = facts.rows.readsTold();
+    for (const key of told.filter((key) => !reads.some((read) => read.key === key))) failedReads.forget(key);
+    for (const { key, what, state } of reads) failedReads.told(key, what, state);
+    told = reads.map(({ key }) => key);
   });
   const narrator = createReconcileNarrator({
     showProgress: (until) => void progress.while(() => until),

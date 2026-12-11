@@ -701,6 +701,16 @@ describe('a read that failed (common.md, States, stories 2 and 6)', () => {
     expect(facts.message()).toBe('Showing the last good read: "B.esp" (SomeMod): bad');
   });
 
+  it('tells a plugin\'s failed read again once mEdit\'s answer left it out and it came back failing the same way', async () => {
+    const facts = factsOver([A]);
+    await facts.reconciled([laterFailing('A.esp')]);
+    await facts.changed([], [A]);
+
+    await facts.changed([laterFailing('A.esp')], [A]);
+
+    expect(facts.reporter('read').shownFailures.map(({ message }) => message)).toEqual(['Showing the last good read of "A.esp" (SomeMod).', 'Showing the last good read of "A.esp" (SomeMod).']);
+  });
+
   it('keeps the order of the later read failures through an answer for a named plugin', async () => {
     const facts = factsOver([A, B]);
     await facts.reconciled([laterFailing('A.esp'), laterFailing('B.esp')]);
@@ -710,19 +720,18 @@ describe('a read that failed (common.md, States, stories 2 and 6)', () => {
     expect(facts.message()).toBe('Showing the last good read: "A.esp" (SomeMod): worse; "B.esp" (SomeMod): bad');
   });
 
-  describe.each<[string, Tell, Tell, string]>([
-    ['the malformed-plugin scan', (facts) => facts.reconciled([held()], { diagnoses: REFUSED }), (facts) => facts.reconciled([held()]),
-      `[loadOrder] the malformed-plugin scan failed: ${SAID}`],
-    ["mEdit's facts about each plugin", (facts) => facts.changed(REFUSED), (facts) => facts.changed([held()]),
-      `[loadOrder] reading mEdit's facts about each plugin failed: ${SAID}`],
-  ])('%s', (read, fail, answer, line) => {
+  describe.each<[string, Tell, Tell]>([
+    ['the malformed-plugin scan', (facts) => facts.reconciled([held()], { diagnoses: REFUSED }), (facts) => facts.reconciled([held()])],
+    ["mEdit's facts about each plugin", (facts) => facts.changed(REFUSED), (facts) => facts.changed([held()])],
+  ])('%s', (read, fail, answer) => {
     it('writes one line in the Output for each reason it fails with, and again once a read answers in between', async () => {
       const facts = factsOver([A]);
       await facts.reconciled([held()]);
 
       await inOrder(fail, fail, answer, fail)(facts);
 
-      expect(facts.output.filter((said) => said.includes(SAID))).toEqual([line, line]);
+      const line = { severity: 'warning', message: `Showing the last good read of ${read}.`, detail: SAID };
+      expect(facts.reporter('read').shownFailures).toEqual([line, line]);
     });
 
     it('says it failed to load when it failed before any answered', async () => {

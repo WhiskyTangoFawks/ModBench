@@ -82,6 +82,22 @@ describe("Mod status's reads (mod-status trace; common.md, States, stories 2 and
 
     expect(statuses.readStates()[1]).toEqual({ kind: 'failedFirst', reason: `the status of "ModA": ${WHY}.`, late: false });
   });
+  it('tells a mod\'s failed read again once the mod left the instance and came back failing the same way', async () => {
+    const mod = await folderOf('ModA');
+    await writeFile(join(mod, 'ModA.manifest.json'), '<<<<<<< HEAD\n');
+    const statuses = statusesLogging();
+    const value = valueOf([{ kind: 'mod', name: 'ModA' }], [folder('mod', 'ModA', mod)]);
+
+    statuses.derive(value);
+    await statuses.current();
+    statuses.derive(valueOf([], []));
+    await statuses.current();
+
+    statuses.derive(value);
+    await statuses.current();
+
+    expect(state.logged).toEqual([`the status of "ModA": ${WHY}`, `the status of "ModA": ${WHY}`]);
+  });
   it('keeps an unreadable mod\'s last good status shown, its read failed later, once in the Output until it reads, and answers it as read', async () => {
     const mod = await folderOf('ModA');
     const statuses = statusesLogging();

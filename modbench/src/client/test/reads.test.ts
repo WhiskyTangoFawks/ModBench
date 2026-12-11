@@ -24,7 +24,16 @@ describe('HttpMEditClient — a read before mEdit has started', () => {
 
     await expect(client.getPlugins()).resolves.toEqual({ failed: 'not-started' });
     expect(fetch).not.toHaveBeenCalled();
-    expect(log.lines.error).toEqual([expect.stringContaining('mEdit has not started')]);
+    expect([log.lines.info, log.lines.error]).toEqual([[expect.stringContaining('mEdit has not started')], []]);
+  });
+
+  it('fails as unreachable once mEdit stopped, an error in the log', async () => {
+    const log = leveledLog();
+    const client = createMEditClient({ listenerThrows: IGNORED_THROWS, backendLog: fakeLogChannel(), scriptsFolder: '/ext/scripts', fetch: vi.fn(), log });
+    await client.stop();
+
+    await expect(client.getPlugins()).resolves.toEqual({ failed: 'unreachable' });
+    expect(log.lines.error).toEqual([expect.stringContaining('mEdit is not running')]);
   });
 });
 
