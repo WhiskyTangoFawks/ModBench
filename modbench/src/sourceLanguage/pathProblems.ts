@@ -1,15 +1,15 @@
 import type { MEditClient, PluginAddress, PluginFilePaths } from '../client';
 import type { SourceFilesOf } from '../instanceLoader/loadOrderSnapshot';
-import { askingOnChange } from '../drivingLib/problemsAsker';
-import { errorMessage } from '../ports/errorMessage';
 import type { Reporter } from '../ports/reporter';
-import { answerOf } from '../wire/readFailed';
+import { readStateOf } from '../ports/readState';
 import { originAddressOf, pluginAddressKey } from '../wire/pluginAddress';
 import type { FilesChanged } from '../instanceLoader/filesChanged';
-import { addNamed, type PluginRecords } from '../drivingLib/namedPlugins';
-import { askedAgain, failedAsk, positionAt, askingWhenNotLate, settling, type Asked, type FailedAsk, type PluginsAsked, type Feed } from './feedShape';
-import { tellingOnSurface, type Told } from '../drivingLib/tellingOnSurface';
-import { joinedReasons, lastGoodReadMessage, pluginReason, quotedPluginName } from '../wire/reasons';
+import { keyOf, WHOLE_SET } from '../drivingLib/askedAgain';
+import { messageLine } from '../drivingLib/messageLine';
+import { readsMessage } from '../drivingLib/readStateShown';
+import { pluginFeed, positionAt, type Asked, type PluginsAsked, type Feed } from './feedShape';
+import { tellingOnSurface } from '../drivingLib/tellingOnSurface';
+import { joinedReasons, pluginReason, quotedPluginName } from '../wire/reasons';
 import type { ProblemOnFile, ProblemsByFile } from './sourceProblems';
 import { stringsAt } from './sourceText';
 
@@ -40,8 +40,6 @@ type NamedFilePath = PluginFilePaths['paths'][number];
 
 // `texts`: each file read once for the answer, since a change to a file brings a new answer.
 interface Held { answer: PluginFilePaths; texts: Map<string, Promise<string>> }
-
-const WHOLE_SET = '';
 
 async function problemsOf({ answer: { plugin, paths: named }, texts }: Held, { paths, sourceFiles, readText }: PathProblemsDeps): Promise<ProblemsByFile> {
   const byFile = new Map<string, ProblemOnFile[]>();
@@ -76,29 +74,23 @@ const merged = (each: Iterable<ProblemsByFile>): ProblemsByFile => {
 export function feedPathProblems(deps: PathProblemsDeps): Feed {
   const { client, reporter, paths, publish, languageStatus } = deps;
   const held = new Map<string, Held>();
-  const failures = new Map<string, FailedAsk>();
   const tell = tellingOnSurface(reporter, 'warning');
   let shown = 0;
 
-  const unchecked = (asked: PluginsAsked) => [...held.values()].filter(({ answer }) => asked(answer.plugin)).flatMap(({ answer }) => [
-    ...answer.failure == null ? [] : [pluginReason(answer.plugin, answer.failure)],
-    ...answer.unread.map((line) => pluginReason(answer.plugin, line)),
-  ]);
   const status = (asked: PluginsAsked = () => true) => {
-    const failed = failedAsk(failures.values(), asked);
-    if (failed) return lastGoodReadMessage([failed]);
-    const reasons = unchecked(asked);
-    return reasons.length > 0 ? `Some paths are not checked: ${joinedReasons(reasons)}` : undefined;
+    const kept = [...held.values()].filter(({ answer }) => asked(answer.plugin)).map(({ answer }) => answer);
+    // mEdit's read of a plugin that failed leaves the paths it last read.
+    const failed = kept.flatMap(({ plugin, failure }) => (failure == null ? [] : [readStateOf({ sequence: 1, readFailure: pluginReason(plugin, failure), mayBeLate: client.recordIndexMayBeLate })]));
+    const unread = kept.flatMap(({ plugin, unread }) => unread.map((line) => pluginReason(plugin, line)));
+    return messageLine(readsMessage([], [...feed.failed(asked), ...failed]), unread.length > 0 ? `Some paths are not checked: ${joinedReasons(unread)}` : undefined);
   };
   const showStatus = () => { languageStatus(status()); };
   const tellStanding = () => {
-    const standing: Told[] = [...held].flatMap(([key, { answer }]) => [
+    tell([...held].flatMap(([key, { answer }]) => [
       ...answer.unread.map((line) => ({ key: `${key}\n${line}`, message: `The Problems panel does not check every path ${quotedPluginName(answer.plugin)} names.`, why: line })),
-      ...answer.failure == null ? [] : [{ key: `${key}\nfailure`, message: `The Problems panel checks only some of the paths ${quotedPluginName(answer.plugin)} names.`, why: answer.failure }],
-    ]);
-    tell([...standing, ...[...failures].map(([target, { why }]) => ({ key: `failed ${target}`, message: 'The Problems panel shows the last paths mEdit answered.', why }))]);
+      ...answer.failure == null ? [] : [{ key: `${key}\nfailure`, message: `The Problems panel shows the last good read of the paths ${quotedPluginName(answer.plugin)} names.`, why: answer.failure }],
+    ]));
   };
-  const asks = settling();
   // Each plugin's problems as its answer was last judged; a change that reaches a plugin forgets its own alone.
   const judgedOf = new Map<string, { answer: PluginFilePaths; problems: ProblemsByFile }>();
   const tried = new WeakMap<PluginFilePaths, ReadonlySet<string>>();
@@ -115,7 +107,7 @@ export function feedPathProblems(deps: PathProblemsDeps): Feed {
   // A judgement a later change reached is stale before it ends, so it is not kept.
   let changes = 0;
   const reachedAt = new Map<string, number>();
-  const judge = () => asks.working(async () => {
+  const judge = () => feed.working(async () => {
     const mine = ++shown;
     const started = changes;
     await Promise.all([...held].map(async ([key, entry]) => {
@@ -138,8 +130,9 @@ export function feedPathProblems(deps: PathProblemsDeps): Feed {
       reachedAt.set(key, changes);
     }
   };
-  const take = (answers: readonly PluginFilePaths[], target: string) => {
-    const answered = new Set(answers.map(({ plugin }) => pluginAddressKey(plugin)));
+  const take = (answers: readonly PluginFilePaths[], plugin: PluginAddress | undefined) => {
+    const target = keyOf(plugin);
+    const answered = new Set(answers.map((answer) => pluginAddressKey(answer.plugin)));
     let changed = answers.length !== answered.size;
     for (const key of held.keys()) if ((target === WHOLE_SET || key === target) && !answered.has(key)) { held.delete(key); changed = true; }
     for (const answer of answers) {
@@ -148,49 +141,16 @@ export function feedPathProblems(deps: PathProblemsDeps): Feed {
       held.set(key, { answer, texts: new Map() });
       changed = true;
     }
-    for (const failed of failures.keys()) if (target === WHOLE_SET || failed === target) failures.delete(failed);
     tellStanding();
-    showStatus();
     if (changed) void judge();
   };
-  const ask = async (plugin?: PluginAddress, atSubscribe = false, keys?: readonly string[]) => {
-    const target = plugin === undefined ? WHOLE_SET : pluginAddressKey(plugin);
-    try {
-      const answer = answerOf(await deps.ask.getPluginFilePaths(plugin, keys));
-      take(answer, target);
-    } catch (error) {
-      if (atSubscribe) return;
-      failures.set(target, { plugin, why: errorMessage(error) });
-      tellStanding();
-      showStatus();
-    }
-  };
-  const asking = new Map<string, PluginRecords>();
-  let wholeWanted = true;
-  let atSubscribe = true;
-  const askWanted = asks.asking(async () => {
-    const whole = wholeWanted;
-    const first = atSubscribe;
-    const named = [...asking.values()];
-    wholeWanted = false;
-    atSubscribe = false;
-    asking.clear();
-    await Promise.all(whole ? [ask(undefined, first)] : named.map(({ plugin, keys }) => ask(plugin, false, keys)));
+  const feed = pluginFeed({
+    client, ask: deps.ask, reporter, read: 'getPluginFilePaths', what: 'the paths plugin source names',
+    asked: (plugin, keys) => deps.ask.getPluginFilePaths(plugin, keys), take, changed: showStatus,
   });
-  const askPlugin = (named: PluginRecords) => {
-    addNamed(asking, named);
-    askWanted();
-  };
-  const whenNotLate = askingWhenNotLate(client, askPlugin);
-  const unsubscribe = [
-    deps.ask.onPluginChanged(askingOnChange(() => { wholeWanted = true; askWanted(); }, whenNotLate.plugin)),
-    deps.ask.onAskedAgain('getPluginFilePaths', askedAgain(() => { wholeWanted = true; askWanted(); }, whenNotLate.plugin)),
-    whenNotLate.stop,
-  ];
   const judging = paths.subscribe((changed) => {
     forget(changed);
     void judge();
   });
-  askWanted();
-  return { stop: () => { for (const off of unsubscribe) off(); judging.dispose(); }, settled: asks.settled, status };
+  return { stop: () => { feed.stop(); judging.dispose(); }, settled: feed.settled, status };
 }
