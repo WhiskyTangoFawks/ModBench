@@ -238,6 +238,6 @@ By [common.md](common.md#reporting). As a user, I want:
 
 1. A FOMOD installed as a plain copy by Manual to raise a notification that its files need arranging by hand, because the installer's own steps did not run, and why. Cites: ADR-0019
 2. When `mods/` cannot be listed, the mod order untouched. Cites: common.md, Reporting
-3. An uninstall or a separator delete that trashed the folder, and then failed on its line, reported as done, with a line in the Output: `mod sync` drops the line.
+3. An uninstall that trashed the folder, and then failed on its line, reported as done, with a line in the Output: `mod sync` drops the line. A separator delete that failed on its line refused: the separator stays, and `mod sync` makes its folder again.
 4. An uninstall that landed, and then failed to mark its downloaded file uninstalled, not reported as failed. The failed metadata write is a line in the Output.
 5. Check for updates to say in one line how many mods have an update, and how many it could not ask about.

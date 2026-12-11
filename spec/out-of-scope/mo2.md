@@ -50,6 +50,7 @@ Gestures Modbench does differently.
 | 26 | Archive parsing | Always on, with no setting | An experimental setting, off by default | Principle: Usable first. |
 | 27 | Plugins the game loads with no line | Read from the files the game gets when it runs, a Creation Club list a mod deploys included ([plugins.md](../surfaces/plugins.md), The tree, stories 1 and 2) | Reads the game folder alone, so a list a mod deploys leaves its plugins as ordinary rows | Principle: Never silently wrong. |
 | 28 | Redundant, for a mod with an archive | Counts the archive as the files it holds ([mods.md](../surfaces/mods.md), Indicators) | Counts the archive file itself as a file the mod provides | Ruling: Redundant answers whether disabling the mod loses anything in game. |
+| 29 | A separator's line with no folder | Mod sync makes the folder ([commands.md](../surfaces/commands.md), mod sync) | Refresh drops the line | Limitation: git holds no empty folder, so a clone of the instance repository holds no separator folder. |
 
 ## Omissions by object
 
