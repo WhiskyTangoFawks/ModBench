@@ -124,10 +124,20 @@ describe('the agent server, given an instance value', () => {
     it('say the last good read once, naming the instance\'s failed read and each mod status that could not be read', async () => {
       const instance = new FakeInstance({ ...VALUE, holdsRepository: true });
       instance.fail('the modlist is unreadable');
-      statusRead.lastGood = ['the status of "A" could not be read: bad JSON.'];
+      statusRead.states = [{ kind: 'failedLater', reason: 'the status of "A" could not be read: bad JSON.', late: false }];
       const { client } = await clientOf(instance);
 
       expect(await blocksOf(client, 'list_mods')).toEqual(['Showing the last good read: the modlist is unreadable; the status of "A" could not be read: bad JSON.']);
+    });
+
+    it.each([
+      ['say the mod statuses failed to load when their first read failed', true, ['Failed to load: the mod statuses: git is gone.']],
+      ['say nothing of the mod statuses while the instance holds no repository', false, []],
+    ])('%s', async (_name, holdsRepository, said) => {
+      statusRead.states = [{ kind: 'failedFirst', reason: 'the mod statuses: git is gone.', late: false }];
+      const { client } = await clientOf(new FakeInstance({ ...VALUE, holdsRepository }));
+
+      expect(await blocksOf(client, 'list_mods')).toEqual(said);
     });
 
     it('say a line two sources raise once', async () => {

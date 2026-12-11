@@ -71,16 +71,12 @@ describe('delete separator: the whole selection of separators, asked once', () =
     expect([adapter.calls, reporter.reports]).toEqual([[], []]);
   });
 
-  it('a post-trash line failure is a warning notification naming the part that failed, not a failed delete', async () => {
+  it('refuses a delete whose line could not be removed, naming the separator and why (mods.md, Reporting, story 3)', async () => {
     const { run, row, reporter } = viewOver(mods, { answers: { refusals: refusing('changeModOrder', 'disk full') }, ask: confirming });
 
     await run('modbench.separator.delete', await row('Group A'));
 
-    expect(reporter.reports).toEqual([{
-      severity: 'warning',
-      message: '"Group A" was deleted, but its modlist.txt line could not be removed.',
-      detail: 'disk full',
-    }]);
+    expect(reporter.reports).toEqual([{ severity: 'error', message: 'Could not delete 1 of 1 separators.', detail: '"Group A" (disk full)' }]);
   });
 });
 
@@ -99,7 +95,7 @@ describe('the separator gestures, called by the agent', () => {
       const answered = await run('modbench.separator.delete', new AgentCall([group('Group A'), group('Group B')], { force: true }));
 
       expect(adapter.calls.filter((call) => call.verb === 'trashEntryFolders')).toEqual([trashed('separator', 'Group A', 'Group B')]);
-      expect(answered).toEqual({ applied: true, outcome: { landed: [{ name: 'Group A' }, { name: 'Group B' }], refused: [] }, partial: [] });
+      expect(answered).toEqual({ applied: true, outcome: { landed: [{ name: 'Group A' }, { name: 'Group B' }], refused: [] } });
       expect([reporter.reports, ask.asked, seen.inputBoxes]).toEqual([[], [], []]);
     });
 

@@ -1,6 +1,7 @@
 import type { FileRead } from '../../instanceAdapter/instanceAdapter';
 import type { ModStatus } from '../../manifestAdapter/manifestAdapter';
 import { ModStatuses } from '../../modStatus/modStatuses';
+import { readStateOf, type ReadState } from '../../ports/readState';
 import { fakeInstanceAdapter } from '../../test/support/fakeInstanceAdapter';
 
 type Entries = ReadonlyMap<string, FileRead<readonly string[]>>;
@@ -55,7 +56,9 @@ export class HeldModStatuses extends ModStatuses {
     return { dispose: () => { this.listeners.delete(listener); } };
   }
 
-  override lastGoodReasons(): string[] {
-    return this.statuses.flatMap(({ mod, unreadable }) => (unreadable === undefined ? [] : [`the status of "${mod}" could not be read: ${unreadable}.`]));
+  override readStates(): ReadState[] {
+    return this.statuses.flatMap(({ mod, unreadable }) => (unreadable === undefined ? [] : [
+      readStateOf({ sequence: this.lastGood.has(mod) ? 1 : 0, readFailure: `the status of "${mod}" could not be read: ${unreadable}.`, mayBeLate: false }),
+    ]));
   }
 }

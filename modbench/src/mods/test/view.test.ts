@@ -69,7 +69,20 @@ describe('the Mods view\'s status of each mod (mods.md, The view; common.md, Rep
 
     statuses.derive(holdingManifested);
 
-    await settled(() => { expect(view.message).toBe('Showing the last good read: the status of "ModA" could not be read: a file could not be read: EACCES.'); });
+    await settled(() => { expect(view.message).toBe('Failed to load: the status of "ModA" could not be read: a file could not be read: EACCES.'); });
+  });
+
+  it('says on the message line that the statuses failed to load when git fails at the first derive, while a filter shows no match too', async () => {
+    const statuses = new ModStatuses({ ...fakeInstanceAdapter().adapter, foldersHeldWhole: () => Promise.reject(new Error('git is gone')) }, () => undefined, () => Promise.resolve([]));
+    const shown = modsViewOn({ value: holdingModA, statuses });
+    const { view } = shown;
+
+    statuses.derive(holdingModA);
+
+    const said = 'Failed to load: the mod statuses: git could not say which folders it holds: git is gone.';
+    await settled(() => { expect(view.message).toBe(said); });
+    filtered(shown, 'nothing matches this');
+    await settled(() => { expect(view.message).toBe(`No matches for "nothing matches this". ${said}`); });
   });
 });
 

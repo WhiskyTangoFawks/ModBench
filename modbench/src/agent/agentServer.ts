@@ -10,7 +10,9 @@ import { z } from 'zod';
 import type { CopyReads } from '../mods/sameCopies';
 import type { ArchivedCopies } from '../mods/archivedCopies';
 import type { PluginsShown } from '../drivingLib/pluginsShown';
-import { instanceMessages, type InstanceView } from '../instanceLoader/instance';
+import { instanceMessages, managerRunningMessage, type InstanceView } from '../instanceLoader/instance';
+import { readsMessage } from '../drivingLib/readStateShown';
+import { readStateOf } from '../ports/readState';
 import type { Log } from '../ports/log';
 import type { Reporter } from '../ports/reporter';
 import { errorMessage } from '../ports/errorMessage';
@@ -29,7 +31,7 @@ import { withNotRestored } from './notRestored';
 import { Refusal } from '../drivingLib/refusal';
 import { parseOrRefuse } from './refusal';
 import { LIST_MOD_STATUSES } from './modStatuses';
-import type { ModStatuses } from '../modStatus/modStatuses';
+import { statusReadStates, type ModStatuses } from '../modStatus/modStatuses';
 import { READ_RECORD } from './readRecord';
 import { FIND_DEFINITION, LIST_REFERENCES } from './symbols';
 import type { SymbolIndex } from '../symbols/symbolIndex';
@@ -50,7 +52,7 @@ export interface AgentServerOptions {
   mEdit: Pick<MEditClient, 'recordIndexMayBeLate' | 'recordIndexProgress' | 'refreshRecordIndexLateness' | 'resolveNames' | 'selectRows' | 'getComparison' | 'getRecordOwners' | 'getPlugins' | 'getCopyDocument' | 'getRenderedDocument' | 'programEnvironment'>;
   symbols: SymbolIndex;
   problemsCaughtUp: () => Promise<void>;
-  statuses: Pick<ModStatuses, 'current' | 'lastGoodReasons'> | undefined;
+  statuses: Pick<ModStatuses, 'current' | 'readStates'> | undefined;
   deployment: DeploymentRead | undefined;
   standing: Record<Exclude<Source, 'instance' | 'recordIndex'>, (asked?: PluginsAsked) => readonly string[]>;
   pluginsShown: PluginsShown | undefined;
@@ -64,7 +66,7 @@ export interface AgentServer {
 }
 
 type Instance = NonNullable<AgentServerOptions['instance']>;
-type OpenOptions = AgentServerOptions & { instance: Instance; copyReads: CopyReads; archivedCopies: ArchivedCopies; statuses: Pick<ModStatuses, 'current' | 'lastGoodReasons'>; deployment: DeploymentRead; pluginsShown: PluginsShown };
+type OpenOptions = AgentServerOptions & { instance: Instance; copyReads: CopyReads; archivedCopies: ArchivedCopies; statuses: Pick<ModStatuses, 'current' | 'readStates'>; deployment: DeploymentRead; pluginsShown: PluginsShown };
 
 function currentValue(instance: Instance) {
   if (instance.sequence === 0) throw new Refusal(instance.readFailure === undefined ? 'The instance has not been read yet.' : `Failed to load: ${instance.readFailure}`);
@@ -140,10 +142,12 @@ function mcpServerOf({ instance, copyReads, archivedCopies, mEdit, symbols, prob
     // While mEdit indexes, the mEdit line says Indexing, and so says the record index may be late.
     recordIndex: () => [...standingSources.mEdit(), ...(mEdit.recordIndexMayBeLate && !indexing(mEdit.recordIndexProgress) ? ['The record index may be late: this answer may predate a write.'] : [])],
   };
-  // The mod statuses' last good read joins the instance's under one prefix (common.md, States, story 6).
-  const statusReasons = () => (instance.value.holdsRepository ? statuses.lastGoodReasons() : []);
+  // common.md, States, stories 2 and 6.
   const linesOf = (read: readonly Source[], asked?: PluginsAsked) => (source: Source): readonly string[] => {
-    if (source === 'instance') return instanceMessages(instance, read.includes('modList') ? statusReasons() : []).filter((line) => line !== undefined);
+    if (source === 'instance') {
+      const statusReads = read.includes('modList') ? statusReadStates(statuses, instance.value) : [];
+      return [managerRunningMessage(instance.value), readsMessage([readStateOf(instance)], statusReads)].filter((line) => line !== undefined);
+    }
     return sources[source](asked);
   };
   const standingOf = (read: readonly Source[], asked?: PluginsAsked) => [...new Set(read.flatMap(linesOf(read, asked)))];
