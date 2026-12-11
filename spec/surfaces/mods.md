@@ -144,7 +144,7 @@ As a user, I want:
 1. Each menu item to act as the gesture's Argument in the catalog says. Cites: commands.md, Argument
 2. Enable or disable, over a selection that mixes enabled and disabled mods, to apply the right-clicked row's direction to every mod. Space takes the focused row's direction. Cites: MO2
 3. Delete to act on the selected rows of the focused row's kind: uninstall for mods, delete for separators.
-4. A click or double click on a separator, a mod, Overwrite or a folder to do nothing but select it, which highlights its related rows ([plugins.md](plugins.md), The highlight); its expander opens it. A click on a file opens it as a preview editor. Cites: VS Code's Explorer
+4. A click or double click on a separator, a mod, Overwrite or a folder to do nothing but select it, which highlights its related rows ([plugins.md](plugins.md), The highlight); its expander opens it. A click on a plugin file that has a row in Plugins to act as a click on that row, and on any other plugin file to only select it. A click on any other file opens it as a preview editor. Cites: VS Code's Explorer; plugins.md, Menus and keys, story 2
 5. Copy value to copy each selected mod's or separator's name, and each selected file's or folder's path in its mod. Cites: catalog `copy value`
 6. Go to mod to select, in this tree, the row it names. Cites: catalog `go to mod`; MO2's Go to...
 7. Exclude or include, over a selection that mixes both, to apply the right-clicked row's direction to every file, as enable or disable does. Cites: story 2
