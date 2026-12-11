@@ -1,16 +1,14 @@
 import type { MEditClient, PluginAddress, PluginProblems, WriteRefused } from '../client';
 import type { SourceFilesOf } from '../instanceLoader/loadOrderSnapshot';
-import { askingOnChange } from '../drivingLib/problemsAsker';
-import { errorMessage } from '../ports/errorMessage';
 import type { Reporter } from '../ports/reporter';
 import type { PathHop } from '../wire/messages';
 import { pluginAddressKey } from '../wire/pluginAddress';
 import { locationOf, type Segment } from './sourceText';
-import { addNamed, type PluginRecords } from '../drivingLib/namedPlugins';
-import { askedAgain, askingWhenNotLate, failedAsk, settling, type Asked, type FailedAsk, type PluginsAsked, type Position, type Feed } from './feedShape';
+import { mEditFailedLater, pluginFeed, type Asked, type PluginsAsked, type Position, type Feed } from './feedShape';
 import { tellingOnSurface, type Told } from '../drivingLib/tellingOnSurface';
-import { lastGoodReadMessage, pluginReason, quotedPluginName } from '../wire/reasons';
-import { answerOf } from '../wire/readFailed';
+import { readsMessage } from '../drivingLib/readStateShown';
+import { keyOf, WHOLE_SET } from '../drivingLib/askedAgain';
+import { pluginReason, quotedPluginName } from '../wire/reasons';
 
 type SourceProblem = PluginProblems['problems'][number];
 
@@ -101,7 +99,6 @@ function onEveryFile(contributions: Contribution[]): ProblemsByFile {
   return byFile;
 }
 
-const WHOLE_SET = '';
 const outsideTarget = <V>(held: ReadonlyMap<string, V>, target: string): [string, V][] =>
   target === WHOLE_SET ? [] : [...held].filter(([key]) => key !== target);
 
@@ -120,73 +117,38 @@ export function feedSourceProblems(deps: SourceProblemsDeps): Feed {
   const { client, reporter, publish, languageStatus, unsavedStatus } = deps;
   const tellUnplaced = tellingOnSurface(reporter, 'warning');
   const tellHandOver = tellingOnSurface(reporter, 'warning');
-  const tellKept = tellingOnSurface(reporter, 'warning');
   let held = new Map<string, Contribution>();
   let unplacedHeld = new Map<string, Unplaced>();
   let published = false;
-  const failures = new Map<string, FailedAsk>();
   let handOverFailed: string | undefined;
-  const status = (asked: PluginsAsked = () => true) => {
-    const failed = failedAsk(failures.values(), asked) ?? handOverFailed;
-    if (failed !== undefined) return lastGoodReadMessage([failed]);
-    return lastGoodReadMessage([...unplacedHeld.values()].filter(({ plugin }) => asked(plugin)).map(({ plugin, why }) => pluginReason(plugin, why)));
-  };
+  // mEdit's read of a plugin that failed, and mEdit's last take of the unsaved source, leave the problems last read.
+  const lastGood = (reasons: string[]) => reasons.map((reason) => mEditFailedLater(client, reason));
+  const handOverStates = () => lastGood(handOverFailed === undefined ? [] : [handOverFailed]);
+  const status = (asked: PluginsAsked = () => true) => readsMessage([], [
+    ...feed.failed(asked), ...handOverStates(),
+    ...lastGood([...unplacedHeld.values()].filter(({ plugin }) => asked(plugin)).map(({ plugin, why }) => pluginReason(plugin, why))),
+  ]);
   const showStatus = () => { languageStatus(status()); };
   const handedOver = (failure: WriteRefused | undefined) => {
     const why = failure?.message;
     tellHandOver(why === undefined ? [] : [{ key: 'handOver', message: 'The Problems panel shows what mEdit last took of the unsaved plugin source.', why }]);
     handOverFailed = why;
-    unsavedStatus(lastGoodReadMessage(why === undefined ? [] : [why]));
+    unsavedStatus(readsMessage([], handOverStates()));
     showStatus();
   };
-  const tellFailures = () => {
-    tellKept([...failures].map(([target, { why }]) => ({ key: target, message: 'The Problems panel shows mEdit\'s last answer.', why })));
-  };
-  const settle = (target: string, { ofPlugin, unplaced }: Placed) => {
-    for (const failed of failures.keys()) if (target === WHOLE_SET || failed === target) failures.delete(failed);
-    tellFailures();
+  const take = (answers: PluginProblems[], plugin: PluginAddress | undefined) => {
+    const target = keyOf(plugin);
+    const { ofPlugin, unplaced } = placed(answers, deps);
     const before = held;
     held = new Map([...outsideTarget(held, target), ...nextHeld(held, ofPlugin, new Set(unplaced.map(({ key }) => key)))]);
     unplacedHeld = new Map([...outsideTarget(unplacedHeld, target), ...unplaced.map((one) => [one.key, one] as const)]);
     if (!published || held.size !== before.size || [...held].some(([key, contribution]) => before.get(key) !== contribution)) { published = true; publish(onEveryFile([...held.values()])); }
-    showStatus();
     tellUnplaced([...unplacedHeld.values()].flatMap(({ key, message, toTell }) => (toTell === undefined ? [] : [{ key, message, why: toTell }])));
   };
-  const keepLastAnswer = (target: string, plugin: PluginAddress | undefined, error: unknown) => {
-    failures.set(target, { plugin, why: errorMessage(error) });
-    tellFailures();
-    showStatus();
-  };
-  const ask = async (plugin?: PluginAddress, first = false, keys?: readonly string[]) => {
-    const target = plugin === undefined ? WHOLE_SET : pluginAddressKey(plugin);
-    try {
-      const answer = placed(answerOf(await deps.ask.getPluginProblems(plugin, keys)), deps);
-      settle(target, answer);
-    } catch (error) {
-      if (!first) keepLastAnswer(target, plugin, error);
-    }
-  };
-  let wholeWanted = true;
-  let atSubscribe = true;
-  const asking = new Map<string, PluginRecords>();
-  const asks = settling();
-  const askWanted = asks.asking(async () => {
-    const [whole, first, named] = [wholeWanted, atSubscribe, [...asking.values()]];
-    [wholeWanted, atSubscribe] = [false, false];
-    asking.clear();
-    await Promise.all(whole ? [ask(undefined, first)] : named.map(({ plugin, keys }) => ask(plugin, false, keys)));
+  const feed = pluginFeed({
+    client, ask: deps.ask, reporter, read: 'getPluginProblems', what: 'the problems of plugin source',
+    query: (plugin, keys) => deps.ask.getPluginProblems(plugin, keys), take, changed: showStatus,
   });
-  const askPlugin = (named: PluginRecords) => {
-    addNamed(asking, named);
-    askWanted();
-  };
-  const whenNotLate = askingWhenNotLate(client, askPlugin);
-  const unsubscribe = [
-    deps.ask.onPluginChanged(askingOnChange(() => { wholeWanted = true; askWanted(); }, whenNotLate.plugin)),
-    deps.ask.onAskedAgain('getPluginProblems', askedAgain(() => { wholeWanted = true; askWanted(); }, whenNotLate.plugin)),
-    client.onUnsavedHandOver(handedOver),
-    whenNotLate.stop,
-  ];
-  askWanted();
-  return { stop: () => { for (const off of unsubscribe) off(); }, settled: asks.settled, status };
+  const offHandOver = client.onUnsavedHandOver(handedOver);
+  return { stop: () => { feed.stop(); offHandOver(); }, settled: feed.settled, status };
 }
