@@ -14,6 +14,7 @@ import type { FomodMove, FomodState, ReleaseImage } from '../wire/fomodPage';
 import type { FolderRefusal } from './foldersRefused';
 import type { FileStamp } from '../repositoriesLib/stampedReads';
 import type { FolderValue, PackagesAsked, Read, StatusValues, SteamHold } from '../repositoriesLib/statusValues';
+import type { SourceFolder } from './sourceGameFiles';
 import type { DataFileReads } from './gameFolder/dataFileReads';
 import type { ProgramVersions } from './gameFolder/programVersions';
 import type { NonSteamPrefix } from './gameFolder/steamPrefix';
@@ -26,6 +27,7 @@ export type { ProgramVersion, ProgramVersions } from './gameFolder/programVersio
 export type { PluginEntry } from '../loadOrderFileCodec/pluginsText';
 export { dataFolderFile } from './gameFolder/dataFolder';
 export type { Depot } from './gameFolder/steamAppManifest';
+export { gameFilesThrough, type BuiltModFolder, type SourceFolder } from './sourceGameFiles';
 
 export type { InstallationFileReader } from './fileContents/installationFileReader';
 export { INSTALLATION_FILE_EXTENSIONS, isInstallationFileName } from './fileContents/installationFileNames';
@@ -401,7 +403,7 @@ interface ModOrderWritten extends Written {
   readonly landed: readonly ModOrderChange[];
 }
 
-export interface EntryFoldersTrashed {
+interface EntryFoldersTrashed {
   readonly trashed: readonly EntryRef[];
   readonly stayed: readonly { readonly entry: EntryRef; readonly why: string }[];
 }
@@ -894,8 +896,8 @@ export interface InstanceAdapter extends DataFileReads {
    *  or through a symlink, unless the folder is a repository. */
   filesHeldByGit(folders: readonly string[]): Promise<ReadonlyMap<string, readonly string[]>>;
   /** What the status of the mod whose files `folder` holds reads of the instance, for the packages `asked`, less the
-   *  files git holds there. */
-  modValue(folder: string, asked: PackagesAsked | undefined, heldByGit: readonly string[]): Promise<StatusValues>;
+   *  files git holds there. The game files of `source`'s files are asked too, found through the folder it builds. */
+  modValue(folder: string, asked: PackagesAsked | undefined, heldByGit: readonly string[], source?: SourceFolder): Promise<StatusValues>;
   /** The path a folder holds the file at `path` at, while `exclude` names the paths the modlist excludes. */
   pathInFolder(path: string, exclude: readonly string[]): string;
   /** The file's own path, without the mark the manager reads as excluded, which a manifest's path never carries. */
@@ -977,9 +979,8 @@ export interface InstanceAdapter extends DataFileReads {
   /** Moves each downloaded file to the trash in one call, then what the manager keeps about each that went in another.
    *  Answers the files it trashed and each that stayed, with why; a name in neither was gone. */
   trashDownloadedFiles(names: readonly string[], trash: MoveToTrash): Promise<DownloadedFilesTrashed>;
-  /** Trashes each file or folder at its forward-slash path in `folder`, in one call, then removes each folder they empty.
-   *  Answers each path that stayed, or emptied a folder that could not be removed, with why; one gone is done, and one out
-   *  of `folder` stays. A path `asPaths` maps is trashed as the path it maps to, which stands aside meanwhile. */
+  /** Trashes each path in `folder` in one call, removing each folder they empty. Answers, with why, each that stayed or
+   *  emptied a folder that stayed; one gone is done. One `asPaths` maps is trashed as that path, which stands aside. */
   trashFilesIn(folder: string, paths: readonly string[], trash: MoveToTrash, asPaths?: ReadonlyMap<string, string>): Promise<readonly Stayed[]>;
   /** Writes each file at its forward-slash path in `folder`, a folder a manifest builds, with its package's bytes, trashing
    *  the file it replaces. Rejects a path out of the folder, links resolved; a failed write keeps those before. */

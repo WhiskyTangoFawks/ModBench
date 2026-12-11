@@ -91,11 +91,13 @@ internal static class RecordEndpoints
 
         app.MapPost("/records/holders", (RecordHoldersRequest request, IQueries svc, CancellationToken cancel) =>
         {
+            if (request.FormKeys is not { Count: > 0 } formKeys || formKeys.Any(string.IsNullOrWhiteSpace))
+                return EndpointMapping.BadRequest("At least one FormKey is required.");
             if (logger.IsEnabled(LogLevel.Information))
             {
-                logger.LogInformation("Received GetRecordHolders for {Count} records", request.FormKeys.Count);
+                logger.LogInformation("Received GetRecordHolders for {Count} records", formKeys.Count);
             }
-            return EndpointMapping.Ok(svc.GetRecordHolders(request.FormKeys, cancel));
+            return EndpointMapping.Ok(svc.GetRecordHolders(formKeys, cancel));
         })
         .WithName("GetRecordHolders")
         .WithSummary("Each record, by its FormKey as asked, with every active plugin that holds a copy.")
@@ -105,7 +107,8 @@ internal static class RecordEndpoints
         .ProducesProblem(503);
 
         app.MapPost("/records/containers", (RecordContainersRequest request, IQueries svc, CancellationToken cancel) =>
-            EndpointMapping.Ok(svc.GetContainers(request.Copies, cancel)))
+            request.Copies is not { Count: > 0 } copies ? EndpointMapping.BadRequest("At least one record is required.")
+            : AddressProblem(copies) ?? EndpointMapping.Ok(svc.GetContainers(copies, cancel)))
         .WithName("GetContainers")
         .WithSummary("Of the copies, in the order asked, each that can hold a child record.")
         .WithTags("Records")
@@ -482,8 +485,8 @@ internal static class RecordEndpoints
     private static bool Unaddressed(RecordAt record) =>
         string.IsNullOrWhiteSpace(record.FormKey) || string.IsNullOrWhiteSpace(record.Plugin.Name) || string.IsNullOrWhiteSpace(record.Plugin.Origin);
 
-    private static IResult? AddressProblem(RecordAt record) =>
-        Unaddressed(record) ? EndpointMapping.BadRequest("Every record needs a FormKey, a plugin name and an origin.") : null;
+    private static IResult? AddressProblem(params IEnumerable<RecordAt> records) =>
+        records.Any(Unaddressed) ? EndpointMapping.BadRequest("Every record needs a FormKey, a plugin name and an origin.") : null;
 
     private static void LogEditReceived(ILogger logger, string route, RecordEditRequest? edit, string formKey, string spelled)
     {
@@ -549,8 +552,7 @@ internal static class RecordEndpoints
     {
         if (records.Count == 0)
             return EndpointMapping.BadRequest("At least one record is required.");
-        if (records.Any(Unaddressed))
-            return EndpointMapping.BadRequest("Every record needs a FormKey, a plugin name and an origin.");
+        if (AddressProblem(records) is { } unaddressed) return unaddressed;
         if (validateOptions() is { } invalid) return invalid;
 
         return await answer(records);

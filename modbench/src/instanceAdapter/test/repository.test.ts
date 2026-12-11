@@ -673,6 +673,10 @@ describe('the MO2 adapter\'s repository', () => {
       return path;
     }
 
+    async function sourceModsNumbered(count: number): Promise<void> {
+      for (let i = 0; i < count; i++) await sourceMod(`Mod ${i}`, `https://example.test/${i}.git`);
+    }
+
     const submodulesNamed = (): string[] => (existsSync(join(root, '.gitmodules'))
       ? runGit('config', '-f', '.gitmodules', '--get-regexp', String.raw`^submodule\..*\.url$`).split('\n').filter(Boolean).sort() : []);
 
@@ -803,7 +807,7 @@ describe('the MO2 adapter\'s repository', () => {
         const adapter = await instance();
         runGit('init', '--quiet');
         await adapter.writeIgnoreList();
-        for (let i = 0; i < count; i++) await sourceMod(`Mod ${i}`, `https://example.test/${i}.git`);
+        await sourceModsNumbered(count);
         const sourceMods = await adapter.sourceModFolders();
         await adapter.writeSubmodules('every', sourceMods);
         vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + HOUR_MS });
@@ -1342,6 +1346,13 @@ describe('the MO2 adapter\'s submodules', () => {
     return adapter;
   }
 
+  function pinnedNumbered(count: number): void {
+    for (let i = 0; i < count; i++) {
+      runGit('config', '-f', '.gitmodules', `submodule.Mod ${i}.path`, `source/Mod ${i}`);
+      runGit('update-index', '--add', '--cacheinfo', `160000,${PIN},source/Mod ${i}`);
+    }
+  }
+
   it('reads where git checks a submodule out, the commit the index pins and the branch it follows', async () => {
     const adapter = await holding(['branch=main']);
 
@@ -1381,10 +1392,7 @@ describe('the MO2 adapter\'s submodules', () => {
     const runsFinding = async (count: number): Promise<number> => {
       const adapter = await instance();
       runGit('init', '--quiet');
-      for (let i = 0; i < count; i++) {
-        runGit('config', '-f', '.gitmodules', `submodule.Mod ${i}.path`, `source/Mod ${i}`);
-        runGit('update-index', '--add', '--cacheinfo', `160000,${PIN},source/Mod ${i}`);
-      }
+      pinnedNumbered(count);
       spawns.mockClear();
       expect(await adapter.unclonedSubmodules()).toHaveLength(count);
       const runs = gitRuns().length;

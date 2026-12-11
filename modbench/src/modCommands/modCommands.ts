@@ -218,9 +218,8 @@ interface TrashedEntry {
 const dropOf = (entry: EntryRef): ModOrderChange =>
   (entry.kind === 'mod' ? { kind: 'dropMod', mod: entry.name } : { kind: 'dropSeparator', separator: entry.name });
 
-// `deleteSeparators` and `uninstallMods` share this shape: trash every entry's folder, in one call,
-// before its line. An entry never trashed refuses outright on a line failure; a trashed one still
-// lands, carrying the failure rather than folding it into a refusal.
+// Trashes every entry's folder in one call, before its line. An entry never trashed refuses outright
+// on a line failure; a trashed one still lands, carrying the failure rather than a refusal.
 async function trashThenUnlist(
   adapter: InstanceAdapter, kind: EntryKind, names: readonly string[], trash: MoveToTrash,
 ): Promise<SelectionResult<TrashedEntry>> {

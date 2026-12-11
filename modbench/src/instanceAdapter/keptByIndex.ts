@@ -46,9 +46,8 @@ interface Kept<T> {
   readonly value: T;
 }
 
-/** What git answers from the index and .gitmodules, kept under its `key` while both keep their stamps and its `version`
- *  stays. A key keeps its latest version only. A failed read, or one `keeps` refuses, is not kept. A caller that asks
- *  while a read runs under the same version and stamps, settled before it began, shares it (ADR-0003). */
+/** What git answers from the index and .gitmodules, kept by `key` while their stamps and `version` stay, unless it
+ *  failed or `keeps` refuses it. A read in flight is shared only under stamps settled before it began (ADR-0003). */
 export function keptByIndex<T>(keeps: (value: T) => boolean = () => true): (repository: string, key: string, read: () => Promise<T>, version?: string) => Promise<T> {
   const kept = new Map<string, Kept<T>>();
   const reading = new Map<string, Kept<Promise<T>>>();

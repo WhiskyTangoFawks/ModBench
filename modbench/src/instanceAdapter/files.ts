@@ -484,7 +484,7 @@ async function movedTo(file: string, at: string): Promise<{ readonly undos: read
 }
 
 /** Trashes each `file` as its path `at`, in one call; what `at` holds stands aside meanwhile, then goes back. Answers, by
- *  its `path`, each file that stayed, put back where it was, and each whose stood-aside tree could not go back, with why. */
+ *  `path`, each file that stayed, put back, and each whose stood-aside tree could not go back, with why. */
 export async function trashedAs(
   moves: readonly { readonly path: string; readonly file: string; readonly at: string }[], trash: MoveToTrash,
 ): Promise<readonly Stayed[]> {
