@@ -142,7 +142,7 @@ function mcpServerOf({ instance, copyReads, archivedCopies, mEdit, symbols, prob
     // While mEdit indexes, the mEdit line says Indexing, and so says the record index may be late.
     recordIndex: () => [...standingSources.mEdit(), ...(mEdit.recordIndexMayBeLate && !indexing(mEdit.recordIndexProgress) ? ['The record index may be late: this answer may predate a write.'] : [])],
   };
-  // Mod status's reads join the instance's (common.md, States, stories 2 and 6).
+  // common.md, States, stories 2 and 6.
   const linesOf = (read: readonly Source[], asked?: PluginsAsked) => (source: Source): readonly string[] => {
     if (source === 'instance') {
       const statusReads = read.includes('modList') ? statusReadStates(statuses, instance.value) : [];

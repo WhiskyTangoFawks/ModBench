@@ -269,8 +269,8 @@ export class ModStatuses {
     return listenedBy(this.changed, listener);
   }
 
-  /** The state of each read behind the statuses (common.md, States, stories 2 and 6): git's, then each mod's that failed.
-   *  While git cannot answer, no mod's is read. A read has landed when a status it read stays shown. */
+  /** The state of each read behind the statuses (common.md, States, stories 2 and 6). While git cannot answer, no mod's
+   *  is read; a read has landed while a status it read stays shown. */
   readStates(): ReadState[] {
     const read = (landed: boolean, readFailure: string | undefined): ReadState => readStateOf({ sequence: landed ? 1 : 0, readFailure, mayBeLate: false });
     const git = read(this.shown.size > 0, this.gitFailure === undefined ? undefined : `the mod statuses: git could not say which folders it holds: ${this.gitFailure}.`);
