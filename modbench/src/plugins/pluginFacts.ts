@@ -397,10 +397,10 @@ export class PluginFacts {
   }
 
   /** The reads behind the view (common.md, States, stories 2 and 6): each plugin's, whose row stands whatever its state,
-   *  naming the plugin, and each read of mEdit's facts, which has no row. */
+   *  a later failure naming the plugin, and each read of mEdit's facts, which has no row. */
   viewReads(): ViewReads {
     return {
-      withRows: this.readStates.values().map(({ plugin, state }): ReadState => ('reason' in state ? { ...state, reason: pluginReason(plugin, state.reason) } : state)),
+      withRows: this.readStates.values().map(({ plugin, state }): ReadState => (state.kind === 'failedLater' ? { ...state, reason: pluginReason(plugin, state.reason) } : state)),
       withoutRows: [this.factsRead, this.scanRead, this.judgingRead].map(stateOf),
     };
   }

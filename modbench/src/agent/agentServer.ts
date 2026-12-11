@@ -54,7 +54,7 @@ export interface AgentServerOptions {
   statuses: Pick<ModStatuses, 'current' | 'readStates'> | undefined;
   deployment: DeploymentRead | undefined;
   standing: Record<Exclude<Source, 'instance' | 'recordIndex'>, (asked?: PluginsAsked) => readonly string[]>;
-  /** The Plugins view's reads: each plugin's, whose row stands whatever its state, and those with no row. */
+  /** The Plugins view's reads (`ViewReads` in plugins/pluginFacts.ts). */
   pluginReads: () => { readonly withRows: readonly ReadState[]; readonly withoutRows: readonly ReadState[] };
   pluginsShown: PluginsShown | undefined;
   reporter: Reporter;
@@ -139,10 +139,10 @@ function mcpServerOf({ instance, copyReads, archivedCopies, mEdit, symbols, prob
   const server = new McpServer({ name: 'modbench', version: '0' }, { instructions: INSTRUCTIONS });
   const sources: Record<Exclude<Source, 'instance'>, (asked?: PluginsAsked) => readonly string[]> = {
     ...standingSources,
-    recordIndex: () => (mEdit.recordIndexMayBeLate ? ['The record index may be late: this answer may predate a write.'] : []),
+    recordIndex: () => (mEdit.recordIndexMayBeLate ? ['The record index may be late: this answer may predate a change.'] : []),
   };
   // Each read's state the tool reads, in one line as a view's message line says them (common.md, States, stories 2, 6
-  // and 11), never the status bar's words.
+  // and 11).
   const instanceLines = (read: readonly Source[]): (string | undefined)[] => {
     const state = readStateOf(instance);
     const plugins = read.includes('plugins') ? pluginReads() : { withRows: [], withoutRows: [] };

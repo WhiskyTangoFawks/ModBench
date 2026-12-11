@@ -16,7 +16,7 @@ inAgentTests();
 
 describe('the agent server, given an instance value', () => {
   describe('when the record index may be late', () => {
-    const LATE_LINE = 'The record index may be late: this answer may predate a write.';
+    const LATE_LINE = 'The record index may be late: this answer may predate a change.';
     const RECORD_INDEX_TOOLS = ['list_problems', 'select_rows', 'read_record', 'resolve_names', 'find_definition', 'list_references', 'list_plugins', 'list_sorting_rules'];
     const blocksOf = async (client: Client, tool = 'list_problems') => CallToolResultSchema.parse(await client.callTool({ name: tool, arguments: {} })).content
       .map((block) => (block.type === 'text' ? block.text : ''));
