@@ -20,7 +20,7 @@ describe('the conflict table before and in place of a table', () => {
 
   it.each([
     ['a message, late', { kind: 'message', text: 'No file order conflicts.' }, true],
-    ['an error, late', { kind: 'error', reason: 'disk gone' }, true],
+    ['an error, late', { kind: 'error', label: 'Failed to load: disk gone', reason: 'disk gone' }, true],
     ['a table, late', { kind: 'table', columns, rows: tree }, true],
     ['a table, not late', { kind: 'table', columns, rows: tree }, false],
   ] as const)('draws the progress bar in every state the table shows exactly while the instance may be late: %s', (_case, table, late) => {
@@ -49,8 +49,8 @@ describe('the conflict table before and in place of a table', () => {
     expect(document.querySelector('table')).not.toBeInTheDocument();
   });
 
-  it('shows a failed read as the error row: the error icon, "Failed to load:" and the reason, the reason again in its tooltip', () => {
-    show({ kind: 'error', reason: 'disk gone' });
+  it('shows a failed read as the error row: the error icon and the host\'s words, the reason in its tooltip', () => {
+    show({ kind: 'error', label: 'Failed to load: disk gone', reason: 'disk gone' });
 
     const row = screen.getByText('Failed to load: disk gone');
     expect(row).toHaveAttribute('title', 'disk gone');

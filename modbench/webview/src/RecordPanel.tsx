@@ -145,7 +145,7 @@ export function RecordPanel({ client }: Readonly<{ client: RecordPanelClient }>)
       if (read !== latestRead.current) return;
       setMessage(loaded.message);
       if (!loaded.ok) {
-        setError(loaded.reason);
+        setError(loaded.error);
         return;
       }
       setFormKey(fk);
@@ -316,7 +316,7 @@ export function RecordPanel({ client }: Readonly<{ client: RecordPanelClient }>)
   if (!result) {
     return (
       <div style={{ ...containerStyle, color: error ? 'var(--vscode-errorForeground, #f44)' : fg }}>
-        {error && `Failed to load: ${error}`}
+        {error}
         <LateBar late={mayBeLate} />
       </div>
     );

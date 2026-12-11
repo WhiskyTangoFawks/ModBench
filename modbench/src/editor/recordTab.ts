@@ -3,8 +3,8 @@ import { EXTENSION_TO_WEBVIEW, type ExtensionToWebview, type ViewState } from '.
 import type { RecordCopy } from '../wire/recordCopy';
 import { samePluginAddress, type PluginAddress } from '../wire/pluginAddress';
 import type { FocusedCellContext } from '../wire/messages';
-import { lastGoodReadMessage } from '../wire/reasons';
-import { readStateOf } from '../ports/readState';
+import { readStateOf, type ReadState } from '../ports/readState';
+import { readsMessage } from '../drivingLib/readStateShown';
 import { pageListening } from '../drivingLib/pageListening';
 
 export type TabPanel = Pick<vscode.WebviewPanel, 'title' | 'active' | 'viewColumn' | 'onDidDispose'> & {
@@ -39,7 +39,7 @@ export class RecordTab {
   // The reads answered so far, from 0: a read that fails before any lands has no last good read.
   private sequence = 0;
   private shownIncomplete = false;
-  private heldReasons: readonly string[] = [];
+  private heldReads: readonly ReadState[] = [];
   private readonly owned: vscode.Disposable[] = [];
   // A tab's page listens once it asks its first read.
   private readonly page = pageListening();
@@ -157,10 +157,10 @@ export class RecordTab {
 
   /** The tab's read of `formKey` is answered: it shows that record from now on, and `columns`
    *  beside it. Reading a chain's last key ends every move in it, back to the key the tab last read. */
-  answered(formKey: string, columns: readonly RecordCopy[], comparisonComplete: boolean, reasons: readonly string[]): void {
+  answered(formKey: string, columns: readonly RecordCopy[], comparisonComplete: boolean, reads: readonly ReadState[]): void {
     this.columnsRead = columns;
     this.shownIncomplete = !comparisonComplete;
-    this.heldReasons = reasons;
+    this.heldReads = reads;
     this.sequence += 1;
     const answeredAt = ++this.clock;
     let ended = this.moves.filter(move => move.readAnsweredAt === undefined && move.to === formKey);
@@ -172,11 +172,11 @@ export class RecordTab {
     }
   }
 
-  /** The words above the grid for a read that failed with `reason`: the last good read's, once a read has
+  /** A read that failed with `reason`: its state, and the words above the grid, the last good read's once a read has
    *  landed (common.md, States, story 6); none before that, where the reason itself replaces the grid. */
-  lastGoodReadWhenFailed(reason: string): string | undefined {
+  whenFailed(reason: string): { state: ReadState; message: string | undefined } {
     const state = readStateOf({ sequence: this.sequence, readFailure: reason, mayBeLate: false });
-    return state.kind === 'failedLater' ? lastGoodReadMessage([state.reason, ...this.heldReasons]) : undefined;
+    return { state, message: readsMessage({ withRows: [state, ...this.heldReads] }) };
   }
 
   /** An edit moved the plugin's record from `from` to `to`, which the tab shows: it reads `to` once

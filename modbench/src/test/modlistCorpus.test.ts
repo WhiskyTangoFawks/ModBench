@@ -156,6 +156,15 @@ describe('modlist.txt corpus — every entry mutation touches the files it names
     expect(sets).toEqual([]);
   });
 
+  it('deleteSeparators drops the separator\'s line in every profile, so no profile\'s mod sync brings it back', async () => {
+    const SECONDARY = 'profiles/Secondary/modlist.txt';
+    await appendFile(join(dir, SECONDARY), '-Unassigned (Modlist Development)_separator\n');
+
+    await modCommands(adapterOver(dir)).deleteSeparators(['Unassigned (Modlist Development)'], trashFake().trash);
+
+    expect((await snapshotTree(dir)).get(SECONDARY)?.toString()).not.toContain('Unassigned (Modlist Development)');
+  });
+
   it('deleteSeparators removes the line and trashes the folder, and its mods stay where they are', async () => {
     const SEPARATOR_META = 'mods/Unassigned (Modlist Development)_separator/meta.ini';
     const { trash, sets } = trashFake();
@@ -187,25 +196,33 @@ describe('modlist.txt corpus — every entry mutation touches the files it names
     expect(entry?.enabled).toBe(false);
   });
 
-  it('syncMods adds and drops lines against the folders on disk, touching only modlist.txt', async () => {
+  it('syncMods adds and drops mod lines against the folders on disk, and makes a separator\'s missing folder, keeping its line', async () => {
     const before = await snapshotTree(dir);
     const outcome = await modSyncOver(adapterOver(dir))();
     const after = await snapshotTree(dir);
     assertOnlyChanged(before, after, new Set([MODLIST]));
 
     expect(outcome).toEqual({
-      applied: true, added: ['DragIn Manual Extract'],
-      dropped: ['[NODELETE] Radfall', 'Radfall - All-In-One Survival Overhaul (separator)'],
+      applied: true, added: ['DragIn Manual Extract'], dropped: ['[NODELETE] Radfall'], made: ['Radfall - All-In-One Survival Overhaul'], kept: [],
     });
     expect(after.has('mods/DragIn Manual Extract/textures/dummy.dds')).toBe(true);
     expect((await readModlistEntries(dir)).map((e) => e.name)).toContain('DragIn Manual Extract');
+    expect(await separatorNames(dir)).toContain('Radfall - All-In-One Survival Overhaul');
+    expect(await modFolderNames(dir)).toContain('Radfall - All-In-One Survival Overhaul_separator');
+  });
+
+  it('syncMods keeps, and names, a separator line whose name MO2 gives no folder', async () => {
+    await appendFile(join(dir, MODLIST), '-Two  Spaces_separator\r\n');
+    const outcome = await modSyncOver(adapterOver(dir))();
+
+    expect(outcome).toMatchObject({ applied: true, kept: ['Two  Spaces'] });
   });
 
   it('syncMods reports a missing mod its file repeats once', async () => {
     await appendFile(join(dir, MODLIST), '+[NODELETE] Radfall\r\n');
     const outcome = await modSyncOver(adapterOver(dir))();
 
-    expect(outcome).toMatchObject({ applied: true, dropped: ['[NODELETE] Radfall', 'Radfall - All-In-One Survival Overhaul (separator)'] });
+    expect(outcome).toMatchObject({ applied: true, dropped: ['[NODELETE] Radfall'] });
   });
 });
 

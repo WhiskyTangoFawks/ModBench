@@ -8,10 +8,10 @@ import { modNameOf } from '../instanceLoader/modName';
 import { TOUCHING_READ } from '../instanceLoader/filesChanged';
 import { fileOrderConflictOf, modOrigin, OVERWRITE_LABEL, RUNTIME_OUTPUT } from '../instanceLoader/fileConflictIndex';
 import { modEntryOf, originsTouched } from './originsTouched';
-import { instanceMessages, MESSAGE_READS, type InstanceOf, type ModGroup, type ModGroups, type Told } from '../instanceLoader/instance';
+import { MESSAGE_READS, type InstanceOf, type ModGroup, type ModGroups, type Told } from '../instanceLoader/instance';
 import { gameFolderFileOver, unreadableArchiveReason } from './modFileStates';
 import { firstReadOf, type FirstRead } from '../drivingLib/instanceFirstRead';
-import { rowsOf } from '../drivingLib/readStateShown';
+import { instanceMessage, rowsOf } from '../drivingLib/readStateShown';
 import { hasLanded, readStateOf } from '../ports/readState';
 import { ErrorNode } from '../drivingLib/errorNode';
 import { messageLine } from '../drivingLib/messageLine';
@@ -52,7 +52,7 @@ interface ModListProviderOptions {
    *  overwrite/ file count. */
   instance: TreeInstance;
   /** Each mod's status against its manifest, as Mod status derives it. */
-  statuses: Pick<ModStatuses, 'of' | 'lastGoodReasons' | 'onDidChange'>;
+  statuses: Pick<ModStatuses, 'of' | 'readStates' | 'onDidChange'>;
   /** The rows the view shows open. */
   open: OpenRows;
   /** Says why a drop cannot land. */
@@ -332,7 +332,7 @@ export class ModListProvider
   }
 
   standingMessage(): string | undefined {
-    return messageLine(...instanceMessages(this.instance, this.instanceValue.holdsRepository ? this.statuses.lastGoodReasons() : []));
+    return instanceMessage(this.instance, { withoutRows: this.statuses.readStates() });
   }
 
   // No stable API names the focused row. VS Code appends the row a click selects to the selection

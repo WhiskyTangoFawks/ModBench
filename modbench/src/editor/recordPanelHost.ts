@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import type { MEditClient } from '../client';
 import { samePluginAddress } from '../wire/pluginAddress';
 import { showWebviewPage } from '../drivingLib/webviewPage';
+import { failedToLoad } from '../drivingLib/readStateShown';
 import { routeRecordPanelMessage, routerDepsForTab, type SharedRecordPanelDeps, type TabDocument } from './recordPanelMessageRouter';
 import type { EditAddress, RecordTab } from './recordTab';
 import type { RecordTabs } from './recordTabs';
@@ -20,6 +21,7 @@ import { EXTENSION_TO_WEBVIEW, WEBVIEW_TO_EXTENSION, parseWebviewToExtension, ty
 import type { RecordPageGlobals } from '../wire/recordPage';
 import { WEBVIEW_SCRIPTS } from '../wire/webviewPages';
 import { failureReason, isReadFailed, localFailure, type ReadFailed } from '../wire/readFailed';
+import { notReadYet } from './loadOrderComing';
 
 export const RECORD_VIEW_TYPE = 'modbench.record';
 
@@ -183,16 +185,16 @@ export class RecordEditorProvider implements vscode.CustomTextEditorProvider {
     const read = async (): Promise<void> => {
       const fail = (failure: ReadFailed): void => {
         if (!tab.awaitsRecord) return;
-        if (failure.failed === 'no-load-order' && this.deps.routerDeps.loadOrderComing()) {
+        if (notReadYet(failure, this.deps.routerDeps.loadOrderComing)) {
           if (shownReason !== undefined) showWebviewPage(panel.webview, this.deps.context.extensionUri, { script: WEBVIEW_SCRIPTS.RECORD_PANEL, globals: {} });
           shownReason = undefined;
           return;
         }
         const reason = failureReason(failure);
-        this.deps.routerDeps.failedReads.failed(fsPath, reason, () => { this.deps.routerDeps.channel.warn(`Failed to read ${fsPath}: ${reason}`); });
+        this.deps.routerDeps.failedReads.told(fsPath, fsPath, { kind: 'failedFirst', reason, late: false });
         if (reason === shownReason) return;
         shownReason = reason;
-        showWebviewPage(panel.webview, this.deps.context.extensionUri, { script: WEBVIEW_SCRIPTS.RECORD_PANEL, globals: { mEditLoadError: reason } satisfies RecordPageGlobals });
+        showWebviewPage(panel.webview, this.deps.context.extensionUri, { script: WEBVIEW_SCRIPTS.RECORD_PANEL, globals: { mEditLoadError: failedToLoad(reason) } satisfies RecordPageGlobals });
       };
       try {
         const record = await this.deps.client.getRecordOfFile(fsPath);
@@ -201,7 +203,7 @@ export class RecordEditorProvider implements vscode.CustomTextEditorProvider {
           fail(record);
           return;
         }
-        this.deps.routerDeps.failedReads.landed(fsPath);
+        this.deps.routerDeps.failedReads.told(fsPath, fsPath, { kind: 'landed', late: false });
         if (record === null) {
           await this.reopenAsText(tab);
           return;

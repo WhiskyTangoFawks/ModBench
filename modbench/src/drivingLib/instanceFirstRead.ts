@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import type { Instance } from '../instanceLoader/instance';
 import { readStateOf } from '../ports/readState';
+import type { FailedReadLog } from '../ports/failedReadLog';
 
 // A view's viewsWelcome reads it, so it stays unset until the first value lands.
 const INSTANCE_READ_KEY = 'modbench.instanceRead';
@@ -33,4 +34,12 @@ export function markFirstReadLanded(instance: Pick<Instance, 'subscribe'>): vsco
     void vscode.commands.executeCommand('setContext', INSTANCE_READ_KEY, true);
   }, {});
   return subscription;
+}
+
+/** The instance's read in the Output (common.md, States, stories 2 and 6). */
+export function tellInstanceRead(instance: Pick<Instance, 'sequence' | 'readFailure' | 'mayBeLate' | 'subscribe' | 'onReadFailure'>, failedReads: FailedReadLog): vscode.Disposable {
+  const tell = () => { failedReads.told('instance', 'the instance', readStateOf(instance)); };
+  tell();
+  const subscriptions = [instance.subscribe(tell, {}), instance.onReadFailure(tell)];
+  return { dispose: () => { for (const subscription of subscriptions) subscription.dispose(); } };
 }

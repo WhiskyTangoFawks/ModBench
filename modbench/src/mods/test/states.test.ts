@@ -66,12 +66,13 @@ describe('what the view says of itself', () => {
 describe('the Mods view\'s message line (common.md, States, story 6)', () => {
   it('says the last good read once, naming the instance\'s failed read and each mod status that could not be read', async () => {
     const statuses = new HeldModStatuses();
+    statuses.answer([status('A')]);
     statuses.answer([status('A', { unreadable: 'bad JSON' })]);
     const { view, instance } = modsViewOn({ value: valueOf([modEntry('A')], { holdsRepository: true }), statuses });
 
     instance.fail('EACCES modlist.txt');
 
-    await settled(() => { expect(view.message).toBe('Showing the last good read: EACCES modlist.txt; the status of "A" could not be read: bad JSON.'); });
+    await settled(() => { expect(view.message).toBe('Showing the last good read: EACCES modlist.txt; the status of "A": bad JSON.'); });
   });
 });
 
@@ -99,7 +100,7 @@ describe('the Mods view says when the list is empty', () => {
     const instance = new FakeInstance(listing([]), SEQUENCE_NOT_READ_YET);
     const outcomes = [
       { applied: false as const, refusal: '/instance/mods does not exist' },
-      { applied: true as const, added: [], dropped: [] },
+      { applied: true as const, added: [], dropped: [], made: [], kept: [] },
     ];
     let run = 0;
     const modSync = modSyncAnswering(() => Promise.resolve(present(outcomes[run++], 'an outcome for this run')));
@@ -124,7 +125,7 @@ describe('the Mods view says when the list is empty', () => {
     await modSync.run();
     await settled(() => { expect(view.message).toBe(`${NO_MODS} modlist.txt is not synced: /instance/mods does not exist.`); });
 
-    expect(mods.standingLines()).toEqual(['modlist.txt is not synced: /instance/mods does not exist.']);
+    expect(mods.standing().lines).toEqual(['modlist.txt is not synced: /instance/mods does not exist.']);
   });
 
   it('the empty list\'s message names the overflow\'s titles of install and create empty mod', async () => {

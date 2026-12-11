@@ -10,14 +10,14 @@ import { FakeInstance } from '../../test/support/fakeInstance';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { present } from '../../ports/present';
 import { fired } from './agentVscode';
-import { NO_STANDING, TOO_LARGE, VALUE, call, clientOf, inAgentTests, inGestureTests, served, statusRead } from './agentScene';
+import { NO_STANDING, TOO_LARGE, VALUE, call, clientOf, inAgentTests, inGestureTests, pluginsRead, served, statusRead } from './agentScene';
 
 inAgentTests();
 
 describe('the agent server, given an instance value', () => {
   describe('when the record index may be late', () => {
-    const LATE_LINE = 'The record index may be late: this answer may predate a write.';
-    const RECORD_INDEX_TOOLS = ['list_problems', 'select_rows', 'read_record', 'resolve_names', 'find_definition', 'list_references'];
+    const LATE_LINE = 'The record index may be late: this answer may predate a change.';
+    const RECORD_INDEX_TOOLS = ['list_problems', 'select_rows', 'read_record', 'resolve_names', 'find_definition', 'list_references', 'list_plugins', 'list_sorting_rules'];
     const blocksOf = async (client: Client, tool = 'list_problems') => CallToolResultSchema.parse(await client.callTool({ name: tool, arguments: {} })).content
       .map((block) => (block.type === 'text' ? block.text : ''));
     const lateMEdit = () => {
@@ -43,20 +43,16 @@ describe('the agent server, given an instance value', () => {
       expect(await blocksOf(client, tool)).toContain(LATE_LINE);
     });
 
-    it.each(RECORD_INDEX_TOOLS)('%s says it once while mEdit indexes: in the mEdit line, with the count', async (tool) => {
-      const INDEXING = 'mEdit is Indexing (3 of 10 plugins)';
+    it.each(RECORD_INDEX_TOOLS)('%s says it while mEdit indexes, and never the status bar\'s words', async (tool) => {
       const mEdit = new InMemoryMEditClient();
       mEdit.setStatus('running');
       mEdit.setProgress({ done: 3, total: 10, version: 1, settled: false });
-      const { client } = await clientOf(new FakeInstance(VALUE), mEdit, undefined, { ...NO_STANDING, mEdit: () => [INDEXING] });
+      const { client } = await clientOf(new FakeInstance(VALUE), mEdit);
 
-      const blocks = await blocksOf(client, tool);
-
-      expect(blocks).toContain(INDEXING);
-      expect(blocks).not.toContain(LATE_LINE);
+      expect((await blocksOf(client, tool)).slice(1)).toEqual([LATE_LINE]);
     });
 
-    it.each(['list_plugins', 'list_sorting_rules', 'list_mods'])('%s, which reads no record index, says nothing of it', async (tool) => {
+    it.each(['list_mods', 'list_profiles'])('%s, which reads no record index, says nothing of it', async (tool) => {
       const { client } = await clientOf(new FakeInstance(VALUE), lateMEdit());
 
       expect(await blocksOf(client, tool)).not.toContain(LATE_LINE);
@@ -80,8 +76,8 @@ describe('the agent server, given an instance value', () => {
 
   describe('the standing lines it answers beside', () => {
     const EVERY_SOURCE = {
-      mEdit: () => ['mEdit is Running'], plugins: () => ['plugins read failed'], sortingRules: () => ['No masterlist'],
-      modList: () => ['modlist.txt is not synced'], sourceLanguage: () => ['a source problem'], unsavedSource: () => ['the unsaved plugin source was not taken'],
+      plugins: () => ({ lines: ['the game folder was not found'] }), sortingRules: () => ({ lines: ['No masterlist'] }),
+      modList: () => ({ lines: ['modlist.txt is not synced'] }), sourceLanguage: () => ({ lines: ['a source problem'] }), unsavedSource: () => ({ lines: ['the unsaved plugin source was not taken'] }),
     };
     const LAST_GOOD_READ = 'Showing the last good read: the modlist is unreadable';
     const blocksOf = async (client: Awaited<ReturnType<typeof clientOf>>['client'], tool: string) =>
@@ -91,7 +87,7 @@ describe('the agent server, given an instance value', () => {
       let said = ['modlist.txt is not synced'];
       const instance = new FakeInstance(VALUE);
       instance.fail('the modlist is unreadable');
-      const { client } = await clientOf(instance, undefined, undefined, { ...NO_STANDING, modList: () => said });
+      const { client } = await clientOf(instance, undefined, undefined, { ...NO_STANDING, modList: () => ({ lines: said }) });
 
       expect(await blocksOf(client, 'list_mods')).toEqual([LAST_GOOD_READ, 'modlist.txt is not synced']);
 
@@ -108,11 +104,11 @@ describe('the agent server, given an instance value', () => {
     });
 
     it.each([
-      ['list_plugins', ['mEdit is Running', 'plugins read failed', 'No masterlist']],
-      ['list_sorting_rules', ['mEdit is Running', 'plugins read failed', 'No masterlist']],
-      ['list_problems', ['mEdit is Running', 'No masterlist', 'a source problem']],
-      ['read_record', ['mEdit is Running', 'plugins read failed', 'the unsaved plugin source was not taken']],
-      ['select_rows', ['mEdit is Running', 'plugins read failed', 'the unsaved plugin source was not taken']],
+      ['list_plugins', ['the game folder was not found', 'No masterlist']],
+      ['list_sorting_rules', ['the game folder was not found', 'No masterlist']],
+      ['list_problems', ['No masterlist', 'a source problem']],
+      ['read_record', ['the game folder was not found', 'the unsaved plugin source was not taken']],
+      ['select_rows', ['the game folder was not found', 'the unsaved plugin source was not taken']],
     ])('reach %s with its own sources, instance lines first', async (tool, own) => {
       const instance = new FakeInstance(VALUE);
       instance.fail('the modlist is unreadable');
@@ -124,18 +120,58 @@ describe('the agent server, given an instance value', () => {
     it('say the last good read once, naming the instance\'s failed read and each mod status that could not be read', async () => {
       const instance = new FakeInstance({ ...VALUE, holdsRepository: true });
       instance.fail('the modlist is unreadable');
-      statusRead.lastGood = ['the status of "A" could not be read: bad JSON.'];
+      statusRead.states = [{ kind: 'failedLater', reason: 'the status of "A" could not be read: bad JSON.', late: false }];
       const { client } = await clientOf(instance);
 
       expect(await blocksOf(client, 'list_mods')).toEqual(['Showing the last good read: the modlist is unreadable; the status of "A" could not be read: bad JSON.']);
     });
 
+    it('say the mod statuses failed to load when their first read failed', async () => {
+      statusRead.states = [{ kind: 'failedFirst', reason: 'the mod statuses: git is gone.', late: false }];
+      const { client } = await clientOf(new FakeInstance(VALUE));
+
+      expect(await blocksOf(client, 'list_mods')).toEqual(['Failed to load: the mod statuses: git is gone.']);
+    });
+
     it('say a line two sources raise once', async () => {
       const instance = new FakeInstance(VALUE);
       instance.fail('the modlist is unreadable');
-      const { client } = await clientOf(instance, undefined, undefined, { ...NO_STANDING, modList: () => [LAST_GOOD_READ] });
+      const { client } = await clientOf(instance, undefined, undefined, { ...NO_STANDING, modList: () => ({ lines: [LAST_GOOD_READ] }) });
 
       expect(await blocksOf(client, 'list_mods')).toEqual([LAST_GOOD_READ]);
+    });
+
+    describe('the Plugins view\'s reads', () => {
+      const failedReads = () => {
+        pluginsRead.withRows = [
+          { kind: 'failedLater', reason: '"A.esp" (M): bad', late: false },
+          { kind: 'failedFirst', reason: '"B.esp" (M): RACE parse', late: false },
+        ];
+        pluginsRead.withoutRows = [{ kind: 'landed', late: false }, { kind: 'failedFirst', reason: 'the malformed-plugin scan: 503', late: false }];
+        const instance = new FakeInstance(VALUE);
+        instance.fail('the modlist is unreadable');
+        return instance;
+      };
+
+      it.each(['list_plugins', 'list_sorting_rules', 'read_record', 'select_rows'])('reach %s in one line with the instance\'s, as the view\'s message line says them', async (tool) => {
+        const { client } = await clientOf(failedReads());
+
+        expect(await blocksOf(client, tool)).toEqual(['Showing the last good read: the modlist is unreadable; "A.esp" (M): bad. Failed to load: the malformed-plugin scan: 503']);
+      });
+
+      it.each(['list_mods', 'list_problems'])('stay out of %s, which reads no plugins', async (tool) => {
+        const { client } = await clientOf(failedReads());
+
+        expect(await blocksOf(client, tool)).toEqual([LAST_GOOD_READ]);
+      });
+    });
+
+    it.each(['list_mods', 'list_plugins', 'read_record', 'list_problems'])('say on %s that the instance may be late while it may be', async (tool) => {
+      const instance = new FakeInstance(VALUE);
+      instance.setMayBeLate(true);
+      const { client } = await clientOf(instance);
+
+      expect(await blocksOf(client, tool)).toEqual(['The instance may be late: this answer may predate a change to its files.']);
     });
   });
 

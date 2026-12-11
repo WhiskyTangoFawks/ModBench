@@ -21,6 +21,8 @@ import { recordingReporter, scriptedDialog, type RecordingReporter } from './sur
 import { pluginArgumentOf } from '../../drivingLib/argument';
 import { pluginAddressKey } from '../../wire/pluginAddress';
 import { host, ThemeIcon } from './vscodeHost';
+import { failedReadLog } from '../../ports/failedReadLog';
+import { failedReadLine } from '../../drivingLib/readStateShown';
 
 type Deps = Parameters<typeof createPlugins>[0];
 type InstanceDeps = Parameters<ReturnType<typeof createPlugins>['onInstance']>[0];
@@ -70,7 +72,7 @@ export function pluginsOver({
     show: () => { revealed += 1; },
   };
   const plugins = createPlugins({
-    client, facts: instance, channel, reporterFor, registerRepositories: () => Promise.resolve(), ask: scriptedDialog(),
+    client, facts: instance, channel, reporterFor, failedReads: failedReadLog(failedReadLine(reporterFor('read'))), registerRepositories: () => Promise.resolve(), ask: scriptedDialog(),
     sourceEditing: { applyWorkspaceChanges: () => Promise.resolve(), oneAtATime: (job) => job(), refreshSourceControlFor: () => undefined },
     ...over,
   });
@@ -112,7 +114,7 @@ export async function pluginsIndexedOver(plugins: readonly IndexedPlugin[], { va
     }),
   });
   holdsLoadOrder(client, { indexed: plugins.map(({ name, origin }) => ({ name, origin })) });
-  await settled(() => { if (made.plugins.standing.mEdit().length > 0) throw new Error('mEdit is not Ready'); });
+  await settled(() => { if (!mEditIsReady()) throw new Error('mEdit is not Ready'); });
   return { ...made, fake, row: await made.pluginRows() };
 }
 
@@ -133,6 +135,9 @@ interface Told { indexed?: readonly PluginAddress[] }
 interface Reconcile extends Told { diagnoses?: PluginDiagnosisReport[] | ReadFailed }
 
 /** Settles once the answers the fakes already hold have landed. */
+/** The status bar says Ready: the snapshot is indexed. */
+export const mEditIsReady = (): boolean => host.statusBarItems.at(-1)?.text.startsWith('$(check)') === true;
+
 export const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 /** An answer the test lands when it chooses. */

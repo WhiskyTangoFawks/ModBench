@@ -56,7 +56,7 @@ describe('mod sync on the instance', () => {
         started();
         await released;
         order.push('written');
-        return { applied: true, added: [], dropped: [] };
+        return { applied: true, added: [], dropped: [], made: [], kept: [] };
       },
     });
 
@@ -72,7 +72,7 @@ describe('mod sync on the instance', () => {
 
   it('never runs a sync that waited for a change and was disposed meanwhile', async () => {
     const instance = instanceOver();
-    const syncMods = vi.fn(() => Promise.resolve({ applied: true as const, added: [], dropped: [] }));
+    const syncMods = vi.fn(() => Promise.resolve({ applied: true as const, added: [], dropped: [], made: [], kept: [] }));
     const syncing = modSyncOn({ instance, channel: { error: () => undefined, info: () => undefined }, syncMods });
     await instance.refresh();
     syncMods.mockClear();
@@ -91,7 +91,7 @@ describe('mod sync on the instance', () => {
     let runs = 0;
     const { modSync } = modSyncOn({
       instance, channel: { error: () => undefined, info: () => undefined },
-      syncMods: () => Promise.resolve(++runs === 1 ? { applied: false, refusal: 'EBUSY' } : { applied: true, added: [], dropped: [] }),
+      syncMods: () => Promise.resolve(++runs === 1 ? { applied: false, refusal: 'EBUSY' } : { applied: true, added: [], dropped: [], made: [], kept: [] }),
     });
 
     for (let read = 0; read < 3; read++) {

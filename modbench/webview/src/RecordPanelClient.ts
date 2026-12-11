@@ -3,7 +3,7 @@ import { columnKey, copyColumnKey } from '../../src/wire/columnKey';
 import { pluginAddressOf, samePluginAddress } from '../../src/wire/pluginAddress';
 import { pageGlobals, requestRecordLoad } from './nativeBridge';
 import { tabState } from './vscode';
-import { isColumnCopies, type ColumnStatus, type ModRepository } from '../../src/wire/messages';
+import { isColumnCopies, type ColumnStatus, type ModRepository, type RecordLoadAnswer } from '../../src/wire/messages';
 import type { RecordCopy } from '../../src/wire/recordCopy';
 import { pluginCanBeEdited } from '../../src/wire/pluginEditable';
 
@@ -12,7 +12,7 @@ import { pluginCanBeEdited } from '../../src/wire/pluginEditable';
 // slice of state untouched.
 type LoadResult =
   | (LoadedPanel & PanelRead)
-  | { ok: false; reason: string; message?: string };
+  | Extract<RecordLoadAnswer, { ok: false }>;
 
 // Null is records held by no plugin at all, which `gone` names (editor.md, States, story 4).
 type PanelRead =
@@ -64,7 +64,7 @@ export function createRecordPanelClient(): RecordPanelClient {
     showColumns: keepColumns,
     async load(formKey) {
       const answer = await requestRecordLoad(formKey, keptColumns() ?? []);
-      if (!answer.ok) return { ok: false, reason: answer.reason, message: answer.message };
+      if (!answer.ok) return { ok: false, error: answer.error, message: answer.message };
       // Keyed by compound identity (ADR-0012), so one origin's mutability never wins for another
       // origin's plugin of the same filename.
       const pluginList = answer.plugins;

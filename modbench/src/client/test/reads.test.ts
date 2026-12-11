@@ -17,14 +17,23 @@ describe('HttpMEditClient — a read the request never reaches mEdit with', () =
 });
 
 describe('HttpMEditClient — a read before mEdit has started', () => {
-  it('fails as unreachable, and files the reason in the log alone', async () => {
+  it('fails as not started, which no surface shows as a failure (common.md, States, story 1), and files the reason in the log alone', async () => {
     const log = leveledLog();
     const fetch = vi.fn();
     const client = createMEditClient({ listenerThrows: IGNORED_THROWS, backendLog: fakeLogChannel(), scriptsFolder: '/ext/scripts', fetch, log });
 
-    await expect(client.getPlugins()).resolves.toEqual({ failed: 'unreachable' });
+    await expect(client.getPlugins()).resolves.toEqual({ failed: 'not-started' });
     expect(fetch).not.toHaveBeenCalled();
-    expect(log.lines.error).toEqual([expect.stringContaining('mEdit has not started')]);
+    expect([log.lines.info, log.lines.error]).toEqual([[expect.stringContaining('mEdit has not started')], []]);
+  });
+
+  it('fails as unreachable once mEdit stopped, an error in the log', async () => {
+    const log = leveledLog();
+    const client = createMEditClient({ listenerThrows: IGNORED_THROWS, backendLog: fakeLogChannel(), scriptsFolder: '/ext/scripts', fetch: vi.fn(), log });
+    await client.stop();
+
+    await expect(client.getPlugins()).resolves.toEqual({ failed: 'unreachable' });
+    expect(log.lines.error).toEqual([expect.stringContaining('mEdit is not running')]);
   });
 });
 

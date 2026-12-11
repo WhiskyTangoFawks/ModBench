@@ -344,9 +344,8 @@ export type InstallOutcome =
   | { readonly landed: true; readonly fomod?: FomodLanded }
   | { readonly landed: false; readonly cancelled?: true };
 
-/** Names match as the manager matches them. An entry added at the winning end is disabled. A
- *  separator added is enabled and gets its folder, after its `anchor` mod or before the
- *  first mod of its `anchor` separator's group. */
+/** Names match as the manager matches them. An entry added at the winning end is disabled. A separator added is enabled
+ *  with its folder, after its `anchor` mod or before its `anchor` separator's group. `makeSeparatorFolder` leaves the line. */
 export type ModOrderChange =
   | { readonly kind: 'enable'; readonly mod: string; readonly enabled: boolean }
   | { readonly kind: 'moveMods'; readonly mods: readonly string[]; readonly place: MovePlace; readonly end: OrderEnd }
@@ -361,7 +360,8 @@ export type ModOrderChange =
   | { readonly kind: 'renameSeparator'; readonly from: string; readonly to: string }
   | { readonly kind: 'renameMod'; readonly from: string; readonly to: string }
   | { readonly kind: 'dropMod'; readonly mod: string }
-  | { readonly kind: 'dropSeparator'; readonly separator: string };
+  | { readonly kind: 'dropSeparator'; readonly separator: string }
+  | { readonly kind: 'makeSeparatorFolder'; readonly separator: string };
 
 /** Plugin names compare as ADR-0012 says. A plugin added is
  *  disabled and lands at the winning end; a move lands its plugins, in their own order, at
@@ -944,6 +944,8 @@ export interface InstanceAdapter extends DataFileReads {
   moveIntoOverwrite(moves: readonly { readonly from: string; readonly relativePath: string }[]): Promise<string | undefined>;
   /** How the manager matches an entry's name; two entries with one key are one name to it. */
   entryKey(entry: EntryRef): string;
+  /** Whether the manager gives a separator of this name a folder. */
+  separatorGetsFolder(separator: string): boolean;
   /** The mark the manager reads as excluded. */
   readonly exclusionMark: string;
   /** Whether the origin's folder, or the game's Data folder, holds a file at `relativePath` now on disk, each name

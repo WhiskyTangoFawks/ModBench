@@ -1,5 +1,3 @@
-import { lastGoodReadMessage } from '../wire/reasons';
-import { readStateOf } from '../ports/readState';
 import type { Log } from '../ports/log';
 import { FileConflictLookup, NO_GAME_FOLDER_ARCHIVED, type GameFolderArchived, type FileWinners, type StackedCopies } from './fileConflictIndex';
 import {
@@ -225,7 +223,7 @@ export type InstanceView = Pick<Instance, 'value' | 'sequence' | 'readFailure' |
 /** The Instance as a subscriber that reads the facts `K` sees it. */
 export type InstanceOf<K extends keyof InstanceValue> = Omit<InstanceView, 'value'> & { readonly value: Pick<InstanceValue, K> };
 
-/** The facts the message line reads (`instanceMessages`). */
+/** The facts the message line reads (`managerRunningMessage`). */
 export const MESSAGE_READS = { managerRunning: true, managerNames: true } as const;
 
 const cannotTellRunning = (manager: string, reason: string): string => `Cannot tell whether ${manager} is running: ${reason}.`;
@@ -251,15 +249,6 @@ function programVersionFailures(versions: ProgramVersions): string[] {
 export function managerRunningMessage({ managerRunning, managerNames: { manager } }: Pick<InstanceValue, keyof typeof MESSAGE_READS>): string | undefined {
   if (managerRunning.kind === 'unknown') return cannotTellRunning(manager, managerRunning.reason);
   return managerRunning.kind === 'running' ? `${manager} is running, and overwrites your changes when it launches a program or exits.` : undefined;
-}
-
-/** What every view of the instance says on its message line (common.md, States), in order: the mod manager running
- *  (story 8), and a read that failed after rows landed (story 6), with the view's own `lastGood` reasons. */
-export function instanceMessages(
-  view: Pick<InstanceOf<keyof typeof MESSAGE_READS>, 'value' | 'sequence' | 'readFailure' | 'mayBeLate'>, lastGood: readonly string[] = [],
-): (string | undefined)[] {
-  const state = readStateOf(view);
-  return [managerRunningMessage(view.value), lastGoodReadMessage([...state.kind === 'failedLater' ? [state.reason] : [], ...lastGood])];
 }
 
 interface Workspace {
@@ -580,8 +569,6 @@ export class Instance implements Subscription {
     } catch (err) {
       this.setLate(this.heardSinceRun());
       const failure = errorMessage(err);
-      // One line per reason: the failure is held until a read lands, so the same failure again is not new.
-      if (failure !== this.failure) this.options.log.error(`[instance] Failed to read the instance: ${failure}`);
       this.failure = failure;
       this.unread = { named: new Set(run.named), disk: run.disk };
       return { settled: this.notify(this.failureListeners, 'read-failure', (listener) => listener()), failed: new Error(failure) };

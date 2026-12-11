@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ProgramVersions } from '../../instanceAdapter/instanceAdapter';
 import { modFoldersIn, modFoldersOf, readingFixture, repositoriesOf } from '../../test/support/fakeInstanceAdapter';
-import { instanceMessages } from '../instance';
+import { managerRunningMessage } from '../instance';
 import { disposeLoaded, loader } from './loader';
 import { GAME_FOLDER, GAME_FOUND, PATCH, filesOfMod, inDataFolder, mod, separator } from './instanceScene';
 
@@ -73,24 +73,16 @@ describe('Instance — the value', () => {
     expect(instance.value.holdsRepository).toBe(true);
   });
 
-  it('says on the message line that the mod manager overwrites the user\'s changes while it runs, before the last good read, and nothing once it stops', async () => {
+  it('says on the message line that the mod manager overwrites the user\'s changes while it runs, and nothing once it stops', async () => {
     const { instance, fake } = loader({ managerRunning: { kind: 'running' } });
-    const beforeRead = instanceMessages(instance);
+    const beforeRead = managerRunningMessage(instance.value);
     await instance.refresh();
-    const running = instanceMessages(instance);
-    fake.failReading('EACCES modlist.txt');
-    await instance.refresh();
-    const beside = instanceMessages(instance);
-    fake.failReading(undefined);
+    const running = managerRunningMessage(instance.value);
     fake.read({ managerRunning: { kind: 'notRunning' } });
     await instance.refresh();
 
-    const warning = 'Fake manager is running, and overwrites your changes when it launches a program or exits.';
-    expect([beforeRead, running, beside, instanceMessages(instance)]).toEqual([
-      [undefined, undefined],
-      [warning, undefined],
-      [warning, 'Showing the last good read: EACCES modlist.txt'],
-      [undefined, undefined],
+    expect([beforeRead, running, managerRunningMessage(instance.value)]).toEqual([
+      undefined, 'Fake manager is running, and overwrites your changes when it launches a program or exits.', undefined,
     ]);
   });
 
@@ -98,14 +90,14 @@ describe('Instance — the value', () => {
     const { instance, fake, warnings } = loader({ managerRunning: { kind: 'unknown', reason: 'tasklist exited with code 1' } });
     await instance.refresh();
     await instance.refresh();
-    const message = instanceMessages(instance);
+    const message = managerRunningMessage(instance.value);
     fake.read({ managerRunning: { kind: 'unknown', reason: 'tasklist timed out' } });
     await instance.refresh();
     await instance.refresh();
     fake.read({ managerRunning: { kind: 'notRunning' } });
     await instance.refresh();
 
-    expect([message, instanceMessages(instance)]).toEqual([['Cannot tell whether Fake manager is running: tasklist exited with code 1.', undefined], [undefined, undefined]]);
+    expect([message, managerRunningMessage(instance.value)]).toEqual(['Cannot tell whether Fake manager is running: tasklist exited with code 1.', undefined]);
     expect(warnings).toEqual([
       '[instance] Cannot tell whether Fake manager is running: tasklist exited with code 1.',
       '[instance] Cannot tell whether Fake manager is running: tasklist timed out.',

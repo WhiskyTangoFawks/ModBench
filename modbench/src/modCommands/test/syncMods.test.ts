@@ -11,16 +11,25 @@ describe('syncMods', () => {
   const folder = (name: string): EntryRef => ({ kind: 'mod', name });
   const sepFolder = (name: string): EntryRef => ({ kind: 'separator', name });
 
-  it('adds a line for a folder with none and drops each line whose folder is gone, in one write', async () => {
-    const run = syncing([mod('Kept'), mod('Gone Mod'), separator('Gone Sep')], [folder('Kept'), folder('Hand Extracted Mod')]);
+  it('adds a line for a folder with none, drops each mod line whose folder is gone, and makes the folder of each separator with none, in one write', async () => {
+    const run = syncing([mod('Kept'), mod('Gone Mod'), separator('Folderless Sep')], [folder('Kept'), folder('Hand Extracted Mod')]);
 
     const outcome = await sync(run);
 
-    expect(outcome).toEqual({ applied: true, added: ['Hand Extracted Mod'], dropped: ['Gone Mod', 'Gone Sep (separator)'] });
+    expect(outcome).toEqual({ applied: true, added: ['Hand Extracted Mod'], dropped: ['Gone Mod'], made: ['Folderless Sep'], kept: [] });
     expect(run.fake.calls).toEqual([orderWrite([
-      { kind: 'dropMod', mod: 'Gone Mod' }, { kind: 'dropSeparator', separator: 'Gone Sep' },
+      { kind: 'dropMod', mod: 'Gone Mod' }, { kind: 'makeSeparatorFolder', separator: 'Folderless Sep' },
       { kind: 'addAtWinningEnd', entry: { kind: 'mod', name: 'Hand Extracted Mod' } },
     ])]);
+  });
+
+  it('keeps, and names, a separator line whose name the manager gives no folder, making none', async () => {
+    const run = syncing([separator('Two  Spaces'), separator('Folderless Sep')], []);
+
+    const outcome = await sync(run);
+
+    expect(outcome).toEqual({ applied: true, added: [], dropped: [], made: ['Folderless Sep'], kept: ['Two  Spaces'] });
+    expect(run.fake.calls).toEqual([orderWrite([{ kind: 'makeSeparatorFolder', separator: 'Folderless Sep' }])]);
   });
 
   it('drops the line of a source mod whose folder is gone, though its repository is there', async () => {
@@ -30,7 +39,7 @@ describe('syncMods', () => {
 
     const outcome = await sync(run);
 
-    expect(outcome).toEqual({ applied: true, added: [], dropped: ['Source Mod'] });
+    expect(outcome).toEqual({ applied: true, added: [], dropped: ['Source Mod'], made: [], kept: [] });
   });
 
   it('writes the profile the mod manager selects', async () => {
@@ -44,7 +53,7 @@ describe('syncMods', () => {
   it('hands no change when every folder has a line and every mod line has a folder', async () => {
     const run = syncing([mod('A'), separator('B')], [folder('A'), sepFolder('B')]);
 
-    expect(await sync(run)).toEqual({ applied: true, added: [], dropped: [] });
+    expect(await sync(run)).toEqual({ applied: true, added: [], dropped: [], made: [], kept: [] });
     expect(run.fake.calls).toEqual([orderWrite([])]);
   });
 
@@ -53,7 +62,7 @@ describe('syncMods', () => {
 
     const outcome = await sync(run);
 
-    expect(outcome).toEqual({ applied: true, added: ['Alpha Mod', 'Orphan (separator)', 'Zeta Mod'], dropped: [] });
+    expect(outcome).toEqual({ applied: true, added: ['Alpha Mod', 'Orphan (separator)', 'Zeta Mod'], dropped: [], made: [], kept: [] });
     expect(run.fake.calls).toEqual([orderWrite([
       { kind: 'addAtWinningEnd', entry: { kind: 'mod', name: 'Zeta Mod' } },
       { kind: 'addAtWinningEnd', entry: { kind: 'separator', name: 'Orphan' } },

@@ -164,7 +164,7 @@ describe('a mod\'s conflict table, open in a tab', () => {
     instance.readFailure = 'ENOENT modlist.txt';
     const { panel, adapter } = await readyOn(instance);
 
-    expect([tablesOf(panel), adapter.stamped]).toEqual([[{ kind: 'error', reason: 'ENOENT modlist.txt' }], []]);
+    expect([tablesOf(panel), adapter.stamped]).toEqual([[{ kind: 'error', label: 'Failed to load: ENOENT modlist.txt', reason: 'ENOENT modlist.txt' }], []]);
   });
   it('follows the disk: each new instance value shows, until the tab closes', async () => {
     const instance = new FakeInstance(await shared());
@@ -304,8 +304,8 @@ describe('a mod\'s conflict table, open in a tab', () => {
 
       await settled(() => {
         expect([shownOn(panel), reporter.shownFailures, reporter.reports]).toEqual([
-          [{ type: CONFLICT_TABLE_SHOWN, table: { kind: 'error', reason: 'disk gone' }, late: false }],
-          [{ severity: 'error', message: 'Failed to read the copies of "High"\'s conflicts.', detail: 'disk gone' }],
+          [{ type: CONFLICT_TABLE_SHOWN, table: { kind: 'error', label: 'Failed to load: disk gone', reason: 'disk gone' }, late: false }],
+          [{ severity: 'error', message: 'Failed to load the copies of "High"\'s conflicts.', detail: 'disk gone' }],
           [],
         ]);
       });
@@ -316,6 +316,7 @@ describe('a mod\'s conflict table, open in a tab', () => {
       const opened = await readyOn(instance);
       const second = await openedOn(opened, 'High');
       second.receive(READY);
+      await settled(() => { expect(second.posted).not.toEqual([]); });
 
       opened.copies.stampFailure = 'disk gone';
       await publishedTo(instance, shared());

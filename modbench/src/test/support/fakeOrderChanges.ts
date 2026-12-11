@@ -31,6 +31,7 @@ function alreadyDone(order: readonly ModlistEntry[], change: ModOrderChange): bo
     case 'moveSeparators':
     case 'addSeparator':
     case 'renameSeparator':
+    case 'makeSeparatorFolder':
       return false;
   }
 }
@@ -61,8 +62,14 @@ function resolved(order: readonly ModlistEntry[], change: ModOrderChange): ModOr
     }
     case 'dropMod': return { ...change, mod: mod(change.mod) };
     case 'dropSeparator': return { ...change, separator: separator(change.separator) };
+    case 'makeSeparatorFolder':
+      if (!separatorGetsFolder(change.separator)) throw new Error(`Not a valid separator name: "${change.separator}"`);
+      return { ...change, separator: separator(change.separator) };
   }
 }
+
+/** The fake's rule for a separator name that gets a folder: one with no space to simplify. */
+export const separatorGetsFolder = (separator: string): boolean => separator === separator.trim().replace(/\s+/g, ' ');
 
 const blockStartOf = (order: readonly ModlistEntry[], separatorAt: number): number =>
   order.slice(0, separatorAt).findLastIndex((entry) => entry.kind === 'separator') + 1;
@@ -114,6 +121,7 @@ function applied(order: readonly ModlistEntry[], change: ModOrderChange): Modlis
     case 'renameMod': return order.map((entry) => (isNamed(entry, 'mod', change.from) ? { ...entry, name: change.to } : entry));
     case 'dropMod': return order.filter((entry) => !isNamed(entry, 'mod', change.mod));
     case 'dropSeparator': return order.filter((entry) => !isNamed(entry, 'separator', change.separator));
+    case 'makeSeparatorFolder': return [...order];
   }
 }
 

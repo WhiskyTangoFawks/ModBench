@@ -51,7 +51,7 @@ export interface PluginFactsFeedDeps {
 }
 
 export type PluginRowFacts = Pick<PluginFacts,
-  'expansion' | 'indexFailureMessage' | 'heldElsewhereMessage' | 'readFailureMessage' | 'failedReads' | 'noRecordMatchMessage' | 'hiddenByRecordFilter'
+  'expansion' | 'indexFailureMessage' | 'heldElsewhereMessage' | 'viewReads' | 'readsTold' | 'noRecordMatchMessage' | 'hiddenByRecordFilter'
   | 'mastersOf' | 'isBlueprint' | 'blueprintPlugins' | 'icon' | 'description' | 'tooltipLines' | 'contextFlags' | 'repairedWith' | 'repairable' | 'conditions' | 'suggestedMoves' | 'suggestedMovesOf'>;
 
 const refsOf = (plugins: readonly PluginAddress[]) => plugins.map(({ name, origin }) => ({ origin, filename: name }));
@@ -202,7 +202,7 @@ export class PluginFactsFeed implements vscode.Disposable {
     if (rejudgement !== this.rejudgements || judged !== this.facts.judgedOrder()) return;
     // ADR-0019; common.md, Reporting: a later read behind the view that failed.
     if ('threw' in read) {
-      if (this.facts.judgingFailed(read.threw)) this.deps.log(`judging the sorting rules again threw: ${read.threw}`);
+      this.facts.judgingFailed(read.threw);
       this.changed.fire(undefined);
       return;
     }
@@ -274,7 +274,7 @@ export class PluginFactsFeed implements vscode.Disposable {
 
   // ADR-0019; common.md, States, stories 2 and 6; Reporting, rows 1 and 2.
   private factsFailed(reason: string): undefined {
-    if (this.facts.factsFailed(reason)) this.deps.log(`reading mEdit's facts about each plugin failed: ${reason}`);
+    this.facts.factsFailed(reason);
     this.changed.fire(undefined);
     return undefined;
   }
@@ -292,7 +292,7 @@ export class PluginFactsFeed implements vscode.Disposable {
       if (!(err instanceof ReadFailedError)) throw err;
       const reason = errorMessage(err);
       if (generation !== this.generation) return;
-      if (this.facts.scanFailed(reason)) this.deps.log(`the malformed-plugin scan failed: ${reason}`);
+      this.facts.scanFailed(reason);
       this.changed.fire(undefined);
     }
   }

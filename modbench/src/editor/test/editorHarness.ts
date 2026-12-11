@@ -6,6 +6,7 @@ import { createEditor } from '..';
 import { createFocusedView } from '../../drivingLib/focusedView';
 import { Uri } from '../../test/support/vscodeMock';
 import { commandHandlers, editorProviders, editorVscode, fakePanel, forgetVscode, type FakePanel } from './editorVscode';
+import { failedReadLine } from '../../drivingLib/readStateShown';
 
 type EditorDeps = Parameters<typeof createEditor>[0];
 export type ModFacts = EditorDeps['modFacts'];
@@ -87,7 +88,7 @@ export function register({
   const focusedView = createFocusedView();
   const outputChannel = outputChannelDouble();
   const editor = createEditor({
-    context: { extensionUri: Uri.file('/ext') }, failedReads: failedReadLog(),
+    context: { extensionUri: Uri.file('/ext') }, failedReads: failedReadLog(failedReadLine(reporterOf)),
     meditClient,
     loadOrderComing: loadOrder,
     outputChannel,

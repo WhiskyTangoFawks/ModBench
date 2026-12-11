@@ -210,6 +210,19 @@ describe('the MO2 Instance adapter', () => {
       expect(await isThere(separatorFolder('New Separator'))).toBe(true);
     });
 
+    it('makes a listed separator\'s folder under the name MO2 gives it, its line left as it is', async () => {
+      const before = await text(root, DEFAULT_MODLIST);
+
+      await change([{ kind: 'makeSeparatorFolder', separator: 'radfall - all-in-one survival overhaul' }]);
+
+      expect(await text(root, DEFAULT_MODLIST)).toBe(before);
+      expect(await isThere(separatorFolder('Radfall - All-In-One Survival Overhaul'))).toBe(true);
+    });
+
+    it('gives a folder to a separator name MO2 keeps as it is, and none to one MO2 would simplify', () => {
+      expect([adapter.separatorGetsFolder('Radfall - All-In-One Survival Overhaul'), adapter.separatorGetsFolder('Two  Spaces')]).toEqual([true, false]);
+    });
+
     it('adds a separator beside an anchor named in another case', async () => {
       await change([{ kind: 'addSeparator', separator: 'New Separator', anchor: { kind: 'mod', name: 'skk fast start NEW GAME (fallout 4)' } }]);
 
@@ -343,6 +356,17 @@ describe('the MO2 Instance adapter', () => {
         }
 
         expect(await isThere(separatorFolder('New Separator'))).toBe(false);
+      });
+
+      it('takes a listed separator\'s made folder away when the line written with it cannot be, so the next mod sync makes it', async () => {
+        await chmod(modlist(), 0o444);
+        try {
+          await expect(change([{ kind: 'makeSeparatorFolder', separator: 'Radfall - All-In-One Survival Overhaul' }, { kind: 'dropMod', mod: 'Harder VATS' }])).rejects.toThrow();
+        } finally {
+          await chmod(modlist(), 0o644);
+        }
+
+        expect(await isThere(separatorFolder('Radfall - All-In-One Survival Overhaul'))).toBe(false);
       });
 
       it('puts every folder back newest first, so a separator added and then renamed in one change leaves no first folder behind', async () => {

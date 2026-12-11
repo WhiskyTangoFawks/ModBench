@@ -1,5 +1,6 @@
 import type { MEditClient } from '../client';
 import type { Instance } from '../instanceLoader/instance';
+import type { ReadFailed } from '../wire/readFailed';
 
 /** Whether a load order is on its way to mEdit: a read refused for want of one is not read yet only while it is. */
 export interface LoadOrderComing {
@@ -20,3 +21,8 @@ export function loadOrderComing(
     onChanged: (listener) => instance?.subscribe(() => { listener(); }, { loadOrderSnapshot: true }) ?? { dispose: () => undefined },
   };
 }
+
+/** A read that failed for want of mEdit or of its load order, while one is on its way: not read yet (common.md, States,
+ *  story 1). */
+export const notReadYet = (failure: ReadFailed, loadOrderComing: () => boolean): boolean =>
+  (failure.failed === 'no-load-order' || failure.failed === 'not-started') && loadOrderComing();

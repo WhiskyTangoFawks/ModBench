@@ -12,7 +12,7 @@ import { manifestEntryReferences, sourceModsOf } from '../manifestAdapter/manife
 import { errorMessage } from '../ports/errorMessage';
 import { COMMITTED, NO_FILE_CHANGES, sameName, type EntryOwner } from '../symbolNames/symbolNames';
 import { sourceFolderMove, type MEditClient } from '../client';
-import { renameModNameRefusal, separatorNameRefusal } from './modCommands';
+import { profilesActiveFirst, renameModNameRefusal, separatorNameRefusal } from './modCommands';
 import { EMPTY_MOD_NAME } from './nameRefusals';
 
 type EntryRenameClient = Pick<MEditClient, 'getSourceFolderMoveChanges' | 'followSourceFolderMove'>;
@@ -62,11 +62,6 @@ async function linesRenamed(
     }
   }
   return { cannotFollow, listed };
-}
-
-async function profilesActiveFirst(adapter: InstanceAdapter): Promise<string[]> {
-  const [active, listed] = await Promise.all([adapter.activeProfile(), adapter.profiles()]);
-  return [active, ...listed.filter((profile) => profile !== active)];
 }
 
 // A mod's folder moves before its lines, so a failed line costs that profile the mod's place (mods.md, Rename mod,

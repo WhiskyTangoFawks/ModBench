@@ -45,11 +45,12 @@ export type ConflictRow =
     readonly state: ConflictRowState | null;
   };
 
-/** The table, the message shown in its place, or the error row of a first read that failed. */
+/** The table, the message shown in its place, or the error row of a first read that failed: its label, and the reason
+ *  in its tooltip. */
 export type ConflictTable =
   | { readonly kind: 'table'; readonly columns: readonly ConflictColumn[]; readonly rows: readonly ConflictRow[] }
   | { readonly kind: 'message'; readonly text: string }
-  | { readonly kind: 'error'; readonly reason: string };
+  | { readonly kind: 'error'; readonly label: string; readonly reason: string };
 
 export const CONFLICT_TABLE_SHOWN = 'conflictTableShown';
 // The webview's listener exists only once its script has run, so the host answers this rather

@@ -6,11 +6,13 @@ import { registerSortDirectionToggle } from '../drivingLib/sortDirectionToggle';
 import { joinSyncMessages, reportSyncFailures, type SyncChannel, type SyncFailureReport, type SyncMessage } from '../drivingLib/syncFailureReport';
 import type { LastModStatuses, PluginCommands } from '../pluginCommands/plugins';
 import type { Reporter } from '../ports/reporter';
+import type { FailedReadLog } from '../ports/failedReadLog';
 import type { AskQuestion } from '../ports/dialog';
 import type { DrawsHighlight, RelatesRows } from '../drivingLib/highlightFollowsFocus';
 import type { CopyValueAdapter } from '../drivingLib/copyValue';
 import type { RecordWrite } from '../drivingLib/writingGesture';
 import type { PluginsShown } from '../drivingLib/pluginsShown';
+import type { Standing } from '../drivingLib/readStateShown';
 import type { SourceEditing } from '../textDocuments/sourceEditing';
 import { PluginsTreeProvider, type PluginsInstance } from './PluginsTreeProvider';
 import { type PluginsTreeNode } from './pluginRows';
@@ -70,6 +72,7 @@ export interface PluginsViewDeps {
   channel: SyncChannel;
   log: (level: 'info' | 'warn' | 'error', msg: string) => void;
   reporterFor: (tag: string) => Reporter;
+  failedReads: FailedReadLog;
 }
 
 export interface PluginsView extends vscode.Disposable {
@@ -85,8 +88,8 @@ export interface PluginsView extends vscode.Disposable {
   drawsHighlight: DrawsHighlight;
   symbolRows: PluginRows;
   narrator: FollowedNarrator;
-  /** The lines that bear on a read of the plugins, for the agent. */
-  standingLines: () => string[];
+  /** What bears on a read of the plugins, for the agent: the view's reads, and its other lines. */
+  standing: () => Standing;
   sortingRuleLines: () => string[];
   pluginsShown: PluginsShown;
   viewOrder: PluginsTreeProvider['viewOrder'];
@@ -147,8 +150,7 @@ export function createPluginsView(deps: PluginsViewDeps): PluginsView {
   const showRecordFilter = makeShowRecordFilter(lens, { pluginsNameFilter: nameFilter, pluginsTree: tree });
   const progress = pluginsViewProgress(view, nameFilter);
   const indexStatus = followIndexStatus({
-    client, facts: tree.facts, progress, statusBar, registerRepositories: registerInBackground, log,
-    reporter: reporterFor('loadOrder'),
+    client, facts: tree.facts, progress, statusBar, registerRepositories: registerInBackground, log, failedReads: deps.failedReads,
   });
   const changes = client.onDidChange((change) => { tree.indexChanged(change); });
   // Disposed in order: what reads the tree and the view goes before them.
@@ -194,7 +196,10 @@ export function createPluginsView(deps: PluginsViewDeps): PluginsView {
   return {
     view, nameFilter,
     sortingRuleLines: () => tree.sortingRuleLines(),
-    standingLines: () => [...tree.standingLines(), sync.message(), tree.facts.rows.heldElsewhereMessage()].filter((line) => line !== undefined),
+    standing: () => ({
+      ...tree.facts.rows.viewReads(),
+      lines: [tree.gameFolderOrIndexFailure(), sync.message(), tree.facts.rows.heldElsewhereMessage()].filter((line) => line !== undefined),
+    }),
     pluginsShown: tree.facts.agent,
     viewOrder: tree.viewOrder,
     followed: { get selection() { return selected.rows(); }, onDidChangeSelection: view.onDidChangeSelection }, loadOrderPut,

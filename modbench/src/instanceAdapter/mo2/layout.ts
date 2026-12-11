@@ -53,7 +53,7 @@ export function mo2FolderName(name: string): string {
 const modFolderName = (modName: string): string | undefined => (isBareName(modName) ? modName : undefined);
 
 // Another tool can write a separator name MO2 never gives a folder; such a separator builds no path.
-const separatorFolderName = (separatorName: string): string | undefined =>
+export const separatorFolderName = (separatorName: string): string | undefined =>
   mo2FolderName(separatorName) === separatorName ? separatorModName(separatorName) : undefined;
 
 export const separatorDir = (instanceRoot: string, separatorName: string): string | undefined => {
@@ -219,8 +219,6 @@ export const whitelistIgnoreList = (publisherFileName: string | undefined): stri
   `!/${SOURCE_MODS_FOLDER}/`, `/${SOURCE_MODS_FOLDER}/*`,
   ...heldInEachFolderOf(PROFILES, [MODLIST_FILE_NAME, PLUGINS_FILE_NAME, PLUGIN_ORDER_FILE, `*.${anyCase('ini')}`]),
   ...heldInEachFolderOf(MODS, [`*.${MANIFEST_SUFFIX.slice(1)}`]),
-  // A separator is its folder, so a clone holds the folder by its metadata, and mod sync keeps its line.
-  `!/${MODS}/*${separatorModName('')}/${anyCase(MOD_META_FILE_NAME)}`,
 ].join('\n')}\n`;
 
 type Markers = readonly [first: string, last: string];
@@ -322,8 +320,8 @@ export function submoduleNames(gitmodules: string): EntryInText[] {
   return names;
 }
 
-// A mod folder's files let in, then its metadata file left out, which git's last matching line makes the rule. A separator
-// is its folder, so its metadata file stays.
+// A mod folder's files let in, then its metadata file left out, which git's last matching line makes the rule. A separator's
+// folder holds nothing but its metadata file, so holding it whole holds that file.
 function heldWholeLinesOf(name: string): string[] {
   const folder = `/${MODS}/${escapedForIgnoreList(name)}`;
   return name.endsWith(separatorModName('')) ? [`!${folder}/*`] : [`!${folder}/*`, `${folder}/${MOD_META_FILE_NAME}`];

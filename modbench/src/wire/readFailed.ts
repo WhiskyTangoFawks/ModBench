@@ -3,6 +3,7 @@ const IN_FRONT_END_WORDS = {
   'no-load-order': 'mEdit holds no load order.',
   'no-answer': 'mEdit gave no answer.',
   'timed-out': 'mEdit did not answer in time.',
+  'not-started': 'mEdit has not started.',
   unreachable: 'mEdit could not be reached.',
   unreadable: 'mEdit answered in a form that cannot be read.',
   local: 'The read failed.',
@@ -26,8 +27,8 @@ export function isReadFailed(answer: unknown): answer is ReadFailed {
   return typeof failed === 'string' && Object.hasOwn(IN_FRONT_END_WORDS, failed);
 }
 
-/** A read mEdit cannot answer yet, whose answer comes once its load order or its reading settles. */
-export const isNotYetAnswerable = (failure: ReadFailed): boolean => failure.failed === 'refused' || failure.failed === 'no-load-order';
+/** A read mEdit cannot answer yet, whose answer comes once it starts, or once its load order or its reading settles. */
+export const isNotYetAnswerable = (failure: ReadFailed): boolean => ['refused', 'no-load-order', 'not-started'].includes(failure.failed);
 
 /** What a surface says of a failed read: the sentence it carries when it has one, else the kind in the
  *  front end's words. */

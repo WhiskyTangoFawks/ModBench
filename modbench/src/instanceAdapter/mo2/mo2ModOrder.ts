@@ -53,6 +53,7 @@ function alreadyDone(order: readonly ModlistEntry[], change: ModOrderChange): bo
     case 'moveSeparators':
     case 'addSeparator':
     case 'renameSeparator':
+    case 'makeSeparatorFolder':
       return false;
   }
 }
@@ -93,7 +94,9 @@ function resolveModOrderChange(order: readonly ModlistEntry[], change: ModOrderC
       return { ...change, from };
     }
     case 'dropMod': return { ...change, mod: mod(change.mod) };
-    case 'dropSeparator': return { ...change, separator: separator(change.separator) };
+    case 'dropSeparator':
+    case 'makeSeparatorFolder':
+      return { ...change, separator: separator(change.separator) };
   }
 }
 
@@ -111,6 +114,7 @@ function spliceModOrderChange(text: string, change: ModOrderChange): string {
     case 'renameMod': return renameModLineInText(text, change.from, change.to);
     case 'dropMod': return removeModFromText(text, change.mod);
     case 'dropSeparator': return deleteSeparatorInText(text, change.separator);
+    case 'makeSeparatorFolder': return text;
   }
 }
 
@@ -142,7 +146,7 @@ export function mo2ModOrder(context: Mo2Context): Mo2ModOrder {
 
   // A separator's folder moves with its line; anything else in mod order is a line alone.
   const moveFolders = async (change: ModOrderChange): Promise<Undo | undefined> => {
-    if (change.kind === 'addSeparator') {
+    if (change.kind === 'addSeparator' || change.kind === 'makeSeparatorFolder') {
       const folder = separatorFolderOf(change.separator);
       await ensureDir(folder);
       return () => remove(folder);

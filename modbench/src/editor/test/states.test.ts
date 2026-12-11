@@ -2,7 +2,7 @@ import { modOfOriginIn } from '../../test/support/instanceValueFixture';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { documentChanges, editorProviderDisposals, editorProviders, editorVscode, fakePanel, fileSystems, type FakePanel, textDocuments } from './editorVscode';
 import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
-import { editorOver, forgetEditor, NO_MODS, pageGlobal, renderedUri, type ModFacts } from './editorHarness';
+import { editorOver, forgetEditor, NO_MODS, pageGlobal, renderedUri, reporter, type ModFacts } from './editorHarness';
 import { WEBVIEW_TO_EXTENSION } from '../../wire/messages';
 import { parseMayBeLate } from '../../wire/conflictTable';
 import { comparisonOf } from '../../test/support/comparison';
@@ -224,23 +224,35 @@ describe('what a record tab\'s webview posts', () => {
     async function refusedTab() {
       const mEdit = client();
       mEdit.setQueryFailure('getComparison', refusal);
-      const { openDocument, outputChannel } = makeEditor(mEdit);
+      const { openDocument } = makeEditor(mEdit);
       const tab = await openDocument(cell);
       tab.receive(loadRequest);
-      return { tab, outputChannel, mEdit };
+      return { tab, mEdit };
     }
 
     it('answers nothing and writes no line in the Output, while a load order is on its way and the tab has read nothing', async () => {
-      const { tab, outputChannel } = await refusedTab();
+      const { tab } = await refusedTab();
       await aMacrotask();
 
       expect(loadAnswered(tab)).toEqual([]);
-      expect(outputChannel.warn).not.toHaveBeenCalled();
+      expect(reporter.shownOnSurface).not.toHaveBeenCalled();
+    });
+
+    it('answers nothing and writes no line in the Output for a read before mEdit has started, while a load order is on its way', async () => {
+      const mEdit = client();
+      mEdit.setQueryFailure('getComparison', { failed: 'not-started' });
+      const { openDocument } = makeEditor(mEdit);
+      const tab = await openDocument(cell);
+
+      tab.receive(loadRequest);
+      await aMacrotask();
+
+      expect([loadAnswered(tab), reporter.shownOnSurface.mock.calls]).toEqual([[], []]);
     });
 
     it('answers nothing, as it does a tab that has read nothing, while a load order is on its way and the tab has already read', async () => {
       const mEdit = client();
-      const { openDocument, outputChannel } = makeEditor(mEdit);
+      const { openDocument } = makeEditor(mEdit);
       const tab = await openDocument(cell);
       tab.receive(loadRequest);
       await readAnswered(tab);
@@ -249,21 +261,21 @@ describe('what a record tab\'s webview posts', () => {
       tab.receive({ ...loadRequest, requestId: 'r2' });
       await aMacrotask();
 
-      expect([loadAnswered(tab), outputChannel.warn.mock.calls]).toEqual([[expect.objectContaining({ requestId: 'r1', ok: true })], []]);
+      expect([loadAnswered(tab), reporter.shownOnSurface.mock.calls]).toEqual([[expect.objectContaining({ requestId: 'r1', ok: true })], []]);
     });
 
     it('is failed once no load order is on its way', async () => {
       state.loadOrder.coming = false;
 
-      const { tab, outputChannel } = await refusedTab();
+      const { tab } = await refusedTab();
       await readAnswered(tab);
 
-      expect(lastLoadAnswer(tab)).toEqual({ type: 'recordLoadAnswered', requestId: 'r1', ok: false, reason: 'No load order has been received.' });
-      expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${GUN} in A.esp (ModA): No load order has been received.`);
+      expect(lastLoadAnswer(tab)).toEqual({ type: 'recordLoadAnswered', requestId: 'r1', ok: false, error: 'Failed to load: No load order has been received.' });
+      expect(reporter.shownOnSurface).toHaveBeenCalledWith('error', `Failed to load ${GUN} in "A.esp" (ModA).`, 'No load order has been received.');
     });
 
     it('reads again when Modbench declines to hand a load order, and is then failed', async () => {
-      const { tab, outputChannel } = await refusedTab();
+      const { tab } = await refusedTab();
       const postsBefore = loadRecordPosts(tab).length;
 
       state.loadOrder.coming = false;
@@ -272,8 +284,8 @@ describe('what a record tab\'s webview posts', () => {
       await settled(() => expect(loadRecordPosts(tab)).toHaveLength(postsBefore + 1));
       tab.receive({ ...loadRequest, requestId: 'r2' });
       await readAnswered(tab, 'r2');
-      expect(lastLoadAnswer(tab)).toEqual({ type: 'recordLoadAnswered', requestId: 'r2', ok: false, reason: 'No load order has been received.' });
-      expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${GUN} in A.esp (ModA): No load order has been received.`);
+      expect(lastLoadAnswer(tab)).toEqual({ type: 'recordLoadAnswered', requestId: 'r2', ok: false, error: 'Failed to load: No load order has been received.' });
+      expect(reporter.shownOnSurface).toHaveBeenCalledWith('error', `Failed to load ${GUN} in "A.esp" (ModA).`, 'No load order has been received.');
     });
 
     it('reads again on a refusal status once no load order is coming', async () => {
@@ -312,13 +324,13 @@ describe('what a record tab\'s webview posts', () => {
     const mEdit = new InMemoryMEditClient();
     mEdit.setQueryAnswer('getPlugins', activeA);
     mEdit.setQueryFailure('getComparison', { failed: 'refused', refusal: 'boom' });
-    const { open, outputChannel } = makeEditor(mEdit);
+    const { open } = makeEditor(mEdit);
     const tab = open(GUN);
 
     tab.receive(request('r1'));
 
-    await settled(() => expect(loadAnswered(tab)).toEqual([expect.objectContaining({ requestId: 'r1', ok: false, reason: 'boom' })]));
-    expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${GUN} in A.esp (ModA): boom`);
+    await settled(() => expect(loadAnswered(tab)).toEqual([expect.objectContaining({ requestId: 'r1', ok: false, error: 'Failed to load: boom' })]));
+    expect(reporter.shownOnSurface).toHaveBeenCalledWith('error', `Failed to load ${GUN} in "A.esp" (ModA).`, 'boom');
   });
 
   it('tells the tab it may be late while the record index may be, from the index\'s change (common.md, States 11)', async () => {
@@ -335,23 +347,23 @@ describe('what a record tab\'s webview posts', () => {
     const mEdit = new InMemoryMEditClient();
     mEdit.setQueryAnswer('getPlugins', activeA);
     mEdit.setQueryFailure('getComparison', { failed: 'refused', refusal: 'boom' });
-    const { open, outputChannel } = makeEditor(mEdit);
+    const { open } = makeEditor(mEdit);
     const [first, second] = [open(GUN), open(GUN)];
 
     first.receive(loadRequest);
     second.receive(loadRequest);
 
     await settled(() => expect([loadAnswered(first), loadAnswered(second)]).toEqual([[expect.anything()], [expect.anything()]]));
-    expect(outputChannel.warn.mock.calls.filter(([line]) => line === `Failed to read ${GUN} in A.esp (ModA): boom`)).toHaveLength(1);
+    expect(reporter.shownOnSurface.mock.calls.filter(([, , detail]) => detail === 'boom')).toHaveLength(1);
   });
 
   it('writes its line again when the same failure follows a read that landed in between', async () => {
     const mEdit = new InMemoryMEditClient();
     mEdit.setQueryAnswer('getPlugins', activeA);
     mEdit.setQueryFailureOnce('getComparison', { failed: 'refused', refusal: 'boom' });
-    const { open, outputChannel } = makeEditor(mEdit);
+    const { open } = makeEditor(mEdit);
     const tab = open(GUN);
-    const boomLines = () => outputChannel.warn.mock.calls.filter(([line]) => line === `Failed to read ${GUN} in A.esp (ModA): boom`);
+    const boomLines = () => reporter.shownOnSurface.mock.calls.filter(([, , detail]) => detail === 'boom');
 
     tab.receive(loadRequest);
     await settled(() => expect(boomLines()).toHaveLength(1));
@@ -369,15 +381,15 @@ describe('what a record tab\'s webview posts', () => {
     const mEdit = new InMemoryMEditClient();
     mEdit.setQueryAnswer('getPlugins', activeA);
     mEdit.setQueryFailure('getComparison', { failed: 'refused', refusal: 'boom' });
-    const { openDocument, outputChannel } = makeEditor(mEdit);
+    const { openDocument } = makeEditor(mEdit);
     const modB = editorVscode.Uri.from({ scheme: 'modbench-rendered', path: '/ModB/A.esp/Gun.json', query: `formKey=${GUN.replace(':', '%3A')}&name=A.esp&origin=ModB` });
     const [fromA, fromB] = [await openDocument(renderedUri(GUN, 'Gun.json'), { getText: () => '{}' }), await openDocument(modB, { getText: () => '{}' })];
 
     fromA.receive(loadRequest);
     fromB.receive(loadRequest);
 
-    await settled(() => expect(outputChannel.warn.mock.calls.map(([line]) => line)).toEqual([
-      `Failed to read ${GUN} in A.esp (ModA): boom`, `Failed to read ${GUN} in A.esp (ModB): boom`,
+    await settled(() => expect(reporter.shownOnSurface.mock.calls).toEqual([
+      ['error', `Failed to load ${GUN} in "A.esp" (ModA).`, 'boom'], ['error', `Failed to load ${GUN} in "A.esp" (ModB).`, 'boom'],
     ]));
   });
 
@@ -388,11 +400,11 @@ describe('what a record tab\'s webview posts', () => {
     const mEdit = new InMemoryMEditClient();
     mEdit.setQueryAnswer('getComparison', compare);
     fail(mEdit);
-    const { open, outputChannel } = makeEditor(mEdit);
+    const { open } = makeEditor(mEdit);
 
     open(GUN).receive(loadRequest);
 
-    await settled(() => expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read the plugins: ${reason}`));
+    await settled(() => expect(reporter.shownOnSurface).toHaveBeenCalledWith('error', 'Failed to load the plugins.', reason));
   });
 
   it.each([
@@ -414,7 +426,7 @@ describe('what a record tab\'s webview posts', () => {
     tab.receive(request('r2'));
 
     await settled(() => expect(loadAnswered(tab).at(-1)).toEqual(expect.objectContaining({
-      requestId: 'r2', ok: false, reason: 'boom', message,
+      requestId: 'r2', ok: false, error: 'Failed to load: boom', message,
     })));
   });
 
@@ -588,7 +600,7 @@ describe('what a record tab\'s webview posts', () => {
       it('is refused, not gone, when only a plugin other than the tab\'s holds it', async () => {
         const { tab } = await answeredFor({ compare: null, missing: [{ ...gone, reason: 'NotInPlugin', message: `${GUN} is not in A.esp (ModA).` }] });
 
-        expect(tab.webview.postMessage).toHaveBeenCalledWith(expect.objectContaining({ ok: false, reason: `${GUN} is not in A.esp (ModA).` }));
+        expect(tab.webview.postMessage).toHaveBeenCalledWith(expect.objectContaining({ ok: false, error: `Failed to load: ${GUN} is not in A.esp (ModA).` }));
       });
     });
 
@@ -666,7 +678,7 @@ describe('what a record tab\'s webview posts', () => {
     it('is failed, naming the record in the Output and leaving the tab\'s title, when the comparison fails', async () => {
       const mEdit = client();
       mEdit.setQueryFailure('getComparison', { failed: 'unreachable' });
-      const { openDocument, outputChannel } = makeEditor(mEdit);
+      const { openDocument } = makeEditor(mEdit);
       const tab = await openDocument({
         scheme: 'modbench-child-record', path: '/source/ModA/plugin-source/A.esp/Cells/Cell.json', query: 'formKey=000801%3AA.esp&name=A.esp&origin=ModA',
       });
@@ -674,8 +686,8 @@ describe('what a record tab\'s webview posts', () => {
       tab.receive(loadRequest);
       await readAnswered(tab);
 
-      expect(loadAnswered(tab)).toEqual([{ type: 'recordLoadAnswered', requestId: 'r1', ok: false, reason: 'mEdit could not be reached.' }]);
-      expect(outputChannel.warn).toHaveBeenCalledWith(`Failed to read ${GUN} in A.esp (ModA): mEdit could not be reached.`);
+      expect(loadAnswered(tab)).toEqual([{ type: 'recordLoadAnswered', requestId: 'r1', ok: false, error: 'Failed to load: mEdit could not be reached.' }]);
+      expect(reporter.shownOnSurface).toHaveBeenCalledWith('error', `Failed to load ${GUN} in "A.esp" (ModA).`, 'mEdit could not be reached.');
       expect(tab.title).toBe(GUN);
     });
   });

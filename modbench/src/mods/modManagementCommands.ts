@@ -342,14 +342,10 @@ type DeletedSeparator = Extract<Awaited<ReturnType<ModCommands['deleteSeparators
     const deleteForced = (names: readonly string[]) => runModsWriting('modbench.separator.delete', instance, async (): Promise<GestureResult<DeletedSeparator>> => {
       const result = await commands.deleteSeparators(names, trash);
       if (!result.applied) return { applied: false, refusal: 'Failed to delete separators.', detail: result.refusal };
-      return {
-        applied: true,
-        outcome: result.outcome,
-        partial: result.outcome.landed.flatMap((item) => (item.lineRefusal === undefined ? [] : [{
-          message: `"${item.name}" was deleted, but its ${commands.names.modOrderFile} line could not be removed.`,
-          detail: item.lineRefusal, severity: 'warning' as const,
-        }])),
-      };
+      const partial = result.outcome.landed.flatMap(({ name, lineRefusal }): PartialFailure[] => (lineRefusal === undefined ? [] : [{
+        message: `"${name}" was deleted, but its ${commands.names.modOrderFile} line in another profile could not be removed.`, detail: lineRefusal, severity: 'warning',
+      }]));
+      return { applied: true, outcome: result.outcome, partial };
     });
     return {
     fromView: async (entry) => {

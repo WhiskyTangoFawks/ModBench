@@ -33,6 +33,7 @@ import { oneAtATime } from './textDocuments/oneAtATime';
 import { Instance, managerRunningMessage } from './instanceLoader/instance';
 import { factsOf, instanceOrNone, NO_INSTANCE_FACTS, type InstanceFacts } from './instanceLoader/instanceFacts';
 import { failedReadLog, type FailedReadLog } from './ports/failedReadLog';
+import { failedReadLine, type Standing } from './drivingLib/readStateShown';
 import { sourceFiles, NO_SOURCE_FILES, type SourceFilesOf } from './instanceLoader/loadOrderSnapshot';
 import { downloadedFileReader, isPluginSourcePath, type InstanceAdapter, type EntryRef } from './instanceAdapter/instanceAdapter';
 import type { CopyReads } from './mods/sameCopies';
@@ -84,7 +85,7 @@ import { createHttpLootMetadata } from './lootMetadata/httpLootMetadata';
 import type { LootMetadata } from './lootMetadata/lootMetadata';
 import { registerRebuildRecordIndexCommand, registerRefreshCommand, registerToolboxCommands, TOOLBOX_VIEW } from './toolbox/toolboxCommands';
 import { afterTrust, openedFolder, whenOpened } from './toolbox/instanceCheck';
-import { markFirstReadLanded } from './drivingLib/instanceFirstRead';
+import { markFirstReadLanded, tellInstanceRead } from './drivingLib/instanceFirstRead';
 import { toastOncePerFailure } from './drivingLib/toastOncePerFailure';
 import { reportSubscriberThrows } from './drivingLib/reportSubscriberThrows';
 import { askedOnceLoadOrderPut, fileReadsOver, pluginCommands, pluginSyncOver } from './pluginCommands/plugins';
@@ -152,7 +153,7 @@ interface InstanceSide {
   pluginsShown?: PluginsShown;
   symbolRows?: SymbolRows;
   toolbox: ToolboxView;
-  modsLines: () => string[];
+  modsStanding: () => Standing;
   entryTooltip: (entry: EntryRef) => string | undefined;
   downloadedFileTooltip: (name: string) => string | undefined;
   downloadedFileRow: (name: string) => Reveal | undefined;
@@ -172,7 +173,7 @@ const ownAll = (own: Own, disposables: vscode.Disposable[]): void => {
 function buildBareSide(own: Own): InstanceSide {
   return {
     toolbox: own(createToolboxView({ instance: undefined })),
-    modsLines: () => [],
+    modsStanding: () => ({}),
     entryTooltip: () => undefined,
     downloadedFileTooltip: () => undefined,
     downloadedFileRow: () => undefined,
@@ -240,6 +241,7 @@ function openFolderAsInstance(outputChannel: vscode.LogOutputChannel, own: Own, 
 function buildInstanceSide(own: Own, { instanceRoot, adapter, instance }: OpenedInstance, deps: ViewsDeps): InstanceSide {
   const { outputChannel, client, plugins: pluginsBox, reporterFor, ask, trash, extensionId } = deps;
   own(markFirstReadLanded(instance));
+  own(tellInstanceRead(instance, deps.failedReads));
   own(reportSubscriberThrows(instance, reporterFor));
   own(reportUnwatchedFolders(instance, reporterFor('instance')));
   own(showProgressWhileLate(instance, [TOOLBOX_VIEW, MODS_KEY_ARGS.view, PLUGINS_KEY_ARGS.view, DOWNLOADS_KEY_ARGS.view]));
@@ -249,7 +251,7 @@ function buildInstanceSide(own: Own, { instanceRoot, adapter, instance }: Opened
   const steps = commandSteps(deps.programs, client);
   const instanceRepository = instanceRepositoryCommands({ client, adapter, nexus: deps.nexus, instanceRoot, hostGit, trash, steps, loadOrderSnapshot: () => instance.value.loadOrderSnapshot });
   const archivedCopies = new ArchivedCopies(client, (path) => adapter.fileStamp(path));
-  const modStatuses = own(new ModStatuses(adapter, (line) => outputChannel.warn(line), hashesOfEntries(archivedCopies)));
+  const modStatuses = own(new ModStatuses(adapter, deps.failedReads, hashesOfEntries(archivedCopies)));
   own(instance.subscribe(async (value, _sequence, changed) => {
     modStatuses.derive(value, changed);
     await modStatuses.current();
@@ -329,7 +331,7 @@ function buildInstanceSide(own: Own, { instanceRoot, adapter, instance }: Opened
   }));
   return {
     instance, toolbox, statuses: modStatuses, pluginsShown: plugins.pluginsShown, copyReads: adapter, archivedCopies,
-    modsLines: () => mods.standingLines(),
+    modsStanding: () => mods.standing(),
     entryTooltip: (entry) => mods.tooltipOf(entry),
     downloadedFileTooltip: (name) => downloads.tooltipOf(name),
     downloadedFileRow: (name) => downloads.show(name),
@@ -428,12 +430,12 @@ function start(context: vscode.ExtensionContext): void {
   };
   const reporterFor = (tag: string) => makeReporter(outputChannel, tag);
   // One Output line per failed read, however many views show it (common.md, States, story 2).
-  const failedReads = failedReadLog();
+  const failedReads = failedReadLog(failedReadLine(reporterFor('read')));
   context.subscriptions.push(surfaceRefusedWrites({ reporter: reporterFor('write'), titles: commandTitles(context.extension.packageJSON) }), surfaceToldWrites((paths) => meditClient.beginOwnWrite(paths)));
   context.subscriptions.push(surfaceReadModel({ handed: () => meditClient.loadOrdersHanded(), taken: () => meditClient.loadOrderApplied() }));
   context.subscriptions.push(surfaceManagerRunning({ reporter: reporterFor('write'), ...opened.managerRunning }));
   const plugins = createPlugins({
-    client: meditClient, facts: opened.facts, channel: outputChannel, reporterFor,
+    client: meditClient, facts: opened.facts, channel: outputChannel, reporterFor, failedReads,
     registerRepositories: sourceModRepositories.registerRepositories, ask: askQuestion, sourceEditing,
   });
   const editor = createEditor({
@@ -471,10 +473,10 @@ function start(context: vscode.ExtensionContext): void {
   const asker = problemsAsker<PluginFilePaths, PluginProblems>(meditClient);
   const sourceLanguage = createSourceLanguage({
     client: meditClient, ask: asker, instance: views.instance, sourceFiles: (origin) => views.sourceFiles(origin), reporter: makeReporter(outputChannel, 'sourceLanguage'),
-    pathStanding: views.pathStanding,
+    failedReads, pathStanding: views.pathStanding,
   });
   const symbols = symbolsOver({ meditClient, asker, outputChannel, reporterFor, failedReads, opened, views, focusedRecord: editor.focusedRecord });
-  const agentServer = serveAgent({ port: agentPort(), instance: views.instance, copyReads: views.copyReads, archivedCopies: views.archivedCopies, symbols: symbols.symbols, problemsCaughtUp: () => sourceLanguage.problemsCaughtUp(), statuses: views.statuses, deployment: views.deployment, pluginsShown: views.pluginsShown, standing: { mEdit: () => plugins.standing.mEdit(), plugins: () => plugins.standing.plugins(), sortingRules: () => plugins.standing.sortingRules(), modList: () => views.modsLines(), sourceLanguage: (asked) => sourceLanguage.messages(asked), unsavedSource: () => sourceLanguage.unsavedSourceMessages() }, mEdit: meditClient, reporter: reporterFor('agent'), log: outputChannel });
+  const agentServer = serveAgent({ port: agentPort(), instance: views.instance, copyReads: views.copyReads, archivedCopies: views.archivedCopies, symbols: symbols.symbols, problemsCaughtUp: () => sourceLanguage.problemsCaughtUp(), statuses: views.statuses, deployment: views.deployment, pluginsShown: views.pluginsShown, standing: { plugins: () => plugins.standing.plugins(), sortingRules: () => plugins.standing.sortingRules(), modList: () => views.modsStanding(), sourceLanguage: (asked) => sourceLanguage.standing(asked), unsavedSource: () => sourceLanguage.unsavedSource() }, mEdit: meditClient, reporter: reporterFor('agent'), log: outputChannel });
   context.subscriptions.push(
     asker,
     views,

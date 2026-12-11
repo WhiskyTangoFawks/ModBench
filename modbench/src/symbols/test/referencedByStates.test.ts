@@ -77,7 +77,7 @@ describe('the Referenced By list\'s failed read (common.md, States, story 2)', (
       client.setQueryFailure('getReferencesInActiveOrCompiledPlugins', { failed: 'refused', refusal: 'boom' });
     });
 
-    expect(reporter.shownFailures).toEqual([{ severity: 'error', message: `Could not list what references ${TARGET}.`, detail: 'boom' }]);
+    expect(reporter.shownFailures).toEqual([{ severity: 'error', message: `Failed to load what references ${TARGET}.`, detail: 'boom' }]);
   });
 
   it('writes one line in the Output when a second list asks the same failed read (common.md, States, story 2)', async () => {
@@ -88,6 +88,6 @@ describe('the Referenced By list\'s failed read (common.md, States, story 2)', (
 
     await askedAgain();
 
-    expect(reporter.shownFailures).toEqual([{ severity: 'error', message: `Could not list what references ${TARGET}.`, detail: 'boom' }]);
+    expect(reporter.shownFailures).toEqual([{ severity: 'error', message: `Failed to load what references ${TARGET}.`, detail: 'boom' }]);
   });
 });

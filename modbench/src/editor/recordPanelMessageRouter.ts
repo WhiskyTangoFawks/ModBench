@@ -22,8 +22,11 @@ import { fileStanding } from './fileStanding';
 import { columnStatuses } from './columnStatus';
 import { withMasterCellStates } from './masterCellStates';
 import { columnKey, copyColumnKey } from '../wire/columnKey';
-import { lastGoodReadMessage, pluginReason } from '../wire/reasons';
+import { pluginReason, quotedPluginName } from '../wire/reasons';
+import { failedToLoad, readsMessage } from '../drivingLib/readStateShown';
+import type { ReadState } from '../ports/readState';
 import { failureReason, isReadFailed, localFailure, type ReadFailed } from '../wire/readFailed';
+import { notReadYet } from './loadOrderComing';
 
 type TitleFromRead = (formKey: string, columns: readonly TitledColumn[] | undefined) => void;
 
@@ -49,9 +52,9 @@ export interface RouteRecordPanelMessageDeps {
   documentText: (pluginActive: boolean) => Promise<string | undefined>;
   // The panel's read of `formKey` is answered, and the webview shows that record from then on, with the
   // reasons of the plugins it shows that mEdit cannot read.
-  readAnswered: (formKey: string, columns: readonly RecordCopy[], comparisonComplete: boolean, reasons: readonly string[]) => void;
-  // A read that failed: the message the page shows above its grid (common.md, States, story 6).
-  lastGoodReadWhenFailed: (reason: string) => string | undefined;
+  readAnswered: (formKey: string, columns: readonly RecordCopy[], comparisonComplete: boolean, reads: readonly ReadState[]) => void;
+  // A read that failed: its state, and the message the page shows above its grid (common.md, States, story 6).
+  whenFailed: RecordTab['whenFailed'];
   // A refusal for want of a load order is not read yet while one is on its way.
   loadOrderComing: () => boolean;
   // The grid's place, which the tab an edit's move of the file opens shows again.
@@ -68,7 +71,7 @@ export interface RouteRecordPanelMessageDeps {
 
 /** What every panel's messages share: the rest is the panel's own. */
 export type SharedRecordPanelDeps = Omit<
-  RouteRecordPanelMessageDeps, 'formKeyPicker' | 'focusCell' | 'reply' | keyof TabDocument | 'keepViewState' | 'readAnswered' | 'lastGoodReadWhenFailed' | 'originsShown'>;
+  RouteRecordPanelMessageDeps, 'formKeyPicker' | 'focusCell' | 'reply' | keyof TabDocument | 'keepViewState' | 'readAnswered' | 'whenFailed' | 'originsShown'>;
 
 /** What a tab's document gives its panel's messages. */
 export type TabDocument = Pick<RouteRecordPanelMessageDeps, 'titleFromRead' | 'plugin' | 'documentText'>;
@@ -98,8 +101,8 @@ export function routerDepsForTab(
     ...document,
     titleFromRead: (formKey, columns) => { if (tab.isOpen) document.titleFromRead(formKey, columns); },
     keepViewState: (state) => { tab.keepPlace(state); },
-    readAnswered: (formKey, columns, complete, reasons) => { tab.answered(formKey, columns, complete, reasons); },
-    lastGoodReadWhenFailed: (reason) => tab.lastGoodReadWhenFailed(reason),
+    readAnswered: (formKey, columns, complete, reads) => { tab.answered(formKey, columns, complete, reads); },
+    whenFailed: (reason) => tab.whenFailed(reason),
   };
 }
 
@@ -211,9 +214,13 @@ async function answerRecordLoad(
     answerFailed(deps, m, read);
     return;
   }
-  deps.failedReads.landed(recordReadKey(deps.plugin, m.formKey));
+  deps.failedReads.told(recordReadKey(deps.plugin, m.formKey), recordWhat(deps.plugin, m.formKey), LANDED);
   tellAnswered(deps, m, read, listed, pluginActive);
 }
+
+const LANDED: ReadState = { kind: 'landed', late: false };
+
+const recordWhat = (plugin: PluginAddress, formKey: string): string => `${formKey} in ${quotedPluginName(plugin)}`;
 
 // The key of a record read: the record in that plugin, and a plugin is its address (ADR-0012).
 const recordReadKey = (plugin: PluginAddress, formKey: string): string => `${columnKey(plugin)} ${formKey}`;
@@ -223,14 +230,8 @@ const rejectedAsFailure = <T>(read: Promise<T | ReadFailed>): Promise<T | ReadFa
 
 // A failed read is logged under `key` (ADR-0019).
 function loggedRead<T>(deps: RouteRecordPanelMessageDeps, key: string, what: string, read: T | ReadFailed): T | ReadFailed {
-  if (!isReadFailed(read)) {
-    deps.failedReads.landed(key);
-    return read;
-  }
-  if (read.failed !== 'no-load-order' || !deps.loadOrderComing()) {
-    const reason = failureReason(read);
-    deps.failedReads.failed(key, reason, () => { deps.channel.warn(`Failed to read ${what}: ${reason}`); });
-  }
+  if (!isReadFailed(read)) deps.failedReads.told(key, what, LANDED);
+  else if (!notReadYet(read, deps.loadOrderComing)) deps.failedReads.told(key, what, { kind: 'failedFirst', reason: failureReason(read), late: false });
   return read;
 }
 
@@ -239,12 +240,11 @@ function answerFailed(
   m: Extract<WebviewToExtension, { type: typeof WEBVIEW_TO_EXTENSION.REQUEST_RECORD_LOAD }>,
   read: ReadFailed,
 ): void {
-  if (read.failed === 'no-load-order' && deps.loadOrderComing()) return;
+  if (notReadYet(read, deps.loadOrderComing)) return;
   const reason = failureReason(read);
-  deps.failedReads.failed(recordReadKey(deps.plugin, m.formKey), reason, () => {
-    deps.channel.warn(`Failed to read ${m.formKey} in ${deps.plugin.name} (${deps.plugin.origin}): ${reason}`);
-  });
-  deps.reply({ type: EXTENSION_TO_WEBVIEW.RECORD_LOAD_ANSWERED, requestId: m.requestId, ok: false, reason, message: deps.lastGoodReadWhenFailed(reason) });
+  const { state, message } = deps.whenFailed(reason);
+  deps.failedReads.told(recordReadKey(deps.plugin, m.formKey), recordWhat(deps.plugin, m.formKey), state);
+  deps.reply({ type: EXTENSION_TO_WEBVIEW.RECORD_LOAD_ANSWERED, requestId: m.requestId, ok: false, error: failedToLoad(reason), message });
 }
 
 function tellAnswered(
@@ -262,11 +262,11 @@ function tellAnswered(
   const comparisonComplete = !deps.recordIndexMayBeLate();
   const shown = (overrides ?? []).map((o) => columnKey(pluginAddressOf(o)));
   // editor.md, States, story 6: each plugin the panel shows whose read mEdit failed after its rows stood.
-  const reasons = (listed ?? []).filter((p) => shown.includes(columnKey(p))).flatMap((p) => {
+  const reads = (listed ?? []).filter((p) => shown.includes(columnKey(p))).flatMap((p): ReadState[] => {
     const read = pluginReadStateOf(p.readState);
-    return read.kind === 'failedLater' ? [pluginReason(p, read.reason)] : [];
+    return read.kind === 'failedLater' ? [{ ...read, reason: pluginReason(p, read.reason) }] : [];
   });
-  deps.readAnswered(m.formKey, m.columns, comparisonComplete, reasons);
+  deps.readAnswered(m.formKey, m.columns, comparisonComplete, reads);
   const standing = deps.modFacts.standingOf(deps.plugin);
   const { overriddenBy: fileOverriddenBy } = fileStanding({ pluginActive, columnsShown: m.columns.length > 0, standing });
   const fileCopy = overrides?.find((o) => o.formKey === m.formKey && samePluginAddress(pluginAddressOf(o), deps.plugin));
@@ -276,7 +276,7 @@ function tellAnswered(
   deps.reply({
     type: EXTENSION_TO_WEBVIEW.RECORD_LOAD_ANSWERED, requestId: m.requestId, ok: true,
     ...answered, ...(answered.compare && { compare: withMasterCellStates(answered.compare) }), plugins: listed, columnStatuses: statuses,
-    comparisonComplete, message: lastGoodReadMessage(reasons), documentPlugin: deps.plugin,
+    comparisonComplete, message: readsMessage({ withRows: reads }), documentPlugin: deps.plugin,
     modsByOrigin: modsByOrigin(origins, deps.modFacts), fileOverriddenBy,
   });
 }

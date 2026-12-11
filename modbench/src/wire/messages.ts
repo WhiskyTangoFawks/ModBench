@@ -261,7 +261,8 @@ export type RecordLoadAnswer =
       // Each column that has a status, by its column key; a column the game uses and the user can edit has none.
       columnStatuses: Record<string, ColumnStatus>;
     } & RecordRead)
-  | { ok: false; reason: string; message?: string };
+  // A read that failed: the error row's words, and the words above the grid it keeps once a read has landed.
+  | { ok: false; error: string; message?: string };
 
 /** What the read gave: the comparison, or the records held by no plugin at all (editor.md, States, story 4)
  *  with mEdit's word on each copy only the plugin it names lacks (story 2). */
