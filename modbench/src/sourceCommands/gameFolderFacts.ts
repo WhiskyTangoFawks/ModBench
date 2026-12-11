@@ -13,7 +13,7 @@ export interface NamedGameFolder {
 
 export type HeldGameFiles = GameHeld['files'];
 
-export const NONE_HELD: HeldGameFiles = [];
+const NONE_HELD: HeldGameFiles = [];
 
 export interface GameToHand {
   readonly takes: (mod: string) => boolean;

@@ -818,8 +818,8 @@ export interface InstanceAdapter extends DataFileReads {
   writeModMetadata(mod: string, metadata: ModMetadata, trash: MoveToTrash): Promise<void>;
   /** The files in every mod's folder where the mod manager keeps its metadata, by path in it, which no build makes. */
   readonly metadataFilesInModFolder: readonly string[];
-  /** Every file the game holds in `place`: its game folder's, its Steam install's and each depot download's, each with its
-   *  hash. A link in the game folder or the install is a deployed file, so it is none of them. */
+  /** Every file of `place`'s game folder, Steam install and depot downloads, hashed. A link in the game folder or the install
+   *  is a deployed file, so none of them. */
   gameFiles(place: GamePlace): Promise<GameFilesRead>;
   /** Writes the instance repository's ignore list: a whitelist of what the repository holds, after the lines of an ignore
    *  list already there. Answers the call that takes back what it wrote. */
