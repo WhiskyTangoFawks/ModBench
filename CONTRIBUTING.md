@@ -2,6 +2,10 @@
 
 [CLAUDE.md](CLAUDE.md) is the entry point, for people and coding agents alike. [spec/](spec/) is the specification the code is built against.
 
+## Pick an issue
+
+An open issue labelled [`help wanted`](https://github.com/WhiskyTangoFawks/ModBench/labels/help%20wanted) is left for you. Claim one with a comment.
+
 ## Prerequisites
 
 - What the README's [Get started](README.md#get-started) names.

@@ -1,6 +1,6 @@
 # Triage Labels
 
-`/triage` and `/to-tickets` speak in terms of five canonical triage roles. This repo uses one label per role for an issue's state, plus labels for its kind (`issue-tracker.md` § The shape of the backlog).
+`/triage` and `/to-tickets` speak in terms of six canonical triage roles. This repo uses one label per role for an issue's state, plus labels for its kind (`issue-tracker.md` § The shape of the backlog).
 
 | Label             | Axis  | Meaning                                                            |
 | ----------------- | ----- | ------------------------------------------------------------------ |
@@ -8,6 +8,7 @@
 | `needs-info`      | State | Waiting on the reporter for more information                       |
 | `blocked`         | State | Waiting on something outside this tracker, such as an upstream fix |
 | `ready-for-agent` | State | Ready for an agent to pick up and implement                        |
+| `help wanted`     | State | `ready-for-contributor`: off the developer's plan, left for an external contributor to claim |
 | `ready-for-human` | State | Needs judgment, external access, manual testing or a solo session  |
 | `wontfix`         | State | Will not be actioned                                               |
 | `epic`            | Kind  | A bounded scope over the specs, sliced into tickets                |
@@ -19,4 +20,4 @@ Every open issue carries exactly one state label. An implementation ticket carri
 
 ## What triage is for here
 
-Work enters the tracker three ways: the developer's pipeline — grill → `/to-spec` (the specification) → `/to-tickets` (a work plan) — after release, a user's bug or enhancement, and a bug the developer approves an agent filing. It never enters through an agent filing a finding the developer did not approve (`issue-tracker.md`). Triage takes a bug or an enhancement: categorize, verify, and grill its decisions live with the developer. A verdict of "real work, worth doing" ends in the grill pipeline, an immediate in-loop fix, or a `ready-for-agent` bug, not in a labeled parking state.
+Work enters the tracker three ways: the developer's pipeline — grill → `/to-spec` (the specification) → `/to-tickets` (a work plan) — after release, a user's bug or enhancement, and a bug the developer approves an agent filing. It never enters through an agent filing a finding the developer did not approve (`issue-tracker.md`). Triage takes a bug or an enhancement: categorize, verify, and grill its decisions live with the developer. A verdict of "real work, worth doing" ends in the grill pipeline, an immediate in-loop fix, a `ready-for-agent` bug, or a `help wanted` bug, not in a labeled parking state.
