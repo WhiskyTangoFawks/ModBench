@@ -8,10 +8,10 @@ import { modNameOf } from '../instanceLoader/modName';
 import { TOUCHING_READ } from '../instanceLoader/filesChanged';
 import { fileOrderConflictOf, modOrigin, OVERWRITE_LABEL, RUNTIME_OUTPUT } from '../instanceLoader/fileConflictIndex';
 import { modEntryOf, originsTouched } from './originsTouched';
-import { instanceMessages, MESSAGE_READS, type InstanceOf, type ModGroup, type ModGroups, type Told } from '../instanceLoader/instance';
+import { managerRunningMessage, MESSAGE_READS, type InstanceOf, type ModGroup, type ModGroups, type Told } from '../instanceLoader/instance';
 import { gameFolderFileOver, unreadableArchiveReason } from './modFileStates';
 import { firstReadOf, type FirstRead } from '../drivingLib/instanceFirstRead';
-import { rowsOf } from '../drivingLib/readStateShown';
+import { readsMessage, rowsOf } from '../drivingLib/readStateShown';
 import { hasLanded, readStateOf } from '../ports/readState';
 import { ErrorNode } from '../drivingLib/errorNode';
 import { messageLine } from '../drivingLib/messageLine';
@@ -25,7 +25,7 @@ import { modRowUri, overwriteRowUri, separatorRowUri } from './modIndicators';
 import type { OpenRows } from './openRows';
 import { groupSeparators, type SeparatorEntry, type SeparatorGroup, type SeparatorLeaf } from './separatorGroups';
 import { countsInBadge, differingFiles, ignoreEntriesOf, ignoredFiles, lackedLine, statusDescription } from './statusText';
-import type { ModStatuses } from '../modStatus/modStatuses';
+import { statusReadStates, type ModStatuses } from '../modStatus/modStatuses';
 import type { ModStatus } from '../manifestAdapter/manifestAdapter';
 import { blankIcon } from '../drivingLib/blankIcon';
 import type { SortDirection } from '../drivingLib/sortDirectionToggle';
@@ -52,7 +52,7 @@ interface ModListProviderOptions {
    *  overwrite/ file count. */
   instance: TreeInstance;
   /** Each mod's status against its manifest, as Mod status derives it. */
-  statuses: Pick<ModStatuses, 'of' | 'lastGoodReasons' | 'onDidChange'>;
+  statuses: Pick<ModStatuses, 'of' | 'readStates' | 'onDidChange'>;
   /** The rows the view shows open. */
   open: OpenRows;
   /** Says why a drop cannot land. */
@@ -332,7 +332,7 @@ export class ModListProvider
   }
 
   standingMessage(): string | undefined {
-    return messageLine(...instanceMessages(this.instance, this.instanceValue.holdsRepository ? this.statuses.lastGoodReasons() : []));
+    return messageLine(managerRunningMessage(this.instanceValue), readsMessage([readStateOf(this.instance)], statusReadStates(this.statuses, this.instanceValue)));
   }
 
   // No stable API names the focused row. VS Code appends the row a click selects to the selection

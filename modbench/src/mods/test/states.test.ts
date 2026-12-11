@@ -66,6 +66,7 @@ describe('what the view says of itself', () => {
 describe('the Mods view\'s message line (common.md, States, story 6)', () => {
   it('says the last good read once, naming the instance\'s failed read and each mod status that could not be read', async () => {
     const statuses = new HeldModStatuses();
+    statuses.answer([status('A')]);
     statuses.answer([status('A', { unreadable: 'bad JSON' })]);
     const { view, instance } = modsViewOn({ value: valueOf([modEntry('A')], { holdsRepository: true }), statuses });
 

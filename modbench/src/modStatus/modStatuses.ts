@@ -6,6 +6,7 @@ import { pathKey } from '../repositoriesLib/stampedReads';
 import {
   buildFileAgainst, filesAPackageHolds, flaggedFilesIn, flaggedHashesFrom, heldWholeStatus, isManifestPath, manifestAt, packageFilesOf, packagesAskedAt, statusFrom, unreadableStatus, type FlaggedRead, type ModAt, type ModStatus,
 } from '../manifestAdapter/manifestAdapter';
+import { readStateOf, type ReadState } from '../ports/readState';
 import { entriesNoPackageHolds, type ArchiveEntries, type EntriesNoPackageHolds, type HashEntries } from './archiveEntries';
 
 export type { HashEntries };
@@ -199,8 +200,13 @@ const listenedBy = <L>(listeners: Set<L>, listener: L): Listening => {
   return { dispose: () => { listeners.delete(listener); } };
 };
 
+/** The states of Mod status's reads a surface shows: none while the instance holds no repository (instance-repository.md,
+ *  Status, story 1). */
+export const statusReadStates = (statuses: Pick<ModStatuses, 'readStates'>, { holdsRepository }: Pick<StatusSource, 'holdsRepository'>): ReadState[] =>
+  (holdsRepository ? statuses.readStates() : []);
+
 /** Each mod's status, derived from the latest instance value while the instance holds a repository. An unreadable
- *  status keeps the last good one shown, and says why on the message line and once in the Output (common.md, Reporting). */
+ *  status keeps the last good one shown, says why once in the Output, and holds its read's state (common.md, Reporting). */
 export class ModStatuses {
   private derived: ReadonlyMap<string, ModStatus> = new Map();
   private heldByPackages: ReadonlyMap<string, ReadonlySet<string>> = new Map();
@@ -263,19 +269,13 @@ export class ModStatuses {
     return listenedBy(this.changed, listener);
   }
 
-  /** Why the statuses shown are the last good ones (common.md, States, story 6). */
-  lastGoodReasons(): string[] {
-    if (this.gitFailure !== undefined) return this.shown.size === 0 ? [] : [this.gitWhy(this.gitFailure)];
-    return [...this.unreadable].map(([mod, why]) => `the status of "${mod}" could not be read: ${why}.`);
-  }
-
-  /** Why no status could be read (common.md, States, story 2). */
-  unreadMessage(): string | undefined {
-    return this.gitFailure !== undefined && this.shown.size === 0 ? `The statuses could not be read: ${this.gitWhy(this.gitFailure)}` : undefined;
-  }
-
-  private gitWhy(failure: string): string {
-    return `git could not say which folders it holds: ${failure}.`;
+  /** The state of each read behind the statuses (common.md, States, stories 2 and 6): git's, then each mod's that failed.
+   *  While git cannot answer, no mod's is read. A read has landed when a status it read stays shown. */
+  readStates(): ReadState[] {
+    const read = (landed: boolean, readFailure: string | undefined): ReadState => readStateOf({ sequence: landed ? 1 : 0, readFailure, mayBeLate: false });
+    const git = read(this.shown.size > 0, this.gitFailure === undefined ? undefined : `the mod statuses: git could not say which folders it holds: ${this.gitFailure}.`);
+    if (this.gitFailure !== undefined) return [git];
+    return [git, ...[...this.unreadable].map(([mod, why]) => read(this.shown.has(mod), `the status of "${mod}" could not be read: ${why}.`))];
   }
 
   onMessageChanged(listener: () => void): Listening {

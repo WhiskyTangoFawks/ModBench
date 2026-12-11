@@ -18,7 +18,7 @@ import type { FocusedView } from '../drivingLib/focusedView';
 import { errorMessage } from '../ports/errorMessage';
 import { registerNameFilter, type NameFilter } from '../drivingLib/nameFilter';
 import { messageLine } from '../drivingLib/messageLine';
-import { joinSyncMessages, type SyncMessage } from '../drivingLib/syncFailureReport';
+import type { SyncMessage } from '../drivingLib/syncFailureReport';
 import { registerSortDirectionToggle } from '../drivingLib/sortDirectionToggle';
 import { MODS_KEY_ARGS, modsKeyContext } from './gestureEntry';
 import { publisherKeyContext, registerPublisherTagCommands } from './publisherTagCommands';
@@ -120,8 +120,6 @@ export function createModsView(deps: ModsViewDeps): ModsView {
   const own = <T extends vscode.Disposable>(disposable: T): T => { owned.push(disposable); return disposable; };
   const nexusRow = nexusRowInFocusedView(own, focusedView, [MODS_KEY_ARGS.view, deps.downloadsView], 'modbench.mod.nexusRowIn');
   const sourceGestureRows = selectionInFocusedView(own, focusedView, [MODS_KEY_ARGS.view, deps.sourceGestures.pluginsView], 'modbench.mod.sourceGestureRowsIn');
-  // instance-repository.md, Status, story 1.
-  const statusMessage = () => (instance.value.holdsRepository ? statuses.unreadMessage() : undefined);
   const open = new OpenRows(instance);
   const provider = new ModListProvider({ instance, statuses, open, reporter: reporterFor('modlist.drop') });
   const view = vscode.window.createTreeView(MODS_KEY_ARGS.view, {
@@ -131,7 +129,7 @@ export function createModsView(deps: ModsViewDeps): ModsView {
     dragAndDropController: provider,
   });
   let phaseMessage: string | undefined;
-  const viewMessage = () => messageLine(provider.viewMessage(), phaseMessage, modSync.message(), statusMessage());
+  const viewMessage = () => messageLine(provider.viewMessage(), phaseMessage, modSync.message());
   const nameFilter = registerNameFilter({
     view,
     object: 'modbench.mod',
@@ -143,7 +141,10 @@ export function createModsView(deps: ModsViewDeps): ModsView {
     viewMessage,
     standingMessage: () => provider.standingMessage(),
     onRowsChanged: provider.onDidChangeTreeData,
-    onViewMessageChanged: (listener) => joinSyncMessages(modSync, { message: statusMessage, onMessageChanged: (heard) => statuses.onMessageChanged(heard) }).onMessageChanged(listener),
+    onViewMessageChanged: (listener) => {
+      const heard = [modSync.onMessageChanged(listener), statuses.onMessageChanged(listener)];
+      return { dispose: () => { for (const each of heard) each.dispose(); } };
+    },
   });
   const sayPhase = (message: string | undefined) => { phaseMessage = message; nameFilter.refresh(); };
   const showCount = () => nameFilter.setBaseDescription(provider.description());
@@ -225,7 +226,7 @@ export function createModsView(deps: ModsViewDeps): ModsView {
       dataPathOf: (clicked) => clicked instanceof FileNode ? clicked.file.relativePath : clicked instanceof ArchivedFileNode ? clicked.path : undefined,
       fileTooltip: (path) => winningCopyTooltip(instance.value, path),
     },
-    standingLines: () => [modSync.message(), statusMessage()].filter((line) => line !== undefined),
+    standingLines: () => [modSync.message()].filter((line) => line !== undefined),
     tooltipOf: (entry) => { const { tooltip } = provider.entryRow(entry) ?? {}; return typeof tooltip === 'string' ? tooltip : undefined; },
     dispose: () => { disposable.dispose(); },
   };

@@ -19,6 +19,7 @@ import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { recordingReporter } from '../../test/support/surfacingDoubles';
 import { SILENT_LOG } from '../../ports/log';
 import { present } from '../../ports/present';
+import type { ReadState } from '../../ports/readState';
 import { exactPluginAddressKey, type PluginAddress } from '../../wire/pluginAddress';
 import type { PluginShown, PluginsShown } from '../../drivingLib/pluginsShown';
 import { fired } from './agentVscode';
@@ -55,10 +56,10 @@ export const NO_TOOLBOX = {
 export const NO_STANDING = { mEdit: () => [], plugins: () => [], sortingRules: () => [], modList: () => [], sourceLanguage: () => [], unsavedSource: () => [] };
 export const NO_DEPLOYMENT = { folder: () => undefined, pluginsTxtPlace: () => Promise.resolve({ why: 'none' }) };
 
-export const statusRead: { asked: number; answer: readonly ModStatus[]; lastGood: string[] } = { asked: 0, answer: [], lastGood: [] };
+export const statusRead: { asked: number; answer: readonly ModStatus[]; states: ReadState[] } = { asked: 0, answer: [], states: [] };
 export const statuses = {
   current: () => { statusRead.asked += 1; return Promise.resolve(new Map(statusRead.answer.map((held) => [held.mod, held]))); },
-  lastGoodReasons: () => statusRead.lastGood,
+  readStates: () => statusRead.states,
 };
 
 export const NOT_READ: PluginShown = { statuses: [], readOnly: null, compiled: null, masters: null };
@@ -169,7 +170,7 @@ export function inAgentTests(): void {
     running.splice(0).forEach((server) => { server.dispose(); });
     await Promise.all(blockers.splice(0).map((blocker) => new Promise((done) => blocker.close(done))));
   });
-  afterEach(() => { shownRead.answer = new Map(); sortingRead.rules = []; sortingRead.moves = []; sortingRead.notJudged = undefined; statusRead.lastGood = []; });
+  afterEach(() => { shownRead.answer = new Map(); sortingRead.rules = []; sortingRead.moves = []; sortingRead.notJudged = undefined; statusRead.states = []; });
   beforeEach(() => { symbolReads.asked = []; symbolReads.definition = { file: '/mods/Mod' }; symbolReads.references = { references: [], leftOut: [] }; });
   afterEach(() => { feeds.caughtUp = () => Promise.resolve(); });
 }
