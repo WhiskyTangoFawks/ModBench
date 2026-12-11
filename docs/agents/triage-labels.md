@@ -6,7 +6,7 @@
 | ----------------- | ----- | ------------------------------------------------------------------ |
 | `needs-triage`    | State | Not ready: needs the developer's grill                            |
 | `needs-info`      | State | Waiting on the reporter for more information                       |
-| `blocked`         | State | Waiting on something outside this tracker, such as an upstream fix |
+| `blocked`         | State | Waiting on something no blocked-by edge can name, such as an upstream PR or a release |
 | `ready-for-agent` | State | Ready for an agent to pick up and implement                        |
 | `help wanted`     | State | `ready-for-contributor`: off the developer's plan, left for an external contributor to claim |
 | `ready-for-human` | State | Needs judgment, external access, manual testing or a solo session  |
