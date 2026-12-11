@@ -329,7 +329,7 @@ export async function updateManifest(
   const downloadedFiles = downloadedFilesOf(downloaded.files, nexusFileOf(adapter));
   const landed: ModUpdated[] = [];
   const acted: string[] = [];
-  let takenFrom = false;
+  let aModTakesFromTheGame = false;
   for (const [at, mod] of read.entries()) {
     if (signal?.aborted) break;
     onProgress?.({ phase: 'Updating', mod: mod.name, modsDone: at, modsTotal: read.length });
@@ -337,14 +337,14 @@ export async function updateManifest(
     acted.push(mod.name);
     if ('refusal' in answer) { refused.push({ item: mod.name, reason: answer.refusal }); continue; }
     landed.push(answer.landed);
-    takenFrom ||= answer.takesFromTheGame;
+    aModTakesFromTheGame ||= answer.takesFromTheGame;
     notes.push(...answer.notes.map((note) => ({ mod: mod.name, note })));
   }
   const submodules = await submodulesWritten(adapter, everyMod ? 'every' : acted, sourceMods.folders);
   return {
     ...cancelledIf(signal), landed: withRepositoryWritten(landed, submodules.written), refused, notes: [...notes, ...submodules.notes],
     repositoryNotes: [
-      ...downloaded.notes, ...depotProblemsOf(game, takenFrom), ...submodules.repositoryNotes,
+      ...downloaded.notes, ...depotProblemsOf(game, aModTakesFromTheGame), ...submodules.repositoryNotes,
     ],
   };
 }

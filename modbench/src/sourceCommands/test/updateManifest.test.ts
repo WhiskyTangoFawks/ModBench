@@ -650,6 +650,19 @@ describe('update manifest', () => {
         expect(await heldIn(SOURCE())).toEqual({ ...EMPTY, packages: [{ kind: 'gameFolder', host: { steam: { app: 377160, depots: { 377161: '2' } } } }], files: holding({ [SOUNDS]: HZ }) });
       });
 
+      it('keeps the depot version its manifest names while only a depot download is at it', async () => {
+        const { update } = await built({
+          place: steam({ kind: 'read', answer: [{ folder: '/depot_377161', app: 377160, depot: '377161', version: downloaded.version }], folders: ['/'] }),
+          gameFiles: [{ root: '/game', path: `Data/${SOUNDS}`, hash: HB, steam: INSTALL }, { root: '/depot_377161', path: `Data/${SOUNDS}`, hash: HZ, steam: downloaded }],
+        });
+        const held: Manifest = { ...EMPTY, packages: [{ kind: 'gameFolder', host: { steam: { app: 377160, depots: { 377161: '2' } } } }], files: holding({ [SOUNDS]: HZ }) };
+        await writeManifestIn(SOURCE(), held);
+
+        const { landed } = await update([], {}, false, ['ModB']);
+
+        expect([landed.map(({ manifestWritten }) => manifestWritten), await heldIn(SOURCE())]).toEqual([[false], held]);
+      });
+
       it('is refused, its manifest left as it was, when its manifest names a depot version neither the Steam install nor a depot download is at (Update manifest, story 5)', async () => {
         const { update } = await built({ place: steam(), gameFiles: [{ root: '/game', path: `Data/${SOUNDS}`, hash: HB, steam: INSTALL }] });
         const held: Manifest = { ...EMPTY, packages: [{ kind: 'gameFolder', host: { steam: { app: 377160, depots: { 377161: '2' } } } }], files: holding({ [SOUNDS]: HZ }) };

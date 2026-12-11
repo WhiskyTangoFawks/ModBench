@@ -23,6 +23,8 @@ interface StatusState {
   hashedEntries: string[];
   downloads: ReadonlyMap<string, { hash: string; entries: { path: string; hash: string }[] }>;
   installationFiles: ReadonlyMap<string, Awaited<ReturnType<InstanceAdapter['installationFile']>>>;
+  place: InstanceAnswers['place'];
+  gameFiles: InstanceAnswers['gameFiles'];
 }
 
 const answers: InstanceAnswers = {
@@ -36,11 +38,17 @@ const answers: InstanceAnswers = {
   get downloadedFiles() {
     return new Map([...state.downloads].map(([name, download]) => [name, { kind: 'read', answer: { ...download, path: name, size: 1 } }] as const));
   },
+  get place() {
+    return state.place;
+  },
+  get gameFiles() {
+    return state.gameFiles;
+  },
 };
 
 export const state: StatusState = {
   root: '', logged: [], asked: [], written: new Map(), fake: fakeInstanceAdapter(readingFixture(), answers), heldWhole: new Set(), heldByGit: new Map(), listings: 0,
-  whileListing: () => undefined, failingInstallationReads: 0, hashingContents: false, entryHashes: new Map(), hashedEntries: [], downloads: new Map(), installationFiles: new Map(),
+  whileListing: () => undefined, failingInstallationReads: 0, hashingContents: false, entryHashes: new Map(), hashedEntries: [], downloads: new Map(), installationFiles: new Map(), place: undefined, gameFiles: undefined,
 };
 
 beforeEach(async () => {
@@ -58,6 +66,8 @@ beforeEach(async () => {
   state.hashedEntries = [];
   state.downloads = new Map();
   state.written = new Map();
+  state.place = undefined;
+  state.gameFiles = undefined;
   state.fake = fakeInstanceAdapter(readingFixture(), answers);
 });
 afterEach(async () => {

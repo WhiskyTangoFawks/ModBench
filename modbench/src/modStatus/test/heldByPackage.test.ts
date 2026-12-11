@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { mkdir, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { InstanceAdapter } from '../../instanceAdapter/instanceAdapter';
+import { NO_DEPOT_DOWNLOAD, type InstanceAdapter } from '../../instanceAdapter/instanceAdapter';
 import { writeManifestIn } from '../../manifestAdapter/manifestAdapter';
 import { state, EMPTY, folderOf, file, folder, valueOf, statusesLogging } from './modStatusScene';
 
@@ -38,6 +38,22 @@ describe('Mod status (mod-status trace)', () => {
       await statuses.current();
 
       expect(state.asked).toEqual(['ModA']);
+    });
+    it('holds a source mod\'s file whose bytes the game holds, which its source folder\'s manifest names as a game file wherever its layout keeps it', async () => {
+      const VANILLA = 'VmFuaWxsYUE=';
+      const mod = await folderOf('ModA', { 'plugin.esp': VANILLA });
+      await writeManifestIn(mod, EMPTY);
+      const source = join(state.root, 'source', 'ModA');
+      await mkdir(source, { recursive: true });
+      await writeManifestIn(source, { ...EMPTY, packages: [{ kind: 'gameFolder' }], files: new Map([['Plugins/plugin.esp', VANILLA]]) });
+      state.place = { root: '/game', depots: [], depotProblems: [], depotDownloads: NO_DEPOT_DOWNLOAD };
+      state.gameFiles = [{ root: '/game', path: 'Data/Plugin.esp', hash: VANILLA }];
+      const statuses = statusesLogging();
+
+      statuses.derive(valueOf([{ kind: 'mod', name: 'ModA' }], [folder('mod', 'ModA', mod)], { paths: { downloadsDir: '/downloads', sourceDirs: new Map([['ModA', source]]) } }));
+      await statuses.current();
+
+      expect([...statuses.heldByPackage('ModA')]).toEqual(['plugin.esp']);
     });
     it('holds the files of another mod that its own folder\'s package holds by name, though the bytes differ', async () => {
       const mod = await folderOf('ModA', { 'copied.json': 'edited', 'made.dds': 'built' });
