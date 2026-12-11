@@ -17,7 +17,7 @@ As a user, I want every row to read the instance value and nothing else, so the 
 | Game | the game the instance is for, as the mod manager's configuration names it | `$(game)` | the game folder, the game's version, and the script extender's version, or that the game folder holds none, and how many of its files are links, as a deploy into it leaves, which Modbench does not read as the game's own | none |
 | Profile | the active profile's name | `$(account)` | "Switch profile" | `switch` |
 | Modlist | "no repository", or "repository" ([instance-repository.md](instance-repository.md)) | `$(source-control)` | none | none |
-| Deployment | the deployment folder's name, or "no deployment folder" ([deployment-hardlink.md](deployment-hardlink.md)) | `$(rocket)` | the deployment folder, and where deploy writes `plugins.txt` | `open settings`, at the deployment folder's setting |
+| Deployment | the deployment folder's name, or "no deployment folder" ([deployment-hardlink.md](deployment-hardlink.md)) | `$(rocket)` | the deployment folder, and where deploy writes `plugins.txt` | a folder dialog, whose folder becomes the deployment folder's setting |
 
 As a user, I want the game folder to be the one my setting names, else the one the mod manager's configuration names, else the one Modbench finds on this machine.
 
