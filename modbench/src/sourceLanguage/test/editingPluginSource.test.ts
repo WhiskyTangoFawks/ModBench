@@ -184,16 +184,15 @@ describe('the links a plugin source holds to missing records, in the Problems pa
     expect(asked().map((args) => args[2])).toEqual([undefined, [REFERRER]]);
   });
 
-  it('says nothing when mEdit cannot answer at subscribe, and asks nothing on a save until the record index is ready', async () => {
+  it('asks nothing on a save until the record index is ready, after mEdit could not answer at subscribe', async () => {
     const refused = Promise.reject(new Error('mEdit is down.'));
-    const { client, reporter, answered, asked } = feed(sourceFolders, refused);
+    const { client, answered, asked } = feed(sourceFolders, refused);
     await refused.catch(() => undefined);
     changeNamesPlugin(client, { name: PLUGIN.name, origin: PLUGIN.origin }, [REFERRER]);
 
     await answered([]);
 
     expect(asked()).toHaveLength(2);
-    expect(reporter.shownFailures).toEqual([]);
   });
 
   it('asks nothing on a save when the record index began to be late while the ask at subscribe was in flight', async () => {
@@ -354,7 +353,7 @@ describe('the links a plugin source holds to missing records, in the Problems pa
 
     expect([...(await problems()).keys()]).toEqual([FILE]);
     expect(reporter.shownFailures).toEqual([
-      { severity: 'warning', message: 'The Problems panel shows mEdit\'s last answer.', detail: 'mEdit did not answer in time.' },
+      { severity: 'warning', message: 'The Problems panel shows the last good read of the problems of plugin source.', detail: 'mEdit did not answer in time.' },
     ]);
   });
 
@@ -547,7 +546,7 @@ describe('the language status lines an agent reads, of the plugins it asks about
 
     client.change([{ plugin: SAME_NAME, keys: [REFERRER] }]);
 
-    await until(() => { expect(language.messages()).toContain('Showing the last good read: mEdit did not answer in time.'); });
+    await until(() => { expect(language.messages().join()).toContain('"Refers.esp" (OtherMod): mEdit did not answer in time'); });
     expect(language.messages(({ origin }) => origin === PLUGIN.origin)).toEqual([
       'Showing the last good read: "Refers.esp" (ReferringMod): ReferringMod unplaced',
       'Some paths are not checked: "Refers.esp" (ReferringMod): ReferringMod unread',
@@ -562,6 +561,52 @@ describe('the language status lines an agent reads, of the plugins it asks about
     reconciledAgain(client);
 
     await until(() => { expect(language.messages(() => false)).toEqual(['Showing the last good read: mEdit did not answer in time.']); });
+  });
+});
+
+describe.each([
+  ['problems', 'getPluginProblems', LINKS_STATUS, 'The Problems panel could not load the problems of plugin source.'],
+  ['paths', 'getPluginFilePaths', PATHS_STATUS, 'The Problems panel could not load the paths plugin source names.'],
+] as const)('a first read of plugin source\'s %s that fails (common.md, States, story 2; Reporting, row 1)', (_what, query, statusId, told) => {
+  const failedFirst = () => sourceLanguageOver({ arrange: (client) => { client.setQueryFailureOnce(query, { failed: 'timed-out' }); } });
+
+  it('says why in the language status, with one line in the Output', async () => {
+    const { reporter, problems } = failedFirst();
+    await problems();
+
+    expect([host.status(statusId), reporter.shownFailures]).toEqual([
+      'Failed to load: mEdit did not answer in time.', [{ severity: 'warning', message: told, detail: 'mEdit did not answer in time.' }],
+    ]);
+  });
+
+  it('says nothing while mEdit cannot answer it yet, as before it holds a load order', async () => {
+    const { reporter, problems } = sourceLanguageOver({ arrange: (client) => { client.setQueryFailureOnce(query, { failed: 'no-load-order' }); } });
+    await problems();
+
+    expect([host.status(statusId), reporter.shownFailures]).toEqual([undefined, []]);
+  });
+
+  it('says nothing once its retry is one mEdit cannot answer yet', async () => {
+    vi.useFakeTimers();
+    const { client, problems } = failedFirst();
+    await until(() => { expect(host.status(statusId)).toBeDefined(); });
+    client.setQueryFailureOnce(query, { failed: 'no-load-order' });
+
+    await vi.advanceTimersByTimeAsync(RETRY_AFTER_MS);
+    await problems();
+
+    expect(host.status(statusId)).toBeUndefined();
+  });
+
+  it('is cleared by the next good read', async () => {
+    vi.useFakeTimers();
+    const { problems } = failedFirst();
+    await until(() => { expect(host.status(statusId)).toBeDefined(); });
+
+    await vi.advanceTimersByTimeAsync(RETRY_AFTER_MS);
+    await problems();
+
+    expect(host.status(statusId)).toBeUndefined();
   });
 });
 
@@ -700,13 +745,17 @@ describe('the paths a plugin source names that nothing answers, in the Problems 
     expect([...(await problems()).keys()]).toEqual([NAMING_FILE]);
   });
 
-  it('shows each line mEdit could not read and each failure, and still judges the paths it answered', async () => {
+  it('shows each line mEdit could not read, and a later read that failed as the last good read, and still judges the paths it answered', async () => {
     const { problems, reporter, status } = feedPaths([answerFor(NAMING_PLUGIN, [named()], { unread: ['000801:Names.esp: no schema', 'TextureSet.json: stopped'], failure: 'the source is unreadable' })]);
 
     const shown = await problems();
 
-    expect([shown.size, reporter.shownFailures.map(({ detail }) => detail), status()]).toEqual([
-      1, ['000801:Names.esp: no schema', 'TextureSet.json: stopped', 'the source is unreadable'], expect.stringContaining('the source is unreadable'),
+    const notEvery = 'The Problems panel does not check every path "Names.esp" (NamingMod) names.';
+    expect([shown.size, reporter.shownFailures.map(({ message, detail }) => [message, detail]), status()]).toEqual([
+      1, [[notEvery, '000801:Names.esp: no schema'], [notEvery, 'TextureSet.json: stopped'],
+        ['The Problems panel shows the last good read of the paths "Names.esp" (NamingMod) names.', 'the source is unreadable']],
+      'Showing the last good read: "Names.esp" (NamingMod): the source is unreadable. '
+        + 'Some paths are not checked: "Names.esp" (NamingMod): 000801:Names.esp: no schema; "Names.esp" (NamingMod): TextureSet.json: stopped',
     ]);
   });
 
