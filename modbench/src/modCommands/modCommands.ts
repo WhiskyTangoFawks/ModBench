@@ -218,8 +218,8 @@ interface TrashedEntry {
 const dropOf = (entry: EntryRef): ModOrderChange =>
   (entry.kind === 'mod' ? { kind: 'dropMod', mod: entry.name } : { kind: 'dropSeparator', separator: entry.name });
 
-// Trashes every entry's folder in one call, before its line. An entry never trashed refuses outright
-// on a line failure; a trashed one still lands, carrying the failure rather than a refusal.
+// Trashes every entry's folder in one call, before its line. On a line failure, only a trashed mod
+// lands, carrying the failure (mods.md, Reporting, story 3).
 async function trashThenUnlist(
   adapter: InstanceAdapter, kind: EntryKind, names: readonly string[], trash: MoveToTrash,
 ): Promise<SelectionResult<TrashedEntry>> {
@@ -243,13 +243,14 @@ async function trashThenUnlist(
     name, ...(lineRefusal !== undefined && { lineRefusal }),
   });
   if (lines.applied) return { applied: true, outcome: { landed: toUnlist.map((name) => landedEntry(name)), refused } };
+  const landsListed = (name: string): boolean => kind === 'mod' && trashed.has(name);
   return {
     applied: true,
     outcome: {
-      landed: toUnlist.filter((name) => trashed.has(name)).map((name) => landedEntry(name, lines.refusal)),
+      landed: toUnlist.filter(landsListed).map((name) => landedEntry(name, lines.refusal)),
       refused: [
         ...refused,
-        ...toUnlist.filter((name) => !trashed.has(name)).map((name) => ({ item: { name }, reason: lines.refusal })),
+        ...toUnlist.filter((name) => !landsListed(name)).map((name) => ({ item: { name }, reason: lines.refusal })),
       ],
     },
   };
@@ -363,16 +364,19 @@ async function syncMods(adapter: InstanceAdapter): Promise<ModSyncResult> {
   let dropped: string[] = [];
   const outcome = await changeModOrder(adapter, (order, folders) => {
     if (folders === undefined) throw new Error(NO_MOD_FOLDERS);
-    const gone = order.filter((entry) => folders.holding(entry) === undefined);
+    const folderless = order.filter((entry) => folders.holding(entry) === undefined);
+    const goneMods = folderless.filter((entry) => entry.kind === 'mod');
+    const folderlessSeparators = folderless.filter((entry) => entry.kind === 'separator');
     const held = new Set(order.flatMap((entry) => folders.holding(entry)?.path ?? []));
     const unlisted = folders.all.filter((folder) => !held.has(folder.path))
       .sort((a, b) => a.name.localeCompare(b.name));
     added = unlisted.map(describeEntry);
-    dropped = gone.map(describeEntry);
+    dropped = goneMods.map(describeEntry);
     // Each line added lands above the one before it, so adding in reverse leaves the batch in
     // order from the winning end.
     return [
-      ...gone.map(dropOf),
+      ...goneMods.map(dropOf),
+      ...folderlessSeparators.map((entry): ModOrderChange => ({ kind: 'makeSeparatorFolder', separator: entry.name })),
       ...[...unlisted].reverse().map((folder): ModOrderChange => ({ kind: 'addAtWinningEnd', entry: { kind: folder.kind, name: folder.name } })),
     ];
   });

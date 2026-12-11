@@ -46,7 +46,7 @@ describe('deleteSeparators', () => {
     expect(fake.calls.at(-1)).toEqual(orderWrite([{ kind: 'dropSeparator', separator: RADFALL }]));
   });
 
-  it('a separator whose line cannot go after its folder was trashed still lands, carrying the part that failed, and one with no folder to trash is refused with the write\'s reason', async () => {
+  it('refuses a separator whose line cannot go with the write\'s reason, its folder trashed or not, as mod sync makes the folder again', async () => {
     const { commands } = over(FIXTURE_ORDER, { refusals: refusing('changeModOrder', 'disk full') }, { modFolders: modFoldersOf(...FIXTURE_ORDER.filter((entry) => entry.name !== RADFALL)) });
 
     const outcome = await commands.deleteSeparators([UNASSIGNED, RADFALL], NO_TRASH);
@@ -54,8 +54,8 @@ describe('deleteSeparators', () => {
     expect(outcome).toEqual({
       applied: true,
       outcome: {
-        landed: [{ name: UNASSIGNED, lineRefusal: 'disk full' }],
-        refused: [{ item: { name: RADFALL }, reason: 'disk full' }],
+        landed: [],
+        refused: [{ item: { name: UNASSIGNED }, reason: 'disk full' }, { item: { name: RADFALL }, reason: 'disk full' }],
       },
     });
   });

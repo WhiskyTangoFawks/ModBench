@@ -31,6 +31,7 @@ function alreadyDone(order: readonly ModlistEntry[], change: ModOrderChange): bo
     case 'moveSeparators':
     case 'addSeparator':
     case 'renameSeparator':
+    case 'makeSeparatorFolder':
       return false;
   }
 }
@@ -60,7 +61,9 @@ function resolved(order: readonly ModlistEntry[], change: ModOrderChange): ModOr
       return { ...change, from };
     }
     case 'dropMod': return { ...change, mod: mod(change.mod) };
-    case 'dropSeparator': return { ...change, separator: separator(change.separator) };
+    case 'dropSeparator':
+    case 'makeSeparatorFolder':
+      return { ...change, separator: separator(change.separator) };
   }
 }
 
@@ -114,6 +117,7 @@ function applied(order: readonly ModlistEntry[], change: ModOrderChange): Modlis
     case 'renameMod': return order.map((entry) => (isNamed(entry, 'mod', change.from) ? { ...entry, name: change.to } : entry));
     case 'dropMod': return order.filter((entry) => !isNamed(entry, 'mod', change.mod));
     case 'dropSeparator': return order.filter((entry) => !isNamed(entry, 'separator', change.separator));
+    case 'makeSeparatorFolder': return [...order];
   }
 }
 
