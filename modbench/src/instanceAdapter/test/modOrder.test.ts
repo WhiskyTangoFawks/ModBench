@@ -366,7 +366,7 @@ describe('the MO2 Instance adapter', () => {
         expect(await isThere(separatorFolder('New Separator'))).toBe(false);
       });
 
-      it('takes a listed separator\'s made folder away when the line written with it cannot be, so the next mod sync makes it, and says so', async () => {
+      it('takes a listed separator\'s made folder away when the line written with it cannot be, so the next mod sync makes it', async () => {
         await chmod(modlist(), 0o444);
         try {
           await expect(change([{ kind: 'makeSeparatorFolder', separator: 'Radfall - All-In-One Survival Overhaul' }, { kind: 'dropMod', mod: 'Harder VATS' }])).rejects.toThrow();
