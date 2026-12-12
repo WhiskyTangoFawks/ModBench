@@ -5,7 +5,7 @@ import { flaggedFilesIn, flaggedHashesFrom, flaggedHashesIn, type Manifest, type
 import { localFailure } from '../../wire/readFailed';
 
 const manifest: Manifest = {
-  packages: [], exclude: [], ignore: [],
+  packages: [], exclude: [], choices: [], ignore: [],
   flags: new Map([['Mod.esp', { Small: true }], ['Gone.esp', { Small: true }]]),
   files: new Map([['Mod.esp', 'AAAAAAAAAAA='], ['Gone.esp', 'BBBBBBBBBBA='], ['a.nif', 'CCCCCCCCCCA=']]),
 };

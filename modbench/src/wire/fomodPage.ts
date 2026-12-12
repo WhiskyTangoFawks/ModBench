@@ -67,9 +67,11 @@ export const FOMOD_STATE = 'fomodState';
 export const FOMOD_READY = 'fomodReady';
 export const FOMOD_MOVE = 'fomodMove';
 
+/** `manual`: whether the page offers Manual (mods-fomod.md, Steps, story 4). */
 export interface FomodShown {
   readonly type: typeof FOMOD_STATE;
   readonly state: FomodState;
+  readonly manual: boolean;
 }
 
 export type FomodPageMessage = { readonly type: typeof FOMOD_READY } | { readonly type: typeof FOMOD_MOVE; readonly move: FomodMove };
@@ -84,7 +86,7 @@ const isState = (value: unknown): value is FomodState => isObject(value) && Arra
 export function parseFomodShown(value: unknown): FomodShown | undefined {
   if (!isObject(value) || Reflect.get(value, 'type') !== FOMOD_STATE) return undefined;
   const state: unknown = Reflect.get(value, 'state');
-  return isState(state) ? { type: FOMOD_STATE, state } : undefined;
+  return isState(state) ? { type: FOMOD_STATE, state, manual: Reflect.get(value, 'manual') === true } : undefined;
 }
 
 export const isFomodReady = (value: unknown): boolean => isObject(value) && Reflect.get(value, 'type') === FOMOD_READY;

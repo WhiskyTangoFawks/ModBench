@@ -1,0 +1,33 @@
+# Reinstall, orange: a built mod's FOMOD choices changed on the installer's page or by an agent's choices, then its build, which records them in its manifest.
+...@../../spec/architecture/styles
+shape: sequence_diagram
+driving: "Mods · Agent" {class: driving}
+sourcecommands: @../../spec/architecture/target-architecture.modbench_core.sourcecommands
+sourcecommands.label: source commands
+manifestadapter: @../../spec/architecture/target-architecture.modbench_repositories.manifestadapter
+manifestadapter.label: Manifest adapter
+instanceadapter: @../../spec/architecture/target-architecture.modbench_repositories.instanceadapter
+instanceadapter.label: Instance adapter
+fomodinstaller: @../../spec/architecture/target-architecture.modbench_repositories.instanceadapter.fomodinstaller
+fomodinstaller.label: FOMOD installer
+instance: @../../spec/architecture/target-architecture.modbench_data.instance
+instance.label: "Instance\nthe mod's folder · the manifests · the build files"
+
+driving -> sourcecommands: "reinstall: the mod · an agent's choices, or the page" {class: compile}
+sourcecommands -> manifestadapter: "get: the mod's build file · its manifest" {class: compile}
+instance -> manifestadapter: "the build file · the manifest" {class: compile}
+manifestadapter -> sourcecommands: "the build file · the manifest, with its recorded choices" {class: compile}
+sourcecommands."a build file with no fomod step refuses the mod, and an agent's choices replace the recorded ones"
+sourcecommands."the steps before the fomod step run as in build-mod, on the cache folder; an agent never meets the page unless it asks for the installer"
+sourcecommands -> instanceadapter: "run the fomod step: the cache folder · the choices · the page, or none" {class: compile}
+instanceadapter -> fomodinstaller: "the cache folder · the choices · the page, or none" {class: compile}
+fomodinstaller -> driving: "the installer's state, from its first step, on the choices" {class: compile}
+driving -> fomodinstaller: "the user's moves, or Cancel" {class: compile}
+fomodinstaller."no page: a step the choices leave unanswered stops the build, naming the installer"
+fomodinstaller -> instanceadapter: "the files it landed · the choices it took, or cancelled" {class: compile}
+instanceadapter -> sourcecommands: "the files it landed · the choices it took, or cancelled" {class: compile}
+sourcecommands."cancelled: the mod's folder stays as it was, and nothing is said"
+sourcecommands -> manifestadapter: "the manifest: the choices it took" {class: compile}
+manifestadapter -> instance: "the manifest, in the cache folder" {class: compile}
+sourcecommands."the cache folder takes the mod folder's place, as in build-mod"
+sourcecommands -> driving: "the outcome" {class: compile}

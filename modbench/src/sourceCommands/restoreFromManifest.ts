@@ -13,7 +13,7 @@ import { errorMessage } from '../ports/errorMessage';
 import type { ItemRefusal } from '../ports/selectionOutcome';
 import type { MoveToTrash } from '../ports/trash';
 import { possibleHashesOf } from './possibleHashes';
-import { archiveVariants, buildSourceMod, whyNotTrashed, type BuildPass } from './buildSourceMod';
+import { archiveVariants, buildSourceMod, whyNotTrashed, type UnaskedPass } from './buildSourceMod';
 import { namedGameFolder, type NamedGameFolder } from './gameFolderFacts';
 import { setAsideHeldWhole } from './setAsideHeldWhole';
 import { inModOrder } from './inModOrder';
@@ -24,7 +24,7 @@ import { whyNotIndexed, type LoadOrderSnapshot } from './whyNotIndexed';
 type Adapter = Pick<InstanceAdapter,
   'reading' | 'modOrder' | 'entryKey' | 'sourceModFolders' | 'downloadedFile' | 'gamePlace' | 'gameRelease' | 'gameFiles' | 'textHash'
   | 'nexusFileAt' | 'modFolderPath' | 'foldersRefused' | 'exclusionMark' | 'pathInFolder' | 'ownPath' | 'folderValue' | 'unheldFolderValue' | 'filesIn' | 'originFileHash' | 'writeFilesIn'
-  | 'trashFilesIn' | 'fileStamp' | 'buildFolderFor' | 'swapFolder' | 'unswapFolder' | 'removeBuildFolder' | 'submodule' | 'unclonedSubmodules' | 'downloadedFileHolding' | 'copyDownloadedFile' | 'putDownloadedFile'
+  | 'trashFilesIn' | 'fileStamp' | 'buildFolderFor' | 'swapFolder' | 'unswapFolder' | 'removeBuildFolder' | 'runFomodIn' | 'submodule' | 'unclonedSubmodules' | 'downloadedFileHolding' | 'copyDownloadedFile' | 'putDownloadedFile'
   | 'repositoryOnDisk' | 'refuseUnpublishedPins' | 'writePathTokens' | 'writeInstalledFrom' | 'foldersHeldWhole'>;
 
 type FolderOf = (name: string) => Promise<string | undefined>;
@@ -134,7 +134,7 @@ interface Pass extends FolderPass {
   readonly deps: RestoreDeps;
   readonly folderOf: FolderOf;
   readonly sourceMods: SourceMods;
-  readonly build: BuildPass;
+  readonly build: UnaskedPass;
   readonly options: Options;
 }
 
@@ -340,7 +340,7 @@ async function sourceFolderRestored(
 
 const NO_FILES: FolderValue = { files: new Map(), exclude: [], ignoresCase: false };
 
-// ADR-0006: what the build makes comes back as the build makes it, with the exclusions the manifest records.
+// ADR-0006: what the build makes comes back as the build makes it, with the exclusions and FOMOD choices the manifest records.
 async function rebuilt(pass: Pass, mod: string, folder: string, sourceFolder: string, manifest: Manifest, pinned: Submodule | undefined): Promise<Answer> {
   const { adapter, client, steps, trash } = pass.deps;
   const cloned = pinned === undefined ? {} : await clonedAtThePin(pass, pinned);
@@ -352,7 +352,7 @@ async function rebuilt(pass: Pass, mod: string, folder: string, sourceFolder: st
   const { buildFile } = held;
   const before = await hashesIn(adapter, folder);
   const exclude = exclusionsOf(manifest, NO_FILES);
-  const outcome = await buildSourceMod({ client, adapter, steps, trash }, { name: mod, folder, exclude, ignore: manifest.ignore, sourceFolder, buildFile }, pass.build);
+  const outcome = await buildSourceMod({ client, adapter, steps, trash }, { name: mod, folder, exclude, choices: manifest.choices, ignore: manifest.ignore, sourceFolder, buildFile }, pass.build);
   if (isRefused(outcome)) return { refusal: `was not built: ${outcome.message.replace(/\.$/, '')}.` };
   if ('refusal' in outcome) return { refusal: outcome.refusal.reason };
   const built = outcome.landed;

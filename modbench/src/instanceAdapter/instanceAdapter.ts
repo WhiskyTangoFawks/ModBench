@@ -332,6 +332,9 @@ export type FomodAnswer =
   | { readonly kind: 'dialog'; readonly dialog: FomodDialog; readonly steps: readonly FomodStepChoice[] }
   | { readonly kind: 'manual' };
 
+/** Each file a FOMOD's installer copied, by the path it landed at, with the path in the release it was copied from. */
+export type FomodCopies = ReadonlyMap<string, string>;
+
 /** A FOMOD its installer installed, with each file its archive lacks, anything else it said, and the steps of choices
  *  the user never reached on its page; or a plain copy, and why its installer did not run. */
 export type FomodLanded =
@@ -730,6 +733,9 @@ export interface TakenNames {
   readonly modFolders: readonly ModFolder[] | undefined;
 }
 
+/** Where a reinstall's FOMOD choices come from: those an agent gave, or those the manifest recorded. */
+export type ReinstallChoices = 'given' | 'recorded';
+
 export interface InstanceAdapter extends DataFileReads {
   /** The instance in one generation, reading again what `reread` asks for, held against `landed`. An empty mod order is
    *  read again after a settle. The first recovers cut-off swaps (ADR-0003); later ones clear problems whose cause is
@@ -985,6 +991,12 @@ export interface InstanceAdapter extends DataFileReads {
   /** Puts the package's files, a FOMOD's as `fomod` answers it, in a new folder or the mod's own, trashing each file an
    *  upgrade replaces or removes. Rejects with why: a new folder goes; an upgrade stays. */
   install(installed: InstallPackage, target: InstallTarget, trash: MoveToTrash, fomod?: FomodAnswer): Promise<InstallOutcome>;
+  /** Makes `folder`, a build's, hold only what its FOMOD installs for `choices`; asks `dialog` for each step they leave
+   *  unanswered, or stops. Answers the files left unwritten and the choices taken, or `cancelled`. */
+  runFomodIn(
+    folder: string, choices: readonly FomodStepChoice[],
+    placing: { readonly exclude: readonly string[]; readonly ignore: readonly string[]; readonly dialog?: FomodDialog; readonly reinstall?: ReinstallChoices }, stop?: AbortSignal,
+  ): Promise<{ readonly landed: FomodCopies; readonly ignored: readonly string[]; readonly choices: readonly FomodStepChoice[] } | { readonly cancelled: true } | { readonly why: string }>;
   /** Writes the metadata of the mod in `folder` from its packages: the first is the installation file, every one's Nexus mod and
    *  file are recorded, and the version is the newest the packages name. Other values stay. */
   writeInstalledFrom(folder: string, packages: readonly InstalledPackage[], trash: MoveToTrash): Promise<void>;

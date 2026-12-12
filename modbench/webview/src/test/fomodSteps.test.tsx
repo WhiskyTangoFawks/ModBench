@@ -38,6 +38,12 @@ describe('the FOMOD installer page', () => {
     expect(screen.getByRole('button', { name: 'Back' })).toBeEnabled();
   });
 
+  it('offers no Manual where the host offers none (mods-fomod.md, Steps, story 4)', () => {
+    show([step(0, 'One', true)], 0, {}, false);
+
+    expect(screen.queryByRole('button', { name: 'Manual' })).not.toBeInTheDocument();
+  });
+
     it.each([
     ['Manual', () => fireEvent.click(screen.getByRole('button', { name: 'Manual' })), { kind: 'manual' }],
     ['Cancel', () => fireEvent.click(screen.getByRole('button', { name: 'Cancel' })), { kind: 'cancel' }],

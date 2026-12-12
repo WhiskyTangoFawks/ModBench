@@ -15,9 +15,9 @@ export const step = (id: number, name: string, visible: boolean, ...groups: Fomo
 
 const HEADER = { module: 'My Module', author: '', version: '', website: '', image: '' };
 
-export const show = (steps: FomodStep[], current = 0, header: Partial<FomodState> = {}): void => {
+export const show = (steps: FomodStep[], current = 0, header: Partial<FomodState> = {}, manual = true): void => {
   const state: FomodState = { ...HEADER, ...header, steps, current };
-  act(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: FOMOD_STATE, state } })); });
+  act(() => { window.dispatchEvent(new MessageEvent('message', { data: { type: FOMOD_STATE, state, manual } })); });
 };
 
 export const sent = () => vi.mocked(fomodHost.postMessage).mock.calls.map(([message]) => message);

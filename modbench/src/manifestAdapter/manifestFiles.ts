@@ -150,6 +150,16 @@ async function buildFileAt(sourceFolder: string): Promise<{ readonly file: strin
 /** The build file at the root of the source mod's repository in `sourceFolder`; undefined when it holds none. */
 export const buildFileIn = async (sourceFolder: string): Promise<BuildFileRead | undefined> => (await buildFileAt(sourceFolder))?.read;
 
+/** Whether the build file in `sourceFolder` holds a fomod step; false when it holds none or cannot be read. */
+export async function holdsFomodStep(sourceFolder: string): Promise<boolean> {
+  try {
+    const read = await buildFileIn(sourceFolder);
+    return read !== undefined && 'buildFile' in read && read.buildFile.steps.some(({ kind }) => kind === 'fomod');
+  } catch {
+    return false;
+  }
+}
+
 const couldNotRead = (what: string, err: unknown): string => `${what} could not be read: ${errorMessage(err)}`;
 
 // Whether the path names something, or why it cannot tell.
@@ -161,7 +171,7 @@ const readBy = (step: BuildStep): { readonly step: BuildFileLack['step']; readon
   switch (step.kind) {
     case 'decompile': case 'compile': case 'copy': return { step: step.kind, paths: step.paths };
     case 'unpack': return { step: 'unpack', paths: step.archives.map(({ path }) => path) };
-    case 'pack': case 'command': return undefined;
+    case 'pack': case 'command': case 'fomod': return undefined;
   }
 };
 

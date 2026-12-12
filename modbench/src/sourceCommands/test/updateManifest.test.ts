@@ -26,7 +26,7 @@ const HZ = 'ZZZZZZZZZZA=';
 const FOUND: FoundGameFolder = { kind: 'found', root: '/game', dataFolder: '/game/Data' };
 const INSTALLED: InstallationFile = { path: '/downloads/ModA-1.0.7z', size: 10, hash: 'HHHHHHHHHHA=', entries: [{ path: 'a.nif', hash: HA }] };
 const read = <T>(answer: T): FileRead<T> => ({ kind: 'read', answer });
-const EMPTY: Manifest = { packages: [], exclude: [], ignore: [], flags: new Map(), files: new Map() };
+const EMPTY: Manifest = { packages: [], exclude: [], choices: [], ignore: [], flags: new Map(), files: new Map() };
 const holding = (files: Record<string, string>): Manifest['files'] => new Map(Object.entries(files));
 
 let root: string;
@@ -382,7 +382,7 @@ describe('update manifest', () => {
       const OTHER: InstallationFile = { path: '/downloads/Other.7z', size: 5, hash: 'OOOOOOOOOOA=', entries: [{ path: 'b.nif', hash: HB }] };
       const held: Manifest = {
         packages: [{ kind: 'installationFile', name: 'ModA-1.0.7z', size: 10, hash: INSTALLED.hash }, { kind: 'installationFile', name: 'Other.7z', size: 5, hash: OTHER.hash }],
-        exclude: [], ignore: [], flags: new Map(), files: holding({ 'a.nif': HA, 'b.nif': HB }),
+        exclude: [], choices: [], ignore: [], flags: new Map(), files: holding({ 'a.nif': HA, 'b.nif': HB }),
       };
       const downloads = [INSTALLED, OTHER].filter((file) => !file.path.endsWith(missing));
       const { update, manifestHeld } = await over({
@@ -1088,7 +1088,7 @@ describe('a mod\'s manifest from its files', () => {
 
     expect(manifest).toEqual({
       packages: [{ kind: 'installationFile', name: 'Mod-1.7z', size: 7, hash: hashOf('Mod-1.7z'), host: { nexus: NEXUS } }],
-      exclude: ['a.nif'], ignore: [], flags: new Map(), files: holdingTags({ 'a.nif': 'HA' }),
+      exclude: ['a.nif'], choices: [], ignore: [], flags: new Map(), files: holdingTags({ 'a.nif': 'HA' }),
     });
   });
 

@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { FomodAnswer, FomodDialog, FomodLanded, FomodStepChoice, InstallOutcome } from '../instanceAdapter';
+import type { FomodAnswer, FomodDialog, FomodLanded, FomodStepChoice, InstallOutcome, InstanceAdapter, ReinstallChoices } from '../instanceAdapter';
 import type { FomodMove, FomodState, ReleaseImage } from '../../wire/fomodPage';
 import { SILENT_LOG } from '../../ports/log';
 import { present } from '../../ports/present';
@@ -480,62 +480,66 @@ describe('the FOMOD installer', () => {
     });
   });
 
+  interface Page {
+    readonly states: FomodState<ReleaseImage>[];
+    readonly confirmed: (string[])[];
+    readonly asking: boolean[];
+    closed: number;
+  }
+
+  type Reply = FomodMove | ((state: FomodState<ReleaseImage>) => FomodMove);
+  const INSTALL: FomodMove = { kind: 'continue', forward: true, stepId: 0 };
+  const CANCEL: FomodMove = { kind: 'cancel' };
+
+  function repliedBy(replies: readonly Reply[], { confirms = true, onShow = () => undefined }: { confirms?: boolean; onShow?: (shownRoot: string) => void } = {}): { page: Page; dialog: FomodDialog } {
+    const page: Page = { states: [], confirmed: [], asking: [], closed: 0 };
+    let handler: ((move: FomodMove) => void) | undefined;
+    const dialog: FomodDialog = {
+      ...FOMOD_PAGE,
+      show: (state, shownRoot) => {
+        const reply = present(replies[Math.min(page.states.length, replies.length - 1)], 'the reply to this state');
+        page.states.push(state);
+        setImmediate(() => {
+          onShow(shownRoot);
+          present(handler, 'the installer\'s listener')(typeof reply === 'function' ? reply(state) : reply);
+        });
+      },
+      onMove: (listener) => {
+        handler = listener;
+      },
+      confirmMissing: (missing) => {
+        page.confirmed.push([...missing]);
+        return Promise.resolve(confirms);
+      },
+      asking: (asking) => {
+        page.asking.push(asking);
+      },
+      close: () => {
+        page.closed += 1;
+      },
+    };
+    return { page, dialog };
+  }
+  const idOf = (state: FomodState<ReleaseImage>, step: string, group: string, option: string): { stepId: number; groupId: number; optionId: number } => {
+    const found = present(state.steps.find(({ name }) => name === step), `step ${step}`);
+    const inGroup = present(found.optionalFileGroups?.group.find(({ name }) => name === group), `group ${group}`);
+    return { stepId: found.id, groupId: inGroup.id, optionId: present(inGroup.options.find(({ name }) => name === option), option).id };
+  };
+  const pick = (option: string) => (state: FomodState<ReleaseImage>): FomodMove => {
+    const { stepId, groupId, optionId } = idOf(state, 'Main', 'Pick', option);
+    return { kind: 'select', stepId, groupId, optionIds: [optionId] };
+  };
+
   describe('answered by the user on a page', () => {
-    interface Page {
-      readonly states: FomodState<ReleaseImage>[];
-      readonly confirmed: (string[])[];
-      readonly asking: boolean[];
-      closed: number;
-    }
-
-    type Reply = FomodMove | ((state: FomodState<ReleaseImage>) => FomodMove);
-    const INSTALL: FomodMove = { kind: 'continue', forward: true, stepId: 0 };
-    const CANCEL: FomodMove = { kind: 'cancel' };
-
     async function answered(
       replies: readonly Reply[],
       { engine = FOMOD_ENGINE, confirms = true, onShow = () => undefined, choices = [] }:
         { engine?: FomodEngine; confirms?: boolean; onShow?: (shownRoot: string) => void; choices?: readonly FomodStepChoice[] } = {},
     ): Promise<{ page: Page; landing: InstallOutcome }> {
-      const page: Page = { states: [], confirmed: [], asking: [], closed: 0 };
-      let handler: ((move: FomodMove) => void) | undefined;
-      const dialog: FomodDialog = {
-        ...FOMOD_PAGE,
-        show: (state, shownRoot) => {
-          const reply = present(replies[Math.min(page.states.length, replies.length - 1)], 'the reply to this state');
-          page.states.push(state);
-          setImmediate(() => {
-            onShow(shownRoot);
-            present(handler, 'the installer\'s listener')(typeof reply === 'function' ? reply(state) : reply);
-          });
-        },
-        onMove: (listener) => {
-          handler = listener;
-        },
-        confirmMissing: (missing) => {
-          page.confirmed.push([...missing]);
-          return Promise.resolve(confirms);
-        },
-        asking: (asking) => {
-          page.asking.push(asking);
-        },
-        close: () => {
-          page.closed += 1;
-        },
-      };
+      const { page, dialog } = repliedBy(replies, { confirms, onShow });
       const landing = await installing({ kind: 'dialog', dialog, steps: choices }, engine);
       return { page, landing };
     }
-    const idOf = (state: FomodState<ReleaseImage>, step: string, group: string, option: string): { stepId: number; groupId: number; optionId: number } => {
-      const found = present(state.steps.find(({ name }) => name === step), `step ${step}`);
-      const inGroup = present(found.optionalFileGroups?.group.find(({ name }) => name === group), `group ${group}`);
-      return { stepId: found.id, groupId: inGroup.id, optionId: present(inGroup.options.find(({ name }) => name === option), option).id };
-    };
-    const pick = (option: string) => (state: FomodState<ReleaseImage>): FomodMove => {
-      const { stepId, groupId, optionId } = idOf(state, 'Main', 'Pick', option);
-      return { kind: 'select', stepId, groupId, optionIds: [optionId] };
-    };
-
     it('shows the installer as it stands after each click, then lands the files of the choices when Install is clicked', async () => {
       await release(TWO_STEPS, TWO_STEPS_FILES);
       const visibleSteps = (state: FomodState<ReleaseImage>): string[] => state.steps.filter(({ visible }) => visible).map(({ name }) => name);
@@ -794,6 +798,229 @@ describe('the FOMOD installer', () => {
       await installing({ kind: 'dialog', dialog: { ...dialog, close }, steps: [] });
 
       expect(close).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('a build\'s fomod step (source.md, Build, stories 24 to 26)', () => {
+    function running(choices: readonly FomodStepChoice[], { exclude = [], ignore = [], engine = FOMOD_ENGINE, stop, dialog, reinstall }: {
+      exclude?: readonly string[]; ignore?: readonly string[]; engine?: FomodEngine; stop?: AbortSignal; dialog?: FomodDialog; reinstall?: ReinstallChoices;
+    } = {}): ReturnType<InstanceAdapter['runFomodIn']> {
+      const held = mo2InstanceHolding(WITH_PLUGINS);
+      instance = held.root;
+      return adapterOver(held.root, { gameFolderSettingValue: join(held.root, 'game'), fomodEngine: engine }).runFomodIn(root, choices, { exclude, ignore, dialog, reinstall }, stop);
+    }
+    const B_THEN_EXTRA = choose(['Main', { Pick: ['Option B'] }], ['Only for B', { Extras: ['Extra'] }]);
+    const answersAsItWas = async (run: () => Promise<unknown>, answer: unknown): Promise<void> => {
+      const before = await filesIn(root);
+
+      expect(await run()).toEqual(answer);
+      expect(await filesIn(root)).toEqual(before);
+    };
+    const stopsAsItWas = (run: () => Promise<unknown>, why: unknown): Promise<void> => answersAsItWas(run, { why });
+
+    it('leaves the folder only the files the choices select, each at its destination, marked where the modlist excludes it, and answers each with the file it was copied from', async () => {
+      await release(TWO_STEPS, TWO_STEPS_FILES);
+
+      const answer = await running(choose(['Main', { Pick: ['Option B'] }], ['Only for B', { Extras: ['Extra'] }]), { exclude: ['extra'] });
+
+      expect([answer, await filesIn(root), await readFile(join(root, 'extra.mohidden', 'A.esp'), 'utf8')]).toEqual([
+        { landed: new Map([['Core.esp', 'core/Core.esp'], ['textures/B.esp', 'b/B.esp'], ['extra.mohidden/A.esp', 'a/A.esp']]), ignored: [], choices: B_THEN_EXTRA },
+        ['Core.esp', 'extra.mohidden/A.esp', 'textures/B.esp'], 'bytes of a/A.esp',
+      ]);
+    });
+
+    it('lands no file at a path the manifest ignores, in any case, and answers each it left unwritten (instance-repository.md, The manifest, story 11)', async () => {
+      await release(TWO_STEPS, TWO_STEPS_FILES);
+
+      const answer = await running(choose(['Main', { Pick: ['Option B'] }], ['Only for B', { Extras: ['Extra'] }]), { exclude: ['extra'], ignore: ['TEXTURES', 'extra/A.esp'] });
+
+      expect([answer, await filesIn(root)]).toEqual([
+        { landed: new Map([['Core.esp', 'core/Core.esp']]), ignored: ['textures/B.esp', 'extra.mohidden/A.esp'], choices: B_THEN_EXTRA }, ['Core.esp'],
+      ]);
+    });
+
+    it.each([
+      ['a step', choose(['Main', { Pick: ['Option B'] }]), 'The choices leave step "Only for B" unanswered. Step "Only for B": group "Extras" takes any of "Extra" (recommended): "Lands \\"A\\" again,". Reinstall the mod to choose.'],
+      ['a group', choose(['Main', { Pick: ['Option B'] }], ['Only for B', {}]), 'The choices leave group "Extras" of step "Only for B" unanswered. Step "Only for B": group "Extras" takes any of "Extra" (recommended): "Lands \\"A\\" again,". Reinstall the mod to choose.'],
+    ])('names reinstall for %s its choices leave unanswered, so it never chooses for me, and leaves the folder as it was (story 25)', async (_, choices, why) => {
+      await release(TWO_STEPS, TWO_STEPS_FILES);
+
+      await stopsAsItWas(() => running(choices), expect.stringContaining(why));
+    });
+
+    it('stops at a choice that names no step of the FOMOD, naming it, and leaves the folder as it was (story 26)', async () => {
+      await release(TWO_STEPS, TWO_STEPS_FILES);
+
+      await stopsAsItWas(() => running(choose(['Mian', { Pick: ['Option A'] }])), expect.stringContaining('The installer has no step "Mian". Its steps are "Main", "Only for B".'));
+    });
+
+    it.each([
+      ['names a file the folder does not hold', `${file('core/One.esp', 'One.esp')}${file('gone/Gone.esp', 'Gone.esp')}`, 'The FOMOD names files the mod\'s folder does not hold: gone/Gone.esp.'],
+      ['says anything else', file('core', 'core.esp'), 'The FOMOD\'s installer says: Source matches a directory, was supposed to be a file: "core"'],
+    ])('stops where its installer %s, naming it, as install anyway is install\'s alone (story 18)', async (_, files, why) => {
+      await release(config(`<requiredInstallFiles>${files}</requiredInstallFiles>`), ['core/One.esp', 'core/Two.esp']);
+
+      await stopsAsItWas(() => running([]), expect.stringContaining(why));
+    });
+
+    it.each([
+      ['holds no FOMOD at its root', 'core/fomod/ModuleConfig.xml', TWO_STEPS, expect.stringContaining('The mod\'s folder holds no FOMOD installer at its root.')],
+      ['holds a FOMOD whose installer is a script', 'fomod/script.cs', 'class Script {}', expect.stringContaining('The FOMOD\'s installer is a script, which Modbench does not run.')],
+      ['holds a FOMOD whose module config is not XML', 'fomod/ModuleConfig.xml', 'not xml', expect.stringContaining('The FOMOD\'s installer cannot be read: fomod/ModuleConfig.xml is not well-formed XML, at line 1, column 1')],
+      ['holds a FOMOD whose module dependencies do not hold', 'fomod/ModuleConfig.xml', config('<moduleDependencies operator="And"><fileDependency file="Needed.esm" state="Active"/></moduleDependencies>'), expect.stringMatching(/needed\.esm/i)],
+    ])('stops where the folder %s, naming why', async (_, configPath, moduleConfig, why) => {
+      await release(moduleConfig, ['core/Core.esp'], configPath);
+
+      await stopsAsItWas(() => running([]), why);
+    });
+
+    it('answers every group of each step it showed with the options it took, a group that takes all and a required option included, so the next build answers them (story 25)', async () => {
+      const forced = config(steps(
+        step('Main', group('Pick', 'SelectAny', option('Opt', file('a/A.esp', 'A.esp')))
+          + group('Forced', 'SelectAll', option('Always', file('core/Core.esp', 'Core.esp')) + option('Also', file('b/B.esp', 'B.esp')))
+          + group('Needed', 'SelectAny', option('Must', file('core/Core.esp', 'Must.esp'), 'Required') + option('Maybe', file('a/A.esp', 'Maybe.esp')))),
+      ));
+      await release(forced, TWO_STEPS_FILES);
+      const recorded = choose(['Main', { Pick: [], Forced: ['Always', 'Also'], Needed: ['Must'] }]);
+
+      const first = await running(choose(['Main', { Pick: [], Forced: [], Needed: [] }]));
+      await release(forced, TWO_STEPS_FILES);
+      const again = await running(recorded);
+
+      expect([first, again]).toMatchObject([{ choices: recorded }, { choices: recorded }]);
+    });
+
+    describe('asked on a page (Build, story 25)', () => {
+      const CONTINUE_ON = (stepId: number): FomodMove => ({ kind: 'continue', forward: true, stepId });
+      const shownStep = ({ steps: all, current }: FomodState<ReleaseImage>): string | undefined => all[current]?.name;
+
+      it('shows the page for a step the choices leave unanswered, on the author\'s defaults, answers the steps before it from the choices, and answers what the page took', async () => {
+        await release(TWO_STEPS, TWO_STEPS_FILES);
+        const { page, dialog } = repliedBy([CONTINUE_ON(1)]);
+
+        const answer = await running(choose(['Main', { Pick: ['Option B'] }]), { dialog });
+
+        expect([answer, page.states.map(shownStep), page.closed, await filesIn(root)]).toEqual([
+          { landed: new Map([['Core.esp', 'core/Core.esp'], ['textures/B.esp', 'b/B.esp'], ['extra/A.esp', 'a/A.esp']]), ignored: [], choices: B_THEN_EXTRA },
+          ['Only for B'], 1, ['Core.esp', 'extra/A.esp', 'textures/B.esp'],
+        ]);
+      });
+
+      it('opens on the choices it holds, and records what the user changes there', async () => {
+        await release(TWO_STEPS, TWO_STEPS_FILES);
+        const { page, dialog } = repliedBy([pick('Option A'), CONTINUE_ON(0)]);
+
+        const answer = await running([], { dialog });
+
+        expect([answer, page.states.map(shownStep), await filesIn(root)]).toEqual([
+          { landed: new Map([['Core.esp', 'core/Core.esp'], ['A.esp', 'a/A.esp']]), ignored: [], choices: choose(['Main', { Pick: ['Option A'] }]) },
+          ['Main', 'Main'], ['A.esp', 'Core.esp'],
+        ]);
+      });
+
+      it('shows no page when the recorded choices answer every step it shows', async () => {
+        await release(TWO_STEPS, TWO_STEPS_FILES);
+        const { page, dialog } = repliedBy([CONTINUE_ON(0)]);
+
+        const answered = await running(choose(['Main', { Pick: ['Option A'] }]), { dialog });
+
+        expect([answered, page.states, page.closed]).toMatchObject([{ choices: choose(['Main', { Pick: ['Option A'] }]) }, [], 1]);
+      });
+
+      it('shows no page for a FOMOD that shows no step', async () => {
+        await release(config(`<requiredInstallFiles>${file('core/Core.esp', 'Core.esp')}</requiredInstallFiles>`), TWO_STEPS_FILES);
+        const { page, dialog } = repliedBy([CONTINUE_ON(0)]);
+
+        expect([await running([], { dialog }), page.states]).toEqual([{ landed: new Map([['Core.esp', 'core/Core.esp']]), ignored: [], choices: [] }, []]);
+      });
+
+      it('waits on the user for as long as the user takes, though the engine says nothing', async () => {
+        await release(TWO_STEPS, TWO_STEPS_FILES);
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        try {
+          const { dialog } = repliedBy([CANCEL], { onShow: () => vi.advanceTimersByTime(FOMOD_ENGINE.silence * 10) });
+
+          expect(await running(choose(['Main', { Pick: ['Option B'] }]), { dialog })).toEqual({ cancelled: true });
+        } finally {
+          vi.useRealTimers();
+        }
+      });
+
+      it('answers cancelled where the user cancels, and leaves the folder as it was and the page closed (Build, story 10)', async () => {
+        await release(TWO_STEPS, TWO_STEPS_FILES);
+        const { page, dialog } = repliedBy([CANCEL]);
+
+        await answersAsItWas(() => running([], { dialog }), { cancelled: true });
+        expect(page.closed).toBe(1);
+      });
+
+      it('stops at a choice that names no step of the FOMOD before it shows a page', async () => {
+        await release(TWO_STEPS, TWO_STEPS_FILES);
+        const { page, dialog } = repliedBy([CANCEL]);
+
+        await stopsAsItWas(() => running(choose(['Mian', { Pick: ['Option A'] }]), { dialog }), expect.stringContaining('The installer has no step "Mian".'));
+        expect(page.states).toEqual([]);
+      });
+    });
+
+    describe('reinstalled (mods.md, A built mod, story 5)', () => {
+      const selectedOf = ({ steps: all, current }: FomodState<ReleaseImage>): string[] =>
+        all[current]?.optionalFileGroups?.group.flatMap(({ options }) => options.filter(({ selected }) => selected).map(({ name }) => name)) ?? [];
+      const RECORDED = choose(['Main', { Pick: ['Option B'] }], ['Only for B', { Extras: ['Extra'] }]);
+
+      it('opens its page on the first step, on the recorded choices though they answer every step, and records what the user changes there', async () => {
+        await release(TWO_STEPS, TWO_STEPS_FILES);
+        const { page, dialog } = repliedBy([pick('Option A'), { kind: 'continue', forward: true, stepId: 0 }]);
+
+        const answer = await running(RECORDED, { dialog, reinstall: 'recorded' });
+
+        expect([answer, page.states.map(selectedOf), page.closed, await filesIn(root)]).toEqual([
+          { landed: new Map([['Core.esp', 'core/Core.esp'], ['A.esp', 'a/A.esp']]), ignored: [], choices: choose(['Main', { Pick: ['Option A'] }]) },
+          [['Option B'], ['Option A']], 1, ['A.esp', 'Core.esp'],
+        ]);
+      });
+
+      it('stops at a missing file, as a build does, though the user is on its page', async () => {
+        await release(config(`<requiredInstallFiles>${file('gone/Gone.esp', 'Gone.esp')}</requiredInstallFiles>`), ['core/Core.esp']);
+        const { page, dialog } = repliedBy([INSTALL]);
+
+        await stopsAsItWas(() => running([], { dialog, reinstall: 'recorded' }), expect.stringContaining('The FOMOD names files the mod\'s folder does not hold: gone/Gone.esp.'));
+        expect(page.confirmed).toEqual([]);
+      });
+
+      it('takes the choices it is given and shows no page, a group they leave out picking none', async () => {
+        await release(TWO_STEPS, TWO_STEPS_FILES);
+
+        const answer = await running(choose(['Main', { Pick: ['Option B'] }], ['Only for B', {}]), { reinstall: 'given' });
+
+        expect([answer, await filesIn(root)]).toEqual([
+          { landed: new Map([['Core.esp', 'core/Core.esp'], ['textures/B.esp', 'b/B.esp']]), ignored: [], choices: choose(['Main', { Pick: ['Option B'] }], ['Only for B', { Extras: [] }]) },
+          ['Core.esp', 'textures/B.esp'],
+        ]);
+      });
+
+      it('stops at a group the recorded choices leave out, naming it, where it shows no page, and leaves the folder as it was', async () => {
+        await release(TWO_STEPS, TWO_STEPS_FILES);
+
+        await stopsAsItWas(() => running(choose(['Main', { Pick: ['Option B'] }], ['Only for B', {}]), { reinstall: 'recorded' }), expect.stringContaining('The choices leave group "Extras" of step "Only for B" unanswered.'));
+      });
+
+      it('stops at a step the choices it is given leave unanswered, naming the installer as the way to put it to the user, and leaves the folder as it was', async () => {
+        await release(TWO_STEPS, TWO_STEPS_FILES);
+
+        await stopsAsItWas(() => running(choose(['Main', { Pick: ['Option B'] }]), { reinstall: 'given' }), expect.stringContaining(
+          'The choices leave step "Only for B" unanswered. Step "Only for B": group "Extras" takes any of "Extra" (recommended): "Lands \\"A\\" again,". '
+          + 'Put it to the user, or request it again with installer to open the installer for them.'));
+      });
+    });
+
+    it('stops its engine when the build is stopped, and leaves the folder as it was (story 22)', async () => {
+      await release(TWO_STEPS, TWO_STEPS_FILES);
+      const stop = new AbortController();
+      stop.abort();
+      const silent = { ...FOMOD_ENGINE, process: engineProcessFrom(join(__dirname, 'fomodEngines', 'silent.ts')) };
+
+      await stopsAsItWas(() => running([], { engine: silent, stop: stop.signal }), expect.stringContaining('The FOMOD engine could not run: The operation was aborted'));
     });
   });
 });

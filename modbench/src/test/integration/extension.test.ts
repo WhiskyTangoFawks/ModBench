@@ -17,6 +17,7 @@ import { BUILD_FILE } from '../../wire/sourceMod';
 import { comparisonOf, fieldOf } from '../support/comparison';
 import { isRecord, requires } from '../support/manifest';
 import { writingTree, writtenIn } from '../support/writingTree';
+import { pickAOrB } from '../support/fomodConfig';
 import { waitFor } from './waitFor';
 
 const MANIFEST: unknown = JSON.parse(readFileSync(path.join(__dirname, '..', '..', '..', 'package.json'), 'utf8'));
@@ -948,13 +949,7 @@ describe('a gesture the agent runs', () => {
         writeFileSync(path.join(release, file), file);
       }
       mkdirSync(path.join(release, 'fomod'));
-      const option = (name: string, source: string) =>
-        `<plugin name="${name}"><description/><files><file source="${source}" destination="${path.basename(source)}"/></files><typeDescriptor><type name="Optional"/></typeDescriptor></plugin>`;
-      writeFileSync(path.join(release, 'fomod', 'ModuleConfig.xml'),
-        '<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://qconsulting.ca/fo3/ModConfig5.0.xsd">'
-        + '<moduleName>Fomod Mod</moduleName><installSteps order="Explicit"><installStep name="Main"><optionalFileGroups order="Explicit">'
-        + `<group name="Pick" type="SelectExactlyOne"><plugins order="Explicit">${option('A', 'a/A.esp')}${option('B', 'b/B.esp')}</plugins></group>`
-        + '</optionalFileGroups></installStep></installSteps></config>');
+      writeFileSync(path.join(release, 'fomod', 'ModuleConfig.xml'), pickAOrB());
 
       const answer = await callTool('mod_install', {
         argument: [{ kind: 'folder', path: release }],
@@ -1017,6 +1012,39 @@ describe('a gesture the agent runs', () => {
       const file = outputFileOf(await building([PYTHON, '-m', 'clean']));
 
       assert.match(readFileSync(file, 'utf8'), /Usage: PYTHON -m clean PLUGIN \[MOD\]/);
+    });
+
+    const fomodMod = (recorded: string) => {
+      const tree = { 'a/A.esp': 'a', 'b/B.esp': 'b', 'fomod/ModuleConfig.xml': pickAOrB() };
+      const layOut = `const fs = require('fs'); for (const [file, text] of Object.entries(${JSON.stringify(tree)})) { fs.mkdirSync(require('path').dirname(file), { recursive: true }); fs.writeFileSync(file, text); }`;
+      writeFileSync(path.join(modFolder, `${mod}.manifest.json`), `{"version":1,"packages":[{"kind":"repository","name":"${mod}"}],"choices":[{"step":"Main","groups":[{"group":"Pick","options":["${recorded}"]}]}]}\n`);
+      writeFileSync(path.join(sourceFolder, BUILD_FILE), JSON.stringify({ version: 1, steps: [{ command: ['node', '-e', layOut] }, { fomod: true }] }));
+    };
+    const whenLinked = (tool: string, args: Record<string, unknown>) => waitFor(`the agent to run ${tool} on the source mod`, async () => {
+      const answer = await callTool(tool, args);
+      return !answer.text.includes('no repository in the source folder builds it') && answer;
+    });
+
+    it('reduces the mod to the FOMOD choices its manifest records, through the engine the extension ships (source.md, Build, story 24)', async () => {
+      fomodMod('B');
+
+      const answer = await whenLinked('mod_build', { argument: [{ name: mod }] });
+
+      assert.strictEqual(answer.isError, false, answer.text);
+      assert.deepStrictEqual([readdirSync(modFolder).sort(), readFileSync(path.join(modFolder, 'B.esp'), 'utf8')], [['B.esp', `${mod}.manifest.json`], 'b']);
+    });
+
+    it('reinstalls the mod on the FOMOD choices an agent gives, and its manifest records them (mods.md, A built mod, story 5)', async () => {
+      fomodMod('B');
+
+      const answer = await whenLinked('mod_reinstall', { argument: [{ name: mod }], options: { choices: [{ step: 'Main', groups: [{ group: 'Pick', options: ['A'] }] }] } });
+
+      assert.strictEqual(answer.isError, false, answer.text);
+      const recorded: unknown = JSON.parse(readFileSync(path.join(modFolder, `${mod}.manifest.json`), 'utf8'));
+      assert.deepStrictEqual(
+        [readdirSync(modFolder).sort(), isRecord(recorded) ? recorded.choices : undefined],
+        [['A.esp', `${mod}.manifest.json`], [{ step: 'Main', groups: [{ group: 'Pick', options: ['A'] }] }]],
+      );
     });
 
     it('stops every program its step started when the agent cancels it, and leaves the mod\'s folder as it was (source.md, Build, stories 10 and 22)', async () => {

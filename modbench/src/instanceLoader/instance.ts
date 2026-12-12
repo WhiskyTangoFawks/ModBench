@@ -92,6 +92,8 @@ export interface InstanceValue {
   readonly listedSourceMods: ReadonlySet<string>;
   /** Every mod a repository in the source folder builds, listed in the mod order or not. */
   readonly sourceMods: ReadonlySet<string>;
+  /** The source mods the mod order lists whose build file has a fomod step, with or without a repository in the instance. */
+  readonly fomodSourceMods: ReadonlySet<string>;
   /** Whether the instance folder holds a repository. */
   readonly holdsRepository: boolean;
   /** Whether git init has set the repository up. */
@@ -273,6 +275,7 @@ const emptyValue = (adapter: Pick<InstanceAdapter, 'names' | 'publisherTags'>, g
   modNames: new Map(),
   listedSourceMods: new Set(),
   sourceMods: new Set(),
+  fomodSourceMods: new Set(),
   holdsRepository: false,
   repositorySetUp: false,
   profiles: [],

@@ -154,7 +154,7 @@ describe('sourceCommands versionInGit', () => {
     async function modWithManifest(mod: string, ignore: string[] = []): Promise<void> {
       await mkdir(folderOf(mod), { recursive: true });
       for (const path of ignore) await writeFile(join(folderOf(mod), path), 'x');
-      await writeManifestIn(folderOf(mod), { packages: [], exclude: [], ignore, flags: new Map(), files: new Map() });
+      await writeManifestIn(folderOf(mod), { packages: [], exclude: [], choices: [], ignore, flags: new Map(), files: new Map() });
     }
     const over = (answers: InstanceAnswers = {}, sourceMods: Record<string, string> = {}) => fakeInstanceAdapter(
       readingFixture({ modFolders: modFoldersIn(join(folders.root, 'mods'), 'ModA', 'ModC', 'ModD'), sourceModFolders: repositoriesOf(sourceMods) }),
@@ -303,7 +303,7 @@ describe('sourceCommands versionInGit', () => {
 
     await sourceCommands({ client, adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).versionInGit(['ModA'], { where: 'InstanceRepository', commit: true });
 
-    const linked: Manifest = { packages: [{ kind: 'repository', name: 'ModA' }], exclude: [], ignore: [], flags: new Map(), files: new Map() };
+    const linked: Manifest = { packages: [{ kind: 'repository', name: 'ModA' }], exclude: [], choices: [], ignore: [], flags: new Map(), files: new Map() };
     expect(handed[0]?.sourceFolder).toMatchObject({ modFolderManifestFile: 'ModA.manifest.json', modFolderManifest: manifestText(linked), modFolderManifestInInit: true });
     expect(await manifestIn(folder)).toBeUndefined();
   });
@@ -344,7 +344,7 @@ describe('sourceCommands versionInGit', () => {
   });
 
   it('hands mEdit the mod folder\'s manifest under the name the folder holds it by, so the folder holds one manifest', async () => {
-    await writeFile(join(folderOf('ModA'), 'Old ModA.manifest.json'), manifestText({ packages: [], exclude: [], ignore: [], flags: new Map(), files: new Map() }));
+    await writeFile(join(folderOf('ModA'), 'Old ModA.manifest.json'), manifestText({ packages: [], exclude: [], choices: [], ignore: [], flags: new Map(), files: new Map() }));
     const { client, handed } = committing();
     const adapter = fakeInstanceAdapter(readingFixture({ modFolders: modFoldersIn(join(folders.root, 'mods'), 'ModA') })).adapter;
 
@@ -461,7 +461,7 @@ describe('version in git over an instance on disk', () => {
     await put('mods/Mod/meta.ini', '[General]\r\n');
     await put('mods/Mod/Mod.esp', 'plugin');
     await put('mods/Mod/a.nif', 'mine');
-    await writeManifestIn(join(onDisk.root, 'mods', 'Mod'), { packages: [], exclude: [], ignore: [], flags: new Map(), files: new Map([['a.nif', 'AAAAAAAAAAA=']]), ...manifest });
+    await writeManifestIn(join(onDisk.root, 'mods', 'Mod'), { packages: [], exclude: [], choices: [], ignore: [], flags: new Map(), files: new Map([['a.nif', 'AAAAAAAAAAA=']]), ...manifest });
     const client = new InMemoryMEditClient();
     const commands = sourceCommands({ client, adapter: adapterOver(onDisk.root), saveUnsaved: () => Promise.resolve([]), loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() });
     return { client, versionInGit: () => commands.versionInGit(['Mod'], { where: 'NewRepository', commit: true }) };

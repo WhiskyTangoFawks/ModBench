@@ -72,7 +72,7 @@ function Description({ option, enlarge }: { option: FomodOption | undefined; enl
   );
 }
 
-function Steps({ state, enlarge }: { state: FomodState; enlarge: (image: Enlarged) => void }) {
+function Steps({ state, manual, enlarge }: { state: FomodState; manual: boolean; enlarge: (image: Enlarged) => void }) {
   const [looked, look] = useState<string | undefined>(undefined);
   const step = state.steps[state.current];
   const options = step?.optionalFileGroups?.group.flatMap((group) => group.options.map((option) => ({ key: keyOf(step, group, option), option }))) ?? [];
@@ -97,7 +97,7 @@ function Steps({ state, enlarge }: { state: FomodState; enlarge: (image: Enlarge
         >
           {last ? 'Install' : 'Next'}
         </button>
-        <button onClick={() => send({ kind: 'manual' })}>Manual</button>
+        {manual && <button onClick={() => send({ kind: 'manual' })}>Manual</button>}
         <button onClick={() => send({ kind: 'cancel' })}>Cancel</button>
       </footer>
     </>
@@ -131,13 +131,13 @@ function Header({ state }: { state: FomodState }) {
 }
 
 export function FomodInstallerView() {
-  const [state, setState] = useState<FomodState | undefined>(undefined);
+  const [shown, setShown] = useState<{ readonly state: FomodState; readonly manual: boolean } | undefined>(undefined);
   const [enlarged, setEnlarged] = useState<Enlarged | undefined>(undefined);
 
   useEffect(() => {
     const stopListening = listenToHost((data) => {
-      const shown = parseFomodShown(data);
-      if (shown) setState(shown.state);
+      const parsed = parseFomodShown(data);
+      if (parsed) setShown({ state: parsed.state, manual: parsed.manual });
     });
     fomodHost.postMessage({ type: FOMOD_READY });
     return stopListening;
@@ -153,11 +153,12 @@ export function FomodInstallerView() {
     return () => window.removeEventListener('keydown', escape);
   }, [enlarged]);
 
-  if (state === undefined) return null;
+  if (shown === undefined) return null;
+  const { state, manual } = shown;
   return (
     <>
       <Header state={state} />
-      <Steps key={state.steps[state.current]?.id} state={state} enlarge={setEnlarged} />
+      <Steps key={state.steps[state.current]?.id} state={state} manual={manual} enlarge={setEnlarged} />
       {enlarged !== undefined && (
         <div
           role="dialog" aria-label={enlarged.name} onClick={() => setEnlarged(undefined)}
