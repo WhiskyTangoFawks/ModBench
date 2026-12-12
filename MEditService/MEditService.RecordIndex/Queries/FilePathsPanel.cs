@@ -71,7 +71,7 @@ internal static class FilePathsPanel
             foreach (var row in copy)
             {
                 if (row.Refusal is not null || row.Name is not { } name) continue;
-                if (row.Kind == DocumentNameKind.File) paths.Add(new NamedFilePath(row.FormKey, row.FieldPath, file, name));
+                if (row.Kind == DocumentNameKind.File) paths.Add(new NamedFilePath(row.FormKey, row.FieldPath, file, name, row.Needed));
                 else scripts.Add(new NamedScript(row.FormKey, row.FieldPath, file, name));
             }
         }

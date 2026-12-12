@@ -39,6 +39,9 @@ internal static class ColumnReflection
         if (SubFieldReflection.GetSubFieldInfo(prop, game, SubFieldReflection.RootPath, logger) is not { } spec)
             return null;
 
-        return new ColumnSpec(spec, propertyName, AbsentIsNull: ReflectedTypes.CoreOf(prop).Nullable);
+        return new ColumnSpec(spec, propertyName, AbsentIsNull: ReflectedTypes.CoreOf(prop).Nullable)
+        {
+            FilesNeededUnless = game.Annotations.FilesNeededUnlessFor(prop),
+        };
     }
 }

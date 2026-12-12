@@ -63,6 +63,7 @@ internal static class GameAnnotations
                 ("IScriptFragmentsGetter", "FileName"), ("IQuestAdapterGetter", "FileName"), ("IPerkScriptFragmentsGetter", "FileName"),
                 ("IPackageScriptFragmentsGetter", "FileName"),
             ],
+            FilesNeededUnless: new Dictionary<(string, string), string>(),
             SyntheticFlagMembers: new()
             {
                 [(ModHeaderGetterName, "IsSmallMaster")] = ("Flags", "Small"),

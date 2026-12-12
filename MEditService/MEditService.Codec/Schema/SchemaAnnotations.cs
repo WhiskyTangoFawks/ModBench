@@ -87,6 +87,8 @@ public sealed record SchemaAnnotations(
     // The members that name a Papyrus script a record attaches: a script's name and a fragment's script. No type marks
     // a string as one.
     HashSet<(string TypeName, string MemberName)> ScriptNames,
+    // A member whose files the game does without while the sibling member named holds anything.
+    IReadOnlyDictionary<(string TypeName, string MemberName), string> FilesNeededUnless,
     // Plugin header members the document never spells but one flag of a flags member says: the ESL
     // flag. Flag names the backing enum's member.
     Dictionary<(string TypeName, string MemberName), (string BackingMember, string Flag)> SyntheticFlagMembers,
@@ -126,6 +128,10 @@ public sealed record SchemaAnnotations(
         ("ICellGetter", "Timestamp"), ("ICellGetter", "PersistentTimestamp"), ("ICellGetter", "TemporaryTimestamp"),
         ("IDialogTopicGetter", "Timestamp"),
     ];
+
+    // The game draws a static collection from its parts when its pre-merged model is missing (xedit.md, Divergences, row 48).
+    public static readonly IReadOnlyDictionary<(string, string), string> StaticCollectionModel =
+        new Dictionary<(string, string), string> { [("IStaticCollectionGetter", "Model")] = "Parts" };
 
     // Not editor surface in any game: Mutagen.Bethesda.Core / Loqui plumbing, and one generated alias.
     public static readonly IReadOnlyList<(string, string)> PlumbingMembers =
@@ -301,6 +307,7 @@ public sealed record SchemaAnnotations(
     internal bool IsPermittedNullFormLink(PropertyInfo prop) => PermittedNullFormLinks.Contains(Key(prop));
     internal bool IsPlacedRotation(PropertyInfo prop) => PlacedRotations.Contains(Key(prop));
     internal bool IsScriptName(PropertyInfo prop) => ScriptNames.Contains(Key(prop));
+    internal string? FilesNeededUnlessFor(PropertyInfo prop) => FilesNeededUnless.GetValueOrDefault(Key(prop));
     internal IReadOnlyDictionary<string, string>? EnumLabelsFor(PropertyInfo prop) =>
         EnumMemberLabels.GetValueOrDefault(Key(prop));
     internal IReadOnlyDictionary<string, IReadOnlyList<string>>? SiblingsInUseFor(PropertyInfo prop) =>
@@ -660,6 +667,8 @@ public sealed record SchemaAnnotations(
             .. UnresolvedPermittedNullLinks(typesByName),
             .. UnresolvedMembers(typesByName, nameof(PlacedRotations), PlacedRotations),
             .. UnresolvedMembers(typesByName, nameof(ScriptNames), ScriptNames),
+            .. UnresolvedMembers(typesByName, nameof(FilesNeededUnless), FilesNeededUnless.Keys),
+            .. UnresolvedMembers(typesByName, nameof(FilesNeededUnless), FilesNeededUnless.Select(row => (row.Key.TypeName, row.Value))),
             .. UnresolvedMembers(typesByName, nameof(SiblingsInUse), SiblingsInUse.Keys),
             .. UnresolvedSiblingRelations(typesByName),
             .. UnresolvedMembers(typesByName, nameof(KeyedArrays), KeyedArrays.Keys),

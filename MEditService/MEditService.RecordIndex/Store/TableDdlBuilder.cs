@@ -328,8 +328,8 @@ internal sealed class TableDdlBuilder(SchemaReflector reflector)
             )
             """);
 
-    // The scripts and files a document names, one row each. A file's name is its path in the Data folder; a path its
-    // asset type cannot hold is named as written, and says why.
+    // The scripts and files a document names, one row each, and whether the game needs it. A file's name is its Data
+    // folder path; a path its asset type cannot hold is named as written, and says why.
     internal static void CreateDocumentNamesTable(DuckDBConnection connection) =>
         DuckDbSql.Execute(connection, $"""
             CREATE TABLE IF NOT EXISTS {MirrorSchema}.document_names (
@@ -341,7 +341,8 @@ internal sealed class TableDdlBuilder(SchemaReflector reflector)
                 kind        VARCHAR NOT NULL,
                 field_path  VARCHAR NOT NULL,
                 name        VARCHAR {FilenameIdentity},
-                refusal     VARCHAR
+                refusal     VARCHAR,
+                needed      BOOLEAN NOT NULL
             )
             """);
 

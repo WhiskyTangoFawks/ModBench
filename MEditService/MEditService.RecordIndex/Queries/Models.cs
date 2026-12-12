@@ -407,8 +407,8 @@ public sealed record RecordsAsked(IReadOnlyList<string>? Keys, IReadOnlyList<Kno
 public sealed record RecordResult(string FormKey, string ResultId, bool Unchanged, IReadOnlyList<string> Unread);
 
 /// <summary>A file path a record of a compiled plugin's source names at <paramref name="FieldPath"/>, in the file
-/// <paramref name="SourceRelativePath"/> that holds the record, and where it lies in the Data folder.</summary>
-public sealed record NamedFilePath(string FormKey, string FieldPath, string SourceRelativePath, string DataPath);
+/// <paramref name="SourceRelativePath"/> holding the record, its Data folder path, and whether the game needs it.</summary>
+public sealed record NamedFilePath(string FormKey, string FieldPath, string SourceRelativePath, string DataPath, bool Needed);
 
 /// <summary>A script a record of a compiled plugin's source attaches at <paramref name="FieldPath"/>, in the file
 /// <paramref name="SourceRelativePath"/> that holds the record.</summary>

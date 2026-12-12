@@ -6,6 +6,7 @@ using Mutagen.Bethesda;
 using Mutagen.Bethesda.Plugins;
 using Mutagen.Bethesda.Plugins.Records;
 using Fo4 = Mutagen.Bethesda.Fallout4;
+using Sf = Mutagen.Bethesda.Starfield;
 using Tes5 = Mutagen.Bethesda.Skyrim;
 
 namespace MEditService.Codec.Tests;
@@ -45,6 +46,41 @@ public class AssetPathsTests
                 new AssetPath("Materials/Decals/Stain.bgsm", "Material"),
             ],
             collected);
+    }
+
+    private static Fo4.StaticCollection Fallout4Collection(bool withParts)
+    {
+        var record = new Fo4.Fallout4Mod(ModKey.FromFileName("Assets.esp"), Fo4.Fallout4Release.Fallout4).StaticCollections.AddNew("Holder");
+        record.Model = new Fo4.Model { File = @"SCOL\Assets.esp\CM00000800.NIF" };
+        if (withParts) record.Parts.Add(new Fo4.StaticPart { Static = new FormLinkNullable<Fo4.IStaticTargetGetter>(FormKey.Factory("000801:Assets.esp")) });
+        return record;
+    }
+
+    private static AssetPath CollectionModel(IMajorRecordGetter record, GameRelease release) =>
+        Assert.Single(NamedInDocument.Of(
+            RecordTextCodec.SerializeToText(record, release),
+            SharedSchemaReflector.Instance.GetSchemas(release)["scol"].RecordColumns).Assets.Files);
+
+    [Fact]
+    public void AStaticCollectionsModel_IsNotNeeded_WhileItHasParts_SinceTheGameDrawsItFromThem()
+    {
+        Assert.False(CollectionModel(Fallout4Collection(withParts: true), GameRelease.Fallout4).Needed);
+    }
+
+    [Fact]
+    public void AStaticCollectionsModel_IsNeeded_WhenItHasNoParts()
+    {
+        Assert.True(CollectionModel(Fallout4Collection(withParts: false), GameRelease.Fallout4).Needed);
+    }
+
+    [Fact]
+    public void AStarfieldStaticCollectionsModel_IsNotNeeded_WhileItHasParts()
+    {
+        var record = new Sf.StarfieldMod(ModKey.FromFileName("Assets.esm"), Sf.StarfieldRelease.Starfield).StaticCollections.AddNew("Holder");
+        record.Model = new Sf.Model { File = @"SCOL\Assets.esm\CM00000800.NIF" };
+        record.Parts.Add(new Sf.StaticPart { Static = new FormLinkNullable<Sf.IStaticTargetGetter>(FormKey.Factory("000801:Assets.esm")) });
+
+        Assert.False(CollectionModel(record, GameRelease.Starfield).Needed);
     }
 
     [Fact]

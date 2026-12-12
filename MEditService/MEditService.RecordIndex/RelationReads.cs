@@ -635,7 +635,7 @@ internal sealed class RelationReads(
     {
         using var context = OpenRead();
         return context.Rows($"""
-            SELECT n.plugin, n.origin, n.form_key, n.record_type, n.editor_id, n.kind, n.field_path, n.name, n.refusal, {InPluginSource}
+            SELECT n.plugin, n.origin, n.form_key, n.record_type, n.editor_id, n.kind, n.field_path, n.name, n.refusal, n.needed, {InPluginSource}
             FROM {TableDdlBuilder.MirrorSchema}.document_names n
             {TableDdlBuilder.RegisteredJoin("n", "plugin", "origin")}
             JOIN {TableDdlBuilder.MirrorSchema}.{TableDdlBuilder.PluginDerivationTable} d
@@ -643,10 +643,10 @@ internal sealed class RelationReads(
             WHERE {filter}
             ORDER BY n.plugin, n.origin, n.form_key, n.rowid
             """, reader => new NamedAt(
-                reader.GetPluginAddress(), reader.GetBoolean(9),
+                reader.GetPluginAddress(), reader.GetBoolean(10),
                 new DocumentNameRow(
                     reader.GetString(2), reader.GetString(3), reader.GetStringOrNull(4), Enum.Parse<DocumentNameKind>(reader.GetString(5)),
-                    reader.GetString(6), reader.GetStringOrNull(7), reader.GetStringOrNull(8))),
+                    reader.GetString(6), reader.GetStringOrNull(7), reader.GetStringOrNull(8), reader.GetBoolean(9))),
             values);
     }
 

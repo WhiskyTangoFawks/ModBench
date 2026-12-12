@@ -7,8 +7,9 @@ namespace MEditService.Codec.Schema;
 /// extensions its files take.</summary>
 public sealed record AssetType(string Folder, IReadOnlyList<string> Extensions);
 
-/// <summary>One file a document names: its path in the Data folder, and the member path that names it.</summary>
-public readonly record struct AssetPath(string DataPath, string FieldPath);
+/// <summary>One file a document names: its path in the Data folder, the member path that names it, and whether the game
+/// needs it.</summary>
+public readonly record struct AssetPath(string DataPath, string FieldPath, bool Needed = true);
 
 /// <summary>A path a member holds that its asset type cannot hold.</summary>
 public readonly record struct AssetRefusal(string FieldPath, string Given, string Reason);
@@ -26,13 +27,15 @@ internal static class AssetPaths
         var refusals = new List<AssetRefusal>();
         foreach (var col in columns)
         {
+            var needed = col.FilesNeededUnless is not { } sibling || DocumentNodes.At(root, sibling) is not { ValueKind: JsonValueKind.Array } held
+                || held.GetArrayLength() == 0;
             FormReferences.WalkLeaves(DocumentNodes.VariantFor(col.Field, root), DocumentNodes.At(root, col.PropertyName), col.Name,
                 leaf => leaf.AssetLinkType is not null,
                 (leaf, path, value) =>
                 {
                     if (leaf.AssetLinkType is not { } linkType || FormReferences.ExtractString(value) is not { Length: > 0 } given) return;
                     var placed = AssetLinks.DataPathOf(linkType, given);
-                    if (placed.DataPath is { } dataPath) files.Add(new(dataPath, path));
+                    if (placed.DataPath is { } dataPath) files.Add(new(dataPath, path, needed));
                     else refusals.Add(new(path, given, placed.Refusal ?? $"{given} is no path its asset type holds."));
                 });
         }

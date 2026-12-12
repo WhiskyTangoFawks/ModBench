@@ -56,6 +56,7 @@ internal static class GameAnnotations
                 ("IScriptEntryGetter", "Name"), ("IScriptFragmentGetter", "ScriptName"), ("IScriptFragmentIndexedGetter", "ScriptName"),
                 ("IPerkScriptFragmentGetter", "ScriptName"), ("IQuestScriptFragmentGetter", "ScriptName"), ("IScenePhaseFragmentGetter", "ScriptName"),
             ],
+            FilesNeededUnless: StaticCollectionModel,
             SyntheticFlagMembers: new()
             {
                 [(ModHeaderGetterName, "IsSmallMaster")] = ("Flags", "Light"),
