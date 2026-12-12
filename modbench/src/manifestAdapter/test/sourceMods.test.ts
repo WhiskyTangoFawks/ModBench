@@ -9,7 +9,7 @@ let root: string;
 beforeEach(async () => { root = await mkdtemp(join(tmpdir(), 'sourceMods-')); });
 afterEach(() => rm(root, { recursive: true, force: true }));
 
-const naming = (pkg: ManifestPackage): Manifest => ({ packages: [pkg], exclude: [], ignore: [], flags: new Map(), files: new Map() });
+const naming = (pkg: ManifestPackage): Manifest => ({ packages: [pkg], exclude: [], choices: [], ignore: [], flags: new Map(), files: new Map() });
 
 const repository = (name: string): ManifestPackage => ({ kind: 'repository', name });
 

@@ -83,7 +83,7 @@ const buildFileOf = (value: unknown): BuildFile => {
   return { steps: Object.hasOwn(root, 'steps') ? arrayOf(FILE, root.steps, 'its steps').map((line, index) => stepOf(index, line)) : [] };
 };
 
-/** `text` read as a build file of version 1, which holds no exclusion: those are the modlist's (mods.md, A source mod, story 2). */
+/** `text` read as a build file of version 1, which holds no exclusion: those are the modlist's (mods.md, A built mod, story 2). */
 export const readBuildFile = (text: string): BuildFileRead => {
   const read = parsed(text, FILE, buildFileOf);
   return 'refused' in read ? read : { buildFile: read.read };

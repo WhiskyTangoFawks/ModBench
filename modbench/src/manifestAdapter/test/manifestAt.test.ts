@@ -11,7 +11,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 });
 
 const HOUR_MS = 3_600_000;
-const manifestOf = (hash: string): Manifest => ({ packages: [], exclude: [], ignore: [], flags: new Map(), files: new Map([['a.nif', hash]]) });
+const manifestOf = (hash: string): Manifest => ({ packages: [], exclude: [], choices: [], ignore: [], flags: new Map(), files: new Map([['a.nif', hash]]) });
 const callsOn = (spy: typeof readdir | typeof readFile, path: string): number => vi.mocked(spy).mock.calls.filter(([called]) => called === path).length;
 
 let laterEachTimeMs = 0;

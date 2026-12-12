@@ -110,7 +110,7 @@ describe('the manifests and build files carry a rename of a plugin (formats/buil
   });
 
   it('cannot carry the flags of the plugin\'s mod\'s manifest, which the user writes (manifest.md, Who writes it)', async () => {
-    await writeManifestIn(modFolder, { packages: [], exclude: [], ignore: [], flags: new Map([['A.esp', { Small: true }]]), files: new Map([['A.esp', 'AAAAAAAAAAA=']]) });
+    await writeManifestIn(modFolder, { packages: [], exclude: [], choices: [], ignore: [], flags: new Map([['A.esp', { Small: true }]]), files: new Map([['A.esp', 'AAAAAAAAAAA=']]) });
 
     expect((await planned()).cannotFollow).toEqual([`${join(modFolder, manifestNameOf(modFolder))}: its flags name A.esp, which the user writes.`]);
   });

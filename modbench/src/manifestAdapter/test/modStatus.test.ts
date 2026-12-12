@@ -65,7 +65,7 @@ async function write(path: string, text: string, at = folder): Promise<void> {
 const MOD_ZIP: ManifestPackage = { kind: 'installationFile', name: 'Mod.zip', size: 7, hash: PACK, host: { nexus: { game: 'fallout4', mod: 1, file: 2 } } };
 const REPOSITORY: ManifestPackage = { kind: 'repository', name: 'Mod' };
 const manifest = (files: Record<string, string | null>, over: Partial<Manifest> = {}): Manifest =>
-  ({ packages: [MOD_ZIP], exclude: [], ignore: [], flags: new Map(), files: new Map(Object.entries(files)), ...over });
+  ({ packages: [MOD_ZIP], exclude: [], choices: [], ignore: [], flags: new Map(), files: new Map(Object.entries(files)), ...over });
 
 const manifested = (held: Manifest): Promise<void> => write('mod.manifest.json', manifestText(held));
 
@@ -432,7 +432,7 @@ describe('the files a package or the installation file holds (publishing.md, Wha
       downloadedFiles: new Map(Object.entries(downloaded).map(([name, hash]) => [name, { kind: 'read' as const, answer: { hash, entries: [] } }])),
       gameFiles: [], repositoryPin: 'none',
     };
-    return [...filesAPackageHolds(packageFilesOf({ packages, exclude: [], ignore: [], flags: new Map(), files: new Map() }, values, installationFile), values)].sort();
+    return [...filesAPackageHolds(packageFilesOf({ packages, exclude: [], choices: [], ignore: [], flags: new Map(), files: new Map() }, values, installationFile), values)].sort();
   };
 
   it.each([

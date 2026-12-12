@@ -85,6 +85,29 @@ const builtSourceMod = (
   + '}\n'
 );
 
+// Choices in the installer's order, which sorts none of its steps, groups or options.
+const builtWithChoices = (
+  '{\n'
+  + '"version":1,\n'
+  + '"packages":[\n'
+  + '{"kind":"repository","name":"Mod"}\n'
+  + '],\n'
+  + '"exclude":[\n'
+  + '"b.esp"\n'
+  + '],\n'
+  + '"choices":[\n'
+  + '{"step":"Textures","groups":[{"group":"Size","options":["4K","2K"]},{"group":"Extras","options":[]}]},\n'
+  + '{"step":"Armor","groups":[{"group":"Style","options":["Clean"]}]}\n'
+  + '],\n'
+  + '"ignore":[\n'
+  + '"logs"\n'
+  + '],\n'
+  + '"files":{\n'
+  + '"b.esp":"AAAAAAAAAAA="\n'
+  + '}\n'
+  + '}\n'
+);
+
 const noMember = '{\n"version":1\n}\n';
 
 const readManifest = (text: string): Promise<ManifestRead | undefined> => manifestIn(modFolderHolding({ 'Mod.manifest.json': text }));
@@ -102,6 +125,7 @@ describe('a manifest the adapter reads and writes', () => {
     ['ignored paths, between exclusions and files', withIgnore],
     ['flags, between ignore and files, with each plugin\'s flags by name', withFlags],
     ['a built source mod, with a file a step makes', builtSourceMod],
+    ['a built mod\'s FOMOD choices, between exclusions and ignored paths, in the installer\'s order', builtWithChoices],
     ['a manifest with no member but its version', noMember],
   ])('round-trips %s byte for byte', async (_name, text) => {
     expect(manifestText(await manifestOf(text))).toBe(text);
@@ -118,6 +142,7 @@ describe('a manifest the adapter reads and writes', () => {
         { kind: 'installationFile', name: 'a.7z', size: 1, hash: H1 },
       ],
       exclude: ['b', 'A'],
+      choices: [],
       ignore: ['d', 'C'],
       flags: new Map(),
       files: new Map([['b', H1], ['B', H1], ['A', H2], ['a', H2]]),
@@ -135,7 +160,7 @@ describe('a manifest the adapter reads and writes', () => {
   });
 
   it('reads any text the schema accepts, whatever its spacing and order', async () => {
-    expect(await readManifest(`{ "files": { "a.esp": "${H1}" }, "version": 1 }`)).toEqual({ manifest: { packages: [], exclude: [], ignore: [], flags: new Map(), files: new Map([['a.esp', H1]]) } });
+    expect(await readManifest(`{ "files": { "a.esp": "${H1}" }, "version": 1 }`)).toEqual({ manifest: { packages: [], exclude: [], choices: [], ignore: [], flags: new Map(), files: new Map([['a.esp', H1]]) } });
   });
 });
 
@@ -178,6 +203,13 @@ describe('a manifest the adapter refuses', () => {
     [`{"version":1,"flags":{"a.esp":{}},"files":{"a.esp":"${H1}"}}`, "its manifest cannot be read at its flags of 'a.esp'"],
     [`{"version":1,"flags":{"a.esp":{"Master":1}},"files":{"a.esp":"${H1}"}}`, "its manifest cannot be read at its flags of 'a.esp'"],
     [`{"version":1,"packages":[{"kind":"repository","name":"Mod"}],"flags":{"a.esp":{"Master":true}},"files":{"a.esp":"${H1}"}}`, "its manifest flags 'a.esp' beside the repository 'Mod'"],
+    ['{"version":1,"choices":[]}', "its manifest cannot be read at its choices: only a built mod's manifest records FOMOD choices"],
+    [`{"version":1,"packages":[{"kind":"installationFile","name":"A.zip","size":1,"hash":"${H1}"}],"choices":[{"step":"S","groups":[]}]}`, "only a built mod's manifest records FOMOD choices"],
+    ['{"version":1,"packages":[{"kind":"repository","name":"Mod"}],"choices":[{"step":"S"}]}', 'its manifest cannot be read at its choice 1'],
+    ['{"version":1,"packages":[{"kind":"repository","name":"Mod"}],"choices":[{"step":"S","groups":[{"group":"G","options":[1]}]}]}', 'its manifest cannot be read at its choice 1'],
+    ['{"version":1,"packages":[{"kind":"repository","name":"Mod"}],"choices":[{"step":"S","groups":[{"group":"G"}]}]}', 'its manifest cannot be read at its choice 1'],
+    ['{"version":1,"packages":[{"kind":"repository","name":"Mod"}],"choices":[{"step":"S","groups":[],"x":1}]}', 'its manifest cannot be read at its choice 1'],
+    ['{"version":1,"packages":[{"kind":"repository","name":"Mod"}],"choices":[{"step":"S","groups":[{"group":"G","options":[],"x":1}]}]}', 'its manifest cannot be read at its choice 1'],
     [`{"version":1,"packages":[{"kind":"installationFile","name":"A.zip","size":1,"hash":"${H1}"},{"kind":"installationFile","name":"A.zip","size":2,"hash":"${H2}"}]}`, "its manifest names the installation file 'A.zip' twice"],
     ['{"version":1,"packages":[{"kind":"gameFolder"},{"kind":"gameFolder"}]}', 'its manifest names the game folder twice'],
     ['{"version":1,"packages":[{"kind":"repository","name":"Mod"},{"kind":"gameFolder"}]}', "its manifest names the repository 'Mod' beside another package"],

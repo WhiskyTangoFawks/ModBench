@@ -163,6 +163,7 @@ export function buildManifest(
       ...unplaced.length === 0 ? [] : missing,
     ].sort((a, b) => rank(a) - rank(b)),
     exclude,
+    choices: [],
     ignore: held?.ignore ?? [],
     flags: new Map([...held?.flags ?? []].filter(([path]) => files.some((file) => file.path === path))),
     files: new Map(files.map(({ path, hash }) => [path, hash])),

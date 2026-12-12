@@ -77,7 +77,7 @@ afterEach(async () => {
 });
 
 
-export const EMPTY: Manifest = { packages: [], exclude: [], ignore: [], flags: new Map(), files: new Map() };
+export const EMPTY: Manifest = { packages: [], exclude: [], choices: [], ignore: [], flags: new Map(), files: new Map() };
 
 export async function folderOf(name: string, files: Record<string, string> = {}): Promise<string> {
   const folder = join(state.root, 'mods', name);

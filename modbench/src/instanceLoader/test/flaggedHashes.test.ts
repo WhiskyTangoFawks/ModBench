@@ -24,7 +24,7 @@ describe('Instance — what each flagged plugin could have held before its flags
     dirs.push(mods);
     const folder = join(mods, 'A');
     await mkdir(folder);
-    await writeManifestIn(folder, { packages: [], exclude: [], ignore: [], flags: new Map(Object.entries(flagsOf)), files: new Map(Object.keys(flagsOf).map((path) => [path, COPY])) });
+    await writeManifestIn(folder, { packages: [], exclude: [], choices: [], ignore: [], flags: new Map(Object.entries(flagsOf)), files: new Map(Object.keys(flagsOf).map((path) => [path, COPY])) });
     let stamp = 1n;
     const modPlugin = fileIn(folder, 'Mod.esp');
     const made = loader({

@@ -4,7 +4,7 @@
 import { basename, join } from 'node:path';
 import { isRefused, type BuildFacts, type BuildMod, type BuildOutcome, type MEditClient, type PluginAddress, type WriteRefused } from '../client';
 import type { InstanceAdapter } from '../instanceAdapter/instanceAdapter';
-import { exclusionsOfFiles, holdsManifest, isUnderAny, manifestNameOf, writeManifestIn, type BuildFile, type BuildStep, type CommandStep, type Manifest } from '../manifestAdapter/manifestAdapter';
+import { exclusionsOfFiles, holdsManifest, isUnderAny, manifestNameOf, writeManifestIn, type BuildFile, type BuildStep, type CommandStep, type Manifest, type ManifestChoice } from '../manifestAdapter/manifestAdapter';
 import { gestureName, phrase, withRemedy, type Message } from '../ports/phrase';
 import { errorMessage } from '../ports/errorMessage';
 import type { ItemRefusal } from '../ports/selectionOutcome';
@@ -23,12 +23,13 @@ export interface BuildDeps {
   readonly trash: MoveToTrash;
 }
 
-/** A source mod to build: its folder, the paths the modlist excludes from it and those its manifest ignores, and the
- *  repository that builds it with the build file it holds. */
+/** A source mod to build: its folder, the paths the modlist excludes from it, its FOMOD choices and the paths its
+ *  manifest ignores, and the repository that builds it with the build file it holds. */
 export interface SourceModToBuild {
   readonly name: string;
   readonly folder: string;
   readonly exclude: readonly string[];
+  readonly choices: readonly ManifestChoice[];
   readonly ignore: readonly string[];
   readonly sourceFolder: string;
   readonly buildFile: BuildFile;
@@ -66,7 +67,7 @@ const notBuilt = (why: string): string => `was not built: ${clause(why)}.`;
 // A manifest names only the exclusions of the files it names (formats/manifest.md).
 function sourceModManifest(mod: SourceModToBuild, files: ReadonlyMap<string, string | null>): Manifest {
   const exclude = exclusionsOfFiles(mod.exclude, files.keys());
-  return { packages: [{ kind: 'repository', name: basename(mod.sourceFolder) }], exclude, ignore: mod.ignore, flags: new Map(), files };
+  return { packages: [{ kind: 'repository', name: basename(mod.sourceFolder) }], exclude, choices: mod.choices, ignore: mod.ignore, flags: new Map(), files };
 }
 
 /** Why each of `paths` in `folder` that could not be moved to the trash, or emptied a folder that could not be removed,

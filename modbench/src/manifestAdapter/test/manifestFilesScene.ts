@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Manifest } from '../manifestAdapter';
 
-export const manifest: Manifest = { packages: [], exclude: [], ignore: [], flags: new Map(), files: new Map([['a.nif', 'AAAAAAAAAAA=']]) };
+export const manifest: Manifest = { packages: [], exclude: [], choices: [], ignore: [], flags: new Map(), files: new Map([['a.nif', 'AAAAAAAAAAA=']]) };
 
 /** The folders of the test that runs: a root, and a mod folder in it. */
 export const mod = { root: '', folder: '' };

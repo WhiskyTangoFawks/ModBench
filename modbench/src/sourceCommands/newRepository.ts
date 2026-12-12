@@ -103,7 +103,7 @@ async function sourceFolderOf(
     { downloadedFiles, ...own === undefined ? {} : { installationFile: own }, ...read.game === undefined ? {} : { game: read.game } },
     all.filter(({ path }) => !compiled.has(path)), [], held);
   const notAssets = new Set([...recorded.heldFiles, ...compiled]);
-  const sourceManifest: Manifest = { packages: recorded.manifest.packages.filter((pkg) => pkg.kind !== 'installationFile' || !recorded.missingPackages.includes(pkg.name)), exclude: [], ignore: [], flags: new Map(), files: new Map([...recorded.manifest.files].filter(([path]) => recorded.heldFiles.has(path))) };
+  const sourceManifest: Manifest = { packages: recorded.manifest.packages.filter((pkg) => pkg.kind !== 'installationFile' || !recorded.missingPackages.includes(pkg.name)), exclude: [], choices: [], ignore: [], flags: new Map(), files: new Map([...recorded.manifest.files].filter(([path]) => recorded.heldFiles.has(path))) };
   const copied = [...new Set(all.map(({ path }) => path).filter((path) => !compiled.has(path)).map((path) => path.split('/')[0] ?? path))].sort();
   const taken = takenBySourceFolder(copied, manifestNameOf(sourceFolder));
   if (taken !== undefined) return { refusal: taken };
@@ -138,7 +138,7 @@ async function linkOf(
     const files = ownFilesOf({ files: new Map([...value.files].filter(([pathInFolder]) => kept.has(pathInFolder))) }, ignore);
     if ('why' in files) return { refusal: files.why };
     const manifest: Manifest = {
-      packages: [{ kind: 'repository', name: basename(sourceFolder) }], exclude: exclusionsOfFiles(value.exclude, files.keys()), ignore, flags: new Map(), files,
+      packages: [{ kind: 'repository', name: basename(sourceFolder) }], exclude: exclusionsOfFiles(value.exclude, files.keys()), choices: [], ignore, flags: new Map(), files,
     };
     return { manifest, ...await manifestFileFor(folder, manifest) };
   } catch (err) {
