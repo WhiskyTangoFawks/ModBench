@@ -432,6 +432,15 @@ describe('the MO2 adapter\'s path tokens', () => {
         .toEqual([publisherSettings(spelt(clone), spelt(steam)), '']);
     });
 
+    it('blanks a GamePath that names an install outside the game folder', async () => {
+      const { root, adapter } = await instanceRepository([]);
+      await put(root, PUBLISHER_FILE, JSON.stringify({ Source: root, GamePath: '/home/me/.steam/steam/steamapps/common/Fallout 4' }));
+
+      await adapter.writePathTokens();
+
+      expect(held(root, PUBLISHER_FILE)).toBe(JSON.stringify({ Source: '{instance folder}', GamePath: '' }));
+    });
+
     it('blanks what it holds of this machine alone', async () => {
       const { root, adapter } = await instanceRepository([]);
       await put(root, PUBLISHER_FILE, JSON.stringify({ Source: root, OutputFile: join(root, 'list.out') }));
