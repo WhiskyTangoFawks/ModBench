@@ -45,7 +45,7 @@ describe('modbench.mod.reinstall (mods.md, A built mod, story 5)', () => {
     const { run, row, calls } = registered();
     await run(REINSTALL, await row('ModA'));
 
-    present(present(calls[0], 'the reinstall').at(1) as Reinstalled[1], 'the answer').dialog?.show(STATE, RELEASE);
+    present(calls[0], 'the reinstall')[1].dialog?.show(STATE, RELEASE);
 
     expect(present(seen.panels[0], 'the installer\'s tab').posted).toEqual([{ type: FOMOD_STATE, state: { ...STATE, image: '' }, manual: false }]);
   });

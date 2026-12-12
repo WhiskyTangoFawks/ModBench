@@ -989,8 +989,7 @@ export interface InstanceAdapter extends DataFileReads {
    *  upgrade replaces or removes. Rejects with why: a new folder goes; an upgrade stays. */
   install(installed: InstallPackage, target: InstallTarget, trash: MoveToTrash, fomod?: FomodAnswer): Promise<InstallOutcome>;
   /** Makes `folder`, a build's, hold only what its FOMOD installs for `choices`; asks `dialog` for each step they leave
-   *  unanswered, or stops. Answers the files left unwritten and the choices taken, or `cancelled`. A `reinstall` opens `dialog`
-   *  at the first step. */
+   *  unanswered, or stops. Answers the files left unwritten and the choices taken, or `cancelled`. */
   runFomodIn(
     folder: string, choices: readonly FomodStepChoice[],
     placing: { readonly exclude: readonly string[]; readonly ignore: readonly string[]; readonly dialog?: FomodDialog; readonly reinstall?: boolean }, stop?: AbortSignal,
