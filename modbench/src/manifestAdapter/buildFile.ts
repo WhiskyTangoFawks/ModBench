@@ -13,10 +13,12 @@ export interface ManifestArchive {
 }
 
 /** A built-in step, which names paths: a copy's in the source folder, and a decompile's or a compile's of plugins at the root;
- *  or a command step (source.md, Build, story 16). */
+ *  or a fomod step, which runs the FOMOD installer the steps before it left (story 24); or a command step (source.md, Build,
+ *  story 16). */
 export type BuildStep =
   | { readonly kind: 'decompile' | 'compile' | 'copy'; readonly paths: readonly string[] }
   | { readonly kind: 'pack' | 'unpack'; readonly archives: readonly ManifestArchive[] }
+  | { readonly kind: 'fomod' }
   | CommandStep;
 
 export interface BuildFile {
@@ -45,6 +47,7 @@ const lineOf = (step: BuildStep): Record<string, unknown> => {
   switch (step.kind) {
     case 'pack': case 'unpack': return { [step.kind]: Object.fromEntries(step.archives.map(({ path, files }) => [path, files])) };
     case 'command': return { command: [step.program, ...step.args] };
+    case 'fomod': return { fomod: true };
     case 'decompile': case 'compile': case 'copy': return { [step.kind]: step.paths };
   }
 };

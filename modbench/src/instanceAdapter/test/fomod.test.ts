@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { FomodAnswer, FomodDialog, FomodLanded, FomodStepChoice, InstallOutcome } from '../instanceAdapter';
+import type { FomodAnswer, FomodDialog, FomodLanded, FomodStepChoice, InstallOutcome, InstanceAdapter } from '../instanceAdapter';
 import type { FomodMove, FomodState, ReleaseImage } from '../../wire/fomodPage';
 import { SILENT_LOG } from '../../ports/log';
 import { present } from '../../ports/present';
@@ -794,6 +794,87 @@ describe('the FOMOD installer', () => {
       await installing({ kind: 'dialog', dialog: { ...dialog, close }, steps: [] });
 
       expect(close).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('a build\'s fomod step (source.md, Build, stories 24 to 26)', () => {
+    function running(choices: readonly FomodStepChoice[], { exclude = [], ignore = [], engine = FOMOD_ENGINE, stop }: {
+      exclude?: readonly string[]; ignore?: readonly string[]; engine?: FomodEngine; stop?: AbortSignal;
+    } = {}): ReturnType<InstanceAdapter['runFomodIn']> {
+      const held = mo2InstanceHolding(WITH_PLUGINS);
+      instance = held.root;
+      return adapterOver(held.root, { gameFolderSettingValue: join(held.root, 'game'), fomodEngine: engine }).runFomodIn(root, choices, { exclude, ignore }, stop);
+    }
+    const stopsAsItWas = async (run: () => Promise<unknown>, why: unknown): Promise<void> => {
+      const before = await filesIn(root);
+
+      expect(await run()).toEqual({ why });
+      expect(await filesIn(root)).toEqual(before);
+    };
+
+    it('leaves the folder only the files the choices select, each at its destination, marked where the modlist excludes it, and answers each with the file it was copied from', async () => {
+      await release(TWO_STEPS, TWO_STEPS_FILES);
+
+      const answer = await running(choose(['Main', { Pick: ['Option B'] }], ['Only for B', { Extras: ['Extra'] }]), { exclude: ['extra'] });
+
+      expect([answer, await filesIn(root), await readFile(join(root, 'extra.mohidden', 'A.esp'), 'utf8')]).toEqual([
+        { landed: new Map([['Core.esp', 'core/Core.esp'], ['textures/B.esp', 'b/B.esp'], ['extra.mohidden/A.esp', 'a/A.esp']]), ignored: [] },
+        ['Core.esp', 'extra.mohidden/A.esp', 'textures/B.esp'], 'bytes of a/A.esp',
+      ]);
+    });
+
+    it('lands no file at a path the manifest ignores, in any case, and answers each it left unwritten (instance-repository.md, The manifest, story 11)', async () => {
+      await release(TWO_STEPS, TWO_STEPS_FILES);
+
+      const answer = await running(choose(['Main', { Pick: ['Option B'] }], ['Only for B', { Extras: ['Extra'] }]), { exclude: ['extra'], ignore: ['TEXTURES', 'extra/A.esp'] });
+
+      expect([answer, await filesIn(root)]).toEqual([
+        { landed: new Map([['Core.esp', 'core/Core.esp']]), ignored: ['textures/B.esp', 'extra.mohidden/A.esp'] }, ['Core.esp'],
+      ]);
+    });
+
+    it.each([
+      ['a step', choose(['Main', { Pick: ['Option B'] }]), 'The choices leave step "Only for B" unanswered. Step "Only for B": group "Extras" takes any of "Extra" (recommended): "Lands \\"A\\" again,". Reinstall the mod to choose.'],
+      ['a group', choose(['Main', { Pick: ['Option B'] }], ['Only for B', {}]), 'The choices leave group "Extras" of step "Only for B" unanswered. Step "Only for B": group "Extras" takes any of "Extra" (recommended): "Lands \\"A\\" again,". Reinstall the mod to choose.'],
+    ])('names reinstall for %s its choices leave unanswered, so it never chooses for me, and leaves the folder as it was (story 25)', async (_, choices, why) => {
+      await release(TWO_STEPS, TWO_STEPS_FILES);
+
+      await stopsAsItWas(() => running(choices), expect.stringContaining(why));
+    });
+
+    it('stops at a choice that names no step of the FOMOD, naming it, and leaves the folder as it was (story 26)', async () => {
+      await release(TWO_STEPS, TWO_STEPS_FILES);
+
+      await stopsAsItWas(() => running(choose(['Mian', { Pick: ['Option A'] }])), expect.stringContaining('The installer has no step "Mian". Its steps are "Main", "Only for B".'));
+    });
+
+    it.each([
+      ['names a file the folder does not hold', `${file('core/One.esp', 'One.esp')}${file('gone/Gone.esp', 'Gone.esp')}`, 'The FOMOD names files the mod\'s folder does not hold: gone/Gone.esp.'],
+      ['says anything else', file('core', 'core.esp'), 'The FOMOD\'s installer says: Source matches a directory, was supposed to be a file: "core"'],
+    ])('stops where its installer %s, naming it, as install anyway is install\'s alone (story 18)', async (_, files, why) => {
+      await release(config(`<requiredInstallFiles>${files}</requiredInstallFiles>`), ['core/One.esp', 'core/Two.esp']);
+
+      await stopsAsItWas(() => running([]), expect.stringContaining(why));
+    });
+
+    it.each([
+      ['holds no FOMOD at its root', 'core/fomod/ModuleConfig.xml', TWO_STEPS, expect.stringContaining('The mod\'s folder holds no FOMOD installer at its root.')],
+      ['holds a FOMOD whose installer is a script', 'fomod/script.cs', 'class Script {}', expect.stringContaining('The FOMOD\'s installer is a script, which Modbench does not run.')],
+      ['holds a FOMOD whose module config is not XML', 'fomod/ModuleConfig.xml', 'not xml', expect.stringContaining('The FOMOD\'s installer cannot be read: fomod/ModuleConfig.xml is not well-formed XML, at line 1, column 1')],
+      ['holds a FOMOD whose module dependencies do not hold', 'fomod/ModuleConfig.xml', config('<moduleDependencies operator="And"><fileDependency file="Needed.esm" state="Active"/></moduleDependencies>'), expect.stringMatching(/needed\.esm/i)],
+    ])('stops where the folder %s, naming why', async (_, configPath, moduleConfig, why) => {
+      await release(moduleConfig, ['core/Core.esp'], configPath);
+
+      await stopsAsItWas(() => running([]), why);
+    });
+
+    it('stops its engine when the build is stopped, and leaves the folder as it was (story 22)', async () => {
+      await release(TWO_STEPS, TWO_STEPS_FILES);
+      const stop = new AbortController();
+      stop.abort();
+      const silent = { ...FOMOD_ENGINE, process: engineProcessFrom(join(__dirname, 'fomodEngines', 'silent.ts')) };
+
+      await stopsAsItWas(() => running([], { engine: silent, stop: stop.signal }), expect.stringContaining('The FOMOD engine could not run: The operation was aborted'));
     });
   });
 });

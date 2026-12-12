@@ -4,7 +4,7 @@
 import { basename, join } from 'node:path';
 import { isRefused, type BuildFacts, type BuildMod, type BuildOutcome, type MEditClient, type PluginAddress, type WriteRefused } from '../client';
 import type { InstanceAdapter } from '../instanceAdapter/instanceAdapter';
-import { exclusionsOfFiles, holdsManifest, isUnderAny, manifestNameOf, writeManifestIn, type BuildFile, type BuildStep, type CommandStep, type Manifest, type StepChoice } from '../manifestAdapter/manifestAdapter';
+import { exclusionsOfFiles, holdsManifest, isUnderAny, manifestNameOf, writeManifestIn, type BuildFile, type BuildStep, type Manifest, type StepChoice } from '../manifestAdapter/manifestAdapter';
 import { gestureName, phrase, withRemedy, type Message } from '../ports/phrase';
 import { errorMessage } from '../ports/errorMessage';
 import type { ItemRefusal } from '../ports/selectionOutcome';
@@ -12,7 +12,7 @@ import type { MoveToTrash } from '../ports/trash';
 import { archiveFormatsOf, type ArchiveFormat } from '../tables/gamePaths';
 import type { CommandSteps } from './steps';
 
-type Adapter = Pick<InstanceAdapter, 'ownPath' | 'filesIn' | 'folderValue' | 'trashFilesIn' | 'fileStamp' | 'buildFolderFor' | 'swapFolder' | 'unswapFolder' | 'removeBuildFolder'>;
+type Adapter = Pick<InstanceAdapter, 'ownPath' | 'filesIn' | 'folderValue' | 'trashFilesIn' | 'fileStamp' | 'buildFolderFor' | 'swapFolder' | 'unswapFolder' | 'removeBuildFolder' | 'runFomodIn'>;
 
 type FolderValue = Awaited<ReturnType<InstanceAdapter['folderValue']>>;
 
@@ -151,7 +151,7 @@ function packedByARun(archives: readonly { readonly path: string; readonly files
   return new Set(archives.filter(packsARun).map(({ path }) => path.toLowerCase()));
 }
 
-const wireStep = (step: Exclude<BuildStep, CommandStep>): BuildMod['step'] =>
+const wireStep = (step: Exclude<BuildStep, { readonly kind: 'command' | 'fomod' }>): BuildMod['step'] =>
   ('archives' in step ? { [step.kind]: step.archives.map(({ path, files }) => ({ path, files: [...files] })) } : { [step.kind]: [...step.paths] });
 
 type StepBuilt = BuildOutcome['landed'][number];
@@ -191,6 +191,30 @@ function whyStoppedAfter({ failure, refused, archivesRefused }: StepBuilt, at: n
   return `The build stopped after its step ${at + 1}, which refused ${refusedHere === 1 ? 'a file' : `${refusedHere} files`}.`;
 }
 
+const stoppedAt = (at: number, why: string): string => `The build stopped at its step ${at + 1}: ${clause(why)}.`;
+
+// source.md, Build, stories 3, 22 and 24. Each file the fomod step lands is made as the file it copies was; `ignored`: each
+// it left unwritten, as mEdit's steps answer them.
+async function fomodStepRan(
+  deps: BuildDeps, mod: SourceModToBuild, made: Map<string, Made>, at: number, stop: AbortSignal | undefined,
+): Promise<{ readonly why: string } | { readonly ignored: readonly string[] }> {
+  const run = await deps.adapter.runFomodIn(mod.folder, mod.choices, mod, stop);
+  if (stop?.aborted) return { why: `The build was stopped during its step ${at + 1}.` };
+  if ('why' in run) return { why: stoppedAt(at, run.why) };
+  const landed = [...run.landed].flatMap(([path, source]) => {
+    const how = made.get(source);
+    return how === undefined ? [] : [[path, how] as const];
+  });
+  made.clear();
+  for (const [path, how] of landed) made.set(path, how);
+  return run;
+}
+
+// source.md, Build, story 24: the steps before a fomod step lay out its tree, which is not the mod's folder, so the
+// modlist's exclusions and the manifest's ignore, which name paths in that folder, mark none of it.
+const seenByStepAt = (mod: SourceModToBuild, at: number): SourceModToBuild =>
+  (mod.buildFile.steps.slice(at + 1).some(({ kind }) => kind === 'fomod') ? { ...mod, exclude: [], ignore: [] } : mod);
+
 // source.md, Build, stories 1 and 18: steps run in order; a failed step stops the build, a failed first one refuses
 // the mod. Story 23, ADR-0029: mEdit reads back a command step's plugin source before the next.
 async function builtByItsSteps(deps: BuildDeps, mod: SourceModToBuild, pass: BuildPass): Promise<Built | Ran> {
@@ -205,13 +229,19 @@ async function builtByItsSteps(deps: BuildDeps, mod: SourceModToBuild, pass: Bui
       const unread = await deps.client.readBackSource(mod.name, mod.sourceFolder);
       if (failed !== undefined) return ran(failed);
       const why = isRefused(unread) ? `mEdit refused its read-back: ${unread.message}` : unread;
-      if (why !== undefined) return ran(`The build stopped at its step ${at + 1}: ${clause(why)}.`);
+      if (why !== undefined) return ran(stoppedAt(at, why));
       continue;
     }
-    const built = await builtByMEdit(deps, mod, pass, wireStep(step));
+    if (step.kind === 'fomod') {
+      const fomod = await fomodStepRan(deps, mod, made, at, pass.signal);
+      if ('why' in fomod) return ran(fomod.why);
+      if (fomod.ignored.length > 0) outcome = { ...outcome, ignored: [...outcome.ignored ?? [], ...fomod.ignored] };
+      continue;
+    }
+    const built = await builtByMEdit(deps, seenByStepAt(mod, at), pass, wireStep(step));
     if (isRefused(built) || 'why' in built) {
       const why = isRefused(built) ? `mEdit refused it: ${built.message}` : built.why;
-      if (at > 0) return ran(`The build stopped at its step ${at + 1}: ${clause(why)}.`);
+      if (at > 0) return ran(stoppedAt(at, why));
       return isRefused(built) ? built : refusedAs(mod.name, why);
     }
     const packsARun = step.kind === 'pack' ? packedByARun(step.archives, made) : new Set<string>();

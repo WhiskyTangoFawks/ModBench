@@ -5,7 +5,7 @@ import { arrayOf, isObject, isPathInTheFolder, known as knownIn, objectOf, parse
 
 const FILE = 'build file';
 
-const KINDS = ['decompile', 'compile', 'copy', 'pack', 'unpack', 'command'] as const;
+const KINDS = ['decompile', 'compile', 'copy', 'pack', 'unpack', 'command', 'fomod'] as const;
 
 const known = (members: Json, part: string | undefined, keys: readonly string[]): void => { knownIn(FILE, members, part, keys); };
 
@@ -64,6 +64,10 @@ const stepOf = (index: number, line: unknown): BuildStep => {
   if (other !== undefined) throw unreadable(FILE, where, `it names both '${kind}' and '${other}'`);
   if (kind === 'command') return commandOf(where, step, members);
   known(members, step, [kind]);
+  if (kind === 'fomod') {
+    if (members.fomod !== true) throw unreadable(FILE, where);
+    return { kind };
+  }
   if (kind === 'pack' || kind === 'unpack') return { kind, archives: archivesOf(where, step, members[kind]) };
   const paths = pathsOf(where, step, members[kind]);
   const inAFolder = kind === 'copy' ? undefined : paths.find((path) => path.includes('/'));

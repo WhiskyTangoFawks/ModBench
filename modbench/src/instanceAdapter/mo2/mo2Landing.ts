@@ -10,7 +10,8 @@ import { copyTree, ensureDir, get, ignoreSkippedLink, listDir, makeDir, makeTemp
 import { trashAll, type MoveToTrash } from '../../ports/trash';
 import { fileInFolder, type InstallPackage, type InstallTarget, InstanceAdapter, type ModFolder } from '../instanceAdapter';
 import { isManifestPath } from '../../repositoriesLib/manifestPath';
-import { modMetaFileIn, modsDir, stagingPrefix } from './layout';
+import { EXCLUDED_SUFFIX, modMetaFileIn, modsDir, stagingPrefix } from './layout';
+import { namesPathOrAbove, pathInFolderOf } from '../excludedPaths';
 import { errnoCode } from '../../ports/errno';
 import { errorMessage } from '../../ports/errorMessage';
 import { shortNameOfRelease } from '../../tables/gamePaths';
@@ -18,7 +19,7 @@ import { folderHolding, newModFolder, refuseFolderTaken, type Mo2Context } from 
 import type { ReadingSource } from '../instanceReading';
 import { releaseRoot } from '../gameFolder/releaseRoot';
 import { foldCase } from '../gameFolder/foldCase';
-import { fomodLanding, type FomodEngine } from '../fomodInstaller/fomodInstaller';
+import { fomodBuilt, fomodLanding, type FomodEngine } from '../fomodInstaller/fomodInstaller';
 import { conditionFacts } from '../fomodInstaller/conditionFacts';
 
 type Land = (root: string, shortName: string) => Promise<void>;
@@ -136,7 +137,7 @@ function claimedModsOf(instanceRoot: string): Set<string> {
 
 export function mo2Landing(
   context: Mo2Context, installationFileReader: InstallationFileReader, source: ReadingSource, fomodEngine: FomodEngine,
-): Pick<InstanceAdapter, 'install' | 'writeInstalledFrom'> {
+): Pick<InstanceAdapter, 'install' | 'writeInstalledFrom' | 'runFomodIn'> {
   const fill = (installed: InstallPackage, path: string): Promise<void> =>
     (installed.kind === 'archive' ? installationFileReader.extract(installed.path, path) : copyTree(installed.path, path));
 
@@ -159,6 +160,9 @@ export function mo2Landing(
   };
 
   return {
+    runFomodIn: (folder, choices, { exclude, ignore }, stop) => fomodBuilt(fomodEngine, {
+      folder, choices, inFolder: (path) => pathInFolderOf(path, exclude, EXCLUDED_SUFFIX), ignores: (path) => namesPathOrAbove(ignore, path), stop,
+    }, () => conditionFacts(source)),
     writeInstalledFrom: async (folder, packages, trash) => {
       const [{ name: installationFileName } = { name: undefined }] = packages;
       if (installationFileName === undefined) return;
