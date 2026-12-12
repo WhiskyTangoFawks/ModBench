@@ -66,6 +66,8 @@ Restore never moves a mod source's repository you have checked out at another co
 
 A mod source's repository with no remote stays out of the instance repository. Its mod row says its package has no host, so you see what a clone cannot rebuild.
 
+To publish the built mod itself to Nexus, see [Publish a mod to Nexus](publishing-a-mod.md).
+
 ## Workflows
 
 There are two standard workflows, one for mods you create, and one for editing another author's plugin.
