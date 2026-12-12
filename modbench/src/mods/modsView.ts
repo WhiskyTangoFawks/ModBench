@@ -207,7 +207,7 @@ export function createModsView(deps: ModsViewDeps): ModsView {
     registerCompareFileCommand(instance, reporterFor('mod.compareFile'), () => view.selection),
     ...registerConflictTable(instance, (files) => sameCopies(deps.copyReads, deps.archivedCopies, files), deps.extensionUri, () => view.selection, reporterFor('mod.openConflicts'), deps.failedReads, vscode.workspace),
     ...registerModInstallCommands({
-      commands, instance, reporterFor, trash, fomodDialog: (progress) => fomodDialog(deps.extensionUri, ask, progress), downloadedFileInstallReporting,
+      commands, instance, reporterFor, trash, fomodDialog: (progress) => fomodDialog(deps.extensionUri, ask, progress, { manual: true }), downloadedFileInstallReporting,
     }),
     registerViewOnNexusCommand(instance, reporterFor('mod.viewOnNexus'), nexusRow),
     ...registerSortDirectionToggle('mod', provider),
@@ -234,7 +234,7 @@ export function createModsView(deps: ModsViewDeps): ModsView {
 }
 
 function registerSourceGestures(
-  { instance, reporterFor, sourceGestures }: ModsViewDeps, provider: ModListProvider, rows: () => readonly unknown[],
+  { instance, reporterFor, sourceGestures, extensionUri, ask }: ModsViewDeps, provider: ModListProvider, rows: () => readonly unknown[],
   sayInMods: (message: string | undefined) => void,
 ): vscode.Disposable[] {
   const showAnySource = () => { void vscode.commands.executeCommand('setContext', 'modbench.mod.anySource', instance.value.sourceMods.size > 0); };
@@ -249,6 +249,7 @@ function registerSourceGestures(
     registerBuildCommand({
       commands, instance, reporter: reporterFor('mod.build'),
       modOfOrigin: owner, sourceModNames: () => instance.value.paths.sourceDirs.keys(), pluginsView,
+      fomodDialog: (progress) => fomodDialog(extensionUri, ask, progress, { manual: false }),
     }, rows),
     registerBuildTask(reporterFor('mod.build')),
     provider.onDidChangeTreeData(showAnySource),

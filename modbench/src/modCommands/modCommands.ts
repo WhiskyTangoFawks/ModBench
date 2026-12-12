@@ -120,7 +120,7 @@ export interface OriginFileRef {
   readonly relativePath: string;
 }
 
-// mods.md, A source mod, story 2: a source mod's file is marked as any mod's, and its next build keeps the mark.
+// mods.md, A built mod, story 2: a built mod's file is marked as any mod's, and its next build keeps the mark.
 async function markFiles(adapter: InstanceAdapter, files: readonly OriginFileRef[], mark: OriginFileMark): Promise<SelectionResult<OriginFileRef>> {
   const outcome = await selectionOutcomeOf(files, async (file): Promise<CommandResult> => {
     try {

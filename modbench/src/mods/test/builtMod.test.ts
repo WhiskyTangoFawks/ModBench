@@ -9,6 +9,7 @@ import { FakeTreeView } from '../../test/support/nameFilterViewHarness';
 import type { PluginAddress } from '../../client';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import type { SourceCommands } from '../../sourceCommands/sourceCommands';
+import type { FomodDialog } from '../../instanceAdapter/instanceAdapter';
 import { compiledPluginFixture } from '../../test/support/fixtures';
 import * as vscode from 'vscode';
 import { FakeCancellationToken } from '../../test/support/vscodeMock';
@@ -61,12 +62,14 @@ describe('modbench.mod.build', () => {
   function registered(outcome: BuildAnswer) {
     const builds: (readonly string[] | 'every source')[] = [];
     const signals: (AbortSignal | undefined)[] = [];
+    const pages: (FomodDialog | undefined)[] = [];
     const shown = modsViewOn({
       value: VALUE,
       sourceCommands: {
-        build: (mods, everySource, signal) => {
+        build: (mods, everySource, signal, page) => {
           progressSteps.push('build');
           signals.push(signal);
+          pages.push(page);
           builds.push(everySource === true ? 'every source' : mods);
           return Promise.resolve(outcome);
         },
@@ -77,7 +80,7 @@ describe('modbench.mod.build', () => {
       shown.focusedView.follow(PLUGINS_VIEW, plugins);
       plugins.selectRows(rows);
     };
-    return { ...shown, builds, signals, selectInPlugins, handler: (...args: unknown[]) => shown.run(BUILD, ...args) };
+    return { ...shown, builds, signals, pages, selectInPlugins, handler: (...args: unknown[]) => shown.run(BUILD, ...args) };
   }
 
   it('on a Mods row, builds the mod, and the Mods view\'s progress bar closes once the Instance loader has read again, and lands once', async () => {
@@ -91,6 +94,26 @@ describe('modbench.mod.build', () => {
     ]);
     expect(reporter.landings).toEqual(['Built "ModA".']);
     expect(reporter.reports).toEqual([]);
+  });
+
+  it.each([
+    ['a Mods row', async ({ row: modRow }: { row: (name: string) => Promise<unknown> }) => [await modRow('ModA')], true],
+    ['two Mods rows', async ({ row: modRow }: { row: (name: string) => Promise<unknown> }) => [await modRow('ModA'), await modRow('ModB')], false],
+  ])('hands source commands a page for the FOMOD installer when %s names its mod, and none for a build of several (Build, story 25)', async (_, rowsOf, asks) => {
+    const shown = registered({ landed: [built('ModA')], refused: [] });
+    const rows = await rowsOf(shown);
+
+    await shown.handler(rows[0], rows);
+
+    expect(shown.pages.map((page) => page !== undefined)).toEqual([asks]);
+  });
+
+  it('says nothing of a build that landed no mod and refused none, as when I cancelled its FOMOD installer (commands.md, Esc changes nothing)', async () => {
+    const { handler, reporter, row: modRow } = registered({ landed: [], refused: [] });
+
+    await handler(await modRow('ModA'));
+
+    expect([reporter.reports, reporter.landings]).toEqual([[], []]);
   });
 
   it('on a plugin row beside one no mod provides, builds the plugin\'s mod under the Plugins view\'s bar and names the other', async () => {
@@ -288,6 +311,14 @@ describe('modbench.mod.build', () => {
       expect(seen.quickPicks).toEqual([]);
       expect(reporter.reports).toEqual([]);
       expect(reporter.landings).toEqual([]);
+    });
+
+    it('hands source commands no page, since an agent cannot answer one (Build, story 25)', async () => {
+      const { handler, pages } = registered({ landed: [built('ModA')], refused: [] });
+
+      await handler(calling('ModA'));
+
+      expect(pages).toEqual([undefined]);
     });
 
     it('hands source commands the call\'s signal, so cancelling the call stops the build', async () => {
