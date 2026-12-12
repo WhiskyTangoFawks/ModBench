@@ -1,6 +1,6 @@
 // Where the game is: the setting, then the manager's game path, then Steam and Wine detection.
 
-import { dirname, join, win32 } from 'node:path';
+import { dirname, join, posix, win32 } from 'node:path';
 import { gamePathInfoForRelease } from '../../tables/gamePaths';
 import { detectGamePaths, detectWinePrefix, type GameAutodetect } from './gamePathDetector';
 import { factsOf } from '../files';
@@ -41,7 +41,7 @@ export async function normalizeGamePath(p: string, detectPrefix: DetectWinePrefi
   const drive = present(match[1], 'drive letter in a Windows-style path');
   const rest = present(match[2], 'remainder in a Windows-style path');
   const posixRest = rest.replaceAll('\\', '/');
-  if (drive.toUpperCase() === 'Z') return posixRest;
+  if (drive.toUpperCase() === 'Z') return posix.normalize(posixRest);
 
   if (drive.toUpperCase() !== 'C') {
     throw new Error(`Cannot translate Wine drive letter '${drive}:' in '${p}': only Z: and C: are translated`);

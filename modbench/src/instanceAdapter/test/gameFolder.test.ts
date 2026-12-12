@@ -76,11 +76,14 @@ describe('the game folder', () => {
   });
 
   onPosix.describe('(Wine translates a drive letter only on Linux)', () => {
-    it('is the POSIX path of a Z:-drive game path, as a Windows manager under Proton writes it, without asking Steam for the prefix', async () => {
+    it.each([
+      ['', (root: string) => `Z:${root.replaceAll('/', '\\')}`],
+      [', its separator after the drive doubled', (root: string) => `Z:\\${root.replaceAll('/', '\\')}`],
+    ])('is the POSIX path of a Z:-drive game path%s, as a Windows manager under Proton writes it, without asking Steam for the prefix', async (_, spelled) => {
       const root = await gameFolder();
       const asked: string[] = [];
 
-      expect(await resolved({ gamePath: `Z:${root.replaceAll('/', '\\')}`, machine: notingSteamAsked(asked) })).toEqual({ kind: 'found', root, dataFolder: join(root, 'Data') });
+      expect(await resolved({ gamePath: spelled(root), machine: notingSteamAsked(asked) })).toEqual({ kind: 'found', root, dataFolder: join(root, 'Data') });
       expect(asked).toEqual([]);
     });
 
