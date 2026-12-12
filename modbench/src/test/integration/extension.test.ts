@@ -17,6 +17,7 @@ import { BUILD_FILE } from '../../wire/sourceMod';
 import { comparisonOf, fieldOf } from '../support/comparison';
 import { isRecord, requires } from '../support/manifest';
 import { writingTree, writtenIn } from '../support/writingTree';
+import { pickAOrB } from '../support/fomodConfig';
 import { waitFor } from './waitFor';
 
 const MANIFEST: unknown = JSON.parse(readFileSync(path.join(__dirname, '..', '..', '..', 'package.json'), 'utf8'));
@@ -948,13 +949,7 @@ describe('a gesture the agent runs', () => {
         writeFileSync(path.join(release, file), file);
       }
       mkdirSync(path.join(release, 'fomod'));
-      const option = (name: string, source: string) =>
-        `<plugin name="${name}"><description/><files><file source="${source}" destination="${path.basename(source)}"/></files><typeDescriptor><type name="Optional"/></typeDescriptor></plugin>`;
-      writeFileSync(path.join(release, 'fomod', 'ModuleConfig.xml'),
-        '<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://qconsulting.ca/fo3/ModConfig5.0.xsd">'
-        + '<moduleName>Fomod Mod</moduleName><installSteps order="Explicit"><installStep name="Main"><optionalFileGroups order="Explicit">'
-        + `<group name="Pick" type="SelectExactlyOne"><plugins order="Explicit">${option('A', 'a/A.esp')}${option('B', 'b/B.esp')}</plugins></group>`
-        + '</optionalFileGroups></installStep></installSteps></config>');
+      writeFileSync(path.join(release, 'fomod', 'ModuleConfig.xml'), pickAOrB());
 
       const answer = await callTool('mod_install', {
         argument: [{ kind: 'folder', path: release }],
@@ -1020,14 +1015,7 @@ describe('a gesture the agent runs', () => {
     });
 
     it('reduces the mod to the FOMOD choices its manifest records, through the engine the extension ships (source.md, Build, story 24)', async () => {
-      const option = (name: string, source: string) =>
-        `<plugin name="${name}"><description/><files><file source="${source}" destination="${path.basename(source)}"/></files><typeDescriptor><type name="Optional"/></typeDescriptor></plugin>`;
-      const tree = {
-        'a/A.esp': 'a', 'b/B.esp': 'b',
-        'fomod/ModuleConfig.xml': '<config><moduleName>Fomod</moduleName><installSteps order="Explicit"><installStep name="Main"><optionalFileGroups order="Explicit">'
-          + `<group name="Pick" type="SelectExactlyOne"><plugins order="Explicit">${option('A', 'a/A.esp')}${option('B', 'b/B.esp')}</plugins></group>`
-          + '</optionalFileGroups></installStep></installSteps></config>',
-      };
+      const tree = { 'a/A.esp': 'a', 'b/B.esp': 'b', 'fomod/ModuleConfig.xml': pickAOrB() };
       const layOut = `const fs = require('fs'); for (const [file, text] of Object.entries(${JSON.stringify(tree)})) { fs.mkdirSync(require('path').dirname(file), { recursive: true }); fs.writeFileSync(file, text); }`;
       writeFileSync(path.join(modFolder, `${mod}.manifest.json`),
         `{"version":1,"packages":[{"kind":"repository","name":"${mod}"}],"choices":[{"step":"Main","groups":[{"group":"Pick","options":["B"]}]}]}\n`);

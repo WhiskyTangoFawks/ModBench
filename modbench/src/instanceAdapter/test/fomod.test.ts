@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { FomodAnswer, FomodDialog, FomodLanded, FomodStepChoice, InstallOutcome } from '../instanceAdapter';
+import type { FomodAnswer, FomodCopies, FomodDialog, FomodLanded, FomodStepChoice, InstallOutcome } from '../instanceAdapter';
 import type { FomodMove, FomodState, ReleaseImage } from '../../wire/fomodPage';
 import { SILENT_LOG } from '../../ports/log';
 import { present } from '../../ports/present';
@@ -798,44 +798,44 @@ describe('the FOMOD installer', () => {
   });
 
   describe('a build\'s fomod step (source.md, Build, stories 24 to 26)', () => {
-    function running(choices: readonly FomodStepChoice[], engine: FomodEngine = FOMOD_ENGINE, stop?: AbortSignal): Promise<ReadonlyMap<string, string>> {
+    function running(choices: readonly FomodStepChoice[], { exclude = [], engine = FOMOD_ENGINE, stop }: {
+      exclude?: readonly string[]; engine?: FomodEngine; stop?: AbortSignal;
+    } = {}): Promise<{ readonly landed: FomodCopies } | { readonly why: string }> {
       const held = mo2InstanceHolding(WITH_PLUGINS);
       instance = held.root;
-      return adapterOver(held.root, { gameFolderSettingValue: join(held.root, 'game'), fomodEngine: engine }).runFomodIn(root, choices, stop);
+      return adapterOver(held.root, { gameFolderSettingValue: join(held.root, 'game'), fomodEngine: engine }).runFomodIn(root, choices, exclude, stop);
     }
     const stopsAsItWas = async (run: () => Promise<unknown>, why: string | RegExp): Promise<void> => {
       const before = await filesIn(root);
 
-      await expect(run()).rejects.toThrow(why);
+      expect(await run()).toEqual({ why: (typeof why === 'string' ? expect.stringContaining(why) : expect.stringMatching(why)) as unknown });
       expect(await filesIn(root)).toEqual(before);
     };
 
-    it('leaves the folder only the files the choices select, each at its destination, and answers each with the file it was copied from', async () => {
+    it('leaves the folder only the files the choices select, each at its destination, marked where the modlist excludes it, and answers each with the file it was copied from', async () => {
       await release(TWO_STEPS, TWO_STEPS_FILES);
 
-      const from = await running(choose(['Main', { Pick: ['Option B'] }], ['Only for B', { Extras: ['Extra'] }]));
+      const answer = await running(choose(['Main', { Pick: ['Option B'] }], ['Only for B', { Extras: ['Extra'] }]), { exclude: ['extra'] });
 
-      expect([Object.fromEntries(from), await filesIn(root), await readFile(join(root, 'extra', 'A.esp'), 'utf8')]).toEqual([
-        { 'Core.esp': 'core/Core.esp', 'textures/B.esp': 'b/B.esp', 'extra/A.esp': 'a/A.esp' }, ['Core.esp', 'extra/A.esp', 'textures/B.esp'], 'bytes of a/A.esp',
+      expect([answer, await filesIn(root), await readFile(join(root, 'extra.mohidden', 'A.esp'), 'utf8')]).toEqual([
+        { landed: new Map([['Core.esp', 'core/Core.esp'], ['textures/B.esp', 'b/B.esp'], ['extra.mohidden/A.esp', 'a/A.esp']]) },
+        ['Core.esp', 'extra.mohidden/A.esp', 'textures/B.esp'], 'bytes of a/A.esp',
       ]);
     });
 
-    it('names reinstall for a step its choices leave unanswered, so it never chooses for me, and leaves the folder as it was (story 25)', async () => {
-      await release(TWO_STEPS, TWO_STEPS_FILES);
-
-      await stopsAsItWas(() => running(choose(['Main', { Pick: ['Option B'] }])),
-        'The choices leave step "Only for B" unanswered. Step "Only for B": group "Extras" takes any of "Extra" (recommended): "Lands \\"A\\" again,". Reinstall the mod to choose.');
-    });
-
     it.each([
-      ['a step', choose(['Mian', { Pick: ['Option A'] }]), 'The installer has no step "Mian". Its steps are "Main", "Only for B".'],
-      ['a group', choose(['Main', { Pik: ['Option A'] }]), 'Step "Main" has no group "Pik".'],
-      ['an option', choose(['Main', { Pick: ['Option C'] }]), 'Group "Pick" of step "Main" has no option "Option C".'],
-      ['a step the installer shows', choose(['Main', { Pick: ['Option A'] }], ['Only for B', {}]), 'The installer shows no step "Only for B" for the choices given.'],
-    ])('stops at a choice that names no %s, naming it, and leaves the folder as it was (story 26)', async (_, choices, why) => {
+      ['a step', choose(['Main', { Pick: ['Option B'] }]), 'The choices leave step "Only for B" unanswered. Step "Only for B": group "Extras" takes any of "Extra" (recommended): "Lands \\"A\\" again,". Reinstall the mod to choose.'],
+      ['a group', choose(['Main', { Pick: ['Option B'] }], ['Only for B', {}]), 'The choices leave group "Extras" of step "Only for B" unanswered. Step "Only for B": group "Extras" takes any of "Extra" (recommended): "Lands \\"A\\" again,". Reinstall the mod to choose.'],
+    ])('names reinstall for %s its choices leave unanswered, so it never chooses for me, and leaves the folder as it was (story 25)', async (_, choices, why) => {
       await release(TWO_STEPS, TWO_STEPS_FILES);
 
       await stopsAsItWas(() => running(choices), why);
+    });
+
+    it('stops at a choice that names no step of the FOMOD, naming it, and leaves the folder as it was (story 26)', async () => {
+      await release(TWO_STEPS, TWO_STEPS_FILES);
+
+      await stopsAsItWas(() => running(choose(['Mian', { Pick: ['Option A'] }])), 'The installer has no step "Mian". Its steps are "Main", "Only for B".');
     });
 
     it.each([
@@ -862,8 +862,9 @@ describe('the FOMOD installer', () => {
       await release(TWO_STEPS, TWO_STEPS_FILES);
       const stop = new AbortController();
       stop.abort();
+      const silent = { ...FOMOD_ENGINE, process: engineProcessFrom(join(__dirname, 'fomodEngines', 'silent.ts')) };
 
-      await stopsAsItWas(() => running([], { ...FOMOD_ENGINE, process: engineProcessFrom(join(__dirname, 'fomodEngines', 'silent.ts')) }, stop.signal), /./);
+      await stopsAsItWas(() => running([], { engine: silent, stop: stop.signal }), 'The FOMOD engine could not run: The operation was aborted');
     });
   });
 });

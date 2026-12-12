@@ -34,6 +34,7 @@ import { onPosix, onWindows } from '../../test/support/platform';
 import { trashFake, NO_TRASH } from '../../test/support/trashFake';
 import type { MoveToTrash } from '../../ports/trash';
 import type { InstanceAdapter } from '../../instanceAdapter/instanceAdapter';
+import { pickAOrB } from '../../test/support/fomodConfig';
 
 
 const fakeAdapter = (answers: InstanceAnswers = {}, gameRelease = 'Fallout4') =>
@@ -1214,24 +1215,18 @@ describe('build over an instance on disk', () => {
 });
 
 describe('a fomod step, over an instance on disk (source.md, Build, stories 24 and 25)', () => {
-  const option = (name: string, source: string): string =>
-    `<plugin name="${name}"><description/><files><file source="${source}" destination="${basename(source)}"/></files><typeDescriptor><type name="Optional"/></typeDescriptor></plugin>`;
-  const MODULE_CONFIG = '<config><moduleName>Mod</moduleName><requiredInstallFiles><file source="b.nif" destination="meshes/b.nif"/></requiredInstallFiles>'
-    + '<installSteps order="Explicit"><installStep name="Main"><optionalFileGroups order="Explicit">'
-    + `<group name="Pick" type="SelectExactlyOne"><plugins order="Explicit">${option('A', 'a/A.esp')}${option('B', 'b/B.esp')}</plugins></group>`
-    + '</optionalFileGroups></installStep></installSteps></config>';
   const TREE = ['fomod/ModuleConfig.xml', 'a/A.esp', 'b/B.esp', 'b.nif'];
   const CHOSE_B = [{ step: 'Main', groups: [{ group: 'Pick', options: ['B'] }] }];
   const FOMOD: BuildStep = { kind: 'fomod' };
 
-  async function aFomodSourceMod(steps: readonly BuildStep[], { choices = CHOSE_B, step, building }: {
-    choices?: Manifest['choices']; step?: (folder: string) => Promise<unknown>; building?: (adapter: InstanceAdapter) => InstanceAdapter;
+  async function aFomodSourceMod(steps: readonly BuildStep[], { choices = CHOSE_B, exclude = [], step, building }: {
+    choices?: Manifest['choices']; exclude?: readonly string[]; step?: (folder: string) => Promise<unknown>; building?: (adapter: InstanceAdapter) => InstanceAdapter;
   } = {}) {
     const mod = await aSourceMod({ steps: [{ kind: 'copy', paths: ['fomod', 'a', 'b', 'b.nif'] }, ...steps] }, TREE, step, undefined, building);
     await put('profiles/Default/plugins.txt', '');
-    await put('source/Mod/fomod/ModuleConfig.xml', MODULE_CONFIG);
+    await put('source/Mod/fomod/ModuleConfig.xml', pickAOrB('<file source="b.nif" destination="meshes/b.nif"/>'));
     for (const path of ['a/A.esp', 'b/B.esp']) await put(`source/Mod/${path}`, `bytes of ${path}`);
-    await writeManifestIn(modFolder(), { packages: [REPOSITORY], exclude: [], choices, ignore: [], flags: new Map(), files: new Map() });
+    await writeManifestIn(modFolder(), { packages: [REPOSITORY], exclude, choices, ignore: [], flags: new Map(), files: new Map(exclude.map((path) => [path, null])) });
     return mod;
   }
 
@@ -1253,6 +1248,17 @@ describe('a fomod step, over an instance on disk (source.md, Build, stories 24 a
     ]);
   });
 
+  it('keeps each exclusion of a file it lands, and hands the steps before it, which lay out its tree, none (mods.md, A built mod, story 2)', async () => {
+    const { build, recorded, sent } = await aFomodSourceMod([FOMOD], { exclude: ['B.esp'] });
+    await put('mods/Mod/B.esp.mohidden', 'an earlier build');
+
+    const outcome = await build();
+
+    expect([outcome, sent.map(({ exclude }) => exclude), Object.keys(await textsBelow(modFolder())).sort(), (await recorded())?.exclude]).toEqual([
+      { landed: [landedOf('Mod')], refused: [] }, [[]], ['B.esp.mohidden', 'Mod.manifest.json', 'meshes/b.nif', 'meta.ini'], ['B.esp'],
+    ]);
+  });
+
   it('stops when its manifest records no choice for a step, naming reinstall, and leaves the mod folder as it was (story 10)', async () => {
     const { build } = await aFomodSourceMod([FOMOD], { choices: [] });
     const before = await instanceHolds();
@@ -1267,10 +1273,10 @@ describe('a fomod step, over an instance on disk (source.md, Build, stories 24 a
   it('hands the build\'s stop to the step, and leaves the mod folder as it was when stopped during it (stories 10 and 22)', async () => {
     const stop = new AbortController();
     const handed: (AbortSignal | undefined)[] = [];
-    const { commands } = await aFomodSourceMod([FOMOD], { building: (adapter) => ({ ...adapter, runFomodIn: (folder, choices, signal) => {
+    const { commands } = await aFomodSourceMod([FOMOD], { building: (adapter) => ({ ...adapter, runFomodIn: (folder, choices, exclude, signal) => {
       handed.push(signal);
       stop.abort();
-      return adapter.runFomodIn(folder, choices, signal);
+      return adapter.runFomodIn(folder, choices, exclude, signal);
     } }) });
     const before = await instanceHolds();
 

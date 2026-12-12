@@ -15,7 +15,7 @@ import { errorMessage } from '../../ports/errorMessage';
 import type { Log } from '../../ports/log';
 import { releaseRoot, type FomodKind } from '../gameFolder/releaseRoot';
 import { withImages, type FomodState, type ReleaseImage } from '../../wire/fomodPage';
-import type { FomodAnswer, FomodGroupChoice, FomodLanded, FomodStepChoice } from '../instanceAdapter';
+import type { FomodAnswer, FomodCopies, FomodGroupChoice, FomodLanded, FomodStepChoice, InstanceAdapter } from '../instanceAdapter';
 import { deathWhy } from './engineDeath';
 import { isReport, type ConditionFacts, type EngineReport, type EngineRequest } from './engineProtocol';
 
@@ -30,19 +30,20 @@ export interface FomodEngine {
   readonly log: Log;
 }
 
+// `inFolder`: the path the folder it lands in holds a file at, by the file's own path.
 interface FomodInstall {
   readonly root: string;
   readonly into: string;
   readonly facts: ConditionFacts;
   readonly driver: Driver;
+  readonly inFolder: (path: string) => string;
   readonly stop?: AbortSignal;
 }
 
 type Stopped = { readonly kind: 'manual' } | { readonly kind: 'cancelled' };
 
-// `from`: the path in the release of each file landed, by its path in the folder it landed in.
 type FomodInstalled =
-  | { readonly kind: 'installer'; readonly fomod: Extract<FomodLanded, { readonly kind: 'installer' }>; readonly from: ReadonlyMap<string, string> }
+  | { readonly kind: 'installer'; readonly fomod: Extract<FomodLanded, { readonly kind: 'installer' }>; readonly copies: FomodCopies }
   | Stopped
   | { readonly kind: 'unreadable' | 'refused'; readonly why: string };
 
@@ -177,13 +178,23 @@ function choiceTaker(choices: readonly FomodStepChoice[]): { readonly take: (ste
   };
 }
 
-// The engine reports every step, shown or not, so each name a choice gives is checked before the page opens.
 function refuseNamesNotHeld(steps: readonly Step[], choices: readonly FomodStepChoice[]): void {
   for (const choice of choices) {
     const step = steps.find((one) => sameName(one.name, choice.step));
     if (step === undefined) throw new Error(`The installer has no step "${shown(choice.step)}". Its steps are ${quoted(steps.map((one) => shown(one.name)))}.`);
     for (const [group, named] of groupsNamed(step, choice)) optionsNamed(step, group, named?.options ?? []);
   }
+}
+
+// The engine reports every step, shown or not, so each name a choice gives is checked at its first report, before a
+// step is answered or the page opens.
+function namesCheckedFirst(choices: readonly FomodStepChoice[], step: Driver['step']): Driver['step'] {
+  let checked = false;
+  return (report) => {
+    if (!checked) refuseNamesNotHeld(report.steps, choices);
+    checked = true;
+    return step(report);
+  };
 }
 
 const UNATTENDED = {
@@ -195,22 +206,32 @@ const UNATTENDED = {
   ended: () => undefined,
 };
 
-// The engine reports a step once per move to it, so a step reported again is one it would not leave. `unanswered` says
-// what to do about a step the choices leave unanswered.
-function choosing(choices: readonly FomodStepChoice[], unanswered: string, confirmMissing: Driver['confirmMissing']): Driver {
+// What given choices do where they fall short: `remedy` says what to do about a step they leave unanswered, or a group
+// they leave out where `groupLeftOut` makes it one; `confirmMissing` takes the files the FOMOD names and its release lacks.
+interface Shortfall {
+  readonly remedy: string;
+  readonly groupLeftOut: 'picksNone' | 'unanswered';
+  readonly confirmMissing: Driver['confirmMissing'];
+}
+
+const groupsLeftOut = (step: Step, choice: FomodStepChoice): readonly string[] =>
+  groupsOf(step).filter((group) => !choice.groups.some((named) => sameName(named.group, group.name))).map((group) => shown(group.name));
+
+// The engine reports a step once per move to it, so a step reported again is one it would not leave.
+function choosing(choices: readonly FomodStepChoice[], { remedy, groupLeftOut, confirmMissing }: Shortfall): Driver {
   const taker = choiceTaker(choices);
   const answered = new Set<number>();
   const answer = ({ steps, current, cause }: StepReport): readonly EngineRequest[] => {
     if (cause === 'select') return [];
-    if (answered.size === 0) refuseNamesNotHeld(steps, choices);
     const step = steps[current];
     if (step === undefined) throw new Error(`The installer moved to step ${current} of ${steps.length}.`);
     if (answered.has(step.id)) throw new Error(`The installer would not leave step "${shown(step.name)}" on the choices given. ${stepLines(step)}`);
     answered.add(step.id);
+    const unanswered = (what: string): Error => new Error(`The choices leave ${what} unanswered. ${stepLines(step, described)} ${remedy}`);
     const choice = taker.take(step);
-    if (choice === undefined) {
-      throw new Error(`The choices leave step "${shown(step.name)}" unanswered. ${stepLines(step, described)} ${unanswered}`);
-    }
+    if (choice === undefined) throw unanswered(`step "${shown(step.name)}"`);
+    const left = groupLeftOut === 'unanswered' ? groupsLeftOut(step, choice) : [];
+    if (left.length > 0) throw unanswered(`group ${quoted(left)} of step "${shown(step.name)}"`);
     return answerFor(step, choice);
   };
   const unused = (): readonly string[] => {
@@ -218,7 +239,7 @@ function choosing(choices: readonly FomodStepChoice[], unanswered: string, confi
     if (untaken.length > 0) throw new Error(`The installer shows no step ${quoted(untaken)} for the choices given.`);
     return [];
   };
-  return { ...UNATTENDED, step: answer, confirmMissing, unused };
+  return { ...UNATTENDED, step: namesCheckedFirst(choices, answer), confirmMissing, unused };
 }
 
 // The user answers on a page. An installer with no step to show finishes at once, and the page then shows its header
@@ -226,7 +247,6 @@ function choosing(choices: readonly FomodStepChoice[], unanswered: string, confi
 function conversing({ dialog, steps: choices }: Extract<FomodAnswer, { readonly kind: 'dialog' }>): Driver {
   const taker = choiceTaker(choices);
   const seeded = new Set<number>();
-  let namesChecked = false;
   let module = '';
   let headerImage = '';
   let about: About = NO_ABOUT;
@@ -268,9 +288,7 @@ function conversing({ dialog, steps: choices }: Extract<FomodAnswer, { readonly 
       imageIn = resolverIn(files);
       about = await aboutIn(root, files);
     },
-    step: ({ steps, current, cause }) => {
-      if (!namesChecked) refuseNamesNotHeld(steps, choices);
-      namesChecked = true;
+    step: namesCheckedFirst(choices, ({ steps, current, cause }) => {
       const step = steps[current];
       if (cause === 'move' && step !== undefined && !seeded.has(step.id)) {
         seeded.add(step.id);
@@ -282,7 +300,7 @@ function conversing({ dialog, steps: choices }: Extract<FomodAnswer, { readonly 
       dialog.show(stateOf(steps, current), folder);
       dialog.asking(true);
       return [];
-    },
+    }),
     finish: () => {
       if (shown) {
         dialog.asking(false);
@@ -433,8 +451,9 @@ const isOutside = (folder: string, path: string): boolean => {
   return within === '..' || within.startsWith(`..${sep}`) || isAbsolute(within);
 };
 
-// Each file landed, by its path in `into`, with its path in the release.
-async function land(root: string, files: readonly string[], into: string, instructions: readonly types.InstallInstruction[]): Promise<ReadonlyMap<string, string>> {
+async function land(
+  root: string, files: readonly string[], into: string, instructions: readonly types.InstallInstruction[], inFolder: (path: string) => string,
+): Promise<FomodCopies> {
   const sources = new Map(files.map((file) => [keyOf(file), file]));
   const spelled = new Map<string, string>();
   const destinationOf = (path: string): string => {
@@ -444,7 +463,7 @@ async function land(root: string, files: readonly string[], into: string, instru
       at = spelled.get(keyOf(asNamed)) ?? asNamed;
       spelled.set(keyOf(asNamed), at);
     }
-    return at;
+    return inFolder(at);
   };
   const placed = instructions.filter(({ type }) => type === 'mkdir' || type === 'copy')
     .sort((a, b) => Number(a.priority) - Number(b.priority))
@@ -466,7 +485,7 @@ async function land(root: string, files: readonly string[], into: string, instru
   return landed;
 }
 
-async function installFomod(engine: FomodEngine, { root, into, facts, driver, stop }: FomodInstall): Promise<FomodInstalled> {
+async function installFomod(engine: FomodEngine, { root, into, facts, driver, inFolder, stop }: FomodInstall): Promise<FomodInstalled> {
   const files = await filesUnder(root);
   await driver.released({ root, files });
   const script = await scriptFolder(root, files);
@@ -486,22 +505,32 @@ async function installFomod(engine: FomodEngine, { root, into, facts, driver, st
   const missing = errors.flatMap(({ missing: each }) => (each === undefined ? [] : [slashed(each)]));
   const finished = driver.ended() ?? (missing.length > 0 && !(await driver.confirmMissing(missing)) ? { kind: 'cancelled' as const } : undefined);
   if (finished !== undefined) return finished;
-  const from = await land(root, files, into, instructions);
+  const copies = await land(root, files, into, instructions, inFolder);
   const notes = errors.flatMap(({ source, missing: each }) => (each === undefined ? [source] : []));
-  return { kind: 'installer', fomod: { kind: 'installer', missing, notes, ...(unused.length > 0 && { unused }) }, from };
+  return { kind: 'installer', fomod: { kind: 'installer', missing, notes, ...(unused.length > 0 && { unused }) }, copies };
 }
 
-const TO_THE_AGENT = 'Put it to the user, or request it again with installer to open the installer for them.';
-
-function choosingFor({ steps, installAnyway }: Extract<FomodAnswer, { readonly kind: 'choices' }>): Driver {
-  return choosing(steps, TO_THE_AGENT, (missing) => {
+// An agent's choices pick nothing in a group they leave out, and land without the files the release lacks when it asks.
+const agentShortfall = (installAnyway: boolean | undefined): Shortfall => ({
+  remedy: 'Put it to the user, or request it again with installer to open the installer for them.',
+  groupLeftOut: 'picksNone',
+  confirmMissing: (missing) => {
     if (installAnyway !== true) throw new Error(`The FOMOD names files its archive does not hold: ${missing.join(', ')}. Request it again with install anyway to land it without them.`);
     return Promise.resolve(true);
-  });
-}
+  },
+});
+
+// source.md, Build, stories 18 and 25: a build's recorded choices never choose for me, and a build has no install anyway.
+const BUILD_SHORTFALL: Shortfall = {
+  remedy: 'Reinstall the mod to choose.',
+  groupLeftOut: 'unanswered',
+  confirmMissing: (missing) => {
+    throw new Error(`The FOMOD names files the mod's folder does not hold: ${missing.join(', ')}.`);
+  },
+};
 
 const driverFor = (answer: Extract<FomodAnswer, { readonly kind: 'choices' | 'dialog' }>): Driver =>
-  (answer.kind === 'choices' ? choosingFor(answer) : conversing(answer));
+  (answer.kind === 'choices' ? choosing(answer.steps, agentShortfall(answer.installAnyway)) : conversing(answer));
 
 const IS_A_SCRIPT = 'installer is a script, which Modbench does not run';
 const MANUAL_ASKED = 'Manual was asked for';
@@ -529,7 +558,7 @@ export async function fomodLanding(
   if (answer === undefined) return refused('no choices were given for its steps');
   const into = await makeTempDir(ownTempPrefix(release.root, 'fomod'));
   try {
-    const installed = await installFomod(engine, { root: release.root, into, facts: await facts(), driver: driverFor(answer) });
+    const installed = await installFomod(engine, { root: release.root, into, facts: await facts(), driver: driverFor(answer), inFolder: (path) => path });
     if (installed.kind === 'installer') return { kind: 'landing', root: into, fomod: installed.fomod };
     await remove(into);
     if (installed.kind === 'cancelled') return installed;
@@ -540,31 +569,39 @@ export async function fomodLanding(
   }
 }
 
-// source.md, Build, story 18: what install lets an agent land anyway stops a build.
-function builtFrom(installed: FomodInstalled): ReadonlyMap<string, string> {
-  if (installed.kind === 'unreadable') throw new Error(`The FOMOD's installer cannot be read: ${installed.why}`);
-  if (installed.kind === 'refused') throw new Error(installed.why);
-  if (installed.kind !== 'installer') throw new Error('The FOMOD\'s installer stopped before it installed anything.');
-  const { missing, notes } = installed.fomod;
-  if (missing.length > 0) throw new Error(`The FOMOD names files the mod's folder does not hold: ${missing.join(', ')}.`);
-  if (notes.length > 0) throw new Error(`The FOMOD's installer says: ${notes.join('; ')}`);
-  return installed.from;
+type BuildRun = Awaited<ReturnType<InstanceAdapter['runFomodIn']>>;
+
+// source.md, Build, story 18: anything else its installer says stops a build, which has no channel for notes.
+function buildRunOf(installed: FomodInstalled): BuildRun {
+  switch (installed.kind) {
+    case 'unreadable': return { why: `The FOMOD's installer cannot be read: ${installed.why}` };
+    case 'refused': return { why: installed.why };
+    case 'installer': {
+      const { notes } = installed.fomod;
+      return notes.length > 0 ? { why: `The FOMOD's installer says: ${notes.join('; ')}` } : { landed: installed.copies };
+    }
+    case 'manual': case 'cancelled': throw new Error('A build\'s choices answer every step, so its installer never stops at Manual or Cancel.');
+  }
 }
 
-/** `InstanceAdapter.runFomodIn` (source.md, Build, stories 24 to 26). */
+/** `InstanceAdapter.runFomodIn` (source.md, Build, stories 24 to 26); `inFolder`, the path the folder holds a file at. */
 export async function fomodBuilt(
-  engine: FomodEngine, folder: string, choices: readonly FomodStepChoice[], facts: () => Promise<ConditionFacts>, stop?: AbortSignal,
-): Promise<ReadonlyMap<string, string>> {
+  engine: FomodEngine, { folder, choices, inFolder, stop }: { readonly folder: string; readonly choices: readonly FomodStepChoice[]; readonly inFolder: (path: string) => string; readonly stop?: AbortSignal },
+  facts: () => Promise<ConditionFacts>,
+): Promise<BuildRun> {
   const release = await releaseRoot(folder);
-  if (release.root !== folder || release.fomod === undefined) throw new Error('The mod\'s folder holds no FOMOD installer at its root.');
-  if (release.fomod === 'script') throw new Error(`The FOMOD's ${IS_A_SCRIPT}.`);
+  if (release.root !== folder || release.fomod === undefined) return { why: 'The mod\'s folder holds no FOMOD installer at its root.' };
+  if (release.fomod === 'script') return { why: `The FOMOD's ${IS_A_SCRIPT}.` };
   const into = await makeTempDir(ownTempPrefix(folder, 'fomod'));
   try {
-    const driver = choosing(choices, 'Reinstall the mod to choose.', () => Promise.resolve(true));
-    const from = builtFrom(await installFomod(engine, { root: folder, into, facts: await facts(), driver, stop }));
+    const driver = choosing(choices, BUILD_SHORTFALL);
+    const run = buildRunOf(await installFomod(engine, { root: folder, into, facts: await facts(), driver, inFolder, stop }));
+    if ('why' in run) return run;
     for (const entry of await listDir(folder)) if (entry.name !== basename(into)) await remove(join(folder, entry.name));
     for (const entry of await listDir(into)) await rename(join(into, entry.name), join(folder, entry.name));
-    return from;
+    return run;
+  } catch (err) {
+    return { why: errorMessage(err) };
   } finally {
     await remove(into);
   }

@@ -332,6 +332,9 @@ export type FomodAnswer =
   | { readonly kind: 'dialog'; readonly dialog: FomodDialog; readonly steps: readonly FomodStepChoice[] }
   | { readonly kind: 'manual' };
 
+/** Each file a FOMOD's installer copied, by the path it landed at, with the path in the release it was copied from. */
+export type FomodCopies = ReadonlyMap<string, string>;
+
 /** A FOMOD its installer installed, with each file its archive lacks, anything else it said, and the steps of choices
  *  the user never reached on its page; or a plain copy, and why its installer did not run. */
 export type FomodLanded =
@@ -985,9 +988,9 @@ export interface InstanceAdapter extends DataFileReads {
   /** Puts the package's files, a FOMOD's as `fomod` answers it, in a new folder or the mod's own, trashing each file an
    *  upgrade replaces or removes. Rejects with why: a new folder goes; an upgrade stays. */
   install(installed: InstallPackage, target: InstallTarget, trash: MoveToTrash, fomod?: FomodAnswer): Promise<InstallOutcome>;
-  /** Makes `folder`, a build's, hold only what the FOMOD at its root installs for `choices`, until `stop`. Answers each
-   *  file it then holds, by its path, with the path it was copied from; rejects with why not. */
-  runFomodIn(folder: string, choices: readonly FomodStepChoice[], stop?: AbortSignal): Promise<ReadonlyMap<string, string>>;
+  /** Makes `folder`, a build's, hold only what the FOMOD at its root installs for `choices`, each file where the folder
+   *  holds it while `exclude` names the paths the modlist excludes, until `stop`; or answers why not. */
+  runFomodIn(folder: string, choices: readonly FomodStepChoice[], exclude: readonly string[], stop?: AbortSignal): Promise<{ readonly landed: FomodCopies } | { readonly why: string }>;
   /** Writes the metadata of the mod in `folder` from its packages: the first is the installation file, every one's Nexus mod and
    *  file are recorded, and the version is the newest the packages name. Other values stay. */
   writeInstalledFrom(folder: string, packages: readonly InstalledPackage[], trash: MoveToTrash): Promise<void>;
