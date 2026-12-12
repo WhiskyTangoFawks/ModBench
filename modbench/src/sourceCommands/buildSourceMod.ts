@@ -36,11 +36,12 @@ export interface SourceModToBuild {
 }
 
 /** `dialog`: where a fomod step asks for the choices its manifest lacks (source.md, Build, story 25), none where the build
- *  cannot ask. */
+ *  cannot ask. `reinstall`: the mod's choices are the ones to take, not a record to keep. */
 export interface BuildPass {
   readonly facts: BuildFacts;
   readonly signal?: AbortSignal;
   readonly dialog?: FomodDialog;
+  readonly reinstall?: boolean;
 }
 
 /** A mod that built, as mEdit answers its steps without the files they made. `trashed`: each other file its folder held. */
@@ -201,9 +202,9 @@ const stoppedAt = (at: number, why: string): string => `The build stopped at its
 // source.md, Build, stories 3, 22, 24 and 25. Each file the fomod step lands is made as the file it copies was; `ignored`
 // answers as mEdit's steps do, and `choices` is what the manifest records.
 async function fomodStepRan(
-  deps: BuildDeps, mod: SourceModToBuild, made: Map<string, Made>, at: number, { signal: stop, dialog }: BuildPass,
+  deps: BuildDeps, mod: SourceModToBuild, made: Map<string, Made>, at: number, { signal: stop, dialog, reinstall }: BuildPass,
 ): Promise<{ readonly why: string } | { readonly cancelled: true } | { readonly ignored: readonly string[]; readonly choices: readonly StepChoice[] }> {
-  const run = await deps.adapter.runFomodIn(mod.folder, mod.choices, { ...mod, dialog }, stop);
+  const run = await deps.adapter.runFomodIn(mod.folder, mod.choices, { ...mod, dialog, reinstall }, stop);
   if (stop?.aborted) return { why: `The build was stopped during its step ${at + 1}.` };
   if ('cancelled' in run) return run;
   if ('why' in run) return { why: stoppedAt(at, run.why) };

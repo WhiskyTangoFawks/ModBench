@@ -85,8 +85,7 @@ const builtSourceMod = (
   + '}\n'
 );
 
-// Choices in the installer's order, which sorts none of its steps, groups or options.
-const builtWithChoices = (
+const builtWithChoicesInInstallerOrder = (
   '{\n'
   + '"version":1,\n'
   + '"packages":[\n'
@@ -125,7 +124,7 @@ describe('a manifest the adapter reads and writes', () => {
     ['ignored paths, between exclusions and files', withIgnore],
     ['flags, between ignore and files, with each plugin\'s flags by name', withFlags],
     ['a built source mod, with a file a step makes', builtSourceMod],
-    ['a built mod\'s FOMOD choices, between exclusions and ignored paths, in the installer\'s order', builtWithChoices],
+    ['a built mod\'s FOMOD choices, between exclusions and ignored paths, in the installer\'s order', builtWithChoicesInInstallerOrder],
     ['a manifest with no member but its version', noMember],
   ])('round-trips %s byte for byte', async (_name, text) => {
     expect(manifestText(await manifestOf(text))).toBe(text);

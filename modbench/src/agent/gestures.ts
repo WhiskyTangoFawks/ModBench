@@ -156,6 +156,14 @@ const INSTALL = gestureInput(
   ),
 );
 
+const REINSTALL = gestureInput(
+  z.strictObject({
+    argument: z.array(ENTRY_NAME).length(1),
+    options: z.strictObject({ choices: z.array(FOMOD_CHOICE).optional(), installer: z.boolean().optional() }).default({}),
+  }),
+  (value, { argument, options: { choices, installer } }) => new AgentCall(modArguments(value, argument), { choices, installer }),
+);
+
 const NO_INPUT = gestureInput(z.strictObject({}), () => new AgentCall([], {}));
 
 const SWITCH_PROFILE = gestureInput(
@@ -286,6 +294,7 @@ export const AGENT_GESTURES: ReadonlyMap<string, readonly [GestureInput, ReadToo
   ['modbench.mod.addPublisherTag', [PUBLISHER_TAG_ROWS, 'list_file_conflicts']],
   ['modbench.mod.removePublisherTag', [PUBLISHER_TAG_ROWS, 'list_file_conflicts']],
   ['modbench.mod.install', [INSTALL, 'list_mods']],
+  ['modbench.mod.reinstall', [REINSTALL, 'list_mod_statuses']],
   ['modbench.downloadedFile.queryInfo', [DOWNLOADED_FILES, 'list_downloads']],
   ['modbench.downloadedFile.download', [DOWNLOAD, 'list_downloads']],
   ['modbench.downloadedFile.exclude', [DOWNLOADED_FILES, 'list_downloads']],

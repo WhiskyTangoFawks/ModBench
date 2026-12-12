@@ -1313,6 +1313,49 @@ describe('a fomod step, over an instance on disk (source.md, Build, stories 24 a
     });
   });
 
+  describe('reinstalled (mods.md, A built mod, story 5)', () => {
+    const CHOSE_A = [{ step: 'Main', groups: [{ group: 'Pick', options: ['A'] }] }];
+
+    it('opens the page on the recorded choices though they answer every step, lands what it picks, and records it', async () => {
+      const { commands, recorded } = await aFomodSourceMod([FOMOD]);
+      const { dialog, shown } = pagePicking('A');
+
+      const outcome = await commands.reinstall('Mod', { dialog });
+
+      expect([outcome, shown(), Object.keys(await textsBelow(modFolder())).sort(), (await recorded())?.choices]).toEqual([
+        { landed: [landedOf('Mod')], refused: [] }, 2, ['A.esp', 'Mod.manifest.json', 'meshes/b.nif', 'meta.ini'], CHOSE_A,
+      ]);
+    });
+
+    it('lands the choices an agent gives, opens no page, and records them', async () => {
+      const { commands, recorded } = await aFomodSourceMod([FOMOD]);
+
+      const outcome = await commands.reinstall('Mod', { choices: CHOSE_A });
+
+      expect([outcome, Object.keys(await textsBelow(modFolder())).sort(), (await recorded())?.choices]).toEqual([
+        { landed: [landedOf('Mod')], refused: [] }, ['A.esp', 'Mod.manifest.json', 'meshes/b.nif', 'meta.ini'], CHOSE_A,
+      ]);
+    });
+
+    it('leaves the mod folder and its manifest as they were when I cancel, and says nothing of it (commands.md, Esc changes nothing)', async () => {
+      const { commands } = await aFomodSourceMod([FOMOD]);
+      const before = await instanceHolds();
+
+      const outcome = await commands.reinstall('Mod', { dialog: pagePicking('cancel').dialog });
+
+      expect([outcome, await instanceHolds()]).toEqual([{ landed: [], refused: [] }, before]);
+    });
+
+    it('refuses a mod whose build file has no fomod step, naming why, and writes nothing', async () => {
+      const { commands } = await aFomodSourceMod([]);
+      const before = await instanceHolds();
+
+      const outcome = await commands.reinstall('Mod', { choices: CHOSE_A });
+
+      expect([outcome, await instanceHolds()]).toEqual([{ landed: [], refused: [{ item: 'Mod', reason: 'has no fomod step in its build file, so it has no FOMOD choices to change.' }] }, before]);
+    });
+  });
+
   it('hands the build\'s stop to the step, and leaves the mod folder as it was when stopped during it (stories 10 and 22)', async () => {
     const stop = new AbortController();
     const handed: (AbortSignal | undefined)[] = [];

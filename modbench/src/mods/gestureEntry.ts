@@ -41,6 +41,8 @@ interface ModsKeyContext {
   readonly singleOpenFolderRow: boolean;
   /** One row, and a mod with a repository. */
   readonly singleOpenSourceRow: boolean;
+  /** One row, and a built mod whose build file has a fomod step. */
+  readonly singleReinstallRow: boolean;
   /** One row, and a file in a file order conflict. */
   readonly singleGoToModRow: boolean;
   /** One row, and a file that loses its file order conflict. */
@@ -71,6 +73,7 @@ export function modsKeyContext(selection: readonly ModlistNode[], isEnabled: (ro
     singleRow: onlyRow !== undefined,
     singleOpenFolderRow: openFolderArgument({ focused: onlyRow, selection }) !== undefined,
     singleOpenSourceRow: onlyRow?.kind === 'mod' && onlyRow.facts.sourceMod,
+    singleReinstallRow: onlyRow?.kind === 'mod' && onlyRow.facts.status?.buildFile?.fomod === true,
     singleGoToModRow: onlyRow?.kind === 'file' && onlyRow.conflict !== 'none',
     singleCompareFileRow: onlyRow?.kind === 'file' && onlyRow.conflict === 'loses',
     holdsEnabledMod: mods.some(isEnabled),

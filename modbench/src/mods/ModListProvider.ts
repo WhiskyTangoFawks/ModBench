@@ -73,6 +73,7 @@ function modContextValue(mod: Pick<Mod, 'nexusId' | 'enabled'>, facts: ModFacts)
     facts.holdsPlugin && 'holdsPlugin', facts.sourceMod ? 'sourceMod' : 'nonSourceMod',
     facts.holdsPublisherTag && 'holdsPublisherTag',
     facts.status?.heldWhole === true && 'heldWhole',
+    facts.status?.buildFile?.fomod === true && 'reinstallable',
   ];
   return ['mod', ...flags.filter((f): f is string => f !== false)].join(' ');
 }
