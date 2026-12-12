@@ -105,6 +105,7 @@ Report a problem as a [GitHub issue](https://github.com/WhiskyTangoFawks/ModBenc
 - [Deploy on Linux](docs/wiki/deployment-on-linux.md)
 - [Write a script](docs/wiki/scripts.md)
 - [Filter records](docs/wiki/record-filter.md)
+- [Publish a mod to Nexus](docs/wiki/publishing-a-mod.md)
 
 ## Contributing
 
