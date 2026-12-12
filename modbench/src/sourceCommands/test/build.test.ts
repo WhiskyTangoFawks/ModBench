@@ -1225,7 +1225,8 @@ describe('a fomod step, over an instance on disk (source.md, Build, stories 24 a
     const mod = await aSourceMod({ steps: [{ kind: 'copy', paths: ['fomod', 'a', 'b', 'b.nif'] }, ...steps] }, TREE, step, undefined, building);
     await put('profiles/Default/plugins.txt', '');
     await put('source/Mod/fomod/ModuleConfig.xml', pickAOrB('<file source="b.nif" destination="meshes/b.nif"/>'));
-    for (const path of ['a/A.esp', 'b/B.esp']) await put(`source/Mod/${path}`, `bytes of ${path}`);
+    await put('source/Mod/a/A.esp', 'bytes of a/A.esp');
+    await put('source/Mod/b/B.esp', 'bytes of b/B.esp');
     await writeManifestIn(modFolder(), { packages: [REPOSITORY], exclude, choices, ignore, flags: new Map(), files: new Map(exclude.map((path) => [path, null])) });
     return mod;
   }

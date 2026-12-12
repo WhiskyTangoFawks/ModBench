@@ -42,7 +42,7 @@ interface FomodInstall {
 }
 
 // Each file copied, and each left unwritten where `ignores` holds, by the path in the folder.
-interface Landed {
+interface Copied {
   readonly copies: FomodCopies;
   readonly ignored: readonly string[];
 }
@@ -50,7 +50,7 @@ interface Landed {
 type Stopped = { readonly kind: 'manual' } | { readonly kind: 'cancelled' };
 
 type FomodInstalled =
-  | { readonly kind: 'installer'; readonly fomod: Extract<FomodLanded, { readonly kind: 'installer' }>; readonly landed: Landed }
+  | { readonly kind: 'installer'; readonly fomod: Extract<FomodLanded, { readonly kind: 'installer' }>; readonly copied: Copied }
   | Stopped
   | { readonly kind: 'unreadable' | 'refused'; readonly why: string };
 
@@ -460,7 +460,7 @@ const isOutside = (folder: string, path: string): boolean => {
 
 async function land(
   root: string, files: readonly string[], into: string, instructions: readonly types.InstallInstruction[], { inFolder, ignores }: Pick<FomodInstall, 'inFolder' | 'ignores'>,
-): Promise<Landed> {
+): Promise<Copied> {
   const sources = new Map(files.map((file) => [keyOf(file), file]));
   const spelled = new Map<string, string>();
   const ownPathOf = (path: string): string => {
@@ -518,9 +518,9 @@ async function installFomod(engine: FomodEngine, { root, into, facts, driver, st
   const missing = errors.flatMap(({ missing: each }) => (each === undefined ? [] : [slashed(each)]));
   const finished = driver.ended() ?? (missing.length > 0 && !(await driver.confirmMissing(missing)) ? { kind: 'cancelled' as const } : undefined);
   if (finished !== undefined) return finished;
-  const landed = await land(root, files, into, instructions, placing);
+  const copied = await land(root, files, into, instructions, placing);
   const notes = errors.flatMap(({ source, missing: each }) => (each === undefined ? [source] : []));
-  return { kind: 'installer', fomod: { kind: 'installer', missing, notes, ...(unused.length > 0 && { unused }) }, landed };
+  return { kind: 'installer', fomod: { kind: 'installer', missing, notes, ...(unused.length > 0 && { unused }) }, copied };
 }
 
 // An agent's choices pick nothing in a group they leave out, and land without the files the release lacks when it asks.
@@ -591,14 +591,13 @@ function buildRunOf(installed: FomodInstalled): BuildRun {
     case 'refused': return { why: installed.why };
     case 'installer': {
       const { notes } = installed.fomod;
-      return notes.length > 0 ? { why: `The FOMOD's installer says: ${notes.join('; ')}` } : { landed: installed.landed.copies, ignored: installed.landed.ignored };
+      return notes.length > 0 ? { why: `The FOMOD's installer says: ${notes.join('; ')}` } : { landed: installed.copied.copies, ignored: installed.copied.ignored };
     }
     case 'manual': case 'cancelled': throw new Error('A build\'s choices answer every step, so its installer never stops at Manual or Cancel.');
   }
 }
 
-/** `InstanceAdapter.runFomodIn` (source.md, Build, stories 24 to 26); `inFolder`, the path the folder holds a file at, and
- *  `ignores`, whether it lands none there. */
+/** `InstanceAdapter.runFomodIn` (source.md, Build, stories 24 to 26). */
 export async function fomodBuilt(
   engine: FomodEngine, { folder, choices, ...placing }: { readonly folder: string; readonly choices: readonly FomodStepChoice[] } & Pick<FomodInstall, 'inFolder' | 'ignores' | 'stop'>,
   facts: () => Promise<ConditionFacts>,

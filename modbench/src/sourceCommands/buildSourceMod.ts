@@ -212,7 +212,7 @@ async function fomodStepRan(
 
 // source.md, Build, story 24: the steps before a fomod step lay out its tree, which is not the mod's folder, so the
 // modlist's exclusions and the manifest's ignore, which name paths in that folder, mark none of it.
-const asStepAt = (mod: SourceModToBuild, at: number): SourceModToBuild =>
+const seenByStepAt = (mod: SourceModToBuild, at: number): SourceModToBuild =>
   (mod.buildFile.steps.slice(at + 1).some(({ kind }) => kind === 'fomod') ? { ...mod, exclude: [], ignore: [] } : mod);
 
 // source.md, Build, stories 1 and 18: steps run in order; a failed step stops the build, a failed first one refuses
@@ -238,7 +238,7 @@ async function builtByItsSteps(deps: BuildDeps, mod: SourceModToBuild, pass: Bui
       if (fomod.ignored.length > 0) outcome = { ...outcome, ignored: [...outcome.ignored ?? [], ...fomod.ignored] };
       continue;
     }
-    const built = await builtByMEdit(deps, asStepAt(mod, at), pass, wireStep(step));
+    const built = await builtByMEdit(deps, seenByStepAt(mod, at), pass, wireStep(step));
     if (isRefused(built) || 'why' in built) {
       const why = isRefused(built) ? `mEdit refused it: ${built.message}` : built.why;
       if (at > 0) return ran(stoppedAt(at, why));

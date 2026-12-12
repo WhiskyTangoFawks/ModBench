@@ -805,10 +805,10 @@ describe('the FOMOD installer', () => {
       instance = held.root;
       return adapterOver(held.root, { gameFolderSettingValue: join(held.root, 'game'), fomodEngine: engine }).runFomodIn(root, choices, { exclude, ignore }, stop);
     }
-    const stopsAsItWas = async (run: () => Promise<unknown>, why: string | RegExp): Promise<void> => {
+    const stopsAsItWas = async (run: () => Promise<unknown>, why: unknown): Promise<void> => {
       const before = await filesIn(root);
 
-      expect(await run()).toEqual({ why: (typeof why === 'string' ? expect.stringContaining(why) : expect.stringMatching(why)) as unknown });
+      expect(await run()).toEqual({ why });
       expect(await filesIn(root)).toEqual(before);
     };
 
@@ -839,13 +839,13 @@ describe('the FOMOD installer', () => {
     ])('names reinstall for %s its choices leave unanswered, so it never chooses for me, and leaves the folder as it was (story 25)', async (_, choices, why) => {
       await release(TWO_STEPS, TWO_STEPS_FILES);
 
-      await stopsAsItWas(() => running(choices), why);
+      await stopsAsItWas(() => running(choices), expect.stringContaining(why));
     });
 
     it('stops at a choice that names no step of the FOMOD, naming it, and leaves the folder as it was (story 26)', async () => {
       await release(TWO_STEPS, TWO_STEPS_FILES);
 
-      await stopsAsItWas(() => running(choose(['Mian', { Pick: ['Option A'] }])), 'The installer has no step "Mian". Its steps are "Main", "Only for B".');
+      await stopsAsItWas(() => running(choose(['Mian', { Pick: ['Option A'] }])), expect.stringContaining('The installer has no step "Mian". Its steps are "Main", "Only for B".'));
     });
 
     it.each([
@@ -854,14 +854,14 @@ describe('the FOMOD installer', () => {
     ])('stops where its installer %s, naming it, as install anyway is install\'s alone (story 18)', async (_, files, why) => {
       await release(config(`<requiredInstallFiles>${files}</requiredInstallFiles>`), ['core/One.esp', 'core/Two.esp']);
 
-      await stopsAsItWas(() => running([]), why);
+      await stopsAsItWas(() => running([]), expect.stringContaining(why));
     });
 
     it.each([
-      ['holds no FOMOD at its root', 'core/fomod/ModuleConfig.xml', TWO_STEPS, 'The mod\'s folder holds no FOMOD installer at its root.'],
-      ['holds a FOMOD whose installer is a script', 'fomod/script.cs', 'class Script {}', 'The FOMOD\'s installer is a script, which Modbench does not run.'],
-      ['holds a FOMOD whose module config is not XML', 'fomod/ModuleConfig.xml', 'not xml', 'The FOMOD\'s installer cannot be read: fomod/ModuleConfig.xml is not well-formed XML, at line 1, column 1'],
-      ['holds a FOMOD whose module dependencies do not hold', 'fomod/ModuleConfig.xml', config('<moduleDependencies operator="And"><fileDependency file="Needed.esm" state="Active"/></moduleDependencies>'), /needed\.esm/i],
+      ['holds no FOMOD at its root', 'core/fomod/ModuleConfig.xml', TWO_STEPS, expect.stringContaining('The mod\'s folder holds no FOMOD installer at its root.')],
+      ['holds a FOMOD whose installer is a script', 'fomod/script.cs', 'class Script {}', expect.stringContaining('The FOMOD\'s installer is a script, which Modbench does not run.')],
+      ['holds a FOMOD whose module config is not XML', 'fomod/ModuleConfig.xml', 'not xml', expect.stringContaining('The FOMOD\'s installer cannot be read: fomod/ModuleConfig.xml is not well-formed XML, at line 1, column 1')],
+      ['holds a FOMOD whose module dependencies do not hold', 'fomod/ModuleConfig.xml', config('<moduleDependencies operator="And"><fileDependency file="Needed.esm" state="Active"/></moduleDependencies>'), expect.stringMatching(/needed\.esm/i)],
     ])('stops where the folder %s, naming why', async (_, configPath, moduleConfig, why) => {
       await release(moduleConfig, ['core/Core.esp'], configPath);
 
@@ -874,7 +874,7 @@ describe('the FOMOD installer', () => {
       stop.abort();
       const silent = { ...FOMOD_ENGINE, process: engineProcessFrom(join(__dirname, 'fomodEngines', 'silent.ts')) };
 
-      await stopsAsItWas(() => running([], { engine: silent, stop: stop.signal }), 'The FOMOD engine could not run: The operation was aborted');
+      await stopsAsItWas(() => running([], { engine: silent, stop: stop.signal }), expect.stringContaining('The FOMOD engine could not run: The operation was aborted'));
     });
   });
 });
