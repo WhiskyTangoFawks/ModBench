@@ -1019,6 +1019,29 @@ describe('a gesture the agent runs', () => {
       assert.match(readFileSync(file, 'utf8'), /Usage: PYTHON -m clean PLUGIN \[MOD\]/);
     });
 
+    it('reduces the mod to the FOMOD choices its manifest records, through the engine the extension ships (source.md, Build, story 24)', async () => {
+      const option = (name: string, source: string) =>
+        `<plugin name="${name}"><description/><files><file source="${source}" destination="${path.basename(source)}"/></files><typeDescriptor><type name="Optional"/></typeDescriptor></plugin>`;
+      const tree = {
+        'a/A.esp': 'a', 'b/B.esp': 'b',
+        'fomod/ModuleConfig.xml': '<config><moduleName>Fomod</moduleName><installSteps order="Explicit"><installStep name="Main"><optionalFileGroups order="Explicit">'
+          + `<group name="Pick" type="SelectExactlyOne"><plugins order="Explicit">${option('A', 'a/A.esp')}${option('B', 'b/B.esp')}</plugins></group>`
+          + '</optionalFileGroups></installStep></installSteps></config>',
+      };
+      const layOut = `const fs = require('fs'); for (const [file, text] of Object.entries(${JSON.stringify(tree)})) { fs.mkdirSync(require('path').dirname(file), { recursive: true }); fs.writeFileSync(file, text); }`;
+      writeFileSync(path.join(modFolder, `${mod}.manifest.json`),
+        `{"version":1,"packages":[{"kind":"repository","name":"${mod}"}],"choices":[{"step":"Main","groups":[{"group":"Pick","options":["B"]}]}]}\n`);
+      writeFileSync(path.join(sourceFolder, BUILD_FILE), JSON.stringify({ version: 1, steps: [{ command: ['node', '-e', layOut] }, { fomod: true }] }));
+
+      const answer = await waitFor('the agent to build the source mod', async () => {
+        const built = await callTool('mod_build', { argument: [{ name: mod }] });
+        return !built.text.includes('no repository in the source folder builds it') && built;
+      });
+
+      assert.strictEqual(answer.isError, false, answer.text);
+      assert.deepStrictEqual([readdirSync(modFolder).sort(), readFileSync(path.join(modFolder, 'B.esp'), 'utf8')], [['B.esp', `${mod}.manifest.json`], 'b']);
+    });
+
     it('stops every program its step started when the agent cancels it, and leaves the mod\'s folder as it was (source.md, Build, stories 10 and 22)', async () => {
       const tree = await writingTree(sourceFolder);
       const modFolderHolds = () => (existsSync(modFolder) ? readdirSync(modFolder).sort() : []);

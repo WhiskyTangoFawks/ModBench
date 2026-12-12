@@ -161,7 +161,7 @@ const readBy = (step: BuildStep): { readonly step: BuildFileLack['step']; readon
   switch (step.kind) {
     case 'decompile': case 'compile': case 'copy': return { step: step.kind, paths: step.paths };
     case 'unpack': return { step: 'unpack', paths: step.archives.map(({ path }) => path) };
-    case 'pack': case 'command': return undefined;
+    case 'pack': case 'command': case 'fomod': return undefined;
   }
 };
 

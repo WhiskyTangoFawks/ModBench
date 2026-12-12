@@ -33,6 +33,7 @@ import { onDisk, pathsIn, put, readManifest, REPOSITORY } from './onDiskScene';
 import { onPosix, onWindows } from '../../test/support/platform';
 import { trashFake, NO_TRASH } from '../../test/support/trashFake';
 import type { MoveToTrash } from '../../ports/trash';
+import type { InstanceAdapter } from '../../instanceAdapter/instanceAdapter';
 
 
 const fakeAdapter = (answers: InstanceAnswers = {}, gameRelease = 'Fallout4') =>
@@ -776,6 +777,7 @@ const WITH_STEP = { steps: [COMPILE_MOD, STEP] };
 
 async function aSourceMod(
   buildFile: Partial<BuildFile> = {}, made: readonly string[] = MADE, step = (_folder: string): Promise<unknown> => Promise.resolve(), stepsOf?: (client: InMemoryMEditClient) => CommandSteps,
+  building = (adapter: InstanceAdapter): InstanceAdapter => adapter,
 ) {
   onDisk.root = await mkdtemp(join(tmpdir(), 'modbench-source-mods-'));
   await put('ModOrganizer.ini', '[General]\r\ngameName=Fallout 4\r\nselected_profile=@ByteArray(Default)\r\n');
@@ -813,7 +815,7 @@ async function aSourceMod(
     }
     return [];
   };
-  const commands = sourceCommands({ client, adapter, saveUnsaved: () => Promise.resolve([]), loadOrderSnapshot: ORDER_SENT, steps: stepsOf?.(client) ?? stepping, trash });
+  const commands = sourceCommands({ client, adapter: building(adapter), saveUnsaved: () => Promise.resolve([]), loadOrderSnapshot: ORDER_SENT, steps: stepsOf?.(client) ?? stepping, trash });
   const status = async () => statusNow(adapter, { name: 'Mod', folder: join(onDisk.root, 'mods', 'Mod') });
   const recorded = async (): Promise<Manifest | undefined> => {
     const read = await manifestIn(join(onDisk.root, 'mods', 'Mod'));
@@ -1208,6 +1210,73 @@ describe('build over an instance on disk', () => {
     expect(await readFile(join(onDisk.root, 'mods', 'Mod', 'textures.mohidden', 'c.dds'), 'utf8')).toBe('bytes of textures/c.dds');
     expect([(await recorded())?.exclude, (await recorded())?.files.get('textures/c.dds')]).toEqual([['textures'], 'RNWYjJS3keA=']);
     expect(await status()).toMatchObject({ differing: [], namedByNoLine: [], gone: [] });
+  });
+});
+
+describe('a fomod step, over an instance on disk (source.md, Build, stories 24 and 25)', () => {
+  const option = (name: string, source: string): string =>
+    `<plugin name="${name}"><description/><files><file source="${source}" destination="${basename(source)}"/></files><typeDescriptor><type name="Optional"/></typeDescriptor></plugin>`;
+  const MODULE_CONFIG = '<config><moduleName>Mod</moduleName><requiredInstallFiles><file source="b.nif" destination="meshes/b.nif"/></requiredInstallFiles>'
+    + '<installSteps order="Explicit"><installStep name="Main"><optionalFileGroups order="Explicit">'
+    + `<group name="Pick" type="SelectExactlyOne"><plugins order="Explicit">${option('A', 'a/A.esp')}${option('B', 'b/B.esp')}</plugins></group>`
+    + '</optionalFileGroups></installStep></installSteps></config>';
+  const TREE = ['fomod/ModuleConfig.xml', 'a/A.esp', 'b/B.esp', 'b.nif'];
+  const CHOSE_B = [{ step: 'Main', groups: [{ group: 'Pick', options: ['B'] }] }];
+  const FOMOD: BuildStep = { kind: 'fomod' };
+
+  async function aFomodSourceMod(steps: readonly BuildStep[], { choices = CHOSE_B, step, building }: {
+    choices?: Manifest['choices']; step?: (folder: string) => Promise<unknown>; building?: (adapter: InstanceAdapter) => InstanceAdapter;
+  } = {}) {
+    const mod = await aSourceMod({ steps: [{ kind: 'copy', paths: ['fomod', 'a', 'b', 'b.nif'] }, ...steps] }, TREE, step, undefined, building);
+    await put('profiles/Default/plugins.txt', '');
+    await put('source/Mod/fomod/ModuleConfig.xml', MODULE_CONFIG);
+    for (const path of ['a/A.esp', 'b/B.esp']) await put(`source/Mod/${path}`, `bytes of ${path}`);
+    await writeManifestIn(modFolder(), { packages: [REPOSITORY], exclude: [], choices, ignore: [], flags: new Map(), files: new Map() });
+    return mod;
+  }
+
+  it('reduces the mod to the choices its manifest records after the steps before it, which see every option, and records each file it lands as the file it copied was made (story 3)', async () => {
+    const seen: string[][] = [];
+    const { build, recorded } = await aFomodSourceMod([STEP, FOMOD], { step: async (folder) => {
+      seen.push(Object.keys(await textsBelow(folder)).sort());
+      await putIn(folder, 'b/B.esp', 'optimised');
+    } });
+
+    const outcome = await build();
+
+    expect([outcome, seen, await textsBelow(modFolder()), Object.fromEntries((await recorded())?.files ?? []), (await recorded())?.choices]).toEqual([
+      { landed: [landedOf('Mod')], refused: [] },
+      [['a/A.esp', 'b.nif', 'b/B.esp', 'fomod/ModuleConfig.xml']],
+      { 'meta.ini': '[General]\r\nversion=1.2\r\n', 'B.esp': 'optimised', 'meshes/b.nif': 'bytes of b.nif', 'Mod.manifest.json': expect.any(String) as unknown },
+      { 'meshes/b.nif': 'OZFIfvr0kjo=', 'B.esp': null },
+      CHOSE_B,
+    ]);
+  });
+
+  it('stops when its manifest records no choice for a step, naming reinstall, and leaves the mod folder as it was (story 10)', async () => {
+    const { build } = await aFomodSourceMod([FOMOD], { choices: [] });
+    const before = await instanceHolds();
+
+    const outcome = await build();
+
+    expect([outcome, await instanceHolds()]).toEqual([{ landed: [{
+      ...landedOf('Mod'), failure: 'The build stopped at its step 2: The choices leave step "Main" unanswered. Step "Main": group "Pick" takes exactly one of "A", "B". Reinstall the mod to choose.',
+    }], refused: [] }, before]);
+  });
+
+  it('hands the build\'s stop to the step, and leaves the mod folder as it was when stopped during it (stories 10 and 22)', async () => {
+    const stop = new AbortController();
+    const handed: (AbortSignal | undefined)[] = [];
+    const { commands } = await aFomodSourceMod([FOMOD], { building: (adapter) => ({ ...adapter, runFomodIn: (folder, choices, signal) => {
+      handed.push(signal);
+      stop.abort();
+      return adapter.runFomodIn(folder, choices, signal);
+    } }) });
+    const before = await instanceHolds();
+
+    const outcome = await commands.build(['Mod'], false, stop.signal);
+
+    expect([outcome, handed, await instanceHolds()]).toEqual([{ landed: [{ ...landedOf('Mod'), failure: 'The build was stopped during its step 2.' }], refused: [] }, [stop.signal], before]);
   });
 });
 

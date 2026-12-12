@@ -18,7 +18,7 @@ import { folderHolding, newModFolder, refuseFolderTaken, type Mo2Context } from 
 import type { ReadingSource } from '../instanceReading';
 import { releaseRoot } from '../gameFolder/releaseRoot';
 import { foldCase } from '../gameFolder/foldCase';
-import { fomodLanding, type FomodEngine } from '../fomodInstaller/fomodInstaller';
+import { fomodBuilt, fomodLanding, type FomodEngine } from '../fomodInstaller/fomodInstaller';
 import { conditionFacts } from '../fomodInstaller/conditionFacts';
 
 type Land = (root: string, shortName: string) => Promise<void>;
@@ -136,7 +136,7 @@ function claimedModsOf(instanceRoot: string): Set<string> {
 
 export function mo2Landing(
   context: Mo2Context, installationFileReader: InstallationFileReader, source: ReadingSource, fomodEngine: FomodEngine,
-): Pick<InstanceAdapter, 'install' | 'writeInstalledFrom'> {
+): Pick<InstanceAdapter, 'install' | 'writeInstalledFrom' | 'runFomodIn'> {
   const fill = (installed: InstallPackage, path: string): Promise<void> =>
     (installed.kind === 'archive' ? installationFileReader.extract(installed.path, path) : copyTree(installed.path, path));
 
@@ -159,6 +159,7 @@ export function mo2Landing(
   };
 
   return {
+    runFomodIn: (folder, choices, stop) => fomodBuilt(fomodEngine, folder, choices, () => conditionFacts(source), stop),
     writeInstalledFrom: async (folder, packages, trash) => {
       const [{ name: installationFileName } = { name: undefined }] = packages;
       if (installationFileName === undefined) return;

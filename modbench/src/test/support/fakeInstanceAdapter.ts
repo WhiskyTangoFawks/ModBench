@@ -688,6 +688,7 @@ export function fakeInstanceAdapter(reading: InstanceReading = readingFixture(),
     install: (installed, target, _trash, fomod) =>
       record<InstallOutcome>({ verb: 'install', package: installed, target, ...(fomod && { fomod }) }, answers.installed ?? { landed: true }),
     writeInstalledFrom: (folder, packages) => write({ verb: 'writeInstalledFrom', folder, packages }, () => undefined),
+    runFomodIn: () => Promise.reject(new Error('The fake adapter runs no FOMOD.')),
     subscribe: (listener): Subscription => {
       listeners.add(listener);
       return { dispose: () => { listeners.delete(listener); } };
