@@ -3,7 +3,7 @@
 import { isPluginFile } from '../tables/pluginFile';
 import { isUnderAny } from './folderPaths';
 import { isAddress } from './manifestPackages';
-import { MANIFEST_VERSION, type Manifest, type ManifestChoice, type ManifestPackage, type ManifestRead } from './manifest';
+import { MANIFEST_VERSION, type Manifest, type StepChoice, type ManifestPackage, type ManifestRead } from './manifest';
 import { arrayOf, isObject, isPathInTheFolder, known as knownIn, objectOf, parsed, required, stringsOf, textOf, unreadable, Unreadable, type Json } from './jsonRead';
 
 const FILE = 'manifest';
@@ -117,7 +117,7 @@ function filesOf(value: unknown, built: boolean): Map<string, string | null> {
   const byFolded = new Map<string, string>();
   for (const [path, hash] of Object.entries(objectOf(FILE, value, 'its files'))) {
     const where = `its file '${path}'`;
-    if (hash === null && !built) throw unreadable(FILE, where, "only a source mod's manifest names a file a step makes");
+    if (hash === null && !built) throw unreadable(FILE, where, "only a built mod's manifest names a file a step makes");
     files.set(pathOf(path), hash === null ? null : matching(hash, HASH, where));
     const other = byFolded.get(path.toLowerCase());
     if (other !== undefined) throw new Unreadable(`its ${FILE} names '${other}' and '${path}', which differ only by case`);
@@ -160,8 +160,8 @@ function flagsOf(value: unknown, files: ReadonlyMap<string, unknown>, repository
   return flags;
 }
 
-function choiceOf(line: unknown, index: number): ManifestChoice {
-  const where = `its choice ${index + 1}`;
+function choiceOf(line: unknown, index: number): StepChoice {
+  const where = `step ${index + 1} of its choices`;
   const members = objectOf(FILE, line, where);
   exactly(members, ['step', 'groups'], where);
   const groups = arrayOf(FILE, required(FILE, members, 'groups', where), where).map((group) => {
@@ -172,8 +172,7 @@ function choiceOf(line: unknown, index: number): ManifestChoice {
   return { step: textOf(FILE, required(FILE, members, 'step', where), where), groups };
 }
 
-// formats/manifest-1.schema.json: only a built mod's manifest records FOMOD choices, since only its build runs a fomod step.
-function choicesOf(value: unknown, built: boolean): ManifestChoice[] {
+function choicesOf(value: unknown, built: boolean): StepChoice[] {
   if (!built) throw unreadable(FILE, 'its choices', "only a built mod's manifest records FOMOD choices");
   return arrayOf(FILE, value, 'its choices').map(choiceOf);
 }

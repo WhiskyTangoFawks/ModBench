@@ -159,6 +159,12 @@ describe('a manifest the adapter reads and writes', () => {
     );
   });
 
+  it('writes each step\'s members, and each group\'s, in the schema\'s order, whatever order the choices hold them in', () => {
+    const choices = [{ groups: [{ options: ['4K'], group: 'Size' }], step: 'Textures' }];
+    const manifest: Manifest = { packages: [{ kind: 'repository', name: 'Mod' }], exclude: [], choices, ignore: [], flags: new Map(), files: new Map() };
+    expect(manifestText(manifest)).toContain('"choices":[\n{"step":"Textures","groups":[{"group":"Size","options":["4K"]}]}\n]');
+  });
+
   it('reads any text the schema accepts, whatever its spacing and order', async () => {
     expect(await readManifest(`{ "files": { "a.esp": "${H1}" }, "version": 1 }`)).toEqual({ manifest: { packages: [], exclude: [], choices: [], ignore: [], flags: new Map(), files: new Map([['a.esp', H1]]) } });
   });
@@ -184,7 +190,7 @@ describe('a manifest the adapter refuses', () => {
     ['[]', 'its manifest cannot be read'],
     ['{"version":1,"extra":1}', "its manifest holds 'extra', which Modbench does not read"],
     [`{"version":1,"files":{"a.esp":"${H1}x"}}`, "its manifest cannot be read at its file 'a.esp'"],
-    ['{"version":1,"files":{"a.esp":null}}', "its manifest cannot be read at its file 'a.esp': only a source mod's manifest names a file a step makes"],
+    ['{"version":1,"files":{"a.esp":null}}', "its manifest cannot be read at its file 'a.esp': only a built mod's manifest names a file a step makes"],
     [`{"version":1,"files":{"../a.esp":"${H1}"}}`, "its manifest names '../a.esp', which is not a path in the folder"],
     [`{"version":1,"files":{"a\\\\b.esp":"${H1}"}}`, "which is not a path in the folder"],
     [`{"version":1,"files":{"a/":"${H1}"}}`, "which is not a path in the folder"],
@@ -205,11 +211,11 @@ describe('a manifest the adapter refuses', () => {
     [`{"version":1,"packages":[{"kind":"repository","name":"Mod"}],"flags":{"a.esp":{"Master":true}},"files":{"a.esp":"${H1}"}}`, "its manifest flags 'a.esp' beside the repository 'Mod'"],
     ['{"version":1,"choices":[]}', "its manifest cannot be read at its choices: only a built mod's manifest records FOMOD choices"],
     [`{"version":1,"packages":[{"kind":"installationFile","name":"A.zip","size":1,"hash":"${H1}"}],"choices":[{"step":"S","groups":[]}]}`, "only a built mod's manifest records FOMOD choices"],
-    ['{"version":1,"packages":[{"kind":"repository","name":"Mod"}],"choices":[{"step":"S"}]}', 'its manifest cannot be read at its choice 1'],
-    ['{"version":1,"packages":[{"kind":"repository","name":"Mod"}],"choices":[{"step":"S","groups":[{"group":"G","options":[1]}]}]}', 'its manifest cannot be read at its choice 1'],
-    ['{"version":1,"packages":[{"kind":"repository","name":"Mod"}],"choices":[{"step":"S","groups":[{"group":"G"}]}]}', 'its manifest cannot be read at its choice 1'],
-    ['{"version":1,"packages":[{"kind":"repository","name":"Mod"}],"choices":[{"step":"S","groups":[],"x":1}]}', 'its manifest cannot be read at its choice 1'],
-    ['{"version":1,"packages":[{"kind":"repository","name":"Mod"}],"choices":[{"step":"S","groups":[{"group":"G","options":[],"x":1}]}]}', 'its manifest cannot be read at its choice 1'],
+    ['{"version":1,"packages":[{"kind":"repository","name":"Mod"}],"choices":[{"step":"S"}]}', 'its manifest cannot be read at step 1 of its choices'],
+    ['{"version":1,"packages":[{"kind":"repository","name":"Mod"}],"choices":[{"step":"S","groups":[{"group":"G","options":[1]}]}]}', 'its manifest cannot be read at step 1 of its choices'],
+    ['{"version":1,"packages":[{"kind":"repository","name":"Mod"}],"choices":[{"step":"S","groups":[{"group":"G"}]}]}', 'its manifest cannot be read at step 1 of its choices'],
+    ['{"version":1,"packages":[{"kind":"repository","name":"Mod"}],"choices":[{"step":"S","groups":[],"x":1}]}', 'its manifest cannot be read at step 1 of its choices'],
+    ['{"version":1,"packages":[{"kind":"repository","name":"Mod"}],"choices":[{"step":"S","groups":[{"group":"G","options":[],"x":1}]}]}', 'its manifest cannot be read at step 1 of its choices'],
     [`{"version":1,"packages":[{"kind":"installationFile","name":"A.zip","size":1,"hash":"${H1}"},{"kind":"installationFile","name":"A.zip","size":2,"hash":"${H2}"}]}`, "its manifest names the installation file 'A.zip' twice"],
     ['{"version":1,"packages":[{"kind":"gameFolder"},{"kind":"gameFolder"}]}', 'its manifest names the game folder twice'],
     ['{"version":1,"packages":[{"kind":"repository","name":"Mod"},{"kind":"gameFolder"}]}', "its manifest names the repository 'Mod' beside another package"],

@@ -1,4 +1,4 @@
-// mods.md, A built mod, story 2: a source mod's exclusions are the modlist's, which its build keeps.
+// mods.md, A built mod, story 2: a built mod's exclusions are the modlist's, which its build keeps.
 
 import type { FolderValue } from '../repositoriesLib/statusValues';
 import type { Manifest } from './manifest';

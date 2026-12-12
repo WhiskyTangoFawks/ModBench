@@ -9,7 +9,7 @@ vi.mock('vscode', () => fakeVscodeModule());
 
 import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import type { FileRead, FoundGameFolder, GameFolder, HashedFile, InstallationFile, InstanceReading } from '../../instanceAdapter/instanceAdapter';
-import { manifestIn, writeManifestIn, type Manifest, type ManifestChoice, type ManifestPackage } from '../../manifestAdapter/manifestAdapter';
+import { manifestIn, writeManifestIn, type Manifest, type StepChoice, type ManifestPackage } from '../../manifestAdapter/manifestAdapter';
 import { buildFileOf, writeBuildFile } from '../../test/support/buildFiles';
 import type { Nexus } from '../../nexus/nexus';
 import { answeringFrom, FILE_78, nexusAnswering, nexusServing, servingFile78 } from '../../test/support/nexusDouble';
@@ -481,7 +481,7 @@ describe('restore from manifest', () => {
     const BUILT = { mod: 'ModA', compiled: [], refused: [], archivesRefused: [], made: ['a.esp', 'b.nif'] };
     const BUILT_AND_SWAPPED = ['build', 'beginOwnWrite', 'endOwnWrite'];
 
-    async function sourceMod(answers: InstanceAnswers = {}, exclude: string[] = [], sourceFolderHolds?: { manifest: Manifest; files: Record<string, string>; heldByGit: string[]; modFiles?: Record<string, string> }, ignore: string[] = [], choices: ManifestChoice[] = []) {
+    async function sourceMod(answers: InstanceAnswers = {}, exclude: string[] = [], sourceFolderHolds?: { manifest: Manifest; files: Record<string, string>; heldByGit: string[]; modFiles?: Record<string, string> }, ignore: string[] = [], choices: StepChoice[] = []) {
       await mkdir(source(), { recursive: true });
       await writeBuildFile(source(), buildFileOf());
       if (sourceFolderHolds !== undefined) await writeManifestIn(source(), sourceFolderHolds.manifest);

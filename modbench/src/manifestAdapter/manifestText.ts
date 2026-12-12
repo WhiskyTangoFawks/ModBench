@@ -1,6 +1,6 @@
 // spec/formats/manifest.md, Canonical text.
 
-import { MANIFEST_VERSION, type Manifest, type ManifestChoice, type ManifestPackage } from './manifest';
+import { MANIFEST_VERSION, type Manifest, type StepChoice, type ManifestPackage } from './manifest';
 
 const upperUnit = (unit: string): string => {
   const upper = unit.toUpperCase();
@@ -41,7 +41,7 @@ const block = (key: string, open: string, close: string, lines: readonly string[
 const flagsText = (set: Readonly<Record<string, boolean>>): string =>
   `{${Object.keys(set).sort(ordinalIgnoreCaseThenOrdinal).map((name) => `${JSON.stringify(name)}:${JSON.stringify(set[name])}`).join(',')}}`;
 
-const choiceObject = ({ step, groups }: ManifestChoice): object => ({ step, groups: groups.map(({ group, options }) => ({ group, options })) });
+const choiceObject = ({ step, groups }: StepChoice): object => ({ step, groups: groups.map(({ group, options }) => ({ group, options })) });
 
 export function manifestText({ packages, exclude, choices, ignore, flags, files }: Manifest): string {
   const ordered = [...packages].sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || ordinalIgnoreCaseThenOrdinal(nameOf(a), nameOf(b)));

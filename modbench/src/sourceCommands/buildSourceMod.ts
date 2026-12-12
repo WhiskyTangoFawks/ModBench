@@ -4,7 +4,7 @@
 import { basename, join } from 'node:path';
 import { isRefused, type BuildFacts, type BuildMod, type BuildOutcome, type MEditClient, type PluginAddress, type WriteRefused } from '../client';
 import type { InstanceAdapter } from '../instanceAdapter/instanceAdapter';
-import { exclusionsOfFiles, holdsManifest, isUnderAny, manifestNameOf, writeManifestIn, type BuildFile, type BuildStep, type CommandStep, type Manifest, type ManifestChoice } from '../manifestAdapter/manifestAdapter';
+import { exclusionsOfFiles, holdsManifest, isUnderAny, manifestNameOf, writeManifestIn, type BuildFile, type BuildStep, type CommandStep, type Manifest, type StepChoice } from '../manifestAdapter/manifestAdapter';
 import { gestureName, phrase, withRemedy, type Message } from '../ports/phrase';
 import { errorMessage } from '../ports/errorMessage';
 import type { ItemRefusal } from '../ports/selectionOutcome';
@@ -23,13 +23,13 @@ export interface BuildDeps {
   readonly trash: MoveToTrash;
 }
 
-/** A source mod to build: its folder, the paths the modlist excludes from it, its FOMOD choices and the paths its
+/** A built mod to build: its folder, the paths the modlist excludes from it, its FOMOD choices and the paths its
  *  manifest ignores, and the repository that builds it with the build file it holds. */
 export interface SourceModToBuild {
   readonly name: string;
   readonly folder: string;
   readonly exclude: readonly string[];
-  readonly choices: readonly ManifestChoice[];
+  readonly choices: readonly StepChoice[];
   readonly ignore: readonly string[];
   readonly sourceFolder: string;
   readonly buildFile: BuildFile;
