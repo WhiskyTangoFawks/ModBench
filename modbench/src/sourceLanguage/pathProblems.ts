@@ -46,7 +46,7 @@ async function problemsOf({ answer: { plugin, paths: named }, texts }: Held, { p
   const files = sourceFiles(plugin.origin);
   if (!paths.judged() || files === undefined) return byFile;
   const filesOf = new Map<string, NamedFilePath[]>();
-  for (const path of named.filter(({ dataPath }) => !paths.holds(plugin, dataPath))) {
+  for (const path of named.filter(({ needed, dataPath }) => needed && !paths.holds(plugin, dataPath))) {
     const file = files.file(path.sourceRelativePath);
     filesOf.set(file, [...filesOf.get(file) ?? [], path]);
   }

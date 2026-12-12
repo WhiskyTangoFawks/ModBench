@@ -6,6 +6,7 @@ using Mutagen.Bethesda;
 using Mutagen.Bethesda.Plugins;
 using Mutagen.Bethesda.Plugins.Records;
 using Fo4 = Mutagen.Bethesda.Fallout4;
+using Sf = Mutagen.Bethesda.Starfield;
 using Tes5 = Mutagen.Bethesda.Skyrim;
 
 namespace MEditService.Codec.Tests;
@@ -25,7 +26,7 @@ public class AssetPathsTests
         var record = NewMod().Statics.AddNew("Holder");
         record.Model = new Tes5.Model { File = @"Architecture\Wall.nif" };
 
-        Assert.Equal([new AssetPath("Meshes/Architecture/Wall.nif", "Model.File")], Collected(record));
+        Assert.Equal([new AssetPath("Meshes/Architecture/Wall.nif", "Model.File", true)], Collected(record));
     }
 
     [Fact]
@@ -41,10 +42,40 @@ public class AssetPathsTests
 
         Assert.Equal(
             [
-                new AssetPath("Textures/Decals/Stain_d.dds", "Diffuse"),
-                new AssetPath("Materials/Decals/Stain.bgsm", "Material"),
+                new AssetPath("Textures/Decals/Stain_d.dds", "Diffuse", true),
+                new AssetPath("Materials/Decals/Stain.bgsm", "Material", true),
             ],
             collected);
+    }
+
+    private static IMajorRecordGetter Collection(GameRelease release, bool withParts)
+    {
+        var part = FormKey.Factory("000801:Assets.esm");
+        if (release == GameRelease.Starfield)
+        {
+            var record = new Sf.StarfieldMod(ModKey.FromFileName("Assets.esm"), Sf.StarfieldRelease.Starfield).StaticCollections.AddNew("Holder");
+            record.Model = new Sf.Model { File = @"SCOL\Assets.esm\CM00000800.NIF" };
+            if (withParts) record.Parts.Add(new Sf.StaticPart { Static = new FormLinkNullable<Sf.IStaticTargetGetter>(part) });
+            return record;
+        }
+        var fo4 = new Fo4.Fallout4Mod(ModKey.FromFileName("Assets.esm"), Fo4.Fallout4Release.Fallout4).StaticCollections.AddNew("Holder");
+        fo4.Model = new Fo4.Model { File = @"SCOL\Assets.esm\CM00000800.NIF" };
+        if (withParts) fo4.Parts.Add(new Fo4.StaticPart { Static = new FormLinkNullable<Fo4.IStaticTargetGetter>(part) });
+        return fo4;
+    }
+
+    [Theory]
+    [InlineData(GameRelease.Fallout4, true, false)]
+    [InlineData(GameRelease.Fallout4, false, true)]
+    [InlineData(GameRelease.Starfield, true, false)]
+    [InlineData(GameRelease.Starfield, false, true)]
+    public void AStaticCollectionsModel_IsNeededOnlyWhileItHasNoParts_SinceTheGameDrawsItFromThem(GameRelease release, bool withParts, bool needed)
+    {
+        var model = Assert.Single(NamedInDocument.Of(
+            RecordTextCodec.SerializeToText(Collection(release, withParts), release),
+            SharedSchemaReflector.Instance.GetSchemas(release)["scol"].RecordColumns).Assets.Files);
+
+        Assert.Equal(needed, model.Needed);
     }
 
     [Fact]
@@ -63,7 +94,7 @@ public class AssetPathsTests
     [Fact]
     public void APathThatAlreadyNamesItsAssetTypesFolder_IsNotPrefixedTwice()
     {
-        Assert.Equal([new AssetPath("Meshes/Architecture/Wall.nif", "Model.File")], CollectedFrom(@"Meshes\Architecture\Wall.nif").Files);
+        Assert.Equal([new AssetPath("Meshes/Architecture/Wall.nif", "Model.File", true)], CollectedFrom(@"Meshes\Architecture\Wall.nif").Files);
     }
 
     [Fact]

@@ -497,7 +497,7 @@ describe('the links of plugin source, when mEdit cannot take the unsaved plugin 
 });
 
 describe('the links and the paths of plugin source, together in the Problems panel', () => {
-  const PATHS = { plugin: PLUGIN, paths: [{ formKey: REFERRER, fieldPath: 'Model', sourceRelativePath: 'Refers.esp/Npc.json', dataPath: 'Meshes/Gone.nif' }], scripts: [], unread: [] };
+  const PATHS = { plugin: PLUGIN, paths: [{ formKey: REFERRER, fieldPath: 'Model', sourceRelativePath: 'Refers.esp/Npc.json', dataPath: 'Meshes/Gone.nif', needed: true }], scripts: [], unread: [] };
   const PATH_PROBLEM = '"Meshes/Gone.nif" names no file the game gets or ReferringMod holds.';
   const both = () => sourceLanguageOver({ arrange: (client) => {
     client.setQueryAnswer('getPluginProblems', [{ plugin: PLUGIN, problems: [problem()] }]);
@@ -625,7 +625,7 @@ const SPAN = { start: TEXT.indexOf('Decals'), end: TEXT.indexOf('.dds') + 4 };
 const DATA_PATH = 'Textures/Decals/Stain_d.dds';
 
 const named = (dataPath = DATA_PATH, over: Partial<PluginFilePaths['paths'][number]> = {}): PluginFilePaths['paths'][number] =>
-  ({ formKey: HOLDER, fieldPath: 'Diffuse', sourceRelativePath: 'Names.esp/TextureSet.json', dataPath, ...over });
+  ({ formKey: HOLDER, fieldPath: 'Diffuse', sourceRelativePath: 'Names.esp/TextureSet.json', dataPath, needed: true, ...over });
 const answerFor = (plugin = NAMING_PLUGIN, paths = [named()], over: Partial<PluginFilePaths> = {}): PluginFilePaths => ({ plugin, paths, scripts: [], unread: [], ...over });
 
 function feedPaths(answer: PluginFilePaths[], standing: Partial<PathStanding> = {}, text: string | (() => Promise<string>) = TEXT) {
@@ -652,6 +652,12 @@ describe('the paths a plugin source names that nothing answers, in the Problems 
     ['a file its plugin\'s mod holds', { holds: (plugin: { origin: string }) => plugin.origin === NAMING_PLUGIN.origin }],
   ])('puts nothing on a path that names %s', async (_what, standing) => {
     const { problems } = feedPaths([answerFor()], standing);
+
+    expect(await problems()).toEqual(new Map());
+  });
+
+  it('puts nothing on a path whose file the game does without (xedit.md, Divergences, row 48)', async () => {
+    const { problems } = feedPaths([answerFor(NAMING_PLUGIN, [named(DATA_PATH, { needed: false })])]);
 
     expect(await problems()).toEqual(new Map());
   });

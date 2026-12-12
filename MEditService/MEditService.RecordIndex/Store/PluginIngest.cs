@@ -354,10 +354,10 @@ internal sealed class PluginIngest
         var files = named.Assets;
         return
         [
-            .. files.Files.Select(file => new DocumentNameRow(formKey, recordType, editorId, DocumentNameKind.File, file.FieldPath, file.DataPath, null)),
-            .. files.Refusals.Select(refused => new DocumentNameRow(formKey, recordType, editorId, DocumentNameKind.File, refused.FieldPath, refused.Given, refused.Reason)),
+            .. files.Files.Select(file => new DocumentNameRow(formKey, recordType, editorId, DocumentNameKind.File, file.FieldPath, file.DataPath, null, file.Needed)),
+            .. files.Refusals.Select(refused => new DocumentNameRow(formKey, recordType, editorId, DocumentNameKind.File, refused.FieldPath, refused.Given, refused.Reason, true)),
             .. named.Scripts
-                .Select(script => new DocumentNameRow(formKey, recordType, editorId, DocumentNameKind.Script, script.FieldPath, script.Name, null)),
+                .Select(script => new DocumentNameRow(formKey, recordType, editorId, DocumentNameKind.Script, script.FieldPath, script.Name, null, true)),
         ];
     }
 
@@ -373,6 +373,7 @@ internal sealed class PluginIngest
         row.AppendValue(r.FieldPath);
         row.AppendValue(r.Name);
         row.AppendValue(r.Refusal);
+        row.AppendValue(r.Needed);
         row.EndRow();
     }
 

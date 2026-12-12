@@ -329,7 +329,7 @@ describe('HttpMEditClient — what each verb sends and reads', () => {
     it('puts the files an unread copy stops beside the lines of the records it holds', async () => {
       const paths = (rows: { formKey: string; id: string; unchanged?: boolean; unread?: string[]; path?: string }[], stopped: string[]) => [{
         plugin: REFERS,
-        paths: rows.filter(({ unchanged, path }) => !unchanged && path).map(({ formKey, path }) => ({ formKey, fieldPath: 'F', sourceRelativePath: 'x.json', dataPath: path })),
+        paths: rows.filter(({ unchanged, path }) => !unchanged && path).map(({ formKey, path }) => ({ formKey, fieldPath: 'F', sourceRelativePath: 'x.json', dataPath: path, needed: true })),
         scripts: [],
         unread: [...stopped, ...rows.filter(({ unchanged }) => !unchanged).flatMap(({ unread }) => unread ?? [])],
         records: rows.map(({ formKey, id, unchanged, unread }) => ({ formKey, resultId: id, unchanged: unchanged ?? false, unread: unchanged ? [] : unread ?? [] })),

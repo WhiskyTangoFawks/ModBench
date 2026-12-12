@@ -6,6 +6,7 @@ using MEditService.TestSupport;
 using Microsoft.Extensions.Logging;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Plugins;
+using Fo4 = Mutagen.Bethesda.Fallout4;
 
 namespace MEditService.RecordIndex.Tests;
 
@@ -42,7 +43,9 @@ public sealed class PluginFilePathsTests : IDisposable
 
     private ScatteredFixtureData Fixture => _fixture ?? throw new InvalidOperationException("Expected a built fixture.");
 
-    private void Build(bool compiled, params PluginAddress[] plugins)
+    private void Build(bool compiled, params PluginAddress[] plugins) => Build(compiled, null, plugins);
+
+    private void Build(bool compiled, Action<Fo4.Fallout4Mod>? addRecords, params PluginAddress[] plugins)
     {
         var builder = new PluginFixtureBuilder("plugin-file-paths");
         foreach (var plugin in plugins)
@@ -53,6 +56,7 @@ public sealed class PluginFilePathsTests : IDisposable
                 set.Diffuse = StainPath;
                 if (plugin == Compiled) _holder = set.FormKey;
                 mod.TextureSets.AddNew("Other");
+                addRecords?.Invoke(mod);
             }, origin: plugin.Origin);
         }
         var built = builder.BuildScattered();
@@ -82,6 +86,24 @@ public sealed class PluginFilePathsTests : IDisposable
         Assert.Equal((Compiled, "Diffuse", "Textures/Decals/Stain_d.dds", null), (answered.Plugin, path.FieldPath, path.DataPath, answered.Failure));
         Assert.Equal(Path.GetRelativePath(Fixture.Plugins.Single().ModFolderOf(), SourceFileHolding(Compiled)), path.SourceRelativePath);
         Assert.Empty(answered.Unread);
+    }
+
+    [Fact]
+    public void APathTheGameDoesWithout_IsAnsweredAsNotNeeded_AndEveryOtherAsNeeded()
+    {
+        Build(compiled: true, mod =>
+        {
+            var collection = mod.StaticCollections.AddNew("Collection");
+            collection.Model = new Fo4.Model { File = @"SCOL\Holding.esp\CM00000800.NIF" };
+            collection.Parts.Add(new Fo4.StaticPart { Static = new FormLinkNullable<Fo4.IStaticTargetGetter>(mod.Statics.AddNew("Part")) });
+        }, Compiled);
+        using var index = Indexes.Reconciled(Fixture);
+
+        var answered = Assert.Single(index.Queries.GetFilePaths(null).Value());
+
+        Assert.Equal(
+            [("Meshes/SCOL/Holding.esp/CM00000800.NIF", false), ("Textures/Decals/Stain_d.dds", true)],
+            answered.Paths.Select(path => (path.DataPath, path.Needed)).Order());
     }
 
     [Fact]
@@ -166,8 +188,8 @@ public sealed class PluginFilePathsTests : IDisposable
             .WithPlugin(Compiled.Name, mod =>
             {
                 var npc = mod.Npcs.AddNew("Holder");
-                npc.VirtualMachineAdapter = new Mutagen.Bethesda.Fallout4.VirtualMachineAdapter();
-                npc.VirtualMachineAdapter.Scripts.Add(new Mutagen.Bethesda.Fallout4.ScriptEntry { Name = "Ns:Attached" });
+                npc.VirtualMachineAdapter = new Fo4.VirtualMachineAdapter();
+                npc.VirtualMachineAdapter.Scripts.Add(new Fo4.ScriptEntry { Name = "Ns:Attached" });
                 attaching = npc.FormKey;
             }, origin: Compiled.Origin)
             .BuildScattered()

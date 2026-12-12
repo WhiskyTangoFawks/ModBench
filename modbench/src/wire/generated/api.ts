@@ -1975,6 +1975,7 @@ export interface components {
             fieldPath: string;
             sourceRelativePath: string;
             dataPath: string;
+            needed: boolean;
         };
         NamedObject: {
             plugin?: components["schemas"]["PluginAddress"] | null;
