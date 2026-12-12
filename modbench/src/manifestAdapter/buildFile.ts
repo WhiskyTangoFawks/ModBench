@@ -12,7 +12,7 @@ export interface ManifestArchive {
   readonly files: readonly string[];
 }
 
-/** A built-in step, which names paths; a fomod step, which runs the FOMOD installer the steps before it left (source.md,
+/** A built-in step, which names paths or archives; a fomod step, which runs the FOMOD installer the steps before it left (source.md,
  *  Build, story 24); or a command step (story 16). */
 export type BuildStep =
   | { readonly kind: 'decompile' | 'compile' | 'copy'; readonly paths: readonly string[] }

@@ -810,12 +810,13 @@ describe('the FOMOD installer', () => {
       return adapterOver(held.root, { gameFolderSettingValue: join(held.root, 'game'), fomodEngine: engine }).runFomodIn(root, choices, { exclude, ignore, dialog }, stop);
     }
     const B_THEN_EXTRA = choose(['Main', { Pick: ['Option B'] }], ['Only for B', { Extras: ['Extra'] }]);
-    const stopsAsItWas = async (run: () => Promise<unknown>, why: unknown, answer: unknown = { why }): Promise<void> => {
+    const answersAsItWas = async (run: () => Promise<unknown>, answer: unknown): Promise<void> => {
       const before = await filesIn(root);
 
       expect(await run()).toEqual(answer);
       expect(await filesIn(root)).toEqual(before);
     };
+    const stopsAsItWas = (run: () => Promise<unknown>, why: unknown): Promise<void> => answersAsItWas(run, { why });
 
     it('leaves the folder only the files the choices select, each at its destination, marked where the modlist excludes it, and answers each with the file it was copied from', async () => {
       await release(TWO_STEPS, TWO_STEPS_FILES);
@@ -949,7 +950,7 @@ describe('the FOMOD installer', () => {
         await release(TWO_STEPS, TWO_STEPS_FILES);
         const { page, dialog } = repliedBy([CANCEL]);
 
-        await stopsAsItWas(() => running([], { dialog }), undefined, { cancelled: true });
+        await answersAsItWas(() => running([], { dialog }), { cancelled: true });
         expect(page.closed).toBe(1);
       });
 
