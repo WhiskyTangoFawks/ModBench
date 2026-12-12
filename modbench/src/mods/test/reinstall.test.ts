@@ -89,7 +89,33 @@ describe('modbench.mod.reinstall (mods.md, A built mod, story 5)', () => {
     ]);
   });
 
+  it('from an agent that asked for the installer, answers that the user cancelled it (agent.md, Gestures, story 8)', async () => {
+    const { run } = registered({ landed: [], refused: [] });
+
+    const outcome = await run(REINSTALL, new AgentCall([{ kind: 'mod', name: 'ModA' }], { installer: true }));
+
+    expect(outcome).toEqual({ applied: true, outcome: { landed: [], refused: [{ item: 'ModA', reason: 'The user cancelled the installer.' }] }, partial: [] });
+  });
+
   describe('the Mod menu\'s reinstall (mods.md, Menus and keys)', () => {
+    it('is in the palette for exactly one selected built mod whose build file has a fomod step', async () => {
+      const statuses = new HeldModStatuses();
+      statuses.answer([
+        status('ModA', { buildFile: { file: 'build.json', lacks: [], unreadable: [], fomod: true } }),
+        status('ModB', { buildFile: { file: 'build.json', lacks: [], unreadable: [] } }),
+      ]);
+      const shown = modsViewOn({
+        value: { ...instanceValueFixture({ mods: [mod('ModA'), mod('ModB')] }), holdsRepository: true, listedSourceMods: new Set(['ModA', 'ModB']) }, statuses,
+      });
+      const rows = { a: await shown.row('ModA'), b: await shown.row('ModB') };
+      const keyOver = (...selected: (keyof typeof rows)[]): unknown => {
+        shown.view.selectRows(selected.map((name) => rows[name]));
+        return seen.contextKeys.get('modbench.mod.singleReinstallRow');
+      };
+
+      expect([keyOver('a'), keyOver('b'), keyOver('a', 'b')]).toEqual([true, false, false]);
+    });
+
     const rowOf = async (statuses: HeldModStatuses) => {
       const shown = modsViewOn({ value: { ...instanceValueFixture({ mods: [mod('ModA')] }), holdsRepository: true, listedSourceMods: new Set(['ModA']) }, statuses });
       return await shown.row('ModA');

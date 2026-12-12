@@ -19,7 +19,7 @@ import { whyNotIndexed, type LoadOrderSnapshot } from './whyNotIndexed';
 
 /** What a reinstall takes its FOMOD choices from: `dialog`, a page that opens on `choices`, or on those the manifest records
  *  where it gives none; or `choices` alone. */
-export type Reinstall = { readonly dialog?: FomodDialog; readonly choices?: readonly StepChoice[] };
+export type ReinstallAnswer = { readonly dialog?: FomodDialog; readonly choices?: readonly StepChoice[] };
 
 interface SourceCommandsDeps {
   client: Pick<MEditClient, 'build' | 'readBackSource' | 'beginOwnWrite' | 'versionInGit' | 'getPluginIndexing' | 'onDidChange'>;
@@ -113,7 +113,7 @@ export function sourceCommands({ client, adapter, saveUnsaved, loadOrderSnapshot
   const toBuild = (sourceMods: SourceMods, asked: readonly string[], everySource: boolean): readonly string[] =>
     (everySource ? [...sourceMods.folders.keys()] : asked);
   const builtOf = async (
-    asked: readonly string[], everySource: boolean, { signal, dialog, reinstall }: Pick<BuildPass, 'signal' | 'dialog'> & { readonly reinstall?: Reinstall },
+    asked: readonly string[], everySource: boolean, { signal, dialog, reinstall }: Pick<BuildPass, 'signal' | 'dialog'> & { readonly reinstall?: ReinstallAnswer },
   ): Promise<SourceBuildOutcome | WriteRefused> => {
     const sourceMods = await sourceModsNow();
     const mods = toBuild(sourceMods, asked, everySource);
@@ -166,7 +166,7 @@ export function sourceCommands({ client, adapter, saveUnsaved, loadOrderSnapshot
 
     /** mods.md, A built mod, story 5: builds `mod` on the FOMOD choices `answer` takes. A mod whose build file has no fomod
      *  step is refused here. */
-    reinstall: (mod: string, answer: Reinstall, signal?: AbortSignal): Promise<SourceBuildOutcome | WriteRefused> => builtOf([mod], false, { signal, reinstall: answer }),
+    reinstall: (mod: string, answer: ReinstallAnswer, signal?: AbortSignal): Promise<SourceBuildOutcome | WriteRefused> => builtOf([mod], false, { signal, reinstall: answer }),
 
     /** A mod that cannot go where `options.where` says is refused here, naming why. mEdit makes the rest source mods, and
      *  is not asked for a whole folder. */

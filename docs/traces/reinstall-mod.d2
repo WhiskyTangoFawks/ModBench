@@ -18,12 +18,14 @@ sourcecommands -> manifestadapter: "get: the mod's build file · its manifest" {
 instance -> manifestadapter: "the build file · the manifest" {class: compile}
 manifestadapter -> sourcecommands: "the build file · the manifest, with its recorded choices" {class: compile}
 sourcecommands."a build file with no fomod step refuses the mod, and an agent's choices replace the recorded ones"
-sourcecommands."the steps before the fomod step run as in build-mod, on the cache folder"
-sourcecommands -> fomodinstaller: "run: the cache folder · the choices · the page, or none" {class: compile}
+sourcecommands."the steps before the fomod step run as in build-mod, on the cache folder; an agent never meets the page unless it asks for the installer"
+sourcecommands -> instanceadapter: "run the fomod step: the cache folder · the choices · the page, or none" {class: compile}
+instanceadapter -> fomodinstaller: "the cache folder · the choices · the page, or none" {class: compile}
 fomodinstaller -> driving: "the installer's state, from its first step, on the choices" {class: compile}
 driving -> fomodinstaller: "the user's moves, or Cancel" {class: compile}
 fomodinstaller."no page: a step the choices leave unanswered stops the build, naming the installer"
-fomodinstaller -> sourcecommands: "the files it landed · the choices it took, or cancelled" {class: compile}
+fomodinstaller -> instanceadapter: "the files it landed · the choices it took, or cancelled" {class: compile}
+instanceadapter -> sourcecommands: "the files it landed · the choices it took, or cancelled" {class: compile}
 sourcecommands."cancelled: the mod's folder stays as it was, and nothing is said"
 sourcecommands -> manifestadapter: "the manifest: the choices it took" {class: compile}
 manifestadapter -> instance: "the manifest, in the cache folder" {class: compile}

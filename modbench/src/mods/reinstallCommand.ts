@@ -26,17 +26,19 @@ interface ReinstallOptions {
   readonly installer?: boolean;
 }
 
-interface Reinstall {
+interface ReinstallRequest {
   readonly mod: string;
   readonly choices?: readonly FomodStepChoice[];
   /** Whether the user answers on the installer's page, which opens on `choices`, or on those the manifest records. */
   readonly onPage: boolean;
+  /** An agent is told that the user cancelled the page (agent.md, Gestures, story 8); a view says nothing (commands.md, Esc changes nothing). */
+  readonly fromAgent?: true;
   readonly signal?: AbortSignal;
 }
 
 /** commands.md, `reinstall`: a built mod's FOMOD choices, from its page, or from an agent's choices, or its page. */
 export function registerReinstallCommand(deps: ReinstallDeps, viewSelection: () => readonly ModlistNode[]): vscode.Disposable {
-  const gesture: AgentGesture<ModlistNode, Reinstall, Built, ReinstallOptions> = {
+  const gesture: AgentGesture<ModlistNode, ReinstallRequest, Built, ReinstallOptions> = {
     fromView: (entry) => {
       const row = singularArgument(entry, 'mod');
       return row === undefined ? undefined : { mod: row.mod.name, onPage: true };
@@ -44,10 +46,13 @@ export function registerReinstallCommand(deps: ReinstallDeps, viewSelection: () 
     fromAgent: ({ argument, options, signal }) => {
       const [only, ...more] = argument;
       if (only === undefined || more.length > 0) throw new Refusal('An agent call to reinstall carries one mod.');
-      return { mod: argumentOfKind(only, 'mod').name, choices: options.choices, onPage: options.installer === true, signal };
+      return { mod: argumentOfKind(only, 'mod').name, choices: options.choices, onPage: options.installer === true, fromAgent: true, signal };
     },
-    run: ({ mod, choices, onPage, signal }) => runWritingGesture('modbench.mod.reinstall', MODS_KEY_ARGS.view, deps.instance, async (progress) =>
-      builtResult(await deps.commands.reinstall(mod, { ...choices === undefined ? {} : { choices }, ...onPage ? { dialog: deps.fomodDialog(progress) } : {} }, signal))),
+    run: ({ mod, choices, onPage, fromAgent, signal }) => runWritingGesture('modbench.mod.reinstall', MODS_KEY_ARGS.view, deps.instance, async (progress) => {
+      const built = builtResult(await deps.commands.reinstall(mod, { ...choices === undefined ? {} : { choices }, ...onPage ? { dialog: deps.fomodDialog(progress) } : {} }, signal));
+      const cancelled = fromAgent === true && built.applied && built.outcome.landed.length + built.outcome.refused.length === 0;
+      return cancelled ? { ...built, outcome: { landed: [], refused: [{ item: mod, reason: 'The user cancelled the installer.' }] } } : built;
+    }),
     report: (result) => { reportBuildResult(deps.reporter, result); },
   };
   return registerAgentGesture('modbench.mod.reinstall', viewSelection, gesture);
