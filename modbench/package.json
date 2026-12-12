@@ -941,6 +941,11 @@
         "category": "Modbench"
       },
       {
+        "command": "modbench.mod.reinstall",
+        "title": "Reinstall Mod…",
+        "category": "Modbench"
+      },
+      {
         "command": "modbench.modList.checkForUpdatesHere",
         "title": "Check for Updates",
         "category": "Modbench"
@@ -1196,6 +1201,10 @@
         {
           "command": "modbench.mod.checkForUpdates",
           "when": "modbench.folder == instance && modbench.nexus.loggedIn"
+        },
+        {
+          "command": "modbench.mod.reinstall",
+          "when": "focusedView == modbench.modList && modbench.folder == instance && modbench.mod.singleReinstallRow"
         },
         {
           "command": "modbench.modList.checkForUpdatesHere",
@@ -1703,6 +1712,11 @@
           "command": "modbench.mod.checkForUpdates",
           "when": "view == modbench.modList && viewItem =~ /\\bmod\\b/ && viewItem =~ /\\bhasNexus\\b/ && modbench.nexus.loggedIn",
           "group": "2_change@6"
+        },
+        {
+          "command": "modbench.mod.reinstall",
+          "when": "view == modbench.modList && viewItem =~ /\\bmod\\b/ && viewItem =~ /\\breinstallable\\b/",
+          "group": "2_change@7"
         },
         {
           "command": "modbench.mod.enable",

@@ -802,12 +802,12 @@ describe('the FOMOD installer', () => {
   });
 
   describe('a build\'s fomod step (source.md, Build, stories 24 to 26)', () => {
-    function running(choices: readonly FomodStepChoice[], { exclude = [], ignore = [], engine = FOMOD_ENGINE, stop, dialog }: {
-      exclude?: readonly string[]; ignore?: readonly string[]; engine?: FomodEngine; stop?: AbortSignal; dialog?: FomodDialog;
+    function running(choices: readonly FomodStepChoice[], { exclude = [], ignore = [], engine = FOMOD_ENGINE, stop, dialog, reinstall }: {
+      exclude?: readonly string[]; ignore?: readonly string[]; engine?: FomodEngine; stop?: AbortSignal; dialog?: FomodDialog; reinstall?: boolean;
     } = {}): ReturnType<InstanceAdapter['runFomodIn']> {
       const held = mo2InstanceHolding(WITH_PLUGINS);
       instance = held.root;
-      return adapterOver(held.root, { gameFolderSettingValue: join(held.root, 'game'), fomodEngine: engine }).runFomodIn(root, choices, { exclude, ignore, dialog }, stop);
+      return adapterOver(held.root, { gameFolderSettingValue: join(held.root, 'game'), fomodEngine: engine }).runFomodIn(root, choices, { exclude, ignore, dialog, reinstall }, stop);
     }
     const B_THEN_EXTRA = choose(['Main', { Pick: ['Option B'] }], ['Only for B', { Extras: ['Extra'] }]);
     const answersAsItWas = async (run: () => Promise<unknown>, answer: unknown): Promise<void> => {
@@ -960,6 +960,51 @@ describe('the FOMOD installer', () => {
 
         await stopsAsItWas(() => running(choose(['Mian', { Pick: ['Option A'] }]), { dialog }), expect.stringContaining('The installer has no step "Mian".'));
         expect(page.states).toEqual([]);
+      });
+    });
+
+    describe('reinstalled (mods.md, A built mod, story 5)', () => {
+      const selectedOf = ({ steps: all, current }: FomodState<ReleaseImage>): string[] =>
+        all[current]?.optionalFileGroups?.group.flatMap(({ options }) => options.filter(({ selected }) => selected).map(({ name }) => name)) ?? [];
+      const RECORDED = choose(['Main', { Pick: ['Option B'] }], ['Only for B', { Extras: ['Extra'] }]);
+
+      it('opens its page on the first step, on the recorded choices though they answer every step, and records what the user changes there', async () => {
+        await release(TWO_STEPS, TWO_STEPS_FILES);
+        const { page, dialog } = repliedBy([pick('Option A'), { kind: 'continue', forward: true, stepId: 0 }]);
+
+        const answer = await running(RECORDED, { dialog, reinstall: true });
+
+        expect([answer, page.states.map(selectedOf), page.closed, await filesIn(root)]).toEqual([
+          { landed: new Map([['Core.esp', 'core/Core.esp'], ['A.esp', 'a/A.esp']]), ignored: [], choices: choose(['Main', { Pick: ['Option A'] }]) },
+          [['Option B'], ['Option A']], 1, ['A.esp', 'Core.esp'],
+        ]);
+      });
+
+      it('stops at a missing file, as a build does, though the user is on its page', async () => {
+        await release(config(`<requiredInstallFiles>${file('gone/Gone.esp', 'Gone.esp')}</requiredInstallFiles>`), ['core/Core.esp']);
+        const { page, dialog } = repliedBy([INSTALL]);
+
+        await stopsAsItWas(() => running([], { dialog, reinstall: true }), expect.stringContaining('The FOMOD names files the mod\'s folder does not hold: gone/Gone.esp.'));
+        expect(page.confirmed).toEqual([]);
+      });
+
+      it('takes the choices it is given and shows no page, a group they leave out picking none', async () => {
+        await release(TWO_STEPS, TWO_STEPS_FILES);
+
+        const answer = await running(choose(['Main', { Pick: ['Option B'] }], ['Only for B', {}]), { reinstall: true });
+
+        expect([answer, await filesIn(root)]).toEqual([
+          { landed: new Map([['Core.esp', 'core/Core.esp'], ['textures/B.esp', 'b/B.esp']]), ignored: [], choices: choose(['Main', { Pick: ['Option B'] }], ['Only for B', { Extras: [] }]) },
+          ['Core.esp', 'textures/B.esp'],
+        ]);
+      });
+
+      it('stops at a step the choices it is given leave unanswered, naming the installer as the way to put it to the user, and leaves the folder as it was', async () => {
+        await release(TWO_STEPS, TWO_STEPS_FILES);
+
+        await stopsAsItWas(() => running(choose(['Main', { Pick: ['Option B'] }]), { reinstall: true }), expect.stringContaining(
+          'The choices leave step "Only for B" unanswered. Step "Only for B": group "Extras" takes any of "Extra" (recommended): "Lands \\"A\\" again,". '
+          + 'Put it to the user, or request it again with installer to open the installer for them.'));
       });
     });
 

@@ -50,6 +50,12 @@ describe('buildFileAgainst', () => {
     expect(await buildFileAgainst(mod.folder)).toEqual({ file: file(), lacks: [], unreadable: [] });
   });
 
+  it('says it holds a fomod step, as the mod menu offers reinstall for (mods.md, Menus and keys)', async () => {
+    await building([{ kind: 'command', program: 'zip', args: ['out.zip'] }, { kind: 'fomod' }]);
+
+    expect(await buildFileAgainst(mod.folder)).toEqual({ file: file(), lacks: [], unreadable: [], fomod: true });
+  });
+
   it('says why a build file it cannot read is unreadable, and names no lack', async () => {
     await writeFile(file(), '{"files": []}');
 

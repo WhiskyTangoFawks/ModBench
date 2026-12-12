@@ -193,7 +193,7 @@ export async function buildFileAgainst(sourceFolder: string): Promise<BuildFileA
     }
     if (step === 'decompile') for (const path of paths) sources?.add(path.toLowerCase());
   }
-  return { file: at.file, lacks, unreadable };
+  return { file: at.file, lacks, unreadable, ...at.read.buildFile.steps.some(({ kind }) => kind === 'fomod') && { fomod: true as const } };
 }
 
 /** What a folder holds of its manifest: the read, none when it holds none, and the path as the folder spells it. */

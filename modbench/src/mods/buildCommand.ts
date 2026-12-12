@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { isRefused } from '../client';
+import { isRefused, type WriteRefused } from '../client';
 import type { Instance } from '../instanceLoader/instance';
 import { runWritingGesture } from '../drivingLib/writingGesture';
 import { registerAgentGesture, reportPartial, type AgentGesture, type GestureResult, type PartialFailure } from '../drivingLib/agentGesture';
@@ -7,6 +7,7 @@ import { isClickedRow } from '../drivingLib/gestureEntry';
 import type { FomodDialog } from '../modCommands/modCommands';
 import type { Progress } from '../drivingLib/pausableProgress';
 import type { Reporter } from '../ports/reporter';
+import type { ItemRefusal } from '../ports/selectionOutcome';
 import type { SourceBuildOutcome as BuildOutcome } from '../sourceCommands/buildSourceMod';
 import type { SourceCommands } from '../sourceCommands/sourceCommands';
 import { pluginRowName } from '../wire/pluginAddress';
@@ -63,17 +64,21 @@ async function buildMods(deps: BuildDeps, { mods, refusedRows, invokedFrom, ever
   const { commands, instance } = deps;
   if (mods.length === 0 && !everySource) return { applied: true, outcome: { landed: [], refused: refusedRows } };
   return runWritingGesture('modbench.mod.build', invokedFrom, instance, async (progress): Promise<Built> => {
-    const outcome = await commands.build(mods, everySource, signal, asksFomod ? deps.fomodDialog(progress) : undefined);
-    if (isRefused(outcome)) return { applied: false, refusal: outcome.message };
-    return {
-      applied: true,
-      outcome: { landed: outcome.landed, refused: [...refusedRows, ...outcome.refused] },
-      partial: [...unfinishedBuilds(outcome), ...buildWarnings(outcome), ...refusedInMods(outcome)],
-    };
+    return builtResult(await commands.build(mods, everySource, signal, asksFomod ? deps.fomodDialog(progress) : undefined), refusedRows);
   });
 }
 
-function reportBuildResult(reporter: Reporter, result: Built): void {
+/** What a gesture that builds answers: the outcome of source commands, with the rows it never sent them. */
+export function builtResult(outcome: BuildOutcome | WriteRefused, refusedRows: readonly ItemRefusal<string>[] = []): Built {
+  if (isRefused(outcome)) return { applied: false, refusal: outcome.message };
+  return {
+    applied: true,
+    outcome: { landed: outcome.landed, refused: [...refusedRows, ...outcome.refused] },
+    partial: [...unfinishedBuilds(outcome), ...buildWarnings(outcome), ...refusedInMods(outcome)],
+  };
+}
+
+export function reportBuildResult(reporter: Reporter, result: Built): void {
   if (!result.applied) { reporter.report('error', result.refusal, result.detail); return; }
   reportBuilt(reporter, result.outcome);
   reportPartial(reporter, result.partial);

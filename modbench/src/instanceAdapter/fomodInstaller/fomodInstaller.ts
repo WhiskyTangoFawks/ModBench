@@ -220,22 +220,24 @@ const UNATTENDED = {
 };
 
 // What given choices do where they fall short: `remedy` for a step, or a group where `groupLeftOut` makes it one, they
-// leave unanswered, unless `page` answers from there on; `confirmMissing` for files the release lacks.
+// leave unanswered, unless `page` answers from there on, or from the first step where `onPageFirst`; `confirmMissing` for
+// files the release lacks.
 interface Shortfall {
   readonly remedy: string;
   readonly groupLeftOut: 'picksNone' | 'unanswered';
   readonly confirmMissing: Driver['confirmMissing'];
   readonly page?: Driver;
+  readonly onPageFirst?: boolean;
 }
 
 const groupsLeftOut = (step: Step, choice: FomodStepChoice): readonly string[] =>
   groupsOf(step).filter((group) => !choice.groups.some((named) => sameName(named.group, group.name))).map((group) => shown(group.name));
 
 // The engine reports a step once per move to it, so a step reported again is one it would not leave.
-function choosing(choices: readonly FomodStepChoice[], { remedy, groupLeftOut, confirmMissing, page }: Shortfall): Driver {
+function choosing(choices: readonly FomodStepChoice[], { remedy, groupLeftOut, confirmMissing, page, onPageFirst }: Shortfall): Driver {
   const taker = choiceTaker(choices);
   const answered = new Set<number>();
-  let onPage = false;
+  let onPage = page !== undefined && onPageFirst === true;
   const answer = (report: StepReport): readonly EngineRequest[] => {
     const { steps, current, cause } = report;
     if (onPage) return page?.step(report) ?? [];
@@ -550,9 +552,11 @@ async function installFomod(engine: FomodEngine, { root, into, facts, driver, st
   return { kind: 'installer', fomod: { kind: 'installer', missing, notes, ...(unused.length > 0 && { unused }) }, copied, chosen: chosenIn(run.steps) };
 }
 
+const AGENT_REMEDY = 'Put it to the user, or request it again with installer to open the installer for them.';
+
 // An agent's choices pick nothing in a group they leave out, and land without the files the release lacks when it asks.
 const agentShortfall = (installAnyway: boolean | undefined): Shortfall => ({
-  remedy: 'Put it to the user, or request it again with installer to open the installer for them.',
+  remedy: AGENT_REMEDY,
   groupLeftOut: 'picksNone',
   confirmMissing: (missing) => {
     if (installAnyway !== true) throw new Error(`The FOMOD names files its archive does not hold: ${missing.join(', ')}. Request it again with install anyway to land it without them.`);
@@ -560,15 +564,19 @@ const agentShortfall = (installAnyway: boolean | undefined): Shortfall => ({
   },
 });
 
-// source.md, Build, stories 18 and 25: a build's recorded choices never choose for me, and a build has no install anyway.
-const buildShortfall = (page?: Driver): Shortfall => ({
-  remedy: 'Reinstall the mod to choose.',
-  groupLeftOut: 'unanswered',
-  confirmMissing: (missing) => {
-    throw new Error(`The FOMOD names files the mod's folder does not hold: ${missing.join(', ')}.`);
-  },
-  ...page === undefined ? {} : { page },
-});
+// source.md, Build, story 18: a build has no install anyway.
+const stopsAtMissing: Driver['confirmMissing'] = (missing) => {
+  throw new Error(`The FOMOD names files the mod's folder does not hold: ${missing.join(', ')}.`);
+};
+
+// source.md, Build, story 25: a build's recorded choices never choose for me. A reinstall's choices are the ones to take: on
+// a page from the first step, or an agent's, whose groups left out pick none as install's do.
+const buildShortfall = (page: Driver | undefined, reinstall: boolean | undefined): Shortfall => {
+  if (reinstall !== true) return { remedy: 'Reinstall the mod to choose.', groupLeftOut: 'unanswered', confirmMissing: stopsAtMissing, ...page === undefined ? {} : { page } };
+  return page === undefined
+    ? { remedy: AGENT_REMEDY, groupLeftOut: 'picksNone', confirmMissing: stopsAtMissing }
+    : { remedy: '', groupLeftOut: 'unanswered', confirmMissing: stopsAtMissing, page, onPageFirst: true };
+};
 
 const driverFor = (answer: Extract<FomodAnswer, { readonly kind: 'choices' | 'dialog' }>): Driver =>
   (answer.kind === 'choices' ? choosing(answer.steps, agentShortfall(answer.installAnyway)) : conversing(answer));
@@ -628,7 +636,7 @@ function buildRunOf(installed: FomodInstalled): BuildRun {
 
 /** `InstanceAdapter.runFomodIn` (source.md, Build, stories 24 to 26). */
 export async function fomodBuilt(
-  engine: FomodEngine, { folder, choices, dialog, ...placing }: { readonly folder: string; readonly choices: readonly FomodStepChoice[]; readonly dialog?: FomodDialog } & Pick<FomodInstall, 'inFolder' | 'ignores' | 'stop'>,
+  engine: FomodEngine, { folder, choices, dialog, reinstall, ...placing }: { readonly folder: string; readonly choices: readonly FomodStepChoice[]; readonly dialog?: FomodDialog; readonly reinstall?: boolean } & Pick<FomodInstall, 'inFolder' | 'ignores' | 'stop'>,
   facts: () => Promise<ConditionFacts>,
 ): Promise<BuildRun> {
   const release = await releaseRoot(folder);
@@ -636,7 +644,7 @@ export async function fomodBuilt(
   if (release.fomod === 'script') return { why: `The FOMOD's ${IS_A_SCRIPT}.` };
   const into = await makeTempDir(ownTempPrefix(folder, 'fomod'));
   try {
-    const driver = choosing(choices, buildShortfall(dialog && conversing({ kind: 'dialog', dialog, steps: choices })));
+    const driver = choosing(choices, buildShortfall(dialog && conversing({ kind: 'dialog', dialog, steps: choices }), reinstall));
     const run = buildRunOf(await installFomod(engine, { root: folder, into, facts: await facts(), driver, ...placing }));
     if ('why' in run || 'cancelled' in run) return run;
     for (const entry of await listDir(folder)) if (entry.name !== basename(into)) await remove(join(folder, entry.name));

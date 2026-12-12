@@ -38,6 +38,8 @@ export interface BuildFileAgainst {
   readonly file: string;
   readonly lacks: readonly BuildFileLack[];
   readonly unreadable: readonly string[];
+  /** Whether it holds a fomod step. */
+  readonly fomod?: true;
 }
 
 export type BuildFileRead = { readonly buildFile: BuildFile } | { readonly refused: string };

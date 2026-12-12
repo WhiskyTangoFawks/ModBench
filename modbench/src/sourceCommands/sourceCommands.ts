@@ -3,7 +3,7 @@ import {
 } from '../client';
 import { isPluginSourcePath, type FomodDialog, type InstanceAdapter } from '../instanceAdapter/instanceAdapter';
 import {
-  buildFileIn, exclusionsOf, isBuildFileOf, manifestIn, sourceModsOf, type BuildFile, type SourceMods,
+  buildFileIn, exclusionsOf, isBuildFileOf, manifestIn, sourceModsOf, type BuildFile, type SourceMods, type StepChoice,
 } from '../manifestAdapter/manifestAdapter';
 import { BUILD_FILE } from '../wire/sourceMod';
 import type { Message } from '../ports/phrase';
@@ -16,6 +16,10 @@ import { modsPlaced, type MadeSourceFolder } from './newRepository';
 import { modsPutWholeInGit } from './wholeFolderInGit';
 import type { CommandSteps } from './steps';
 import { whyNotIndexed, type LoadOrderSnapshot } from './whyNotIndexed';
+
+/** What a reinstall takes its FOMOD choices from: `dialog`, a page that opens on `choices`, or on those the manifest records
+ *  where it gives none; or `choices` alone. */
+export type Reinstall = { readonly dialog?: FomodDialog; readonly choices?: readonly StepChoice[] };
 
 interface SourceCommandsDeps {
   client: Pick<MEditClient, 'build' | 'readBackSource' | 'beginOwnWrite' | 'versionInGit' | 'getPluginIndexing' | 'onDidChange'>;
@@ -108,47 +112,61 @@ export function sourceCommands({ client, adapter, saveUnsaved, loadOrderSnapshot
     sourceModsOf((await adapter.modOrder()).modFolders, await adapter.sourceModFolders(), (name) => adapter.entryKey({ kind: 'mod', name }));
   const toBuild = (sourceMods: SourceMods, asked: readonly string[], everySource: boolean): readonly string[] =>
     (everySource ? [...sourceMods.folders.keys()] : asked);
+  const builtOf = async (
+    asked: readonly string[], everySource: boolean, { signal, dialog, reinstall }: Pick<BuildPass, 'signal' | 'dialog'> & { readonly reinstall?: Reinstall },
+  ): Promise<SourceBuildOutcome | WriteRefused> => {
+    const sourceMods = await sourceModsNow();
+    const mods = toBuild(sourceMods, asked, everySource);
+    const pass: BuildPass = {
+      facts: { exclusionMark: adapter.exclusionMark, archives: archiveVariants(await adapter.gameRelease()) }, signal,
+      dialog: reinstall?.dialog ?? dialog, ...reinstall === undefined ? {} : { reinstall: true },
+    };
+    const landed: ModBuilt[] = [];
+    const refused: ItemRefusal<string>[] = [];
+    const ordered = await inModOrder(adapter, mods);
+    let previous: string | undefined;
+    const refuseStopped = (from: number): void => {
+      refused.push(...ordered.slice(from).map((item) => ({ item, reason: 'was not built: the build was stopped.' })));
+    };
+    for (const [at, mod] of ordered.entries()) {
+      if (signal?.aborted) { refuseStopped(at); break; }
+      const read = await sourceModOf({ adapter, saveUnsaved }, mod, sourceMods);
+      if ('reason' in read) { refused.push(read); continue; }
+      if (reinstall !== undefined && !read.buildFile.steps.some(({ kind }) => kind === 'fomod')) {
+        refused.push({ item: mod, reason: 'has no fomod step in its build file, so it has no FOMOD choices to change.' });
+        continue;
+      }
+      const decided = reinstall?.choices === undefined ? read : { ...read, choices: reinstall.choices };
+      // source.md, Build, story 11: this mod's script reads the plugins of the one built before it in the load order.
+      const why = previous === undefined ? undefined : (await whyNotIndexed({ client, adapter, loadOrderSnapshot }, [previous], signal)).get(previous);
+      if (previous !== undefined && why !== undefined) {
+        const waited = previous;
+        refused.push(...ordered.slice(at).map((item) => ({ item, reason: `was not built: ${waited}'s ${why}` })));
+        break;
+      }
+      if (signal?.aborted) { refuseStopped(at); break; }
+      const outcome = await buildSourceMod({ client, adapter, steps, trash }, decided, pass);
+      if (isRefused(outcome)) {
+        if (landed.length === 0 && refused.length === 0) return outcome;
+        refused.push(...ordered.slice(at).map((item) => ({ item, reason: `was not built: ${outcome.message}` })));
+        break;
+      }
+      if ('cancelled' in outcome) { previous = undefined; continue; }
+      if ('refusal' in outcome) { refused.push(outcome.refusal); previous = undefined; continue; }
+      landed.push(outcome.landed);
+      previous = mod;
+    }
+    return { landed, refused };
+  };
   return {
     /** A mod with plugin source VS Code leaves unsaved, no repository that builds it, or a folder, metadata or package the
      *  Instance adapter cannot answer is refused here, naming why, and mEdit builds the rest. */
-    build: async (asked: readonly string[], everySource = false, signal?: AbortSignal, dialog?: FomodDialog): Promise<SourceBuildOutcome | WriteRefused> => {
-      const sourceMods = await sourceModsNow();
-      const mods = toBuild(sourceMods, asked, everySource);
-      const pass: BuildPass = {
-        facts: { exclusionMark: adapter.exclusionMark, archives: archiveVariants(await adapter.gameRelease()) }, signal, dialog,
-      };
-      const landed: ModBuilt[] = [];
-      const refused: ItemRefusal<string>[] = [];
-      const ordered = await inModOrder(adapter, mods);
-      let previous: string | undefined;
-      const refuseStopped = (from: number): void => {
-        refused.push(...ordered.slice(from).map((item) => ({ item, reason: 'was not built: the build was stopped.' })));
-      };
-      for (const [at, mod] of ordered.entries()) {
-        if (signal?.aborted) { refuseStopped(at); break; }
-        const decided = await sourceModOf({ adapter, saveUnsaved }, mod, sourceMods);
-        if ('reason' in decided) { refused.push(decided); continue; }
-        // source.md, Build, story 11: this mod's script reads the plugins of the one built before it in the load order.
-        const why = previous === undefined ? undefined : (await whyNotIndexed({ client, adapter, loadOrderSnapshot }, [previous], signal)).get(previous);
-        if (previous !== undefined && why !== undefined) {
-          const waited = previous;
-          refused.push(...ordered.slice(at).map((item) => ({ item, reason: `was not built: ${waited}'s ${why}` })));
-          break;
-        }
-        if (signal?.aborted) { refuseStopped(at); break; }
-        const outcome = await buildSourceMod({ client, adapter, steps, trash }, decided, pass);
-        if (isRefused(outcome)) {
-          if (landed.length === 0 && refused.length === 0) return outcome;
-          refused.push(...ordered.slice(at).map((item) => ({ item, reason: `was not built: ${outcome.message}` })));
-          break;
-        }
-        if ('cancelled' in outcome) { previous = undefined; continue; }
-        if ('refusal' in outcome) { refused.push(outcome.refusal); previous = undefined; continue; }
-        landed.push(outcome.landed);
-        previous = mod;
-      }
-      return { landed, refused };
-    },
+    build: (asked: readonly string[], everySource = false, signal?: AbortSignal, dialog?: FomodDialog): Promise<SourceBuildOutcome | WriteRefused> =>
+      builtOf(asked, everySource, { signal, dialog }),
+
+    /** mods.md, A built mod, story 5: builds `mod` on the FOMOD choices `answer` takes. A mod whose build file has no fomod
+     *  step is refused here. */
+    reinstall: (mod: string, answer: Reinstall, signal?: AbortSignal): Promise<SourceBuildOutcome | WriteRefused> => builtOf([mod], false, { signal, reinstall: answer }),
 
     /** A mod that cannot go where `options.where` says is refused here, naming why. mEdit makes the rest source mods, and
      *  is not asked for a whole folder. */

@@ -35,6 +35,7 @@ import { registerGoToModCommand } from './goToMod';
 import type { ModRows } from '../drivingLib/symbolRows';
 import { ArchivedFileNode, FileNode, winningCopyTooltip } from './modFiles';
 import { registerBuildCommand } from './buildCommand';
+import { registerReinstallCommand } from './reinstallCommand';
 import { registerBuildTask } from './buildTask';
 import { ModProblems } from './modProblems';
 import { PublisherProblems } from './publisherProblems';
@@ -199,6 +200,10 @@ export function createModsView(deps: ModsViewDeps): ModsView {
     registerCreateEmptyModCommand(commands, instance, reporterFor('mod.createEmpty')),
     registerOpenFolderCommand(instance, reporterFor('mod.openFolder'), () => view.selection),
     registerOpenSourceCommand(instance, reporterFor('mod.openSource'), () => view.selection),
+    registerReinstallCommand({
+      commands: deps.sourceGestures.commands, instance, reporter: reporterFor('mod.reinstall'),
+      fomodDialog: (progress) => fomodDialog(deps.extensionUri, ask, progress, { manual: false }),
+    }, () => view.selection),
     registerGoToModCommand(instance, reporterFor('mod.goToMod'), {
       selection: () => view.selection,
       rowFor: (origin) => provider.rowFor(origin),
