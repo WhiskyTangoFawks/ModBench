@@ -220,8 +220,7 @@ const UNATTENDED = {
 };
 
 // What given choices do where they fall short: `remedy` for a step, or a group where `groupLeftOut` makes it one, they
-// leave unanswered, unless `page` answers from there on, or from the first step where `onPageFirst`; `confirmMissing` for
-// files the release lacks.
+// leave unanswered, unless `page` answers from there on, from the first step if `onPageFirst`.
 interface Shortfall {
   readonly remedy: string;
   readonly groupLeftOut: 'picksNone' | 'unanswered';
@@ -569,8 +568,7 @@ const stopsAtMissing: Driver['confirmMissing'] = (missing) => {
   throw new Error(`The FOMOD names files the mod's folder does not hold: ${missing.join(', ')}.`);
 };
 
-// source.md, Build, story 25: a build's recorded choices never choose for me. A reinstall's choices are the ones to take: on
-// a page from the first step, or an agent's, whose groups left out pick none as install's do.
+// source.md, Build, story 25: a build's recorded choices never choose for me. A reinstall's are the ones to take.
 const buildShortfall = (page: Driver | undefined, reinstall: boolean | undefined): Shortfall => {
   if (reinstall !== true) return { remedy: 'Reinstall the mod to choose.', groupLeftOut: 'unanswered', confirmMissing: stopsAtMissing, ...page === undefined ? {} : { page } };
   return page === undefined
