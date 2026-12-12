@@ -117,7 +117,8 @@ const notMadeIn = (made: ReadonlyMap<string, Made>, paths: readonly string[], ig
   return paths.filter((path) => !made.has(path) && !(ignoresCase && named.has(path.toLowerCase()))).sort();
 };
 
-type Built = { readonly landed: ModBuilt } | { readonly refusal: ItemRefusal<string> } | WriteRefused;
+// `cancelled`: I cancelled the FOMOD installer, so the build says nothing and the mod folder is as it was (commands.md, Esc changes nothing).
+type Built = { readonly landed: ModBuilt } | { readonly refusal: ItemRefusal<string> } | { readonly cancelled: true } | WriteRefused;
 
 const refusedAs = (mod: string, why: string): { readonly refusal: ItemRefusal<string> } => ({ refusal: { item: mod, reason: notBuilt(why) } });
 
@@ -201,9 +202,10 @@ const stoppedAt = (at: number, why: string): string => `The build stopped at its
 // answers as mEdit's steps do, and `choices` is what the manifest records.
 async function fomodStepRan(
   deps: BuildDeps, mod: SourceModToBuild, made: Map<string, Made>, at: number, { signal: stop, dialog }: BuildPass,
-): Promise<{ readonly why: string } | { readonly ignored: readonly string[]; readonly choices: readonly StepChoice[] }> {
+): Promise<{ readonly why: string } | { readonly cancelled: true } | { readonly ignored: readonly string[]; readonly choices: readonly StepChoice[] }> {
   const run = await deps.adapter.runFomodIn(mod.folder, mod.choices, { ...mod, dialog }, stop);
   if (stop?.aborted) return { why: `The build was stopped during its step ${at + 1}.` };
+  if ('cancelled' in run) return run;
   if ('why' in run) return { why: stoppedAt(at, run.why) };
   const landed = [...run.landed].flatMap(([path, source]) => {
     const how = made.get(source);
@@ -239,6 +241,7 @@ async function builtByItsSteps(deps: BuildDeps, mod: SourceModToBuild, pass: Bui
     }
     if (step.kind === 'fomod') {
       const fomod = await fomodStepRan(deps, mod, made, at, pass);
+      if ('cancelled' in fomod) return fomod;
       if ('why' in fomod) return ran(fomod.why);
       ({ choices } = fomod);
       if (fomod.ignored.length > 0) outcome = { ...outcome, ignored: [...outcome.ignored ?? [], ...fomod.ignored] };
@@ -358,6 +361,7 @@ async function builtIn(deps: BuildDeps, mod: SourceModToBuild, built: string, pa
 // A build that does not finish can leave what its steps made in the folder it was built in, so it names that folder.
 function leftBehind(answer: Built, why: string): Built {
   if (isRefused(answer)) return { ...answer, message: `${answer.message} ${why}` };
+  if ('cancelled' in answer) return answer;
   if ('refusal' in answer) return { refusal: { ...answer.refusal, reason: `${answer.refusal.reason} ${why}` } };
   return answer.landed.failure === undefined ? answer : { landed: { ...answer.landed, failure: `${answer.landed.failure} ${why}` } };
 }

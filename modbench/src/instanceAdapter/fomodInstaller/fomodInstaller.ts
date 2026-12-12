@@ -617,7 +617,7 @@ function buildRunOf(installed: FomodInstalled): BuildRun {
   switch (installed.kind) {
     case 'unreadable': return { why: `The FOMOD's installer cannot be read: ${installed.why}` };
     case 'refused': return { why: installed.why };
-    case 'cancelled': return { why: 'The user cancelled the installer.' };
+    case 'cancelled': return { cancelled: true };
     case 'installer': {
       const { notes } = installed.fomod;
       return notes.length > 0 ? { why: `The FOMOD's installer says: ${notes.join('; ')}` } : { landed: installed.copied.copies, ignored: installed.copied.ignored, choices: installed.chosen };
@@ -638,7 +638,7 @@ export async function fomodBuilt(
   try {
     const driver = choosing(choices, buildShortfall(dialog && conversing({ kind: 'dialog', dialog, steps: choices })));
     const run = buildRunOf(await installFomod(engine, { root: folder, into, facts: await facts(), driver, ...placing }));
-    if ('why' in run) return run;
+    if ('why' in run || 'cancelled' in run) return run;
     for (const entry of await listDir(folder)) if (entry.name !== basename(into)) await remove(join(folder, entry.name));
     for (const entry of await listDir(into)) await rename(join(into, entry.name), join(folder, entry.name));
     return run;

@@ -108,6 +108,14 @@ describe('modbench.mod.build', () => {
     expect(shown.pages.map((page) => page !== undefined)).toEqual([asks]);
   });
 
+  it('says nothing of a build that landed no mod and refused none, as when I cancelled its FOMOD installer (commands.md, Esc changes nothing)', async () => {
+    const { handler, reporter, row: modRow } = registered({ landed: [], refused: [] });
+
+    await handler(await modRow('ModA'));
+
+    expect([reporter.reports, reporter.landings]).toEqual([[], []]);
+  });
+
   it('on a plugin row beside one no mod provides, builds the plugin\'s mod under the Plugins view\'s bar and names the other', async () => {
     const { handler, reporter, builds } = registered({ landed: [built('ModA', [PATCH])], refused: [] });
 

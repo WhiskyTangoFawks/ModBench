@@ -142,6 +142,7 @@ export function sourceCommands({ client, adapter, saveUnsaved, loadOrderSnapshot
           refused.push(...ordered.slice(at).map((item) => ({ item, reason: `was not built: ${outcome.message}` })));
           break;
         }
+        if ('cancelled' in outcome) { previous = undefined; continue; }
         if ('refusal' in outcome) { refused.push(outcome.refusal); previous = undefined; continue; }
         landed.push(outcome.landed);
         previous = mod;

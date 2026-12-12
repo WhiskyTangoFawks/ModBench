@@ -1303,13 +1303,13 @@ describe('a fomod step, over an instance on disk (source.md, Build, stories 24 a
       expect([await commands.build(['Mod'], false, undefined, again.dialog), again.shown(), await textsBelow(modFolder())]).toEqual([{ landed: [landedOf('Mod')], refused: [] }, 0, before]);
     });
 
-    it('leaves the mod folder and its manifest as they were when I cancel it (Build, story 10)', async () => {
+    it('leaves the mod folder and its manifest as they were when I cancel it, and says nothing of it (Build, story 10; commands.md, Esc changes nothing)', async () => {
       const { commands } = await aFomodSourceMod([FOMOD], { choices: [] });
       const before = await instanceHolds();
 
       const outcome = await commands.build(['Mod'], false, undefined, pagePicking('cancel').dialog);
 
-      expect([outcome, await instanceHolds()]).toEqual([{ landed: [{ ...landedOf('Mod'), failure: 'The build stopped at its step 2: The user cancelled the installer.' }], refused: [] }, before]);
+      expect([outcome, await instanceHolds()]).toEqual([{ landed: [], refused: [] }, before]);
     });
   });
 

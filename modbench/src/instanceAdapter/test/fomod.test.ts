@@ -810,10 +810,10 @@ describe('the FOMOD installer', () => {
       return adapterOver(held.root, { gameFolderSettingValue: join(held.root, 'game'), fomodEngine: engine }).runFomodIn(root, choices, { exclude, ignore, dialog }, stop);
     }
     const B_THEN_EXTRA = choose(['Main', { Pick: ['Option B'] }], ['Only for B', { Extras: ['Extra'] }]);
-    const stopsAsItWas = async (run: () => Promise<unknown>, why: unknown): Promise<void> => {
+    const stopsAsItWas = async (run: () => Promise<unknown>, why: unknown, answer: unknown = { why }): Promise<void> => {
       const before = await filesIn(root);
 
-      expect(await run()).toEqual({ why });
+      expect(await run()).toEqual(answer);
       expect(await filesIn(root)).toEqual(before);
     };
 
@@ -939,17 +939,17 @@ describe('the FOMOD installer', () => {
         try {
           const { dialog } = repliedBy([CANCEL], { onShow: () => vi.advanceTimersByTime(FOMOD_ENGINE.silence * 10) });
 
-          expect(await running(choose(['Main', { Pick: ['Option B'] }]), { dialog })).toEqual({ why: 'The user cancelled the installer.' });
+          expect(await running(choose(['Main', { Pick: ['Option B'] }]), { dialog })).toEqual({ cancelled: true });
         } finally {
           vi.useRealTimers();
         }
       });
 
-      it('stops where the user cancels, and leaves the folder as it was and the page closed (Build, story 10)', async () => {
+      it('answers cancelled where the user cancels, and leaves the folder as it was and the page closed (Build, story 10)', async () => {
         await release(TWO_STEPS, TWO_STEPS_FILES);
         const { page, dialog } = repliedBy([CANCEL]);
 
-        await stopsAsItWas(() => running([], { dialog }), 'The user cancelled the installer.');
+        await stopsAsItWas(() => running([], { dialog }), undefined, { cancelled: true });
         expect(page.closed).toBe(1);
       });
 
