@@ -51,7 +51,7 @@ Gestures Modbench does differently.
 | 27 | Plugins the game loads with no line | Read from the files the game gets when it runs, a Creation Club list a mod deploys included ([plugins.md](../surfaces/plugins.md), The tree, stories 1 and 2) | Reads the game folder alone, so a list a mod deploys leaves its plugins as ordinary rows | Principle: Never silently wrong. |
 | 28 | Redundant, for a mod with an archive | Counts the archive as the files it holds ([mods.md](../surfaces/mods.md), Indicators) | Counts the archive file itself as a file the mod provides | Ruling: Redundant answers whether disabling the mod loses anything in game. |
 | 29 | A separator's line with no folder | Mod sync makes the folder ([commands.md](../surfaces/commands.md), mod sync) | Refresh drops the line | Limitation: git holds no empty folder, so a clone of the instance repository holds no separator folder. |
-| 30 | Reinstall | On a built mod alone: opens its FOMOD installer on its recorded choices, then builds ([mods.md](../surfaces/mods.md), A built mod, story 5) | Reruns the installer from the installation file, on any mod installed from one | Principle: Minimal by default. Install over the mod as an upgrade already does it for an installed mod. |
+| 30 | Reinstall | On a built mod alone: opens its FOMOD installer on its recorded choices, with no Manual, then builds ([mods.md](../surfaces/mods.md), A built mod, story 5) | Reruns the installer from the installation file, with Manual, on any mod installed from one | Principle: Minimal by default. Install over the mod as an upgrade already does it for an installed mod. A plain copy records no choices for the build to keep. |
 
 ## Omissions by object
 

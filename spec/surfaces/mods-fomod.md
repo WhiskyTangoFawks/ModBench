@@ -24,7 +24,7 @@ As a user, I want:
 1. Only the steps whose conditions hold for the choices I made on the steps before, in the FOMOD's order. Cites: MO2
 2. Back and Next. Next reads Install on the last step I can see. Back returns to the step I came from, with my choices kept. Cites: MO2
 3. Cancel, Esc, or closing the tab, to install nothing. Cites: Esc changes nothing
-4. Manual to close the installer and install the files as a plain copy (mods.md, Reporting, story 1). Cites: mo2.md, divergence 16
+4. Manual to close the installer and install the files as a plain copy (mods.md, Reporting, story 1). Only install offers it, since a built mod keeps its choices and a plain copy has none (mods.md, A built mod, story 2). Cites: mo2.md, divergence 16
 
 ## Groups and options
 
