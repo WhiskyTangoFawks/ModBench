@@ -35,6 +35,7 @@ import { trashFake, NO_TRASH } from '../../test/support/trashFake';
 import type { MoveToTrash } from '../../ports/trash';
 import type { InstanceAdapter } from '../../instanceAdapter/instanceAdapter';
 import { pickAOrB } from '../../test/support/fomodConfig';
+import { pagePicking } from '../../test/support/fomodPage';
 
 
 const fakeAdapter = (answers: InstanceAnswers = {}, gameRelease = 'Fallout4') =>
@@ -1282,6 +1283,34 @@ describe('a fomod step, over an instance on disk (source.md, Build, stories 24 a
     expect([outcome, await instanceHolds()]).toEqual([{ landed: [{
       ...landedOf('Mod'), failure: 'The build stopped at its step 2: The choices leave step "Main" unanswered. Step "Main": group "Pick" takes exactly one of "A", "B". Reinstall the mod to choose.',
     }], refused: [] }, before]);
+  });
+
+  describe('asked on a page, where its manifest records no choice (story 25)', () => {
+    it('asks for the choice, lands what it picks, records it, and the next build asks nothing', async () => {
+      const { commands, recorded } = await aFomodSourceMod([FOMOD], { choices: [] });
+      const { dialog, shown } = pagePicking('B');
+
+      const outcome = await commands.build(['Mod'], false, undefined, dialog);
+
+      expect([outcome, shown(), await textsBelow(modFolder()), (await recorded())?.choices]).toEqual([
+        { landed: [landedOf('Mod')], refused: [] }, 2,
+        { 'meta.ini': '[General]\r\nversion=1.2\r\n', 'B.esp': 'bytes of b/B.esp', 'meshes/b.nif': 'bytes of b.nif', 'Mod.manifest.json': expect.any(String) as unknown },
+        CHOSE_B,
+      ]);
+      const again = pagePicking('A');
+      const before = await textsBelow(modFolder());
+
+      expect([await commands.build(['Mod'], false, undefined, again.dialog), again.shown(), await textsBelow(modFolder())]).toEqual([{ landed: [landedOf('Mod')], refused: [] }, 0, before]);
+    });
+
+    it('leaves the mod folder and its manifest as they were when I cancel it (Build, story 10)', async () => {
+      const { commands } = await aFomodSourceMod([FOMOD], { choices: [] });
+      const before = await instanceHolds();
+
+      const outcome = await commands.build(['Mod'], false, undefined, pagePicking('cancel').dialog);
+
+      expect([outcome, await instanceHolds()]).toEqual([{ landed: [{ ...landedOf('Mod'), failure: 'The build stopped at its step 2: The user cancelled the installer.' }], refused: [] }, before]);
+    });
   });
 
   it('hands the build\'s stop to the step, and leaves the mod folder as it was when stopped during it (stories 10 and 22)', async () => {

@@ -160,8 +160,8 @@ export function mo2Landing(
   };
 
   return {
-    runFomodIn: (folder, choices, { exclude, ignore }, stop) => fomodBuilt(fomodEngine, {
-      folder, choices, inFolder: (path) => pathInFolderOf(path, exclude, EXCLUDED_SUFFIX), ignores: (path) => namesPathOrAbove(ignore, path), stop,
+    runFomodIn: (folder, choices, { exclude, ignore, dialog }, stop) => fomodBuilt(fomodEngine, {
+      folder, choices, dialog, inFolder: (path) => pathInFolderOf(path, exclude, EXCLUDED_SUFFIX), ignores: (path) => namesPathOrAbove(ignore, path), stop,
     }, () => conditionFacts(source)),
     writeInstalledFrom: async (folder, packages, trash) => {
       const [{ name: installationFileName } = { name: undefined }] = packages;

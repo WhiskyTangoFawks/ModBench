@@ -3,7 +3,7 @@
 
 import { basename, join } from 'node:path';
 import { isRefused, type BuildFacts, type BuildMod, type BuildOutcome, type MEditClient, type PluginAddress, type WriteRefused } from '../client';
-import type { InstanceAdapter } from '../instanceAdapter/instanceAdapter';
+import type { FomodDialog, InstanceAdapter } from '../instanceAdapter/instanceAdapter';
 import { exclusionsOfFiles, holdsManifest, isUnderAny, manifestNameOf, writeManifestIn, type BuildFile, type BuildStep, type Manifest, type StepChoice } from '../manifestAdapter/manifestAdapter';
 import { gestureName, phrase, withRemedy, type Message } from '../ports/phrase';
 import { errorMessage } from '../ports/errorMessage';
@@ -35,9 +35,12 @@ export interface SourceModToBuild {
   readonly buildFile: BuildFile;
 }
 
+/** `dialog`: where a fomod step asks for the choices its manifest lacks (source.md, Build, story 25), none where the build
+ *  cannot ask. */
 export interface BuildPass {
   readonly facts: BuildFacts;
   readonly signal?: AbortSignal;
+  readonly dialog?: FomodDialog;
 }
 
 /** A mod that built, as mEdit answers its steps without the files they made. `trashed`: each other file its folder held. */
@@ -122,6 +125,7 @@ const refusedAs = (mod: string, why: string): { readonly refusal: ItemRefusal<st
 interface Ran {
   readonly outcome: ModBuilt;
   readonly made: ReadonlyMap<string, Made>;
+  readonly choices?: readonly StepChoice[];
   readonly failure?: string;
 }
 
@@ -193,12 +197,12 @@ function whyStoppedAfter({ failure, refused, archivesRefused }: StepBuilt, at: n
 
 const stoppedAt = (at: number, why: string): string => `The build stopped at its step ${at + 1}: ${clause(why)}.`;
 
-// source.md, Build, stories 3, 22 and 24. Each file the fomod step lands is made as the file it copies was; `ignored`: each
-// it left unwritten, as mEdit's steps answer them.
+// source.md, Build, stories 3, 22, 24 and 25. Each file the fomod step lands is made as the file it copies was; `ignored`:
+// each it left unwritten, as mEdit's steps answer them; `choices`: what the installer took, which the manifest records.
 async function fomodStepRan(
-  deps: BuildDeps, mod: SourceModToBuild, made: Map<string, Made>, at: number, stop: AbortSignal | undefined,
-): Promise<{ readonly why: string } | { readonly ignored: readonly string[] }> {
-  const run = await deps.adapter.runFomodIn(mod.folder, mod.choices, mod, stop);
+  deps: BuildDeps, mod: SourceModToBuild, made: Map<string, Made>, at: number, { signal: stop, dialog }: BuildPass,
+): Promise<{ readonly why: string } | { readonly ignored: readonly string[]; readonly choices: readonly StepChoice[] }> {
+  const run = await deps.adapter.runFomodIn(mod.folder, mod.choices, { ...mod, dialog }, stop);
   if (stop?.aborted) return { why: `The build was stopped during its step ${at + 1}.` };
   if ('why' in run) return { why: stoppedAt(at, run.why) };
   const landed = [...run.landed].flatMap(([path, source]) => {
@@ -220,7 +224,8 @@ const seenByStepAt = (mod: SourceModToBuild, at: number): SourceModToBuild =>
 async function builtByItsSteps(deps: BuildDeps, mod: SourceModToBuild, pass: BuildPass): Promise<Built | Ran> {
   const made = new Map<string, Made>();
   let outcome: ModBuilt = { mod: mod.name, compiled: [], refused: [], archivesRefused: [] };
-  const ran = (failure?: string): Ran => ({ outcome, made, ...failure === undefined ? {} : { failure } });
+  let choices: readonly StepChoice[] | undefined;
+  const ran = (failure?: string): Ran => ({ outcome, made, ...choices === undefined ? {} : { choices }, ...failure === undefined ? {} : { failure } });
   const runStep = deps.steps.stepRunnerOf(mod, pass.signal);
   for (const [at, step] of mod.buildFile.steps.entries()) {
     if (pass.signal?.aborted) return ran(`The build was stopped before its step ${at + 1}.`);
@@ -233,8 +238,9 @@ async function builtByItsSteps(deps: BuildDeps, mod: SourceModToBuild, pass: Bui
       continue;
     }
     if (step.kind === 'fomod') {
-      const fomod = await fomodStepRan(deps, mod, made, at, pass.signal);
+      const fomod = await fomodStepRan(deps, mod, made, at, pass);
       if ('why' in fomod) return ran(fomod.why);
+      ({ choices } = fomod);
       if (fomod.ignored.length > 0) outcome = { ...outcome, ignored: [...outcome.ignored ?? [], ...fomod.ignored] };
       continue;
     }
@@ -346,7 +352,7 @@ async function builtIn(deps: BuildDeps, mod: SourceModToBuild, built: string, pa
   const ran = await builtByItsSteps(deps, { ...mod, folder: built }, pass);
   if (!('made' in ran)) return ran;
   if (ran.failure !== undefined) return { landed: { ...ran.outcome, failure: ran.failure } };
-  return finished(deps, mod, built, ran);
+  return finished(deps, { ...mod, choices: ran.choices ?? mod.choices }, built, ran);
 }
 
 // A build that does not finish can leave what its steps made in the folder it was built in, so it names that folder.

@@ -6,9 +6,11 @@ import { scriptedDialog } from '../../test/support/surfacingDoubles';
 import { FakeInstance } from '../../test/support/fakeInstance';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { present } from '../../ports/present';
+import { mod } from '../../test/support/indexedValue';
 import { settled } from '../../test/support/eventually';
 import { FOMOD_READY, FOMOD_STATE, type FomodState } from '../../wire/fomodPage';
 import { STATE, RELEASE, installOnThePage, pagesHanded, handedPage, tab } from './fomodScene';
+import type { FomodDialog } from '../../modCommands/modCommands';
 
 vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
@@ -40,8 +42,17 @@ describe('the FOMOD installer\'s page, in a tab', () => {
     page.show({ ...STATE, current: 1 }, RELEASE);
 
     expect(tab().posted).toEqual([
-      { type: FOMOD_STATE, state: SHOWN }, { type: FOMOD_STATE, state: SHOWN }, { type: FOMOD_STATE, state: { ...SHOWN, current: 1 } },
+      { type: FOMOD_STATE, state: SHOWN, manual: true }, { type: FOMOD_STATE, state: SHOWN, manual: true }, { type: FOMOD_STATE, state: { ...SHOWN, current: 1 }, manual: true },
     ]);
+  });
+  it('offers Manual to an install\'s page, and none to a built mod\'s, whose plain copy records no choices for its build to keep (mods-fomod.md, Steps, story 4)', async () => {
+    const pages: FomodDialog[] = [];
+    const view = modsViewOn({ value: instanceValueFixture({ mods: [mod('ModA')] }), sourceCommands: { build: (_mods, _every, _signal, page) => { pages.push(present(page, 'the page the build was handed')); return Promise.resolve({ landed: [], refused: [] }); } } });
+    await view.run('modbench.mod.build', await view.row('ModA'));
+
+    present(pages[0], 'the build\'s page').show(STATE, RELEASE);
+
+    expect(tab().posted).toEqual([{ type: FOMOD_STATE, state: SHOWN, manual: false }]);
   });
   it('refuses the installer in a modal that names why, and takes Manual only on Manual', async () => {
     const ask = scriptedDialog('Manual', undefined);

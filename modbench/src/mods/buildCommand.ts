@@ -4,6 +4,8 @@ import type { Instance } from '../instanceLoader/instance';
 import { runWritingGesture } from '../drivingLib/writingGesture';
 import { registerAgentGesture, reportPartial, type AgentGesture, type GestureResult, type PartialFailure } from '../drivingLib/agentGesture';
 import { isClickedRow } from '../drivingLib/gestureEntry';
+import type { FomodDialog } from '../modCommands/modCommands';
+import type { Progress } from '../drivingLib/pausableProgress';
 import type { Reporter } from '../ports/reporter';
 import type { SourceBuildOutcome as BuildOutcome } from '../sourceCommands/buildSourceMod';
 import type { SourceCommands } from '../sourceCommands/sourceCommands';
@@ -20,6 +22,8 @@ export interface BuildDeps {
   sourceModNames: () => Iterable<string>;
   /** The Plugins view's id, whose bar a gesture from a plugin row runs under. */
   pluginsView: string;
+  /** The page a build of one mod asks for its FOMOD choices on. */
+  fomodDialog: (progress: Progress) => FomodDialog;
 }
 
 export type Built = GestureResult<BuildOutcome['landed'][number], string>;
@@ -30,11 +34,11 @@ export function registerBuildCommand(deps: BuildDeps, paletteSelection: () => re
     fromView: async (entry) => {
       const targets = targetsOf(entry.selection, deps.modOfOrigin);
       const named = entry.clicked !== undefined || targets.mods.length > 0 || targets.refusedRows.length > 0;
-      if (named) return { ...targets, invokedFrom: viewOf(entry.selection, deps.pluginsView), everySource: false };
+      if (named) return { ...targets, invokedFrom: viewOf(entry.selection, deps.pluginsView), everySource: false, asksFomod: targets.mods.length === 1 };
       const mods = await pickSourceMods(deps.sourceModNames());
-      return mods === undefined ? undefined : { mods, refusedRows: [], invokedFrom: MODS_KEY_ARGS.view, everySource: false };
+      return mods === undefined ? undefined : { mods, refusedRows: [], invokedFrom: MODS_KEY_ARGS.view, everySource: false, asksFomod: mods.length === 1 };
     },
-    fromAgent: ({ argument, signal }) => ({ ...givenByAgent(argument), everySource: argument.length === 0, signal }),
+    fromAgent: ({ argument, signal }) => ({ ...givenByAgent(argument), everySource: argument.length === 0, asksFomod: false, signal }),
     run: (given) => buildMods(deps, given),
     report: (result) => reportBuildResult(deps.reporter, result),
   };
@@ -50,14 +54,16 @@ async function pickSourceMods(sourceModNames: Iterable<string>): Promise<string[
 
 interface BuildGiven extends ModsGiven {
   readonly everySource: boolean;
+  /** source.md, Build, story 25: only a build of one mod from a gesture can ask for its FOMOD choices. */
+  readonly asksFomod: boolean;
   readonly signal?: AbortSignal;
 }
 
-async function buildMods(deps: BuildDeps, { mods, refusedRows, invokedFrom, everySource, signal }: BuildGiven): Promise<Built> {
+async function buildMods(deps: BuildDeps, { mods, refusedRows, invokedFrom, everySource, asksFomod, signal }: BuildGiven): Promise<Built> {
   const { commands, instance } = deps;
   if (mods.length === 0 && !everySource) return { applied: true, outcome: { landed: [], refused: refusedRows } };
-  return runWritingGesture('modbench.mod.build', invokedFrom, instance, async (): Promise<Built> => {
-    const outcome = await commands.build(mods, everySource, signal);
+  return runWritingGesture('modbench.mod.build', invokedFrom, instance, async (progress): Promise<Built> => {
+    const outcome = await commands.build(mods, everySource, signal, asksFomod ? deps.fomodDialog(progress) : undefined);
     if (isRefused(outcome)) return { applied: false, refusal: outcome.message };
     return {
       applied: true,

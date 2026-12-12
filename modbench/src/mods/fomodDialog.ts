@@ -11,8 +11,8 @@ import { WEBVIEW_SCRIPTS } from '../wire/webviewPages';
 const INSTALL_ANYWAY = 'Install anyway';
 const MANUAL = 'Manual';
 
-/** A page for one install. Closing its tab is Cancel. */
-export function fomodDialog(extensionUri: vscode.Uri, ask: AskQuestion, progress: Progress): FomodDialog {
+/** A page for one install, or one build, which offers no Manual (mods-fomod.md, Steps, story 4). Closing its tab is Cancel. */
+export function fomodDialog(extensionUri: vscode.Uri, ask: AskQuestion, progress: Progress, { manual }: { readonly manual: boolean }): FomodDialog {
   let panel: vscode.WebviewPanel | undefined;
   let moved: (move: FomodMove) => void = () => undefined;
   let latest: FomodState<ReleaseImage> | undefined;
@@ -26,7 +26,7 @@ export function fomodDialog(extensionUri: vscode.Uri, ask: AskQuestion, progress
     const { webview } = panel;
     const folder = release;
     const state = withImages(latest, (image) => (image === undefined ? '' : webview.asWebviewUri(vscode.Uri.joinPath(folder, ...image.path.split('/'))).toString()));
-    void webview.postMessage({ type: FOMOD_STATE, state });
+    void webview.postMessage({ type: FOMOD_STATE, state, manual });
   };
 
   const open = (module: string, imagesFolder: vscode.Uri): vscode.WebviewPanel => {
