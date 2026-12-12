@@ -20,7 +20,7 @@ const upTo = (length: number): string[] =>
   length === 0 ? [''] : [...upTo(length - 1), ...upTo(length - 1).filter((path) => path.length === length - 1).flatMap((path) => PATH_CHARACTERS.map((next) => path + next))];
 
 const takes = (folder: string, path: string): Promise<boolean> =>
-  manifestFileFor(folder, { packages: [], exclude: [], ignore: [], flags: new Map(), files: new Map([[path, 'AAAAAAAAAAA=']]) }).then(() => true, () => false);
+  manifestFileFor(folder, { packages: [], exclude: [], choices: [], ignore: [], flags: new Map(), files: new Map([[path, 'AAAAAAAAAAA=']]) }).then(() => true, () => false);
 
 it('takes a manifest naming a path in the folder by the pattern the manifest schema states, and refuses one naming any other', async () => {
   const pattern = schemaPath();

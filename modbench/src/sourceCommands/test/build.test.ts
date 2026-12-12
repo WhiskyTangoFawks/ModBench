@@ -86,8 +86,8 @@ describe('sourceCommands build', () => {
     ]);
   });
 
-  it('keeps each exclusion the manifest records whose file the folder does not hold (mods.md, A source mod, story 2)', async () => {
-    const recording: Manifest = { packages: [{ kind: 'repository', name: 'ModA' }], exclude: ['docs'], ignore: [], flags: new Map(), files: new Map([['docs/readme.txt', 'AAAAAAAAAAA=']]) };
+  it('keeps each exclusion the manifest records whose file the folder does not hold (mods.md, A built mod, story 2)', async () => {
+    const recording: Manifest = { packages: [{ kind: 'repository', name: 'ModA' }], exclude: ['docs'], choices: [], ignore: [], flags: new Map(), files: new Map([['docs/readme.txt', 'AAAAAAAAAAA=']]) };
     await writeManifestIn(folderOf('ModA'), recording);
     const client = new InMemoryMEditClient();
     buildingEach(client);
@@ -377,7 +377,7 @@ describe('sourceCommands build, in mod order', () => {
 
   it('leaves the folder and its manifest as they were, sending nothing to the trash, when its last step refuses a plugin, naming it (source.md, Build, stories 8, 9 and 10)', async () => {
     const files = new Map([['A.esp', 'AAAAAAAAAAA='], ['B.esp', 'BBBBBBBBBBA=']]);
-    const before: Manifest = { packages: [{ kind: 'repository', name: 'ModA' }], exclude: [], ignore: [], flags: new Map(), files };
+    const before: Manifest = { packages: [{ kind: 'repository', name: 'ModA' }], exclude: [], choices: [], ignore: [], flags: new Map(), files };
     await writeManifestIn(folderOf('ModA'), before);
     const fake = fakeInstanceAdapter(readingFixture({ modFolders: modFoldersIn(join(folders.root, 'mods'), 'ModA'), sourceModFolders: repositoriesOf(folders.sources) }), {
       folderFiles: new Map([[folderOf('ModA'), ['B.esp']]]), hashes: new Map([[join(folderOf('ModA'), 'B.esp'), { size: 1, hash: 'BBBBBBBBBBA=' }]]),
@@ -847,7 +847,7 @@ describe('build over an instance on disk', () => {
     await build();
 
     expect(await recorded()).toEqual({
-      packages: [REPOSITORY], exclude: [], ignore: [], flags: new Map(),
+      packages: [REPOSITORY], exclude: [], choices: [], ignore: [], flags: new Map(),
       files: new Map([['b.nif', 'OZFIfvr0kjo='], ['Mod.esp', 'QnTauWK5/T8='], ['textures/c.dds', 'RNWYjJS3keA=']]),
     });
     expect(await status()).toMatchObject({ differing: [], namedByNoLine: [], gone: [], notInPackage: [], otherBytes: [], noHost: ["repository 'Mod'"] });
@@ -1023,7 +1023,7 @@ describe('build over an instance on disk', () => {
     ['a file its manifest ignores', 'logs/run.log', ['logs']],
   ])('keeps %s as it is when the build ends, though written while it ran, and sends none of it to the trash (source.md, Build, story 20; The manifest, story 11)', async (_, path, ignore) => {
     const { build, inTrash } = await aSourceMod(WITH_STEP, MADE, () => put(`mods/Mod/${path}`, 'written while it built'));
-    await writeManifestIn(modFolder(), { packages: [REPOSITORY], exclude: [], ignore, flags: new Map(), files: new Map() });
+    await writeManifestIn(modFolder(), { packages: [REPOSITORY], exclude: [], choices: [], ignore, flags: new Map(), files: new Map() });
 
     await build();
 
@@ -1114,7 +1114,7 @@ describe('build over an instance on disk', () => {
 
   it('keeps in the folder a file its manifest ignores, neither named as gone nor recorded, and keeps the ignore (The manifest, story 11)', async () => {
     const { build, status, recorded, sent } = await aSourceMod();
-    await writeManifestIn(join(onDisk.root, 'mods', 'Mod'), { packages: [REPOSITORY], exclude: [], ignore: ['F4SE/Plugins/Game.mem', 'logs'], flags: new Map(), files: new Map() });
+    await writeManifestIn(join(onDisk.root, 'mods', 'Mod'), { packages: [REPOSITORY], exclude: [], choices: [], ignore: ['F4SE/Plugins/Game.mem', 'logs'], flags: new Map(), files: new Map() });
     await put('mods/Mod/F4SE/Plugins/Game.mem', 'the game wrote this');
     await put('mods/Mod/logs/run.log', 'a run');
     await put('mods/Mod/mine.txt', 'mine');
@@ -1127,9 +1127,19 @@ describe('build over an instance on disk', () => {
     expect(await status()).toMatchObject({ differing: [], namedByNoLine: [], ignored: ['F4SE/Plugins/Game.mem', 'logs/run.log'] });
   });
 
+  it('keeps the FOMOD choices its manifest records, so the next build keeps them (mods.md, A built mod, story 2)', async () => {
+    const { build, recorded } = await aSourceMod();
+    const choices = [{ step: 'Textures', groups: [{ group: 'Size', options: ['4K'] }] }, { step: 'Armor', groups: [{ group: 'Style', options: ['Clean', 'Dirty'] }] }];
+    await writeManifestIn(join(onDisk.root, 'mods', 'Mod'), { packages: [REPOSITORY], exclude: [], choices, ignore: [], flags: new Map(), files: new Map() });
+
+    const outcome = await build();
+
+    expect([outcome, (await recorded())?.choices, pathsIn(await recorded())]).toEqual([{ landed: [landedOf('Mod')], refused: [] }, choices, ['Mod.esp', 'b.nif', 'textures/c.dds']]);
+  });
+
   it('records no line for a file a step makes at a path its manifest ignores, and still lands (The manifest, story 11)', async () => {
     const { build, recorded } = await aSourceMod({}, [...MADE, 'logs/run.log']);
-    await writeManifestIn(join(onDisk.root, 'mods', 'Mod'), { packages: [REPOSITORY], exclude: [], ignore: ['logs'], flags: new Map(), files: new Map() });
+    await writeManifestIn(join(onDisk.root, 'mods', 'Mod'), { packages: [REPOSITORY], exclude: [], choices: [], ignore: ['logs'], flags: new Map(), files: new Map() });
 
     const outcome = await build();
 
@@ -1139,7 +1149,7 @@ describe('build over an instance on disk', () => {
 
   it('records by its path alone each file a command step makes, and neither records nor names as gone one at a path its manifest ignores (source.md, Build, story 3)', async () => {
     const { build, recorded } = await aSourceMod({ steps: [COMPILE_MOD, STEP] }, MADE, async (folder) => { await putIn(folder, 'made.dds', 'made'); await putIn(folder, 'logs/run.log', 'the program wrote this'); });
-    await writeManifestIn(join(onDisk.root, 'mods', 'Mod'), { packages: [REPOSITORY], exclude: [], ignore: ['logs'], flags: new Map(), files: new Map() });
+    await writeManifestIn(join(onDisk.root, 'mods', 'Mod'), { packages: [REPOSITORY], exclude: [], choices: [], ignore: ['logs'], flags: new Map(), files: new Map() });
     await put('mods/Mod/logs/old.log', 'mine');
 
     const outcome = await build();
@@ -1182,7 +1192,7 @@ describe('build over an instance on disk', () => {
 
   it('records one line for a file a step now makes, though its last manifest recorded its bytes', async () => {
     const { build, recorded } = await aSourceMod(WITH_STEP, MADE, async (folder) => { await putIn(folder, 'Mod - Main.ba2', 'made'); });
-    await writeManifestIn(join(onDisk.root, 'mods', 'Mod'), { packages: [REPOSITORY], exclude: [], ignore: [], flags: new Map(), files: new Map([['Mod - Main.ba2', 'QnTauWK5/T8=']]) });
+    await writeManifestIn(join(onDisk.root, 'mods', 'Mod'), { packages: [REPOSITORY], exclude: [], choices: [], ignore: [], flags: new Map(), files: new Map([['Mod - Main.ba2', 'QnTauWK5/T8=']]) });
 
     await build();
 
@@ -1264,7 +1274,7 @@ describe('a mod installed from an installation file, then decompiled and committ
     expect(await adapter.install({ kind: 'archive', path: join(onDisk.root, 'downloads', 'Mod.7z') }, { kind: 'new', name: 'Mod' }, trashFake().trash))
       .toEqual({ landed: true });
     await adapter.writeInstalledFrom(join(onDisk.root, 'mods', 'Mod'), [{ name: 'Mod.7z' }], trashFake().trash);
-    if (ignore.length > 0) await writeManifestIn(join(onDisk.root, 'mods', 'Mod'), { packages: [], exclude: [], ignore, flags: new Map(), files: new Map() });
+    if (ignore.length > 0) await writeManifestIn(join(onDisk.root, 'mods', 'Mod'), { packages: [], exclude: [], choices: [], ignore, flags: new Map(), files: new Map() });
     for (const path of ignore) await put(`mods/Mod/${path}`, 'the game wrote this');
     await leftAlone(adapter);
     const client = new InMemoryMEditClient();
@@ -1329,7 +1339,7 @@ describe('a mod installed from an installation file, then decompiled and committ
       const hash = await adapter.originFileHash(join(onDisk.root, 'mods', 'Mod', 'extra.txt'));
       assert(hash.kind === 'read');
       await writeManifestIn(join(onDisk.root, 'mods', 'Mod'), {
-        packages: [{ kind: 'installationFile', name: 'Gone.7z', size: 1, hash: 'GGGGGGGGGGA=' }], exclude: [], ignore: [], flags: new Map(),
+        packages: [{ kind: 'installationFile', name: 'Gone.7z', size: 1, hash: 'GGGGGGGGGGA=' }], exclude: [], choices: [], ignore: [], flags: new Map(),
         files: new Map([['extra.txt', hash.answer.hash]]),
       });
     });

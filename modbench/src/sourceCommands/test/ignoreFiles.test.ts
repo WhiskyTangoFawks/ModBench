@@ -16,7 +16,7 @@ type FileToIgnore = Parameters<ReturnType<typeof instanceRepositoryCommands>['ig
 
 const HA = 'AAAAAAAAAAA=';
 const HB = 'BBBBBBBBBBA=';
-const EMPTY: Manifest = { packages: [], exclude: [], ignore: [], flags: new Map(), files: new Map() };
+const EMPTY: Manifest = { packages: [], exclude: [], choices: [], ignore: [], flags: new Map(), files: new Map() };
 const MEM = 'F4SE/Plugins/BetterConsole.mem';
 
 let root: string;

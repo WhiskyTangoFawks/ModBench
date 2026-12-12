@@ -179,6 +179,7 @@ function laidOver(held: Manifest | undefined, added: Manifest): Manifest {
   return {
     packages: [...held.packages, ...added.packages.filter((pkg) => !heldKeys.has(packageKey(pkg)))],
     exclude: [...new Set([...held.exclude, ...added.exclude])],
+    choices: [],
     ignore: added.ignore,
     flags: new Map([...[...held.flags].filter(([path]) => !added.files.has(path)), ...added.flags]),
     files: new Map([...held.files, ...added.files]),

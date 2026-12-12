@@ -340,7 +340,7 @@ async function sourceFolderRestored(
 
 const NO_FILES: FolderValue = { files: new Map(), exclude: [], ignoresCase: false };
 
-// ADR-0006: what the build makes comes back as the build makes it, with the exclusions the manifest records.
+// ADR-0006: what the build makes comes back as the build makes it, with the exclusions and FOMOD choices the manifest records.
 async function rebuilt(pass: Pass, mod: string, folder: string, sourceFolder: string, manifest: Manifest, pinned: Submodule | undefined): Promise<Answer> {
   const { adapter, client, steps, trash } = pass.deps;
   const cloned = pinned === undefined ? {} : await clonedAtThePin(pass, pinned);
@@ -352,7 +352,7 @@ async function rebuilt(pass: Pass, mod: string, folder: string, sourceFolder: st
   const { buildFile } = held;
   const before = await hashesIn(adapter, folder);
   const exclude = exclusionsOf(manifest, NO_FILES);
-  const outcome = await buildSourceMod({ client, adapter, steps, trash }, { name: mod, folder, exclude, ignore: manifest.ignore, sourceFolder, buildFile }, pass.build);
+  const outcome = await buildSourceMod({ client, adapter, steps, trash }, { name: mod, folder, exclude, choices: manifest.choices, ignore: manifest.ignore, sourceFolder, buildFile }, pass.build);
   if (isRefused(outcome)) return { refusal: `was not built: ${outcome.message.replace(/\.$/, '')}.` };
   if ('refusal' in outcome) return { refusal: outcome.refusal.reason };
   const built = outcome.landed;

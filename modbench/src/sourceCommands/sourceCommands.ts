@@ -67,14 +67,14 @@ async function whyNoRepositoryBuilds(adapter: Adapter, mod: string, modFolder: s
   return 'refused' in buildFile ? `was not built: ${buildFile.refused}.` : `its ${BUILD_FILE} is not staged in the instance repository: stage it.`;
 }
 
-// mods.md, A source mod, story 2: the build keeps the exclusions the folder holds, and those its manifest records, and the
-// paths its manifest ignores (instance-repository.md, The manifest, story 11).
-async function keptByBuildIn(adapter: Adapter, folder: string): Promise<{ exclude: readonly string[]; ignore: readonly string[] } | { readonly reason: string }> {
+// mods.md, A built mod, story 2: the build keeps the exclusions the folder holds, and those and the FOMOD choices its
+// manifest records, and the paths its manifest ignores (instance-repository.md, The manifest, story 11).
+async function keptByBuildIn(adapter: Adapter, folder: string): Promise<Pick<SourceModToBuild, 'exclude' | 'choices' | 'ignore'> | { readonly reason: string }> {
   try {
     const held = await manifestIn(folder);
     if (held !== undefined && 'refused' in held && !('olderFormat' in held)) return { reason: `was not built: ${held.refused}.` };
     const manifest = held !== undefined && 'manifest' in held ? held.manifest : undefined;
-    return { exclude: exclusionsOf(manifest, await adapter.folderValue(folder)), ignore: manifest?.ignore ?? [] };
+    return { exclude: exclusionsOf(manifest, await adapter.folderValue(folder)), choices: manifest?.choices ?? [], ignore: manifest?.ignore ?? [] };
   } catch (err) {
     return { reason: `was not built: its folder could not be read: ${errorMessage(err)}.` };
   }

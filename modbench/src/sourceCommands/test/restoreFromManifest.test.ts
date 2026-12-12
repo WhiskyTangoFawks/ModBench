@@ -9,7 +9,7 @@ vi.mock('vscode', () => fakeVscodeModule());
 
 import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import type { FileRead, FoundGameFolder, GameFolder, HashedFile, InstallationFile, InstanceReading } from '../../instanceAdapter/instanceAdapter';
-import { writeManifestIn, type Manifest, type ManifestPackage } from '../../manifestAdapter/manifestAdapter';
+import { manifestIn, writeManifestIn, type Manifest, type StepChoice, type ManifestPackage } from '../../manifestAdapter/manifestAdapter';
 import { buildFileOf, writeBuildFile } from '../../test/support/buildFiles';
 import type { Nexus } from '../../nexus/nexus';
 import { answeringFrom, FILE_78, nexusAnswering, nexusServing, servingFile78 } from '../../test/support/nexusDouble';
@@ -32,7 +32,7 @@ const HB = 'BBBBBBBBBBA=';
 const HC = 'CCCCCCCCCCA=';
 const EDITED = 'EEEEEEEEEEA=';
 const PACK = 'PPPPPPPPPPA=';
-const EMPTY: Manifest = { packages: [], exclude: [], ignore: [], flags: new Map(), files: new Map() };
+const EMPTY: Manifest = { packages: [], exclude: [], choices: [], ignore: [], flags: new Map(), files: new Map() };
 const MOD_7Z = { kind: 'installationFile', name: 'ModA.7z', size: 10, hash: PACK } as const;
 const DOWNLOADED: InstallationFile = {
   path: '/downloads/ModA.7z', size: 10, hash: PACK, entries: [{ path: 'a.nif', hash: HA }, { path: 'b.nif', hash: HB }, { path: 'Data/c.nif', hash: HC }],
@@ -481,14 +481,14 @@ describe('restore from manifest', () => {
     const BUILT = { mod: 'ModA', compiled: [], refused: [], archivesRefused: [], made: ['a.esp', 'b.nif'] };
     const BUILT_AND_SWAPPED = ['build', 'beginOwnWrite', 'endOwnWrite'];
 
-    async function sourceMod(answers: InstanceAnswers = {}, exclude: string[] = [], sourceFolderHolds?: { manifest: Manifest; files: Record<string, string>; heldByGit: string[]; modFiles?: Record<string, string> }, ignore: string[] = []) {
+    async function sourceMod(answers: InstanceAnswers = {}, exclude: string[] = [], sourceFolderHolds?: { manifest: Manifest; files: Record<string, string>; heldByGit: string[]; modFiles?: Record<string, string> }, ignore: string[] = [], choices: StepChoice[] = []) {
       await mkdir(source(), { recursive: true });
       await writeBuildFile(source(), buildFileOf());
       if (sourceFolderHolds !== undefined) await writeManifestIn(source(), sourceFolderHolds.manifest);
       const setup = await over({
         foldersOutsideMods: sourceFolderHolds === undefined ? {} : { [source()]: sourceFolderHolds.files },
         files: { ModA: { 'a.esp': EDITED, 'b.nif': HB, 'mine.txt': 'M' } }, sourceFolders: { ModA: source() },
-        manifests: { ModA: { packages: [REPOSITORY], exclude, ignore, flags: new Map(), files: holding({ 'a.esp': HA, 'b.nif': HB, ...sourceFolderHolds?.modFiles }) } },
+        manifests: { ModA: { packages: [REPOSITORY], exclude, choices, ignore, flags: new Map(), files: holding({ 'a.esp': HA, 'b.nif': HB, ...sourceFolderHolds?.modFiles }) } },
         answers: { downloadedFiles: new Map([['ModA.7z', read(DOWNLOADED)]]), pins: new Map([['ModA', pinned()]]), heldByGit: new Map([[source(), sourceFolderHolds?.heldByGit ?? []]]), ...answers },
       });
       setup.client.setCommandResult('cloneSubmodules', { applied: [{ folder: source(), leftDetached: "its branch 'main' is at def" }], refused: [] });
@@ -648,6 +648,15 @@ describe('restore from manifest', () => {
       await restore(['ModA']);
 
       expect(client.calls.find(({ method }) => method === 'build')?.args[0]).toMatchObject([{ name: 'ModA', exclude: ['a.esp'] }]);
+    });
+
+    it('is built keeping the FOMOD choices its manifest records (mods.md, A built mod, story 2)', async () => {
+      const choices = [{ step: 'Textures', groups: [{ group: 'Size', options: ['4K'] }] }];
+      const { restore } = await sourceMod({}, [], undefined, [], choices);
+
+      const outcome = await restore(['ModA']);
+
+      expect([outcome.refused, await manifestIn(folderOf('ModA'))]).toMatchObject([[], { manifest: { choices } }]);
     });
 
     it('is skipped, naming the commit, and not built when its submodule is at another commit', async () => {

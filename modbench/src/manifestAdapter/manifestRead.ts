@@ -3,8 +3,8 @@
 import { isPluginFile } from '../tables/pluginFile';
 import { isUnderAny } from './folderPaths';
 import { isAddress } from './manifestPackages';
-import { MANIFEST_VERSION, type Manifest, type ManifestPackage, type ManifestRead } from './manifest';
-import { arrayOf, isObject, isPathInTheFolder, known as knownIn, objectOf, parsed, required, textOf, unreadable, Unreadable, type Json } from './jsonRead';
+import { MANIFEST_VERSION, type Manifest, type StepChoice, type ManifestPackage, type ManifestRead } from './manifest';
+import { arrayOf, isObject, isPathInTheFolder, known as knownIn, objectOf, parsed, required, stringsOf, textOf, unreadable, Unreadable, type Json } from './jsonRead';
 
 const FILE = 'manifest';
 
@@ -117,7 +117,7 @@ function filesOf(value: unknown, built: boolean): Map<string, string | null> {
   const byFolded = new Map<string, string>();
   for (const [path, hash] of Object.entries(objectOf(FILE, value, 'its files'))) {
     const where = `its file '${path}'`;
-    if (hash === null && !built) throw unreadable(FILE, where, "only a source mod's manifest names a file a step makes");
+    if (hash === null && !built) throw unreadable(FILE, where, "only a built mod's manifest names a file a step makes");
     files.set(pathOf(path), hash === null ? null : matching(hash, HASH, where));
     const other = byFolded.get(path.toLowerCase());
     if (other !== undefined) throw new Unreadable(`its ${FILE} names '${other}' and '${path}', which differ only by case`);
@@ -160,6 +160,23 @@ function flagsOf(value: unknown, files: ReadonlyMap<string, unknown>, repository
   return flags;
 }
 
+function choiceOf(line: unknown, index: number): StepChoice {
+  const where = `step ${index + 1} of its choices`;
+  const members = objectOf(FILE, line, where);
+  exactly(members, ['step', 'groups'], where);
+  const groups = arrayOf(FILE, required(FILE, members, 'groups', where), where).map((group) => {
+    const named = objectOf(FILE, group, where);
+    exactly(named, ['group', 'options'], where);
+    return { group: textOf(FILE, required(FILE, named, 'group', where), where), options: stringsOf(FILE, required(FILE, named, 'options', where), where) };
+  });
+  return { step: textOf(FILE, required(FILE, members, 'step', where), where), groups };
+}
+
+function choicesOf(value: unknown, built: boolean): StepChoice[] {
+  if (!built) throw unreadable(FILE, 'its choices', "only a built mod's manifest records FOMOD choices");
+  return arrayOf(FILE, value, 'its choices').map(choiceOf);
+}
+
 function manifestOf(value: unknown): Manifest {
   if (isObject(value) && !Object.hasOwn(value, 'version')) {
     throw new OlderFormat(`its ${FILE} is in a format before version ${MANIFEST_VERSION}, and Modbench reads only version ${MANIFEST_VERSION}`);
@@ -168,11 +185,13 @@ function manifestOf(value: unknown): Manifest {
   if (root.version !== MANIFEST_VERSION) {
     throw new Unreadable(`its ${FILE} is version ${JSON.stringify(root.version)}, and Modbench reads only version ${MANIFEST_VERSION}`);
   }
-  known(root, undefined, ['version', 'packages', 'exclude', 'ignore', 'flags', 'files']);
+  known(root, undefined, ['version', 'packages', 'exclude', 'choices', 'ignore', 'flags', 'files']);
   const packages = Object.hasOwn(root, 'packages') ? packagesOf(root.packages) : [];
-  const files = Object.hasOwn(root, 'files') ? filesOf(root.files, packages.some(({ kind }) => kind === 'repository')) : new Map<string, string | null>();
+  const built = packages.some(({ kind }) => kind === 'repository');
+  const files = Object.hasOwn(root, 'files') ? filesOf(root.files, built) : new Map<string, string | null>();
   return {
     packages, exclude: Object.hasOwn(root, 'exclude') ? excludeOf(root.exclude, files) : [],
+    choices: Object.hasOwn(root, 'choices') ? choicesOf(root.choices, built) : [],
     ignore: Object.hasOwn(root, 'ignore') ? ignoreOf(root.ignore, files) : [],
     flags: Object.hasOwn(root, 'flags') ? flagsOf(root.flags, files, packages.find(({ kind }) => kind === 'repository')) : new Map(),
     files,
