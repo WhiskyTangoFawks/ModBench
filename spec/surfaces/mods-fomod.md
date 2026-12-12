@@ -1,6 +1,6 @@
 # Mods: the FOMOD installer
 
-The FOMOD installer runs a FOMOD's install steps when install meets one, and lands the files my choices select. Its template is MO2's FOMOD installer ([ADR-0017](../adr/0017-mo2-is-the-reference-for-mod-management.md)); where it departs, [mo2.md](../out-of-scope/mo2.md) says why. It is a page in an editor tab (commands.md, Where surfaces live; mo2.md, divergence 14). What install does around it is in [mods.md](mods.md#what-install-does).
+The FOMOD installer runs a FOMOD's install steps when install meets one, or a build's fomod step asks for one ([source.md](source.md), Build, story 24), and lands the files my choices select. Its template is MO2's FOMOD installer ([ADR-0017](../adr/0017-mo2-is-the-reference-for-mod-management.md)); where it departs, [mo2.md](../out-of-scope/mo2.md) says why. It is a page in an editor tab (commands.md, Where surfaces live; mo2.md, divergence 14). What install does around it is in [mods.md](mods.md#what-install-does).
 
 Each story cites what decides it. A story that cites nothing is owned here.
 
@@ -33,7 +33,7 @@ As a user, I want:
 1. Each group and each option shown and enforced as MO2's installer shows and enforces them. Cites: MO2
 2. The option under the pointer, or with focus, to show its description and image beside the groups, and a click on the image to open it larger. Cites: MO2
 3. Conditions read as MO2 reads them. Cites: MO2; mo2.md, divergences 19 and 20
-4. The installer to open on the choices the install names, and on the author's defaults elsewhere, an upgrade included. Modbench keeps no choices: the manifest records the files, never how the installer chose them. Cites: MO2; ADR-0022; Minimal by default; commands.md, The entry point supplies what it knows
+4. The installer to open on the choices the install names, and on the author's defaults elsewhere, an upgrade included. The manifest keeps what remaking the folder needs: an installed mod's files, and a built mod's choices, since its build runs the installer again (mods.md, A built mod, story 2). Cites: MO2; ADR-0022; Minimal by default; commands.md, The entry point supplies what it knows
 
 ## What Install does
 

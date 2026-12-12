@@ -19,8 +19,8 @@ Modbench writes every manifest (instance-repository.md, Update manifest; source.
 
 - The text is UTF-8, with LF at the end of each line, the last line included.
 - The members of each object follow the schema's order, such as `version`, `packages`, `exclude`, `ignore`, `flags`, `files`. An empty member is left out.
-- Each package, each path in `exclude` and `ignore`, each plugin in `flags` and each file sits on a line of its own. No space sits outside a string, and each string is as `JSON.stringify` writes it.
-- Packages follow the schema's order of kinds. Installation files sort by name, paths by path and flag names by name, all in one order: first with each UTF-16 code unit upper-cased where its upper case is one code unit, then as written, both compared by UTF-16 code unit.
+- Each package, each path in `exclude` and `ignore`, each step in `choices`, each plugin in `flags` and each file sits on a line of its own. No space sits outside a string, and each string is as `JSON.stringify` writes it.
+- Packages follow the schema's order of kinds. Choices follow the installer's order of steps, groups and options. Installation files sort by name, paths by path and flag names by name, all in one order: first with each UTF-16 code unit upper-cased where its upper case is one code unit, then as written, both compared by UTF-16 code unit.
 
 ```json
 {

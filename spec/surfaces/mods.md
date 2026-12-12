@@ -106,9 +106,10 @@ Each publisher tag is an indicator of its own, with the badge its publisher decl
 A built mod's folder is its build's output ([source.md](source.md), Build). As a user, I want:
 
 1. Its row to open into the folder's files as any mod's, since they are what the game gets. The source is in the Explorer and Source Control, and `open source` shows it. Cites: catalog `open source`
-2. Rename, and exclude or include, to be choices of my modlist that the next build keeps. Exclude and include change the folder, never the source. Cites: ADR-0022; Rename mod, story 5
+2. Rename, exclude, include and my FOMOD choices to change the folder, never the source, and the next build to keep them, so two modlists that pin one mod source choose apart. Cites: ADR-0022; Rename mod, story 5
 3. No gesture that changes content the build makes: an edit lands in the source. Cites: ADR-0006; ADR-0007
 4. Uninstall to leave the source, so a build makes the mod again. Cites: source.md, Build, story 7
+5. Reinstall, so I change my FOMOD choices without touching the mod source. Cites: catalog `reinstall`; mo2.md, divergence 30
 
 ## Order and view state
 
@@ -130,7 +131,7 @@ The row menus follow VS Code's groups: open, change, create, source control, cop
 | Where | Items, in order |
 |---|---|
 | Title bar | 1: filter, or clear filter while active. 2: sort direction. Overflow: install… · create empty mod · check for updates, on every mod (I am logged in) · update manifest, on every manifest · restore from manifest…, on every manifest (the instance has a repository). Collapse All last. |
-| Mod menu | inline: open source (a built mod). Menu: open folder · open source (a built mod) · open conflicts · referenced by · view on Nexus (the mod has a Nexus mod ID) · enable or disable · move… · rename… · add publisher tag… (the instance has a publisher) · remove publisher tag… (the row holds a publisher tag) · check for updates (the mod has a Nexus mod ID, and I am logged in) · add separator · create empty mod · install… · version in git… (a mod that is not a built mod) · update manifest (a mod that is not a built mod and whose folder git does not hold whole) · restore from manifest… (the instance has a repository, and git does not hold the mod's whole folder) · copy value · uninstall |
+| Mod menu | inline: open source (a built mod). Menu: open folder · open source (a built mod) · open conflicts · referenced by · view on Nexus (the mod has a Nexus mod ID) · enable or disable · move… · rename… · add publisher tag… (the instance has a publisher) · remove publisher tag… (the row holds a publisher tag) · check for updates (the mod has a Nexus mod ID, and I am logged in) · reinstall… (a built mod whose build file has a fomod step) · add separator · create empty mod · install… · version in git… (a mod that is not a built mod) · update manifest (a mod that is not a built mod and whose folder git does not hold whole) · restore from manifest… (the instance has a repository, and git does not hold the mod's whole folder) · copy value · uninstall |
 | Separator menu | move… · add separator · rename… · check for updates (I am logged in) · update manifest · restore from manifest… (the instance has a repository) · copy value · delete |
 | Overwrite menu | open folder |
 | File menu | open folder · referenced by · compare file (a file in a file order conflict, not the winning copy) · go to mod (a file in a file order conflict) · exclude or include (not in an archive) · ignore or unignore (an instance with a repository, not in an archive) · add publisher tag… (the instance has a publisher whose publisher tags mark paths, not in an archive) · remove publisher tag… (the row holds a publisher tag) · copy value |
