@@ -219,9 +219,8 @@ const UNATTENDED = {
   ended: () => undefined,
 };
 
-// What given choices do where they fall short: `remedy` says what to do about a step they leave unanswered, or a group
-// they leave out where `groupLeftOut` makes it one, unless `page` answers from that step on; `confirmMissing` takes the
-// files the FOMOD names and its release lacks.
+// What given choices do where they fall short: `remedy` for a step, or a group where `groupLeftOut` makes it one, they
+// leave unanswered, unless `page` answers from there on; `confirmMissing` for files the release lacks.
 interface Shortfall {
   readonly remedy: string;
   readonly groupLeftOut: 'picksNone' | 'unanswered';

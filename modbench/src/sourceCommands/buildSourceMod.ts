@@ -197,8 +197,8 @@ function whyStoppedAfter({ failure, refused, archivesRefused }: StepBuilt, at: n
 
 const stoppedAt = (at: number, why: string): string => `The build stopped at its step ${at + 1}: ${clause(why)}.`;
 
-// source.md, Build, stories 3, 22, 24 and 25. Each file the fomod step lands is made as the file it copies was; `ignored`:
-// each it left unwritten, as mEdit's steps answer them; `choices`: what the installer took, which the manifest records.
+// source.md, Build, stories 3, 22, 24 and 25. Each file the fomod step lands is made as the file it copies was; `ignored`
+// answers as mEdit's steps do, and `choices` is what the manifest records.
 async function fomodStepRan(
   deps: BuildDeps, mod: SourceModToBuild, made: Map<string, Made>, at: number, { signal: stop, dialog }: BuildPass,
 ): Promise<{ readonly why: string } | { readonly ignored: readonly string[]; readonly choices: readonly StepChoice[] }> {

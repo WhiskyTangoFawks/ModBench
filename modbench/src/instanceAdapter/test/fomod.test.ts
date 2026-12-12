@@ -491,7 +491,6 @@ describe('the FOMOD installer', () => {
   const INSTALL: FomodMove = { kind: 'continue', forward: true, stepId: 0 };
   const CANCEL: FomodMove = { kind: 'cancel' };
 
-  // A page that answers each state it is shown with the next of `replies`, the last again, and records what it was asked.
   function repliedBy(replies: readonly Reply[], { confirms = true, onShow = () => undefined }: { confirms?: boolean; onShow?: (shownRoot: string) => void } = {}): { page: Page; dialog: FomodDialog } {
     const page: Page = { states: [], confirmed: [], asking: [], closed: 0 };
     let handler: ((move: FomodMove) => void) | undefined;
