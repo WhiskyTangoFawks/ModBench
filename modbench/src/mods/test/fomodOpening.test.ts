@@ -45,7 +45,7 @@ describe('the FOMOD installer\'s page, in a tab', () => {
       { type: FOMOD_STATE, state: SHOWN, manual: true }, { type: FOMOD_STATE, state: SHOWN, manual: true }, { type: FOMOD_STATE, state: { ...SHOWN, current: 1 }, manual: true },
     ]);
   });
-  it('offers Manual to an install\'s page, and none to a built mod\'s, whose plain copy records no choices for its build to keep (mods-fomod.md, Steps, story 4)', async () => {
+  it('offers a built mod\'s page no Manual, since a plain copy records no choices for its build to keep (mods-fomod.md, Steps, story 4)', async () => {
     const pages: FomodDialog[] = [];
     const view = modsViewOn({ value: instanceValueFixture({ mods: [mod('ModA')] }), sourceCommands: { build: (_mods, _every, _signal, page) => { pages.push(present(page, 'the page the build was handed')); return Promise.resolve({ landed: [], refused: [] }); } } });
     await view.run('modbench.mod.build', await view.row('ModA'));

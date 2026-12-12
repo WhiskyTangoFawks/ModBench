@@ -918,7 +918,7 @@ describe('the FOMOD installer', () => {
         ]);
       });
 
-      it('shows no page when the choices answer every step, or the FOMOD shows no step', async () => {
+      it('shows no page when the recorded choices answer every step it shows', async () => {
         await release(TWO_STEPS, TWO_STEPS_FILES);
         const { page, dialog } = repliedBy([CONTINUE_ON(0)]);
 
