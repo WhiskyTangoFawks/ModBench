@@ -989,8 +989,11 @@ export interface InstanceAdapter extends DataFileReads {
    *  upgrade replaces or removes. Rejects with why: a new folder goes; an upgrade stays. */
   install(installed: InstallPackage, target: InstallTarget, trash: MoveToTrash, fomod?: FomodAnswer): Promise<InstallOutcome>;
   /** Makes `folder`, a build's, hold only what the FOMOD at its root installs for `choices`, each file where the folder
-   *  holds it while `exclude` names the paths the modlist excludes, until `stop`; or answers why not. */
-  runFomodIn(folder: string, choices: readonly FomodStepChoice[], exclude: readonly string[], stop?: AbortSignal): Promise<{ readonly landed: FomodCopies } | { readonly why: string }>;
+   *  holds it while `exclude` names the paths the modlist excludes and none at a path `ignore` names, until `stop`; or
+   *  answers why not. `ignored`: each file it left unwritten, by the path in the folder it would have landed at. */
+  runFomodIn(
+    folder: string, choices: readonly FomodStepChoice[], paths: { readonly exclude: readonly string[]; readonly ignore: readonly string[] }, stop?: AbortSignal,
+  ): Promise<{ readonly landed: FomodCopies; readonly ignored: readonly string[] } | { readonly why: string }>;
   /** Writes the metadata of the mod in `folder` from its packages: the first is the installation file, every one's Nexus mod and
    *  file are recorded, and the version is the newest the packages name. Other values stay. */
   writeInstalledFrom(folder: string, packages: readonly InstalledPackage[], trash: MoveToTrash): Promise<void>;

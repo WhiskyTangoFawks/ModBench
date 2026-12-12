@@ -11,7 +11,7 @@ import { trashAll, type MoveToTrash } from '../../ports/trash';
 import { fileInFolder, type InstallPackage, type InstallTarget, InstanceAdapter, type ModFolder } from '../instanceAdapter';
 import { isManifestPath } from '../../repositoriesLib/manifestPath';
 import { EXCLUDED_SUFFIX, modMetaFileIn, modsDir, stagingPrefix } from './layout';
-import { pathInFolderOf } from '../excludedPaths';
+import { namesPathOrAbove, pathInFolderOf } from '../excludedPaths';
 import { errnoCode } from '../../ports/errno';
 import { errorMessage } from '../../ports/errorMessage';
 import { shortNameOfRelease } from '../../tables/gamePaths';
@@ -160,8 +160,9 @@ export function mo2Landing(
   };
 
   return {
-    runFomodIn: (folder, choices, exclude, stop) =>
-      fomodBuilt(fomodEngine, { folder, choices, inFolder: (path) => pathInFolderOf(path, exclude, EXCLUDED_SUFFIX), stop }, () => conditionFacts(source)),
+    runFomodIn: (folder, choices, { exclude, ignore }, stop) => fomodBuilt(fomodEngine, {
+      folder, choices, inFolder: (path) => pathInFolderOf(path, exclude, EXCLUDED_SUFFIX), ignores: (path) => namesPathOrAbove(ignore, path), stop,
+    }, () => conditionFacts(source)),
     writeInstalledFrom: async (folder, packages, trash) => {
       const [{ name: installationFileName } = { name: undefined }] = packages;
       if (installationFileName === undefined) return;

@@ -30,20 +30,27 @@ export interface FomodEngine {
   readonly log: Log;
 }
 
-// `inFolder`: the path the folder it lands in holds a file at, by the file's own path.
+// `inFolder`: the path the folder it lands in holds a file at, by the file's own path; `ignores`: whether it lands none there.
 interface FomodInstall {
   readonly root: string;
   readonly into: string;
   readonly facts: ConditionFacts;
   readonly driver: Driver;
   readonly inFolder: (path: string) => string;
+  readonly ignores: (path: string) => boolean;
   readonly stop?: AbortSignal;
+}
+
+// Each file copied, and each left unwritten where `ignores` holds, by the path in the folder.
+interface Landed {
+  readonly copies: FomodCopies;
+  readonly ignored: readonly string[];
 }
 
 type Stopped = { readonly kind: 'manual' } | { readonly kind: 'cancelled' };
 
 type FomodInstalled =
-  | { readonly kind: 'installer'; readonly fomod: Extract<FomodLanded, { readonly kind: 'installer' }>; readonly copies: FomodCopies }
+  | { readonly kind: 'installer'; readonly fomod: Extract<FomodLanded, { readonly kind: 'installer' }>; readonly landed: Landed }
   | Stopped
   | { readonly kind: 'unreadable' | 'refused'; readonly why: string };
 
@@ -452,40 +459,46 @@ const isOutside = (folder: string, path: string): boolean => {
 };
 
 async function land(
-  root: string, files: readonly string[], into: string, instructions: readonly types.InstallInstruction[], inFolder: (path: string) => string,
-): Promise<FomodCopies> {
+  root: string, files: readonly string[], into: string, instructions: readonly types.InstallInstruction[], { inFolder, ignores }: Pick<FomodInstall, 'inFolder' | 'ignores'>,
+): Promise<Landed> {
   const sources = new Map(files.map((file) => [keyOf(file), file]));
   const spelled = new Map<string, string>();
-  const destinationOf = (path: string): string => {
+  const ownPathOf = (path: string): string => {
     let at = '';
     for (const segment of path.split(/[\\/]/).filter((part) => part !== '')) {
       const asNamed = at === '' ? segment : `${at}/${segment}`;
       at = spelled.get(keyOf(asNamed)) ?? asNamed;
       spelled.set(keyOf(asNamed), at);
     }
-    return inFolder(at);
+    return at;
   };
   const placed = instructions.filter(({ type }) => type === 'mkdir' || type === 'copy')
     .sort((a, b) => Number(a.priority) - Number(b.priority))
     .map((instruction) => {
-      const at = destinationOf(instruction.destination);
-      return { ...instruction, at, to: join(into, at) };
+      const own = ownPathOf(instruction.destination);
+      const at = inFolder(own);
+      return { ...instruction, at, to: join(into, at), ignored: ignores(own) };
     });
   const outside = placed.filter(({ to }) => isOutside(into, to)).map(({ destination }) => slashed(destination));
   if (outside.length > 0) throw new Error(`The FOMOD installs to ${quoted(outside)}, outside the mod's folder.`);
-  for (const { to } of placed.filter(({ type }) => type === 'mkdir')) await ensureDir(to);
-  const landed = new Map<string, string>();
-  for (const { source, at, to } of placed.filter(({ type }) => type === 'copy')) {
+  for (const { to } of placed.filter(({ type, ignored }) => type === 'mkdir' && !ignored)) await ensureDir(to);
+  const copies = new Map<string, string>();
+  const ignored: string[] = [];
+  for (const { source, at, to, ignored: unwritten } of placed.filter(({ type }) => type === 'copy')) {
     const from = sources.get(keyOf(source));
     if (from === undefined) throw new Error(`The FOMOD installs "${source}", which its archive does not hold`);
+    if (unwritten) {
+      ignored.push(at);
+      continue;
+    }
     await ensureDir(dirname(to));
     await copyTree(join(root, from), to);
-    landed.set(at, from);
+    copies.set(at, from);
   }
-  return landed;
+  return { copies, ignored };
 }
 
-async function installFomod(engine: FomodEngine, { root, into, facts, driver, inFolder, stop }: FomodInstall): Promise<FomodInstalled> {
+async function installFomod(engine: FomodEngine, { root, into, facts, driver, stop, ...placing }: FomodInstall): Promise<FomodInstalled> {
   const files = await filesUnder(root);
   await driver.released({ root, files });
   const script = await scriptFolder(root, files);
@@ -505,9 +518,9 @@ async function installFomod(engine: FomodEngine, { root, into, facts, driver, in
   const missing = errors.flatMap(({ missing: each }) => (each === undefined ? [] : [slashed(each)]));
   const finished = driver.ended() ?? (missing.length > 0 && !(await driver.confirmMissing(missing)) ? { kind: 'cancelled' as const } : undefined);
   if (finished !== undefined) return finished;
-  const copies = await land(root, files, into, instructions, inFolder);
+  const landed = await land(root, files, into, instructions, placing);
   const notes = errors.flatMap(({ source, missing: each }) => (each === undefined ? [source] : []));
-  return { kind: 'installer', fomod: { kind: 'installer', missing, notes, ...(unused.length > 0 && { unused }) }, copies };
+  return { kind: 'installer', fomod: { kind: 'installer', missing, notes, ...(unused.length > 0 && { unused }) }, landed };
 }
 
 // An agent's choices pick nothing in a group they leave out, and land without the files the release lacks when it asks.
@@ -558,7 +571,7 @@ export async function fomodLanding(
   if (answer === undefined) return refused('no choices were given for its steps');
   const into = await makeTempDir(ownTempPrefix(release.root, 'fomod'));
   try {
-    const installed = await installFomod(engine, { root: release.root, into, facts: await facts(), driver: driverFor(answer), inFolder: (path) => path });
+    const installed = await installFomod(engine, { root: release.root, into, facts: await facts(), driver: driverFor(answer), inFolder: (path) => path, ignores: () => false });
     if (installed.kind === 'installer') return { kind: 'landing', root: into, fomod: installed.fomod };
     await remove(into);
     if (installed.kind === 'cancelled') return installed;
@@ -578,15 +591,16 @@ function buildRunOf(installed: FomodInstalled): BuildRun {
     case 'refused': return { why: installed.why };
     case 'installer': {
       const { notes } = installed.fomod;
-      return notes.length > 0 ? { why: `The FOMOD's installer says: ${notes.join('; ')}` } : { landed: installed.copies };
+      return notes.length > 0 ? { why: `The FOMOD's installer says: ${notes.join('; ')}` } : { landed: installed.landed.copies, ignored: installed.landed.ignored };
     }
     case 'manual': case 'cancelled': throw new Error('A build\'s choices answer every step, so its installer never stops at Manual or Cancel.');
   }
 }
 
-/** `InstanceAdapter.runFomodIn` (source.md, Build, stories 24 to 26); `inFolder`, the path the folder holds a file at. */
+/** `InstanceAdapter.runFomodIn` (source.md, Build, stories 24 to 26); `inFolder`, the path the folder holds a file at, and
+ *  `ignores`, whether it lands none there. */
 export async function fomodBuilt(
-  engine: FomodEngine, { folder, choices, inFolder, stop }: { readonly folder: string; readonly choices: readonly FomodStepChoice[]; readonly inFolder: (path: string) => string; readonly stop?: AbortSignal },
+  engine: FomodEngine, { folder, choices, ...placing }: { readonly folder: string; readonly choices: readonly FomodStepChoice[] } & Pick<FomodInstall, 'inFolder' | 'ignores' | 'stop'>,
   facts: () => Promise<ConditionFacts>,
 ): Promise<BuildRun> {
   const release = await releaseRoot(folder);
@@ -595,7 +609,7 @@ export async function fomodBuilt(
   const into = await makeTempDir(ownTempPrefix(folder, 'fomod'));
   try {
     const driver = choosing(choices, BUILD_SHORTFALL);
-    const run = buildRunOf(await installFomod(engine, { root: folder, into, facts: await facts(), driver, inFolder, stop }));
+    const run = buildRunOf(await installFomod(engine, { root: folder, into, facts: await facts(), driver, ...placing }));
     if ('why' in run) return run;
     for (const entry of await listDir(folder)) if (entry.name !== basename(into)) await remove(join(folder, entry.name));
     for (const entry of await listDir(into)) await rename(join(into, entry.name), join(folder, entry.name));

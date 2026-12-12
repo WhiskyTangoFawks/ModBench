@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { FomodAnswer, FomodCopies, FomodDialog, FomodLanded, FomodStepChoice, InstallOutcome } from '../instanceAdapter';
+import type { FomodAnswer, FomodDialog, FomodLanded, FomodStepChoice, InstallOutcome, InstanceAdapter } from '../instanceAdapter';
 import type { FomodMove, FomodState, ReleaseImage } from '../../wire/fomodPage';
 import { SILENT_LOG } from '../../ports/log';
 import { present } from '../../ports/present';
@@ -798,12 +798,12 @@ describe('the FOMOD installer', () => {
   });
 
   describe('a build\'s fomod step (source.md, Build, stories 24 to 26)', () => {
-    function running(choices: readonly FomodStepChoice[], { exclude = [], engine = FOMOD_ENGINE, stop }: {
-      exclude?: readonly string[]; engine?: FomodEngine; stop?: AbortSignal;
-    } = {}): Promise<{ readonly landed: FomodCopies } | { readonly why: string }> {
+    function running(choices: readonly FomodStepChoice[], { exclude = [], ignore = [], engine = FOMOD_ENGINE, stop }: {
+      exclude?: readonly string[]; ignore?: readonly string[]; engine?: FomodEngine; stop?: AbortSignal;
+    } = {}): ReturnType<InstanceAdapter['runFomodIn']> {
       const held = mo2InstanceHolding(WITH_PLUGINS);
       instance = held.root;
-      return adapterOver(held.root, { gameFolderSettingValue: join(held.root, 'game'), fomodEngine: engine }).runFomodIn(root, choices, exclude, stop);
+      return adapterOver(held.root, { gameFolderSettingValue: join(held.root, 'game'), fomodEngine: engine }).runFomodIn(root, choices, { exclude, ignore }, stop);
     }
     const stopsAsItWas = async (run: () => Promise<unknown>, why: string | RegExp): Promise<void> => {
       const before = await filesIn(root);
@@ -818,8 +818,18 @@ describe('the FOMOD installer', () => {
       const answer = await running(choose(['Main', { Pick: ['Option B'] }], ['Only for B', { Extras: ['Extra'] }]), { exclude: ['extra'] });
 
       expect([answer, await filesIn(root), await readFile(join(root, 'extra.mohidden', 'A.esp'), 'utf8')]).toEqual([
-        { landed: new Map([['Core.esp', 'core/Core.esp'], ['textures/B.esp', 'b/B.esp'], ['extra.mohidden/A.esp', 'a/A.esp']]) },
+        { landed: new Map([['Core.esp', 'core/Core.esp'], ['textures/B.esp', 'b/B.esp'], ['extra.mohidden/A.esp', 'a/A.esp']]), ignored: [] },
         ['Core.esp', 'extra.mohidden/A.esp', 'textures/B.esp'], 'bytes of a/A.esp',
+      ]);
+    });
+
+    it('lands no file at a path the manifest ignores, in any case, and answers each it left unwritten (instance-repository.md, The manifest, story 11)', async () => {
+      await release(TWO_STEPS, TWO_STEPS_FILES);
+
+      const answer = await running(choose(['Main', { Pick: ['Option B'] }], ['Only for B', { Extras: ['Extra'] }]), { exclude: ['extra'], ignore: ['TEXTURES', 'extra/A.esp'] });
+
+      expect([answer, await filesIn(root)]).toEqual([
+        { landed: new Map([['Core.esp', 'core/Core.esp']]), ignored: ['textures/B.esp', 'extra.mohidden/A.esp'] }, ['Core.esp'],
       ]);
     });
 

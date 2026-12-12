@@ -193,24 +193,27 @@ function whyStoppedAfter({ failure, refused, archivesRefused }: StepBuilt, at: n
 
 const stoppedAt = (at: number, why: string): string => `The build stopped at its step ${at + 1}: ${clause(why)}.`;
 
-// source.md, Build, stories 3, 22 and 24. Each file the fomod step lands is made as the file it copies was.
-async function whyFomodStepStopped(deps: BuildDeps, mod: SourceModToBuild, made: Map<string, Made>, at: number, stop: AbortSignal | undefined): Promise<string | undefined> {
-  const run = await deps.adapter.runFomodIn(mod.folder, mod.choices, mod.exclude, stop);
-  if (stop?.aborted) return `The build was stopped during its step ${at + 1}.`;
-  if ('why' in run) return stoppedAt(at, run.why);
+// source.md, Build, stories 3, 22 and 24. Each file the fomod step lands is made as the file it copies was; `ignored`: each
+// it left unwritten, as mEdit's steps answer them.
+async function fomodStepRan(
+  deps: BuildDeps, mod: SourceModToBuild, made: Map<string, Made>, at: number, stop: AbortSignal | undefined,
+): Promise<{ readonly why: string } | { readonly ignored: readonly string[] }> {
+  const run = await deps.adapter.runFomodIn(mod.folder, mod.choices, mod, stop);
+  if (stop?.aborted) return { why: `The build was stopped during its step ${at + 1}.` };
+  if ('why' in run) return { why: stoppedAt(at, run.why) };
   const landed = [...run.landed].flatMap(([path, source]) => {
     const how = made.get(source);
     return how === undefined ? [] : [[path, how] as const];
   });
   made.clear();
   for (const [path, how] of landed) made.set(path, how);
-  return undefined;
+  return run;
 }
 
-// source.md, Build, story 24: the steps before a fomod step lay out its tree, whose paths are not the mod's, so the
-// modlist's exclusions, which are, mark none of them.
-const excludedAt = (mod: SourceModToBuild, at: number): readonly string[] =>
-  (mod.buildFile.steps.slice(at + 1).some(({ kind }) => kind === 'fomod') ? [] : mod.exclude);
+// source.md, Build, story 24: the steps before a fomod step lay out its tree, which is not the mod's folder, so the
+// modlist's exclusions and the manifest's ignore, which name paths in that folder, mark none of it.
+const asStepAt = (mod: SourceModToBuild, at: number): SourceModToBuild =>
+  (mod.buildFile.steps.slice(at + 1).some(({ kind }) => kind === 'fomod') ? { ...mod, exclude: [], ignore: [] } : mod);
 
 // source.md, Build, stories 1 and 18: steps run in order; a failed step stops the build, a failed first one refuses
 // the mod. Story 23, ADR-0029: mEdit reads back a command step's plugin source before the next.
@@ -230,11 +233,12 @@ async function builtByItsSteps(deps: BuildDeps, mod: SourceModToBuild, pass: Bui
       continue;
     }
     if (step.kind === 'fomod') {
-      const stopped = await whyFomodStepStopped(deps, mod, made, at, pass.signal);
-      if (stopped !== undefined) return ran(stopped);
+      const fomod = await fomodStepRan(deps, mod, made, at, pass.signal);
+      if ('why' in fomod) return ran(fomod.why);
+      if (fomod.ignored.length > 0) outcome = { ...outcome, ignored: [...outcome.ignored ?? [], ...fomod.ignored] };
       continue;
     }
-    const built = await builtByMEdit(deps, { ...mod, exclude: excludedAt(mod, at) }, pass, wireStep(step));
+    const built = await builtByMEdit(deps, asStepAt(mod, at), pass, wireStep(step));
     if (isRefused(built) || 'why' in built) {
       const why = isRefused(built) ? `mEdit refused it: ${built.message}` : built.why;
       if (at > 0) return ran(stoppedAt(at, why));
