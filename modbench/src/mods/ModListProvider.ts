@@ -42,7 +42,7 @@ function isDraggedRows(value: unknown): value is DraggedRows {
 
 const TREE_READS = {
   ...MESSAGE_READS, ...TOUCHING_READ, mods: true, modGroups: true, modNames: true, holdsRepository: true, gameName: true, dataFolderFiles: true, plugins: true,
-  listedSourceMods: true, paths: true, publisherConfiguration: true,
+  listedSourceMods: true, fomodSourceMods: true, paths: true, publisherConfiguration: true,
 } as const;
 
 type TreeInstance = InstanceOf<keyof typeof TREE_READS>;
@@ -73,7 +73,7 @@ function modContextValue(mod: Pick<Mod, 'nexusId' | 'enabled'>, facts: ModFacts)
     facts.holdsPlugin && 'holdsPlugin', facts.sourceMod ? 'sourceMod' : 'nonSourceMod',
     facts.holdsPublisherTag && 'holdsPublisherTag',
     facts.status?.heldWhole === true && 'heldWhole',
-    facts.status?.buildFile?.fomod === true && 'reinstallable',
+    facts.fomodStep && 'reinstallable',
   ];
   return ['mod', ...flags.filter((f): f is string => f !== false)].join(' ');
 }
@@ -82,6 +82,7 @@ interface ModFacts {
   readonly holdsPlugin: boolean;
   readonly sourceMod: boolean;
   readonly holdsPublisherTag: boolean;
+  readonly fomodStep: boolean;
   readonly sourceFolder?: string;
   /** Shown only while the instance holds a repository (instance-repository.md, Status, story 1). */
   readonly status?: ModStatus;
@@ -505,7 +506,7 @@ export class ModListProvider
     const found = shown === 'matching' ? narrowToMatches(files, folders, this.matches, this.archivedOf) : { files, folders };
     const sourceMod = this.instanceValue.listedSourceMods.has(m.name);
     return new ModNode(m, {
-      holdsPlugin: this.modsHoldingPlugin.has(m.name), sourceMod,
+      holdsPlugin: this.modsHoldingPlugin.has(m.name), sourceMod, fomodStep: this.instanceValue.fomodSourceMods.has(m.name),
       sourceFolder: sourceMod ? this.instanceValue.paths.sourceDirs.get(m.name) : undefined,
       status: this.statusOf(m), holdsPublisherTag: tagsHeldAt(this.instanceValue, this.instanceValue.paths.modDirs.get(m.name)).length > 0,
     }, found.files, found.folders, shown);

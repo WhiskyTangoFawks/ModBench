@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { ProgramVersions } from '../../instanceAdapter/instanceAdapter';
 import { modFoldersIn, modFoldersOf, readingFixture, repositoriesOf } from '../../test/support/fakeInstanceAdapter';
 import { managerRunningMessage } from '../instance';
+import { writeBuildFile } from '../../test/support/buildFiles';
 import { disposeLoaded, loader } from './loader';
 import { GAME_FOLDER, GAME_FOUND, PATCH, filesOfMod, inDataFolder, mod, separator } from './instanceScene';
 
@@ -118,6 +119,26 @@ describe('Instance — the value', () => {
     expect([...instance.value.sourceMods].sort()).toEqual(['Cloned And Unlisted', 'Harder VATS', '[NODELETE] Radfall']);
     expect(instance.value.paths.sourceDirs.get('[NODELETE] Radfall')).toBe('/source/Renamed From');
     expect(instance.value.paths.sourceDirs.get('Cloned And Unlisted')).toBe('/source/Cloned And Unlisted');
+  });
+
+  it('carries each listed source mod whose build file has a fomod step, with no repository in the instance, and the same set while no build file changes', async () => {
+    const source = await mkdtemp(join(tmpdir(), 'loader-fomod-source-mods-'));
+    const [withFomod, without] = [join(source, 'WithFomod'), join(source, 'Without')];
+    await Promise.all([mkdir(withFomod), mkdir(without)]);
+    await writeBuildFile(withFomod, { steps: [{ kind: 'command', program: 'zip', args: ['out.zip'] }, { kind: 'fomod' }] });
+    await writeBuildFile(without);
+    const { instance } = loader({ mods: [mod('WithFomod'), mod('Without')], sourceModFolders: repositoriesOf({ WithFomod: withFomod, Without: without }) });
+
+    try {
+      await instance.refresh();
+      const held = instance.value.fomodSourceMods;
+      await instance.refresh();
+
+      expect([instance.value.holdsRepository, [...held]]).toEqual([false, ['WithFomod']]);
+      expect(instance.value.fomodSourceMods).toBe(held);
+    } finally {
+      await rm(source, { recursive: true });
+    }
   });
 
   it('tells which mod folder builds from no repository, as its manifest cannot be read', async () => {

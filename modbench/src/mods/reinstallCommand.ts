@@ -10,6 +10,7 @@ import type { Reporter } from '../ports/reporter';
 import type { SourceCommands } from '../sourceCommands/sourceCommands';
 import { MODS_KEY_ARGS } from './gestureEntry';
 import type { ModlistNode } from './ModListProvider';
+import { isRefused } from '../client';
 import { builtResult, reportBuildResult, type Built } from './buildCommand';
 
 /** What reinstall needs: the reinstall itself, the Instance loader's refresh, and how the user is told. */
@@ -49,9 +50,11 @@ export function registerReinstallCommand(deps: ReinstallDeps, viewSelection: () 
       return { mod: argumentOfKind(only, 'mod').name, choices: options.choices, onPage: options.installer === true, fromAgent: true, signal };
     },
     run: ({ mod, choices, onPage, fromAgent, signal }) => runWritingGesture('modbench.mod.reinstall', MODS_KEY_ARGS.view, deps.instance, async (progress) => {
-      const built = builtResult(await deps.commands.reinstall(mod, { ...choices === undefined ? {} : { choices }, ...onPage ? { dialog: deps.fomodDialog(progress) } : {} }, signal));
-      const cancelled = fromAgent === true && built.applied && built.outcome.landed.length + built.outcome.refused.length === 0;
-      return cancelled ? { ...built, outcome: { landed: [], refused: [{ item: mod, reason: 'The user cancelled the installer.' }] } } : built;
+      const outcome = await deps.commands.reinstall(mod, { ...choices === undefined ? {} : { choices }, ...onPage ? { dialog: deps.fomodDialog(progress) } : {} }, signal);
+      if (fromAgent === true && !isRefused(outcome) && outcome.cancelled === true) {
+        return builtResult({ landed: [], refused: [{ item: mod, reason: 'The user cancelled the installer.' }] });
+      }
+      return builtResult(outcome);
     }),
     report: (result) => { reportBuildResult(deps.reporter, result); },
   };

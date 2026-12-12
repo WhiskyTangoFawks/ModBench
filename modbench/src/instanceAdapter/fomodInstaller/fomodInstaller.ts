@@ -15,7 +15,7 @@ import { errorMessage } from '../../ports/errorMessage';
 import type { Log } from '../../ports/log';
 import { releaseRoot, type FomodKind } from '../gameFolder/releaseRoot';
 import { withImages, type FomodState, type ReleaseImage } from '../../wire/fomodPage';
-import type { FomodAnswer, FomodCopies, FomodDialog, FomodGroupChoice, FomodLanded, FomodStepChoice, InstanceAdapter } from '../instanceAdapter';
+import type { FomodAnswer, FomodCopies, FomodDialog, FomodGroupChoice, FomodLanded, FomodStepChoice, InstanceAdapter, ReinstallChoices } from '../instanceAdapter';
 import { deathWhy } from './engineDeath';
 import { isReport, type ConditionFacts, type EngineReport, type EngineRequest } from './engineProtocol';
 
@@ -30,18 +30,17 @@ export interface FomodEngine {
   readonly log: Log;
 }
 
-// `inFolder`: the path the folder it lands in holds a file at, by the file's own path; `ignores`: whether it lands none there.
 interface FomodInstall {
   readonly root: string;
   readonly into: string;
   readonly facts: ConditionFacts;
   readonly driver: Driver;
-  readonly inFolder: (path: string) => string;
-  readonly ignores: (path: string) => boolean;
+  readonly landedAt: (path: string) => string;
+  readonly isIgnored: (path: string) => boolean;
   readonly stop?: AbortSignal;
 }
 
-// Each file copied, and each left unwritten where `ignores` holds, by the path in the folder.
+// Each file copied, and each left unwritten where `isIgnored` holds, by the path in the folder.
 interface Copied {
   readonly copies: FomodCopies;
   readonly ignored: readonly string[];
@@ -487,7 +486,7 @@ const isOutside = (folder: string, path: string): boolean => {
 };
 
 async function land(
-  root: string, files: readonly string[], into: string, instructions: readonly types.InstallInstruction[], { inFolder, ignores }: Pick<FomodInstall, 'inFolder' | 'ignores'>,
+  root: string, files: readonly string[], into: string, instructions: readonly types.InstallInstruction[], { landedAt, isIgnored }: Pick<FomodInstall, 'landedAt' | 'isIgnored'>,
 ): Promise<Copied> {
   const sources = new Map(files.map((file) => [keyOf(file), file]));
   const spelled = new Map<string, string>();
@@ -504,8 +503,8 @@ async function land(
     .sort((a, b) => Number(a.priority) - Number(b.priority))
     .map((instruction) => {
       const own = ownPathOf(instruction.destination);
-      const at = inFolder(own);
-      return { ...instruction, at, to: join(into, at), ignored: ignores(own) };
+      const at = landedAt(own);
+      return { ...instruction, at, to: join(into, at), ignored: isIgnored(own) };
     });
   const outside = placed.filter(({ to }) => isOutside(into, to)).map(({ destination }) => slashed(destination));
   if (outside.length > 0) throw new Error(`The FOMOD installs to ${quoted(outside)}, outside the mod's folder.`);
@@ -568,12 +567,14 @@ const stopsAtMissing: Driver['confirmMissing'] = (missing) => {
   throw new Error(`The FOMOD names files the mod's folder does not hold: ${missing.join(', ')}.`);
 };
 
-// source.md, Build, story 25: a build's recorded choices never choose for me. A reinstall's are the ones to take.
-const buildShortfall = (page: Driver | undefined, reinstall: boolean | undefined): Shortfall => {
-  if (reinstall !== true) return { remedy: 'Reinstall the mod to choose.', groupLeftOut: 'unanswered', confirmMissing: stopsAtMissing, ...page === undefined ? {} : { page } };
+// source.md, Build, story 25: a build's recorded choices never choose for me. Only an agent's own given choices leave a group
+// to pick none (agent.md, Gestures, story 6).
+const buildShortfall = (page: Driver | undefined, reinstall: ReinstallChoices | undefined): Shortfall => {
+  if (reinstall === undefined) return { remedy: 'Reinstall the mod to choose.', groupLeftOut: 'unanswered', confirmMissing: stopsAtMissing, ...page === undefined ? {} : { page } };
+  const reinstalling = { remedy: AGENT_REMEDY, confirmMissing: stopsAtMissing } as const;
   return page === undefined
-    ? { remedy: AGENT_REMEDY, groupLeftOut: 'picksNone', confirmMissing: stopsAtMissing }
-    : { remedy: '', groupLeftOut: 'unanswered', confirmMissing: stopsAtMissing, page, onPageFirst: true };
+    ? { ...reinstalling, groupLeftOut: reinstall === 'given' ? 'picksNone' : 'unanswered' }
+    : { ...reinstalling, groupLeftOut: 'unanswered', page, onPageFirst: true };
 };
 
 const driverFor = (answer: Extract<FomodAnswer, { readonly kind: 'choices' | 'dialog' }>): Driver =>
@@ -605,7 +606,7 @@ export async function fomodLanding(
   if (answer === undefined) return refused('no choices were given for its steps');
   const into = await makeTempDir(ownTempPrefix(release.root, 'fomod'));
   try {
-    const installed = await installFomod(engine, { root: release.root, into, facts: await facts(), driver: driverFor(answer), inFolder: (path) => path, ignores: () => false });
+    const installed = await installFomod(engine, { root: release.root, into, facts: await facts(), driver: driverFor(answer), landedAt: (path) => path, isIgnored: () => false });
     if (installed.kind === 'installer') return { kind: 'landing', root: into, fomod: installed.fomod };
     await remove(into);
     if (installed.kind === 'cancelled') return installed;
@@ -634,7 +635,7 @@ function buildRunOf(installed: FomodInstalled): BuildRun {
 
 /** `InstanceAdapter.runFomodIn` (source.md, Build, stories 24 to 26). */
 export async function fomodBuilt(
-  engine: FomodEngine, { folder, choices, dialog, reinstall, ...placing }: { readonly folder: string; readonly choices: readonly FomodStepChoice[]; readonly dialog?: FomodDialog; readonly reinstall?: boolean } & Pick<FomodInstall, 'inFolder' | 'ignores' | 'stop'>,
+  engine: FomodEngine, { folder, choices, dialog, reinstall, ...placing }: { readonly folder: string; readonly choices: readonly FomodStepChoice[]; readonly dialog?: FomodDialog; readonly reinstall?: ReinstallChoices } & Pick<FomodInstall, 'landedAt' | 'isIgnored' | 'stop'>,
   facts: () => Promise<ConditionFacts>,
 ): Promise<BuildRun> {
   const release = await releaseRoot(folder);

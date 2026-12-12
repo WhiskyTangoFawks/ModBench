@@ -733,6 +733,9 @@ export interface TakenNames {
   readonly modFolders: readonly ModFolder[] | undefined;
 }
 
+/** Where a reinstall's FOMOD choices come from: those an agent gave, or those the manifest recorded. */
+export type ReinstallChoices = 'given' | 'recorded';
+
 export interface InstanceAdapter extends DataFileReads {
   /** The instance in one generation, reading again what `reread` asks for, held against `landed`. An empty mod order is
    *  read again after a settle. The first recovers cut-off swaps (ADR-0003); later ones clear problems whose cause is
@@ -992,7 +995,7 @@ export interface InstanceAdapter extends DataFileReads {
    *  unanswered, or stops. Answers the files left unwritten and the choices taken, or `cancelled`. */
   runFomodIn(
     folder: string, choices: readonly FomodStepChoice[],
-    placing: { readonly exclude: readonly string[]; readonly ignore: readonly string[]; readonly dialog?: FomodDialog; readonly reinstall?: boolean }, stop?: AbortSignal,
+    placing: { readonly exclude: readonly string[]; readonly ignore: readonly string[]; readonly dialog?: FomodDialog; readonly reinstall?: ReinstallChoices }, stop?: AbortSignal,
   ): Promise<{ readonly landed: FomodCopies; readonly ignored: readonly string[]; readonly choices: readonly FomodStepChoice[] } | { readonly cancelled: true } | { readonly why: string }>;
   /** Writes the metadata of the mod in `folder` from its packages: the first is the installation file, every one's Nexus mod and
    *  file are recorded, and the version is the newest the packages name. Other values stay. */

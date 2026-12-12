@@ -17,6 +17,7 @@ export function instanceValueFixture(overrides: Partial<InstanceValue> = {}): In
     modFolders: [],
     listedSourceMods: new Set(),
     sourceMods: new Set(),
+    fomodSourceMods: new Set(),
     holdsRepository: false,
     repositorySetUp: false,
     profiles: ['Default'],

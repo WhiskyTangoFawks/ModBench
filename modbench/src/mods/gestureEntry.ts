@@ -73,7 +73,7 @@ export function modsKeyContext(selection: readonly ModlistNode[], isEnabled: (ro
     singleRow: onlyRow !== undefined,
     singleOpenFolderRow: openFolderArgument({ focused: onlyRow, selection }) !== undefined,
     singleOpenSourceRow: onlyRow?.kind === 'mod' && onlyRow.facts.sourceMod,
-    singleReinstallRow: onlyRow?.kind === 'mod' && onlyRow.facts.status?.buildFile?.fomod === true,
+    singleReinstallRow: onlyRow?.kind === 'mod' && onlyRow.facts.fomodStep,
     singleGoToModRow: onlyRow?.kind === 'file' && onlyRow.conflict !== 'none',
     singleCompareFileRow: onlyRow?.kind === 'file' && onlyRow.conflict === 'loses',
     holdsEnabledMod: mods.some(isEnabled),
