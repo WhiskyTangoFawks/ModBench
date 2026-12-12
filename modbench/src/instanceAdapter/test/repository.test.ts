@@ -1178,6 +1178,22 @@ describe('the MO2 adapter\'s repository', () => {
         expect([first, pushRefusal()]).toEqual([undefined, expect.stringMatching(REMOTE_LACKS)]);
       });
 
+      it('asks the source mod\'s remote once, though the push pins it three times', async () => {
+        const { adapter, mod } = await pinnedSourceMod();
+        await adapter.refuseUnpublishedPins();
+        pin();
+        for (const message of ['second', 'third']) {
+          git(mod, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '--allow-empty', '-m', message);
+          pin();
+        }
+        const trace = join(root, '.git', 'push-trace');
+
+        spawnSync('git', ['push', '--quiet', 'origin', 'main'], { cwd: root, encoding: 'utf8', env: { ...process.env, GIT_TRACE: trace } });
+
+        const asks = (await readFile(trace, 'utf8')).split('\n').filter((line) => / ls-remote /.test(line)).length;
+        expect(asks).toBe(1);
+      });
+
       it('is refused while the source mod\'s remote has dropped the pin since the source mod last fetched', async () => {
         const { adapter, mod, modRemote } = await pinnedSourceMod();
         await adapter.refuseUnpublishedPins();

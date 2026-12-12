@@ -15,15 +15,6 @@ url_of() {
     key ~ /\.url$/ { urls[key] = $0 }
     END { if (wanted in urls) print urls[wanted] }'
 }
-url_holds() {
-  heads=$(git -C "$1" ls-remote --heads "$2") || return 2
-  [ -z "$heads" ] && return 1
-  git -C "$1" fetch --quiet --no-tags --no-write-fetch-head "$2" $(echo "$heads" | cut -f2) || return 2
-  for tip in $(echo "$heads" | cut -f1); do
-    git -C "$1" merge-base --is-ancestor "$3" "$tip" 2>/dev/null && return 0
-  done
-  return 1
-}
 while read -r local_ref local_sha remote_ref remote_sha; do
   case "$local_sha" in *[!0]*) ;; *) continue ;; esac
   known=
@@ -32,6 +23,7 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     case "$meta" in :*" 160000 "*) set -- $meta; printf '%s\t%s\n' "$4" "$path" ;; esac
   done)
   [ -z "$pins" ] && continue
+  checks=
   while IFS="$tab" read -r sha path; do
     prefix=$(git -C "$path" rev-parse --show-prefix 2>/dev/null) || prefix=missing
     if [ -n "$prefix" ]; then
@@ -39,15 +31,38 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     elif url=$(url_of "$local_sha" "$path"); [ -z "$url" ]; then
       refuse "$path pins $sha, and .gitmodules names no remote for it."
     else
-      url_holds "$path" "$url" "$sha"
-      case $? in
-        1) refuse "$path pins $sha, which $url lacks." ;;
-        2) refuse "$path pins $sha, and $url could not be reached to verify it." ;;
-      esac
+      checks="$checks$path$tab$url$tab$sha
+"
     fi
   done <<PINS
 $pins
 PINS
+  checks=$(printf '%s\n' "$checks" | sort -u)
+  groups=$(printf '%s\n' "$checks" | cut -f1,2 | sort -u)
+  # One ls-remote and fetch per remote, then each pin of it is checked against the fetched tips.
+  while IFS="$tab" read -r path url; do
+    [ -z "$path" ] && continue
+    verdict=holds
+    heads=$(git -C "$path" ls-remote --heads "$url") || verdict=unreachable
+    if [ $verdict = holds ] && [ -z "$heads" ]; then verdict=lacks; fi
+    if [ $verdict = holds ] && ! git -C "$path" fetch --quiet --no-tags --no-write-fetch-head "$url" $(echo "$heads" | cut -f2); then
+      verdict=unreachable
+    fi
+    for sha in $(printf '%s\n' "$checks" | G_PATH="$path" G_URL="$url" awk -F "$tab" '$1 == ENVIRON["G_PATH"] && $2 == ENVIRON["G_URL"] { print $3 }'); do
+      case $verdict in
+        unreachable) refuse "$path pins $sha, and $url could not be reached to verify it." ;;
+        lacks) refuse "$path pins $sha, which $url lacks." ;;
+        *)
+          held=1
+          for tip in $(echo "$heads" | cut -f1); do
+            git -C "$path" merge-base --is-ancestor "$sha" "$tip" 2>/dev/null && held=0 && break
+          done
+          [ $held = 0 ] || refuse "$path pins $sha, which $url lacks." ;;
+      esac
+    done
+  done <<GROUPS
+$groups
+GROUPS
 done
 exit $unpinned
 `;
