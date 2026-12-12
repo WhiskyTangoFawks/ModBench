@@ -149,7 +149,7 @@ const modSourcesOf = async (
 
 // The listed source mods, by name, whose build file has a fomod step.
 const fomodSourceModsIn = async (listed: ReadonlySet<string>, sourceDirs: ReadonlyMap<string, string>): Promise<string[]> =>
-  (await Promise.all([...listed].map(async (mod) => ((await holdsFomodStep(sourceDirs.get(mod) ?? '')) ? [mod] : [])))).flat().sort();
+  (await Promise.all([...sourceDirs].filter(([mod]) => listed.has(mod)).map(async ([mod, folder]) => ((await holdsFomodStep(folder)) ? [mod] : [])))).flat().sort();
 
 /** Builds the instance value from each reading. */
 export class FactsOfReading {

@@ -15,7 +15,7 @@ import { errorMessage } from '../../ports/errorMessage';
 import type { Log } from '../../ports/log';
 import { releaseRoot, type FomodKind } from '../gameFolder/releaseRoot';
 import { withImages, type FomodState, type ReleaseImage } from '../../wire/fomodPage';
-import type { FomodAnswer, FomodCopies, FomodDialog, FomodGroupChoice, FomodLanded, FomodStepChoice, InstanceAdapter } from '../instanceAdapter';
+import type { FomodAnswer, FomodCopies, FomodDialog, FomodGroupChoice, FomodLanded, FomodStepChoice, InstanceAdapter, ReinstallChoices } from '../instanceAdapter';
 import { deathWhy } from './engineDeath';
 import { isReport, type ConditionFacts, type EngineReport, type EngineRequest } from './engineProtocol';
 
@@ -567,9 +567,9 @@ const stopsAtMissing: Driver['confirmMissing'] = (missing) => {
   throw new Error(`The FOMOD names files the mod's folder does not hold: ${missing.join(', ')}.`);
 };
 
-// source.md, Build, story 25: a build's recorded choices never choose for me. A reinstall's are the ones to take, and only
-// an agent's own given choices leave a group to pick none (agent.md, Gestures, story 6).
-const buildShortfall = (page: Driver | undefined, reinstall: 'given' | 'recorded' | undefined): Shortfall => {
+// source.md, Build, story 25: a build's recorded choices never choose for me. Only an agent's own given choices leave a group
+// to pick none (agent.md, Gestures, story 6).
+const buildShortfall = (page: Driver | undefined, reinstall: ReinstallChoices | undefined): Shortfall => {
   if (reinstall === undefined) return { remedy: 'Reinstall the mod to choose.', groupLeftOut: 'unanswered', confirmMissing: stopsAtMissing, ...page === undefined ? {} : { page } };
   const reinstalling = { remedy: AGENT_REMEDY, confirmMissing: stopsAtMissing } as const;
   return page === undefined
@@ -635,7 +635,7 @@ function buildRunOf(installed: FomodInstalled): BuildRun {
 
 /** `InstanceAdapter.runFomodIn` (source.md, Build, stories 24 to 26). */
 export async function fomodBuilt(
-  engine: FomodEngine, { folder, choices, dialog, reinstall, ...placing }: { readonly folder: string; readonly choices: readonly FomodStepChoice[]; readonly dialog?: FomodDialog; readonly reinstall?: 'given' | 'recorded' } & Pick<FomodInstall, 'landedAt' | 'isIgnored' | 'stop'>,
+  engine: FomodEngine, { folder, choices, dialog, reinstall, ...placing }: { readonly folder: string; readonly choices: readonly FomodStepChoice[]; readonly dialog?: FomodDialog; readonly reinstall?: ReinstallChoices } & Pick<FomodInstall, 'landedAt' | 'isIgnored' | 'stop'>,
   facts: () => Promise<ConditionFacts>,
 ): Promise<BuildRun> {
   const release = await releaseRoot(folder);

@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { FomodAnswer, FomodDialog, FomodLanded, FomodStepChoice, InstallOutcome, InstanceAdapter } from '../instanceAdapter';
+import type { FomodAnswer, FomodDialog, FomodLanded, FomodStepChoice, InstallOutcome, InstanceAdapter, ReinstallChoices } from '../instanceAdapter';
 import type { FomodMove, FomodState, ReleaseImage } from '../../wire/fomodPage';
 import { SILENT_LOG } from '../../ports/log';
 import { present } from '../../ports/present';
@@ -803,7 +803,7 @@ describe('the FOMOD installer', () => {
 
   describe('a build\'s fomod step (source.md, Build, stories 24 to 26)', () => {
     function running(choices: readonly FomodStepChoice[], { exclude = [], ignore = [], engine = FOMOD_ENGINE, stop, dialog, reinstall }: {
-      exclude?: readonly string[]; ignore?: readonly string[]; engine?: FomodEngine; stop?: AbortSignal; dialog?: FomodDialog; reinstall?: 'given' | 'recorded';
+      exclude?: readonly string[]; ignore?: readonly string[]; engine?: FomodEngine; stop?: AbortSignal; dialog?: FomodDialog; reinstall?: ReinstallChoices;
     } = {}): ReturnType<InstanceAdapter['runFomodIn']> {
       const held = mo2InstanceHolding(WITH_PLUGINS);
       instance = held.root;

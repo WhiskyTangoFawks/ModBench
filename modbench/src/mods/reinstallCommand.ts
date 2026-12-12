@@ -52,7 +52,7 @@ export function registerReinstallCommand(deps: ReinstallDeps, viewSelection: () 
     run: ({ mod, choices, onPage, fromAgent, signal }) => runWritingGesture('modbench.mod.reinstall', MODS_KEY_ARGS.view, deps.instance, async (progress) => {
       const outcome = await deps.commands.reinstall(mod, { ...choices === undefined ? {} : { choices }, ...onPage ? { dialog: deps.fomodDialog(progress) } : {} }, signal);
       if (fromAgent === true && !isRefused(outcome) && outcome.cancelled === true) {
-        return { applied: true, outcome: { landed: [], refused: [{ item: mod, reason: 'The user cancelled the installer.' }] }, partial: [] };
+        return builtResult({ landed: [], refused: [{ item: mod, reason: 'The user cancelled the installer.' }] });
       }
       return builtResult(outcome);
     }),

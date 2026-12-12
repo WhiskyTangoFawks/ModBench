@@ -3,7 +3,7 @@
 
 import { basename, join } from 'node:path';
 import { isRefused, type BuildFacts, type BuildMod, type BuildOutcome, type MEditClient, type PluginAddress, type WriteRefused } from '../client';
-import type { FomodDialog, InstanceAdapter } from '../instanceAdapter/instanceAdapter';
+import type { FomodDialog, InstanceAdapter, ReinstallChoices } from '../instanceAdapter/instanceAdapter';
 import { exclusionsOfFiles, holdsManifest, isUnderAny, manifestNameOf, writeManifestIn, type BuildFile, type BuildStep, type Manifest, type StepChoice } from '../manifestAdapter/manifestAdapter';
 import { gestureName, phrase, withRemedy, type Message } from '../ports/phrase';
 import { errorMessage } from '../ports/errorMessage';
@@ -36,12 +36,12 @@ export interface SourceModToBuild {
 }
 
 /** `dialog`: where a fomod step asks for the choices its manifest lacks (source.md, Build, story 25), none where the build
- *  cannot ask. `reinstall`: the mod's choices are the ones to take, not a record to keep: those an agent `given`, or those the manifest `recorded`. */
+ *  cannot ask. `reinstall`: the mod's choices are the ones to take, not a record to keep. */
 export interface BuildPass {
   readonly facts: BuildFacts;
   readonly signal?: AbortSignal;
   readonly dialog?: FomodDialog;
-  readonly reinstall?: 'given' | 'recorded';
+  readonly reinstall?: ReinstallChoices;
 }
 
 /** A mod that built, as mEdit answers its steps without the files they made. `trashed`: each other file its folder held. */

@@ -119,7 +119,7 @@ export function sourceCommands({ client, adapter, saveUnsaved, loadOrderSnapshot
     const mods = toBuild(sourceMods, asked, everySource);
     const pass: BuildPass = {
       facts: { exclusionMark: adapter.exclusionMark, archives: archiveVariants(await adapter.gameRelease()) }, signal,
-      dialog: reinstall?.dialog ?? dialog, ...reinstall === undefined ? {} : { reinstall: reinstall.choices === undefined ? 'recorded' as const : 'given' as const },
+      dialog: reinstall?.dialog ?? dialog, ...reinstall === undefined ? {} : { reinstall: reinstall.choices === undefined ? 'recorded' : 'given' },
     };
     const landed: ModBuilt[] = [];
     const refused: ItemRefusal<string>[] = [];
