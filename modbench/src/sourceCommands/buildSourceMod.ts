@@ -214,8 +214,8 @@ async function fomodStepRan(
   return run;
 }
 
-// source.md, Build, story 24: the steps before a fomod step lay out its tree, which is not the mod's folder, so the
-// modlist's exclusions and the manifest's ignore, which name paths in that folder, mark none of it.
+// source.md, Build, story 24: the steps before a fomod step lay out its tree, not the mod's folder, so the exclusions and
+// ignore, which name paths in that folder, mark none of it.
 const seenByStepAt = (mod: SourceModToBuild, at: number): SourceModToBuild =>
   (mod.buildFile.steps.slice(at + 1).some(({ kind }) => kind === 'fomod') ? { ...mod, exclude: [], ignore: [] } : mod);
 
