@@ -23,7 +23,7 @@ public sealed record ColumnSpec(
     /// it, so a write clears them.</summary>
     internal IReadOnlyList<string> Aliases { get; init; } = [];
 
-    /// <summary>The sibling member that, while it holds anything, means the game does without the files this column names.</summary>
+    /// <summary>See <see cref="SchemaAnnotations.FilesNeededUnless"/>.</summary>
     internal string? FilesNeededUnless { get; init; }
 
     /// <summary>The document's own member name, which is the wire name and the view column name.</summary>

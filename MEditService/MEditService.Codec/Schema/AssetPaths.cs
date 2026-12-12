@@ -9,7 +9,7 @@ public sealed record AssetType(string Folder, IReadOnlyList<string> Extensions);
 
 /// <summary>One file a document names: its path in the Data folder, the member path that names it, and whether the game
 /// needs it.</summary>
-public readonly record struct AssetPath(string DataPath, string FieldPath, bool Needed = true);
+public readonly record struct AssetPath(string DataPath, string FieldPath, bool Needed);
 
 /// <summary>A path a member holds that its asset type cannot hold.</summary>
 public readonly record struct AssetRefusal(string FieldPath, string Given, string Reason);

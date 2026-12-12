@@ -355,9 +355,9 @@ internal sealed class PluginIngest
         return
         [
             .. files.Files.Select(file => new DocumentNameRow(formKey, recordType, editorId, DocumentNameKind.File, file.FieldPath, file.DataPath, null, file.Needed)),
-            .. files.Refusals.Select(refused => new DocumentNameRow(formKey, recordType, editorId, DocumentNameKind.File, refused.FieldPath, refused.Given, refused.Reason)),
+            .. files.Refusals.Select(refused => new DocumentNameRow(formKey, recordType, editorId, DocumentNameKind.File, refused.FieldPath, refused.Given, refused.Reason, true)),
             .. named.Scripts
-                .Select(script => new DocumentNameRow(formKey, recordType, editorId, DocumentNameKind.Script, script.FieldPath, script.Name, null)),
+                .Select(script => new DocumentNameRow(formKey, recordType, editorId, DocumentNameKind.Script, script.FieldPath, script.Name, null, true)),
         ];
     }
 

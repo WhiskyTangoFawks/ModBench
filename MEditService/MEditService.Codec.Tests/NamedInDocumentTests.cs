@@ -26,7 +26,7 @@ public class AssetPathsTests
         var record = NewMod().Statics.AddNew("Holder");
         record.Model = new Tes5.Model { File = @"Architecture\Wall.nif" };
 
-        Assert.Equal([new AssetPath("Meshes/Architecture/Wall.nif", "Model.File")], Collected(record));
+        Assert.Equal([new AssetPath("Meshes/Architecture/Wall.nif", "Model.File", true)], Collected(record));
     }
 
     [Fact]
@@ -42,45 +42,40 @@ public class AssetPathsTests
 
         Assert.Equal(
             [
-                new AssetPath("Textures/Decals/Stain_d.dds", "Diffuse"),
-                new AssetPath("Materials/Decals/Stain.bgsm", "Material"),
+                new AssetPath("Textures/Decals/Stain_d.dds", "Diffuse", true),
+                new AssetPath("Materials/Decals/Stain.bgsm", "Material", true),
             ],
             collected);
     }
 
-    private static Fo4.StaticCollection Fallout4Collection(bool withParts)
+    private static IMajorRecordGetter Collection(GameRelease release, bool withParts)
     {
-        var record = new Fo4.Fallout4Mod(ModKey.FromFileName("Assets.esp"), Fo4.Fallout4Release.Fallout4).StaticCollections.AddNew("Holder");
-        record.Model = new Fo4.Model { File = @"SCOL\Assets.esp\CM00000800.NIF" };
-        if (withParts) record.Parts.Add(new Fo4.StaticPart { Static = new FormLinkNullable<Fo4.IStaticTargetGetter>(FormKey.Factory("000801:Assets.esp")) });
-        return record;
+        var part = FormKey.Factory("000801:Assets.esm");
+        if (release == GameRelease.Starfield)
+        {
+            var record = new Sf.StarfieldMod(ModKey.FromFileName("Assets.esm"), Sf.StarfieldRelease.Starfield).StaticCollections.AddNew("Holder");
+            record.Model = new Sf.Model { File = @"SCOL\Assets.esm\CM00000800.NIF" };
+            if (withParts) record.Parts.Add(new Sf.StaticPart { Static = new FormLinkNullable<Sf.IStaticTargetGetter>(part) });
+            return record;
+        }
+        var fo4 = new Fo4.Fallout4Mod(ModKey.FromFileName("Assets.esm"), Fo4.Fallout4Release.Fallout4).StaticCollections.AddNew("Holder");
+        fo4.Model = new Fo4.Model { File = @"SCOL\Assets.esm\CM00000800.NIF" };
+        if (withParts) fo4.Parts.Add(new Fo4.StaticPart { Static = new FormLinkNullable<Fo4.IStaticTargetGetter>(part) });
+        return fo4;
     }
 
-    private static AssetPath CollectionModel(IMajorRecordGetter record, GameRelease release) =>
-        Assert.Single(NamedInDocument.Of(
-            RecordTextCodec.SerializeToText(record, release),
+    [Theory]
+    [InlineData(GameRelease.Fallout4, true, false)]
+    [InlineData(GameRelease.Fallout4, false, true)]
+    [InlineData(GameRelease.Starfield, true, false)]
+    [InlineData(GameRelease.Starfield, false, true)]
+    public void AStaticCollectionsModel_IsNeededOnlyWhileItHasNoParts_SinceTheGameDrawsItFromThem(GameRelease release, bool withParts, bool needed)
+    {
+        var model = Assert.Single(NamedInDocument.Of(
+            RecordTextCodec.SerializeToText(Collection(release, withParts), release),
             SharedSchemaReflector.Instance.GetSchemas(release)["scol"].RecordColumns).Assets.Files);
 
-    [Fact]
-    public void AStaticCollectionsModel_IsNotNeeded_WhileItHasParts_SinceTheGameDrawsItFromThem()
-    {
-        Assert.False(CollectionModel(Fallout4Collection(withParts: true), GameRelease.Fallout4).Needed);
-    }
-
-    [Fact]
-    public void AStaticCollectionsModel_IsNeeded_WhenItHasNoParts()
-    {
-        Assert.True(CollectionModel(Fallout4Collection(withParts: false), GameRelease.Fallout4).Needed);
-    }
-
-    [Fact]
-    public void AStarfieldStaticCollectionsModel_IsNotNeeded_WhileItHasParts()
-    {
-        var record = new Sf.StarfieldMod(ModKey.FromFileName("Assets.esm"), Sf.StarfieldRelease.Starfield).StaticCollections.AddNew("Holder");
-        record.Model = new Sf.Model { File = @"SCOL\Assets.esm\CM00000800.NIF" };
-        record.Parts.Add(new Sf.StaticPart { Static = new FormLinkNullable<Sf.IStaticTargetGetter>(FormKey.Factory("000801:Assets.esm")) });
-
-        Assert.False(CollectionModel(record, GameRelease.Starfield).Needed);
+        Assert.Equal(needed, model.Needed);
     }
 
     [Fact]
@@ -99,7 +94,7 @@ public class AssetPathsTests
     [Fact]
     public void APathThatAlreadyNamesItsAssetTypesFolder_IsNotPrefixedTwice()
     {
-        Assert.Equal([new AssetPath("Meshes/Architecture/Wall.nif", "Model.File")], CollectedFrom(@"Meshes\Architecture\Wall.nif").Files);
+        Assert.Equal([new AssetPath("Meshes/Architecture/Wall.nif", "Model.File", true)], CollectedFrom(@"Meshes\Architecture\Wall.nif").Files);
     }
 
     [Fact]

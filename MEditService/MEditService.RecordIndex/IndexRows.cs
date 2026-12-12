@@ -24,7 +24,7 @@ internal record struct FormReferenceRow(
 /// <summary>A script or a file a record's document names, and whether the game needs it. A refused path keeps the path
 /// as written in <paramref name="Name"/>, and the reason in <paramref name="Refusal"/>.</summary>
 internal sealed record DocumentNameRow(
-    string FormKey, string RecordType, string? EditorId, DocumentNameKind Kind, string FieldPath, string? Name, string? Refusal, bool Needed = true);
+    string FormKey, string RecordType, string? EditorId, DocumentNameKind Kind, string FieldPath, string? Name, string? Refusal, bool Needed);
 
 /// <summary>A link in <paramref name="Plugin"/>'s record <paramref name="FormKey"/> (an inline child
 /// under its own) to <paramref name="TargetFormKey"/>, which no active plugin holds.</summary>

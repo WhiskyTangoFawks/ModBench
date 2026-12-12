@@ -45,7 +45,7 @@ public sealed class PluginFilePathsTests : IDisposable
 
     private void Build(bool compiled, params PluginAddress[] plugins) => Build(compiled, null, plugins);
 
-    private void Build(bool compiled, Action<Fo4.Fallout4Mod>? also, params PluginAddress[] plugins)
+    private void Build(bool compiled, Action<Fo4.Fallout4Mod>? addRecords, params PluginAddress[] plugins)
     {
         var builder = new PluginFixtureBuilder("plugin-file-paths");
         foreach (var plugin in plugins)
@@ -56,7 +56,7 @@ public sealed class PluginFilePathsTests : IDisposable
                 set.Diffuse = StainPath;
                 if (plugin == Compiled) _holder = set.FormKey;
                 mod.TextureSets.AddNew("Other");
-                also?.Invoke(mod);
+                addRecords?.Invoke(mod);
             }, origin: plugin.Origin);
         }
         var built = builder.BuildScattered();
