@@ -89,6 +89,14 @@
           },
           "required": ["command"],
           "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "fomod": { "description": "The FOMOD installer that the steps before it left in the mod's folder, which the step runs on the choices the mod's manifest records (source.md, Build, story 24).", "const": true }
+          },
+          "required": ["fomod"],
+          "additionalProperties": false
         }
       ]
     }

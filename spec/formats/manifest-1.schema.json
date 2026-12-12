@@ -21,6 +21,31 @@
       "items": { "$ref": "#/$defs/path" },
       "uniqueItems": true
     },
+    "choices": {
+      "description": "The modlist's choices in the FOMOD installer that the build's fomod step runs: each step, then each of its groups, with the options chosen, by the names the installer shows.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "step": { "description": "The step's name.", "type": "string" },
+          "groups": {
+            "description": "Each of the step's groups, with its choices.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "group": { "description": "The group's name.", "type": "string" },
+                "options": { "description": "The name of each option chosen in the group.", "type": "array", "items": { "type": "string" } }
+              },
+              "required": ["group", "options"],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": ["step", "groups"],
+        "additionalProperties": false
+      }
+    },
     "ignore": {
       "description": "The paths in the folder that the manifest neither records nor restores.",
       "type": "array",
@@ -66,6 +91,7 @@
   },
   "else": {
     "properties": {
+      "choices": false,
       "files": {
         "type": "object",
         "additionalProperties": { "$ref": "#/$defs/hash" }
