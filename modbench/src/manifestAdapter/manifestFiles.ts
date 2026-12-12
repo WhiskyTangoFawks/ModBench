@@ -150,6 +150,16 @@ async function buildFileAt(sourceFolder: string): Promise<{ readonly file: strin
 /** The build file at the root of the source mod's repository in `sourceFolder`; undefined when it holds none. */
 export const buildFileIn = async (sourceFolder: string): Promise<BuildFileRead | undefined> => (await buildFileAt(sourceFolder))?.read;
 
+/** Whether the build file in `sourceFolder` holds a fomod step; false when it holds none or cannot be read. */
+export async function holdsFomodStep(sourceFolder: string): Promise<boolean> {
+  try {
+    const read = await buildFileIn(sourceFolder);
+    return read !== undefined && 'buildFile' in read && read.buildFile.steps.some(({ kind }) => kind === 'fomod');
+  } catch {
+    return false;
+  }
+}
+
 const couldNotRead = (what: string, err: unknown): string => `${what} could not be read: ${errorMessage(err)}`;
 
 // Whether the path names something, or why it cannot tell.
@@ -193,7 +203,7 @@ export async function buildFileAgainst(sourceFolder: string): Promise<BuildFileA
     }
     if (step === 'decompile') for (const path of paths) sources?.add(path.toLowerCase());
   }
-  return { file: at.file, lacks, unreadable, ...at.read.buildFile.steps.some(({ kind }) => kind === 'fomod') && { fomod: true as const } };
+  return { file: at.file, lacks, unreadable };
 }
 
 /** What a folder holds of its manifest: the read, none when it holds none, and the path as the folder spells it. */

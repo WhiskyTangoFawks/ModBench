@@ -36,12 +36,12 @@ export interface SourceModToBuild {
 }
 
 /** `dialog`: where a fomod step asks for the choices its manifest lacks (source.md, Build, story 25), none where the build
- *  cannot ask. `reinstall`: the mod's choices are the ones to take, not a record to keep. */
+ *  cannot ask. `reinstall`: the mod's choices are the ones to take, not a record to keep: those an agent `given`, or those the manifest `recorded`. */
 export interface BuildPass {
   readonly facts: BuildFacts;
   readonly signal?: AbortSignal;
   readonly dialog?: FomodDialog;
-  readonly reinstall?: boolean;
+  readonly reinstall?: 'given' | 'recorded';
 }
 
 /** A mod that built, as mEdit answers its steps without the files they made. `trashed`: each other file its folder held. */
@@ -53,6 +53,8 @@ export type ModBuilt = Omit<BuildOutcome['landed'][number], 'made' | 'refused'> 
 export interface SourceBuildOutcome {
   readonly landed: readonly ModBuilt[];
   readonly refused: readonly ItemRefusal<string>[];
+  /** I cancelled a FOMOD installer, so its mod is neither landed nor refused (commands.md, Esc changes nothing). */
+  readonly cancelled?: true;
 }
 
 const variantOf = ({ format, version }: ArchiveFormat) => (format === 'ba2' ? { ba2: { version, compressed: true } } : { bsa: { version, compressed: true } });
@@ -367,8 +369,13 @@ function leftBehind(answer: Built, why: string): Built {
   return answer.landed.failure === undefined ? answer : { landed: { ...answer.landed, failure: `${answer.landed.failure} ${why}` } };
 }
 
-/** The mod built, refused before anything was written, or mEdit's refusal of the whole call. A build that does not finish
- *  leaves the mod folder as it was. */
+/** A pass with no page to ask its FOMOD choices on, so no one cancels it. */
+export type UnaskedPass = BuildPass & { readonly dialog?: undefined };
+
+/** The mod built, refused before anything was written, or mEdit's refusal of the whole call; with a page, cancelled. A build
+ *  that does not finish leaves the mod folder as it was. */
+export async function buildSourceMod(deps: BuildDeps, mod: SourceModToBuild, pass: UnaskedPass): Promise<Exclude<Built, { readonly cancelled: true }>>;
+export async function buildSourceMod(deps: BuildDeps, mod: SourceModToBuild, pass: BuildPass): Promise<Built>;
 export async function buildSourceMod(deps: BuildDeps, mod: SourceModToBuild, pass: BuildPass): Promise<Built> {
   try {
     await deps.adapter.folderValue(mod.folder);

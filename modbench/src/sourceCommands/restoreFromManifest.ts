@@ -13,7 +13,7 @@ import { errorMessage } from '../ports/errorMessage';
 import type { ItemRefusal } from '../ports/selectionOutcome';
 import type { MoveToTrash } from '../ports/trash';
 import { possibleHashesOf } from './possibleHashes';
-import { archiveVariants, buildSourceMod, whyNotTrashed, type BuildPass } from './buildSourceMod';
+import { archiveVariants, buildSourceMod, whyNotTrashed, type UnaskedPass } from './buildSourceMod';
 import { namedGameFolder, type NamedGameFolder } from './gameFolderFacts';
 import { setAsideHeldWhole } from './setAsideHeldWhole';
 import { inModOrder } from './inModOrder';
@@ -134,7 +134,7 @@ interface Pass extends FolderPass {
   readonly deps: RestoreDeps;
   readonly folderOf: FolderOf;
   readonly sourceMods: SourceMods;
-  readonly build: BuildPass;
+  readonly build: UnaskedPass;
   readonly options: Options;
 }
 
@@ -355,7 +355,6 @@ async function rebuilt(pass: Pass, mod: string, folder: string, sourceFolder: st
   const outcome = await buildSourceMod({ client, adapter, steps, trash }, { name: mod, folder, exclude, choices: manifest.choices, ignore: manifest.ignore, sourceFolder, buildFile }, pass.build);
   if (isRefused(outcome)) return { refusal: `was not built: ${outcome.message.replace(/\.$/, '')}.` };
   if ('refusal' in outcome) return { refusal: outcome.refusal.reason };
-  if ('cancelled' in outcome) return { refusal: 'was not finished: its FOMOD installer was cancelled.' };
   const built = outcome.landed;
   if (built.failure !== undefined) {
     const why = [built.failure, ...built.refused.map(({ reason }) => String(reason)), ...built.archivesRefused.map(({ reason }) => reason)];

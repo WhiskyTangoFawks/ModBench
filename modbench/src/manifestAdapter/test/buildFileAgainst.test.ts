@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BUILD_FILE, PLUGIN_SOURCE_FOLDER } from '../../wire/sourceMod';
-import { buildFileAgainst, type BuildFile } from '../manifestAdapter';
+import { buildFileAgainst, holdsFomodStep, type BuildFile } from '../manifestAdapter';
 import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeBuildFile } from '../../test/support/buildFiles';
@@ -50,12 +50,6 @@ describe('buildFileAgainst', () => {
     expect(await buildFileAgainst(mod.folder)).toEqual({ file: file(), lacks: [], unreadable: [] });
   });
 
-  it('says it holds a fomod step, as the mod menu offers reinstall for (mods.md, Menus and keys)', async () => {
-    await building([{ kind: 'command', program: 'zip', args: ['out.zip'] }, { kind: 'fomod' }]);
-
-    expect(await buildFileAgainst(mod.folder)).toEqual({ file: file(), lacks: [], unreadable: [], fomod: true });
-  });
-
   it('says why a build file it cannot read is unreadable, and names no lack', async () => {
     await writeFile(file(), '{"files": []}');
 
@@ -83,5 +77,25 @@ describe('buildFileAgainst', () => {
 
   it('is none when the source folder holds no build file', async () => {
     expect(await buildFileAgainst(mod.folder)).toBeUndefined();
+  });
+});
+
+describe('holdsFomodStep', () => {
+  inModFolder();
+
+  it.each([
+    ['holds a fomod step', [{ kind: 'command' as const, program: 'zip', args: ['out.zip'] }, { kind: 'fomod' as const }], true],
+    ['holds none', [{ kind: 'copy' as const, paths: ['a'] }], false],
+  ])('says whether a build file that %s does, as the mod menu offers reinstall for (mods.md, Menus and keys)', async (_, steps, holds) => {
+    await writeBuildFile(mod.folder, { steps });
+
+    expect(await holdsFomodStep(mod.folder)).toBe(holds);
+  });
+
+  it('says a folder with no build file, and one with a build file it cannot read, holds none', async () => {
+    const without = await holdsFomodStep(mod.folder);
+    await writeFile(join(mod.folder, BUILD_FILE), '{"files": []}');
+
+    expect([without, await holdsFomodStep(mod.folder)]).toEqual([false, false]);
   });
 });

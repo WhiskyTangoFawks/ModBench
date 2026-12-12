@@ -803,7 +803,7 @@ describe('the FOMOD installer', () => {
 
   describe('a build\'s fomod step (source.md, Build, stories 24 to 26)', () => {
     function running(choices: readonly FomodStepChoice[], { exclude = [], ignore = [], engine = FOMOD_ENGINE, stop, dialog, reinstall }: {
-      exclude?: readonly string[]; ignore?: readonly string[]; engine?: FomodEngine; stop?: AbortSignal; dialog?: FomodDialog; reinstall?: boolean;
+      exclude?: readonly string[]; ignore?: readonly string[]; engine?: FomodEngine; stop?: AbortSignal; dialog?: FomodDialog; reinstall?: 'given' | 'recorded';
     } = {}): ReturnType<InstanceAdapter['runFomodIn']> {
       const held = mo2InstanceHolding(WITH_PLUGINS);
       instance = held.root;
@@ -972,7 +972,7 @@ describe('the FOMOD installer', () => {
         await release(TWO_STEPS, TWO_STEPS_FILES);
         const { page, dialog } = repliedBy([pick('Option A'), { kind: 'continue', forward: true, stepId: 0 }]);
 
-        const answer = await running(RECORDED, { dialog, reinstall: true });
+        const answer = await running(RECORDED, { dialog, reinstall: 'recorded' });
 
         expect([answer, page.states.map(selectedOf), page.closed, await filesIn(root)]).toEqual([
           { landed: new Map([['Core.esp', 'core/Core.esp'], ['A.esp', 'a/A.esp']]), ignored: [], choices: choose(['Main', { Pick: ['Option A'] }]) },
@@ -984,14 +984,14 @@ describe('the FOMOD installer', () => {
         await release(config(`<requiredInstallFiles>${file('gone/Gone.esp', 'Gone.esp')}</requiredInstallFiles>`), ['core/Core.esp']);
         const { page, dialog } = repliedBy([INSTALL]);
 
-        await stopsAsItWas(() => running([], { dialog, reinstall: true }), expect.stringContaining('The FOMOD names files the mod\'s folder does not hold: gone/Gone.esp.'));
+        await stopsAsItWas(() => running([], { dialog, reinstall: 'recorded' }), expect.stringContaining('The FOMOD names files the mod\'s folder does not hold: gone/Gone.esp.'));
         expect(page.confirmed).toEqual([]);
       });
 
       it('takes the choices it is given and shows no page, a group they leave out picking none', async () => {
         await release(TWO_STEPS, TWO_STEPS_FILES);
 
-        const answer = await running(choose(['Main', { Pick: ['Option B'] }], ['Only for B', {}]), { reinstall: true });
+        const answer = await running(choose(['Main', { Pick: ['Option B'] }], ['Only for B', {}]), { reinstall: 'given' });
 
         expect([answer, await filesIn(root)]).toEqual([
           { landed: new Map([['Core.esp', 'core/Core.esp'], ['textures/B.esp', 'b/B.esp']]), ignored: [], choices: choose(['Main', { Pick: ['Option B'] }], ['Only for B', { Extras: [] }]) },
@@ -999,10 +999,16 @@ describe('the FOMOD installer', () => {
         ]);
       });
 
+      it('stops at a group the recorded choices leave out, naming it, where it shows no page, and leaves the folder as it was', async () => {
+        await release(TWO_STEPS, TWO_STEPS_FILES);
+
+        await stopsAsItWas(() => running(choose(['Main', { Pick: ['Option B'] }], ['Only for B', {}]), { reinstall: 'recorded' }), expect.stringContaining('The choices leave group "Extras" of step "Only for B" unanswered.'));
+      });
+
       it('stops at a step the choices it is given leave unanswered, naming the installer as the way to put it to the user, and leaves the folder as it was', async () => {
         await release(TWO_STEPS, TWO_STEPS_FILES);
 
-        await stopsAsItWas(() => running(choose(['Main', { Pick: ['Option B'] }]), { reinstall: true }), expect.stringContaining(
+        await stopsAsItWas(() => running(choose(['Main', { Pick: ['Option B'] }]), { reinstall: 'given' }), expect.stringContaining(
           'The choices leave step "Only for B" unanswered. Step "Only for B": group "Extras" takes any of "Extra" (recommended): "Lands \\"A\\" again,". '
           + 'Put it to the user, or request it again with installer to open the installer for them.'));
       });

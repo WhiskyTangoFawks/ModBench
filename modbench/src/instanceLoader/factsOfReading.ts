@@ -1,6 +1,6 @@
 // The instance value's facts, each built again only when a fact it is built from is another object.
 
-import { asLanded, lastBuilt } from '../ports/lastBuilt';
+import { asLanded, lastBuilt, lastHanded } from '../ports/lastBuilt';
 import {
   foldPath, gameFolderArchivedOf, indexReusing, sliceReusing, stackReusing, type FileConflictIndex, type FileWinners, type GameFolderArchived, type LoadedArchive,
 } from './fileConflictIndex';
@@ -17,7 +17,7 @@ import {
   fileInFolder, type DataFolderArchives, type DataFolderPlugins, type DownloadedFiles, type GameFolder, type InstanceAdapter, type InstanceReading, type ModFolder,
   type ModFolders, type ModlistEntry, type ModMeta, type OriginFile,
 } from '../instanceAdapter/instanceAdapter';
-import { sourceModsOf, type SourceMods } from '../manifestAdapter/manifestAdapter';
+import { holdsFomodStep, sourceModsOf, type SourceMods } from '../manifestAdapter/manifestAdapter';
 import { pluginPlacesOf } from './pluginPlacesOf';
 import { archivedPathsOf, papyrusScriptsOf } from './papyrusScripts';
 import { flaggedPluginsIn, type FlaggedHashesHeld } from './flaggedHashes';
@@ -147,6 +147,10 @@ const modSourcesOf = async (
   return modFolder === undefined ? [] : [{ mod, modFolder, folder }];
 }))).flat();
 
+// The listed source mods, by name, whose build file has a fomod step.
+const fomodSourceModsIn = async (listed: ReadonlySet<string>, sourceDirs: ReadonlyMap<string, string>): Promise<string[]> =>
+  (await Promise.all([...listed].map(async (mod) => ((await holdsFomodStep(sourceDirs.get(mod) ?? '')) ? [mod] : [])))).flat().sort();
+
 /** Builds the instance value from each reading. */
 export class FactsOfReading {
   private readonly index = indexReusing();
@@ -160,6 +164,7 @@ export class FactsOfReading {
   private readonly modNames = lastBuilt(modNamesOf);
   private readonly paths = lastBuilt(pathsOf);
   private readonly sourceMods = lastBuilt(sourceModsIn);
+  private readonly fomodSourceMods = lastHanded<ReadonlySet<string>>();
   private readonly archiveSources = lastBuilt(archiveSourcesOf);
   private readonly archivesToRead = lastBuilt(archivesToReadOf);
   private readonly loaded = lastBuilt((sources: ArchiveSources, active: ReturnType<typeof archivesToReadOf>['active']) =>
@@ -212,13 +217,16 @@ export class FactsOfReading {
       const folder = entry.kind === 'mod' ? modFolders?.holding(entry)?.path : undefined;
       return folder === undefined ? [] : [{ folder, files: index.filesByMod.get(entry.name) ?? [] }];
     }) : [], (path) => this.adapter.ownPath(path))), stampOf);
+    const sourceModFacts = this.sourceMods(entries, paths.sourceDirs);
+    const fomodSourceMods = await trustingKept(() => fomodSourceModsIn(sourceModFacts.listedSourceMods, paths.sourceDirs));
     const snapshot = this.snapshot(plugins, gameFolder, pluginsLoadedWithNoLine, modFolders, entries, paths, archiveSources, await this.modSources(paths.sourceDirs, modFolders?.all));
     return {
       mods: entries,
       modGroups: reading.modGroups,
       modFolders: modFolders?.all,
       modNames: this.modNames(entries, modFolders),
-      ...this.sourceMods(entries, paths.sourceDirs),
+      ...sourceModFacts,
+      fomodSourceMods: this.fomodSourceMods(new Set(fomodSourceMods), fomodSourceMods),
       holdsRepository: reading.holdsRepository,
       repositorySetUp: reading.repositorySetUp,
       profiles: reading.profiles,

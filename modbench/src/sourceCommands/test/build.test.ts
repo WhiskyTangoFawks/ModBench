@@ -1309,7 +1309,7 @@ describe('a fomod step, over an instance on disk (source.md, Build, stories 24 a
 
       const outcome = await commands.build(['Mod'], false, undefined, pagePicking('cancel').dialog);
 
-      expect([outcome, await instanceHolds()]).toEqual([{ landed: [], refused: [] }, before]);
+      expect([outcome, await instanceHolds()]).toEqual([{ landed: [], refused: [], cancelled: true }, before]);
     });
   });
 
@@ -1343,7 +1343,18 @@ describe('a fomod step, over an instance on disk (source.md, Build, stories 24 a
 
       const outcome = await commands.reinstall('Mod', { dialog: pagePicking('cancel').dialog });
 
-      expect([outcome, await instanceHolds()]).toEqual([{ landed: [], refused: [] }, before]);
+      expect([outcome, await instanceHolds()]).toEqual([{ landed: [], refused: [], cancelled: true }, before]);
+    });
+
+    it('stops at a group its manifest records no choice for, when the agent gives no choices and asks for no page, as a build does, and leaves the mod folder as it was', async () => {
+      const { commands } = await aFomodSourceMod([FOMOD], { choices: [{ step: 'Main', groups: [] }] });
+      const before = await instanceHolds();
+
+      const outcome = await commands.reinstall('Mod', {});
+
+      expect([outcome, await instanceHolds()]).toEqual([{ landed: [{
+        ...landedOf('Mod'), failure: expect.stringContaining('The build stopped at its step 2: The choices leave group "Pick" of step "Main" unanswered.') as unknown,
+      }], refused: [] }, before]);
     });
 
     it('refuses a mod whose build file has no fomod step, naming why, and writes nothing', async () => {

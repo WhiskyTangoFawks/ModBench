@@ -161,7 +161,7 @@ export function mo2Landing(
 
   return {
     runFomodIn: (folder, choices, { exclude, ignore, dialog, reinstall }, stop) => fomodBuilt(fomodEngine, {
-      folder, choices, dialog, reinstall, inFolder: (path) => pathInFolderOf(path, exclude, EXCLUDED_SUFFIX), ignores: (path) => namesPathOrAbove(ignore, path), stop,
+      folder, choices, dialog, reinstall, landedAt: (path) => pathInFolderOf(path, exclude, EXCLUDED_SUFFIX), isIgnored: (path) => namesPathOrAbove(ignore, path), stop,
     }, () => conditionFacts(source)),
     writeInstalledFrom: async (folder, packages, trash) => {
       const [{ name: installationFileName } = { name: undefined }] = packages;

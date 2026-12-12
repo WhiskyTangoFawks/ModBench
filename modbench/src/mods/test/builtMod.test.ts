@@ -108,8 +108,8 @@ describe('modbench.mod.build', () => {
     expect(shown.pages.map((page) => page !== undefined)).toEqual([asks]);
   });
 
-  it('says nothing of a build that landed no mod and refused none, as when I cancelled its FOMOD installer (commands.md, Esc changes nothing)', async () => {
-    const { handler, reporter, row: modRow } = registered({ landed: [], refused: [] });
+  it('says nothing of a build whose FOMOD installer I cancelled (commands.md, Esc changes nothing)', async () => {
+    const { handler, reporter, row: modRow } = registered({ landed: [], refused: [], cancelled: true });
 
     await handler(await modRow('ModA'));
 

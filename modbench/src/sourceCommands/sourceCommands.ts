@@ -119,12 +119,13 @@ export function sourceCommands({ client, adapter, saveUnsaved, loadOrderSnapshot
     const mods = toBuild(sourceMods, asked, everySource);
     const pass: BuildPass = {
       facts: { exclusionMark: adapter.exclusionMark, archives: archiveVariants(await adapter.gameRelease()) }, signal,
-      dialog: reinstall?.dialog ?? dialog, ...reinstall === undefined ? {} : { reinstall: true },
+      dialog: reinstall?.dialog ?? dialog, ...reinstall === undefined ? {} : { reinstall: reinstall.choices === undefined ? 'recorded' as const : 'given' as const },
     };
     const landed: ModBuilt[] = [];
     const refused: ItemRefusal<string>[] = [];
     const ordered = await inModOrder(adapter, mods);
     let previous: string | undefined;
+    let cancelled = false;
     const refuseStopped = (from: number): void => {
       refused.push(...ordered.slice(from).map((item) => ({ item, reason: 'was not built: the build was stopped.' })));
     };
@@ -151,12 +152,12 @@ export function sourceCommands({ client, adapter, saveUnsaved, loadOrderSnapshot
         refused.push(...ordered.slice(at).map((item) => ({ item, reason: `was not built: ${outcome.message}` })));
         break;
       }
-      if ('cancelled' in outcome) { previous = undefined; continue; }
+      if ('cancelled' in outcome) { previous = undefined; cancelled = true; continue; }
       if ('refusal' in outcome) { refused.push(outcome.refusal); previous = undefined; continue; }
       landed.push(outcome.landed);
       previous = mod;
     }
-    return { landed, refused };
+    return { landed, refused, ...cancelled && { cancelled: true as const } };
   };
   return {
     /** A mod with plugin source VS Code leaves unsaved, no repository that builds it, or a folder, metadata or package the

@@ -992,7 +992,7 @@ export interface InstanceAdapter extends DataFileReads {
    *  unanswered, or stops. Answers the files left unwritten and the choices taken, or `cancelled`. */
   runFomodIn(
     folder: string, choices: readonly FomodStepChoice[],
-    placing: { readonly exclude: readonly string[]; readonly ignore: readonly string[]; readonly dialog?: FomodDialog; readonly reinstall?: boolean }, stop?: AbortSignal,
+    placing: { readonly exclude: readonly string[]; readonly ignore: readonly string[]; readonly dialog?: FomodDialog; readonly reinstall?: 'given' | 'recorded' }, stop?: AbortSignal,
   ): Promise<{ readonly landed: FomodCopies; readonly ignored: readonly string[]; readonly choices: readonly FomodStepChoice[] } | { readonly cancelled: true } | { readonly why: string }>;
   /** Writes the metadata of the mod in `folder` from its packages: the first is the installation file, every one's Nexus mod and
    *  file are recorded, and the version is the newest the packages name. Other values stay. */

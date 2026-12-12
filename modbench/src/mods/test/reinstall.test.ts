@@ -3,13 +3,11 @@ import { modsViewOn } from '../../test/support/modsViewOn';
 import { seen } from '../../test/support/modsVscode';
 import { progressSteps } from '../../test/support/recordedProgress';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
-import { status } from '../../test/support/modStatusFixture';
 import { mod } from '../../test/support/indexedValue';
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { present } from '../../ports/present';
 import { FOMOD_STATE } from '../../wire/fomodPage';
 import type { SourceCommands } from '../../sourceCommands/sourceCommands';
-import { HeldModStatuses } from './heldModStatuses';
 import { RELEASE, STATE } from './fomodScene';
 
 vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
@@ -50,8 +48,8 @@ describe('modbench.mod.reinstall (mods.md, A built mod, story 5)', () => {
     expect(present(seen.panels[0], 'the installer\'s tab').posted).toEqual([{ type: FOMOD_STATE, state: { ...STATE, image: '' }, manual: false }]);
   });
 
-  it('says nothing of a reinstall that landed no mod and refused none, as when I cancelled its installer (commands.md, Esc changes nothing)', async () => {
-    const { run, row, reporter } = registered({ landed: [], refused: [] });
+  it('says nothing of a reinstall whose installer I cancelled (commands.md, Esc changes nothing)', async () => {
+    const { run, row, reporter } = registered({ landed: [], refused: [], cancelled: true });
 
     await run(REINSTALL, await row('ModA'));
 
@@ -90,7 +88,7 @@ describe('modbench.mod.reinstall (mods.md, A built mod, story 5)', () => {
   });
 
   it('from an agent that asked for the installer, answers that the user cancelled it (agent.md, Gestures, story 8)', async () => {
-    const { run } = registered({ landed: [], refused: [] });
+    const { run } = registered({ landed: [], refused: [], cancelled: true });
 
     const outcome = await run(REINSTALL, new AgentCall([{ kind: 'mod', name: 'ModA' }], { installer: true }));
 
@@ -98,15 +96,14 @@ describe('modbench.mod.reinstall (mods.md, A built mod, story 5)', () => {
   });
 
   describe('the Mod menu\'s reinstall (mods.md, Menus and keys)', () => {
-    it('is in the palette for exactly one selected built mod whose build file has a fomod step', async () => {
-      const statuses = new HeldModStatuses();
-      statuses.answer([
-        status('ModA', { buildFile: { file: 'build.json', lacks: [], unreadable: [], fomod: true } }),
-        status('ModB', { buildFile: { file: 'build.json', lacks: [], unreadable: [] } }),
-      ]);
-      const shown = modsViewOn({
-        value: { ...instanceValueFixture({ mods: [mod('ModA'), mod('ModB')] }), holdsRepository: true, listedSourceMods: new Set(['ModA', 'ModB']) }, statuses,
-      });
+    const viewOf = (fomodSourceMods: readonly string[], holdsRepository: boolean) => modsViewOn({
+      value: {
+        ...instanceValueFixture({ mods: [mod('ModA'), mod('ModB')] }), holdsRepository, listedSourceMods: new Set(['ModA', 'ModB']), fomodSourceMods: new Set(fomodSourceMods),
+      },
+    });
+
+    it.each([[true], [false]])('is in the palette for exactly one selected built mod whose build file has a fomod step, with a repository in the instance: %s', async (holdsRepository) => {
+      const shown = viewOf(['ModA'], holdsRepository);
       const rows = { a: await shown.row('ModA'), b: await shown.row('ModB') };
       const keyOver = (...selected: (keyof typeof rows)[]): unknown => {
         shown.view.selectRows(selected.map((name) => rows[name]));
@@ -116,19 +113,11 @@ describe('modbench.mod.reinstall (mods.md, A built mod, story 5)', () => {
       expect([keyOver('a'), keyOver('b'), keyOver('a', 'b')]).toEqual([true, false, false]);
     });
 
-    const rowOf = async (statuses: HeldModStatuses) => {
-      const shown = modsViewOn({ value: { ...instanceValueFixture({ mods: [mod('ModA')] }), holdsRepository: true, listedSourceMods: new Set(['ModA']) }, statuses });
-      return await shown.row('ModA');
-    };
+    it.each([[true], [false]])('is in the Mod menu of a built mod whose build file has a fomod step, and of no other, with a repository in the instance: %s', async (holdsRepository) => {
+      const shown = viewOf(['ModA'], holdsRepository);
+      const offered = async (name: string): Promise<boolean> => /\breinstallable\b/.test((await shown.row(name)).contextValue ?? '');
 
-    it.each([
-      ['a built mod whose build file has a fomod step', { file: 'build.json', lacks: [], unreadable: [], fomod: true as const }, true],
-      ['a built mod whose build file has none', { file: 'build.json', lacks: [], unreadable: [] }, false],
-    ])('is offered on %s: %s', async (_, buildFile, offered) => {
-      const statuses = new HeldModStatuses();
-      statuses.answer([status('ModA', { buildFile })]);
-
-      expect(/\breinstallable\b/.test((await rowOf(statuses)).contextValue ?? '')).toBe(offered);
+      expect([await offered('ModA'), await offered('ModB')]).toEqual([true, false]);
     });
   });
 });
