@@ -32,8 +32,7 @@ export interface ProblemsAsker<Paths extends Answered, Problems> {
 
 const RETRY_AFTER_MS = 15_000;
 
-// A gesture that writes holds the Problems panel (common.md, A gesture that writes, story 5): what is heard while it runs
-// is told once, as `whole`, when it ends. Fire-and-forget, since the gesture's own read waits on the Instance's subscribers.
+// common.md, A gesture that writes, story 5.
 function heldWhileAChangeRuns<E>(listener: (event: E) => void, whole: E): { hear: (event: E) => void; dispose: () => void } {
   const caughtUp = whenNoChangeIsRunning(() => { listener(whole); return Promise.resolve(); });
   return { hear: (event) => { if (aChangeIsRunning()) void caughtUp.run(); else listener(event); }, dispose: caughtUp.dispose };
@@ -76,17 +75,17 @@ export function problemsAsker<Paths extends Answered, Problems>(client: Reads<Pa
     },
     dispose: () => { retries.dispose(); },
     onAskedAgain: (read, listener) => {
-      const held = heldWhileAChangeRuns(listener, undefined);
-      const off = retries.onAskedAgain(read, held.hear);
-      return () => { off(); held.dispose(); };
+      const hold = heldWhileAChangeRuns<PluginAddress | undefined>(listener, undefined);
+      const off = retries.onAskedAgain(read, hold.hear);
+      return () => { off(); hold.dispose(); };
     },
     onPluginChanged: (listener) => {
-      const held = heldWhileAChangeRuns<PluginChanged>(listener, {});
+      const hold = heldWhileAChangeRuns<PluginChanged>(listener, {});
       const subscription = client.onDidChange((change) => {
-        if (change === undefined) { forget(); held.hear({}); return; }
-        for (const { plugin, keys } of change) { forget(plugin); held.hear({ plugin, keys }); }
+        if (change === undefined) { forget(); hold.hear({}); return; }
+        for (const { plugin, keys } of change) { forget(plugin); hold.hear({ plugin, keys }); }
       });
-      return () => { subscription.dispose(); held.dispose(); };
+      return () => { subscription.dispose(); hold.dispose(); };
     },
     forget,
     inTurn,

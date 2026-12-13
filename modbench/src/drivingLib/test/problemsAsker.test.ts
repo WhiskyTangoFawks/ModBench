@@ -240,19 +240,21 @@ describe('problemsAsker', () => {
 
     it('tells its listeners nothing of a change, then once of the whole set before the gesture returns', async () => {
       const { client, asker } = started();
-      const told: PluginChanged[][] = [[], []];
-      for (const each of told) asker.onPluginChanged((event) => { each.push(event); });
+      const first: PluginChanged[] = [];
+      const second: PluginChanged[] = [];
+      asker.onPluginChanged((event) => { first.push(event); });
+      asker.onPluginChanged((event) => { second.push(event); });
       let during: PluginChanged[][] = [];
 
       await handingOneChange(idle, () => {
         client.pluginChanged(A, ['000800:A.esp']);
         client.everythingChanged();
         client.pluginChanged(B);
-        during = told.map((each) => [...each]);
+        during = [[...first], [...second]];
         return Promise.resolve();
       });
 
-      expect([during, told]).toEqual([[[], []], [[{}], [{}]]]);
+      expect([during, first, second]).toEqual([[[], []], [{}], [{}]]);
     });
 
     it('asks nothing again of a read that failed, then once of the whole set before the gesture returns', async () => {
