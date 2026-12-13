@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import type { ProblemsCollection } from '../drivingLib/problemsCollection';
 import { overwritePathOf } from '../deployment/deployment';
 import { modbenchDiagnostic } from '../drivingLib/modbenchDiagnostic';
 import { commandLink } from '../drivingLib/quickFixes';
@@ -17,7 +18,7 @@ interface Unmanaged {
 
 /** deployment-hardlink.md, Files deploy does not manage, stories 2 to 4: one Problems panel warning on each file the
  *  deployment folder holds that deploy does not manage, each with a link to move to Overwrite, which `quickFixes` offers. */
-export function unmanagedProblems(collection: vscode.DiagnosticCollection) {
+export function unmanagedProblems(collection: ProblemsCollection) {
   return {
     /** Replaces the problems with one on each file in `unmanaged`. */
     publish(unmanaged: readonly Unmanaged[], leftOut: readonly LeftOut[]): void {

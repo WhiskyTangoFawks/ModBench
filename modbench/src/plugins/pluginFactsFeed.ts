@@ -10,6 +10,7 @@ import { PluginFacts, type PluginProblem, type SourceUnreadableProblem } from '.
 import { ruleFileDiagnostics, type RuleFileDiagnostic } from '../sortingRules/ruleFileDiagnostics';
 import type { FileFacts, FileRead } from '../sortingRules/lootConditions';
 import { judgingReads } from '../sortingRules/lootJudge';
+import { whenNoChangeIsRunning } from '../drivingLib/writingGesture';
 
 type JudgingReads = ReturnType<typeof judgingReads>;
 import type { ReadRules } from '../sortingRules/lootMetadata';
@@ -56,6 +57,12 @@ export type PluginRowFacts = Pick<PluginFacts,
 
 const refsOf = (plugins: readonly PluginAddress[]) => plugins.map(({ name, origin }) => ({ origin, filename: name }));
 
+/** What a reconcile's hand-off landed: how many plugins read, failed, and show their last good read, and how many are active. */
+export interface Reconciled { read: number; failed: number; lastGood: number; active: number }
+
+const joined = (owed: NamedPlugins, named: NamedPlugins): NamedPlugins =>
+  owed && named && [...owed, ...named.filter((plugin) => !owed.some((o) => samePluginAddress(o, plugin)))];
+
 /** mEdit's answers about each plugin, ordered into the facts the Plugins tree's rows read: the
  *  reconcile narrator's events go in; row queries and one change event come out. Pulled once per
  *  event, never per rendered row. */
@@ -75,10 +82,11 @@ export class PluginFactsFeed implements vscode.Disposable {
   private refreshing: Promise<unknown> = Promise.resolve();
   // What the last judgement of the sorting rules to land read of files.
   private landedReads: JudgingReads = { reads: [], judges: () => false };
-  // The last `rejudge` asked.
-  private rejudging: Promise<unknown> = Promise.resolve();
   // The order of `rejudge`, so only the newest judgement of an order publishes.
   private rejudgements = 0;
+  // Held while a gesture writes, and asked once when none does (common.md, A gesture that writes, story 5).
+  private owed: { reconcile?: { generation: number; landed: (reconciled: Reconciled) => void }; refresh?: { named: NamedPlugins }; rejudge?: true } = {};
+  private readonly waiting = whenNoChangeIsRunning(() => this.payOwed());
 
   readonly rows: PluginRowFacts = this.facts;
   /** What the rows show for the agent, and mEdit's facts about each plugin outside them. */
@@ -95,7 +103,15 @@ export class PluginFactsFeed implements vscode.Disposable {
   constructor(private readonly deps: PluginFactsFeedDeps) {}
 
   dispose(): void {
+    this.waiting.dispose();
     this.changed.dispose();
+  }
+
+  private async payOwed(): Promise<void> {
+    const { reconcile, refresh, rejudge } = this.owed;
+    this.owed = {};
+    if (reconcile?.generation === this.generation) return this.reconcileNow(reconcile.landed);
+    await Promise.all([refresh && this.refreshNow(refresh.named), rejudge && this.rejudgeAnnouncing([])]);
   }
 
   /** A progressive reconcile's tick: the plugins it indexed. Row status stays as the last answer left it. */
@@ -126,17 +142,25 @@ export class PluginFactsFeed implements vscode.Disposable {
     this.changed.fire(undefined);
   }
 
-  /** The completed reconcile's hand-off: one read of each plugin's facts and read state. How many plugins read, failed, and
-   *  show their last good read; `undefined` when the read failed or a newer step superseded it. */
-  async reconciled(): Promise<{ read: number; failed: number; lastGood: number; active: number } | undefined> {
+  /** The completed reconcile's hand-off: one read of each plugin's facts and read state, told to `landed` unless the read
+   *  failed or a newer step superseded it. */
+  reconciled(landed: (reconciled: Reconciled) => void): Promise<void> {
+    this.owed.reconcile = { generation: this.generation, landed };
+    return this.waiting.run();
+  }
+
+  private async reconcileNow(landed: (reconciled: Reconciled) => void): Promise<void> {
     const generation = ++this.generation;
     this.answers++;
     const plugins = await this.deps.client.getPlugins(undefined);
-    if (generation !== this.generation) return undefined;
-    if (isReadFailed(plugins)) return this.factsFailed(failureReason(plugins));
+    if (generation !== this.generation) return;
+    if (isReadFailed(plugins)) {
+      this.factsFailed(failureReason(plugins));
+      return;
+    }
     const active = this.deps.activePlugins();
     const { loot, reads } = await this.lootRules(active, false);
-    if (generation !== this.generation) return undefined;
+    if (generation !== this.generation) return;
     const { rows, others } = this.partition(plugins);
     this.outside.refreshed(others);
     this.facts.reconciled(rows, active, this.deps.lines(), loot);
@@ -151,10 +175,10 @@ export class PluginFactsFeed implements vscode.Disposable {
     void this.scanDiagnoses(generation);
     const states = rows.map((p) => pluginReadStateOf(p.readState));
     const countOf = (holds: (state: ReadState) => boolean) => states.filter(holds).length;
-    return {
+    landed({
       read: countOf(({ kind }) => kind === 'landed'), failed: countOf((state) => failedReason(state) !== undefined),
       lastGood: countOf(({ kind }) => kind === 'failedLater'), active: active.length,
-    };
+    });
   }
 
   private publishSorting(): void {
@@ -188,10 +212,9 @@ export class PluginFactsFeed implements vscode.Disposable {
   }
 
   /** Judges the order the last reconcile judged again. Before that reconcile there is nothing to judge. */
-  async rejudge(): Promise<void> {
-    const rejudging = this.rejudgeAnnouncing([]);
-    this.rejudging = rejudging.catch(() => undefined);
-    await rejudging;
+  rejudge(): Promise<void> {
+    this.owed.rejudge = true;
+    return this.waiting.run();
   }
 
   private async rejudgeAnnouncing(announced: NamedPlugins): Promise<void> {
@@ -213,12 +236,17 @@ export class PluginFactsFeed implements vscode.Disposable {
     this.publishSorting();
     // The message line is redrawn with every row, so a judgement that clears its read's failure redraws them all.
     if (recovered) this.changed.fire(undefined);
-    else this.changed.fire(announced && [...announced, ...altered.filter((plugin) => !announced.some((a) => samePluginAddress(a, plugin)))]);
+    else this.changed.fire(joined(announced, altered));
   }
 
   /** Re-reads the facts of the plugins named and judges again, leaving the held load order as it is.
    *  After a failed read it reads every plugin, as any may be stale. Never supersedes a hand-off. */
   refresh(named?: NamedPlugins): Promise<void> {
+    this.owed.refresh = { named: this.owed.refresh === undefined ? named : joined(this.owed.refresh.named, named) };
+    return this.waiting.run();
+  }
+
+  private refreshNow(named: NamedPlugins): Promise<void> {
     const answers = this.answers;
     const refreshed = this.refreshing.then(() => this.refreshOnce(named, answers))
       .catch((err: unknown) => { this.refreshThrew(errorMessage(err), answers); });
@@ -255,11 +283,6 @@ export class PluginFactsFeed implements vscode.Disposable {
     else this.changed.fire(named);
   }
 
-  /** Settles once every refresh asked so far has, and the last judging again. */
-  settled(): Promise<unknown> {
-    return Promise.all([this.refreshing, this.rejudging]);
-  }
-
   /** The record filter changed, so the last answer belongs to another filter. */
   forgetMatches(): void {
     this.facts.forgetMatches();
@@ -273,10 +296,9 @@ export class PluginFactsFeed implements vscode.Disposable {
   }
 
   // ADR-0019; common.md, States, stories 2 and 6; Reporting, rows 1 and 2.
-  private factsFailed(reason: string): undefined {
+  private factsFailed(reason: string): void {
     this.facts.factsFailed(reason);
     this.changed.fire(undefined);
-    return undefined;
   }
 
   private async scanDiagnoses(generation: number): Promise<void> {
