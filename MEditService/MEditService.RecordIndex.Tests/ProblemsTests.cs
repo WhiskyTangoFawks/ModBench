@@ -29,6 +29,19 @@ public sealed class AbandonedProblemsTests : AbandonedPanel
 
         Assert.Throws<OperationCanceledException>(() => index.Queries.GetProblems(null, null, left.Token));
     }
+
+    [Fact]
+    public void AProblemsReadWhoseCallerLeftWhilePlacingItsLinks_ReadsNoOtherPluginsSource()
+    {
+        Build((mod, _) => mod.Npcs.AddNew("Referrer").Race.SetTo(FormKey.Factory(Absent)), "First.esp", "Second.esp");
+        using var left = new CancellationTokenSource();
+        var source = new LeavesAtItsFirstRead(TestAdapters.Source(), left, atOver: true);
+        using var index = Indexes.Reconciled(Fixture, source: source);
+        source.Armed = true;
+
+        Assert.Throws<OperationCanceledException>(() => index.Queries.GetProblems(null, null, left.Token));
+        Assert.Equal(0, source.ReadsAfterLeaving);
+    }
 }
 
 public sealed class HeldFailureInPanelsTests : IDisposable
