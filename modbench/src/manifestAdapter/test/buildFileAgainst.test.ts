@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BUILD_FILE, PLUGIN_SOURCE_FOLDER } from '../../wire/sourceMod';
 import { buildFileAgainst, holdsFomodStep, type BuildFile } from '../manifestAdapter';
 import { chmod, mkdir, writeFile } from 'node:fs/promises';
@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { writeBuildFile } from '../../test/support/buildFiles';
 import { onPosix } from '../../test/support/platform';
 import { inModFolder, mod } from './manifestFilesScene';
+import { readTrustingKept } from '../../repositoriesLib/stampedReads';
 
 describe('buildFileAgainst', () => {
   inModFolder();
@@ -97,5 +98,22 @@ describe('holdsFomodStep', () => {
     await writeFile(join(mod.folder, BUILD_FILE), '{"files": []}');
 
     expect([without, await holdsFomodStep(mod.folder)]).toEqual([false, false]);
+  });
+
+  describe('within a reading that trusts what is kept', () => {
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('reads the build file again only where the re-read names it', async () => {
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 3_600_000 });
+      const readWithin = async (named: string[]) => (await readTrustingKept(named, false, () => holdsFomodStep(mod.folder))).answer;
+      await writeBuildFile(mod.folder, { steps: [{ kind: 'fomod' }] });
+      await readTrustingKept([], true, () => holdsFomodStep(mod.folder));
+      await writeBuildFile(mod.folder, { steps: [{ kind: 'copy', paths: ['a'] }] });
+
+      const unnamed = await readWithin([]);
+      const named = await readWithin([join(mod.folder, BUILD_FILE)]);
+
+      expect([unnamed, named]).toEqual([true, false]);
+    });
   });
 });
