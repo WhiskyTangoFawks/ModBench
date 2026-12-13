@@ -56,6 +56,12 @@ const manifestTextAt = keptByStamp(async (path: string): Promise<ManifestText> =
   return { text, read: readManifest(text) };
 });
 
+// A build file can run to megabytes, and the instance asks after each source mod's on every read.
+const buildFileTextAt = keptByStamp(async (path: string): Promise<{ readonly text: string; readonly read: BuildFileRead }> => {
+  const text = await textAt(path);
+  return { text, read: readBuildFile(text) };
+});
+
 const twoManifests = (one: string, other: string): string => `its folder holds two manifests, '${one}' and '${other}'`;
 
 const twoBuildFiles = (one: string, other: string): string => `its repository holds two build files, '${one}' and '${other}'`;
@@ -130,21 +136,31 @@ export async function holdsManifest(folder: string, manifest: Manifest): Promise
   return names.length === 1 && names[0] === manifestNameOf(folder) && await textAt(join(folder, manifestNameOf(folder))) === manifestText(manifest);
 }
 
+// The one build file `sourceFolder` holds, or why it holds two; undefined when it holds none.
+async function buildFileNamedIn(sourceFolder: string): Promise<{ readonly file: string; readonly refused?: string } | undefined> {
+  const [one, other] = (await fileNamesIn(sourceFolder)).filter(isBuildFileName);
+  if (one === undefined) return undefined;
+  const file = join(sourceFolder, one);
+  return other === undefined ? { file } : { file, refused: twoBuildFiles(one, other) };
+}
+
 /** The build file at the root of the source mod's repository in `sourceFolder`, as text, its unsaved text when `held`
  *  holds it; undefined when the folder holds none. */
 export async function buildFileTextIn(
   sourceFolder: string, held: HeldTexts = heldTexts([]),
 ): Promise<{ readonly file: string } & ({ readonly text: string } | { readonly refused: string }) | undefined> {
-  const [one, other] = (await fileNamesIn(sourceFolder)).filter(isBuildFileName);
-  if (one === undefined) return undefined;
-  const file = join(sourceFolder, one);
-  if (other !== undefined) return { file, refused: twoBuildFiles(one, other) };
-  return { file, text: heldTextAt(held, file) ?? await textAt(file) };
+  const at = await buildFileNamedIn(sourceFolder);
+  if (at === undefined) return undefined;
+  const { file, refused } = at;
+  if (refused !== undefined) return { file, refused };
+  return { file, text: heldTextAt(held, file) ?? (await buildFileTextAt(file)).text };
 }
 
 async function buildFileAt(sourceFolder: string): Promise<{ readonly file: string; readonly read: BuildFileRead } | undefined> {
-  const at = await buildFileTextIn(sourceFolder);
-  return at && { file: at.file, read: 'refused' in at ? { refused: at.refused } : readBuildFile(at.text) };
+  const at = await buildFileNamedIn(sourceFolder);
+  if (at === undefined) return undefined;
+  const { file, refused } = at;
+  return { file, read: refused === undefined ? (await buildFileTextAt(file)).read : { refused } };
 }
 
 /** The build file at the root of the source mod's repository in `sourceFolder`; undefined when it holds none. */
