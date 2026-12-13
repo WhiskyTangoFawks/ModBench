@@ -27,9 +27,12 @@ public abstract class AbandonedPanel : IDisposable
     {
         public bool Armed { get; set; }
 
+        public int ReadsAfterLeaving { get; private set; }
+
         private void Leave()
         {
-            if (Armed) caller.Cancel();
+            if (caller.IsCancellationRequested) ReadsAfterLeaving++;
+            else if (Armed) caller.Cancel();
         }
 
         public override string TextOf(string sourceFolder, string path)
