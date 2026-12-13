@@ -8,8 +8,7 @@ export interface ProblemsCollection extends vscode.Disposable {
   clear(): void;
 }
 
-/** Every Problems panel collection: while a gesture that writes runs it keeps each file's last write, and shows them all
- *  when it ends (common.md, A gesture that writes, story 5). */
+/** Every Problems panel collection (common.md, A gesture that writes, story 5). */
 export function createProblemsCollection(name: string): ProblemsCollection {
   const shown = vscode.languages.createDiagnosticCollection(name);
   let cleared = false;
