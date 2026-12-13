@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { modbenchDiagnostic } from '../drivingLib/modbenchDiagnostic';
 import { commandLink } from '../drivingLib/quickFixes';
+import { aChangeIsRunning } from '../drivingLib/writingGesture';
 import type { MEditClient } from '../client';
 import type { Reporter } from '../ports/reporter';
 import type { FailedReadLog } from '../ports/failedReadLog';
@@ -92,7 +93,9 @@ function sourceProblems(deps: SourceLanguageDeps): Pick<SourceLanguage, 'dispose
   const feeds = [links, feedPathProblems({ ...deps, paths: deps.pathStanding, readText: heldOrSavedText, publish: feedOf('paths'), languageStatus: pathStatus.show })];
   const disposable = new vscode.Disposable(() => { for (const { stop } of feeds) stop(); collection.dispose(); linkStatus.dispose(); pathStatus.dispose(); });
   return {
-    dispose: () => { disposable.dispose(); }, problemsCaughtUp: async () => { await Promise.all(feeds.map(({ settled }) => settled())); },
+    dispose: () => { disposable.dispose(); },
+    // A gesture that writes holds the feeds, which have caught up with all they show till it ends (common.md, A gesture that writes, story 5).
+    problemsCaughtUp: async () => { if (!aChangeIsRunning()) await Promise.all(feeds.map(({ settled }) => settled())); },
     standing: (asked) => joinedStanding(feeds.map(({ standing }) => standing(asked))), unsavedSource: links.unsaved,
   };
 }
