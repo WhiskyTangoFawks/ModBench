@@ -4,24 +4,18 @@ import { isReadFailed } from '../wire/readFailed';
 import type { FailedReadLog } from '../ports/failedReadLog';
 import { pluginAddressKey } from '../wire/pluginAddress';
 import type { PluginsViewProgress } from './pluginRowCommands';
-import type { PluginFactsFeed } from './pluginFactsFeed';
+import type { PluginFactsFeed, Reconciled } from './pluginFactsFeed';
 import { createReconcileNarrator, type Heard, type ReconcileNarrator } from './reconcileNarrator';
 import type { StatusBar } from './statusBar';
 
-interface ReconciledDeps {
-  statusBar: Pick<StatusBar, 'ready'>;
-  registerRepositories: () => void;
-  /** The completed reconcile's whole hand-off to the tree, so no caller applies one part without the rest. Answers
-   *  how many plugins are active; none when it did not land. */
-  applyReconciled: (totalPlugins: number) => Promise<number | undefined>;
-}
-
 // Ready is only published once the snapshot is indexed (common.md, The status bar, story 1),
 // so conflicts are computed.
-async function settleReconciled({ progress }: Heard, deps: ReconciledDeps): Promise<void> {
-  deps.registerRepositories();
-  const active = await deps.applyReconciled(progress.total);
-  if (active !== undefined) deps.statusBar.ready(active);
+async function settleReconciled({ progress }: Heard, { facts, statusBar, registerRepositories, log }: IndexStatusDeps): Promise<void> {
+  registerRepositories();
+  await facts.reconciled((reconciled) => {
+    logReconciled(log, reconciled, progress.total);
+    statusBar.ready(reconciled.active);
+  });
 }
 
 // plugins.md, States 3: the tree's own wording for a row not yet held while mEdit is unreachable.
@@ -46,7 +40,7 @@ interface IndexStatusDeps {
 export type FollowedNarrator = ReconcileNarrator & { hearNow(): Promise<void> };
 
 export function followIndexStatus(deps: IndexStatusDeps): { narrator: FollowedNarrator } & vscode.Disposable {
-  const { client, facts, progress, statusBar, registerRepositories, log, failedReads } = deps;
+  const { client, facts, progress, statusBar, log, failedReads } = deps;
   // Each read behind the view (common.md, States, stories 2 and 6).
   let told: readonly string[] = [];
   const tellFailedReads = facts.onDidChange(() => {
@@ -65,10 +59,7 @@ export function followIndexStatus(deps: IndexStatusDeps): { narrator: FollowedNa
       facts.refused(refusal);
       statusBar.showMEditState();
     },
-    settle: (heard) => settleReconciled(heard, {
-      statusBar, registerRepositories,
-      applyReconciled: (totalPlugins) => applyReconciled(deps, totalPlugins),
-    }),
+    settle: (heard) => settleReconciled(heard, deps),
     log: (m) => log('error', `[loadOrder] ${m}`),
   });
   let reads = 0;
@@ -121,20 +112,16 @@ export function followIndexStatus(deps: IndexStatusDeps): { narrator: FollowedNa
   return { narrator: { ...narrator, hearNow }, dispose: () => { for (const unsubscribe of unsubscribes) unsubscribe(); } };
 }
 
-async function applyReconciled(
-  { facts, log }: IndexStatusDeps,
+function logReconciled(
+  log: IndexStatusDeps['log'],
+  { read, failed, lastGood }: Reconciled,
   // Carried in only to be logged next to what reached the tree. Deliberately not the snapshot's
   // plugin count: that omits the implicit masters the backend prepends, so every healthy
   // reconcile would read as short.
   totalPlugins: number,
-): Promise<number | undefined> {
-  const counted = await facts.reconciled();
-  // Superseded by a newer step, which shows its own state, or a failed read the feed reported.
-  if (counted === undefined) return undefined;
-  const { read, failed, lastGood, active } = counted;
+): void {
   // Do not remove as logging noise: `read + failed` landing close to
   // `totalPlugins` is what tells a stuck-tail reconcile here from one broken upstream.
   const showing = lastGood === 0 ? '' : ` (${lastGood} showing the last good read)`;
   log('info', `[loadOrder] applying reconciled load order to tree: ${read} read, ${failed} failed${showing}, of ${totalPlugins} plugins`);
-  return active;
 }

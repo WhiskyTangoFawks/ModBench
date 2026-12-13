@@ -26,7 +26,7 @@ interface RefillWait {
 
 export interface ReconcileNarrator {
   hear(heard: Heard): void;
-  /** Resolves once a reconcile answering at least `version` has been handed to the views. */
+  /** Resolves once a reconcile answering at least `version` has been handed to the views, which hold it while a gesture writes. */
   settled(version: number): Promise<void>;
   /** Armed before a rebuild is asked for: resolves once the refill that follows ends, and at once
    *  when the record index held nothing to refill. */

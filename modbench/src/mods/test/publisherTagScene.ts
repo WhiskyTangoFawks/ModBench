@@ -1,9 +1,18 @@
 import type { InstanceValue, PublisherTag } from '../../instanceLoader/instance';
+import type { PublisherConfiguration } from '../../instanceAdapter/instanceAdapter';
 import { fakeInstanceAdapter, readingFixture, modFoldersOf, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { file, folder, indexedValueOf, mod } from '../../test/support/indexedValue';
 import { modsViewOn } from '../../test/support/modsViewOn';
 import { ModsView, IGNORE } from './gestureScene';
 import { Row } from './treeScene';
+
+export const COMPILER_SETTINGS = '/instance/compiler_settings.json';
+
+/** A read publisher configuration whose Ignore entry on each of `lines` names no path. */
+export const naming = (...lines: number[]): PublisherConfiguration => ({
+  kind: 'read', covering: () => [], listed: () => [],
+  pathProblems: lines.map((line) => ({ kind: 'namesNoPath', file: COMPILER_SETTINGS, line, tag: IGNORE, entry: `gone${line}` })), unshippable: { file: '', reason: () => undefined },
+});
 
 const INCLUDE: PublisherTag = { name: 'Include', badge: 'IN', marksPaths: true };
 

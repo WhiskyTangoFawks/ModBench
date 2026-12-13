@@ -1,6 +1,7 @@
 import type { FailedReadLog } from '../ports/failedReadLog';
 import type { Standing } from '../drivingLib/readStateShown';
 import * as vscode from 'vscode';
+import { createProblemsCollection } from '../drivingLib/problemsCollection';
 import type { EntryRef, Instance, InstanceView } from '../instanceLoader/instance';
 import type { ModCommands } from '../modCommands/modCommands';
 import type { EntryRenameCommands } from '../modCommands/renameEntry';
@@ -179,9 +180,9 @@ export function createModsView(deps: ModsViewDeps): ModsView {
     view.onDidExpandElement(({ element }) => { if (element.resourceUri) open.expandedRow(element.resourceUri); }),
     view.onDidCollapseElement(({ element }) => { if (element.resourceUri) open.collapsedRow(element.resourceUri); }),
     ...registerModDecorations(instance, open, vscode.workspace),
-    new PublisherProblems(vscode.languages.createDiagnosticCollection('modbench-publisher'), instance),
-    new ModProblems(vscode.languages.createDiagnosticCollection('modbench-mod-status'), instance, statuses),
-    new UnshippableProblems(vscode.languages.createDiagnosticCollection('modbench-unshippable'), instance, statuses),
+    new PublisherProblems(createProblemsCollection('modbench-publisher'), instance),
+    new ModProblems(createProblemsCollection('modbench-mod-status'), instance, statuses),
+    new UnshippableProblems(createProblemsCollection('modbench-unshippable'), instance, statuses),
     ...registerModContextCommands({
       commands, instance, viewSelection: () => view.selection, reporter: reporterFor('mod.uninstall'), ask, trash,
       log,

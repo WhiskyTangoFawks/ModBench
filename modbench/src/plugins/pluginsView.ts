@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { createProblemsCollection } from '../drivingLib/problemsCollection';
 import type { MEditClient, PluginAddress } from '../client';
 import { registerNameFilter, type NameFilter } from '../drivingLib/nameFilter';
 import { messageLine } from '../drivingLib/messageLine';
@@ -102,14 +103,14 @@ export function createPluginsView(deps: PluginsViewDeps): PluginsView {
   const loadOrderPut = reportSyncFailures('put load order', 'The load order is not sent', (line) => channel.error(`[loadOrder] ${line}`));
   // A plugin that vanished between scan and publish has no file to point at.
   const pluginFile = (plugin: PluginAddress): readonly string[] => { const file = tree.pluginFile(plugin); return file === undefined ? [] : [file]; };
-  const loadDiagnostics = vscode.languages.createDiagnosticCollection('modbench-diagnosis');
-  const failedToReadDiagnostics = vscode.languages.createDiagnosticCollection('modbench-failed-to-read');
-  const sortingErrorDiagnostics = vscode.languages.createDiagnosticCollection('modbench-sorting-errors');
-  const sortingWarningDiagnostics = vscode.languages.createDiagnosticCollection('modbench-sorting-warnings');
-  const sortingInfoDiagnostics = vscode.languages.createDiagnosticCollection('modbench-sorting-info');
-  const ruleFileDiagnostics = vscode.languages.createDiagnosticCollection('modbench-sorting-rule-files');
-  const sourceUnreadableDiagnostics = vscode.languages.createDiagnosticCollection('modbench-source-unreadable');
-  const unlistedDiagnostics = vscode.languages.createDiagnosticCollection('modbench-plugin-source-unlisted');
+  const loadDiagnostics = createProblemsCollection('modbench-diagnosis');
+  const failedToReadDiagnostics = createProblemsCollection('modbench-failed-to-read');
+  const sortingErrorDiagnostics = createProblemsCollection('modbench-sorting-errors');
+  const sortingWarningDiagnostics = createProblemsCollection('modbench-sorting-warnings');
+  const sortingInfoDiagnostics = createProblemsCollection('modbench-sorting-info');
+  const ruleFileDiagnostics = createProblemsCollection('modbench-sorting-rule-files');
+  const sourceUnreadableDiagnostics = createProblemsCollection('modbench-source-unreadable');
+  const unlistedDiagnostics = createProblemsCollection('modbench-plugin-source-unlisted');
   const publishUnlisted = () => { publishUnlistedPluginSources(unlistedDiagnostics, client.recordIndexProgress?.unlistedPluginSources ?? []); };
   publishUnlisted();
   const tree = new PluginsTreeProvider({

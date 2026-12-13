@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import type { ProblemsCollection } from '../drivingLib/problemsCollection';
 import type { PluginAddress } from '../client';
 import { addNamed, type PluginRecords } from '../drivingLib/namedPlugins';
 import { modbenchDiagnostic } from '../drivingLib/modbenchDiagnostic';
@@ -12,7 +13,7 @@ import { inOrder, type NamesNothing, type SymbolKinds } from './symbolKind';
 
 interface NamesNothingDeps {
   kinds: SymbolKinds;
-  collection: vscode.DiagnosticCollection;
+  collection: ProblemsCollection;
   reporter: Pick<Reporter, 'shownOnSurface'>;
   /** The text of a file on disk, which no document opens; undefined where it is gone. */
   savedText: (path: string) => Promise<string | undefined>;

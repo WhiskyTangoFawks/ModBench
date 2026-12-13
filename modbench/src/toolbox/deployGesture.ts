@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { createProblemsCollection } from '../drivingLib/problemsCollection';
 import type { Instance } from '../instanceLoader/instance';
 import type { DeployCommands, DeployResult, PurgeResult } from '../instanceCommands/deploy';
 import { AgentCall, registerWritingCommand, answeredToAgent, deployedPathsOf, isAgentCall, reportPartial, type GestureResult, type NoItemsResult, type PartialFailure } from '../drivingLib/agentGesture';
@@ -18,7 +19,7 @@ interface DeployGestureDeps {
 
 export function registerDeployCommands({ commands, instance, reporterFor }: DeployGestureDeps): vscode.Disposable[] {
   const reporter = reporterFor('deploy');
-  const collection = vscode.languages.createDiagnosticCollection('modbench-deployment-unmanaged');
+  const collection = createProblemsCollection('modbench-deployment-unmanaged');
   const problems = unmanagedProblems(collection);
   let leftOut: readonly { path: string; winner: string }[] = [];
   let deploymentFolder: string | undefined;

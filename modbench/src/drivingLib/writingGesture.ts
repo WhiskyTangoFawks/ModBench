@@ -16,8 +16,8 @@ interface Waiting {
 
 const waitingForChanges = new Set<Waiting>();
 
-/** A repair of the disk is a write: `run` runs `task` once no change is running, judging the whole change. The caller
- *  does not wait, since the change's own read waits on its subscribers. */
+/** `run` runs `task` once no change is running, judging the whole change: a repair of the disk, or a read the Problems
+ *  panel waits on. The caller does not wait, since the change's own read waits on its subscribers. */
 export function whenNoChangeIsRunning(task: () => Promise<void>): { run: () => Promise<void>; dispose: () => void } {
   const waiting: Waiting = { task };
   return {
@@ -29,6 +29,8 @@ export function whenNoChangeIsRunning(task: () => Promise<void>): { run: () => P
     dispose: () => { waitingForChanges.delete(waiting); },
   };
 }
+
+export const aChangeIsRunning = (): boolean => changesRunning > 0;
 
 async function releaseWaiting(): Promise<void> {
   const released = [...waitingForChanges];
