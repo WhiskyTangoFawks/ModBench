@@ -15,6 +15,7 @@ url_of() {
     key ~ /\.url$/ { urls[key] = $0 }
     END { if (wanted in urls) print urls[wanted] }'
 }
+checks=
 while read -r local_ref local_sha remote_ref remote_sha; do
   case "$local_sha" in *[!0]*) ;; *) continue ;; esac
   known=
@@ -23,7 +24,6 @@ while read -r local_ref local_sha remote_ref remote_sha; do
     case "$meta" in :*" 160000 "*) set -- $meta; printf '%s\t%s\n' "$4" "$path" ;; esac
   done)
   [ -z "$pins" ] && continue
-  checks=
   while IFS="$tab" read -r sha path; do
     prefix=$(git -C "$path" rev-parse --show-prefix 2>/dev/null) || prefix=missing
     if [ -n "$prefix" ]; then
@@ -37,10 +37,10 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   done <<PINS
 $pins
 PINS
-  checks=$(printf '%s\n' "$checks" | sort -u)
-  groups=$(printf '%s\n' "$checks" | cut -f1,2 | sort -u)
-  # One ls-remote and fetch per remote, then each pin of it is checked against the fetched tips.
-  while IFS="$tab" read -r path url; do
+done
+checks=$(printf '%s\n' "$checks" | awk '!seen[$0]++')
+groups=$(printf '%s\n' "$checks" | cut -f1,2 | awk '!seen[$0]++')
+while IFS="$tab" read -r path url; do
     [ -z "$path" ] && continue
     verdict=holds
     heads=$(git -C "$path" ls-remote --heads "$url") || verdict=unreachable
@@ -63,6 +63,5 @@ PINS
   done <<GROUPS
 $groups
 GROUPS
-done
 exit $unpinned
 `;

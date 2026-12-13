@@ -1182,16 +1182,48 @@ describe('the MO2 adapter\'s repository', () => {
         const { adapter, mod } = await pinnedSourceMod();
         await adapter.refuseUnpublishedPins();
         pin();
-        for (const message of ['second', 'third']) {
-          git(mod, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '--allow-empty', '-m', message);
-          pin();
-        }
+        git(mod, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '--allow-empty', '-m', 'second');
+        pin();
+        git(mod, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '--allow-empty', '-m', 'third');
+        pin();
         const trace = join(root, '.git', 'push-trace');
 
         spawnSync('git', ['push', '--quiet', 'origin', 'main'], { cwd: root, encoding: 'utf8', env: { ...process.env, GIT_TRACE: trace } });
 
         const asks = (await readFile(trace, 'utf8')).split('\n').filter((line) => / ls-remote /.test(line)).length;
         expect(asks).toBe(1);
+      });
+
+      it('asks the source mod\'s remote once for a push of two refs that pin it', async () => {
+        const { adapter } = await pinnedSourceMod();
+        await adapter.refuseUnpublishedPins();
+        pin();
+        runGit('branch', 'side');
+        const trace = join(root, '.git', 'push-trace');
+
+        spawnSync('git', ['push', '--quiet', 'origin', 'main', 'side'], { cwd: root, encoding: 'utf8', env: { ...process.env, GIT_TRACE: trace } });
+
+        const asks = (await readFile(trace, 'utf8')).split('\n').filter((line) => / ls-remote /.test(line)).length;
+        expect(asks).toBe(1);
+      });
+
+      it('asks once, fetches once, and refuses each later pin the remote lacks, though it holds the first', async () => {
+        const { adapter, mod } = await pinnedSourceMod();
+        await adapter.refuseUnpublishedPins();
+        git(mod, 'push', '--quiet', 'origin', 'main');
+        pin();
+        git(mod, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '--allow-empty', '-m', 'second');
+        pin();
+        git(mod, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '--allow-empty', '-m', 'third');
+        pin();
+        const trace = join(root, '.git', 'push-trace');
+
+        const { stderr } = spawnSync('git', ['push', '--quiet', 'origin', 'main'], { cwd: root, encoding: 'utf8', env: { ...process.env, GIT_TRACE: trace } });
+
+        const lines = (await readFile(trace, 'utf8')).split('\n');
+        expect(stderr.match(/Push refused: source\/Mod A pins \w+, which https:\/\/example\.test\/Mod%20A\.git lacks\./g)).toHaveLength(2);
+        expect(lines.filter((line) => / ls-remote /.test(line))).toHaveLength(1);
+        expect(lines.filter((line) => / fetch --quiet /.test(line))).toHaveLength(1);
       });
 
       it('is refused while the source mod\'s remote has dropped the pin since the source mod last fetched', async () => {
