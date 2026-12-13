@@ -14,6 +14,7 @@ import { refusing, type InstanceAnswers } from '../../test/support/fakeInstanceA
 import { separator, listed } from './viewScene';
 import { ModsView, IGNORE, viewOver, confirming, filesOfM } from './gestureScene';
 import { trashFake } from '../../test/support/trashFake';
+import { COMPILER_SETTINGS, naming } from './publisherTagScene';
 
 vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
@@ -35,16 +36,9 @@ function over(initial: readonly ModStatus[], plugins: InstanceValue['plugins'] =
 
 const messagesOn = (collection: FakeDiagnosticCollection, file: string) => (collection.get(Uri.file(file)) ?? []).map(({ message, severity }) => [message, severity]);
 
-const FILE = '/instance/compiler_settings.json';
-
-const naming = (...lines: number[]): PublisherConfiguration => ({
-  kind: 'read', covering: () => [], listed: () => [],
-  pathProblems: lines.map((line) => ({ kind: 'namesNoPath', file: FILE, line, tag: IGNORE, entry: `gone${line}` })), unshippable: { file: '', reason: () => undefined },
-});
-
 const viewHolding = (publisherConfiguration: PublisherConfiguration) => {
   const shown = modsViewOn({ value: instanceValueFixture({ publisherConfiguration }) });
-  const problems = () => (shown.diagnostics('modbench-publisher').get(Uri.file(FILE)) ?? []).map(({ range, message, severity }) => [range, message, severity]);
+  const problems = () => (shown.diagnostics('modbench-publisher').get(Uri.file(COMPILER_SETTINGS)) ?? []).map(({ range, message, severity }) => [range, message, severity]);
   return { ...shown, problems };
 };
 
@@ -206,7 +200,7 @@ describe('a publisher tag that names no path (publishing.md, Publisher tags, sto
   it('says an entry it could not check, and why', () => {
     const { problems } = viewHolding({
       kind: 'read', covering: () => [], listed: () => [],
-      pathProblems: [{ kind: 'notChecked', file: FILE, line: 1, tag: IGNORE, entry: 'mods\\loop', reason: 'ELOOP' }], unshippable: { file: '', reason: () => undefined },
+      pathProblems: [{ kind: 'notChecked', file: COMPILER_SETTINGS, line: 1, tag: IGNORE, entry: 'mods\\loop', reason: 'ELOOP' }], unshippable: { file: '', reason: () => undefined },
     });
 
     expect(problems().map(([, message]) => message)).toEqual(['Ignore: "mods\\loop" could not be checked: ELOOP']);

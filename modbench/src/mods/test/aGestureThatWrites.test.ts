@@ -3,10 +3,10 @@ import { file, indexedValueOf, mod } from '../../test/support/indexedValue';
 import { refusing, repositoriesOf, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { progressSteps } from '../../test/support/recordedProgress';
 import { separator } from './viewScene';
-import { ModsView, viewOver, confirming, typing, IGNORE } from './gestureScene';
+import { ModsView, viewOver, confirming, typing } from './gestureScene';
+import { COMPILER_SETTINGS, naming } from './publisherTagScene';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { FakeInstance } from '../../test/support/fakeInstance';
-import type { PublisherConfiguration } from '../../instanceAdapter/instanceAdapter';
 import { TreeItemCheckboxState } from '../../test/support/vscodeMock';
 import { settled } from '../../test/support/eventually';
 
@@ -71,12 +71,7 @@ describe('a checkbox click in Mods', () => {
 });
 
 describe('the Problems panel while a Mods gesture writes (common.md, A gesture that writes, story 5)', () => {
-  const FILE = '/instance/compiler_settings.json';
-  const naming = (line: number): PublisherConfiguration => ({
-    kind: 'read', covering: () => [], listed: () => [], unshippable: { file: '', reason: () => undefined },
-    pathProblems: [{ kind: 'namesNoPath', file: FILE, line, tag: IGNORE, entry: `gone${line}` }],
-  });
-  const goneAt = (line: number) => [[FILE, [`Ignore: "gone${line}" names no path in the instance.`]]];
+  const goneAt = (line: number) => [[COMPILER_SETTINGS, [`Ignore: "gone${line}" names no path in the instance.`]]];
 
   it('stays as it was when the gesture began, whatever its writes change, and shows the last change once it ends', async () => {
     const during: unknown[] = [];
