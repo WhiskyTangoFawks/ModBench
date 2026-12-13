@@ -29,6 +29,19 @@ public sealed class AbandonedProblemsTests : AbandonedPanel
 
         Assert.Throws<OperationCanceledException>(() => index.Queries.GetProblems(null, null, left.Token));
     }
+
+    [Fact]
+    public void AProblemsReadWhoseCallerLeftWhilePlacingItsLinks_ReadsNoOtherPluginsSource()
+    {
+        Build((mod, _) => mod.Npcs.AddNew("Referrer").Race.SetTo(FormKey.Factory(Absent)), "First.esp", "Second.esp");
+        using var left = new CancellationTokenSource();
+        var source = new LeavesAtItsFirstRead(TestAdapters.Source(), left, atOver: true);
+        using var index = Indexes.Reconciled(Fixture, source: source);
+        source.Armed = true;
+
+        Assert.Throws<OperationCanceledException>(() => index.Queries.GetProblems(null, null, left.Token));
+        Assert.Equal(0, source.ReadsAfterLeaving);
+    }
 }
 
 public sealed class HeldFailureInPanelsTests : IDisposable
@@ -236,6 +249,26 @@ public class MissingReferenceTests
         using var index = Indexes.Reconciled(fixture.CompiledPlugin());
         var problems = index.Queries.GetProblems().Value() ?? throw new InvalidOperationException("Expected the record index to be ready.");
         return [.. problems.SelectMany(plugin => plugin.Problems.Select(problem => (plugin.Plugin, problem)))];
+    }
+
+    [Fact]
+    public void PlacingARecordWithTwoMissingLinks_LocatesItOnce_BesideItsPluginHeader()
+    {
+        using var fixture = new PluginFixtureBuilder("missing-ref-placed-once")
+            .WithPlugin(Refers.Name, mod =>
+            {
+                var referrer = mod.Npcs.AddNew(Referrer);
+                referrer.Race.SetTo(FormKey.Factory("000ABC:Absent.esp"));
+                referrer.Class.SetTo(FormKey.Factory("000ABD:Absent.esp"));
+            }, origin: Refers.Origin)
+            .BuildScattered();
+        var source = new CountingTreeSource(TestAdapters.Source());
+        using var index = Indexes.Reconciled(fixture.CompiledPlugin(), source: source);
+        var before = source.LocatesAsked;
+
+        var problems = index.Queries.GetProblems().Value() ?? throw new InvalidOperationException("Expected the record index to be ready.");
+
+        Assert.Equal((2, 2), (problems.Sum(plugin => plugin.Problems.Count), source.LocatesAsked - before));
     }
 
     [Fact]
