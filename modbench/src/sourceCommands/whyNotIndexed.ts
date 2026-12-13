@@ -1,6 +1,6 @@
 import type { MEditClient, PluginAddress } from '../client';
 import type { InstanceAdapter } from '../instanceAdapter/instanceAdapter';
-import { failureReason, isNotYetAnswerable, isReadFailed } from '../wire/readFailed';
+import { failureReason, isReadFailed } from '../wire/readFailed';
 import { pluginAddressKey } from '../wire/pluginAddress';
 import { isPluginAtRoot } from '../tables/pluginFile';
 
@@ -61,8 +61,12 @@ export async function whyNotIndexed({ client, adapter, loadOrderSnapshot }: Deps
   }
 }
 
+// mEdit refuses this read only when its record index cannot answer at all, as when it runs out of memory, so only a
+// read before mEdit starts or holds a load order waits.
+const NOT_YET: readonly string[] = ['no-load-order', 'not-started'];
+
 function standingOf(plugin: PluginAddress, answer: Awaited<ReturnType<MEditClient['getPluginIndexing']>>): Verdict {
-  if (isReadFailed(answer) && isNotYetAnswerable(answer)) return { kind: 'waiting' };
+  if (isReadFailed(answer) && NOT_YET.includes(answer.failed)) return { kind: 'waiting' };
   if (isReadFailed(answer)) return { kind: 'failed', why: `plugin ${plugin.name} (${failureReason(answer)})` };
   const own = answer.find((indexed) => pluginAddressKey(indexed.plugin) === pluginAddressKey(plugin));
   if (own === undefined) return { kind: 'failed', why: `plugin ${plugin.name} (mEdit gave no answer for it)` };
