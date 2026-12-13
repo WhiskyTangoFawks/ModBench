@@ -734,6 +734,7 @@ describe('restore from manifest', () => {
 
     it.each([
       ['is not answered of by mEdit', { failed: 'timed-out', cause: 'mEdit cannot say.' } as const, 0, 'was restored, but plugin C.esp (mEdit cannot say.)'],
+      ['is refused by mEdit', { failed: 'refused', refusal: 'mEdit ran out of memory.' } as const, 0, 'was restored, but plugin C.esp (mEdit ran out of memory.)'],
       ['could not be read by mEdit', [{ plugin: C_AT_MODC, state: 'ReadFailed' as const, reason: 'C.esp is not a plugin.' }], 0, 'was restored, but plugin C.esp could not be read: C.esp is not a plugin.'],
     ])('names a mod whose plugin %s, and restores the source mod after it', async (_case, indexing, wait, reason) => {
       const { restore, client } = await aSourceModAfterTwoMods();

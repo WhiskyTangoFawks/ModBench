@@ -665,12 +665,9 @@ describe('sourceCommands build, between mods', () => {
     expect(await outcome).toMatchObject({ landed: [{ mod: 'ModB' }, { mod: 'ModA' }], refused: [] });
   });
 
-  it.each([
-    ['refused', { failed: 'refused', refusal: 'mEdit cannot say yet.' }],
-    ['no-load-order', { failed: 'no-load-order' }],
-  ] as const)('keeps waiting while mEdit answers %s, a read not yet answerable', async (_kind, answer) => {
+  it('keeps waiting while mEdit holds no load order, a read not yet answerable', async () => {
     const { client, built } = buildingModBThenModA(modBHoldsPlugins);
-    client.setQueryAnswer('getPluginIndexing', answer);
+    client.setQueryAnswer('getPluginIndexing', { failed: 'no-load-order' });
 
     const outcome = built();
     await settled(() => { expect(builtMods(client)).toEqual(['ModB']); });
@@ -685,7 +682,7 @@ describe('sourceCommands build, between mods', () => {
     expect(await outcome).toMatchObject({ landed: [{ mod: 'ModB' }, { mod: 'ModA' }], refused: [] });
   });
 
-  it.each(['no-answer', 'timed-out', 'unreachable', 'unreadable', 'local'] as const)('refuses the mods after one whose plugin read failed as %s, naming why', async (failed) => {
+  it.each(['refused', 'no-answer', 'timed-out', 'unreachable', 'unreadable', 'local'] as const)('refuses the mods after one whose plugin read failed as %s, naming why', async (failed) => {
     const { client, built } = buildingModBThenModA(modBHoldsPlugins);
     client.setQueryAnswer('getPluginIndexing', { failed, cause: 'mEdit cannot say.' });
 
