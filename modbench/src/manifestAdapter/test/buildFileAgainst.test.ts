@@ -108,7 +108,7 @@ describe('holdsFomodStep', () => {
       const readWithin = async (named: string[]) => (await readTrustingKept(named, false, () => holdsFomodStep(mod.folder))).answer;
       await writeBuildFile(mod.folder, { steps: [{ kind: 'fomod' }] });
       await readTrustingKept([], true, () => holdsFomodStep(mod.folder));
-      await writeBuildFile(mod.folder, { steps: [{ kind: 'copy', paths: ['a'] }] });
+      await writeBuildFile(mod.folder, { steps: [{ kind: 'copy', paths: ['a', 'b'] }] });
 
       const unnamed = await readWithin([]);
       const named = await readWithin([join(mod.folder, BUILD_FILE)]);
