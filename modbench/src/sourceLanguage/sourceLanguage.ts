@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { createProblemsCollection } from '../drivingLib/problemsCollection';
 import { modbenchDiagnostic } from '../drivingLib/modbenchDiagnostic';
 import { commandLink } from '../drivingLib/quickFixes';
 import { aChangeIsRunning } from '../drivingLib/writingGesture';
@@ -82,7 +83,7 @@ function languageStatusItem(id: string) {
 }
 
 function sourceProblems(deps: SourceLanguageDeps): Pick<SourceLanguage, 'dispose' | 'standing' | 'unsavedSource' | 'problemsCaughtUp'> {
-  const collection = vscode.languages.createDiagnosticCollection('modbench-source');
+  const collection = createProblemsCollection('modbench-source');
   const feedOf = mergedFeeds((file, onFile) => {
     if (onFile.length === 0) collection.delete(vscode.Uri.file(file));
     else collection.set(vscode.Uri.file(file), onFile.map(diagnosticOf));
