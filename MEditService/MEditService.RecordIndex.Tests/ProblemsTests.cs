@@ -252,6 +252,26 @@ public class MissingReferenceTests
     }
 
     [Fact]
+    public void PlacingARecordWithTwoMissingLinks_LocatesItOnce_BesideItsPluginHeader()
+    {
+        using var fixture = new PluginFixtureBuilder("missing-ref-placed-once")
+            .WithPlugin(Refers.Name, mod =>
+            {
+                var referrer = mod.Npcs.AddNew(Referrer);
+                referrer.Race.SetTo(FormKey.Factory("000ABC:Absent.esp"));
+                referrer.Class.SetTo(FormKey.Factory("000ABD:Absent.esp"));
+            }, origin: Refers.Origin)
+            .BuildScattered();
+        var source = new CountingTreeSource(TestAdapters.Source());
+        using var index = Indexes.Reconciled(fixture.CompiledPlugin(), source: source);
+        var before = source.LocatesAsked;
+
+        var problems = index.Queries.GetProblems().Value() ?? throw new InvalidOperationException("Expected the record index to be ready.");
+
+        Assert.Equal((2, 2), (problems.Sum(plugin => plugin.Problems.Count), source.LocatesAsked - before));
+    }
+
+    [Fact]
     public void ReportingMissingReferences_ALinkToARecordAnActivePluginHolds_IsNotReported()
     {
         using var fixture = new PluginFixtureBuilder("missing-ref-held")

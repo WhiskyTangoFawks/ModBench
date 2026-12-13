@@ -477,6 +477,8 @@ internal sealed class RelationReads(
         CancellationToken cancel)
     {
         var repositories = new Dictionary<PluginAddress, ISourceRepositoryReads?>(PluginAddress.Comparer);
+        // A record links to several missing records at once while its masters are absent, and its file is found once.
+        var placedRecords = new Dictionary<(PluginAddress Plugin, string FormKey), MissingReferenceOnFile?>();
         return
         [
             .. GetReferencesToMissingRecords(only, forms).Select(reference =>
@@ -487,9 +489,14 @@ internal sealed class RelationReads(
                     repository = sourceOf(reference.Plugin);
                     repositories[reference.Plugin] = repository;
                 }
-                return repository is null
-                    ? SourceFilePlacement.Unprovided(reference)
-                    : SourceFilePlacement.Place(reference, repository, ownWriting);
+                if (!placedRecords.TryGetValue((reference.Plugin, reference.FormKey), out var placed))
+                {
+                    placed = repository is null
+                        ? SourceFilePlacement.Unprovided(reference)
+                        : SourceFilePlacement.Place(reference, repository, ownWriting);
+                    placedRecords[(reference.Plugin, reference.FormKey)] = placed;
+                }
+                return placed is null ? null : placed with { Reference = reference };
             }).OfType<MissingReferenceOnFile>(),
         ];
     }
