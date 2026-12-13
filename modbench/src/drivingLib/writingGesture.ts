@@ -30,6 +30,8 @@ export function whenNoChangeIsRunning(task: () => Promise<void>): { run: () => P
   };
 }
 
+export const aChangeIsRunning = (): boolean => changesRunning > 0;
+
 async function releaseWaiting(): Promise<void> {
   const released = [...waitingForChanges];
   waitingForChanges.clear();
