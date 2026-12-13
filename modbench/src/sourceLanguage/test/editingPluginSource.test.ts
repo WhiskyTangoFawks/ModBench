@@ -17,6 +17,7 @@ import { isReadFailed, type ReadFailed } from '../../wire/readFailed';
 import { standingMessage } from '../../drivingLib/readStateShown';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { DATA_DIRECTORY_ORIGIN, type PluginAddress } from '../../wire/pluginAddress';
+import { handingOneChange } from '../../drivingLib/writingGesture';
 
 const MISSING = '000ABC:Absent.esp';
 const REFERRER = '000800:Refers.esp';
@@ -148,6 +149,19 @@ describe('the links a plugin source holds to missing records, in the Problems pa
     await waiting;
 
     expect([...host.problems('modbench-source')]).toEqual([]);
+  });
+
+  it('is settled at once while a gesture that writes runs, though an ask is unanswered, and leaves the problems as they were', async () => {
+    const { client, answered, language, asked } = feed();
+    await answered([{ plugin: PLUGIN, problems: [problem()] }]);
+    client.setQueryAnswerOnce('getPluginProblems', new Promise<PluginProblems[]>(() => undefined));
+    changeNamesPlugin(client, { name: PLUGIN.name, origin: PLUGIN.origin });
+    await until(() => { expect(asked()).toHaveLength(2); });
+
+    const caughtUp = await handingOneChange({ refresh: () => Promise.resolve() }, () =>
+      Promise.race([language.problemsCaughtUp().then(() => true), new Promise((resolve) => { setTimeout(() => { resolve(false); }, 0); })]));
+
+    expect([caughtUp, [...host.problems('modbench-source').keys()]]).toEqual([true, [FILE]]);
   });
 
   it('stays unsettled for a call made while a run goes, until the run after it ends', async () => {
