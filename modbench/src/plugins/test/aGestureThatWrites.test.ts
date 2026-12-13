@@ -5,7 +5,7 @@ vi.mock('vscode', () => import('../../test/support/vscodeHost'));
 import { host } from '../../test/support/vscodeHost';
 import { settled } from '../../test/support/eventually';
 import { handingOneChange } from '../../drivingLib/writingGesture';
-import { A, type Facts, failedLater, held } from './rowStatusScene';
+import { A, B, type Facts, failedLater, held } from './rowStatusScene';
 import { factsOver, mEditIsReady, settle } from '../../test/support/pluginsOver';
 import { READ_SORTING_RULE_FILES } from '../../test/support/readSortingRuleFiles';
 
@@ -33,7 +33,7 @@ describe('the Plugins view\'s facts wait for a gesture that writes (common.md, A
     expect([during, factsRead(facts).slice(before)]).toEqual([{ read: [], problems: [] }, ['getPlugins', 'getDiagnoses']]);
   });
 
-  it('drops the hand-off it held when a newer reconcile began, and reads only what mEdit\'s change asked', async () => {
+  it('drops a held hand-off a newer reconcile step superseded, and reads only the plugins mEdit\'s change event named', async () => {
     const facts = factsOver([A]);
     await facts.reconciled([held()]);
     await settled(() => { expect(mEditIsReady()).toBe(true); });
@@ -46,6 +46,23 @@ describe('the Plugins view\'s facts wait for a gesture that writes (common.md, A
     await settle();
 
     expect(factsRead(facts).slice(before)).toEqual(['getPlugins']);
+  });
+
+  it.each<[string, readonly (readonly typeof A[] | undefined)[], unknown[]]>([
+    ['the plugins each change named', [[A], [B]], [[A, B]]],
+    ['every plugin, when one change named none', [[A], undefined], []],
+  ])('reads, once the gesture ends, %s', async (_case, changes, asked) => {
+    const facts = factsOver([A, B]);
+    await facts.reconciled([held(), held(B)]);
+    await settled(() => { expect(mEditIsReady()).toBe(true); });
+    const before = facts.client.calls.length;
+
+    await handingOneChange(idle, async () => {
+      for (const named of changes) await facts.changed([held(), held(B)], named);
+    });
+    await settle();
+
+    expect(facts.client.calls.slice(before).filter(({ method }) => method === 'getPlugins').map(({ args }) => args)).toEqual([asked]);
   });
 
   it('judges the sorting rules again only once the gesture ends', async () => {
