@@ -3,7 +3,10 @@ import { file, indexedValueOf, mod } from '../../test/support/indexedValue';
 import { refusing, repositoriesOf, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { progressSteps } from '../../test/support/recordedProgress';
 import { separator } from './viewScene';
-import { ModsView, viewOver, confirming, typing } from './gestureScene';
+import { ModsView, viewOver, confirming, typing, IGNORE } from './gestureScene';
+import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { FakeInstance } from '../../test/support/fakeInstance';
+import type { PublisherConfiguration } from '../../instanceAdapter/instanceAdapter';
 import { TreeItemCheckboxState } from '../../test/support/vscodeMock';
 import { settled } from '../../test/support/eventually';
 
@@ -64,5 +67,36 @@ describe('a checkbox click in Mods', () => {
 
     await settled(() => { expect(redrawn).toEqual([a, b]); });
     expect(reporter.reports.map(({ message }) => message)).toEqual(['Failed to enable mods.', 'Failed to disable mods.']);
+  });
+});
+
+describe('the Problems panel while a Mods gesture writes (common.md, A gesture that writes, story 5)', () => {
+  const FILE = '/instance/compiler_settings.json';
+  const naming = (line: number): PublisherConfiguration => ({
+    kind: 'read', covering: () => [], listed: () => [], unshippable: { file: '', reason: () => undefined },
+    pathProblems: [{ kind: 'namesNoPath', file: FILE, line, tag: IGNORE, entry: `gone${line}` }],
+  });
+  const goneAt = (line: number) => [[FILE, [`Ignore: "gone${line}" names no path in the instance.`]]];
+
+  it('stays as it was when the gesture began, whatever its writes change, and shows the last change once it ends', async () => {
+    const during: unknown[] = [];
+    let line = 1;
+    const instance = new FakeInstance(instanceValueFixture({ mods: [mod('Mod A'), mod('Mod B')], publisherConfiguration: naming(line) }));
+    const view = viewOver([mod('Mod A'), mod('Mod B')], {
+      instance,
+      answers: {
+        refusals: () => {
+          instance.publish({ ...instance.value, publisherConfiguration: naming(++line) });
+          during.push(problems());
+          return undefined;
+        },
+      },
+      ask: confirming,
+    });
+    const problems = () => [...view.diagnostics('modbench-publisher')].map(([uri, each]) => [uri.fsPath, each.map(({ message }) => message)]);
+
+    await view.run('modbench.mod.uninstall', await view.row('Mod A'));
+
+    expect([during, problems()]).toEqual([[goneAt(1), goneAt(1)], goneAt(3)]);
   });
 });

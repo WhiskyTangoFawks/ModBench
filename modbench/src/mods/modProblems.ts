@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import type { ProblemsCollection } from '../drivingLib/problemsCollection';
 import { modbenchDiagnostic } from '../drivingLib/modbenchDiagnostic';
 import { commandLink } from '../drivingLib/quickFixes';
 import type { InstanceOf } from '../instanceLoader/instance';
@@ -13,7 +14,7 @@ export class ModProblems {
   private readonly following: vscode.Disposable[];
 
   constructor(
-    private readonly collection: vscode.DiagnosticCollection,
+    private readonly collection: ProblemsCollection,
     private readonly instance: Pick<InstanceOf<keyof typeof PROBLEMS_READ>, 'value' | 'subscribe'>,
     private readonly statuses: Pick<ModStatuses, 'current' | 'of' | 'onDidChange'>,
   ) {

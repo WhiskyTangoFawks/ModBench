@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import type { ProblemsCollection } from '../drivingLib/problemsCollection';
 import { modbenchDiagnostic } from '../drivingLib/modbenchDiagnostic';
 import { diagnosticsByPath } from './diagnosticsByPath';
 import type { InstanceOf, InstanceValue, TagPathProblem } from '../instanceLoader/instance';
@@ -11,7 +12,7 @@ const wording = (problem: TagPathProblem): string => {
 export class PublisherProblems {
   private readonly following: vscode.Disposable;
 
-  constructor(private readonly collection: vscode.DiagnosticCollection, instance: Pick<InstanceOf<'publisherConfiguration'>, 'value' | 'subscribe'>) {
+  constructor(private readonly collection: ProblemsCollection, instance: Pick<InstanceOf<'publisherConfiguration'>, 'value' | 'subscribe'>) {
     this.show(instance.value);
     this.following = instance.subscribe((value) => { this.show(value); }, { publisherConfiguration: true });
   }

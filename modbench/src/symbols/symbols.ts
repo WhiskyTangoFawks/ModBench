@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { createProblemsCollection } from '../drivingLib/problemsCollection';
 import type { MEditClient, PluginAddress, PluginFilePaths } from '../client';
 import type { ProblemsAsker } from '../drivingLib/problemsAsker';
 import { sourceNames } from './sourceNames';
@@ -101,7 +102,7 @@ export function createSymbols(deps: SymbolsDeps): Symbols {
   };
   // Only a script names nothing, so names that name nothing are judged again on a change to what a script resolves against.
   const changed = (listener: (plugin?: PluginAddress, keys?: readonly string[]) => void) => ({ dispose: heardChanges({ asker: deps.asker, instance, facts: SCRIPTS_READ }, listener) });
-  const problems = vscode.languages.createDiagnosticCollection('modbench-names');
+  const problems = createProblemsCollection('modbench-names');
   const rename = renameSymbol({
     plugin, entry, names, client, plugins: pluginRows,
     executeCommand: (command, ...args) => vscode.commands.executeCommand(command, ...args),
