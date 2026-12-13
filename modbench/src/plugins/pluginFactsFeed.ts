@@ -84,8 +84,7 @@ export class PluginFactsFeed implements vscode.Disposable {
   private landedReads: JudgingReads = { reads: [], judges: () => false };
   // The order of `rejudge`, so only the newest judgement of an order publishes.
   private rejudgements = 0;
-  // What reads mEdit or the files the sorting rules name waits while a gesture writes, and is asked once when none does
-  // (common.md, A gesture that writes, story 5): a hand-off, at the step it was asked at, covers the rest.
+  // Held while a gesture writes, and asked once when none does (common.md, A gesture that writes, story 5).
   private owed: { reconcile?: { generation: number; landed: (reconciled: Reconciled) => void }; refresh?: { named: NamedPlugins }; rejudge?: true } = {};
   private readonly waiting = whenNoChangeIsRunning(() => this.payOwed());
 
@@ -237,7 +236,7 @@ export class PluginFactsFeed implements vscode.Disposable {
     this.publishSorting();
     // The message line is redrawn with every row, so a judgement that clears its read's failure redraws them all.
     if (recovered) this.changed.fire(undefined);
-    else this.changed.fire(announced && [...announced, ...altered.filter((plugin) => !announced.some((a) => samePluginAddress(a, plugin)))]);
+    else this.changed.fire(joined(announced, altered));
   }
 
   /** Re-reads the facts of the plugins named and judges again, leaving the held load order as it is.
