@@ -83,7 +83,7 @@ export function mo2Repository(context: Mo2Context, publisherFile: ConfigurationF
       const held = (await Promise.all(fixed.map(async (path) => (await existsByStamp(path) ? [path] : [])))).flat();
       return {
         present: [...held, ...inFolders.flat()],
-        owns: (path) => fixed.includes(path) || isManifestPath(instanceRoot, path),
+        owns: (path) => isManifestPath(instanceRoot, path),
       };
     },
 

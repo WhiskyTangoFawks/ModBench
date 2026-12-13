@@ -24,7 +24,7 @@ export interface ConfigurationFile {
 
 export interface KeptFiles {
   readonly present: readonly string[];
-  /** Whether a path is one of the shapes Modbench keeps a file at, there now or not. */
+  /** Whether a path is a manifest Modbench keeps, there now or not. Only such an entry is dropped once its file is gone. */
   readonly owns: (path: string) => boolean;
 }
 
