@@ -3,6 +3,7 @@ import { bounded, REQUESTS_AT_ONCE, type InTurn } from '../ports/bounded';
 import { askedAgain, keyOf, WHOLE_SET, type Read } from './askedAgain';
 import type { PluginAddress } from '../wire/pluginAddress';
 import { isReadFailed, type ReadFailed } from '../wire/readFailed';
+import { aChangeIsRunning, whenNoChangeIsRunning } from './writingGesture';
 
 interface Answered { plugin: PluginAddress; failure?: string | null; unread: string[] }
 
@@ -30,6 +31,12 @@ export interface ProblemsAsker<Paths extends Answered, Problems> {
 }
 
 const RETRY_AFTER_MS = 15_000;
+
+// common.md, A gesture that writes, story 5.
+function heldWhileAChangeRuns<E>(listener: (event: E) => void, whole: E): { hear: (event: E) => void; dispose: () => void } {
+  const caughtUp = whenNoChangeIsRunning(() => { listener(whole); return Promise.resolve(); });
+  return { hear: (event) => { if (aChangeIsRunning()) void caughtUp.run(); else listener(event); }, dispose: caughtUp.dispose };
+}
 
 export function problemsAsker<Paths extends Answered, Problems>(client: Reads<Paths, Problems>, retryAfterMs = RETRY_AFTER_MS): ProblemsAsker<Paths, Problems> {
   const inTurn = bounded(REQUESTS_AT_ONCE);
@@ -67,13 +74,18 @@ export function problemsAsker<Paths extends Answered, Problems>(client: Reads<Pa
       return asked;
     },
     dispose: () => { retries.dispose(); },
-    onAskedAgain: (read, listener) => retries.onAskedAgain(read, listener),
+    onAskedAgain: (read, listener) => {
+      const hold = heldWhileAChangeRuns<PluginAddress | undefined>(listener, undefined);
+      const off = retries.onAskedAgain(read, hold.hear);
+      return () => { off(); hold.dispose(); };
+    },
     onPluginChanged: (listener) => {
+      const hold = heldWhileAChangeRuns<PluginChanged>(listener, {});
       const subscription = client.onDidChange((change) => {
-        if (change === undefined) { forget(); listener({}); return; }
-        for (const { plugin, keys } of change) { forget(plugin); listener({ plugin, keys }); }
+        if (change === undefined) { forget(); hold.hear({}); return; }
+        for (const { plugin, keys } of change) { forget(plugin); hold.hear({ plugin, keys }); }
       });
-      return () => { subscription.dispose(); };
+      return () => { subscription.dispose(); hold.dispose(); };
     },
     forget,
     inTurn,
