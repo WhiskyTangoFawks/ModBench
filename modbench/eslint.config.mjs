@@ -152,6 +152,7 @@ const SYNTAX = {
     message: MESSAGE_API_SITES.map((selector) => ({ selector, message: SURFACING_GOES_THROUGH_THE_REPORTER })),
     watcher: ['CallExpression[callee.name=/^create\\w*Watcher$/]', 'CallExpression[callee.property.name=/^create\\w*Watcher$/]']
         .map((selector) => ({ selector, message: 'Every watcher on the instance is created inside the Instance adapter\'s watch.' })),
+    problems: [{ selector: 'CallExpression[callee.property.name=\'createDiagnosticCollection\']', message: 'Every Problems collection is created by createProblemsCollection, which holds it while a gesture writes.' }],
     clientStatus: ['MemberExpression[property.name=/^(onNotification|onLoadOrderStatus|loadOrderStatus)$/]', 'ImportSpecifier[imported.name=/^(LoadOrderStatus|NotificationEvent|NotificationKind|NotificationPayloads)$/]']
         .map((selector) => ({ selector, message: 'The notification kinds and the load order status stay inside the mEdit client: a view reads, the change event, and whether the record index may be late.' })),
     dynamicImport: [{ selector: 'ImportExpression', message: 'A dynamic import() evades no-restricted-imports; import at the top of the file.' }],
@@ -165,7 +166,7 @@ const SYNTAX = {
     activation: ACTIVATION_DECIDES_SELECTORS.map((selector) => ({ selector, message: ACTIVATION_DECIDES_MESSAGE })),
 };
 /** @type {(keyof typeof SYNTAX)[]} */
-const EVERYWHERE_IN_SRC = ['message', 'watcher', 'typeImport', 'dynamicImport', 'clientStatus'];
+const EVERYWHERE_IN_SRC = ['message', 'watcher', 'problems', 'typeImport', 'dynamicImport', 'clientStatus'];
 /** @param {(keyof typeof SYNTAX)[]} concerns */
 const restrictedSyntax = (concerns) => ['error', ...concerns.flatMap((concern) => SYNTAX[concern])];
 /** @param {(keyof typeof SYNTAX)[]} exempt */
@@ -397,6 +398,10 @@ export default defineConfig(
         files: ['src/downloads/**/*.ts', 'src/drivingLib/**/*.ts', 'src/editor/**/*.ts'],
         ignores: NOT_PRODUCTION,
         rules: { 'no-restricted-syntax': restrictedSyntax([...EVERYWHERE_IN_SRC, 'hostFs']) },
+    },
+    {
+        files: ['src/drivingLib/problemsCollection.ts'],
+        rules: { 'no-restricted-syntax': restrictedSyntax([...everywhereBut('problems'), 'hostFs']) },
     },
     {
         files: ['src/drivingLib/reporter.ts'],
