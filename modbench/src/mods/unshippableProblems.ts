@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import type { ProblemsCollection } from '../drivingLib/problemsCollection';
 import { modbenchDiagnostic } from '../drivingLib/modbenchDiagnostic';
 import type { InstanceOf } from '../instanceLoader/instance';
 import type { ModStatus } from '../manifestAdapter/manifestAdapter';
@@ -45,7 +46,7 @@ export class UnshippableProblems {
   private judged = new Map<string, Judged>();
 
   constructor(
-    private readonly collection: vscode.DiagnosticCollection,
+    private readonly collection: ProblemsCollection,
     private readonly instance: Pick<InstanceOf<keyof typeof UNSHIPPABLE_READ>, 'value' | 'subscribe'>,
     private readonly statuses: Pick<ModStatuses, 'current' | 'heldByPackage' | 'entriesNoPackageHolds' | 'onDidChange'>,
   ) {

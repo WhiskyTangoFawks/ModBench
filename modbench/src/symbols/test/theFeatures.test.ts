@@ -26,6 +26,7 @@ import type { RenameEditing } from '../../modCommands/renameEntry';
 import { recordingReporter } from '../../test/support/surfacingDoubles';
 import { ambientWrites } from '../../instanceLoader/ambientWrites';
 import { REQUESTS_AT_ONCE } from '../../ports/bounded';
+import { handingOneChange } from '../../drivingLib/writingGesture';
 import { FEATURE_FILE, AT, PATH, NAMED_FILE, OWN, FEATURE_LOOSE, naming } from './languageFeaturesScene';
 import { ENTRY_MODLIST, ENTRY_UNREAD, place, MARKED, entryMod, entrySeparator, entryDownloadedFile, profile, spelled, locationAt, SHOW_BASE_MOD, type EntryOptions, entryLanguage, entryRenamed } from './entryScene';
 import { FILE_SOURCE, ARCHIVE, AT_PATH, FILE_LOOSE, FILE_NONE, fileLanguage, atCopy } from './fileScene';
@@ -788,6 +789,22 @@ describe('what judges a script\'s names again', () => {
     await quiet();
 
     expect(scriptAsked(made)).toHaveLength(1);
+  });
+
+  it('asks mEdit nothing while a gesture that writes runs, and once when it ends (common.md, A gesture that writes, story 5)', async () => {
+    const made = scriptLanguage();
+    await until(() => { expect(scriptAsked(made)).toHaveLength(1); });
+
+    const during = await handingOneChange({ refresh: () => Promise.resolve() }, async () => {
+      made.instance.land({ ...made.instance.value, papyrusScripts: [...SCRIPTS] });
+      made.instance.land(made.instance.value, ['/instance/source/Mod/plugin-source/Mod.esp/Npc.json']);
+      await quiet();
+      return scriptAsked(made).length;
+    });
+    await until(() => { expect(scriptAsked(made)).toHaveLength(2); });
+    await quiet();
+
+    expect([during, scriptAsked(made).length]).toEqual([1, 2]);
   });
 
   it('hears nothing once stopped', async () => {
