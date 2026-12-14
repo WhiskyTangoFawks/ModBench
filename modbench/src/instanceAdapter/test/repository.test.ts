@@ -214,13 +214,13 @@ describe('the MO2 adapter\'s repository', () => {
       expect(await ignoredAfterReading([])).not.toEqual({ Ignore: expect.arrayContaining(['plugins\\rootbuilder\\rootbuilder.manifest.json']) as unknown });
     });
 
-    it('lists a fixed path only while the instance holds it, and owns it there or not', async () => {
+    it('keeps an entry for a fixed path as written while the instance does not hold it', async () => {
       await instance();
       await put('ModOrganizer.ini', SETTINGS_NAMING_DOWNLOADS);
       await put('userlist.yaml');
 
       expect(await ignoredAfterReading(['userlist.yaml', '.gitmodules', 'source', 'masterlist.yaml', 'prelude.yaml', 'hash-index', 'modbench', 'mine']))
-        .toEqual({ Ignore: ['userlist.yaml', 'mine', '.env'] });
+        .toEqual({ Ignore: ['userlist.yaml', '.gitmodules', 'source', 'masterlist.yaml', 'prelude.yaml', 'hash-index', 'modbench', 'mine', '.env'] });
     });
 
     it.each([
