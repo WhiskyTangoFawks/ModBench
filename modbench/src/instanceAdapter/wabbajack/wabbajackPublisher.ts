@@ -591,12 +591,12 @@ export function wabbajackPublisher(instanceRoot: string, manager: ManagerAnswers
   async function keptOut(kept: () => Promise<KeptFiles>, put: typeof putIfChanged): Promise<void> {
     const text = await settingsText();
     if (text === undefined) return;
-    const { present, owns } = await kept();
+    const { present, dropsWhenGone } = await kept();
     const insides = present.flatMap((path) => inInstance(instanceRoot, path) ?? []);
     const insideKeys = new Set(insides.map((inside) => namesOf(inside).join('/')));
     const isGone = (entry: string): boolean => {
       const names = namesOf(entry);
-      return owns(join(instanceRoot, ...names)) && !insideKeys.has(names.join('/'));
+      return dropsWhenGone(join(instanceRoot, ...names)) && !insideKeys.has(names.join('/'));
     };
     const keptOutOf = (before: string): string => {
       const entries = valueOf(settingsIn(before, file), 'Ignore', file, [isNames, 'a list of paths']) ?? [];

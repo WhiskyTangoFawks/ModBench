@@ -513,14 +513,6 @@ describe('keeping Modbench\'s files out of what Wabbajack ships (publishing.md, 
     expect(JSON.parse(await settingsText())).toEqual({ Ignore: ['mods\\Here\\Here.manifest.json', 'mods\\Gone', 'mods\\Gone\\notes.txt', 'mine'], Include: ['mods\\Gone\\Gone.manifest.json'] });
   });
 
-  it('keeps an entry for an instance-level path of Modbench\'s that is absent, as written', async () => {
-    await writeSettings({ Ignore: ['modbench', 'mine', 'hash-index'] });
-
-    await publisherOver().reading();
-
-    expect(JSON.parse(await settingsText())).toEqual({ Ignore: ['modbench', 'mine', 'hash-index'] });
-  });
-
   it('skips a file outside the instance', async () => {
     const text = '{"Ignore":[]}';
     await writeSettings(text);

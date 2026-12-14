@@ -24,8 +24,8 @@ export interface ConfigurationFile {
 
 export interface KeptFiles {
   readonly present: readonly string[];
-  /** Whether a path is a manifest Modbench keeps, there now or not. Only such an entry is dropped once its file is gone. */
-  readonly owns: (path: string) => boolean;
+  /** Whether an entry for this path is dropped once its file is gone: only a manifest Modbench keeps is. */
+  readonly dropsWhenGone: (path: string) => boolean;
 }
 
 interface NamedSpan {
@@ -61,7 +61,7 @@ export interface Publisher {
   subscribe(listener: ChangeListener): Subscription;
 }
 
-const withEnvironmentFile = ({ present, owns }: KeptFiles, environmentFile: string): KeptFiles => ({ present: [...present, environmentFile], owns });
+const withEnvironmentFile = ({ present, dropsWhenGone }: KeptFiles, environmentFile: string): KeptFiles => ({ present: [...present, environmentFile], dropsWhenGone });
 
 export function withPublisher(manager: ManagerAdapter, publisher: Publisher, scriptEnvironmentFilePath: () => string): Omit<InstanceAdapter, 'scriptEnvironmentFile'> {
   const keptFiles = async (): Promise<KeptFiles> => withEnvironmentFile(await manager.filesKept(), scriptEnvironmentFilePath());
