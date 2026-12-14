@@ -50,8 +50,8 @@ public enum CompileRefusal
     /// <summary>A FormID the masters cannot map, so no binary is written (ADR-0008).</summary>
     FormIdUnmappable,
 
-    /// <summary>The source references a plugin the load order does not hold, so its masters have no
-    /// order to be written in; the way out is that plugin in the load order.</summary>
+    /// <summary>In a game whose masters carry a style, the source references a plugin the load order does not
+    /// hold, so the write cannot address its FormIDs; the way out is that plugin in the load order.</summary>
     MasterNotInLoadOrder,
 
     /// <summary>A master the source references has a header that does not read, so the write cannot

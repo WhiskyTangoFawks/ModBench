@@ -375,18 +375,15 @@ public sealed class CompilePluginMastersTests : TestInstance
     private string BinaryPath => Path.Combine(ModFolderOf(_plugin), PluginName);
 
     [Fact]
-    public async Task Compile_WhenTheLoadOrderLacksAMasterTheSourceReferences_IsRefusedNamingIt_AndLeavesTheBinary()
+    public async Task Compile_WhenTheLoadOrderLacksAMasterTheSourceReferences_ListsItAfterTheMastersTheLoadOrderHolds()
     {
-        var binary = File.ReadAllBytes(BinaryPath);
         var withoutBravo = SnapshotPlugins.Snapshot(DataFolder, instanceRoot: null, GameRelease.Fallout4, Entries.Where(entry => entry.Name != BravoName));
 
         var answer = (await CompileServices.Over(withoutBravo).CompileAsync([_plugin])).Value();
 
-        var refused = Assert.Single(answer.Refused);
-        Assert.Equal(
-            (CompileRefusal.MasterNotInLoadOrder, $"{PluginName} could not be compiled: it references {BravoName}, which the load order does not hold"),
-            (refused.Refusal, refused.Message));
-        Assert.Equal(binary, File.ReadAllBytes(BinaryPath));
+        Assert.Empty(answer.Refused);
+        using var compiled = Fallout4Mod.CreateFromBinaryOverlay(BinaryPath, Fallout4Release.Fallout4);
+        Assert.Equal([CharlieName, BravoName], compiled.MasterReferences.Select(m => m.Master.FileName.String));
     }
 
     [Fact]
