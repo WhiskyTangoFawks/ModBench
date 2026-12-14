@@ -29,7 +29,6 @@ const COMPILER_SETTINGS: ConfigurationFile = {
   },
 };
 
-// Blanks a key's value by `clean`, and puts this machine's value back by `smudge`.
 function blankedKey(thisMachine: string, key: string, clean: string): TokenProgram {
   const value = new RegExp(String.raw`"${key}" *: *("(?:\\.|[^"\\])*")`).exec(thisMachine)?.[1];
   return {
