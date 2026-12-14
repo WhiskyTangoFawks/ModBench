@@ -118,7 +118,7 @@ What I expect to need and choose not to build yet, each with why.
 2. Fetching an installation file from a host other than Nexus, or a game's files from its store, such as a Steam depot. Restore from manifest names what it lacks, and I fetch it.
 3. Which side changed: a mark of the manifest each folder was last restored from, so a mod reads as changed by a checkout or by me, and a checkout restores in one click. I know whether I pulled or edited.
 4. A gesture that validates the modlist and writes nothing, for a CI job. Update manifest's report is the validation.
-5. An external tool that needs the load order, such as xEdit, run by a step. It reads a data folder, so it waits for a deploy.
+5. An external tool that needs the load order, such as xEdit, run by a step. It reads a data folder, which holds more than its build reads (source.md, Build, story 23).
 6. A count in the status bar of the folders that differ from their manifests, each named in its tooltip, so a folder that is not a mod shows that it differs. A mod's row already says so, and no goal yet needs the rest.
 7. Restore as a VS Code task. No chain of mine runs it (commands.md, A task is an entry point for a chain).
 8. A build run outside VS Code, for a CI job that publishes the built mod. It needs a host spec/architecture/ does not draw, a load order with no Mod Management to hand it over, and each master's header, which a public runner cannot hold.

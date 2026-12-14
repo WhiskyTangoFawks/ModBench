@@ -5,7 +5,6 @@ The record index holds every plugin in the instance, active or not, and every mo
 ## Consequences
 
 - A filename no longer names a plugin. Two mods can ship the same filename, and the record index holds both. A plugin is `(origin, filename)`: the file and the folder that provides it.
-- A mod source's plugin source stands for the plugin its build makes. A build's cache folder is never read, since its files join the instance only when the build lands (source.md, Build, story 10).
 
 ## Alternatives rejected
 

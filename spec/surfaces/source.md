@@ -77,7 +77,7 @@ As a user, I want:
 8. A plugin whose header flag limits its FormIDs, light or medium, refused when its records fall outside that range, naming the records, what limits the plugin, and what lifts that limit. The step's other plugins still compile, so one build reports every refused plugin.
 9. A plugin whose plugin source is unreadable refused the same way, naming it and why. Cites: Never silently wrong
 10. Build to make its output in a cache folder and put that folder in the mod folder's place once it finishes, all at once, so nothing outside the build meets a step's intermediate files or a half-built mod. A build that does not finish leaves the mod folder as it was. Cites: Usable first; Never silently wrong
-11. A patcher to be a built mod whose build step runs its patching script on my load order, the script from its repository or an installation file. Its output joins the load order, so the next patcher reads it there.
+11. A patcher to be a built mod whose build step runs its patching script, the script from its repository or an installation file. Its output joins the load order, so the next patcher reads it there.
 12. Mods built in mod order, the winning mod last, when build or restore builds more than one, so a patcher reads every mod before it, the patchers before it included.
 13. A command step to run any program, such as a texture optimiser or a Modbench script, by its name on my PATH and its arguments, in the build's cache folder (story 10), so a build file holds no path on my machine. An argument can name a file the mod source holds. Cites: Existing tools; instance-repository.md, The repository, story 3
 14. Build as a task, so my chain builds before it deploys or publishes. Cites: commands.md, A task is an entry point for a chain
@@ -89,7 +89,7 @@ As a user, I want:
 20. Build to make the folder hold its output, its manifest, the files its manifest ignores and the mod manager's files, and nothing else, sending each file it replaces or removes to the trash. Cites: ADR-0027; commands.md, Confirm what destroys
 21. A command step's output to go, as it runs, to a file this machine keeps. A failed step's reason, to me and to my agent, names that file. Cites: agent.md, Reporting, story 1; instance-repository.md, The repository, story 2
 22. A build I or my agent stop to stop every program its steps started, so none writes to the mod's folder after. Cites: commands.md, A long gesture stops
-23. A command step's Modbench script to see every write to plugin source that earlier steps made, so each step works on what the steps before it left. Cites: scripts.md, Writing, story 4
+23. A build to read only what a restore gives it at its place in mod order, and everything its own earlier steps wrote, so it comes out the same on this machine as after a clone. Cites: stories 3, 7 and 12
 24. A fomod step to reduce the mod to my recorded FOMOD choices, so a step before it can release every option from the same source. Cites: mods-fomod.md; mods.md, A built mod, story 2
 25. A fomod step with no recorded choices to ask me in the FOMOD installer, and to name reinstall where the build cannot ask, so a build never chooses for me. Cites: mods-fomod.md; Never silently wrong
 26. A recorded choice that names no step, group or option of the FOMOD to stop that mod's build, naming the choice. Cites: Never silently wrong
