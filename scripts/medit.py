@@ -119,8 +119,13 @@ class Rows:
 
 def select(sql: str) -> Rows:
     """The rows of one SQL SELECT over the views of every plugin the index holds, each a dict of its columns, read once
-    as they arrive: list() keeps them. view_columns lists the views."""
-    return Rows(_open('POST', '/records/select', {'sql': sql}))
+    as they arrive: list() keeps them. view_columns lists the views. In a build, a plugin is active as the build has it."""
+    request: JsonRecord = {'sql': sql}
+    active = os.environ.get('MEDIT_BUILD_ACTIVE_PLUGINS')
+    if active is not None:
+        with open(active, encoding='utf-8') as listed:
+            request['active'] = json.load(listed)
+    return Rows(_open('POST', '/records/select', request))
 
 
 def resolve(*names: Name) -> list[Plugin | RecordName]:

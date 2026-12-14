@@ -642,8 +642,8 @@ internal sealed class RecordQueries(
 
     public void ClearFilter() => filter.Clear(_index);
 
-    public Answer<SelectedRows, IndexRefused> SelectRows(string sql, CancellationToken cancel) =>
-        _answer.Flat(() => SelectedRows.Selected(_index, sql, _answer, cancel));
+    public Answer<SelectedRows, IndexRefused> SelectRows(string sql, IReadOnlyList<PluginAddress>? active, CancellationToken cancel) =>
+        _answer.Flat(() => SelectedRows.Selected(_index, sql, active, _answer, cancel));
 
     public Answer<IReadOnlyList<NamedObject>, IndexRefused> ResolveNames(IReadOnlyList<NameQuery> names, CancellationToken cancel) =>
         _answer.Flat<IReadOnlyList<NamedObject>>(() =>

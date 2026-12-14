@@ -306,15 +306,15 @@ internal sealed class RelationReads(
     }
 
     /// <summary>The rows of one SELECT over the views of every plugin the record index holds, from one snapshot; or why
-    /// the SQL cannot be one. The filter in force does not narrow it.</summary>
-    public Answer<SpooledRows, string> Select(string statement)
+    /// the SQL cannot be one. The filter in force does not narrow it. <paramref name="active"/>: as IQueries.SelectRows.</summary>
+    public Answer<SpooledRows, string> Select(string statement, IReadOnlyList<PluginAddress>? active)
     {
         var sql = statement.TrimEnd().TrimEnd(';');
-        ReadContext? context = store.OpenSqlDoorRead(cancel);
+        ReadContext? context = store.OpenSqlDoorRead(cancel, active);
         try
         {
             if (SqlDoor.RefusalOf(context, sql, TableDdlBuilder.IndexedSchema) is { } refusal) return refusal;
-            context.Execute($"SET search_path = '{TableDdlBuilder.IndexedSchema}'");
+            context.Execute($"SET search_path = '{(active is null ? TableDdlBuilder.IndexedSchema : TableDdlBuilder.BuildSchema)}'");
             var rows = context.Streamed(sql);
             context = null;
             return rows;

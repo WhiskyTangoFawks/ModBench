@@ -40,7 +40,7 @@ const CLIENT_DOUBLES = ['src/test/support/InMemoryMEditClient*.ts', 'src/test/su
 
 const FS_IMPORT = {
     group: ['node:fs', 'node:fs/*', 'fs', 'fs/*'],
-    message: 'The Instance adapter is the one reader and writer of the instance, the Manifest adapter of a manifest, Deployment of a deployment folder, and Programs of a program\'s output; every other box reaches a file through one of them.',
+    message: 'The Instance adapter is the one reader and writer of the instance, the Manifest adapter of a manifest, Deployment of a deployment folder, and Programs of a program\'s output and the files it is handed; every other box reaches a file through one of them.',
 };
 const PATH_IMPORT = {
     group: ['node:path', 'node:path/*', 'path', 'path/*'],
