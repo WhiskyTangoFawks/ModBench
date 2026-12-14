@@ -82,7 +82,7 @@ command: "each command step, in build-file order among the built-in steps" {
   http -> engine: envelope {class: compile}
   engine -> sourceadapter: "list: the plugin source the source folder holds" {class: compile}
   sourceadapter -> engine: "each plugin, or why it cannot be listed" {class: compile}
-  engine -> indexer: "read back each plugin source listed, as the mod's" {class: compile}
+  engine -> indexer: "read back each plugin source listed, as the mod's, and from its binary each plugin the load order sources from the mod with none" {class: compile}
   indexer -> engine: "held, or why not" {class: compile}
   engine -> http: "held, or why not" {class: compile}
   http -> client: "held, or why not" {class: compile}
