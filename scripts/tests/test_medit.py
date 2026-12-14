@@ -155,14 +155,14 @@ class Writing(unittest.TestCase):
         self.assertEqual(created, PLUGIN)
 
     def test_makes_a_patch_plugin_of_each_record_read_or_new_with_its_type_and_answers_compiles_diagnostics(self) -> None:
-        made = {'plugin': ADDRESS, 'diagnostics': [{'formKey': FORM_KEY, 'message': 'Unresolved link.'}]}
+        made = {'plugin': ADDRESS, 'diagnostics': [{'formKey': FORM_KEY, 'sourceRelativePath': 'Patch.esp/A.json', 'message': 'Misplaced.'}]}
         with medit_answering(made) as sent:
             patch = medit.make_patch_plugin(
                 PLUGIN.name, PLUGIN.origin, [RECIPE, medit.NewRecord('cobj', RECIPE)], flags=[], replace=True)
         self.assertEqual(sent, [Sent('POST', '/plugins/make-patch', {
             **ADDRESS, 'flags': [], 'replace': True,
             'records': [{'text': json.dumps(RECIPE)}, {'text': json.dumps(RECIPE), 'recordType': 'cobj'}]})])
-        self.assertEqual(patch, medit.Patch(PLUGIN, [medit.Diagnostic(FORM_KEY, 'Unresolved link.')]))
+        self.assertEqual(patch, medit.Patch(PLUGIN, [medit.Diagnostic(FORM_KEY, 'Misplaced.')]))
 
     def test_makes_a_patch_in_a_build_naming_the_mod_and_the_folder_the_build_sets_so_it_lands_as_the_builds_output(self) -> None:
         build = {'mod': PLUGIN.origin, 'folder': '/mods/.build'}

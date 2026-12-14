@@ -1,12 +1,8 @@
 namespace MEditService.Commands.Edits;
 
 /// <summary>Semantic breakage that does not stop the binary being written. Returned, never
-/// side-effected. FormKey and SourceRelativePath are null on a diagnostic of the build as a whole, which no record's
-/// file holds.</summary>
-public sealed record CompileDiagnostic(string? FormKey, string? SourceRelativePath, string Message)
-{
-    internal static CompileDiagnostic OfTheBuild(string message) => new(null, null, message);
-}
+/// side-effected.</summary>
+public sealed record CompileDiagnostic(string FormKey, string SourceRelativePath, string Message);
 
 /// <summary>A refusal is typed, never an exception: a state structurally impossible to emit (a
 /// FormKey collision). Everything else compiles with <see cref="Diagnostics"/>.</summary>

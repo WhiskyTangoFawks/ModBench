@@ -8,21 +8,18 @@ namespace MEditService.Codec.Schema;
 /// TES5Edit's read (wbImplementation.pas); the resolved/wrong-type/unresolved split is mEdit's own.</summary>
 public static class CheckErrorBuilder
 {
-    // `resolve` is a lookup the caller already holds. `whyUnchecked` answers only for a caller that
-    // can lose a target's bytes. `indexed` is false while `resolve` sees part of the set.
+    // `resolve` is a lookup the caller already holds. `indexed` is false while `resolve` sees part of the set.
     public static string? Build(
         FieldMetadata meta, JsonElement? value, Func<string, ResolvedFormKey?> resolve, GameRelease release,
-        bool indexed, Func<string, string?>? whyUnchecked = null, string? missingStringsFile = null)
+        bool indexed, string? missingStringsFile = null)
     {
         var entries = new List<string>();
         if (missingStringsFile is not null && meta.Type == TranslatedStringValues.ApiType && HoldsNoText(value))
             entries.Add(missingStringsFile);
-        // Nothing unread, for a caller whose targets all live in one store it just read.
-        Func<string, string?> unread = whyUnchecked ?? (_ => null);
         FormReferences.Walk(meta, value, "",
             (path, raw, validTypes) =>
             {
-                var err = CheckScalar(raw, validTypes, resolve, unread, release, indexed);
+                var err = CheckScalar(raw, validTypes, resolve, release, indexed);
                 if (err != null) entries.Add(path.Length > 0 ? $"{path}: {err}" : err);
             });
         return entries.Count > 0 ? string.Join("; ", entries) : null;
@@ -37,19 +34,15 @@ public static class CheckErrorBuilder
 
     private static string? CheckScalar(
         string? value, IReadOnlyList<string> validTypes,
-        Func<string, ResolvedFormKey?> resolve, Func<string, string?> whyUnchecked, GameRelease release, bool indexed)
+        Func<string, ResolvedFormKey?> resolve, GameRelease release, bool indexed)
     {
         if (!FormReferences.IsRealRef(value))
             return null;
 
-        // Asked only of a miss: a key the lookup answers is answered, and the hardcoded-range
-        // exemption stands whether or not that master's file could be read.
         var resolution = FormKeyResolution.From(value, resolve(value), validTypes, release);
         return resolution.State switch
         {
             FormKeyResolutionState.Unresolved when !indexed => null,
-            FormKeyResolutionState.Unresolved when whyUnchecked(value) is { } why
-                => $"[{value}] <Error: {why}>",
             FormKeyResolutionState.Unresolved => $"[{value}] <Error: Could not be resolved>",
             FormKeyResolutionState.ResolvedWrongType
                 => $"Found a {RecordTableName.SignatureOf(resolution.RecordType ?? "")} reference, expected: {Signatures(validTypes)}",

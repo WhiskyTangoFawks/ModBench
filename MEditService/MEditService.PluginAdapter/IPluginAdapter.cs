@@ -98,13 +98,6 @@ public interface IPluginAdapter
     Answer<(int Count, PluginFailure? Unreachable), PluginFailure> CountRecords(
         ModPath modPath, LoadOrderSnapshot loadOrder, IReadOnlyDictionary<PluginAddress, MasterStyle> pluginSourceStyles);
 
-    /// <summary>What each of <paramref name="formKeys"/> names in the files the game loads (ADR-0013), or in every
-    /// plugin when it does not load <paramref name="compiled"/>, beside the unreadable files (ADR-0005).</summary>
-    LinkAnswers LinkTargets(
-        LoadOrderSnapshot loadOrder,
-        RegisteredPlugin compiled,
-        IReadOnlyCollection<string> formKeys);
-
     /// <summary>One source tree compiled to the mod it describes, which the tree holds so the caller
     /// does not (ADR-0005).</summary>
     Task<Answer<CompiledTree, PluginFailure>> ReadTreeAsync(

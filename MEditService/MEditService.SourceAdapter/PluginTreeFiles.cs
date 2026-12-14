@@ -78,9 +78,8 @@ public sealed class PluginTreeFiles
     public Answer<string, SourceFailure> Named(RecordIdentity identity) =>
         FileOf(identity).Holds(out var file, out var unread) ? SourceAnswer.Of(file ?? identity.FormKey) : unread;
 
-    /// <summary>The file on disk that holds <paramref name="identity"/>, relative to the source folder; null for a tree
-    /// made from records.</summary>
-    public Answer<string?, SourceFailure> FileOf(RecordIdentity identity) =>
+    // The file on disk that holds the record, relative to the source folder; null for a tree made from records.
+    private Answer<string?, SourceFailure> FileOf(RecordIdentity identity) =>
         SourceFailure.Answer(() => _located is null
             ? null
             : _located(identity)

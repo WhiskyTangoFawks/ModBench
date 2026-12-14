@@ -1,5 +1,4 @@
 using MEditService.Codec.Schema;
-using MEditService.Codec.Serialization;
 using MEditService.Commands.Resolution;
 using MEditService.LoadOrder;
 using MEditService.PluginAdapter;
@@ -11,8 +10,6 @@ namespace MEditService.Commands.Edits;
 /// <summary>A plugin's tree files to the plugin written from them: compile's checks, then the write.</summary>
 internal sealed class TreeCompile(SchemaReflector schemaReflector, IPluginAdapter adapter, ILogger logger)
 {
-    private readonly CompileLinks _links = new(adapter, logger);
-
     /// <summary><paramref name="tree"/> compiled to <paramref name="registered"/>'s path, which the load order need not
     /// hold. <paramref name="write"/> puts the checked plugin in place, answering why it did not, or null.</summary>
     public async Task<PluginCompileOutcome> CompileAsync(
@@ -60,15 +57,15 @@ internal sealed class TreeCompile(SchemaReflector schemaReflector, IPluginAdapte
             return Unparsed(plugin, unread, words);
         if (RefuseIfSourceDoesNotRoundTrip(comparison.Divergences, plugin, tree, words) is { } roundTripRefusal) return roundTripRefusal;
 
-        var content = ContentFacts(compiled, plugin, loadOrder);
+        var masters = MastersOf(compiled, plugin, loadOrder);
 
         // A master's place in the list needs only its name, so one the load order does not hold, as on a fresh clone, goes after
         // those it holds, in the order RecordIndex's RequiredMasters shows the header.
         var loadOrderNames = loadOrder.InJudgedOrder().Select(c => c.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var masterOrder = loadOrderNames.Concat(content.Masters.Except(loadOrderNames, StringComparer.OrdinalIgnoreCase)
+        var masterOrder = loadOrderNames.Concat(masters.Except(loadOrderNames, StringComparer.OrdinalIgnoreCase)
             .OrderBy(master => master.ToLowerInvariant(), StringComparer.Ordinal)).ToList();
 
-        var saved = await compiled.SaveAsync(registered.Path, masterOrder, content.Masters, save => Land(save, compiled, plugin, tree, words, write));
+        var saved = await compiled.SaveAsync(registered.Path, masterOrder, masters, save => Land(save, compiled, plugin, tree, words, write));
         if (!saved.Holds(out var refused, out var failure)) return RefusedFor(plugin, failure, words);
         if (refused is not null) return refused;
 
@@ -77,9 +74,7 @@ internal sealed class TreeCompile(SchemaReflector schemaReflector, IPluginAdapte
             logger.LogInformation("Compiled {Plugin} ({Origin}) from {RecordCount} source records",
                 plugin.Name, plugin.Origin, compiled.FormKeys.Count);
         }
-        var diagnostics = _links.Report(new LinkCheckScope(plugin, registered, loadOrder, tree), content.Records, content.Links);
-        diagnostics.AddRange(comparison.Misplaced.Select(MisplacedDiagnostic));
-        return PluginCompileOutcome.Success(diagnostics);
+        return PluginCompileOutcome.Success([.. comparison.Misplaced.Select(MisplacedDiagnostic)]);
     }
 
     // What a refusal calls the tree and the gesture: a plugin's source compiled, or records made into a plugin, which has
@@ -151,23 +146,12 @@ internal sealed class TreeCompile(SchemaReflector schemaReflector, IPluginAdapte
             $"{plugin.Name} cannot be {words.Done}: the plugin written from {words.From} would not hold, {string.Join("; ", named)}. Nothing was written.");
     }
 
-    private sealed record Content(IReadOnlyList<SourceRecord> Records, IReadOnlyCollection<string> Links, IReadOnlySet<string> Masters);
-
-    private Content ContentFacts(CompiledTree compiled, PluginAddress plugin, LoadOrderSnapshot loadOrder)
+    private IReadOnlySet<string> MastersOf(CompiledTree compiled, PluginAddress plugin, LoadOrderSnapshot loadOrder)
     {
-        // One walk, and the record type is the one RecordTableName gives, so what compile files a
-        // record under and what the tree calls it cannot differ.
         var schemas = schemaReflector.GetSchemas(loadOrder.GameRelease);
-        var records = new List<SourceRecord>();
         var required = new RequiredMasters(plugin);
-        foreach (var document in compiled.Documents())
-        {
-            var schema = schemas[document.RecordType];
-            records.Add(new SourceRecord(document.RecordType, schema, document, DocumentTokens.EditorIdIn(document.Text).EditorId));
-            required.Add(document, schema);
-        }
-
-        return new Content(records, required.Links, required.Masters);
+        foreach (var document in compiled.Documents()) required.Add(document, schemas[document.RecordType]);
+        return required.Masters;
     }
 
     private async Task<(CompiledTree? Tree, PluginCompileOutcome? Refusal)> DeserializeSource(

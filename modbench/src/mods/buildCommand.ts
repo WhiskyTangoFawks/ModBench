@@ -97,7 +97,7 @@ function reportBuilt(reporter: Reporter, outcome: BuildOutcome): void {
     archivesRefused.map(({ item, reason }) => ({ item: inMod(item, mod), reason })));
   // source.md, Build, story 10: a mod whose build did not finish was not built.
   const refusedMods = [...outcome.refused, ...outcome.landed.flatMap(({ mod, failure }) => (failure === undefined ? [] : [{ item: mod, reason: failure }]))];
-  const diagnostics = compiled.reduce((sum, plugin) => sum + plugin.diagnostics.filter(onAFile).length, 0);
+  const diagnostics = compiled.reduce((sum, plugin) => sum + plugin.diagnostics.length, 0);
   if (refusedMods.length + refusedPlugins.length + refusedArchives.length > 0) {
     const counts = [
       ...(refusedMods.length > 0 ? [`${refusedMods.length} of ${outcome.landed.length + outcome.refused.length} mods`] : []),
@@ -126,15 +126,7 @@ export const buildFailures = (outcome: BuildOutcome): PartialFailure[] => [...un
 
 /** What a landed build says and the build still succeeded. */
 export const buildWarnings = (outcome: BuildOutcome): PartialFailure[] =>
-  [...builtUncommitted(outcome), ...builtUnpushed(outcome), ...builtOverIgnored(outcome), ...builtWithFaults(outcome)];
-
-// A diagnostic of the build, not of a file's content, is on no file: the Problems panel holds states of files (common.md, Reporting).
-const onAFile = ({ sourceRelativePath }: { sourceRelativePath?: string | null }) => sourceRelativePath != null;
-
-function builtWithFaults(outcome: BuildOutcome): PartialFailure[] {
-  return outcome.landed.flatMap(({ compiled }) => compiled.flatMap(({ diagnostics }) =>
-    diagnostics.filter((diagnostic) => !onAFile(diagnostic)).map(({ message }) => ({ message: 'A plugin compiled with a fault of the build.', detail: message, severity: 'warning' as const }))));
-}
+  [...builtUncommitted(outcome), ...builtUnpushed(outcome), ...builtOverIgnored(outcome)];
 
 // source.md, Build, story 10: a mod whose build did not finish is named with why; its folder is as it was.
 function unfinishedBuilds(outcome: BuildOutcome): PartialFailure[] {
