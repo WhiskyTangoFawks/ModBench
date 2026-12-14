@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+
+vi.mock('vscode', () => ({}));
+
 import { problemsAsker } from '../problemsAsker';
+import { handingOneChange } from '../writingGesture';
+import type { PluginChanged } from '../namedPlugins';
 import { REQUESTS_AT_ONCE } from '../../ports/bounded';
 import type { PluginAddress } from '../../wire/pluginAddress';
 import type { ReadFailed } from '../../wire/readFailed';
@@ -228,6 +233,46 @@ describe('problemsAsker', () => {
     await asker.getPluginFilePaths(B);
 
     expect(client.asked()).toEqual([undefined, undefined]);
+  });
+
+  describe('while a gesture that writes runs', () => {
+    const idle = { refresh: () => Promise.resolve() };
+
+    it('tells its listeners nothing of a change, then once of the whole set before the gesture returns', async () => {
+      const { client, asker } = started();
+      const first: PluginChanged[] = [];
+      const second: PluginChanged[] = [];
+      asker.onPluginChanged((event) => { first.push(event); });
+      asker.onPluginChanged((event) => { second.push(event); });
+      let during: PluginChanged[][] = [];
+
+      await handingOneChange(idle, () => {
+        client.pluginChanged(A, ['000800:A.esp']);
+        client.everythingChanged();
+        client.pluginChanged(B);
+        during = [[...first], [...second]];
+        return Promise.resolve();
+      });
+
+      expect([during, first, second]).toEqual([[[], []], [{}], [{}]]);
+    });
+
+    it('asks nothing again of a read that failed, then once of the whole set before the gesture returns', async () => {
+      vi.useFakeTimers();
+      const { client, asker } = started();
+      client.answerNext('getPluginProblems', () => Promise.resolve(TIMED_OUT));
+      const again: (PluginAddress | undefined)[] = [];
+      asker.onAskedAgain('getPluginProblems', (plugin) => { again.push(plugin); });
+      await asker.getPluginProblems(A);
+      let during: (PluginAddress | undefined)[] = [];
+
+      await handingOneChange(idle, async () => {
+        await vi.advanceTimersByTimeAsync(RETRY_AFTER_MS * 2);
+        during = [...again];
+      });
+
+      expect([during, again]).toEqual([[], [undefined]]);
+    });
   });
 
   describe('a read that failed', () => {

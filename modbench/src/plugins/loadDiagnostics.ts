@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import type { ProblemsCollection } from '../drivingLib/problemsCollection';
 import { modbenchDiagnostic } from '../drivingLib/modbenchDiagnostic';
 import { commandLink } from '../drivingLib/quickFixes';
 import type { PluginAddress } from '../client';
@@ -11,7 +12,7 @@ import type { RuleFileDiagnostic } from '../sortingRules/ruleFileDiagnostics';
 /** Puts each entry on the files `filesOf` answers for it. One call answers for the plugins `named`, or for the whole load
  *  order. */
 export function publishPluginProblems<T extends PluginProblem>(
-  collection: vscode.DiagnosticCollection,
+  collection: ProblemsCollection,
   filesOf: (plugin: PluginAddress, entry: T) => readonly string[],
   entries: readonly T[],
   severity: vscode.DiagnosticSeverity,
@@ -34,10 +35,10 @@ export function publishPluginProblems<T extends PluginProblem>(
 }
 
 // Where each plugin's diagnostics stand in each collection, so a plugin that has no file now is cleared there too.
-const standing = new WeakMap<vscode.DiagnosticCollection, Map<string, readonly string[]>>();
+const standing = new WeakMap<ProblemsCollection, Map<string, readonly string[]>>();
 
 // Clears the diagnostics of the plugins `named`, or every plugin's, and answers where the rest stand.
-function clearOf(collection: vscode.DiagnosticCollection, named: NamedPlugins): Map<string, readonly string[]> {
+function clearOf(collection: ProblemsCollection, named: NamedPlugins): Map<string, readonly string[]> {
   const setAt = (named && standing.get(collection)) ?? new Map<string, readonly string[]>();
   standing.set(collection, setAt);
   if (named === undefined) collection.clear();
@@ -54,7 +55,7 @@ const SEVERITY = { error: vscode.DiagnosticSeverity.Error, warning: vscode.Diagn
 export const problemSeverity = (kind: StatusKind): vscode.DiagnosticSeverity => SEVERITY[STATUS_SEVERITY[kind]];
 
 /** Each mod source whose plugin source mEdit could not list, on its folder, while it stands (plugins.md, A row, Plugin). */
-export function publishUnlistedPluginSources(collection: vscode.DiagnosticCollection, sources: readonly UnreadableSource[]): void {
+export function publishUnlistedPluginSources(collection: ProblemsCollection, sources: readonly UnreadableSource[]): void {
   collection.clear();
   for (const { reason, paths } of sources) {
     for (const path of paths) {
@@ -64,7 +65,7 @@ export function publishUnlistedPluginSources(collection: vscode.DiagnosticCollec
 }
 
 /** The sorting rule files' own lines, each at its level. */
-export function publishRuleFileDiagnostics(collection: vscode.DiagnosticCollection, entries: readonly RuleFileDiagnostic[]): void {
+export function publishRuleFileDiagnostics(collection: ProblemsCollection, entries: readonly RuleFileDiagnostic[]): void {
   collection.clear();
   const byPath = new Map<string, vscode.Diagnostic[]>();
   for (const { path, line, level, text } of entries) {

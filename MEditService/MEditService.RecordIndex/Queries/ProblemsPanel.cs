@@ -27,7 +27,7 @@ internal static class ProblemsPanel
         var missing = reads
             .GetReferencesToMissingRecordsOnFiles(only, keys, plugin => held.GetValueOrDefault(plugin) is { } registered
                 ? source.Over(registered, snapshot.GameRelease)
-                : null, ownWriting)
+                : null, ownWriting, cancel)
             .ToLookup(row => row.Reference.Plugin, PluginAddress.Comparer);
         List<PluginProblems> placed =
         [
@@ -36,6 +36,7 @@ internal static class ProblemsPanel
                 .Where(plugin => derivations.TryGetValue(plugin.Key, out var derivedFrom) && derivedFrom.HasPluginSource() || stopped.Contains(plugin.Key))
                 .Select(plugin =>
                 {
+                    cancel.ThrowIfCancellationRequested();
                     var linkedUnreadable = unreadable
                         .Where(file => !file.Key.Equals(plugin.Name, StringComparison.OrdinalIgnoreCase)
                             && linkedPlugins[plugin.Key].Contains(file.Key, StringComparer.OrdinalIgnoreCase))

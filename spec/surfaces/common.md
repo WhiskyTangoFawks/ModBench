@@ -63,6 +63,7 @@ By commands.md, A gesture that writes ends when the read model shows it. As a us
 2. Every value I see to be the read model's, whoever wrote it. Cites: ADR-0029; ADR-0003
 3. A gesture whose read fails to end with it: the rows I had stay and the message line says so (States, story 6). Cites: ADR-0019
 4. A gesture to take as long as what it changes, whatever the size of my modlist. Cites: Usable first
+5. The Problems panel to stay as it was when a gesture that writes began, whatever changes meanwhile, and to change once, when it ends, however long it waits on me and however it ends, so a change still under way never reads as wrong, and judging never slows the gesture. The gesture's own progress is the only sign that it waits. Cites: Never silently wrong; Usable first
 
 ## The status bar
 
@@ -75,7 +76,7 @@ As a user, I want:
 
 ## Reporting
 
-The Output is the log: a line for each thing that happened. The Problems panel is the dashboard: a problem for each state that is wrong, on the file it concerns, while the state holds. An Error is something to fix before my work succeeds. A Warning is something to check, since my work succeeds but may not do what I expect. Information asks nothing of me. A problem that a gesture clears offers that gesture as its quick fix (principles.md, Existing tools).
+The Output is the log: a line for each thing that happened. The Problems panel is the dashboard: a problem for each state that is wrong, on the file it concerns, while the state holds. The panel stays as it was while a gesture that writes runs (A gesture that writes, story 5). An Error is something to fix before my work succeeds. A Warning is something to check, since my work succeeds but may not do what I expect. Information asks nothing of me. A problem that a gesture clears offers that gesture as its quick fix (principles.md, Existing tools).
 
 A notification is for what I started, or for a view left showing something untrue (ADR-0019). For anything else my Modbench script or my agent asked, the reason goes back to it, and the Output logs it.
 
