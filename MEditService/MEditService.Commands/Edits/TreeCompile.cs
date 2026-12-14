@@ -62,9 +62,13 @@ internal sealed class TreeCompile(SchemaReflector schemaReflector, IPluginAdapte
 
         var content = ContentFacts(compiled, plugin, loadOrder);
 
+        // A master's place in the list needs only its name, so one the load order does not hold, as on a fresh clone, goes after
+        // those it holds, in the order RecordIndex's RequiredMasters shows the header.
         var loadOrderNames = loadOrder.InJudgedOrder().Select(c => c.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var masterOrder = loadOrderNames.Concat(content.Masters.Except(loadOrderNames, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(master => master.ToLowerInvariant(), StringComparer.Ordinal)).ToList();
 
-        var saved = await compiled.SaveAsync(registered.Path, loadOrderNames, content.Masters, save => Land(save, compiled, plugin, tree, words, write));
+        var saved = await compiled.SaveAsync(registered.Path, masterOrder, content.Masters, save => Land(save, compiled, plugin, tree, words, write));
         if (!saved.Holds(out var refused, out var failure)) return RefusedFor(plugin, failure, words);
         if (refused is not null) return refused;
 
