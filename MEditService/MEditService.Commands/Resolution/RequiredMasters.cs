@@ -6,12 +6,10 @@ using MEditService.SourceAdapter;
 
 namespace MEditService.Commands.Resolution;
 
-/// <summary>The masters a plugin's content requires (ADR-0008), gathered one document at a
-/// time, with the links that require them.</summary>
+/// <summary>The masters a plugin's content requires (ADR-0008), gathered one document at a time.</summary>
 internal sealed class RequiredMasters(PluginAddress plugin)
 {
     private readonly HashSet<string> _masters = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _links = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The masters <paramref name="plugin"/>'s working tree requires (ADR-0008).</summary>
     internal static Answer<IReadOnlySet<string>, SourceFailure> InTheTree(
@@ -25,12 +23,9 @@ internal sealed class RequiredMasters(PluginAddress plugin)
 
     internal IReadOnlySet<string> Masters => _masters;
 
-    internal IReadOnlyCollection<string> Links => _links;
-
     internal void Add(PluginDocument document, RecordTableSchema schema)
     {
         var links = FormReferences.Collect(document.Text, schema.RecordColumns).ConvertAll(reference => reference.TargetFormKey);
-        _links.UnionWith(links);
         _masters.UnionWith(RecordMasters.Of(plugin.Name, document.FormKey, links));
     }
 }

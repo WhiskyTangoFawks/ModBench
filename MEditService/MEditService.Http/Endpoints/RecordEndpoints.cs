@@ -370,7 +370,7 @@ internal static class RecordEndpoints
             "deletes and the text each document it changes holds afterwards, as an edit's are. Each item answers on " +
             "the ones before it, and applying them in order leaves the records deleted. A record is changed or " +
             "refused on its own, and the answer names both. No reference cascade — a FormLink elsewhere pointing at " +
-            "a deleted record goes dangling and surfaces as an ordinary compile diagnostic (ADR-0007).")
+            "a deleted record goes dangling and surfaces in the Problems panel.")
         .WithTags("Records")
         .Produces<DeleteRecordResult>()
         .ProducesProblem(400)

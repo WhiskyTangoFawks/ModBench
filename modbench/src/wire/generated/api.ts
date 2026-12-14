@@ -1252,7 +1252,7 @@ export interface paths {
         put?: never;
         /**
          * The changes deleting records makes to plugin source, writing nothing, each record on its own.
-         * @description Over the unsaved documents mEdit holds, each record's deletion as the files and folders it deletes and the text each document it changes holds afterwards, as an edit's are. Each item answers on the ones before it, and applying them in order leaves the records deleted. A record is changed or refused on its own, and the answer names both. No reference cascade — a FormLink elsewhere pointing at a deleted record goes dangling and surfaces as an ordinary compile diagnostic (ADR-0007).
+         * @description Over the unsaved documents mEdit holds, each record's deletion as the files and folders it deletes and the text each document it changes holds afterwards, as an edit's are. Each item answers on the ones before it, and applying them in order leaves the records deleted. A record is changed or refused on its own, and the answer names both. No reference cascade — a FormLink elsewhere pointing at a deleted record goes dangling and surfaces in the Problems panel.
          */
         post: operations["DeleteRecordChanges"];
         delete?: never;
@@ -1551,8 +1551,8 @@ export interface components {
             stringsLanguage: string;
         };
         CompileDiagnostic: {
-            formKey?: string | null;
-            sourceRelativePath?: string | null;
+            formKey: string;
+            sourceRelativePath: string;
             message: string;
         };
         /** @enum {string} */

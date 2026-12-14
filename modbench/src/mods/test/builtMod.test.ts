@@ -164,7 +164,7 @@ describe('modbench.mod.build', () => {
         mod: 'ModA', refused: [], archivesRefused: [],
         compiled: [compiledPluginFixture({
           plugin: PATCH,
-          diagnostics: [{ formKey: '000800:MyPatch.esp', sourceRelativePath: 'Source/A.json', message: 'Race: points at nothing' }],
+          diagnostics: [{ formKey: '000800:MyPatch.esp', sourceRelativePath: 'Source/A.json', message: 'Source/A.json belongs at MyPatch.esp/Npcs/A.json. Modbench moves it there the next time it writes this record.' }],
         })],
       }],
       refused: [],
@@ -175,26 +175,6 @@ describe('modbench.mod.build', () => {
     expect(reporter.landings).toEqual(['Built "ModA" with 1 diagnostic. See the Problems panel.']);
   });
 
-  it('names a diagnostic that is of the build and on no file itself, and does not point the Problems panel at it', async () => {
-    const { handler, reporter, row: modRow } = registered({
-      landed: [{
-        mod: 'ModA', refused: [], archivesRefused: [],
-        compiled: [compiledPluginFixture({
-          plugin: PATCH,
-          diagnostics: [{ message: 'MyPatch.esp compiled, but its links could not be checked: no cache' }],
-        })],
-      }],
-      refused: [],
-    });
-
-    await handler(await modRow('ModA'));
-
-    expect(reporter.landings).toEqual(['Built "ModA".']);
-    expect(reporter.reports).toEqual([{
-      severity: 'warning', message: 'A plugin compiled with a fault of the build.', detail: 'MyPatch.esp compiled, but its links could not be checked: no cache',
-    }]);
-  });
-
   it('points at the Problems panel from the refusal notification when the plugins that compiled left diagnostics', async () => {
     const { handler, reporter, row: modRow } = registered({
       landed: [{
@@ -202,8 +182,8 @@ describe('modbench.mod.build', () => {
         compiled: [compiledPluginFixture({
           plugin: PATCH,
           diagnostics: [
-            { formKey: '000800:MyPatch.esp', sourceRelativePath: 'Source/A.json', message: 'Race: points at nothing' },
-            { formKey: '000801:MyPatch.esp', sourceRelativePath: 'Source/B.json', message: 'Race: points at nothing' },
+            { formKey: '000800:MyPatch.esp', sourceRelativePath: 'Source/A.json', message: 'Source/A.json belongs at MyPatch.esp/Npcs/A.json. Modbench moves it there the next time it writes this record.' },
+            { formKey: '000801:MyPatch.esp', sourceRelativePath: 'Source/B.json', message: 'Source/B.json belongs at MyPatch.esp/Npcs/B.json. Modbench moves it there the next time it writes this record.' },
           ],
         })],
       }],

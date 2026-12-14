@@ -155,7 +155,7 @@ internal static class ProblemsPanel
             notChecked?.Plugin);
     }
 
-    // The grid's and compile's own wording for a link no record answers, from the same builder.
+    // The grid's own wording for a link no record answers, from the same builder.
     private static string Unresolved(string target, GameRelease release)
     {
         var link = new FieldMetadata("", "formKey", IsArray: false, [], []);

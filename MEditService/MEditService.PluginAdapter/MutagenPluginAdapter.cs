@@ -258,27 +258,6 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
             using (loaded) return OpenedPlugins.ReachableRecordCount(loaded.Getter);
         });
 
-    public LinkAnswers LinkTargets(
-        LoadOrderSnapshot loadOrder,
-        RegisteredPlugin compiled,
-        IReadOnlyCollection<string> formKeys)
-    {
-        var loaded = loadOrder.LoadOrderIndex(compiled.Key) is null ? MasterStyles.CopyOfEachFilename(loadOrder) : loadOrder.Active;
-
-        // One mod per filename, because that is what a link cache can hold: the plugin being compiled
-        // stands in for its own filename, at whatever line the load order gives that name.
-        var files = loaded
-            .Select(plugin => SameFile(plugin, compiled) ? compiled : plugin)
-            .Append(compiled)
-            .DistinctBy(plugin => plugin.Name, StringComparer.OrdinalIgnoreCase)
-            .Select(plugin => new ModPath(plugin.Path))
-            .ToList();
-        return LoadOrderLinks.Targets(files, loadOrder, formKeys);
-    }
-
-    private static bool SameFile(RegisteredPlugin plugin, RegisteredPlugin other) =>
-        plugin.Name.Equals(other.Name, StringComparison.OrdinalIgnoreCase);
-
     public Task<Answer<CompiledTree, PluginFailure>> ReadTreeAsync(
         IReadOnlyList<TreeFile> files,
         LoadOrderSnapshot loadOrder,

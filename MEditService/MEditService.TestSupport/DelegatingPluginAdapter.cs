@@ -67,10 +67,6 @@ public abstract class DelegatingPluginAdapter(IPluginAdapter inner) : IPluginAda
     public virtual Answer<IReadOnlyList<string>, PluginFailure> StringsPlacesOf(ModPath modPath, LoadOrderSnapshot loadOrder, PluginStrings strings) =>
         inner.StringsPlacesOf(modPath, loadOrder, strings);
 
-    public virtual LinkAnswers LinkTargets(
-        LoadOrderSnapshot loadOrder, RegisteredPlugin compiled, IReadOnlyCollection<string> formKeys) =>
-        inner.LinkTargets(loadOrder, compiled, formKeys);
-
     public virtual Task<Answer<CompiledTree, PluginFailure>> ReadTreeAsync(
         IReadOnlyList<TreeFile> files, LoadOrderSnapshot loadOrder, CancellationToken cancel = default) =>
         inner.ReadTreeAsync(files, loadOrder, cancel);

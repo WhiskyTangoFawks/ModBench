@@ -95,24 +95,6 @@ public sealed class RecordTableSchema
     // A ModHeader cannot carry the Partial Form flag.
     public bool IsPartialForm(Document document) => !IsHeader && document.IsPartialForm(RecordType);
 
-    /// <summary>Each column holding a link whose check error <paramref name="text"/> carries, from the
-    /// builder the record panel reads, so compile and the panel hold one definition of what is broken.</summary>
-    public IEnumerable<(string Field, string Error)> LinkErrorsIn(
-        string text, Func<string, ResolvedFormKey?> resolve, Func<string, string?> whyUnchecked, GameRelease release)
-    {
-        using var document = JsonDocument.Parse(text);
-        var root = document.RootElement;
-        foreach (var column in RecordColumns)
-        {
-            var meta = column.Field;
-            if (!FormReferences.CarriesFormKeys(meta)) continue;
-            if (CheckErrorBuilder.Build(
-                    DocumentNodes.VariantFor(meta, root), DocumentNodes.At(root, column.PropertyName), resolve, release,
-                    indexed: true, whyUnchecked) is { } error)
-                yield return (meta.Name, error);
-        }
-    }
-
     /// <summary>The count of this table's records when they fill a top-level group of their own and
     /// hold no child records; null when its walk reads other tables' records, as a container's does.</summary>
     public int? SeparateGroupCountIn(IModGetter mod) =>

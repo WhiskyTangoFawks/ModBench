@@ -171,12 +171,11 @@ public sealed class PluginTreeFilesMadeTests
     }
 
     [Fact]
-    public void ARecord_IsInNoFile_AndIsNamedByItself()
+    public void ARecordOfATreeMadeFromRecords_IsNamedByItself()
     {
         var coin = new RecordIdentity(CoinFormKey, "glob", "Coin");
-        var tree = CoinTree();
 
-        Assert.Equal(((string?)null, CoinFormKey), (tree.FileOf(coin).Value(), tree.Named(coin).Value()));
+        Assert.Equal(CoinFormKey, CoinTree().Named(coin).Value());
     }
 }
 
