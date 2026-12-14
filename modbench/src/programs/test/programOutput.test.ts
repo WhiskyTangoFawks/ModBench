@@ -52,6 +52,17 @@ describe('a program run into an output', () => {
     expect([held, next.file, readFileSync(next.file, 'utf8')]).toEqual(['first\nsecond\n', first.file, '']);
   });
 
+  it('hands a program a file it reads, holding the text given, which the next of its name replaces', async () => {
+    const [folder, programs] = [aFolder(), programsIn(join(aFolder(), 'outputs'))];
+    await programs.input('Mod.active.json', 'first');
+    const file = await programs.input('Mod.active.json', 'second');
+    const output = await programs.output('Mod');
+
+    await node(output, folder, 'process.stdout.write(require(\'fs\').readFileSync(process.env.READ, \'utf8\'))', () => ({ READ: file }));
+
+    expect(readFileSync(output.file, 'utf8')).toBe('second');
+  });
+
   it.each([
     ['that no program of its name is on PATH', 'modbench-no-such-program', [], '', () => ({ notOnPath: true })],
     ['why it did not start in a folder that does not exist', 'node', [], 'gone', (folder: string) => ({ notStarted: expect.stringContaining(folder) as unknown })],

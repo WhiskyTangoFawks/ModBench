@@ -11,8 +11,10 @@ import type { ItemRefusal } from '../ports/selectionOutcome';
 import type { MoveToTrash } from '../ports/trash';
 import { archiveFormatsOf, type ArchiveFormat } from '../tables/gamePaths';
 import type { CommandSteps } from './steps';
+import { activeInBuild } from './activeInBuild';
+import { activeOf, type LoadOrderSnapshot } from './whyNotIndexed';
 
-type Adapter = Pick<InstanceAdapter, 'ownPath' | 'filesIn' | 'folderValue' | 'trashFilesIn' | 'fileStamp' | 'buildFolderFor' | 'swapFolder' | 'unswapFolder' | 'removeBuildFolder' | 'runFomodIn'>;
+type Adapter = Pick<InstanceAdapter, 'modOrder' | 'ownPath' | 'filesIn' | 'folderValue' | 'trashFilesIn' | 'fileStamp' | 'buildFolderFor' | 'swapFolder' | 'unswapFolder' | 'removeBuildFolder' | 'runFomodIn'>;
 
 type FolderValue = Awaited<ReturnType<InstanceAdapter['folderValue']>>;
 
@@ -21,6 +23,7 @@ export interface BuildDeps {
   readonly adapter: Adapter;
   readonly steps: CommandSteps;
   readonly trash: MoveToTrash;
+  readonly loadOrderSnapshot: LoadOrderSnapshot;
 }
 
 /** A built mod to build: its folder, the paths the modlist excludes from it, its FOMOD choices and the paths its
@@ -225,7 +228,8 @@ const seenByStepAt = (mod: SourceModToBuild, at: number): SourceModToBuild =>
   (mod.buildFile.steps.slice(at + 1).some(({ kind }) => kind === 'fomod') ? { ...mod, exclude: [], ignore: [] } : mod);
 
 // source.md, Build, stories 1 and 18: steps run in order; a failed step stops the build, a failed first one refuses
-// the mod. Story 23, ADR-0029: mEdit reads back a command step's plugin source before the next.
+// the mod. Story 23, ADR-0029: a command step reads the build's active plugins, and mEdit reads back its plugin source
+// before the next.
 async function builtByItsSteps(deps: BuildDeps, mod: SourceModToBuild, pass: BuildPass): Promise<Built | Ran> {
   const made = new Map<string, Made>();
   let outcome: ModBuilt = { mod: mod.name, compiled: [], refused: [], archivesRefused: [] };
@@ -235,7 +239,10 @@ async function builtByItsSteps(deps: BuildDeps, mod: SourceModToBuild, pass: Bui
   for (const [at, step] of mod.buildFile.steps.entries()) {
     if (pass.signal?.aborted) return ran(`The build was stopped before its step ${at + 1}.`);
     if (step.kind === 'command') {
-      const failed = await stepRan(deps.adapter, mod, () => runStep(step), made);
+      const loadOrder = activeOf(deps.loadOrderSnapshot());
+      if ('why' in loadOrder) return ran(stoppedAt(at, `it has no load order to read: ${loadOrder.why}`));
+      const active = await activeInBuild(deps.adapter, loadOrder.active, mod.name, outcome.compiled);
+      const failed = await stepRan(deps.adapter, mod, () => runStep(step, active), made);
       const unread = await deps.client.readBackSource(mod.name, mod.sourceFolder);
       if (failed !== undefined) return ran(failed);
       const why = isRefused(unread) ? `mEdit refused its read-back: ${unread.message}` : unread;

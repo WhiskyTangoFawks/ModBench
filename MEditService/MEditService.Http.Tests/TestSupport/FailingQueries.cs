@@ -103,7 +103,7 @@ internal sealed class FailingQueries(StoreRebuildRefused? rebuildRefusal = null,
 
     public void ClearFilter() => throw Failed();
 
-    public Answer<SelectedRows, IndexRefused> SelectRows(string sql, CancellationToken cancel) => throw Failed();
+    public Answer<SelectedRows, IndexRefused> SelectRows(string sql, IReadOnlyList<PluginAddress>? active, CancellationToken cancel) => throw Failed();
 
     public Answer<IReadOnlyList<NamedObject>, IndexRefused> ResolveNames(IReadOnlyList<NameQuery> names, CancellationToken cancel) =>
         throw Failed();

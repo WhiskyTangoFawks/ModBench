@@ -93,7 +93,7 @@ public sealed class RealSizeSoakTests(RealSizeIndex realSize)
 
         internal SlowStream(IQueries queries)
         {
-            _rows = queries.SelectRows("SELECT form_key FROM records LIMIT 1000000", CancellationToken.None).Value();
+            _rows = queries.SelectRows("SELECT form_key FROM records LIMIT 1000000", null, CancellationToken.None).Value();
             _taken = _rows.Rows().GetEnumerator();
         }
 
@@ -116,13 +116,13 @@ public sealed class RealSizeSoakTests(RealSizeIndex realSize)
 
         internal ReadsInFlight(IQueries queries)
         {
-            var first = queries.SelectRows(Select, CancellationToken.None).Value();
+            var first = queries.SelectRows(Select, null, CancellationToken.None).Value();
             _chain = Task.Run(() =>
             {
                 var current = first;
                 while (!_stop.IsCancellationRequested)
                 {
-                    if (!queries.SelectRows(Select, CancellationToken.None).Holds(out var next, out var refused))
+                    if (!queries.SelectRows(Select, null, CancellationToken.None).Holds(out var next, out var refused))
                     {
                         if (refused.Refusal != IndexRefusal.IndexNotReady) throw new InvalidOperationException($"A read in flight was refused: {refused.Message}");
                         Thread.Sleep(TimeSpan.FromMilliseconds(10));
@@ -166,7 +166,7 @@ public sealed class RealSizeSoakTests(RealSizeIndex realSize)
         ];
         foreach (var sql in statements)
         {
-            using var rows = Index.Queries.SelectRows(sql, CancellationToken.None).Value();
+            using var rows = Index.Queries.SelectRows(sql, null, CancellationToken.None).Value();
             Assert.All(rows.Rows(), row => row.Value());
         }
         Assert.Equal(20, Index.Queries.GetRecords(types: null, plugin: null, search: "Quest", limit: 20, offset: 0).Value().Items.Count);

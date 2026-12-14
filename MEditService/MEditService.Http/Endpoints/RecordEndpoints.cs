@@ -53,7 +53,7 @@ internal static class RecordEndpoints
             {
                 logger.LogInformation("Received SelectRecords with {Sql}", request.Sql);
             }
-            return EndpointMapping.Answered(svc.SelectRows(request.Sql, cancel), rows => new SelectedRowLines(rows));
+            return EndpointMapping.Answered(svc.SelectRows(request.Sql, request.Active, cancel), rows => new SelectedRowLines(rows));
         })
         .WithName("SelectRecords")
         .WithTags("Records")
@@ -588,7 +588,8 @@ internal static class RecordEndpoints
     }
 }
 
-internal sealed record SelectRequest(string Sql);
+/// <summary>In a build, <paramref name="Active"/> is its active plugins in load order (source.md, Build, story 23).</summary>
+internal sealed record SelectRequest(string Sql, IReadOnlyList<PluginAddress>? Active = null);
 
 internal sealed record ScriptRenameRequest(string Name, string NewName);
 

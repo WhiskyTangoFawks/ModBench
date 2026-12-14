@@ -114,7 +114,8 @@ public interface IQueries
     IndexRefused? SetFilter(string sql, string source);
     void ClearFilter();
     // The rows of one SELECT over the views of every plugin the record index holds, read as they are taken; the filter in force does not narrow them. The caller disposes them.
-    Answer<SelectedRows, IndexRefused> SelectRows(string sql, CancellationToken cancel);
+    // In a build, `active` is its active plugins in load order: each row says its plugin is active, its place and whether it wins as they do (source.md, Build, story 23).
+    Answer<SelectedRows, IndexRefused> SelectRows(string sql, IReadOnlyList<PluginAddress>? active, CancellationToken cancel);
     // One object per name, in order; refused whole when any name means nothing or more than one thing.
     Answer<IReadOnlyList<NamedObject>, IndexRefused> ResolveNames(IReadOnlyList<NameQuery> names, CancellationToken cancel);
     StoreRebuildRefused? RebuildStore(GameRelease gameRelease, string instanceRoot);

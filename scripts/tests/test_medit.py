@@ -1,5 +1,6 @@
 import json
 import os
+import tempfile
 import unittest
 from unittest import mock
 
@@ -56,6 +57,18 @@ class Select(unittest.TestCase):
         with medit_answering(lines({'row': {'n': 1}}, {'row': {'n': 2}}, {'end': True})) as sent:
             rows = list(medit.select('SELECT 1'))
         self.assertEqual((sent, rows), ([SELECTED], [{'n': 1}, {'n': 2}]))
+
+    def test_sends_in_a_build_the_active_plugins_its_file_holds(self) -> None:
+        active = [ADDRESS, {'name': 'Other.esp', 'origin': 'Data/'}]
+        with tempfile.TemporaryDirectory() as folder:
+            listed = os.path.join(folder, 'active.json')
+            with open(listed, 'w', encoding='utf-8') as file:
+                json.dump(active, file)
+            with (
+                    mock.patch.dict(os.environ, {'MEDIT_BUILD_ACTIVE_PLUGINS': listed}),
+                    medit_answering(lines({'end': True})) as sent):
+                list(medit.select('SELECT 1'))
+        self.assertEqual(sent, [Sent('POST', '/records/select', {'sql': 'SELECT 1', 'active': active})])
 
     def test_raises_the_reason_the_rows_stop_after_a_row(self) -> None:
         for last, raised in [

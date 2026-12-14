@@ -111,8 +111,8 @@ internal static class QueriesOfACallerWhoStays
     internal static Answer<IReadOnlyList<PluginFilePaths>, IndexRefused> GetFilePaths(this IQueries queries, PluginAddress? plugin, RecordsAsked? asked = null) =>
         queries.GetFilePaths(plugin, asked, CancellationToken.None);
 
-    internal static Answer<SelectedRows, IndexRefused> SelectRows(this IQueries queries, string sql) =>
-        queries.SelectRows(sql, CancellationToken.None);
+    internal static Answer<SelectedRows, IndexRefused> SelectRows(this IQueries queries, string sql, IReadOnlyList<PluginAddress>? active = null) =>
+        queries.SelectRows(sql, active, CancellationToken.None);
 
     internal static Answer<IReadOnlyList<NamedObject>, IndexRefused> ResolveNames(this IQueries queries, IReadOnlyList<NameQuery> names) =>
         queries.ResolveNames(names, CancellationToken.None);

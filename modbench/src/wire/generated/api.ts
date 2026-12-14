@@ -2338,6 +2338,7 @@ export interface components {
         };
         SelectRequest: {
             sql: string;
+            active?: components["schemas"]["PluginAddress"][] | null;
         };
         SequenceAwaitResponse: {
             reached: boolean;

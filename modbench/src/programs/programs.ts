@@ -30,6 +30,8 @@ export interface ProgramOutput {
 export interface Programs {
   /** The output named `name`, its file emptied. */
   readonly output: (name: string) => Promise<ProgramOutput>;
+  /** A file named `name` beside the outputs, for a program to read, holding `text`; answers its path. */
+  readonly input: (name: string, text: string) => Promise<string>;
 }
 
 // No shell gives an argument more than its text. A spawn refuses some programs and arguments as it is called, and
@@ -77,6 +79,12 @@ export function programsIn(folder: string): Programs {
       await mkdir(folder, { recursive: true });
       await writeFile(file, '');
       return { file, run: (run) => runInto(file, run) };
+    },
+    input: async (name, text) => {
+      const file = join(folder, name);
+      await mkdir(folder, { recursive: true });
+      await writeFile(file, text);
+      return file;
     },
   };
 }

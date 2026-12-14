@@ -30,6 +30,14 @@ public sealed class SelectRecordsApiTests(LoadedApiFixture<TestPluginFixture> lo
     }
 
     [Fact]
+    public async Task PostSelectInABuild_ReadsThePluginsActiveAsTheBuildsActivePluginsHaveThem()
+    {
+        var response = await _client.PostAsJsonAsync("/records/select", new { sql = "SELECT DISTINCT is_active FROM npc_", active = Array.Empty<object>() });
+
+        Assert.Equal(["""{"row":{"is_active":false}}""", """{"end":true}"""], await LinesOf(response));
+    }
+
+    [Fact]
     public async Task PostSelect_RefusedBeforeItsFirstRow_AnswersTheProblem()
     {
         var response = await Select("SELECT no_such_column FROM npc_");

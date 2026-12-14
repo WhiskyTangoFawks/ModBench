@@ -1,4 +1,4 @@
-import type { MEditClient } from '../client';
+import type { MEditClient, PluginAddress } from '../client';
 import type { CommandStep } from '../manifestAdapter/manifestAdapter';
 import { errorMessage } from '../ports/errorMessage';
 import type { ProgramEnvironment } from '../ports/programEnvironment';
@@ -12,9 +12,10 @@ interface StepMod {
 
 /** A build file's command steps, which run outside mEdit (source.md, Build, story 13). */
 export interface CommandSteps {
-  /** What runs each command step of one build of `mod` in its folder until `stop`, answering why the build stopped at it.
-   *  The build's command steps write to one file, which its first empties (story 21). */
-  readonly stepRunnerOf: (mod: StepMod, stop?: AbortSignal) => (step: CommandStep) => Promise<string | undefined>;
+  /** What runs each command step of one build of `mod` in its folder until `stop`, its program reading the build's
+   *  `active` plugins, answering why the build stopped at it. The build's command steps write to one file, which its
+   *  first empties (story 21). */
+  readonly stepRunnerOf: (mod: StepMod, stop?: AbortSignal) => (step: CommandStep, active: readonly PluginAddress[]) => Promise<string | undefined>;
 }
 
 const failedAt = (program: string, why: string): string => `The build stopped as its step '${program}' ${why}.`;
@@ -26,16 +27,18 @@ const whyEnded = (end: Exclude<ProgramEnd, { readonly stopped: true }>): string 
   return end.exitCode === 0 ? undefined : `exited with code ${end.exitCode}`;
 };
 
-// scripts.md, Writing, story 7; source.md, Build, stories 10 and 11.
-const inBuildOf = (variables: ProgramEnvironment, { name, folder }: StepMod): ProgramEnvironment => (inherited) =>
-  ({ ...variables(inherited), MEDIT_BUILD_MOD: name, MEDIT_BUILD_FOLDER: folder });
+// scripts.md, Writing, story 7; source.md, Build, stories 10, 11 and 23. The active plugins are a file, as hundreds of them
+// can outgrow what Windows lets a variable hold.
+const inBuildOf = (variables: ProgramEnvironment, { name, folder }: StepMod, active: string): ProgramEnvironment => (inherited) =>
+  ({ ...variables(inherited), MEDIT_BUILD_MOD: name, MEDIT_BUILD_FOLDER: folder, MEDIT_BUILD_ACTIVE_PLUGINS: active });
 
 export function commandSteps(programs: Programs, mEdit: Pick<MEditClient, 'programEnvironment'>): CommandSteps {
   const runCommand = async (
-    { program, args }: CommandStep, mod: StepMod, output: ProgramOutput, variables: ProgramEnvironment, stop: AbortSignal | undefined,
+    { program, args }: CommandStep, mod: StepMod, output: ProgramOutput, variables: ProgramEnvironment, active: readonly PluginAddress[], stop: AbortSignal | undefined,
   ): Promise<string | undefined> => {
     const { sourceFolder, folder } = mod;
-    const end = await output.run({ program, args: args.map((arg) => arg.replaceAll('${source}', sourceFolder)), folder, variables: inBuildOf(variables, mod), stop });
+    const listed = await programs.input(`${mod.name}.active.json`, JSON.stringify(active));
+    const end = await output.run({ program, args: args.map((arg) => arg.replaceAll('${source}', sourceFolder)), folder, variables: inBuildOf(variables, mod, listed), stop });
     const outputIsIn = `its output is in '${output.file}'`;
     if ('stopped' in end) return `The build was stopped during its step '${program}'; ${outputIsIn}.`;
     const why = whyEnded(end);
@@ -44,11 +47,11 @@ export function commandSteps(programs: Programs, mEdit: Pick<MEditClient, 'progr
   return {
     stepRunnerOf: (mod, stop) => {
       let output: Promise<ProgramOutput> | undefined;
-      return (step) => {
+      return (step, active) => {
         // scripts.md, Running a Modbench script, story 2: what the program inherits may name another window's mEdit.
         const variables = mEdit.programEnvironment();
         if (variables === undefined) return Promise.resolve(failedAt(step.program, 'did not run: mEdit has no port yet, so the program could not reach it'));
-        return (output ??= programs.output(mod.name)).then((held) => runCommand(step, mod, held, variables, stop))
+        return (output ??= programs.output(mod.name)).then((held) => runCommand(step, mod, held, variables, active, stop))
           .catch((err: unknown) => failedAt(step.program, `did not run: ${errorMessage(err)}`));
       };
     },
