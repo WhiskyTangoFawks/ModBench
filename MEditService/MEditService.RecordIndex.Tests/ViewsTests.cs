@@ -584,7 +584,7 @@ public sealed class BuildSelectTests
         Assert.Equal(
             (isActive, loadOrderIndex, isWinner),
             (row.GetProperty("is_active").GetBoolean(),
-                row.GetProperty("load_order_idx").ValueKind == JsonValueKind.Null ? null : row.GetProperty("load_order_idx").GetInt32(),
+                row.GetProperty("load_order_idx").Deserialize<int?>(),
                 row.GetProperty("is_winner").GetBoolean()));
     }
 

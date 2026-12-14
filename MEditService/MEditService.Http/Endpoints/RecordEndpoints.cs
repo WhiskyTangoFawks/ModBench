@@ -588,7 +588,6 @@ internal static class RecordEndpoints
     }
 }
 
-/// <summary>In a build, <paramref name="Active"/> is its active plugins in load order (source.md, Build, story 23).</summary>
 internal sealed record SelectRequest(string Sql, IReadOnlyList<PluginAddress>? Active = null);
 
 internal sealed record ScriptRenameRequest(string Name, string NewName);

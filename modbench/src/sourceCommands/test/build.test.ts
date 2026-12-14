@@ -232,30 +232,23 @@ describe('sourceCommands build, in mod order', () => {
       client.setCommandResult('readBackSource', undefined);
       return client;
     };
-    const handed = async (mod: 'ModA' | 'ModB', active: readonly { name: string; origin: string }[], enabled = true): Promise<unknown> => {
+    const A_DISABLED = ORDER.map((entry) => ({ ...entry, enabled: entry.name !== 'ModA' }));
+
+    it.each([
+      ['its mod wins over the mod that ships it', 'ModA', ORDER, [BASE, { name: 'A.esp', origin: 'ModB' }], [BASE, { name: 'A.esp', origin: 'ModA' }]],
+      ['its mod wins over the game folder', 'ModA', ORDER, [BASE, { name: 'A.esp', origin: 'Data/' }], [BASE, { name: 'A.esp', origin: 'ModA' }]],
+      ['a mod wins over its mod', 'ModB', ORDER, [BASE, { name: 'A.esp', origin: 'ModA' }], [BASE, { name: 'A.esp', origin: 'ModA' }]],
+      ['Overwrite wins over its mod', 'ModA', ORDER, [BASE, { name: 'A.esp', origin: 'overwrite/' }], [BASE, { name: 'A.esp', origin: 'overwrite/' }]],
+      ['the load order holds no plugin of its name', 'ModA', ORDER, [BASE], [BASE]],
+      ['mod order disables its mod', 'ModA', A_DISABLED, [BASE, { name: 'A.esp', origin: 'Data/' }], [BASE, { name: 'A.esp', origin: 'Data/' }]],
+    ] as const)('in which a plugin an earlier step compiled takes the place of its name\'s in the load order only where its mod wins that name: %s', async (_case, mod, order, live, read) => {
       await writeBuildFile(folders.sources[mod], buildFileOf({ steps: [PATCH, COMPILE, PATCH] }));
       const steps = recordingSteps();
-      const adapter = fakeInstanceAdapter(readingFixture({
-        mods: ORDER.map((entry) => ({ ...entry, enabled: enabled || entry.name !== mod })), modFolders: modFoldersIn(join(folders.root, 'mods'), 'ModA'), sourceModFolders: repositoriesOf(folders.sources),
-      })).adapter;
-      await sourceCommands({ client: compilingAEsp(), adapter, saveUnsaved: savedAll, loadOrderSnapshot: () => ({ plugins: [], active }), steps, trash: NO_TRASH }).build([mod]);
-      return steps.runs.map((run) => run.active);
-    };
+      const adapter = fakeInstanceAdapter(readingFixture({ mods: [...order], modFolders: modFoldersIn(join(folders.root, 'mods'), 'ModA'), sourceModFolders: repositoriesOf(folders.sources) })).adapter;
 
-    it.each([
-      ['its mod wins over the mod that ships it', 'ModA', { name: 'A.esp', origin: 'ModB' }, { name: 'A.esp', origin: 'ModA' }],
-      ['its mod wins over the game folder', 'ModA', { name: 'A.esp', origin: 'Data/' }, { name: 'A.esp', origin: 'ModA' }],
-      ['a mod wins over its mod', 'ModB', { name: 'A.esp', origin: 'ModA' }, { name: 'A.esp', origin: 'ModA' }],
-      ['Overwrite wins over its mod', 'ModA', { name: 'A.esp', origin: 'overwrite/' }, { name: 'A.esp', origin: 'overwrite/' }],
-    ] as const)('in which a plugin an earlier step compiled takes the place of its name in the load order, where %s', async (_case, mod, live, read) => {
-      expect(await handed(mod, [BASE, live])).toEqual([[BASE, live], [BASE, read]]);
-    });
+      await sourceCommands({ client: compilingAEsp(), adapter, saveUnsaved: savedAll, loadOrderSnapshot: () => ({ plugins: [], active: live }), steps, trash: NO_TRASH }).build([mod]);
 
-    it.each([
-      ['whose name the load order holds no plugin of', [BASE], true],
-      ['of a mod mod order disables', [BASE, { name: 'A.esp', origin: 'Data/' }], false],
-    ] as const)('in which a plugin an earlier step compiled %s has no place', async (_case, active, enabled) => {
-      expect(await handed('ModA', active, enabled)).toEqual([active, active]);
+      expect(steps.runs.map((run) => run.active)).toEqual([live, read]);
     });
 
     it.each([

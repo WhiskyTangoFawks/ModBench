@@ -306,8 +306,7 @@ internal sealed class RelationReads(
     }
 
     /// <summary>The rows of one SELECT over the views of every plugin the record index holds, from one snapshot; or why
-    /// the SQL cannot be one. The filter in force does not narrow it. Given <paramref name="active"/>, a build's active
-    /// plugins, a row's plugin is active, and its copy wins, as they say.</summary>
+    /// the SQL cannot be one. The filter in force does not narrow it. <paramref name="active"/>: as IQueries.SelectRows.</summary>
     public Answer<SpooledRows, string> Select(string statement, IReadOnlyList<PluginAddress>? active)
     {
         var sql = statement.TrimEnd().TrimEnd(';');

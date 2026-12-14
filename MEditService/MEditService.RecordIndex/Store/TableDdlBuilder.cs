@@ -102,7 +102,7 @@ internal sealed class TableDdlBuilder(SchemaReflector reflector)
     /// active plugins in load order.</summary>
     internal static void CreateBuildViews(ReadContext read, IReadOnlyList<PluginAddress> active)
     {
-        // A temporary view reads the database's relations by its name.
+        // A temporary view binds in the temporary catalog, so it names the database's relations by its name.
         var name = read.ScalarString("SELECT current_database()");
         var database = $"\"{name}\"";
         read.Execute($"""
@@ -243,7 +243,6 @@ internal sealed class TableDdlBuilder(SchemaReflector reflector)
         DuckDbSql.Execute(connection, $"CREATE OR REPLACE VIEW {IndexedSchema}.{ViewColumnsView} AS {ViewColumnsSql("current_database()")}");
     }
 
-    // A temporary view binds in the temporary catalog, so it names the database's.
     private static string ViewColumnsSql(string database) => $"""
         SELECT table_name AS view_name, column_name, data_type
         FROM information_schema.columns
