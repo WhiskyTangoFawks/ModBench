@@ -15,8 +15,7 @@ internal static class SqlDoor
     // Table functions that read no relation and run no string.
     private static readonly HashSet<string> RowSources = new(StringComparer.OrdinalIgnoreCase) { "unnest", "range", "generate_series" };
 
-    /// <summary>The rows of one SELECT over the views of every plugin the record index holds, once the whole set is read;
-    /// in a build, over its <paramref name="active"/> plugins.</summary>
+    /// <summary>The rows of one SELECT over the views of every plugin the record index holds, once the whole set is read.</summary>
     internal static Answer<SpooledRows, string> Select(Indexer index, string sql, IReadOnlyList<PluginAddress>? active, CancellationToken cancel)
     {
         using var reads = index.RequireWholeSetReads(cancel);

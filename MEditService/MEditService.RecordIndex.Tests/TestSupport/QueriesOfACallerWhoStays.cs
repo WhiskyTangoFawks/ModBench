@@ -33,8 +33,9 @@ internal static class QueriesOfACallerWhoStays
     internal static Answer<CompareRecordsAnswer, IndexRefused> GetCompareRecords(this IQueries queries, IReadOnlyList<RecordCopy> copies) =>
         queries.GetCompareRecords(copies, CancellationToken.None);
 
-    internal static Answer<IReadOnlyList<RecordCopyStates>, IndexRefused> GetCopyStates(this IQueries queries, IReadOnlyList<string> formKeys, PluginAddress? plugin) =>
-        queries.GetCopyStates(formKeys, plugin, CancellationToken.None);
+    internal static Answer<IReadOnlyList<RecordCopyStates>, IndexRefused> GetCopyStates(
+        this IQueries queries, IReadOnlyList<string> formKeys, PluginAddress? plugin, IReadOnlyList<PluginAddress>? active = null) =>
+        queries.GetCopyStates(formKeys, plugin, active, CancellationToken.None);
 
     internal static Answer<IReadOnlyList<PluginRecordTypeCount>, IndexRefused> GetPluginRecordTypes(this IQueries queries, PluginAddress plugin) =>
         queries.GetPluginRecordTypes(plugin, CancellationToken.None);
@@ -48,8 +49,9 @@ internal static class QueriesOfACallerWhoStays
     internal static Answer<IReadOnlyList<RecordAt>, IndexRefused> GetContainers(this IQueries queries, IReadOnlyCollection<RecordAt> copies) =>
         queries.GetContainers(copies, CancellationToken.None);
 
-    internal static Answer<IReadOnlyList<ReferenceResult>, IndexRefused> GetReferencesInActiveOrCompiledPlugins(this IQueries queries, string targetFormKey) =>
-        queries.GetReferencesInActiveOrCompiledPlugins(targetFormKey, CancellationToken.None);
+    internal static Answer<IReadOnlyList<ReferenceResult>, IndexRefused> GetReferencesInActiveOrCompiledPlugins(
+        this IQueries queries, string targetFormKey, IReadOnlyList<PluginAddress>? active = null) =>
+        queries.GetReferencesInActiveOrCompiledPlugins(targetFormKey, active, CancellationToken.None);
 
     internal static Answer<PlacedReferences, IndexRefused> GetPlacedReferences(this IQueries queries, string targetFormKey) =>
         queries.GetPlacedReferences(targetFormKey, CancellationToken.None);

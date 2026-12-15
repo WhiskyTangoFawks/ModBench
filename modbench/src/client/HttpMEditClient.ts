@@ -1006,7 +1006,7 @@ class HttpMEditClient implements MEditClient {
 
   getReferencesInActiveOrCompiledPlugins(formKey: string, token?: ReadCancellation): Promise<ReferenceResult[] | ReadFailed> {
     return this.read(`getReferencesInActiveOrCompiledPlugins(${formKey})`,
-      (api, signal) => api.GET('/records/{formKey}/references-in-active-or-compiled-plugins', { params: { path: { formKey } }, signal }),
+      (api, signal) => api.POST('/records/{formKey}/references-in-active-or-compiled-plugins', { params: { path: { formKey } }, body: {}, signal }),
       (data) => data ?? [], { token });
   }
 

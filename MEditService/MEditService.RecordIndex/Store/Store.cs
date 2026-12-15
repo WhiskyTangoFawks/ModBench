@@ -335,23 +335,11 @@ internal sealed class Store : IDisposable
     private volatile bool _recordTypeViewsCreated;
 
     /// <summary>A read through the SQL door. Its first use creates each record type's view on a connection of its own, so
-    /// a SELECT waits on no write, and stops at <paramref name="cancel"/>. Given a build's <paramref name="active"/>
-    /// plugins, the read holds its own views over them (<see cref="TableDdlBuilder.BuildSchema"/>).</summary>
-    public ReadContext OpenSqlDoorRead(CancellationToken cancel, IReadOnlyList<PluginAddress>? active = null)
+    /// a SELECT waits on no write, and stops at <paramref name="cancel"/>.</summary>
+    public ReadContext OpenSqlDoorRead(CancellationToken cancel)
     {
         if (!_recordTypeViewsCreated) CreateRecordTypeViews(cancel);
-        var read = OpenRead(cancel);
-        if (active is null) return read;
-        try
-        {
-            TableDdlBuilder.CreateBuildViews(read, active);
-            return read;
-        }
-        catch
-        {
-            read.Dispose();
-            throw;
-        }
+        return OpenRead(cancel);
     }
 
     private void CreateRecordTypeViews(CancellationToken cancel)

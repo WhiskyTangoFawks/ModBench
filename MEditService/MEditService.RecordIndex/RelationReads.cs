@@ -77,8 +77,9 @@ internal sealed class RelationReads(
     private static CopySize CopySizeOf(DbDataReader reader) =>
         new(reader.GetString(0), new PluginAddress(reader.GetString(1), reader.GetString(2)), reader.GetInt64(3), reader.GetInt64(4));
 
-    private IEnumerable<List<StoredCopy>> Stored(ReadContext context, IEnumerable<IReadOnlyList<CopySize>> records) =>
-        CopyBodies.Read(context, records, store.DocumentBatchBytes);
+    private IEnumerable<List<StoredCopy>> Stored(
+        ReadContext context, IEnumerable<IReadOnlyList<CopySize>> records, string registrations = TableDdlBuilder.Registrations) =>
+        CopyBodies.Read(context, records, store.DocumentBatchBytes, registrations);
 
     /// <summary>The copy <paramref name="plugin"/> would hold were its document <paramref name="text"/>,
     /// active or not. Null if no plugin indexes the FormKey. Text that is no record document gives
@@ -149,19 +150,21 @@ internal sealed class RelationReads(
 
     /// <summary>Each record's active copies in load order; given <paramref name="within"/>, that plugin and its masters alone
     /// (ADR-0008).</summary>
-    public IEnumerable<(string FormKey, IReadOnlyList<RecordDocument> Copies)> GetStacks(IReadOnlyList<string> formKeys, PluginAddress? within)
+    public IEnumerable<(string FormKey, IReadOnlyList<RecordDocument> Copies)> GetStacks(
+        IReadOnlyList<string> formKeys, PluginAddress? within, IReadOnlyList<PluginAddress>? active)
     {
         using var context = OpenRead();
-        foreach (var stack in Stored(context, CopySizes(context, formKeys, within).Select(record => record.ToList())))
+        var registrations = TableDdlBuilder.RegistrationsOn(context, active);
+        foreach (var stack in Stored(context, CopySizes(context, registrations, formKeys, within).Select(record => record.ToList()), registrations))
             yield return (stack[0].FormKey, [.. stack.Select(copy => ReadDocumentFromBody(context, copy, _ => null))]);
     }
 
-    private static ILookup<string, CopySize> CopySizes(ReadContext context, IReadOnlyList<string> formKeys, PluginAddress? within)
+    private static ILookup<string, CopySize> CopySizes(ReadContext context, string registrations, IReadOnlyList<string> formKeys, PluginAddress? within)
     {
         var values = new List<string>(formKeys);
         var keys = string.Join(", ", formKeys.Select((_, i) => $"${i + 1}"));
         var prefix = "";
-        var join = TableDdlBuilder.ActiveJoin("c", "plugin", "origin");
+        var join = TableDdlBuilder.ActiveJoin("c", "plugin", "origin", registrations);
         var narrowedByPlugin = "";
         if (within is { } judged)
         {
@@ -176,10 +179,10 @@ internal sealed class RelationReads(
                     FROM stack s
                     JOIN (SELECT plugin, origin, unnest(masters) AS master FROM {TableDdlBuilder.MirrorSchema}.records) r
                       ON r.plugin = s.plugin AND r.origin = s.origin
-                    JOIN {TableDdlBuilder.ActiveRelation} a ON a.plugin = r.master)
+                    JOIN {registrations} a ON a.plugin = r.master AND a.load_order_idx IS NOT NULL)
                 """;
             // scripts.md, Reading, story 7: the judged plugin's own copy, active or not.
-            join = TableDdlBuilder.RegisteredJoin("c", "plugin", "origin");
+            join = TableDdlBuilder.RegisteredJoin("c", "plugin", "origin", registrations);
             narrowedByPlugin = "WHERE (c.plugin, c.origin) IN (SELECT plugin, origin FROM stack)";
         }
         return context.Rows($"""
@@ -306,15 +309,15 @@ internal sealed class RelationReads(
     }
 
     /// <summary>The rows of one SELECT over the views of every plugin the record index holds, from one snapshot; or why
-    /// the SQL cannot be one. The filter in force does not narrow it. <paramref name="active"/>: as IQueries.SelectRows.</summary>
+    /// the SQL cannot be one. The filter in force does not narrow it.</summary>
     public Answer<SpooledRows, string> Select(string statement, IReadOnlyList<PluginAddress>? active)
     {
         var sql = statement.TrimEnd().TrimEnd(';');
-        ReadContext? context = store.OpenSqlDoorRead(cancel, active);
+        ReadContext? context = store.OpenSqlDoorRead(cancel);
         try
         {
             if (SqlDoor.RefusalOf(context, sql, TableDdlBuilder.IndexedSchema) is { } refusal) return refusal;
-            context.Execute($"SET search_path = '{(active is null ? TableDdlBuilder.IndexedSchema : TableDdlBuilder.BuildSchema)}'");
+            context.Execute($"SET search_path = '{TableDdlBuilder.ViewsOn(context, active)}'");
             var rows = context.Streamed(sql);
             context = null;
             return rows;
@@ -515,9 +518,11 @@ internal sealed class RelationReads(
             .ToLookup(row => row.Plugin, row => row.Linked, PluginAddress.Comparer);
     }
 
-    private static readonly string ActiveOrCompiledPluginReferrers = $"""
+    private static readonly string ActiveOrCompiledPluginReferrers = ActiveOrCompiledPluginReferrersBy(TableDdlBuilder.Registrations);
+
+    private static string ActiveOrCompiledPluginReferrersBy(string registrations) => $"""
         {TableDdlBuilder.MirrorSchema}.form_references fr
-        {TableDdlBuilder.RegisteredJoin("fr", "source_plugin", "source_origin")}
+        {TableDdlBuilder.RegisteredJoin("fr", "source_plugin", "source_origin", registrations)}
         JOIN {TableDdlBuilder.MirrorSchema}.{TableDdlBuilder.PluginDerivationTable} d
           ON d.plugin = fr.source_plugin AND d.origin = fr.source_origin
         """;
@@ -538,15 +543,18 @@ internal sealed class RelationReads(
             new RecordIdentity(reader.GetString(0), reader.GetString(4), reader.GetStringOrNull(5)));
 
     /// <summary>Each copy that references the record, in an active plugin or a compiled one (ADR-0012).</summary>
-    public IReadOnlyList<ReferenceRow> GetReferencedByInActiveOrCompiledPlugins(string targetFormKey)
+    public IReadOnlyList<ReferenceRow> GetReferencedByInActiveOrCompiledPlugins(string targetFormKey, IReadOnlyList<PluginAddress>? active)
     {
         using var context = OpenRead();
+        var registrations = TableDdlBuilder.RegistrationsOn(context, active);
+        // A build reads only its active plugins, which hold the plugins its steps compiled (scripts.md, Reading, story 6).
+        var listed = active is null ? ActiveOrCompiled : "p.load_order_idx IS NOT NULL";
         // WorkingTreeOverlay keeps form_references rewritten as the working tree changes, so this
         // already sees every edit without applying anything itself.
         return context.Rows($"""
             SELECT fr.source_form_key, fr.source_plugin, fr.field_path, fr.record_type, fr.editor_id, fr.source_origin
-            FROM {ActiveOrCompiledPluginReferrers}
-            WHERE fr.target_form_key = $1 AND {ActiveOrCompiled}
+            FROM {ActiveOrCompiledPluginReferrersBy(registrations)}
+            WHERE fr.target_form_key = $1 AND {listed}
             """, reader => new ReferenceRow(
                 reader.GetString(0), reader.GetString(1), reader.GetString(2), reader.GetString(3),
                 reader.GetStringOrNull(4), reader.GetString(5)),

@@ -86,6 +86,18 @@ public sealed class RecordCopiesApiTests(LoadedApiFixture<QueriedPluginsFixture>
     }
 
     [Fact]
+    public async Task ARecordsCopiesInABuild_AreThoseOfItsActivePlugins()
+    {
+        var npc = await FormKeyOf("npc_");
+
+        var response = await loaded.Client.PostAsJsonAsync(
+            "/records/copy-states", new { formKeys = new[] { npc }, active = new[] { new { name = ChildPlugin, origin = ChildMod } } });
+
+        var copy = Assert.Single(Assert.Single((await Wire.Answer(response)).EnumerateArray()).GetProperty("copies").EnumerateArray());
+        Assert.Equal(ChildPlugin, copy.GetProperty("plugin").GetProperty("name").GetString());
+    }
+
+    [Fact]
     public async Task OneRecordWithAPluginsText_IsThatPluginsColumnReadFromIt()
     {
         var response = await loaded.Client.PostAsJsonAsync(

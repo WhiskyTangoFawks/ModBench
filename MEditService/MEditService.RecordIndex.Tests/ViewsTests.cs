@@ -588,6 +588,26 @@ public sealed class BuildSelectTests
                 row.GetProperty("is_winner").GetBoolean()));
     }
 
+    public static TheoryData<PluginAddress[], string, bool> WinnersInABuildOfTheLoadOrdersPlugins => new()
+    {
+        { BetaThenAlpha, AlphaKey.Name, true },
+        { BetaThenAlpha, BetaKey.Name, false },
+        { AlphaAlone, AlphaKey.Name, true },
+    };
+
+    [Theory]
+    [MemberData(nameof(WinnersInABuildOfTheLoadOrdersPlugins))]
+    public void ASelectInABuild_ThatReordersOrDropsTheLoadOrdersActivePlugins_ReadsTheWinnerAsTheBuildHasIt(
+        PluginAddress[] active, string plugin, bool isWinner)
+    {
+        using var fx = Build("build-select-reordered");
+
+        var row = fx.Index.Queries.Selected(
+            $"SELECT is_winner FROM npc_ WHERE form_key = '{fx.SharedNpcFk}' AND plugin = '{plugin}'", active).Single();
+
+        Assert.Equal(isWinner, row.GetProperty("is_winner").GetBoolean());
+    }
+
     [Fact]
     public void ASelectInABuild_ListsTheColumnsOfEachView()
     {

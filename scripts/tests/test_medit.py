@@ -2,6 +2,7 @@ import json
 import os
 import tempfile
 import unittest
+from collections.abc import Callable
 from unittest import mock
 
 import medit
@@ -58,18 +59,6 @@ class Select(unittest.TestCase):
             rows = list(medit.select('SELECT 1'))
         self.assertEqual((sent, rows), ([SELECTED], [{'n': 1}, {'n': 2}]))
 
-    def test_sends_in_a_build_the_active_plugins_its_file_holds(self) -> None:
-        active = [ADDRESS, {'name': 'Other.esp', 'origin': 'Data/'}]
-        with tempfile.TemporaryDirectory() as folder:
-            listed = os.path.join(folder, 'active.json')
-            with open(listed, 'w', encoding='utf-8') as file:
-                json.dump(active, file)
-            with (
-                    mock.patch.dict(os.environ, {'MEDIT_BUILD_ACTIVE_PLUGINS': listed}),
-                    medit_answering(lines({'end': True})) as sent):
-                list(medit.select('SELECT 1'))
-        self.assertEqual(sent, [Sent('POST', '/records/select', {'sql': 'SELECT 1', 'active': active})])
-
     def test_raises_the_reason_the_rows_stop_after_a_row(self) -> None:
         for last, raised in [
                 ({'refusal': 'OutOfMemory', 'detail': 'Out of memory.'}, 'Out of memory.'),
@@ -87,6 +76,29 @@ class Select(unittest.TestCase):
                 list(rows)
                 with self.assertRaisesRegex(medit.MEditError, r'list\(\)'):
                     second_read(rows)
+
+
+class InABuild(unittest.TestCase):
+    def test_each_read_of_the_active_plugins_sends_those_its_file_holds(self) -> None:
+        active = [ADDRESS, {'name': 'Other.esp', 'origin': 'Data/'}]
+        reads: list[tuple[str, Callable[[], object], bytes | list[object], Sent]] = [
+            ('select', lambda: list(medit.select('SELECT 1')), lines({'end': True}),
+             Sent('POST', '/records/select', {'sql': 'SELECT 1', 'active': active})),
+            ('compare', lambda: medit.compare([FORM_KEY]), [],
+             Sent('POST', '/records/copy-states', {'formKeys': [FORM_KEY], 'active': active})),
+            ('referenced_by', lambda: medit.referenced_by(FORM_KEY), [],
+             Sent('POST', f'/records/{QUOTED_FORM_KEY}/references-in-active-or-compiled-plugins', {'active': active})),
+        ]
+        with tempfile.TemporaryDirectory() as folder:
+            listed = os.path.join(folder, 'active.json')
+            with open(listed, 'w', encoding='utf-8') as file:
+                json.dump(active, file)
+            for name, read, reply, request in reads:
+                with (
+                        self.subTest(name), mock.patch.dict(os.environ, {'MEDIT_BUILD_ACTIVE_PLUGINS': listed}),
+                        medit_answering(reply) as sent):
+                    read()
+                self.assertEqual(sent, [request])
 
 
 class Resolve(unittest.TestCase):
@@ -129,7 +141,7 @@ class Reading(unittest.TestCase):
             'recordType': 'cobj', 'recordTypeName': 'Constructible Object', 'editorId': 'Recipe'}]
         with medit_answering(answer) as sent:
             referrers = medit.referenced_by(FORM_KEY)
-        self.assertEqual(sent, [Sent('GET', f'/records/{QUOTED_FORM_KEY}/references-in-active-or-compiled-plugins', None)])
+        self.assertEqual(sent, [Sent('POST', f'/records/{QUOTED_FORM_KEY}/references-in-active-or-compiled-plugins', {})])
         self.assertEqual(referrers, [medit.Referrer(PLUGIN, FORM_KEY, 'Conditions[0].Data.ParameterOneRecord', 'cobj', 'Recipe')])
 
 
