@@ -96,6 +96,14 @@ public sealed class ChildRecordReferenceTests : IDisposable
         Assert.Equal("OwnerEdited", index.DocumentOf(_quest, _plugin.Key).EditorId);
         AssertEachListsOnlyItsOwn(index);
     }
+
+    [Fact]
+    public void InABuildWhoseActivePluginsHoldNone_ACompiledPluginsReferenceIsNotListed()
+    {
+        using var index = Indexes.Reconciled(_fixture);
+
+        Assert.Empty(index.Queries.GetReferencesInActiveOrCompiledPlugins(_global, active: []).Value());
+    }
 }
 
 public sealed class ConditionParameterReferencesTests
@@ -691,6 +699,17 @@ public sealed class PluginNameReferencesTests
 
         var reference = Assert.Single(fx.Index.Queries.GetReferencesInActiveOrCompiledPlugins(fx.BetaRaceFk).Value(), r => r.FormKey == fx.BetaNpcFk);
         Assert.Equal(BetaKey, new PluginAddress(reference.Plugin, reference.Origin));
+    }
+
+    [Fact]
+    public void AReferenceInABuild_IsListedWhereTheBuildsActivePluginsHoldItsPlugin_ThoughTheLoadOrderDisablesIt()
+    {
+        using var fx = Build("build-references");
+        fx.Reconcile(fx.WithBetaDisabled);
+
+        var referrers = fx.Index.Queries.GetReferencesInActiveOrCompiledPlugins(fx.BetaRaceFk, [AlphaKey, BetaKey]).Value().Select(r => r.FormKey);
+
+        Assert.Contains(fx.BetaNpcFk, referrers);
     }
 
     private const string Base = "Base.esm";

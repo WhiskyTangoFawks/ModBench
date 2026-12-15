@@ -19,7 +19,7 @@ public sealed class ReferenceApiTests(LoadedApiFixture<TestPluginFixture> loaded
     {
         var encoded = Uri.EscapeDataString(rawFormKey);
 
-        var resp = await _client.GetAsync($"/records/{encoded}/references-in-active-or-compiled-plugins");
+        var resp = await _client.PostAsJsonAsync($"/records/{encoded}/references-in-active-or-compiled-plugins", new { });
 
         Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
         var results = await resp.Content.ReadFromJsonAsync<JsonElement[]>();
@@ -36,6 +36,28 @@ public sealed class ReferenceApiTests(LoadedApiFixture<TestPluginFixture> loaded
         var placed = await resp.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Empty(placed.GetProperty("copies").EnumerateArray());
         Assert.Empty(placed.GetProperty("leftOut").EnumerateArray());
+    }
+}
+
+[Collection(QueriedApiCollection.Name)]
+public sealed class ReferencesInABuildApiTests(LoadedApiFixture<QueriedPluginsFixture> loaded)
+{
+    public static TheoryData<object[]?, int> BuildsActivePlugins => new()
+    {
+        { null, 1 },
+        { [], 0 },
+    };
+
+    [Theory]
+    [MemberData(nameof(BuildsActivePlugins))]
+    public async Task TheReferencesInABuild_AreOfThePluginsItsActivePluginsHold(object[]? active, int references)
+    {
+        var lever = (await loaded.Client.GetFromJsonAsync<JsonElement>($"/records?plugin={UserPlugin}&origin={UserMod}&type=acti"))
+            .GetProperty("items")[0].GetProperty("formKey").GetString().Require();
+
+        var response = await loaded.Client.PostAsJsonAsync($"/records/{Uri.EscapeDataString(lever)}/references-in-active-or-compiled-plugins", new { active });
+
+        Assert.Equal(references, (await Wire.Answer(response)).GetArrayLength());
     }
 }
 

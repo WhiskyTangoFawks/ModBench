@@ -342,7 +342,7 @@ const NO_FILES: FolderValue = { files: new Map(), exclude: [], ignoresCase: fals
 
 // ADR-0006: what the build makes comes back as the build makes it, with the exclusions and FOMOD choices the manifest records.
 async function rebuilt(pass: Pass, mod: string, folder: string, sourceFolder: string, manifest: Manifest, pinned: Submodule | undefined): Promise<Answer> {
-  const { adapter, client, steps, trash } = pass.deps;
+  const { adapter, client, steps, trash, loadOrderSnapshot } = pass.deps;
   const cloned = pinned === undefined ? {} : await clonedAtThePin(pass, pinned);
   if ('refusal' in cloned) return cloned;
   const sourceRestored = await sourceFolderRestored(pass, mod, sourceFolder);
@@ -352,7 +352,7 @@ async function rebuilt(pass: Pass, mod: string, folder: string, sourceFolder: st
   const { buildFile } = held;
   const before = await hashesIn(adapter, folder);
   const exclude = exclusionsOf(manifest, NO_FILES);
-  const outcome = await buildSourceMod({ client, adapter, steps, trash }, { name: mod, folder, exclude, choices: manifest.choices, ignore: manifest.ignore, sourceFolder, buildFile }, pass.build);
+  const outcome = await buildSourceMod({ client, adapter, steps, trash, loadOrderSnapshot }, { name: mod, folder, exclude, choices: manifest.choices, ignore: manifest.ignore, sourceFolder, buildFile }, pass.build);
   if (isRefused(outcome)) return { refusal: `was not built: ${outcome.message.replace(/\.$/, '')}.` };
   if ('refusal' in outcome) return { refusal: outcome.refusal.reason };
   const built = outcome.landed;
@@ -474,7 +474,7 @@ export async function restoreFromManifest(
       break;
     }
     options.onProgress?.({ phase: 'Restoring', mod, modsDone: at, modsTotal: mods.length });
-    // source.md, Build, story 11: a source mod's script reads the plugins of the mods restored before it in the load order.
+    // source.md, Build, story 23: a source mod's script reads the plugins of the mods restored before it in the load order.
     if (sourceMods.folderOf(mod) !== undefined) {
       for (const [waited, why] of await whyNotIndexed(deps, pending.splice(0), options.signal)) notIndexed.set(waited, why);
     }

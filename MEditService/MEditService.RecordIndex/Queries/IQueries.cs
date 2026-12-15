@@ -38,9 +38,10 @@ public interface IQueries
 
     Answer<CompareRecordsAnswer, IndexRefused> GetCompareRecords(IReadOnlyList<RecordCopy> copies, CancellationToken cancel);
 
-    // Given a plugin, each stack holds that plugin and its masters; given none, the active load order.
+    // Given a plugin, each stack holds that plugin and its masters; given none, the active load order. In a build, `active` is
+    // its active plugins in load order, which take the load order's place (source.md, Build, story 23).
     Answer<IReadOnlyList<RecordCopyStates>, IndexRefused> GetCopyStates(
-        IReadOnlyList<string> formKeys, PluginAddress? plugin, CancellationToken cancel);
+        IReadOnlyList<string> formKeys, PluginAddress? plugin, IReadOnlyList<PluginAddress>? active, CancellationToken cancel);
 
     Answer<IReadOnlyList<PluginRecordTypeCount>, IndexRefused> GetPluginRecordTypes(PluginAddress plugin, CancellationToken cancel);
     Answer<WorkingTreeStatesBeneath, IndexRefused> GetWorkingTreeStatesBeneath(PluginAddress plugin, CancellationToken cancel);
@@ -55,8 +56,9 @@ public interface IQueries
         PluginAddress plugin, string formKey, CancellationToken cancel);
     /// <summary>Of <paramref name="copies"/>, in the order asked, each that can hold a child record.</summary>
     Answer<IReadOnlyList<RecordAt>, IndexRefused> GetContainers(IReadOnlyCollection<RecordAt> copies, CancellationToken cancel);
+    // `active`: as GetCopyStates.
     Answer<IReadOnlyList<ReferenceResult>, IndexRefused> GetReferencesInActiveOrCompiledPlugins(
-        string targetFormKey, CancellationToken cancel);
+        string targetFormKey, IReadOnlyList<PluginAddress>? active, CancellationToken cancel);
     Answer<PlacedReferences, IndexRefused> GetPlacedReferences(string targetFormKey, CancellationToken cancel);
     Answer<PlacedReferences, IndexRefused> GetPlacedPluginNameReferences(string name, CancellationToken cancel);
     Answer<PlacedReferences, IndexRefused> GetPlacedScriptReferences(string name, CancellationToken cancel);
@@ -114,7 +116,8 @@ public interface IQueries
     IndexRefused? SetFilter(string sql, string source);
     void ClearFilter();
     // The rows of one SELECT over the views of every plugin the record index holds, read as they are taken; the filter in force does not narrow them. The caller disposes them.
-    Answer<SelectedRows, IndexRefused> SelectRows(string sql, CancellationToken cancel);
+    // `active`: as GetCopyStates.
+    Answer<SelectedRows, IndexRefused> SelectRows(string sql, IReadOnlyList<PluginAddress>? active, CancellationToken cancel);
     // One object per name, in order; refused whole when any name means nothing or more than one thing.
     Answer<IReadOnlyList<NamedObject>, IndexRefused> ResolveNames(IReadOnlyList<NameQuery> names, CancellationToken cancel);
     StoreRebuildRefused? RebuildStore(GameRelease gameRelease, string instanceRoot);

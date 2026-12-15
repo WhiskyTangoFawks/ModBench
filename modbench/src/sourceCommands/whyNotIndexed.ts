@@ -6,8 +6,9 @@ import { isPluginAtRoot } from '../tables/pluginFile';
 
 const RECHECK_MS = 250;
 
-/** The instance's current load order for mEdit: the snapshot it sends, the reason it sends none, or nothing to send. */
-export type LoadOrderSnapshot = () => { readonly refusal: string } | { readonly plugins: unknown } | undefined;
+/** The instance's current load order for mEdit: the snapshot it sends, with its active plugins in load order, the reason
+ *  it sends none, or nothing to send. */
+export type LoadOrderSnapshot = () => { readonly refusal: string } | { readonly plugins: unknown; readonly active: readonly PluginAddress[]; readonly enabledLines: readonly string[] } | undefined;
 
 interface Deps {
   client: Pick<MEditClient, 'getPluginIndexing' | 'onDidChange'>;
@@ -16,6 +17,10 @@ interface Deps {
 }
 
 const NOTHING_TO_SEND = 'mEdit was handed no load order: the game folder, its plugins or its archives could not be read';
+
+/** The load order's active plugins, or why there is no load order. */
+export const activeOf = (snapshot: ReturnType<LoadOrderSnapshot>): { readonly active: readonly PluginAddress[]; readonly enabledLines: readonly string[] } | { readonly why: string } =>
+  (snapshot === undefined ? { why: NOTHING_TO_SEND } : 'refusal' in snapshot ? { why: snapshot.refusal } : snapshot);
 
 interface Held { readonly mod: string; readonly plugin: PluginAddress }
 type Verdict = { readonly kind: 'done' } | { readonly kind: 'waiting' } | { readonly kind: 'failed'; readonly why: string };
@@ -43,10 +48,10 @@ export async function whyNotIndexed({ client, adapter, loadOrderSnapshot }: Deps
   };
 
   const unsent = (now: readonly Standing[]): Standing[] => {
-    const snapshot = loadOrderSnapshot();
-    if (snapshot !== undefined && !('refusal' in snapshot)) return [...now];
+    const sent = activeOf(loadOrderSnapshot());
+    if (!('why' in sent)) return [...now];
     return now.map((standing): Standing => (standing.kind === 'waiting'
-      ? { ...standing, kind: 'failed', why: `plugin ${standing.plugin.name} (${snapshot === undefined ? NOTHING_TO_SEND : snapshot.refusal})` }
+      ? { ...standing, kind: 'failed', why: `plugin ${standing.plugin.name} (${sent.why})` }
       : standing));
   };
 

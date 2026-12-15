@@ -33,8 +33,9 @@ internal static class QueriesOfACallerWhoStays
     internal static Answer<CompareRecordsAnswer, IndexRefused> GetCompareRecords(this IQueries queries, IReadOnlyList<RecordCopy> copies) =>
         queries.GetCompareRecords(copies, CancellationToken.None);
 
-    internal static Answer<IReadOnlyList<RecordCopyStates>, IndexRefused> GetCopyStates(this IQueries queries, IReadOnlyList<string> formKeys, PluginAddress? plugin) =>
-        queries.GetCopyStates(formKeys, plugin, CancellationToken.None);
+    internal static Answer<IReadOnlyList<RecordCopyStates>, IndexRefused> GetCopyStates(
+        this IQueries queries, IReadOnlyList<string> formKeys, PluginAddress? plugin, IReadOnlyList<PluginAddress>? active = null) =>
+        queries.GetCopyStates(formKeys, plugin, active, CancellationToken.None);
 
     internal static Answer<IReadOnlyList<PluginRecordTypeCount>, IndexRefused> GetPluginRecordTypes(this IQueries queries, PluginAddress plugin) =>
         queries.GetPluginRecordTypes(plugin, CancellationToken.None);
@@ -48,8 +49,9 @@ internal static class QueriesOfACallerWhoStays
     internal static Answer<IReadOnlyList<RecordAt>, IndexRefused> GetContainers(this IQueries queries, IReadOnlyCollection<RecordAt> copies) =>
         queries.GetContainers(copies, CancellationToken.None);
 
-    internal static Answer<IReadOnlyList<ReferenceResult>, IndexRefused> GetReferencesInActiveOrCompiledPlugins(this IQueries queries, string targetFormKey) =>
-        queries.GetReferencesInActiveOrCompiledPlugins(targetFormKey, CancellationToken.None);
+    internal static Answer<IReadOnlyList<ReferenceResult>, IndexRefused> GetReferencesInActiveOrCompiledPlugins(
+        this IQueries queries, string targetFormKey, IReadOnlyList<PluginAddress>? active = null) =>
+        queries.GetReferencesInActiveOrCompiledPlugins(targetFormKey, active, CancellationToken.None);
 
     internal static Answer<PlacedReferences, IndexRefused> GetPlacedReferences(this IQueries queries, string targetFormKey) =>
         queries.GetPlacedReferences(targetFormKey, CancellationToken.None);
@@ -111,8 +113,8 @@ internal static class QueriesOfACallerWhoStays
     internal static Answer<IReadOnlyList<PluginFilePaths>, IndexRefused> GetFilePaths(this IQueries queries, PluginAddress? plugin, RecordsAsked? asked = null) =>
         queries.GetFilePaths(plugin, asked, CancellationToken.None);
 
-    internal static Answer<SelectedRows, IndexRefused> SelectRows(this IQueries queries, string sql) =>
-        queries.SelectRows(sql, CancellationToken.None);
+    internal static Answer<SelectedRows, IndexRefused> SelectRows(this IQueries queries, string sql, IReadOnlyList<PluginAddress>? active = null) =>
+        queries.SelectRows(sql, active, CancellationToken.None);
 
     internal static Answer<IReadOnlyList<NamedObject>, IndexRefused> ResolveNames(this IQueries queries, IReadOnlyList<NameQuery> names) =>
         queries.ResolveNames(names, CancellationToken.None);

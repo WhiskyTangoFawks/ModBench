@@ -1,4 +1,5 @@
 using System.Text.Json;
+using MEditService.LoadOrder;
 using MEditService.RecordIndex.Queries;
 using MEditService.RepositoriesLib;
 
@@ -13,9 +14,9 @@ internal static class IndexAnswers
             : throw new InvalidOperationException($"Expected the Index to answer here: {refused.Refusal}: {refused.Message}");
 
     /// <summary>Every row the SELECT selects, read to its end; a refusal here is a broken fixture.</summary>
-    internal static JsonElement[] Selected(this IQueries queries, string sql)
+    internal static JsonElement[] Selected(this IQueries queries, string sql, IReadOnlyList<PluginAddress>? active = null)
     {
-        using var rows = queries.SelectRows(sql).Value();
+        using var rows = queries.SelectRows(sql, active).Value();
         return [.. rows.Rows().Select(row => JsonDocument.Parse(row.Value()).RootElement.Clone())];
     }
 

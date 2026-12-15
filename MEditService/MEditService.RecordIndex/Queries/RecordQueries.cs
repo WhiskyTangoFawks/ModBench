@@ -227,10 +227,11 @@ internal sealed class RecordQueries(
     }
 
     public Answer<IReadOnlyList<RecordCopyStates>, IndexRefused> GetCopyStates(
-        IReadOnlyList<string> formKeys, PluginAddress? plugin, CancellationToken cancel) =>
-        _answer.Flat(() => CopyStatesOf(formKeys, plugin, cancel));
+        IReadOnlyList<string> formKeys, PluginAddress? plugin, IReadOnlyList<PluginAddress>? active, CancellationToken cancel) =>
+        _answer.Flat(() => CopyStatesOf(formKeys, plugin, active, cancel));
 
-    private Answer<IReadOnlyList<RecordCopyStates>, IndexRefused> CopyStatesOf(IReadOnlyList<string> formKeys, PluginAddress? plugin, CancellationToken cancel)
+    private Answer<IReadOnlyList<RecordCopyStates>, IndexRefused> CopyStatesOf(
+        IReadOnlyList<string> formKeys, PluginAddress? plugin, IReadOnlyList<PluginAddress>? active, CancellationToken cancel)
     {
         using var reads = _index.RequireWholeSetReads(cancel);
         var snapshot = _loadOrder.Require();
@@ -239,7 +240,7 @@ internal sealed class RecordQueries(
 
         var formIds = LoadIndex.FormIdsOf(snapshot, reads.OpenedPlugins);
         var copyStates = new Dictionary<string, IReadOnlyList<CopyState>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (formKey, documents) in reads.GetStacks(formKeys, plugin))
+        foreach (var (formKey, documents) in reads.GetStacks(formKeys, plugin, active))
         {
             var states = _conflictClassifier.StatesOf([.. documents.Select(ToRecordDetail)], snapshot.GameRelease, snapshot.StringsLanguage, formIds);
             copyStates[formKey] = [.. documents.Select((d, i) => new CopyState(d.Plugin, states[i]))];
@@ -383,13 +384,13 @@ internal sealed class RecordQueries(
             .ThenBy(r => r.Type, StringComparer.Ordinal)];
 
     public Answer<IReadOnlyList<ReferenceResult>, IndexRefused> GetReferencesInActiveOrCompiledPlugins(
-        string targetFormKey, CancellationToken cancel) =>
-        _answer.Of(() => Referrers(Reading(reads => reads.GetReferencedByInActiveOrCompiledPlugins(targetFormKey), cancel)));
+        string targetFormKey, IReadOnlyList<PluginAddress>? active, CancellationToken cancel) =>
+        _answer.Of(() => Referrers(Reading(reads => reads.GetReferencedByInActiveOrCompiledPlugins(targetFormKey, active), cancel)));
 
     public Answer<PlacedReferences, IndexRefused> GetPlacedReferences(string targetFormKey, CancellationToken cancel) =>
         _answer.Of(() => BesideTheDisk((reads, ownWriting) =>
         {
-            var referrers = reads.GetReferencedByInActiveOrCompiledPlugins(targetFormKey)
+            var referrers = reads.GetReferencedByInActiveOrCompiledPlugins(targetFormKey, active: null)
                 .Select(row => (new RecordAt(new PluginAddress(row.Plugin, row.Origin), row.FormKey), new RecordIdentity(row.FormKey, row.RecordType, row.EditorId)));
             var naming = new Naming(targetFormKey,
                 (_, names) => names.Where(name => name.Kind == DocumentNameKind.Record && name.FieldPath != RecordMembers.FormKey && string.Equals(name.Value, targetFormKey, StringComparison.OrdinalIgnoreCase)),
@@ -642,8 +643,8 @@ internal sealed class RecordQueries(
 
     public void ClearFilter() => filter.Clear(_index);
 
-    public Answer<SelectedRows, IndexRefused> SelectRows(string sql, CancellationToken cancel) =>
-        _answer.Flat(() => SelectedRows.Selected(_index, sql, _answer, cancel));
+    public Answer<SelectedRows, IndexRefused> SelectRows(string sql, IReadOnlyList<PluginAddress>? active, CancellationToken cancel) =>
+        _answer.Flat(() => SelectedRows.Selected(_index, sql, active, _answer, cancel));
 
     public Answer<IReadOnlyList<NamedObject>, IndexRefused> ResolveNames(IReadOnlyList<NameQuery> names, CancellationToken cancel) =>
         _answer.Flat<IReadOnlyList<NamedObject>>(() =>

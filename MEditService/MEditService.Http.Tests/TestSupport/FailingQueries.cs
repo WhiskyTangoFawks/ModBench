@@ -43,7 +43,7 @@ internal sealed class FailingQueries(StoreRebuildRefused? rebuildRefusal = null,
         throw Failed();
 
     public Answer<IReadOnlyList<RecordCopyStates>, IndexRefused> GetCopyStates(
-        IReadOnlyList<string> formKeys, PluginAddress? plugin, CancellationToken cancel) => throw Failed();
+        IReadOnlyList<string> formKeys, PluginAddress? plugin, IReadOnlyList<PluginAddress>? active, CancellationToken cancel) => throw Failed();
 
     public Answer<IReadOnlyList<PluginIndexedState>, IndexRefused> GetPluginsIndexedAsOnDisk(IReadOnlyCollection<PluginAddress> plugins) => throw Failed();
     public Answer<IReadOnlyList<IndexOfPlugin>, IndexRefused> GetPluginsIndexing() => throw Failed();
@@ -64,7 +64,7 @@ internal sealed class FailingQueries(StoreRebuildRefused? rebuildRefusal = null,
         throw Failed();
 
     public Answer<IReadOnlyList<ReferenceResult>, IndexRefused> GetReferencesInActiveOrCompiledPlugins(
-        string targetFormKey, CancellationToken cancel) => throw Failed();
+        string targetFormKey, IReadOnlyList<PluginAddress>? active, CancellationToken cancel) => throw Failed();
     public Answer<PlacedReferences, IndexRefused> GetPlacedReferences(string targetFormKey, CancellationToken cancel) => throw Failed();
     public Answer<IReadOnlyList<CopyNaming>, IndexRefused> GetPluginNameReferences(string name, CancellationToken cancel) =>
         throw Failed();
@@ -103,7 +103,7 @@ internal sealed class FailingQueries(StoreRebuildRefused? rebuildRefusal = null,
 
     public void ClearFilter() => throw Failed();
 
-    public Answer<SelectedRows, IndexRefused> SelectRows(string sql, CancellationToken cancel) => throw Failed();
+    public Answer<SelectedRows, IndexRefused> SelectRows(string sql, IReadOnlyList<PluginAddress>? active, CancellationToken cancel) => throw Failed();
 
     public Answer<IReadOnlyList<NamedObject>, IndexRefused> ResolveNames(IReadOnlyList<NameQuery> names, CancellationToken cancel) =>
         throw Failed();

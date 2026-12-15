@@ -17,7 +17,7 @@ import { recordingSteps } from '../../test/support/recordingSteps';
 import { buildFileText, manifestIn, sourceModsOf, writeManifestIn, type BuildFile, type BuildStep, type CommandStep, type Manifest } from '../../manifestAdapter/manifestAdapter';
 import { buildFileOf, writeBuildFile } from '../../test/support/buildFiles';
 import { BUILD_FILE } from '../../wire/sourceMod';
-import { isRefused, type BuildOutcome, type ModToVersionInGit, type WriteRefused } from '../../client';
+import { isRefused, type BuildOutcome, type ModToVersionInGit, type PluginAddress, type WriteRefused } from '../../client';
 import { gestureName, phrase } from '../../ports/phrase';
 import type { BuildMod } from '../../client/MEditClient';
 import { fakeInstallationFileReader } from '../../test/support/fakeInstallationFileReader';
@@ -222,6 +222,60 @@ describe('sourceCommands build, in mod order', () => {
     expect(outcome).toMatchObject({ landed: [{ mod: 'ModB' }, { mod: 'ModA' }] });
   });
 
+  describe('a command step reads the build\'s active plugins (source.md, Build, story 23)', () => {
+    const PATCH: CommandStep = { kind: 'command', program: 'patch', args: [] };
+    const BASE = { name: 'Base.esm', origin: 'Data/' };
+    const compilingAEsp = (): InMemoryMEditClient => {
+      const client = new InMemoryMEditClient();
+      client.setCommandHandler('build', (mods: readonly BuildMod[]) =>
+        Promise.resolve({ landed: mods.map(({ name }) => ({ ...builtOf(name), compiled: [{ name: 'A.esp', origin: name, diagnostics: [] }] })), refused: [] }));
+      client.setCommandResult('readBackSource', undefined);
+      return client;
+    };
+    const A_DISABLED = ORDER.map((entry) => ({ ...entry, enabled: entry.name !== 'ModA' }));
+
+    const builtWith = async (mod: 'ModA' | 'ModB', order: typeof ORDER | typeof A_DISABLED, active: readonly PluginAddress[], enabledLines: readonly string[]) => {
+      await writeBuildFile(folders.sources[mod], buildFileOf({ steps: [PATCH, COMPILE, PATCH] }));
+      const steps = recordingSteps();
+      const adapter = fakeInstanceAdapter(readingFixture({ mods: [...order], modFolders: modFoldersIn(join(folders.root, 'mods'), 'ModA'), sourceModFolders: repositoriesOf(folders.sources) })).adapter;
+      await sourceCommands({ client: compilingAEsp(), adapter, saveUnsaved: savedAll, loadOrderSnapshot: () => ({ plugins: [], active, enabledLines }), steps, trash: NO_TRASH }).build([mod]);
+      return steps.runs.map((run) => run.active);
+    };
+
+    it.each([
+      ['its mod wins over the mod that ships it', 'ModA', ORDER, [BASE, { name: 'A.esp', origin: 'ModB' }], [BASE, { name: 'A.esp', origin: 'ModA' }]],
+      ['its mod wins over the game folder', 'ModA', ORDER, [BASE, { name: 'A.esp', origin: 'Data/' }], [BASE, { name: 'A.esp', origin: 'ModA' }]],
+      ['a mod wins over its mod', 'ModB', ORDER, [BASE, { name: 'A.esp', origin: 'ModA' }], [BASE, { name: 'A.esp', origin: 'ModA' }]],
+      ['Overwrite wins over its mod', 'ModA', ORDER, [BASE, { name: 'A.esp', origin: 'overwrite/' }], [BASE, { name: 'A.esp', origin: 'overwrite/' }]],
+      ['the load order holds no plugin of its name', 'ModA', ORDER, [BASE], [BASE]],
+      ['mod order disables its mod', 'ModA', A_DISABLED, [BASE, { name: 'A.esp', origin: 'Data/' }], [BASE, { name: 'A.esp', origin: 'Data/' }]],
+    ] as const)('in which a plugin an earlier step compiled takes the place of its name\'s in the load order only where its mod wins that name: %s', async (_case, mod, order, live, read) => {
+      expect(await builtWith(mod, order, live, [])).toEqual([live, read]);
+    });
+
+    const C = { name: 'C.esp', origin: 'ModC' };
+
+    it.each([
+      ['enables its name', ORDER, ['A.esp', 'C.esp'], [BASE, { name: 'A.esp', origin: 'ModA' }, C]],
+      ['enables no line of its name', ORDER, ['C.esp'], [BASE, C]],
+      ['enables its name, and mod order disables its mod', A_DISABLED, ['A.esp', 'C.esp'], [BASE, C]],
+    ] as const)('in which a plugin an earlier step compiled, of a name no plugin of the load order holds, is active at its plugins.txt line\'s place where plugins.txt %s', async (_case, order, enabledLines, read) => {
+      expect(await builtWith('ModA', order, [BASE, C], enabledLines)).toEqual([[BASE, C], read]);
+    });
+
+    it.each([
+      ['none', undefined, 'mEdit was handed no load order: the game folder, its plugins or its archives could not be read'],
+      ['a refusal', { refusal: 'ModC has no folder' }, 'ModC has no folder'],
+    ] as const)('and runs none where the load order is %s, naming why', async (_case, snapshot, why) => {
+      await writeBuildFile(folders.sources.ModA, buildFileOf({ steps: [PATCH] }));
+      const steps = recordingSteps();
+
+      const outcome = await sourceCommands({ client: compilingAEsp(), adapter: winningFirst(), saveUnsaved: savedAll, loadOrderSnapshot: () => snapshot, steps, trash: NO_TRASH }).build(['ModA']);
+
+      expect([steps.runs, outcome]).toEqual([[], { landed: [{ ...landedOf('ModA'), failure: `The build stopped at its step 1: it has no load order to read: ${why}.` }], refused: [] }]);
+    });
+  });
+
   it('reports the mods that built when mEdit refuses a later mod, and refuses that mod and the rest, naming why', async () => {
     const client = new InMemoryMEditClient();
     client.setCommandHandler('build', (mods: readonly BuildMod[]) =>
@@ -246,9 +300,9 @@ describe('sourceCommands build, in mod order', () => {
     client.setCommandResult('readBackSource', undefined);
     const steps = recordingSteps();
     const logging: CommandSteps = {
-      stepRunnerOf: (mod) => async (ran) => {
+      stepRunnerOf: (mod) => async (ran, active) => {
         log.push(['step', mod.folder, await recorded('ModB')]);
-        return steps.stepRunnerOf(mod)(ran);
+        return steps.stepRunnerOf(mod)(ran, active);
       },
     };
 
@@ -291,9 +345,9 @@ describe('sourceCommands build, in mod order', () => {
     await writeBuildFile(folders.sources.ModB, buildFileOf({ steps: [{ kind: 'command', program: 'optimise', args: [] }] }));
     const [client, stop, steps] = [new InMemoryMEditClient(), new AbortController(), recordingSteps()];
     buildingEach(client);
-    const stoppedDuring: CommandSteps = { stepRunnerOf: (mod, signal) => (step) => {
+    const stoppedDuring: CommandSteps = { stepRunnerOf: (mod, signal) => (step, active) => {
       stop.abort();
-      return steps.stepRunnerOf(mod, signal)(step);
+      return steps.stepRunnerOf(mod, signal)(step, active);
     } };
 
     const outcome = await sourceCommands({ client, adapter: winningFirst(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: stoppedDuring, trash: NO_TRASH })
@@ -323,7 +377,7 @@ describe('sourceCommands build, in mod order', () => {
     client.setCommandHandler('build', (mods: readonly BuildMod[]) => { log.push('build'); return Promise.resolve({ landed: mods.map((mod) => builtOf(mod.name)), refused: [] }); });
     client.setCommandHandler('readBackSource', (mod: string, sourceFolder: string) => { log.push(['read back', mod, sourceFolder]); return Promise.resolve(undefined); });
     const steps = recordingSteps();
-    const logging: CommandSteps = { stepRunnerOf: (mod) => (ran) => { log.push(ran.program); return steps.stepRunnerOf(mod)(ran); } };
+    const logging: CommandSteps = { stepRunnerOf: (mod) => (ran, active) => { log.push(ran.program); return steps.stepRunnerOf(mod)(ran, active); } };
 
     await sourceCommands({ client, adapter: fakeAdapter(), saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: logging, trash: NO_TRASH }).build(['ModA']);
 
@@ -796,10 +850,10 @@ async function aSourceMod(
   });
   client.setCommandResult('readBackSource', undefined);
   const steps = recordingSteps();
-  const stepping: CommandSteps = { stepRunnerOf: (mod, signal) => async (ran) => {
+  const stepping: CommandSteps = { stepRunnerOf: (mod, signal) => async (ran, active) => {
     await fileSystemClockMovedOn();
     const failed = await step(mod.folder);
-    return typeof failed === 'string' ? failed : steps.stepRunnerOf(mod, signal)(ran);
+    return typeof failed === 'string' ? failed : steps.stepRunnerOf(mod, signal)(ran, active);
   } };
   const inTrash: Record<string, string>[] = [];
   let trashRefusal: string | undefined;
@@ -866,7 +920,7 @@ describe('build over an instance on disk', () => {
   });
 
   it('puts in the mod folder a generated patch plugin its command step\'s Modbench script makes of the mod, as mEdit makes it in the folder the step\'s environment names (source.md, Build, stories 10, 11 and 13; scripts.md, Writing, story 7)', async () => {
-    const makingAPatch: Programs = { output: (name) => Promise.resolve({ file: `/logs/${name}.log`, run: async ({ variables }) => {
+    const makingAPatch: Programs = { input: (name) => Promise.resolve(name), output: (name) => Promise.resolve({ file: `/logs/${name}.log`, run: async ({ variables }) => {
       const { MEDIT_BUILD_MOD: mod, MEDIT_BUILD_FOLDER: folder } = variables({});
       await putIn(mod === 'Mod' && folder !== undefined ? folder : modFolder(), 'Patch.esp', 'patch');
       return { exitCode: 0 };

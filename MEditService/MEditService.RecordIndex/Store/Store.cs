@@ -1321,17 +1321,9 @@ internal sealed class Store : IDisposable
         string Among(string formKey) => formKeys is null ? "TRUE" : $"{formKey} IN (SELECT unnest($1::VARCHAR[]))";
         DuckDbSql.Execute(Connection, $"DELETE FROM {TableDdlBuilder.WinnersRelation} WHERE {Among("form_key")}", keys);
 
-        // QUALIFY and the (plugin, origin) tiebreak make a load_order_idx tie deterministic.
         DuckDbSql.Execute(Connection, $"""
             INSERT INTO {TableDdlBuilder.WinnersRelation} (form_key, plugin, origin)
-            SELECT r.form_key, r.plugin, r.origin
-            FROM mirror.records r
-            JOIN {TableDdlBuilder.ActiveRelation} p
-              ON p.plugin = r.plugin AND p.origin = r.origin
-            WHERE {Among("r.form_key")}
-            QUALIFY ROW_NUMBER() OVER (
-                PARTITION BY r.form_key
-                ORDER BY p.load_order_idx DESC, r.plugin, r.origin) = 1
+            {TableDdlBuilder.WinnersSql(TableDdlBuilder.ActiveRelation, Among("r.form_key"))}
             """, keys);
         OweCheckpoint();
     }

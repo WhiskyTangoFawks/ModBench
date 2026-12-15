@@ -472,15 +472,19 @@ public sealed class BuildModHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task AReadBackAfterACommandStepThatDeletedAPluginsSource_HandsThatPluginToReadBack()
+    public async Task AReadBackAfterACommandStep_HandsAPluginTheModSourcesWithNoPluginSource_ToReadBackFromItsBinary()
     {
         await InitializedWithALocalizedPlugin();
-        Directory.Delete(Path.Combine(SourceFolder, "plugin-source", Plugin), recursive: true);
+        var provider = new PluginProvider.FromMod(ModName, ModFolder, SourceFolder);
+        _holder.Apply(SnapshotPlugins.Snapshot(DataFolder, _root, GameRelease.Fallout4, [.. new[] { Plugin, "Patch.esp" }.Select((plugin, place) =>
+            new LoadOrderEntry(plugin, Path.Combine(ModFolder, plugin), ModName, place, Enabled: true, Winning: true, NamedProvider: provider))]));
 
         var unread = await Unread();
 
         Assert.Null(unread);
-        Assert.Equal([HandedPlugin.ReadBackSource(new PluginAddress(Plugin, ModName))], Assert.Single(_index.Hands).Require());
+        Assert.Equal(
+            [HandedPlugin.ReadBack(new PluginAddress("Patch.esp", ModName)), HandedPlugin.ReadBackSource(new PluginAddress(Plugin, ModName))],
+            Assert.Single(_index.Hands).Require());
     }
 
     [Fact]

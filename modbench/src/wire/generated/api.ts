@@ -1017,7 +1017,7 @@ export interface paths {
         put?: never;
         /**
          * Many records' copies, each with its state against the master, in one call.
-         * @description Given a plugin, each record's stack holds that plugin and its masters, as xEdit's cleaning loads them; given none, the active load order. A record no plugin of the stack holds has no copy. The answer holds no fields and no resolved links.
+         * @description Given a plugin, each record's stack holds that plugin and its masters, as xEdit's cleaning loads them; given none, the active load order. In a build, active is its active plugins in load order, which take the load order's place. A record no plugin of the stack holds has no copy. The answer holds no fields and no resolved links.
          */
         post: operations["CompareCopyStates"];
         delete?: never;
@@ -1067,9 +1067,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["GetReferencesInActiveOrCompiledPlugins"];
+        get?: never;
         put?: never;
-        post?: never;
+        post: operations["GetReferencesInActiveOrCompiledPlugins"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1643,6 +1643,7 @@ export interface components {
         CopyStatesRequest: {
             formKeys: string[];
             plugin?: components["schemas"]["PluginAddress"] | null;
+            active?: components["schemas"]["PluginAddress"][] | null;
         };
         CopyText: {
             plugin: components["schemas"]["PluginAddress"];
@@ -2297,6 +2298,9 @@ export interface components {
             recordTypeName: string;
             editorId?: string | null;
         };
+        ReferencesRequest: {
+            active?: components["schemas"]["PluginAddress"][] | null;
+        };
         RenameSourceChanges: {
             moves: components["schemas"]["SourceMove"][];
             deletions: string[];
@@ -2338,6 +2342,7 @@ export interface components {
         };
         SelectRequest: {
             sql: string;
+            active?: components["schemas"]["PluginAddress"][] | null;
         };
         SequenceAwaitResponse: {
             reached: boolean;
@@ -5281,7 +5286,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferencesRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -5290,6 +5299,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReferenceResult"][];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Internal Server Error */

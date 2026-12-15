@@ -120,7 +120,7 @@ class Rows:
 def select(sql: str) -> Rows:
     """The rows of one SQL SELECT over the views of every plugin the index holds, each a dict of its columns, read once
     as they arrive: list() keeps them. view_columns lists the views."""
-    return Rows(_open('POST', '/records/select', {'sql': sql}))
+    return Rows(_open('POST', '/records/select', _in_build({'sql': sql})))
 
 
 def resolve(*names: Name) -> list[Plugin | RecordName]:
@@ -142,7 +142,7 @@ def compare(form_keys: list[str], plugin: Name | None = None) -> dict[str, list[
     if plugin is not None:
         named = _plugin(plugin)
         body['plugin'] = {'name': named.name, 'origin': named.origin}
-    answered = _call('POST', '/records/copy-states', body)
+    answered = _call('POST', '/records/copy-states', _in_build(body))
     return {
         record['formKey']: [RecordCopy(_plugin_of(copy['plugin']), copy['conflictThis']) for copy in record['copies']]
         for record in answered}
@@ -154,7 +154,7 @@ def referenced_by(form_key: str) -> list[Referrer]:
         Referrer(
             plugin=Plugin(referrer['plugin'], referrer['origin']), form_key=referrer['formKey'],
             field_path=referrer['fieldPath'], record_type=referrer['recordType'], editor_id=referrer['editorId'])
-        for referrer in _call('GET', f'/records/{_quoted(form_key)}/references-in-active-or-compiled-plugins')]
+        for referrer in _call('POST', f'/records/{_quoted(form_key)}/references-in-active-or-compiled-plugins', _in_build({}))]
 
 
 _NO_VALUE = object()
@@ -257,6 +257,16 @@ def _hops(path: str) -> list[JsonRecord]:
     return [
         {'kind': 'member', 'name': member} if member else {'kind': 'index', 'index': int(index)}
         for member, index in _HOP.findall(path)]
+
+
+def _in_build(body: JsonRecord) -> JsonRecord:
+    """body, with the build's active plugins where a build runs the script: it reads them as its active plugins
+    (scripts.md, Reading, story 6)."""
+    listed = os.environ.get('MEDIT_BUILD_ACTIVE_PLUGINS')
+    if listed is None:
+        return body
+    with open(listed, encoding='utf-8') as active:
+        return {**body, 'active': json.load(active)}
 
 
 def _quoted(segment: str) -> str:

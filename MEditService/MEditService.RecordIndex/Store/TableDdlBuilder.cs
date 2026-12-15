@@ -23,6 +23,14 @@ internal sealed class TableDdlBuilder(SchemaReflector reflector)
 
     internal const string ViewColumnsView = "view_columns";
 
+    // In a build, a read places each plugin by the build's active plugins (source.md, Build, story 23), in relations in
+    // the temporary catalog of its own connection.
+    private const string BuildSchema = "temp.main";
+    private const string BuildActive = BuildSchema + ".build_active";
+    private const string BuildRegistrations = BuildSchema + ".build_registrations";
+    private const string BuildWinners = BuildSchema + ".build_winners";
+    private const string BuildReranked = BuildSchema + ".build_reranked";
+
     /// <summary>The views both schemas hold whatever the game; each record type has a view of its own besides.</summary>
     internal static IEnumerable<string> FixedViews => PublicViews.Select(view => view.Table).Append("form_lookup");
 
@@ -71,11 +79,120 @@ internal sealed class TableDdlBuilder(SchemaReflector reflector)
     /// <summary>One row per plugin the snapshot names, carrying its load index, null when it is not
     /// active (ADR-0013). Every public view joins it.</summary>
     internal const string RegistrationsRelation = "registrations";
+    internal const string Registrations = ActiveSchema + "." + RegistrationsRelation;
     internal const string StringsLanguageRelation = MirrorSchema + ".strings_language";
 
     /// <summary>The active plugins with their load index (ADR-0013), which the sweep
     /// orders by. Load-order-owned state, so it lives in <c>main</c>.</summary>
     internal const string ActiveRelation = "active_plugins";
+
+    /// <summary>Of each FormKey <paramref name="where"/> keeps, its copy in the last of the plugins <paramref name="active"/>
+    /// places. The (plugin, origin) tiebreak makes a tie deterministic.</summary>
+    internal static string WinnersSql(string active, string where = "TRUE", string mirror = MirrorSchema) => $"""
+        SELECT r.form_key, r.plugin, r.origin
+        FROM {mirror}.records r
+        JOIN {active} p
+          ON p.plugin = r.plugin AND p.origin = r.origin
+        WHERE {where}
+        QUALIFY ROW_NUMBER() OVER (
+            PARTITION BY r.form_key
+            ORDER BY p.load_order_idx DESC, r.plugin, r.origin) = 1
+        """;
+
+    /// <summary>The registrations <paramref name="read"/> places each plugin by: given a build's <paramref name="active"/>
+    /// plugins in load order, its own over them.</summary>
+    internal static string RegistrationsOn(ReadContext read, IReadOnlyList<PluginAddress>? active)
+    {
+        if (active is null) return Registrations;
+        CreateBuildActive(read, active);
+        read.Execute($"""
+            CREATE TEMP VIEW {BuildRegistrations} AS
+            SELECT r.* REPLACE (b.load_order_idx AS load_order_idx)
+            FROM "{DatabaseOf(read)}".{Registrations} r
+            LEFT JOIN {BuildActive} b ON b.plugin = r.plugin AND b.origin = r.origin
+            """);
+        return BuildRegistrations;
+    }
+
+    /// <summary>The schema of the views a SELECT on <paramref name="read"/> reads: given a build's <paramref name="active"/>
+    /// plugins, <see cref="IndexedSchema"/>'s views with each plugin active, placed and winning as they have it.</summary>
+    internal static string ViewsOn(ReadContext read, IReadOnlyList<PluginAddress>? active)
+    {
+        if (active is null) return IndexedSchema;
+        CreateBuildActive(read, active);
+        var name = DatabaseOf(read);
+        var database = $"\"{name}\"";
+        read.Execute($"""
+            CREATE TEMP TABLE {BuildReranked} AS
+            SELECT DISTINCT r.form_key FROM {database}.{MirrorSchema}.records r
+            JOIN ({MovedSql($"{database}.{ActiveSchema}.{ActiveRelation}")}) m ON m.plugin = r.plugin AND m.origin = r.origin
+            """);
+        read.Execute($"""
+            CREATE TEMP TABLE {BuildWinners} AS
+            {WinnersSql(BuildActive, $"r.form_key IN (SELECT form_key FROM {BuildReranked})", $"{database}.{MirrorSchema}")}
+            """);
+        var columns = read.Rows(
+            "SELECT table_name, column_name FROM information_schema.columns WHERE table_catalog = current_database() AND table_schema = $1 AND table_name <> $2",
+            reader => (View: reader.GetString(0), Column: reader.GetString(1)), IndexedSchema, ViewColumnsView);
+        foreach (var view in columns.GroupBy(c => c.View, c => c.Column))
+        {
+            var named = PublicViews.Where(relation => relation.Table == view.Key).Select(relation => (relation.PluginColumn, relation.OriginColumn));
+            var (plugin, origin) = named.DefaultIfEmpty(("plugin", "origin")).Single();
+            List<string> replaced = ["(b.load_order_idx IS NOT NULL) AS is_active"];
+            if (view.Contains("load_order_idx")) replaced.Add("b.load_order_idx AS load_order_idx");
+            if (view.Contains("is_winner"))
+                replaced.Add($"""
+                    CASE WHEN v.form_key IN (SELECT form_key FROM {BuildReranked})
+                    THEN (v.form_key, v.{plugin}, v.{origin}) IN (SELECT (form_key, plugin, origin) FROM {BuildWinners})
+                    ELSE v.is_winner END AS is_winner
+                    """);
+            read.Execute($"""
+                CREATE TEMP VIEW {BuildSchema}."{view.Key}" AS
+                SELECT v.* REPLACE ({string.Join(", ", replaced)})
+                FROM {database}.{IndexedSchema}."{view.Key}" v
+                LEFT JOIN {BuildActive} b ON b.plugin = v.{plugin} AND b.origin = v.{origin}
+                """);
+        }
+        read.Execute($"CREATE TEMP VIEW {BuildSchema}.{ViewColumnsView} AS {ViewColumnsSql($"'{name}'")}");
+        return BuildSchema;
+    }
+
+    // A record's winner moves only where a plugin holding it is active in one list alone, or holds another place among
+    // the plugins active in both. The build reranks those records; every other keeps the load order's winner.
+    private static string MovedSql(string live) => $"""
+        WITH build_common AS (
+            SELECT b.plugin, b.origin, row_number() OVER (ORDER BY b.load_order_idx) AS place
+            FROM {BuildActive} b SEMI JOIN {live} l ON l.plugin = b.plugin AND l.origin = b.origin),
+        live_common AS (
+            SELECT l.plugin, l.origin, row_number() OVER (ORDER BY l.load_order_idx) AS place
+            FROM {live} l SEMI JOIN {BuildActive} b ON b.plugin = l.plugin AND b.origin = l.origin)
+        SELECT b.plugin, b.origin FROM {BuildActive} b ANTI JOIN {live} l ON l.plugin = b.plugin AND l.origin = b.origin
+        UNION ALL
+        SELECT l.plugin, l.origin FROM {live} l ANTI JOIN {BuildActive} b ON b.plugin = l.plugin AND b.origin = l.origin
+        UNION ALL
+        SELECT b.plugin, b.origin FROM build_common b JOIN live_common l ON l.plugin = b.plugin AND l.origin = b.origin
+        WHERE l.place <> b.place
+        """;
+
+    private static void CreateBuildActive(ReadContext read, IReadOnlyList<PluginAddress> active)
+    {
+        read.Execute($"""
+            CREATE TEMP TABLE {BuildActive} (
+                plugin VARCHAR {FilenameIdentity} NOT NULL,
+                origin VARCHAR {FilenameIdentity} NOT NULL,
+                load_order_idx INTEGER NOT NULL,
+                PRIMARY KEY (plugin, origin)
+            )
+            """);
+        read.Execute($"""
+            INSERT INTO {BuildActive} (plugin, origin, load_order_idx)
+            SELECT unnest($1::VARCHAR[]), unnest($2::VARCHAR[]), unnest($3::INTEGER[])
+            """, active.Select(p => p.Name).ToList(), active.Select(p => p.Origin).ToList(), Enumerable.Range(0, active.Count).ToList());
+    }
+
+    // A temporary view binds in the temporary catalog, so it names the database's relations by its name.
+    private static string DatabaseOf(ReadContext read) =>
+        read.ScalarString("SELECT current_database()") ?? throw new InvalidOperationException("A connection has a current database.");
 
     // A LEFT JOIN, never a correlated EXISTS: winners holds at most one row per form_key, so
     // the join cannot duplicate a row, and a hash join beats EXISTS on the full-scan reads that
@@ -147,14 +264,14 @@ internal sealed class TableDdlBuilder(SchemaReflector reflector)
     }
 
     /// <summary>A plugin's own facts answer while the snapshot names it.</summary>
-    internal static string RegisteredJoin(string alias, string pluginColumn, string originColumn) => $"""
-        JOIN {ActiveSchema}.{RegistrationsRelation} p ON p.plugin = {alias}.{pluginColumn} AND p.origin = {alias}.{originColumn}
+    internal static string RegisteredJoin(string alias, string pluginColumn, string originColumn, string registrations = Registrations) => $"""
+        JOIN {registrations} p ON p.plugin = {alias}.{pluginColumn} AND p.origin = {alias}.{originColumn}
         """;
 
     // ADR-0012, through this one predicate. A registration's load index is null when
     // the plugin is not active (ADR-0013).
-    internal static string ActiveJoin(string alias, string pluginColumn, string originColumn) =>
-        $"{RegisteredJoin(alias, pluginColumn, originColumn)} AND p.load_order_idx IS NOT NULL";
+    internal static string ActiveJoin(string alias, string pluginColumn, string originColumn, string registrations = Registrations) =>
+        $"{RegisteredJoin(alias, pluginColumn, originColumn, registrations)} AND p.load_order_idx IS NOT NULL";
 
     internal const string PluginRecordsView = "plugin_records";
 
@@ -178,14 +295,15 @@ internal sealed class TableDdlBuilder(SchemaReflector reflector)
         CreatePublicView(connection, ActiveSchema, "form_lookup", lookup, ActiveJoin("t", records.PluginColumn, records.OriginColumn));
         CreatePublicView(connection, IndexedSchema, "form_lookup", lookup, RegisteredJoin("t", records.PluginColumn, records.OriginColumn));
 
-        DuckDbSql.Execute(connection, $"""
-            CREATE OR REPLACE VIEW {IndexedSchema}.{ViewColumnsView} AS
-            SELECT table_name AS view_name, column_name, data_type
-            FROM information_schema.columns
-            WHERE table_catalog = current_database() AND table_schema = '{IndexedSchema}' AND table_name <> '{ViewColumnsView}'
-            ORDER BY table_name, ordinal_position
-            """);
+        DuckDbSql.Execute(connection, $"CREATE OR REPLACE VIEW {IndexedSchema}.{ViewColumnsView} AS {ViewColumnsSql("current_database()")}");
     }
+
+    private static string ViewColumnsSql(string database) => $"""
+        SELECT table_name AS view_name, column_name, data_type
+        FROM information_schema.columns
+        WHERE table_catalog = {database} AND table_schema = '{IndexedSchema}' AND table_name <> '{ViewColumnsView}'
+        ORDER BY table_name, ordinal_position
+        """;
 
     private static void CreatePublicView(
         DuckDBConnection connection, string schema, string view, PublicView relation, string scope)

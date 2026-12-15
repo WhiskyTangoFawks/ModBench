@@ -138,7 +138,7 @@ export function sourceCommands({ client, adapter, saveUnsaved, loadOrderSnapshot
         continue;
       }
       const decided = reinstall?.choices === undefined ? read : { ...read, choices: reinstall.choices };
-      // source.md, Build, story 11: this mod's script reads the plugins of the one built before it in the load order.
+      // source.md, Build, story 23: this mod's script reads the plugins of the one built before it in the load order.
       const why = previous === undefined ? undefined : (await whyNotIndexed({ client, adapter, loadOrderSnapshot }, [previous], signal)).get(previous);
       if (previous !== undefined && why !== undefined) {
         const waited = previous;
@@ -146,7 +146,7 @@ export function sourceCommands({ client, adapter, saveUnsaved, loadOrderSnapshot
         break;
       }
       if (signal?.aborted) { refuseStopped(at); break; }
-      const outcome = await buildSourceMod({ client, adapter, steps, trash }, decided, pass);
+      const outcome = await buildSourceMod({ client, adapter, steps, trash, loadOrderSnapshot }, decided, pass);
       if (isRefused(outcome)) {
         if (landed.length === 0 && refused.length === 0) return outcome;
         refused.push(...ordered.slice(at).map((item) => ({ item, reason: `was not built: ${outcome.message}` })));

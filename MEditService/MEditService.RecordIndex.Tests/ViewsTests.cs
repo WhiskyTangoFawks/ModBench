@@ -28,7 +28,7 @@ public sealed class AbandonedSelectTests : AbandonedRead
         using var index = Index();
         IndexFiles.LogQueries(_fixture.InstanceRoot);
         using var left = new CancellationTokenSource();
-        var read = Task.Run(() => index.Queries.SelectRows(ForeverSelect, left.Token));
+        var read = Task.Run(() => index.Queries.SelectRows(ForeverSelect, null, left.Token));
         Waits.Reached(() => IndexFiles.Started(_fixture.InstanceRoot, ForeverSelect), "the select running");
 
         await left.CancelAsync();
@@ -41,7 +41,7 @@ public sealed class AbandonedSelectTests : AbandonedRead
     {
         using var index = Index();
         using var left = new CancellationTokenSource();
-        using var rows = index.Queries.SelectRows("SELECT n FROM range(10000000) t(n)", left.Token).Value();
+        using var rows = index.Queries.SelectRows("SELECT n FROM range(10000000) t(n)", null, left.Token).Value();
         using var taken = rows.Rows().GetEnumerator();
         Assert.True(taken.MoveNext());
 
@@ -86,7 +86,7 @@ public sealed class CommitLandingTests : IDisposable
         lock (log) log.Clear();
         IndexFiles.LogQueries(_fixture.InstanceRoot);
         using var left = new CancellationTokenSource();
-        var slow = Task.Run(() => index.Queries.SelectRows(AbandonedSelectTests.ForeverSelect, left.Token));
+        var slow = Task.Run(() => index.Queries.SelectRows(AbandonedSelectTests.ForeverSelect, null, left.Token));
         InFlight();
 
         await Task.Run(() => index.Reconcile(holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot))
@@ -107,7 +107,7 @@ public sealed class CommitLandingTests : IDisposable
         index.Reconcile(holder, _fixture.DataFolder, [_fixture.Plugins[0]], GameRelease.Fallout4, _fixture.InstanceRoot);
         IndexFiles.LogQueries(_fixture.InstanceRoot);
         using var left = new CancellationTokenSource();
-        var slow = Task.Run(() => index.Queries.SelectRows(AbandonedSelectTests.ForeverSelect, left.Token));
+        var slow = Task.Run(() => index.Queries.SelectRows(AbandonedSelectTests.ForeverSelect, null, left.Token));
         InFlight();
         index.Reconcile(holder, _fixture.DataFolder, _fixture.Plugins, GameRelease.Fallout4, _fixture.InstanceRoot);
         IndexFiles.Execute(_fixture.InstanceRoot, "SET GLOBAL debug_checkpoint_abort = 'before_header'");
@@ -472,7 +472,7 @@ public sealed class RecordTypeViewsTests
             })));
             _fixture = new PluginFixtureBuilder(name).WithPlugin(Plugin.Name, mod => mod.Npcs.AddNew("LazyNpc")).Build();
             Index = Indexes.Reconciled(_fixture, loggerFactory: _loggers);
-            Creating = Task.Run(() => Index.Queries.SelectRows("SELECT 1", CancellationToken.None));
+            Creating = Task.Run(() => Index.Queries.SelectRows("SELECT 1", null, CancellationToken.None));
         }
 
         public OpenedIndex Index { get; }
@@ -483,7 +483,7 @@ public sealed class RecordTypeViewsTests
 
         public async Task<Task<Answer<SelectedRows, IndexRefused>>> SecondSelectSeenWaiting(CancellationToken cancel)
         {
-            var waiting = Task.Run(() => Index.Queries.SelectRows("SELECT 1", cancel));
+            var waiting = Task.Run(() => Index.Queries.SelectRows("SELECT 1", null, cancel));
             await Task.Delay(TimeSpan.FromMilliseconds(100), CancellationToken.None);
             Assert.False(waiting.IsCompleted, "The second SELECT answered while the first was creating the views.");
             return waiting;
@@ -552,6 +552,83 @@ public sealed class InactivePluginSqlDoorTests
         fx.Index.Queries.Selected("SELECT form_key FROM records");
 
         Assert.Equal(0, fx.Index.Matching($"SELECT form_key FROM records WHERE plugin = '{BetaKey.Name}'"));
+    }
+}
+
+public sealed class BuildSelectTests
+{
+    private static readonly PluginAddress[] AlphaThenBeta = [AlphaKey, BetaKey];
+    private static readonly PluginAddress[] BetaThenAlpha = [BetaKey, AlphaKey];
+    private static readonly PluginAddress[] AlphaAlone = [AlphaKey];
+
+    public static TheoryData<PluginAddress[], string, bool, int?, bool> CopiesInABuild => new()
+    {
+        { AlphaThenBeta, BetaKey.Name, true, 1, true },
+        { AlphaThenBeta, AlphaKey.Name, true, 0, false },
+        { BetaThenAlpha, AlphaKey.Name, true, 1, true },
+        { AlphaAlone, BetaKey.Name, false, null, false },
+        { AlphaAlone, AlphaKey.Name, true, 0, true },
+    };
+
+    [Theory]
+    [MemberData(nameof(CopiesInABuild))]
+    public void ASelectInABuild_ReadsEachCopyActive_AtItsPlace_AndTheWinner_AsTheBuildsActivePluginsHaveThem_NotTheLoadOrdersWhichDisablesBeta(
+        PluginAddress[] active, string plugin, bool isActive, int? loadOrderIndex, bool isWinner)
+    {
+        using var fx = Build("build-select");
+        fx.Reconcile(fx.WithBetaDisabled);
+
+        var row = fx.Index.Queries.Selected(
+            $"SELECT is_active, load_order_idx, is_winner FROM npc_ WHERE form_key = '{fx.SharedNpcFk}' AND plugin = '{plugin}'", active).Single();
+
+        Assert.Equal(
+            (isActive, loadOrderIndex, isWinner),
+            (row.GetProperty("is_active").GetBoolean(),
+                row.GetProperty("load_order_idx").Deserialize<int?>(),
+                row.GetProperty("is_winner").GetBoolean()));
+    }
+
+    public static TheoryData<PluginAddress[], string, bool> WinnersInABuildOfTheLoadOrdersPlugins => new()
+    {
+        { BetaThenAlpha, AlphaKey.Name, true },
+        { BetaThenAlpha, BetaKey.Name, false },
+        { AlphaAlone, AlphaKey.Name, true },
+    };
+
+    [Theory]
+    [MemberData(nameof(WinnersInABuildOfTheLoadOrdersPlugins))]
+    public void ASelectInABuild_ThatReordersOrDropsTheLoadOrdersActivePlugins_ReadsTheWinnerAsTheBuildHasIt(
+        PluginAddress[] active, string plugin, bool isWinner)
+    {
+        using var fx = Build("build-select-reordered");
+
+        var row = fx.Index.Queries.Selected(
+            $"SELECT is_winner FROM npc_ WHERE form_key = '{fx.SharedNpcFk}' AND plugin = '{plugin}'", active).Single();
+
+        Assert.Equal(isWinner, row.GetProperty("is_winner").GetBoolean());
+    }
+
+    [Fact]
+    public void ASelectInABuild_ListsTheColumnsOfEachView()
+    {
+        using var fx = Build("build-select-columns");
+
+        var columns = fx.Index.Queries.Selected("SELECT view_name, column_name FROM view_columns", AlphaThenBeta)
+            .Select(row => (row.GetProperty("view_name").GetString(), row.GetProperty("column_name").GetString()));
+
+        Assert.Contains(("npc_", "is_active"), columns);
+    }
+
+    [Fact]
+    public void ASelectAfterASelectInABuild_ReadsTheLoadOrdersActivePlugins()
+    {
+        using var fx = Build("build-select-then-select");
+        fx.Reconcile(fx.WithBetaDisabled);
+        fx.Index.Queries.Selected("SELECT form_key FROM records", AlphaThenBeta);
+
+        var beta = fx.Index.Queries.Selected($"SELECT is_active, is_winner FROM records WHERE form_key = '{fx.SharedNpcFk}' AND plugin = '{BetaKey.Name}'").Single();
+
+        Assert.Equal((false, false), (beta.GetProperty("is_active").GetBoolean(), beta.GetProperty("is_winner").GetBoolean()));
     }
 }
 

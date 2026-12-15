@@ -53,7 +53,8 @@ internal static class RecordEndpoints
             {
                 logger.LogInformation("Received SelectRecords with {Sql}", request.Sql);
             }
-            return EndpointMapping.Answered(svc.SelectRows(request.Sql, cancel), rows => new SelectedRowLines(rows));
+            if (NamedTwice(request.Active) is { } twice) return twice;
+            return EndpointMapping.Answered(svc.SelectRows(request.Sql, request.Active, cancel), rows => new SelectedRowLines(rows));
         })
         .WithName("SelectRecords")
         .WithTags("Records")
@@ -165,7 +166,8 @@ internal static class RecordEndpoints
         .WithSummary("Many records' copies, each with its state against the master, in one call.")
         .WithDescription(
             "Given a plugin, each record's stack holds that plugin and its masters, as xEdit's cleaning loads them; " +
-            "given none, the active load order. A record no plugin of the stack holds has no copy. " +
+            "given none, the active load order. In a build, active is its active plugins in load order, which take the load order's place. " +
+            "A record no plugin of the stack holds has no copy. " +
             "The answer holds no fields and no resolved links.")
         .WithTags("Records")
         .Produces<List<RecordCopyStates>>()
@@ -215,17 +217,19 @@ internal static class RecordEndpoints
         .ProducesProblem(400)
         .ProducesProblem(503);
 
-        app.MapGet("/records/{formKey}/references-in-active-or-compiled-plugins", (string formKey, IQueries svc, CancellationToken cancel) =>
+        app.MapPost("/records/{formKey}/references-in-active-or-compiled-plugins", (string formKey, ReferencesRequest request, IQueries svc, CancellationToken cancel) =>
         {
             if (logger.IsEnabled(LogLevel.Information))
             {
                 logger.LogInformation("Received {Operation} for {FormKey}", nameof(IQueries.GetReferencesInActiveOrCompiledPlugins), formKey);
             }
-            return EndpointMapping.Ok(svc.GetReferencesInActiveOrCompiledPlugins(Uri.UnescapeDataString(formKey), cancel));
+            if (NamedTwice(request.Active) is { } twice) return twice;
+            return EndpointMapping.Ok(svc.GetReferencesInActiveOrCompiledPlugins(Uri.UnescapeDataString(formKey), request.Active, cancel));
         })
         .WithName("GetReferencesInActiveOrCompiledPlugins")
         .WithTags("Records")
         .Produces<IReadOnlyList<ReferenceResult>>()
+        .ProducesProblem(400)
         .ProducesProblem(503)
         .ProducesProblem(500);
 
@@ -575,8 +579,15 @@ internal static class RecordEndpoints
             return EndpointMapping.BadRequest("At least one FormKey is required.");
         if (request.Plugin is { } plugin && (string.IsNullOrWhiteSpace(plugin.Name) || string.IsNullOrWhiteSpace(plugin.Origin)))
             return EndpointMapping.BadRequest("A plugin needs a name and an origin.");
-        return EndpointMapping.Ok(svc.GetCopyStates(formKeys, request.Plugin, cancel));
+        if (NamedTwice(request.Active) is { } twice) return twice;
+        return EndpointMapping.Ok(svc.GetCopyStates(formKeys, request.Plugin, request.Active, cancel));
     }
+
+    // A build's active plugins are a load order, which holds one plugin of each name.
+    private static IResult? NamedTwice(IReadOnlyList<PluginAddress>? active) =>
+        active?.GroupBy(plugin => plugin.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault(named => named.Count() > 1) is { } twice
+            ? EndpointMapping.BadRequest($"The active plugins name {twice.Key} twice.")
+            : null;
 
     internal static IResult CompareRecord(string formKey, CopyText copy, IQueries svc, CancellationToken cancel)
     {
@@ -588,7 +599,7 @@ internal static class RecordEndpoints
     }
 }
 
-internal sealed record SelectRequest(string Sql);
+internal sealed record SelectRequest(string Sql, IReadOnlyList<PluginAddress>? Active = null);
 
 internal sealed record ScriptRenameRequest(string Name, string NewName);
 
@@ -624,7 +635,9 @@ internal sealed record RecordHoldersRequest(IReadOnlyList<string> FormKeys);
 
 internal sealed record RecordContainersRequest(IReadOnlyList<RecordAt> Copies);
 
-internal sealed record CopyStatesRequest(IReadOnlyList<string> FormKeys, PluginAddress? Plugin = null);
+internal sealed record CopyStatesRequest(IReadOnlyList<string> FormKeys, PluginAddress? Plugin = null, IReadOnlyList<PluginAddress>? Active = null);
+
+internal sealed record ReferencesRequest(IReadOnlyList<PluginAddress>? Active = null);
 
 internal sealed record RecordDeleteChangesRequest(IReadOnlyList<RecordAt> Records);
 
