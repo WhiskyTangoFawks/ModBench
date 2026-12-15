@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A throwaway Modbench instance, headless: up <game|folder> [--source] [--game-folder] | call <dir> <tool> [json] | tools <dir> | down <dir> | seed <game>
+# A throwaway Modbench instance, headless: up <game|folder> [--source] [--game-folder] [--hashes <folder>] | call <dir> <tool> [json] | tools <dir> | down <dir> | seed <game>
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -14,7 +14,7 @@ games="fallout skyrim starfield"
 game_of() { case " $games " in *" $1 "*) echo "$1";; esac; }
 
 usage() {
-  echo "usage: accept.sh up <fallout|skyrim|starfield|instance folder> [--source] [--game-folder] | call <dir> <tool> [json] | tools <dir> | down <dir> | seed <fallout|skyrim|starfield>" >&2
+  echo "usage: accept.sh up <fallout|skyrim|starfield|instance folder> [--source] [--game-folder] [--hashes <instance folder>] | call <dir> <tool> [json] | tools <dir> | down <dir> | seed <fallout|skyrim|starfield>" >&2
   exit 2
 }
 
@@ -58,16 +58,19 @@ print(json.dumps({"argument": [{"name": sys.argv[1]}], "options": {"where": "New
 }
 
 up() {
-  local args=("$@") target="${1:-}" dir port display instance game source="" game_folder="" facts=""
+  local args=("$@") target="${1:-}" dir port display instance game source="" game_folder="" hashes="" facts=""
   [ -n "$target" ] || usage
   shift
-  for option in "$@"; do
-    case "$option" in
+  while [ $# -gt 0 ]; do
+    case "$1" in
       --source) source=1;;
       --game-folder) game_folder=1;;
+      --hashes) [ $# -gt 1 ] || usage; hashes="$(realpath "$2")"; shift;;
       *) usage;;
     esac
+    shift
   done
+  [ -z "$hashes" ] || [ -f "$hashes/hash-index/hashes.jsonl" ] || { echo "refused: no hash index in $hashes" >&2; exit 1; }
   game="$(game_of "$target")"
   [ -n "$game" ] || [ -d "$target" ] || { echo "refused: not a game ($games) or an instance folder: $target" >&2; exit 1; }
   local others; others="$(live_runs)"
@@ -81,7 +84,23 @@ up() {
   if [ -n "$game" ]; then
     local fixture; fixture="DevList$(tr '[:lower:]' '[:upper:]' <<< "${game:0:1}")${game:1}"
     mkdir -p "$instance" && (cd "$root/$fixture" && git ls-files -z | xargs -0 cp --parents -t "$instance")
-  else cp -a "$target" "$instance"
+  else
+    # Modbench replaces a file whole, so a linked download is never written through.
+    rsync -a --exclude=/downloads "$target/" "$instance/"
+    [ ! -d "$target/downloads" ] || cp -al "$target/downloads" "$instance/downloads"
+  fi
+  if [ -n "$hashes" ]; then
+    mkdir -p "$instance/hash-index"
+    python3 -I -c 'import json, sys
+source, instance = sys.argv[1] + "/", sys.argv[2] + "/"
+for line in open(source + "hash-index/hashes.jsonl", encoding="utf-8"):
+    try:
+        fields = json.loads(line)
+    except ValueError:
+        continue
+    if isinstance(fields, list) and fields[:1] == ["downloadedFile"] and fields[1].startswith(source + "downloads/"):
+        print(json.dumps([fields[0], instance + fields[1][len(source):], *fields[2:]], ensure_ascii=False, separators=(",", ":")))' \
+      "$hashes" "$instance" >> "$instance/hash-index/hashes.jsonl"
   fi
   if [ -n "$source$game_folder" ]; then
     [ -n "$game" ] || { echo "refused: --source and --game-folder take a game, not a folder" >&2; exit 1; }
