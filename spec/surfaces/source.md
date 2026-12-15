@@ -89,7 +89,7 @@ As a user, I want:
 20. Build to make the folder hold its output, its manifest, the files its manifest ignores and the mod manager's files, and nothing else, sending each file it replaces or removes to the trash. Cites: ADR-0027; commands.md, Confirm what destroys
 21. A command step's output to go, as it runs, to a file this machine keeps. A failed step's reason, to me and to my agent, names that file. Cites: agent.md, Reporting, story 1; instance-repository.md, The repository, story 2
 22. A build I or my agent stop to stop every program its steps started, so none writes to the mod's folder after. Cites: commands.md, A long gesture stops
-23. A build to read only what a restore gives it at its place in mod order, and everything its own earlier steps wrote, so it comes out the same on this machine as after a clone. Cites: stories 3, 7 and 12
+23. A build to read only what a restore gives it at its place in mod order, the whole plugin order, and everything its own earlier steps wrote, so it comes out the same on this machine as after a clone. Cites: stories 3, 7 and 12
 24. A fomod step to reduce the mod to my recorded FOMOD choices, so a step before it can release every option from the same source. Cites: mods-fomod.md; mods.md, A built mod, story 2
 25. A fomod step with no recorded choices to ask me in the FOMOD installer, and to name reinstall where the build cannot ask, so a build never chooses for me. Cites: mods-fomod.md; Never silently wrong
 26. A recorded choice that names no step, group or option of the FOMOD to stop that mod's build, naming the choice. Cites: Never silently wrong
