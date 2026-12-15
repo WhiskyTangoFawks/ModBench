@@ -74,7 +74,8 @@ export function packageFilesWriter(scratch: string, reader: InstallationFileRead
         for (const { to } of copies) if (await exists(to)) replaced.push(to);
         const stayed = await trash(replaced);
         const kept = new Set(stayed.map(({ path }) => path));
-        for (const { temp, to } of copies) if (!kept.has(to)) await toldAfter([to], () => rename(temp, to));
+        const moving = copies.filter(({ to }) => !kept.has(to));
+        await toldAfter(moving.map(({ to }) => to), async () => { for (const { temp, to } of moving) await rename(temp, to); });
         if (stayed.length > 0) throw new Error(stayed.map(({ why }) => why).join('; '));
       } finally {
         for (const { temp } of copies) await remove(temp);
