@@ -52,6 +52,7 @@ Gestures Modbench does differently.
 | 28 | Redundant, for a mod with an archive | Counts the archive as the files it holds ([mods.md](../surfaces/mods.md), Indicators) | Counts the archive file itself as a file the mod provides | Ruling: Redundant answers whether disabling the mod loses anything in game. |
 | 29 | A separator's line with no folder | Mod sync makes the folder ([commands.md](../surfaces/commands.md), mod sync) | Refresh drops the line | Limitation: git holds no empty folder, so a clone of the instance repository holds no separator folder. |
 | 30 | Reinstall | On a built mod alone: opens its FOMOD installer on its recorded choices, with no Manual, then builds ([mods.md](../surfaces/mods.md), A built mod, story 5) | Reruns the installer from the installation file, with Manual, on any mod installed from one | Principle: Minimal by default. Install over the mod as an upgrade already does it for an installed mod. A plain copy records no choices for the build to keep. |
+| 31 | FOMOD conditions in a build | Read the whole plugin order, so a plugin whose mod the restore has not reached yet reads as its line holds it ([source.md](../surfaces/source.md), Build, story 23) | Has no build. Its installer reads a plugin with no file as missing | Principle: Minimal by default. One restore lands the whole modlist. |
 
 ## Omissions by object
 

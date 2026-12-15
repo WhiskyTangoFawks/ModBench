@@ -162,7 +162,7 @@ export function mo2Landing(
   return {
     runFomodIn: (folder, choices, { exclude, ignore, dialog, reinstall }, stop) => fomodBuilt(fomodEngine, {
       folder, choices, dialog, reinstall, landedAt: (path) => pathInFolderOf(path, exclude, EXCLUDED_SUFFIX), isIgnored: (path) => namesPathOrAbove(ignore, path), stop,
-    }, () => conditionFacts(source)),
+    }, () => conditionFacts(source, { inBuild: true })),
     writeInstalledFrom: async (folder, packages, trash) => {
       const [{ name: installationFileName } = { name: undefined }] = packages;
       if (installationFileName === undefined) return;
@@ -191,7 +191,7 @@ export function mo2Landing(
           const release = await releaseRoot(staging);
           const landing = release.fomod === undefined
             ? { kind: 'landing' as const, root: release.root, fomod: undefined }
-            : await fomodLanding(fomodEngine, { root: release.root, fomod: release.fomod }, answer, () => conditionFacts(source));
+            : await fomodLanding(fomodEngine, { root: release.root, fomod: release.fomod }, answer, () => conditionFacts(source, { inBuild: false }));
           const outcome = await withLock(context.instanceRoot, async () => {
             if (landing.kind === 'cancelled') return { landed: false as const, cancelled: true as const };
             if (!(await claimHolds(target, claimed.holding))) return { landed: false as const };

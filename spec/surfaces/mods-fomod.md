@@ -32,7 +32,7 @@ As a user, I want:
 
 1. Each group and each option shown and enforced as MO2's installer shows and enforces them. Cites: MO2
 2. The option under the pointer, or with focus, to show its description and image beside the groups, and a click on the image to open it larger. Cites: MO2
-3. Conditions read as MO2 reads them. Cites: MO2; mo2.md, divergences 19 and 20
+3. Conditions read as MO2 reads them. Cites: MO2; mo2.md, divergences 19, 20 and 31
 4. The installer to open on the choices the install names, and on the author's defaults elsewhere, an upgrade included. The manifest keeps what remaking the folder needs: an installed mod's files, and a built mod's choices, since its build runs the installer again (mods.md, A built mod, story 2). Cites: MO2; ADR-0022; Minimal by default; commands.md, The entry point supplies what it knows
 
 ## What Install does
