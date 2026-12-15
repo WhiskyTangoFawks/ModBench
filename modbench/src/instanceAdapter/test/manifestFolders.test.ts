@@ -10,6 +10,7 @@ import { adapterOver } from '../../test/support/adapterOver';
 import { fakeInstallationFileReader } from '../../test/support/fakeInstallationFileReader';
 import { mo2InstanceHolding } from '../../test/support/instanceOnDisk';
 import { isOwnTemp } from '../../repositoriesLib/wholeWrites';
+import { writesToldTo } from '../../repositoriesLib/writesTold';
 import { fileProblemsFake } from '../../test/support/fileProblemsFake';
 import { onPosix, onWindows } from '../../test/support/platform';
 import { runningNode } from './runningProgram';
@@ -125,6 +126,23 @@ describe('writing files from their packages', () => {
 
     expect([await textIn('a.nif'), await textIn('textures/b.dds'), (await readdir(folder, { recursive: true })).sort()])
       .toEqual(['my edit', 'bytes of textures/b.dds', ['.keep', 'a.nif', 'textures', join('textures', 'b.dds')]]);
+  });
+
+  it('tells the loader every file it wrote in one call, once each is in place, and no temp, so a mod of thousands of files waits for one reading (Usable first)', async () => {
+    const { root, adapter, folder } = holdingMod();
+    const told: { paths: readonly string[]; there: string[] }[] = [];
+    writesToldTo({ told: async (paths) => { told.push({ paths, there: await Promise.all(paths.map((path) => readFile(path, 'utf8').catch(() => 'absent'))) }); return { subscribed: Promise.resolve() }; } });
+    onTestFinished(() => { writesToldTo({ told: () => Promise.resolve({ subscribed: Promise.resolve() }) }); });
+
+    await adapter.writeFilesIn(folder, [
+      { path: 'a.nif', from: { kind: 'entry', downloadedFile: join(root, 'Mod.7z'), entry: 'a.nif' } },
+      { path: 'textures/b.dds', from: { kind: 'entry', downloadedFile: join(root, 'Mod.7z'), entry: 'textures/b.dds' } },
+    ], REFUSING_TRASH);
+
+    expect(told.filter(({ paths }) => paths.some((path) => isOwnTemp(basename(path))))).toEqual([]);
+    const written = [join(folder, 'a.nif'), join(folder, 'textures', 'b.dds')];
+    expect(told.filter(({ paths }) => paths.some((path) => written.includes(path))))
+      .toEqual([{ paths: written, there: ['bytes of a.nif', 'bytes of textures/b.dds'] }]);
   });
 
   it('leaves nothing of the downloaded file it extracted', async () => {
