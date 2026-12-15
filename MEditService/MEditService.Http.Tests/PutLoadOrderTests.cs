@@ -110,6 +110,7 @@ public sealed class LoadOrderApiTests : HostedTests
     [InlineData("stringsFiles")]
     [InlineData("places")]
     [InlineData("modSources")]
+    [InlineData("pluginOrder")]
     [InlineData("stringsLanguage")]
     [InlineData("gameRelease")]
     public async Task ALoadOrderLeavingOutAFieldItNeverDefaults_Is400(string omitted)

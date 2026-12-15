@@ -23,7 +23,7 @@ public sealed class PutLoadOrderHandler
         string dataFolder, string? instanceRoot, GameRelease gameRelease,
         IReadOnlyList<RegisteredPlugin> plugins, IReadOnlyList<PluginAddress> active, IReadOnlyList<PluginAddress> loadedWithNoLine,
         IReadOnlyList<StampedFile> archives, IReadOnlyList<StampedFile> stringsFiles, IReadOnlyList<PluginPlace> places,
-        IReadOnlyList<ModSource> modSources, Language stringsLanguage, IReadOnlyList<string> listedArchives)
+        IReadOnlyList<ModSource> modSources, Language stringsLanguage, IReadOnlyList<string> listedArchives, IReadOnlyList<string> pluginOrder)
     {
         if (!_modFolders.DataFolderExists(dataFolder))
             return new PutLoadOrderRefused(PutLoadOrderRefusal.DataFolderNotFound, $"Data folder not found: {dataFolder}");
@@ -45,6 +45,7 @@ public sealed class PutLoadOrderHandler
         var snapshot = new LoadOrderSnapshot(dataFolder, instanceRoot, gameRelease, plugins, active, loadedWithNoLine, archives, listedArchives, stringsFiles, places, stringsLanguage)
         {
             ModSources = modSources,
+            PluginOrder = pluginOrder,
         };
         return new PutLoadOrderApplied(_holder.Apply(snapshot));
     }

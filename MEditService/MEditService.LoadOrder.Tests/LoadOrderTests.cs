@@ -27,10 +27,11 @@ public sealed class LoadOrderTests
 
     private static LoadOrderSnapshot OfA(
         PluginAddress[]? loadedWithNoLine = null, StampedFile[]? archives = null, StampedFile[]? stringsFiles = null, Language language = Language.English, int disabledLine = 1,
-        ModSource[]? modSources = null) =>
+        ModSource[]? modSources = null, string[]? pluginOrder = null) =>
         new(Data, Instance, GameRelease.Fallout4, [A, Registered("B.esp", "ModB", line: disabledLine)], [A.Key], loadedWithNoLine ?? [], archives ?? [], [], stringsFiles ?? [AStrings], [], language)
         {
             ModSources = modSources ?? [],
+            PluginOrder = pluginOrder ?? [],
         };
 
     public static TheoryData<string, LoadOrderSnapshot> DifferingInOneField => new()
@@ -42,6 +43,7 @@ public sealed class LoadOrderTests
         { "shows texts in another strings language", OfA(language: Language.French) },
         { "places its disabled line elsewhere", OfA(disabledLine: 2) },
         { "names a mod source", OfA(modSources: [Source]) },
+        { "orders a line no plugin file holds yet", OfA(pluginOrder: ["A.esp", "Unbuilt.esp"]) },
     };
 
     [Theory]

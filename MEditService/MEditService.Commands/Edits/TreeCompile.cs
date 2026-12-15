@@ -59,9 +59,10 @@ internal sealed class TreeCompile(SchemaReflector schemaReflector, IPluginAdapte
 
         var masters = MastersOf(compiled, plugin, loadOrder);
 
-        // A master's place in the list needs only its name, so one the load order does not hold, as on a fresh clone, goes after
-        // those it holds, in the order RecordIndex's RequiredMasters shows the header.
-        var loadOrderNames = loadOrder.InJudgedOrder().Select(c => c.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        // A master with no file yet takes its place in the plugin order (source.md, Build, story 23). One no order names goes last,
+        // as RecordIndex's RequiredMasters orders the header.
+        var loadOrderNames = loadOrder.PluginOrder.Concat(loadOrder.InJudgedOrder().Select(c => c.Name))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var masterOrder = loadOrderNames.Concat(masters.Except(loadOrderNames, StringComparer.OrdinalIgnoreCase)
             .OrderBy(master => master.ToLowerInvariant(), StringComparer.Ordinal)).ToList();
 

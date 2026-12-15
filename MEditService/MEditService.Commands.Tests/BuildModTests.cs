@@ -379,14 +379,28 @@ public sealed class BuildModHandlerTests : IDisposable
     public async Task AFreshClone_CompilesAPluginWithTheMasterItsStepCompiles()
     {
         const string master = "Master.esp", dependent = "Dependent.esp";
-        var game = await InitializedWithAMasterAndItsDependent(master, dependent);
+        var onDisk = await InitializedWithAMasterAndItsDependent(master, dependent);
         Directory.Delete(ModFolder, recursive: true);
-        _holder.Apply(SnapshotPlugins.Snapshot(DataFolder, _root, GameRelease.Fallout4, [game]));
+        _holder.Apply(SnapshotPlugins.Snapshot(DataFolder, _root, GameRelease.Fallout4, onDisk));
 
         var built = await Landed(new ModToBuild(ModName, SourceFolder, ModFolder, new BuildStep.Compile([dependent, master])));
 
         Assert.Empty(built.Refused);
         Assert.Equal([dependent, master], built.Compiled.Select(plugin => plugin.Name).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public async Task AFreshClone_ListsAMasterItsStepCompilesAtItsPlaceInPluginOrder_BeforeAMasterOnDiskThatLoadsLater()
+    {
+        const string master = "Master.esp", dependent = "Dependent.esp";
+        var onDisk = await InitializedWithAMasterAndItsDependent(master, dependent);
+        Directory.Delete(ModFolder, recursive: true);
+        _holder.Apply(SnapshotPlugins.Snapshot(DataFolder, _root, GameRelease.Fallout4, onDisk, pluginOrder: ["Base.esm", master, dependent, "Later.esp"]));
+
+        await Landed(new ModToBuild(ModName, SourceFolder, ModFolder, new BuildStep.Compile([dependent, master])));
+
+        using var compiled = Fallout4Mod.CreateFromBinaryOverlay(new ModPath(ModKey.FromFileName(dependent), Path.Combine(ModFolder, dependent)), Fallout4Release.Fallout4);
+        Assert.Equal(["Base.esm", master, "Later.esp"], compiled.MasterReferences.Select(reference => reference.Master.FileName.String));
     }
 
     [Fact]
@@ -633,12 +647,20 @@ public sealed class BuildModHandlerTests : IDisposable
 
     private string DataFolder => Directory.CreateDirectory(Path.Combine(_root, "Data")).FullName;
 
-    private async Task<LoadOrderEntry> InitializedWithAMasterAndItsDependent(string master, string dependent)
+    private async Task<IReadOnlyList<LoadOrderEntry>> InitializedWithAMasterAndItsDependent(string master, string dependent)
     {
+        LoadOrderEntry InData(Fallout4Mod mod, int line)
+        {
+            var path = Path.Combine(DataFolder, mod.ModKey.FileName);
+            mod.WriteToBinary(path);
+            return new LoadOrderEntry(mod.ModKey.FileName, path, PluginOrigin.DataDirectory, line, Enabled: true, Winning: true);
+        }
+
         var baseMod = new Fallout4Mod(ModKey.FromFileName("Base.esm"), Fallout4Release.Fallout4);
         var baseDoor = baseMod.Doors.AddNew("BaseDoor");
-        baseMod.WriteToBinary(Path.Combine(DataFolder, "Base.esm"));
-        var game = new LoadOrderEntry("Base.esm", Path.Combine(DataFolder, "Base.esm"), PluginOrigin.DataDirectory, 0, Enabled: true, Winning: true);
+        var laterMod = new Fallout4Mod(ModKey.FromFileName("Later.esp"), Fallout4Release.Fallout4);
+        var laterDoor = laterMod.Doors.AddNew("LaterDoor");
+        LoadOrderEntry[] onDisk = [InData(baseMod, 0), InData(laterMod, 3)];
         Directory.CreateDirectory(ModFolder);
         var masterMod = new Fallout4Mod(ModKey.FromFileName(master), Fallout4Release.Fallout4);
         var door = masterMod.Doors.AddNew("MasterDoor");
@@ -646,15 +668,16 @@ public sealed class BuildModHandlerTests : IDisposable
         var dependentMod = new Fallout4Mod(ModKey.FromFileName(dependent), Fallout4Release.Fallout4);
         dependentMod.Doors.GetOrAddAsOverride(baseDoor).EditorID = "OverriddenBaseDoor";
         dependentMod.Doors.GetOrAddAsOverride(door).EditorID = "OverriddenDoor";
+        dependentMod.Doors.GetOrAddAsOverride(laterDoor).EditorID = "OverriddenLaterDoor";
         dependentMod.WriteToBinary(Path.Combine(ModFolder, dependent));
         var provider = new PluginProvider.FromMod(ModName, ModFolder, SourceFolder);
         _holder.Apply(SnapshotPlugins.Snapshot(DataFolder, _root, GameRelease.Fallout4,
-            [game, .. new[] { master, dependent }.Select((plugin, place) =>
+            [.. onDisk, .. new[] { master, dependent }.Select((plugin, place) =>
                 new LoadOrderEntry(plugin, Path.Combine(ModFolder, plugin), ModName, place + 1, Enabled: true, Winning: true, NamedProvider: provider))]));
         var versioned = (await TestEditService.VersionInGitHandler(_holder).VersionInGitAsync([new ModToVersionInGit(
             ModName, ModFolder, new SourceFolderContents(SourceFolder, SourceModIn.NewRepository, [], SourceInits.BuildFile), Commit: true)])).Value();
         Assert.Single(versioned.Applied);
-        return game;
+        return onDisk;
     }
 
     private ModToBuild Copy(params string[] paths) => new(ModName, SourceFolder, ModFolder, new BuildStep.Copy(paths));

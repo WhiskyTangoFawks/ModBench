@@ -15,7 +15,7 @@ export function snapshot(name: string): LoadOrderSnapshot {
     archives: [], listedArchives: [],
     stringsFiles: [],
     places: [],
-    modSources: [],
+    modSources: [], pluginOrder: [],
     dataFolder: '/game/Data',
     instanceRoot: '/instance',
     gameRelease: 'Fallout4',

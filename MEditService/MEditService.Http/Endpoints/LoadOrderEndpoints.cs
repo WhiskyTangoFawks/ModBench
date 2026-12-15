@@ -50,16 +50,16 @@ internal static class LoadOrderEndpoints
         if (req.Active is not { } active || req.LoadedWithNoLine is not { } loadedWithNoLine
             || req.Archives is not { } archives || req.ListedArchives is not { } listedArchives || req.StringsFiles is not { } stringsFiles || !AllStamped(archives, stringsFiles)
             || req.Places is not { } places || places.Any(place => string.IsNullOrEmpty(place?.Name) || string.IsNullOrEmpty(place.Folder))
-            || req.ModSources is not { } modSources
+            || req.ModSources is not { } modSources || req.PluginOrder is not { } pluginOrder || pluginOrder.Any(string.IsNullOrEmpty)
             || modSources.Any(source => string.IsNullOrEmpty(source?.Mod) || string.IsNullOrEmpty(source.ModFolder) || string.IsNullOrEmpty(source.Folder)))
         {
             return EndpointMapping.BadRequest(
-                "The snapshot must state its active plugins, those loaded with no line, its archives, the archives a game INI lists, its strings files, its places and its mod sources.");
+                "The snapshot must state its active plugins, those loaded with no line, its archives, the archives a game INI lists, its strings files, its places, its mod sources and its plugin order.");
         }
 
         var result = handler.Put(
             req.DataFolder, req.InstanceRoot, gameRelease,
-            registered, active, loadedWithNoLine, archives, stringsFiles, places, modSources, stringsLanguage, listedArchives);
+            registered, active, loadedWithNoLine, archives, stringsFiles, places, modSources, stringsLanguage, listedArchives, pluginOrder);
         return EndpointMapping.Answered("Put load order", logger, result);
     }
 
@@ -89,8 +89,8 @@ internal static class LoadOrderEndpoints
 internal sealed record LoadOrderRequest(
     IReadOnlyList<LoadOrderPlugin> Plugins, IReadOnlyList<PluginAddress> Active,
     IReadOnlyList<PluginAddress> LoadedWithNoLine, IReadOnlyList<StampedFile> Archives, IReadOnlyList<string> ListedArchives,
-    IReadOnlyList<StampedFile> StringsFiles, IReadOnlyList<PluginPlace> Places, IReadOnlyList<ModSource> ModSources, string DataFolder, string InstanceRoot,
-    string GameRelease, string StringsLanguage);
+    IReadOnlyList<StampedFile> StringsFiles, IReadOnlyList<PluginPlace> Places, IReadOnlyList<ModSource> ModSources, IReadOnlyList<string> PluginOrder,
+    string DataFolder, string InstanceRoot, string GameRelease, string StringsLanguage);
 
 internal sealed record LoadOrderPlugin(
     string Name, string Path, string Origin, PluginProviderRequest Provider, int? Line, bool LineNamesIt, IReadOnlyList<StampedFile> Archives,
