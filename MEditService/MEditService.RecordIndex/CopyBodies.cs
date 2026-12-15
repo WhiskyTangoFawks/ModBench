@@ -17,12 +17,13 @@ internal sealed record StoredCopy(
 internal static class CopyBodies
 {
     /// <summary>Each of <paramref name="records"/>' copies, in the order given, a record's copies never split
-    /// between two batches.</summary>
-    public static IEnumerable<List<StoredCopy>> Read(ReadContext context, IEnumerable<IReadOnlyList<CopySize>> records, long batchBytes)
+    /// between two batches, each placed by <paramref name="registrations"/>.</summary>
+    public static IEnumerable<List<StoredCopy>> Read(
+        ReadContext context, IEnumerable<IReadOnlyList<CopySize>> records, long batchBytes, string registrations = TableDdlBuilder.Registrations)
     {
         foreach (var batch in Batches(records, batchBytes))
         {
-            var read = Bodies(context, batch);
+            var read = Bodies(context, batch, registrations);
             foreach (var record in batch)
                 yield return [.. record.Select(copy => read[copy.FormKey].FirstOrDefault(stored => PluginAddress.Comparer.Equals(stored.Plugin, copy.Plugin))
                     ?? throw new InvalidOperationException(
@@ -73,12 +74,12 @@ internal static class CopyBodies
 
     private static string Between(long from, long to) => string.Create(CultureInfo.InvariantCulture, $"copy_id BETWEEN {from} AND {to}");
 
-    private static ILookup<string, StoredCopy> Bodies(ReadContext context, List<IReadOnlyList<CopySize>> batch) =>
+    private static ILookup<string, StoredCopy> Bodies(ReadContext context, List<IReadOnlyList<CopySize>> batch, string registrations) =>
         context.Rows($"""
             SELECT r.form_key, r.plugin, r.origin, p.load_order_idx, w.form_key IS NOT NULL, r.editor_id, r.body, r.parse_diagnosis, r.record_type, r.working_tree_state
             FROM (SELECT form_key, plugin, origin, editor_id, body, parse_diagnosis, record_type, working_tree_state
                   FROM {TableDdlBuilder.MirrorSchema}.records WHERE {Spanning(batch.SelectMany(record => record).Select(copy => copy.CopyId))}) r
-            {TableDdlBuilder.RegisteredJoin("r", "plugin", "origin")}
+            {TableDdlBuilder.RegisteredJoin("r", "plugin", "origin", registrations)}
             {TableDdlBuilder.WinnerJoin("r", "plugin", "origin")}
             """, reader => new StoredCopy(
                 reader.GetString(0), new PluginAddress(reader.GetString(1), reader.GetString(2)), reader.IsDBNull(3) ? null : reader.GetInt32(3), reader.GetBoolean(4),

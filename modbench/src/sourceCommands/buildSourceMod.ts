@@ -228,8 +228,7 @@ const seenByStepAt = (mod: SourceModToBuild, at: number): SourceModToBuild =>
   (mod.buildFile.steps.slice(at + 1).some(({ kind }) => kind === 'fomod') ? { ...mod, exclude: [], ignore: [] } : mod);
 
 // source.md, Build, stories 1 and 18: steps run in order; a failed step stops the build, a failed first one refuses
-// the mod. Story 23, ADR-0029: a command step reads the build's active plugins, and mEdit reads back its plugin source
-// before the next.
+// the mod. Story 23, ADR-0029: mEdit reads back a command step's plugin source before the next.
 async function builtByItsSteps(deps: BuildDeps, mod: SourceModToBuild, pass: BuildPass): Promise<Built | Ran> {
   const made = new Map<string, Made>();
   let outcome: ModBuilt = { mod: mod.name, compiled: [], refused: [], archivesRefused: [] };
@@ -241,7 +240,7 @@ async function builtByItsSteps(deps: BuildDeps, mod: SourceModToBuild, pass: Bui
     if (step.kind === 'command') {
       const loadOrder = activeOf(deps.loadOrderSnapshot());
       if ('why' in loadOrder) return ran(stoppedAt(at, `it has no load order to read: ${loadOrder.why}`));
-      const active = await activeInBuild(deps.adapter, loadOrder.active, mod.name, outcome.compiled);
+      const active = await activeInBuild(deps.adapter, loadOrder, mod.name, outcome.compiled);
       const failed = await stepRan(deps.adapter, mod, () => runStep(step, active), made);
       const unread = await deps.client.readBackSource(mod.name, mod.sourceFolder);
       if (failed !== undefined) return ran(failed);

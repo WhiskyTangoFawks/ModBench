@@ -12,9 +12,8 @@ interface StepMod {
 
 /** A build file's command steps, which run outside mEdit (source.md, Build, story 13). */
 export interface CommandSteps {
-  /** What runs each command step of one build of `mod` in its folder until `stop`, its program reading the build's
-   *  `active` plugins, answering why the build stopped at it. The build's command steps write to one file, which its
-   *  first empties (story 21). */
+  /** What runs each command step of one build of `mod` in its folder until `stop`, answering why the build stopped at it.
+   *  The build's command steps write to one file, which its first empties (story 21). */
   readonly stepRunnerOf: (mod: StepMod, stop?: AbortSignal) => (step: CommandStep, active: readonly PluginAddress[]) => Promise<string | undefined>;
 }
 

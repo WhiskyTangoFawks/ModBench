@@ -17,7 +17,7 @@ import { recordingSteps } from '../../test/support/recordingSteps';
 import { buildFileText, manifestIn, sourceModsOf, writeManifestIn, type BuildFile, type BuildStep, type CommandStep, type Manifest } from '../../manifestAdapter/manifestAdapter';
 import { buildFileOf, writeBuildFile } from '../../test/support/buildFiles';
 import { BUILD_FILE } from '../../wire/sourceMod';
-import { isRefused, type BuildOutcome, type ModToVersionInGit, type WriteRefused } from '../../client';
+import { isRefused, type BuildOutcome, type ModToVersionInGit, type PluginAddress, type WriteRefused } from '../../client';
 import { gestureName, phrase } from '../../ports/phrase';
 import type { BuildMod } from '../../client/MEditClient';
 import { fakeInstallationFileReader } from '../../test/support/fakeInstallationFileReader';
@@ -234,6 +234,14 @@ describe('sourceCommands build, in mod order', () => {
     };
     const A_DISABLED = ORDER.map((entry) => ({ ...entry, enabled: entry.name !== 'ModA' }));
 
+    const builtWith = async (mod: 'ModA' | 'ModB', order: typeof ORDER | typeof A_DISABLED, active: readonly PluginAddress[], enabledLines: readonly string[]) => {
+      await writeBuildFile(folders.sources[mod], buildFileOf({ steps: [PATCH, COMPILE, PATCH] }));
+      const steps = recordingSteps();
+      const adapter = fakeInstanceAdapter(readingFixture({ mods: [...order], modFolders: modFoldersIn(join(folders.root, 'mods'), 'ModA'), sourceModFolders: repositoriesOf(folders.sources) })).adapter;
+      await sourceCommands({ client: compilingAEsp(), adapter, saveUnsaved: savedAll, loadOrderSnapshot: () => ({ plugins: [], active, enabledLines }), steps, trash: NO_TRASH }).build([mod]);
+      return steps.runs.map((run) => run.active);
+    };
+
     it.each([
       ['its mod wins over the mod that ships it', 'ModA', ORDER, [BASE, { name: 'A.esp', origin: 'ModB' }], [BASE, { name: 'A.esp', origin: 'ModA' }]],
       ['its mod wins over the game folder', 'ModA', ORDER, [BASE, { name: 'A.esp', origin: 'Data/' }], [BASE, { name: 'A.esp', origin: 'ModA' }]],
@@ -242,13 +250,17 @@ describe('sourceCommands build, in mod order', () => {
       ['the load order holds no plugin of its name', 'ModA', ORDER, [BASE], [BASE]],
       ['mod order disables its mod', 'ModA', A_DISABLED, [BASE, { name: 'A.esp', origin: 'Data/' }], [BASE, { name: 'A.esp', origin: 'Data/' }]],
     ] as const)('in which a plugin an earlier step compiled takes the place of its name\'s in the load order only where its mod wins that name: %s', async (_case, mod, order, live, read) => {
-      await writeBuildFile(folders.sources[mod], buildFileOf({ steps: [PATCH, COMPILE, PATCH] }));
-      const steps = recordingSteps();
-      const adapter = fakeInstanceAdapter(readingFixture({ mods: [...order], modFolders: modFoldersIn(join(folders.root, 'mods'), 'ModA'), sourceModFolders: repositoriesOf(folders.sources) })).adapter;
+      expect(await builtWith(mod, order, live, [])).toEqual([live, read]);
+    });
 
-      await sourceCommands({ client: compilingAEsp(), adapter, saveUnsaved: savedAll, loadOrderSnapshot: () => ({ plugins: [], active: live }), steps, trash: NO_TRASH }).build([mod]);
+    const C = { name: 'C.esp', origin: 'ModC' };
 
-      expect(steps.runs.map((run) => run.active)).toEqual([live, read]);
+    it.each([
+      ['enables its name', ORDER, ['A.esp', 'C.esp'], [BASE, { name: 'A.esp', origin: 'ModA' }, C]],
+      ['enables no line of its name', ORDER, ['C.esp'], [BASE, C]],
+      ['enables its name, and mod order disables its mod', A_DISABLED, ['A.esp', 'C.esp'], [BASE, C]],
+    ] as const)('in which a plugin an earlier step compiled, of a name no plugin of the load order holds, is active at its plugins.txt line\'s place where plugins.txt %s', async (_case, order, enabledLines, read) => {
+      expect(await builtWith('ModA', order, [BASE, C], enabledLines)).toEqual([[BASE, C], read]);
     });
 
     it.each([

@@ -54,6 +54,12 @@ public sealed class MalformedRequestApiTests(LoadedApiFixture<TestPluginFixture>
         { "POST /records/containers", "a copy without its plugin", """{"copies": [{"formKey": "000800:WithNpc.esp"}]}""" },
         { "POST /records/containers", "a copy missing its origin", """{"copies": [{"formKey": "000800:WithNpc.esp", "plugin": {"name": "WithNpc.esp", "origin": ""}}]}""" },
         { "POST /records/copy-states", "no FormKeys", """{"formKeys": []}""" },
+        { "POST /records/select", "active plugins naming one plugin twice", """{"sql": "SELECT 1", "active": [{"name": "A.esp", "origin": "ModA"}, {"name": "a.esp", "origin": "ModB"}]}""" },
+        { "POST /records/copy-states", "active plugins naming one plugin twice", """{"formKeys": ["000800:A.esp"], "active": [{"name": "A.esp", "origin": "ModA"}, {"name": "A.esp", "origin": "ModA"}]}""" },
+        {
+            "POST /records/000800%3AA.esp/references-in-active-or-compiled-plugins", "active plugins naming one plugin twice",
+            """{"active": [{"name": "A.esp", "origin": "ModA"}, {"name": "A.esp", "origin": "ModB"}]}"""
+        },
         { "POST /records/copy-states", "a plugin missing its origin", """{"formKeys": ["000800:WithNpc.esp"], "plugin": {"name": "WithNpc.esp", "origin": ""}}""" },
         { "POST /records/000800%3AWithNpc.esp/compare", "a text with no origin", """{"plugin": {"name": "WithNpc.esp", "origin": ""}, "documentText": "{}"}""" },
         { "POST /records/delete-changes", "no records", """{"records": []}""" },

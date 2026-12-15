@@ -1841,6 +1841,32 @@ public sealed class CopyStatesTests(CopyStatesTests.FourPlugins plugins) : IClas
         Assert.Equal([First, Second, Third], StatesOf(_index, Item).Keys);
     }
 
+    public static TheoryData<PluginAddress?, PluginAddress[], PluginAddress[]> CopiesInABuild => new()
+    {
+        { null, [First, Third, Inactive], [First, Third, Inactive] },
+        { null, [Third, First], [Third, First] },
+        { Third, [Third], [Third] },
+    };
+
+    [Theory]
+    [MemberData(nameof(CopiesInABuild))]
+    public void InABuild_TheCopiesJudged_AreOfTheBuildsActivePlugins_InItsOrder(PluginAddress? plugin, PluginAddress[] active, PluginAddress[] judged)
+    {
+        var copies = _index.Queries.GetCopyStates([Item.ToString()], plugin, active).Value().Single().Copies;
+
+        Assert.Equal(judged, copies.Select(copy => copy.Plugin));
+    }
+
+    [Fact]
+    public void InABuild_EachCopyIsJudgedAtItsPlaceInTheBuildsActivePlugins()
+    {
+        var states = _index.Queries.GetCopyStates([Item.ToString()], plugin: null, [First, Inactive, Second]).Value().Single().Copies;
+
+        Assert.Equal(
+            [(First, ConflictThis.Master), (Inactive, ConflictThis.IdenticalToMaster), (Second, ConflictThis.Override)],
+            states.Select(copy => (copy.Plugin, copy.ConflictThis)));
+    }
+
     [Fact]
     public void ManyRecordsInOneCall_AreAnsweredEachAsItIsAlone()
     {
