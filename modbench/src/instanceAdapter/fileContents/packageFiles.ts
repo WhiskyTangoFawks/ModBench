@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import { copyFile, rename } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
-import { ensureDir, exists, makeTempDir, realPathIfThere, remove, withLock } from '../files';
+import { ensureDir, exists, makeTempDir, realPathIfThere, remove, removeUntold, withLock } from '../files';
 import { ownTempPrefix } from '../../repositoriesLib/wholeWrites';
 import type { InstanceAdapter, PackageFile } from '../instanceAdapter';
 import { EXTRACTION_PREFIX } from './hashIndex';
@@ -48,6 +48,7 @@ export function packageFilesWriter(scratch: string, reader: InstallationFileRead
       }
       // Each copy waits in a temp beside its target, then one rename puts it there, so a reader never meets half a file.
       const copies: { readonly temp: string; readonly to: string }[] = [];
+      const renamed = new Set<string>();
       const copy = async (from: string, to: string): Promise<void> => {
         await ensureDir(dirname(to));
         const temp = `${ownTempPrefix(dirname(to), 'package')}_${randomUUID()}`;
@@ -75,10 +76,16 @@ export function packageFilesWriter(scratch: string, reader: InstallationFileRead
         const stayed = await trash(replaced);
         const kept = new Set(stayed.map(({ path }) => path));
         const moving = copies.filter(({ to }) => !kept.has(to));
-        await toldAfter(moving.map(({ to }) => to), async () => { for (const { temp, to } of moving) await rename(temp, to); });
+        await toldAfter(moving.map(({ to }) => to), async () => {
+          for (const { temp, to } of moving) {
+            await rename(temp, to);
+            renamed.add(temp);
+          }
+        });
         if (stayed.length > 0) throw new Error(stayed.map(({ why }) => why).join('; '));
       } finally {
-        for (const { temp } of copies) await remove(temp);
+        const left = copies.flatMap(({ temp }) => (renamed.has(temp) ? [] : [temp]));
+        await toldAfter(left, async () => { for (const temp of left) await removeUntold(temp); });
       }
     },
   };

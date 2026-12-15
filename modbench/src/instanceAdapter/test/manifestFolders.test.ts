@@ -128,10 +128,10 @@ describe('writing files from their packages', () => {
       .toEqual(['my edit', 'bytes of textures/b.dds', ['.keep', 'a.nif', 'textures', join('textures', 'b.dds')]]);
   });
 
-  it('tells the loader every file it wrote in one call, once each is in place, so a mod of thousands of files waits for one reading (Usable first)', async () => {
+  it('tells the loader every file it wrote in one call, once each is in place, and no temp, so a mod of thousands of files waits for one reading (Usable first)', async () => {
     const { root, adapter, folder } = holdingMod();
     const told: { paths: readonly string[]; there: string[] }[] = [];
-    writesToldTo({ told: async (paths) => { told.push({ paths, there: await Promise.all(paths.map((path) => readFile(path, 'utf8'))) }); return { subscribed: Promise.resolve() }; } });
+    writesToldTo({ told: async (paths) => { told.push({ paths, there: await Promise.all(paths.map((path) => readFile(path, 'utf8').catch(() => 'absent'))) }); return { subscribed: Promise.resolve() }; } });
     onTestFinished(() => { writesToldTo({ told: () => Promise.resolve({ subscribed: Promise.resolve() }) }); });
 
     await adapter.writeFilesIn(folder, [
@@ -139,7 +139,10 @@ describe('writing files from their packages', () => {
       { path: 'textures/b.dds', from: { kind: 'entry', downloadedFile: join(root, 'Mod.7z'), entry: 'textures/b.dds' } },
     ], REFUSING_TRASH);
 
-    expect(told).toEqual([{ paths: [join(folder, 'a.nif'), join(folder, 'textures', 'b.dds')], there: ['bytes of a.nif', 'bytes of textures/b.dds'] }]);
+    expect(told.filter(({ paths }) => paths.some((path) => isOwnTemp(basename(path))))).toEqual([]);
+    const written = [join(folder, 'a.nif'), join(folder, 'textures', 'b.dds')];
+    expect(told.filter(({ paths }) => paths.some((path) => written.includes(path))))
+      .toEqual([{ paths: written, there: ['bytes of a.nif', 'bytes of textures/b.dds'] }]);
   });
 
   it('leaves nothing of the downloaded file it extracted', async () => {
