@@ -1899,6 +1899,7 @@ export interface components {
             stringsFiles: components["schemas"]["StampedFile"][];
             places: components["schemas"]["PluginPlace"][];
             modSources: components["schemas"]["ModSource"][];
+            pluginOrder: string[];
             dataFolder: string;
             instanceRoot: string;
             gameRelease: string;

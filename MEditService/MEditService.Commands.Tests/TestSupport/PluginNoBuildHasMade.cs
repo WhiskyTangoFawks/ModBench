@@ -41,7 +41,7 @@ public sealed class PluginNoBuildHasMade : IDisposable
         var source = new ModSource(Mod, Path.Combine(_instance, "mods", Mod), Folder);
         index.Listed.Add(source.PluginOf(Unbuilt.FileName));
         Assert.True(Service.GetRequiredService<PutLoadOrderHandler>().Put(
-            _instance, _instance, GameRelease.Fallout4, [], [], [], [], [], [], [source], Language.English, [])
+            _instance, _instance, GameRelease.Fallout4, [], [], [], [], [], [], [source], Language.English, [], [])
             .Holds(out _, out _));
     }
 

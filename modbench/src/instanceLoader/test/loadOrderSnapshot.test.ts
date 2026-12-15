@@ -473,7 +473,7 @@ describe('the snapshot the sync PUTs, read straight from the value rather than a
         name: 'A.esp', path: '/a/A.esp', origin: 'ModA', provider: { kind: 'Game' }, line: 0, lineNamesIt: true,
         archives: ['/a/A - Main.ba2'], stringsFiles: ['/a/A_en.STRINGS'],
       }],
-      active: [], loadedWithNoLine: [], enabledLines: [],
+      active: [], loadedWithNoLine: [], enabledLines: [], lines: [],
       listedArchives: ['/g/Interface.ba2'],
       archivesByPlugin: [{ name: 'A.esp', origin: 'ModA', archives: ['/a/A - Main.ba2'] }], stringsFiles: ['/t/A_en.STRINGS'],
     };
@@ -514,7 +514,7 @@ describe('the snapshot the sync PUTs, read straight from the value rather than a
     expect(snapshotOf([second, disabled, overridden, unlisted, first])?.active).toEqual([address(first), address(second)]);
   });
 
-  it('names each name plugins.txt enables in line order, a name no plugin file holds too, each once, and no plugin the game loads with no line', () => {
+  it('names each line\'s plugin in line order, and each name plugins.txt enables, a name no plugin file holds too, each once, and no plugin the game loads with no line', () => {
     const master = { ...inGameFolder('Master.esm'), line: 4, enabled: true, winning: true };
     const first = row('first.esp', 'ModF', 0);
     const second = row('second.esp', 'ModS', 2);
@@ -523,8 +523,10 @@ describe('the snapshot the sync PUTs, read straight from the value rather than a
     const overridden = row('second.esp', 'ModO', 2, { winning: false });
     const unlisted = row('unlisted.esp', 'ModU', null);
 
-    expect(snapshotOf([second, unheld, disabled, overridden, unlisted, first, master], [inGameFolder('Master.esm')])?.enabledLines)
-      .toEqual(['first.esp', 'unheld.esp', 'second.esp']);
+    expect(snapshotOf([second, unheld, disabled, overridden, unlisted, first, master], [inGameFolder('Master.esm')])).toMatchObject({
+      enabledLines: ['first.esp', 'unheld.esp', 'second.esp'],
+      lines: [address(first), { name: 'unheld.esp', origin: 'Data/' }, address(second), address(disabled)],
+    });
   });
 
   it('sends each plugin\'s plugins.txt line, an overridden plugin at its name\'s line, and none for a plugin no line names', () => {

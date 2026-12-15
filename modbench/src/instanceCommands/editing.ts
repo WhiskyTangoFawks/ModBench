@@ -4,7 +4,7 @@
 import type { LaunchOutcome, LoadOrderSnapshot, MEditClient } from '../client';
 import { exactPluginAddressKey } from '../wire/pluginAddress';
 import { errorMessage } from '../ports/errorMessage';
-import { putLoadOrder, type ViewOrder, type LoadOrderSource, type PutLoadOrderResult } from './loadOrder';
+import { pluginOrderOf, putLoadOrder, type ViewOrder, type LoadOrderSource, type PutLoadOrderResult } from './loadOrder';
 
 export interface EditingDeps {
   client: Pick<MEditClient, 'sendLoadOrder' | 'onLaunch' | 'onDidChange' | 'recordIndexProgress' | 'latestLoadOrder' | 'signalChange'>;
@@ -74,7 +74,8 @@ export function editingFlow(deps: EditingDeps): EditingFlow {
     }));
   };
 
-  const orderOf = (source: Sent): string => deps.viewOrder.of(source).map(exactPluginAddressKey).join('\n');
+  const orderOf = (source: Sent): string =>
+    [...deps.viewOrder.of(source), ...pluginOrderOf(source, deps.viewOrder.of)].map(exactPluginAddressKey).join('\n');
 
   const put = (source: LoadOrderSource, stringsLanguage: string | undefined): void => {
     last = source === undefined || 'refusal' in source ? undefined : { source, stringsLanguage, order: orderOf(source) };

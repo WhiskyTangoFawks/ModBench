@@ -14,7 +14,7 @@ const REFUSED: LoadOrderSource = { refusal: 'a.esp has no mod folder' };
 
 function valueWith(name: string): LoadOrderSource {
   const plugin = { name, path: `/game/Data/${name}`, origin: 'Base Mod', provider: { kind: 'Game' as const }, line: null, lineNamesIt: false, archives: [], stringsFiles: [] };
-  return { plugins: [plugin], active: [{ name, origin: 'Base Mod' }], loadedWithNoLine: [], listedArchives: [], archivesByPlugin: [], stringsFiles: [], places: [], modSources: [], dataFolder: '/game/Data', gameRelease: 'Fallout4' };
+  return { plugins: [plugin], active: [{ name, origin: 'Base Mod' }], loadedWithNoLine: [], listedArchives: [], archivesByPlugin: [], stringsFiles: [], places: [], modSources: [], lines: [], dataFolder: '/game/Data', gameRelease: 'Fallout4' };
 }
 
 type Told = PutLoadOrderResult;
@@ -63,7 +63,7 @@ describe('the load order is put again when what Editing read of the plugins chan
   const address = (name: string) => ({ name, origin: 'Base Mod' });
   const starfield: LoadOrderSource = {
     plugins: [], active: ['Starfield.esm', 'Blueprint.esm', 'A.esp'].map(address), loadedWithNoLine: ['Starfield.esm', 'Blueprint.esm'].map(address),
-    listedArchives: [], archivesByPlugin: [], stringsFiles: [], places: [], modSources: [], dataFolder: '/game/Data', gameRelease: 'Fallout4',
+    listedArchives: [], archivesByPlugin: [], stringsFiles: [], places: [], modSources: [], lines: [], dataFolder: '/game/Data', gameRelease: 'Fallout4',
   };
   const activeSent = (client: InMemoryMEditClient): string[][] => client.puts().map((put) => put.active.map(({ name }) => name));
 
@@ -78,6 +78,19 @@ describe('the load order is put again when what Editing read of the plugins chan
     await Promise.resolve();
 
     expect(activeSent(client)).toEqual([['Starfield.esm', 'Blueprint.esm', 'A.esp'], ['Starfield.esm', 'A.esp', 'Blueprint.esm']]);
+  });
+
+  it('sends the order again when a read moves only a plugin no line makes active', async () => {
+    const { client, land, readBlueprints, toldCount } = wired();
+    land({ ...starfield, lines: ['Disabled.esm', 'A.esp'].map(address) });
+    await toldCount(1);
+
+    readBlueprints('Disabled.esm');
+    await toldCount(2);
+
+    expect(client.puts().map((put) => put.pluginOrder)).toEqual([
+      ['Starfield.esm', 'Blueprint.esm', 'Disabled.esm', 'A.esp'], ['Starfield.esm', 'Blueprint.esm', 'A.esp', 'Disabled.esm'],
+    ]);
   });
 
   it('sends nothing before the loader has landed a value', async () => {

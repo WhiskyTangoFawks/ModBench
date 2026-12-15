@@ -132,6 +132,16 @@ public sealed class LoadOrderSnapshot : IEquatable<LoadOrderSnapshot>
         init => _modSources = [.. value];
     }
 
+    private readonly IReadOnlyList<string> _pluginOrder = [];
+
+    /// <summary>The filename of each plugin the game loads with no line and of each <c>plugins.txt</c> line, one no plugin file holds yet
+    /// too, in the order Mod Management judges them (ADR-0013).</summary>
+    public IReadOnlyList<string> PluginOrder
+    {
+        get => _pluginOrder;
+        init => _pluginOrder = [.. value];
+    }
+
     /// <summary>This load order with <paramref name="listed"/>, the plugins of the record index's PluginSourceListing, after its
     /// plugin files. A plugin file stands for its plugin source (ADR-0012).</summary>
     public LoadOrderSnapshot WithPluginSource(IReadOnlyList<RegisteredPlugin> listed)
@@ -142,6 +152,7 @@ public sealed class LoadOrderSnapshot : IEquatable<LoadOrderSnapshot>
             StringsLanguage)
         {
             ModSources = ModSources,
+            PluginOrder = PluginOrder,
         };
     }
 
@@ -271,7 +282,8 @@ public sealed class LoadOrderSnapshot : IEquatable<LoadOrderSnapshot>
         && StringsFiles.SequenceEqual(other.StringsFiles)
         && Places.SequenceEqual(other.Places)
         && StringsLanguage == other.StringsLanguage
-        && ModSources.SequenceEqual(other.ModSources);
+        && ModSources.SequenceEqual(other.ModSources)
+        && PluginOrder.SequenceEqual(other.PluginOrder, StringComparer.Ordinal);
 
     public override bool Equals(object? obj) => Equals(obj as LoadOrderSnapshot);
 

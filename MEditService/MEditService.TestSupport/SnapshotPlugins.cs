@@ -22,12 +22,14 @@ public static class SnapshotPlugins
 
     public static LoadOrderSnapshot Snapshot(
         string dataFolder, string? instanceRoot, GameRelease gameRelease, IEnumerable<LoadOrderEntry> entries,
-        IReadOnlyList<PluginPlace>? places = null, Language stringsLanguage = Language.English, IReadOnlyList<ModSource>? modSources = null)
+        IReadOnlyList<PluginPlace>? places = null, Language stringsLanguage = Language.English, IReadOnlyList<ModSource>? modSources = null,
+        IReadOnlyList<string>? pluginOrder = null)
     {
         var list = entries.ToList();
         return new LoadOrderSnapshot(dataFolder, instanceRoot, gameRelease, Of(list), Active(list), LoadedWithNoLine(list), [], [], [], places ?? [], stringsLanguage)
         {
             ModSources = modSources ?? [],
+            PluginOrder = pluginOrder ?? [],
         };
     }
 
@@ -49,6 +51,7 @@ public static class SnapshotPlugins
             ["stringsFiles"] = Array.Empty<string>(),
             ["places"] = places ?? Array.Empty<object>(),
             ["modSources"] = Array.Empty<object>(),
+            ["pluginOrder"] = Array.Empty<string>(),
             ["gameRelease"] = gameRelease,
             ["stringsLanguage"] = stringsLanguage,
         };

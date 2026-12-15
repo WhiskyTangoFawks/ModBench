@@ -6,7 +6,7 @@ import type { LoadOrderOutcome, LoadOrderSnapshot, MEditClient, PluginAddress } 
 
 /** What the loader read of the instance for put load order to send. */
 export type LoadOrderSource =
-  | (Pick<LoadOrderSnapshot, 'plugins' | 'active' | 'loadedWithNoLine' | 'stringsFiles' | 'places' | 'modSources' | 'gameRelease'> & ArchivesByPlugin & { readonly dataFolder: string })
+  | (Pick<LoadOrderSnapshot, 'plugins' | 'active' | 'loadedWithNoLine' | 'stringsFiles' | 'places' | 'modSources' | 'gameRelease'> & ArchivesByPlugin & Lines & { readonly dataFolder: string })
   | { readonly refusal: string }
   | undefined;
 
@@ -14,6 +14,11 @@ export type LoadOrderSource =
 interface ArchivesByPlugin {
   readonly listedArchives: LoadOrderSnapshot['archives'];
   readonly archivesByPlugin: readonly (PluginAddress & { readonly archives: LoadOrderSnapshot['archives'] })[];
+}
+
+// Each plugins.txt line's plugin, as the loader read them, one no plugin file holds too.
+interface Lines {
+  readonly lines: readonly PluginAddress[];
 }
 
 /** The snapshot's active plugins in the Plugins view's order, which the loader cannot know: it takes
@@ -38,12 +43,18 @@ export async function putLoadOrder(
   const active = viewOrder(source);
   const archives = archivesOfPlugins(source, active);
   const snapshot: LoadOrderSnapshot = {
-    plugins, active, loadedWithNoLine, archives, listedArchives: source.listedArchives.map(({ path }) => path), stringsFiles, places, modSources, dataFolder,
+    plugins, active, loadedWithNoLine, archives, listedArchives: source.listedArchives.map(({ path }) => path), stringsFiles, places, modSources,
+    pluginOrder: pluginOrderOf(source, viewOrder).map(({ name }) => name), dataFolder,
     instanceRoot, gameRelease, stringsLanguage,
   };
   if (!changed(snapshot)) return { sent: false };
   return { sent: true, snapshot, outcome: await client.sendLoadOrder(snapshot) };
 }
+
+/** The plugins the game loads with no line and each line's, in the view's order: the whole plugin order a build reads (source.md,
+ *  Build, story 23). */
+export const pluginOrderOf = (source: Pick<LoadOrderSnapshot, 'loadedWithNoLine' | 'gameRelease'> & Lines, viewOrder: ViewOrder): PluginAddress[] =>
+  viewOrder({ ...source, active: [...source.loadedWithNoLine, ...source.lines] });
 
 /** The rebuild of commands.md's `modbench.instance.rebuildRecordIndex`: mEdit reads every plugin again against the load order
  *  it holds, and nothing is sent. Held-elsewhere is its own refusal (ADR-0010). */

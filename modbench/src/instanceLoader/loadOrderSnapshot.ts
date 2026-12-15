@@ -63,6 +63,8 @@ export interface LoadOrderSnapshotValue<F = StampedFile> {
   readonly loadedWithNoLine: PluginAddress[];
   /** The names plugins.txt enables, in its order, a name no plugin file holds too, but none the game loads with no line. */
   readonly enabledLines: string[];
+  /** Each plugins.txt line's plugin, in its order, one no plugin file holds too, but none the game loads with no line. */
+  readonly lines: PluginAddress[];
   /** The archives the INIs list, in their order, each at the path that wins. */
   readonly listedArchives: F[];
   /** The archives each active plugin loads with it, each at the path that wins. The game loads them after `listedArchives`, in the order it loads the plugins in. */
@@ -397,14 +399,15 @@ export function loadOrderSnapshotOf(value: {
   if (unprovided.size > 0) return { refusal: refusalOf(unprovided) };
   const active = [...loadedWithNoLine, ...fromLines].map(({ name, origin }) => ({ name, origin }));
   const noLine = new Set(loadedWithNoLine.map(({ name }) => pluginNameKey(name)));
+  const lines = value.plugins.filter((p) => p.winning && p.line !== null && !noLine.has(pluginNameKey(p.name))).sort((a, b) => (a.line ?? 0) - (b.line ?? 0));
   return {
     dataFolder,
     gameRelease: value.archives.gameRelease,
     plugins: [...sent.values()],
     active,
     loadedWithNoLine: loadedWithNoLine.map(({ name, origin }) => ({ name, origin })),
-    enabledLines: value.plugins.filter((p) => p.winning && p.enabled && p.line !== null && !noLine.has(pluginNameKey(p.name)))
-      .sort((a, b) => (a.line ?? 0) - (b.line ?? 0)).map(({ name }) => name),
+    enabledLines: lines.filter((p) => p.enabled).map(({ name }) => name),
+    lines: lines.map(({ name, origin }) => ({ name, origin })),
     ...archivesAndStringsOf(value.archives, dataFolder, active),
     places: [...value.places],
     modSources: [...value.modSources],

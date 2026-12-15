@@ -9,6 +9,7 @@ const PLUGIN = { name: 'TestMod.esp', path: '/instance/mods/TestMod/TestMod.esp'
 const MASTER = { name: 'Master.esm', path: '/game/Data/Master.esm', origin: 'Base Mod', provider: { kind: 'Game' as const }, line: null, lineNamesIt: false, archives: [], stringsFiles: [] };
 const AS_LOADED: ViewOrder = ({ active }) => [...active];
 const CHANGED = (): boolean => true;
+const blueprintLast: ViewOrder = ({ active }) => [...active.filter(({ name }) => name !== 'Blueprint.esm'), ...active.filter(({ name }) => name === 'Blueprint.esm')];
 const SENT_PLUGINS = [MASTER, PLUGIN];
 const SENT_ACTIVE = [{ name: 'Master.esm', origin: 'Base Mod' }, { name: PLUGIN.name, origin: PLUGIN.origin }];
 const SENT_LOADED_WITH_NO_LINE = [{ name: 'Master.esm', origin: 'Base Mod' }];
@@ -16,12 +17,13 @@ const SENT_ARCHIVES = [{ path: '/game/Data/Master - Main.ba2', stamp: '1/2/3' }]
 const SENT_LISTED = [{ path: '/game/Data/Fallout4 - Interface.ba2', stamp: '7/8/9' }];
 const SENT_STRINGS_FILES = [{ path: '/instance/mods/TestMod/Strings/TestMod_en.STRINGS', stamp: '4/5/6' }];
 const SENT_PLACES = [{ name: 'TestMod', folder: '/instance/mods/TestMod' }];
+const LINES = [{ name: PLUGIN.name, origin: PLUGIN.origin }, { name: 'NotYetBuilt.esp', origin: 'Data/' }];
 const SENT_MOD_SOURCES = [{ mod: 'NeverBuilt', modFolder: '/instance/mods/NeverBuilt', folder: '/instance/source/NeverBuilt' }];
 
 const SOURCE: LoadOrderSource = {
   plugins: SENT_PLUGINS, active: SENT_ACTIVE, loadedWithNoLine: SENT_LOADED_WITH_NO_LINE, stringsFiles: SENT_STRINGS_FILES,
   listedArchives: SENT_LISTED, archivesByPlugin: [{ name: 'Master.esm', origin: 'Base Mod', archives: SENT_ARCHIVES }],
-  places: SENT_PLACES, modSources: SENT_MOD_SOURCES, dataFolder: '/game/Data', gameRelease: 'Fallout4',
+  places: SENT_PLACES, modSources: SENT_MOD_SOURCES, lines: LINES, dataFolder: '/game/Data', gameRelease: 'Fallout4',
 };
 
 function attachedClient(): InMemoryMEditClient {
@@ -39,13 +41,13 @@ describe('put load order', () => {
 
     expect(client.puts()).toEqual([{
       plugins: SENT_PLUGINS, active: SENT_ACTIVE, loadedWithNoLine: SENT_LOADED_WITH_NO_LINE, archives: [...SENT_LISTED, ...SENT_ARCHIVES], listedArchives: SENT_LISTED.map(({ path }) => path), stringsFiles: SENT_STRINGS_FILES,
-      places: SENT_PLACES, modSources: SENT_MOD_SOURCES, dataFolder: '/game/Data', instanceRoot: '/instance', gameRelease: 'Fallout4', stringsLanguage: 'French',
+      places: SENT_PLACES, modSources: SENT_MOD_SOURCES, pluginOrder: ['Master.esm', 'TestMod.esp', 'NotYetBuilt.esp'], dataFolder: '/game/Data', instanceRoot: '/instance', gameRelease: 'Fallout4', stringsLanguage: 'French',
     }]);
     expect(result).toEqual({
       sent: true,
       snapshot: {
         plugins: SENT_PLUGINS, active: SENT_ACTIVE, loadedWithNoLine: SENT_LOADED_WITH_NO_LINE, archives: [...SENT_LISTED, ...SENT_ARCHIVES], listedArchives: SENT_LISTED.map(({ path }) => path), stringsFiles: SENT_STRINGS_FILES,
-        places: SENT_PLACES, modSources: SENT_MOD_SOURCES, dataFolder: '/game/Data', instanceRoot: '/instance', gameRelease: 'Fallout4', stringsLanguage: 'French',
+        places: SENT_PLACES, modSources: SENT_MOD_SOURCES, pluginOrder: ['Master.esm', 'TestMod.esp', 'NotYetBuilt.esp'], dataFolder: '/game/Data', instanceRoot: '/instance', gameRelease: 'Fallout4', stringsLanguage: 'French',
       },
       outcome: APPLIED,
     });
@@ -113,7 +115,6 @@ describe('put load order, the archives follow the plugins', () => {
       { ...address('A.esp'), archives: [stamped('/a/A - Main.ba2')] },
     ],
   };
-  const blueprintLast: ViewOrder = ({ active }) => [...active.filter(({ name }) => name !== 'Blueprint.esm'), ...active.filter(({ name }) => name === 'Blueprint.esm')];
   const archivesSent = async (order: ViewOrder): Promise<string[]> => {
     const client = attachedClient();
     await putLoadOrder(client, '/instance', STARFIELD, 'English', order, CHANGED);
@@ -134,5 +135,18 @@ describe('put load order, the archives follow the plugins', () => {
     await putLoadOrder(client, '/instance', twice, 'English', AS_LOADED, CHANGED);
 
     expect(client.puts().flatMap((put) => put.archives.map(({ path }) => path))).toEqual(['/a/A - Main.ba2', '/g/Starfield - Main.ba2', '/g/Blueprint - Main.ba2']);
+  });
+});
+
+describe('put load order, the whole plugin order a build reads (source.md, Build, story 23)', () => {
+  const address = (name: string) => ({ name, origin: 'Base Mod' });
+
+  it('sends the plugins loaded with no line and each line\'s in the view\'s order, a line no plugin file holds too', async () => {
+    const client = attachedClient();
+    const starfield = { ...SOURCE, loadedWithNoLine: ['Starfield.esm', 'Blueprint.esm'].map(address), lines: ['A.esp', 'Unbuilt.esp'].map(address) };
+
+    await putLoadOrder(client, '/instance', starfield, 'English', blueprintLast, CHANGED);
+
+    expect(client.puts().map((put) => put.pluginOrder)).toEqual([['Starfield.esm', 'A.esp', 'Unbuilt.esp', 'Blueprint.esm']]);
   });
 });

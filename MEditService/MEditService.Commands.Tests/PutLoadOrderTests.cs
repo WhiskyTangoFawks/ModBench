@@ -22,7 +22,7 @@ public sealed class PutLoadOrderHandlerTests : IDisposable
 
     private Answer<PutLoadOrderApplied, PutLoadOrderRefused> Put(
         GameRelease release, RegisteredPlugin[] plugins, ModSource[] modSources, params RegisteredPlugin[] active) =>
-        Handler.Put(_dataFolder, _instanceRoot, release, plugins, [.. active.Select(p => p.Key)], [], [], [], [], modSources, Language.English, []);
+        Handler.Put(_dataFolder, _instanceRoot, release, plugins, [.. active.Select(p => p.Key)], [], [], [], [], modSources, Language.English, [], []);
 
     private static PutLoadOrderRefused Refused(Answer<PutLoadOrderApplied, PutLoadOrderRefused> answer)
     {
@@ -80,7 +80,7 @@ public sealed class PutLoadOrderHandlerTests : IDisposable
     {
         var gone = Path.Combine(_dataFolder, "no-such-data");
 
-        var result = Refused(Handler.Put(gone, _instanceRoot, GameRelease.Fallout4, [Plugin("A.esp")], [], [], [], [], [], [], Language.English, []));
+        var result = Refused(Handler.Put(gone, _instanceRoot, GameRelease.Fallout4, [Plugin("A.esp")], [], [], [], [], [], [], Language.English, [], []));
 
         Assert.Equal(PutLoadOrderRefusal.DataFolderNotFound, result.Refusal);
         Assert.Contains(gone, result.Message, StringComparison.Ordinal);
