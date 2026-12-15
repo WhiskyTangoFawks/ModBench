@@ -8,7 +8,7 @@ import type { ConditionFacts, Known } from './engineProtocol';
 const NO_VERSION = '0.0.0.0';
 
 // A plugin is active as the mod manager's plugin list has it: present, and enabled by its line or loaded with no line.
-// In a build a line with no file yet counts as present (source.md, Build, story 23).
+// In a build, a line with no file yet is present (source.md, Build, story 23).
 function pluginStates(provided: PluginsProvided, order: readonly PluginEntry[], inBuild: boolean): ConditionFacts['plugins'] {
   if (provided.kind === 'unresolved') return { unknown: 'the game folder was not found' };
   if (provided.kind === 'unreadable') return { unknown: provided.reason };
