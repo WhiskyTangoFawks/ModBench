@@ -37,6 +37,10 @@ const steps = (...each: string[]): string => `<installSteps order="Explicit">${e
 
 const file = (source: string, destination: string): string => `<file source="${source}" destination="${destination}"/>`;
 
+const gated = (dependency: string, otherwise = 'NotUsable', before = ''): string =>
+  `<plugin name="Gated"><description/><files>${file('f/g.esp', 'g.esp')}</files><typeDescriptor><dependencyType><defaultType name="${otherwise}"/>`
+  + `<patterns>${before}<pattern><dependencies>${dependency}</dependencies><type name="Optional"/></pattern></patterns></dependencyType></typeDescriptor></plugin>`;
+
 const TWO_STEPS = config(`<requiredInstallFiles><folder source="core" destination=""/></requiredInstallFiles>${steps(
   step('Main', group('Pick', 'SelectExactlyOne',
     option('Option A', file('a/A.esp', 'A.esp'), 'Optional', '<conditionFlags><flag name="picked">A</flag></conditionFlags>')
@@ -47,11 +51,7 @@ const TWO_STEPS = config(`<requiredInstallFiles><folder source="core" destinatio
 const TWO_STEPS_FILES = ['core/Core.esp', 'a/A.esp', 'b/B.esp'];
 
 const MOD = 'M';
-const WITH_PLUGINS: Readonly<Record<string, string>> = { 'profiles/Default/plugins.txt': '*Active.esp\r\nInactive.esp\r\n', 'game/Data/Active.esp': '', 'game/Data/Inactive.esp': '' };
-const NEEDS_LATER = config(steps(step('Main', group('Pick', 'SelectAny', `<plugin name="Needs Later"><description/><files>${file('f/n.esp', 'n.esp')}</files>`
-  + '<typeDescriptor><dependencyType><defaultType name="NotUsable"/><patterns><pattern><dependencies><fileDependency file="Later.esp" state="Active"/></dependencies>'
-  + '<type name="Optional"/></pattern></patterns></dependencyType></typeDescriptor></plugin>'))));
-const LATER_LINED_NOT_RESTORED: Readonly<Record<string, string>> = { ...WITH_PLUGINS, 'profiles/Default/plugins.txt': '*Active.esp\r\nInactive.esp\r\n*Later.esp\r\n' };
+const WITH_PLUGINS: Readonly<Record<string, string>> = { 'profiles/Default/plugins.txt': '*Active.esp\r\nInactive.esp\r\n*Later.esp\r\n', 'game/Data/Active.esp': '', 'game/Data/Inactive.esp': '' };
 const { game: GAME_PROGRAM, extenderLoader: EXTENDER_LOADER } = present(programsOf('Fallout4'), 'the programs of the instance\'s game');
 
 const utf16le = (text: string): Buffer => Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]);
@@ -425,12 +425,13 @@ describe('the FOMOD installer', () => {
     const conditional = (dependency: string, destination: string): string =>
       `<pattern><dependencies>${dependency}</dependencies><files>${file('core/Core.esp', destination)}</files></pattern>`;
 
-    it('reads each plugin as active, present but not active, or missing, any other file as missing, and FOMM\'s version, as MO2 answers them', async () => {
+    it('reads each plugin as active, present but not active, or missing, a line with no file as missing, any other file as missing, and FOMM\'s version, as MO2 answers them', async () => {
       await release(config(`<conditionalFileInstalls><patterns>${[
         conditional('<fileDependency file="Active.esp" state="Active"/>', 'active.esp'),
         conditional('<fileDependency file="Inactive.esp" state="Inactive"/>', 'inactive.esp'),
         conditional('<fileDependency file="Inactive.esp" state="Active"/>', 'wrong.esp'),
         conditional('<fileDependency file="Gone.esp" state="Missing"/>', 'missing.esp'),
+        conditional('<fileDependency file="Later.esp" state="Missing"/>', 'no-file.esp'),
         conditional('<fileDependency file="F4SE/Plugins/Present.dll" state="Missing"/>', 'not-a-plugin.esp'),
         conditional('<fommDependency version="0.13.21"/>', 'fomm.esp'),
         conditional('<fommDependency version="0.13.22"/>', 'newer-fomm.esp'),
@@ -438,20 +439,10 @@ describe('the FOMOD installer', () => {
 
       await install([]);
 
-      expect(await filesLanded()).toEqual(['active.esp', 'fomm.esp', 'inactive.esp', 'missing.esp', 'not-a-plugin.esp']);
-    });
-
-    it('reads a plugin whose plugins.txt line names no file as missing, as MO2 reads it', async () => {
-      await release(NEEDS_LATER, ['f/n.esp']);
-
-      await expect(installing({ kind: 'choices', steps: choose(['Main', { Pick: ['Needs Later'] }]) }, FOMOD_ENGINE, LATER_LINED_NOT_RESTORED))
-        .rejects.toThrow('"Needs Later" cannot be picked.');
+      expect(await filesLanded()).toEqual(['active.esp', 'fomm.esp', 'inactive.esp', 'missing.esp', 'no-file.esp', 'not-a-plugin.esp']);
     });
 
     describe('a condition that reads what could not be read', () => {
-      const gated = (dependency: string, otherwise = 'NotUsable', before = ''): string =>
-        `<plugin name="Gated"><description/><files>${file('f/g.esp', 'g.esp')}</files><typeDescriptor><dependencyType><defaultType name="${otherwise}"/>`
-        + `<patterns>${before}<pattern><dependencies>${dependency}</dependencies><type name="Optional"/></pattern></patterns></dependencyType></typeDescriptor></plugin>`;
       const GAME_AT_INSTALL = config(`<conditionalFileInstalls><patterns>${conditional('<gameDependency version="1.10.163.0"/>', 'game.esp')}`
         + `${conditional('<gameDependency version="1.10.164.0"/>', 'newer.esp')}</patterns></conditionalFileInstalls>`);
       const GAME_IN_OPTION = config(steps(step('Start', group('Pick', 'SelectAny', gated('<gameDependency version="1.0"/>')))));
@@ -813,10 +804,10 @@ describe('the FOMOD installer', () => {
   });
 
   describe('a build\'s fomod step (source.md, Build, stories 24 to 26)', () => {
-    function running(choices: readonly FomodStepChoice[], { exclude = [], ignore = [], engine = FOMOD_ENGINE, stop, dialog, reinstall, files = WITH_PLUGINS }: {
-      exclude?: readonly string[]; ignore?: readonly string[]; engine?: FomodEngine; stop?: AbortSignal; dialog?: FomodDialog; reinstall?: ReinstallChoices; files?: Readonly<Record<string, string>>;
+    function running(choices: readonly FomodStepChoice[], { exclude = [], ignore = [], engine = FOMOD_ENGINE, stop, dialog, reinstall }: {
+      exclude?: readonly string[]; ignore?: readonly string[]; engine?: FomodEngine; stop?: AbortSignal; dialog?: FomodDialog; reinstall?: ReinstallChoices;
     } = {}): ReturnType<InstanceAdapter['runFomodIn']> {
-      const held = mo2InstanceHolding(files);
+      const held = mo2InstanceHolding(WITH_PLUGINS);
       instance = held.root;
       return adapterOver(held.root, { gameFolderSettingValue: join(held.root, 'game'), fomodEngine: engine }).runFomodIn(root, choices, { exclude, ignore, dialog, reinstall }, stop);
     }
@@ -886,11 +877,9 @@ describe('the FOMOD installer', () => {
     });
 
     it('reads a plugin whose mod the restore has not reached as its plugins.txt line holds it (Build, story 23; mo2.md, divergence 31)', async () => {
-      await release(NEEDS_LATER, ['f/n.esp']);
+      await release(config(steps(step('Main', group('Pick', 'SelectAny', gated('<fileDependency file="Later.esp" state="Active"/>'))))), ['f/g.esp']);
 
-      const answer = await running(choose(['Main', { Pick: ['Needs Later'] }]), { files: LATER_LINED_NOT_RESTORED });
-
-      expect(answer).toMatchObject({ landed: new Map([['n.esp', 'f/n.esp']]) });
+      expect(await running(choose(['Main', { Pick: ['Gated'] }]))).toMatchObject({ landed: new Map([['g.esp', 'f/g.esp']]) });
     });
 
     it('answers every group of each step it showed with the options it took, a group that takes all and a required option included, so the next build answers them (story 25)', async () => {
