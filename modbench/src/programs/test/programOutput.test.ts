@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, relative } from 'node:path';
 import { eventually } from '../../test/support/eventually';
@@ -75,6 +75,16 @@ describe('a program run into an output', () => {
     const next = await programs.input('Mod.active.json', 'listed');
 
     expect([unmarked, marked, await next.read()]).toEqual([false, true, false]);
+  });
+
+  onPosix.it('(Windows denies no look into a folder its owner made) answers why it could not look for the mark', async () => {
+    const outputs = join(aFolder(), 'outputs');
+    const handed = await programsIn(outputs).input('Mod.active.json', 'listed');
+    chmodSync(outputs, 0o000);
+    const read = await handed.read();
+    chmodSync(outputs, 0o700);
+
+    expect(read).toEqual({ why: expect.stringContaining('EACCES') as unknown });
   });
 
   it.each([

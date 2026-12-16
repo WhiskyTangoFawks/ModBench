@@ -102,6 +102,14 @@ describe('a command step', () => {
     expect([await build(STEP, ACTIVE), await build({ kind: 'command', program: 'zip', args: [] }, ACTIVE)]).toEqual([{ readRecords: true }, { readRecords: false }]);
   });
 
+  it('names why it stopped the build when whether its program read records could not be told', async () => {
+    const { programs } = programsEnding();
+    const unmarkable: Programs = { ...programs, input: async (name, text) => ({ ...await programs.input(name, text), read: () => Promise.resolve({ why: 'EACCES' }) }) };
+
+    expect(await commandSteps(unmarkable, claimed(5000)).stepRunnerOf(mod)(STEP, ACTIVE))
+      .toBe("The build stopped as its step 'python' ran, but whether it read records could not be told: EACCES.");
+  });
+
   it('puts the output of each command step of one build in one file, emptied for the next build', async () => {
     const { programs, outputs, runs } = programsEnding();
     const steps = commandSteps(programs, claimed(5000));

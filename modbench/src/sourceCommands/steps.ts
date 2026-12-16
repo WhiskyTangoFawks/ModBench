@@ -43,8 +43,10 @@ export function commandSteps(programs: Programs, mEdit: Pick<MEditClient, 'progr
     const outputIsIn = `its output is in '${output.file}'`;
     if ('stopped' in end) return `The build was stopped during its step '${program}'; ${outputIsIn}.`;
     const why = whyEnded(end);
-    // scripts/medit.py marks the file of the active plugins each time it sends them, as only a read of records does.
-    return why === undefined ? { readRecords: await listed.read() } : failedAt(program, `${why}; ${outputIsIn}`);
+    if (why !== undefined) return failedAt(program, `${why}; ${outputIsIn}`);
+    // scripts/medit.py marks the file of the active plugins at each read of records.
+    const read = await listed.read();
+    return typeof read === 'boolean' ? { readRecords: read } : failedAt(program, `ran, but whether it read records could not be told: ${read.why}`);
   };
   return {
     stepRunnerOf: (mod, stop) => {

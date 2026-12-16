@@ -29,10 +29,10 @@ export interface ProgramOutput {
 }
 
 /** A file handed to a program. `read`: whether a program has marked that it read it since, by a file beside it named
- *  as it is with `.read` added. */
+ *  as it is with `.read` added, or why that mark could not be looked for. */
 interface ProgramInput {
   readonly file: string;
-  readonly read: () => Promise<boolean>;
+  readonly read: () => Promise<boolean | { readonly why: string }>;
 }
 
 export interface Programs {
@@ -96,10 +96,7 @@ export function programsIn(folder: string): Programs {
       await writeFile(file, text);
       return {
         file,
-        read: () => access(mark).then(() => true, (err: unknown) => {
-          if (isAbsent(err)) return false;
-          throw err;
-        }),
+        read: () => access(mark).then(() => true, (err: unknown) => (isAbsent(err) ? false : { why: errorMessage(err) })),
       };
     },
   };

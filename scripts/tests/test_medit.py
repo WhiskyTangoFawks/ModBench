@@ -101,21 +101,24 @@ class InABuild(unittest.TestCase):
                 self.assertEqual(sent, [request])
 
     def test_marks_beside_the_active_plugins_file_that_it_read_records_and_a_script_that_reads_none_marks_nothing(self) -> None:
-        reads: list[tuple[str, Callable[[], object], object, bool]] = [
-            ('select', lambda: list(medit.select('SELECT 1')), lines({'end': True}), True),
-            ('compare', lambda: medit.compare([FORM_KEY]), [], True),
-            ('referenced_by', lambda: medit.referenced_by(FORM_KEY), [], True),
-            ('resolve', lambda: medit.resolve(PLUGIN.name), RESOLVED, False),
+        marked, unmarked = ['Mod.active.json', 'Mod.active.json.read'], ['Mod.active.json']
+        document = {'fileName': 'Recipe.json', 'text': json.dumps(RECIPE)}
+        reads: list[tuple[str, Callable[[], object], tuple[object, ...], list[str]]] = [
+            ('select', lambda: list(medit.select('SELECT 1')), (lines({'end': True}),), marked),
+            ('compare', lambda: medit.compare([FORM_KEY]), ([],), marked),
+            ('referenced_by', lambda: medit.referenced_by(FORM_KEY), ([],), marked),
+            ('read', lambda: medit.read(PLUGIN.name, FORM_KEY), (RESOLVED, document), marked),
+            ('resolve', lambda: medit.resolve(PLUGIN.name), (RESOLVED,), unmarked),
         ]
-        for name, read, reply, marked in reads:
+        for name, read, replies, held in reads:
             with (
                     self.subTest(name), tempfile.TemporaryDirectory() as folder,
                     mock.patch.dict(os.environ, {'MEDIT_BUILD_ACTIVE_PLUGINS': os.path.join(folder, 'Mod.active.json')}),
-                    medit_answering(reply)):
+                    medit_answering(*replies)):
                 with open(os.environ['MEDIT_BUILD_ACTIVE_PLUGINS'], 'w', encoding='utf-8') as file:
                     json.dump([], file)
                 read()
-                self.assertEqual(sorted(os.listdir(folder)), ['Mod.active.json', *(['Mod.active.json.read'] if marked else [])])
+                self.assertEqual(sorted(os.listdir(folder)), held)
 
 
 class Resolve(unittest.TestCase):

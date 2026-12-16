@@ -6,7 +6,7 @@ import type { SentLoadOrder } from './whyNotIndexed';
 
 // A place in the load order, of a plugin name, as a build sees it: the active plugin there, if one, and the plugin the
 // build reads there, if one.
-interface Place { readonly name: string; readonly live?: PluginAddress; readonly read?: PluginAddress }
+interface Place { readonly name: string; readonly active?: PluginAddress; readonly read?: PluginAddress }
 
 /** source.md, Build, story 23: `active` as `mod` reads it at its place in mod order. A plugin of an origin later in mod
  *  order, Overwrite's included, gives way to its name's copy of the latest enabled mod at or before `mod`, else the game
@@ -26,8 +26,8 @@ export async function unreadBeforeMade(
   const places = await placesInBuild(adapter, loadOrder, mod, made);
   const isMade = (read: PluginAddress | undefined): boolean => read !== undefined && made.some((plugin) => samePluginAddress(plugin, read));
   const last = places.findLastIndex(({ read }) => isMade(read));
-  return places.slice(0, Math.max(last, 0)).flatMap(({ live, read }) =>
-    (live === undefined || isMade(read) || (read !== undefined && samePluginAddress(live, read)) ? [] : [live]));
+  return places.slice(0, Math.max(last, 0)).flatMap(({ active, read }) =>
+    (active === undefined || isMade(read) || (read !== undefined && samePluginAddress(active, read)) ? [] : [active]));
 }
 
 async function placesInBuild(
@@ -51,7 +51,7 @@ async function placesInBuild(
   };
   const places: Place[] = active.map((plugin) => {
     const built = compiled.find(({ name }) => sameName(name, plugin.name));
-    return { name: plugin.name, live: plugin, read: built !== undefined && enabled ? { name: built.name, origin: built.origin } : read(plugin) };
+    return { name: plugin.name, active: plugin, read: built !== undefined && enabled ? { name: built.name, origin: built.origin } : read(plugin) };
   });
   // A plugin the game loads with no line has no line's place, and loads first.
   const lineOf = (name: string): number => enabledLines.findIndex((line) => sameName(line, name));

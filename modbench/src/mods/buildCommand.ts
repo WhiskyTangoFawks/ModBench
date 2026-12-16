@@ -10,7 +10,8 @@ import type { Reporter } from '../ports/reporter';
 import type { ItemRefusal } from '../ports/selectionOutcome';
 import type { SourceBuildOutcome as BuildOutcome } from '../sourceCommands/buildSourceMod';
 import type { SourceCommands } from '../sourceCommands/sourceCommands';
-import { pluginRowName } from '../wire/pluginAddress';
+import { OVERWRITE_ORIGIN, pluginRowName } from '../wire/pluginAddress';
+import { OVERWRITE_LABEL } from '../instanceLoader/fileConflictIndex';
 import { givenByAgent, targetsOf, viewOf, type ModsGiven } from './sourceGestureTargets';
 import { MODS_KEY_ARGS } from './gestureEntry';
 
@@ -152,9 +153,12 @@ function builtOverIgnored(outcome: BuildOutcome): PartialFailure[] {
 
 // source.md, Build, story 27.
 function builtOverUnread(outcome: BuildOutcome): PartialFailure[] {
-  return outcome.landed.flatMap(({ mod, winsOverUnread = [] }) => winsOverUnread.map((plugin) => ({
-    message: `A plugin "${mod}" made wins over "${pluginRowName(plugin)}", which its Modbench script did not read.`, detail: pluginRowName(plugin), severity: 'warning' as const,
-  })));
+  return outcome.landed.flatMap(({ mod, winsOverUnread = [] }) => winsOverUnread.map(({ name, origin }) => {
+    const holder = origin === OVERWRITE_ORIGIN ? OVERWRITE_LABEL : origin;
+    return {
+      message: `"${mod}" built a plugin that wins over "${name}" of "${holder}", which its Modbench script did not read.`, detail: `${name} (${holder})`, severity: 'warning' as const,
+    };
+  }));
 }
 
 // A clone elsewhere fetches the commit the manifest names from the remote.

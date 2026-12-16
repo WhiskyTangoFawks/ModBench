@@ -238,7 +238,7 @@ async function builtByItsSteps(deps: BuildDeps, mod: SourceModToBuild, pass: Bui
   let choices: readonly StepChoice[] | undefined;
   const ran = (failure?: string): Ran => ({ outcome, made, ...choices === undefined ? {} : { choices }, ...failure === undefined ? {} : { failure } });
   const runStep = deps.steps.stepRunnerOf(mod, pass.signal);
-  let readRecordsOf: SentLoadOrder | undefined;
+  let loadOrderRead: SentLoadOrder | undefined;
   for (const [at, step] of mod.buildFile.steps.entries()) {
     if (pass.signal?.aborted) return ran(`The build was stopped before its step ${at + 1}.`);
     if (step.kind === 'command') {
@@ -250,7 +250,7 @@ async function builtByItsSteps(deps: BuildDeps, mod: SourceModToBuild, pass: Bui
       if (typeof end === 'string') return ran(end);
       const why = isRefused(unread) ? `mEdit refused its read-back: ${unread.message}` : unread;
       if (why !== undefined) return ran(stoppedAt(at, why));
-      if (end.readRecords) readRecordsOf = loadOrder;
+      if (end.readRecords) loadOrderRead = loadOrder;
       continue;
     }
     if (step.kind === 'fomod') {
@@ -275,12 +275,12 @@ async function builtByItsSteps(deps: BuildDeps, mod: SourceModToBuild, pass: Bui
     const stopped = whyStoppedAfter(built, at);
     if (stopped !== undefined) return ran(stopped);
   }
-  if (readRecordsOf !== undefined) outcome = await withUnread(deps, mod, outcome, readRecordsOf, made);
+  if (loadOrderRead !== undefined) outcome = await warnedOfUnread(deps, mod, outcome, loadOrderRead, made);
   return ran();
 }
 
 // source.md, Build, story 27.
-async function withUnread(deps: BuildDeps, mod: SourceModToBuild, outcome: ModBuilt, loadOrder: SentLoadOrder, made: ReadonlyMap<string, Made>): Promise<ModBuilt> {
+async function warnedOfUnread(deps: BuildDeps, mod: SourceModToBuild, outcome: ModBuilt, loadOrder: SentLoadOrder, made: ReadonlyMap<string, Made>): Promise<ModBuilt> {
   const plugins = [...made.keys()].filter(isPluginAtRoot).map((name) => ({ name, origin: mod.name }));
   const unread = await unreadBeforeMade(deps.adapter, loadOrder, mod.name, plugins);
   return unread.length === 0 ? outcome : { ...outcome, winsOverUnread: unread };

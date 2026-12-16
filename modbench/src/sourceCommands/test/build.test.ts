@@ -959,12 +959,14 @@ describe('build over an instance on disk', () => {
     const LATER = { name: 'Later.esp', origin: 'Later' };
     const BASE = { name: 'Base.esm', origin: 'Data/' };
     const PATCH = { name: 'Patch.esp', origin: 'Mod' };
-    const builtBy = async (reads: boolean, active: readonly PluginAddress[] = [BASE, LATER, PATCH], plugins: readonly PluginAddress[] = []) => {
+    const builtBy = async (
+      reads: boolean, active: readonly PluginAddress[] = [BASE, LATER, PATCH], plugins: readonly PluginAddress[] = [], enabledLines = active.map(({ name }) => name),
+    ) => {
       const { client, adapter } = await aSourceMod(WITH_STEP);
       await put('profiles/Default/modlist.txt', '+Later\r\n+Mod\r\n');
       await put('mods/Later/Later.esp', 'later');
       client.claimedPort(5000);
-      const loadOrderSnapshot = () => ({ plugins: [...active, ...plugins], active, enabledLines: active.map(({ name }) => name) });
+      const loadOrderSnapshot = () => ({ plugins: [...active, ...plugins], active, enabledLines });
       return sourceCommands({ client, adapter, saveUnsaved: () => Promise.resolve([]), loadOrderSnapshot, steps: commandSteps(patching(reads), client), trash: NO_TRASH }).build(['Mod']);
     };
 
@@ -991,6 +993,13 @@ describe('build over an instance on disk', () => {
       assert(!isRefused(outcome));
 
       expect(outcome.landed[0]?.winsOverUnread ?? []).toEqual(unread);
+    });
+
+    it('warns of no plugin a later line enables, where the plugin it makes is not yet active but its line is enabled', async () => {
+      const outcome = await builtBy(true, [BASE, LATER, OVER], [], ['Later.esp', 'Patch.esp', 'Over.esp']);
+      assert(!isRefused(outcome));
+
+      expect(outcome.landed[0]?.winsOverUnread).toEqual([LATER]);
     });
   });
 
