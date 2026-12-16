@@ -11,6 +11,7 @@ import type { ItemRefusal } from '../ports/selectionOutcome';
 import type { SourceBuildOutcome as BuildOutcome } from '../sourceCommands/buildSourceMod';
 import type { SourceCommands } from '../sourceCommands/sourceCommands';
 import { pluginRowName } from '../wire/pluginAddress';
+import { pluginOriginName } from '../instanceLoader/pluginStanding';
 import { givenByAgent, targetsOf, viewOf, type ModsGiven } from './sourceGestureTargets';
 import { MODS_KEY_ARGS } from './gestureEntry';
 
@@ -126,7 +127,7 @@ export const buildFailures = (outcome: BuildOutcome): PartialFailure[] => [...un
 
 /** What a landed build says and the build still succeeded. */
 export const buildWarnings = (outcome: BuildOutcome): PartialFailure[] =>
-  [...builtUncommitted(outcome), ...builtUnpushed(outcome), ...builtOverIgnored(outcome)];
+  [...builtUncommitted(outcome), ...builtUnpushed(outcome), ...builtOverIgnored(outcome), ...builtOverUnread(outcome)];
 
 // source.md, Build, story 10: a mod whose build did not finish is named with why; its folder is as it was.
 function unfinishedBuilds(outcome: BuildOutcome): PartialFailure[] {
@@ -148,6 +149,16 @@ function builtOverIgnored(outcome: BuildOutcome): PartialFailure[] {
   return outcome.landed.flatMap(({ mod, ignored = [] }) => ignored.map((path) => ({
     message: `Left "${path}" in "${mod}" unwritten, as its manifest ignores it.`, detail: path, severity: 'warning' as const,
   })));
+}
+
+// source.md, Build, story 27.
+function builtOverUnread(outcome: BuildOutcome): PartialFailure[] {
+  return outcome.landed.flatMap(({ mod, winsOverUnread = [] }) => winsOverUnread.map(({ name, origin }) => {
+    const holder = pluginOriginName(origin);
+    return {
+      message: `"${mod}" built a plugin that wins over "${name}" of "${holder}", which its Modbench script did not read.`, detail: `${name} (${holder})`, severity: 'warning' as const,
+    };
+  }));
 }
 
 // A clone elsewhere fetches the commit the manifest names from the remote.

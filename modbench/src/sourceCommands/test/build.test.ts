@@ -33,7 +33,7 @@ import { onDisk, pathsIn, put, readManifest, REPOSITORY } from './onDiskScene';
 import { onPosix, onWindows } from '../../test/support/platform';
 import { trashFake, NO_TRASH } from '../../test/support/trashFake';
 import type { MoveToTrash } from '../../ports/trash';
-import type { InstanceAdapter } from '../../instanceAdapter/instanceAdapter';
+import type { InstanceAdapter, ModlistEntry } from '../../instanceAdapter/instanceAdapter';
 import { pickAOrB } from '../../test/support/fomodConfig';
 import { pagePicking } from '../../test/support/fomodPage';
 
@@ -234,23 +234,39 @@ describe('sourceCommands build, in mod order', () => {
     };
     const A_DISABLED = ORDER.map((entry) => ({ ...entry, enabled: entry.name !== 'ModA' }));
 
-    const builtWith = async (mod: 'ModA' | 'ModB', order: typeof ORDER | typeof A_DISABLED, active: readonly PluginAddress[], enabledLines: readonly string[]) => {
+    const builtWith = async (
+      mod: 'ModA' | 'ModB', order: readonly ModlistEntry[], active: readonly PluginAddress[], enabledLines: readonly string[], plugins: readonly PluginAddress[] = [],
+    ) => {
       await writeBuildFile(folders.sources[mod], buildFileOf({ steps: [PATCH, COMPILE, PATCH] }));
       const steps = recordingSteps();
       const adapter = fakeInstanceAdapter(readingFixture({ mods: [...order], modFolders: modFoldersIn(join(folders.root, 'mods'), 'ModA'), sourceModFolders: repositoriesOf(folders.sources) })).adapter;
-      await sourceCommands({ client: compilingAEsp(), adapter, saveUnsaved: savedAll, loadOrderSnapshot: () => ({ plugins: [], active, enabledLines }), steps, trash: NO_TRASH }).build([mod]);
+      await sourceCommands({ client: compilingAEsp(), adapter, saveUnsaved: savedAll, loadOrderSnapshot: () => ({ plugins, active, enabledLines }), steps, trash: NO_TRASH }).build([mod]);
       return steps.runs.map((run) => run.active);
     };
 
+    const LOSING = [...ORDER, { kind: 'mod', name: 'ModC', enabled: true }, { kind: 'mod', name: 'ModD', enabled: true }] as const;
+    const disabling = (mod: string) => LOSING.map((entry) => ({ ...entry, enabled: entry.name !== mod }));
+    const X = (origin: string) => ({ name: 'X.esp', origin });
+    const D = { name: 'D.esp', origin: 'ModD' };
+
     it.each([
-      ['its mod wins over the mod that ships it', 'ModA', ORDER, [BASE, { name: 'A.esp', origin: 'ModB' }], [BASE, { name: 'A.esp', origin: 'ModA' }]],
-      ['its mod wins over the game folder', 'ModA', ORDER, [BASE, { name: 'A.esp', origin: 'Data/' }], [BASE, { name: 'A.esp', origin: 'ModA' }]],
-      ['a mod wins over its mod', 'ModB', ORDER, [BASE, { name: 'A.esp', origin: 'ModA' }], [BASE, { name: 'A.esp', origin: 'ModA' }]],
-      ['Overwrite wins over its mod', 'ModA', ORDER, [BASE, { name: 'A.esp', origin: 'overwrite/' }], [BASE, { name: 'A.esp', origin: 'overwrite/' }]],
-      ['the load order holds no plugin of its name', 'ModA', ORDER, [BASE], [BASE]],
-      ['mod order disables its mod', 'ModA', A_DISABLED, [BASE, { name: 'A.esp', origin: 'Data/' }], [BASE, { name: 'A.esp', origin: 'Data/' }]],
-    ] as const)('in which a plugin an earlier step compiled takes the place of its name\'s in the load order only where its mod wins that name: %s', async (_case, mod, order, live, read) => {
-      expect(await builtWith(mod, order, live, [])).toEqual([live, read]);
+      ['a later mod\'s copy gives way, at its place, to the latest enabled mod\'s at or before the mod', LOSING, [BASE, X('ModA'), D], [X('ModA'), X('ModC'), X('ModD'), X('Data/')], [BASE, X('ModC'), D]],
+      ['a later mod\'s plugin drops out where mod order disables the mod', disabling('ModB'), [BASE, X('ModA'), D], [X('ModA')], [BASE, D]],
+      ['every listed mod is later where mod order does not list the mod', LOSING.filter(({ name }) => name !== 'ModB'), [BASE, X('ModA'), D], [X('ModA'), X('ModC'), X('Data/')], [BASE, X('Data/')]],
+      ['a later mod\'s copy gives way to the game folder\'s where no enabled mod at or before the mod holds one', disabling('ModC'), [BASE, X('ModA'), D], [X('ModA'), X('ModC'), X('Data/')], [BASE, X('Data/'), D]],
+    ] as const)('in which no mod later in mod order is read: %s (source.md, Build, story 23)', async (_case, order, live, plugins, read) => {
+      expect((await builtWith('ModB', order, live, [], plugins))[0]).toEqual(read);
+    });
+
+    it.each([
+      ['an earlier mod ships its name', 'ModA', ORDER, [BASE, { name: 'A.esp', origin: 'ModB' }], [BASE, { name: 'A.esp', origin: 'ModB' }], [BASE, { name: 'A.esp', origin: 'ModA' }]],
+      ['the game folder ships its name', 'ModA', ORDER, [BASE, { name: 'A.esp', origin: 'Data/' }], [BASE, { name: 'A.esp', origin: 'Data/' }], [BASE, { name: 'A.esp', origin: 'ModA' }]],
+      ['a later mod ships its name', 'ModB', ORDER, [BASE, { name: 'A.esp', origin: 'ModA' }], [BASE], [BASE, { name: 'A.esp', origin: 'ModB' }]],
+      ['Overwrite ships its name', 'ModA', ORDER, [BASE, { name: 'A.esp', origin: 'overwrite/' }], [BASE], [BASE, { name: 'A.esp', origin: 'ModA' }]],
+      ['the load order holds no plugin of its name', 'ModA', ORDER, [BASE], [BASE], [BASE]],
+      ['mod order disables its mod', 'ModA', A_DISABLED, [BASE, { name: 'A.esp', origin: 'Data/' }], [BASE, { name: 'A.esp', origin: 'Data/' }], [BASE, { name: 'A.esp', origin: 'Data/' }]],
+    ] as const)('in which a plugin an earlier step compiled takes the place of its name\'s in the load order where its mod is enabled: %s', async (_case, mod, order, live, before, after) => {
+      expect(await builtWith(mod, order, live, [])).toEqual([before, after]);
     });
 
     const C = { name: 'C.esp', origin: 'ModC' };
@@ -919,19 +935,56 @@ describe('build over an instance on disk', () => {
     expect(await status()).toMatchObject({ differing: [], namedByNoLine: [], gone: [] });
   });
 
-  it('puts in the mod folder a generated patch plugin its command step\'s Modbench script makes of the mod, as mEdit makes it in the folder the step\'s environment names (source.md, Build, stories 10, 11 and 13; scripts.md, Writing, story 7)', async () => {
-    const makingAPatch: Programs = { input: (name) => Promise.resolve(name), output: (name) => Promise.resolve({ file: `/logs/${name}.log`, run: async ({ variables }) => {
+  const patcherMakingPatchEsp = (readsRecords: boolean): Programs => ({
+    input: (name) => Promise.resolve({ file: name, read: () => Promise.resolve(readsRecords) }),
+    output: (name) => Promise.resolve({ file: `/logs/${name}.log`, run: async ({ variables }) => {
       const { MEDIT_BUILD_MOD: mod, MEDIT_BUILD_FOLDER: folder } = variables({});
       await putIn(mod === 'Mod' && folder !== undefined ? folder : modFolder(), 'Patch.esp', 'patch');
       return { exitCode: 0 };
-    } }) };
+    } }),
+  });
+
+  it('puts in the mod folder a generated patch plugin its command step\'s Modbench script makes of the mod, as mEdit makes it in the folder the step\'s environment names (source.md, Build, stories 10, 11 and 13; scripts.md, Writing, story 7)', async () => {
     const { build, recorded } = await aSourceMod(WITH_STEP, MADE, undefined, (client) => {
       client.claimedPort(5000);
-      return commandSteps(makingAPatch, client);
+      return commandSteps(patcherMakingPatchEsp(false), client);
     });
 
     expect([await build(), (await textsBelow(modFolder()))['Patch.esp'], (await recorded())?.files.get('Patch.esp')])
       .toEqual([{ landed: [landedOf('Mod')], refused: [] }, 'patch', null]);
+  });
+
+  describe('whose Modbench script reads records, where a plugin of a mod later in mod order is earlier in plugin order than the patch plugin it makes', () => {
+    const LATER = { name: 'Later.esp', origin: 'Later' };
+    const BASE = { name: 'Base.esm', origin: 'Data/' };
+    const PATCH = { name: 'Patch.esp', origin: 'Mod' };
+    const builtBy = async (
+      reads: boolean, active: readonly PluginAddress[] = [BASE, LATER, PATCH], plugins: readonly PluginAddress[] = [], enabledLines = active.map(({ name }) => name),
+    ) => {
+      const { client, adapter } = await aSourceMod(WITH_STEP);
+      await put('profiles/Default/modlist.txt', '+Later\r\n+Mod\r\n');
+      await put('mods/Later/Later.esp', 'later');
+      client.claimedPort(5000);
+      const loadOrderSnapshot = () => ({ plugins: [...active, ...plugins], active, enabledLines });
+      return sourceCommands({ client, adapter, saveUnsaved: () => Promise.resolve([]), loadOrderSnapshot, steps: commandSteps(patcherMakingPatchEsp(reads), client), trash: NO_TRASH }).build(['Mod']);
+    };
+
+    const OVER = { name: 'Over.esp', origin: 'overwrite/' };
+    const X_LATER = { name: 'X.esp', origin: 'Later' };
+
+    it.each<{ case: string; active: readonly PluginAddress[]; unread?: readonly PluginAddress[]; reads?: boolean; plugins?: readonly PluginAddress[]; lines?: string[] }>([
+      { case: 'that plugin and the mod that holds it (source.md, Build, story 27)', active: [BASE, LATER, PATCH], unread: [LATER] },
+      { case: 'nothing where its steps read no records', reads: false, active: [BASE, LATER, PATCH] },
+      { case: 'Overwrite\'s plugin earlier than it, naming Overwrite', active: [BASE, OVER, PATCH], unread: [OVER] },
+      { case: 'a later mod\'s copy that gives way to the game folder\'s', active: [BASE, X_LATER, PATCH], plugins: [{ name: 'X.esp', origin: 'Data/' }], unread: [X_LATER] },
+      { case: 'no plugin later in plugin order than it', active: [BASE, PATCH, LATER] },
+      { case: 'no earlier plugin of its own mod', active: [BASE, { name: 'Old.esp', origin: 'Mod' }, PATCH] },
+      { case: 'no plugin whose place a plugin it makes takes', active: [BASE, { name: 'Mod.esp', origin: 'Data/' }, LATER, PATCH], unread: [LATER] },
+      { case: 'nothing where the plugin it makes is not active', active: [BASE, LATER, OVER] },
+      { case: 'no plugin a later line enables, where the plugin it makes is not yet active but its line is enabled', active: [BASE, LATER, OVER], lines: ['Later.esp', 'Patch.esp', 'Over.esp'], unread: [LATER] },
+    ])('lands, warning of $case', async ({ reads = true, active, plugins, lines, unread }) => {
+      expect(await builtBy(reads, active, plugins, lines)).toEqual({ landed: [{ ...landedOf('Mod'), winsOverUnread: unread }], refused: [] });
+    });
   });
 
   it('records by its path alone a file a command step changes, though a step before it made the file with its bytes (source.md, Build, story 3)', async () => {

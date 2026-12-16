@@ -100,6 +100,27 @@ class InABuild(unittest.TestCase):
                     read()
                 self.assertEqual(sent, [request])
 
+    def test_marks_beside_the_active_plugins_file_that_it_read_records_and_a_script_that_reads_none_marks_nothing(self) -> None:
+        marked, unmarked = ['Mod.active.json', 'Mod.active.json.read'], ['Mod.active.json']
+        document = {'fileName': 'Recipe.json', 'text': json.dumps(RECIPE)}
+        reads: list[tuple[str, Callable[[], object], tuple[object, ...], list[str]]] = [
+            ('select', lambda: list(medit.select('SELECT 1')), (lines({'end': True}),), marked),
+            ('compare', lambda: medit.compare([FORM_KEY]), ([],), marked),
+            ('referenced_by', lambda: medit.referenced_by(FORM_KEY), ([],), marked),
+            ('read', lambda: medit.read(PLUGIN.name, FORM_KEY), (RESOLVED, document), marked),
+            ('copy', lambda: medit.copy(PLUGIN.name, FORM_KEY, PLUGIN.name), (RESOLVED, RESOLVED, {'formKey': FORM_KEY}), marked),
+            ('resolve', lambda: medit.resolve(PLUGIN.name), (RESOLVED,), unmarked),
+        ]
+        for name, read, replies, held in reads:
+            with (
+                    self.subTest(name), tempfile.TemporaryDirectory() as folder,
+                    mock.patch.dict(os.environ, {'MEDIT_BUILD_ACTIVE_PLUGINS': os.path.join(folder, 'Mod.active.json')}),
+                    medit_answering(*replies)):
+                with open(os.environ['MEDIT_BUILD_ACTIVE_PLUGINS'], 'w', encoding='utf-8') as file:
+                    json.dump([], file)
+                read()
+                self.assertEqual(sorted(os.listdir(folder)), held)
+
 
 class Resolve(unittest.TestCase):
     def test_sends_each_name_with_the_origin_given_and_answers_each_as_a_plugin_or_a_record(self) -> None:
