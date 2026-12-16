@@ -646,26 +646,30 @@ internal sealed class RecordQueries(
     public Answer<SelectedRows, IndexRefused> SelectRows(string sql, IReadOnlyList<PluginAddress>? active, CancellationToken cancel) =>
         _answer.Flat(() => SelectedRows.Selected(_index, sql, active, _answer, cancel));
 
-    public Answer<IReadOnlyList<NamedObject>, IndexRefused> ResolveNames(IReadOnlyList<NameQuery> names, CancellationToken cancel) =>
+    public Answer<IReadOnlyList<NamedObject>, IndexRefused> ResolveNames(
+        IReadOnlyList<NameQuery> names, IReadOnlyList<PluginAddress>? active, CancellationToken cancel) =>
         _answer.Flat<IReadOnlyList<NamedObject>>(() =>
         {
             using var reads = _index.RequireWholeSetReads(cancel, inOneSnapshot: true);
             var snapshot = WithPluginSource();
-            var matches = names.Select(query => (Query: query, Matches: NamedBy(query, snapshot, reads))).ToList();
+            var matches = names.Select(query => (Query: query, Matches: NamedBy(query, snapshot, reads, active))).ToList();
             var unresolved = matches.Where(m => m.Matches.Count != 1).ToList();
             if (unresolved.Count > 0)
                 return new IndexRefused(IndexRefusal.NameRefused, string.Join(" ", unresolved.Select(m => Unresolved(m.Query, m.Matches))));
             return matches.Select(m => m.Matches[0]).ToList();
         });
 
-    private static List<NamedObject> NamedBy(NameQuery query, LoadOrderSnapshot snapshot, RelationReads reads)
+    private static List<NamedObject> NamedBy(
+        NameQuery query, LoadOrderSnapshot snapshot, RelationReads reads, IReadOnlyList<PluginAddress>? active)
     {
+        var listed = active?.ToHashSet(PluginAddress.Comparer);
         var plugins = snapshot.Plugins
             .Where(p => string.Equals(p.Name, query.Name, StringComparison.OrdinalIgnoreCase)
-                && (query.Origin is null || string.Equals(p.Origin, query.Origin, StringComparison.OrdinalIgnoreCase)))
+                && (query.Origin is null || string.Equals(p.Origin, query.Origin, StringComparison.OrdinalIgnoreCase))
+                && (listed is null || listed.Contains(p.Key)))
             .Select(p => new NamedObject(p.Key, null, null));
         var records = query.Origin is null
-            ? reads.RecordsNamed(query.Name).Select(r => new NamedObject(null, r.FormKey, r.EditorId))
+            ? reads.RecordsNamed(query.Name, active).Select(r => new NamedObject(null, r.FormKey, r.EditorId))
             : [];
         return [.. plugins, .. records];
     }

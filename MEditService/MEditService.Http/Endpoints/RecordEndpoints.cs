@@ -68,7 +68,8 @@ internal static class RecordEndpoints
             {
                 logger.LogInformation("Received ResolveNames for {Count} names", request.Names.Count);
             }
-            return EndpointMapping.Ok(svc.ResolveNames(request.Names, cancel));
+            if (NamedTwice(request.Active) is { } twice) return twice;
+            return EndpointMapping.Ok(svc.ResolveNames(request.Names, request.Active, cancel));
         })
         .WithName("ResolveNames")
         .WithTags("Records")
@@ -606,7 +607,7 @@ internal sealed record ScriptRenameRequest(string Name, string NewName);
 /// <summary>A document's text, the absolute path of its file when it is one, and the offset whose names are asked.</summary>
 internal sealed record PluginSourceNamesRequest(string Text, string? Path = null, int? At = null);
 
-internal sealed record ResolveNamesRequest(IReadOnlyList<NameQuery> Names);
+internal sealed record ResolveNamesRequest(IReadOnlyList<NameQuery> Names, IReadOnlyList<PluginAddress>? Active = null);
 
 // One edit on one plugin's copy, as the one envelope (ADR-0005). Value is a raw
 // JsonElement: a value is whatever its schema says, so typing it here would re-declare the

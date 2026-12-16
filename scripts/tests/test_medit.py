@@ -88,6 +88,8 @@ class InABuild(unittest.TestCase):
              Sent('POST', '/records/copy-states', {'formKeys': [FORM_KEY], 'active': active})),
             ('referenced_by', lambda: medit.referenced_by(FORM_KEY), [],
              Sent('POST', f'/records/{QUOTED_FORM_KEY}/references-in-active-or-compiled-plugins', {'active': active})),
+            ('resolve', lambda: medit.resolve(PLUGIN.name), RESOLVED,
+             Sent('POST', '/names/resolve', {'names': [{'name': PLUGIN.name}], 'active': active})),
         ]
         with tempfile.TemporaryDirectory() as folder:
             listed = os.path.join(folder, 'active.json')
