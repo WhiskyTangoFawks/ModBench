@@ -9,7 +9,7 @@ Each story cites what decides it. A story that cites nothing is owned here.
 As a user, I want:
 
 1. The instance folder to be the repository, so a change I make in the mod manager or in Modbench is a working-tree change in Source Control. Cites: ADR-0022
-2. The repository to hold what a clone needs to rebuild and publish my modlist, in a mod manager and a game I set up myself. What Modbench writes for this machine alone stays out of it, since no clone has this machine, and that state follows the folders it names as they change. Cites: ADR-0022; ADR-0024; ADR-0003; Minimal by default; Respect the user
+2. The repository to hold what a clone needs to rebuild my modlist, in a mod manager and a game I set up myself. What Modbench writes for this machine alone stays out of it, since no clone has this machine, and that state follows the folders it names as they change. Cites: ADR-0022; ADR-0003; Minimal by default; Respect the user
 3. A clone that runs with no edit on any machine, Windows or Linux. Modbench makes the paths in the files the repository holds by default portable, with no step of mine. Cites: Windows and Linux alike
 4. Commit, diff, history, branches and merge to be VS Code's. Modbench adds no gesture for them. Cites: Existing tools
 5. A push never to publish a modlist a clone cannot fetch. Cites: Never silently wrong
@@ -18,7 +18,7 @@ As a user, I want:
 
 ## The manifest
 
-A mod's installation files are the downloaded files the mod was installed from, and for a built mod, the one it is published as. As a user, I want:
+A mod's installation files are the downloaded files the mod was installed from. As a user, I want:
 
 1. The manifest to be a record that restores its folder's contents from its packages, on any machine. Cites: ADR-0022
 2. A change to my modlist to read in a git diff as the change I made, so I review and merge it as source. Cites: Existing tools
@@ -43,7 +43,7 @@ As a user, I want:
 3. Status to cost only what changed since Modbench last read it on this machine, and a clone to read a file as differing only when its bytes do. Cites: ADR-0003
 4. The Mods view's badge to count the mods that say differs or no manifest. Cites: VS Code's view badge
 5. A file a clone cannot rebuild to say why: a package holds a file of its name with other bytes, or no package holds its bytes. Cites: Never silently wrong
-6. A mod made from more than one package as Information in the Problems panel. It names the packages, says that an upgrade replaces the files of every one, and points at version in git. Cites: mods.md, What install does, story 3; Respect the user
+6. A mod whose manifest names more than one package as Information in the Problems panel. It names the packages, says that an upgrade replaces the files of every one, and points at version in git. Cites: mods.md, What install does, story 3; Respect the user
 7. An installation file the mod manager names that is missing or unreadable as a Warning in the Problems panel, naming the file and which of the two. Modbench never repairs the name. Cites: common, Reporting; Never silently wrong; Respect the user
 8. A file whose manifest changes how the game loads it not to read as differing when that change is its only difference. Cites: ADR-0022
 
