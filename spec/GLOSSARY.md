@@ -245,7 +245,7 @@ The folder the user picks for a deployment's files.
 Avoid: deploy folder, output folder, staging folder (that is Vortex's mod store)
 
 # Package
-What a folder is made from: an installation file, the game folder, or a mod source at a commit. The installation file a built mod is published as is one of its packages too.
+What a folder is made from: an installation file, the game folder, or a mod source at a commit.
 
 Avoid: source (that is source code), archive (that is a BA2 or BSA), provider
 
@@ -255,7 +255,7 @@ Where a package is fetched from: a site such as Nexus, a store such as Steam, or
 Avoid: repository (MO2's word for a host), source
 
 # Manifest
-The one file recording what a folder holds: its packages, each package's host when it has one, and each of its files. Like a lockfile.
+The one file recording what a folder holds: the packages it is made from, each package's host when it has one, and each of its files. Like a lockfile.
 
 Avoid: record (a plugin's unit of data), recipe, directives, build file (that builds a mod from its mod source)
 

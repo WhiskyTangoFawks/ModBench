@@ -8,7 +8,7 @@
       "const": 1
     },
     "packages": {
-      "description": "The packages the folder's files come from, and the installation file a built mod is published as.",
+      "description": "The packages the folder's files come from.",
       "type": "array",
       "items": { "$ref": "#/$defs/package" },
       "contains": { "$ref": "#/$defs/gameFolder" },
@@ -85,13 +85,7 @@
   },
   "then": {
     "properties": {
-      "packages": {
-        "type": "array",
-        "items": { "anyOf": [{ "$ref": "#/$defs/repository" }, { "$ref": "#/$defs/installationFile" }] },
-        "maxItems": 2,
-        "contains": { "$ref": "#/$defs/repository" },
-        "maxContains": 1
-      },
+      "packages": { "type": "array", "maxItems": 1 },
       "flags": false
     }
   },
@@ -123,7 +117,7 @@
       ]
     },
     "installationFile": {
-      "description": "A downloaded file the folder's files come from, or that a built mod is published as.",
+      "description": "A downloaded file the folder's files come from.",
       "type": "object",
       "properties": {
         "kind": { "description": "The package's kind.", "const": "installationFile" },
