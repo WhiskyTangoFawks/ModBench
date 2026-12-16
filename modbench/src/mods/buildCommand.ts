@@ -126,7 +126,7 @@ export const buildFailures = (outcome: BuildOutcome): PartialFailure[] => [...un
 
 /** What a landed build says and the build still succeeded. */
 export const buildWarnings = (outcome: BuildOutcome): PartialFailure[] =>
-  [...builtUncommitted(outcome), ...builtUnpushed(outcome), ...builtOverIgnored(outcome)];
+  [...builtUncommitted(outcome), ...builtUnpushed(outcome), ...builtOverIgnored(outcome), ...builtOverUnread(outcome)];
 
 // source.md, Build, story 10: a mod whose build did not finish is named with why; its folder is as it was.
 function unfinishedBuilds(outcome: BuildOutcome): PartialFailure[] {
@@ -147,6 +147,13 @@ function builtUncommitted(outcome: BuildOutcome): PartialFailure[] {
 function builtOverIgnored(outcome: BuildOutcome): PartialFailure[] {
   return outcome.landed.flatMap(({ mod, ignored = [] }) => ignored.map((path) => ({
     message: `Left "${path}" in "${mod}" unwritten, as its manifest ignores it.`, detail: path, severity: 'warning' as const,
+  })));
+}
+
+// source.md, Build, story 27.
+function builtOverUnread(outcome: BuildOutcome): PartialFailure[] {
+  return outcome.landed.flatMap(({ mod, winsOverUnread = [] }) => winsOverUnread.map((plugin) => ({
+    message: `A plugin "${mod}" made wins over "${pluginRowName(plugin)}", which its Modbench script did not read.`, detail: pluginRowName(plugin), severity: 'warning' as const,
   })));
 }
 

@@ -1,8 +1,9 @@
 import { createWriteStream } from 'node:fs';
-import { access, mkdir, writeFile } from 'node:fs/promises';
+import { access, mkdir, rm, writeFile } from 'node:fs/promises';
 import { once } from 'node:events';
 import { join } from 'node:path';
 import { errorMessage } from '../ports/errorMessage';
+import { isAbsent } from '../ports/errno';
 import type { ProgramEnvironment } from '../ports/programEnvironment';
 import { programFile, startOf } from './programFile';
 import { hostEnding, treeOf } from './programTree';
@@ -27,11 +28,18 @@ export interface ProgramOutput {
   readonly run: (run: ProgramRun) => Promise<ProgramEnd>;
 }
 
+/** A file handed to a program. `read`: whether a program has marked that it read it since, by a file beside it named
+ *  as it is with `.read` added. */
+interface ProgramInput {
+  readonly file: string;
+  readonly read: () => Promise<boolean>;
+}
+
 export interface Programs {
   /** The output named `name`, its file emptied. */
   readonly output: (name: string) => Promise<ProgramOutput>;
-  /** A file named `name` beside the outputs, for a program to read, holding `text`; answers its path. */
-  readonly input: (name: string, text: string) => Promise<string>;
+  /** A file named `name` beside the outputs, for a program to read, holding `text`. */
+  readonly input: (name: string, text: string) => Promise<ProgramInput>;
 }
 
 // No shell gives an argument more than its text. A spawn refuses some programs and arguments as it is called, and
@@ -82,9 +90,17 @@ export function programsIn(folder: string): Programs {
     },
     input: async (name, text) => {
       const file = join(folder, name);
+      const mark = `${file}.read`;
       await mkdir(folder, { recursive: true });
+      await rm(mark, { force: true });
       await writeFile(file, text);
-      return file;
+      return {
+        file,
+        read: () => access(mark).then(() => true, (err: unknown) => {
+          if (isAbsent(err)) return false;
+          throw err;
+        }),
+      };
     },
   };
 }

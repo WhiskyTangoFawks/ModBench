@@ -10,9 +10,10 @@ import { errorMessage } from '../ports/errorMessage';
 import type { ItemRefusal } from '../ports/selectionOutcome';
 import type { MoveToTrash } from '../ports/trash';
 import { archiveFormatsOf, type ArchiveFormat } from '../tables/gamePaths';
-import type { CommandSteps } from './steps';
-import { activeInBuild } from './activeInBuild';
-import { activeOf, type LoadOrderSnapshot } from './whyNotIndexed';
+import { isPluginAtRoot } from '../tables/pluginFile';
+import type { CommandSteps, StepEnd } from './steps';
+import { activeInBuild, unreadBeforeMade } from './activeInBuild';
+import { activeOf, type LoadOrderSnapshot, type SentLoadOrder } from './whyNotIndexed';
 
 type Adapter = Pick<InstanceAdapter, 'modOrder' | 'ownPath' | 'filesIn' | 'folderValue' | 'trashFilesIn' | 'fileStamp' | 'buildFolderFor' | 'swapFolder' | 'unswapFolder' | 'removeBuildFolder' | 'runFomodIn'>;
 
@@ -47,10 +48,12 @@ export interface BuildPass {
   readonly reinstall?: ReinstallChoices;
 }
 
-/** A mod that built, as mEdit answers its steps without the files they made. `trashed`: each other file its folder held. */
+/** A mod that built, as mEdit answers its steps without the files they made. `trashed`: each other file its folder held.
+ *  `winsOverUnread`: each active plugin a plugin it made wins over, which its Modbench script did not read (source.md, Build, story 27). */
 export type ModBuilt = Omit<BuildOutcome['landed'][number], 'made' | 'refused'> & {
   readonly refused: readonly (ItemRefusal<PluginAddress, Message> & { readonly refusal?: StepBuilt['refused'][number]['refusal'] })[];
   readonly trashed?: readonly string[];
+  readonly winsOverUnread?: readonly PluginAddress[];
 };
 
 export interface SourceBuildOutcome {
@@ -147,11 +150,11 @@ async function stampsIn(adapter: Adapter, folder: string): Promise<ReadonlyMap<s
 }
 
 // source.md, Build, story 3: each file a command step makes or changes is made by it.
-async function stepRan(adapter: Adapter, mod: SourceModToBuild, whyFailed: () => Promise<string | undefined>, made: Map<string, Made>): Promise<string | undefined> {
+async function stepRan(adapter: Adapter, mod: SourceModToBuild, run: () => Promise<StepEnd>, made: Map<string, Made>): Promise<StepEnd> {
   const before = await stampsIn(adapter, mod.folder);
-  const failed = await whyFailed();
+  const end = await run();
   for (const [path, stamp] of await stampsIn(adapter, mod.folder)) if (before.get(path) !== stamp) made.set(path, 'byARun');
-  return failed;
+  return end;
 }
 
 // source.md, Build, story 3: an archive packing a file a command step made holds bytes that follow the step, so it is recorded by its path alone.
@@ -235,17 +238,19 @@ async function builtByItsSteps(deps: BuildDeps, mod: SourceModToBuild, pass: Bui
   let choices: readonly StepChoice[] | undefined;
   const ran = (failure?: string): Ran => ({ outcome, made, ...choices === undefined ? {} : { choices }, ...failure === undefined ? {} : { failure } });
   const runStep = deps.steps.stepRunnerOf(mod, pass.signal);
+  let readRecordsOf: SentLoadOrder | undefined;
   for (const [at, step] of mod.buildFile.steps.entries()) {
     if (pass.signal?.aborted) return ran(`The build was stopped before its step ${at + 1}.`);
     if (step.kind === 'command') {
       const loadOrder = activeOf(deps.loadOrderSnapshot());
       if ('why' in loadOrder) return ran(stoppedAt(at, `it has no load order to read: ${loadOrder.why}`));
       const active = await activeInBuild(deps.adapter, loadOrder, mod.name, outcome.compiled);
-      const failed = await stepRan(deps.adapter, mod, () => runStep(step, active), made);
+      const end = await stepRan(deps.adapter, mod, () => runStep(step, active), made);
       const unread = await deps.client.readBackSource(mod.name, mod.sourceFolder);
-      if (failed !== undefined) return ran(failed);
+      if (typeof end === 'string') return ran(end);
       const why = isRefused(unread) ? `mEdit refused its read-back: ${unread.message}` : unread;
       if (why !== undefined) return ran(stoppedAt(at, why));
+      if (end.readRecords) readRecordsOf = loadOrder;
       continue;
     }
     if (step.kind === 'fomod') {
@@ -270,7 +275,15 @@ async function builtByItsSteps(deps: BuildDeps, mod: SourceModToBuild, pass: Bui
     const stopped = whyStoppedAfter(built, at);
     if (stopped !== undefined) return ran(stopped);
   }
+  if (readRecordsOf !== undefined) outcome = await withUnread(deps, mod, outcome, readRecordsOf, made);
   return ran();
+}
+
+// source.md, Build, story 27.
+async function withUnread(deps: BuildDeps, mod: SourceModToBuild, outcome: ModBuilt, loadOrder: SentLoadOrder, made: ReadonlyMap<string, Made>): Promise<ModBuilt> {
+  const plugins = [...made.keys()].filter(isPluginAtRoot).map((name) => ({ name, origin: mod.name }));
+  const unread = await unreadBeforeMade(deps.adapter, loadOrder, mod.name, plugins);
+  return unread.length === 0 ? outcome : { ...outcome, winsOverUnread: unread };
 }
 
 // ADR-0029: the swap, and its undoing, is told to mEdit as the write it is, so the record index reads back each plugin

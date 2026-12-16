@@ -397,6 +397,14 @@ describe('the build task', () => {
     }]);
   });
 
+  it('warns of each plugin a plugin the build made wins over, which its Modbench script did not read, naming it and what holds it (source.md, Build, story 27)', async () => {
+    const { closedWith, reporter } = await build(DEFINITION, { landed: [landed({ winsOverUnread: [{ name: 'Later.esp', origin: 'Later' }] })], refused: [] });
+
+    expect([closedWith, reporter.shownFailures]).toEqual([0, [{
+      severity: 'warning', message: 'A plugin "ModA" made wins over "Later.esp (Later)", which its Modbench script did not read.', detail: 'Later.esp (Later)',
+    }]]);
+  });
+
   it('warns of each file a step left unwritten because the manifest ignores its path, naming it', async () => {
     const { reporter } = await build(DEFINITION, { landed: [landed({ ignored: ['F4SE/Plugins/Game.mem'] })], refused: [] });
 
