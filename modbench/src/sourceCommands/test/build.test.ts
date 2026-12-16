@@ -33,7 +33,7 @@ import { onDisk, pathsIn, put, readManifest, REPOSITORY } from './onDiskScene';
 import { onPosix, onWindows } from '../../test/support/platform';
 import { trashFake, NO_TRASH } from '../../test/support/trashFake';
 import type { MoveToTrash } from '../../ports/trash';
-import type { InstanceAdapter } from '../../instanceAdapter/instanceAdapter';
+import type { InstanceAdapter, ModlistEntry } from '../../instanceAdapter/instanceAdapter';
 import { pickAOrB } from '../../test/support/fomodConfig';
 import { pagePicking } from '../../test/support/fomodPage';
 
@@ -234,23 +234,39 @@ describe('sourceCommands build, in mod order', () => {
     };
     const A_DISABLED = ORDER.map((entry) => ({ ...entry, enabled: entry.name !== 'ModA' }));
 
-    const builtWith = async (mod: 'ModA' | 'ModB', order: typeof ORDER | typeof A_DISABLED, active: readonly PluginAddress[], enabledLines: readonly string[]) => {
+    const builtWith = async (
+      mod: 'ModA' | 'ModB', order: readonly ModlistEntry[], active: readonly PluginAddress[], enabledLines: readonly string[], plugins: readonly PluginAddress[] = [],
+    ) => {
       await writeBuildFile(folders.sources[mod], buildFileOf({ steps: [PATCH, COMPILE, PATCH] }));
       const steps = recordingSteps();
       const adapter = fakeInstanceAdapter(readingFixture({ mods: [...order], modFolders: modFoldersIn(join(folders.root, 'mods'), 'ModA'), sourceModFolders: repositoriesOf(folders.sources) })).adapter;
-      await sourceCommands({ client: compilingAEsp(), adapter, saveUnsaved: savedAll, loadOrderSnapshot: () => ({ plugins: [], active, enabledLines }), steps, trash: NO_TRASH }).build([mod]);
+      await sourceCommands({ client: compilingAEsp(), adapter, saveUnsaved: savedAll, loadOrderSnapshot: () => ({ plugins, active, enabledLines }), steps, trash: NO_TRASH }).build([mod]);
       return steps.runs.map((run) => run.active);
     };
 
+    const LOSING = [...ORDER, { kind: 'mod', name: 'ModC', enabled: true }, { kind: 'mod', name: 'ModD', enabled: true }] as const;
+    const disabling = (mod: string) => LOSING.map((entry) => ({ ...entry, enabled: entry.name !== mod }));
+    const X = (origin: string) => ({ name: 'X.esp', origin });
+    const D = { name: 'D.esp', origin: 'ModD' };
+
     it.each([
-      ['its mod wins over the mod that ships it', 'ModA', ORDER, [BASE, { name: 'A.esp', origin: 'ModB' }], [BASE, { name: 'A.esp', origin: 'ModA' }]],
-      ['its mod wins over the game folder', 'ModA', ORDER, [BASE, { name: 'A.esp', origin: 'Data/' }], [BASE, { name: 'A.esp', origin: 'ModA' }]],
-      ['a mod wins over its mod', 'ModB', ORDER, [BASE, { name: 'A.esp', origin: 'ModA' }], [BASE, { name: 'A.esp', origin: 'ModA' }]],
-      ['Overwrite wins over its mod', 'ModA', ORDER, [BASE, { name: 'A.esp', origin: 'overwrite/' }], [BASE, { name: 'A.esp', origin: 'overwrite/' }]],
-      ['the load order holds no plugin of its name', 'ModA', ORDER, [BASE], [BASE]],
-      ['mod order disables its mod', 'ModA', A_DISABLED, [BASE, { name: 'A.esp', origin: 'Data/' }], [BASE, { name: 'A.esp', origin: 'Data/' }]],
-    ] as const)('in which a plugin an earlier step compiled takes the place of its name\'s in the load order only where its mod wins that name: %s', async (_case, mod, order, live, read) => {
-      expect(await builtWith(mod, order, live, [])).toEqual([live, read]);
+      ['a later mod\'s copy gives way, at its place, to the latest enabled mod\'s at or before the mod', LOSING, [BASE, X('ModA'), D], [X('ModA'), X('ModC'), X('ModD'), X('Data/')], [BASE, X('ModC'), D]],
+      ['a later mod\'s plugin drops out where mod order disables the mod', disabling('ModB'), [BASE, X('ModA'), D], [X('ModA')], [BASE, D]],
+      ['every listed mod is later where mod order does not list the mod', LOSING.filter(({ name }) => name !== 'ModB'), [BASE, X('ModA'), D], [X('ModA'), X('ModC'), X('Data/')], [BASE, X('Data/')]],
+      ['a later mod\'s copy gives way to the game folder\'s where no enabled mod at or before the mod holds one', disabling('ModC'), [BASE, X('ModA'), D], [X('ModA'), X('ModC'), X('Data/')], [BASE, X('Data/'), D]],
+    ] as const)('in which no mod later in mod order is read: %s (source.md, Build, story 23)', async (_case, order, live, plugins, read) => {
+      expect((await builtWith('ModB', order, live, [], plugins))[0]).toEqual(read);
+    });
+
+    it.each([
+      ['an earlier mod ships its name', 'ModA', ORDER, [BASE, { name: 'A.esp', origin: 'ModB' }], [BASE, { name: 'A.esp', origin: 'ModB' }], [BASE, { name: 'A.esp', origin: 'ModA' }]],
+      ['the game folder ships its name', 'ModA', ORDER, [BASE, { name: 'A.esp', origin: 'Data/' }], [BASE, { name: 'A.esp', origin: 'Data/' }], [BASE, { name: 'A.esp', origin: 'ModA' }]],
+      ['a later mod ships its name', 'ModB', ORDER, [BASE, { name: 'A.esp', origin: 'ModA' }], [BASE], [BASE, { name: 'A.esp', origin: 'ModB' }]],
+      ['Overwrite ships its name', 'ModA', ORDER, [BASE, { name: 'A.esp', origin: 'overwrite/' }], [BASE], [BASE, { name: 'A.esp', origin: 'ModA' }]],
+      ['the load order holds no plugin of its name', 'ModA', ORDER, [BASE], [BASE], [BASE]],
+      ['mod order disables its mod', 'ModA', A_DISABLED, [BASE, { name: 'A.esp', origin: 'Data/' }], [BASE, { name: 'A.esp', origin: 'Data/' }], [BASE, { name: 'A.esp', origin: 'Data/' }]],
+    ] as const)('in which a plugin an earlier step compiled takes the place of its name\'s in the load order where its mod is enabled: %s', async (_case, mod, order, live, before, after) => {
+      expect(await builtWith(mod, order, live, [])).toEqual([before, after]);
     });
 
     const C = { name: 'C.esp', origin: 'ModC' };
