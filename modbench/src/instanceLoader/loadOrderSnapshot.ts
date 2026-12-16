@@ -203,7 +203,7 @@ function rootPluginsOf(index: RootFiles): RootPlugins {
 
 /** A disabled plugins.txt line is still sent (ADR-0013), `enabled: false`. A listed
  *  name no mod or overwrite/ provides takes the Data folder's file, or is line-only when the Data
- *  folder does not hold it. */
+ *  folder does not hold it. The Data folder's file of a name one provides is sent too, not winning. */
 export function buildLoadOrderRows(
   pluginOrder: readonly PluginEntry[],
   index: RootFiles,
@@ -242,7 +242,12 @@ export function buildLoadOrderRows(
       winning: isWinning(plugin),
     }));
 
-  return [...listed, ...outside];
+  const overridden = inData.kind === 'listed' ? [...inData.names].filter((name) => winners.has(foldPath(name))).map((name) => ({
+    name, path: dataFolderFile(gameFolder, name), origin: DATA_DIRECTORY_ORIGIN,
+    line: lineByName.get(pluginNameKey(name)) ?? null, enabled: isEnabled(name), winning: false,
+  })) : [];
+
+  return [...listed, ...outside, ...overridden];
 }
 
 const byFoldedPath = (a: { readonly relativePath: string }, b: { readonly relativePath: string }): number =>
