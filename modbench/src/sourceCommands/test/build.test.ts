@@ -936,7 +936,7 @@ describe('build over an instance on disk', () => {
   });
 
   const patcherMakingPatchEsp = (readsRecords: boolean): Programs => ({
-    input: (file) => Promise.resolve({ file, read: () => Promise.resolve(readsRecords) }),
+    input: (name) => Promise.resolve({ file: name, read: () => Promise.resolve(readsRecords) }),
     output: (name) => Promise.resolve({ file: `/logs/${name}.log`, run: async ({ variables }) => {
       const { MEDIT_BUILD_MOD: mod, MEDIT_BUILD_FOLDER: folder } = variables({});
       await putIn(mod === 'Mod' && folder !== undefined ? folder : modFolder(), 'Patch.esp', 'patch');
@@ -969,36 +969,21 @@ describe('build over an instance on disk', () => {
       return sourceCommands({ client, adapter, saveUnsaved: () => Promise.resolve([]), loadOrderSnapshot, steps: commandSteps(patcherMakingPatchEsp(reads), client), trash: NO_TRASH }).build(['Mod']);
     };
 
-    it('lands, warning of that plugin and the mod that holds it (source.md, Build, story 27)', async () => {
-      expect(await builtBy(true)).toEqual({ landed: [{ ...landedOf('Mod'), winsOverUnread: [LATER] }], refused: [] });
-    });
-
-    it('lands with no warning where its steps read no records', async () => {
-      expect(await builtBy(false)).toEqual({ landed: [landedOf('Mod')], refused: [] });
-    });
-
     const OVER = { name: 'Over.esp', origin: 'overwrite/' };
     const X_LATER = { name: 'X.esp', origin: 'Later' };
 
-    it.each([
-      ['Overwrite\'s plugin earlier than it, naming Overwrite', [BASE, OVER, PATCH], [], [OVER]],
-      ['a later mod\'s copy that gives way to the game folder\'s', [BASE, X_LATER, PATCH], [{ name: 'X.esp', origin: 'Data/' }], [X_LATER]],
-      ['no plugin later in plugin order than it', [BASE, PATCH, LATER], [], []],
-      ['no earlier plugin of its own mod', [BASE, { name: 'Old.esp', origin: 'Mod' }, PATCH], [], []],
-      ['no plugin whose place a plugin it makes takes', [BASE, { name: 'Mod.esp', origin: 'Data/' }, LATER, PATCH], [], [LATER]],
-      ['nothing where the plugin it makes is not active', [BASE, LATER, OVER], [], []],
-    ] as const)('warns of %s', async (_case, active, plugins, unread) => {
-      const outcome = await builtBy(true, active, plugins);
-      assert(!isRefused(outcome));
-
-      expect(outcome.landed[0]?.winsOverUnread ?? []).toEqual(unread);
-    });
-
-    it('warns of no plugin a later line enables, where the plugin it makes is not yet active but its line is enabled', async () => {
-      const outcome = await builtBy(true, [BASE, LATER, OVER], [], ['Later.esp', 'Patch.esp', 'Over.esp']);
-      assert(!isRefused(outcome));
-
-      expect(outcome.landed[0]?.winsOverUnread).toEqual([LATER]);
+    it.each<{ case: string; active: readonly PluginAddress[]; unread?: readonly PluginAddress[]; reads?: boolean; plugins?: readonly PluginAddress[]; lines?: string[] }>([
+      { case: 'that plugin and the mod that holds it (source.md, Build, story 27)', active: [BASE, LATER, PATCH], unread: [LATER] },
+      { case: 'nothing where its steps read no records', reads: false, active: [BASE, LATER, PATCH] },
+      { case: 'Overwrite\'s plugin earlier than it, naming Overwrite', active: [BASE, OVER, PATCH], unread: [OVER] },
+      { case: 'a later mod\'s copy that gives way to the game folder\'s', active: [BASE, X_LATER, PATCH], plugins: [{ name: 'X.esp', origin: 'Data/' }], unread: [X_LATER] },
+      { case: 'no plugin later in plugin order than it', active: [BASE, PATCH, LATER] },
+      { case: 'no earlier plugin of its own mod', active: [BASE, { name: 'Old.esp', origin: 'Mod' }, PATCH] },
+      { case: 'no plugin whose place a plugin it makes takes', active: [BASE, { name: 'Mod.esp', origin: 'Data/' }, LATER, PATCH], unread: [LATER] },
+      { case: 'nothing where the plugin it makes is not active', active: [BASE, LATER, OVER] },
+      { case: 'no plugin a later line enables, where the plugin it makes is not yet active but its line is enabled', active: [BASE, LATER, OVER], lines: ['Later.esp', 'Patch.esp', 'Over.esp'], unread: [LATER] },
+    ])('lands, warning of $case', async ({ reads = true, active, plugins, lines, unread }) => {
+      expect(await builtBy(reads, active, plugins, lines)).toEqual({ landed: [{ ...landedOf('Mod'), winsOverUnread: unread }], refused: [] });
     });
   });
 

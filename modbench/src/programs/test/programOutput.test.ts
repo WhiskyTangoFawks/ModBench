@@ -81,8 +81,7 @@ describe('a program run into an output', () => {
     const outputs = join(aFolder(), 'outputs');
     const handed = await programsIn(outputs).input('Mod.active.json', 'listed');
     chmodSync(outputs, 0o000);
-    const read = await handed.read();
-    chmodSync(outputs, 0o700);
+    const read = await handed.read().finally(() => { chmodSync(outputs, 0o700); });
 
     expect(read).toEqual({ why: expect.stringContaining('EACCES') as unknown });
   });

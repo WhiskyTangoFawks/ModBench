@@ -108,6 +108,7 @@ class InABuild(unittest.TestCase):
             ('compare', lambda: medit.compare([FORM_KEY]), ([],), marked),
             ('referenced_by', lambda: medit.referenced_by(FORM_KEY), ([],), marked),
             ('read', lambda: medit.read(PLUGIN.name, FORM_KEY), (RESOLVED, document), marked),
+            ('copy', lambda: medit.copy(PLUGIN.name, FORM_KEY, PLUGIN.name), (RESOLVED, RESOLVED, {'formKey': FORM_KEY}), marked),
             ('resolve', lambda: medit.resolve(PLUGIN.name), (RESOLVED,), unmarked),
         ]
         for name, read, replies, held in reads:

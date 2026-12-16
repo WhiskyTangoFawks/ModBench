@@ -4,8 +4,7 @@ import { originsWinningFirst, sameName } from '../symbolNames/symbolNames';
 import { DATA_DIRECTORY_ORIGIN, originAddressOf, samePluginAddress } from '../wire/pluginAddress';
 import type { SentLoadOrder } from './whyNotIndexed';
 
-// A place in the load order, of a plugin name, as a build sees it: the active plugin there, if one, and the plugin the
-// build reads there, if one.
+// A place in the load order as a build sees it.
 interface Place { readonly name: string; readonly active?: PluginAddress; readonly read?: PluginAddress }
 
 /** source.md, Build, story 23: the plugins of `active` the build of `mod` reads, with those it compiled, in load order. */
@@ -32,8 +31,9 @@ export async function unreadBeforeMade(
 async function placesInBuild(
   adapter: Pick<InstanceAdapter, 'modOrder'>,
   { plugins, active, enabledLines }: SentLoadOrder,
-  mod: string, compiled: readonly PluginAddress[],
+  mod: string, made: readonly PluginAddress[],
 ): Promise<Place[]> {
+  const compiled = made.map(({ name, origin }) => ({ name, origin }));
   const { mods } = await adapter.modOrder();
   // A mod that mod order does not list is taken as the losing end, as inModOrder takes it.
   const listed = mods.findIndex((entry) => entry.kind === 'mod' && sameName(entry.name, mod));
@@ -50,7 +50,7 @@ async function placesInBuild(
   };
   const places: Place[] = active.map((plugin) => {
     const built = compiled.find(({ name }) => sameName(name, plugin.name));
-    return { name: plugin.name, active: plugin, read: built !== undefined && enabled ? { name: built.name, origin: built.origin } : read(plugin) };
+    return { name: plugin.name, active: plugin, read: built !== undefined && enabled ? built : read(plugin) };
   });
   // A plugin the game loads with no line has no line's place, and loads first.
   const lineOf = (name: string): number => enabledLines.findIndex((line) => sameName(line, name));
@@ -58,7 +58,7 @@ async function placesInBuild(
     const line = lineOf(built.name);
     if (!enabled || line === -1 || active.some(({ name }) => sameName(name, built.name))) continue;
     const after = places.findIndex(({ name }) => lineOf(name) > line);
-    places.splice(after === -1 ? places.length : after, 0, { name: built.name, read: { name: built.name, origin: built.origin } });
+    places.splice(after === -1 ? places.length : after, 0, { name: built.name, read: built });
   }
   return places;
 }
