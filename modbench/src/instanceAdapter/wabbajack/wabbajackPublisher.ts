@@ -202,8 +202,7 @@ function listedIn(instanceRoot: string, root: PathNode): Listed {
   };
 }
 
-// A publisher tag covers the path it names and every path in it. Ignore covers alone; the rest cover only where the compiler
-// gets past a folder it never ships and a mod no profile enables.
+// A publisher tag covers the path it names and every path in it.
 function coveringIn(instanceRoot: string, root: PathNode, neverShipped: readonly (readonly string[])[], shippedMods: ReadonlySet<string> | 'every'): Covering {
   const isShipped = (mod: string | undefined, covers: readonly WabbajackTag[]): boolean =>
     mod === undefined || shippedMods === 'every' || shippedMods.has(mod.toLowerCase()) || covers.some(({ enablesMod }) => enablesMod);
@@ -426,16 +425,12 @@ function withListChanged(text: string, key: string, change: ListChange): string 
 export function wabbajackPublisher(instanceRoot: string, manager: ManagerAnswers): Publisher {
   const file = join(instanceRoot, COMPILER_SETTINGS.name);
   const neverShipped = manager.neverShipped.map((folder) => namesOf(relative(instanceRoot, folder)));
-  let judging: { readonly key: string; readonly tags: PathNode; readonly covering: Covering } | undefined;
   const understood = async (text: string) => {
     const settings = settingsIn(text, file);
     const shipped = await shippedModsIn(settings, file, manager);
+    const tags = tagsByPath(settings, file);
     const key = JSON.stringify([text, shipped === 'every' ? shipped : [...shipped].sort()]);
-    if (judging?.key !== key) {
-      const tags = tagsByPath(settings, file);
-      judging = { key, tags, covering: coveringIn(instanceRoot, tags, neverShipped, shipped) };
-    }
-    return { settings, ...judging };
+    return { settings, key, tags, covering: coveringIn(instanceRoot, tags, neverShipped, shipped) };
   };
   const settingsText = () => readOrAbsent(() => textByStamp(file), undefined);
   const readProfiles = async (held: HeldTexts): Promise<{ text: string; profiles: Segment[] } | undefined> => {

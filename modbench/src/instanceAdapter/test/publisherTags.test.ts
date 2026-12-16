@@ -172,38 +172,6 @@ describe('a folder Wabbajack\'s compiler never ships, as the mod manager names i
   });
 });
 
-describe('the same covering while what it is built from is unchanged (publishing.md, Publisher tags, story 1)', () => {
-  const COMPILE_PROFILES = { Profile: 'Main' };
-  const coveringOf = async (publisher: InstanceAdapter) => expectKind(await configurationOf(publisher), 'read').covering;
-
-  it('across readings of unchanged settings and unchanged enabled mods', async () => {
-    await writeSettings({ ...COMPILE_PROFILES, Include: ['mods\\\\A'] });
-    const publisher = publisherOver();
-
-    expect(await coveringOf(publisher)).toBe(await coveringOf(publisher));
-  });
-
-  it('is replaced by a new one when the settings change', async () => {
-    await writeSettings({ ...COMPILE_PROFILES, Include: ['mods\\\\A'] });
-    const publisher = publisherOver();
-    const before = await coveringOf(publisher);
-
-    await writeSettings({ ...COMPILE_PROFILES, Include: ['mods\\\\B'] });
-
-    expect(await coveringOf(publisher)).not.toBe(before);
-  });
-
-  it('is replaced by a new one when the mods a compile profile enables change', async () => {
-    await writeSettings(COMPILE_PROFILES);
-    const publisher = publisherOver();
-    const before = await coveringOf(publisher);
-
-    await writeFile(join(root, 'profiles', 'Main', 'modlist.txt'), '+Enabled\r\n+Newly Enabled\r\n');
-
-    expect(await coveringOf(publisher)).not.toBe(before);
-  });
-});
-
 describe('compiler settings Modbench cannot read (Never silently wrong)', () => {
   const reason = async (): Promise<string> => expectKind(await configurationOf(publisherOver()), 'unreadable').reason;
 

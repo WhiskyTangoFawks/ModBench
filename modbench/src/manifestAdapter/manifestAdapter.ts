@@ -9,7 +9,6 @@ export { manifestText, ordinal } from './manifestText';
 export { buildFileAgainst, buildFileIn, holdsFomodStep, holdsManifest, isBuildFileOf, manifestAt, manifestFileFor, manifestIn, manifestNameOf, manifestsIn, packagesAskedAt, writeManifestIn } from './manifestFiles';
 export { exclusionsOf, exclusionsOfFiles, isUnderAny, ownFilesOf } from './folderPaths';
 export { installationFileLack } from './packageLack';
-export { isManifestPath } from '../repositoriesLib/manifestPath';
 export { isAddress, repositoryOf } from './manifestPackages';
 export { sourceModsOf, type SourceMods } from './sourceMods';
 export { manifestFileReferences } from './manifestFileReferences';
