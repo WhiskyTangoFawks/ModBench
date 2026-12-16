@@ -11,7 +11,7 @@ import { noneLeft, readAs } from '../../ports/lastBuilt';
 import { listDir, putIfChanged, putIfChangedUntold, readOrAbsent, textByStamp } from '../files';
 import type { Covering, Listed, PathRefusal, PublisherConfiguration, PublisherTag, PublisherTagChange, TagPathProblem } from '../instanceAdapter';
 import type { ConfigurationFile, Publisher } from '../publisher';
-import { sedReplacement, sedSubstitution } from '../pathTokens';
+import { sedReplacement, sedSubstitution, type TokenProgram } from '../pathTokens';
 import { watchFiles } from '../watchFiles';
 import { heldTextAt, placeIn, sameName, samePath, spliced, type EntryNames, type HeldTexts } from '../../symbolNames/symbolNames';
 
@@ -21,14 +21,21 @@ const COMPILER_SETTINGS: ConfigurationFile = {
   name: 'compiler_settings.json',
   spelling: { separators: [{ first: '\\\\', rest: '\\\\' }], ends: '"', nativeStarts: ['"'] },
   // The compiler's output is chosen at each compile, and Wabbajack's GUI asks for one when it is empty.
+  // GamePath names this machine's install, so a folder token of the instance stays and any other value is blanked.
   blanked: (thisMachine) => {
-    const output = /"OutputFile" *: *("(?:\\.|[^"\\])*")/.exec(thisMachine)?.[1];
-    return {
-      clean: [sedSubstitution(String.raw`\("OutputFile" *: *\)"\(\\.\|[^"\\]\)*"`, '\\1""')],
-      smudge: output === undefined || output === '""' ? [] : [sedSubstitution(String.raw`\("OutputFile" *: *\)""`, `\\1${sedReplacement(output)}`)],
-    };
+    const output = blankedKey(thisMachine, 'OutputFile', String.raw`\("OutputFile" *: *\)"\(\\.\|[^"\\]\)*"`);
+    const game = blankedKey(thisMachine, 'GamePath', String.raw`\("GamePath" *: *\)"\(\\.\|[^"\\{]\)\(\\.\|[^"\\]\)*"`);
+    return { clean: [...output.clean, ...game.clean], smudge: [...output.smudge, ...game.smudge] };
   },
 };
+
+function blankedKey(thisMachine: string, key: string, clean: string): TokenProgram {
+  const value = new RegExp(String.raw`"${key}" *: *("(?:\\.|[^"\\])*")`).exec(thisMachine)?.[1];
+  return {
+    clean: [sedSubstitution(clean, '\\1""')],
+    smudge: value === undefined || value === '""' ? [] : [sedSubstitution(String.raw`\("${key}" *: *\)""`, `\\1${sedReplacement(value)}`)],
+  };
+}
 
 /** What Wabbajack's compiler asks of the mod manager. */
 export interface ManagerAnswers {
