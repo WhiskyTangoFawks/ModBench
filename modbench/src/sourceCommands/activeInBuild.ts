@@ -4,7 +4,6 @@ import { originsWinningFirst, sameName } from '../symbolNames/symbolNames';
 import { DATA_DIRECTORY_ORIGIN, originAddressOf, samePluginAddress } from '../wire/pluginAddress';
 import type { SentLoadOrder } from './whyNotIndexed';
 
-// A place in the load order as a build sees it.
 interface Place { readonly name: string; readonly active?: PluginAddress; readonly read?: PluginAddress }
 
 /** source.md, Build, story 23: the plugins of `active` the build of `mod` reads, with those it compiled, in load order. */
@@ -31,9 +30,9 @@ export async function unreadBeforeMade(
 async function placesInBuild(
   adapter: Pick<InstanceAdapter, 'modOrder'>,
   { plugins, active, enabledLines }: SentLoadOrder,
-  mod: string, made: readonly PluginAddress[],
+  mod: string, compiled: readonly PluginAddress[],
 ): Promise<Place[]> {
-  const compiled = made.map(({ name, origin }) => ({ name, origin }));
+  const compiledAddresses = compiled.map(({ name, origin }) => ({ name, origin }));
   const { mods } = await adapter.modOrder();
   // A mod that mod order does not list is taken as the losing end, as inModOrder takes it.
   const listed = mods.findIndex((entry) => entry.kind === 'mod' && sameName(entry.name, mod));
@@ -49,12 +48,12 @@ async function placesInBuild(
     return copy === undefined ? undefined : { name: copy.name, origin: copy.origin };
   };
   const places: Place[] = active.map((plugin) => {
-    const built = compiled.find(({ name }) => sameName(name, plugin.name));
+    const built = compiledAddresses.find(({ name }) => sameName(name, plugin.name));
     return { name: plugin.name, active: plugin, read: built !== undefined && enabled ? built : read(plugin) };
   });
   // A plugin the game loads with no line has no line's place, and loads first.
   const lineOf = (name: string): number => enabledLines.findIndex((line) => sameName(line, name));
-  for (const built of compiled) {
+  for (const built of compiledAddresses) {
     const line = lineOf(built.name);
     if (!enabled || line === -1 || active.some(({ name }) => sameName(name, built.name))) continue;
     const after = places.findIndex(({ name }) => lineOf(name) > line);
