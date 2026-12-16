@@ -183,6 +183,7 @@ def copy(plugin: Name, form_key: str, destination: Name, mode: CopyMode = 'overr
     holds there. Replace lets an override copy over the record the destination holds."""
     name, origin = _plugin(plugin)
     into_name, into_origin = _plugin(destination)
+    _mark_read_in_build()
     return _call('POST', '/records/copy', {
         'record': {'formKey': form_key, 'plugin': {'name': name, 'origin': origin}},
         'mode': mode, 'destination': {'name': into_name, 'origin': into_origin}, 'replace': replace})['formKey']
@@ -263,7 +264,7 @@ def _hops(path: str) -> list[JsonRecord]:
 
 def _in_build(body: JsonRecord) -> JsonRecord:
     """body, with the build's active plugins where a build runs the script: it reads them as its active plugins
-    (scripts.md, Reading, story 6)."""
+    (scripts.md, Reading, story 6). Marks that it read records."""
     listed = _mark_read_in_build()
     if listed is None:
         return body
