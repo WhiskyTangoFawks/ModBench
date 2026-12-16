@@ -94,43 +94,6 @@ describe('Mod status (mod-status trace)', () => {
 
     expect(state.fake.hashed).toEqual([]);
   });
-  describe('the files no package holds (publishing.md, What ships, story 2)', () => {
-    it('lists every file the reading holds of a mod whose folder holds no manifest, but git\'s own', async () => {
-      const mod = await folderOf('ModA');
-      const held = ['mine.txt', 'other.txt', '.git/HEAD'].map((relativePath) => ({ relativePath, sourcePath: relativePath }));
-      const statuses = statusesLogging();
-
-      statuses.derive(valueOf([{ kind: 'mod', name: 'ModA' }], [folder('mod', 'ModA', mod)], { filesByMod: new Map([['ModA', held]]) }));
-
-      expect((await statuses.current()).get('ModA')?.unpackaged).toEqual(['mine.txt', 'other.txt']);
-    });
-
-    it('lists the files git holds of a folder it holds whole, and of one with a manifest, which no package holds', async () => {
-      const [whole, manifested] = [await folderOf('ModA', { 'a.esp': '' }), await folderOf('ModB', { 'b.ini': '' })];
-      await writeManifestIn(manifested, EMPTY);
-      state.heldWhole = new Set([whole]);
-      state.heldByGit = new Map([[whole, ['a.esp']], [manifested, ['b.ini']]]);
-      const statuses = statusesLogging();
-
-      statuses.derive(valueOf([{ kind: 'mod', name: 'ModA' }, { kind: 'mod', name: 'ModB' }], [folder('mod', 'ModA', whole), folder('mod', 'ModB', manifested)]));
-      const derived = await statuses.current();
-
-      expect([derived.get('ModA')?.unpackaged, derived.get('ModB')?.unpackaged]).toEqual([['a.esp'], ['b.ini']]);
-    });
-
-    it('leaves a mod\'s own manifest out of the files git holds, whole folder or not', async () => {
-      const [whole, manifested] = [await folderOf('ModA', { 'a.esp': '' }), await folderOf('ModB', { 'b.ini': '' })];
-      await writeManifestIn(manifested, EMPTY);
-      state.heldWhole = new Set([whole]);
-      state.heldByGit = new Map([[whole, ['a.esp', 'ModA.manifest.json']], [manifested, ['b.ini', 'ModB.manifest.json']]]);
-      const statuses = statusesLogging();
-
-      statuses.derive(valueOf([{ kind: 'mod', name: 'ModA' }, { kind: 'mod', name: 'ModB' }], [folder('mod', 'ModA', whole), folder('mod', 'ModB', manifested)]));
-      const derived = await statuses.current();
-
-      expect([derived.get('ModA')?.unpackaged, derived.get('ModB')?.unpackaged]).toEqual([['a.esp'], ['b.ini']]);
-    });
-  });
   it('reads a folder git holds whole as git\'s, with no manifest to judge it by and no file of it hashed (Status, story 1)', async () => {
     const mod = await folderOf('ModA', { 'mine.txt': '' });
     await writeManifestIn(mod, { ...EMPTY, files: new Map([['mine.txt', 'AAAAAAAAAAA=']]) });

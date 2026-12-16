@@ -11,7 +11,7 @@ export const COMPILER_SETTINGS = '/instance/compiler_settings.json';
 /** A read publisher configuration whose Ignore entry on each of `lines` names no path. */
 export const naming = (...lines: number[]): PublisherConfiguration => ({
   kind: 'read', covering: () => [], listed: () => [],
-  pathProblems: lines.map((line) => ({ kind: 'namesNoPath', file: COMPILER_SETTINGS, line, tag: IGNORE, entry: `gone${line}` })), unshippable: { file: '', reason: () => undefined },
+  pathProblems: lines.map((line) => ({ kind: 'namesNoPath', file: COMPILER_SETTINGS, line, tag: IGNORE, entry: `gone${line}` })),
 });
 
 const INCLUDE: PublisherTag = { name: 'Include', badge: 'IN', marksPaths: true };
@@ -35,7 +35,7 @@ const valueWith = async (over: Partial<InstanceValue>): Promise<InstanceValue> =
   ),
   paths: { overwriteDir: '/instance/Overwrite', downloadsDir: '', modDirs: new Map([['M', '/instance/M'], ['N', '/instance/N']]), sourceDirs: new Map() },
   publisherTags: DECLARED,
-  publisherConfiguration: { kind: 'read', covering: () => [], listed: (path) => LISTED[path] ?? [], pathProblems: [], unshippable: { file: '', reason: () => undefined } },
+  publisherConfiguration: { kind: 'read', covering: () => [], listed: (path) => LISTED[path] ?? [], pathProblems: [] },
   ...over,
 });
 

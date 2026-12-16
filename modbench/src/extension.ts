@@ -51,7 +51,7 @@ import { registerPutLoadOrder } from './toolbox/putLoadOrderCommand';
 import { lateOr, mayBeLateOr, showProgressWhileLate } from './drivingLib/lateProgress';
 import { reportUnwatchedFolders } from './drivingLib/unwatchedFolders';
 import { createPlugins, PLUGINS_KEY_ARGS, type Plugins } from './plugins';
-import { ArchivedCopies, hashesOfEntries } from './mods/archivedCopies';
+import { ArchivedCopies } from './mods/archivedCopies';
 import { MODS_KEY_ARGS } from './mods/gestureEntry';
 import { createModsView } from './mods/modsView';
 import { copyTheGameGets, revealCopy } from './mods/fileCopy';
@@ -252,7 +252,7 @@ function buildInstanceSide(own: Own, { instanceRoot, adapter, instance }: Opened
   const steps = commandSteps(deps.programs, client);
   const instanceRepository = instanceRepositoryCommands({ client, adapter, nexus: deps.nexus, instanceRoot, hostGit, trash, steps, loadOrderSnapshot: () => instance.value.loadOrderSnapshot });
   const archivedCopies = new ArchivedCopies(client, (path) => adapter.fileStamp(path));
-  const modStatuses = own(new ModStatuses(adapter, deps.failedReads, hashesOfEntries(archivedCopies)));
+  const modStatuses = own(new ModStatuses(adapter, deps.failedReads));
   own(instance.subscribe(async (value, _sequence, changed) => {
     modStatuses.derive(value, changed);
     await modStatuses.current();

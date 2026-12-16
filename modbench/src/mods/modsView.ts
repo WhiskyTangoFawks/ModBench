@@ -40,7 +40,6 @@ import { registerReinstallCommand } from './reinstallCommand';
 import { registerBuildTask } from './buildTask';
 import { ModProblems } from './modProblems';
 import { PublisherProblems } from './publisherProblems';
-import { UnshippableProblems } from './unshippableProblems';
 import { registerVersionInGitCommand } from './versionInGitCommand';
 import type { InstanceRepositoryCommands } from '../sourceCommands/instanceRepositoryCommands';
 import { registerManifestGestures, type ManifestGestureDeps } from './manifestGestures';
@@ -182,7 +181,6 @@ export function createModsView(deps: ModsViewDeps): ModsView {
     ...registerModDecorations(instance, open, vscode.workspace),
     new PublisherProblems(createProblemsCollection('modbench-publisher'), instance),
     new ModProblems(createProblemsCollection('modbench-mod-status'), instance, statuses),
-    new UnshippableProblems(createProblemsCollection('modbench-unshippable'), instance, statuses),
     ...registerModContextCommands({
       commands, instance, viewSelection: () => view.selection, reporter: reporterFor('mod.uninstall'), ask, trash,
       log,

@@ -2,9 +2,9 @@ import { beforeEach, afterEach } from 'vitest';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import type { EntryRef, FileRead, InstanceAdapter, ModFolder } from '../../instanceAdapter/instanceAdapter';
+import type { EntryRef, InstanceAdapter, ModFolder } from '../../instanceAdapter/instanceAdapter';
 import type { Manifest } from '../../manifestAdapter/manifestAdapter';
-import { ModStatuses, type HashEntries, type StatusSource } from '../modStatuses';
+import { ModStatuses, type StatusSource } from '../modStatuses';
 import { fakeInstanceAdapter, readingFixture, type FakeInstanceAdapter, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { failedReadLog, type FailedReadLog } from '../../ports/failedReadLog';
 import { failedReason } from '../../ports/readState';
@@ -21,8 +21,6 @@ interface StatusState {
   whileListing: () => void;
   failingInstallationReads: number;
   hashingContents: boolean;
-  entryHashes: ReadonlyMap<string, FileRead<string>>;
-  hashedEntries: string[];
   downloads: ReadonlyMap<string, { hash: string; entries: { path: string; hash: string }[] }>;
   installationFiles: ReadonlyMap<string, Awaited<ReturnType<InstanceAdapter['installationFile']>>>;
   place: InstanceAnswers['place'];
@@ -50,7 +48,7 @@ const answers: InstanceAnswers = {
 
 export const state: StatusState = {
   root: '', logged: [], asked: [], written: new Map(), fake: fakeInstanceAdapter(readingFixture(), answers), heldWhole: new Set(), heldByGit: new Map(), listings: 0,
-  whileListing: () => undefined, failingInstallationReads: 0, hashingContents: false, entryHashes: new Map(), hashedEntries: [], downloads: new Map(), installationFiles: new Map(), place: undefined, gameFiles: undefined,
+  whileListing: () => undefined, failingInstallationReads: 0, hashingContents: false, downloads: new Map(), installationFiles: new Map(), place: undefined, gameFiles: undefined,
 };
 
 beforeEach(async () => {
@@ -64,8 +62,6 @@ beforeEach(async () => {
   state.whileListing = () => undefined;
   state.failingInstallationReads = 0;
   state.hashingContents = false;
-  state.entryHashes = new Map();
-  state.hashedEntries = [];
   state.downloads = new Map();
   state.written = new Map();
   state.place = undefined;
@@ -94,7 +90,7 @@ export const folder = (kind: EntryRef['kind'], name: string, path: string, modNa
 export const valueOf = (mods: EntryRef[], modFolders: ModFolder[], over: Partial<StatusSource> = {}): StatusSource =>
   ({
     holdsRepository: true, flaggedHashes: new Map(), mods, modFolders, entryKey: ({ name }) => name.toLowerCase(), paths: { sourceDirs: new Map(), downloadsDir: '/downloads' },
-    filesByMod: new Map(), archiveContents: new Map(), gameName: 'Fallout4', gameFolder: { kind: 'found', root: '/game', dataFolder: '/game/Data' }, ...over,
+    filesByMod: new Map(), gameFolder: { kind: 'found', root: '/game', dataFolder: '/game/Data' }, ...over,
   });
 
 export const instance: Pick<InstanceAdapter, 'modValue' | 'installationFile' | 'foldersHeldWhole' | 'filesHeldByGit'> = {
@@ -113,15 +109,10 @@ export const instance: Pick<InstanceAdapter, 'modValue' | 'installationFile' | '
   },
 };
 
-export const hashEntries: HashEntries = (_gameName, archive, entries) => {
-  state.hashedEntries.push(...entries);
-  return Promise.resolve(entries.map((entry) => state.entryHashes.get(`${basename(archive)}/${entry}`) ?? { kind: 'unreadable', reason: `${entry} is not in ${basename(archive)}` }));
-};
-
 /** The one Output log of failed reads, each line its read's what and reason. */
 export const readsLogged = (): FailedReadLog => failedReadLog((what, read) => { state.logged.push(`${what}: ${failedReason(read)}`); });
 
-export const statusesLogging = (): ModStatuses => new ModStatuses(instance, readsLogged(), hashEntries);
+export const statusesLogging = (): ModStatuses => new ModStatuses(instance, readsLogged());
 
 type ByEntry = Parameters<NonNullable<Parameters<ModStatuses['derive']>[1]>['keys']>[0];
 

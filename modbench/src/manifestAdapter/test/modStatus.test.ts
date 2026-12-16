@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import type { GameFileValue, HashedPath, Read, StatusValues, SteamHold } from '../../repositoriesLib/statusValues';
 import { status as matchingStatus } from '../../test/support/modStatusFixture';
-import { filesAPackageHolds, manifestAt, manifestText, packageFilesOf, packagesAskedAt, statusFrom, type Manifest, type ManifestPackage, type ModStatus } from '../manifestAdapter';
+import { manifestAt, manifestText, packagesAskedAt, statusFrom, type Manifest, type ManifestPackage, type ModStatus } from '../manifestAdapter';
 
 const HELLO = 'AAAAAAAAAAA=';
 const EDITED = 'BBBBBBBBBBA=';
@@ -117,7 +117,7 @@ describe('a mod\'s status against its manifest', () => {
     await write('MOD.manifest.json', manifestText(manifest({ 'a.nif': HELLO })));
     entries = [{ path: 'a.nif', hash: HELLO }];
 
-    expect(await status()).toEqual(nothing({ namedByNoLine: ['mine.txt'], unpackaged: ['mine.txt'], manifestFile: join(folder, 'MOD.manifest.json'), packages: [MOD_ZIP] }));
+    expect(await status()).toEqual(nothing({ namedByNoLine: ['mine.txt'], manifestFile: join(folder, 'MOD.manifest.json'), packages: [MOD_ZIP] }));
   });
 
   it('lists a file its manifest ignores as ignored, neither differing nor named by no line, though its bytes are none the manifest records', async () => {
@@ -180,14 +180,14 @@ describe('a mod\'s status against its manifest', () => {
       ['a.nif', { path: 'a.nif', excluded: false, read: { kind: 'read', answer: { hash: HELLO } } }],
     ]) } });
 
-    expect(await statusWith(read)).toEqual(heldAs({ namedByNoLine: ['a.nif.mohidden'], unpackaged: ['a.nif.mohidden'] }));
+    expect(await statusWith(read)).toEqual(heldAs({ namedByNoLine: ['a.nif.mohidden'] }));
   });
 
   it('never checks a file a step makes, but names it gone when the folder lacks it', async () => {
     await write('made.dds', 'whatever the step wrote');
     await manifested(manifest({ 'made.dds': null, 'lacked.dds': null }, { packages: [REPOSITORY] }));
 
-    expect(await status()).toEqual(heldAs({ packages: [REPOSITORY], gone: ['lacked.dds'], unpackaged: ['made.dds'] }));
+    expect(await status()).toEqual(heldAs({ packages: [REPOSITORY], gone: ['lacked.dds'] }));
   });
 
   it.each([
@@ -205,15 +205,15 @@ describe('a mod\'s status against its manifest', () => {
 
   describe('a file a clone cannot rebuild (Status, story 5)', () => {
     it.each([
-      ['a package holds its bytes at another path', [{ path: '00 Core/meshes/a.nif', hash: HELLO }], [], [], []],
-      ['a package holds a file of its name, its path in any case, with other bytes', [{ path: 'Meshes/A.NIF', hash: EDITED }], [], ['meshes/a.nif'], ['meshes/a.nif']],
-      ['no package holds its bytes, though one holds a file of its base name at another path', [{ path: '00 Core/a.nif', hash: EDITED }], ['meshes/a.nif'], [], ['meshes/a.nif']],
-    ])('says why when %s', async (_case, held, notInPackage, otherBytes, unpackaged) => {
+      ['a package holds its bytes at another path', [{ path: '00 Core/meshes/a.nif', hash: HELLO }], [], []],
+      ['a package holds a file of its name, its path in any case, with other bytes', [{ path: 'Meshes/A.NIF', hash: EDITED }], [], ['meshes/a.nif']],
+      ['no package holds its bytes, though one holds a file of its base name at another path', [{ path: '00 Core/a.nif', hash: EDITED }], ['meshes/a.nif'], []],
+    ])('says why when %s', async (_case, held, notInPackage, otherBytes) => {
       entries = held;
       await write('meshes/a.nif', HELLO);
       await manifested(manifest({ 'meshes/a.nif': HELLO }));
 
-      expect(await status()).toEqual(heldAs({ notInPackage, otherBytes, unpackaged }));
+      expect(await status()).toEqual(heldAs({ notInPackage, otherBytes }));
     });
 
     it('reads the game folder as a package that holds each game file\'s bytes, wherever the game holds it', async () => {
@@ -298,47 +298,7 @@ describe('a mod\'s status against its manifest', () => {
       await write('a.esp', HELLO);
       await manifested(manifest({ 'a.esp': HELLO }, { packages: [REPOSITORY] }));
 
-      expect(await status()).toEqual(heldAs({ packages: [REPOSITORY], unpackaged: ['a.esp'] }));
-    });
-  });
-
-  describe('a file no package holds (publishing.md, What ships, story 2)', () => {
-    it('lists none a package holds the bytes of at another path', async () => {
-      entries = [{ path: '00 Core/meshes/a.nif', hash: HELLO }];
-      await write('meshes/a.nif', HELLO);
-      await manifested(manifest({ 'meshes/a.nif': HELLO }));
-
-      expect((await status()).unpackaged).toEqual([]);
-    });
-
-    it('lists a file edited, a file the manifest names no line for, and a file no package holds the bytes of', async () => {
-      entries = [{ path: 'edited.nif', hash: HELLO }, { path: 'foreign.nif', hash: EDITED }];
-      await Promise.all([write('edited.nif', EDITED), write('mine.txt', 'mine'), write('foreign.nif', PACK)]);
-      await manifested(manifest({ 'edited.nif': HELLO, 'foreign.nif': PACK }));
-
-      expect((await status()).unpackaged).toEqual(['edited.nif', 'foreign.nif', 'mine.txt']);
-    });
-
-    it('lists a file a step makes and every file of a source mod, though none is gone', async () => {
-      await Promise.all([write('made.dds', 'step'), write('a.esp', HELLO)]);
-      await manifested(manifest({ 'made.dds': null, 'a.esp': HELLO, 'lacked.dds': null }, { packages: [REPOSITORY] }));
-
-      expect((await status()).unpackaged).toEqual(['a.esp', 'made.dds']);
-    });
-
-    it('lists none it cannot judge while this machine lacks a package, but a file named by no line', async () => {
-      notDownloaded.add('Mod.zip');
-      await Promise.all([write('a.nif', HELLO), write('mine.txt', 'mine')]);
-      await manifested(manifest({ 'a.nif': HELLO }));
-
-      expect((await status()).unpackaged).toEqual(['mine.txt']);
-    });
-
-    it('lists none of a file the manifest ignores', async () => {
-      await write('logs/a.log', EDITED);
-      await manifested(manifest({}, { ignore: ['logs'] }));
-
-      expect((await status()).unpackaged).toEqual([]);
+      expect(await status()).toEqual(heldAs({ packages: [REPOSITORY] }));
     });
   });
 
@@ -417,33 +377,5 @@ describe('a mod\'s status against its manifest', () => {
 
       expect((await status()).differing).toEqual([]);
     });
-  });
-});
-
-describe('the files a package or the installation file holds (publishing.md, What ships, story 2)', () => {
-  const built = { 'plugin.esp': 'built', 'made.dds': 'built' };
-  const pinned = (name: string): ManifestPackage => ({ kind: 'installationFile', name, size: 1, hash: PACK });
-  const installation = (name: string, files: HashedPath[]) => ({ name, entries: files });
-
-  const heldBy = (packages: ManifestPackage[], downloaded: Record<string, string>, installationFile?: ReturnType<typeof installation>): string[] => {
-    const values: ReadValues = {
-      kind: 'read',
-      folder: { files: new Map(Object.entries(built).map(([path, hash]) => [path, { path, excluded: false, read: { kind: 'read' as const, answer: { hash } } }])), exclude: [], ignoresCase: false },
-      downloadedFiles: new Map(Object.entries(downloaded).map(([name, hash]) => [name, { kind: 'read' as const, answer: { hash, entries: [] } }])),
-      gameFiles: [], repositoryPin: 'none',
-    };
-    return [...filesAPackageHolds(packageFilesOf({ packages, exclude: [], choices: [], ignore: [], flags: new Map(), files: new Map() }, values, installationFile), values)].sort();
-  };
-
-  it.each([
-    ['by file name, though the bytes differ', [], {}, installation('D.7z', [{ path: 'Data/Plugin.esp', hash: 'author' }]), ['plugin.esp']],
-    ['by bytes under another name', [], {}, installation('D.7z', [{ path: 'Other.esp', hash: 'built' }]), ['made.dds', 'plugin.esp']],
-    ['nothing, when it holds no file of that name or bytes', [], {}, installation('D.7z', [{ path: 'Data/Else.esp', hash: 'other' }]), []],
-    ['nothing, when the mod manager names none', [], {}, undefined, []],
-    ['what the manifest says, when it names the installation file', [pinned('D.7z')], { 'D.7z': PACK }, installation('D.7z', [{ path: 'Data/Plugin.esp', hash: 'author' }]), []],
-    ['nothing, when the manifest names it pinned to other bytes', [pinned('D.7z')], { 'D.7z': HELLO }, installation('D.7z', [{ path: 'Data/Plugin.esp', hash: 'author' }]), []],
-    ['nothing, when the manifest names it in another case, pinned to other bytes', [pinned('d.7z')], { 'd.7z': HELLO }, installation('D.7z', [{ path: 'Data/Plugin.esp', hash: 'author' }]), []],
-  ])('holds %s', (_name, packages, downloaded, installationFile, held) => {
-    expect(heldBy(packages, downloaded, installationFile)).toEqual(held);
   });
 });

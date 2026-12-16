@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { writeManifestIn } from '../../manifestAdapter/manifestAdapter';
 import { ModStatuses } from '../modStatuses';
-import { state, EMPTY, folderOf, folder, valueOf, instance, hashEntries, statusesLogging, readsLogged } from './modStatusScene';
+import { state, EMPTY, folderOf, folder, valueOf, instance, statusesLogging, readsLogged } from './modStatusScene';
 
 const WHY = 'its manifest is not valid JSON at line 1: Unexpected token \'<\', "<<<<<<< HEAD\n" is not valid JSON';
 const GIT_GONE = 'the mod statuses: git could not say which folders it holds: git is gone.';
@@ -14,7 +14,7 @@ describe("Mod status's reads (mod-status trace; common.md, States, stories 2 and
     let gitFails = false;
     const statuses = new ModStatuses({
       ...instance, foldersHeldWhole: (folders) => (gitFails ? Promise.reject(new Error('git is gone')) : instance.foldersHeldWhole(folders)),
-    }, readsLogged(), hashEntries);
+    }, readsLogged());
     const value = valueOf([{ kind: 'mod', name: 'ModA' }, { kind: 'mod', name: 'ModB' }], [folder('mod', 'ModA', first), folder('mod', 'ModB', second)]);
     statuses.derive(value);
     await statuses.current();
@@ -34,7 +34,7 @@ describe("Mod status's reads (mod-status trace; common.md, States, stories 2 and
     let gitFails = true;
     const statuses = new ModStatuses({
       ...instance, foldersHeldWhole: (folders) => (gitFails ? Promise.reject(new Error('git is gone')) : instance.foldersHeldWhole(folders)),
-    }, readsLogged(), hashEntries);
+    }, readsLogged());
     const value = valueOf([{ kind: 'mod', name: 'ModA' }], [folder('mod', 'ModA', mod)]);
 
     statuses.derive(value);
@@ -52,7 +52,7 @@ describe("Mod status's reads (mod-status trace; common.md, States, stories 2 and
     ['which files it holds', { filesHeldByGit: () => Promise.reject(new Error('git is gone')) }],
   ])('has its git read failed first, not later, when git fails at the first derive to say %s', async (_what, failing) => {
     const mod = await folderOf('ModA', { 'mine.txt': '' });
-    const statuses = new ModStatuses({ ...instance, ...failing }, readsLogged(), hashEntries);
+    const statuses = new ModStatuses({ ...instance, ...failing }, readsLogged());
     const value = valueOf([{ kind: 'mod', name: 'ModA' }], [folder('mod', 'ModA', mod)]);
 
     statuses.derive(value);
@@ -62,7 +62,7 @@ describe("Mod status's reads (mod-status trace; common.md, States, stories 2 and
   });
   it('has no read while the instance holds no repository, though git failed', async () => {
     const mod = await folderOf('ModA', { 'mine.txt': '' });
-    const statuses = new ModStatuses({ ...instance, foldersHeldWhole: () => Promise.reject(new Error('git is gone')) }, readsLogged(), hashEntries);
+    const statuses = new ModStatuses({ ...instance, foldersHeldWhole: () => Promise.reject(new Error('git is gone')) }, readsLogged());
     const value = valueOf([{ kind: 'mod', name: 'ModA' }], [folder('mod', 'ModA', mod)]);
     statuses.derive(value);
     await statuses.current();

@@ -51,7 +51,7 @@ describe('the Mods view\'s status of each mod (mods.md, The view; common.md, Rep
   });
 
   it('counts each mod Mod status derives with no manifest', async () => {
-    const statuses = new ModStatuses(fakeInstanceAdapter().adapter, failedReadLog(() => undefined), () => Promise.resolve([]));
+    const statuses = new ModStatuses(fakeInstanceAdapter().adapter, failedReadLog(() => undefined));
     const { view } = modsViewOn({ value: holdingModA, statuses });
 
     statuses.derive(holdingModA);
@@ -65,7 +65,7 @@ describe('the Mods view\'s status of each mod (mods.md, The view; common.md, Rep
     const folder = join(root, 'ModA');
     await manifestedIn(folder);
     const holdingManifested = instanceValueFixture({ holdsRepository: true, mods: [mod('ModA')], modFolders: [{ kind: 'mod', name: 'ModA', path: folder, modName: 'ModA' }] });
-    const statuses = new ModStatuses(fakeInstanceAdapter(readingFixture(), { unlistableFolders: new Map([[folder, 'EACCES']]) }).adapter, failedReadLog(() => undefined), () => Promise.resolve([]));
+    const statuses = new ModStatuses(fakeInstanceAdapter(readingFixture(), { unlistableFolders: new Map([[folder, 'EACCES']]) }).adapter, failedReadLog(() => undefined));
     const { view } = modsViewOn({ value: holdingManifested, statuses });
 
     statuses.derive(holdingManifested);
@@ -74,7 +74,7 @@ describe('the Mods view\'s status of each mod (mods.md, The view; common.md, Rep
   });
 
   it('says on the message line that the statuses failed to load when git fails at the first derive, while a filter shows no match too', async () => {
-    const statuses = new ModStatuses({ ...fakeInstanceAdapter().adapter, foldersHeldWhole: () => Promise.reject(new Error('git is gone')) }, failedReadLog(() => undefined), () => Promise.resolve([]));
+    const statuses = new ModStatuses({ ...fakeInstanceAdapter().adapter, foldersHeldWhole: () => Promise.reject(new Error('git is gone')) }, failedReadLog(() => undefined));
     const shown = modsViewOn({ value: holdingModA, statuses });
     const { view } = shown;
 

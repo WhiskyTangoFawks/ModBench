@@ -355,7 +355,7 @@ export async function costOf(mods: number, gesture: Gesture): Promise<Cost & {
   const inputBoxes = vi.spyOn(vscode.window, 'createInputBox');
   const landingSubscription = instance.subscribe(landing);
   const open = new OpenRows(instance);
-  const statuses = new ModStatuses(adapter, failedReadLog(() => undefined), () => Promise.resolve([]));
+  const statuses = new ModStatuses(adapter, failedReadLog(() => undefined));
   const statusing = instance.subscribe(async (value, _sequence, changed) => {
     statuses.derive(value, changed);
     await statuses.current();

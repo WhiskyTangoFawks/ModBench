@@ -7,7 +7,7 @@ import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { status } from '../../test/support/modStatusFixture';
 import { HeldModStatuses } from './heldModStatuses';
 import { settled } from '../../test/support/eventually';
-import type { PublisherConfiguration, FileRead } from '../../instanceAdapter/instanceAdapter';
+import type { PublisherConfiguration } from '../../instanceAdapter/instanceAdapter';
 import { file, indexedValueOf, mod } from '../../test/support/indexedValue';
 import { answers } from '../../test/support/modsVscode';
 import { refusing, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
@@ -43,38 +43,6 @@ const viewHolding = (publisherConfiguration: PublisherConfiguration) => {
 };
 
 const lineRange = (line: number) => new Range(line, 0, line, Number.MAX_SAFE_INTEGER);
-
-const SETTINGS = '/instance/compiler_settings.json';
-
-const REASON = 'nothing ships it';
-
-const configuration = (shippable: (path: string) => boolean = () => false): PublisherConfiguration => ({
-  kind: 'read', covering: () => [], listed: () => [], pathProblems: [],
-  unshippable: { file: SETTINGS, reason: (folder, path, mod, heldByPackage, entries) => (heldByPackage || shippable(`${folder}/${path}`) ? undefined : `${mod} ${REASON}${entries?.kind === 'read' ? ` ${entries.answer.join(',')}` : ''}`) },
-});
-
-type Entries = ReadonlyMap<string, FileRead<readonly string[]>>;
-
-function overPackaged(initial: readonly ModStatus[], publisherConfiguration: PublisherConfiguration, packaged: Record<string, readonly string[]> = {}, entries: Record<string, Entries> = {}) {
-  const statuses = new HeldModStatuses();
-  statuses.answer(initial, { packaged, entries });
-  const { instance, diagnostics } = modsViewOn({
-    value: instanceValueFixture({
-      publisherConfiguration, modFolders: [{ kind: 'mod', name: 'ModA', modName: 'ModA', path: FOLDER }, { kind: 'mod', name: 'ModB', modName: 'ModB', path: '/instance/mods/ModB' }],
-    }),
-    statuses,
-  });
-  return {
-    collection: diagnostics('modbench-unshippable'), instance,
-    becomes: (next: readonly ModStatus[], nextPackaged?: Record<string, readonly string[]>, nextEntries?: Record<string, Entries>) => {
-      statuses.answer(next, { packaged: nextPackaged, entries: nextEntries });
-    },
-  };
-}
-
-const problemsOn = (collection: FakeDiagnosticCollection) => (collection.get(Uri.file(SETTINGS)) ?? []).map(({ range, message, severity }) => [range, message, severity]);
-
-const firstLine = new Range(0, 0, 0, Number.MAX_SAFE_INTEGER);
 
 describe('the Problems panel follows Mod status (instance-repository.md, Status, story 2)', () => {
   it('shows a warning on the folder of a mod with no manifest', async () => {
@@ -200,7 +168,7 @@ describe('a publisher tag that names no path (publishing.md, Publisher tags, sto
   it('says an entry it could not check, and why', () => {
     const { problems } = viewHolding({
       kind: 'read', covering: () => [], listed: () => [],
-      pathProblems: [{ kind: 'notChecked', file: COMPILER_SETTINGS, line: 1, tag: IGNORE, entry: 'mods\\loop', reason: 'ELOOP' }], unshippable: { file: '', reason: () => undefined },
+      pathProblems: [{ kind: 'notChecked', file: COMPILER_SETTINGS, line: 1, tag: IGNORE, entry: 'mods\\loop', reason: 'ELOOP' }],
     });
 
     expect(problems().map(([, message]) => message)).toEqual(['Ignore: "mods\\loop" could not be checked: ELOOP']);
@@ -226,83 +194,10 @@ describe('a publisher tag that names no path (publishing.md, Publisher tags, sto
   });
 });
 
-describe('a mod the published modlist has no way to ship (publishing.md, What ships, story 2)', () => {
-  it('is one warning on the publisher\'s configuration, naming the mod, how many files, the first, and why', async () => {
-    const { collection } = overPackaged([status('ModA', { unpackaged: ['a.esp', 'b.esp', 'sub/c.dds'] })], configuration());
-
-    await settled(() => { expect(problemsOn(collection)).toEqual([[firstLine, `3 files of "ModA" have no way to ship, such as 'a.esp': ModA ${REASON}.`, DiagnosticSeverity.Warning]]); });
-  });
-
-  it('judges an archive by the entries no package holds, and judges it again when they change', async () => {
-    const { collection, becomes } = overPackaged([status('ModA', { unpackaged: ['a.ba2'] })], configuration(), {}, { ModA: new Map([['a.ba2', { kind: 'read', answer: ['x.dds'] }]]) });
-    await settled(() => { expect(problemsOn(collection).map(([, message]) => message)).toEqual([`1 file of "ModA" has no way to ship: 'a.ba2': ModA ${REASON} x.dds.`]); });
-
-    becomes([status('ModA', { unpackaged: ['a.ba2'] })], {}, { ModA: new Map([['a.ba2', { kind: 'read', answer: ['y.dds'] }]]) });
-
-    await settled(() => { expect(problemsOn(collection).map(([, message]) => message)).toEqual([`1 file of "ModA" has no way to ship: 'a.ba2': ModA ${REASON} y.dds.`]); });
-  });
-
-  it('says a single file without "such as"', async () => {
-    const { collection } = overPackaged([status('ModA', { unpackaged: ['a.esp'] })], configuration());
-
-    await settled(() => { expect(problemsOn(collection).map(([, message]) => message)).toEqual([`1 file of "ModA" has no way to ship: 'a.esp': ModA ${REASON}.`]); });
-  });
-
-  it('counts and names only the files the publisher judges unshippable, each judged by its path in the instance', async () => {
-    const { collection } = overPackaged([status('ModA', { unpackaged: ['a.esp', 'b.esp'] })], configuration((path) => path === `${FOLDER}/a.esp`));
-
-    await settled(() => { expect(problemsOn(collection).map(([, message]) => message)).toEqual([`1 file of "ModA" has no way to ship: 'b.esp': ModA ${REASON}.`]); });
-  });
-
-  it('names no file one of the mod\'s packages holds, and judges again when the files its packages hold change', async () => {
-    const { collection, becomes } = overPackaged([status('ModA', { unpackaged: ['a.esp', 'b.esp'] })], configuration(), { ModA: ['a.esp'] });
-    await settled(() => { expect(problemsOn(collection).map(([, message]) => message)).toEqual([`1 file of "ModA" has no way to ship: 'b.esp': ModA ${REASON}.`]); });
-
-    becomes([status('ModA', { unpackaged: ['a.esp', 'b.esp'] })], { ModA: [] });
-
-    await settled(() => { expect(problemsOn(collection).map(([, message]) => message)).toEqual([`2 files of "ModA" have no way to ship, such as 'a.esp': ModA ${REASON}.`]); });
-  });
-
-  it('is one warning for each mod that has such a file, and none for a mod with none', async () => {
-    const { collection } = overPackaged([status('ModA'), status('ModB', { unpackaged: ['a.esp'] })], configuration());
-
-    await settled(() => { expect(problemsOn(collection).map(([, message]) => message)).toEqual([`1 file of "ModB" has no way to ship: 'a.esp': ModB ${REASON}.`]); });
-  });
-
-  it('judges again only the mods whose status changed', async () => {
-    const judgedMods: string[] = [];
-    const counting: PublisherConfiguration = {
-      kind: 'read', covering: () => [], listed: () => [], pathProblems: [],
-      unshippable: { file: SETTINGS, reason: (_folder, _path, mod) => { judgedMods.push(mod); return REASON; } },
-    };
-    const { collection, becomes } = overPackaged([status('ModA', { unpackaged: ['a.esp'] }), status('ModB', { unpackaged: ['b.esp'] })], counting);
-    await settled(() => { expect(problemsOn(collection)).toHaveLength(2); });
-    judgedMods.length = 0;
-
-    becomes([status('ModA', { unpackaged: ['a.esp'] }), status('ModB', { unpackaged: ['b.esp', 'c.esp'] })]);
-    await settled(() => { expect(problemsOn(collection).map(([, message]) => message)).toContain(`2 files of "ModB" have no way to ship, such as 'b.esp': ${REASON}.`); });
-
-    expect(judgedMods).toEqual(['ModB', 'ModB']);
-  });
-
-  it('follows the statuses, and clears when the instance holds no publisher', async () => {
-    const { collection, instance, becomes } = overPackaged([status('ModA', { unpackaged: ['a.esp'] })], configuration());
-    await settled(() => { expect(problemsOn(collection)).toHaveLength(1); });
-
-    becomes([status('ModA')]);
-    await settled(() => { expect(problemsOn(collection)).toHaveLength(0); });
-    becomes([status('ModA', { unpackaged: ['a.esp'] })]);
-    await settled(() => { expect(problemsOn(collection)).toHaveLength(1); });
-    instance.publish({ ...instance.value, publisherConfiguration: { kind: 'none' } });
-
-    await settled(() => { expect(problemsOn(collection)).toHaveLength(0); });
-  });
-});
-
 describe('the Mods view\'s problems (publishing.md, Publisher tags, story 4)', () => {
   it('publishes a publisher tag that names no path to the Problems panel', () => {
     const file = '/instance/compiler_settings.json';
-    const publisherConfiguration = { kind: 'read', covering: () => [], listed: () => [], pathProblems: [{ kind: 'namesNoPath', file, line: 2, tag: { name: 'Ignore', badge: 'IG', marksPaths: true }, entry: 'gone' }], unshippable: { file: '', reason: () => undefined } } as const;
+    const publisherConfiguration = { kind: 'read', covering: () => [], listed: () => [], pathProblems: [{ kind: 'namesNoPath', file, line: 2, tag: { name: 'Ignore', badge: 'IG', marksPaths: true }, entry: 'gone' }] } as const;
 
     const { diagnostics } = modsViewOn({ value: instanceValueFixture({ publisherConfiguration }) });
 

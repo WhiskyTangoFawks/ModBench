@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { watchers, fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { adapterOver } from '../../test/support/adapterOver';
 import { expectKind } from '../../test/support/expectKind';
-import type { FileRead, InstanceAdapter, PublisherConfiguration } from '../instanceAdapter';
+import type { InstanceAdapter, PublisherConfiguration } from '../instanceAdapter';
 import { heldTexts, type HeldTexts } from '../../symbolNames/symbolNames';
 
 vi.mock('vscode', () => fakeVscodeModule());
@@ -172,123 +172,35 @@ describe('a folder Wabbajack\'s compiler never ships, as the mod manager names i
   });
 });
 
-describe('a file the compiler has no way to ship, once no package holds its bytes or a file of its name (publishing.md, What ships, story 2)', () => {
+describe('the same covering while what it is built from is unchanged (publishing.md, Publisher tags, story 1)', () => {
   const COMPILE_PROFILES = { Profile: 'Main' };
-  const REASON = 'no package holds its bytes or a file of its name, and no Include or No Match Include publisher tag covers it';
+  const coveringOf = async (publisher: InstanceAdapter) => expectKind(await configurationOf(publisher), 'read').covering;
 
-  async function unshippable(mod: string, pathInMod: string, folder: readonly string[] = ['mods', mod], heldByPackage = false, entries?: FileRead<readonly string[]>): Promise<string | undefined> {
-    const { unshippable: judged } = expectKind(await configurationOf(publisherOver()), 'read');
-    return judged.reason(join(root, ...folder), pathInMod, mod, heldByPackage, entries);
-  }
+  it('across readings of unchanged settings and unchanged enabled mods', async () => {
+    await writeSettings({ ...COMPILE_PROFILES, Include: ['mods\\\\A'] });
+    const publisher = publisherOver();
 
-  describe('hands back the same judgement while what it judges by is unchanged', () => {
-    const judgeOf = async (publisher: InstanceAdapter) => expectKind(await configurationOf(publisher), 'read').unshippable.reason;
-
-    it('across readings of unchanged settings and unchanged enabled mods', async () => {
-      await writeSettings({ ...COMPILE_PROFILES, Include: ['mods\\\\A'] });
-      const publisher = publisherOver();
-
-      expect(await judgeOf(publisher)).toBe(await judgeOf(publisher));
-    });
-
-    it('is replaced by a new one when the settings change', async () => {
-      await writeSettings({ ...COMPILE_PROFILES, Include: ['mods\\\\A'] });
-      const publisher = publisherOver();
-      const before = await judgeOf(publisher);
-
-      await writeSettings({ ...COMPILE_PROFILES, Include: ['mods\\\\B'] });
-
-      expect(await judgeOf(publisher)).not.toBe(before);
-    });
-
-    it('is replaced by a new one when the mods a compile profile enables change', async () => {
-      await writeSettings(COMPILE_PROFILES);
-      const publisher = publisherOver();
-      const before = await judgeOf(publisher);
-
-      await writeFile(join(root, 'profiles', 'Main', 'modlist.txt'), '+Enabled\r\n+Newly Enabled\r\n');
-
-      expect(await judgeOf(publisher)).not.toBe(before);
-    });
+    expect(await coveringOf(publisher)).toBe(await coveringOf(publisher));
   });
 
-  it('names the compiler settings as the file it is shown on', async () => {
-    await writeSettings({});
+  it('is replaced by a new one when the settings change', async () => {
+    await writeSettings({ ...COMPILE_PROFILES, Include: ['mods\\\\A'] });
+    const publisher = publisherOver();
+    const before = await coveringOf(publisher);
 
-    expect(expectKind(await configurationOf(publisherOver()), 'read').unshippable.file).toBe(join(root, SETTINGS_FILE));
+    await writeSettings({ ...COMPILE_PROFILES, Include: ['mods\\\\B'] });
+
+    expect(await coveringOf(publisher)).not.toBe(before);
   });
 
-  it('judges a file in an enabled mod that no Include nor No Match Include covers to be one, and says why', async () => {
+  it('is replaced by a new one when the mods a compile profile enables change', async () => {
     await writeSettings(COMPILE_PROFILES);
+    const publisher = publisherOver();
+    const before = await coveringOf(publisher);
 
-    expect(await unshippable('Enabled', 'x.esp')).toBe(REASON);
-  });
+    await writeFile(join(root, 'profiles', 'Main', 'modlist.txt'), '+Enabled\r\n+Newly Enabled\r\n');
 
-  it.each([['Include'], ['NoMatchInclude']])('judges it shippable once %s covers its folder or the file', async (listedUnder) => {
-    await writeSettings({ ...COMPILE_PROFILES, [listedUnder]: ['mods\\Enabled\\textures', 'mods\\Enabled\\x.esp'] });
-
-    expect([await unshippable('Enabled', join('textures', 'a.dds')), await unshippable('Enabled', 'x.esp'), await unshippable('Enabled', 'y.esp')])
-      .toEqual([undefined, undefined, REASON]);
-  });
-
-  it('judges a file Ignore covers shippable, since the compiler never asks for it', async () => {
-    await writeSettings({ Ignore: ['mods\\Enabled'] });
-
-    expect(await unshippable('Enabled', 'x.esp')).toBeUndefined();
-  });
-
-  it('judges a file in a mod no compile profile enables, or in a folder the compiler never ships, shippable', async () => {
-    await writeSettings(COMPILE_PROFILES);
-
-    expect([await unshippable('Disabled', 'x.esp'), await unshippable('Enabled', 'x.ini', [NEVER_SHIPPED])]).toEqual([undefined, undefined]);
-  });
-
-  it('judges a file in a disabled Always Enabled mod one, as the compiler ships that mod', async () => {
-    await writeSettings({ ...COMPILE_PROFILES, AlwaysEnabled: ['mods\\Disabled'] });
-
-    expect(await unshippable('Disabled', 'x.esp')).toBe(REASON);
-  });
-
-  it('judges a file one of its mod\'s packages holds shippable, though no publisher tag covers it', async () => {
-    await writeSettings(COMPILE_PROFILES);
-
-    expect(await unshippable('Enabled', 'x.esp', ['mods', 'Enabled'], true)).toBeUndefined();
-  });
-
-  describe('an archive, judged entry by entry as the compiler deconstructs it', () => {
-    const NOT_COVERED = 'and no Include or No Match Include publisher tag covers it';
-
-    it('judges it shippable when a package holds every entry', async () => {
-      await writeSettings(COMPILE_PROFILES);
-
-      expect(await unshippable('Enabled', 'a.ba2', ['mods', 'Enabled'], false, { kind: 'read', answer: [] })).toBeUndefined();
-    });
-
-    it('judges it unshippable, naming the entry no package holds, though other entries are held', async () => {
-      await writeSettings(COMPILE_PROFILES);
-
-      expect(await unshippable('Enabled', 'a.ba2', ['mods', 'Enabled'], false, { kind: 'read', answer: ['textures/a.dds', 'textures/b.dds'] }))
-        .toBe(`no package holds its entry 'textures/a.dds', nor 1 other, ${NOT_COVERED}`);
-    });
-
-    it('judges it unshippable, saying why, when its entries cannot be read', async () => {
-      await writeSettings(COMPILE_PROFILES);
-
-      expect(await unshippable('Enabled', 'a.ba2', ['mods', 'Enabled'], false, { kind: 'unreadable', reason: 'not a BA2' }))
-        .toBe(`its entries cannot be read (not a BA2), ${NOT_COVERED}`);
-    });
-
-    it('judges it shippable when Include covers it, though an entry is unheld', async () => {
-      await writeSettings({ ...COMPILE_PROFILES, Include: ['mods\\Enabled\\a.ba2'] });
-
-      expect(await unshippable('Enabled', 'a.ba2', ['mods', 'Enabled'], false, { kind: 'read', answer: ['textures/a.dds'] })).toBeUndefined();
-    });
-  });
-
-  it('judges a file outside the instance shippable', async () => {
-    await writeSettings({});
-
-    expect(await unshippable('Enabled', 'x.esp', ['..'])).toBeUndefined();
+    expect(await coveringOf(publisher)).not.toBe(before);
   });
 });
 

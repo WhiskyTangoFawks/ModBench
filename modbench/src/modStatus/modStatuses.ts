@@ -1,16 +1,12 @@
 // target-architecture.d2's Mod status; the mod-status trace.
 
-import { basename } from 'node:path';
 import type { EntryRef, GameFolder, InstanceAdapter, ModFolder, Reread } from '../instanceAdapter/instanceAdapter';
 import { pathKey } from '../repositoriesLib/stampedReads';
 import {
-  buildFileAgainst, filesAPackageHolds, flaggedFilesIn, flaggedHashesFrom, heldWholeStatus, isManifestPath, manifestAt, packageFilesOf, packagesAskedAt, statusFrom, unreadableStatus, type FlaggedRead, type ModAt, type ModStatus,
+  buildFileAgainst, flaggedFilesIn, flaggedHashesFrom, heldWholeStatus, manifestAt, packagesAskedAt, statusFrom, unreadableStatus, type FlaggedRead, type ModAt, type ModStatus,
 } from '../manifestAdapter/manifestAdapter';
 import { readStateOf, type ReadState } from '../ports/readState';
 import type { FailedReadLog } from '../ports/failedReadLog';
-import { entriesNoPackageHolds, type ArchiveEntries, type EntriesNoPackageHolds, type HashEntries } from './archiveEntries';
-
-export type { HashEntries };
 
 /** What a status is derived from in an instance value. */
 export interface StatusSource {
@@ -22,9 +18,6 @@ export interface StatusSource {
   readonly entryKey: (entry: EntryRef) => string;
   /** Each source mod's source folder, by its entry's name, and the downloads folder an installation file is in. */
   readonly paths: { readonly sourceDirs: ReadonlyMap<string, string>; readonly downloadsDir: string | undefined };
-  /** What each archive at the root of a listed mod holds, by the path it is read from. */
-  readonly archiveContents: ReadonlyMap<string, ArchiveEntries>;
-  readonly gameName: string;
   /** Each listed mod's own files, by its entry's name: what the reading already holds. */
   readonly filesByMod: ReadonlyMap<string, readonly { readonly relativePath: string; readonly sourcePath: string }[]>;
   /** Where a package of the game folder is read. */
@@ -33,14 +26,13 @@ export interface StatusSource {
 
 /** The facts a status is derived from. */
 export const STATUS_READS = {
-  holdsRepository: true, flaggedHashes: true, mods: true, modFolders: true, entryKey: true, paths: true, archiveContents: true, gameName: true, filesByMod: true,
-  gameFolder: true,
+  holdsRepository: true, flaggedHashes: true, mods: true, modFolders: true, entryKey: true, paths: true, filesByMod: true, gameFolder: true,
 } as const satisfies Record<keyof StatusSource, true>;
 
-type ByEntry = 'filesByMod' | 'archiveContents' | 'flaggedHashes';
+type ByEntry = 'filesByMod' | 'flaggedHashes';
 
 // A change names each entry of these, so what changed of one mod touches it alone.
-const BY_ENTRY: ReadonlySet<string> = new Set<ByEntry>(['filesByMod', 'archiveContents', 'flaggedHashes']);
+const BY_ENTRY: ReadonlySet<string> = new Set<ByEntry>(['filesByMod', 'flaggedHashes']);
 
 // What the Instance loader's change event (its `Told`) names of the facts a status is derived from.
 type StatusChange = Reread & {
@@ -50,18 +42,17 @@ type StatusChange = Reread & {
 
 // The mods the files `named` and the facts keyed per entry touch; every mod where one is in no one mod's.
 function touchedAmong(value: StatusSource, change: StatusChange, folders: Folders): Touched {
-  const [entries, archives, flagged] = [change.keys('filesByMod'), change.keys('archiveContents'), change.keys('flaggedHashes')];
-  if (entries === 'every' || archives === 'every' || flagged === 'every') return 'every';
+  const [entries, flagged] = [change.keys('filesByMod'), change.keys('flaggedHashes')];
+  if (entries === 'every' || flagged === 'every') return 'every';
   const touched = new Set(entries.flatMap((entry) => folders.byEntry.get(entry)?.name ?? []));
   const inFolders = (path: string): string[] => [...foldersAbove(path)].flatMap((folder) => folders.owners.get(folder) ?? []);
-  // An archive or a flagged plugin is keyed by the path it is read from, which a link puts outside its mod's folder.
+  // A flagged plugin is keyed by the path it is read from, which a link puts outside its mod's folder.
   let linked: ReadonlyMap<string, readonly string[]> | undefined;
   const holding = (path: string): readonly string[] => {
     const inFolder = inFolders(path);
     return inFolder.length > 0 ? inFolder : (linked ??= modsHolding(value, folders.placed)).get(path) ?? [];
   };
-  const readAgain = [...archives, ...flagged];
-  const placed = placedIn(change.named.filter((path) => readsIn(folders, path)), inFolders, touched) && placedIn(readAgain, holding, touched);
+  const placed = placedIn(change.named.filter((path) => readsIn(folders, path)), inFolders, touched) && placedIn(flagged, holding, touched);
   return placed ? touched : 'every';
 }
 
@@ -137,13 +128,9 @@ function readsIn({ read }: Folders, path: string): boolean {
   return false;
 }
 
-const isGitsOwn = (path: string): boolean => path === '.git' || path.startsWith('.git/');
-
-type Asked = ReturnType<typeof packagesAskedAt>;
-
 type ModPlaced = ModAt & { readonly entry: string; readonly sourceFolder?: string };
 
-type ModAndSourceFolder = ModPlaced & { readonly files: readonly string[]; readonly sourcePaths: ReadonlyMap<string, string> };
+type ModAndSourceFolder = ModPlaced & { readonly sourcePaths: ReadonlyMap<string, string> };
 
 interface Listening {
   dispose(): void;
@@ -161,15 +148,8 @@ function placedAt(value: StatusSource): ModPlaced[] {
 
 function withFiles(value: StatusSource, mod: ModPlaced): ModAndSourceFolder {
   const files = value.filesByMod.get(mod.entry) ?? [];
-  return { ...mod, files: files.map(({ relativePath }) => relativePath), sourcePaths: new Map(files.map(({ relativePath, sourcePath }) => [relativePath, sourcePath])) };
+  return { ...mod, sourcePaths: new Map(files.map(({ relativePath, sourcePath }) => [relativePath, sourcePath])) };
 }
-
-// The installation files and game files of both: the packages of a source mod's source folder are read in the one pass over its folder.
-const askedBoth = (own: Asked, other: Asked): Asked => {
-  if (own === undefined || other === undefined) return own ?? other;
-  const gameFiles = own.gameFiles ?? other.gameFiles;
-  return { ...own, installationFiles: [...new Set([...own.installationFiles, ...other.installationFiles])], ...gameFiles === undefined ? {} : { gameFiles } };
-};
 
 type ManifestRead = Awaited<ReturnType<typeof manifestAt>>;
 type Values = Awaited<ReturnType<InstanceAdapter['modValue']>>;
@@ -179,13 +159,6 @@ function judged(mod: ModAt, manifest: ManifestRead, values: Values, flagged: Sta
   const hashes = flaggedHashesFrom(flaggedFilesIn(manifest.read.manifest, values.folder, mod.folder), ({ pathInFolder, file }) => flagged.get(sourcePaths.get(pathInFolder) ?? file.path));
   return 'cannotTell' in hashes ? unreadableStatus(mod.name, `mEdit could not say what its flagged plugins held before their flags: ${hashes.cannotTell}`) : statusFrom(mod, manifest, values, hashes);
 }
-
-type Installed = Awaited<ReturnType<InstanceAdapter['installationFile']>>;
-
-const heldSnapshot = (held: ReadonlyMap<string, ReadonlySet<string>>, entries: ReadonlyMap<string, ReadonlyMap<string, EntriesNoPackageHolds>>): string =>
-  JSON.stringify([[...held].map(([mod, paths]) => [mod, [...paths].sort()]), [...entries].map(([mod, archives]) => [mod, [...archives]])]);
-
-type Derived = { status: ModStatus; packaged: ReadonlySet<string>; entries: ReadonlyMap<string, EntriesNoPackageHolds> };
 
 // The mods a derivation derives again, by name: every one, or those a change touched.
 type Touched = 'every' | ReadonlySet<string>;
@@ -209,8 +182,6 @@ const listenedBy = <L>(listeners: Set<L>, listener: L): Listening => {
  *  status keeps the last good one shown, says why once in the Output, and holds its read's state (common.md, Reporting). */
 export class ModStatuses {
   private derived: ReadonlyMap<string, ModStatus> = new Map();
-  private heldByPackages: ReadonlyMap<string, ReadonlySet<string>> = new Map();
-  private entriesByMod: ReadonlyMap<string, ReadonlyMap<string, EntriesNoPackageHolds>> = new Map();
   private readonly shown = new Map<string, ModStatus>();
   private readonly unreadable = new Map<string, string>();
   private gitFailure: string | undefined;
@@ -227,7 +198,7 @@ export class ModStatuses {
   private readonly changed = new Set<(mods: 'every' | ReadonlySet<string>) => void>();
   private readonly messageChanged = new Set<() => void>();
 
-  constructor(private readonly reads: Pick<InstanceAdapter, 'modValue' | 'installationFile' | 'foldersHeldWhole' | 'filesHeldByGit'>, private readonly failedReads: FailedReadLog, private readonly hashEntries: HashEntries) {}
+  constructor(private readonly reads: Pick<InstanceAdapter, 'modValue' | 'installationFile' | 'foldersHeldWhole' | 'filesHeldByGit'>, private readonly failedReads: FailedReadLog) {}
 
   /** Derives again from `value` the status of each mod `changed` touches, and every mod's without it; of the values handed
    *  while one derives, the latest alone derives next, the mods each touched. */
@@ -246,18 +217,6 @@ export class ModStatuses {
     while (this.finished < settledRun) await new Promise<void>((resolve) => { this.finishedRun.push(resolve); });
     if (this.failure !== undefined) throw this.failure;
     return this.derived;
-  }
-
-  /** The files of the mod's folder that a package holds, by bytes or by name, as the latest derivation read: its source
-   *  folder's manifest's for a source mod, else its folder's, and its installation file's. */
-  heldByPackage(mod: string): ReadonlySet<string> {
-    return this.heldByPackages.get(mod) ?? new Set();
-  }
-
-  /** The entries of each archive of the mod's folder, by its path there, that no package holds, as the latest derivation read;
-   *  an archive a package holds whole, and a file that is no archive, has none. */
-  entriesNoPackageHolds(mod: string): ReadonlyMap<string, EntriesNoPackageHolds> {
-    return this.entriesByMod.get(mod) ?? new Map();
   }
 
   /** The mod's last good status. */
@@ -349,13 +308,8 @@ export class ModStatuses {
       for (const listener of this.changed) listener('every');
       return;
     }
-    const derived = await Promise.all(mods.map((mod) => this.statusOf(mod, held.whole.has(mod.folder), (held.files.get(mod.folder) ?? []).filter((path) => !isManifestPath(path)), value)));
-    const kept = <T>(before: ReadonlyMap<string, T>): Map<string, T> => new Map(touched === 'every' ? [] : before);
-    const heldBefore = heldSnapshot(this.heldByPackages, this.entriesByMod);
-    this.heldByPackages = new Map([...kept(this.heldByPackages), ...derived.map(({ status, packaged }) => [status.mod, packaged] as const)]);
-    this.entriesByMod = new Map([...kept(this.entriesByMod), ...derived.map(({ status, entries }) => [status.mod, entries] as const)]);
-    const heldChanged = heldSnapshot(this.heldByPackages, this.entriesByMod) !== heldBefore;
-    this.hold(new Map([...kept(this.derived), ...derived.map(({ status }) => [status.mod, status] as const)]), heldChanged);
+    const derived = await Promise.all(mods.map((mod) => this.statusOf(mod, held.whole.has(mod.folder), held.files.get(mod.folder) ?? [], value)));
+    this.hold(new Map([...touched === 'every' ? [] : this.derived, ...derived.map((status) => [status.mod, status] as const)]));
   }
 
   // Git failing leaves the last good statuses shown, and says why once for all of them.
@@ -378,48 +332,28 @@ export class ModStatuses {
     }
   }
 
-  private async statusAgainstManifest(mod: ModAndSourceFolder, heldByGit: readonly string[], value: StatusSource, installation: Promise<Installed>): Promise<Derived> {
+  private async statusAgainstManifest(mod: ModAndSourceFolder, heldByGit: readonly string[], value: StatusSource): Promise<ModStatus> {
     const manifest = await manifestAt(mod.folder);
-    const named = mod.sourceFolder === undefined ? manifest : await manifestAt(mod.sourceFolder);
-    const values = await this.reads.modValue(mod.folder, askedBoth(packagesAskedAt(manifest), packagesAskedAt(named)), heldByGit);
-    const status = judged(mod, manifest, values, value.flaggedHashes, mod.sourcePaths);
-    if (status.unreadable !== undefined) return { status, packaged: new Set(), entries: new Map() };
-    const unpackaged = status.noManifest ? mod.files.filter((path) => !isGitsOwn(path)) : status.unpackaged;
-    const installed = await installation;
-    const installationFile = installed.kind === 'read' && installed.answer !== undefined ? { name: basename(installed.answer.path), entries: installed.answer.entries } : undefined;
-    const packaging = named.read !== undefined && 'manifest' in named.read ? named.read.manifest : undefined;
-    const packageFiles = packaging === undefined ? [] : packageFilesOf(packaging, values, installationFile);
-    const packaged = filesAPackageHolds(packageFiles, values);
-    const unpackagedPaths = [...new Set([...unpackaged, ...heldByGit])].sort();
-    const archives = unpackagedPaths.filter((path) => !packaged.has(path)).flatMap((path) => {
-      const sourcePath = mod.sourcePaths.get(path) ?? '';
-      const contents = value.archiveContents.get(sourcePath);
-      return contents === undefined ? [] : [{ path, sourcePath, contents }];
-    });
-    const unanswered = packageFiles.length === 0 ? undefined : archives.find(({ contents }) => contents.kind === 'unanswered');
-    if (unanswered !== undefined) return { status: unreadableStatus(mod.name, `mEdit has not said what '${unanswered.path}' holds`), packaged: new Set(), entries: new Map() };
-    const answered = archives.flatMap(({ path, sourcePath, contents }) => (contents.kind === 'unanswered' ? [] : [{ path, sourcePath, contents }]));
-    const entries = new Map(await Promise.all(answered.map(async ({ path, sourcePath, contents }) =>
-      [path, await entriesNoPackageHolds(value.gameName, sourcePath, contents, packageFiles, this.hashEntries)] as const)));
-    return { status: { ...status, unpackaged: unpackagedPaths }, packaged, entries };
+    const values = await this.reads.modValue(mod.folder, packagesAskedAt(manifest), heldByGit);
+    return judged(mod, manifest, values, value.flaggedHashes, mod.sourcePaths);
   }
 
   // The installation file is the mod manager's record, so a folder git holds whole is warned of it too.
-  private async statusOf(mod: ModAndSourceFolder, heldWhole: boolean, heldByGit: readonly string[], value: StatusSource): Promise<Derived> {
-    const installation = this.reads.installationFile(mod.name, mod.folder);
-    const [{ status, packaged, entries }, installed, buildFile] = await Promise.all([
-      heldWhole ? { status: heldWholeStatus(mod.name, heldByGit), packaged: new Set<string>(), entries: new Map() } : this.statusAgainstManifest(mod, heldByGit, value, installation), installation,
+  private async statusOf(mod: ModAndSourceFolder, heldWhole: boolean, heldByGit: readonly string[], value: StatusSource): Promise<ModStatus> {
+    const [status, installed, buildFile] = await Promise.all([
+      heldWhole ? heldWholeStatus(mod.name) : this.statusAgainstManifest(mod, heldByGit, value), this.reads.installationFile(mod.name, mod.folder),
       mod.sourceFolder === undefined ? undefined : buildFileAgainst(mod.sourceFolder),
     ]);
-    return { status: { ...status, ...installed.kind === 'unreadable' ? { installationFileProblem: installed.reason } : {}, ...buildFile && { buildFile } }, packaged, entries };
+    return { ...status, ...installed.kind === 'unreadable' ? { installationFileProblem: installed.reason } : {}, ...buildFile && { buildFile } };
   }
 
-  private hold(derived: ReadonlyMap<string, ModStatus>, heldChanged: boolean): void {
+  private hold(derived: ReadonlyMap<string, ModStatus>): void {
     const changed = statusesChanged(this.derived, derived);
     this.derived = derived;
-    if (changed.size > 0) this.show(derived);
-    if (changed.size > 0 || heldChanged) for (const listener of this.changed) listener(heldChanged ? 'every' : changed);
-    if (changed.size > 0) for (const listener of this.messageChanged) listener();
+    if (changed.size === 0) return;
+    this.show(derived);
+    for (const listener of this.changed) listener(changed);
+    for (const listener of this.messageChanged) listener();
   }
 
   // A status read stands for the mod's last good one.

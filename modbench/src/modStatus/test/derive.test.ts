@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { join } from 'node:path';
 import type { ModFolder } from '../../instanceAdapter/instanceAdapter';
 import { ModStatuses, type StatusSource } from '../modStatuses';
-import { state, folderOf, folder, valueOf, instance, hashEntries, statusesLogging, told, readsLogged } from './modStatusScene';
+import { state, folderOf, folder, valueOf, instance, statusesLogging, told, readsLogged } from './modStatusScene';
 
 describe('Mod status (mod-status trace)', () => {
   it('derives no status while the instance holds no repository', async () => {
@@ -66,16 +66,16 @@ describe('Mod status (mod-status trace)', () => {
         changed: (value, b) => [{ ...value, filesByMod: new Map([['A', value.filesByMod.get('A') ?? []], ['B', [{ relativePath: 'c.dds', sourcePath: join(b, 'c.dds') }]]]) }, told([join(b, 'c.dds')], { keys: { filesByMod: ['B'] } })],
       },
       {
-        change: 'what an archive of one mod holds', derived: ['B'],
-        changed: (value, b) => [{ ...value, archiveContents: new Map([[join(b, 'B.ba2'), { kind: 'unanswered' }]]) }, told([], { keys: { archiveContents: [join(b, 'B.ba2')] } })],
+        change: 'what a flagged plugin of one mod could have held', derived: ['B'],
+        changed: (value, b) => [{ ...value, flaggedHashes: new Map([[join(b, 'B.esp'), { kind: 'unanswered' }]]) }, told([], { keys: { flaggedHashes: [join(b, 'B.esp')] } })],
       },
       {
-        change: 'what an archive a link puts outside its mod\'s folder holds', derived: ['B'],
-        changed: (value) => [{ ...value, archiveContents: new Map([['/elsewhere/B.ba2', { kind: 'unanswered' }]]) }, told([], { keys: { archiveContents: ['/elsewhere/B.ba2'] } })],
+        change: 'what a flagged plugin a link puts outside its mod\'s folder could have held', derived: ['B'],
+        changed: (value) => [{ ...value, flaggedHashes: new Map([['/elsewhere/B.esp', { kind: 'unanswered' }]]) }, told([], { keys: { flaggedHashes: ['/elsewhere/B.esp'] } })],
       },
       {
-        change: 'what an archive in no one mod\'s folders holds', derived: ['A', 'B'],
-        changed: (value) => [{ ...value, archiveContents: new Map([['/elsewhere/X.ba2', { kind: 'unanswered' }]]) }, told([], { keys: { archiveContents: ['/elsewhere/X.ba2'] } })],
+        change: 'what a flagged plugin in no one mod\'s folders could have held', derived: ['A', 'B'],
+        changed: (value) => [{ ...value, flaggedHashes: new Map([['/elsewhere/X.esp', { kind: 'unanswered' }]]) }, told([], { keys: { flaggedHashes: ['/elsewhere/X.esp'] } })],
       },
       { change: 'a change to a fact of every mod', changed: (value) => [{ ...value, modFolders: [...value.modFolders ?? []] }, told([], { facts: ['modFolders'] })], derived: ['A', 'B'] },
       { change: 'a check of the disk', changed: (value) => [value, told([], { disk: true })], derived: ['A', 'B'] },
@@ -86,7 +86,7 @@ describe('Mod status (mod-status trace)', () => {
       const value = valueOf([{ kind: 'mod', name: 'A' }, { kind: 'mod', name: 'B' }], [folder('mod', 'A', a), folder('mod', 'B', b)], {
         filesByMod: new Map([
           ['A', [{ relativePath: 'a.dds', sourcePath: join(a, 'a.dds') }]],
-          ['B', [{ relativePath: 'b.dds', sourcePath: join(b, 'b.dds') }, { relativePath: 'B.ba2', sourcePath: '/elsewhere/B.ba2' }]],
+          ['B', [{ relativePath: 'b.dds', sourcePath: join(b, 'b.dds') }, { relativePath: 'B.esp', sourcePath: '/elsewhere/B.esp' }]],
         ]),
       });
       statuses.derive(value);
@@ -162,7 +162,7 @@ describe('Mod status (mod-status trace)', () => {
       let gitFails = true;
       const statuses = new ModStatuses({
         ...instance, foldersHeldWhole: (folders) => (gitFails ? Promise.reject(new Error('git is gone')) : instance.foldersHeldWhole(folders)),
-      }, readsLogged(), hashEntries);
+      }, readsLogged());
       const value = valueOf([{ kind: 'mod', name: 'A' }, { kind: 'mod', name: 'B' }], [folder('mod', 'A', a), folder('mod', 'B', b)]);
       statuses.derive(value);
       await statuses.current();

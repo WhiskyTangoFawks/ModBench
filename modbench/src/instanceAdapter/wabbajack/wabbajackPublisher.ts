@@ -9,7 +9,7 @@ import { errnoCode } from '../../ports/errno';
 import { errorMessage } from '../../ports/errorMessage';
 import { noneLeft, readAs } from '../../ports/lastBuilt';
 import { listDir, putIfChanged, putIfChangedUntold, readOrAbsent, textByStamp } from '../files';
-import type { Covering, FileRead, Listed, PathRefusal, PublisherConfiguration, PublisherTag, PublisherTagChange, TagPathProblem, UnshippableReason } from '../instanceAdapter';
+import type { Covering, Listed, PathRefusal, PublisherConfiguration, PublisherTag, PublisherTagChange, TagPathProblem } from '../instanceAdapter';
 import type { ConfigurationFile, Publisher } from '../publisher';
 import { sedReplacement, sedSubstitution } from '../pathTokens';
 import { watchFiles } from '../watchFiles';
@@ -45,16 +45,14 @@ interface WabbajackTag {
   readonly tag: PublisherTag;
   readonly appliedFirst: boolean;
   readonly enablesMod: boolean;
-  /** Whether it ships a file no download matches. */
-  readonly shipsUnmatched: boolean;
 }
 
 // In the order Wabbajack's compiler declares them.
 const TAGS: readonly WabbajackTag[] = [
-  { listedUnder: 'NoMatchInclude', tag: { name: 'No Match Include', badge: 'NM', marksPaths: true }, appliedFirst: false, enablesMod: false, shipsUnmatched: true },
-  { listedUnder: 'Include', tag: { name: 'Include', badge: 'IN', marksPaths: true }, appliedFirst: false, enablesMod: false, shipsUnmatched: true },
-  { listedUnder: 'Ignore', tag: { name: 'Ignore', badge: 'IG', marksPaths: true }, appliedFirst: true, enablesMod: false, shipsUnmatched: false },
-  { listedUnder: 'AlwaysEnabled', tag: { name: 'Always Enabled', badge: 'AE', marksPaths: false }, appliedFirst: false, enablesMod: true, shipsUnmatched: false },
+  { listedUnder: 'NoMatchInclude', tag: { name: 'No Match Include', badge: 'NM', marksPaths: true }, appliedFirst: false, enablesMod: false },
+  { listedUnder: 'Include', tag: { name: 'Include', badge: 'IN', marksPaths: true }, appliedFirst: false, enablesMod: false },
+  { listedUnder: 'Ignore', tag: { name: 'Ignore', badge: 'IG', marksPaths: true }, appliedFirst: true, enablesMod: false },
+  { listedUnder: 'AlwaysEnabled', tag: { name: 'Always Enabled', badge: 'AE', marksPaths: false }, appliedFirst: false, enablesMod: true },
 ];
 
 // A path relative to the instance as Wabbajack splits one: at either separator, an empty name dropped,
@@ -204,20 +202,14 @@ function listedIn(instanceRoot: string, root: PathNode): Listed {
   };
 }
 
-interface Compiled {
-  /** Each publisher tag that covers the path, in the order the compiler declares them. */
-  readonly covers: readonly WabbajackTag[];
-  /** Whether the compiler gets past Ignore, a folder it never ships and a mod no profile enables, to the rest. */
-  readonly reached: boolean;
-}
-
-// A publisher tag covers the path it names and every path in it.
-function compiledIn(instanceRoot: string, root: PathNode, neverShipped: readonly (readonly string[])[], shippedMods: ReadonlySet<string> | 'every') {
+// A publisher tag covers the path it names and every path in it. Ignore covers alone; the rest cover only where the compiler
+// gets past a folder it never ships and a mod no profile enables.
+function coveringIn(instanceRoot: string, root: PathNode, neverShipped: readonly (readonly string[])[], shippedMods: ReadonlySet<string> | 'every'): Covering {
   const isShipped = (mod: string | undefined, covers: readonly WabbajackTag[]): boolean =>
     mod === undefined || shippedMods === 'every' || shippedMods.has(mod.toLowerCase()) || covers.some(({ enablesMod }) => enablesMod);
-  return (path: string, mod: string | undefined): Compiled | undefined => {
+  return (path, mod) => {
     const inside = inInstance(instanceRoot, path);
-    if (inside === undefined) return undefined;
+    if (inside === undefined) return [];
     const names = namesOf(inside);
     const found = new Set(root.tags);
     let at: PathNode | undefined = root;
@@ -227,33 +219,12 @@ function compiledIn(instanceRoot: string, root: PathNode, neverShipped: readonly
       for (const tag of at.tags) found.add(tag);
     }
     const covers = TAGS.filter(({ tag }) => found.has(tag));
-    if (covers.some(({ appliedFirst }) => appliedFirst)) return { covers: covers.filter(({ appliedFirst }) => appliedFirst), reached: false };
+    const first = covers.filter(({ appliedFirst }) => appliedFirst);
+    if (first.length > 0) return first.map(({ tag }) => tag);
     const reached = !neverShipped.some((folder) => folder.every((name, depth) => names[depth] === name)) && isShipped(mod, covers);
-    return { covers, reached };
+    return reached ? covers.map(({ tag }) => tag) : [];
   };
 }
-
-const coveringIn = (compiled: ReturnType<typeof compiledIn>): Covering => (path, mod) => {
-  const judged = compiled(path, mod);
-  return judged === undefined || !(judged.reached || judged.covers.some(({ appliedFirst }) => appliedFirst)) ? [] : judged.covers.map(({ tag }) => tag);
-};
-
-const NOT_COVERED = 'and no Include or No Match Include publisher tag covers it';
-const UNSHIPPABLE = `no package holds its bytes or a file of its name, ${NOT_COVERED}`;
-
-// The compiler deconstructs an archive and judges each entry as it does a file.
-function unshippableEntries(entries: FileRead<readonly string[]>): string {
-  if (entries.kind === 'unreadable') return `its entries cannot be read (${entries.reason}), ${NOT_COVERED}`;
-  const [first, ...rest] = entries.answer;
-  return `no package holds its entry '${first}'${rest.length === 0 ? '' : `, nor ${rest.length} other`}, ${NOT_COVERED}`;
-}
-
-const unshippableIn = (compiled: ReturnType<typeof compiledIn>): UnshippableReason => (folder, pathInFolder, mod, heldByPackage, entriesNoPackageHolds) => {
-  if (heldByPackage || (entriesNoPackageHolds?.kind === 'read' && entriesNoPackageHolds.answer.length === 0)) return undefined;
-  const judged = compiled(join(folder, pathInFolder), mod);
-  if (judged?.reached !== true || judged.covers.some(({ shipsUnmatched }) => shipsUnmatched)) return undefined;
-  return entriesNoPackageHolds === undefined ? UNSHIPPABLE : unshippableEntries(entriesNoPackageHolds);
-};
 
 interface ListChange {
   readonly changed: ReadonlyMap<number, string | undefined>;
@@ -455,15 +426,14 @@ function withListChanged(text: string, key: string, change: ListChange): string 
 export function wabbajackPublisher(instanceRoot: string, manager: ManagerAnswers): Publisher {
   const file = join(instanceRoot, COMPILER_SETTINGS.name);
   const neverShipped = manager.neverShipped.map((folder) => namesOf(relative(instanceRoot, folder)));
-  let judging: { readonly key: string; readonly tags: PathNode; readonly covering: Covering; readonly reason: UnshippableReason } | undefined;
+  let judging: { readonly key: string; readonly tags: PathNode; readonly covering: Covering } | undefined;
   const understood = async (text: string) => {
     const settings = settingsIn(text, file);
     const shipped = await shippedModsIn(settings, file, manager);
     const key = JSON.stringify([text, shipped === 'every' ? shipped : [...shipped].sort()]);
     if (judging?.key !== key) {
       const tags = tagsByPath(settings, file);
-      const compiled = compiledIn(instanceRoot, tags, neverShipped, shipped);
-      judging = { key, tags, covering: coveringIn(compiled), reason: unshippableIn(compiled) };
+      judging = { key, tags, covering: coveringIn(instanceRoot, tags, neverShipped, shipped) };
     }
     return { settings, ...judging };
   };
@@ -505,9 +475,9 @@ export function wabbajackPublisher(instanceRoot: string, manager: ManagerAnswers
       try {
         const text = await settingsText();
         if (text === undefined) return NO_CONFIGURATION;
-        const { settings, key, tags, covering, reason } = await understood(text);
+        const { settings, key, tags, covering } = await understood(text);
         const pathProblems = await tagsWithPathProblems(instanceRoot, settings, text, file);
-        return readAs({ kind: 'read', covering, listed: listedIn(instanceRoot, tags), pathProblems, unshippable: { file, reason } }, [
+        return readAs({ kind: 'read', covering, listed: listedIn(instanceRoot, tags), pathProblems }, [
           key, ...pathProblems.flatMap(pathProblemParts),
         ]);
       } catch (err) {

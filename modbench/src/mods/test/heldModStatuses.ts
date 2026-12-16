@@ -1,19 +1,12 @@
-import type { FileRead } from '../../instanceAdapter/instanceAdapter';
 import type { ModStatus } from '../../manifestAdapter/manifestAdapter';
 import { ModStatuses } from '../../modStatus/modStatuses';
 import { readStateOf, type ReadState } from '../../ports/readState';
 import { fakeInstanceAdapter } from '../../test/support/fakeInstanceAdapter';
 import { failedReadLog } from '../../ports/failedReadLog';
 
-type Entries = ReadonlyMap<string, FileRead<readonly string[]>>;
-
 interface Beside {
   /** The mods the derivation tells each listener changed. */
   readonly changed?: 'every' | ReadonlySet<string>;
-  /** The files of each mod's folder that a package holds. */
-  readonly packaged?: Readonly<Record<string, readonly string[]>>;
-  /** The entries of each mod's archives that no package holds. */
-  readonly entries?: Readonly<Record<string, Entries>>;
 }
 
 /** Mod status as each derivation a test answers leaves it: a mod's last good status is the last that was readable, and
@@ -25,7 +18,7 @@ export class HeldModStatuses extends ModStatuses {
   private readonly listeners = new Set<(mods: 'every' | ReadonlySet<string>) => void>();
 
   constructor() {
-    super(fakeInstanceAdapter().adapter, failedReadLog(() => undefined), () => Promise.resolve([]));
+    super(fakeInstanceAdapter().adapter, failedReadLog(() => undefined));
   }
 
   /** A derivation reads `statuses`, and what `beside` names, and tells each listener the mods it changed. */
@@ -42,14 +35,6 @@ export class HeldModStatuses extends ModStatuses {
 
   override of(mod: string): ModStatus | undefined {
     return this.lastGood.get(mod);
-  }
-
-  override heldByPackage(mod: string): ReadonlySet<string> {
-    return new Set(this.beside.packaged?.[mod] ?? []);
-  }
-
-  override entriesNoPackageHolds(mod: string): Entries {
-    return this.beside.entries?.[mod] ?? new Map();
   }
 
   override onDidChange(listener: (mods: 'every' | ReadonlySet<string>) => void): { dispose(): void } {

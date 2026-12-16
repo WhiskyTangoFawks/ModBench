@@ -95,7 +95,7 @@ export function modsViewOn<I extends ModsViewDeps['instance'] = FakeInstance>({ 
       commands: { updateManifest: vi.fn(), restoreFromManifest: vi.fn(), ignoreFiles: vi.fn() },
     },
     checkForUpdates: vi.fn(),
-    statuses: new ModStatuses(adapter.adapter, failedReads, () => Promise.resolve([])),
+    statuses: new ModStatuses(adapter.adapter, failedReads),
     archivedCopies: new ArchivedCopies(client, () => Promise.resolve({ kind: 'unreadable', reason: 'no stamp' })),
     ...deps,
   });

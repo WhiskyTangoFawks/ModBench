@@ -35,9 +35,6 @@ export interface ModStatus {
   /** The files no package holds the bytes of, nor a file of their name; `otherBytes`, those a package holds one of their name of. */
   readonly notInPackage: readonly string[];
   readonly otherBytes: readonly string[];
-  /** The folder's files no package holds the bytes of, by the paths it holds them at: those that differ, that no line
-   *  names, a step makes, or the lists above name, and every file of a source mod. */
-  readonly unpackaged: readonly string[];
   /** Each package with no host, as a noun phrase. */
   readonly noHost: readonly string[];
   /** Each repository a submodule names whose commit the instance repository does not yet pin, as a noun phrase. */
@@ -58,10 +55,10 @@ export interface ModStatus {
 }
 
 const nothing = (mod: string, over: Partial<ModStatus> = {}): ModStatus =>
-  ({ mod, packages: [], noManifest: false, differing: [], namedByNoLine: [], ignored: [], ignoreEntries: [], gone: [], notInPackage: [], otherBytes: [], unpackaged: [], noHost: [], unpinned: [], packagesLacking: [], depotsAtTwoVersions: [], depotsNamedAtNoVersion: [], ...over });
+  ({ mod, packages: [], noManifest: false, differing: [], namedByNoLine: [], ignored: [], ignoreEntries: [], gone: [], notInPackage: [], otherBytes: [], noHost: [], unpinned: [], packagesLacking: [], depotsAtTwoVersions: [], depotsNamedAtNoVersion: [], ...over });
 
 /** A mod whose whole folder git holds: git's, so it lists nothing. */
-export const heldWholeStatus = (mod: string, files: readonly string[]): ModStatus => nothing(mod, { heldWhole: true, unpackaged: ordered(files) });
+export const heldWholeStatus = (mod: string): ModStatus => nothing(mod, { heldWhole: true });
 
 /** A mod whose status could not be read, for `why`. */
 export const unreadableStatus = (mod: string, why: string): ModStatus => nothing(mod, { unreadable: why });
@@ -271,32 +268,6 @@ function packagesHeld(manifest: Manifest, values: ValuesRead): { lacking: string
   return { lacking, files, entries };
 }
 
-const fileNameOf = (path: string): string => folded(path.slice(path.lastIndexOf('/') + 1));
-
-/** The files a package of `manifest`, or `installationFile`, holds; none while `values` are not read. A manifest's own
- *  package takes precedence over `installationFile`. */
-export function packageFilesOf(manifest: Manifest, values: StatusValues, installationFile?: { readonly name: string; readonly entries: readonly HashedPath[] }): readonly HashedPath[] {
-  if (values.kind !== 'read') return [];
-  const named = manifest.packages.some((pkg) => isInstallationFile(pkg) && folded(pkg.name) === folded(installationFile?.name ?? ''));
-  return [...packagesHeld(manifest, values).files, ...installationFile === undefined || named ? [] : installationFile.entries];
-}
-
-/** What `packageFiles` hold: a file name in any case, or bytes by their hash. */
-export function packageHolds(packageFiles: readonly HashedPath[]): { readonly name: (path: string) => boolean; readonly bytes: (hash: string) => boolean } {
-  const names = new Set(packageFiles.map(({ path }) => fileNameOf(path)));
-  const hashes = new Set(packageFiles.map(({ hash }) => hash));
-  return { name: (path) => names.has(fileNameOf(path)), bytes: (hash) => hashes.has(hash) };
-}
-
-/** The paths the folder in `values` holds that one of `packageFiles` holds, by bytes or by file name in any case; none while
- *  `values` are not read. */
-export function filesAPackageHolds(packageFiles: readonly HashedPath[], values: StatusValues): ReadonlySet<string> {
-  if (values.kind !== 'read') return new Set();
-  const holds = packageHolds(packageFiles);
-  return new Set([...values.folder.files].flatMap(([pathInFolder, { path, read }]) =>
-    (!isManifestPath(pathInFolder) && (holds.name(path) || (read.kind === 'read' && holds.bytes(read.answer.hash))) ? [pathInFolder] : [])));
-}
-
 /** The mod's folder against its manifest (instance-repository.md, Status). Which files no package holds waits for every
  *  package to be on this machine. */
 export function statusFrom(mod: ModAt, { read, file }: ManifestAt, values: StatusValues, flaggedHashes: FlaggedHashes): ModStatus {
@@ -310,11 +281,6 @@ export function statusFrom(mod: ModAt, { read, file }: ManifestAt, values: Statu
   const unread = gameFilesUnread(manifest, values, held);
   if (unread !== undefined) return nothing(mod.name, { unreadable: `a file could not be read: ${unread}` });
   const unheld = held.lacking.length === 0 ? filesNoPackageHolds(manifest, held.files) : undefined;
-  const unheldPaths = new Set([...unheld?.notInPackage ?? [], ...unheld?.otherBytes ?? []].map(folded));
-  const isUnheld = (path: string): boolean => unheldPaths.has(folded(path));
-  const isSourceMod = repositoryOf(manifest) !== undefined;
-  const unpackaged = files.flatMap(({ path, hash, pathInFolder, holdsItsBytes }) =>
-    (pathInFolder !== undefined && (isSourceMod || hash === null || holdsItsBytes === false || isUnheld(path)) ? [pathInFolder] : []));
   return {
     ...nothing(mod.name, { manifestFile: file, packages: manifest.packages }),
     differing: ordered(files.flatMap(({ pathInFolder, holdsItsBytes }) => (holdsItsBytes === false && pathInFolder !== undefined ? [pathInFolder] : []))),
@@ -323,7 +289,6 @@ export function statusFrom(mod: ModAt, { read, file }: ManifestAt, values: Statu
     ignoreEntries: manifest.ignore,
     gone: ordered(files.flatMap(({ path, pathInFolder }) => (pathInFolder === undefined ? [path] : []))),
     ...unheld,
-    unpackaged: ordered([...unpackaged, ...namedByNoLine]),
     noHost: manifest.packages.flatMap((pkg) => packageWithoutHost(pkg, values.repositoryPin)),
     unpinned: manifest.packages.flatMap((pkg) => (pkg.kind === 'repository' && values.repositoryPin === 'unpinned' ? [repositoryNoun(pkg.name)] : [])),
     packagesLacking: held.lacking,
