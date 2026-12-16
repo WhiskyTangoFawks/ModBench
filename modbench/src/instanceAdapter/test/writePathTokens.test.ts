@@ -198,6 +198,7 @@ describe('the MO2 adapter\'s path tokens', () => {
 
     it.each([
       ['a blanked value', PUBLISHER_FILE, () => JSON.stringify({ Source: '{x}', OutputFile: 'C:\\out\\list.out' })],
+      ['a blanked GamePath', PUBLISHER_FILE, () => JSON.stringify({ Source: '{x}', GamePath: 'C:\\game' })],
       ['a dropped section', 'ModOrganizer.ini', () => SETTINGS([...RECENT, '[Settings]', 'style=dark'])],
       ['a dropped section at the end', 'ModOrganizer.ini', () => SETTINGS(['[Settings]', 'style=dark', ...RECENT])],
     ])('puts %s back on checkout as this machine\'s own', async (_what, file, text) => {
@@ -227,6 +228,7 @@ describe('the MO2 adapter\'s path tokens', () => {
 
     it.each([
       ['a blanked value', PUBLISHER_FILE, (output: string) => JSON.stringify({ Source: '{x}', OutputFile: output, Ignore: ['.git', '.env'] })],
+      ['a blanked GamePath', PUBLISHER_FILE, (game: string) => JSON.stringify({ Source: '{x}', GamePath: game, Ignore: ['.git', '.env'] })],
       ['a dropped section', 'ModOrganizer.ini', (directory: string) => SETTINGS(['[recentDirectories]', `1\\directory=${directory}`, '[Settings]', 'style=dark'])],
     ])('puts %s back as this machine\'s latest after the watch hears it change', async (_what, file, text) => {
       const { root, adapter } = await instanceRepository([]);
@@ -432,15 +434,17 @@ describe('the MO2 adapter\'s path tokens', () => {
         .toEqual([publisherSettings(spelt(clone), spelt(steam)), '']);
     });
 
-    it('blanks what it holds of this machine alone', async () => {
+    it.each([
+      ['a GamePath that names an install outside the game folder', 'GamePath', () => '/home/me/.steam/steam/steamapps/common/Fallout 4'],
+      ['what it holds of this machine alone', 'OutputFile', (root: string) => join(root, 'list.out')],
+    ])('blanks %s', async (_what, key, value) => {
       const { root, adapter } = await instanceRepository([]);
-      await put(root, PUBLISHER_FILE, JSON.stringify({ Source: root, OutputFile: join(root, 'list.out') }));
+      await put(root, PUBLISHER_FILE, JSON.stringify({ Source: root, [key]: value(root) }));
 
       await adapter.writePathTokens();
 
-      expect(held(root, PUBLISHER_FILE)).toBe(JSON.stringify({ Source: '{instance folder}', OutputFile: '' }));
+      expect(held(root, PUBLISHER_FILE)).toBe(JSON.stringify({ Source: '{instance folder}', [key]: '' }));
     });
-
   });
 
   describe('a file the index or HEAD holds unfiltered', () => {
