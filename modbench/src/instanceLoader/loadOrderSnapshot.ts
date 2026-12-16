@@ -203,7 +203,7 @@ function rootPluginsOf(index: RootFiles): RootPlugins {
 
 /** A disabled plugins.txt line is still sent (ADR-0013), `enabled: false`. A listed
  *  name no mod or overwrite/ provides takes the Data folder's file, or is line-only when the Data
- *  folder does not hold it. The Data folder's file of a name one provides is sent too, not winning. */
+ *  folder does not hold it. The Data folder's file of a name a mod or overwrite/ provides is sent too, overridden. */
 export function buildLoadOrderRows(
   pluginOrder: readonly PluginEntry[],
   index: RootFiles,
