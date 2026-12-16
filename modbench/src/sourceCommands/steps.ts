@@ -12,10 +12,13 @@ interface StepMod {
 
 /** A build file's command steps, which run outside mEdit (source.md, Build, story 13). */
 export interface CommandSteps {
-  /** What runs each command step of one build of `mod` in its folder until `stop`, answering why the build stopped at it.
-   *  The build's command steps write to one file, which its first empties (story 21). */
-  readonly stepRunnerOf: (mod: StepMod, stop?: AbortSignal) => (step: CommandStep, active: readonly PluginAddress[]) => Promise<string | undefined>;
+  /** What runs each command step of one build of `mod` in its folder until `stop`. The build's command steps write to one
+   *  file, which its first empties (story 21). */
+  readonly stepRunnerOf: (mod: StepMod, stop?: AbortSignal) => (step: CommandStep, active: readonly PluginAddress[]) => Promise<StepEnd>;
 }
+
+/** Why the build stopped at a step, or whether the step read records (story 27). */
+export type StepEnd = string | { readonly readRecords: boolean };
 
 const failedAt = (program: string, why: string): string => `The build stopped as its step '${program}' ${why}.`;
 
@@ -34,14 +37,17 @@ const inBuildOf = (variables: ProgramEnvironment, { name, folder }: StepMod, act
 export function commandSteps(programs: Programs, mEdit: Pick<MEditClient, 'programEnvironment'>): CommandSteps {
   const runCommand = async (
     { program, args }: CommandStep, mod: StepMod, output: ProgramOutput, variables: ProgramEnvironment, active: readonly PluginAddress[], stop: AbortSignal | undefined,
-  ): Promise<string | undefined> => {
+  ): Promise<StepEnd> => {
     const { sourceFolder, folder } = mod;
     const listed = await programs.input(`${mod.name}.active.json`, JSON.stringify(active));
-    const end = await output.run({ program, args: args.map((arg) => arg.replaceAll('${source}', sourceFolder)), folder, variables: inBuildOf(variables, mod, listed), stop });
+    const end = await output.run({ program, args: args.map((arg) => arg.replaceAll('${source}', sourceFolder)), folder, variables: inBuildOf(variables, mod, listed.file), stop });
     const outputIsIn = `its output is in '${output.file}'`;
     if ('stopped' in end) return `The build was stopped during its step '${program}'; ${outputIsIn}.`;
     const why = whyEnded(end);
-    return why === undefined ? undefined : failedAt(program, `${why}; ${outputIsIn}`);
+    if (why !== undefined) return failedAt(program, `${why}; ${outputIsIn}`);
+    // scripts/medit.py marks the file of the active plugins at each read of records.
+    const read = await listed.read();
+    return typeof read === 'boolean' ? { readRecords: read } : failedAt(program, `ran, but whether it read records could not be told: ${read.why}`);
   };
   return {
     stepRunnerOf: (mod, stop) => {

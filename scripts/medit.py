@@ -2,6 +2,7 @@ import http.client
 import io
 import json
 import os
+import pathlib
 import re
 import urllib.error
 import urllib.parse
@@ -132,6 +133,7 @@ def resolve(*names: Name) -> list[Plugin | RecordName]:
 def read(plugin: Name, form_key: str) -> JsonRecord:
     """The plugin's copy of a record whole, as the document plugin source holds it."""
     name, origin = _plugin(plugin)
+    _mark_read_in_build()
     document = _call('GET', f'/plugins/{_quoted(name)}/records/{_quoted(form_key)}/rendered-document?origin={_quoted(origin)}')
     return json.loads(document['text'])
 
@@ -262,11 +264,20 @@ def _hops(path: str) -> list[JsonRecord]:
 def _in_build(body: JsonRecord) -> JsonRecord:
     """body, with the build's active plugins where a build runs the script: it reads them as its active plugins
     (scripts.md, Reading, story 6)."""
-    listed = os.environ.get('MEDIT_BUILD_ACTIVE_PLUGINS')
+    listed = _mark_read_in_build()
     if listed is None:
         return body
     with open(listed, encoding='utf-8') as active:
         return {**body, 'active': json.load(active)}
+
+
+def _mark_read_in_build() -> str | None:
+    """Where a build runs the script, tells it the script read records by a file beside its active plugins' (source.md,
+    Build, story 27), and answers that file of the active plugins."""
+    listed = os.environ.get('MEDIT_BUILD_ACTIVE_PLUGINS')
+    if listed is not None:
+        pathlib.Path(f'{listed}.read').touch()
+    return listed
 
 
 def _quoted(segment: str) -> str:
