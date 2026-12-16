@@ -2,6 +2,7 @@ import type { PluginAddress } from '../client';
 import type { InstanceAdapter } from '../instanceAdapter/instanceAdapter';
 import { originsWinningFirst, sameName } from '../symbolNames/symbolNames';
 import { DATA_DIRECTORY_ORIGIN, originAddressOf } from '../wire/pluginAddress';
+import type { SentLoadOrder } from './whyNotIndexed';
 
 /** source.md, Build, story 23: `active` as `mod` reads it at its place in mod order. A plugin of an origin later in mod
  *  order, Overwrite's included, gives way to its name's copy of the latest enabled mod at or before `mod`, else the game
@@ -9,7 +10,7 @@ import { DATA_DIRECTORY_ORIGIN, originAddressOf } from '../wire/pluginAddress';
  *  line's where `active` holds no plugin of its name. */
 export async function activeInBuild(
   adapter: Pick<InstanceAdapter, 'modOrder'>,
-  { plugins, active, enabledLines }: { readonly plugins: readonly PluginAddress[]; readonly active: readonly PluginAddress[]; readonly enabledLines: readonly string[] },
+  { plugins, active, enabledLines }: SentLoadOrder,
   mod: string, compiled: readonly PluginAddress[],
 ): Promise<PluginAddress[]> {
   const { mods } = await adapter.modOrder();
@@ -17,7 +18,7 @@ export async function activeInBuild(
   const listed = mods.findIndex((entry) => entry.kind === 'mod' && sameName(entry.name, mod));
   const at = listed === -1 ? mods.length : listed;
   const later = originsWinningFirst(mods.slice(0, at)).map(originAddressOf);
-  const atOrBefore = originsWinningFirst(mods.slice(at)).slice(1).map(originAddressOf);
+  const atOrBefore = mods.slice(at).flatMap((entry) => (entry.kind === 'mod' && entry.enabled ? [entry.name] : []));
   const enabled = mods[at]?.enabled === true;
   const copyOf = (name: string, origin: string): PluginAddress | undefined =>
     plugins.find((plugin) => sameName(plugin.name, name) && sameName(plugin.origin, origin));

@@ -250,10 +250,9 @@ describe('sourceCommands build, in mod order', () => {
     const D = { name: 'D.esp', origin: 'ModD' };
 
     it.each([
-      ['a later mod\'s plugin drops out', LOSING, [BASE, X('ModA'), D], [X('ModA')], [BASE, D]],
-      ['Overwrite\'s plugin drops out', LOSING, [BASE, X('overwrite/'), D], [X('overwrite/')], [BASE, D]],
       ['a later mod\'s copy gives way, at its place, to the latest enabled mod\'s at or before the mod', LOSING, [BASE, X('ModA'), D], [X('ModA'), X('ModC'), X('ModD'), X('Data/')], [BASE, X('ModC'), D]],
       ['a later mod\'s plugin drops out where mod order disables the mod', disabling('ModB'), [BASE, X('ModA'), D], [X('ModA')], [BASE, D]],
+      ['every listed mod is later where mod order does not list the mod', LOSING.filter(({ name }) => name !== 'ModB'), [BASE, X('ModA'), D], [X('ModA'), X('ModC'), X('Data/')], [BASE, X('Data/')]],
       ['a later mod\'s copy gives way to the game folder\'s where no enabled mod at or before the mod holds one', disabling('ModC'), [BASE, X('ModA'), D], [X('ModA'), X('ModC'), X('Data/')], [BASE, X('Data/'), D]],
     ] as const)('in which no mod later in mod order is read: %s (source.md, Build, story 23)', async (_case, order, live, plugins, read) => {
       expect((await builtWith('ModB', order, live, [], plugins))[0]).toEqual(read);

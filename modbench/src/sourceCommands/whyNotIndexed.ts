@@ -6,9 +6,11 @@ import { isPluginAtRoot } from '../tables/pluginFile';
 
 const RECHECK_MS = 250;
 
-/** The instance's current load order for mEdit: the snapshot it sends, with its active plugins in load order, the reason
- *  it sends none, or nothing to send. */
-export type LoadOrderSnapshot = () => { readonly refusal: string } | { readonly plugins: readonly PluginAddress[]; readonly active: readonly PluginAddress[]; readonly enabledLines: readonly string[] } | undefined;
+/** The load order a snapshot sends: every copy of each plugin, its active plugins in load order, and its enabled lines. */
+export interface SentLoadOrder { readonly plugins: readonly PluginAddress[]; readonly active: readonly PluginAddress[]; readonly enabledLines: readonly string[] }
+
+/** The instance's current load order for mEdit: the snapshot it sends, the reason it sends none, or nothing to send. */
+export type LoadOrderSnapshot = () => { readonly refusal: string } | SentLoadOrder | undefined;
 
 interface Deps {
   client: Pick<MEditClient, 'getPluginIndexing' | 'onDidChange'>;
@@ -19,7 +21,7 @@ interface Deps {
 const NOTHING_TO_SEND = 'mEdit was handed no load order: the game folder, its plugins or its archives could not be read';
 
 /** The load order's active plugins, or why there is no load order. */
-export const activeOf = (snapshot: ReturnType<LoadOrderSnapshot>): Exclude<ReturnType<LoadOrderSnapshot>, { readonly refusal: string } | undefined> | { readonly why: string } =>
+export const activeOf = (snapshot: ReturnType<LoadOrderSnapshot>): SentLoadOrder | { readonly why: string } =>
   (snapshot === undefined ? { why: NOTHING_TO_SEND } : 'refusal' in snapshot ? { why: snapshot.refusal } : snapshot);
 
 interface Held { readonly mod: string; readonly plugin: PluginAddress }
