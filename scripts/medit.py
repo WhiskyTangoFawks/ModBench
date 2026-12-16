@@ -2,6 +2,7 @@ import http.client
 import io
 import json
 import os
+import pathlib
 import re
 import urllib.error
 import urllib.parse
@@ -261,10 +262,12 @@ def _hops(path: str) -> list[JsonRecord]:
 
 def _in_build(body: JsonRecord) -> JsonRecord:
     """body, with the build's active plugins where a build runs the script: it reads them as its active plugins
-    (scripts.md, Reading, story 6)."""
+    (scripts.md, Reading, story 6). A file beside them tells the build the script read records (source.md, Build,
+    story 27)."""
     listed = os.environ.get('MEDIT_BUILD_ACTIVE_PLUGINS')
     if listed is None:
         return body
+    pathlib.Path(f'{listed}.read').touch()
     with open(listed, encoding='utf-8') as active:
         return {**body, 'active': json.load(active)}
 
