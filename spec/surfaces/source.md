@@ -93,6 +93,7 @@ As a user, I want:
 24. A fomod step to reduce the mod to my recorded FOMOD choices, so a step before it can release every option from the same source. Cites: mods-fomod.md; mods.md, A built mod, story 2
 25. A fomod step with no recorded choices to ask me in the FOMOD installer, and to name reinstall where the build cannot ask, so a build never chooses for me. Cites: mods-fomod.md; Never silently wrong
 26. A recorded choice that names no step, group or option of the FOMOD to stop that mod's build, naming the choice. Cites: Never silently wrong
+27. A build whose Modbench script reads records to land with a warning when a plugin the build makes wins over an active plugin outside what the build reads (story 23). The warning names that plugin and what holds it, so I know which plugin I may override unseen. Cites: story 12; Never silently wrong; Respect the user
 
 ## The build file
 
