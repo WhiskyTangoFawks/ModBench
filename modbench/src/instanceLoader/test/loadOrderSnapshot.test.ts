@@ -749,6 +749,27 @@ describe('Instance — the mod folders, the game folder\'s plugins and the load 
     });
   });
 
+  it('carries the game folder\'s copy of a name a mod provides, on a line or loaded with no line, the mod\'s copy staying the active one', async () => {
+    const { instance } = loader({
+      ...GAME_FOUND, gameRelease: 'Fallout4', mods: [mod('M')], modFolders: modFoldersOf('M'),
+      dataFolderPlugins: inDataFolder('V.esm', 'DLCCoast.esm'),
+      modFiles: new Map([['M', filesOfMod('M', 'V.esm', 'DLCCoast.esm')]]),
+      pluginOrder: [{ name: 'V.esm', enabled: true }],
+    });
+
+    await instance.refresh();
+
+    expect(instance.value.loadOrderSnapshot).toMatchObject({
+      plugins: [
+        { name: 'DLCCoast.esm', origin: 'M', lineNamesIt: false },
+        { name: 'V.esm', origin: 'M', lineNamesIt: true },
+        { name: 'V.esm', origin: 'Data/', lineNamesIt: false },
+        { name: 'DLCCoast.esm', origin: 'Data/', lineNamesIt: false },
+      ],
+      active: [{ name: 'DLCCoast.esm', origin: 'M' }, { name: 'V.esm', origin: 'M' }],
+    });
+  });
+
   it('names each mod source, one whose build has made no mod yet at the mod folder the adapter says its build writes', async () => {
     const { instance } = loader({
       ...GAME_FOUND, gameRelease: 'Fallout4', mods: [mod('Consumer')], modFolders: modFoldersOf('Consumer'),

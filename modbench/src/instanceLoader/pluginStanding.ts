@@ -1,5 +1,5 @@
 import type { InstanceValue } from './instance';
-import { isDisabledOrInDisabledMod } from './disabledPlugin';
+import { isDisabledOrInDisabledMod, loadedWithNoLineAs } from './disabledPlugin';
 import { foldPath, OVERWRITE_LABEL } from './fileConflictIndex';
 import { DATA_DIRECTORY_ORIGIN, OVERWRITE_ORIGIN, samePluginAddress, type PluginAddress } from '../wire/pluginAddress';
 
@@ -11,8 +11,10 @@ const GAME_FOLDER_LABEL = 'the game folder';
 
 export function pluginStanding(value: StandingFacts, plugin: PluginAddress): PluginStanding {
   if (isDisabledOrInDisabledMod(value, plugin)) return { kind: 'disabled' };
-  const winner = value.plugins.find((row) => row.winning && row.enabled && foldPath(row.name) === foldPath(plugin.name));
-  if (winner === undefined || samePluginAddress(winner, plugin)) return { kind: 'enabled' };
+  const noLine = loadedWithNoLineAs(value, plugin.name);
+  const loaded = noLine.length > 0 ? noLine : value.plugins.filter((row) => row.winning && row.enabled && foldPath(row.name) === foldPath(plugin.name));
+  const [winner] = loaded;
+  if (winner === undefined || loaded.some((p) => samePluginAddress(p, plugin))) return { kind: 'enabled' };
   return { kind: 'overridden', by: pluginOriginName(winner.origin) };
 }
 
