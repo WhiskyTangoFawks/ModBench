@@ -28,8 +28,8 @@ export interface ProgramOutput {
   readonly run: (run: ProgramRun) => Promise<ProgramEnd>;
 }
 
-/** A file handed to a program. `read`: whether a program has marked that it read it since, by a file beside it named
- *  as it is with `.read` added, or why that mark could not be looked for. */
+// A file handed to a program. `read`: whether a program has marked that it read it since, by a file beside it named
+// as it is with `.read` added, or why that mark could not be looked for.
 interface ProgramInput {
   readonly file: string;
   readonly read: () => Promise<boolean | { readonly why: string }>;

@@ -48,11 +48,11 @@ export interface BuildPass {
   readonly reinstall?: ReinstallChoices;
 }
 
-/** A mod that built, as mEdit answers its steps without the files they made. `trashed`: each other file its folder held.
- *  `winsOverUnread`: each active plugin a plugin it made wins over, which its Modbench script did not read (source.md, Build, story 27). */
+/** A mod that built, as mEdit answers its steps without the files they made. `trashed`: each other file its folder held. */
 export type ModBuilt = Omit<BuildOutcome['landed'][number], 'made' | 'refused'> & {
   readonly refused: readonly (ItemRefusal<PluginAddress, Message> & { readonly refusal?: StepBuilt['refused'][number]['refusal'] })[];
   readonly trashed?: readonly string[];
+  /** source.md, Build, story 27: each active plugin a plugin it made wins over, unread by its Modbench script. */
   readonly winsOverUnread?: readonly PluginAddress[];
 };
 

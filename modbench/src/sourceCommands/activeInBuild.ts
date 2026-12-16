@@ -8,18 +8,15 @@ import type { SentLoadOrder } from './whyNotIndexed';
 // build reads there, if one.
 interface Place { readonly name: string; readonly active?: PluginAddress; readonly read?: PluginAddress }
 
-/** source.md, Build, story 23: `active` as `mod` reads it at its place in mod order. A plugin of an origin later in mod
- *  order, Overwrite's included, gives way to its name's copy of the latest enabled mod at or before `mod`, else the game
- *  folder's, else drops out. Each plugin of `compiled` takes its name's place where `mod` is enabled, else its enabled
- *  line's where `active` holds no plugin of its name. */
+/** source.md, Build, story 23: the plugins of `active` the build of `mod` reads, with those it compiled, in load order. */
 export async function activeInBuild(
   adapter: Pick<InstanceAdapter, 'modOrder'>, loadOrder: SentLoadOrder, mod: string, compiled: readonly PluginAddress[],
 ): Promise<PluginAddress[]> {
   return (await placesInBuild(adapter, loadOrder, mod, compiled)).flatMap(({ read }) => (read === undefined ? [] : [read]));
 }
 
-/** source.md, Build, story 27: each active plugin the build of `mod` does not read, at a place before a plugin of `made`.
- *  None is one whose place a plugin of `made` takes, as it leaves the game as the build lands. */
+/** source.md, Build, story 27: each active plugin the build of `mod` does not read, at a place before a plugin of `made`,
+ *  other than one a plugin of `made` replaces, which leaves the game as the build lands. */
 export async function unreadBeforeMade(
   adapter: Pick<InstanceAdapter, 'modOrder'>, loadOrder: SentLoadOrder, mod: string, made: readonly PluginAddress[],
 ): Promise<PluginAddress[]> {
@@ -30,6 +27,8 @@ export async function unreadBeforeMade(
     (active === undefined || isMade(read) || (read !== undefined && samePluginAddress(active, read)) ? [] : [active]));
 }
 
+// A later origin's plugin gives way to the latest enabled copy at or before `mod`, else the game folder's, else drops
+// out. Where `mod` is enabled, a compiled plugin takes its name's place or line's.
 async function placesInBuild(
   adapter: Pick<InstanceAdapter, 'modOrder'>,
   { plugins, active, enabledLines }: SentLoadOrder,

@@ -12,11 +12,12 @@ interface StepMod {
 
 /** A build file's command steps, which run outside mEdit (source.md, Build, story 13). */
 export interface CommandSteps {
-  /** What runs each command step of one build of `mod` in its folder until `stop`, answering why the build stopped at it,
-   *  or whether it read records (story 27). The build's command steps write to one file, which its first empties (story 21). */
+  /** What runs each command step of one build of `mod` in its folder until `stop`. The build's command steps write to one
+   *  file, which its first empties (story 21). */
   readonly stepRunnerOf: (mod: StepMod, stop?: AbortSignal) => (step: CommandStep, active: readonly PluginAddress[]) => Promise<StepEnd>;
 }
 
+/** Why the build stopped at a step, or whether the step read records (story 27). */
 export type StepEnd = string | { readonly readRecords: boolean };
 
 const failedAt = (program: string, why: string): string => `The build stopped as its step '${program}' ${why}.`;

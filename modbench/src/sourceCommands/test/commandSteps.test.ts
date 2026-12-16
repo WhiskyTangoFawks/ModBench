@@ -6,8 +6,7 @@ import { commandSteps } from '../steps';
 
 const mod = { name: 'Mod', sourceFolder: '/src/Mod', folder: '/mods/Mod' };
 
-// `reading`: the programs that mark they read the file handed them.
-function programsEnding(ends: Readonly<Record<string, ProgramEnd>> = {}, reading: readonly string[] = []) {
+function programsEnding(ends: Readonly<Record<string, ProgramEnd>> = {}, markingRead: readonly string[] = []) {
   const outputs: string[] = [];
   const inputs = new Map<string, string>();
   const marked = new Set<string>();
@@ -25,7 +24,7 @@ function programsEnding(ends: Readonly<Record<string, ProgramEnd>> = {}, reading
       return Promise.resolve({ file, run: ({ variables, ...run }) => {
         runs.push({ file, ...run, variables: variables({ PATH: '/bin' }) });
         const handed = variables({}).MEDIT_BUILD_ACTIVE_PLUGINS;
-        if (reading.includes(run.program) && handed !== undefined) marked.add(handed);
+        if (markingRead.includes(run.program) && handed !== undefined) marked.add(handed);
         return Promise.resolve(run.stop?.aborted === true ? { stopped: true as const } : ends[run.program] ?? { exitCode: 0 });
       } });
     },

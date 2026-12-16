@@ -935,9 +935,8 @@ describe('build over an instance on disk', () => {
     expect(await status()).toMatchObject({ differing: [], namedByNoLine: [], gone: [] });
   });
 
-  // A patcher makes Patch.esp of the mod in the folder its build names, and reads records where `reads`.
-  const patching = (reads: boolean): Programs => ({
-    input: (file) => Promise.resolve({ file, read: () => Promise.resolve(reads) }),
+  const patcherMakingPatchEsp = (readsRecords: boolean): Programs => ({
+    input: (file) => Promise.resolve({ file, read: () => Promise.resolve(readsRecords) }),
     output: (name) => Promise.resolve({ file: `/logs/${name}.log`, run: async ({ variables }) => {
       const { MEDIT_BUILD_MOD: mod, MEDIT_BUILD_FOLDER: folder } = variables({});
       await putIn(mod === 'Mod' && folder !== undefined ? folder : modFolder(), 'Patch.esp', 'patch');
@@ -948,7 +947,7 @@ describe('build over an instance on disk', () => {
   it('puts in the mod folder a generated patch plugin its command step\'s Modbench script makes of the mod, as mEdit makes it in the folder the step\'s environment names (source.md, Build, stories 10, 11 and 13; scripts.md, Writing, story 7)', async () => {
     const { build, recorded } = await aSourceMod(WITH_STEP, MADE, undefined, (client) => {
       client.claimedPort(5000);
-      return commandSteps(patching(false), client);
+      return commandSteps(patcherMakingPatchEsp(false), client);
     });
 
     expect([await build(), (await textsBelow(modFolder()))['Patch.esp'], (await recorded())?.files.get('Patch.esp')])
@@ -967,7 +966,7 @@ describe('build over an instance on disk', () => {
       await put('mods/Later/Later.esp', 'later');
       client.claimedPort(5000);
       const loadOrderSnapshot = () => ({ plugins: [...active, ...plugins], active, enabledLines });
-      return sourceCommands({ client, adapter, saveUnsaved: () => Promise.resolve([]), loadOrderSnapshot, steps: commandSteps(patching(reads), client), trash: NO_TRASH }).build(['Mod']);
+      return sourceCommands({ client, adapter, saveUnsaved: () => Promise.resolve([]), loadOrderSnapshot, steps: commandSteps(patcherMakingPatchEsp(reads), client), trash: NO_TRASH }).build(['Mod']);
     };
 
     it('lands, warning of that plugin and the mod that holds it (source.md, Build, story 27)', async () => {
