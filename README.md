@@ -101,6 +101,7 @@ Report a problem as a [GitHub issue](https://github.com/WhiskyTangoFawks/ModBenc
 ## Guides
 
 - [Workflows: git and modding](docs/wiki/workflows.md)
+- [Move a Wabbajack modlist into Modbench](docs/wiki/wabbajack-list.md)
 - [Connect your agent](docs/wiki/agent.md)
 - [Deploy on Linux](docs/wiki/deployment-on-linux.md)
 - [Write a script](docs/wiki/scripts.md)
