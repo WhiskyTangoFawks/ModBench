@@ -66,11 +66,12 @@ Modbench is an early alpha. It supports Fallout 4, Skyrim Special Edition and St
 
 What works today:
 
-- Mods: install from a file or a folder, FOMOD installers with their choices, separators, order, enable, and the downloads folder.
+- Mods: install from a file or a folder, FOMOD installers with their choices, reinstall to change those choices, separators, order, enable, and the downloads folder.
 - Nexus: log in with your API key, query info and check for updates. A Premium account also downloads a file, and restore downloads each file it misses. This does mean giving Modbench your API key- which Nexus recommends against for anything other than in-development work. It's a temporary workaround, I will be pursuing proper access in the near future, but in the meantime ModBench is open source- you're welcome to see exactly what and how it's handled, and decide for yourself.
 - Plugins: plugin order and checkboxes, and each active plugin's records in a tree. The plugin order is checked against the game's sorting rules and LOOT's, with a suggested move. Modbench doesn't supply "autosort" functionality, it relies on the user to maintain their own load order, and just gives suggestions.
 - Records: an xEdit-style record panel across the active plugins, with conflict colours, field editing, copy as override, new record, and Referenced By.
 - Version control: the instance repository, Version in Git for any mod, mod sources and build, and decompile and repair for a malformed plugin.
+- Restore: a clone restores each mod from its manifest and builds each mod source. It takes a game file from a Steam depot download, so a modlist pinned to an older game version restores.
 - Deploy and purge: hardlinks into a deployment folder.
 - Language features: Go to Definition, Find All References, hover, completion and rename across the modlist.
 - Archives: a BA2 or BSA opened into its files, read-only, from Mods and the Explorer, and archived files in the file conflicts.
