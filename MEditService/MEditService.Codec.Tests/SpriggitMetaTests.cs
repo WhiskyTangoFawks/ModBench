@@ -39,9 +39,9 @@ public sealed class SpriggitMetaTests
     }
 
     [Fact]
-    public void TheVersionIsOneNoPublishedSpriggitCarries_WhileMutagenIsNotPublished()
+    public void TheVersionIsOneNoPublishedSpriggitCarries_WhileNoSpriggitReleaseIsBuiltOnTheMutagen()
     {
-        Assert.Contains("modbench-dev", Codec.SpriggitVersion, StringComparison.Ordinal);
+        Assert.Contains("-mutagen-", Codec.SpriggitVersion, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -35,10 +35,6 @@ case "${1:-}" in
       > "${2:-/tmp/modbench-windows.png}"
     ;;
   sync)
-    # MEditService/nuget.config reads the feed at ../../mutagen-feed, which in the VM is C:\work\mutagen-feed.
-    feed="$(readlink -f "$HERE/../../../../mutagen-feed")"
-    (cd "$feed" && tar -cf - ./*-modbench-dev.*.nupkg) \
-      | "$HERE/vm.sh" ssh "New-Item -ItemType Directory -Force C:\work\mutagen-feed | Out-Null; tar -xf - -C C:\work\mutagen-feed"
     root="$(git -C "$HERE" rev-parse --show-toplevel)"
     git -C "$root" submodule update --init --depth 1
     (cd "$root" && { git ls-files -z --recurse-submodules; git ls-files -z -o --exclude-standard; } | while IFS= read -r -d '' f; do if [[ -f $f ]]; then printf '%s\0' "$f"; fi; done | tar --format=pax --null -cf - -T -) \
