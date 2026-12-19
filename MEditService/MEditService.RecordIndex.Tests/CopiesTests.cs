@@ -2346,6 +2346,7 @@ public sealed class LocalizedStringHoldingNoTextTests : IDisposable
         { GameRelease.Fallout4, false, false, ConflictThis.IdenticalToMaster },
         { GameRelease.SkyrimSE, false, true, ConflictThis.Override },
         { GameRelease.Fallout4, false, true, ConflictThis.Override },
+        { GameRelease.SkyrimSE, true, true, ConflictThis.Override },
         { GameRelease.Fallout4, true, true, ConflictThis.Override },
     };
 
