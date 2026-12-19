@@ -29,29 +29,35 @@ export type SteamGameResolver = (release: string | undefined) => Promise<SteamGa
 
 type DetectWinePrefix = () => Promise<string | null>;
 
-/** Wine fixes `Z:` to the filesystem root and `C:` to the prefix's own `drive_c`; any other
- *  letter is a user-defined `dosdevices` mapping that can point anywhere, so it is surfaced as
- *  an error rather than guessed at. */
-export async function normalizeGamePath(p: string, detectPrefix: DetectWinePrefix): Promise<string> {
+const WINE_DRIVE = /^([A-Za-z]):(.*)$/s;
+
+/** `p` as this machine names it where that needs no Wine prefix: undefined for a `C:` path under Wine. Wine fixes `Z:` to
+ *  the filesystem root and `C:` to the prefix's own `drive_c`; any other letter is a user-defined `dosdevices` mapping
+ *  that can point anywhere, so it is surfaced as an error rather than guessed at. */
+export function pathWithoutPrefix(p: string): string | undefined {
   if (process.platform === 'win32') return win32.normalize(p);
 
-  const match = /^([A-Za-z]):(.*)$/s.exec(p);
+  const match = WINE_DRIVE.exec(p);
   if (!match) return p.replaceAll('\\', '/');
 
   const drive = present(match[1], 'drive letter in a Windows-style path');
   const rest = present(match[2], 'remainder in a Windows-style path');
-  const posixRest = rest.replaceAll('\\', '/');
-  if (drive.toUpperCase() === 'Z') return posix.normalize(posixRest);
+  if (drive.toUpperCase() === 'Z') return posix.normalize(rest.replaceAll('\\', '/'));
 
   if (drive.toUpperCase() !== 'C') {
     throw new Error(`Cannot translate Wine drive letter '${drive}:' in '${p}': only Z: and C: are translated`);
   }
+  return undefined;
+}
 
+export async function normalizeGamePath(p: string, detectPrefix: DetectWinePrefix): Promise<string> {
+  const fixed = pathWithoutPrefix(p);
+  if (fixed !== undefined) return fixed;
   const prefix = await detectPrefix();
   if (!prefix) {
     throw new Error(`Cannot translate Wine path '${p}': the Proton prefix could not be determined`);
   }
-  return join(prefix, 'drive_c', posixRest);
+  return join(prefix, 'drive_c', p.slice(2).replaceAll('\\', '/'));
 }
 
 async function hasDataFolder(root: string): Promise<boolean> {

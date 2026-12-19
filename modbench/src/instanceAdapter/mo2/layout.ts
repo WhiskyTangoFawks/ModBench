@@ -32,9 +32,8 @@ export type Mo2Folder = keyof typeof DEFAULT_FOLDER_NAMES;
 /** The name MO2 gives `folder` under `%BASE_DIR%` when its setting is unset. */
 export const defaultFolderName = (folder: Mo2Folder): string => DEFAULT_FOLDER_NAMES[folder];
 
-/** `answer` for each folder. */
 export const byFolder = <T>(answer: (folder: Mo2Folder) => T): Record<Mo2Folder, T> =>
-  ({ downloads: answer('downloads'), mods: answer('mods'), profiles: answer('profiles'), overwrite: answer('overwrite') });
+  ({ downloads: answer('downloads'), mods: answer('mods'), profiles: answer('profiles'), [OVERWRITE_DIR_NAME]: answer(OVERWRITE_DIR_NAME) });
 
 /** Where each folder is when no path setting is set; the instance repository holds mods and profiles only there. */
 export const defaultFolders = (instanceRoot: string): Record<Mo2Folder, string> => byFolder((folder) => join(instanceRoot, DEFAULT_FOLDER_NAMES[folder]));
@@ -178,7 +177,6 @@ export interface WatchedFolder {
   readonly pattern: string;
 }
 
-/** A folder and everything below it. */
 export const EVERYTHING_BELOW = '**';
 /** A folder's first level, as VS Code reads `*`. A bare `*` is plugins.txt's mark of an enabled plugin and mod order's
  *  mark of a skipped line, which the format scan keeps to those codecs. */

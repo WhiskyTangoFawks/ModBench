@@ -1,19 +1,21 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { appendFile, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { access, appendFile, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
+import { fakeVscodeModule, watchers } from '../../test/support/fakeVscodeWatcher';
 import { adapterOver } from '../../test/support/adapterOver';
 import { cloneCorpusFixture } from '../../test/support/corpusFixture';
 import { qSettingsPath } from '../../test/support/instanceOnDisk';
 import { fileProblemsFake } from '../../test/support/fileProblemsFake';
 import { expectKind } from '../../test/support/expectKind';
+import { isInstance } from '../openInstance';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
 const made: string[] = [];
 afterEach(async () => {
   for (const folder of made.splice(0)) await rm(folder, { recursive: true, force: true });
+  watchers.length = 0;
 });
 
 interface Moved { readonly root: string; readonly elsewhere: string }
@@ -30,6 +32,15 @@ const movedOutLeavingEmpty = async ({ root, elsewhere }: Moved, name: string): P
   await rename(join(root, name), join(elsewhere, name));
   await mkdir(join(root, name));
   return join(elsewhere, name);
+};
+
+const FOLDERS = ['mods', 'profiles', 'overwrite', 'downloads'];
+
+const placedAt = async (root: string, at: (name: string) => string): Promise<void> => {
+  for (const name of FOLDERS) {
+    await mkdir(dirname(at(name)), { recursive: true });
+    await rename(join(root, name), at(name));
+  }
 };
 
 describe('the folders MO2\'s path settings name', () => {
@@ -80,10 +91,7 @@ describe('the folders MO2\'s path settings name', () => {
     const { root } = await instanceWith(async (moved) => {
       const placed = placing(moved);
       at = placed.at;
-      for (const name of Object.keys(KEYS)) {
-        await mkdir(dirname(at(name)), { recursive: true });
-        await rename(join(moved.root, name), at(name));
-      }
+      await placedAt(moved.root, at);
       return placed.lines;
     });
 
@@ -95,6 +103,49 @@ describe('the folders MO2\'s path settings name', () => {
       overwrite: reading.runtimeOutput.folder,
       downloads: expectKind(reading.downloadedFiles, 'listed').downloadsDir,
     }).toEqual({ mod: join(at('mods'), 'Harder VATS'), profiles: ['Default', 'Secondary'], overwrite: at('overwrite'), downloads: at('downloads') });
+  });
+
+  it.each([
+    ['one without mods/ beside ModOrganizer.ini, where the folder mod_directory names is there', 'mods', 'unrelated', true],
+    ['none where the folder mod_directory names is not there, though a mods/ is left beside ModOrganizer.ini', 'gone', 'mods', false],
+  ])('takes a folder as an instance by the mods folder its settings name: %s', async (_case, named, besideIni, instance) => {
+    const { root } = await instanceWith(async ({ root: at, elsewhere }) => {
+      await rename(join(at, 'mods'), join(elsewhere, 'mods'));
+      await mkdir(join(at, besideIni));
+      return [`mod_directory=${qSettingsPath(join(elsewhere, named))}`];
+    });
+
+    expect(isInstance(root)).toBe(instance);
+  });
+
+  it('hears a change in the moved mods folder once a reading has found it', async () => {
+    const { root, elsewhere } = await instanceWith(async (moved) => [`mod_directory=${qSettingsPath(await movedOutLeavingEmpty(moved, 'mods'))}`]);
+    const adapter = adapterOver(root);
+    const heard: (string | undefined)[] = [];
+    adapter.subscribe((path) => { heard.push(path); });
+    await adapter.reading();
+    const changed = join(elsewhere, 'mods', 'Harder VATS', 'x.esp');
+
+    watchers.find((watcher) => !watcher.disposed && watcher.base === join(elsewhere, 'mods'))?.fireChange(changed);
+
+    expect(heard).toContain(changed);
+  });
+
+  it('makes a mod folder in, and renames a profile within, the folders the settings name', async () => {
+    const { root, elsewhere } = await instanceWith(async (moved) => [
+      `mod_directory=${qSettingsPath(await movedOutLeavingEmpty(moved, 'mods'))}`,
+      `profiles_directory=${qSettingsPath(await movedOutLeavingEmpty(moved, 'profiles'))}`,
+    ]);
+    const adapter = adapterOver(root);
+    const before = adapter.modOrderFileOf('Default');
+    await adapter.reading();
+    const read = adapter.modOrderFileOf('Default');
+
+    await adapter.createModFolder('Made');
+    await adapter.renameProfile('Secondary', 'Renamed');
+
+    await expect(Promise.all([access(join(elsewhere, 'mods', 'Made')), access(join(elsewhere, 'profiles', 'Renamed'))])).resolves.toBeDefined();
+    expect([before, read]).toEqual([undefined, join(elsewhere, 'profiles', 'Default', 'modlist.txt')]);
   });
 
   describe('in an instance that holds a repository', () => {

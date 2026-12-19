@@ -1,15 +1,32 @@
 // Where MO2 keeps this instance's folders: each path setting resolved as MO2's PathSettings resolves
 // it (settings.cpp:1667-1736), `%BASE_DIR%` included, even outside the instance.
 
+import { existsSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
-import { pathSettingKey, readPathSetting } from './codecs/modOrganizerIni';
+import { pathSettingKey, readPathSetting, type PathSetting } from './codecs/modOrganizerIni';
 import { byFolder, defaultFolderName, defaultFolders, type Mo2Folder } from './layout';
-import { normalizeGamePath, winePrefixDetectorFor } from '../gameFolder/gameFolderResolver';
+import { normalizeGamePath, pathWithoutPrefix, winePrefixDetectorFor } from '../gameFolder/gameFolderResolver';
 import type { Machine } from '../instanceAdapter';
 import { gameOfSettings } from './mo2Game';
 import { errorMessage } from '../../ports/errorMessage';
 
 const BASE_DIR_VARIABLE = '%BASE_DIR%';
+
+interface Named { readonly path: string; readonly setting: PathSetting; readonly raw: string | undefined }
+
+// MO2's `PathSettings`: the folder's setting, else `%BASE_DIR%/` its default name, with `base_directory`, else the
+// instance root, for `%BASE_DIR%`. Undefined where neither is set.
+function namedIn(instanceRoot: string, iniText: string, folder: Mo2Folder): Named | undefined {
+  const own = readPathSetting(iniText, folder);
+  const base = readPathSetting(iniText, 'base');
+  if (own === undefined && base === undefined) return undefined;
+  const path = (own ?? `${BASE_DIR_VARIABLE}/${defaultFolderName(folder)}`).replaceAll(BASE_DIR_VARIABLE, base ?? instanceRoot);
+  return own === undefined ? { path, setting: 'base', raw: base } : { path, setting: folder, raw: own };
+}
+
+// Joined against the instance root when still relative — real MO2 instead resolves a relative value against its own
+// process working directory, undeterminable here.
+const placed = (instanceRoot: string, normalized: string): string => (isAbsolute(normalized) ? normalized : join(instanceRoot, normalized));
 
 type FolderResolution =
   | { readonly kind: 'resolved'; readonly path: string }
@@ -19,30 +36,35 @@ type FolderResolution =
  *  `download_directory` can never fail the whole Instance recompute. */
 export type FoldersResolver = (instanceRoot: string, iniText: string) => Promise<Readonly<Record<Mo2Folder, FolderResolution>>>;
 
-/** MO2's `PathSettings`: each folder's setting, else `%BASE_DIR%/` its default name, with `base_directory`, else the
- *  instance root, for `%BASE_DIR%`; then joined against the instance root when still relative — real MO2 instead
- *  resolves a relative value against its own process working directory, undeterminable here. */
 export function foldersResolver(machine: Machine): FoldersResolver {
   return async (instanceRoot, iniText) => {
-    const base = readPathSetting(iniText, 'base');
-    const defaults = defaultFolders(instanceRoot);
-    const resolved = async (folder: Mo2Folder): Promise<FolderResolution> => {
-      const own = readPathSetting(iniText, folder);
-      if (own === undefined && base === undefined) return { kind: 'resolved', path: defaults[folder] };
-      const named = (own ?? `${BASE_DIR_VARIABLE}/${defaultFolderName(folder)}`).replaceAll(BASE_DIR_VARIABLE, base ?? instanceRoot);
-      let normalized: string;
+    const resolutionOf = async (folder: Mo2Folder): Promise<FolderResolution> => {
+      const named = namedIn(instanceRoot, iniText, folder);
+      if (named === undefined) return { kind: 'resolved', path: defaultFolders(instanceRoot)[folder] };
       try {
-        normalized = await normalizeGamePath(named, winePrefixDetectorFor(gameOfSettings(iniText).gameRelease, machine));
+        const normalized = await normalizeGamePath(named.path, winePrefixDetectorFor(gameOfSettings(iniText).gameRelease, machine));
+        return { kind: 'resolved', path: placed(instanceRoot, normalized) };
       } catch (err) {
-        const [setting, raw] = own === undefined ? ['base' as const, base] : [folder, own];
-        return { kind: 'unresolved', reason: `${pathSettingKey(setting)} "${raw}" could not be resolved: ${errorMessage(err)}` };
+        return { kind: 'unresolved', reason: `${pathSettingKey(named.setting)} "${named.raw}" could not be resolved: ${errorMessage(err)}` };
       }
-      return { kind: 'resolved', path: isAbsolute(normalized) ? normalized : join(instanceRoot, normalized) };
     };
-    const { downloads, mods, profiles, overwrite } = byFolder(resolved);
+    const { downloads, mods, profiles, overwrite } = byFolder(resolutionOf);
     return { downloads: await downloads, mods: await mods, profiles: await profiles, overwrite: await overwrite };
   };
 }
+
+/** Whether each folder is where `iniText` names it, read synchronously: one only a Wine prefix would place counts as there,
+ *  and one no Wine drive places as not. */
+export const foldersThere = (instanceRoot: string, iniText: string): Record<Mo2Folder, boolean> => byFolder((folder) => {
+  const named = namedIn(instanceRoot, iniText, folder);
+  if (named === undefined) return existsSync(defaultFolders(instanceRoot)[folder]);
+  try {
+    const path = pathWithoutPrefix(named.path);
+    return path === undefined || existsSync(placed(instanceRoot, path));
+  } catch {
+    return false;
+  }
+});
 
 /** The folders MO2 keeps a mod's files, the profiles and the game's run-time output in. */
 export interface Mo2Folders { readonly mods: string; readonly profiles: string; readonly overwrite: string }

@@ -112,7 +112,8 @@ export function foldersUnheldShown(context: Mo2Context, problems: FileProblems):
     const { instanceRoot } = context;
     const { mods, profiles } = await context.folders();
     const held = defaultFolders(instanceRoot);
-    const unheld = await isRepository(instanceRoot) ? [[mods, held.mods], [profiles, held.profiles]].filter(([at, heldAt]) => !samePath(at, heldAt)) : [];
+    const placed: (readonly [at: string, heldAt: string])[] = [[mods, held.mods], [profiles, held.profiles]];
+    const unheld = await isRepository(instanceRoot) ? placed.filter(([at, heldAt]) => !samePath(at, heldAt)) : [];
     const now = new Map(unheld.map(([at, heldAt]) => [at,
       `The instance repository holds ${basename(heldAt)} only in ${basename(heldAt)}/ at the instance root, so a clone does not get this folder.`]));
     for (const path of new Set([...shown.keys(), ...now.keys()])) {

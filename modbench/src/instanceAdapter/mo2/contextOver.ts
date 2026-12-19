@@ -25,7 +25,7 @@ export function mo2Context({ instanceRoot, gameFolderSetting, depotDownloadsSett
   const repository = repositoryReads(instanceRoot, hostGit);
   const resolveFolders = foldersResolver(machine);
   const watch = mo2Watch(instanceRoot, gameFolderSetting.changed, repository.changed, watcherExclude);
-  let named: { readonly iniText: string; readonly folders: Promise<Mo2Folders> } | undefined;
+  let kept: { readonly iniText: string; readonly folders: Promise<Mo2Folders> } | undefined;
   let resolved: Mo2Folders | undefined;
   return {
     instanceRoot,
@@ -36,8 +36,8 @@ export function mo2Context({ instanceRoot, gameFolderSetting, depotDownloadsSett
     folders: async () => {
       // MO2 takes each setting a missing ModOrganizer.ini holds as unset.
       const iniText = await readOrAbsent(() => textByStamp(settingsFile(instanceRoot)), '');
-      if (named?.iniText !== iniText) named = { iniText, folders: foldersNamed(resolveFolders, instanceRoot, iniText) };
-      resolved = await named.folders;
+      if (kept?.iniText !== iniText) kept = { iniText, folders: foldersNamed(resolveFolders, instanceRoot, iniText) };
+      resolved = await kept.folders;
       watch.followInstanceFolders(resolved);
       return resolved;
     },

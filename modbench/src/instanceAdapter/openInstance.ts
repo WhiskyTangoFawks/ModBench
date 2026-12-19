@@ -12,7 +12,7 @@ export const isInstance = isMo2Instance;
 export function adapterForInstance(options: Mo2InstanceOptions & { scriptEnvironmentFileSetting: () => string | undefined }): InstanceAdapter {
   // The publisher's compiler skips Overwrite's default folder, wherever the settings put Overwrite.
   const publisher = wabbajackPublisher(options.instanceRoot, {
-    neverShipped: [defaultFolders(options.instanceRoot).overwrite], enabledMods: enabledModsIn(options.instanceRoot, options.machine),
+    neverShipped: [defaultFolders(options.instanceRoot).overwrite], enabledMods: enabledModsIn(options.instanceRoot),
   });
   const envFile = scriptEnvironmentFile(options.instanceRoot, options.scriptEnvironmentFileSetting);
   const adapter = withPublisher(mo2InstanceAdapter(options, publisher.configurationFile), publisher, envFile.path);

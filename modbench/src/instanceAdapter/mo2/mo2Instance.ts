@@ -1,7 +1,7 @@
 // MO2's implementation of the Instance adapter: its reads, its changes and how it lands a mod,
 // over one instance root.
 
-import { existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { steamRootOn } from '../gameFolder/gamePathDetector';
 import { nonSteamPrefixRunning } from '../gameFolder/steamPrefix';
 import type { DeployedPath, DepotDownloadsSetting, GameFolder, InstallationFileReader, GameFolderSetting, Machine, WatcherExclude } from '../instanceAdapter';
@@ -33,11 +33,11 @@ import { packageFilesWriter } from '../fileContents/packageFiles';
 import { hashIndex } from '../fileContents/hashIndex';
 import { dataFileReads } from '../gameFolder/dataFileReads';
 import { textHash } from '../fileContents/contentDigest';
-import { hashIndexDir, modlistFile, settingsFile, sourceRootDir } from './layout';
-import { foldersNamed, foldersResolver } from './pathSettings';
+import { defaultFolders, hashIndexDir, modlistFile, settingsFile, sourceRootDir } from './layout';
+import { foldersThere } from './pathSettings';
 import { MOD_META_FILE_NAME } from './codecs/metaIni';
 import { parseModlist } from './codecs/modlistText';
-import { readOrAbsent, textByStamp } from '../files';
+import { textByStamp } from '../files';
 import { buildFoldersOn } from '../buildFolders';
 import { gamePlaceOf } from '../gameFolder/gamePlace';
 import { overlappedGameRoot } from '../gameFolder/pathWithin';
@@ -45,14 +45,10 @@ import type { HostGit } from '../../ports/repository';
 
 export { defaultFolders } from './layout';
 
-/** The mods `profile`'s mod order enables, by name. */
-export const enabledModsIn = (instanceRoot: string, machine: Machine) => {
-  const resolve = foldersResolver(machine);
-  return async (profile: string): Promise<string[]> => {
-    const { profiles } = await foldersNamed(resolve, instanceRoot, await readOrAbsent(() => textByStamp(settingsFile(instanceRoot)), ''));
-    return parseModlist(await textByStamp(modlistFile(profiles, profile))).flatMap((entry) => (entry.kind === 'mod' && entry.enabled ? [entry.name] : []));
-  };
-};
+/** The mods `profile`'s mod order enables, by name, read where the publisher's compiler reads it: in the profiles folder
+ *  at the instance root, wherever the settings put the profiles. */
+export const enabledModsIn = (instanceRoot: string) => async (profile: string): Promise<string[]> =>
+  parseModlist(await textByStamp(modlistFile(defaultFolders(instanceRoot).profiles, profile))).flatMap((entry) => (entry.kind === 'mod' && entry.enabled ? [entry.name] : []));
 
 export interface Mo2InstanceOptions {
   instanceRoot: string;
@@ -68,11 +64,18 @@ export interface Mo2InstanceOptions {
   log: Log;
 }
 
-/** A folder that holds `ModOrganizer.ini`, as MO2 takes one (instancemanager.cpp, portableInstanceExists), wherever its
- *  settings put its folders; never its contents (common.md, States, story 2). Synchronous: the composition root asks
- *  before an Instance exists. */
+/** Structural presence only: `ModOrganizer.ini`, and the mods and profiles folders where its settings put them; never
+ *  their contents, so an instance with a corrupt `modlist.txt` still reads `true` here (common.md, States, story 2).
+ *  Synchronous: the composition root asks before an Instance exists. */
 export function isMo2Instance(root: string): boolean {
-  return existsSync(settingsFile(root));
+  let iniText: string;
+  try {
+    iniText = readFileSync(settingsFile(root), 'utf8');
+  } catch {
+    return false;
+  }
+  const { mods, profiles } = foldersThere(root, iniText);
+  return mods && profiles;
 }
 
 export function mo2InstanceAdapter(options: Mo2InstanceOptions, publisherFile: ConfigurationFile | undefined): ManagerAdapter {
