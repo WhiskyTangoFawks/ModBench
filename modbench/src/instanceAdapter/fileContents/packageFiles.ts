@@ -3,13 +3,15 @@
 
 import { randomUUID } from 'node:crypto';
 import { copyFile, rename } from 'node:fs/promises';
-import { dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { ensureDir, exists, makeTempDir, realPathIfThere, remove, removeUntold, withLock } from '../files';
 import { ownTempPrefix } from '../../repositoriesLib/wholeWrites';
 import type { InstanceAdapter, PackageFile } from '../instanceAdapter';
 import { EXTRACTION_PREFIX } from './hashIndex';
 import type { InstallationFileReader } from './installationFileReader';
 import { toldAfter } from '../../repositoriesLib/writesTold';
+import type { Log } from '../../ports/log';
+import { withoutRepositories } from '../repositoriesLeftOut';
 
 const reachesOut = (path: string): boolean => path.split('/').some((segment) => ['', '.', '..'].includes(segment) || segment.includes('\\'));
 
@@ -37,15 +39,16 @@ const entriesByDownloadedFile = (files: readonly { to: string; from: PackageFile
 };
 
 /** Writes files from their packages, extracting a downloaded file in `scratch` as the hash index does, one at a time. */
-export function packageFilesWriter(scratch: string, reader: InstallationFileReader): Pick<InstanceAdapter, 'writeFilesIn'> {
+export function packageFilesWriter(scratch: string, reader: InstallationFileReader, log: Log): Pick<InstanceAdapter, 'writeFilesIn'> {
   return {
     async writeFilesIn(folder, files, trash) {
-      const targets: { to: string; from: PackageFile }[] = [];
+      const placed: { path: string; to: string; from: PackageFile }[] = [];
       for (const { path, from } of files) {
         const to = join(folder, path);
         if (reachesOut(path) || !(await landsInside(folder, to))) throw new Error(`Not a file of "${folder}": "${path}"`);
-        targets.push({ to, from });
+        placed.push({ path, to, from });
       }
+      const targets = withoutRepositories(placed, basename(folder), log);
       // Each copy waits in a temp beside its target, then one rename puts it there, so a reader never meets half a file.
       const copies: { readonly temp: string; readonly to: string }[] = [];
       const renamed = new Set<string>();

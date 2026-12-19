@@ -29,6 +29,7 @@ export type { Depot } from './gameFolder/steamAppManifest';
 
 export type { InstallationFileReader } from './fileContents/installationFileReader';
 export { INSTALLATION_FILE_EXTENSIONS, isInstallationFileName } from './fileContents/installationFileNames';
+export { dotGitOf } from './repositoriesLeftOut';
 export { downloadedFileReader } from './fileContents/downloadedFileReader';
 export { systemTrash } from './trash';
 
@@ -968,7 +969,8 @@ export interface InstanceAdapter extends DataFileReads {
    *  emptied a folder that stayed; one gone is done. One `asPaths` maps is trashed as that path, which stands aside. */
   trashFilesIn(folder: string, paths: readonly string[], trash: MoveToTrash, asPaths?: ReadonlyMap<string, string>): Promise<readonly Stayed[]>;
   /** Writes each file at its forward-slash path in `folder`, a folder a manifest builds, with its package's bytes, trashing
-   *  the file it replaces. Rejects a path out of the folder, links resolved; a failed write keeps those before. */
+   *  the file it replaces, and logs each in a `.git` as left out. Rejects a path out of the folder, links resolved; a failed
+   *  write keeps those before. */
   writeFilesIn(folder: string, files: readonly { readonly path: string; readonly from: PackageFile }[], trash: MoveToTrash): Promise<void>;
   /** An empty folder named as `modFolder` to build it in, beside the folder a link names, hidden from the instance's watch,
    *  index, git, publisher and mod manager. It first puts back what a cut-off swap set aside. */
@@ -982,10 +984,11 @@ export interface InstanceAdapter extends DataFileReads {
   /** Removes a folder `buildFolderFor` made, and all it holds. */
   removeBuildFolder(built: string): Promise<void>;
   /** Puts the package's files, a FOMOD's as `fomod` answers it, in a new folder or the mod's own, trashing each file an
-   *  upgrade replaces or removes. Rejects with why: a new folder goes; an upgrade stays. */
+   *  upgrade replaces or removes, and logs each `.git` as left out. Rejects with why: a new folder goes; an upgrade stays. */
   install(installed: InstallPackage, target: InstallTarget, trash: MoveToTrash, fomod?: FomodAnswer): Promise<InstallOutcome>;
-  /** Makes `folder`, a build's, hold only what its FOMOD installs for `choices`; asks `dialog` for each step they leave
-   *  unanswered, or stops. Answers the files left unwritten and the choices taken, or `cancelled`. */
+  /** Makes `folder`, a build's, hold only what its FOMOD installs for `choices`, less each `.git`, logged as left out; asks
+   *  `dialog` for each step they leave unanswered, or stops. Answers the files left unwritten and the choices taken, or
+   *  `cancelled`. */
   runFomodIn(
     folder: string, choices: readonly FomodStepChoice[],
     placing: { readonly exclude: readonly string[]; readonly ignore: readonly string[]; readonly dialog?: FomodDialog; readonly reinstall?: ReinstallChoices }, stop?: AbortSignal,
