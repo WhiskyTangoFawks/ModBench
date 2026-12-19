@@ -303,15 +303,9 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
             var pairing = PluginBinaryWalk.PairByFormKey(
                 originalBytes, PluginBinaryWalk.MastersOf(new ModPath(plugin, originalPath), loadOrder, MasterStyles.NoneDeclared),
                 recompiledBytes, PluginBinaryWalk.MastersOf(new ModPath(plugin, recompiledPath), loadOrder, MasterStyles.NoneDeclared), loadOrder.GameRelease);
-            IReadOnlyList<RepairPreview> deletedRecordCauses =
-            [
-                .. Malformations.In(originalBytes, loadOrder.GameRelease)
-                    .Where(found => found.Diagnosis.DefectClass == DeletedRecordHoldingFields.DefectClass)
-                    .Select(found => found.Preview),
-            ];
             var unverified = PluginBinaryWalk.FirstUnverified(pairing);
             if (PluginBinaryWalk.FindFirstSubrecordLoss(pairing.Pairs) is not { } loss)
-                return new PluginByteComparison(Identical: false, DeletedRecordCauses: deletedRecordCauses.Count > 0 ? deletedRecordCauses : null, Unverified: unverified);
+                return new PluginByteComparison(Identical: false, Unverified: unverified);
 
             IReadOnlyList<RepairPreview> causes =
             [
@@ -319,7 +313,7 @@ public sealed class MutagenPluginAdapter(TimeProvider timeProvider) : IPluginAda
                     .Where(found => found.Diagnosis.Anchor?.StartsWith($"{loss.RecordType} {loss.FormId:X8}", StringComparison.Ordinal) == true)
                     .Select(found => found.Preview),
             ];
-            return new PluginByteComparison(Identical: false, loss, causes.Count > 0 ? causes : null, deletedRecordCauses.Count > 0 ? deletedRecordCauses : null, unverified);
+            return new PluginByteComparison(Identical: false, loss, causes.Count > 0 ? causes : null, unverified);
         });
 
     // Mutagen's parallel import shares the form version of the record being read across threads, so a

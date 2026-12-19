@@ -74,6 +74,12 @@ public sealed class PluginByteComparisonTests : IDisposable
             null
         },
         { "a plugin header whose rewrite prunes a master", Tes4(masters: ["A.esm", "B.esm"]), Tes4(masters: ["B.esm"]), null },
+        {
+            "a deleted, compressed record holding fields, which its rewrite empties",
+            [.. Tes4(), .. Flagged(DeflatedRecord("MISC", 3, CompressionLevel.Optimal, Subrecord("DATA", [1])), 3, (uint)DeletedFlag.Bit)],
+            [.. Tes4(), .. Flagged(Record("MISC", 3), 3, (uint)DeletedFlag.Bit)],
+            null
+        },
     };
 
     [Theory]
@@ -218,40 +224,17 @@ public sealed class SubrecordLossTests : IDisposable
         Assert.Equal(LightMasterAndChild.Weapon, loss?.FormKey);
     }
 
-    [Fact]
-    public async Task ADeletedReferenceHoldingOnlyItsBaseRecord_IsNeitherALossNorMalformed()
-    {
-        var original = Record("REFR", 0x00000801, (uint)DeletedFlag.Bit, NoFormVersion, Subrecord("NAME", [1, 2, 3, 4]));
-        var rewritten = Record("REFR", 0x00000801, (uint)DeletedFlag.Bit, NoFormVersion);
-
-        var comparison = await ComparisonAsync(original, rewritten);
-
-        Assert.Equal((null, null), (comparison.Loss, comparison.DeletedRecordCauses));
-    }
-
     [Theory]
+    [InlineData("REFR", "NAME")]
     [InlineData("REFR", "DATA")]
     [InlineData("NPC_", "FULL")]
     [InlineData("CELL", "FULL")]
-    public async Task ADeletedRecordHoldingAFieldMutagenDoesNotWrite_IsMalformed_NotALoss(string type, string field)
+    public async Task ADeletedRecordHoldingAFieldMutagenDoesNotWrite_IsNoLoss(string type, string field)
     {
         var original = Record(type, 0x00000801, (uint)DeletedFlag.Bit, NoFormVersion, Subrecord(field, [2]));
         var rewritten = Record(type, 0x00000801, (uint)DeletedFlag.Bit, NoFormVersion);
 
-        var comparison = await ComparisonAsync(original, rewritten);
-
-        Assert.Null(comparison.Loss);
-        var cause = Assert.Single(comparison.DeletedRecordCauses ?? []);
-        Assert.Equal("deleted-record-holds-fields", cause.Diagnosis.DefectClass);
-        Assert.StartsWith(type, cause.Diagnosis.Anchor, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task ADeletedWorldspaceHoldingFields_IsNotMalformed_SinceMutagenWritesItWhole()
-    {
-        var deleted = Record("WRLD", 0x00000801, (uint)DeletedFlag.Bit, NoFormVersion, Subrecord("EDID", "World"u8.ToArray()));
-
-        Assert.Null((await ComparisonAsync(deleted, Concat(deleted, AnEmptyWeapon))).DeletedRecordCauses);
+        Assert.Null((await ComparisonAsync(original, rewritten)).Loss);
     }
 
     private static byte[] SubrecordHeaderDeclaring(string signature, ushort declaredLength)

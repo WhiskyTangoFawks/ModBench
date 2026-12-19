@@ -1,4 +1,3 @@
-using MEditService.Codec.Schema;
 using MEditService.LoadOrder;
 using MEditService.PluginAdapter;
 using MEditService.SourceAdapter;
@@ -21,7 +20,7 @@ internal readonly record struct RoundTripRefusal(string Message, bool RepairClea
 
 /// <summary>Init and decompile both read a plugin into its plugin source through this one gate.
 /// </summary>
-internal sealed class PluginDecompiler(ILogger logger, IPluginAdapter adapter, SchemaReflector schemaReflector)
+internal sealed class PluginDecompiler(ILogger logger, IPluginAdapter adapter)
 {
     internal async Task<Decompiled> DecompileAsync(
         LoadOrderSnapshot loadOrder, RegisteredPlugin plugin, string modFolder, Action onParsed, CancellationToken cancel)
@@ -46,7 +45,6 @@ internal sealed class PluginDecompiler(ILogger logger, IPluginAdapter adapter, S
         }
 
         onParsed();
-        source = source with { Files = DeletedReferenceBases.Dropped(source.Files, loadOrder.GameRelease, schemaReflector) };
         if (await VerifyRoundTrip(plugin.Name, plugin.Path, source, loadOrder, plugin.Strings, cancel) is { } refusal)
             return Decompiled.Refused(refusal);
 
@@ -107,13 +105,6 @@ internal sealed class PluginDecompiler(ILogger logger, IPluginAdapter adapter, S
 
         if (comparison.Identical)
             return null;
-
-        if (comparison.DeletedRecordCauses is { } deleted)
-        {
-            return new RoundTripRefusal(
-                $"{pluginName} does not round-trip through its own source: it is a malformed plugin, and {Malformations.Described(deleted)}.",
-                Malformations.RepairClears(deleted));
-        }
 
         if (comparison.Loss is { } loss)
         {

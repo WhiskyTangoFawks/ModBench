@@ -150,6 +150,9 @@ public static class PluginBinaryWalk
             ? (originalSubrecords, rewrittenSubrecords)
             : null;
 
+    // A deleted record the rewrite empties loses nothing: Mutagen writes it as its header alone.
+    private static bool EmptiedAsDeleted(RecordPair pair) => pair.Original.IsDeleted && pair.Rewritten.ContentLength == 0;
+
     /// <summary>The first original record whose rewrite is absent, or whose pair the subrecord check cannot
     /// read.</summary>
     internal static UnverifiedRecord? FirstUnverified(Pairing pairing)
@@ -157,7 +160,7 @@ public static class PluginBinaryWalk
         if (pairing.FirstMissing is { } missing)
             return missing;
 
-        var unread = pairing.Pairs.Cast<RecordPair?>().FirstOrDefault(pair => pair is { } p && SubrecordsOfBoth(p.Original, p.Rewritten) is null);
+        var unread = pairing.Pairs.Cast<RecordPair?>().FirstOrDefault(pair => pair is { } p && !EmptiedAsDeleted(p) && SubrecordsOfBoth(p.Original, p.Rewritten) is null);
         return unread is { } u ? new UnverifiedRecord(UnverifiedReason.NotComparable, u.Original.RecordType.Type, u.FormKey) : null;
     }
 
@@ -165,10 +168,10 @@ public static class PluginBinaryWalk
     /// are exempt (ADR-0008).</summary>
     internal static SubrecordLoss? FindFirstSubrecordLoss(IEnumerable<RecordPair> pairs)
     {
-        foreach (var (formKey, original, rewritten) in pairs)
+        foreach (var pair in pairs)
         {
-            // A deleted record the rewrite empties loses nothing: Mutagen writes it as its header alone.
-            if (original.IsDeleted && rewritten.ContentLength == 0 || SubrecordsOfBoth(original, rewritten) is not var (originalSubrecords, rewrittenSubrecords))
+            var (formKey, original, rewritten) = pair;
+            if (EmptiedAsDeleted(pair) || SubrecordsOfBoth(original, rewritten) is not var (originalSubrecords, rewrittenSubrecords))
                 continue;
 
             var type = original.RecordType.Type;

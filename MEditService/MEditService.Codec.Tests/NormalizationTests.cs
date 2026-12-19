@@ -1,3 +1,4 @@
+using MEditService.Codec.Schema;
 using MEditService.Codec.Serialization;
 using MEditService.TestSupport;
 using Mutagen.Bethesda;
@@ -57,7 +58,7 @@ public sealed class EncodingNormalizationTests
     }
 
     private static IMajorRecordGetter NormalizedRecord(IMajorRecordGetter record) =>
-        GameCodecs.For(GameRelease.Fallout4).NormalizeEncoding(record, localized: false, _ => null);
+        GameCodecs.For(GameRelease.Fallout4).NormalizeEncoding(record, localized: false);
 
     private static string Normalized(IMajorRecordGetter record) => RecordTextCodec.SerializeToText(NormalizedRecord(record), GameRelease.Fallout4);
 
@@ -77,6 +78,45 @@ public sealed class EncodingNormalizationTests
         var patchPath = Path.Combine(scratch.Path, patch.ModKey.FileName);
         patch.WriteToBinary(patchPath);
         return (read, ModFactory.ImportSetter(new ModPath(patch.ModKey, patchPath), GameRelease.Fallout4).EnumerateMajorRecords().Single());
+    }
+}
+
+public sealed class DeletedRecordEmptyingTests
+{
+    private static readonly ModKey Plugin = ModKey.FromFileName("Deleted.esp");
+
+    private static readonly IGameCodec Game = GameCodecs.For(GameRelease.Fallout4);
+
+    private static string Text(IMajorRecordGetter record) => RecordTextCodec.SerializeToText(record, GameRelease.Fallout4);
+
+    [Fact]
+    public void ADeletedCompressedCell_KeepsItsHeaderAndItsChildren_AndNotCompressed()
+    {
+        var reference = new PlacedObject(new FormKey(Plugin, 0x801), Fallout4Release.Fallout4) { EditorID = "KeptReference" };
+        var cell = new Cell(new FormKey(Plugin, 0x800), Fallout4Release.Fallout4)
+        {
+            EditorID = "DeletedCell",
+            MajorRecordFlagsRaw = DeletedFlag.Bit | CompressedFlag.Bit,
+            VersionControl = 7,
+            FormVersion = 100,
+        };
+        cell.Persistent.Add(reference);
+
+        Game.EmptyIfDeleted(cell);
+
+        var asADeleteLeavesIt = new Cell(cell.FormKey, Fallout4Release.Fallout4) { MajorRecordFlagsRaw = DeletedFlag.Bit, VersionControl = 7, FormVersion = 100 };
+        asADeleteLeavesIt.Persistent.Add(reference);
+        Assert.Equal(Text(asADeleteLeavesIt), Text(cell));
+    }
+
+    [Fact]
+    public void ADeletedWorldspace_KeepsItsFields_SinceMutagenWritesItWhole()
+    {
+        var worldspace = new Worldspace(new FormKey(Plugin, 0x800), Fallout4Release.Fallout4) { EditorID = "DeletedWorld", MajorRecordFlagsRaw = DeletedFlag.Bit };
+
+        Game.EmptyIfDeleted(worldspace);
+
+        Assert.Equal("DeletedWorld", worldspace.EditorID);
     }
 }
 

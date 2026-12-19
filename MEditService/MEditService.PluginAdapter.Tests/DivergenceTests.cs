@@ -49,6 +49,11 @@ public sealed class ModelIdentityTests
         },
         { "the count of the header's TransientTypes", () => (WithHeader(h => h.TransientTypes.Add(new TransientType { FormType = 7 })), NewMod()), "'TransientTypes'" },
         { "a gendered item's sub-field", () => (ArmorOfWorldModel("male.nif"), ArmorOfWorldModel("DIFFERENT.nif")), "Armor 000800:Fixture.esp" },
+        {
+            "a gendered item's female sub-field, its male side the same",
+            () => (ArmorOfWorldModel("male.nif", "female.nif"), ArmorOfWorldModel("male.nif", "DIFFERENT.nif")),
+            "Armor 000800:Fixture.esp"
+        },
         { "a package data int's value", () => (PackageOfAnInt(1), PackageOfAnInt(99)), "field 'Data[0].Data' changed" },
         { "the text of a string in a plugin not localized", () => (DoorNamed("Door"), DoorNamed("Gate")), "field 'Name' changed" },
         { "an ordered key-and-value-shaped list reordered, a real content change", () => (NpcOfMorphs(1, 2), NpcOfMorphs(2, 1)), "Npc 000800:Fixture.esp" },
@@ -144,14 +149,29 @@ public sealed class ModelIdentityTests
         Assert.Null(divergence);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task DivergenceFrom_OfADeletedReferenceHoldingItsBaseRecord_ReturnsNull_BecauseMutagenWritesADeletedRecordAsItsHeaderAlone(bool trap)
+    public static TheoryData<string, Func<byte[]>> DeletedRecordsHoldingFields => new()
     {
-        var bytes = trap ? DeletedReferencePlugin.TrapBytes("Fixture.esp") : DeletedReferencePlugin.Bytes("Fixture.esp");
+        { "a reference holding its base record", () => DeletedReferencePlugin.Bytes("Fixture.esp") },
+        { "a trap holding its base record", () => DeletedReferencePlugin.TrapBytes("Fixture.esp") },
+        { "an NPC holding a list", DeletedNpcHoldingFactions },
+    };
 
-        var (divergence, _, _) = await ParseRewriteAndCompare(new GeneratedPlugin("Fixture.esp", bytes));
+    private static byte[] DeletedNpcHoldingFactions()
+    {
+        var mod = NewMod();
+        var npc = mod.Npcs.AddNew("Guy");
+        npc.Factions.Add(new RankPlacement { Faction = mod.Factions.AddNew("First").ToLink(), Rank = 1 });
+        npc.Factions.Add(new RankPlacement { Faction = mod.Factions.AddNew("Second").ToLink(), Rank = 2 });
+        using var stream = new MemoryStream();
+        mod.WriteToBinary(stream);
+        return RawPlugin.Flagged(stream.ToArray(), npc.FormKey.ID, (uint)DeletedFlag.Bit);
+    }
+
+    [Theory]
+    [MemberData(nameof(DeletedRecordsHoldingFields))]
+    public async Task DivergenceFrom_OfADeletedRecordHoldingFields_ReturnsNull_BecauseMutagenWritesADeletedRecordAsItsHeaderAlone(string _, Func<byte[]> plugin)
+    {
+        var (divergence, _, _) = await ParseRewriteAndCompare(new GeneratedPlugin(Fixture.FileName, plugin()));
 
         Assert.Null(divergence);
     }
@@ -327,13 +347,14 @@ public sealed class ModelIdentityTests
         header.TransientTypes.Add(new TransientType { FormType = 7 });
     }
 
-    private static Fallout4Mod ArmorOfWorldModel(string file)
+    private static Fallout4Mod ArmorOfWorldModel(string male, string? female = null)
     {
         var mod = NewMod();
         mod.Armors.Add(new Armor(new FormKey(Fixture, 0x800), Fallout4Release.Fallout4)
         {
             EditorID = "GenderedArmor",
-            WorldModel = new GenderedItem<ArmorModel?>(new ArmorModel { Model = new Model { File = file } }, null),
+            WorldModel = new GenderedItem<ArmorModel?>(
+                new ArmorModel { Model = new Model { File = male } }, female is null ? null : new ArmorModel { Model = new Model { File = female } }),
         });
         return mod;
     }
@@ -754,8 +775,9 @@ public sealed class ProofDivergenceTests
 
         public IReadOnlyList<string> TransientTypes(IModGetter plugin) => game.TransientTypes(plugin);
 
-        public IMajorRecordGetter NormalizeEncoding(IMajorRecordGetter record, bool localized, Func<Type, string?> baseMemberOf) =>
-            game.NormalizeEncoding(record, localized, baseMemberOf);
+        public IMajorRecordGetter NormalizeEncoding(IMajorRecordGetter record, bool localized) => game.NormalizeEncoding(record, localized);
+
+        public void EmptyIfDeleted(IMajorRecord record) => game.EmptyIfDeleted(record);
 
         public IMajorRecordGetter NormalizeFormat(IMajorRecordGetter record) => game.NormalizeFormat(record);
 
