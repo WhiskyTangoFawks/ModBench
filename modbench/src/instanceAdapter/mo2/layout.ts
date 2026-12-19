@@ -24,15 +24,26 @@ const SUBMODULES_FILE = '.gitmodules';
 const PLUGIN_ORDER_FILE = 'loadorder.txt';
 const SORTING_RULE_FILES = { masterlist: 'masterlist.yaml', prelude: 'prelude.yaml', userlist: 'userlist.yaml' } as const;
 
-export const profilesDir = (instanceRoot: string): string => join(instanceRoot, PROFILES);
+const DEFAULT_FOLDER_NAMES = { downloads: DOWNLOADS, mods: MODS, profiles: PROFILES, overwrite: OVERWRITE_DIR_NAME } as const;
 
-export const profileDir = (instanceRoot: string, profile: string): string =>
-  join(profilesDir(instanceRoot), profile);
+/** A folder MO2's path settings place. */
+export type Mo2Folder = keyof typeof DEFAULT_FOLDER_NAMES;
 
-export const modsDir = (instanceRoot: string): string => join(instanceRoot, MODS);
+/** The name MO2 gives `folder` under `%BASE_DIR%` when its setting is unset. */
+export const defaultFolderName = (folder: Mo2Folder): string => DEFAULT_FOLDER_NAMES[folder];
 
-export const modDir = (instanceRoot: string, modName: string): string =>
-  join(modsDir(instanceRoot), modName);
+export const byFolder = <T>(answer: (folder: Mo2Folder) => T): Record<Mo2Folder, T> =>
+  ({ downloads: answer('downloads'), mods: answer('mods'), profiles: answer('profiles'), [OVERWRITE_DIR_NAME]: answer(OVERWRITE_DIR_NAME) });
+
+/** Where each folder is when no path setting is set; the instance repository holds mods and profiles only there. */
+export const defaultFolders = (instanceRoot: string): Record<Mo2Folder, string> => byFolder((folder) => join(instanceRoot, DEFAULT_FOLDER_NAMES[folder]));
+
+/** The folder the instance repository holds mods in, wherever MO2's settings put the mods. */
+export const heldModsDir = (instanceRoot: string): string => join(instanceRoot, MODS);
+
+export const profileDir = (profilesFolder: string, profile: string): string => join(profilesFolder, profile);
+
+export const modDir = (modsFolder: string, modName: string): string => join(modsFolder, modName);
 
 // MOBase::fixDirectoryName, which MO2 runs on every name it gives a folder: surrounding and
 // repeated whitespace and trailing dots go, the characters Windows forbids in a file name go, and
@@ -56,16 +67,16 @@ const modFolderName = (modName: string): string | undefined => (isBareName(modNa
 export const separatorFolderName = (separatorName: string): string | undefined =>
   mo2FolderName(separatorName) === separatorName ? separatorModName(separatorName) : undefined;
 
-export const separatorDir = (instanceRoot: string, separatorName: string): string | undefined => {
+export const separatorDir = (modsFolder: string, separatorName: string): string | undefined => {
   const folder = separatorFolderName(separatorName);
-  return folder === undefined ? undefined : modDir(instanceRoot, folder);
+  return folder === undefined ? undefined : modDir(modsFolder, folder);
 };
 
 /** The folder of a mod or separator; `undefined` when its name gives it none. */
-export const entryDir = (instanceRoot: string, entry: EntryRef): string | undefined => {
-  if (entry.kind === 'separator') return separatorDir(instanceRoot, entry.name);
+export const entryDir = (modsFolder: string, entry: EntryRef): string | undefined => {
+  if (entry.kind === 'separator') return separatorDir(modsFolder, entry.name);
   const folder = modFolderName(entry.name);
-  return folder === undefined ? undefined : modDir(instanceRoot, folder);
+  return folder === undefined ? undefined : modDir(modsFolder, folder);
 };
 
 export const EXCLUDED_SUFFIX = '.mohidden';
@@ -80,46 +91,40 @@ export const includedName = (name: string): string => name.slice(0, -EXCLUDED_SU
 export const includedPathOf = (relativePath: string): string =>
   relativePath.split('/').map((segment) => (isExcludedName(segment) ? includedName(segment) : segment)).join('/');
 
-/** The prefix an install's staging folder, beside mods/, is named from. */
+/** The prefix an install's staging folder, at the instance root, is named from. */
 export const stagingPrefix = (instanceRoot: string): string => ownTempPrefix(instanceRoot, 'install-');
-
-export const overwriteDir = (instanceRoot: string): string => join(instanceRoot, OVERWRITE_DIR_NAME);
-
-/** MO2's own default when `download_directory` is unset. Every other download path function
- *  below takes the resolved folder directly, wherever it actually is. */
-export const defaultDownloadsDir = (instanceRoot: string): string => join(instanceRoot, DOWNLOADS);
 
 export const settingsFile = (instanceRoot: string): string => join(instanceRoot, SETTINGS_FILE_NAME);
 
 /** The meta file of the mod folder `modFolder`, wherever that folder is. */
 export const modMetaFileIn = (modFolder: string): string => join(modFolder, MOD_META_FILE_NAME);
 
-export const profileSettingsFile = (instanceRoot: string, profile: string): string =>
-  join(profileDir(instanceRoot, profile), PROFILE_SETTINGS_FILE_NAME);
+export const profileSettingsFile = (profilesFolder: string, profile: string): string =>
+  join(profileDir(profilesFolder, profile), PROFILE_SETTINGS_FILE_NAME);
 
-export const modlistFile = (instanceRoot: string, profile: string): string =>
-  join(profileDir(instanceRoot, profile), MODLIST_FILE_NAME);
+export const modlistFile = (profilesFolder: string, profile: string): string =>
+  join(profileDir(profilesFolder, profile), MODLIST_FILE_NAME);
 
-export const pluginsFile = (instanceRoot: string, profile: string): string =>
-  join(profileDir(instanceRoot, profile), PLUGINS_FILE_NAME);
+export const pluginsFile = (profilesFolder: string, profile: string): string =>
+  join(profileDir(profilesFolder, profile), PLUGINS_FILE_NAME);
 
-const loadOrderFile = (instanceRoot: string, profile: string): string =>
-  join(profileDir(instanceRoot, profile), PLUGIN_ORDER_FILE);
+const loadOrderFile = (profilesFolder: string, profile: string): string =>
+  join(profileDir(profilesFolder, profile), PLUGIN_ORDER_FILE);
 
 /** A profile's plugin order files in the one order every writer takes their locks. */
-export const pluginOrderFiles = (instanceRoot: string, profile: string): [loadOrder: string, plugins: string] =>
-  [loadOrderFile(instanceRoot, profile), pluginsFile(instanceRoot, profile)];
+export const pluginOrderFiles = (profilesFolder: string, profile: string): [loadOrder: string, plugins: string] =>
+  [loadOrderFile(profilesFolder, profile), pluginsFile(profilesFolder, profile)];
 
 /** Every profile's plugin order files, by profile name. */
-export async function everyPluginOrderFile(instanceRoot: string): Promise<string[]> {
-  const profiles = await readOrAbsent(() => listFolders(profilesDir(instanceRoot), ignoreSkippedLink), []);
-  return profiles.sort().flatMap((name) => pluginOrderFiles(instanceRoot, name));
+export async function everyPluginOrderFile(profilesFolder: string): Promise<string[]> {
+  const profiles = await readOrAbsent(() => listFolders(profilesFolder, ignoreSkippedLink), []);
+  return profiles.sort().flatMap((name) => pluginOrderFiles(profilesFolder, name));
 }
 
 /** Every profile's mod list. */
-export async function everyModlistFile(instanceRoot: string): Promise<string[]> {
-  const profiles = await readOrAbsent(() => listFolders(profilesDir(instanceRoot), ignoreSkippedLink), []);
-  return profiles.sort().map((name) => modlistFile(instanceRoot, name));
+export async function everyModlistFile(profilesFolder: string): Promise<string[]> {
+  const profiles = await readOrAbsent(() => listFolders(profilesFolder, ignoreSkippedLink), []);
+  return profiles.sort().map((name) => modlistFile(profilesFolder, name));
 }
 
 /** LOOT's metadata files, at the instance root. */
@@ -134,14 +139,14 @@ export const downloadedFilePath = (downloadsDir: string, name: string): string =
 export const downloadedFileMetadataPath = (downloadsDir: string, name: string): string =>
   join(downloadsDir, name + METADATA_FILE_SUFFIX);
 
-/** A mod's source folder, its repository, beside `mods/` (ADR-0007); `undefined` when its name
+/** A mod's source folder, its repository, in the source folder at the instance root (ADR-0007); `undefined` when its name
  *  gives it none. */
 export const modSourceDir = (instanceRoot: string, modName: string): string | undefined => {
   const folder = modFolderName(modName);
   return folder === undefined ? undefined : join(instanceRoot, SOURCE_MODS_FOLDER, folder);
 };
 
-/** The folder beside `mods/` that holds every mod's source folder (ADR-0007). */
+/** The folder at the instance root that holds every mod's source folder (ADR-0007). */
 export const sourceRootDir = (instanceRoot: string): string => join(instanceRoot, SOURCE_MODS_FOLDER);
 
 /** The folder at the instance root that holds the adapter's index of hashes, which the adapter alone writes. */
@@ -172,7 +177,7 @@ export interface WatchedFolder {
   readonly pattern: string;
 }
 
-const EVERYTHING_BELOW = '**';
+export const EVERYTHING_BELOW = '**';
 /** A folder's first level, as VS Code reads `*`. A bare `*` is plugins.txt's mark of an enabled plugin and mod order's
  *  mark of a skipped line, which the format scan keeps to those codecs. */
 export const FIRST_LEVEL = '?*';
@@ -184,9 +189,6 @@ export const instanceWatches = (instanceRoot: string): readonly WatchedFolder[] 
     base: instanceRoot,
     pattern: `{${[SETTINGS_FILE_NAME, IGNORE_LIST_FILE, SUBMODULES_FILE, GIT_DIR, RECORD_INDEX, HASH_INDEX, SOURCE_MODS_FOLDER, ...Object.values(SORTING_RULE_FILES)].join(',')}}`,
   },
-  { base: modsDir(instanceRoot), pattern: EVERYTHING_BELOW },
-  { base: profilesDir(instanceRoot), pattern: FIRST_LEVEL },
-  { base: overwriteDir(instanceRoot), pattern: EVERYTHING_BELOW },
   { base: sourceRootDir(instanceRoot), pattern: EVERYTHING_BELOW },
   // Git init's path filter and the hooks path, what decides the folders git holds whole, and the commit HEAD names.
   { base: join(instanceRoot, GIT_DIR), pattern: '{config,index,HEAD}' },

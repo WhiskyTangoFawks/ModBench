@@ -5,8 +5,7 @@ import { join } from 'node:path';
 vi.mock('node:fs/promises', async (importOriginal) => (await import('./busyFs')).busyFsOver(await importOriginal<typeof import('node:fs/promises')>()));
 
 import { busy } from './busyFs';
-import { hardlinkDeployment } from '../deployment';
-import { MARK, deploy, inDeployment, inode, modFile, noNaming, purge, scene } from './deploymentScene';
+import { MARK, deploy, inDeployment, inode, modFile, purge, scene } from './deploymentScene';
 import { pluginsTxtPlace, type PrefixOf } from '../pluginsTxtPlace';
 
 describe('plugins.txt', () => {
@@ -97,7 +96,7 @@ describe('plugins.txt', () => {
 
   it('is replaced, with nothing renamed, when a deploy of another instance wrote it', async () => {
     await mkdir(join(scene.root, 'other-deployed'), { recursive: true });
-    await hardlinkDeployment(join(scene.root, 'other-storage'), scene.place, noNaming).deploy(join(scene.root, 'other-deployed'), [], scene.order);
+    await deploy([], join(scene.root, 'other-deployed'));
     scene.order = { release: 'Fallout4', entries: [{ name: 'B.esp', enabled: true }] };
 
     const deployed = await deploy([]);
@@ -255,7 +254,8 @@ describe('plugins.txt', () => {
   it('leaves the file deploy found, and no renamed file, when the record cannot be written', async () => {
     await mkdir(game, { recursive: true });
     await writeFile(plugins, 'mine');
-    await mkdir(join(scene.storage, 'deployment.json.tmp'), { recursive: true });
+    await mkdir(scene.storage);
+    await writeFile(join(scene.storage, 'deployment'), '');
 
     await expect(deploy([])).rejects.toThrow();
 
