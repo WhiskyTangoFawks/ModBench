@@ -42,16 +42,16 @@ async function trashedByGio(paths: readonly string[]): Promise<Outcome> {
     const named = /^gio: (file:\S+): (.*)$/.exec(line);
     if (named === null) continue;
     const path = fileURLToPath(named[1] ?? '');
-    const top = await volumeTop(path);
-    const needs = top === undefined ? '' : `. gio trashes a file on ${top} into ${top}/.Trash-${process.geteuid?.()}, a folder you own, or ${top}/.Trash, a folder with the sticky bit, and trashes nothing on a system internal mount`;
-    reasons.set(path, `'${path}' was not moved to the trash: ${named[2]}${needs}`);
+    const top = await mountPoint(path);
+    const whereGioTrashes = top === undefined ? '' : `. gio trashes a file on ${top} into ${top}/.Trash-${process.geteuid?.()}, a folder you own, or ${top}/.Trash, a folder with the sticky bit, and trashes nothing on a system internal mount`;
+    reasons.set(path, `'${path}' was not moved to the trash: ${named[2]}${whereGioTrashes}`);
   }
   return { reasons, ...failure !== undefined && { failure } };
 }
 
-// gio trashes a file on the home folder's volume into the home trash, and any other into a folder at the top of its
-// volume, which it finds as gio does: the last folder up from the file's whose device is the file's.
-async function volumeTop(path: string): Promise<string | undefined> {
+// gio trashes a file on the home folder's volume into the home trash, and any other into a folder at its mount point,
+// which this finds as gio does: the last folder up from the file's whose device is the file's. None when it cannot tell.
+async function mountPoint(path: string): Promise<string | undefined> {
   try {
     let top = await realpath(dirname(path));
     const { dev } = await stat(top);
