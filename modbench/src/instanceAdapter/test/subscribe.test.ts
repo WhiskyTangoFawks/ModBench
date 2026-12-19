@@ -12,6 +12,7 @@ import { steamIn, steamPrefixIn } from './steamOnDisk';
 import { adapterOver } from '../../test/support/adapterOver';
 import { cloneCorpusFixture, DEFAULT_MODLIST } from '../../test/support/corpusFixture';
 import { onPosix } from '../../test/support/platform';
+import { instanceOnDisk, settingsNaming } from '../../test/support/instanceOnDisk';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -598,13 +599,16 @@ describe('the MO2 Instance adapter', () => {
     });
 
     it.each([
-      ['fallout4_default.INI', true],
-      ['Fallout4Prefs.ini', false],
-    ])('follows the release\'s default INI at the game folder\'s root, in any case, once read: %s heard %s', async (name, heard) => {
-      const game = await mkdtemp(join(tmpdir(), 'mo2-instance-watch-archives-'));
+      ['Fallout 4', 'fallout4_default.INI', true],
+      ['Fallout 4', 'Fallout4Prefs.ini', false],
+      ['Fallout 4', 'Galaxy64.dll', false],
+      ['Skyrim Special Edition', 'galaxy64.DLL', true],
+      ['Skyrim Special Edition', 'EOSSDK-Win64-Shipping.dll', true],
+    ])('follows, once read, the release\'s default INI and the files that mark its edition at the game folder\'s root, in any case: %s, %s heard %s', async (gameName, name, heard) => {
+      const [game, instance] = [await mkdtemp(join(tmpdir(), 'mo2-instance-watch-archives-')), await instanceOnDisk({ [INI]: settingsNaming(gameName) })];
       try {
         await mkdir(join(game, 'Data'));
-        const watched = adapterOver(root, { gameFolderSettingValue: game });
+        const watched = adapterOver(instance, { gameFolderSettingValue: game });
         watched.subscribe(() => undefined);
 
         await watched.reading();
@@ -612,6 +616,7 @@ describe('the MO2 Instance adapter', () => {
         expect(fire(game, name)).toBe(heard);
       } finally {
         await rm(game, { recursive: true, force: true });
+        await rm(instance, { recursive: true, force: true });
       }
     });
 

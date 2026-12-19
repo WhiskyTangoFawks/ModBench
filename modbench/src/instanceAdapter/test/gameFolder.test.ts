@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { adapterOver, DEPOT_DOWNLOADS_SETTING_ID, type AdapterAnswers } from '../../test/support/adapterOver';
-import { NO_DEPOT_DOWNLOAD, type Machine, type Depot, type InstanceAdapter, dataFolderFile, type GameFolder, type ProgramVersion, type InstanceReading } from '../instanceAdapter';
+import { CHECK_THE_DISK, NO_DEPOT_DOWNLOAD, type Machine, type Depot, type InstanceAdapter, dataFolderFile, type GameFolder, type ProgramVersion, type InstanceReading } from '../instanceAdapter';
 import { INSTALLED_DEPOT, writeAppManifestOfDepot } from './steamAppManifestFixture';
 import { GAME_FOLDER_SETTING_ID } from '../../test/support/gameFolderSetting';
 import { onPosix, onWindows } from '../../test/support/platform';
@@ -815,6 +815,23 @@ describe('the My Games folder whose INIs list the archives of a profile that kee
       const archives = await readingsOver(vi.fn<Machine['documentsFolder']>().mockRejectedValueOnce(new Error('spawn failed')).mockResolvedValue(base));
 
       expect([await archives(), await archives()]).toEqual([[], [ARCHIVE]]);
+    });
+
+    it('is the folder of the edition whose marker the game folder holds, read again once a change names the marker', async () => {
+      const documents = join(base, 'Documents');
+      const skyrimIniIn = async (edition: string, archive: string): Promise<void> => {
+        await mkdir(join(documents, 'My Games', edition), { recursive: true });
+        await writeFile(join(documents, 'My Games', edition, 'Skyrim.ini'), `[Archive]\nsResourceArchiveList=${archive}\n`);
+      };
+      await skyrimIniIn('Skyrim Special Edition', 'Steam.bsa');
+      await skyrimIniIn('Skyrim Special Edition GOG', 'GOG.bsa');
+      const adapter = adapterOver(await instanceAt(join(base, 'MO2'), 'Skyrim Special Edition'), {
+        gameFolderSettingValue: game, machine: onWindows(() => Promise.resolve(documents)),
+      });
+      const steam = (await adapter.reading(CHECK_THE_DISK)).archiveList;
+      await writeFile(join(game, 'Galaxy64.dll'), '');
+
+      expect([steam, (await adapter.reading({ named: [join(game, 'Galaxy64.dll')], disk: false })).archiveList]).toEqual([['Steam.bsa'], ['GOG.bsa']]);
     });
 
     it('says why the known folder could not be asked', async () => {

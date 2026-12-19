@@ -85,5 +85,5 @@ export function myGamesResolver(instanceRoot: string, machine: Machine): MyGames
       (machine.platform === 'win32' ? windowsResolution(askDocumentsOnce, folderName) : linuxResolution(instanceRoot, machine, release, folderName)),
     (resolution) => (resolution.kind === 'found' ? resolution.folder : undefined),
   );
-  return (release, folderName) => resolved(`${MY_GAMES} of ${release}`, { release, folderName });
+  return (release, folderName) => resolved(`${MY_GAMES}/${folderName} of ${release}`, { release, folderName });
 }

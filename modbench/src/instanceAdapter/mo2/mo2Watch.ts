@@ -12,7 +12,7 @@ import { distinct, EXCLUDED, listedExclusions } from './listedExclusions';
 import { EVERYTHING_BELOW, FIRST_LEVEL, instanceWatches, sourceRootDir } from './layout';
 import type { Mo2Folders } from './pathSettings';
 
-type FollowedFolder = 'downloadedFiles' | 'dataFolder' | 'programs' | 'creationClubList' | 'defaultIni' | 'myGamesInis' | 'gameFolderArchives' | 'profileFolders' | 'excludedFolders' | 'pushCheck';
+type FollowedFolder = 'downloadedFiles' | 'dataFolder' | 'programs' | 'creationClubList' | 'defaultIni' | 'editionMarkers' | 'myGamesInis' | 'gameFolderArchives' | 'profileFolders' | 'excludedFolders' | 'pushCheck';
 
 // A repository's change is its working tree and its refs, never git's own bookkeeping.
 function isRepositoryChange(path: string): boolean {
