@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { archiveFormatsOf, archiveListsOf } from '../gamePaths';
+import { archiveFormatsOf, archiveListsOf, myGamesFolderOf } from '../gamePaths';
 
 describe('archiveFormatsOf', () => {
   const ba2 = (general: number, textures: number) => ({ general: { format: 'ba2', version: general }, textures: { format: 'ba2', version: textures } });
@@ -33,5 +33,20 @@ describe('archiveListsOf', () => {
 
   it.each([['no release', undefined], ['a release the table holds no row for', 'SomeRelease']])('answers none for %s', (_case, release) => {
     expect(archiveListsOf(release)).toBeUndefined();
+  });
+});
+
+describe('myGamesFolderOf', () => {
+  it.each([
+    ['SkyrimSE', ['Galaxy64.dll'], 'Skyrim Special Edition GOG'],
+    ['SkyrimSE', ['galaxy64.DLL'], 'Skyrim Special Edition GOG'],
+    ['SkyrimSE', ['EOSSDK-Win64-Shipping.dll'], 'Skyrim Special Edition EPIC'],
+    ['SkyrimSE', ['EOSSDK-Win64-Shipping.dll', 'Galaxy64.dll'], 'Skyrim Special Edition GOG'],
+    ['SkyrimSE', ['SkyrimSE.exe'], 'Skyrim Special Edition'],
+    ['Fallout4', ['Galaxy64.dll', 'EOSSDK-Win64-Shipping.dll'], 'Fallout4'],
+  ])('for %s with a game folder holding %j is %s', (release, files, folder) => {
+    const lists = archiveListsOf(release);
+
+    expect(lists && myGamesFolderOf(lists, files)).toBe(folder);
   });
 });

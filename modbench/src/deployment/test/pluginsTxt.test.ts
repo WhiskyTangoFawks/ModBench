@@ -320,3 +320,17 @@ describe('the folder the game reads plugins.txt from on Linux', () => {
     expect(await place(() => Promise.resolve({ prefix: '/p' }), 'Morrowind')).toEqual({ why: NO_FOLDER_KNOWN });
   });
 });
+
+describe('the folder the game reads plugins.txt from, for the edition the deployment folder holds', () => {
+  inDeployment();
+
+  it('is that edition\'s folder, on Windows and in the Linux prefix', async () => {
+    await writeFile(join(scene.folder, 'Galaxy64.dll'), '');
+    const place = (platform: NodeJS.Platform) => pluginsTxtPlace(platform, { LOCALAPPDATA: LOCAL }, () => Promise.resolve({ prefix: '/pfx' }))('SkyrimSE', scene.folder);
+
+    expect([await place('win32'), await place('linux')]).toEqual([
+      { folder: `${LOCAL}\\Skyrim Special Edition GOG` },
+      { folder: '/pfx/drive_c/users/steamuser/AppData/Local/Skyrim Special Edition GOG' },
+    ]);
+  });
+});
