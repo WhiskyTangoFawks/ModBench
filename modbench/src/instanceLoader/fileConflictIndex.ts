@@ -474,8 +474,8 @@ function add(stack: FileConflictLookup<StackedFile>, relativePath: string, copy:
 
 type CopyRule = (origin: FileOrigin, file: OriginFile) => StackedCopy | undefined;
 
-// A provided file's copy, or none. A loaded archive counts as its files (mods.md, Indicators, Redundant), an unloaded
-// one as none; same-named loaded archives are copies, the winner's files standing for them; unreadable, a file.
+// A provided file's copy, or none. A loaded archive counts as its files (mods.md, Indicators, Redundant), an unloaded one
+// as none, an unreadable one as a file; same-named loaded archives are copies, the winner's files standing.
 function copiesIn(loaded: readonly LoadedArchive[], gameRelease: string, winners: FileWinners): CopyRule {
   const isArchive = pluginCompanionRule(gameRelease)?.isArchive ?? (() => false);
   const readable = new Map(loaded.map(({ archive, files }) => [archive, files !== undefined]));

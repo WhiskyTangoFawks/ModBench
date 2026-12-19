@@ -490,6 +490,15 @@ describe('the FOMOD installer', () => {
         await expect(installing({ kind: 'choices', steps: choices }, FOMOD_ENGINE, files)).rejects.toThrow(new Error(refusal));
       });
 
+      it('refuses what is read of the plugins where there is no folder for mods, naming why', async () => {
+        await release(PLUGIN_IN_OPTION, ['f/g.esp']);
+        const held = mo2InstanceHolding(WITH_PLUGINS);
+        await rm(join(held.root, 'mods'), { recursive: true });
+
+        await expect(adapterOver(held.root, { gameFolderSettingValue: join(held.root, 'game') }).install({ kind: 'folder', path: root }, { kind: 'new', name: MOD }, trash, { kind: 'choices', steps: [] }))
+          .rejects.toThrow(new Error('The FOMOD\'s conditions read the plugins, which could not be read: there is no folder for mods.'));
+      });
+
       it('shows the page no step', async () => {
         await release(GAME_IN_OPTION, ['f/g.esp']);
         const show = vi.fn();

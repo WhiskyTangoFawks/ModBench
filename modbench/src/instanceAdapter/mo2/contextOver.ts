@@ -1,4 +1,4 @@
-import { foldersNamed } from './pathSettings';
+import { foldersPlaced, foldersThere } from './pathSettings';
 import { settingsFile } from './layout';
 import { keptUntilNamed, textByStamp } from '../files';
 import { gameFolderResolver, steamGameResolver } from '../gameFolder/gameFolderResolver';
@@ -24,15 +24,15 @@ interface ContextParts {
 export function mo2Context({ instanceRoot, gameFolderSetting, depotDownloadsSetting, watcherExclude, hostGit, machine }: ContextParts): Mo2Context {
   const repository = repositoryReads(instanceRoot, hostGit);
   const watch = mo2Watch(instanceRoot, gameFolderSetting.changed, repository.changed, watcherExclude);
-  // Keyed by the settings' text, as no path holds a Proton prefix or a drive the folders are on: a check of the disk forgets them.
-  const named = keptUntilNamed((iniText) => foldersNamed(machine, instanceRoot, iniText));
+  // Keyed by the settings' text, as no path holds a Proton prefix: a check of the disk forgets it.
+  const placed = keptUntilNamed((iniText) => foldersPlaced(machine, instanceRoot, iniText));
   return {
     instanceRoot,
     resolveGameFolder: gameFolderResolver(gameFolderSetting, machine),
     resolveSteamGame: steamGameResolver(machine, depotDownloadsSetting),
     // What the settings resolve is what the watch follows.
     folders: async () => {
-      const folders = await named(await textByStamp(settingsFile(instanceRoot)));
+      const folders = await foldersThere(await placed(await textByStamp(settingsFile(instanceRoot))));
       watch.followInstanceFolders(folders);
       return folders;
     },

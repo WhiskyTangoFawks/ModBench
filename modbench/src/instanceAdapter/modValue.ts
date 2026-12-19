@@ -11,9 +11,10 @@ type FolderReads = Pick<InstanceAdapter, 'filesIn' | 'originFileHash' | 'fileSta
 
 const otherCase = (path: string): string => path.replace(/\p{L}/gu, (char) => (char === char.toLowerCase() ? char.toUpperCase() : char.toLowerCase()));
 
-/** `folder`'s files, each with its own path and its hash kept in the hash index (ADR-0013). */
+/** `folder`'s files, none in a repository, as install and restore write none, each with its own path and its hash kept in the
+ *  hash index (ADR-0013). */
 export async function folderValueOver(reads: FolderReads, folder: string): Promise<FolderValue> {
-  const paths = await reads.filesIn(folder);
+  const paths = (await reads.filesIn(folder)).filter((path) => dotGitOf(path) === undefined);
   const files = new Map<string, FolderFile>();
   const exclude = new Set<string>();
   for (const pathInFolder of paths) {
@@ -30,7 +31,7 @@ export async function folderValueOver(reads: FolderReads, folder: string): Promi
  *  (instance-repository.md, The manifest, story 5). */
 export async function unheldFolderValueOver(reads: FolderReads, heldByGit: readonly string[], folder: string): Promise<FolderValue> {
   const held = new Set(heldByGit);
-  const filesIn = async (at: string): Promise<readonly string[]> => (await reads.filesIn(at)).filter((path) => dotGitOf(path) === undefined && !held.has(path));
+  const filesIn = async (at: string): Promise<readonly string[]> => (await reads.filesIn(at)).filter((path) => !held.has(path));
   return folderValueOver({ ...reads, filesIn }, folder);
 }
 

@@ -102,12 +102,11 @@ public static class TranslatedStringValues
         return readOnlyReason is null ? shape : shape.WithReadOnlyReason(readOnlyReason);
     }
 
-    /// <summary>Whether a document's value holds a translated string with no text at any depth.</summary>
-    public static bool HoldsStringWithNoText(object? value, FieldMetadata meta)
+    /// <summary>Whether the value holds a translated string with no text at any depth.</summary>
+    public static bool HoldsStringWithNoText(JsonElement value, FieldMetadata meta)
     {
-        if (value is not JsonElement held) return false;
         var found = false;
-        DocumentNodes.Rewrite(Document.NodeOf(held), meta, (node, shape) =>
+        DocumentNodes.Rewrite(Document.NodeOf(value), meta, (node, shape) =>
         {
             found |= shape.Type == ApiType && node is JsonObject translated && HoldsNoText(translated);
             return node;

@@ -113,6 +113,15 @@ describe('the folders MO2\'s path settings name', () => {
     await expect(adapterOver(root).reading()).rejects.toThrow(`${key} names '${join(elsewhere, 'unmounted')}', which is not there`);
   });
 
+  it('fails a reading the watch asks for, naming the setting, once the mods folder a setting names has gone', async () => {
+    const { root, elsewhere } = await instanceWith(async (moved) => [`mod_directory=${qSettingsPath(await movedOutLeavingEmpty(moved, 'mods'))}`]);
+    const adapter = adapterOver(root);
+    await adapter.reading();
+    await rename(join(elsewhere, 'mods'), join(elsewhere, 'unmounted'));
+
+    await expect(adapter.reading({ named: [join(elsewhere, 'mods')], disk: false })).rejects.toThrow(`mod_directory names '${join(elsewhere, 'mods')}', which is not there`);
+  });
+
   it('refuses to make a mod folder, and makes none, where the mods folder a setting names is not there', async () => {
     const { root, elsewhere } = await instanceWith(({ elsewhere: out }) => Promise.resolve([`mod_directory=${qSettingsPath(join(out, 'unmounted'))}`]));
 
@@ -147,7 +156,7 @@ describe('the folders MO2\'s path settings name', () => {
     it('reads the mods in the prefix where a later reading finds it, once Steam\'s library has moved', async () => {
       const moved = await instanceWith(modsInPrefixOf);
       await steamIn(moved.elsewhere);
-      const mods = await intoPrefix(moved);
+      await intoPrefix(moved);
       const adapter = adapterOver(moved.root, { machine: { homeFolder: join(moved.elsewhere, 'home') } });
       await adapter.reading();
       const library = join(moved.elsewhere, 'moved library');
@@ -157,7 +166,7 @@ describe('the folders MO2\'s path settings name', () => {
       const { modFolders } = await adapter.reading();
 
       expect(modFolders?.holding({ kind: 'mod', name: 'Harder VATS' })?.path)
-        .toBe(join(library, mods.slice(join(moved.elsewhere, 'library').length), 'Harder VATS'));
+        .toBe(join(library, 'steamapps', 'compatdata', FO4_APP_ID, 'pfx', 'drive_c', 'Mods', 'Harder VATS'));
     });
   });
 

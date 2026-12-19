@@ -19,7 +19,7 @@ export interface Mo2Context {
   readonly instanceRoot: string;
   readonly resolveGameFolder: GameFolderResolver;
   readonly resolveSteamGame: SteamGameResolver;
-  /** The folders the settings name now, which the watch follows; rejects as `foldersNamed` does. */
+  /** The folders the settings name now, which the watch follows; rejects as `foldersThere` does. */
   readonly folders: () => Promise<Mo2Folders>;
   readonly resolveMyGames: MyGamesResolver;
   readonly watch: Mo2Watch;

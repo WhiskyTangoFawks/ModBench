@@ -968,8 +968,8 @@ export interface InstanceAdapter extends DataFileReads {
   /** Trashes each path in `folder` in one call, removing each folder they empty. Answers, with why, each that stayed or
    *  emptied a folder that stayed; one gone is done. One `asPaths` maps is trashed as that path, which stands aside. */
   trashFilesIn(folder: string, paths: readonly string[], trash: MoveToTrash, asPaths?: ReadonlyMap<string, string>): Promise<readonly Stayed[]>;
-  /** Writes each file at its forward-slash path in a manifest's `folder`, trashing the file it replaces; logs each in a
-   *  `.git` as left out. Rejects a path out of the folder; a failed write keeps those before. */
+  /** Writes each file at its forward-slash path in a manifest's `folder`, trashing what it replaces; logs each in a `.git`
+   *  as left out. Rejects a path out of the folder, links resolved; a failed write keeps those before. */
   writeFilesIn(folder: string, files: readonly { readonly path: string; readonly from: PackageFile }[], trash: MoveToTrash): Promise<void>;
   /** An empty folder named as `modFolder` to build it in, beside the folder a link names, hidden from the instance's watch,
    *  index, git, publisher and mod manager. It first puts back what a cut-off swap set aside. */

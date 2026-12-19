@@ -107,7 +107,7 @@ async function sortingRuleFile(path: string): Promise<SortingRuleFile> {
   }
 }
 
-async function watchedProfiles(context: Mo2Context, skippedLink: SkippedLink): Promise<ReadonlyMap<string, string>> {
+async function watchedModOrderFiles(context: Mo2Context, skippedLink: SkippedLink): Promise<ReadonlyMap<string, string>> {
   const folder = (await context.folders()).profiles;
   const profiles = await readOrAbsent(() => listFolders(folder, skippedLink, listDirByStamp), []);
   context.watch.follow('profileFiles', profiles.map((profile) => profileDir(folder, profile)), PROFILE_WATCH_PATTERN);
@@ -193,7 +193,7 @@ export function readingSource(context: Mo2Context, publisherFile: ConfigurationF
       };
     },
 
-    profiles: (skippedLink) => watchedProfiles(context, skippedLink),
+    modOrderFiles: (skippedLink) => watchedModOrderFiles(context, skippedLink),
 
     async modOrder(profile) {
       return modlistAt(modlistFile((await context.folders()).profiles, profile));
@@ -247,7 +247,7 @@ export function mo2Reads(
 ): Pick<InstanceAdapter, 'modFolderPath' | 'foldersRefused' | 'sourceFolder' | 'fileStamp' | 'entryKey' | 'separatorGetsFolder' | 'profiles' | 'modOrder' | 'downloadedFiles' | 'downloadedFileAt' | 'sourceModFolders'> {
   const { instanceRoot } = context;
   const reads: ReturnType<typeof mo2Reads> = {
-    profiles: async () => [...(await source.profiles(ignoreSkippedLink)).keys()],
+    profiles: async () => [...(await source.modOrderFiles(ignoreSkippedLink)).keys()],
     downloadedFiles: async () => (await source.settings()).downloadedFiles(ignoreSkippedLink),
     downloadedFileAt: (path) => readOrReason(async () => {
       const listed = await reads.downloadedFiles();

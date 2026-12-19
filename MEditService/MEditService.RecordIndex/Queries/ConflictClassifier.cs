@@ -186,7 +186,7 @@ internal sealed class ConflictClassifier(ILogger logger)
             return HoldsUnknownText(column, value) ? new object() : value;
         }
         bool HoldsUnknownText(string column, object? value) =>
-            ctx.MissingStringsFiles.ContainsKey(column) && TranslatedStringValues.HoldsStringWithNoText(value, shapes[column]);
+            ctx.MissingStringsFiles.ContainsKey(column) && value is JsonElement held && TranslatedStringValues.HoldsStringWithNoText(held, shapes[column]);
         var taking = values.ToDictionary(v => v.Key, v => Taken(v.Key, v.Value));
         var winnerColumn = ConflictRules.WinnerOf(taking, ctx.ComparedOrder, ctx.PartialFormColumns) ?? ctx.RecordWinnerColumn;
         var shape = shapes[winnerColumn];

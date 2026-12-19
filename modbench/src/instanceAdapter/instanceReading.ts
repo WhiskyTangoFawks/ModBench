@@ -46,7 +46,7 @@ export interface ReadingSource extends ArchiveReads {
   readonly modLineKey: (entry: EntryRef) => string;
   settings(): Promise<InstanceSettings>;
   /** Every profile's mod-order file, by profile name; none when the instance has no profiles. */
-  profiles(skippedLink: SkippedLink): Promise<ReadonlyMap<string, string>>;
+  modOrderFiles(skippedLink: SkippedLink): Promise<ReadonlyMap<string, string>>;
   modOrder(profile: string): Promise<ModlistEntry[]>;
   /** Empty when the mod has no metadata. */
   modMeta(mod: string, folders: ModFolders | undefined | 'list'): Promise<ModMeta>;
@@ -155,7 +155,7 @@ async function readWhole(
       dataFolderArchives: await source.gameFolderArchives(gameFolder, gameRelease, ignoreGameLink),
       dataFolderFiles: await source.gameFolderFiles(gameFolder, ignoreGameLink),
     })),
-    source.profiles(skipLink),
+    source.modOrderFiles(skipLink),
     modFoldersRead,
     source.originFiles({ kind: 'runtimeOutput' }, 'list'),
     source.sourceModFolders(),
