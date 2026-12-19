@@ -7,10 +7,11 @@ import { constants, createWriteStream, type Dirent } from 'node:fs';
 import {
   access, appendFile, chmod, cp, mkdir, mkdtemp, readFile, readdir, realpath, rename as fsRename, rm, rmdir, stat, writeFile,
 } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { errnoCode } from '../ports/errno';
 import { errorMessage } from '../ports/errorMessage';
+import { isPluginsTxt, pluginsBytesOf, pluginsTextFrom } from '../loadOrderFileCodec/pluginsText';
 import type { FileRead } from './instanceAdapter';
 import { handKept, keptTrusted, pathKey, sameStamp, stampFrom, type FileStamp, type Kept } from '../repositoriesLib/stampedReads';
 import { isOwnTemp, ownTempPrefix, renameOver, tempOwner } from '../repositoriesLib/wholeWrites';
@@ -65,9 +66,10 @@ function chained<T>(key: string, task: () => Promise<T>): Promise<T> {
   return next;
 }
 
-// Writes are UTF-8, Mutagen's own format for plugins.txt. A byte that is not UTF-8 refuses the read
-// rather than come back as U+FFFD and be written over.
+// plugins.txt is in the game's encoding, every other file in UTF-8. A byte that is not UTF-8 refuses the read rather than
+// come back as U+FFFD and be written over.
 async function readText(path: string): Promise<string> {
+  if (isPluginsTxt(basename(path))) return pluginsTextFrom(basename(path), await readFile(path));
   try {
     return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await readFile(path));
   } catch (err) {
@@ -215,13 +217,14 @@ function reportedAsTarget(err: unknown, tmp: string, target: string): unknown {
 // A temp file beside the real target, then one rename: never a partial read, never a target
 // left half-written. Not writable is refused before any temp is written.
 async function writeAtomic(path: string, text: string): Promise<void> {
+  const bytes = isPluginsTxt(basename(path)) ? pluginsBytesOf(text) : text;
   const target = await writeTargetOf(path);
   await removeStaleTempsFor(target);
   const mode = await modeOf(target);
   if (mode !== undefined) await access(target, constants.W_OK);
   const tmp = tempWritePath(target);
   try {
-    await writeFile(tmp, text);
+    await writeFile(tmp, bytes);
     if (mode !== undefined) await chmod(tmp, mode);
     await renameOver(fsRename, tmp, target);
   } catch (err) {
