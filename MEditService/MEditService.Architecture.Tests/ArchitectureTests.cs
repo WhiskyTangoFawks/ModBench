@@ -207,9 +207,9 @@ public sealed class ArchitectureTests
         Assert.Matches(ParticipationRule, "$\"{alias}.enabled AND {alias}.winning AND {alias}.load_order_idx IS NOT NULL\"");
     }
 
-    private static readonly string[] PluginBinaryWriters = ["MutagenPluginAdapter.cs", "ReferenceBases.cs"];
+    private static readonly string[] PluginBinaryWriters = ["MutagenPluginAdapter.cs"];
 
-    private static readonly string[] ModFactoryCallers = ["MutagenPluginAdapter.cs", "ReferenceBases.cs", "RecordTypes.cs"];
+    private static readonly string[] ModFactoryCallers = ["MutagenPluginAdapter.cs", "RecordTypes.cs"];
 
     [Fact]
     public void APluginBinary_IsOpenedAndWrittenOnlyByThePluginAdapter()

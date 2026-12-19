@@ -82,10 +82,10 @@ internal sealed class GameCodec : IGameCodec
         return clone;
     }
 
-    public IMajorRecordGetter NormalizeEncoding(IMajorRecordGetter record, bool localized, Func<Type, string?> baseMemberOf)
+    public IMajorRecordGetter NormalizeEncoding(IMajorRecordGetter record, bool localized)
     {
         var type = record.GetType();
-        if (record is not (ICellGetter or IWorldspaceGetter or IDialogTopicGetter) && !DeletedReferences.CanReach(type) && !GameSpecifics.Normalizes(record)
+        if (record is not (ICellGetter or IWorldspaceGetter or IDialogTopicGetter) && !HoldsADeletedRecord(record) && !GameSpecifics.Normalizes(record)
             && !Targets.CanReach(type) && !Breaks.CanReach(type) && (localized || !StringHolders.CanReach(type)))
             return record;
         var copy = record.DeepCopy();
@@ -120,25 +120,38 @@ internal sealed class GameCodec : IGameCodec
                 ZeroTopicGroupFields(topic);
                 break;
         }
-        DeletedReferences.ForEach(copy, reference => ClearBaseOfDeleted(reference, baseMemberOf));
+        MajorRecords.ForEach(copy, node => EmptyIfDeleted((IMajorRecord)node));
         GameSpecifics.Normalize(copy);
         return copy;
     }
 
     public IMajorRecordGetter NormalizeFormat(IMajorRecordGetter record) => FormatNormalization.Of(record);
 
-    // Mutagen reads the NAME of a deleted reference into one member and writes a deleted record as its
-    // header alone, so its reread holds no base record. Any other field of a deleted record is a divergence.
-    private static readonly RecordGraph DeletedReferences = new(typeof(IPlacedGetter).IsAssignableFrom);
+    private static bool HoldsADeletedRecord(IMajorRecordGetter record) =>
+        (record.MajorRecordFlagsRaw & DeletedFlag.Bit) != 0 || ContainerChildFields.EnumerateChildren(record).Any(child => HoldsADeletedRecord(child.Child));
 
-    private static void ClearBaseOfDeleted(object node, Func<Type, string?> baseMemberOf)
+    private static readonly RecordGraph MajorRecords = new(typeof(IMajorRecordGetter).IsAssignableFrom);
+
+    // A worldspace's writer, WriteWorldspacesParallel, skips WriteMajorRecord's deleted return.
+    public void EmptyIfDeleted(IMajorRecord record)
     {
-        if ((((IMajorRecordGetter)node).MajorRecordFlagsRaw & DeletedFlag.Bit) == 0) return;
-        if (baseMemberOf(node.GetType()) is not { } member) return;
+        if ((record.MajorRecordFlagsRaw & DeletedFlag.Bit) == 0 || record is IWorldspaceGetter) return;
 
-        var link = node.GetType().GetProperty(member)?.GetValue(node);
-        link?.GetType().GetMethod("SetToNull", Type.EmptyTypes)?.Invoke(link, null);
+        var children = ContainerChildFields.EnumerateChildren(record).ToList();
+        var header = HeaderMembersOf(record.GetType()).Select(property => (Property: property, Value: property.GetValue(record))).ToList();
+        ((IClearable)record).Clear();
+        foreach (var (property, value) in header) property.SetValue(record, value);
+        record.MajorRecordFlagsRaw &= ~CompressedFlag.Bit;
+        foreach (var (slot, _, child) in children) ContainerChildFields.TryAddChildToSlot(record, slot, (IMajorRecord)child, out _);
     }
+
+    private static readonly ConcurrentDictionary<Type, PropertyInfo[]> HeaderMembersByType = new();
+
+    private static PropertyInfo[] HeaderMembersOf(Type type) => HeaderMembersByType.GetOrAdd(type, declaring =>
+        [.. GameAnnotations.Table.RecordHeaderMembers
+            .Select(member => declaring.GetProperty(member.MemberName))
+            .OfType<PropertyInfo>()
+            .Where(property => property.CanWrite)]);
 
     private static readonly RecordGraph Targets = new(type => type == typeof(LocationTargetRadius));
 

@@ -33,14 +33,14 @@ internal static class Malformations
     internal static List<Found> In(byte[] pluginBytes, GameRelease gameRelease)
     {
         var shapes = GameCodecs.For(gameRelease).CreationKitShapes;
-        var readersByType = new Dictionary<(string Type, bool Deleted), IMalformation[]>();
+        var readersByType = new Dictionary<string, IMalformation[]>();
         var recordTypes = RecordTypes.For(gameRelease);
         var found = new List<Found>();
         foreach (var record in PluginBinaryWalk.Records(pluginBytes, gameRelease))
         {
             var type = record.RecordType.Type;
-            if (!readersByType.TryGetValue((type, record.Frame.IsDeleted), out var readers))
-                readersByType[(type, record.Frame.IsDeleted)] = readers = [.. All.Where(m => m.Reads(type, shapes) && (record.Frame.IsDeleted || !m.ReadsOnlyDeleted))];
+            if (!readersByType.TryGetValue(type, out var readers))
+                readersByType[type] = readers = [.. All.Where(m => m.Reads(type, shapes))];
             if (readers.Length == 0 || PluginBinaryWalk.Subrecords(record) is not { } frames) continue;
 
             var subrecords = frames.Select(Subrecord.Of).ToList();

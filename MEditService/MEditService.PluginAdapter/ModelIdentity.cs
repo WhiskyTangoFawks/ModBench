@@ -85,7 +85,7 @@ internal static class ModelIdentity
         var types = RecordTypes.For(recompiled.GameRelease);
         IMajorRecordGetter Normalized(IMajorRecordGetter record)
         {
-            var encoded = game.NormalizeEncoding(record, recompiled.UsingLocalization, type => ReferenceBases.NameMemberOf(type, recompiled.GameRelease));
+            var encoded = game.NormalizeEncoding(record, recompiled.UsingLocalization);
             return throughTheFormat ? FiledInFormKeyOrder(game.NormalizeFormat(encoded), types) : encoded;
         }
 
@@ -354,12 +354,13 @@ internal static class ModelIdentity
     }
 
     // A non-MaskItemIndexed item (Cell.Regions' tuples) is reported once, coarse, against the fallback
-    // field.
+    // field. A null item is a gendered side the mask holds equal.
     private static void CollectFailingIndexedItems(
         System.Collections.IEnumerable items, string fallbackField, List<string> results)
     {
         foreach (var item in items)
         {
+            if (item is null) continue;
             var itemType = item.GetType();
             if (itemType.Name != "MaskItemIndexed`2")
             {
