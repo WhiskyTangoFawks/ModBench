@@ -141,14 +141,14 @@ describe('the folders MO2\'s path settings name', () => {
       return mods;
     };
 
-    it('reads the mods in the prefix a later reading finds, where the first found no prefix', async () => {
+    it('reads the mods in the prefix a later reading finds, though it checks only what the watch names, where the first found no prefix', async () => {
       const moved = await instanceWith(modsInPrefixOf);
       const adapter = adapterOver(moved.root, { machine: { homeFolder: join(moved.elsewhere, 'home') } });
       await expect(adapter.reading()).rejects.toThrow('the Proton prefix could not be determined');
       await steamIn(moved.elsewhere);
       const mods = await intoPrefix(moved);
 
-      const { modFolders } = await adapter.reading();
+      const { modFolders } = await adapter.reading({ named: [], disk: false });
 
       expect(modFolders?.holding({ kind: 'mod', name: 'Harder VATS' })?.path).toBe(join(mods, 'Harder VATS'));
     });

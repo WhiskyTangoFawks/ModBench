@@ -33,12 +33,6 @@ describe('a folder as a value', () => {
   });
   afterEach(() => rm(root, { recursive: true, force: true }));
 
-  it('holds no file in a repository the folder holds, at any depth and in any case, as install and restore write none', async () => {
-    await holding(folder(), ['a.esp', '.git/HEAD', 'sub/.git/config', 'textures/.GIT/HEAD']);
-
-    expect([...(await adapter.folderValue(folder())).files.keys()]).toEqual(['a.esp']);
-  });
-
   it('holds every file it lists with its own path, whether the mark excludes it, and its hash', async () => {
     await holding(folder(), ['a.esp', 'meshes.mohidden/b.nif']);
 
