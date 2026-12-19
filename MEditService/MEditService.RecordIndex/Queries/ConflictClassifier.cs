@@ -1,5 +1,6 @@
 using System.Text.Json;
 using MEditService.Codec.Schema;
+using MEditService.Codec.Serialization;
 using Microsoft.Extensions.Logging;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Strings;
@@ -177,12 +178,16 @@ internal sealed class ConflictClassifier(ILogger logger)
         HashSet<string>? unheldColumns = null)
     {
         // A shadowed column shows its value and takes no part in the comparison. An unheld one compares
-        // unlike any value, the default included.
+        // unlike any value, the default included. One whose strings file is missing reads its strings with no
+        // text, which is unknown, so it compares unlike any other column's.
         object? Taken(string column, object? value)
         {
             if (ctx.ShadowedColumns.Contains(column)) return null;
-            return unheldColumns?.Contains(column) == true ? Unheld : value;
+            if (unheldColumns?.Contains(column) == true) return Unheld;
+            return HoldsUnknownText(column, value) ? new object() : value;
         }
+        bool HoldsUnknownText(string column, object? value) =>
+            ctx.MissingStringsFiles.ContainsKey(column) && value is JsonElement held && TranslatedStringValues.HoldsStringWithNoText(held, shapes[column]);
         var taking = values.ToDictionary(v => v.Key, v => Taken(v.Key, v.Value));
         var winnerColumn = ConflictRules.WinnerOf(taking, ctx.ComparedOrder, ctx.PartialFormColumns) ?? ctx.RecordWinnerColumn;
         var shape = shapes[winnerColumn];
