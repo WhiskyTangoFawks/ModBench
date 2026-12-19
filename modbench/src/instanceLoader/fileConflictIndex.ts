@@ -371,13 +371,11 @@ const NO_STANDING: CopyStanding = {
 };
 
 // The standing the copy at `place` gives its origin, as the reference tool ranks the copies of one file.
-function tallyCopy(copies: readonly StackedCopy[], place: number, { at, heldFilesStand }: StackedCopy, tally: Tally): void {
+function tallyCopy(copies: readonly StackedCopy[], place: number, { at }: StackedCopy, tally: Tally): void {
   const looseTotal = copies.filter((copy) => copy.at.kind === 'loose').length;
   const archivedTotal = copies.length - looseTotal;
   const looseOver = copies.slice(0, place).filter((copy) => copy.at.kind === 'loose').length;
   const archivedOver = place - looseOver;
-  tally.gets ||= place === 0 && heldFilesStand !== true;
-  tally.loses ||= place > 0;
   const { standing } = tally;
   if (at.kind === 'loose') {
     standing.overwritesLooseFiles ||= looseTotal - looseOver > 1;
@@ -410,7 +408,7 @@ function tallyAt(stack: StackedCopies, own: FileOrigin, path: string): Tally | u
   const copies = stack.get(path)?.copies ?? [];
   const places = copies.flatMap((copy, place) => (sameOrigin(copy.origin, own) ? [place] : []));
   if (places.length === 0) return undefined;
-  const tally: Tally = { standing: { ...NO_STANDING }, gets: false, loses: false };
+  const tally: Tally = { standing: { ...NO_STANDING }, gets: places[0] === 0 && copies[0]?.heldFilesStand !== true, loses: places.some((place) => place > 0) };
   for (const place of places) tallyCopy(copies, place, present(copies[place], 'a copy'), tally);
   return tally;
 }
@@ -476,9 +474,9 @@ function add(stack: FileConflictLookup<StackedFile>, relativePath: string, copy:
 
 type CopyRule = (origin: FileOrigin, file: OriginFile) => StackedCopy | undefined;
 
-// The copy at its own path of a file an origin provides, as MO2 stacks it (mods.md, Indicators; mo2.md, divergence 28). An
-// archive the game loads stands for the files it holds, and one it does not load gives none. It is a copy of its own while
-// another origin's archive of its name loses to it or it loses, or while the game cannot read it.
+// The copy at the file's own path of a file an origin provides, or none. An archive the game loads counts as the files it
+// holds (mods.md, Indicators, Redundant), and one it does not load gives none. The archives of one name the game loads are
+// copies of one file, as loose files are, the winner's files standing for it; one the game cannot read is a file.
 function copiesIn(loaded: readonly LoadedArchive[], gameRelease: string, winners: FileWinners): CopyRule {
   const isArchive = pluginCompanionRule(gameRelease)?.isArchive ?? (() => false);
   const readable = new Map(loaded.map(({ archive, files }) => [archive, files !== undefined]));
