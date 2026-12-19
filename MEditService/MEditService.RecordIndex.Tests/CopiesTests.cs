@@ -2340,19 +2340,21 @@ public sealed class LocalizedStringHoldingNoTextTests : IDisposable
 
     private readonly ScratchDirectory _scratch = new("medit-string-holding-no-text-");
 
-    public static TheoryData<GameRelease, string, ConflictThis> Copies => new()
+    public static TheoryData<GameRelease, bool, bool, ConflictThis> Copies => new()
     {
-        { GameRelease.SkyrimSE, "", ConflictThis.IdenticalToMaster },
-        { GameRelease.Fallout4, "", ConflictThis.IdenticalToMaster },
-        { GameRelease.SkyrimSE, "Changed", ConflictThis.Override },
-        { GameRelease.Fallout4, "Changed", ConflictThis.Override },
+        { GameRelease.SkyrimSE, false, false, ConflictThis.IdenticalToMaster },
+        { GameRelease.Fallout4, false, false, ConflictThis.IdenticalToMaster },
+        { GameRelease.SkyrimSE, false, true, ConflictThis.Override },
+        { GameRelease.Fallout4, false, true, ConflictThis.Override },
+        { GameRelease.Fallout4, true, true, ConflictThis.Override },
     };
 
     [Theory]
     [MemberData(nameof(Copies))]
-    public void ACopyNotLocalized_OfALocalizedStringWithIdZero_ComparesByText_TheEmptyText(GameRelease game, string copied, ConflictThis expected)
+    public void ACopyOfAStringWithIdZero_IsIdenticalToMasterAsTheEmptyText_UnlessAStringsFileIsMissing(
+        GameRelease game, bool copyLocalized, bool stringsFilesMissing, ConflictThis expected)
     {
-        using var index = Opened(game, StringIdZero, copied);
+        using var index = Opened(game, copyLocalized, stringsFilesMissing);
 
         var compare = index.Queries.GetCompare(Prompt.ToString()).Value().Require();
 
@@ -2360,26 +2362,17 @@ public sealed class LocalizedStringHoldingNoTextTests : IDisposable
         Assert.Equal(expected, compare.Overrides.Single(o => o.Plugin == Copy).ConflictThis);
     }
 
-    [Theory]
-    [InlineData(GameRelease.SkyrimSE)]
-    [InlineData(GameRelease.Fallout4)]
-    public void ACopyNotLocalized_HoldingTheEmptyText_OverAStringWhoseStringsFileIsMissing_IsAnOverride(GameRelease game)
+    private OpenedIndex Opened(GameRelease game, bool copyLocalized, bool stringsFilesMissing)
     {
-        using var index = Opened(game, new TranslatedString(Language.English, "Clean it?"), "", stringsFileMissing: true);
-
-        var compare = index.Queries.GetCompare(Prompt.ToString()).Value().Require();
-
-        Assert.Equal(ConflictThis.Override, compare.Diffs.Single(d => d.FieldName == "Description").CellStates[Copy]);
-        Assert.Equal(ConflictThis.Override, compare.Overrides.Single(o => o.Plugin == Copy).ConflictThis);
-    }
-
-    private OpenedIndex Opened(GameRelease game, TranslatedString mastered, string copied, bool stringsFileMissing = false)
-    {
-        var master = Entry(Holding(game, Master, localized: true, mastered), 0);
-        if (stringsFileMissing) Directory.Delete(Path.Combine(_scratch.Path, "Strings"), recursive: true);
+        LoadOrderEntry[] plugins =
+        [
+            Entry(Holding(game, Master, localized: true, StringIdZero), 0),
+            Entry(Holding(game, Copy, copyLocalized, copyLocalized ? StringIdZero : ""), 1),
+        ];
+        if (stringsFilesMissing) Directory.Delete(Path.Combine(_scratch.Path, "Strings"), recursive: true);
         var holder = new LoadOrderHolder();
         var index = Indexes.Open(holder);
-        index.Reconcile(holder, _scratch.Path, [master, Entry(Holding(game, Copy, localized: false, copied), 1)], game);
+        index.Reconcile(holder, _scratch.Path, plugins, game);
         return index;
     }
 

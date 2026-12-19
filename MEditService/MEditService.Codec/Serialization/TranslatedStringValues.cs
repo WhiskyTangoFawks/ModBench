@@ -102,8 +102,7 @@ public static class TranslatedStringValues
         return readOnlyReason is null ? shape : shape.WithReadOnlyReason(readOnlyReason);
     }
 
-    /// <summary>Whether the value holds a translated string with no text at any depth, as every string of a plugin
-    /// whose strings file is missing reads.</summary>
+    /// <summary>Whether the value holds a translated string with no text at any depth.</summary>
     public static bool HoldsStringWithNoText(JsonElement value, FieldMetadata meta)
     {
         var found = false;

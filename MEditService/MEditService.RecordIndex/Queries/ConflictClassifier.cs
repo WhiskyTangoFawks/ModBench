@@ -162,7 +162,7 @@ internal sealed class ConflictClassifier(ILogger logger)
     private delegate IReadOnlyDictionary<string, ConflictThis> CellStatesOf(
         Dictionary<string, object?> values, IReadOnlySet<string> templatedColumns, Func<object?, object?, bool> same);
 
-    private static readonly object Incomparable = new();
+    private static readonly object Unheld = new();
 
     // One node of the diff tree, at whatever depth the walk reached it. absentMeansDefault is false
     // for an array element, which the codec never omits for equalling its default.
@@ -178,16 +178,16 @@ internal sealed class ConflictClassifier(ILogger logger)
         HashSet<string>? unheldColumns = null)
     {
         // A shadowed column shows its value and takes no part in the comparison. An unheld one compares
-        // unlike any value, the default included, and so does one whose strings file is missing where it reads a
-        // string with no text: that text is unknown, where a string with no text is otherwise the empty text.
+        // unlike any value, the default included. One whose strings file is missing reads its strings with no
+        // text, which is unknown, so it compares unlike any other column's.
         object? Taken(string column, object? value)
         {
             if (ctx.ShadowedColumns.Contains(column)) return null;
-            return unheldColumns?.Contains(column) == true
-                || (ctx.MissingStringsFiles.ContainsKey(column) && value is JsonElement held && TranslatedStringValues.HoldsStringWithNoText(held, shapes[column]))
-                ? Incomparable
-                : value;
+            if (unheldColumns?.Contains(column) == true) return Unheld;
+            return HoldsUnknownText(column, value) ? new object() : value;
         }
+        bool HoldsUnknownText(string column, object? value) =>
+            ctx.MissingStringsFiles.ContainsKey(column) && value is JsonElement held && TranslatedStringValues.HoldsStringWithNoText(held, shapes[column]);
         var taking = values.ToDictionary(v => v.Key, v => Taken(v.Key, v.Value));
         var winnerColumn = ConflictRules.WinnerOf(taking, ctx.ComparedOrder, ctx.PartialFormColumns) ?? ctx.RecordWinnerColumn;
         var shape = shapes[winnerColumn];
