@@ -1,4 +1,3 @@
-using MEditService.Codec.Schema;
 using MEditService.Commands.Edits;
 using MEditService.LoadOrder;
 using MEditService.ModFolderAdapter;
@@ -23,9 +22,9 @@ public sealed class VersionInGitHandler
     // Internal so only CommandHandlers.AddCommandHandlers builds one, like every other handler.
     internal VersionInGitHandler(
         LoadOrderHolder loadOrder, IPluginAdapter adapter, ISourceAdapter source, IModFolderRepository modFolders,
-        INotificationPublisher notifications, SchemaReflector schemaReflector, HeldWrites held, ILogger<VersionInGitHandler> logger) =>
+        INotificationPublisher notifications, HeldWrites held, ILogger<VersionInGitHandler> logger) =>
         (_loadOrder, _source, _notifications, _held, _init) =
-            (loadOrder, source, notifications, held, new ModInit(logger, source, modFolders, new PluginDecompiler(logger, adapter, schemaReflector)));
+            (loadOrder, source, notifications, held, new ModInit(logger, source, modFolders, new PluginDecompiler(logger, adapter)));
 
     /// <summary>Each mod's plugins and folder are the held load order's. Refuses, writing nothing, when none is held or
     /// git cannot run.</summary>
