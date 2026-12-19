@@ -3,9 +3,7 @@
 
 import { join } from 'node:path';
 import type { Log } from '../ports/log';
-import { GIT_DIR, listDir, remove } from './files';
-
-const isRepositoryName = (name: string): boolean => name.toLowerCase() === GIT_DIR;
+import { listDir, remove } from './files';
 
 const IN_REPOSITORY = /(?:^|\/)\.git(?=\/|$)/i;
 
@@ -21,15 +19,19 @@ const logLeftOut = (log: Log, path: string, mod: string): void => {
 
 /** `files` less each in a repository, each of those logged as left out of `mod`'s folder. */
 export function withoutRepositories<T extends { readonly path: string }>(files: readonly T[], mod: string, log: Log): T[] {
-  for (const { path } of files) if (dotGitOf(path) !== undefined) logLeftOut(log, path, mod);
-  return files.filter(({ path }) => dotGitOf(path) === undefined);
+  const kept: T[] = [];
+  for (const file of files) {
+    if (dotGitOf(file.path) === undefined) kept.push(file);
+    else logLeftOut(log, file.path, mod);
+  }
+  return kept;
 }
 
 async function repositoriesBelow(folder: string, at = ''): Promise<string[]> {
   const found: string[] = [];
   for (const entry of await listDir(join(folder, at))) {
     const path = at === '' ? entry.name : `${at}/${entry.name}`;
-    if (isRepositoryName(entry.name)) found.push(path);
+    if (dotGitOf(entry.name) === entry.name) found.push(path);
     else if (entry.isDirectory()) found.push(...await repositoriesBelow(folder, path));
   }
   return found;

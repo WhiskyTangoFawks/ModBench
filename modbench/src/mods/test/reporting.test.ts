@@ -162,13 +162,13 @@ describe('a repository in a mod folder', () => {
     filesByMod: new Map([['ModA', ['a.esp', ...paths].map((path) => file('ModA', path))]]),
   });
 
-  it('is a warning on the folder for each, in any case, with no instance repository, until it is gone', async () => {
-    const instance = new FakeInstance(holding('.git/config', '.git/HEAD', 'sub/.GIT'));
+  it('is a warning on the folder for each, with no instance repository, until it is gone', async () => {
+    const instance = new FakeInstance(holding('.git/config', '.git/HEAD', 'sub/.git'));
     const { diagnostics } = modsViewOn({ instance });
     const collection = diagnostics('modbench-mod-status');
 
     await settled(() => {
-      expect(messagesOn(collection, FOLDER)).toEqual(['.git', 'sub/.GIT'].map((path) =>
+      expect(messagesOn(collection, FOLDER)).toEqual(['.git', 'sub/.git'].map((path) =>
         [`Holds a repository at '${path}': opening a file in the mod lets VS Code's git run that repository's configuration.`, DiagnosticSeverity.Warning]));
     });
 

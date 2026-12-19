@@ -85,8 +85,7 @@ export function severalPackagesNote(status: ModStatus, holdsPlugin: boolean): St
   return { file: manifestFile, message: `Made from several packages. ${upgrade}${decompile}` };
 }
 
-/** Each repository among a mod's files, on its folder: opening a file in the mod lets VS Code's git run what the
- *  repository's configuration names. */
+/** Each repository among a mod's files, as `dotGitOf` finds one, on the mod's folder. */
 export function repositoriesIn(folder: string, files: readonly { readonly relativePath: string }[]): StatusProblem[] {
   const dotGits = new Set(files.flatMap(({ relativePath }) => dotGitOf(relativePath) ?? []));
   return [...dotGits].map((dotGit) => ({
