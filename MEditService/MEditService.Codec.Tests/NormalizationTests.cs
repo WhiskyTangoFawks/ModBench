@@ -95,7 +95,10 @@ public sealed class DeletedRecordEmptyingTests
         var reference = new PlacedObject(new FormKey(Plugin, 0x801), Fallout4Release.Fallout4) { EditorID = "KeptReference" };
         var cell = new Cell(new FormKey(Plugin, 0x800), Fallout4Release.Fallout4)
         {
-            EditorID = "DeletedCell", MajorRecordFlagsRaw = DeletedFlag.Bit | CompressedFlag.Bit, VersionControl = 7, FormVersion = 100,
+            EditorID = "DeletedCell",
+            MajorRecordFlagsRaw = DeletedFlag.Bit | CompressedFlag.Bit,
+            VersionControl = 7,
+            FormVersion = 100,
         };
         cell.Persistent.Add(reference);
 
