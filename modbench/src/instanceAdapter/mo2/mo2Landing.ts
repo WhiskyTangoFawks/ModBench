@@ -10,7 +10,7 @@ import { copyTree, ensureDir, get, ignoreSkippedLink, listDir, makeDir, makeTemp
 import { trashAll, type MoveToTrash } from '../../ports/trash';
 import { fileInFolder, type InstallPackage, type InstallTarget, InstanceAdapter, type ModFolder } from '../instanceAdapter';
 import { isManifestPath } from '../../repositoriesLib/manifestPath';
-import { EXCLUDED_SUFFIX, modMetaFileIn, modsDir, stagingPrefix } from './layout';
+import { EXCLUDED_SUFFIX, modMetaFileIn, stagingPrefix } from './layout';
 import { namesPathOrAbove, pathInFolderOf } from '../excludedPaths';
 import { errnoCode } from '../../ports/errno';
 import { errorMessage } from '../../ports/errorMessage';
@@ -53,9 +53,9 @@ async function settleInto(folder: string, root: string, metaText: string): Promi
 }
 
 const landNewMod = (context: Mo2Context, mod: string): Land => async (root, shortName) => {
-  const folder = newModFolder(context, mod);
+  const folder = await newModFolder(context, mod);
   await refuseFolderTaken(context, { kind: 'mod', name: mod }, folder);
-  await ensureDir(modsDir(context.instanceRoot));
+  await ensureDir((await context.folders()).mods);
   try {
     await makeDir(folder);
   } catch (err) {

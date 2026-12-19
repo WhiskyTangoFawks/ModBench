@@ -118,8 +118,8 @@ async function copyDownloadedFile(context: Mo2Context, from: string, name: strin
   });
 }
 
-async function listedInAModOrder({ instanceRoot }: Mo2Context, mod: string): Promise<boolean> {
-  const orders = await Promise.all((await everyModlistFile(instanceRoot)).map((file) => readOrAbsent(() => get(file), '')));
+async function listedInAModOrder(context: Mo2Context, mod: string): Promise<boolean> {
+  const orders = await Promise.all((await everyModlistFile((await context.folders()).profiles)).map((file) => readOrAbsent(() => get(file), '')));
   return orders.some((text) => listedAs(parseModlist(text), { kind: 'mod', name: mod }) !== undefined);
 }
 
@@ -128,8 +128,8 @@ export function mo2Changes(context: Mo2Context, source: ReadingSource): Mo2Chang
 
   // MO2 takes the order from loadorder.txt and only the enabled state from plugins.txt, so a
   // changed plugins.txt brings loadorder.txt with it.
-  function putPluginOrder(profile: string, edit: (before: string) => string | Promise<string>): Promise<{ wrote: boolean }> {
-    const [loadOrder, plugins] = pluginOrderFiles(instanceRoot, profile);
+  async function putPluginOrder(profile: string, edit: (before: string) => string | Promise<string>): Promise<{ wrote: boolean }> {
+    const [loadOrder, plugins] = pluginOrderFiles((await context.folders()).profiles, profile);
     return withLock(loadOrder, async () => {
       let after = '';
       const put = await putIfChanged(plugins, async (before) => {
@@ -154,14 +154,14 @@ export function mo2Changes(context: Mo2Context, source: ReadingSource): Mo2Chang
     },
 
     async createModFolder(mod) {
-      const folder = newModFolder(context, mod);
+      const folder = await newModFolder(context, mod);
       await refuseFolderTaken(context, { kind: 'mod', name: mod }, folder);
       await ensureDir(folder);
     },
 
     async renameModFolder(from, to) {
       const holding = await folderHolding(context, { kind: 'mod', name: from });
-      const target = newModFolder(context, to);
+      const target = await newModFolder(context, to);
       // A folder already at its new name, as VS Code's rename leaves it, has moved; one a mod order lists is another mod's.
       if (holding === undefined && await exists(target) && !await listedInAModOrder(context, to)) return;
       if (holding === undefined) throw new Error(entryNotFound({ kind: 'mod', name: from }));

@@ -15,7 +15,7 @@ import {
   folderTokens, holdsPathToken, sedLiteral, sedReplacement, sedSubstitution, tokenFilter, type FolderName, type TokenFilter, type PathSpelling, type TokenFolders, type TokenProgram,
 } from '../pathTokens';
 import { SETTINGS_FILE_NAME, readDownloadDirectory } from './codecs/modOrganizerIni';
-import { defaultDownloadsDir, MOD_META_FILES_PATTERN, PROFILE_INIS_PATTERN, SETTINGS_FILE_PATTERN, settingsFile } from './layout';
+import { defaultFolders, MOD_META_FILES_PATTERN, PROFILE_INIS_PATTERN, SETTINGS_FILE_PATTERN, settingsFile } from './layout';
 import type { ConfigurationFile } from '../publisher';
 import type { RepositoryReads } from '../repositoryReads';
 import type { Mo2Context } from './mo2Context';
@@ -263,12 +263,12 @@ export async function pathTokensWritten(context: Mo2Context, publisherFile: Conf
   return (await Promise.all(Object.keys(programFiles).map(exists))).every(Boolean);
 }
 
-async function downloadsFolder({ instanceRoot, resolveDownloadsFolder }: Mo2Context): Promise<string | undefined> {
+async function downloadsFolder({ instanceRoot, resolveFolders }: Mo2Context): Promise<string | undefined> {
   const settings = await get(settingsFile(instanceRoot), '');
   const named = readDownloadDirectory(settings);
-  if (named !== undefined && holdsPathToken(named)) return defaultDownloadsDir(instanceRoot);
-  const resolution = await resolveDownloadsFolder(instanceRoot, settings);
-  return resolution.kind === 'resolved' ? resolution.downloadsDir : undefined;
+  if (named !== undefined && holdsPathToken(named)) return defaultFolders(instanceRoot).downloads;
+  const resolution = (await resolveFolders(instanceRoot, settings)).downloads;
+  return resolution.kind === 'resolved' ? resolution.path : undefined;
 }
 
 // A command that finds nothing exits 1, and git config --unset-all a key that is not set exits 5.

@@ -8,7 +8,7 @@ import { toldOnceSettled } from '../../repositoriesLib/writesTold';
 import { ensureDir, exists, factsOf, realPathIfThere, remove, removeIfEmpty, rename, trashedAs, undoAll, withLock, type Undo } from '../files';
 import { ownPathOf, pathInFolderOf } from '../excludedPaths';
 import { fileInFolder, type FileOrigin, type InstanceAdapter, OriginFileMark, OriginFileMarked } from '../instanceAdapter';
-import { EXCLUDED_SUFFIX, excludedName, includedName, isExcludedName, overwriteDir } from './layout';
+import { EXCLUDED_SUFFIX, excludedName, includedName, isExcludedName } from './layout';
 import { originFileOf } from './mo2Files';
 import { originFolder, type Mo2Context } from './mo2Context';
 
@@ -108,7 +108,7 @@ export function mo2OriginFiles(context: Mo2Context): Mo2OriginFiles {
     }),
 
     async moveIntoOverwrite(moves) {
-      const folder = overwriteDir(context.instanceRoot);
+      const folder = (await context.folders()).overwrite;
       const targets: { from: string; to: string }[] = [];
       const taken = new Set<string>();
       for (const { from, relativePath } of moves) {

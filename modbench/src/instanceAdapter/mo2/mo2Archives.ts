@@ -46,12 +46,13 @@ async function listGameFolderArchives(dataFolder: string, gameRelease: string | 
 }
 
 async function gameInisFolder(
-  { instanceRoot, resolveMyGames, watch }: Mo2Context, profile: string, release: string, { userInis, myGamesFolder }: ArchiveLists,
+  { folders, resolveMyGames, watch }: Mo2Context, profile: string, release: string, { userInis, myGamesFolder }: ArchiveLists,
 ): Promise<{ folder: string | undefined; notes: string[] }> {
-  const keepsOwn = await readOrAbsent(() => keepsOwnAt(profileSettingsFile(instanceRoot, profile)), false);
+  const { profiles } = await folders();
+  const keepsOwn = await readOrAbsent(() => keepsOwnAt(profileSettingsFile(profiles, profile)), false);
   if (keepsOwn) {
     watch.follow('myGamesInis', [], '');
-    return { folder: profileDir(instanceRoot, profile), notes: [] };
+    return { folder: profileDir(profiles, profile), notes: [] };
   }
   const myGames = await resolveMyGames(release, myGamesFolder);
   if (myGames.kind === 'found') {
