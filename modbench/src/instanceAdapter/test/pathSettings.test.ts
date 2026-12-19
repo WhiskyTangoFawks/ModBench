@@ -163,9 +163,9 @@ describe('the folders MO2\'s path settings name', () => {
 
     it('shows none where the settings leave each folder at its own place', async () => {
       const problems = fileProblemsFake();
-      const { root } = await instanceWith(async ({ root: at }) => {
+      const { root } = await instanceWith(({ root: at }) => {
         execFileSync('git', ['init', '-q', at]);
-        return ['mod_directory=%BASE_DIR%/mods'];
+        return Promise.resolve(['mod_directory=%BASE_DIR%/mods']);
       });
 
       await adapterOver(root, { fileProblems: problems }).reading();
