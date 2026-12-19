@@ -1,6 +1,6 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi, beforeAll, afterAll } from 'vitest';
-import { appendFile, chmod, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { watchers, fakeVscodeModule, type FakeWatcher } from '../../test/support/fakeVscodeWatcher';
 import { eventually, writtenAndHeard } from '../../test/support/eventually';
 import { execFileSync } from 'node:child_process';
@@ -12,8 +12,7 @@ import { steamIn, steamPrefixIn } from './steamOnDisk';
 import { adapterOver } from '../../test/support/adapterOver';
 import { cloneCorpusFixture, DEFAULT_MODLIST } from '../../test/support/corpusFixture';
 import { onPosix } from '../../test/support/platform';
-import { instanceOnDisk, qSettingsPath, settingsNaming } from '../../test/support/instanceOnDisk';
-import { pathSettingKey } from '../mo2/codecs/modOrganizerIni';
+import { instanceOnDisk, settingsNaming } from '../../test/support/instanceOnDisk';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -45,13 +44,11 @@ describe('the MO2 Instance adapter', () => {
 
     const live = (): FakeWatcher[] => watchers.filter((w) => !w.disposed);
 
-    const vsCodeMatches = (below: string, pattern: string): boolean =>
-      (/^\{(.*)\}$/.exec(pattern)?.[1]?.split(',') ?? [pattern]).some((alternative) => matchesGlob(below, alternative));
-    const firstLevelOnly = (pattern: string): boolean => vsCodeMatches('a', pattern) && !vsCodeMatches('a/b', pattern);
     const watcherOf = (path: string): FakeWatcher | undefined => live().find((w) => {
       const below = relativeFrom(w.base, path);
-      return !below.startsWith('..') && vsCodeMatches(below.split(sep).join('/'), w.pattern);
+      return below !== '' && !below.startsWith('..') && matchesGlob(below.split(sep).join('/'), w.pattern);
     });
+    const firstLevelOnly = (pattern: string): boolean => matchesGlob('a', pattern) && !matchesGlob('a/b', pattern);
     const fire = (base: string, relativePath: string, heardAsByVsCodesMatcher = relativePath): boolean => {
       const watcher = watcherOf(join(base, heardAsByVsCodesMatcher));
       watcher?.fireChange(join(base, relativePath));
@@ -204,47 +201,6 @@ describe('the MO2 Instance adapter', () => {
       watcherOf(harderVats)?.fireDelete(harderVats);
 
       expect(heard).toEqual([join(harderVats, 'x.esp'), join(harderVats, 'x.esp'), harderVats]);
-    });
-
-    it.each(['mods', 'profiles', 'overwrite', 'downloads'] as const)(
-      'hears the %s folder a setting names outside the instance vanish, by its own path', async (name) => {
-        const elsewhere = await mkdtemp(join(tmpdir(), 'mo2-instance-watch-named-'));
-        try {
-          const folder = join(elsewhere, name);
-          await rename(join(root, name), folder);
-          await appendFile(join(root, INI), `${pathSettingKey(name)}=${qSettingsPath(folder)}\r\n`);
-          const heard: (string | undefined)[] = [];
-          const watched = adapterOver(root);
-          watched.subscribe((path) => { heard.push(path); });
-          await watched.reading();
-          heard.length = 0;
-
-          watcherOf(folder)?.fireDelete(folder);
-
-          expect(heard).toEqual([folder]);
-        } finally {
-          await rm(elsewhere, { recursive: true, force: true });
-        }
-      },
-    );
-
-    it('hears the base folder a setting names vanish, by its own path, where the folders sit in it by their own names', async () => {
-      const base = await mkdtemp(join(tmpdir(), 'mo2-instance-watch-base-'));
-      try {
-        for (const name of ['mods', 'profiles', 'overwrite', 'downloads']) await rename(join(root, name), join(base, name));
-        await appendFile(join(root, INI), `${pathSettingKey('base')}=${qSettingsPath(base)}\r\n`);
-        const heard: (string | undefined)[] = [];
-        const watched = adapterOver(root);
-        watched.subscribe((path) => { heard.push(path); });
-        await watched.reading();
-        heard.length = 0;
-
-        watcherOf(base)?.fireDelete(base);
-
-        expect(heard).toEqual([base]);
-      } finally {
-        await rm(base, { recursive: true, force: true });
-      }
     });
 
     it('hears a repository appear at, or vanish from, the instance root', () => {

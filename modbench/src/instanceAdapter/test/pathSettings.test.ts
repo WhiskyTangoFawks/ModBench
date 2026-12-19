@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { access, appendFile, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, matchesGlob } from 'node:path';
 import { fakeVscodeModule, watchers } from '../../test/support/fakeVscodeWatcher';
 import { adapterOver } from '../../test/support/adapterOver';
 import { cloneCorpusFixture } from '../../test/support/corpusFixture';
@@ -192,6 +192,41 @@ describe('the folders MO2\'s path settings name', () => {
     watchers.find((watcher) => !watcher.disposed && watcher.base === join(elsewhere, 'mods'))?.fireChange(changed);
 
     expect(heard).toContain(changed);
+  });
+
+  const vsCodeHearsItsOwnFolder = (pattern: string): boolean =>
+    (/^\{(.*)\}$/.exec(pattern)?.[1]?.split(',') ?? [pattern]).some((alternative) => matchesGlob('', alternative));
+  const vanished = (folder: string): void => {
+    watchers.find((watcher) => !watcher.disposed && watcher.base === folder && vsCodeHearsItsOwnFolder(watcher.pattern))?.fireDelete(folder);
+  };
+  const heardFrom = async (root: string): Promise<(string | undefined)[]> => {
+    const heard: (string | undefined)[] = [];
+    const adapter = adapterOver(root);
+    adapter.subscribe((path) => { heard.push(path); });
+    await adapter.reading();
+    heard.length = 0;
+    return heard;
+  };
+
+  it.each(Object.entries(KEYS))('hears the %s folder a setting names outside the instance vanish, by its own path', async (name, key) => {
+    const { root, elsewhere } = await instanceWith(async (moved) => [`${key}=${qSettingsPath(await movedOutLeavingEmpty(moved, name))}`]);
+    const heard = await heardFrom(root);
+
+    vanished(join(elsewhere, name));
+
+    expect(heard).toEqual([join(elsewhere, name)]);
+  });
+
+  it('hears the folder base_directory names vanish, by its own path, where the folders sit in it by their own names', async () => {
+    const { root, elsewhere } = await instanceWith(async (moved) => {
+      await placedAt(moved.root, (name) => join(moved.elsewhere, name));
+      return [`base_directory=${qSettingsPath(moved.elsewhere)}`];
+    });
+    const heard = await heardFrom(root);
+
+    vanished(elsewhere);
+
+    expect(heard).toEqual([elsewhere]);
   });
 
   it('makes a mod folder in, and renames a profile within, the folders the settings name', async () => {
