@@ -12,7 +12,7 @@ import { engineProcessFrom, FOMOD_ENGINE } from '../../test/support/fomodEngine'
 import { FOMOD_PAGE, refusingPage } from './fomodDialogDouble';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { onPosix } from '../../test/support/platform';
-import { mo2InstanceHolding } from '../../test/support/instanceOnDisk';
+import { mo2InstanceHolding, settingsNaming } from '../../test/support/instanceOnDisk';
 import { adapterOver } from '../../test/support/adapterOver';
 import { trashFake } from '../../test/support/trashFake';
 
@@ -465,6 +465,8 @@ describe('the FOMOD installer', () => {
           `The FOMOD's conditions read ${GAME_UNREAD}; the script extender's version, which could not be read: ${EXTENDER_LOADER} is not a Windows program.`],
         ['of the plugins', PLUGIN_IN_OPTION, { 'profiles/Default/plugins.txt': '*Active.esp\r\n' }, [],
           'The FOMOD\'s conditions read the plugins, which could not be read: the game folder was not found.'],
+        ['of the plugins, where there is no folder for mods', PLUGIN_IN_OPTION, { ...WITH_PLUGINS, 'ModOrganizer.ini': `${settingsNaming()}[Settings]\nmod_directory=unmounted\n` }, [],
+          'The FOMOD\'s conditions read the plugins, which could not be read: there is no folder for mods.'],
       ])('refuses what is read %s, naming why', async (_, moduleConfig, files, choices, refusal) => {
         await release(moduleConfig, ['f/g.esp', 'f/s.esp', 'core/Core.esp']);
 

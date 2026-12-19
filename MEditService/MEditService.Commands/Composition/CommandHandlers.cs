@@ -145,7 +145,6 @@ public static class CommandHandlers
             sp.GetRequiredService<ISourceAdapter>(),
             sp.GetRequiredService<IModFolderRepository>(),
             sp.GetRequiredService<INotificationPublisher>(),
-            sp.GetRequiredService<SchemaReflector>(),
             sp.GetRequiredService<HeldWrites>(),
             sp.GetRequiredService<ILogger<VersionInGitHandler>>()));
 
@@ -153,7 +152,6 @@ public static class CommandHandlers
             sp.GetRequiredService<LoadOrderHolder>(),
             sp.GetRequiredService<IPluginAdapter>(),
             sp.GetRequiredService<ISourceAdapter>(),
-            sp.GetRequiredService<SchemaReflector>(),
             sp.GetRequiredService<HeldWrites>(),
             sp.GetRequiredService<ILogger<DecompilePluginHandler>>()));
 
@@ -162,7 +160,6 @@ public static class CommandHandlers
             sp.GetRequiredService<IPluginAdapter>(),
             sp.GetRequiredService<ISourceAdapter>(),
             sp.GetRequiredService<IModFolderRepository>(),
-            sp.GetRequiredService<SchemaReflector>(),
             sp.GetRequiredService<HeldWrites>(),
             sp.GetRequiredService<ILogger<DecompileAndRepairPluginHandler>>()));
 
@@ -190,7 +187,7 @@ public static class CommandHandlers
             sp.GetRequiredService<IModFolderRepository>(),
             sp.GetRequiredService<IPluginAdapter>(),
             new PluginDecompiler(
-                sp.GetRequiredService<ILogger<SourceModBuild>>(), sp.GetRequiredService<IPluginAdapter>(), sp.GetRequiredService<SchemaReflector>())));
+                sp.GetRequiredService<ILogger<SourceModBuild>>(), sp.GetRequiredService<IPluginAdapter>())));
 
         services.AddSingleton(sp => new BuildModHandler(
             sp.GetRequiredService<SourceModBuild>(),
@@ -217,7 +214,6 @@ public static class CommandHandlers
             sp.GetRequiredService<IPluginAdapter>(),
             sp.GetRequiredService<LoadOrderHolder>(),
             sp.GetRequiredService<ISourceAdapter>(),
-            sp.GetRequiredService<SchemaReflector>(),
             sp.GetRequiredService<HeldWrites>(),
             sp.GetRequiredService<ILogger<CreatePluginHandler>>()));
 

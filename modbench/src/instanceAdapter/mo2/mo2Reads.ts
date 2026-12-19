@@ -21,7 +21,7 @@ import { pushRefusalWritten } from './mo2Submodules';
 import { get, ignoreSkippedLink, keptUntilNamed, parsedBy, textByStamp, isRepository, listDirByStamp, listEntries, listFolders, readOrAbsent, readOrReason, identityOf, type ResolvedEntry, type SkippedLink, stampByStamp } from '../files';
 import { isOwnTemp } from '../../repositoriesLib/wholeWrites';
 import { anyCase, type DeployedPath, type DownloadedFile, type DownloadedFiles, type GameFolder, type InstanceAdapter, type ManagerNames, type ManagerRunning, type ModFolder, type ModFolders, type ModMeta, type SortingRuleFile } from '../instanceAdapter';
-import { DATA_FOLDER_GLOB, DOWNLOADS_WATCH_GLOB, PROFILE_WATCH_PATTERN, profileDir, downloadedFilePath, downloadedFileMetadataPath, modlistFile, modMetaFileIn, modSourceDir, pluginsFile, profilesDir, separatorFolderName, settingsFile, sortingRuleFilePaths } from './layout';
+import { DATA_FOLDER_GLOB, DOWNLOADS_WATCH_GLOB, PROFILE_WATCH_PATTERN, profileDir, downloadedFilePath, downloadedFileMetadataPath, modlistFile, modMetaFileIn, modSourceDir, pluginsFile, separatorFolderName, settingsFile, sortingRuleFilePaths } from './layout';
 import { fileNamedIn, mo2Archives } from './mo2Archives';
 import type { ReadingSource } from '../instanceReading';
 import type { ConfigurationFile } from '../publisher';
@@ -107,8 +107,10 @@ async function sortingRuleFile(path: string): Promise<SortingRuleFile> {
   }
 }
 
-function watchedProfiles({ instanceRoot, watch }: Mo2Context, profiles: string[]): string[] {
-  watch.follow('profileFolders', profiles.map((profile) => profileDir(instanceRoot, profile)), PROFILE_WATCH_PATTERN);
+async function watchedProfiles(context: Mo2Context, skippedLink: SkippedLink): Promise<string[]> {
+  const folder = (await context.folders()).profiles;
+  const profiles = await readOrAbsent(() => listFolders(folder, skippedLink, listDirByStamp), []);
+  context.watch.follow('profileFolders', profiles.map((profile) => profileDir(folder, profile)), PROFILE_WATCH_PATTERN);
   return profiles;
 }
 
@@ -151,7 +153,7 @@ export const askedRunning = (mo2Running: () => Promise<boolean>): Promise<Manage
 );
 
 export function readingSource(context: Mo2Context, publisherFile: ConfigurationFile | undefined, deployedPath: DeployedPath): ReadingSource {
-  const { instanceRoot, resolveGameFolder, resolveDownloadsFolder, watch, mo2Running } = context;
+  const { instanceRoot, resolveGameFolder, resolveFolders, watch, mo2Running } = context;
   const originFilesOf = originFilesReader(context);
   // A change inside the Data folder names its own file, so the key sits below the folder: a change to the folder or the game folder forgets it.
   const resolvedGameFolder = keptUntilNamed(
@@ -182,19 +184,19 @@ export function readingSource(context: Mo2Context, publisherFile: ConfigurationF
           return gameFolder;
         },
         downloadedFiles: async (skippedLink: SkippedLink): Promise<DownloadedFiles> => {
-          const resolution = await resolveDownloadsFolder(instanceRoot, iniText);
-          watch.follow('downloadedFiles', resolution.kind === 'resolved' ? [resolution.downloadsDir] : [], DOWNLOADS_WATCH_GLOB);
+          const resolution = (await resolveFolders(instanceRoot, iniText)).downloads;
+          watch.follow('downloadedFiles', resolution.kind === 'resolved' ? [resolution.path] : [], DOWNLOADS_WATCH_GLOB);
           if (resolution.kind === 'unresolved') return resolution;
-          const { downloadsDir } = resolution;
+          const downloadsDir = resolution.path;
           return { kind: 'listed', downloadsDir, files: await listDownloadedFiles(downloadsDir, skippedLink) };
         },
       };
     },
 
-    profiles: async (skippedLink) => watchedProfiles(context, await readOrAbsent(() => listFolders(profilesDir(instanceRoot), skippedLink, listDirByStamp), [])),
+    profiles: (skippedLink) => watchedProfiles(context, skippedLink),
 
     async modOrder(profile) {
-      return modlistAt(modlistFile(instanceRoot, profile));
+      return modlistAt(modlistFile((await context.folders()).profiles, profile));
     },
 
     modMeta: async (mod, folders) => keptModMetaOf(await readMetaIni(context, mod, folders)),
@@ -205,7 +207,7 @@ export function readingSource(context: Mo2Context, publisherFile: ConfigurationF
     },
 
     async pluginOrder(profile) {
-      return pluginsAt(pluginsFile(instanceRoot, profile));
+      return pluginsAt(pluginsFile((await context.folders()).profiles, profile));
     },
 
     gameFolderPlugins: listDataFolderPlugins,
@@ -246,7 +248,10 @@ export function mo2Reads(
   const { instanceRoot } = context;
   const reads: ReturnType<typeof mo2Reads> = {
     profiles: () => source.profiles(ignoreSkippedLink),
-    modOrderFileOf: (profile) => modlistFile(instanceRoot, profile),
+    modOrderFileOf: (profile) => {
+      const folders = context.resolvedFolders();
+      return folders === undefined ? undefined : modlistFile(folders.profiles, profile);
+    },
     downloadedFiles: async () => (await source.settings()).downloadedFiles(ignoreSkippedLink),
     downloadedFileAt: (path) => readOrReason(async () => {
       const listed = await reads.downloadedFiles();

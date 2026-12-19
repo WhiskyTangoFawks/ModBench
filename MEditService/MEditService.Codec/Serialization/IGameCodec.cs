@@ -61,9 +61,14 @@ public interface IGameCodec
     /// <summary>The header's transient types as comparable values, empty for a game whose header has none.</summary>
     IReadOnlyList<string> TransientTypes(IModGetter plugin);
 
-    /// <summary>A copy of <paramref name="record"/> without the encoding a rewrite may change (ADR-0006). A deleted
-    /// reference's base record is the member <paramref name="baseMemberOf"/> names for its type.</summary>
-    IMajorRecordGetter NormalizeEncoding(IMajorRecordGetter record, bool localized, Func<Type, string?> baseMemberOf);
+    /// <summary>A copy of <paramref name="record"/> without the encoding a rewrite may change (ADR-0006), each deleted
+    /// record it holds emptied as <see cref="EmptyIfDeleted"/> empties it.</summary>
+    IMajorRecordGetter NormalizeEncoding(IMajorRecordGetter record, bool localized);
+
+    /// <summary>Empties <paramref name="record"/>, when it is deleted, to what Mutagen writes of it: its header and its
+    /// children, Compressed cleared, as a delete leaves it (xedit.md, divergence 23). A worldspace keeps its fields,
+    /// since Mutagen writes it whole.</summary>
+    void EmptyIfDeleted(IMajorRecord record);
 
     /// <summary><paramref name="record"/> as the source's format normalizes it (ADR-0030): each list the format sorts
     /// in its order, and each member it omits as its read leaves it.</summary>

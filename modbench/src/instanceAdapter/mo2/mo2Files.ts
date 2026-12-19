@@ -11,7 +11,7 @@ import { factsOf, listDir, listDirByStamp, realPathIfThere } from '../files';
 import { isOwnTemp } from '../../repositoriesLib/wholeWrites';
 import type { FileOrigin, ModFolders, OriginFile, OriginFiles, OriginFolder } from '../instanceAdapter';
 import { isManifestPath } from '../../repositoriesLib/manifestPath';
-import { includedPathOf, isExcludedName, overwriteDir } from './layout';
+import { includedPathOf, isExcludedName } from './layout';
 import { originFolder, type Mo2Context } from './mo2Context';
 
 // The mod's metadata is MO2's and its manifest is Modbench's: neither is the mod's content.
@@ -223,7 +223,7 @@ export function originFilesReader(
 
   return async (origin, rootOnly, modFolders) => {
     if (origin.kind === 'runtimeOutput') {
-      const dir = overwriteDir(context.instanceRoot);
+      const dir = (await context.folders()).overwrite;
       return walkedOnce(`overwrite|${rootOnly}`, () => listOverwrite(dir, rootOnly),
         ({ root, files, folders, notes }) => ({ origin: OVERWRITE_ORIGIN, folder: root, files, folders, notes }));
     }

@@ -213,6 +213,7 @@ function decideSync(order: readonly PluginEntry[], provided: PluginsProvided, ma
   // not found is told once, as the instance's state (common.md, States, story 5).
   if (provided.kind === 'unresolved') return { changes: [], decided: { gameFolderNotFound: true } };
   if (provided.kind === 'unreadable') throw new Error(`the game's Data folder cannot be listed: ${provided.reason}`);
+  if (provided.kind === 'noModFolders') throw new Error('there is no folder for mods');
   const delta = pluginLinesDelta(order.map((e) => e.name), provided, manifests);
   const dropped = new Set(delta.dropped.map(pluginKey));
   const noLine = new Set(provided.loadedWithNoLine.map(pluginKey));

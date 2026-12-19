@@ -14,7 +14,7 @@ import { pathBelow } from '../gameFolder/pathWithin';
 import { changeOwnedKeysInText, installationFileAt, parseMetaIni } from './codecs/metaIni';
 import { selectedProfileAt, setSelectedProfileInText } from './codecs/modOrganizerIni';
 import { entryNamed } from './codecs/modlistText';
-import { downloadedFileMetadataPath, downloadedFilePath, modMetaFileIn, overwriteDir, profileDir, profilesDir, settingsFile } from './layout';
+import { downloadedFileMetadataPath, downloadedFilePath, modMetaFileIn, profileDir, settingsFile } from './layout';
 import { currentDownloadsDir, listModFolders, type Mo2Context } from './mo2Context';
 import { gameOfSettings } from './mo2Game';
 
@@ -65,15 +65,16 @@ export function mo2RenamedSymbol(context: Mo2Context): Pick<InstanceAdapter, 're
     async renamedSymbol(from, to) {
       const folder = dirname(from);
       if (!samePath(folder, dirname(to))) return undefined;
-      if (samePath(folder, profilesDir(instanceRoot))) {
+      const instanceFolders = await context.folders();
+      if (samePath(folder, instanceFolders.profiles)) {
         const profiles = await readOrAbsent(() => listFolders(folder, ignoreSkippedLink), []);
-        const profile = profiles.find((name) => samePath(profileDir(instanceRoot, name), from));
+        const profile = profiles.find((name) => samePath(profileDir(folder, name), from));
         return profile === undefined ? undefined : { kind: 'entry', entry: { kind: 'profile', name: profile }, to: { kind: 'profile', name: basename(to) } };
       }
       const folders = await listModFolders(context, ignoreSkippedLink) ?? [];
       const entry = folders.find(({ path }) => samePath(path, from));
       if (entry !== undefined) return { kind: 'entry', entry: { kind: entry.kind, name: entry.name }, to: entryNamed(basename(to)) };
-      const origins = [{ origin: OVERWRITE_ORIGIN, path: overwriteDir(instanceRoot) }, ...folders.flatMap(({ kind, name, path }) => (kind === 'mod' ? [{ origin: name, path }] : []))];
+      const origins = [{ origin: OVERWRITE_ORIGIN, path: instanceFolders.overwrite }, ...folders.flatMap(({ kind, name, path }) => (kind === 'mod' ? [{ origin: name, path }] : []))];
       const holder = origins.find(({ path }) => pathBelow(path, from) !== undefined);
       if (holder !== undefined) return renamedInOrigin(holder, from, to);
       if (!isInstallationFileName(from)) return undefined;
@@ -90,7 +91,8 @@ export function mo2RenamedSymbol(context: Mo2Context): Pick<InstanceAdapter, 're
       return (await Promise.all(mods.map(({ path }) => followed(modMetaFileIn(path), (text) => installedFrom(text, from, to))))).flat();
     },
     async renameProfile(from, to) {
-      await moved(profileDir(instanceRoot, from), profileDir(instanceRoot, to), `No profile "${from}"`);
+      const { profiles } = await context.folders();
+      await moved(profileDir(profiles, from), profileDir(profiles, to), `No profile "${from}"`);
       return followed(settingsFile(instanceRoot), (text) => {
         const selected = selectedProfileAt(text);
         return selected !== undefined && sameName(selected.name, from) ? setSelectedProfileInText(text, to) : text;

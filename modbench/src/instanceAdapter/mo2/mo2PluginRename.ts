@@ -176,7 +176,7 @@ export function mo2PluginRename(context: Mo2Context, source: ReadingSource): Pic
 
   // A line and the rule files name a plugin by its file name alone, so they follow only the copy it resolves to.
   async function renamePlugin(origin: FileOrigin, from: string, to: string, namedByFileName: boolean): Promise<void> {
-    const orders = await everyPluginOrderFile(instanceRoot);
+    const orders = await everyPluginOrderFile((await context.folders()).profiles);
     await withLocks([...orders, ruleFiles.userlist], async () => {
       const { lines, files } = await plan(orders, origin, from, to);
       const { after } = namedByFileName ? await userlistRenamed(ruleFiles.userlist, from, to) : {};
@@ -196,7 +196,7 @@ export function mo2PluginRename(context: Mo2Context, source: ReadingSource): Pic
       const fileOrigin = fileOriginOfPlugin(origin);
       const namedByFileName = namesPlugin({ name }, symbol, plugins);
       try {
-        await plan(await everyPluginOrderFile(instanceRoot), fileOrigin, name, newName);
+        await plan(await everyPluginOrderFile((await context.folders()).profiles), fileOrigin, name, newName);
       } catch (err) {
         return { refused: errorMessage(err) };
       }

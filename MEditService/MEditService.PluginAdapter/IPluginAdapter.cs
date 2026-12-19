@@ -171,7 +171,7 @@ public readonly record struct UnverifiedRecord(UnverifiedReason Reason, string R
 
 /// <summary>Whether two plugin files hold the same bytes, and if not, what the rewrite empties, drops, lacks or left unread.</summary>
 public sealed record PluginByteComparison(
-    bool Identical, PluginBinaryWalk.SubrecordLoss? Loss = null, IReadOnlyList<RepairPreview>? LossCauses = null, IReadOnlyList<RepairPreview>? DeletedRecordCauses = null,
+    bool Identical, PluginBinaryWalk.SubrecordLoss? Loss = null, IReadOnlyList<RepairPreview>? LossCauses = null,
     UnverifiedRecord? Unverified = null);
 
 /// <summary>The first record that differs after a round trip, with each malformation of that record.</summary>

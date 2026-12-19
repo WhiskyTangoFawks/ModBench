@@ -477,7 +477,7 @@ export function fakeInstanceAdapter(reading: InstanceReading = readingFixture(),
       return reorderPlugins({ verb: 'changePluginOrder', profile, changes }, changes);
     },
     changePluginOrderOverProvided: (profile, decide) => {
-      const changes = decide(current.pluginOrder, pluginsProvidedOf(
+      const changes = decide(current.pluginOrder, current.modFolders === undefined ? { kind: 'noModFolders' } : pluginsProvidedOf(
         filesWinningFirst(current.mods, current.runtimeOutput.files, (mod) => current.modFiles.get(mod)?.files ?? []),
         current.dataFolderPlugins, loadedWithNoLineOf(current.gameRelease, current.creationClubList),
       ));
