@@ -10,11 +10,13 @@ import { onPosix, onWindows } from '../../test/support/platform';
 
 let folder: string;
 let xdgData: string;
+let volume: string;
 
 beforeEach(async () => {
   folder = await mkdtemp(join(tmpdir(), 'trash-'));
   xdgData = await mkdtemp(join(tmpdir(), 'trash-data-'));
   vi.stubEnv('XDG_DATA_HOME', xdgData);
+  volume = await mkdtemp(join(process.platform === 'win32' ? tmpdir() : '/dev/shm', 'trash-volume-'));
 });
 
 afterEach(async () => {
@@ -22,6 +24,7 @@ afterEach(async () => {
   for (const held of await readdir(folder)) await chmod(join(folder, held), 0o755);
   await rm(folder, { recursive: true, force: true });
   await rm(xdgData, { recursive: true, force: true, maxRetries: 5 });
+  await rm(volume, { recursive: true, force: true });
 });
 
 async function filled(...paths: string[]): Promise<void> {
@@ -36,6 +39,17 @@ async function heldByAnotherProgram(...paths: string[]): Promise<ChildProcess> {
   const holder = spawn('powershell', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], { env: { ...process.env, HELD: paths.join('|') } });
   await once(holder.stdout, 'data');
   return holder;
+}
+
+const uid = process.geteuid?.();
+
+// Puts a gio first on the PATH that leaves each file and gives `why` for it, with `$f` the file.
+async function standInGio(why: string | undefined): Promise<void> {
+  if (why === undefined) return;
+  const bin = join(folder, 'bin');
+  await mkdir(bin);
+  await writeFile(join(bin, 'gio'), `#!/bin/sh\nshift\nfor f in "$@"; do echo "gio: file://$f: ${why}" >&2; done\nexit 1\n`, { mode: 0o755 });
+  vi.stubEnv('PATH', `${bin}:${process.env['PATH'] ?? ''}`);
 }
 
 const run = promisify(execFile);
@@ -81,6 +95,24 @@ describe('the system trash', () => {
     ]);
     expect(stayed[1]?.why).toContain(second);
     expect(await readdir(folder)).toEqual(['held']);
+  });
+
+  // gio refuses a root-owned top only on a mount that root makes, so the real message it gives there comes from a stand-in.
+  onPosix.describe('on another volume than the home folder\'s', () => {
+    it.each([
+      { refused: 'a system internal mount', gio: undefined, says: () => 'Trashing on system internal mounts is not supported' },
+      { refused: 'a top that holds no trash folder', gio: 'Unable to find or create trash directory /dev/shm/.Trash-$(id -u) to trash $f', says: (file: string) => `Unable to find or create trash directory /dev/shm/.Trash-${uid} to trash ${file}` },
+    ])('answers a file on $refused with gio\'s why, the volume\'s top and the trash folder gio needs there', async ({ gio, says }) => {
+      const file = join(volume, 'a.esp');
+      await filled(file);
+      await standInGio(gio);
+
+      expect(await systemTrash([file])).toEqual([{
+        path: file,
+        why: `'${file}' was not moved to the trash: ${says(file)}. gio trashes a file on /dev/shm into /dev/shm/.Trash-${uid}, a folder you own, or /dev/shm/.Trash, a folder with the sticky bit, and trashes nothing on a system internal mount`,
+      }]);
+      expect(await readdir(volume)).toEqual(['a.esp']);
+    });
   });
 
   onWindows.it('answers each file another program holds open, naming it, and moves the rest', async () => {
