@@ -5,8 +5,8 @@ import { join, sep } from 'node:path';
 
 vi.mock('node:fs/promises', async (importOriginal) => (await import('./busyFs')).busyFsOver(await importOriginal<typeof import('node:fs/promises')>()));
 
-import { busy } from './busyFs';
-import { MARK, deploy, inDeployment, inode, modFile, purge, recordFile, scene } from './deploymentScene';
+import { busy, recordFile } from './busyFs';
+import { MARK, deploy, inDeployment, inode, modFile, purge, scene } from './deploymentScene';
 
 inDeployment();
 

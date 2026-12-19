@@ -59,15 +59,14 @@ export interface DeploymentRecord {
 const keyOf = (folder: string): string => (process.platform === 'win32' ? resolve(folder).toLowerCase() : resolve(folder));
 
 /** The file in `storage` that records what deploy wrote to `folder`. */
-export const recordFileOf = (storage: string, folder: string): string => join(storage, `${createHash('sha256').update(keyOf(folder)).digest('hex')}.json`);
+const recordFileOf = (storage: string, folder: string): string => join(storage, `${createHash('sha256').update(keyOf(folder)).digest('hex')}.json`);
 
 /** The record of each deployment folder, one file each in `storage`, so two windows deploying to two folders never write one file. */
 export function recordIn(storage: string): DeploymentRecord {
-  const fileOf = (folder: string): string => recordFileOf(storage, folder);
   return {
-    of: (folder) => readRecord(fileOf(folder), folder),
+    of: (folder) => readRecord(recordFileOf(storage, folder), folder),
     async write(folder, recorded) {
-      const file = fileOf(folder);
+      const file = recordFileOf(storage, folder);
       await mkdir(storage, { recursive: true });
       const temp = `${file}.tmp`;
       await writeFile(temp, JSON.stringify(recorded));

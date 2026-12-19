@@ -5,8 +5,7 @@ import { join } from 'node:path';
 vi.mock('node:fs/promises', async (importOriginal) => (await import('./busyFs')).busyFsOver(await importOriginal<typeof import('node:fs/promises')>()));
 
 import { busy } from './busyFs';
-import { hardlinkDeployment } from '../deployment';
-import { MARK, deploy, inDeployment, inode, modFile, noNaming, purge, scene } from './deploymentScene';
+import { MARK, deploy, inDeployment, inode, modFile, purge, scene } from './deploymentScene';
 import { pluginsTxtPlace, type PrefixOf } from '../pluginsTxtPlace';
 
 describe('plugins.txt', () => {
@@ -97,7 +96,7 @@ describe('plugins.txt', () => {
 
   it('is replaced, with nothing renamed, when a deploy of another instance wrote it', async () => {
     await mkdir(join(scene.root, 'other-deployed'), { recursive: true });
-    await hardlinkDeployment(join(scene.root, 'other-storage'), scene.place, noNaming).deploy(join(scene.root, 'other-deployed'), [], scene.order);
+    await deploy([], join(scene.root, 'other-deployed'));
     scene.order = { release: 'Fallout4', entries: [{ name: 'B.esp', enabled: true }] };
 
     const deployed = await deploy([]);

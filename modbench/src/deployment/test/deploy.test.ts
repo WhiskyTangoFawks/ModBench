@@ -5,10 +5,10 @@ import { join, sep } from 'node:path';
 
 vi.mock('node:fs/promises', async (importOriginal) => (await import('./busyFs')).busyFsOver(await importOriginal<typeof import('node:fs/promises')>()));
 
-import { busy } from './busyFs';
+import { busy, recordFile } from './busyFs';
 import { hardlinkDeployment } from '../deployment';
 import { onPosix, onWindows } from '../../test/support/platform';
-import { NOT_WRITTEN, deploy, inDeployment, inode, modFile, noNaming, purge, recordFile, scene } from './deploymentScene';
+import { NOT_WRITTEN, deploy, inDeployment, inode, modFile, noNaming, purge, scene } from './deploymentScene';
 
 inDeployment();
 
@@ -178,18 +178,7 @@ describe('a file in the deployment folder that deploy did not write', () => {
 });
 
 describe('what deploy wrote', () => {
-  it('is kept for each deployment folder apart', async () => {
-    const other = join(scene.root, 'other');
-    await mkdir(other);
-    await deploy([await modFile('Mod', 'a.esp')]);
-    await deploy([await modFile('Mod', 'b.esp')], other);
-
-    await deploy([]);
-
-    expect(await readdir(scene.folder, { recursive: true })).toEqual(['Data']);
-  });
-
-  it('is kept for each deployment folder apart when two windows deploy to two at once', async () => {
+  it('is kept for each deployment folder apart, when two windows deploy to two at once too', async () => {
     const other = join(scene.root, 'other');
     await mkdir(other);
     const files = [await modFile('Mod', 'a.esp'), await modFile('Mod', 'b.esp')];
