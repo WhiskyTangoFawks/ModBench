@@ -13,6 +13,7 @@ import type { components } from '../../wire/generated/api';
 import { present } from '../../ports/present';
 import type { ReferencesViewInput } from '../../drivingLib/referencesView';
 import { PLUGIN_SOURCE_GLOB } from '../../instanceAdapter/instanceAdapter';
+import { hardlinkDeployment } from '../../deployment/deployment';
 import { BUILD_FILE } from '../../wire/sourceMod';
 import { comparisonOf, fieldOf } from '../support/comparison';
 import { isRecord, requires } from '../support/manifest';
@@ -845,6 +846,16 @@ describe('Deploy', () => {
     });
 
     assert.strictEqual(statSync(deployed, { bigint: true }).ino, statSync(path.join(modDir, 'textures', 'deployed.dds'), { bigint: true }).ino);
+  });
+
+  it('keeps what it wrote where a window of another workspace on this machine finds it, so its purge removes it', async () => {
+    // VS Code hands every window of this user-data folder the extension's storage there.
+    const storage = path.join(root, '..', 'user-data', 'User', 'globalStorage', EXTENSION_ID.toLowerCase());
+    const otherWindow = hardlinkDeployment(storage, () => Promise.resolve({ why: 'no plugins.txt in this test' }), () => undefined);
+
+    await otherWindow.purge(deploymentFolder);
+
+    assert.ok(!existsSync(deployed));
   });
 });
 

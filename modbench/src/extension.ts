@@ -105,7 +105,6 @@ import { deployCommands } from './instanceCommands/deploy';
 import { deployedPath, hardlinkDeployment } from './deployment/deployment';
 import { pluginsTxtPlace } from './deployment/pluginsTxtPlace';
 import { registerDeployCommands } from './toolbox/deployGesture';
-import { present } from './ports/present';
 import { scriptEnvironmentFileOf } from './agent/pythonEnvFile';
 import { reachMEditFromEnvFile } from './agent/scriptEnvironmentFile';
 import { reachMEditFromTerminals } from './agent/terminalEnvironment';
@@ -135,8 +134,8 @@ interface ViewsDeps {
   extensionId: string;
   extensionUri: vscode.Uri;
   programs: Programs;
-  /** The workspace's own storage, which an opened folder always has. */
-  storage: vscode.Uri | undefined;
+  /** The extension's storage on this machine, the same in every workspace. */
+  storage: vscode.Uri;
   nexus: Nexus;
   lootMetadata: LootMetadata;
   focusedView: FocusedView;
@@ -325,7 +324,7 @@ function buildInstanceSide(own: Own, { instanceRoot, adapter, instance }: Opened
   ownAll(own, registerDeployCommands({
     commands: deployCommands({
       adapter,
-      deployment: hardlinkDeployment(present(deps.storage, 'the storage of the workspace an instance opens in').fsPath, placeOfPluginsTxt, nameWrites),
+      deployment: hardlinkDeployment(deps.storage.fsPath, placeOfPluginsTxt, nameWrites),
       deploymentFolder: deploymentFolderSetting,
     }),
     instance, reporterFor,
@@ -463,7 +462,7 @@ function start(context: vscode.ExtensionContext): void {
     extensionUri: context.extensionUri,
     // source.md, Build, story 21: a command step's output stays on this machine, out of the mod's folder and the repository.
     programs: programsIn(vscode.Uri.joinPath(context.logUri, 'build').fsPath),
-    storage: context.storageUri,
+    storage: context.globalStorageUri,
     nexus: createHttpNexus(context.secrets, context.extension.packageJSON),
     lootMetadata: createHttpLootMetadata(),
     focusedView,
