@@ -8,7 +8,7 @@ vi.mock('node:fs/promises', async (importOriginal) => (await import('./busyFs'))
 import { busy } from './busyFs';
 import { hardlinkDeployment } from '../deployment';
 import { onPosix, onWindows } from '../../test/support/platform';
-import { NOT_WRITTEN, deploy, inDeployment, inode, modFile, noNaming, scene } from './deploymentScene';
+import { NOT_WRITTEN, deploy, inDeployment, inode, modFile, noNaming, purge, recordFile, scene } from './deploymentScene';
 
 inDeployment();
 
@@ -187,6 +187,17 @@ describe('what deploy wrote', () => {
     await deploy([]);
 
     expect(await readdir(scene.folder, { recursive: true })).toEqual(['Data']);
+  });
+
+  it('is kept for each deployment folder apart when two windows deploy to two at once', async () => {
+    const other = join(scene.root, 'other');
+    await mkdir(other);
+    const files = [await modFile('Mod', 'a.esp'), await modFile('Mod', 'b.esp')];
+    await Promise.all([deploy(files), deploy(files, other)]);
+
+    await Promise.all([purge(), purge(other)]);
+
+    expect([await readdir(scene.folder), await readdir(other)]).toEqual([[], []]);
   });
 
   it('is the same for the folder however the setting ends it', async () => {
@@ -428,7 +439,7 @@ describe('a deploy killed part way through its changes', () => {
 
   it('names why the deploy failed when it could not restore its record either', async () => {
     busy.links = [join(scene.folder, 'Data', 'b.esp')];
-    busy.onLink = () => mkdirSync(join(scene.storage, 'deployment.json.tmp'), { recursive: true });
+    busy.onLink = () => mkdirSync(`${recordFile()}.tmp`, { recursive: true });
 
     await expect(deploy([await modFile('Mod', 'b.esp')])).rejects.toThrow(/EBUSY.*could not restore its record: EISDIR/);
   });

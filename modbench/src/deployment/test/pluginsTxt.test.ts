@@ -255,7 +255,8 @@ describe('plugins.txt', () => {
   it('leaves the file deploy found, and no renamed file, when the record cannot be written', async () => {
     await mkdir(game, { recursive: true });
     await writeFile(plugins, 'mine');
-    await mkdir(join(scene.storage, 'deployment.json.tmp'), { recursive: true });
+    await mkdir(scene.storage);
+    await writeFile(join(scene.storage, 'deployment'), '');
 
     await expect(deploy([])).rejects.toThrow();
 

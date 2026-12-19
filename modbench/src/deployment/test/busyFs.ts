@@ -43,7 +43,7 @@ export function busyFsOver(actual: typeof import('node:fs/promises')) {
         : new Proxy(stats, { get: (target, key) => (key === 'ino' ? reused : key === 'birthtimeNs' ? target.birthtimeNs + 1n : Reflect.get(target, key) as unknown) });
     },
     writeFile: alive((...args: Parameters<typeof actual.writeFile>) =>
-      (typeof args[0] === 'string' && args[0].endsWith('deployment.json.tmp') && --busy.recordWritesLeft < 0
+      (typeof args[0] === 'string' && args[0].endsWith('.json.tmp') && --busy.recordWritesLeft < 0
         ? Promise.reject(ebusy('open', args[0]))
         : actual.writeFile(...args))),
     unlink: alive((path: string) => (busy.unlinks.includes(path) ? Promise.reject(ebusy('unlink', path)) : actual.unlink(path))),

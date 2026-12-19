@@ -358,9 +358,9 @@ async function purgeFrom(record: DeploymentRecord, folder: string, name: WriteSi
 }
 
 /** The hardlink deployment, one deploy at a time, which keeps what it wrote in `storage`, a folder of
- *  the instance's own that no deployment folder holds. */
+ *  this machine's that no deployment folder holds, so a window of any workspace finds it. */
 export function hardlinkDeployment(storage: string, place: PluginsTxtPlace, name: WriteSink['name']): Deployment {
-  const record = recordIn(join(storage, 'deployment.json'));
+  const record = recordIn(join(storage, 'deployment'));
   let last: Promise<unknown> = Promise.resolve();
   return {
     unmanaged(folder) {

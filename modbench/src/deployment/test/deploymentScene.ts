@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { hardlinkDeployment, type FileTheGameGets, type PluginOrder } from '../deployment';
 import type { PluginsTxtPlace } from '../pluginsTxtPlace';
 import { resetBusy } from './busyFs';
+import { recordFileOf } from '../record';
 
 export const MARK = '# Written by Modbench deploy.\r\n';
 export const NOT_WRITTEN = { kind: 'notWritten', why: 'no place' } as const;
@@ -47,3 +48,6 @@ export const noNaming = (): void => undefined;
 export const deploy = (files: readonly FileTheGameGets[], to = scene.folder) => hardlinkDeployment(scene.storage, scene.place, noNaming).deploy(to, files, scene.order);
 export const purge = (to = scene.folder) => hardlinkDeployment(scene.storage, scene.place, noNaming).purge(to);
 export const inode = async (path: string): Promise<bigint> => (await lstat(path, { bigint: true })).ino;
+
+/** The file that records what deploy wrote to the scene's deployment folder. */
+export const recordFile = (): string => recordFileOf(join(scene.storage, 'deployment'), scene.folder);

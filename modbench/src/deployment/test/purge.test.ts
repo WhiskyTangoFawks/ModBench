@@ -6,7 +6,7 @@ import { join, sep } from 'node:path';
 vi.mock('node:fs/promises', async (importOriginal) => (await import('./busyFs')).busyFsOver(await importOriginal<typeof import('node:fs/promises')>()));
 
 import { busy } from './busyFs';
-import { MARK, deploy, inDeployment, inode, modFile, purge, scene } from './deploymentScene';
+import { MARK, deploy, inDeployment, inode, modFile, purge, recordFile, scene } from './deploymentScene';
 
 inDeployment();
 
@@ -158,7 +158,6 @@ describe('purge', () => {
   describe('killed', () => {
     let game: string;
     let plugins: string;
-    const recordFile = (): string => join(scene.storage, 'deployment.json');
 
     beforeEach(async () => {
       game = join(scene.root, 'local', 'Fallout4');
