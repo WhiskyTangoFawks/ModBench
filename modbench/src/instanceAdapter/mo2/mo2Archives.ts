@@ -4,7 +4,7 @@
 import { keepsOwnGameInis } from './codecs/profileSettings';
 import { archiveListsOf, myGamesFolderOf, pluginCompanionRule, type ArchiveLists } from '../../tables/gamePaths';
 import { dataFolderOf } from '../gameFolder/dataFolder';
-import { ignoreSkippedLink, listEntries, parsedBy, readOrAbsent, readOrReason, type ResolvedEntry } from '../files';
+import { ignoreSkippedLink, listDirByStamp, listEntries, parsedBy, readOrAbsent, readOrReason, type ResolvedEntry } from '../files';
 import { listOwnEntries, type IgnoredLink } from '../gameFolder/ownEntries';
 import { archiveKeysIn, archivesListedIn } from '../gameFolder/gameIni';
 import { anyCase, fileInFolder, type DataFolderArchives } from '../instanceAdapter';
@@ -57,7 +57,7 @@ async function gameInisFolder(
   }
   const markers = (lists.editionFolders ?? []).map(({ marker }) => anyCase(marker));
   watch.follow('editionMarkers', markers.length > 0 ? [gameRoot] : [], `{${markers.join(',')}}`);
-  const gameFolderFiles = (await readOrAbsent(() => listAnyEntries(gameRoot), [])).map(({ name }) => name);
+  const gameFolderFiles = (await readOrAbsent(() => listDirByStamp(gameRoot), [])).map(({ name }) => name);
   const myGames = await resolveMyGames(release, myGamesFolderOf(lists, gameFolderFiles));
   if (myGames.kind === 'found') {
     watch.follow('myGamesInis', [myGames.folder], `{${lists.userInis.map(anyCase).join(',')}}`);
