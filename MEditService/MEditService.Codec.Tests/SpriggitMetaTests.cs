@@ -39,13 +39,13 @@ public sealed class SpriggitMetaTests
     }
 
     [Fact]
-    public void TheVersionIsOneNoPublishedSpriggitCarries_WhileNoSpriggitReleaseIsBuiltOnTheMutagen()
+    public void TheVersionIsASpriggitReleasesNumber_WhichSpriggitResolvesOnceThatReleaseIsPublished()
     {
-        Assert.Contains("-mutagen-", Codec.SpriggitVersion, StringComparison.Ordinal);
+        Assert.Matches(@"^\d+\.\d+\.\d+$", Codec.SpriggitVersion);
     }
 
     [Fact]
-    public void TheSpriggitReleaseTheVersionNames_IsOfTheCommitTheSubmoduleIsPinnedAt()
+    public void ThePinnedCommit_IsTheCommitTheSubmoduleChecksOut()
     {
         var service = AppContext.BaseDirectory;
         while (!File.Exists(Path.Combine(service, "Directory.Build.props"))) service = Path.GetDirectoryName(service) ?? throw new DirectoryNotFoundException("No Directory.Build.props above the test.");
