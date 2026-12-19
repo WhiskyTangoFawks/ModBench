@@ -14,7 +14,7 @@ import { buildDownloadedFileRows, modsByInstallationFileName } from './downloade
 import { blueprintLoadsLastIn, loadedWithNoLineOf, nexusDomainForMetaGame, papyrusScriptAt, pluginCompanionRule } from '../tables/gamePaths';
 import { isPluginAtRoot } from '../tables/pluginFile';
 import {
-  fileInFolder, type DataFolderArchives, type DataFolderPlugins, type DownloadedFiles, type GameFolder, type InstanceAdapter, type InstanceReading, type ModFolder,
+  fileInFolder, type DataFolderArchives, type DownloadedFiles, type GameFolder, type InstanceAdapter, type InstanceReading, type ModFolder,
   type ModFolders, type ModlistEntry, type ModMeta, type OriginFile,
 } from '../instanceAdapter/instanceAdapter';
 import { holdsFomodStep, sourceModsOf, type SourceMods } from '../manifestAdapter/manifestAdapter';
@@ -129,9 +129,6 @@ const archiveOrStringsIn = (gameRelease: string) => {
   return ({ relativePath }: OriginFile): boolean => rule !== undefined && (rule.isArchive(relativePath) || rule.isStringsFile(relativePath));
 };
 
-const noLineOf = (gameRelease: string, creationClub: readonly string[], inData: DataFolderPlugins, plugins: Rows, gameFolder: GameFolder) =>
-  pluginsLoadedWithNoLineOf(loadedWithNoLineOf(gameRelease, creationClub), inData, plugins, gameFolder);
-
 const snapshotOf = (
   plugins: Rows, gameFolder: GameFolder, pluginsLoadedWithNoLine: readonly PluginWithNoLine[] | undefined, modFolders: ModFolders | undefined, entries: readonly ModlistEntry[],
   paths: InstancePaths, archives: ArchiveSources, modSources: readonly ModSource[],
@@ -159,7 +156,8 @@ export class FactsOfReading {
   private readonly scripts = lastBuilt((gameRelease: string) => sliceReusing(({ relativePath }) => papyrusScriptAt(gameRelease, relativePath) !== undefined));
   private readonly stack = stackReusing();
   private readonly plugins = lastBuilt(buildLoadOrderRows);
-  private readonly noLine = lastBuilt(noLineOf);
+  private readonly noLineNames = lastBuilt(loadedWithNoLineOf);
+  private readonly noLine = lastBuilt(pluginsLoadedWithNoLineOf);
   private readonly installedInto = lastBuilt(installedIntoOf);
   private readonly modNames = lastBuilt(modNamesOf);
   private readonly paths = lastBuilt(pathsOf);
@@ -200,8 +198,9 @@ export class FactsOfReading {
     // No watch follows the target of a link, so its stamp is taken afresh at each read.
     const stampOf = (path: string) => (linkTargets.has(path) ? this.adapter.fileStamp(path) : trustingKept(() => this.adapter.fileStamp(path)));
     const roots = this.rootPlugins(entries, runtimeOutput.files, reading.modFiles);
-    const plugins = this.plugins(reading.pluginOrder, roots.index, roots.overwrite, gameFolder, dataFolderPlugins);
-    const pluginsLoadedWithNoLine = this.noLine(gameRelease, reading.creationClubList, dataFolderPlugins, plugins, gameFolder);
+    const noLineNames = this.noLineNames(gameRelease, reading.creationClubList);
+    const plugins = this.plugins(reading.pluginOrder, roots.index, roots.overwrite, gameFolder, dataFolderPlugins, noLineNames);
+    const pluginsLoadedWithNoLine = this.noLine(noLineNames, dataFolderPlugins, plugins, gameFolder);
     const paths = this.paths(runtimeOutput.folder, downloadedFiles.kind === 'listed' ? downloadedFiles.downloadsDir : undefined, entries, modFolders, sourceMods);
     const archived = this.archivesAndStrings(gameRelease)(entries, runtimeOutput.files, reading.modFiles);
     const archiveSources = this.archiveSources(gameRelease, reading.archiveList, reading.dataFolderArchives, archived.index, archived.overwrite);
