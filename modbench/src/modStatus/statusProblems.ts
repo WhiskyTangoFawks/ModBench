@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { namesNoVersionOf, repositoryOf, type BuildFileLack, type DepotDownloaded, type ModStatus } from '../manifestAdapter/manifestAdapter';
 import type { ManifestPackage } from '../manifestAdapter/manifest';
 import { samePluginAddress, type PluginAddress } from '../wire/pluginAddress';
+import { dotGitOf } from '../instanceAdapter/instanceAdapter';
 
 /** A problem on the file it concerns; `decompile`, the plugin whose decompile is its quick fix. */
 export interface StatusProblem {
@@ -82,4 +83,13 @@ export function severalPackagesNote(status: ModStatus, holdsPlugin: boolean): St
   const upgrade = `An upgrade replaces the files of every one of the ${packages.length} packages: ${packages.map(packageNoun).join(', ')}.`;
   const decompile = holdsPlugin && !isSourceMod ? ' To keep edits to its plugin, run Version in Git.' : '';
   return { file: manifestFile, message: `Made from several packages. ${upgrade}${decompile}` };
+}
+
+/** Each repository among a mod's files, on its folder: opening a file in the mod lets VS Code's git run what the
+ *  repository's configuration names. */
+export function repositoriesIn(folder: string, files: readonly { readonly relativePath: string }[]): StatusProblem[] {
+  const dotGits = new Set(files.flatMap(({ relativePath }) => dotGitOf(relativePath) ?? []));
+  return [...dotGits].map((dotGit) => ({
+    file: folder, message: `Holds a repository at '${dotGit}': opening a file in the mod lets VS Code's git run that repository's configuration.`,
+  }));
 }

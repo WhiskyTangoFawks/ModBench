@@ -19,6 +19,7 @@ import { expectKind } from '../../test/support/expectKind';
 import { onPosix } from '../../test/support/platform';
 import type { MoveToTrash } from '../../ports/trash';
 import { trashFake } from '../../test/support/trashFake';
+import { SILENT_LOG } from '../../ports/log';
 
 vi.mock('vscode', () => fakeVscodeModule());
 const real = vi.hoisted(() => ({ rename: undefined as typeof import('node:fs/promises').rename | undefined }));
@@ -81,6 +82,23 @@ describe('installing a mod through the MO2 Instance adapter', () => {
       expect(await filesIn(folder(MOD))).toEqual([...PAYLOAD, 'meta.ini'].sort());
       expect(await meta(MOD)).toBe('[General]\ngameName=Fallout4\n');
       assertOnlyChanged(before, await snapshotTree(root), new Set([...PAYLOAD, 'meta.ini'].map((file) => `mods/${MOD}/${file}`)));
+    });
+
+    it.each([
+      ['a new mod', { kind: 'new' as const, name: MOD }],
+      ['an upgrade', { kind: 'upgrade' as const, name: UPGRADED }],
+    ])('leaves out each repository the release holds, at any depth and in any case, and names each in the Output, for %s', async (_case, target) => {
+      const logged: string[] = [];
+      const adapter = adapterOver(root, {
+        installationFileReader: fakeInstallationFileReader(['Wrapper/A.esp', 'Wrapper/.git/config', 'Wrapper/textures/.GIT/HEAD', 'Wrapper/meshes/.git', '.git/config']),
+        log: { ...SILENT_LOG, info: (line) => { logged.push(line); } },
+      });
+
+      await adapter.install(INSTALLATION_FILE, target, trash);
+
+      expect(await filesIn(folder(target.name))).toEqual(['A.esp', 'meta.ini']);
+      expect(logged).toEqual(['.git', 'Wrapper/.git', 'Wrapper/meshes/.git', 'Wrapper/textures/.GIT'].map((path) =>
+        `Left '${path}' out of '${target.name}': a repository in a mod folder lets VS Code's git run its configuration.`));
     });
 
     it('copies a folder\'s files in, leaving the folder where the user put it', async () => {
@@ -460,10 +478,10 @@ describe('installing a mod through the MO2 Instance adapter', () => {
       expect(await filesIn(folder(UPGRADED))).toEqual(['Nested.esp', 'meta.ini']);
     });
 
-    it('lands a release holding .git, .gitignore and plugin-source as any content', async () => {
-      await holding(['.git/HEAD', '.gitignore', 'plugin-source/released.json']).install(INSTALLATION_FILE, { kind: 'upgrade', name: UPGRADED }, trash);
+    it('lands a release holding .gitignore and plugin-source as any content', async () => {
+      await holding(['.gitignore', 'plugin-source/released.json']).install(INSTALLATION_FILE, { kind: 'upgrade', name: UPGRADED }, trash);
 
-      expect(await filesIn(folder(UPGRADED))).toEqual(['.git/HEAD', '.gitignore', 'meta.ini', 'plugin-source/released.json']);
+      expect(await filesIn(folder(UPGRADED))).toEqual(['.gitignore', 'meta.ini', 'plugin-source/released.json']);
     });
 
     it('keeps the mod\'s gameName, whatever the instance spells it, and trashes no metadata for it', async () => {

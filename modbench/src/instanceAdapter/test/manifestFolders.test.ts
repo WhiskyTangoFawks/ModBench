@@ -16,6 +16,7 @@ import { onPosix, onWindows } from '../../test/support/platform';
 import { runningNode } from './runningProgram';
 import { trashFake } from '../../test/support/trashFake';
 import type { MoveToTrash } from '../../ports/trash';
+import { SILENT_LOG } from '../../ports/log';
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
@@ -143,6 +144,20 @@ describe('writing files from their packages', () => {
     const written = [join(folder, 'a.nif'), join(folder, 'textures', 'b.dds')];
     expect(told.filter(({ paths }) => paths.some((path) => written.includes(path))))
       .toEqual([{ paths: written, there: ['bytes of a.nif', 'bytes of textures/b.dds'] }]);
+  });
+
+  it('leaves out each file in a repository, in any case, and names each in the Output', async () => {
+    const logged: string[] = [];
+    const instance = mo2InstanceHolding({ 'mods/Mod/.keep': '' }, {
+      installationFileReader: fakeInstallationFileReader(['a.nif', '.git/config', 'sub/.GIT']), log: { ...SILENT_LOG, info: (line) => { logged.push(line); } },
+    });
+    const folder = join(instance.root, 'mods', 'Mod');
+    const entry = (path: string) => ({ path, from: { kind: 'entry' as const, downloadedFile: join(instance.root, 'Mod.7z'), entry: path } });
+
+    await instance.adapter.writeFilesIn(folder, ['a.nif', '.git/config', 'sub/.GIT'].map(entry), REFUSING_TRASH);
+
+    expect([(await readdir(folder)).sort(), logged]).toEqual([['.keep', 'a.nif'], ['.git/config', 'sub/.GIT'].map((path) =>
+      `Left '${path}' out of 'Mod': a repository in a mod folder lets VS Code's git run its configuration.`)]);
   });
 
   it('leaves nothing of the downloaded file it extracted', async () => {

@@ -833,6 +833,18 @@ describe('the FOMOD installer', () => {
       ]);
     });
 
+    it('lands no file in a repository the FOMOD installs, in any case, answers none, and names each in the Output', async () => {
+      await release(config(`<requiredInstallFiles><folder source="core" destination=""/>${file('a/A.esp', 'sub/.GIT')}</requiredInstallFiles>`), ['core/Core.esp', 'core/.git/config', 'a/A.esp']);
+      const logged: string[] = [];
+
+      const answer = await running([], { engine: { ...FOMOD_ENGINE, log: { ...SILENT_LOG, info: (line) => { logged.push(line); } } } });
+
+      expect([answer, await filesIn(root), logged]).toEqual([
+        { landed: new Map([['Core.esp', 'core/Core.esp']]), ignored: [], choices: [] }, ['Core.esp'],
+        ['.git', 'sub/.GIT'].map((path) => `Left '${path}' out of 'release': a repository in a mod folder lets VS Code's git run its configuration.`),
+      ]);
+    });
+
     it('lands no file at a path the manifest ignores, in any case, and answers each it left unwritten (instance-repository.md, The manifest, story 11)', async () => {
       await release(TWO_STEPS, TWO_STEPS_FILES);
 

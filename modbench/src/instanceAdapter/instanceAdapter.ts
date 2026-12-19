@@ -29,6 +29,7 @@ export type { Depot } from './gameFolder/steamAppManifest';
 
 export type { InstallationFileReader } from './fileContents/installationFileReader';
 export { INSTALLATION_FILE_EXTENSIONS, isInstallationFileName } from './fileContents/installationFileNames';
+export { dotGitOf } from './repositoriesLeftOut';
 export { downloadedFileReader } from './fileContents/downloadedFileReader';
 export { systemTrash } from './trash';
 

@@ -13,6 +13,7 @@ import { aboutIn, NO_ABOUT, type About } from './releaseAbout';
 import { keyOf, resolverIn } from './releasePaths';
 import { errorMessage } from '../../ports/errorMessage';
 import type { Log } from '../../ports/log';
+import { dotGitOf, leaveOutRepositories } from '../repositoriesLeftOut';
 import { releaseRoot, type FomodKind } from '../gameFolder/releaseRoot';
 import { withImages, type FomodState, type ReleaseImage } from '../../wire/fomodPage';
 import type { FomodAnswer, FomodCopies, FomodDialog, FomodGroupChoice, FomodLanded, FomodStepChoice, InstanceAdapter, ReinstallChoices } from '../instanceAdapter';
@@ -646,9 +647,10 @@ export async function fomodBuilt(
     const driver = choosing(choices, buildShortfall(dialog && conversing({ kind: 'dialog', dialog, steps: choices }), reinstall));
     const run = buildRunOf(await installFomod(engine, { root: folder, into, facts: await facts(), driver, ...placing }));
     if ('why' in run || 'cancelled' in run) return run;
+    await leaveOutRepositories(into, basename(folder), engine.log);
     for (const entry of await listDir(folder)) if (entry.name !== basename(into)) await remove(join(folder, entry.name));
     for (const entry of await listDir(into)) await rename(join(into, entry.name), join(folder, entry.name));
-    return run;
+    return { ...run, landed: new Map([...run.landed].filter(([path]) => dotGitOf(path) === undefined)) };
   } catch (err) {
     return { why: errorMessage(err) };
   } finally {

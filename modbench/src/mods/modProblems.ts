@@ -2,14 +2,24 @@ import * as vscode from 'vscode';
 import type { ProblemsCollection } from '../drivingLib/problemsCollection';
 import { modbenchDiagnostic } from '../drivingLib/modbenchDiagnostic';
 import { commandLink } from '../drivingLib/quickFixes';
-import type { InstanceOf } from '../instanceLoader/instance';
+import type { InstanceOf, InstanceValue } from '../instanceLoader/instance';
+import { modNameOf } from '../instanceLoader/modName';
 import type { ModStatuses } from '../modStatus/modStatuses';
-import { severalPackagesNote, statusProblems, type StatusProblem } from '../modStatus/statusProblems';
+import { repositoriesIn, severalPackagesNote, statusProblems, type StatusProblem } from '../modStatus/statusProblems';
 import { diagnosticsByPath } from './diagnosticsByPath';
 
-const PROBLEMS_READ = { modFolders: true, plugins: true } as const;
+const PROBLEMS_READ = { modFolders: true, plugins: true, filesByMod: true, modNames: true } as const;
 
-/** The Problems panel's view of Mod status: a problem for each unfinished state of a mod, while it holds. */
+function repositoryProblems({ filesByMod, modNames }: Pick<InstanceValue, 'filesByMod' | 'modNames'>, folders: ReadonlyMap<string, string>): StatusProblem[] {
+  return [...filesByMod].flatMap(([name, files]) => {
+    const modName = modNameOf(modNames, { kind: 'mod', name });
+    const folder = modName === undefined ? undefined : folders.get(modName);
+    return folder === undefined ? [] : repositoriesIn(folder, files);
+  });
+}
+
+/** The Problems panel's view of Mod status: a problem for each unfinished state of a mod, and each repository in a mod's
+ *  folder, while it holds. */
 export class ModProblems {
   private readonly following: vscode.Disposable[];
 
@@ -52,7 +62,7 @@ export class ModProblems {
         ...note === undefined ? [] : [[note.file, diagnostic(note.message, vscode.DiagnosticSeverity.Information)] as [string, vscode.Diagnostic]],
       ];
     });
-    const byFile = diagnosticsByPath(problems);
+    const byFile = diagnosticsByPath([...repositoryProblems(this.instance.value, folders).map(warning), ...problems]);
     this.collection.clear();
     for (const [file, list] of byFile) this.collection.set(vscode.Uri.file(file), list);
   }
