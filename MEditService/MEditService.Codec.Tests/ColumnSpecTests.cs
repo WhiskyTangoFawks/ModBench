@@ -827,6 +827,8 @@ public sealed class TranslatedStringComparisonTests
         {"TargetLanguage":"English","Values":[{"Language":"English","String":"Other"},{"Language":"French","String":"Nettoyant Abraxo"}]}
         """;
 
+    private const string HoldingNoText = """{"TargetLanguage":"English"}""";
+
     private static string NotLocalized(string text) => $$"""{"TargetLanguage":"English","Value":"{{text}}"}""";
 
     public static TheoryData<string, string, Language, bool> Pairs => new()
@@ -837,6 +839,8 @@ public sealed class TranslatedStringComparisonTests
         { NotLocalized("Nettoyant Abraxo"), Localized, Language.English, false },
         { NotLocalized("Abraxo Cleaner"), Localized, Language.French, false },
         { Localized, LocalizedWithNoPolish, Language.Polish, false },
+        { HoldingNoText, NotLocalized(""), Language.English, true },
+        { HoldingNoText, NotLocalized("Abraxo"), Language.English, false },
     };
 
     [Theory]

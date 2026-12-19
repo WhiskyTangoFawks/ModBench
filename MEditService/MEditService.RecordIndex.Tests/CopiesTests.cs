@@ -2331,6 +2331,75 @@ public sealed class LoadOrderFormIdKeyOrderTests
     }
 }
 
+public sealed class LocalizedStringHoldingNoTextTests : IDisposable
+{
+    private const string Master = "Master.esp";
+    private const string Copy = "Copy.esp";
+    private static readonly FormKey Prompt = new(ModKey.FromFileName(Master), 0x800);
+    private static readonly TranslatedString StringIdZero = new(Language.English);
+
+    private readonly ScratchDirectory _scratch = new("medit-string-holding-no-text-");
+
+    public static TheoryData<GameRelease, bool, bool, ConflictThis> Copies => new()
+    {
+        { GameRelease.SkyrimSE, false, false, ConflictThis.IdenticalToMaster },
+        { GameRelease.Fallout4, false, false, ConflictThis.IdenticalToMaster },
+        { GameRelease.SkyrimSE, false, true, ConflictThis.Override },
+        { GameRelease.Fallout4, false, true, ConflictThis.Override },
+        { GameRelease.SkyrimSE, true, true, ConflictThis.Override },
+        { GameRelease.Fallout4, true, true, ConflictThis.Override },
+    };
+
+    [Theory]
+    [MemberData(nameof(Copies))]
+    public void ACopyOfAStringWithIdZero_IsIdenticalToMasterAsTheEmptyText_UnlessAStringsFileIsMissing(
+        GameRelease game, bool copyLocalized, bool stringsFilesMissing, ConflictThis expected)
+    {
+        using var index = Opened(game, copyLocalized, stringsFilesMissing);
+
+        var compare = index.Queries.GetCompare(Prompt.ToString()).Value().Require();
+
+        Assert.Equal(expected, compare.Diffs.Single(d => d.FieldName == "Description").CellStates[Copy]);
+        Assert.Equal(expected, compare.Overrides.Single(o => o.Plugin == Copy).ConflictThis);
+    }
+
+    private OpenedIndex Opened(GameRelease game, bool copyLocalized, bool stringsFilesMissing)
+    {
+        LoadOrderEntry[] plugins =
+        [
+            Entry(Holding(game, Master, localized: true, StringIdZero), 0),
+            Entry(Holding(game, Copy, copyLocalized, copyLocalized ? StringIdZero : ""), 1),
+        ];
+        if (stringsFilesMissing) Directory.Delete(Path.Combine(_scratch.Path, "Strings"), recursive: true);
+        var holder = new LoadOrderHolder();
+        var index = Indexes.Open(holder);
+        index.Reconcile(holder, _scratch.Path, plugins, game);
+        return index;
+    }
+
+    private static IModGetter Holding(GameRelease game, string plugin, bool localized, TranslatedString description)
+    {
+        if (game == GameRelease.SkyrimSE)
+        {
+            var skyrim = new Skyrim.SkyrimMod(ModKey.FromFileName(plugin), Skyrim.SkyrimRelease.SkyrimSE) { UsingLocalization = localized };
+            skyrim.Messages.Add(new Skyrim.Message(Prompt, Skyrim.SkyrimRelease.SkyrimSE) { EditorID = "Prompt", Name = "Prompt", Description = description });
+            return skyrim;
+        }
+        var fallout = new Fallout4Mod(ModKey.FromFileName(plugin), Fallout4Release.Fallout4) { UsingLocalization = localized };
+        fallout.Messages.Add(new Fallout4.Message(Prompt, Fallout4Release.Fallout4) { EditorID = "Prompt", Name = "Prompt", Description = description });
+        return fallout;
+    }
+
+    private LoadOrderEntry Entry(IModGetter mod, int index)
+    {
+        var path = Path.Combine(_scratch.Path, mod.ModKey.FileName);
+        mod.WriteToBinary(path);
+        return new LoadOrderEntry(mod.ModKey.FileName, path, PluginOrigin.DataDirectory, index, Enabled: true, Winning: true);
+    }
+
+    public void Dispose() => _scratch.Dispose();
+}
+
 public sealed class ManyCopyStatesMemoryTests : ManyRecordsInLittleMemory
 {
     [Theory]
