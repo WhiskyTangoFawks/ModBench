@@ -12,6 +12,7 @@ import { instanceOnDisk } from '../../test/support/instanceOnDisk';
 import { adapterOver } from '../../test/support/adapterOver';
 import { assertOnlyChanged, cloneCorpusFixture, DEFAULT_LOAD_ORDER, DEFAULT_PLUGINS, snapshotTree } from '../../test/support/corpusFixture';
 import { onPosix } from '../../test/support/platform';
+import { firstStatAnsweredLast } from './statAnsweredLast';
 import { implementations, pluginOrderOf, PROFILE, type Subject } from './adapterContract';
 import { pluginsTextOf, type PluginEntry } from '../../loadOrderFileCodec/pluginsText';
 
@@ -197,17 +198,7 @@ describe('the MO2 Instance adapter', () => {
     it('decides each change from the order the change before it left, the one made first though it reads the settings last', async () => {
       const seenBySecond: string[][] = [];
       await adapter.reading();
-      let releaseFirst = (): void => undefined;
-      const secondRead = new Promise<void>((resolve) => { releaseFirst = resolve; });
-      let iniStats = 0;
-      vi.mocked(stat).mockImplementation(async (path, ...rest) => {
-        if (path !== join(root, 'ModOrganizer.ini')) return actualStat(path, ...rest);
-        const at = ++iniStats;
-        if (at === 1) await secondRead;
-        const facts = await actualStat(path, ...rest);
-        if (at === 2) releaseFirst();
-        return facts;
-      });
+      vi.mocked(stat).mockImplementation(firstStatAnsweredLast(join(root, 'ModOrganizer.ini'), actualStat));
 
       await Promise.all([
         change([{ kind: 'add', plugin: 'First.esp' }]),
