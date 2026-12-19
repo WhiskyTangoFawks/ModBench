@@ -875,7 +875,7 @@ export interface InstanceAdapter extends DataFileReads {
   /** Each of `folders` the instance repository can hold a file in: inside the instance, and reached through no symlink. */
   foldersInReach(folders: readonly string[]): Promise<readonly string[]>;
   /** The files git holds in each of `folders`, by path in it: tracked, or new and not ignored. None outside the instance
-   *  or through a symlink, unless the folder is a repository. */
+   *  or through a symlink, unless the folder is a source folder that is a repository. */
   filesHeldByGit(folders: readonly string[]): Promise<ReadonlyMap<string, readonly string[]>>;
   /** What the status of the mod whose files `folder` holds reads of the instance, for the packages `asked`, less the
    *  files git holds there. */
