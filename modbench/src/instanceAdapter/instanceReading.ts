@@ -45,8 +45,8 @@ export interface ReadingSource extends ArchiveReads {
   /** The key two lines of the mod order are the same line by. */
   readonly modLineKey: (entry: EntryRef) => string;
   settings(): Promise<InstanceSettings>;
-  /** Every profile's name; none when the instance has no profiles. */
-  profiles(skippedLink: SkippedLink): Promise<string[]>;
+  /** Every profile's mod-order file, by profile name; none when the instance has no profiles. */
+  modOrderFiles(skippedLink: SkippedLink): Promise<ReadonlyMap<string, string>>;
   modOrder(profile: string): Promise<ModlistEntry[]>;
   /** Empty when the mod has no metadata. */
   modMeta(mod: string, folders: ModFolders | undefined | 'list'): Promise<ModMeta>;
@@ -119,15 +119,9 @@ async function folderMetaOf(
 }
 
 /** The instance whole, every fact against the one read of the settings, so a profile switch
- *  mid-read cannot mix one profile's mod order with another's plugin order. `recover` runs first, against the same reads. */
-export async function readInstance(
-  source: ReadingSource, { named, disk }: Reread = CHECK_THE_DISK, landed?: ManagerReading, recover?: () => Promise<void>,
-): Promise<ManagerReading> {
-  const read = async () => {
-    await recover?.();
-    return readWhole(source, landed);
-  };
-  const { answer, unheard, found, unchanged } = await readTrustingKept(named, disk, read, landed?.contentsFound);
+ *  mid-read cannot mix one profile's mod order with another's plugin order. */
+export async function readInstance(source: ReadingSource, { named, disk }: Reread = CHECK_THE_DISK, landed?: ManagerReading): Promise<ManagerReading> {
+  const { answer, unheard, found, unchanged } = await readTrustingKept(named, disk, () => readWhole(source, landed), landed?.contentsFound);
   return {
     ...answer, unheardChanges: unheard, unchangedFiles: named.filter((path) => unchanged.has(pathKey(path))), contentsFound: found, trustingKept,
   };
@@ -148,7 +142,7 @@ async function readWhole(
     withNotes(listed.map((entry, at) => ({ ...entry, ...metas[at] })), source.modLineKey, ({ kind, name }) => `${source.names.modOrderFile} lists the ${kind} ${name}`));
   const modsKept = modsRead.then(({ kept }) => kept);
   const downloadedFilesRead = settings.downloadedFiles(skipLink);
-  const [mods, pluginsListed, downloadedFiles, game, profiles, modFolders, runtimeOutput, sourceModFolders, sortingRuleFiles, modFiles, folderMeta, holdsRepository, repositorySetUp, managerRunning] = await Promise.all([
+  const [mods, pluginsListed, downloadedFiles, game, modOrderFiles, modFolders, runtimeOutput, sourceModFolders, sortingRuleFiles, modFiles, folderMeta, holdsRepository, repositorySetUp, managerRunning] = await Promise.all([
     modsRead,
     source.pluginOrder(profile),
     downloadedFilesRead,
@@ -161,7 +155,7 @@ async function readWhole(
       dataFolderArchives: await source.gameFolderArchives(gameFolder, gameRelease, ignoreGameLink),
       dataFolderFiles: await source.gameFolderFiles(gameFolder, ignoreGameLink),
     })),
-    source.profiles(skipLink),
+    source.modOrderFiles(skipLink),
     modFoldersRead,
     source.originFiles({ kind: 'runtimeOutput' }, 'list'),
     source.sourceModFolders(),
@@ -176,7 +170,7 @@ async function readWhole(
   ]);
   const pluginOrder = pluginOrderOf(pluginsListed);
   const steady = steadied({
-    ...game, archiveList: game.archiveList.archives, mods: mods.kept, pluginOrder: pluginOrder.kept, downloadedFiles, profiles, modFolders, sourceModFolders,
+    ...game, archiveList: game.archiveList.archives, mods: mods.kept, pluginOrder: pluginOrder.kept, downloadedFiles, profiles: [...modOrderFiles.keys()], modOrderFiles, modFolders, sourceModFolders,
     sortingRuleFiles, unwatchedFolders: source.unwatchedFolders(), managerRunning, modFiles, runtimeOutput, folderMeta,
   }, landed);
   return {

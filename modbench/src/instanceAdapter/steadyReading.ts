@@ -20,6 +20,7 @@ export interface ReadFacts {
   readonly dataFolderArchives: DataFolderArchives;
   readonly dataFolderFiles: DataFolderFiles;
   readonly profiles: readonly string[];
+  readonly modOrderFiles: ReadonlyMap<string, string>;
   readonly modFolders: ModFolders | undefined;
   readonly downloadedFiles: DownloadedFiles;
   readonly sourceModFolders: ReadonlyMap<string, string>;
@@ -198,6 +199,7 @@ export function steadied(read: ReadFacts, landed?: ReadFacts): ReadFacts {
     dataFolderArchives: as(read.dataFolderArchives, dataFolderArchivesParts(read.dataFolderArchives), was.dataFolderArchives),
     dataFolderFiles: as(read.dataFolderFiles, dataFolderFilesParts(read.dataFolderFiles), was.dataFolderFiles),
     profiles: as(read.profiles, read.profiles, was.profiles),
+    modOrderFiles: as(read.modOrderFiles, [...read.modOrderFiles].flat(), was.modOrderFiles),
     modFolders: as(read.modFolders, read.modFolders?.all.flatMap(modFolderParts) ?? [undefined], was.modFolders),
     downloadedFiles: as(read.downloadedFiles, downloadedFilesParts(read.downloadedFiles), was.downloadedFiles),
     sourceModFolders: as(read.sourceModFolders, [...read.sourceModFolders].flat(), was.sourceModFolders),

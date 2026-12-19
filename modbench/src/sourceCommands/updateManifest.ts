@@ -1,6 +1,6 @@
 import { basename, join } from 'node:path';
 import type { MEditClient } from '../client';
-import type { InstallationFile, InstanceAdapter } from '../instanceAdapter/instanceAdapter';
+import { dotGitOf, type InstallationFile, type InstanceAdapter } from '../instanceAdapter/instanceAdapter';
 import {
   exclusionsOfFiles, flaggedHashesIn, isUnderAny, ownFilesOf, filesAPackageYields, sourceModsOf, writeManifestIn, type FlaggedHashes, type Manifest, type ManifestPackage,
 } from '../manifestAdapter/manifestAdapter';
@@ -131,7 +131,7 @@ async function keepsNamed(
   };
   const named = new Set(held?.packages.filter((pkg) => filesOf(pkg) !== undefined).map(packageKey));
   if (named.size === 0) return () => false;
-  const paths = ((await adapter.filesHeldByGit([folder])).get(folder) ?? []).filter((path) => path !== '.git' && !path.startsWith('.git/'));
+  const paths = ((await adapter.filesHeldByGit([folder])).get(folder) ?? []).filter((path) => dotGitOf(path) === undefined);
   const gitHolds = new Set<string>();
   for (const path of paths) {
     const read = await adapter.originFileHash(join(folder, path));

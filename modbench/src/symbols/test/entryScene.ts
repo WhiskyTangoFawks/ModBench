@@ -44,7 +44,11 @@ export function entryLanguage(named: EntryNamed | undefined, options: EntryOptio
     { kind: 'separator' as const, name: 'Gear', enabled: true },
   ];
   const shownRows: Record<string, typeof SHOW_BASE_MOD> = { 'mod:Base Mod': SHOW_BASE_MOD, 'separator:Gear': SHOW_GEAR };
-  const value = instanceValueFixture({ mods, downloadedFiles: { kind: 'listed', rows: [downloadedFileRowFixture('Patch-1.7z'), downloadedFileRowFixture('Armor-2.zip')] }, profiles: ['Default', 'Armor Test'] });
+  const profiles = ['Default', 'Armor Test'];
+  const value = instanceValueFixture({
+    mods, downloadedFiles: { kind: 'listed', rows: [downloadedFileRowFixture('Patch-1.7z'), downloadedFileRowFixture('Armor-2.zip')] }, profiles,
+    modOrderFiles: new Map(profiles.map((name) => [name, `/profiles/${name}/modlist.txt`])),
+  });
   const made = symbolsOver({
     instance: instanceHolding(value), entryOwners: [owner],
     rows: rowsOf({ mods: {
@@ -53,7 +57,6 @@ export function entryLanguage(named: EntryNamed | undefined, options: EntryOptio
     } }),
     entryTooltip: () => options.tooltip, downloadedFileTooltip: () => options.downloadedFileTooltip,
     downloadedFileRow: (name) => (options.shown !== false && name === 'Patch-1.7z' ? SHOW_PATCH : undefined),
-    modOrderFileOf: (name) => `/profiles/${name}/modlist.txt`,
   });
   return { ...made, reads };
 }

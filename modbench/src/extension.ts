@@ -157,7 +157,6 @@ interface InstanceSide {
   entryTooltip: (entry: EntryRef) => string | undefined;
   downloadedFileTooltip: (name: string) => string | undefined;
   downloadedFileRow: (name: string) => Reveal | undefined;
-  modOrderFileOf: (profile: string) => string | undefined;
   fileCopies: FileCopies;
   pathStanding: PathStanding;
   sourceFiles: SourceFilesOf;
@@ -177,7 +176,6 @@ function buildBareSide(own: Own): InstanceSide {
     entryTooltip: () => undefined,
     downloadedFileTooltip: () => undefined,
     downloadedFileRow: () => undefined,
-    modOrderFileOf: () => undefined,
     fileCopies: { copyOf: (path) => ({ none: `No instance is open to hold ${path}.` }), reveal: revealCopy },
     pathStanding: NO_PATH_STANDING,
     sourceFiles: NO_SOURCE_FILES,
@@ -335,7 +333,6 @@ function buildInstanceSide(own: Own, { instanceRoot, adapter, instance }: Opened
     entryTooltip: (entry) => mods.tooltipOf(entry),
     downloadedFileTooltip: (name) => downloads.tooltipOf(name),
     downloadedFileRow: (name) => downloads.show(name),
-    modOrderFileOf: (profile) => adapter.modOrderFileOf(profile),
     fileCopies: { copyOf: (path) => copyTheGameGets(instance.value, path), reveal: revealCopy },
     deployment: { folder: () => deploymentFolderOf(deploymentFolderSetting), pluginsTxtPlace: placeForGame },
     pathStanding: pathStandingOf(instance),
@@ -400,7 +397,6 @@ function symbolsOver({ meditClient, asker, outputChannel, reporterFor, failedRea
     entryTooltip: views.entryTooltip,
     downloadedFileTooltip: views.downloadedFileTooltip,
     downloadedFileRow: views.downloadedFileRow,
-    modOrderFileOf: views.modOrderFileOf,
     owners: [recordIndexReferences(meditClient, () => Promise.resolve([]), sourceNames), ...opened.owners],
     entryOwners: opened.entryOwners,
   });

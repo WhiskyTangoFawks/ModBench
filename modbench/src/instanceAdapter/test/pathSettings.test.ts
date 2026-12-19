@@ -9,6 +9,8 @@ import { cloneCorpusFixture } from '../../test/support/corpusFixture';
 import { qSettingsPath } from '../../test/support/instanceOnDisk';
 import { fileProblemsFake } from '../../test/support/fileProblemsFake';
 import { expectKind } from '../../test/support/expectKind';
+import { onPosix } from '../../test/support/platform';
+import { libraryFolders, steamIn, steamPrefixIn, FO4_APP_ID } from './steamOnDisk';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -52,16 +54,16 @@ describe('the folders MO2\'s path settings name', () => {
     expect(modFolders?.holding({ kind: 'mod', name: 'Harder VATS' })?.path).toBe(join(elsewhere, 'mods', 'Harder VATS'));
   });
 
-  it('reads the mod order of the profile in the folder profiles_directory names', async () => {
-    const { root } = await instanceWith(async (moved) => {
+  it('reads the mod order of the profile in the folder profiles_directory names, and names its file there', async () => {
+    const { root, elsewhere } = await instanceWith(async (moved) => {
       const profiles = await movedOutLeavingEmpty(moved, 'profiles');
       await writeFile(join(profiles, 'Default', 'modlist.txt'), '+Harder VATS\r\n');
       return [`profiles_directory=${qSettingsPath(profiles)}`];
     });
 
-    const { mods } = await adapterOver(root).reading();
+    const { mods, modOrderFiles } = await adapterOver(root).reading();
 
-    expect(mods.map(({ name }) => name)).toEqual(['Harder VATS']);
+    expect([mods.map(({ name }) => name), modOrderFiles.get('Default')]).toEqual([['Harder VATS'], join(elsewhere, 'profiles', 'Default', 'modlist.txt')]);
   });
 
   it('reads the files the game wrote in the folder overwrite_directory names', async () => {
@@ -111,6 +113,74 @@ describe('the folders MO2\'s path settings name', () => {
     await expect(adapterOver(root).reading()).rejects.toThrow(`${key} names '${join(elsewhere, 'unmounted')}', which is not there`);
   });
 
+  it('fails a reading the watch asks for, naming the setting, once the mods folder a setting names has gone', async () => {
+    const { root, elsewhere } = await instanceWith(async (moved) => [`mod_directory=${qSettingsPath(await movedOutLeavingEmpty(moved, 'mods'))}`]);
+    const adapter = adapterOver(root);
+    await adapter.reading();
+    await rename(join(elsewhere, 'mods'), join(elsewhere, 'unmounted'));
+
+    await expect(adapter.reading({ named: [join(elsewhere, 'mods')], disk: false })).rejects.toThrow(`mod_directory names '${join(elsewhere, 'mods')}', which is not there`);
+  });
+
+  it('refuses to make a mod folder, and makes none, where the mods folder a setting names is not there', async () => {
+    const { root, elsewhere } = await instanceWith(({ elsewhere: out }) => Promise.resolve([`mod_directory=${qSettingsPath(join(out, 'unmounted'))}`]));
+
+    await expect(adapterOver(root).createModFolder('Made')).rejects.toThrow(`mod_directory names '${join(elsewhere, 'unmounted')}', which is not there`);
+    await expect(access(join(elsewhere, 'unmounted'))).rejects.toThrow();
+  });
+
+  onPosix.describe('(a C: path is in the game\'s Proton prefix, on POSIX)', () => {
+    const modsInPrefixOf = async (moved: Moved): Promise<readonly string[]> => {
+      await rename(join(moved.root, 'mods'), join(moved.elsewhere, 'mods'));
+      return [`mod_directory=${qSettingsPath('C:\\Mods')}`];
+    };
+    const intoPrefix = async ({ elsewhere }: Moved): Promise<string> => {
+      const mods = join(steamPrefixIn(elsewhere), 'drive_c', 'Mods');
+      await mkdir(dirname(mods), { recursive: true });
+      await rename(join(elsewhere, 'mods'), mods);
+      return mods;
+    };
+
+    it('reads the mods in the prefix a later reading finds, though it checks only what the watch names, where the first found no prefix', async () => {
+      const moved = await instanceWith(modsInPrefixOf);
+      const adapter = adapterOver(moved.root, { machine: { homeFolder: join(moved.elsewhere, 'home') } });
+      await expect(adapter.reading()).rejects.toThrow('the Proton prefix could not be determined');
+      await steamIn(moved.elsewhere);
+      const mods = await intoPrefix(moved);
+
+      const { modFolders } = await adapter.reading({ named: [], disk: false });
+
+      expect(modFolders?.holding({ kind: 'mod', name: 'Harder VATS' })?.path).toBe(join(mods, 'Harder VATS'));
+    });
+
+    it('reads the downloads folder in the prefix a later reading finds, though it checks only what the watch names, where the first found no prefix', async () => {
+      const moved = await instanceWith(() => Promise.resolve([`download_directory=${qSettingsPath('C:\\Downloads')}`]));
+      const adapter = adapterOver(moved.root, { machine: { homeFolder: join(moved.elsewhere, 'home') } });
+      expectKind((await adapter.reading()).downloadedFiles, 'unresolved');
+      await steamIn(moved.elsewhere);
+      const downloads = join(steamPrefixIn(moved.elsewhere), 'drive_c', 'Downloads');
+      await mkdir(downloads, { recursive: true });
+
+      expect((await adapter.reading({ named: [], disk: false })).downloadedFiles).toMatchObject({ kind: 'listed', downloadsDir: downloads });
+    });
+
+    it('reads the mods in the prefix where a later reading finds it, once Steam\'s library has moved', async () => {
+      const moved = await instanceWith(modsInPrefixOf);
+      await steamIn(moved.elsewhere);
+      await intoPrefix(moved);
+      const adapter = adapterOver(moved.root, { machine: { homeFolder: join(moved.elsewhere, 'home') } });
+      await adapter.reading();
+      const library = join(moved.elsewhere, 'moved library');
+      await rename(join(moved.elsewhere, 'library'), library);
+      await writeFile(join(moved.elsewhere, 'home', '.steam', 'steam', 'config', 'libraryfolders.vdf'), libraryFolders({ path: library, apps: [FO4_APP_ID] }));
+
+      const { modFolders } = await adapter.reading();
+
+      expect(modFolders?.holding({ kind: 'mod', name: 'Harder VATS' })?.path)
+        .toBe(join(library, 'steamapps', 'compatdata', FO4_APP_ID, 'pfx', 'drive_c', 'Mods', 'Harder VATS'));
+    });
+  });
+
   it('hears a change in the moved mods folder once a reading has found it', async () => {
     const { root, elsewhere } = await instanceWith(async (moved) => [`mod_directory=${qSettingsPath(await movedOutLeavingEmpty(moved, 'mods'))}`]);
     const adapter = adapterOver(root);
@@ -130,15 +200,11 @@ describe('the folders MO2\'s path settings name', () => {
       `profiles_directory=${qSettingsPath(await movedOutLeavingEmpty(moved, 'profiles'))}`,
     ]);
     const adapter = adapterOver(root);
-    const before = adapter.modOrderFileOf('Default');
-    await adapter.reading();
-    const read = adapter.modOrderFileOf('Default');
 
     await adapter.createModFolder('Made');
     await adapter.renameProfile('Secondary', 'Renamed');
 
     await expect(Promise.all([access(join(elsewhere, 'mods', 'Made')), access(join(elsewhere, 'profiles', 'Renamed'))])).resolves.toBeDefined();
-    expect([before, read]).toEqual([undefined, join(elsewhere, 'profiles', 'Default', 'modlist.txt')]);
   });
 
   describe('in an instance that holds a repository', () => {

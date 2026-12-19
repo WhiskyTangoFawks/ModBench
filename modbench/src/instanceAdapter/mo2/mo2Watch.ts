@@ -12,7 +12,9 @@ import { distinct, EXCLUDED, listedExclusions } from './listedExclusions';
 import { EVERYTHING_BELOW, FIRST_LEVEL, instanceWatches, sourceRootDir } from './layout';
 import type { Mo2Folders } from './pathSettings';
 
-type FollowedFolder = 'downloadedFiles' | 'dataFolder' | 'programs' | 'creationClubList' | 'defaultIni' | 'editionMarkers' | 'myGamesInis' | 'gameFolderArchives' | 'profileFolders' | 'excludedFolders' | 'pushCheck';
+type FollowedFolder =
+  | 'origins' | 'profilesFolder' | 'profileFiles' | 'downloadedFiles' | 'dataFolder' | 'programs' | 'creationClubList' | 'defaultIni' | 'editionMarkers'
+  | 'myGamesInis' | 'gameFolderArchives' | 'excludedFolders' | 'pushCheck';
 
 // A repository's change is its working tree and its refs, never git's own bookkeeping.
 function isRepositoryChange(path: string): boolean {
@@ -75,13 +77,14 @@ export function mo2Watch(
     return watchFiles(base, reached, onChangeFor(base), heldFor(base, reached));
   };
   const followed = followedFolders({ watch, armed: () => listeners.size > 0, checkDue, forget: (base, glob) => { held.delete(heldKey(base, glob)); } });
+  const follow = (what: FollowedFolder, bases: readonly string[], glob: string): void => { followed.follow(what, bases, glob); };
 
   const watchedBases = (): string[] => [
     ...instanceWatches(instanceRoot).map(({ base }) => base),
     ...instanceFolders === undefined ? [] : [instanceFolders.mods, instanceFolders.profiles, instanceFolders.overwrite],
   ];
   const listings = listedExclusions(() => excluding, watchedBases);
-  const followExcludedFolders = (): void => { followed.follow('excludedFolders', listings.excludedFolders(), FIRST_LEVEL); };
+  const followExcludedFolders = (): void => { follow('excludedFolders', listings.excludedFolders(), FIRST_LEVEL); };
 
   const arm = (): void => {
     fixed = instanceWatches(instanceRoot).map(({ base, pattern }) => watch(base, pattern));
@@ -112,12 +115,12 @@ export function mo2Watch(
       };
     },
 
-    follow: followed.follow,
+    follow,
 
     followInstanceFolders(folders) {
       instanceFolders = folders;
-      followed.follow('origins', [folders.mods, folders.overwrite], EVERYTHING_BELOW);
-      followed.follow('profilesFolder', [folders.profiles], FIRST_LEVEL);
+      follow('origins', [folders.mods, folders.overwrite], EVERYTHING_BELOW);
+      follow('profilesFolder', [folders.profiles], FIRST_LEVEL);
     },
 
     listed(key, listing) {

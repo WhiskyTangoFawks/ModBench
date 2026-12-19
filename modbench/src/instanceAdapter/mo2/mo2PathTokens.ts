@@ -14,7 +14,7 @@ import type { GameFolder, InstanceAdapter } from '../instanceAdapter';
 import {
   folderTokens, holdsPathToken, sedLiteral, sedReplacement, sedSubstitution, tokenFilter, type FolderName, type TokenFilter, type PathSpelling, type TokenFolders, type TokenProgram,
 } from '../pathTokens';
-import { SETTINGS_FILE_NAME, readDownloadDirectory } from './codecs/modOrganizerIni';
+import { SETTINGS_FILE_NAME } from './codecs/modOrganizerIni';
 import { defaultFolders, MOD_META_FILES_PATTERN, PROFILE_INIS_PATTERN, SETTINGS_FILE_PATTERN, settingsFile } from './layout';
 import type { ConfigurationFile } from '../publisher';
 import type { RepositoryReads } from '../repositoryReads';
@@ -263,12 +263,11 @@ export async function pathTokensWritten(context: Mo2Context, publisherFile: Conf
   return (await Promise.all(Object.keys(programFiles).map(exists))).every(Boolean);
 }
 
-async function downloadsFolder({ instanceRoot, resolveFolders }: Mo2Context): Promise<string | undefined> {
-  const settings = await get(settingsFile(instanceRoot), '');
-  const named = readDownloadDirectory(settings);
-  if (named !== undefined && holdsPathToken(named)) return defaultFolders(instanceRoot).downloads;
-  const resolution = (await resolveFolders(instanceRoot, settings)).downloads;
-  return resolution.kind === 'resolved' ? resolution.path : undefined;
+// A clone's setting holds its token until the filter puts the path back, and MO2's default stands for it till then.
+async function downloadsFolder(context: Mo2Context): Promise<string | undefined> {
+  const { downloads } = await context.folders();
+  if (downloads.kind === 'unresolved') return undefined;
+  return holdsPathToken(downloads.path) ? defaultFolders(context.instanceRoot).downloads : downloads.path;
 }
 
 // A command that finds nothing exits 1, and git config --unset-all a key that is not set exits 5.

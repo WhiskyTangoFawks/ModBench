@@ -65,9 +65,8 @@ public interface IGameCodec
     /// record it holds emptied as <see cref="EmptyIfDeleted"/> empties it.</summary>
     IMajorRecordGetter NormalizeEncoding(IMajorRecordGetter record, bool localized);
 
-    /// <summary>Empties <paramref name="record"/>, when it is deleted, to what Mutagen writes of it: its header and its
-    /// children, Compressed cleared, as a delete leaves it (xedit.md, divergence 23). A worldspace keeps its fields,
-    /// since Mutagen writes it whole.</summary>
+    /// <summary>Empties a deleted <paramref name="record"/> to what Mutagen writes of it: its header and children,
+    /// Compressed cleared, as a delete leaves it (xedit.md, divergence 23). A worldspace, which Mutagen writes whole, keeps its fields.</summary>
     void EmptyIfDeleted(IMajorRecord record);
 
     /// <summary><paramref name="record"/> as the source's format normalizes it (ADR-0030): each list the format sorts

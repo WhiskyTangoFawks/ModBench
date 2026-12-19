@@ -1144,6 +1144,13 @@ describe('build over an instance on disk', () => {
     expect(await build()).toMatchObject({ landed: [{ mod: 'Mod', trashed: ['stray.txt'] }], refused: [] });
   });
 
+  it('sends a repository the mod folder held to the trash, naming its files as gone (source.md, Build, story 20)', async () => {
+    const { build } = await aSourceMod();
+    await put('mods/Mod/.git/HEAD', 'ref: refs/heads/main');
+
+    expect([await build(), (await readdir(modFolder())).includes('.git')]).toMatchObject([{ landed: [{ mod: 'Mod', trashed: ['.git/HEAD'] }], refused: [] }, false]);
+  });
+
   onPosix.it('builds a mod whose folder is a link to another file system, and keeps the link (source.md, Build, story 10)', async () => {
     const { build } = await aSourceMod();
     const elsewhere = await mkdtemp(join('/dev/shm', 'modbench-mod-'));

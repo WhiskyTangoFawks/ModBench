@@ -849,7 +849,6 @@ describe('Deploy', () => {
   });
 
   it('keeps what it wrote where a window of another workspace on this machine finds it, so its purge removes it', async () => {
-    // VS Code hands every window of this user-data folder the extension's storage there.
     const storage = path.join(root, '..', 'user-data', 'User', 'globalStorage', EXTENSION_ID.toLowerCase());
     const otherWindow = hardlinkDeployment(storage, () => Promise.resolve({ why: 'no plugins.txt in this test' }), () => undefined);
 

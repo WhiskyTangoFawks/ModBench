@@ -1,6 +1,6 @@
-import { foldersNamed, foldersResolver, type Mo2Folders } from './pathSettings';
+import { downloadsPlaced, foldersPlaced, foldersThere } from './pathSettings';
 import { settingsFile } from './layout';
-import { readOrAbsent, textByStamp } from '../files';
+import { keptUntilNamed, textByStamp } from '../files';
 import { gameFolderResolver, steamGameResolver } from '../gameFolder/gameFolderResolver';
 import type { DepotDownloadsSetting, GameFolderSetting, Machine, WatcherExclude } from '../instanceAdapter';
 import { myGamesResolver } from '../gameFolder/myGames';
@@ -23,25 +23,21 @@ interface ContextParts {
 
 export function mo2Context({ instanceRoot, gameFolderSetting, depotDownloadsSetting, watcherExclude, hostGit, machine }: ContextParts): Mo2Context {
   const repository = repositoryReads(instanceRoot, hostGit);
-  const resolveFolders = foldersResolver(machine);
   const watch = mo2Watch(instanceRoot, gameFolderSetting.changed, repository.changed, watcherExclude);
-  let kept: { readonly iniText: string; readonly folders: Promise<Mo2Folders> } | undefined;
-  let resolved: Mo2Folders | undefined;
+  // Keyed by the settings' text, as no path holds a Proton prefix: a check of the disk forgets it.
+  const placed = keptUntilNamed((iniText) => foldersPlaced(machine, instanceRoot, iniText));
+  const downloads = keptUntilNamed((iniText) => downloadsPlaced(machine, instanceRoot, iniText));
   return {
     instanceRoot,
     resolveGameFolder: gameFolderResolver(gameFolderSetting, machine),
     resolveSteamGame: steamGameResolver(machine, depotDownloadsSetting),
-    resolveFolders,
     // What the settings resolve is what the watch follows.
     folders: async () => {
-      // MO2 takes each setting a missing ModOrganizer.ini holds as unset.
-      const iniText = await readOrAbsent(() => textByStamp(settingsFile(instanceRoot)), '');
-      if (kept?.iniText !== iniText) kept = { iniText, folders: foldersNamed(resolveFolders, instanceRoot, iniText) };
-      resolved = await kept.folders;
-      watch.followInstanceFolders(resolved);
-      return resolved;
+      const iniText = await textByStamp(settingsFile(instanceRoot));
+      const folders = await foldersThere(await placed(iniText), downloads(iniText));
+      watch.followInstanceFolders(folders);
+      return folders;
     },
-    resolvedFolders: () => resolved,
     resolveMyGames: myGamesResolver(instanceRoot, machine),
     watch,
     repository,

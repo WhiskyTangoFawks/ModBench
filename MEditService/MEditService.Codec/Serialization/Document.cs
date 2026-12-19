@@ -62,7 +62,7 @@ public sealed class Document
         At(path) is { ValueKind: JsonValueKind.String } value ? DocumentNodes.StringValueOf(value) : null;
 
     /// <summary>The text of the translated string at <paramref name="path"/> that <paramref name="language"/> shows: its one
-    /// value, else its entry for the language, the empty text where it holds none at all; null where the language has none.</summary>
+    /// value, else the language's entry, the empty text where it holds none; null where the language has none.</summary>
     public string? TranslatedTextAt(Language language, params ReadOnlySpan<string> path) =>
         At(path) is { ValueKind: JsonValueKind.Object } translated && JsonObject.Create(translated) is { } node
             ? TranslatedStringValues.TextIn(node, language)

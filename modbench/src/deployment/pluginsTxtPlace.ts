@@ -27,8 +27,8 @@ async function filesIn(folder: string): Promise<string[]> {
   });
 }
 
-/** Where the game reads plugins.txt: the folder of the edition the deployment folder holds, on Windows in the local application
- *  data, on Linux in the prefix of the non-Steam game in Steam, found by `prefixOf`, that runs a program in the deployment folder. */
+/** Where the game reads plugins.txt: the folder of the deployment folder's edition, in the local application data on
+ *  Windows, on Linux in the prefix `prefixOf` finds of the non-Steam game running a program in the deployment folder. */
 export function pluginsTxtPlace(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, prefixOf: PrefixOf): PluginsTxtPlace {
   return async (release, deploymentFolder) => {
     const lists = archiveListsOf(release);

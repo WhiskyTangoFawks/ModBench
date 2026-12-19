@@ -20,6 +20,7 @@ public sealed class JsonOffPublicSurfaceScanTests
         "MEditService.Codec.Schema.DocumentNodes.VariantFor",
         "MEditService.Codec.Schema.ElementKey.Of",
         "MEditService.Codec.Schema.ElementKey.SortKeyOf",
+        "MEditService.Codec.Serialization.TranslatedStringValues.HoldsStringWithNoText",
     ];
 
     [Fact]

@@ -58,7 +58,7 @@ export interface DeploymentRecord {
 // Windows matches a path without case.
 const keyOf = (folder: string): string => (process.platform === 'win32' ? resolve(folder).toLowerCase() : resolve(folder));
 
-/** The file in `storage` that records what deploy wrote to `folder`. */
+// The file in `storage` that records what deploy wrote to `folder`.
 const recordFileOf = (storage: string, folder: string): string => join(storage, `${createHash('sha256').update(keyOf(folder)).digest('hex')}.json`);
 
 /** The record of each deployment folder, one file each in `storage`, so two windows deploying to two folders never write one file. */

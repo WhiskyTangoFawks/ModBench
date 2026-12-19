@@ -178,8 +178,7 @@ internal sealed class ConflictClassifier(ILogger logger)
         HashSet<string>? unheldColumns = null)
     {
         // A shadowed column shows its value and takes no part in the comparison. An unheld one compares
-        // unlike any value, the default included. One whose strings file is missing reads its strings with no
-        // text, which is unknown, so it compares unlike any other column's.
+        // unlike any value, the default included, as does a string with no text whose strings file is missing.
         object? Taken(string column, object? value)
         {
             if (ctx.ShadowedColumns.Contains(column)) return null;
