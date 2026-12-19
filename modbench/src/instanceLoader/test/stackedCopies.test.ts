@@ -5,9 +5,10 @@ import { fileIn } from '../../test/support/fakeInstanceAdapter';
 import { byPath, indexOver, listing, modPath } from './filesScene';
 import { mod } from './instanceScene';
 
+const FILE = 'meshes/shared.nif';
+const archive = (name: string, archiveName: string, files: string[] | undefined) => ({ origin: modOrigin(name), archive: modPath(name, archiveName), files });
+
 describe('the copies of each file, stacked as the game stacks them', () => {
-  const FILE = 'meshes/shared.nif';
-  const archive = (name: string, archiveName: string, files: string[] | undefined) => ({ origin: modOrigin(name), archive: modPath(name, archiveName), files });
   const loose = (name: string) => ({ origin: modOrigin(name), at: { kind: 'loose', path: modPath(name, FILE) } });
   const archived = (name: string, archiveName: string) =>
     ({ origin: modOrigin(name), at: { kind: 'archived', gameRelease: 'Fallout4', archive: modPath(name, archiveName), file: FILE } });
@@ -47,7 +48,7 @@ describe('the copies of each file, stacked as the game stacks them', () => {
   });
 
   it('holds no copy of an archive the game does not load, which gives the game no file', () => {
-    const stack = stacked({ A: ['A.ba2'] }, []);
+    const stack = stacked({ A: ['A.ba2'], B: ['A.ba2'] }, []);
 
     expect([...stack]).toEqual([]);
   });
@@ -141,15 +142,13 @@ describe('how an origin\'s copies stand against the others\' (mods.md, Indicator
   const everyPath = (stack: ReturnType<ReturnType<typeof stackReusing>>): string[] => [...stack].map(({ relativePath }) => relativePath);
 
   it('is Redundant for a mod whose loaded archive loses every file it holds', () => {
-    const FILE = 'meshes/shared.nif';
     const index = indexOver([mod('A'), mod('B')], { A: ['A.ba2', FILE], B: ['B.ba2'] });
-    const stack = stackReusing()(index, [{ origin: modOrigin('B'), archive: modPath('B', 'B.ba2'), files: [FILE] }], 'Fallout4');
+    const stack = stackReusing()(index, [archive('B', 'B.ba2', [FILE])], 'Fallout4');
 
     expect([copyStandingOf(stack, modOrigin('A'), everyPath(stack)).redundant, copyStandingOf(stack, modOrigin('B'), everyPath(stack)).redundant]).toEqual([false, true]);
   });
 
   it('is Redundant for a mod whose every other file loses, an archive the game does not load keeping it from nothing', () => {
-    const FILE = 'meshes/shared.nif';
     const index = indexOver([mod('A'), mod('B')], { A: ['A.ba2', FILE], B: [FILE, 'B.ba2'] });
     const stack = stackReusing()(index, [], 'Fallout4');
 
@@ -157,12 +156,18 @@ describe('how an origin\'s copies stand against the others\' (mods.md, Indicator
   });
 
   it('is Redundant for a mod whose archive loses its name to another mod\'s, and not for one that wins a file too', () => {
-    const FILE = 'meshes/shared.nif';
-    const index = indexOver([mod('Winner'), mod('Loser'), mod('Mixed')], { Winner: ['Shared.ba2'], Loser: ['Shared.ba2'], Mixed: ['Shared.ba2', FILE] });
-    const stack = stackReusing()(index, [{ origin: modOrigin('Winner'), archive: modPath('Winner', 'Shared.ba2'), files: [FILE] }], 'Fallout4');
+    const index = indexOver([mod('Winner'), mod('Loser'), mod('Mixed')], { Winner: ['Shared.ba2'], Loser: ['Shared.ba2'], Mixed: ['Shared.ba2', 'own.nif'] });
+    const stack = stackReusing()(index, [archive('Winner', 'Shared.ba2', [FILE])], 'Fallout4');
     const of = (name: string) => copyStandingOf(stack, modOrigin(name), everyPath(stack));
 
     expect([of('Loser').redundant, of('Mixed').redundant, of('Mixed').overwrittenLooseFiles]).toEqual([true, false, true]);
+  });
+
+  it('is Redundant for a mod whose archive wins its name and loses every file it holds', () => {
+    const index = indexOver([mod('Loose'), mod('Winner'), mod('Loser')], { Loose: [FILE], Winner: ['Shared.ba2'], Loser: ['Shared.ba2'] });
+    const stack = stackReusing()(index, [archive('Winner', 'Shared.ba2', [FILE])], 'Fallout4');
+
+    expect(copyStandingOf(stack, modOrigin('Winner'), everyPath(stack)).redundant).toBe(true);
   });
 
   type Kind = 'loose' | 'archived';
