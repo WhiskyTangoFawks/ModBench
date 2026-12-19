@@ -599,29 +599,13 @@ describe('the MO2 Instance adapter', () => {
     });
 
     it.each([
-      ['fallout4_default.INI', true],
-      ['Fallout4Prefs.ini', false],
-    ])('follows the release\'s default INI at the game folder\'s root, in any case, once read: %s heard %s', async (name, heard) => {
-      const game = await mkdtemp(join(tmpdir(), 'mo2-instance-watch-archives-'));
-      try {
-        await mkdir(join(game, 'Data'));
-        const watched = adapterOver(root, { gameFolderSettingValue: game });
-        watched.subscribe(() => undefined);
-
-        await watched.reading();
-
-        expect(fire(game, name)).toBe(heard);
-      } finally {
-        await rm(game, { recursive: true, force: true });
-      }
-    });
-
-    it.each([
-      ['galaxy64.DLL', true],
-      ['EOSSDK-Win64-Shipping.dll', true],
-      ['SkyrimSE.exe.bak', false],
-    ])('follows the files that mark the release\'s edition at the game folder\'s root, in any case, once read: %s heard %s', async (name, heard) => {
-      const [game, instance] = [await mkdtemp(join(tmpdir(), 'mo2-instance-watch-edition-')), await instanceOnDisk({ [INI]: settingsNaming('Skyrim Special Edition') })];
+      ['Fallout 4', 'fallout4_default.INI', true],
+      ['Fallout 4', 'Fallout4Prefs.ini', false],
+      ['Fallout 4', 'Galaxy64.dll', false],
+      ['Skyrim Special Edition', 'galaxy64.DLL', true],
+      ['Skyrim Special Edition', 'EOSSDK-Win64-Shipping.dll', true],
+    ])('follows, once read, the release\'s default INI and the files that mark its edition at the game folder\'s root, in any case: %s, %s heard %s', async (gameName, name, heard) => {
+      const [game, instance] = [await mkdtemp(join(tmpdir(), 'mo2-instance-watch-archives-')), await instanceOnDisk({ [INI]: settingsNaming(gameName) })];
       try {
         await mkdir(join(game, 'Data'));
         const watched = adapterOver(instance, { gameFolderSettingValue: game });

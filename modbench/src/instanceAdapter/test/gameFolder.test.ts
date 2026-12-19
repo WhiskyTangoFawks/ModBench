@@ -819,10 +819,12 @@ describe('the My Games folder whose INIs list the archives of a profile that kee
 
     it('is the folder of the edition whose marker the game folder holds, read again once a change names the marker', async () => {
       const documents = join(base, 'Documents');
-      for (const [edition, archive] of [['Skyrim Special Edition', 'Steam.bsa'], ['Skyrim Special Edition GOG', 'GOG.bsa']] as const) {
+      const skyrimIniIn = async (edition: string, archive: string): Promise<void> => {
         await mkdir(join(documents, 'My Games', edition), { recursive: true });
         await writeFile(join(documents, 'My Games', edition, 'Skyrim.ini'), `[Archive]\nsResourceArchiveList=${archive}\n`);
-      }
+      };
+      await skyrimIniIn('Skyrim Special Edition', 'Steam.bsa');
+      await skyrimIniIn('Skyrim Special Edition GOG', 'GOG.bsa');
       const adapter = adapterOver(await instanceAt(join(base, 'MO2'), 'Skyrim Special Edition'), {
         gameFolderSettingValue: game, machine: onWindows(() => Promise.resolve(documents)),
       });
