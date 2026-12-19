@@ -195,7 +195,7 @@ describe('the MO2 Instance adapter', () => {
       expect(seen).toEqual([((await adapter.reading()).pluginOrder).map((p) => p.name)]);
     });
 
-    it('decides each change from the order the change before it left, the one made first though it reads the settings last', async () => {
+    it('decides each change from the order the change before it left, not an order read before queueing behind one in flight', async () => {
       const seenBySecond: string[][] = [];
       await adapter.reading();
       vi.mocked(stat).mockImplementation(firstStatAnsweredLast(join(root, 'ModOrganizer.ini'), actualStat));
