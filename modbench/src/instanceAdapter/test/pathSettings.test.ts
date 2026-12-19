@@ -217,16 +217,35 @@ describe('the folders MO2\'s path settings name', () => {
     expect(heard).toEqual([join(elsewhere, name)]);
   });
 
-  it('hears the folder base_directory names vanish, by its own path, where the folders sit in it by their own names', async () => {
-    const { root, elsewhere } = await instanceWith(async (moved) => {
-      await placedAt(moved.root, (name) => join(moved.elsewhere, name));
-      return [`base_directory=${qSettingsPath(moved.elsewhere)}`];
+  type Parented = (moved: Moved) => Promise<{ readonly lines: readonly string[]; readonly parent: string }>;
+
+  it.each<[string, Parented]>([
+    ['%BASE_DIR% in its setting', async ({ root }) => {
+      await mkdir(join(root, 'Mine'));
+      await rename(join(root, 'mods'), join(root, 'Mine', 'mods'));
+      return { lines: ['mod_directory=%BASE_DIR%/Mine/mods'], parent: join(root, 'Mine') };
+    }],
+    ['an absolute path outside the instance', async ({ root, elsewhere }) => {
+      await mkdir(join(elsewhere, 'Mine'));
+      await rename(join(root, 'mods'), join(elsewhere, 'Mine', 'mods'));
+      return { lines: [`mod_directory=${qSettingsPath(join(elsewhere, 'Mine', 'mods'))}`], parent: join(elsewhere, 'Mine') };
+    }],
+    ['base_directory, the folder in it by its own name', async ({ root, elsewhere }) => {
+      await placedAt(root, (name) => join(elsewhere, 'Base', name));
+      return { lines: [`base_directory=${qSettingsPath(join(elsewhere, 'Base'))}`], parent: join(elsewhere, 'Base') };
+    }],
+  ])('hears the folder above a folder placed by %s vanish, by its own path', async (_case, parented) => {
+    let parent = '';
+    const { root } = await instanceWith(async (moved) => {
+      const placed = await parented(moved);
+      parent = placed.parent;
+      return placed.lines;
     });
     const heard = await heardFrom(root);
 
-    vanished(elsewhere);
+    vanished(parent);
 
-    expect(heard).toEqual([elsewhere]);
+    expect(heard).toEqual([parent]);
   });
 
   it('makes a mod folder in, and renames a profile within, the folders the settings name', async () => {

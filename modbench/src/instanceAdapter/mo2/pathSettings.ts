@@ -1,7 +1,7 @@
 // Where MO2 keeps this instance's folders: each path setting resolved as MO2's PathSettings resolves
 // it (settings.cpp:1667-1736), `%BASE_DIR%` included, even outside the instance.
 
-import { dirname, isAbsolute, join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { pathSettingKey, readPathSetting, type PathSetting } from './codecs/modOrganizerIni';
 import { byFolder, defaultFolderName, defaultFolders, type Mo2Folder } from './layout';
 import { normalizeGamePath, winePrefixDetectorFor } from '../gameFolder/gameFolderResolver';
@@ -64,8 +64,8 @@ export async function foldersPlaced(machine: Machine, instanceRoot: string, iniT
 }
 
 /** Where `iniText` puts the downloads folder. Rejects with why where it has no place. */
-export const downloadsPlaced = async (machine: Machine, instanceRoot: string, iniText: string): Promise<string> =>
-  (await placementsIn(machine, instanceRoot, iniText).downloads()).path;
+export const downloadsPlaced = (machine: Machine, instanceRoot: string, iniText: string): Promise<Placed> =>
+  placementsIn(machine, instanceRoot, iniText).downloads();
 
 /** The folders MO2 keeps a mod's files, the profiles, the game's run-time output and the downloaded files in. */
 export interface Mo2Folders {
@@ -74,8 +74,8 @@ export interface Mo2Folders {
   readonly overwrite: string;
   /** Unresolved with why: a downloads folder alone that cannot be resolved fails no read. */
   readonly downloads: FolderResolution;
-  /** The folder `base_directory` names, where it holds one of these by its default name. */
-  readonly base: string | undefined;
+  /** Each of these a setting places. */
+  readonly named: readonly string[];
 }
 
 // A folder a setting names that is not there, as on a drive not mounted, has no place: a sync would write a profile against it.
@@ -84,10 +84,11 @@ const missing = async ({ path, namedBy }: Placed): Promise<string | undefined> =
 
 /** The folders `placed` and `downloads` put, rejecting with why where a mods or profiles folder a setting names is not
  *  there now. */
-export async function foldersThere({ mods, profiles, overwrite }: FoldersPlaced, downloads: Promise<string>): Promise<Mo2Folders> {
-  const downloadsResolved = downloads.then((path): FolderResolution => ({ kind: 'resolved', path }), (err: unknown): FolderResolution => ({ kind: 'unresolved', reason: errorMessage(err) }));
+export async function foldersThere({ mods, profiles, overwrite }: FoldersPlaced, downloads: Promise<Placed>): Promise<Mo2Folders> {
+  const downloadsResolved = downloads.then(({ path }): FolderResolution => ({ kind: 'resolved', path }), (err: unknown): FolderResolution => ({ kind: 'unresolved', reason: errorMessage(err) }));
   const reasons = (await Promise.all([missing(mods), missing(profiles)])).filter((reason) => reason !== undefined);
   if (reasons.length > 0) throw new Error(reasons.join('; '));
-  const inBase = [mods, profiles, overwrite].find(({ namedBy }) => namedBy === pathSettingKey('base'));
-  return { mods: mods.path, profiles: profiles.path, overwrite: overwrite.path, downloads: await downloadsResolved, base: inBase === undefined ? undefined : dirname(inBase.path) };
+  const all = [mods, profiles, overwrite, await downloads.catch(() => undefined)];
+  const named = all.flatMap((folder) => (folder?.namedBy === undefined ? [] : [folder.path]));
+  return { mods: mods.path, profiles: profiles.path, overwrite: overwrite.path, downloads: await downloadsResolved, named };
 }
