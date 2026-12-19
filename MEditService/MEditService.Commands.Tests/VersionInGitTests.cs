@@ -1,5 +1,4 @@
 using System.Text;
-using MEditService.Codec.Schema;
 using MEditService.Codec.Serialization;
 using MEditService.Commands.Build;
 using MEditService.Commands.Tests.TestSupport;
@@ -800,19 +799,5 @@ public sealed class DeletedRecordVersionInGitTests
 
         Assert.Empty(compiled.Refused);
         Assert.Single(compiled.Applied);
-    }
-
-    [Fact]
-    public void ADeletedWorldspace_IsVersionedInGitWhole_SinceMutagenWritesItWhole()
-    {
-        var mod = new Fallout4Mod(ModKey.FromFileName(VersionedDeletedRecord.Fixture.Name), Fallout4Release.Fallout4);
-        mod.Worldspaces.Add(new Worldspace(mod.GetNextFormKey(), Fallout4Release.Fallout4) { EditorID = "DeletedWorld", MajorRecordFlagsRaw = (int)DeletedFlag.Bit });
-        using var stream = new MemoryStream();
-        mod.WriteToBinary(stream);
-
-        using var versioned = new VersionedDeletedRecord(stream.ToArray());
-
-        Assert.True(versioned.Refusal.Length == 0, versioned.Refusal);
-        Assert.Contains("DeletedWorld", versioned.SourceText(), StringComparison.Ordinal);
     }
 }

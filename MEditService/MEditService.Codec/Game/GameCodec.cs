@@ -120,7 +120,7 @@ internal sealed class GameCodec : IGameCodec
                 ZeroTopicGroupFields(topic);
                 break;
         }
-        Records.ForEach(copy, record => EmptyIfDeleted((IMajorRecord)record));
+        MajorRecords.ForEach(copy, node => EmptyIfDeleted((IMajorRecord)node));
         GameSpecifics.Normalize(copy);
         return copy;
     }
@@ -130,11 +130,9 @@ internal sealed class GameCodec : IGameCodec
     private static bool HoldsADeletedRecord(IMajorRecordGetter record) =>
         (record.MajorRecordFlagsRaw & DeletedFlag.Bit) != 0 || ContainerChildFields.EnumerateChildren(record).Any(child => HoldsADeletedRecord(child.Child));
 
-    private static readonly RecordGraph Records = new(typeof(IMajorRecordGetter).IsAssignableFrom);
+    private static readonly RecordGraph MajorRecords = new(typeof(IMajorRecordGetter).IsAssignableFrom);
 
-    // Mutagen writes a deleted record as its header alone, and a container's children after it. A worldspace is the
-    // exception: WriteWorldspacesParallel skips WriteMajorRecord's deleted return. Compressed goes with the fields, as
-    // a delete clears it.
+    // A worldspace's writer, WriteWorldspacesParallel, skips WriteMajorRecord's deleted return.
     public void EmptyIfDeleted(IMajorRecord record)
     {
         if ((record.MajorRecordFlagsRaw & DeletedFlag.Bit) == 0 || record is IWorldspaceGetter) return;
