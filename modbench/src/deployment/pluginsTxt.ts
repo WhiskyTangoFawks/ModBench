@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { errorMessage } from '../ports/errorMessage';
-import { PLUGINS_FILE_NAME } from '../loadOrderFileCodec/pluginsText';
+import { PLUGINS_FILE_NAME, pluginsBytesOf, pluginsTextFrom } from '../loadOrderFileCodec/pluginsText';
 import { ASIDE, fileIdAt, linkedFree, moved, namesIn, removeFolders, removedAll, setAside, unlinkedIfThere, type Step } from './changes';
 import type { WrittenPluginsTxt } from './record';
 
@@ -39,7 +39,7 @@ interface Writing {
   readonly settle: () => Promise<string[]>;
 }
 
-function writing(folder: string, text: string, backup: Backup, stale: readonly string[]): Writing {
+function writing(folder: string, bytes: Uint8Array, backup: Backup, stale: readonly string[]): Writing {
   const path = join(folder, PLUGINS_FILE_NAME);
   let kept: string | undefined;
   let fileId = '';
@@ -56,7 +56,7 @@ function writing(folder: string, text: string, backup: Backup, stale: readonly s
       if (created !== undefined) await removeFolders(folder, created);
     };
     try {
-      await writeFile(temp, text);
+      await writeFile(temp, bytes);
       if (await fileIdAt(path) !== undefined) kept = await linkedFree(path, backup.nameAt);
       await rename(temp, path);
       placed = true;
@@ -108,9 +108,9 @@ async function leftoversOf(folder: string, present: string | undefined, previous
  *  instance; a file that already holds the order is left. */
 export async function pluginsTxtChange(folder: string, order: string, previous: WrittenPluginsTxt | undefined): Promise<PluginsTxtChange> {
   const path = join(folder, PLUGINS_FILE_NAME);
-  const text = MARK + order;
+  const bytes = pluginsBytesOf(MARK + order);
   const present = await fileIdAt(path);
-  const held = present === undefined ? undefined : await readFile(path, 'utf8');
+  const held = present === undefined ? undefined : pluginsTextFrom(basename(path), await readFile(path));
   const marked = held?.startsWith(MARK) === true;
   const ours = previous?.path === path ? previous : undefined;
   const { stale, recovered, placedUnrecorded } = await leftoversOf(folder, present, ours);
@@ -123,7 +123,7 @@ export async function pluginsTxtChange(folder: string, order: string, previous: 
     const written = (): WrittenPluginsTxt | undefined => (recordChanged ? recordedAs(isDeploys ? present : (ours?.fileId ?? ''), []) : ours);
     return { step: undefined, recordChanged, written, renamed: () => recovered, settle: () => removedAll(stale) };
   }
-  const write = writing(folder, text, isDeploys ? { nameAt: asideAt(path), isTheUsers: false } : { nameAt: renamedAt(path), isTheUsers: true }, stale);
+  const write = writing(folder, bytes, isDeploys ? { nameAt: asideAt(path), isTheUsers: false } : { nameAt: renamedAt(path), isTheUsers: true }, stale);
   const renamedNow = (): string[] => {
     const name = write.renamedNow();
     return name === undefined ? [] : [name];
@@ -152,7 +152,7 @@ export interface PluginsTxtPurge {
 export async function pluginsTxtPurge(previous: WrittenPluginsTxt): Promise<PluginsTxtPurge> {
   const path = previous.path;
   const present = await fileIdAt(path);
-  const marked = present !== undefined && (await readFile(path, 'utf8')).startsWith(MARK);
+  const marked = present !== undefined && pluginsTextFrom(basename(path), await readFile(path)).startsWith(MARK);
   const { stale, recovered, placedUnrecorded } = await leftoversOf(dirname(path), present, previous);
   const isDeploys = present !== undefined && (marked || previous.fileId === present || placedUnrecorded);
   const there: string[] = [];

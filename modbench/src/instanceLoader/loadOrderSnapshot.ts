@@ -30,7 +30,7 @@ export interface LoadOrderPlugin {
   /** The name's plugins.txt line index, or null when no line names it. An overridden plugin of a
    *  listed name carries the same line as the winning one. */
   line: number | null;
-  /** The line's `*` prefix; false when no line names the file. */
+  /** True for a name the game loads with no line, else the line's `*` prefix; false when no line names the file. */
   enabled: boolean;
   /** This plugin is the one the Mod override order resolves the name to — overwrite/ first, then
    *  the winning enabled mod. */
@@ -210,12 +210,15 @@ export function buildLoadOrderRows(
   runtimeOutput: readonly OriginFile[],
   gameFolder: GameFolder,
   inData: DataFolderPlugins,
+  loadedWithNoLine: readonly string[],
 ): (LoadOrderPlugin | LoadOrderPluginLine)[] {
   const { winners, byOrigin } = rootPluginsOf(index);
   // The adapter hands each name once, and the game matches a line to a file without case, so a case
   // difference must not read as "disabled".
   const lineByName = new Map(pluginOrder.map(({ name }, line) => [pluginNameKey(name), line] as const));
-  const isEnabled = (name: string): boolean => pluginOrder[lineByName.get(pluginNameKey(name)) ?? -1]?.enabled ?? false;
+  const noLine = new Set(loadedWithNoLine.map(pluginNameKey));
+  const isEnabled = (name: string): boolean =>
+    noLine.has(pluginNameKey(name)) || (pluginOrder[lineByName.get(pluginNameKey(name)) ?? -1]?.enabled ?? false);
 
   const listed = pluginOrder.flatMap(({ name }, line) => {
     const folded = foldPath(name);
