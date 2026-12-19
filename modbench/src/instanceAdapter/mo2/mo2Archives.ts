@@ -2,7 +2,7 @@
 // its own game INIs when its settings say so, and the archives and strings files of the Data folder.
 
 import { keepsOwnGameInis } from './codecs/profileSettings';
-import { archiveListsOf, pluginCompanionRule, type ArchiveLists } from '../../tables/gamePaths';
+import { archiveListsOf, myGamesFolderOf, pluginCompanionRule } from '../../tables/gamePaths';
 import { dataFolderOf } from '../gameFolder/dataFolder';
 import { ignoreSkippedLink, listEntries, parsedBy, readOrAbsent, readOrReason, type ResolvedEntry } from '../files';
 import { listOwnEntries, type IgnoredLink } from '../gameFolder/ownEntries';
@@ -46,7 +46,7 @@ async function listGameFolderArchives(dataFolder: string, gameRelease: string | 
 }
 
 async function gameInisFolder(
-  { folders, resolveMyGames, watch }: Mo2Context, profile: string, release: string, { userInis, myGamesFolder }: ArchiveLists,
+  { folders, resolveMyGames, watch }: Mo2Context, profile: string, release: string, userInis: readonly string[], myGamesFolder: string,
 ): Promise<{ folder: string | undefined; notes: string[] }> {
   const { profiles } = await folders();
   const keepsOwn = await readOrAbsent(() => keepsOwnAt(profileSettingsFile(profiles, profile)), false);
@@ -73,11 +73,15 @@ export function mo2Archives(context: Mo2Context): ArchiveReads {
       const lists = archiveListsOf(gameRelease);
       if (gameFolder.kind !== 'found' || gameRelease === undefined || lists === undefined) {
         watch.follow('defaultIni', [], '');
+        watch.follow('editionMarkers', [], '');
         watch.follow('myGamesInis', [], '');
         return { archives: [], notes: [] };
       }
       watch.follow('defaultIni', [gameFolder.root], anyCase(lists.defaultIni));
-      const { folder, notes } = await gameInisFolder(context, profile, gameRelease, lists);
+      const markers = (lists.editionFolders ?? []).map(({ marker }) => anyCase(marker));
+      watch.follow('editionMarkers', markers.length > 0 ? [gameFolder.root] : [], `{${markers.join(',')}}`);
+      const gameFolderFiles = (await readOrAbsent(() => listAnyEntries(gameFolder.root), [])).map(({ name }) => name);
+      const { folder, notes } = await gameInisFolder(context, profile, gameRelease, lists.userInis, myGamesFolderOf(lists, gameFolderFiles));
       const own = folder === undefined ? [] : lists.userInis.map((name) => fileNamedIn(folder, name, listAnyEntries));
       const files = await Promise.all([fileNamedIn(gameFolder.root, lists.defaultIni, (root) => listOwnEntries(root, ignoredLink)), ...own]);
       return { archives: archivesListedIn((await Promise.all(files.map(archiveKeysOf))).flat(), lists), notes };
