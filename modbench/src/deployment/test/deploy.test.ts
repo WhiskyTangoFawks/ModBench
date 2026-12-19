@@ -181,8 +181,7 @@ describe('what deploy wrote', () => {
   it('is kept for each deployment folder apart, when two windows deploy to two at once too', async () => {
     const other = join(scene.root, 'other');
     await mkdir(other);
-    const files = [await modFile('Mod', 'a.esp'), await modFile('Mod', 'b.esp')];
-    await Promise.all([deploy(files), deploy(files, other)]);
+    await Promise.all([deploy([await modFile('Mod', 'a.esp')]), deploy([await modFile('Mod', 'b.esp')], other)]);
 
     await Promise.all([purge(), purge(other)]);
 
