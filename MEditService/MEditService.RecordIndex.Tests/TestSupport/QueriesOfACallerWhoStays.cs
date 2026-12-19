@@ -116,8 +116,9 @@ internal static class QueriesOfACallerWhoStays
     internal static Answer<SelectedRows, IndexRefused> SelectRows(this IQueries queries, string sql, IReadOnlyList<PluginAddress>? active = null) =>
         queries.SelectRows(sql, active, CancellationToken.None);
 
-    internal static Answer<IReadOnlyList<NamedObject>, IndexRefused> ResolveNames(this IQueries queries, IReadOnlyList<NameQuery> names) =>
-        queries.ResolveNames(names, CancellationToken.None);
+    internal static Answer<IReadOnlyList<NamedObject>, IndexRefused> ResolveNames(
+        this IQueries queries, IReadOnlyList<NameQuery> names, IReadOnlyList<PluginAddress>? active = null) =>
+        queries.ResolveNames(names, active, CancellationToken.None);
 
     internal static Answer<RecordFilter?, IndexRefused> GetFilter(this IQueries queries) =>
         queries.GetFilter(CancellationToken.None);

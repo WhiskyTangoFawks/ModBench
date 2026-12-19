@@ -205,8 +205,9 @@ internal sealed class RelationReads(
     }
 
     /// <summary>The records a name can mean: the one whose FormKey it is, and every one whose winning copy's
-    /// EditorID it is, whatever the case. A record no active plugin holds is read from its first copy.</summary>
-    public IReadOnlyList<(string FormKey, string? EditorId)> RecordsNamed(string name)
+    /// EditorID it is, whatever the case. A record no active plugin holds is read from its first copy. Given a build's
+    /// <paramref name="active"/> plugins, the winner is the build's.</summary>
+    public IReadOnlyList<(string FormKey, string? EditorId)> RecordsNamed(string name, IReadOnlyList<PluginAddress>? active)
     {
         using var context = OpenRead();
         var formKey = CanonicalFormKey.Of(name);
@@ -216,9 +217,10 @@ internal sealed class RelationReads(
         if (candidates.Count == 0) return [];
         // Keys as parameters narrow the scan beneath the view's joins, where a subquery would not.
         var keys = string.Join(", ", candidates.Select((_, i) => $"${i + 3}"));
+        var records = active is null ? TableDdlBuilder.PluginRecordsView : $"{TableDdlBuilder.ViewsOn(context, active)}.records";
         return context.Rows($"""
             SELECT form_key, editor_id FROM (
-                SELECT form_key, editor_id FROM {TableDdlBuilder.PluginRecordsView}
+                SELECT form_key, editor_id FROM {records}
                 WHERE form_key IN ({keys})
                 QUALIFY row_number() OVER (PARTITION BY form_key ORDER BY is_winner DESC, plugin, origin) = 1)
             WHERE {named}

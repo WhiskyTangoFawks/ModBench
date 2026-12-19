@@ -119,6 +119,8 @@ public interface IQueries
     // `active`: as GetCopyStates.
     Answer<SelectedRows, IndexRefused> SelectRows(string sql, IReadOnlyList<PluginAddress>? active, CancellationToken cancel);
     // One object per name, in order; refused whole when any name means nothing or more than one thing.
-    Answer<IReadOnlyList<NamedObject>, IndexRefused> ResolveNames(IReadOnlyList<NameQuery> names, CancellationToken cancel);
+    // `active`: as GetCopyStates; a build's plugins are the only ones a name can mean.
+    Answer<IReadOnlyList<NamedObject>, IndexRefused> ResolveNames(
+        IReadOnlyList<NameQuery> names, IReadOnlyList<PluginAddress>? active, CancellationToken cancel);
     StoreRebuildRefused? RebuildStore(GameRelease gameRelease, string instanceRoot);
 }
