@@ -229,6 +229,7 @@ export class FactsOfReading {
       holdsRepository: reading.holdsRepository,
       repositorySetUp: reading.repositorySetUp,
       profiles: reading.profiles,
+      modOrderFiles: reading.modOrderFiles,
       files: index.files,
       filesByMod: index.filesByMod,
       foldersByMod: index.foldersByMod,

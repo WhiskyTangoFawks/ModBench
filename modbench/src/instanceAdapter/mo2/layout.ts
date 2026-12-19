@@ -38,9 +38,6 @@ export const byFolder = <T>(answer: (folder: Mo2Folder) => T): Record<Mo2Folder,
 /** Where each folder is when no path setting is set; the instance repository holds mods and profiles only there. */
 export const defaultFolders = (instanceRoot: string): Record<Mo2Folder, string> => byFolder((folder) => join(instanceRoot, DEFAULT_FOLDER_NAMES[folder]));
 
-/** The folder the instance repository holds mods in, wherever MO2's settings put the mods. */
-export const heldModsDir = (instanceRoot: string): string => join(instanceRoot, MODS);
-
 export const profileDir = (profilesFolder: string, profile: string): string => join(profilesFolder, profile);
 
 export const modDir = (modsFolder: string, modName: string): string => join(modsFolder, modName);

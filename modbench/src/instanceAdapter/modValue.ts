@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { errorMessage } from '../ports/errorMessage';
 import type { FolderFile, FolderValue, PackagesAsked, RepositoryPin, StatusValues } from '../repositoriesLib/statusValues';
 import { ownPathOf } from './excludedPaths';
+import { dotGitOf } from './repositoriesLeftOut';
 import type { FileRead, InstallationFile, InstanceAdapter } from './instanceAdapter';
 
 type ValuesRead = Extract<StatusValues, { kind: 'read' }>;
@@ -25,13 +26,11 @@ export async function folderValueOver(reads: FolderReads, folder: string): Promi
   return { files, exclude: [...exclude], ignoresCase: cased !== undefined && (await reads.fileStamp(join(folder, otherCase(cased)))).kind === 'read' };
 }
 
-const isGitsOwn = (path: string): boolean => path === '.git' || path.startsWith('.git/');
-
 /** A folder's files that git does not hold, by their own paths: its manifest names those and no others
  *  (instance-repository.md, The manifest, story 5). */
 export async function unheldFolderValueOver(reads: FolderReads, heldByGit: readonly string[], folder: string): Promise<FolderValue> {
   const held = new Set(heldByGit);
-  const filesIn = async (at: string): Promise<readonly string[]> => (await reads.filesIn(at)).filter((path) => !isGitsOwn(path) && !held.has(path));
+  const filesIn = async (at: string): Promise<readonly string[]> => (await reads.filesIn(at)).filter((path) => dotGitOf(path) === undefined && !held.has(path));
   return folderValueOver({ ...reads, filesIn }, folder);
 }
 

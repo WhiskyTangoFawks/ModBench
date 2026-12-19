@@ -440,7 +440,7 @@ describe('the MO2 Instance adapter', () => {
       it('answers unreadable, naming the downloaded file and why, when the downloads folder cannot be resolved', async () => {
         await rm(join(root, INI));
 
-        const answer = await adapter.installationFile('Unofficial Fallout 4 Patch');
+        const answer = await adapter.installationFile('Unofficial Fallout 4 Patch', join(root, 'mods', 'Unofficial Fallout 4 Patch'));
 
         const { reason } = expectKind(answer, 'unreadable');
         expect(reason).toContain(DOWNLOADED_FILE);

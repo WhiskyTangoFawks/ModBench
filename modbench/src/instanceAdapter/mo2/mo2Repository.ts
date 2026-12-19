@@ -5,7 +5,7 @@ import { commitFolder } from '../commitFolder';
 import { exists, existsByStamp, get, GIT_DIR, ignoreSkippedLink, isRepository, listDirByStamp, listFolders, readOrAbsent, listEntries, putIfChanged, remove } from '../files';
 import { isBareName, type InstanceAdapter } from '../instanceAdapter';
 import {
-  defaultFolders, hashIndexDir, heldModsDir, ignoreListFile, isManifestPath, recordIndexDir,
+  defaultFolders, hashIndexDir, ignoreListFile, isManifestPath, recordIndexDir,
   sortingRuleFilePaths, sourceRootDir, submodulesFile, whitelistIgnoreList, withHeldWholeLines, withSourceModLines,
 } from './layout';
 import type { ConfigurationFile, ManagerAdapter } from '../publisher';
@@ -73,9 +73,9 @@ export function mo2Repository(context: Mo2Context, publisherFile: ConfigurationF
     },
 
     async filesKept() {
-      const mods = await readOrAbsent(() => listFolders(heldModsDir(instanceRoot), ignoreSkippedLink, listDirByStamp), []);
+      const mods = await readOrAbsent(() => listFolders(defaultFolders(instanceRoot).mods, ignoreSkippedLink, listDirByStamp), []);
       const inFolders = await Promise.all(mods.map(async (mod) => {
-        const folder = join(heldModsDir(instanceRoot), mod);
+        const folder = join(defaultFolders(instanceRoot).mods, mod);
         return (await listEntries(folder, ignoreSkippedLink, listDirByStamp)).map(({ name }) => join(folder, name)).filter((path) => isManifestPath(instanceRoot, path));
       }));
       const fixed = [
@@ -90,10 +90,10 @@ export function mo2Repository(context: Mo2Context, publisherFile: ConfigurationF
     },
 
     writeHeldWholeLines: (modFolders, held) =>
-      folderLinesWritten(instanceRoot, heldModsDir(instanceRoot), modFolders, 'mod folders held whole', (list, names) => withHeldWholeLines(list, names, held)),
+      folderLinesWritten(instanceRoot, defaultFolders(instanceRoot).mods, modFolders, 'mod folders held whole', (list, names) => withHeldWholeLines(list, names, held)),
 
     commitFolder: async (folder, message) => {
-      const names = namesIn(heldModsDir(instanceRoot), [folder]);
+      const names = namesIn(defaultFolders(instanceRoot).mods, [folder]);
       await commitFolder(instanceRoot, folder, message, (list) => {
         const lines = withHeldWholeLines(list, names, true);
         if (lines === undefined) throw new Error('the .gitignore HEAD holds has a marker of the mod folders held whole with no match, so the lines that let the folder in cannot be committed');
@@ -104,8 +104,7 @@ export function mo2Repository(context: Mo2Context, publisherFile: ConfigurationF
 }
 
 /** Shows, while the instance holds a repository, each folder of mods or profiles MO2's settings put where the whitelist
- *  holds none of its files, as a problem on that folder (instance-repository.md, Status, story 2). Run on each reading of
- *  the instance. */
+ *  holds none of its files as a problem on it (instance-repository.md, Status, story 2). Run on each reading. */
 export function foldersUnheldShown(context: Mo2Context, problems: FileProblems): () => Promise<void> {
   let shown: ReadonlyMap<string, string> = new Map();
   return async () => {

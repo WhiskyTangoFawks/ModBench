@@ -178,8 +178,7 @@ internal sealed class ConflictClassifier(ILogger logger)
         HashSet<string>? unheldColumns = null)
     {
         // A shadowed column shows its value and takes no part in the comparison. An unheld one compares
-        // unlike any value, the default included. One whose strings file is missing reads its strings with no
-        // text, which is unknown, so it compares unlike any other column's.
+        // unlike any value, the default included, as does a string with no text whose strings file is missing.
         object? Taken(string column, object? value)
         {
             if (ctx.ShadowedColumns.Contains(column)) return null;
@@ -187,7 +186,7 @@ internal sealed class ConflictClassifier(ILogger logger)
             return HoldsUnknownText(column, value) ? new object() : value;
         }
         bool HoldsUnknownText(string column, object? value) =>
-            ctx.MissingStringsFiles.ContainsKey(column) && value is JsonElement held && TranslatedStringValues.HoldsStringWithNoText(held, shapes[column]);
+            ctx.MissingStringsFiles.ContainsKey(column) && TranslatedStringValues.HoldsStringWithNoText(value, shapes[column]);
         var taking = values.ToDictionary(v => v.Key, v => Taken(v.Key, v.Value));
         var winnerColumn = ConflictRules.WinnerOf(taking, ctx.ComparedOrder, ctx.PartialFormColumns) ?? ctx.RecordWinnerColumn;
         var shape = shapes[winnerColumn];

@@ -21,6 +21,7 @@ export function instanceValueFixture(overrides: Partial<InstanceValue> = {}): In
     holdsRepository: false,
     repositorySetUp: false,
     profiles: ['Default'],
+    modOrderFiles: new Map(),
     files: new FileConflictLookup(),
     filesByMod: new Map(),
     foldersByMod: new Map(),

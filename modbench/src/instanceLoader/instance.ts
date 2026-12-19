@@ -100,6 +100,8 @@ export interface InstanceValue {
   readonly repositorySetUp: boolean;
   /** Every profile, the switch's choices. */
   readonly profiles: readonly string[];
+  /** Each profile's mod-order file, by profile name. */
+  readonly modOrderFiles: ReadonlyMap<string, string>;
   /** The winning enabled provider of every relative path, and its contenders. */
   readonly files: FileWinners;
   /** Each listed mod's own files, a disabled mod's too. */
@@ -279,6 +281,7 @@ const emptyValue = (adapter: Pick<InstanceAdapter, 'names' | 'publisherTags'>, g
   holdsRepository: false,
   repositorySetUp: false,
   profiles: [],
+  modOrderFiles: new Map(),
   files: new FileConflictLookup(),
   filesByMod: new Map(),
   foldersByMod: new Map(),

@@ -107,11 +107,11 @@ async function sortingRuleFile(path: string): Promise<SortingRuleFile> {
   }
 }
 
-async function watchedProfiles(context: Mo2Context, skippedLink: SkippedLink): Promise<string[]> {
+async function watchedProfiles(context: Mo2Context, skippedLink: SkippedLink): Promise<ReadonlyMap<string, string>> {
   const folder = (await context.folders()).profiles;
   const profiles = await readOrAbsent(() => listFolders(folder, skippedLink, listDirByStamp), []);
-  context.watch.follow('profileFolders', profiles.map((profile) => profileDir(folder, profile)), PROFILE_WATCH_PATTERN);
-  return profiles;
+  context.watch.follow('profileFiles', profiles.map((profile) => profileDir(folder, profile)), PROFILE_WATCH_PATTERN);
+  return new Map(profiles.map((profile) => [profile, modlistFile(folder, profile)]));
 }
 
 const entriesIfThere = (skippedLink: SkippedLink) => (folder: string): Promise<ResolvedEntry[]> =>
@@ -153,7 +153,7 @@ export const askedRunning = (mo2Running: () => Promise<boolean>): Promise<Manage
 );
 
 export function readingSource(context: Mo2Context, publisherFile: ConfigurationFile | undefined, deployedPath: DeployedPath): ReadingSource {
-  const { instanceRoot, resolveGameFolder, resolveFolders, watch, mo2Running } = context;
+  const { instanceRoot, resolveGameFolder, watch, mo2Running } = context;
   const originFilesOf = originFilesReader(context);
   // A change inside the Data folder names its own file, so the key sits below the folder: a change to the folder or the game folder forgets it.
   const resolvedGameFolder = keptUntilNamed(
@@ -184,7 +184,7 @@ export function readingSource(context: Mo2Context, publisherFile: ConfigurationF
           return gameFolder;
         },
         downloadedFiles: async (skippedLink: SkippedLink): Promise<DownloadedFiles> => {
-          const resolution = (await resolveFolders(instanceRoot, iniText)).downloads;
+          const resolution = (await context.folders()).downloads;
           watch.follow('downloadedFiles', resolution.kind === 'resolved' ? [resolution.path] : [], DOWNLOADS_WATCH_GLOB);
           if (resolution.kind === 'unresolved') return resolution;
           const downloadsDir = resolution.path;
@@ -244,14 +244,10 @@ const indexed = (listing: readonly ModFolder[]): ModFolders => {
 
 export function mo2Reads(
   context: Mo2Context, source: ReadingSource,
-): Pick<InstanceAdapter, 'modFolderPath' | 'modOrderFileOf' | 'foldersRefused' | 'sourceFolder' | 'fileStamp' | 'entryKey' | 'separatorGetsFolder' | 'profiles' | 'modOrder' | 'downloadedFiles' | 'downloadedFileAt' | 'sourceModFolders'> {
+): Pick<InstanceAdapter, 'modFolderPath' | 'foldersRefused' | 'sourceFolder' | 'fileStamp' | 'entryKey' | 'separatorGetsFolder' | 'profiles' | 'modOrder' | 'downloadedFiles' | 'downloadedFileAt' | 'sourceModFolders'> {
   const { instanceRoot } = context;
   const reads: ReturnType<typeof mo2Reads> = {
-    profiles: () => source.profiles(ignoreSkippedLink),
-    modOrderFileOf: (profile) => {
-      const folders = context.resolvedFolders();
-      return folders === undefined ? undefined : modlistFile(folders.profiles, profile);
-    },
+    profiles: async () => [...(await source.profiles(ignoreSkippedLink)).keys()],
     downloadedFiles: async () => (await source.settings()).downloadedFiles(ignoreSkippedLink),
     downloadedFileAt: (path) => readOrReason(async () => {
       const listed = await reads.downloadedFiles();

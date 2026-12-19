@@ -10,7 +10,7 @@ import { selectingItsRow } from './definitionShown';
 import type { Definition, Presented, Listed, References, SymbolKind } from './symbolKind';
 
 interface EntryLanguageDeps {
-  instance: { readonly value: Pick<InstanceValue, 'mods' | 'downloadedFiles' | 'profiles'> } | undefined;
+  instance: { readonly value: Pick<InstanceValue, 'mods' | 'downloadedFiles' | 'profiles' | 'modOrderFiles'> } | undefined;
   reporter: Pick<Reporter, 'shownOnSurface' | 'report'>;
   owners: readonly EntryNames[];
   /** What Mods shows of its rows; absent with no instance. */
@@ -20,8 +20,6 @@ interface EntryLanguageDeps {
   /** The tooltip of the row Downloads shows for a downloaded file; undefined where it shows none. */
   downloadedFileTooltip: (name: string) => string | undefined;
   downloadedFileRow: (name: string) => Reveal | undefined;
-  /** The file that holds the profile's mod order; undefined with no instance. */
-  modOrderFileOf: (profile: string) => string | undefined;
   /** The mod's or the separator's `rename`, with the new name an entry point supplies. */
   renameEntry: (entry: RenamableEntry, newName: string) => Promise<void>;
 }
@@ -52,7 +50,7 @@ const SHOWN: Record<EntrySymbol['kind'], { readonly kind: vscode.SymbolKind; rea
 
 /** A mod, a separator, a downloaded file and a profile as symbols: wherever an owner's file names them, and the places
  *  files name them (symbols.md). */
-export function entryLanguage({ instance, reporter, owners, rows, entryTooltip, downloadedFileTooltip, downloadedFileRow, modOrderFileOf, renameEntry }: EntryLanguageDeps) {
+export function entryLanguage({ instance, reporter, owners, rows, entryTooltip, downloadedFileTooltip, downloadedFileRow, renameEntry }: EntryLanguageDeps) {
   // A profile has no row.
   const tooltip = ({ kind, name }: EntrySymbol): string | undefined => {
     if (kind === 'downloadedFile') return downloadedFileTooltip(name);
@@ -66,7 +64,7 @@ export function entryLanguage({ instance, reporter, owners, rows, entryTooltip, 
     return value.mods.flatMap((entry) => (entry.kind === kind ? [entry.name] : []));
   };
   const ownFile = ({ kind, name }: EntrySymbol): string | undefined => {
-    if (kind === 'profile') return modOrderFileOf(name);
+    if (kind === 'profile') return instance?.value.modOrderFiles.get(name);
     const files = instance?.value.downloadedFiles;
     return kind === 'downloadedFile' && files?.kind === 'listed' ? files.rows.find((row) => row.name === name)?.path : undefined;
   };

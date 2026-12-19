@@ -383,7 +383,7 @@ describe('the MO2 adapter\'s hashes', () => {
     await writeFile(join(root, 'mods', 'Mod', 'meta.ini'), installationFileMeta(join(root, 'Mod.7z')));
     const adapter = adapterOver(root);
 
-    await adapter.installationFile('Mod');
+    await adapter.installationFile('Mod', join(root, 'mods', 'Mod'));
 
     expect(await readdir(join(root, 'hash-index'))).toEqual(['hashes.jsonl']);
   });

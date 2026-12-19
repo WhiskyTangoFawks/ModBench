@@ -34,7 +34,6 @@ import { hashIndex } from '../fileContents/hashIndex';
 import { dataFileReads } from '../gameFolder/dataFileReads';
 import { textHash } from '../fileContents/contentDigest';
 import { defaultFolders, hashIndexDir, modlistFile, settingsFile, sourceRootDir } from './layout';
-import { namedFoldersThere } from './pathSettings';
 import { MOD_META_FILE_NAME } from './codecs/metaIni';
 import { parseModlist } from './codecs/modlistText';
 import { textByStamp } from '../files';
@@ -75,22 +74,23 @@ export function mo2InstanceAdapter(options: Mo2InstanceOptions, publisherFile: C
   const { instanceRoot, installationFileReader, fileProblems, fomodEngine, deployedPath, machine, log } = options;
   const context = mo2Context(options);
   const hashes = hashIndex(hashIndexDir(instanceRoot), installationFileReader, fileProblems);
+  const { recoveredIn, ...buildFolders } = buildFoldersOn(machine, fileProblems, log, [MOD_META_FILE_NAME]);
   const source = readingSource(context, publisherFile, deployedPath);
+  // A reading first puts back what a cut-off swap set aside among the mods, in the folder it lists them in.
+  const recovering: typeof source = { ...source, modFolders: async (skippedLink) => {
+    await recoveredIn((await context.folders()).mods);
+    return source.modFolders(skippedLink);
+  } };
   const gameFolder = async (): Promise<GameFolder> => (await source.settings()).gameFolder();
   const { originHoldsFile, planRename } = mo2PluginRename(context, source);
   const showUnfiltered = unfilteredShown(context, publisherFile, fileProblems);
   const followSourceModLines = sourceModLinesFollowed(instanceRoot, fileProblems);
   const followPathTokens = pathTokensFollowed(context, gameFolder, publisherFile);
   const showFoldersUnheld = foldersUnheldShown(context, fileProblems);
-  const { recoveredIn, ...buildFolders } = buildFoldersOn(machine, fileProblems, log, [MOD_META_FILE_NAME]);
   const adapter: ManagerAdapter = {
     names: source.names,
     reading: async (reread, landed) => {
-      const reading = await readInstance(source, reread, landed, async () => {
-        const folders = await context.folders();
-        await namedFoldersThere(instanceRoot, await textByStamp(settingsFile(instanceRoot)), folders);
-        await recoveredIn(folders.mods);
-      });
+      const reading = await readInstance(recovering, reread, landed);
       await reading.trustingKept(() => Promise.all([showUnfiltered(), followPathTokens(), followSourceModLines(), showFoldersUnheld()]));
       return reading;
     },

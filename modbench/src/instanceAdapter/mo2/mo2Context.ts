@@ -4,8 +4,8 @@
 import { gameReleaseForGame, nexusDomainForMetaGame, nexusDomainsForGame, shortNameForNexusDomain, shortNameOfRelease } from '../../tables/gamePaths';
 import { readGameName } from './codecs/modOrganizerIni';
 import { entryNamed, modNameKey, OVERWRITE_DIR_NAME, separatorModName } from './codecs/modlistText';
-import type { FoldersResolver, Mo2Folders } from './pathSettings';
-import { exists, get, textByStamp, ignoreSkippedLink, listDirByStamp, listFolders, readOrAbsent, type SkippedLink } from '../files';
+import type { Mo2Folders } from './pathSettings';
+import { exists, get, ignoreSkippedLink, listDirByStamp, listFolders, readOrAbsent, type SkippedLink } from '../files';
 import { isOwnTemp } from '../../repositoriesLib/wholeWrites';
 import type { GameFolderResolver, SteamGameResolver } from '../gameFolder/gameFolderResolver';
 import type { EntryRef, ModFolder, ModFolders, ModlistEntry } from '../instanceAdapter';
@@ -19,11 +19,8 @@ export interface Mo2Context {
   readonly instanceRoot: string;
   readonly resolveGameFolder: GameFolderResolver;
   readonly resolveSteamGame: SteamGameResolver;
-  readonly resolveFolders: FoldersResolver;
-  /** The folders the settings name now, which the watch follows; rejects with why when one cannot be resolved. */
+  /** The folders the settings name now, which the watch follows; rejects as `foldersNamed` does. */
   readonly folders: () => Promise<Mo2Folders>;
-  /** The folders the settings named when last resolved; undefined before. */
-  readonly resolvedFolders: () => Mo2Folders | undefined;
   readonly resolveMyGames: MyGamesResolver;
   readonly watch: Mo2Watch;
   readonly repository: RepositoryReads;
@@ -73,10 +70,10 @@ export function modFoldersOf(all: readonly ModFolder[]): ModFolders {
 }
 
 /** The downloads folder as the settings name it now; rejects with why when it cannot be resolved. */
-export async function currentDownloadsDir({ instanceRoot, resolveFolders }: Mo2Context): Promise<string> {
-  const resolution = (await resolveFolders(instanceRoot, await textByStamp(settingsFile(instanceRoot)))).downloads;
-  if (resolution.kind === 'unresolved') throw new Error(resolution.reason);
-  return resolution.path;
+export async function currentDownloadsDir(context: Mo2Context): Promise<string> {
+  const { downloads } = await context.folders();
+  if (downloads.kind === 'unresolved') throw new Error(downloads.reason);
+  return downloads.path;
 }
 
 /** The folder a new mod of this name takes; rejects a name that gives it none. */

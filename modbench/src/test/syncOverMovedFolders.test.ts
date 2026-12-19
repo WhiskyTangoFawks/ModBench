@@ -46,7 +46,7 @@ describe('mod sync and plugin sync over the folders MO2\'s path settings name', 
     expect(await profileFiles(root)).toEqual(before);
   });
 
-  it('refuse, leaving the profile as it was, where mod_directory names a folder that is not there, though a mods/ is left', async () => {
+  it('refuse, naming the setting and the folder, and leave the profile as it was, where mod_directory names a folder that is not there, though a mods/ is left', async () => {
     const root = cloneCorpusFixture();
     const elsewhere = await mkdtemp(join(tmpdir(), 'medit-elsewhere-'));
     made.push(root, elsewhere);
@@ -58,7 +58,7 @@ describe('mod sync and plugin sync over the folders MO2\'s path settings name', 
 
     const outcomes = [await modSyncOver(adapter)(), await pluginSyncOver(adapter, NOT_INDEXED, NO_ACTIVE)()];
 
-    const refused = { applied: false, refusal: 'there is no folder for mods' };
+    const refused = { applied: false, refusal: `mod_directory names '${join(elsewhere, 'unmounted')}', which is not there` };
     expect({ outcomes, profile: await profileFiles(root) }).toEqual({ outcomes: [refused, refused], profile: before });
   });
 });

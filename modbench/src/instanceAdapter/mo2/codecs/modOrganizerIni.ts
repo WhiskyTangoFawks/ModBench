@@ -39,8 +39,6 @@ export function readPathSetting(text: string, setting: PathSetting): string | un
   return readIniValue(text, 'Settings', PATH_SETTING_KEYS[setting]) || undefined;
 }
 
-export const readDownloadDirectory = (text: string): string | undefined => readIniValue(text, 'Settings', PATH_SETTING_KEYS.downloads) || undefined;
-
 export function setSelectedProfileInText(text: string, profile: string): string {
   if (readIniValue(text, GENERAL_SECTION, SELECTED_PROFILE_KEY) === undefined) throw missingKey(SELECTED_PROFILE_KEY);
   return setIniByteArray(text, GENERAL_SECTION, SELECTED_PROFILE_KEY, profile);
