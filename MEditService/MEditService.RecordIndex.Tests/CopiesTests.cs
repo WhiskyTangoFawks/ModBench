@@ -2331,6 +2331,68 @@ public sealed class LoadOrderFormIdKeyOrderTests
     }
 }
 
+public sealed class LocalizedStringHoldingNoTextTests : IDisposable
+{
+    private const string Master = "Master.esp";
+    private const string Copy = "Copy.esp";
+    private static readonly FormKey Prompt = new(ModKey.FromFileName(Master), 0x800);
+    private static readonly TranslatedString StringIdZero = new(Language.English);
+
+    private readonly ScratchDirectory _scratch = new("medit-string-holding-no-text-");
+
+    public static TheoryData<GameRelease, string, ConflictThis> Copies => new()
+    {
+        { GameRelease.SkyrimSE, "", ConflictThis.IdenticalToMaster },
+        { GameRelease.Fallout4, "", ConflictThis.IdenticalToMaster },
+        { GameRelease.SkyrimSE, "Changed", ConflictThis.Override },
+        { GameRelease.Fallout4, "Changed", ConflictThis.Override },
+    };
+
+    [Theory]
+    [MemberData(nameof(Copies))]
+    public void ACopyNotLocalized_OfALocalizedStringWithIdZero_ComparesByText_TheEmptyText(GameRelease game, string copied, ConflictThis expected)
+    {
+        using var index = Opened(game, copied);
+
+        var compare = index.Queries.GetCompare(Prompt.ToString()).Value().Require();
+
+        Assert.Equal(expected, compare.Diffs.Single(d => d.FieldName == "Description").CellStates[Copy]);
+        Assert.Equal(expected, compare.Overrides.Single(o => o.Plugin == Copy).ConflictThis);
+    }
+
+    private OpenedIndex Opened(GameRelease game, string copied)
+    {
+        var holder = new LoadOrderHolder();
+        var index = Indexes.Open(holder);
+        index.Reconcile(holder, _scratch.Path,
+            [Entry(Holding(game, Master, localized: true, StringIdZero), 0), Entry(Holding(game, Copy, localized: false, copied), 1)],
+            game);
+        return index;
+    }
+
+    private static IModGetter Holding(GameRelease game, string plugin, bool localized, TranslatedString description)
+    {
+        if (game == GameRelease.SkyrimSE)
+        {
+            var skyrim = new Skyrim.SkyrimMod(ModKey.FromFileName(plugin), Skyrim.SkyrimRelease.SkyrimSE) { UsingLocalization = localized };
+            skyrim.Messages.Add(new Skyrim.Message(Prompt, Skyrim.SkyrimRelease.SkyrimSE) { EditorID = "Prompt", Description = description });
+            return skyrim;
+        }
+        var fallout = new Fallout4Mod(ModKey.FromFileName(plugin), Fallout4Release.Fallout4) { UsingLocalization = localized };
+        fallout.Messages.Add(new Fallout4.Message(Prompt, Fallout4Release.Fallout4) { EditorID = "Prompt", Description = description });
+        return fallout;
+    }
+
+    private LoadOrderEntry Entry(IModGetter mod, int index)
+    {
+        var path = Path.Combine(_scratch.Path, mod.ModKey.FileName);
+        mod.WriteToBinary(path);
+        return new LoadOrderEntry(mod.ModKey.FileName, path, PluginOrigin.DataDirectory, index, Enabled: true, Winning: true);
+    }
+
+    public void Dispose() => _scratch.Dispose();
+}
+
 public sealed class ManyCopyStatesMemoryTests : ManyRecordsInLittleMemory
 {
     [Theory]
