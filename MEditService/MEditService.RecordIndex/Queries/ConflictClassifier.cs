@@ -1,5 +1,6 @@
 using System.Text.Json;
 using MEditService.Codec.Schema;
+using MEditService.Codec.Serialization;
 using Microsoft.Extensions.Logging;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Strings;
@@ -161,7 +162,7 @@ internal sealed class ConflictClassifier(ILogger logger)
     private delegate IReadOnlyDictionary<string, ConflictThis> CellStatesOf(
         Dictionary<string, object?> values, IReadOnlySet<string> templatedColumns, Func<object?, object?, bool> same);
 
-    private static readonly object Unheld = new();
+    private static readonly object Incomparable = new();
 
     // One node of the diff tree, at whatever depth the walk reached it. absentMeansDefault is false
     // for an array element, which the codec never omits for equalling its default.
@@ -177,11 +178,15 @@ internal sealed class ConflictClassifier(ILogger logger)
         HashSet<string>? unheldColumns = null)
     {
         // A shadowed column shows its value and takes no part in the comparison. An unheld one compares
-        // unlike any value, the default included.
+        // unlike any value, the default included, and so does one whose strings file is missing where it reads a
+        // string with no text: that text is unknown, where a string with no text is otherwise the empty text.
         object? Taken(string column, object? value)
         {
             if (ctx.ShadowedColumns.Contains(column)) return null;
-            return unheldColumns?.Contains(column) == true ? Unheld : value;
+            return unheldColumns?.Contains(column) == true
+                || (ctx.MissingStringsFiles.ContainsKey(column) && value is JsonElement held && TranslatedStringValues.HoldsStringWithNoText(held, shapes[column]))
+                ? Incomparable
+                : value;
         }
         var taking = values.ToDictionary(v => v.Key, v => Taken(v.Key, v.Value));
         var winnerColumn = ConflictRules.WinnerOf(taking, ctx.ComparedOrder, ctx.PartialFormColumns) ?? ctx.RecordWinnerColumn;

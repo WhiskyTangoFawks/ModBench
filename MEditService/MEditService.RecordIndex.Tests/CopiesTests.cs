@@ -2352,7 +2352,7 @@ public sealed class LocalizedStringHoldingNoTextTests : IDisposable
     [MemberData(nameof(Copies))]
     public void ACopyNotLocalized_OfALocalizedStringWithIdZero_ComparesByText_TheEmptyText(GameRelease game, string copied, ConflictThis expected)
     {
-        using var index = Opened(game, copied);
+        using var index = Opened(game, StringIdZero, copied);
 
         var compare = index.Queries.GetCompare(Prompt.ToString()).Value().Require();
 
@@ -2360,13 +2360,26 @@ public sealed class LocalizedStringHoldingNoTextTests : IDisposable
         Assert.Equal(expected, compare.Overrides.Single(o => o.Plugin == Copy).ConflictThis);
     }
 
-    private OpenedIndex Opened(GameRelease game, string copied)
+    [Theory]
+    [InlineData(GameRelease.SkyrimSE)]
+    [InlineData(GameRelease.Fallout4)]
+    public void ACopyNotLocalized_HoldingTheEmptyText_OverAStringWhoseStringsFileIsMissing_IsAnOverride(GameRelease game)
     {
+        using var index = Opened(game, new TranslatedString(Language.English, "Clean it?"), "", stringsFileMissing: true);
+
+        var compare = index.Queries.GetCompare(Prompt.ToString()).Value().Require();
+
+        Assert.Equal(ConflictThis.Override, compare.Diffs.Single(d => d.FieldName == "Description").CellStates[Copy]);
+        Assert.Equal(ConflictThis.Override, compare.Overrides.Single(o => o.Plugin == Copy).ConflictThis);
+    }
+
+    private OpenedIndex Opened(GameRelease game, TranslatedString mastered, string copied, bool stringsFileMissing = false)
+    {
+        var master = Entry(Holding(game, Master, localized: true, mastered), 0);
+        if (stringsFileMissing) Directory.Delete(Path.Combine(_scratch.Path, "Strings"), recursive: true);
         var holder = new LoadOrderHolder();
         var index = Indexes.Open(holder);
-        index.Reconcile(holder, _scratch.Path,
-            [Entry(Holding(game, Master, localized: true, StringIdZero), 0), Entry(Holding(game, Copy, localized: false, copied), 1)],
-            game);
+        index.Reconcile(holder, _scratch.Path, [master, Entry(Holding(game, Copy, localized: false, copied), 1)], game);
         return index;
     }
 
@@ -2375,11 +2388,11 @@ public sealed class LocalizedStringHoldingNoTextTests : IDisposable
         if (game == GameRelease.SkyrimSE)
         {
             var skyrim = new Skyrim.SkyrimMod(ModKey.FromFileName(plugin), Skyrim.SkyrimRelease.SkyrimSE) { UsingLocalization = localized };
-            skyrim.Messages.Add(new Skyrim.Message(Prompt, Skyrim.SkyrimRelease.SkyrimSE) { EditorID = "Prompt", Description = description });
+            skyrim.Messages.Add(new Skyrim.Message(Prompt, Skyrim.SkyrimRelease.SkyrimSE) { EditorID = "Prompt", Name = "Prompt", Description = description });
             return skyrim;
         }
         var fallout = new Fallout4Mod(ModKey.FromFileName(plugin), Fallout4Release.Fallout4) { UsingLocalization = localized };
-        fallout.Messages.Add(new Fallout4.Message(Prompt, Fallout4Release.Fallout4) { EditorID = "Prompt", Description = description });
+        fallout.Messages.Add(new Fallout4.Message(Prompt, Fallout4Release.Fallout4) { EditorID = "Prompt", Name = "Prompt", Description = description });
         return fallout;
     }
 
