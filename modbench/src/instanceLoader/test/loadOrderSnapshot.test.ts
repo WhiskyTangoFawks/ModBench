@@ -51,7 +51,7 @@ describe('the load order rows, each origin the wire contract\'s literal reserved
       'O.esp': { winner: '/mods/overwrite/O.esp', winnerMod: 'overwrite' },
     });
 
-    const result = buildLoadOrderRows(lines(['D.esp', 'O.esp', 'V.esm']), fakeIndex, [], FOUND_GAME_FOLDER, inDataFolder('V.esm'));
+    const result = buildLoadOrderRows(lines(['D.esp', 'O.esp', 'V.esm']), fakeIndex, [], FOUND_GAME_FOLDER, inDataFolder('V.esm'), []);
 
     expect(result.map((p) => p.origin)).toEqual(['Data', 'overwrite', 'Data/']);
   });
@@ -59,7 +59,7 @@ describe('the load order rows, each origin the wire contract\'s literal reserved
   it('sends every plugins.txt line in line order, the `*` prefix as enabled, matched case-insensitively', () => {
     const fakeIndex = index({ 'On.esp': { winner: '/mods/A/On.esp', winnerMod: 'A' } });
 
-    const result = buildLoadOrderRows(lines(['On.esp', 'Off.esp', 'Mixed.ESP'], ['On.esp', 'Mixed.ESP']), fakeIndex, [], FOUND_GAME_FOLDER, inDataFolder('Off.esp', 'Mixed.ESP'));
+    const result = buildLoadOrderRows(lines(['On.esp', 'Off.esp', 'Mixed.ESP'], ['On.esp', 'Mixed.ESP']), fakeIndex, [], FOUND_GAME_FOLDER, inDataFolder('Off.esp', 'Mixed.ESP'), []);
 
     expect(result).toEqual([
       { name: 'On.esp', path: '/mods/A/On.esp', origin: 'A', line: 0, enabled: true, winning: true },
@@ -77,7 +77,7 @@ describe('the load order rows, each origin the wire contract\'s literal reserved
       },
     );
 
-    const result = buildLoadOrderRows(lines(['Other.esp', 'Shared.esp']), fakeIndex, [], FOUND_GAME_FOLDER, NO_DATA_PLUGINS);
+    const result = buildLoadOrderRows(lines(['Other.esp', 'Shared.esp']), fakeIndex, [], FOUND_GAME_FOLDER, NO_DATA_PLUGINS, []);
 
     expect(result).toContainEqual({ name: 'Shared.esp', path: '/mods/A/Shared.esp', origin: 'A', line: 1, enabled: true, winning: true });
     expect(result).toContainEqual({ name: 'Shared.esp', path: '/mods/B/Shared.esp', origin: 'B', line: 1, enabled: true, winning: false });
@@ -89,7 +89,7 @@ describe('the load order rows, each origin the wire contract\'s literal reserved
       { C: [fileIn('/mods/C', 'Stray.esp'), fileIn('/mods/C', 'textures/x.dds')] },
     );
 
-    const result = buildLoadOrderRows(lines(['Listed.esp']), fakeIndex, [], FOUND_GAME_FOLDER, inDataFolder('Listed.esp'));
+    const result = buildLoadOrderRows(lines(['Listed.esp']), fakeIndex, [], FOUND_GAME_FOLDER, inDataFolder('Listed.esp'), []);
 
     expect(result).toEqual([
       { name: 'Listed.esp', path: join(DATA_FOLDER, 'Listed.esp'), origin: 'Data/', line: 0, enabled: true, winning: true },
@@ -100,7 +100,7 @@ describe('the load order rows, each origin the wire contract\'s literal reserved
   it('a plugin resolved from overwrite/ wins path and origin over a mod-provided plugin, which is then sent as overridden', () => {
     const overwrite = [fileIn(OVERWRITE, 'Foo.esp')];
 
-    const result = buildLoadOrderRows(lines(['Foo.esp']), builtIndex({ A: [fileIn('/mods/A', 'Foo.esp')] }, overwrite), overwrite, FOUND_GAME_FOLDER, NO_DATA_PLUGINS);
+    const result = buildLoadOrderRows(lines(['Foo.esp']), builtIndex({ A: [fileIn('/mods/A', 'Foo.esp')] }, overwrite), overwrite, FOUND_GAME_FOLDER, NO_DATA_PLUGINS, []);
 
     expect(result).toEqual([
       { name: 'Foo.esp', path: '/instance/overwrite/Foo.esp', origin: 'overwrite/', line: 0, enabled: true, winning: true },
@@ -112,8 +112,8 @@ describe('the load order rows, each origin the wire contract\'s literal reserved
     const excludedFile = { ...fileIn(OVERWRITE, 'Foo.esp'), excluded: true };
     const fakeIndex = index({ 'Foo.esp': { winner: '/mods/A/Foo.esp', winnerMod: 'A' } });
 
-    const listed = buildLoadOrderRows(lines(['Foo.esp']), fakeIndex, [excludedFile], FOUND_GAME_FOLDER, NO_DATA_PLUGINS);
-    const unlisted = buildLoadOrderRows(lines([]), index({}), [excludedFile], FOUND_GAME_FOLDER, NO_DATA_PLUGINS);
+    const listed = buildLoadOrderRows(lines(['Foo.esp']), fakeIndex, [excludedFile], FOUND_GAME_FOLDER, NO_DATA_PLUGINS, []);
+    const unlisted = buildLoadOrderRows(lines([]), index({}), [excludedFile], FOUND_GAME_FOLDER, NO_DATA_PLUGINS, []);
 
     expect(listed).toEqual([{ name: 'Foo.esp', path: '/mods/A/Foo.esp', origin: 'A', line: 0, enabled: true, winning: true }]);
     expect(unlisted).toEqual([]);
@@ -122,7 +122,7 @@ describe('the load order rows, each origin the wire contract\'s literal reserved
   it('an unlisted plugin sitting in overwrite/ is sent with no line, winning-most', () => {
     const overwrite = [fileIn(OVERWRITE, 'New.esp'), fileIn(OVERWRITE, 'notes.txt')];
 
-    const result = buildLoadOrderRows(lines([]), builtIndex({}, overwrite), overwrite, FOUND_GAME_FOLDER, NO_DATA_PLUGINS);
+    const result = buildLoadOrderRows(lines([]), builtIndex({}, overwrite), overwrite, FOUND_GAME_FOLDER, NO_DATA_PLUGINS, []);
 
     expect(result).toEqual([
       { name: 'New.esp', path: '/instance/overwrite/New.esp', origin: 'overwrite/', line: null, enabled: false, winning: true },
@@ -133,7 +133,7 @@ describe('the load order rows, each origin the wire contract\'s literal reserved
     const fakeIndex = index({ 'Foo.esp': { winner: '/mods/A/Foo.esp', winnerMod: 'A' } });
 
     const result = buildLoadOrderRows(
-      lines(['Foo.esp']), fakeIndex, [fileIn(OVERWRITE, 'Sub/Foo.esp'), fileIn(OVERWRITE, 'Sub/Stray.esp')], FOUND_GAME_FOLDER, NO_DATA_PLUGINS,
+      lines(['Foo.esp']), fakeIndex, [fileIn(OVERWRITE, 'Sub/Foo.esp'), fileIn(OVERWRITE, 'Sub/Stray.esp')], FOUND_GAME_FOLDER, NO_DATA_PLUGINS, [],
     );
 
     expect(result).toEqual([{ name: 'Foo.esp', path: '/mods/A/Foo.esp', origin: 'A', line: 0, enabled: true, winning: true }]);
@@ -146,7 +146,7 @@ describe('the load order rows, each origin the wire contract\'s literal reserved
       'textures/Foo.esp': { winner: '/mods/C/textures/Foo.esp', winnerMod: 'C' },
     });
 
-    const result = buildLoadOrderRows(lines(['Foo.esp', 'Bar.esp', 'Fallout4.esm']), fakeIndex, [], FOUND_GAME_FOLDER, inDataFolder('Fallout4.esm'));
+    const result = buildLoadOrderRows(lines(['Foo.esp', 'Bar.esp', 'Fallout4.esm']), fakeIndex, [], FOUND_GAME_FOLDER, inDataFolder('Fallout4.esm'), []);
 
     expect(result).toEqual([
       { name: 'Foo.esp', path: '/mods/A/Foo.esp', origin: 'A', line: 0, enabled: true, winning: true },
@@ -158,7 +158,7 @@ describe('the load order rows, each origin the wire contract\'s literal reserved
   it('a disabled mod\'s own plugin is sent with no line, not enabled, not winning', () => {
     const fakeIndex = index({}, { Disabled: [fileIn('/mods/Disabled', 'Off.esp')] });
 
-    const result = buildLoadOrderRows(lines(['Listed.esp']), fakeIndex, [], FOUND_GAME_FOLDER, NO_DATA_PLUGINS);
+    const result = buildLoadOrderRows(lines(['Listed.esp']), fakeIndex, [], FOUND_GAME_FOLDER, NO_DATA_PLUGINS, []);
 
     expect(result).toContainEqual(
       { name: 'Off.esp', path: '/mods/Disabled/Off.esp', origin: 'Disabled', line: null, enabled: false, winning: false },
@@ -188,7 +188,7 @@ describe('the load order rows of the plugin files at a mod\'s root no line names
       { name: 'C.esp', path: '/mods/A|B/C.esp', origin: 'A|B', line: null, enabled: false, winning: true },
     ]],
   ])('sends %s', (_case, order, filesByMod, rows) => {
-    expect(buildLoadOrderRows(lines(order), builtIndex(filesByMod, []), [], FOUND_GAME_FOLDER, NO_DATA_PLUGINS)).toEqual(rows);
+    expect(buildLoadOrderRows(lines(order), builtIndex(filesByMod, []), [], FOUND_GAME_FOLDER, NO_DATA_PLUGINS, [])).toEqual(rows);
   });
 });
 
@@ -196,7 +196,7 @@ describe('the load order rows of plugins whose names or origins differ only in c
   it('sends both files of one mod, the line naming the one the Mod override order resolves the name to, at that file\'s spelling', () => {
     const fakeIndex = index({ 'Foo.esp': { winner: '/mods/A/Foo.esp', winnerMod: 'A' } }, { A: [fileIn('/mods/A', 'Foo.esp'), fileIn('/mods/A', 'foo.esp')] });
 
-    const result = buildLoadOrderRows(lines(['FOO.esp']), fakeIndex, [], FOUND_GAME_FOLDER, NO_DATA_PLUGINS);
+    const result = buildLoadOrderRows(lines(['FOO.esp']), fakeIndex, [], FOUND_GAME_FOLDER, NO_DATA_PLUGINS, []);
 
     expect(result).toEqual([
       { name: 'Foo.esp', path: '/mods/A/Foo.esp', origin: 'A', line: 0, enabled: true, winning: true },
@@ -210,7 +210,7 @@ describe('the load order rows of plugins whose names or origins differ only in c
       { A: [fileIn('/mods/A', 'Foo.esp')], a: [fileIn('/mods/a', 'Foo.esp')] },
     );
 
-    const result = buildLoadOrderRows(lines(['Foo.esp']), fakeIndex, [], FOUND_GAME_FOLDER, NO_DATA_PLUGINS);
+    const result = buildLoadOrderRows(lines(['Foo.esp']), fakeIndex, [], FOUND_GAME_FOLDER, NO_DATA_PLUGINS, []);
 
     expect(result).toEqual([
       { name: 'Foo.esp', path: '/mods/A/Foo.esp', origin: 'A', line: 0, enabled: true, winning: true },
@@ -221,7 +221,7 @@ describe('the load order rows of plugins whose names or origins differ only in c
   it('sends both of overwrite/\'s files, the one the Mod override order resolves the name to winning', () => {
     const files = [fileIn(OVERWRITE, 'New.esp'), fileIn(OVERWRITE, 'new.esp')];
 
-    const result = buildLoadOrderRows(lines([]), builtIndex({}, files), files, FOUND_GAME_FOLDER, NO_DATA_PLUGINS);
+    const result = buildLoadOrderRows(lines([]), builtIndex({}, files), files, FOUND_GAME_FOLDER, NO_DATA_PLUGINS, []);
 
     expect(result).toEqual([
       { name: 'New.esp', path: '/instance/overwrite/New.esp', origin: 'overwrite/', line: null, enabled: false, winning: true },
@@ -230,19 +230,19 @@ describe('the load order rows of plugins whose names or origins differ only in c
   });
 
   it('names a Data folder plugin a line names in other case by the file\'s spelling, at the path of that file', () => {
-    const result = buildLoadOrderRows(lines(['foo.esp']), index({}), [], FOUND_GAME_FOLDER, inDataFolder('Foo.esp'));
+    const result = buildLoadOrderRows(lines(['foo.esp']), index({}), [], FOUND_GAME_FOLDER, inDataFolder('Foo.esp'), []);
 
     expect(result).toEqual([{ name: 'Foo.esp', path: join(DATA_FOLDER, 'Foo.esp'), origin: 'Data/', line: 0, enabled: true, winning: true }]);
   });
 
   it('names a Data folder plugin two lines name in different case once per line, by the file\'s spelling', () => {
-    const result = buildLoadOrderRows(lines(['FALLOUT4.ESM', 'fallout4.esm']), index({}), [], FOUND_GAME_FOLDER, inDataFolder('Fallout4.esm'));
+    const result = buildLoadOrderRows(lines(['FALLOUT4.ESM', 'fallout4.esm']), index({}), [], FOUND_GAME_FOLDER, inDataFolder('Fallout4.esm'), []);
 
     expect(result.map((p) => [p.name, p.origin, p.line])).toEqual([['Fallout4.esm', 'Data/', 0], ['Fallout4.esm', 'Data/', 1]]);
   });
 
   it('sends both Data folder files a line names, the one spelled as the line winning', () => {
-    const result = buildLoadOrderRows(lines(['foo.esp']), index({}), [], FOUND_GAME_FOLDER, inDataFolder('Foo.esp', 'foo.esp'));
+    const result = buildLoadOrderRows(lines(['foo.esp']), index({}), [], FOUND_GAME_FOLDER, inDataFolder('Foo.esp', 'foo.esp'), []);
 
     expect(result.map((p) => [p.name, p.line, p.winning])).toEqual([['foo.esp', 0, true], ['Foo.esp', 0, false]]);
   });
@@ -283,7 +283,7 @@ describe('the plugins the game loads with no line', () => {
 
 describe('the load order row of a name no mod winner provides and no game folder holds', () => {
   it.each([['not found', GAME_FOLDER_NOT_FOUND], ['found without it', FOUND_GAME_FOLDER]])('has no path, the game folder %s', (_, gameFolder) => {
-    const [row] = buildLoadOrderRows(lines(['Fallout4.esm']), index({}), [], gameFolder, NO_DATA_PLUGINS);
+    const [row] = buildLoadOrderRows(lines(['Fallout4.esm']), index({}), [], gameFolder, NO_DATA_PLUGINS, []);
 
     expect(row?.path).toBeUndefined();
   });
@@ -769,6 +769,22 @@ describe('Instance — the mod folders, the game folder\'s plugins and the load 
       active: [{ name: 'DLCCoast.esm', origin: 'M' }, { name: 'V.esm', origin: 'M' }],
     });
   });
+
+  it.each<[string, PluginEntry[]]>([['no line', []], ['a disabled line', [{ name: 'DLCCoast.esm', enabled: false }]]])(
+    'carries each copy of a plugin the game loads with no line as enabled, a mod providing it, on %s', async (_, pluginOrder) => {
+      const { instance } = loader({
+        ...GAME_FOUND, gameRelease: 'Fallout4', mods: [mod('M')], modFolders: modFoldersOf('M'),
+        dataFolderPlugins: inDataFolder('DLCCoast.esm'),
+        modFiles: new Map([['M', filesOfMod('M', 'DLCCoast.esm')]]),
+        pluginOrder,
+      });
+
+      await instance.refresh();
+
+      expect(instance.value.plugins.map(({ origin, enabled, winning }) => ({ origin, enabled, winning })))
+        .toEqual([{ origin: 'M', enabled: true, winning: true }, { origin: 'Data/', enabled: true, winning: false }]);
+    },
+  );
 
   it('names each mod source, one whose build has made no mod yet at the mod folder the adapter says its build writes', async () => {
     const { instance } = loader({
