@@ -230,6 +230,11 @@ describe('the folders MO2\'s path settings name', () => {
       await rename(join(root, 'mods'), join(elsewhere, 'Mine', 'mods'));
       return { lines: [`mod_directory=${qSettingsPath(join(elsewhere, 'Mine', 'mods'))}`], parent: join(elsewhere, 'Mine') };
     }],
+    ['download_directory, an absolute path outside the instance', async ({ root, elsewhere }) => {
+      await mkdir(join(elsewhere, 'Mine'));
+      await rename(join(root, 'downloads'), join(elsewhere, 'Mine', 'downloads'));
+      return { lines: [`download_directory=${qSettingsPath(join(elsewhere, 'Mine', 'downloads'))}`], parent: join(elsewhere, 'Mine') };
+    }],
     ['base_directory, the folder in it by its own name', async ({ root, elsewhere }) => {
       await placedAt(root, (name) => join(elsewhere, 'Base', name));
       return { lines: [`base_directory=${qSettingsPath(join(elsewhere, 'Base'))}`], parent: join(elsewhere, 'Base') };
