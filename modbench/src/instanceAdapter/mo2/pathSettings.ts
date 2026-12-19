@@ -34,33 +34,38 @@ type FolderResolution =
   | { readonly kind: 'unresolved'; readonly reason: string };
 
 // Where a folder is, and the setting that names it, if one does.
-type Placement = FolderResolution & { readonly namedBy?: string };
+interface Placed { readonly path: string; readonly namedBy?: string }
 
-type Placed = Extract<Placement, { readonly kind: 'resolved' }>;
-
-/** Where `iniText` puts each folder; only the downloads folder may have no place, with why. */
-export interface FoldersPlaced { readonly mods: Placed; readonly profiles: Placed; readonly overwrite: Placed; readonly downloads: FolderResolution }
-
-/** Rejects with why where mods, profiles or Overwrite has no place, so no rejection is kept. */
-export async function foldersPlaced(machine: Machine, instanceRoot: string, iniText: string): Promise<FoldersPlaced> {
+// Where `iniText` puts each folder: a read of each, rejecting with why where it has no place.
+function placementsIn(machine: Machine, instanceRoot: string, iniText: string): Record<Mo2Folder, () => Promise<Placed>> {
   const detectPrefix = (): Promise<string | null> => winePrefixDetectorFor(gameOfSettings(iniText).gameRelease, machine)();
-  const placementOf = async (folder: Mo2Folder): Promise<Placement> => {
+  return byFolder((folder) => async () => {
     const named = namedIn(instanceRoot, iniText, folder);
-    if (named === undefined) return { kind: 'resolved', path: defaultFolders(instanceRoot)[folder] };
+    if (named === undefined) return { path: defaultFolders(instanceRoot)[folder] };
     const namedBy = pathSettingKey(named.setting);
     try {
-      return { kind: 'resolved', path: placed(instanceRoot, await normalizeGamePath(named.path, detectPrefix)), namedBy };
+      return { path: placed(instanceRoot, await normalizeGamePath(named.path, detectPrefix)), namedBy };
     } catch (err) {
-      return { kind: 'unresolved', reason: `${namedBy} "${named.raw}" could not be resolved: ${errorMessage(err)}` };
+      throw new Error(`${namedBy} "${named.raw}" could not be resolved: ${errorMessage(err)}`);
     }
-  };
-  const placements = byFolder(placementOf);
-  const [mods, profiles, overwrite] = await Promise.all([placements.mods, placements.profiles, placements.overwrite]);
-  if (mods.kind === 'unresolved' || profiles.kind === 'unresolved' || overwrite.kind === 'unresolved') {
-    throw new Error([mods, profiles, overwrite].flatMap((folder) => (folder.kind === 'unresolved' ? [folder.reason] : [])).join('; '));
-  }
-  return { mods, profiles, overwrite, downloads: await placements.downloads };
+  });
 }
+
+/** Where `iniText` puts the mods, profiles and Overwrite folders. Rejects with why where one has no place. */
+export interface FoldersPlaced { readonly mods: Placed; readonly profiles: Placed; readonly overwrite: Placed }
+
+export async function foldersPlaced(machine: Machine, instanceRoot: string, iniText: string): Promise<FoldersPlaced> {
+  const placements = placementsIn(machine, instanceRoot, iniText);
+  const [mods, profiles, overwrite] = await Promise.allSettled([placements.mods(), placements.profiles(), placements.overwrite()]);
+  if (mods.status === 'rejected' || profiles.status === 'rejected' || overwrite.status === 'rejected') {
+    throw new Error([mods, profiles, overwrite].flatMap((folder) => (folder.status === 'rejected' ? [errorMessage(folder.reason)] : [])).join('; '));
+  }
+  return { mods: mods.value, profiles: profiles.value, overwrite: overwrite.value };
+}
+
+/** Where `iniText` puts the downloads folder. Rejects with why where it has no place. */
+export const downloadsPlaced = async (machine: Machine, instanceRoot: string, iniText: string): Promise<string> =>
+  (await placementsIn(machine, instanceRoot, iniText).downloads()).path;
 
 /** The folders MO2 keeps a mod's files, the profiles, the game's run-time output and the downloaded files in. */
 export interface Mo2Folders {
@@ -75,9 +80,11 @@ export interface Mo2Folders {
 const missing = async ({ path, namedBy }: Placed): Promise<string | undefined> =>
   namedBy === undefined || await existsByStamp(path) ? undefined : `${namedBy} names '${path}', which is not there`;
 
-/** The folders `placed` puts, rejecting with why where a mods or profiles folder a setting names is not there now. */
-export async function foldersThere({ mods, profiles, overwrite, downloads }: FoldersPlaced): Promise<Mo2Folders> {
+/** The folders `placed` and `downloads` put, rejecting with why where a mods or profiles folder a setting names is not
+ *  there now. */
+export async function foldersThere({ mods, profiles, overwrite }: FoldersPlaced, downloads: Promise<string>): Promise<Mo2Folders> {
+  const downloadsResolved = downloads.then((path): FolderResolution => ({ kind: 'resolved', path }), (err: unknown): FolderResolution => ({ kind: 'unresolved', reason: errorMessage(err) }));
   const reasons = (await Promise.all([missing(mods), missing(profiles)])).filter((reason) => reason !== undefined);
   if (reasons.length > 0) throw new Error(reasons.join('; '));
-  return { mods: mods.path, profiles: profiles.path, overwrite: overwrite.path, downloads };
+  return { mods: mods.path, profiles: profiles.path, overwrite: overwrite.path, downloads: await downloadsResolved };
 }

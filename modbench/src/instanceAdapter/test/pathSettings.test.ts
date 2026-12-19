@@ -153,6 +153,17 @@ describe('the folders MO2\'s path settings name', () => {
       expect(modFolders?.holding({ kind: 'mod', name: 'Harder VATS' })?.path).toBe(join(mods, 'Harder VATS'));
     });
 
+    it('reads the downloads folder in the prefix a later reading finds, though it checks only what the watch names, where the first found no prefix', async () => {
+      const moved = await instanceWith(() => Promise.resolve([`download_directory=${qSettingsPath('C:\\Downloads')}`]));
+      const adapter = adapterOver(moved.root, { machine: { homeFolder: join(moved.elsewhere, 'home') } });
+      expectKind((await adapter.reading()).downloadedFiles, 'unresolved');
+      await steamIn(moved.elsewhere);
+      const downloads = join(steamPrefixIn(moved.elsewhere), 'drive_c', 'Downloads');
+      await mkdir(downloads, { recursive: true });
+
+      expect((await adapter.reading({ named: [], disk: false })).downloadedFiles).toMatchObject({ kind: 'listed', downloadsDir: downloads });
+    });
+
     it('reads the mods in the prefix where a later reading finds it, once Steam\'s library has moved', async () => {
       const moved = await instanceWith(modsInPrefixOf);
       await steamIn(moved.elsewhere);
