@@ -419,6 +419,25 @@ describe('the FOMOD installer', () => {
       await expect(install([], unloadable)).rejects.toThrow(/^The FOMOD engine could not run: ./);
       await nothingLanded();
     });
+
+    describe('whose add-on the loader refuses, naming the Linux minimum only for a library too old', () => {
+      afterEach(() => vi.unstubAllEnvs());
+
+      const TOO_OLD = 'it needs glibc 2.38 and GCC 13\'s libstdc++, as in Ubuntu 24.04 or newer: ';
+      const LIBM = '/lib/x86_64-linux-gnu/libm.so.6: version `GLIBC_2.38\' not found (required by /engine/ModInstaller.Native.so)';
+      const LIBSTDCXX = '/lib/x86_64-linux-gnu/libstdc++.so.6: version `GLIBCXX_3.4.32\' not found (required by /engine/modinstaller.napi.node)';
+      const NOT_ELF = '/engine/modinstaller.napi.node: invalid ELF header';
+
+      it.each([
+        ['glibc too old', LIBM, `The FOMOD engine could not run: ${TOO_OLD}${LIBM}`],
+        ['libstdc++ too old', LIBSTDCXX, `The FOMOD engine could not run: ${TOO_OLD}${LIBSTDCXX}`],
+        ['an invalid ELF header', NOT_ELF, `The FOMOD engine could not run: ${NOT_ELF}`],
+      ])('refuses when the loader finds %s', async (_, loaderSays, refusal) => {
+        vi.stubEnv('LOADER_SAYS', loaderSays);
+
+        await expect(install([], crashing('loaderRefuses.ts'))).rejects.toThrow(refusal);
+      });
+    });
   });
 
   describe('conditions, read as MO2 reads them', () => {

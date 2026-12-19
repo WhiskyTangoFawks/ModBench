@@ -367,6 +367,13 @@ const unreadableWhy = (message: string): string => {
 
 const engineFault = (why: string): Error => new Error(`The FOMOD engine could not run: ${why}`);
 
+// The Linux loader names a symbol version that the system's library is too old to hold. The prebuilt Linux add-on
+// in @nexusmods/fomod-installer-native links against glibc 2.38 and GCC 13's libstdc++.
+const LIBRARY_TOO_OLD = /: version `[^']+' not found \(required by /;
+
+const loadRefusal = (message: string): string =>
+  LIBRARY_TOO_OLD.test(message) ? `it needs glibc 2.38 and GCC 13's libstdc++, as in Ubuntu 24.04 or newer: ${message}` : message;
+
 const conditionsRead = (unanswered: ReadonlySet<string>): string => `The FOMOD's conditions read ${[...unanswered].join('; ')}.`;
 
 function runEngine(engine: FomodEngine, install: EngineRequest, driver: Driver, stop?: AbortSignal): Promise<EngineRun> {
@@ -448,7 +455,7 @@ function runEngine(engine: FomodEngine, install: EngineRequest, driver: Driver, 
           settle(() => resolve({ kind: 'done', result: report.result, steps, refusal: refusal ?? (unanswered.size > 0 ? conditionsRead(unanswered) : undefined) }));
           return;
         case 'failed': settle(() => resolve({ kind: 'unreadable', why: unreadableWhy(report.message) })); return;
-        case 'broken': fail(report.message); return;
+        case 'broken': fail(loadRefusal(report.message)); return;
       }
     });
     child.on('error', (err) => fail(err.message));
