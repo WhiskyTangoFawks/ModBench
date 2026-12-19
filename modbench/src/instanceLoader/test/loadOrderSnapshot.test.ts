@@ -770,17 +770,21 @@ describe('Instance — the mod folders, the game folder\'s plugins and the load 
     });
   });
 
-  it('carries a plugin the game loads with no line as enabled when a mod provides it', async () => {
-    const { instance } = loader({
-      ...GAME_FOUND, gameRelease: 'Fallout4', mods: [mod('M')], modFolders: modFoldersOf('M'),
-      dataFolderPlugins: inDataFolder('DLCCoast.esm'),
-      modFiles: new Map([['M', filesOfMod('M', 'DLCCoast.esm')]]),
-    });
+  it.each<[string, PluginEntry[]]>([['no line', []], ['a disabled line', [{ name: 'DLCCoast.esm', enabled: false }]]])(
+    'carries each copy of a plugin the game loads with no line as enabled, a mod providing it, on %s', async (_, pluginOrder) => {
+      const { instance } = loader({
+        ...GAME_FOUND, gameRelease: 'Fallout4', mods: [mod('M')], modFolders: modFoldersOf('M'),
+        dataFolderPlugins: inDataFolder('DLCCoast.esm'),
+        modFiles: new Map([['M', filesOfMod('M', 'DLCCoast.esm')]]),
+        pluginOrder,
+      });
 
-    await instance.refresh();
+      await instance.refresh();
 
-    expect(instance.value.plugins.find(({ origin }) => origin === 'M')).toMatchObject({ name: 'DLCCoast.esm', line: null, enabled: true, winning: true });
-  });
+      expect(instance.value.plugins.map(({ origin, enabled, winning }) => ({ origin, enabled, winning })))
+        .toEqual([{ origin: 'M', enabled: true, winning: true }, { origin: 'Data/', enabled: true, winning: false }]);
+    },
+  );
 
   it('names each mod source, one whose build has made no mod yet at the mod folder the adapter says its build writes', async () => {
     const { instance } = loader({

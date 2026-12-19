@@ -203,7 +203,7 @@ function rootPluginsOf(index: RootFiles): RootPlugins {
 
 /** A disabled line is still sent (ADR-0013). A listed name no mod or overwrite/ provides takes the
  *  Data folder's file, else is line-only. Where one provides it, the Data folder's file is sent
- *  too, overridden. `loadedWithNoLine` names the plugins the game loads with no line. */
+ *  too, overridden. */
 export function buildLoadOrderRows(
   pluginOrder: readonly PluginEntry[],
   index: RootFiles,
