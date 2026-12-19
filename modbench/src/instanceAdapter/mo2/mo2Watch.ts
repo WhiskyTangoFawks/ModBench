@@ -1,7 +1,7 @@
-// MO2's watch, armed while anyone listens: VS Code's file watcher on the instance, the downloads folder and the game
-// folder's files Mod Management reads; the game-folder setting; VS Code's git.
+// MO2's watch, armed while anyone listens: VS Code's file watcher on the instance, the folders its settings name and
+// the game folder's files Mod Management reads; the game-folder setting; VS Code's git.
 
-import { relative, sep } from 'node:path';
+import { dirname, relative, sep } from 'node:path';
 import { isOwnTemp } from '../../repositoriesLib/wholeWrites';
 import { heldFolderWatchFor, type HeldFolderWatch } from '../heldFolders';
 import { watchFiles } from '../watchFiles';
@@ -9,9 +9,12 @@ import type { ChangeListener, Subscription, UnwatchedFolder, WatcherExclude } fr
 import { exclusionOf } from '../watcherExclusion';
 import { followedFolders } from './followedFolders';
 import { distinct, EXCLUDED, listedExclusions } from './listedExclusions';
-import { FIRST_LEVEL, instanceWatches, modsDir, sourceRootDir } from './layout';
+import { EVERYTHING_BELOW, FIRST_LEVEL, instanceWatches, ITSELF, sourceRootDir } from './layout';
+import type { Mo2Folders } from './pathSettings';
 
-type FollowedFolder = 'downloadedFiles' | 'dataFolder' | 'programs' | 'creationClubList' | 'defaultIni' | 'myGamesInis' | 'gameFolderArchives' | 'profileFolders' | 'excludedFolders' | 'pushCheck';
+type FollowedFolder =
+  | 'origins' | 'profilesFolder' | 'namedFoldersParents' | 'profileFiles' | 'downloadedFiles' | 'dataFolder' | 'programs' | 'creationClubList' | 'defaultIni' | 'editionMarkers'
+  | 'myGamesInis' | 'gameFolderArchives' | 'excludedFolders' | 'pushCheck';
 
 // A repository's change is its working tree and its refs, never git's own bookkeeping.
 function isRepositoryChange(path: string): boolean {
@@ -24,8 +27,9 @@ function isRepositoryChange(path: string): boolean {
 }
 
 // A build works in a temp beside the mods, and the mod folder it swaps in is the change.
-const outsideBuilds = (mods: string, listener: ChangeListener): ChangeListener => (path) => {
-  if (path === undefined || !isOwnTemp(relative(mods, path).split(sep)[0] ?? '')) listener(path);
+const outsideBuilds = (mods: () => string | undefined, listener: ChangeListener): ChangeListener => (path) => {
+  const folder = mods();
+  if (path === undefined || folder === undefined || !isOwnTemp(relative(folder, path).split(sep)[0] ?? '')) listener(path);
 };
 
 export interface Mo2Watch {
@@ -33,6 +37,9 @@ export interface Mo2Watch {
   /** Watches each of `bases` under `glob` for `what`, in place of the folders it followed before. A watch newly armed has
    *  the disk checked once, for a change it missed while arming. */
   follow(what: FollowedFolder, bases: readonly string[], glob: string): void;
+  /** Watches the mods, Overwrite and profiles folders, and the folder above each a setting places, in place of those it
+   *  followed before. */
+  followInstanceFolders(folders: Mo2Folders): void;
   /** The folders and files a read of `key` listed, in place of what it listed before; `undefined` once it lists none. */
   listed(key: string, listing: { readonly folders: readonly string[]; readonly files: readonly string[] } | undefined): void;
   unwatchedFolders(): UnwatchedFolder[];
@@ -47,8 +54,9 @@ export function mo2Watch(
   // Kept across a disarm: a folder VS Code's watcher missed, it still misses once armed again.
   const held = new Map<string, HeldFolderWatch | undefined>();
   const sources = sourceRootDir(instanceRoot);
+  let instanceFolders: Mo2Folders | undefined;
 
-  const changed = outsideBuilds(modsDir(instanceRoot), (path) => {
+  const changed = outsideBuilds(() => instanceFolders?.mods, (path) => {
     for (const listener of [...listeners]) listener(path);
   });
   const checkDue = (): void => { changed(undefined); };
@@ -70,9 +78,14 @@ export function mo2Watch(
     return watchFiles(base, reached, onChangeFor(base), heldFor(base, reached));
   };
   const followed = followedFolders({ watch, armed: () => listeners.size > 0, checkDue, forget: (base, glob) => { held.delete(heldKey(base, glob)); } });
+  const follow = (what: FollowedFolder, bases: readonly string[], glob: string): void => { followed.follow(what, bases, glob); };
 
-  const listings = listedExclusions(() => excluding, instanceWatches(instanceRoot).map(({ base }) => base));
-  const followExcludedFolders = (): void => { followed.follow('excludedFolders', listings.excludedFolders(), FIRST_LEVEL); };
+  const watchedBases = (): string[] => [
+    ...instanceWatches(instanceRoot).map(({ base }) => base),
+    ...instanceFolders === undefined ? [] : [instanceFolders.mods, instanceFolders.profiles, instanceFolders.overwrite],
+  ];
+  const listings = listedExclusions(() => excluding, watchedBases);
+  const followExcludedFolders = (): void => { follow('excludedFolders', listings.excludedFolders(), FIRST_LEVEL); };
 
   const arm = (): void => {
     fixed = instanceWatches(instanceRoot).map(({ base, pattern }) => watch(base, pattern));
@@ -103,7 +116,15 @@ export function mo2Watch(
       };
     },
 
-    follow: followed.follow,
+    follow,
+
+    followInstanceFolders(folders) {
+      instanceFolders = folders;
+      follow('origins', [folders.mods, folders.overwrite], EVERYTHING_BELOW);
+      follow('profilesFolder', [folders.profiles], FIRST_LEVEL);
+      // A watch hears nothing of a folder above its own moving: a folder a setting places is heard moving with the one above it.
+      follow('namedFoldersParents', [...new Set(folders.named.map((folder) => dirname(folder)))], ITSELF);
+    },
 
     listed(key, listing) {
       listings.set(key, listing);

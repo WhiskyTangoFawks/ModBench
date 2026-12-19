@@ -276,12 +276,12 @@ public sealed class DecompilePluginHandlerTests : IDisposable
     [Fact]
     public async Task Decompile_OfAMalformedPluginARepairAnswers_RefusesItAsRepairable()
     {
-        var path = Path.Combine(_sourceMod, "Malformed.esp");
-        DeletedNpcPlugin.WriteHoldingEveryField(path, new FormKey(ModKey.FromFileName("Malformed.esp"), 0x800));
+        var malformed = MalformationFixtures.ShortRegion.Malformed;
+        malformed.WriteInto(_sourceMod);
         _holder.Apply(SnapshotPlugins.Snapshot(Path.Combine(_root, "Data"), _root, GameRelease.Fallout4,
-            [new LoadOrderEntry("Malformed.esp", path, SourceModName, 0, Enabled: true, Winning: true)]));
+            [new LoadOrderEntry(malformed.FileName, Path.Combine(_sourceMod, malformed.FileName), SourceModName, 0, Enabled: true, Winning: true)]));
 
-        var refused = Assert.Single((await Decompile(CompiledPlugin("Malformed.esp"))).Refused);
+        var refused = Assert.Single((await Decompile(CompiledPlugin(malformed.FileName))).Refused);
 
         Assert.Equal(DecompileRefusal.MalformedRepairable, refused.Refusal);
     }
@@ -317,17 +317,21 @@ public sealed class DecompilePluginHandlerTests : IDisposable
         TreeDocuments.Of(Repository, CompiledPlugin(plugin)).Select(document => document.Body).Order(StringComparer.Ordinal));
 }
 
-public sealed class DeletedReferenceDecompileTests : VersionedDeletedReference
+public sealed class DeletedReferenceDecompileTests : IDisposable
 {
+    private readonly VersionedDeletedRecord _versioned = new(DeletedReferencePlugin.Bytes(VersionedDeletedRecord.Fixture.Name));
+
+    public void Dispose() => _versioned.Dispose();
+
     [Fact]
     public async Task ThePluginCompiledFromThatSource_DecompilesToTheSameSource()
     {
-        var before = SourceText();
-        Assert.Single((await TestEditService.CompileHandler(_holder).CompileAsync([Fixture])).Value().Applied);
+        var before = _versioned.SourceText();
+        Assert.Single((await TestEditService.CompileHandler(_versioned.Holder).CompileAsync([VersionedDeletedRecord.Fixture])).Value().Applied);
 
-        var decompiled = (await TestEditService.DecompileHandler(_holder).DecompileAsync([Fixture], force: true)).Value();
+        var decompiled = (await TestEditService.DecompileHandler(_versioned.Holder).DecompileAsync([VersionedDeletedRecord.Fixture], force: true)).Value();
 
-        Assert.Equal([Fixture], decompiled.Applied);
-        Assert.Equal(before, SourceText());
+        Assert.Equal([VersionedDeletedRecord.Fixture], decompiled.Applied);
+        Assert.Equal(before, _versioned.SourceText());
     }
 }

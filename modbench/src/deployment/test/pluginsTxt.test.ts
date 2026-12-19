@@ -5,8 +5,7 @@ import { join } from 'node:path';
 vi.mock('node:fs/promises', async (importOriginal) => (await import('./busyFs')).busyFsOver(await importOriginal<typeof import('node:fs/promises')>()));
 
 import { busy } from './busyFs';
-import { hardlinkDeployment } from '../deployment';
-import { MARK, deploy, inDeployment, inode, modFile, noNaming, purge, scene } from './deploymentScene';
+import { MARK, deploy, inDeployment, inode, modFile, purge, scene } from './deploymentScene';
 import { pluginsTxtPlace, type PrefixOf } from '../pluginsTxtPlace';
 
 describe('plugins.txt', () => {
@@ -28,6 +27,26 @@ describe('plugins.txt', () => {
     const deployed = await deploy([await modFile('Mod', 'a.esp')]);
 
     expect([deployed.pluginsTxt, await readFile(plugins, 'utf8')]).toEqual([{ kind: 'written', renamed: [] }, MARK + '*A.esp\r\nB.esp\r\n']);
+  });
+
+  it('is written in Windows-1252, the game\'s encoding, and a deploy again finds it unchanged', async () => {
+    scene.order = { release: 'Fallout4', entries: [{ name: 'Café.esp', enabled: true }] };
+
+    await deploy([]);
+    const again = await deploy([]);
+
+    expect([await readFile(plugins), again.pluginsTxt])
+      .toEqual([Buffer.concat([Buffer.from(`${MARK}*Caf`), Buffer.from([0xe9]), Buffer.from('.esp\r\n')]), { kind: 'unchanged', renamed: [] }]);
+  });
+
+  it('is refused, the plugin named, when Windows-1252 cannot hold a name, and the file there is left', async () => {
+    await mkdir(game, { recursive: true });
+    await writeFile(plugins, 'mine');
+    scene.order = { release: 'Fallout4', entries: [{ name: '東京.esp', enabled: true }] };
+
+    await expect(deploy([])).rejects.toThrow('東京.esp');
+
+    expect([await siblings(), await readFile(plugins, 'utf8')]).toEqual([['plugins.txt'], 'mine']);
   });
 
   it('is asked for the release of the load order and the deployment folder', async () => {
@@ -77,7 +96,7 @@ describe('plugins.txt', () => {
 
   it('is replaced, with nothing renamed, when a deploy of another instance wrote it', async () => {
     await mkdir(join(scene.root, 'other-deployed'), { recursive: true });
-    await hardlinkDeployment(join(scene.root, 'other-storage'), scene.place, noNaming).deploy(join(scene.root, 'other-deployed'), [], scene.order);
+    await deploy([], join(scene.root, 'other-deployed'));
     scene.order = { release: 'Fallout4', entries: [{ name: 'B.esp', enabled: true }] };
 
     const deployed = await deploy([]);
@@ -235,7 +254,8 @@ describe('plugins.txt', () => {
   it('leaves the file deploy found, and no renamed file, when the record cannot be written', async () => {
     await mkdir(game, { recursive: true });
     await writeFile(plugins, 'mine');
-    await mkdir(join(scene.storage, 'deployment.json.tmp'), { recursive: true });
+    await mkdir(scene.storage);
+    await writeFile(join(scene.storage, 'deployment'), '');
 
     await expect(deploy([])).rejects.toThrow();
 
@@ -298,5 +318,19 @@ describe('the folder the game reads plugins.txt from on Linux', () => {
 
   it('is none for a release the tables hold no row for', async () => {
     expect(await place(() => Promise.resolve({ prefix: '/p' }), 'Morrowind')).toEqual({ why: NO_FOLDER_KNOWN });
+  });
+});
+
+describe('the folder the game reads plugins.txt from, for the edition the deployment folder holds', () => {
+  inDeployment();
+
+  it('is that edition\'s folder, on Windows and in the Linux prefix', async () => {
+    await writeFile(join(scene.folder, 'Galaxy64.dll'), '');
+    const place = (platform: NodeJS.Platform) => pluginsTxtPlace(platform, { LOCALAPPDATA: LOCAL }, () => Promise.resolve({ prefix: '/pfx' }))('SkyrimSE', scene.folder);
+
+    expect([await place('win32'), await place('linux')]).toEqual([
+      { folder: `${LOCAL}\\Skyrim Special Edition GOG` },
+      { folder: '/pfx/drive_c/users/steamuser/AppData/Local/Skyrim Special Edition GOG' },
+    ]);
   });
 });

@@ -92,6 +92,12 @@ describe('a folder\'s files git does not hold as a value', () => {
 
     expect([...(await adapter.unheldFolderValue(source)).files.keys()].sort()).toEqual(['.gitattributes', 'textures/a.dds']);
   });
+
+  it('holds no file in a repository the folder holds, at any depth and in any case, as restore writes none', async () => {
+    await holding(folder(), ['a.esp', 'sub/.git/config', 'textures/.GIT/HEAD']);
+
+    expect([...(await adapter.unheldFolderValue(folder())).files.keys()]).toEqual(['a.esp']);
+  });
 });
 
 describe('a mod as a value', () => {

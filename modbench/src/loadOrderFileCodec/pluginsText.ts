@@ -3,10 +3,12 @@
 // comment and blank lines survive untouched.
 
 import { firstLines } from './firstLines';
-import { editLines, entryLineIndices, splitLines, stripBom } from './lineScan';
+import { BOM, editLines, entryLineIndices, splitLines, stripBom } from './lineScan';
 
 /** The plugin order, one line per plugin file. */
 export const PLUGINS_FILE_NAME = 'plugins.txt';
+
+export const isPluginsTxt = (fileName: string): boolean => fileName.toLowerCase() === PLUGINS_FILE_NAME;
 
 /** A plugin's filename as ADR-0012 compares it. */
 export const pluginKey = (name: string): string => name.toLowerCase();
@@ -33,6 +35,30 @@ const pluginNameOf = (line: string): string => {
   const c = line.trim();
   return c.startsWith('*') ? c.slice(1) : c;
 };
+
+// The game reads plugins.txt as Windows-1252 on every machine. Its five undefined bytes stand for the C1 control of
+// their value, as WHATWG decodes them, so every byte reads as a character and writes back as itself.
+const WINDOWS_1252_80_TO_9F = '€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008DŽ\u008F'
+  + '\u0090‘’“”•–—˜™š›œ\u009DžŸ';
+const charOfByte = Array.from({ length: 256 }, (_, byte) => WINDOWS_1252_80_TO_9F[byte - 0x80] ?? String.fromCharCode(byte));
+const byteOfChar = new Map(charOfByte.map((char, byte) => [char, byte]));
+const UTF8_BOM = [0xef, 0xbb, 0xbf];
+
+/** The text of a plugins.txt from its file's name and bytes, a leading UTF-8 BOM read as one. Refuses a file of another
+ *  name, so no plugin's bytes come through it (ADR-0004). */
+export function pluginsTextFrom(fileName: string, bytes: Uint8Array): string {
+  if (!isPluginsTxt(fileName)) throw new Error(`${fileName} is not a ${PLUGINS_FILE_NAME}`);
+  const bom = UTF8_BOM.every((byte, at) => bytes[at] === byte) ? UTF8_BOM.length : 0;
+  return (bom > 0 ? BOM : '') + Array.from(bytes.subarray(bom), (byte) => charOfByte[byte]).join('');
+}
+
+/** plugins.txt's bytes from its text. Throws, naming the plugin, for a name Windows-1252 cannot hold. */
+export function pluginsBytesOf(text: string): Uint8Array {
+  const body = stripBom(text);
+  const unheld = splitLines(body).find((line) => Array.from(line).some((char) => !byteOfChar.has(char)));
+  if (unheld !== undefined) throw new Error(`Windows-1252, the encoding of ${PLUGINS_FILE_NAME}, cannot hold the plugin name ${pluginNameOf(unheld)}`);
+  return Uint8Array.from([...(body === text ? [] : UTF8_BOM), ...Array.from(body, (char) => byteOfChar.get(char) ?? 0)]);
+}
 
 /** Only entry lines are surfaced; comment and blank lines are ignored here and
  *  preserved on write. */

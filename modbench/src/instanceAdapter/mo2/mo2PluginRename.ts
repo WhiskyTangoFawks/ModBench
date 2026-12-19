@@ -3,7 +3,7 @@
 
 import { basename, join } from 'node:path';
 import { stripBom } from '../../loadOrderFileCodec/lineScan';
-import { parsePlugins, pluginKey, renamePluginInText } from '../../loadOrderFileCodec/pluginsText';
+import { parsePlugins, pluginKey, pluginsBytesOf, renamePluginInText } from '../../loadOrderFileCodec/pluginsText';
 import { errorMessage } from '../../ports/errorMessage';
 import { present } from '../../ports/present';
 import { ruleFilePluginNames } from '../../sortingRules/lootMetadata';
@@ -168,6 +168,7 @@ export function mo2PluginRename(context: Mo2Context, source: ReadingSource): Pic
     const { gameRelease } = await source.settings();
     const rule = present(pluginCompanionRule(gameRelease), `the files named for a plugin of ${gameRelease}`);
     if (!isBareName(to)) throw new Error(`Not a valid plugin file name: "${to}"`);
+    pluginsBytesOf(to); // refuses a name plugins.txt cannot hold
     const folder = await originFolder(context, origin, 'list');
     if (folder === undefined) throw notAFileOf(origin, from);
     return { lines: await renamedLines(orders, from, to), files: await moves(origin, folder, from, to, rule) };
@@ -175,7 +176,7 @@ export function mo2PluginRename(context: Mo2Context, source: ReadingSource): Pic
 
   // A line and the rule files name a plugin by its file name alone, so they follow only the copy it resolves to.
   async function renamePlugin(origin: FileOrigin, from: string, to: string, namedByFileName: boolean): Promise<void> {
-    const orders = await everyPluginOrderFile(instanceRoot);
+    const orders = await everyPluginOrderFile((await context.folders()).profiles);
     await withLocks([...orders, ruleFiles.userlist], async () => {
       const { lines, files } = await plan(orders, origin, from, to);
       const { after } = namedByFileName ? await userlistRenamed(ruleFiles.userlist, from, to) : {};
@@ -195,7 +196,7 @@ export function mo2PluginRename(context: Mo2Context, source: ReadingSource): Pic
       const fileOrigin = fileOriginOfPlugin(origin);
       const namedByFileName = namesPlugin({ name }, symbol, plugins);
       try {
-        await plan(await everyPluginOrderFile(instanceRoot), fileOrigin, name, newName);
+        await plan(await everyPluginOrderFile((await context.folders()).profiles), fileOrigin, name, newName);
       } catch (err) {
         return { refused: errorMessage(err) };
       }

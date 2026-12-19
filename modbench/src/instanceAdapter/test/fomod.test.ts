@@ -419,6 +419,25 @@ describe('the FOMOD installer', () => {
       await expect(install([], unloadable)).rejects.toThrow(/^The FOMOD engine could not run: ./);
       await nothingLanded();
     });
+
+    describe('whose add-on the loader refuses, naming the Linux minimum only for a library too old', () => {
+      afterEach(() => vi.unstubAllEnvs());
+
+      const TOO_OLD = 'it needs glibc 2.38 and GCC 13\'s libstdc++, as in Ubuntu 24.04 or newer: ';
+      const LIBM = '/lib/x86_64-linux-gnu/libm.so.6: version `GLIBC_2.38\' not found (required by /engine/ModInstaller.Native.so)';
+      const LIBSTDCXX = '/lib/x86_64-linux-gnu/libstdc++.so.6: version `GLIBCXX_3.4.32\' not found (required by /engine/modinstaller.napi.node)';
+      const NOT_ELF = '/engine/modinstaller.napi.node: invalid ELF header';
+
+      it.each([
+        ['glibc too old', LIBM, `The FOMOD engine could not run: ${TOO_OLD}${LIBM}`],
+        ['libstdc++ too old', LIBSTDCXX, `The FOMOD engine could not run: ${TOO_OLD}${LIBSTDCXX}`],
+        ['an invalid ELF header', NOT_ELF, `The FOMOD engine could not run: ${NOT_ELF}`],
+      ])('refuses when the loader finds %s', async (_, loaderSays, refusal) => {
+        vi.stubEnv('LOADER_SAYS', loaderSays);
+
+        await expect(install([], crashing('loaderRefuses.ts'))).rejects.toThrow(refusal);
+      });
+    });
   });
 
   describe('conditions, read as MO2 reads them', () => {
@@ -469,6 +488,15 @@ describe('the FOMOD installer', () => {
         await release(moduleConfig, ['f/g.esp', 'f/s.esp', 'core/Core.esp']);
 
         await expect(installing({ kind: 'choices', steps: choices }, FOMOD_ENGINE, files)).rejects.toThrow(new Error(refusal));
+      });
+
+      it('refuses what is read of the plugins where there is no folder for mods, naming why', async () => {
+        await release(PLUGIN_IN_OPTION, ['f/g.esp']);
+        const held = mo2InstanceHolding(WITH_PLUGINS);
+        await rm(join(held.root, 'mods'), { recursive: true });
+
+        await expect(adapterOver(held.root, { gameFolderSettingValue: join(held.root, 'game') }).install({ kind: 'folder', path: root }, { kind: 'new', name: MOD }, trash, { kind: 'choices', steps: [] }))
+          .rejects.toThrow(new Error('The FOMOD\'s conditions read the plugins, which could not be read: there is no folder for mods.'));
       });
 
       it('shows the page no step', async () => {
@@ -828,6 +856,18 @@ describe('the FOMOD installer', () => {
       expect([answer, await filesIn(root), await readFile(join(root, 'extra.mohidden', 'A.esp'), 'utf8')]).toEqual([
         { landed: new Map([['Core.esp', 'core/Core.esp'], ['textures/B.esp', 'b/B.esp'], ['extra.mohidden/A.esp', 'a/A.esp']]), ignored: [], choices: B_THEN_EXTRA },
         ['Core.esp', 'extra.mohidden/A.esp', 'textures/B.esp'], 'bytes of a/A.esp',
+      ]);
+    });
+
+    it('lands no file in a repository the FOMOD installs, in any case, answers none, and names each in the Output', async () => {
+      await release(config(`<requiredInstallFiles><folder source="core" destination=""/>${file('a/A.esp', 'sub/.GIT')}</requiredInstallFiles>`), ['core/Core.esp', 'core/.git/config', 'a/A.esp']);
+      const logged: string[] = [];
+
+      const answer = await running([], { engine: { ...FOMOD_ENGINE, log: { ...SILENT_LOG, info: (line) => { logged.push(line); } } } });
+
+      expect([answer, await filesIn(root), logged]).toEqual([
+        { landed: new Map([['Core.esp', 'core/Core.esp']]), ignored: [], choices: [] }, ['Core.esp'],
+        ['.git', 'sub/.GIT'].map((path) => `Left '${path}' out of 'release': a repository in a mod folder lets VS Code's git run its configuration.`),
       ]);
     });
 

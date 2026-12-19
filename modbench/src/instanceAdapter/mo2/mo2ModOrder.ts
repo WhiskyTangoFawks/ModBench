@@ -119,10 +119,8 @@ function spliceModOrderChange(text: string, change: ModOrderChange): string {
 }
 
 export function mo2ModOrder(context: Mo2Context): Mo2ModOrder {
-  const { instanceRoot } = context;
-
-  const separatorFolderOf = (separator: string): string => {
-    const folder = separatorDir(instanceRoot, separator);
+  const separatorFolderOf = async (separator: string): Promise<string> => {
+    const folder = separatorDir((await context.folders()).mods, separator);
     if (folder === undefined) throw new Error(`Not a valid separator name: "${separator}"`);
     return folder;
   };
@@ -141,19 +139,19 @@ export function mo2ModOrder(context: Mo2Context): Mo2ModOrder {
     const name = folderTaken(change);
     if (name === undefined) return;
     if (change.kind === 'renameSeparator' && await folderHolding(context, { kind: 'separator', name: change.from }) === undefined) return;
-    await refuseFolderTaken(context, { kind: 'separator', name }, separatorFolderOf(name));
+    await refuseFolderTaken(context, { kind: 'separator', name }, await separatorFolderOf(name));
   };
 
   // A separator's folder moves with its line; anything else in mod order is a line alone.
   const moveFolders = async (change: ModOrderChange): Promise<Undo | undefined> => {
     if (change.kind === 'addSeparator' || change.kind === 'makeSeparatorFolder') {
-      const folder = separatorFolderOf(change.separator);
+      const folder = await separatorFolderOf(change.separator);
       await ensureDir(folder);
       return () => remove(folder);
     }
     if (change.kind === 'renameSeparator') {
       const from = await folderHolding(context, { kind: 'separator', name: change.from });
-      const to = separatorFolderOf(change.to);
+      const to = await separatorFolderOf(change.to);
       if (from === undefined || from.path === to) return undefined;
       await rename(from.path, to);
       return () => rename(to, from.path);
@@ -164,8 +162,8 @@ export function mo2ModOrder(context: Mo2Context): Mo2ModOrder {
   return {
     // All under the file's one lock, so no queued change sees a folder this one moved and undid.
     // A file another program wrote meanwhile is decided over again (ADR-0003).
-    changeModOrder(profile, decide) {
-      const file = modlistFile(instanceRoot, profile);
+    async changeModOrder(profile, decide) {
+      const file = modlistFile((await context.folders()).profiles, profile);
       return withLock(file, async () => {
         for (;;) {
           const stamp = await stampOf(file);

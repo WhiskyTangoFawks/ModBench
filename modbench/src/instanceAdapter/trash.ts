@@ -1,5 +1,7 @@
 import { execFile } from 'node:child_process';
-import { lstat } from 'node:fs/promises';
+import { lstat, realpath, stat } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isAbsent } from '../ports/errno';
 import { errorMessage } from '../ports/errorMessage';
@@ -38,9 +40,27 @@ async function trashedByGio(paths: readonly string[]): Promise<Outcome> {
   const reasons = new Map<string, string>();
   for (const line of failure?.split('\n') ?? []) {
     const named = /^gio: (file:\S+): (.*)$/.exec(line);
-    if (named !== null) reasons.set(fileURLToPath(named[1] ?? ''), named[2] ?? '');
+    if (named === null) continue;
+    const path = fileURLToPath(named[1] ?? '');
+    const top = await mountPoint(path);
+    const whereGioTrashes = top === undefined ? '' : `. gio trashes a file on ${top} into ${top}/.Trash-${process.geteuid?.()}, a folder you own, or ${top}/.Trash, a folder with the sticky bit, and trashes nothing on a system internal mount`;
+    reasons.set(path, `'${path}' was not moved to the trash: ${named[2]}${whereGioTrashes}`);
   }
   return { reasons, ...failure !== undefined && { failure } };
+}
+
+// gio trashes a file off the home folder's volume into a folder at its mount point, which gio finds as this does: the
+// last folder up from the file's on the file's device.
+async function mountPoint(path: string): Promise<string | undefined> {
+  try {
+    let top = await realpath(dirname(path));
+    const { dev } = await stat(top);
+    if (dev === (await stat(homedir())).dev) return undefined;
+    for (let up = dirname(top); up !== top && (await stat(up)).dev === dev; up = dirname(up)) top = up;
+    return top;
+  } catch {
+    return undefined;
+  }
 }
 
 // One operation takes the set. Windows deletes for good a file the recycle bin cannot hold, so the sink refuses it, which

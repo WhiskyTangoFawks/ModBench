@@ -331,6 +331,8 @@ export type CopyAt = { readonly kind: 'loose'; readonly path: string } | ({ read
 export interface StackedCopy {
   readonly origin: FileOrigin;
   readonly at: CopyAt;
+  /** An archive that wins its name and holds files the game reads: those files stand for it (mods.md, Indicators). */
+  readonly heldFilesStand?: true;
 }
 
 export interface StackedFile {
@@ -374,8 +376,6 @@ function tallyCopy(copies: readonly StackedCopy[], place: number, { at }: Stacke
   const archivedTotal = copies.length - looseTotal;
   const looseOver = copies.slice(0, place).filter((copy) => copy.at.kind === 'loose').length;
   const archivedOver = place - looseOver;
-  tally.gets ||= place === 0;
-  tally.loses ||= place > 0;
   const { standing } = tally;
   if (at.kind === 'loose') {
     standing.overwritesLooseFiles ||= looseTotal - looseOver > 1;
@@ -408,7 +408,7 @@ function tallyAt(stack: StackedCopies, own: FileOrigin, path: string): Tally | u
   const copies = stack.get(path)?.copies ?? [];
   const places = copies.flatMap((copy, place) => (sameOrigin(copy.origin, own) ? [place] : []));
   if (places.length === 0) return undefined;
-  const tally: Tally = { standing: { ...NO_STANDING }, gets: false, loses: false };
+  const tally: Tally = { standing: { ...NO_STANDING }, gets: places[0] === 0 && copies[0]?.heldFilesStand !== true, loses: places.some((place) => place > 0) };
   for (const place of places) tallyCopy(copies, place, present(copies[place], 'a copy'), tally);
   return tally;
 }
@@ -472,14 +472,25 @@ function add(stack: FileConflictLookup<StackedFile>, relativePath: string, copy:
   else if (!entry.copies.some(({ origin }) => sameOrigin(origin, copy.origin))) entry.copies.push(copy);
 }
 
-type ArchiveRule = (file: OriginFile) => boolean;
+type CopyRule = (origin: FileOrigin, file: OriginFile) => StackedCopy | undefined;
 
-// A file an origin provides is a loose copy unless it is an archive in `loaded` the game reads the files of.
-function looseIn(loaded: readonly LoadedArchive[], gameRelease: string): ArchiveRule {
+// A provided file's copy, or none. A loaded archive counts as its files (mods.md, Indicators, Redundant), an unloaded one
+// as none, an unreadable one as a file; same-named loaded archives are copies, the winner's files standing.
+function copiesIn(loaded: readonly LoadedArchive[], gameRelease: string, winners: FileWinners): CopyRule {
   const isArchive = pluginCompanionRule(gameRelease)?.isArchive ?? (() => false);
-  const unreadable = new Set(loaded.filter(({ files }) => files === undefined).map(({ archive }) => archive));
-  return (file) => !isArchive(file.relativePath) || unreadable.has(file.sourcePath);
+  const readable = new Map(loaded.map(({ archive, files }) => [archive, files !== undefined]));
+  return (origin, file) => {
+    const copy: StackedCopy = { origin, at: { kind: 'loose', path: file.sourcePath } };
+    if (!isArchive(file.relativePath)) return copy;
+    const entry = winners.get(file.relativePath);
+    const reads = entry === undefined ? undefined : readable.get(entry.winner);
+    if (reads === false) return copy;
+    if (entry === undefined || reads === undefined || entry.providers.length === 1) return undefined;
+    return entry.winner === file.sourcePath ? { ...copy, heldFilesStand: true } : copy;
+  };
 }
+
+const sameCopy = (a: StackedCopy, b: StackedCopy): boolean => a.at.kind === 'loose' && b.at.kind === 'loose' && a.at.path === b.at.path && a.heldFilesStand === b.heldFilesStand;
 
 const archiveKeyOf = (origin: FileOrigin, archive: string): string => `${originKey(origin)}\n${archive}`;
 
@@ -516,14 +527,19 @@ function archivedCopiesOf(loaded: readonly LoadedArchive[], gameRelease: string)
   return archived;
 }
 
-function stackOf(winningFirst: readonly OriginProvides[], isLoose: ArchiveRule, archived: FileConflictLookup<StackedFile>): FileConflictLookup<StackedFile> {
+type StackSources = Pick<FileConflictIndex, 'winningFirst' | 'files'>;
+
+function stackOf(winningFirst: readonly OriginProvides[], copyOf: CopyRule, archived: FileConflictLookup<StackedFile>): FileConflictLookup<StackedFile> {
   const stack = new FileConflictLookup<StackedFile>();
-  for (const { origin, files } of winningFirst) for (const file of files) if (isLoose(file)) add(stack, file.relativePath, { origin, at: { kind: 'loose', path: file.sourcePath } });
+  for (const { origin, files } of winningFirst) {
+    for (const file of files) {
+      const copy = copyOf(origin, file);
+      if (copy !== undefined) add(stack, file.relativePath, copy);
+    }
+  }
   for (const { relativePath, copies } of archived) for (const copy of copies) add(stack, relativePath, copy);
   return stack;
 }
-
-type StackSources = Pick<FileConflictIndex, 'winningFirst' | 'files'>;
 
 function archivedAgain(was: FileConflictLookup<StackedFile>, archives: Reordered<LoadedArchive>, paths: Iterable<string>, gameRelease: string): FileConflictLookup<StackedFile> {
   return updated(was, paths, (folded, before) => {
@@ -540,15 +556,11 @@ function archivedAgain(was: FileConflictLookup<StackedFile>, archives: Reordered
   });
 }
 
-const unreadable = (one: LoadedArchive | undefined): boolean => one !== undefined && one.files === undefined;
-
-// Each folded path at which a mod provides an archive that became readable or unreadable: the game reads it as a loose
-// copy only while it cannot be read.
-function unreadableChanged({ was, now, changed }: Reordered<LoadedArchive>, origins: OriginsChanged): string[] {
+// Each folded path at which an origin provides an archive the change loaded, unloaded or read again: whether that archive
+// and those of its name are copies of their own turns on it.
+function namesChanged({ was, now, changed }: Reordered<LoadedArchive>, origins: OriginsChanged): string[] {
   return [...changed].flatMap((key) => {
-    const [then, current] = [was.get(key), now.get(key)];
-    if (unreadable(then) === unreadable(current)) return [];
-    const { origin, archive } = present(current ?? then, 'an archive');
+    const { origin, archive } = present(now.get(key) ?? was.get(key), 'an archive');
     const provided = origins.now.get(originKey(origin)) ?? origins.was.get(originKey(origin));
     return [...(provided === undefined ? [] : foldedFilesOf(provided))].flatMap(([folded, file]) => (file.sourcePath === archive ? [folded] : []));
   });
@@ -556,21 +568,18 @@ function unreadableChanged({ was, now, changed }: Reordered<LoadedArchive>, orig
 
 interface Restack {
   readonly origins: OriginsChanged;
-  readonly isLoose: ArchiveRule;
-  readonly looseChanged: ReadonlySet<string>;
+  readonly copyOf: CopyRule;
   readonly files: FileWinners;
   readonly archived: FileConflictLookup<StackedFile>;
 }
 
-// The loose copies at the folded path: `before`'s from each origin whose file stays as it was, and each other's now.
-function looseCopiesAt(folded: string, before: StackedFile | undefined, { origins, isLoose, looseChanged, files }: Restack): StackedCopy[] {
-  const wasLoose = (before?.copies ?? []).filter(({ at }) => at.kind === 'loose');
+// The loose copies at the folded path, each `before`'s object while it stays as it was.
+function looseCopiesAt(folded: string, before: StackedFile | undefined, { origins, copyOf, files }: Restack): StackedCopy[] {
   return (files.get(folded)?.providers ?? []).flatMap((origin) => {
-    const prior = wasLoose.find((copy) => sameOrigin(copy.origin, origin));
-    if (!origins.changed.has(originKey(origin)) && !looseChanged.has(folded)) return prior === undefined ? [] : [prior];
-    const file = fileAt(origins.now, origin, folded);
-    if (!isLoose(file)) return [];
-    return prior?.at.kind === 'loose' && prior.at.path === file.sourcePath ? [prior] : [{ origin, at: { kind: 'loose', path: file.sourcePath } }];
+    const copy = copyOf(origin, fileAt(origins.now, origin, folded));
+    if (copy === undefined) return [];
+    const prior = before?.copies.find((one) => sameOrigin(one.origin, origin));
+    return prior !== undefined && sameCopy(prior, copy) ? [prior] : [copy];
   });
 }
 
@@ -603,14 +612,14 @@ function restacked(was: Stacked, index: StackSources, loaded: readonly LoadedArc
   const archives = reordered([...was.loaded].reverse(), [...loaded].reverse(), loadedKeyOf, (a, b) => a.files === b.files);
   const archivedPaths = pathsChanged(archives, (one) => foldedNamesOf(one.files).keys());
   const archived = archivedAgain(was.archived, archives, archivedPaths, was.gameRelease);
-  const looseChanged = new Set(unreadableChanged(archives, origins));
-  const restack = { origins, isLoose: looseIn(loaded, was.gameRelease), looseChanged, files: index.files, archived };
-  return { archived, stack: updated(was.stack, new Set([...origins.paths, ...archivedPaths, ...looseChanged]), (folded, before) => stackedAt(folded, before, restack)) };
+  const restack = { origins, copyOf: copiesIn(loaded, was.gameRelease, index.files), files: index.files, archived };
+  const paths = new Set([...origins.paths, ...archivedPaths, ...namesChanged(archives, origins)]);
+  return { archived, stack: updated(was.stack, paths, (folded, before) => stackedAt(folded, before, restack)) };
 }
 
-function stackedAfresh(winningFirst: readonly OriginProvides[], loaded: readonly LoadedArchive[], gameRelease: string): Pick<Stacked, 'archived' | 'stack'> {
+function stackedAfresh(index: StackSources, loaded: readonly LoadedArchive[], gameRelease: string): Pick<Stacked, 'archived' | 'stack'> {
   const archived = archivedCopiesOf(loaded, gameRelease);
-  return { archived, stack: stackOf(winningFirst, looseIn(loaded, gameRelease), archived) };
+  return { archived, stack: stackOf(index.winningFirst, copiesIn(loaded, gameRelease, index.files), archived) };
 }
 
 /** The game folder's archived copies by lower-case path, and each Data-folder archive's load rank. The stack holds no game
@@ -638,7 +647,7 @@ export function stackReusing(): (index: StackSources, loaded: readonly LoadedArc
   let last: Stacked | undefined;
   return (index, loaded, gameRelease) => {
     if (last?.gameRelease === gameRelease && last.winningFirst === index.winningFirst && last.loaded === loaded) return last.stack;
-    const { archived, stack } = last?.gameRelease === gameRelease ? restacked(last, index, loaded) : stackedAfresh(index.winningFirst, loaded, gameRelease);
+    const { archived, stack } = last?.gameRelease === gameRelease ? restacked(last, index, loaded) : stackedAfresh(index, loaded, gameRelease);
     last = { winningFirst: index.winningFirst, loaded, gameRelease, archived, stack };
     return stack;
   };

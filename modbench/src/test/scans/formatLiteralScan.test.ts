@@ -24,13 +24,13 @@ const MANAGER_FORMATS: Format = {
   codecs: [
     adapterCodec('modlistText', ['modOrder']),
     adapterCodec('metaIni', ['modMetadata']),
-    adapterCodec('modOrganizerIni', ['profiles', 'gameFolder', 'downloadedFiles']),
+    adapterCodec('modOrganizerIni', ['profiles', 'gameFolder', 'downloadedFiles', 'pathSettings']),
     adapterCodec('downloads', ['downloadedFiles']),
     adapterCodec('bbcode', ['downloadedFiles']),
   ],
   tokens: [
     '+', '-', '*', '_separator', '[General]', 'selected_profile', 'gameName', 'gamePath',
-    'download_directory', 'installed', 'uninstalled', 'removed',
+    'base_directory', 'download_directory', 'mod_directory', 'profiles_directory', 'overwrite_directory', 'installed', 'uninstalled', 'removed',
   ],
 };
 const GAME_FORMAT: Format = {

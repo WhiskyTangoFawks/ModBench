@@ -38,6 +38,15 @@ async function heldByAnotherProgram(...paths: string[]): Promise<ChildProcess> {
   return holder;
 }
 
+const uid = process.geteuid?.();
+
+async function standInGio(why: string): Promise<void> {
+  const bin = join(folder, 'bin');
+  await mkdir(bin);
+  await writeFile(join(bin, 'gio'), `#!/bin/sh\nshift\nfor f in "$@"; do echo "gio: file://$f: ${why}" >&2; done\nexit 1\n`, { mode: 0o755 });
+  vi.stubEnv('PATH', `${bin}:${process.env['PATH'] ?? ''}`);
+}
+
 const run = promisify(execFile);
 
 async function substituted(folder: string): Promise<string> {
@@ -81,6 +90,36 @@ describe('the system trash', () => {
     ]);
     expect(stayed[1]?.why).toContain(second);
     expect(await readdir(folder)).toEqual(['held']);
+  });
+
+  onPosix.describe('on another volume than the home folder\'s', () => {
+    let volume: string;
+    let file: string;
+    const whereGioTrashes = `. gio trashes a file on /dev/shm into /dev/shm/.Trash-${uid}, a folder you own, or /dev/shm/.Trash, a folder with the sticky bit, and trashes nothing on a system internal mount`;
+
+    beforeEach(async () => {
+      volume = await mkdtemp('/dev/shm/trash-volume-');
+      file = join(volume, 'a.esp');
+      await filled(file);
+    });
+
+    afterEach(async () => {
+      await rm(volume, { recursive: true, force: true });
+    });
+
+    it('answers a file on a system internal mount with gio\'s why, the mount point and the trash folder gio needs there', async () => {
+      vi.stubEnv('LC_ALL', 'C');
+
+      expect(await systemTrash([file])).toEqual([{ path: file, why: `'${file}' was not moved to the trash: Trashing on system internal mounts is not supported${whereGioTrashes}` }]);
+      expect(await readdir(volume)).toEqual(['a.esp']);
+    });
+
+    it('answers a file whose mount point holds no trash folder, as one that root owns, with the why gio gives there, from a stand-in as only root mounts one, the mount point and the trash folder gio needs there', async () => {
+      await standInGio('Unable to find or create trash directory /dev/shm/.Trash-$(id -u) to trash $f');
+
+      expect(await systemTrash([file])).toEqual([{ path: file, why: `'${file}' was not moved to the trash: Unable to find or create trash directory /dev/shm/.Trash-${uid} to trash ${file}${whereGioTrashes}` }]);
+      expect(await readdir(volume)).toEqual(['a.esp']);
+    });
   });
 
   onWindows.it('answers each file another program holds open, naming it, and moves the rest', async () => {

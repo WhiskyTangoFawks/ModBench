@@ -24,10 +24,19 @@ const GAME_PATH_KEY = 'gamePath';
 
 export const readGamePath = (text: string): string => readRequired(text, GAME_PATH_KEY);
 
-/** `[Settings] download_directory`, undefined when unset or empty — MO2's own default then
+const PATH_SETTING_KEYS = {
+  base: 'base_directory', downloads: 'download_directory', mods: 'mod_directory', profiles: 'profiles_directory', overwrite: 'overwrite_directory',
+} as const;
+
+/** One of MO2's path settings (settings.cpp, PathSettings). */
+export type PathSetting = keyof typeof PATH_SETTING_KEYS;
+
+export const pathSettingKey = (setting: PathSetting): string => PATH_SETTING_KEYS[setting];
+
+/** `[Settings]`'s value of `setting`, undefined when unset or empty — MO2's own default then
  *  applies either way: its own UI removes the key rather than write an empty value. */
-export function readDownloadDirectory(text: string): string | undefined {
-  return readIniValue(text, 'Settings', 'download_directory') || undefined;
+export function readPathSetting(text: string, setting: PathSetting): string | undefined {
+  return readIniValue(text, 'Settings', PATH_SETTING_KEYS[setting]) || undefined;
 }
 
 export function setSelectedProfileInText(text: string, profile: string): string {

@@ -67,7 +67,7 @@ export function symbolsOver({ arrange, ...over }: Over = {}) {
     focusedRecord: () => undefined, sourceFiles: sourceFolders, savedText: (path) => Promise.resolve(files.get(path)),
     fileCopies: { copyOf: () => ({ none: 'No mod holds it.' }), reveal: () => Promise.resolve() },
     owners: [], entryOwners: [], entryTooltip: () => undefined, downloadedFileTooltip: () => undefined, downloadedFileRow: () => undefined,
-    modOrderFileOf: () => undefined, pluginsShown: undefined, reporterFor: () => reporter, failedReads: failedReadLog(failedReadLine(reporter)), rows: undefined,
+    pluginsShown: undefined, reporterFor: () => reporter, failedReads: failedReadLog(failedReadLine(reporter)), rows: undefined,
     ...over,
   });
   return { client, reporter, files, symbols: symbols.symbols, dispose: () => { symbols.dispose(); } };

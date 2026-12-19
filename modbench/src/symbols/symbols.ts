@@ -53,8 +53,6 @@ interface SymbolsDeps {
   /** The tooltip of the row Downloads shows for a downloaded file; undefined where it shows none. */
   downloadedFileTooltip: (name: string) => string | undefined;
   downloadedFileRow: (name: string) => Reveal | undefined;
-  /** The file that holds a profile's mod order; undefined with no instance. */
-  modOrderFileOf: (profile: string) => string | undefined;
   /** What Plugins shows of a plugin's row; absent with no instance. */
   pluginsShown: Pick<PluginsShown, 'tooltipLines'> | undefined;
   reporterFor: (tag: string) => Reporter;
@@ -92,8 +90,8 @@ export function createSymbols(deps: SymbolsDeps): Symbols {
     plugins: pluginRows, reporter, client, owners: deps.owners, names, renamePlugin: renamePluginNamed, rows: () => rows?.plugins,
     tooltip: (shown) => deps.pluginsShown?.tooltipLines(shown) ?? [],
   });
-  const { entryTooltip, downloadedFileTooltip, downloadedFileRow, modOrderFileOf } = deps;
-  const entry = entryLanguage({ instance, reporter, owners: deps.entryOwners, rows: () => rows?.mods, entryTooltip, downloadedFileTooltip, downloadedFileRow, modOrderFileOf, renameEntry: renameEntryNamed });
+  const { entryTooltip, downloadedFileTooltip, downloadedFileRow } = deps;
+  const entry = entryLanguage({ instance, reporter, owners: deps.entryOwners, rows: () => rows?.mods, entryTooltip, downloadedFileTooltip, downloadedFileRow, renameEntry: renameEntryNamed });
   const file = fileLanguage({ instance, reporter, client, names, ...fileCopies, tooltip: (path) => rows?.mods.fileTooltip(path) });
   const kinds: SymbolKinds = {
     plugin, entry, file,

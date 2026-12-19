@@ -1,6 +1,7 @@
 export const busy = {
   links: [] as string[], unlinks: [] as string[], readdirs: [] as string[], onLink: undefined as ((to: string) => void) | undefined, inodes: new Map<string, bigint>(), recordWritesLeft: Infinity,
   killBeforeLinking: undefined as string | undefined, killAfterLinking: undefined as string | undefined, killed: false,
+  recordFile: undefined as string | undefined,
 };
 
 export function resetBusy(): void {
@@ -13,6 +14,13 @@ export function resetBusy(): void {
   busy.onLink = undefined;
   busy.inodes.clear();
   busy.recordWritesLeft = Infinity;
+  busy.recordFile = undefined;
+}
+
+/** The file deploy last wrote its record to. */
+export function recordFile(): string {
+  if (busy.recordFile === undefined) throw new Error('No deploy has written its record');
+  return busy.recordFile;
 }
 
 /** The fs/promises module with the failures a deploy test sets in `busy`. */
@@ -42,10 +50,12 @@ export function busyFsOver(actual: typeof import('node:fs/promises')) {
         ? stats
         : new Proxy(stats, { get: (target, key) => (key === 'ino' ? reused : key === 'birthtimeNs' ? target.birthtimeNs + 1n : Reflect.get(target, key) as unknown) });
     },
-    writeFile: alive((...args: Parameters<typeof actual.writeFile>) =>
-      (typeof args[0] === 'string' && args[0].endsWith('deployment.json.tmp') && --busy.recordWritesLeft < 0
-        ? Promise.reject(ebusy('open', args[0]))
-        : actual.writeFile(...args))),
+    writeFile: alive((...args: Parameters<typeof actual.writeFile>) => {
+      const [path] = args;
+      if (typeof path !== 'string' || !path.endsWith('.json.tmp')) return actual.writeFile(...args);
+      busy.recordFile = path.slice(0, -'.tmp'.length);
+      return --busy.recordWritesLeft < 0 ? Promise.reject(ebusy('open', path)) : actual.writeFile(...args);
+    }),
     unlink: alive((path: string) => (busy.unlinks.includes(path) ? Promise.reject(ebusy('unlink', path)) : actual.unlink(path))),
   };
 }

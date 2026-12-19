@@ -29,6 +29,7 @@ export type { Depot } from './gameFolder/steamAppManifest';
 
 export type { InstallationFileReader } from './fileContents/installationFileReader';
 export { INSTALLATION_FILE_EXTENSIONS, isInstallationFileName } from './fileContents/installationFileNames';
+export { dotGitOf } from './repositoriesLeftOut';
 export { downloadedFileReader } from './fileContents/downloadedFileReader';
 export { systemTrash } from './trash';
 
@@ -283,6 +284,7 @@ export type PluginsProvided =
     readonly kind: 'listed'; readonly plugins: ReadonlyMap<string, string>; readonly loadedWithNoLine: readonly string[];
     readonly enabledMods: readonly string[];
   }
+  | { readonly kind: 'noModFolders' }
   | Exclude<DataFolderPlugins, { readonly kind: 'listed' }>;
 
 /** The release's archives at the Data folder's root, and the strings files in its strings folder by
@@ -688,6 +690,8 @@ export interface InstanceReading extends InstanceGame {
   readonly dataFolderArchives: DataFolderArchives;
   readonly dataFolderFiles: DataFolderFiles;
   readonly profiles: readonly string[];
+  /** Each profile's mod-order file, by profile name. */
+  readonly modOrderFiles: ReadonlyMap<string, string>;
   /** Undefined when there is no folder for mods at all. */
   readonly modFolders: ModFolders | undefined;
   /** Each link read as a folder or a file that cannot be followed, left unread, with its path and why. */
@@ -776,8 +780,6 @@ export interface InstanceAdapter extends DataFileReads {
   /** The folder a build of `mod` writes: the one that holds it, else the one its name gives it; undefined when its
    *  name gives none. `among`: a listing the caller holds, so many mods list `mods/` once. */
   modFolderPath(mod: string, among?: readonly ModFolder[]): Promise<string | undefined>;
-  /** The file that holds `profile`'s mod order. */
-  modOrderFileOf(profile: string): string;
   /** The manifests among `asked` whose folder restore refuses (ADR-0022). `folders` is every manifest's folder by its name. */
   foldersRefused(folders: ReadonlyMap<string, string>, asked: readonly string[]): Promise<readonly FolderRefusal[]>;
   /** The source folder init makes a mod's repository in (ADR-0007); undefined when its name gives it none. */
@@ -966,8 +968,8 @@ export interface InstanceAdapter extends DataFileReads {
   /** Trashes each path in `folder` in one call, removing each folder they empty. Answers, with why, each that stayed or
    *  emptied a folder that stayed; one gone is done. One `asPaths` maps is trashed as that path, which stands aside. */
   trashFilesIn(folder: string, paths: readonly string[], trash: MoveToTrash, asPaths?: ReadonlyMap<string, string>): Promise<readonly Stayed[]>;
-  /** Writes each file at its forward-slash path in `folder`, a folder a manifest builds, with its package's bytes, trashing
-   *  the file it replaces. Rejects a path out of the folder, links resolved; a failed write keeps those before. */
+  /** Writes each file at its forward-slash path in a manifest's `folder`, trashing what it replaces; logs each in a `.git`
+   *  as left out. Rejects a path out of the folder, links resolved; a failed write keeps those before. */
   writeFilesIn(folder: string, files: readonly { readonly path: string; readonly from: PackageFile }[], trash: MoveToTrash): Promise<void>;
   /** An empty folder named as `modFolder` to build it in, beside the folder a link names, hidden from the instance's watch,
    *  index, git, publisher and mod manager. It first puts back what a cut-off swap set aside. */
@@ -980,11 +982,11 @@ export interface InstanceAdapter extends DataFileReads {
   unswapFolder(modFolder: string, aside: string): Promise<string | undefined>;
   /** Removes a folder `buildFolderFor` made, and all it holds. */
   removeBuildFolder(built: string): Promise<void>;
-  /** Puts the package's files, a FOMOD's as `fomod` answers it, in a new folder or the mod's own, trashing each file an
-   *  upgrade replaces or removes. Rejects with why: a new folder goes; an upgrade stays. */
+  /** Installs the package, a FOMOD as `fomod` answers, in a new folder or the mod's own, trashing what an upgrade replaces
+   *  or removes; logs each `.git` as left out. Rejects with why: a new folder goes, an upgrade stays. */
   install(installed: InstallPackage, target: InstallTarget, trash: MoveToTrash, fomod?: FomodAnswer): Promise<InstallOutcome>;
-  /** Makes `folder`, a build's, hold only what its FOMOD installs for `choices`; asks `dialog` for each step they leave
-   *  unanswered, or stops. Answers the files left unwritten and the choices taken, or `cancelled`. */
+  /** Makes `folder`, a build's, hold only what its FOMOD installs for `choices`, less each `.git`, logged as left out; asks
+   *  `dialog` for each step left unanswered, or stops. Answers the files unwritten and the choices taken, or `cancelled`. */
   runFomodIn(
     folder: string, choices: readonly FomodStepChoice[],
     placing: { readonly exclude: readonly string[]; readonly ignore: readonly string[]; readonly dialog?: FomodDialog; readonly reinstall?: ReinstallChoices }, stop?: AbortSignal,

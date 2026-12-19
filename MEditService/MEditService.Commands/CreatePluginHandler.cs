@@ -22,9 +22,9 @@ public sealed class CreatePluginHandler
 
     // Internal so only CommandHandlers.AddCommandHandlers builds one, like every other handler.
     internal CreatePluginHandler(
-        IPluginAdapter adapter, LoadOrderHolder holder, ISourceAdapter source, SchemaReflector schemaReflector, HeldWrites held,
+        IPluginAdapter adapter, LoadOrderHolder holder, ISourceAdapter source, HeldWrites held,
         ILogger<CreatePluginHandler> logger) =>
-        (_adapter, _holder, _source, _decompiler, _held) = (adapter, holder, source, new PluginDecompiler(logger, adapter, schemaReflector), held);
+        (_adapter, _holder, _source, _decompiler, _held) = (adapter, holder, source, new PluginDecompiler(logger, adapter), held);
 
     private async Task<Answer<PluginAddress, PluginCreateRefused>> LandSourceIfCompiledPlugin(
         OwnWriteMark mark, LoadOrderSnapshot loadOrder, PluginAddress address, string folder, string? sourceFolder, string written)

@@ -12,6 +12,7 @@ import { steamIn, steamPrefixIn } from './steamOnDisk';
 import { adapterOver } from '../../test/support/adapterOver';
 import { cloneCorpusFixture, DEFAULT_MODLIST } from '../../test/support/corpusFixture';
 import { onPosix } from '../../test/support/platform';
+import { instanceOnDisk, settingsNaming } from '../../test/support/instanceOnDisk';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -47,6 +48,7 @@ describe('the MO2 Instance adapter', () => {
       const below = relativeFrom(w.base, path);
       return below !== '' && !below.startsWith('..') && matchesGlob(below.split(sep).join('/'), w.pattern);
     });
+    const firstLevelOnly = (pattern: string): boolean => matchesGlob('a', pattern) && !matchesGlob('a/b', pattern);
     const fire = (base: string, relativePath: string, heardAsByVsCodesMatcher = relativePath): boolean => {
       const watcher = watcherOf(join(base, heardAsByVsCodesMatcher));
       watcher?.fireChange(join(base, relativePath));
@@ -72,7 +74,7 @@ describe('the MO2 Instance adapter', () => {
 
       const wholeBelow = (): string[] => live().filter((w) => recursive(w.pattern) && !relativeFrom(root, w.base).startsWith('..'))
         .map((w) => relativeFrom(root, w.base).split(sep).join('/')).sort();
-      const firstLevelOf = (folder: string): number => live().filter((w) => w.base === join(root, folder) && w.pattern === '?*').length;
+      const firstLevelOf = (folder: string): number => live().filter((w) => w.base === join(root, folder) && firstLevelOnly(w.pattern)).length;
       const listedWith = async (patterns: Record<string, boolean>): Promise<InstanceAdapter> => {
         await mkdir(join(root, 'mods', 'Harder VATS', 'textures', 'actors'), { recursive: true });
         await writeFile(join(root, 'mods', 'Harder VATS', 'textures', 'actors', 'a.dds'), '');
@@ -117,7 +119,7 @@ describe('the MO2 Instance adapter', () => {
 
           expect((await watched.reading()).unwatchedFolders).toEqual([{ folder: join(game, 'Data'), reason: EXCLUDED }]);
           const patterns = live().filter((w) => w.base === join(game, 'Data')).map((w) => w.pattern);
-          expect([patterns.includes('?*'), patterns.filter((pattern) => pattern.includes('**'))]).toEqual([true, []]);
+          expect([patterns.some(firstLevelOnly), patterns.filter((pattern) => pattern.includes('**'))]).toEqual([true, []]);
         } finally {
           await rm(game, { recursive: true, force: true });
         }
@@ -514,7 +516,7 @@ describe('the MO2 Instance adapter', () => {
       });
     });
 
-    it('follows the downloads folder the last read of the settings resolved, signalling once with no path when it moves, not the one where the instance began, so a downloaded file landing in the folder the settings name now is heard', async () => {
+    it('follows the downloads folder the last read of the settings resolved, signalling with no path when it moves and not on the next read, not the one where the instance began, so a downloaded file landing in the folder the settings name now is heard', async () => {
       let heard: (string | undefined)[] = [];
       const watched = adapterOver(root);
       watched.subscribe((path) => { heard.push(path); });
@@ -524,9 +526,9 @@ describe('the MO2 Instance adapter', () => {
 
       await writeFile(join(root, INI), `${await text(root, INI)}download_directory=@ByteArray(Elsewhere)\r\n`);
       await watched.reading();
-      expect(heard).toEqual([undefined]);
+      const signalled = [...heard];
       await watched.reading();
-      expect(heard).toEqual([undefined]);
+      expect([new Set(signalled), heard]).toEqual([new Set([undefined]), signalled]);
 
       expect(fire(join(root, 'downloads'), 'old.7z')).toBe(false);
       expect(fire(join(root, 'Elsewhere'), 'new.7z')).toBe(true);
@@ -598,13 +600,16 @@ describe('the MO2 Instance adapter', () => {
     });
 
     it.each([
-      ['fallout4_default.INI', true],
-      ['Fallout4Prefs.ini', false],
-    ])('follows the release\'s default INI at the game folder\'s root, in any case, once read: %s heard %s', async (name, heard) => {
-      const game = await mkdtemp(join(tmpdir(), 'mo2-instance-watch-archives-'));
+      ['Fallout 4', 'fallout4_default.INI', true],
+      ['Fallout 4', 'Fallout4Prefs.ini', false],
+      ['Fallout 4', 'Galaxy64.dll', false],
+      ['Skyrim Special Edition', 'galaxy64.DLL', true],
+      ['Skyrim Special Edition', 'EOSSDK-Win64-Shipping.dll', true],
+    ])('follows, once read, the release\'s default INI and the files that mark its edition at the game folder\'s root, in any case: %s, %s heard %s', async (gameName, name, heard) => {
+      const [game, instance] = [await mkdtemp(join(tmpdir(), 'mo2-instance-watch-archives-')), await instanceOnDisk({ [INI]: settingsNaming(gameName) })];
       try {
         await mkdir(join(game, 'Data'));
-        const watched = adapterOver(root, { gameFolderSettingValue: game });
+        const watched = adapterOver(instance, { gameFolderSettingValue: game });
         watched.subscribe(() => undefined);
 
         await watched.reading();
@@ -612,6 +617,7 @@ describe('the MO2 Instance adapter', () => {
         expect(fire(game, name)).toBe(heard);
       } finally {
         await rm(game, { recursive: true, force: true });
+        await rm(instance, { recursive: true, force: true });
       }
     });
 

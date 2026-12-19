@@ -16,7 +16,7 @@ import { filesHeldByGit } from '../filesHeldByGit';
 import { folderValueOver, modValueOver, unheldFolderValueOver } from '../modValue';
 import { mo2Context } from './contextOver';
 import { mo2Landing } from './mo2Landing';
-import { mo2Repository } from './mo2Repository';
+import { foldersUnheldShown, mo2Repository } from './mo2Repository';
 import { gameFolderFiles } from '../gameFolder/gameFiles';
 import { mo2Submodules, sourceModLinesFollowed } from './mo2Submodules';
 import { mo2PathTokens, pathTokensFollowed, unfilteredShown } from './mo2PathTokens';
@@ -33,7 +33,7 @@ import { packageFilesWriter } from '../fileContents/packageFiles';
 import { hashIndex } from '../fileContents/hashIndex';
 import { dataFileReads } from '../gameFolder/dataFileReads';
 import { textHash } from '../fileContents/contentDigest';
-import { hashIndexDir, modlistFile, modsDir, profilesDir, settingsFile, sourceRootDir } from './layout';
+import { defaultFolders, hashIndexDir, modlistFile, settingsFile, sourceRootDir } from './layout';
 import { MOD_META_FILE_NAME } from './codecs/metaIni';
 import { parseModlist } from './codecs/modlistText';
 import { textByStamp } from '../files';
@@ -42,11 +42,12 @@ import { gamePlaceOf } from '../gameFolder/gamePlace';
 import { overlappedGameRoot } from '../gameFolder/pathWithin';
 import type { HostGit } from '../../ports/repository';
 
-export { overwriteDir } from './layout';
+export { defaultFolders } from './layout';
 
-/** The mods `profile`'s mod order enables, by name. */
+/** The mods `profile`'s mod order enables, by name, read where the publisher's compiler reads it: in the profiles folder
+ *  at the instance root, wherever the settings put the profiles. */
 export const enabledModsIn = (instanceRoot: string) => async (profile: string): Promise<string[]> =>
-  parseModlist(await textByStamp(modlistFile(instanceRoot, profile))).flatMap((entry) => (entry.kind === 'mod' && entry.enabled ? [entry.name] : []));
+  parseModlist(await textByStamp(modlistFile(defaultFolders(instanceRoot).profiles, profile))).flatMap((entry) => (entry.kind === 'mod' && entry.enabled ? [entry.name] : []));
 
 export interface Mo2InstanceOptions {
   instanceRoot: string;
@@ -62,30 +63,35 @@ export interface Mo2InstanceOptions {
   log: Log;
 }
 
-/** Structural presence only, never file contents: an instance with a corrupt `modlist.txt` still
- *  reads `true` here (common.md, States, story 2). Synchronous: the composition
- *  root asks before an Instance exists. */
+/** A folder that holds `ModOrganizer.ini`, as MO2 takes one (instancemanager.cpp, portableInstanceExists), wherever its
+ *  settings put its folders; never its contents (common.md, States, story 2). Synchronous: the composition root asks
+ *  before an Instance exists. */
 export function isMo2Instance(root: string): boolean {
-  return existsSync(settingsFile(root)) && existsSync(modsDir(root)) && existsSync(profilesDir(root));
+  return existsSync(settingsFile(root));
 }
 
 export function mo2InstanceAdapter(options: Mo2InstanceOptions, publisherFile: ConfigurationFile | undefined): ManagerAdapter {
   const { instanceRoot, installationFileReader, fileProblems, fomodEngine, deployedPath, machine, log } = options;
   const context = mo2Context(options);
   const hashes = hashIndex(hashIndexDir(instanceRoot), installationFileReader, fileProblems);
+  const { recoveredIn, ...buildFolders } = buildFoldersOn(machine, fileProblems, log, [MOD_META_FILE_NAME]);
   const source = readingSource(context, publisherFile, deployedPath);
+  // A reading first puts back what a cut-off swap set aside among the mods, in the folder it lists them in.
+  const recovering: typeof source = { ...source, modFolders: async (skippedLink) => {
+    await recoveredIn((await context.folders()).mods);
+    return source.modFolders(skippedLink);
+  } };
   const gameFolder = async (): Promise<GameFolder> => (await source.settings()).gameFolder();
   const { originHoldsFile, planRename } = mo2PluginRename(context, source);
   const showUnfiltered = unfilteredShown(context, publisherFile, fileProblems);
   const followSourceModLines = sourceModLinesFollowed(instanceRoot, fileProblems);
   const followPathTokens = pathTokensFollowed(context, gameFolder, publisherFile);
-  const { recoveredIn, ...buildFolders } = buildFoldersOn(machine, fileProblems, log, [MOD_META_FILE_NAME]);
+  const showFoldersUnheld = foldersUnheldShown(context, fileProblems);
   const adapter: ManagerAdapter = {
     names: source.names,
     reading: async (reread, landed) => {
-      await recoveredIn(modsDir(instanceRoot));
-      const reading = await readInstance(source, reread, landed);
-      await reading.trustingKept(() => Promise.all([showUnfiltered(), followPathTokens(), followSourceModLines()]));
+      const reading = await readInstance(recovering, reread, landed);
+      await reading.trustingKept(() => Promise.all([showUnfiltered(), followPathTokens(), followSourceModLines(), showFoldersUnheld()]));
       return reading;
     },
     managerRunning: () => askedRunning(context.mo2Running),
@@ -95,8 +101,8 @@ export function mo2InstanceAdapter(options: Mo2InstanceOptions, publisherFile: C
     gameFolderOverlapping: async (folder) => overlappedGameRoot(await gameFolder(), folder),
     nonSteamPrefix: (folder) => nonSteamPrefixRunning(steamRootOn(machine), folder),
     gamePlace: async () => gamePlaceOf(await gameFolder(), await context.resolveSteamGame((await source.settings()).gameRelease)),
-    ...mo2Reads(context, source), ...mo2Installation(context, hashes), ...mo2Changes(context, source), ...mo2ModOrder(context), ...mo2OriginFiles(context), originHoldsFile, ...mo2PluginReferences(context, planRename), ...mo2EntryReferences(context, source), ...mo2RenamedSymbol(context), ...mo2Landing(context, installationFileReader, source, fomodEngine), ...mo2Repository(context, publisherFile), ...gameFolderFiles(hashes), ...mo2Submodules(context), ...mo2PathTokens(context, gameFolder, publisherFile),
-    ...packageFilesWriter(hashIndexDir(instanceRoot), installationFileReader),
+    ...mo2Reads(context, source), ...mo2Installation(context, hashes), ...mo2Changes(context, source), ...mo2ModOrder(context), ...mo2OriginFiles(context), originHoldsFile, ...mo2PluginReferences(context, planRename), ...mo2EntryReferences(context, source), ...mo2RenamedSymbol(context), ...mo2Landing(context, installationFileReader, source, fomodEngine, log), ...mo2Repository(context, publisherFile), ...gameFolderFiles(hashes), ...mo2Submodules(context), ...mo2PathTokens(context, gameFolder, publisherFile),
+    ...packageFilesWriter(hashIndexDir(instanceRoot), installationFileReader, log),
     ...dataFileReads(gameFolder),
     originFileHash: hashes.originFileHash,
     textHash,

@@ -69,8 +69,11 @@ export interface ArchiveLists {
   readonly defaultIni: string;
   /** The user's INIs, in the order the game reads them. Where they are is the mod manager's. */
   readonly userInis: readonly string[];
-  /** Under `Documents/My Games`, where the game keeps its own copies of them. */
+  /** Under `Documents/My Games`, where the game keeps its own copies of them; under the local application data, where it reads plugins.txt. */
   readonly myGamesFolder: string;
+  /** An edition's folder in place of `myGamesFolder`, keyed by the file in the game folder that marks the edition. The first
+   *  the game folder holds wins. */
+  readonly editionFolders?: readonly { readonly marker: string; readonly folder: string }[];
   /** In the order the game loads the archives they list. */
   readonly keys: readonly string[];
 }
@@ -140,7 +143,13 @@ const GAME_PATHS: Record<string, GamePathInfo> = {
     masters: SKYRIM_MASTERS,
     creationClubList: 'Skyrim.ccc',
     scriptExtenderFolder: 'skse', programs: { game: 'SkyrimSE.exe', extenderLoader: 'skse64_loader.exe' },
-    pluginCompanions: SKYRIM_COMPANIONS, archiveLists: SKYRIM_ARCHIVES, papyrusFolders: SKYRIM_PAPYRUS,
+    pluginCompanions: SKYRIM_COMPANIONS, papyrusFolders: SKYRIM_PAPYRUS,
+    archiveLists: {
+      ...SKYRIM_ARCHIVES,
+      editionFolders: [
+        { marker: 'Galaxy64.dll', folder: 'Skyrim Special Edition GOG' }, { marker: 'EOSSDK-Win64-Shipping.dll', folder: 'Skyrim Special Edition EPIC' },
+      ],
+    },
     archives: SKYRIM_ARCHIVES_PACKED,
   },
   SkyrimVR: {
@@ -351,6 +360,12 @@ export function pluginCompanionRule(release: string | undefined): PluginCompanio
  *  holds no row for. */
 export function archiveListsOf(release: string | undefined): ArchiveLists | undefined {
   return release === undefined ? undefined : GAME_PATHS[release]?.archiveLists;
+}
+
+/** The My Games folder of the edition whose marker `gameFolderFiles` holds, each name matched as Windows matches it. */
+export function myGamesFolderOf({ myGamesFolder, editionFolders = [] }: ArchiveLists, gameFolderFiles: readonly string[]): string {
+  const held = new Set(gameFolderFiles.map((name) => name.toLowerCase()));
+  return editionFolders.find(({ marker }) => held.has(marker.toLowerCase()))?.folder ?? myGamesFolder;
 }
 
 const PAPYRUS_EXTENSIONS = { source: '.psc', compiled: '.pex' };

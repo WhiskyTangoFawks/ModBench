@@ -102,13 +102,28 @@ public static class TranslatedStringValues
         return readOnlyReason is null ? shape : shape.WithReadOnlyReason(readOnlyReason);
     }
 
+    /// <summary>Whether the value holds a translated string with no text at any depth.</summary>
+    public static bool HoldsStringWithNoText(JsonElement value, FieldMetadata meta)
+    {
+        var found = false;
+        DocumentNodes.Rewrite(Document.NodeOf(value), meta, (node, shape) =>
+        {
+            found |= shape.Type == ApiType && node is JsonObject translated && HoldsNoText(translated);
+            return node;
+        });
+        return found;
+    }
+
     private static bool HoldsNoText(JsonObject translated) =>
         translated["Value"] is null && translated["Values"] is not JsonArray { Count: > 0 };
 
-    internal static string? TextIn(JsonObject translated, Language language) =>
-        translated["Value"] is JsonValue one && one.TryGetValue<string>(out var text)
+    internal static string? TextIn(JsonObject translated, Language language)
+    {
+        if (HoldsNoText(translated)) return "";
+        return translated["Value"] is JsonValue one && one.TryGetValue<string>(out var text)
             ? text
             : EntryIn(translated, language)?["String"]?.GetValue<string>();
+    }
 
     private static JsonObject? EntryIn(JsonObject translated, Language language) =>
         (translated["Values"] as JsonArray)?.OfType<JsonObject>()

@@ -125,6 +125,16 @@ public static class RawPlugin
         return edited;
     }
 
+    /// <summary>The plugin with <paramref name="flag"/> set on record <paramref name="formId"/>'s header, its payload,
+    /// compressed or not, as it was.</summary>
+    public static byte[] Flagged(byte[] plugin, uint formId, uint flag)
+    {
+        var flagged = plugin.ToArray();
+        var flags = flagged.AsSpan(RecordAt(flagged, formId, (_, _) => { }) + 8);
+        BinaryPrimitives.WriteUInt32LittleEndian(flags, BinaryPrimitives.ReadUInt32LittleEndian(flags) | flag);
+        return flagged;
+    }
+
     // Where record formId starts, each group the walk enters handed to entered.
     private static int RecordAt(byte[] plugin, uint formId, Action<int, int> entered)
     {

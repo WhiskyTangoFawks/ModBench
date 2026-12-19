@@ -244,8 +244,7 @@ describe('a folder is an MO2 instance by what it holds', () => {
   it.each<[string, (at: string) => Promise<void>, boolean]>([
     ['is one when it holds ModOrganizer.ini, mods/ and profiles/', instanceIn, true],
     ['is none without ModOrganizer.ini', async (at) => { await folderIn(at, 'mods'); await folderIn(at, 'profiles'); }, false],
-    ['is none without mods/', async (at) => { await settingsIn(at); await folderIn(at, 'profiles'); }, false],
-    ['is none without profiles/', async (at) => { await settingsIn(at); await folderIn(at, 'mods'); }, false],
+    ['is one with ModOrganizer.ini alone, as MO2 takes one', settingsIn, true],
   ])('%s', async (_case, lay, instance) => {
     await lay(root);
 

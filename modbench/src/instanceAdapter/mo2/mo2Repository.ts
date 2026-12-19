@@ -1,16 +1,18 @@
 // What MO2's implementation lets the instance repository hold.
 
-import { join, relative } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import { commitFolder } from '../commitFolder';
-import { exists, existsByStamp, get, GIT_DIR, ignoreSkippedLink, listDirByStamp, listFolders, readOrAbsent, listEntries, putIfChanged, remove } from '../files';
+import { exists, existsByStamp, get, GIT_DIR, ignoreSkippedLink, isRepository, listDirByStamp, listFolders, readOrAbsent, listEntries, putIfChanged, remove } from '../files';
 import { isBareName, type InstanceAdapter } from '../instanceAdapter';
 import {
-  hashIndexDir, ignoreListFile, isManifestPath, modsDir, recordIndexDir,
+  defaultFolders, hashIndexDir, ignoreListFile, isManifestPath, recordIndexDir,
   sortingRuleFilePaths, sourceRootDir, submodulesFile, whitelistIgnoreList, withHeldWholeLines, withSourceModLines,
 } from './layout';
 import type { ConfigurationFile, ManagerAdapter } from '../publisher';
 import type { Mo2Context } from './mo2Context';
 import { sourceFoldersOf } from './mo2Submodules';
+import type { FileProblems } from '../../ports/fileProblems';
+import { samePath } from '../../symbolNames/symbolNames';
 
 type Mo2Repository = Pick<InstanceAdapter, 'writeIgnoreList' | 'writeHeldWholeLines' | 'commitFolder'> & Pick<ManagerAdapter, 'filesKept'>;
 
@@ -71,9 +73,9 @@ export function mo2Repository(context: Mo2Context, publisherFile: ConfigurationF
     },
 
     async filesKept() {
-      const mods = await readOrAbsent(() => listFolders(modsDir(instanceRoot), ignoreSkippedLink, listDirByStamp), []);
+      const mods = await readOrAbsent(() => listFolders(defaultFolders(instanceRoot).mods, ignoreSkippedLink, listDirByStamp), []);
       const inFolders = await Promise.all(mods.map(async (mod) => {
-        const folder = join(modsDir(instanceRoot), mod);
+        const folder = join(defaultFolders(instanceRoot).mods, mod);
         return (await listEntries(folder, ignoreSkippedLink, listDirByStamp)).map(({ name }) => join(folder, name)).filter((path) => isManifestPath(instanceRoot, path));
       }));
       const fixed = [
@@ -88,15 +90,35 @@ export function mo2Repository(context: Mo2Context, publisherFile: ConfigurationF
     },
 
     writeHeldWholeLines: (modFolders, held) =>
-      folderLinesWritten(instanceRoot, modsDir(instanceRoot), modFolders, 'mod folders held whole', (list, names) => withHeldWholeLines(list, names, held)),
+      folderLinesWritten(instanceRoot, defaultFolders(instanceRoot).mods, modFolders, 'mod folders held whole', (list, names) => withHeldWholeLines(list, names, held)),
 
     commitFolder: async (folder, message) => {
-      const names = namesIn(modsDir(instanceRoot), [folder]);
+      const names = namesIn(defaultFolders(instanceRoot).mods, [folder]);
       await commitFolder(instanceRoot, folder, message, (list) => {
         const lines = withHeldWholeLines(list, names, true);
         if (lines === undefined) throw new Error('the .gitignore HEAD holds has a marker of the mod folders held whole with no match, so the lines that let the folder in cannot be committed');
         return lines;
       });
     },
+  };
+}
+
+/** Shows, while the instance holds a repository, each folder of mods or profiles MO2's settings put where the whitelist
+ *  holds none of its files as a problem on it (instance-repository.md, Status, story 2). Run on each reading. */
+export function foldersUnheldShown(context: Mo2Context, problems: FileProblems): () => Promise<void> {
+  let shown: ReadonlyMap<string, string> = new Map();
+  return async () => {
+    const { instanceRoot } = context;
+    const { mods, profiles } = await context.folders();
+    const held = defaultFolders(instanceRoot);
+    const placed: (readonly [at: string, heldAt: string])[] = [[mods, held.mods], [profiles, held.profiles]];
+    const unheld = await isRepository(instanceRoot) ? placed.filter(([at, heldAt]) => !samePath(at, heldAt)) : [];
+    const now = new Map(unheld.map(([at, heldAt]) => [at,
+      `The instance repository holds ${basename(heldAt)} only in ${basename(heldAt)}/ at the instance root, so a clone does not get this folder.`]));
+    for (const path of new Set([...shown.keys(), ...now.keys()])) {
+      const message = now.get(path);
+      if (message !== shown.get(path)) problems.set(path, message === undefined ? [] : [{ line: 1, message }]);
+    }
+    shown = now;
   };
 }

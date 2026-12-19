@@ -74,7 +74,7 @@ async function pageChanges(carried: MetaIni, page: string, context: Mo2Context):
 }
 
 async function metaFileOf(context: Mo2Context, mod: string): Promise<string> {
-  return modMetaFileIn((await folderHolding(context, { kind: 'mod', name: mod }))?.path ?? newModFolder(context, mod));
+  return modMetaFileIn((await folderHolding(context, { kind: 'mod', name: mod }))?.path ?? await newModFolder(context, mod));
 }
 
 // MO2 holds one installation file: the one it holds if the manifest names it, else the manifest's first.

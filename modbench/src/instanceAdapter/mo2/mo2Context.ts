@@ -1,16 +1,16 @@
-// What every part of MO2's implementation shares: the instance root, the two resolvers over one
-// read of ModOrganizer.ini, the watch, and the reads and name rules more than one part uses.
+// What every part of MO2's implementation shares: the instance root, the resolvers over one read of
+// ModOrganizer.ini, the folders it names, the watch, and the reads and name rules more than one part uses.
 
 import { gameReleaseForGame, nexusDomainForMetaGame, nexusDomainsForGame, shortNameForNexusDomain, shortNameOfRelease } from '../../tables/gamePaths';
 import { readGameName } from './codecs/modOrganizerIni';
 import { entryNamed, modNameKey, OVERWRITE_DIR_NAME, separatorModName } from './codecs/modlistText';
-import type { DownloadsDirectoryResolver } from './downloadsDirectory';
-import { exists, get, textByStamp, ignoreSkippedLink, listDirByStamp, listFolders, readOrAbsent, type SkippedLink } from '../files';
+import type { Mo2Folders } from './pathSettings';
+import { exists, get, ignoreSkippedLink, listDirByStamp, listFolders, readOrAbsent, type SkippedLink } from '../files';
 import { isOwnTemp } from '../../repositoriesLib/wholeWrites';
 import type { GameFolderResolver, SteamGameResolver } from '../gameFolder/gameFolderResolver';
 import type { EntryRef, ModFolder, ModFolders, ModlistEntry } from '../instanceAdapter';
 import type { FileOrigin } from '../instanceAdapter';
-import { entryDir, mo2FolderName, modDir, modsDir, overwriteDir, settingsFile } from './layout';
+import { entryDir, mo2FolderName, modDir, settingsFile } from './layout';
 import type { MyGamesResolver } from '../gameFolder/myGames';
 import type { Mo2Watch } from './mo2Watch';
 import type { RepositoryReads } from '../repositoryReads';
@@ -19,7 +19,9 @@ export interface Mo2Context {
   readonly instanceRoot: string;
   readonly resolveGameFolder: GameFolderResolver;
   readonly resolveSteamGame: SteamGameResolver;
-  readonly resolveDownloadsFolder: DownloadsDirectoryResolver;
+  /** The folders the settings name now, which the watch follows; rejects as `foldersThere` does. Answered in the order
+   *  asked, so a write that takes its lock on the answer at once queues in the order it was called. */
+  readonly folders: () => Promise<Mo2Folders>;
   readonly resolveMyGames: MyGamesResolver;
   readonly watch: Mo2Watch;
   readonly repository: RepositoryReads;
@@ -53,13 +55,12 @@ export async function metaGameOfDomain(context: Mo2Context, domain: string): Pro
 }
 
 /** The mod folders as entries; the reserved overwrite name holds none. */
-export async function listModFolders(
-  { instanceRoot }: Mo2Context, skippedLink: SkippedLink,
-): Promise<ModFolder[] | undefined> {
-  const names = await readOrAbsent<string[] | undefined>(() => listFolders(modsDir(instanceRoot), skippedLink, listDirByStamp), undefined);
+export async function listModFolders(context: Mo2Context, skippedLink: SkippedLink): Promise<ModFolder[] | undefined> {
+  const { mods } = await context.folders();
+  const names = await readOrAbsent<string[] | undefined>(() => listFolders(mods, skippedLink, listDirByStamp), undefined);
   return names
     ?.filter((name) => modNameKey(name) !== OVERWRITE_DIR_NAME && !isOwnTemp(name))
-    .map((name) => ({ ...entryNamed(name), path: modDir(instanceRoot, name), modName: name }));
+    .map((name) => ({ ...entryNamed(name), path: modDir(mods, name), modName: name }));
 }
 
 export function modFoldersOf(all: readonly ModFolder[]): ModFolders {
@@ -70,15 +71,15 @@ export function modFoldersOf(all: readonly ModFolder[]): ModFolders {
 }
 
 /** The downloads folder as the settings name it now; rejects with why when it cannot be resolved. */
-export async function currentDownloadsDir({ instanceRoot, resolveDownloadsFolder }: Mo2Context): Promise<string> {
-  const resolution = await resolveDownloadsFolder(instanceRoot, await textByStamp(settingsFile(instanceRoot)));
-  if (resolution.kind === 'unresolved') throw new Error(resolution.reason);
-  return resolution.downloadsDir;
+export async function currentDownloadsDir(context: Mo2Context): Promise<string> {
+  const { downloads } = await context.folders();
+  if (downloads.kind === 'unresolved') throw new Error(downloads.reason);
+  return downloads.path;
 }
 
 /** The folder a new mod of this name takes; rejects a name that gives it none. */
-export function newModFolder({ instanceRoot }: Mo2Context, mod: string): string {
-  const folder = entryDir(instanceRoot, { kind: 'mod', name: mod });
+export async function newModFolder(context: Mo2Context, mod: string): Promise<string> {
+  const folder = entryDir((await context.folders()).mods, { kind: 'mod', name: mod });
   if (folder === undefined) throw new Error(`Not a valid mod name: "${mod}"`);
   return folder;
 }
@@ -91,7 +92,7 @@ export async function folderHolding(context: Mo2Context, entry: EntryRef): Promi
 /** The folder of the mod `name` in its on-disk spelling, found among `folders` or a fresh listing. Where none is there,
  *  the folder the name would give it; `undefined` when the name gives none. */
 export async function modFolderNamed(context: Mo2Context, name: string, folders: ModFolders | undefined | 'list'): Promise<string | undefined> {
-  const exact = entryDir(context.instanceRoot, { kind: 'mod', name });
+  const exact = entryDir((await context.folders()).mods, { kind: 'mod', name });
   if (exact === undefined) return undefined;
   const listed = folders === 'list' ? await modFoldersAmong(context) : folders;
   return listed?.holding({ kind: 'mod', name })?.path ?? exact;
@@ -104,7 +105,7 @@ export async function modFoldersAmong(context: Mo2Context): Promise<ModFolders |
 
 /** The folder an origin's files are in; `undefined` for a mod whose name gives it none. */
 export async function originFolder(context: Mo2Context, origin: FileOrigin, folders: ModFolders | undefined | 'list'): Promise<string | undefined> {
-  return origin.kind === 'runtimeOutput' ? overwriteDir(context.instanceRoot) : modFolderNamed(context, origin.name, folders);
+  return origin.kind === 'runtimeOutput' ? (await context.folders()).overwrite : modFolderNamed(context, origin.name, folders);
 }
 
 /** A folder already there, listed or not, is never replaced or adopted: the change is refused

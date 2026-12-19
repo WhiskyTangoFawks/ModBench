@@ -10,7 +10,7 @@ import { copyTree, ensureDir, get, ignoreSkippedLink, listDir, makeDir, makeTemp
 import { trashAll, type MoveToTrash } from '../../ports/trash';
 import { fileInFolder, type InstallPackage, type InstallTarget, InstanceAdapter, type ModFolder } from '../instanceAdapter';
 import { isManifestPath } from '../../repositoriesLib/manifestPath';
-import { EXCLUDED_SUFFIX, modMetaFileIn, modsDir, stagingPrefix } from './layout';
+import { EXCLUDED_SUFFIX, modMetaFileIn, stagingPrefix } from './layout';
 import { namesPathOrAbove, pathInFolderOf } from '../excludedPaths';
 import { errnoCode } from '../../ports/errno';
 import { errorMessage } from '../../ports/errorMessage';
@@ -21,6 +21,8 @@ import { releaseRoot } from '../gameFolder/releaseRoot';
 import { foldCase } from '../gameFolder/foldCase';
 import { fomodBuilt, fomodLanding, type FomodEngine } from '../fomodInstaller/fomodInstaller';
 import { conditionFacts } from '../fomodInstaller/conditionFacts';
+import { leaveOutRepositories } from '../repositoriesLeftOut';
+import type { Log } from '../../ports/log';
 
 type Land = (root: string, shortName: string) => Promise<void>;
 
@@ -53,9 +55,9 @@ async function settleInto(folder: string, root: string, metaText: string): Promi
 }
 
 const landNewMod = (context: Mo2Context, mod: string): Land => async (root, shortName) => {
-  const folder = newModFolder(context, mod);
+  const folder = await newModFolder(context, mod);
   await refuseFolderTaken(context, { kind: 'mod', name: mod }, folder);
-  await ensureDir(modsDir(context.instanceRoot));
+  await ensureDir((await context.folders()).mods);
   try {
     await makeDir(folder);
   } catch (err) {
@@ -136,7 +138,7 @@ function claimedModsOf(instanceRoot: string): Set<string> {
 }
 
 export function mo2Landing(
-  context: Mo2Context, installationFileReader: InstallationFileReader, source: ReadingSource, fomodEngine: FomodEngine,
+  context: Mo2Context, installationFileReader: InstallationFileReader, source: ReadingSource, fomodEngine: FomodEngine, log: Log,
 ): Pick<InstanceAdapter, 'install' | 'writeInstalledFrom' | 'runFomodIn'> {
   const fill = (installed: InstallPackage, path: string): Promise<void> =>
     (installed.kind === 'archive' ? installationFileReader.extract(installed.path, path) : copyTree(installed.path, path));
@@ -188,6 +190,7 @@ export function mo2Landing(
         try {
           await fill(installed, staging);
           await foldCase(staging);
+          await leaveOutRepositories(staging, target.name, log);
           const release = await releaseRoot(staging);
           const landing = release.fomod === undefined
             ? { kind: 'landing' as const, root: release.root, fomod: undefined }

@@ -105,7 +105,6 @@ import { deployCommands } from './instanceCommands/deploy';
 import { deployedPath, hardlinkDeployment } from './deployment/deployment';
 import { pluginsTxtPlace } from './deployment/pluginsTxtPlace';
 import { registerDeployCommands } from './toolbox/deployGesture';
-import { present } from './ports/present';
 import { scriptEnvironmentFileOf } from './agent/pythonEnvFile';
 import { reachMEditFromEnvFile } from './agent/scriptEnvironmentFile';
 import { reachMEditFromTerminals } from './agent/terminalEnvironment';
@@ -135,8 +134,8 @@ interface ViewsDeps {
   extensionId: string;
   extensionUri: vscode.Uri;
   programs: Programs;
-  /** The workspace's own storage, which an opened folder always has. */
-  storage: vscode.Uri | undefined;
+  /** The extension's storage on this machine, the same in every workspace. */
+  storage: vscode.Uri;
   nexus: Nexus;
   lootMetadata: LootMetadata;
   focusedView: FocusedView;
@@ -158,7 +157,6 @@ interface InstanceSide {
   entryTooltip: (entry: EntryRef) => string | undefined;
   downloadedFileTooltip: (name: string) => string | undefined;
   downloadedFileRow: (name: string) => Reveal | undefined;
-  modOrderFileOf: (profile: string) => string | undefined;
   fileCopies: FileCopies;
   pathStanding: PathStanding;
   sourceFiles: SourceFilesOf;
@@ -178,7 +176,6 @@ function buildBareSide(own: Own): InstanceSide {
     entryTooltip: () => undefined,
     downloadedFileTooltip: () => undefined,
     downloadedFileRow: () => undefined,
-    modOrderFileOf: () => undefined,
     fileCopies: { copyOf: (path) => ({ none: `No instance is open to hold ${path}.` }), reveal: revealCopy },
     pathStanding: NO_PATH_STANDING,
     sourceFiles: NO_SOURCE_FILES,
@@ -325,7 +322,7 @@ function buildInstanceSide(own: Own, { instanceRoot, adapter, instance }: Opened
   ownAll(own, registerDeployCommands({
     commands: deployCommands({
       adapter,
-      deployment: hardlinkDeployment(present(deps.storage, 'the storage of the workspace an instance opens in').fsPath, placeOfPluginsTxt, nameWrites),
+      deployment: hardlinkDeployment(deps.storage.fsPath, placeOfPluginsTxt, nameWrites),
       deploymentFolder: deploymentFolderSetting,
     }),
     instance, reporterFor,
@@ -336,7 +333,6 @@ function buildInstanceSide(own: Own, { instanceRoot, adapter, instance }: Opened
     entryTooltip: (entry) => mods.tooltipOf(entry),
     downloadedFileTooltip: (name) => downloads.tooltipOf(name),
     downloadedFileRow: (name) => downloads.show(name),
-    modOrderFileOf: (profile) => adapter.modOrderFileOf(profile),
     fileCopies: { copyOf: (path) => copyTheGameGets(instance.value, path), reveal: revealCopy },
     deployment: { folder: () => deploymentFolderOf(deploymentFolderSetting), pluginsTxtPlace: placeForGame },
     pathStanding: pathStandingOf(instance),
@@ -401,7 +397,6 @@ function symbolsOver({ meditClient, asker, outputChannel, reporterFor, failedRea
     entryTooltip: views.entryTooltip,
     downloadedFileTooltip: views.downloadedFileTooltip,
     downloadedFileRow: views.downloadedFileRow,
-    modOrderFileOf: views.modOrderFileOf,
     owners: [recordIndexReferences(meditClient, () => Promise.resolve([]), sourceNames), ...opened.owners],
     entryOwners: opened.entryOwners,
   });
@@ -463,7 +458,7 @@ function start(context: vscode.ExtensionContext): void {
     extensionUri: context.extensionUri,
     // source.md, Build, story 21: a command step's output stays on this machine, out of the mod's folder and the repository.
     programs: programsIn(vscode.Uri.joinPath(context.logUri, 'build').fsPath),
-    storage: context.storageUri,
+    storage: context.globalStorageUri,
     nexus: createHttpNexus(context.secrets, context.extension.packageJSON),
     lootMetadata: createHttpLootMetadata(),
     focusedView,
