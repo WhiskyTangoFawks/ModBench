@@ -38,7 +38,7 @@ public static class ContainerChildFields
 
     /// <summary>A list slot takes the child at its end; a single-value slot (a worldspace's persistent
     /// cell) takes it as its value unless it already holds <paramref name="held"/>.</summary>
-    internal static bool TryAddChildToSlot(
+    public static bool TryAddChildToSlot(
         IMajorRecordGetter parent, string slotName, IMajorRecord child, [NotNullWhen(false)] out IMajorRecordGetter? held)
     {
         var property = SlotProperty(parent.GetType(), slotName, "add a child to");

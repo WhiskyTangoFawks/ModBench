@@ -8,8 +8,6 @@ internal interface IMalformation
 {
     bool Reads(string recordType, CreationKitShapes shapes);
 
-    bool ReadsOnlyDeleted => false;
-
     IEnumerable<Malformed> Detect(InspectedRecord record);
 }
 

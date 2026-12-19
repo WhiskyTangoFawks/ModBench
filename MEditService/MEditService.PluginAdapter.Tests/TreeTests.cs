@@ -379,12 +379,11 @@ public sealed class CompiledTreeDropTests
             }
         },
         {
-            "a deleted NPC holding a field",
+            "a deleted NPC holding a field, which Mutagen writes as its header alone",
             mod =>
             {
-                var npc = new Npc(mod) { EditorID = "Guy", MajorRecordFlagsRaw = (int)DeletedFlag.Bit };
-                mod.Npcs.Add(npc);
-                return [Drop(npc, "EditorID")];
+                mod.Npcs.Add(new Npc(mod) { EditorID = "Guy", MajorRecordFlagsRaw = (int)DeletedFlag.Bit });
+                return [];
             }
         },
         {
@@ -442,14 +441,16 @@ public sealed class CompiledTreeDropTests
                 return [];
             }
         },
-        { "a deleted reference holding only its base record", mod => DeletedReferenceInACell(mod, trap: false) },
-        { "a deleted trap holding only its base record", mod => DeletedReferenceInACell(mod, trap: true) },
+        { "a deleted reference holding only its base record", mod => DeletedReferenceInACell(mod, trap: false, editorId: null) },
+        { "a deleted trap holding only its base record", mod => DeletedReferenceInACell(mod, trap: true, editorId: null) },
+        { "a deleted reference holding a field beside its base record", mod => DeletedReferenceInACell(mod, trap: false, editorId: "Ref") },
+        { "a deleted trap holding a field beside its base record", mod => DeletedReferenceInACell(mod, trap: true, editorId: "Ref") },
     };
 
-    private static (string FormKey, string Field)[] DeletedReferenceInACell(Fallout4Mod mod, bool trap)
+    private static (string FormKey, string Field)[] DeletedReferenceInACell(Fallout4Mod mod, bool trap, string? editorId)
     {
         var cell = new Cell(mod) { EditorID = "Cell" };
-        cell.Persistent.Add(DeletedReference(mod, trap, editorId: null));
+        cell.Persistent.Add(DeletedReference(mod, trap, editorId));
         mod.AddInteriorCells(cell);
         return [];
     }
@@ -464,22 +465,6 @@ public sealed class CompiledTreeDropTests
         var drops = await DropsOf(mod);
 
         Assert.Equal(expected.Order(), drops.Select(drop => (drop.Record.FormKey, drop.Field)).Order());
-    }
-
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task DropsIn_OfADeletedReferenceHoldingAFieldBesideItsBaseRecord_NamesTheField(bool trap)
-    {
-        var mod = NewMod();
-        var cell = new Cell(mod) { EditorID = "Cell" };
-        var reference = DeletedReference(mod, trap, editorId: "Ref");
-        cell.Persistent.Add(reference);
-        mod.AddInteriorCells(cell);
-
-        var drops = await DropsOf(mod);
-
-        Assert.Contains((reference.FormKey.ToString(), "EditorID"), drops.Select(drop => (drop.Record.FormKey, drop.Field)));
     }
 
     [Fact]

@@ -57,7 +57,7 @@ public sealed class EncodingNormalizationTests
     }
 
     private static IMajorRecordGetter NormalizedRecord(IMajorRecordGetter record) =>
-        GameCodecs.For(GameRelease.Fallout4).NormalizeEncoding(record, localized: false, _ => null);
+        GameCodecs.For(GameRelease.Fallout4).NormalizeEncoding(record, localized: false);
 
     private static string Normalized(IMajorRecordGetter record) => RecordTextCodec.SerializeToText(NormalizedRecord(record), GameRelease.Fallout4);
 

@@ -1,4 +1,5 @@
 using System.Text;
+using MEditService.Codec.Schema;
 using MEditService.Codec.Serialization;
 using MEditService.Commands.Build;
 using MEditService.Commands.Tests.TestSupport;
@@ -466,14 +467,6 @@ public sealed class VersionInGitTests
     public static TheoryData<string, Action<string>, VersionInGitRefusal, string> PluginsTheGateRefusesNamingARecord => new()
     {
         {
-            "deleted record holding fields",
-            path => DeletedNpcPlugin.WriteHoldingEveryField(path, new FormKey(ModKey.FromFileName("Fixture.esp"), 0x800)),
-            VersionInGitRefusal.MalformedRepairable,
-            "Fixture.esp does not round-trip through its own source: it is a malformed plugin, and NPC_ 00000800 (Guy) — " +
-            "deleted-record-holds-fields, repairable (drops 154 bytes): flagged Deleted and holds EDID, OBND, ACBS, RNAM, AIDT, FULL, DATA, DNAM, NAM6, NAM4, NAM8; " +
-            "Mutagen writes a deleted record as its header alone."
-        },
-        {
             "record absent from the rewrite",
             path => UnknownGroupPlugin.Write(path, new FormKey(ModKey.FromFileName("Fixture.esp"), 0x800), new FormKey(ModKey.FromFileName("Fixture.esp"), 0x801)),
             VersionInGitRefusal.RoundTripFailed,
@@ -745,14 +738,81 @@ public sealed class SubrecordInventoryRoundTripGateTests
     }
 }
 
-public sealed class DeletedReferenceVersionInGitTests : VersionedDeletedReference
+public sealed class DeletedRecordVersionInGitTests
 {
-    [Fact]
-    public void ADeletedReferenceHoldingItsBaseRecord_IsInitedAsItsHeaderAlone()
+    private static readonly FormKey Npc = new(ModKey.FromFileName(VersionedDeletedRecord.Fixture.Name), 0x800);
+
+    private static byte[] Written(Action<string> write)
     {
-        var text = SourceText();
+        using var scratch = new ScratchDirectory("medit-deleted-record-plugin-");
+        var path = Path.Combine(scratch, VersionedDeletedRecord.Fixture.Name);
+        write(path);
+        return File.ReadAllBytes(path);
+    }
+
+    public static TheoryData<string, Func<byte[]>, Func<byte[]>> DeletedRecordsHoldingFields => new()
+    {
+        {
+            "an NPC",
+            () => Written(path => DeletedNpcPlugin.WriteHoldingEveryField(path, Npc)),
+            () => Written(path => DeletedNpcPlugin.WriteEmpty(path, Npc))
+        },
+        {
+            "a reference its cell embeds, holding its base record and an EditorID",
+            () => DeletedReferencePlugin.Bytes(VersionedDeletedRecord.Fixture.Name, ("EDID", "Reference\0"u8.ToArray())),
+            () => DeletedReferencePlugin.Bytes(VersionedDeletedRecord.Fixture.Name)
+        },
+        {
+            "a compressed cell holding a reference",
+            () => DeletedCellPlugin.CompressedHoldingFields(VersionedDeletedRecord.Fixture.Name),
+            () => DeletedCellPlugin.Empty(VersionedDeletedRecord.Fixture.Name)
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(DeletedRecordsHoldingFields))]
+    public void ADeletedRecordHoldingFields_IsVersionedInGitAsItsHeaderAlone(string _, Func<byte[]> holdingFields, Func<byte[]> asADeleteLeavesIt)
+    {
+        using var versioned = new VersionedDeletedRecord(holdingFields());
+        using var expected = new VersionedDeletedRecord(asADeleteLeavesIt());
+
+        Assert.True(versioned.Refusal.Length == 0, versioned.Refusal);
+        Assert.Equal(expected.SourceText(), versioned.SourceText());
+    }
+
+    [Fact]
+    public void ADeletedReferenceHoldingItsBaseRecord_IsVersionedInGitAsItsHeaderAlone()
+    {
+        using var versioned = new VersionedDeletedRecord(DeletedReferencePlugin.Bytes(VersionedDeletedRecord.Fixture.Name));
+        var text = versioned.SourceText();
 
         Assert.Contains("HarborCell", text, StringComparison.Ordinal);
         Assert.DoesNotContain("\"Base\"", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ADeletedCompressedCellHoldingFields_CompilesFromItsSource_ToAPluginThatReadsBack()
+    {
+        using var versioned = new VersionedDeletedRecord(DeletedCellPlugin.CompressedHoldingFields(VersionedDeletedRecord.Fixture.Name));
+        Assert.True(versioned.Refusal.Length == 0, versioned.Refusal);
+
+        var compiled = (await TestEditService.CompileHandler(versioned.Holder).CompileAsync([VersionedDeletedRecord.Fixture])).Value();
+
+        Assert.Empty(compiled.Refused);
+        Assert.Single(compiled.Applied);
+    }
+
+    [Fact]
+    public void ADeletedWorldspace_IsVersionedInGitWhole_SinceMutagenWritesItWhole()
+    {
+        var mod = new Fallout4Mod(ModKey.FromFileName(VersionedDeletedRecord.Fixture.Name), Fallout4Release.Fallout4);
+        mod.Worldspaces.Add(new Worldspace(mod.GetNextFormKey(), Fallout4Release.Fallout4) { EditorID = "DeletedWorld", MajorRecordFlagsRaw = (int)DeletedFlag.Bit });
+        using var stream = new MemoryStream();
+        mod.WriteToBinary(stream);
+
+        using var versioned = new VersionedDeletedRecord(stream.ToArray());
+
+        Assert.True(versioned.Refusal.Length == 0, versioned.Refusal);
+        Assert.Contains("DeletedWorld", versioned.SourceText(), StringComparison.Ordinal);
     }
 }

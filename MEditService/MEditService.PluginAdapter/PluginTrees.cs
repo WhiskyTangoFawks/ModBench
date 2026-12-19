@@ -36,6 +36,8 @@ internal static class PluginTrees
                     ? new PluginFailure.NullFormIdHeld(signature)
                     : new PluginFailure.HeaderFormKeyHeld(signature, objectIdZero.FormKey);
             }
+            var game = GameCodecs.For(gameRelease);
+            foreach (var record in mod.EnumerateMajorRecords().ToList()) game.EmptyIfDeleted(record);
             return PluginAnswer.Of(new PluginSource(
                 await SerializeTree(mod, cancel), [.. mod.MasterReferences.Select(reference => reference.Master.FileName.ToString())]));
         }
