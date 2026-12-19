@@ -49,8 +49,8 @@ async function trashedByGio(paths: readonly string[]): Promise<Outcome> {
   return { reasons, ...failure !== undefined && { failure } };
 }
 
-// gio trashes a file on the home folder's volume into the home trash, and any other into a folder at its mount point,
-// which this finds as gio does: the last folder up from the file's whose device is the file's. None when it cannot tell.
+// gio trashes a file off the home folder's volume into a folder at its mount point, which gio finds as this does: the
+// last folder up from the file's on the file's device.
 async function mountPoint(path: string): Promise<string | undefined> {
   try {
     let top = await realpath(dirname(path));

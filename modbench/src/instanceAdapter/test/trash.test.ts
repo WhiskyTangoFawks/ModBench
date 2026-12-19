@@ -40,7 +40,6 @@ async function heldByAnotherProgram(...paths: string[]): Promise<ChildProcess> {
 
 const uid = process.geteuid?.();
 
-// `why` reads the file from `$f`.
 async function standInGio(why: string): Promise<void> {
   const bin = join(folder, 'bin');
   await mkdir(bin);
@@ -115,8 +114,7 @@ describe('the system trash', () => {
       expect(await readdir(volume)).toEqual(['a.esp']);
     });
 
-    // gio refuses a root-owned mount point only on a mount that root makes, so the real message it gives there comes from a stand-in.
-    it('answers a file whose mount point holds no trash folder with gio\'s why, the mount point and the trash folder gio needs there', async () => {
+    it('answers a file whose mount point holds no trash folder, as one that root owns, with the why gio gives there, from a stand-in as only root mounts one, the mount point and the trash folder gio needs there', async () => {
       await standInGio('Unable to find or create trash directory /dev/shm/.Trash-$(id -u) to trash $f');
 
       expect(await systemTrash([file])).toEqual([{ path: file, why: `'${file}' was not moved to the trash: Unable to find or create trash directory /dev/shm/.Trash-${uid} to trash ${file}${whereGioTrashes}` }]);
