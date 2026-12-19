@@ -28,12 +28,12 @@ function namedIn(instanceRoot: string, iniText: string, folder: Mo2Folder): Name
 // process working directory, undeterminable here.
 const placed = (instanceRoot: string, normalized: string): string => (isAbsolute(normalized) ? normalized : join(instanceRoot, normalized));
 
-/** Where a folder is, or why it cannot be resolved. */
-export type FolderResolution =
+// Where a folder is, or why it cannot be resolved.
+type FolderResolution =
   | { readonly kind: 'resolved'; readonly path: string }
   | { readonly kind: 'unresolved'; readonly reason: string };
 
-/** Where a folder is, and the setting that names it, if one does. */
+// Where a folder is, and the setting that names it, if one does.
 type Placement = FolderResolution & { readonly namedBy?: string };
 
 /** Where `iniText` puts each folder; a value that cannot be resolved answers why. */

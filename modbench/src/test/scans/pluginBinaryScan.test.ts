@@ -53,7 +53,6 @@ const isLosslessUtf8Decoder = (node: ts.Expression): boolean => {
 const isCallTo = (node: ts.Expression | undefined, name: string): node is ts.CallExpression =>
   node !== undefined && ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === name;
 
-// The plugins.txt codec decodes only the bytes of a file named plugins.txt, so it must be handed the read file's own name.
 const isPluginsTxtDecodeOf = (decode: ts.CallExpression, bytes: ts.Node, read: ts.CallExpression): boolean => {
   const [name, decoded] = decode.arguments;
   return isCallTo(decode, 'pluginsTextFrom') && decoded === bytes && isCallTo(name, 'basename')
