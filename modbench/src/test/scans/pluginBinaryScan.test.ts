@@ -50,12 +50,24 @@ const isLosslessUtf8Decoder = (node: ts.Expression): boolean => {
   return rest.length === 0 && label !== undefined && isTextEncoding(label) && setsEachTrue(options, LOSSLESS_DECODER_OPTIONS);
 };
 
+const isNamed = (node: ts.Expression | undefined, name: string): node is ts.CallExpression =>
+  node !== undefined && ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === name;
+
+// The plugins.txt codec decodes only the bytes of a file named plugins.txt, so it must be handed the read file's own name.
+const isPluginsTxtDecodeOf = (decode: ts.CallExpression, bytes: ts.Node, read: ts.CallExpression): boolean => {
+  const [name, decoded] = decode.arguments;
+  return isNamed(decode, 'pluginsTextFrom') && decoded === bytes && isNamed(name, 'basename')
+    && name.arguments[0]?.getText() === read.arguments[0]?.getText();
+};
+
 function decodedOnArrival(read: ts.CallExpression): boolean {
   let current: ts.Node = read;
   while (ts.isParenthesizedExpression(current.parent) || ts.isAwaitExpression(current.parent)) current = current.parent;
   const { parent } = current;
-  return ts.isCallExpression(parent) && parent.arguments[0] === current && ts.isPropertyAccessExpression(parent.expression)
-    && parent.expression.name.text === 'decode' && isLosslessUtf8Decoder(unwrap(parent.expression.expression));
+  if (!ts.isCallExpression(parent)) return false;
+  return (parent.arguments[0] === current && ts.isPropertyAccessExpression(parent.expression)
+    && parent.expression.name.text === 'decode' && isLosslessUtf8Decoder(unwrap(parent.expression.expression)))
+    || isPluginsTxtDecodeOf(parent, current, read);
 }
 
 const MAY_READ_FILES = new RegExp([...DECODING_READS].join('|'));
@@ -273,6 +285,15 @@ describe('the extension interprets no plugin binary (ADR-0004): its byte-level r
     const decoded = "new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await vscode.workspace.fs.readFile(u));\n"
       + "new TextDecoder('utf8', { ignoreBOM: true, fatal: true }).decode(await fs.readFile(u));\n";
     expect(undecodedReadsIn(decoded, 'x.ts')).toEqual([]);
+  });
+
+  it('does not flag a read handed straight to the plugins.txt codec with the read file\'s own name, which it refuses unless plugins.txt', () => {
+    expect(undecodedReadsIn('pluginsTextFrom(basename(path), await readFile(path));\n', 'x.ts')).toEqual([]);
+  });
+
+  it('flags a read handed to the plugins.txt codec with a name other than the read file\'s own', () => {
+    const planted = "pluginsTextFrom('plugins.txt', await readFile(p));\npluginsTextFrom(basename(q), await readFile(p));\n";
+    expect(undecodedReadsIn(planted, 'masterReader.ts')).toEqual(['readFile', 'readFile']);
   });
 
   it('flags a read whose bytes are kept, or decoded by a TextDecoder that replaces what is not text, preserves bytes or drops a byte order mark, or by any other decoder', () => {

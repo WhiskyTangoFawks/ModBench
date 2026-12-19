@@ -1,4 +1,4 @@
-const BOM = '\uFEFF';
+export const BOM = '\uFEFF';
 
 export const stripBom = (text: string): string => (text.startsWith(BOM) ? text.slice(BOM.length) : text);
 

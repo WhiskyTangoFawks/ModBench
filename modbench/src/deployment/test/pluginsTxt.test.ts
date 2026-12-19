@@ -30,6 +30,26 @@ describe('plugins.txt', () => {
     expect([deployed.pluginsTxt, await readFile(plugins, 'utf8')]).toEqual([{ kind: 'written', renamed: [] }, MARK + '*A.esp\r\nB.esp\r\n']);
   });
 
+  it('is written in Windows-1252, the game\'s encoding, and a deploy again finds it unchanged', async () => {
+    scene.order = { release: 'Fallout4', entries: [{ name: 'Café.esp', enabled: true }] };
+
+    await deploy([]);
+    const again = await deploy([]);
+
+    expect([await readFile(plugins), again.pluginsTxt])
+      .toEqual([Buffer.concat([Buffer.from(`${MARK}*Caf`), Buffer.from([0xe9]), Buffer.from('.esp\r\n')]), { kind: 'unchanged', renamed: [] }]);
+  });
+
+  it('is refused, the plugin named, when Windows-1252 cannot hold a name, and the file there is left', async () => {
+    await mkdir(game, { recursive: true });
+    await writeFile(plugins, 'mine');
+    scene.order = { release: 'Fallout4', entries: [{ name: '東京.esp', enabled: true }] };
+
+    await expect(deploy([])).rejects.toThrow('東京.esp');
+
+    expect([await siblings(), await readFile(plugins, 'utf8')]).toEqual([['plugins.txt'], 'mine']);
+  });
+
   it('is asked for the release of the load order and the deployment folder', async () => {
     const asked: (string | undefined)[][] = [];
     scene.place = (release, deploymentFolder) => {
