@@ -8,7 +8,6 @@ import { BOM, editLines, entryLineIndices, splitLines, stripBom } from './lineSc
 /** The plugin order, one line per plugin file. */
 export const PLUGINS_FILE_NAME = 'plugins.txt';
 
-/** Whether a file of this name is a plugins.txt. */
 export const isPluginsTxt = (fileName: string): boolean => fileName.toLowerCase() === PLUGINS_FILE_NAME;
 
 /** A plugin's filename as ADR-0012 compares it. */

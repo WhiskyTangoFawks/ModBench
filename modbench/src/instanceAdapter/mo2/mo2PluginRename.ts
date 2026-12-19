@@ -3,7 +3,7 @@
 
 import { basename, join } from 'node:path';
 import { stripBom } from '../../loadOrderFileCodec/lineScan';
-import { parsePlugins, pluginKey, renamePluginInText } from '../../loadOrderFileCodec/pluginsText';
+import { parsePlugins, pluginKey, pluginsBytesOf, renamePluginInText } from '../../loadOrderFileCodec/pluginsText';
 import { errorMessage } from '../../ports/errorMessage';
 import { present } from '../../ports/present';
 import { ruleFilePluginNames } from '../../sortingRules/lootMetadata';
@@ -168,6 +168,7 @@ export function mo2PluginRename(context: Mo2Context, source: ReadingSource): Pic
     const { gameRelease } = await source.settings();
     const rule = present(pluginCompanionRule(gameRelease), `the files named for a plugin of ${gameRelease}`);
     if (!isBareName(to)) throw new Error(`Not a valid plugin file name: "${to}"`);
+    pluginsBytesOf(to); // refuses a name plugins.txt cannot hold
     const folder = await originFolder(context, origin, 'list');
     if (folder === undefined) throw notAFileOf(origin, from);
     return { lines: await renamedLines(orders, from, to), files: await moves(origin, folder, from, to, rule) };

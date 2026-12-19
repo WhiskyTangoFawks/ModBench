@@ -477,6 +477,10 @@ describe.each(implementationsOver('holdings-instance'))('$name holds the contrac
       expect(await filesOf(ALPHA)).toEqual(['Other.esp', 'Patch.esp', 'textures/a.dds']);
     });
 
+    it('refuses, in its plan, to rename a plugin to a name Windows-1252, the encoding of plugins.txt, cannot hold', async () => {
+      await expect(renamePlanOf(adapter, { name: 'Patch.esp', origin: 'Alpha' }, '東京.esp')).rejects.toThrow('東京.esp');
+    });
+
     it('shows a plugin it renamed to the next read, in its origin and the plugin order', async () => {
       await renamedPlugin(adapter, { name: 'patch.esp', origin: 'Alpha' }, 'Renamed.esp');
       expect(await adapter.originHoldsFile(ALPHA, 'Renamed.esp')).toBe(true);

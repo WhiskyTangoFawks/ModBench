@@ -50,13 +50,13 @@ const isLosslessUtf8Decoder = (node: ts.Expression): boolean => {
   return rest.length === 0 && label !== undefined && isTextEncoding(label) && setsEachTrue(options, LOSSLESS_DECODER_OPTIONS);
 };
 
-const isNamed = (node: ts.Expression | undefined, name: string): node is ts.CallExpression =>
+const isCallTo = (node: ts.Expression | undefined, name: string): node is ts.CallExpression =>
   node !== undefined && ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === name;
 
 // The plugins.txt codec decodes only the bytes of a file named plugins.txt, so it must be handed the read file's own name.
 const isPluginsTxtDecodeOf = (decode: ts.CallExpression, bytes: ts.Node, read: ts.CallExpression): boolean => {
   const [name, decoded] = decode.arguments;
-  return isNamed(decode, 'pluginsTextFrom') && decoded === bytes && isNamed(name, 'basename')
+  return isCallTo(decode, 'pluginsTextFrom') && decoded === bytes && isCallTo(name, 'basename')
     && name.arguments[0]?.getText() === read.arguments[0]?.getText();
 };
 
