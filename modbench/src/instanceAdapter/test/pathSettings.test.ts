@@ -105,17 +105,19 @@ describe('the folders MO2\'s path settings name', () => {
     }).toEqual({ mod: join(at('mods'), 'Harder VATS'), profiles: ['Default', 'Secondary'], overwrite: at('overwrite'), downloads: at('downloads') });
   });
 
-  it.each([
-    ['one without mods/ beside ModOrganizer.ini, where the folder mod_directory names is there', 'mods', 'unrelated', true],
-    ['none where the folder mod_directory names is not there, though a mods/ is left beside ModOrganizer.ini', 'gone', 'mods', false],
-  ])('takes a folder as an instance by the mods folder its settings name: %s', async (_case, named, besideIni, instance) => {
+  it('takes a folder that holds ModOrganizer.ini and no mods/ as an instance, as MO2 does', async () => {
     const { root } = await instanceWith(async ({ root: at, elsewhere }) => {
       await rename(join(at, 'mods'), join(elsewhere, 'mods'));
-      await mkdir(join(at, besideIni));
-      return [`mod_directory=${qSettingsPath(join(elsewhere, named))}`];
+      return [`mod_directory=${qSettingsPath(join(elsewhere, 'mods'))}`];
     });
 
-    expect(isInstance(root)).toBe(instance);
+    expect(isInstance(root)).toBe(true);
+  });
+
+  it('fails the reading, naming the setting and the folder, where the mods folder a setting names is not there, though a mods/ is left', async () => {
+    const { root, elsewhere } = await instanceWith(({ elsewhere: out }) => Promise.resolve([`mod_directory=${qSettingsPath(join(out, 'unmounted'))}`]));
+
+    await expect(adapterOver(root).reading()).rejects.toThrow(`mod_directory names '${join(elsewhere, 'unmounted')}', which is not there`);
   });
 
   it('hears a change in the moved mods folder once a reading has found it', async () => {

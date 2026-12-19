@@ -283,6 +283,7 @@ export type PluginsProvided =
     readonly kind: 'listed'; readonly plugins: ReadonlyMap<string, string>; readonly loadedWithNoLine: readonly string[];
     readonly enabledMods: readonly string[];
   }
+  | { readonly kind: 'noModFolders' }
   | Exclude<DataFolderPlugins, { readonly kind: 'listed' }>;
 
 /** The release's archives at the Data folder's root, and the strings files in its strings folder by

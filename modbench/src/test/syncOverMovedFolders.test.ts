@@ -45,4 +45,17 @@ describe('mod sync and plugin sync over the folders MO2\'s path settings name', 
 
     expect(await profileFiles(root)).toEqual(before);
   });
+
+  it('plugin sync refuses, leaving the profile as it was, where there is no folder for mods', async () => {
+    const root = cloneCorpusFixture();
+    made.push(root);
+    const game = join(root, 'Game');
+    await mkdir(join(game, 'Data'), { recursive: true });
+    await rm(join(root, 'mods'), { recursive: true });
+    const before = await profileFiles(root);
+
+    const outcome = await pluginSyncOver(adapterOver(root, { gameFolderSettingValue: game }), NOT_INDEXED, NO_ACTIVE)();
+
+    expect({ outcome, profile: await profileFiles(root) }).toEqual({ outcome: { applied: false, refusal: 'there is no folder for mods' }, profile: before });
+  });
 });

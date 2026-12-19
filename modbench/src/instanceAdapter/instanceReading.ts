@@ -196,6 +196,8 @@ export async function readPluginsProvided(source: ReadingSource, profile: string
     settings.gameFolder(),
     source.modFolders(ignoreSkippedLink),
   ]);
+  // With no folder for mods, every mod's plugin would read as gone.
+  if (modFolders === undefined) return { kind: 'noModFolders' };
   const [modFiles, dataFolderPlugins, creationClubList] = await Promise.all([
     Promise.all(filesWinningFirst(mods, [], () => []).flatMap(({ origin }) => (origin.kind === 'mod' ? [origin] : []))
       .map(async (origin) => [origin.name, (await source.originRootFiles(origin, modFolders)).files] as const)).then((listed) => new Map(listed)),

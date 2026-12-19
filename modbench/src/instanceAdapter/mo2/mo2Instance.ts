@@ -1,7 +1,7 @@
 // MO2's implementation of the Instance adapter: its reads, its changes and how it lands a mod,
 // over one instance root.
 
-import { readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { steamRootOn } from '../gameFolder/gamePathDetector';
 import { nonSteamPrefixRunning } from '../gameFolder/steamPrefix';
 import type { DeployedPath, DepotDownloadsSetting, GameFolder, InstallationFileReader, GameFolderSetting, Machine, WatcherExclude } from '../instanceAdapter';
@@ -34,7 +34,7 @@ import { hashIndex } from '../fileContents/hashIndex';
 import { dataFileReads } from '../gameFolder/dataFileReads';
 import { textHash } from '../fileContents/contentDigest';
 import { defaultFolders, hashIndexDir, modlistFile, settingsFile, sourceRootDir } from './layout';
-import { foldersThere } from './pathSettings';
+import { namedFoldersThere } from './pathSettings';
 import { MOD_META_FILE_NAME } from './codecs/metaIni';
 import { parseModlist } from './codecs/modlistText';
 import { textByStamp } from '../files';
@@ -64,18 +64,11 @@ export interface Mo2InstanceOptions {
   log: Log;
 }
 
-/** Structural presence only: `ModOrganizer.ini`, and the mods and profiles folders where its settings put them; never
- *  their contents, so an instance with a corrupt `modlist.txt` still reads `true` here (common.md, States, story 2).
- *  Synchronous: the composition root asks before an Instance exists. */
+/** A folder that holds `ModOrganizer.ini`, as MO2 takes one (instancemanager.cpp, portableInstanceExists), wherever its
+ *  settings put its folders; never its contents (common.md, States, story 2). Synchronous: the composition root asks
+ *  before an Instance exists. */
 export function isMo2Instance(root: string): boolean {
-  let iniText: string;
-  try {
-    iniText = readFileSync(settingsFile(root), 'utf8');
-  } catch {
-    return false;
-  }
-  const { mods, profiles } = foldersThere(root, iniText);
-  return mods && profiles;
+  return existsSync(settingsFile(root));
 }
 
 export function mo2InstanceAdapter(options: Mo2InstanceOptions, publisherFile: ConfigurationFile | undefined): ManagerAdapter {
@@ -93,7 +86,11 @@ export function mo2InstanceAdapter(options: Mo2InstanceOptions, publisherFile: C
   const adapter: ManagerAdapter = {
     names: source.names,
     reading: async (reread, landed) => {
-      const reading = await readInstance(source, reread, landed, async () => { await recoveredIn((await context.folders()).mods); });
+      const reading = await readInstance(source, reread, landed, async () => {
+        const folders = await context.folders();
+        await namedFoldersThere(instanceRoot, await textByStamp(settingsFile(instanceRoot)), folders);
+        await recoveredIn(folders.mods);
+      });
       await reading.trustingKept(() => Promise.all([showUnfiltered(), followPathTokens(), followSourceModLines(), showFoldersUnheld()]));
       return reading;
     },

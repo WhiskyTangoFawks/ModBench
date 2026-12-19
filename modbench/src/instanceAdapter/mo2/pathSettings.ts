@@ -1,11 +1,11 @@
 // Where MO2 keeps this instance's folders: each path setting resolved as MO2's PathSettings resolves
 // it (settings.cpp:1667-1736), `%BASE_DIR%` included, even outside the instance.
 
-import { existsSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { pathSettingKey, readPathSetting, type PathSetting } from './codecs/modOrganizerIni';
 import { byFolder, defaultFolderName, defaultFolders, type Mo2Folder } from './layout';
-import { normalizeGamePath, pathWithoutPrefix, winePrefixDetectorFor } from '../gameFolder/gameFolderResolver';
+import { normalizeGamePath, winePrefixDetectorFor } from '../gameFolder/gameFolderResolver';
+import { existsByStamp } from '../files';
 import type { Machine } from '../instanceAdapter';
 import { gameOfSettings } from './mo2Game';
 import { errorMessage } from '../../ports/errorMessage';
@@ -53,19 +53,6 @@ export function foldersResolver(machine: Machine): FoldersResolver {
   };
 }
 
-/** Whether each folder is where `iniText` names it, read synchronously: one only a Wine prefix would place counts as there,
- *  and one no Wine drive places as not. */
-export const foldersThere = (instanceRoot: string, iniText: string): Record<Mo2Folder, boolean> => byFolder((folder) => {
-  const named = namedIn(instanceRoot, iniText, folder);
-  if (named === undefined) return existsSync(defaultFolders(instanceRoot)[folder]);
-  try {
-    const path = pathWithoutPrefix(named.path);
-    return path === undefined || existsSync(placed(instanceRoot, path));
-  } catch {
-    return false;
-  }
-});
-
 /** The folders MO2 keeps a mod's files, the profiles and the game's run-time output in. */
 export interface Mo2Folders { readonly mods: string; readonly profiles: string; readonly overwrite: string }
 
@@ -78,4 +65,14 @@ const pathOf = (resolution: FolderResolution): string => {
 export async function foldersNamed(resolve: FoldersResolver, instanceRoot: string, iniText: string): Promise<Mo2Folders> {
   const { mods, profiles, overwrite } = await resolve(instanceRoot, iniText);
   return { mods: pathOf(mods), profiles: pathOf(profiles), overwrite: pathOf(overwrite) };
+}
+
+/** Rejects, naming each setting, where a path setting names a mods or profiles folder that is not there, as on a drive
+ *  not mounted: a reading of no mods would have a sync drop every line. */
+export async function namedFoldersThere(instanceRoot: string, iniText: string, { mods, profiles }: Mo2Folders): Promise<void> {
+  const named = byFolder((folder) => namedIn(instanceRoot, iniText, folder));
+  const placed: (readonly [path: string, named: Named | undefined])[] = [[mods, named.mods], [profiles, named.profiles]];
+  const missing = await Promise.all(placed.map(async ([path, by]) =>
+    (by === undefined || await existsByStamp(path) ? [] : [`${pathSettingKey(by.setting)} names '${path}', which is not there`])));
+  if (missing.flat().length > 0) throw new Error(missing.flat().join('; '));
 }
