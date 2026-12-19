@@ -1,4 +1,4 @@
-import { downloadsPlaced, foldersPlaced, foldersThere } from './pathSettings';
+import { downloadsPlaced, foldersPlaced, foldersThere, type Mo2Folders } from './pathSettings';
 import { settingsFile } from './layout';
 import { keptUntilNamed, textByStamp } from '../files';
 import { gameFolderResolver, steamGameResolver } from '../gameFolder/gameFolderResolver';
@@ -27,16 +27,23 @@ export function mo2Context({ instanceRoot, gameFolderSetting, depotDownloadsSett
   // Keyed by the settings' text, as no path holds a Proton prefix: a check of the disk forgets it.
   const placed = keptUntilNamed((iniText) => foldersPlaced(machine, instanceRoot, iniText));
   const downloads = keptUntilNamed((iniText) => downloadsPlaced(machine, instanceRoot, iniText));
+  // What the settings resolve is what the watch follows.
+  const foldersNow = async (): Promise<Mo2Folders> => {
+    const iniText = await textByStamp(settingsFile(instanceRoot));
+    const folders = await foldersThere(await placed(iniText), downloads(iniText));
+    watch.followInstanceFolders(folders);
+    return folders;
+  };
+  let lastAnswer: Promise<unknown> = Promise.resolve();
   return {
     instanceRoot,
     resolveGameFolder: gameFolderResolver(gameFolderSetting, machine),
     resolveSteamGame: steamGameResolver(machine, depotDownloadsSetting),
-    // What the settings resolve is what the watch follows.
-    folders: async () => {
-      const iniText = await textByStamp(settingsFile(instanceRoot));
-      const folders = await foldersThere(await placed(iniText), downloads(iniText));
-      watch.followInstanceFolders(folders);
-      return folders;
+    folders: () => {
+      const own = foldersNow();
+      const answer = Promise.allSettled([lastAnswer, own]).then(() => own);
+      lastAnswer = answer;
+      return answer;
     },
     resolveMyGames: myGamesResolver(instanceRoot, machine),
     watch,

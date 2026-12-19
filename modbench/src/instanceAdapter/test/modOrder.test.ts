@@ -9,6 +9,7 @@ import { type InstanceAdapter, type EntryRef, type ModFolder, type ModlistEntry,
 import { mo2InstanceHolding, type HeldInstance, instanceOnDisk } from '../../test/support/instanceOnDisk';
 import { adapterOver } from '../../test/support/adapterOver';
 import { assertOnlyChanged, cloneCorpusFixture, DEFAULT_MODLIST, snapshotTree } from '../../test/support/corpusFixture';
+import { firstStatAnsweredLast } from './statAnsweredLast';
 import { implementations, modOrderOf, PROFILE, type Subject } from './adapterContract';
 
 vi.mock('vscode', () => fakeVscodeModule());
@@ -283,6 +284,8 @@ describe('the MO2 Instance adapter', () => {
 
     it('decides each change from the order the change before it left, not an order read before queueing behind one in flight', async () => {
       const seenBySecond: string[][] = [];
+      await adapter.modOrder();
+      vi.mocked(stat).mockImplementation(firstStatAnsweredLast(join(root, INI), actualStat));
 
       await Promise.all([
         change([{ kind: 'addAtWinningEnd', entry: { kind: 'mod', name: 'First' } }]),

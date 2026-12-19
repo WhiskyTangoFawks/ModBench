@@ -1,6 +1,6 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { appendFileSync } from 'node:fs';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { present } from '../../ports/present';
@@ -12,10 +12,18 @@ import { instanceOnDisk } from '../../test/support/instanceOnDisk';
 import { adapterOver } from '../../test/support/adapterOver';
 import { assertOnlyChanged, cloneCorpusFixture, DEFAULT_LOAD_ORDER, DEFAULT_PLUGINS, snapshotTree } from '../../test/support/corpusFixture';
 import { onPosix } from '../../test/support/platform';
+import { firstStatAnsweredLast } from './statAnsweredLast';
 import { implementations, pluginOrderOf, PROFILE, type Subject } from './adapterContract';
 import { pluginsTextOf, type PluginEntry } from '../../loadOrderFileCodec/pluginsText';
 
 vi.mock('vscode', () => fakeVscodeModule());
+const real = vi.hoisted(() => ({ stat: undefined as typeof import('node:fs/promises').stat | undefined }));
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  real.stat = actual.stat;
+  return { ...actual, stat: vi.fn(actual.stat) };
+});
+const actualStat = present(real.stat, 'the real stat');
 
 const text = (root: string, relative: string): Promise<string> => readFile(join(root, relative), 'utf8');
 
@@ -28,6 +36,7 @@ describe('the MO2 Instance adapter', () => {
     adapter = adapterOver(root);
   });
   afterEach(async () => {
+    vi.mocked(stat).mockImplementation(actualStat);
     await rm(root, { recursive: true, force: true });
   });
 
@@ -184,6 +193,22 @@ describe('the MO2 Instance adapter', () => {
       });
 
       expect(seen).toEqual([((await adapter.reading()).pluginOrder).map((p) => p.name)]);
+    });
+
+    it('decides each change from the order the change before it left, not an order read before queueing behind one in flight', async () => {
+      const seenBySecond: string[][] = [];
+      await adapter.reading();
+      vi.mocked(stat).mockImplementation(firstStatAnsweredLast(join(root, 'ModOrganizer.ini'), actualStat));
+
+      await Promise.all([
+        change([{ kind: 'add', plugin: 'First.esp' }]),
+        adapter.changePluginOrder('Default', (order) => {
+          seenBySecond.push(order.map((p) => p.name));
+          return [];
+        }),
+      ]);
+
+      expect(seenBySecond[0]).toContain('First.esp');
     });
   });
 });
