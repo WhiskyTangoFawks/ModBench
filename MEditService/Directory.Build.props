@@ -77,10 +77,12 @@
   </Target>
 
   <!-- The version is the Spriggit release Modbench anticipates: the next after the submodule's pinned commit, built on
-       Modbench's Mutagen (ADR-0030). Spriggit fails loudly on it until that release is published. A test holds the
-       pinned commit to the one checked out. -->
+       Modbench's Mutagen (ADR-0030). Spriggit fails loudly on it until that release is published. The commit and the
+       Mutagen it assumes are recorded so that a test fails when the submodule or the Mutagen moves, and the version is
+       chosen again. -->
   <PropertyGroup>
     <SpriggitPinnedCommit>3a5adb8d56ce27b9c582b88efa4e240f62e07902</SpriggitPinnedCommit>
+    <SpriggitMutagenVersion>0.55.0</SpriggitMutagenVersion>
     <SpriggitVersion>0.42.0</SpriggitVersion>
   </PropertyGroup>
 

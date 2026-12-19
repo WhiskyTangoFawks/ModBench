@@ -39,13 +39,13 @@ public sealed class SpriggitMetaTests
     }
 
     [Fact]
-    public void TheVersionIsASpriggitReleasesNumber_WhichSpriggitResolvesOnceThatReleaseIsPublished()
+    public void TheVersion_IsAReleasesNumber()
     {
         Assert.Matches(@"^\d+\.\d+\.\d+$", Codec.SpriggitVersion);
     }
 
     [Fact]
-    public void ThePinnedCommit_IsTheCommitTheSubmoduleChecksOut()
+    public void TheAnticipatedRelease_IsOfTheCommitTheSubmoduleChecksOut_AndOfModbenchsMutagen()
     {
         var service = AppContext.BaseDirectory;
         while (!File.Exists(Path.Combine(service, "Directory.Build.props"))) service = Path.GetDirectoryName(service) ?? throw new DirectoryNotFoundException("No Directory.Build.props above the test.");
@@ -54,7 +54,9 @@ public sealed class SpriggitMetaTests
         var checkedOut = GitProbe.Run(Path.Combine(submodule, ".git"), submodule, "rev-parse", "HEAD").Trim();
 
         var props = File.ReadAllText(Path.Combine(service, "Directory.Build.props"));
+        var mutagen = System.Xml.Linq.XDocument.Parse(props).Descendants("MutagenVersion").Single().Value;
         Assert.Contains($"<SpriggitPinnedCommit>{checkedOut}</SpriggitPinnedCommit>", props, StringComparison.Ordinal);
+        Assert.Contains($"<SpriggitMutagenVersion>{mutagen}</SpriggitMutagenVersion>", props, StringComparison.Ordinal);
     }
 
     [Fact]
