@@ -13,7 +13,6 @@ import { adapterOver } from '../../test/support/adapterOver';
 import { cloneCorpusFixture, DEFAULT_MODLIST } from '../../test/support/corpusFixture';
 import { onPosix } from '../../test/support/platform';
 import { instanceOnDisk, qSettingsPath, settingsNaming } from '../../test/support/instanceOnDisk';
-import { FIRST_LEVEL } from '../mo2/layout';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -45,9 +44,10 @@ describe('the MO2 Instance adapter', () => {
 
     const live = (): FakeWatcher[] => watchers.filter((w) => !w.disposed);
 
-    // VS Code matches a watch's own folder as the empty path, and a brace's alternatives each alone, so an empty one matches it.
+    // Node's matchesGlob drops a brace's empty alternative, which VS Code matches against a watch's own folder (layout.ts).
     const vsCodeMatches = (below: string, pattern: string): boolean =>
-      (/^\{(.*)\}$/.exec(pattern)?.[1]?.split(',') ?? [pattern]).some((alternative) => alternative === below || matchesGlob(below, alternative));
+      (/^\{(.*)\}$/.exec(pattern)?.[1]?.split(',') ?? [pattern]).some((alternative) => matchesGlob(below, alternative));
+    const firstLevelOnly = (pattern: string): boolean => vsCodeMatches('a', pattern) && !vsCodeMatches('a/b', pattern);
     const watcherOf = (path: string): FakeWatcher | undefined => live().find((w) => {
       const below = relativeFrom(w.base, path);
       return !below.startsWith('..') && vsCodeMatches(below.split(sep).join('/'), w.pattern);
@@ -77,7 +77,7 @@ describe('the MO2 Instance adapter', () => {
 
       const wholeBelow = (): string[] => live().filter((w) => recursive(w.pattern) && !relativeFrom(root, w.base).startsWith('..'))
         .map((w) => relativeFrom(root, w.base).split(sep).join('/')).sort();
-      const firstLevelOf = (folder: string): number => live().filter((w) => w.base === join(root, folder) && w.pattern === FIRST_LEVEL).length;
+      const firstLevelOf = (folder: string): number => live().filter((w) => w.base === join(root, folder) && firstLevelOnly(w.pattern)).length;
       const listedWith = async (patterns: Record<string, boolean>): Promise<InstanceAdapter> => {
         await mkdir(join(root, 'mods', 'Harder VATS', 'textures', 'actors'), { recursive: true });
         await writeFile(join(root, 'mods', 'Harder VATS', 'textures', 'actors', 'a.dds'), '');
@@ -122,7 +122,7 @@ describe('the MO2 Instance adapter', () => {
 
           expect((await watched.reading()).unwatchedFolders).toEqual([{ folder: join(game, 'Data'), reason: EXCLUDED }]);
           const patterns = live().filter((w) => w.base === join(game, 'Data')).map((w) => w.pattern);
-          expect([patterns.includes(FIRST_LEVEL), patterns.filter((pattern) => pattern.includes('**'))]).toEqual([true, []]);
+          expect([patterns.some(firstLevelOnly), patterns.filter((pattern) => pattern.includes('**'))]).toEqual([true, []]);
         } finally {
           await rm(game, { recursive: true, force: true });
         }
@@ -227,6 +227,25 @@ describe('the MO2 Instance adapter', () => {
         }
       },
     );
+
+    it('hears the folder base_directory names vanish, by its own path, where the folders sit in it by their own names', async () => {
+      const base = await mkdtemp(join(tmpdir(), 'mo2-instance-watch-base-'));
+      try {
+        for (const name of ['mods', 'profiles', 'overwrite', 'downloads']) await rename(join(root, name), join(base, name));
+        await appendFile(join(root, INI), `base_directory=${qSettingsPath(base)}\r\n`);
+        const heard: (string | undefined)[] = [];
+        const watched = adapterOver(root);
+        watched.subscribe((path) => { heard.push(path); });
+        await watched.reading();
+        heard.length = 0;
+
+        watcherOf(base)?.fireDelete(base);
+
+        expect(heard).toEqual([base]);
+      } finally {
+        await rm(base, { recursive: true, force: true });
+      }
+    });
 
     it('hears a repository appear at, or vanish from, the instance root', () => {
       let signals = 0;

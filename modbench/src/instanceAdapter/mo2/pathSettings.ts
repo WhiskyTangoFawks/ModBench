@@ -1,7 +1,7 @@
 // Where MO2 keeps this instance's folders: each path setting resolved as MO2's PathSettings resolves
 // it (settings.cpp:1667-1736), `%BASE_DIR%` included, even outside the instance.
 
-import { isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { pathSettingKey, readPathSetting, type PathSetting } from './codecs/modOrganizerIni';
 import { byFolder, defaultFolderName, defaultFolders, type Mo2Folder } from './layout';
 import { normalizeGamePath, winePrefixDetectorFor } from '../gameFolder/gameFolderResolver';
@@ -74,6 +74,8 @@ export interface Mo2Folders {
   readonly overwrite: string;
   /** Unresolved with why: a downloads folder alone that cannot be resolved fails no read. */
   readonly downloads: FolderResolution;
+  /** The folder `base_directory` names, where it holds one of these by its default name. */
+  readonly base: string | undefined;
 }
 
 // A folder a setting names that is not there, as on a drive not mounted, has no place: a sync would write a profile against it.
@@ -86,5 +88,6 @@ export async function foldersThere({ mods, profiles, overwrite }: FoldersPlaced,
   const downloadsResolved = downloads.then((path): FolderResolution => ({ kind: 'resolved', path }), (err: unknown): FolderResolution => ({ kind: 'unresolved', reason: errorMessage(err) }));
   const reasons = (await Promise.all([missing(mods), missing(profiles)])).filter((reason) => reason !== undefined);
   if (reasons.length > 0) throw new Error(reasons.join('; '));
-  return { mods: mods.path, profiles: profiles.path, overwrite: overwrite.path, downloads: await downloadsResolved };
+  const inBase = [mods, profiles, overwrite].find(({ namedBy }) => namedBy === pathSettingKey('base'));
+  return { mods: mods.path, profiles: profiles.path, overwrite: overwrite.path, downloads: await downloadsResolved, base: inBase === undefined ? undefined : dirname(inBase.path) };
 }
