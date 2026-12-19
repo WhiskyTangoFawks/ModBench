@@ -1671,6 +1671,16 @@ describe('the files git holds in a folder', () => {
     expect(await heldIn(source)).toEqual([['.gitignore', 'extra.nif', 'plugin.json']]);
   });
 
+  it('is none in a mod folder that holds a repository of its own, whose configuration git never runs', async () => {
+    await instance({ '.gitignore': '', 'mods/ModA/a.nif': 'a' });
+    const mod = join(root, 'mods', 'ModA');
+    git(mod, 'init', '--quiet');
+    git(mod, 'add', '--', 'a.nif');
+    git(mod, 'config', 'core.fsmonitor', 'echo ran > ran.txt');
+
+    expect([await heldIn(mod), existsSync(join(mod, 'ran.txt'))]).toEqual([[[]], false]);
+  });
+
   it('is none in an instance that holds no repository', async () => {
     await instance({ 'mods/ModA/a.nif': 'a' }, false);
 

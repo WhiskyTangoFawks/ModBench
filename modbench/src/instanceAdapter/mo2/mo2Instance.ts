@@ -33,7 +33,7 @@ import { packageFilesWriter } from '../fileContents/packageFiles';
 import { hashIndex } from '../fileContents/hashIndex';
 import { dataFileReads } from '../gameFolder/dataFileReads';
 import { textHash } from '../fileContents/contentDigest';
-import { hashIndexDir, modlistFile, modsDir, profilesDir, settingsFile } from './layout';
+import { hashIndexDir, modlistFile, modsDir, profilesDir, settingsFile, sourceRootDir } from './layout';
 import { MOD_META_FILE_NAME } from './codecs/metaIni';
 import { parseModlist } from './codecs/modlistText';
 import { textByStamp } from '../files';
@@ -104,8 +104,8 @@ export function mo2InstanceAdapter(options: Mo2InstanceOptions, publisherFile: C
     folderValue: (folder) => folderValueOver(adapter, folder),
     foldersHeldWhole: (folders) => foldersHeldWhole(instanceRoot, folders, [MOD_META_FILE_NAME]),
     foldersInReach: (folders) => foldersInReach(instanceRoot, folders),
-    filesHeldByGit: (folders) => filesHeldByGit(instanceRoot, folders),
-    unheldFolderValue: async (folder) => unheldFolderValueOver(adapter, (await filesHeldByGit(instanceRoot, [folder])).get(folder) ?? [], folder),
+    filesHeldByGit: (folders) => filesHeldByGit(instanceRoot, sourceRootDir(instanceRoot), folders),
+    unheldFolderValue: async (folder) => unheldFolderValueOver(adapter, (await filesHeldByGit(instanceRoot, sourceRootDir(instanceRoot), [folder])).get(folder) ?? [], folder),
     ...buildFolders,
     modValue: (folder, asked, heldByGit) => modValueOver(adapter, folder, asked, heldByGit),
     subscribe: (listener) => context.watch.subscribe(listener),
