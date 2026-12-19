@@ -281,8 +281,20 @@ describe('the MO2 Instance adapter', () => {
       expect(await text(root, DEFAULT_MODLIST)).toBe(before);
     });
 
-    it('decides each change from the order the change before it left, not an order read before queueing behind one in flight', async () => {
+    it('decides each change from the order the change before it left, the one made first though it reads the settings last', async () => {
       const seenBySecond: string[][] = [];
+      await adapter.modOrder();
+      let releaseFirst = (): void => undefined;
+      const secondRead = new Promise<void>((resolve) => { releaseFirst = resolve; });
+      let iniStats = 0;
+      vi.mocked(stat).mockImplementation(async (path, ...rest) => {
+        if (path !== join(root, INI)) return actualStat(path, ...rest);
+        const at = ++iniStats;
+        if (at === 1) await secondRead;
+        const facts = await actualStat(path, ...rest);
+        if (at === 2) releaseFirst();
+        return facts;
+      });
 
       await Promise.all([
         change([{ kind: 'addAtWinningEnd', entry: { kind: 'mod', name: 'First' } }]),

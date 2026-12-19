@@ -1,6 +1,6 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { appendFileSync } from 'node:fs';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { present } from '../../ports/present';
@@ -16,6 +16,13 @@ import { implementations, pluginOrderOf, PROFILE, type Subject } from './adapter
 import { pluginsTextOf, type PluginEntry } from '../../loadOrderFileCodec/pluginsText';
 
 vi.mock('vscode', () => fakeVscodeModule());
+const real = vi.hoisted(() => ({ stat: undefined as typeof import('node:fs/promises').stat | undefined }));
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  real.stat = actual.stat;
+  return { ...actual, stat: vi.fn(actual.stat) };
+});
+const actualStat = present(real.stat, 'the real stat');
 
 const text = (root: string, relative: string): Promise<string> => readFile(join(root, relative), 'utf8');
 
@@ -28,6 +35,7 @@ describe('the MO2 Instance adapter', () => {
     adapter = adapterOver(root);
   });
   afterEach(async () => {
+    vi.mocked(stat).mockImplementation(actualStat);
     await rm(root, { recursive: true, force: true });
   });
 
@@ -184,6 +192,32 @@ describe('the MO2 Instance adapter', () => {
       });
 
       expect(seen).toEqual([((await adapter.reading()).pluginOrder).map((p) => p.name)]);
+    });
+
+    it('decides each change from the order the change before it left, the one made first though it reads the settings last', async () => {
+      const seenBySecond: string[][] = [];
+      await adapter.reading();
+      let releaseFirst = (): void => undefined;
+      const secondRead = new Promise<void>((resolve) => { releaseFirst = resolve; });
+      let iniStats = 0;
+      vi.mocked(stat).mockImplementation(async (path, ...rest) => {
+        if (path !== join(root, 'ModOrganizer.ini')) return actualStat(path, ...rest);
+        const at = ++iniStats;
+        if (at === 1) await secondRead;
+        const facts = await actualStat(path, ...rest);
+        if (at === 2) releaseFirst();
+        return facts;
+      });
+
+      await Promise.all([
+        change([{ kind: 'add', plugin: 'First.esp' }]),
+        adapter.changePluginOrder('Default', (order) => {
+          seenBySecond.push(order.map((p) => p.name));
+          return [];
+        }),
+      ]);
+
+      expect(seenBySecond[0]).toContain('First.esp');
     });
   });
 });
