@@ -13,6 +13,7 @@ import { adapterOver } from '../../test/support/adapterOver';
 import { assertOnlyChanged, cloneCorpusFixture, DEFAULT_LOAD_ORDER, DEFAULT_PLUGINS, snapshotTree } from '../../test/support/corpusFixture';
 import { onPosix } from '../../test/support/platform';
 import { implementations, pluginOrderOf, PROFILE, type Subject } from './adapterContract';
+import { pluginsTextOf, type PluginEntry } from '../../loadOrderFileCodec/pluginsText';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -128,13 +129,31 @@ describe('the MO2 Instance adapter', () => {
       expect((await text(root, DEFAULT_PLUGINS)).startsWith('﻿')).toBe(true);
     });
 
-    it('refuses a plugins.txt holding a name that is not UTF-8, as MO2 writes one in the system\'s code page, and writes neither file', async () => {
-      await writeFile(join(root, DEFAULT_PLUGINS), Buffer.concat([await readFile(join(root, DEFAULT_PLUGINS)), Buffer.from([0x2a, 0x43, 0xe9, 0x2e, 0x65, 0x73, 0x70])]));
-      const before = await snapshotTree(root);
+    describe('a name outside ASCII, in plugins.txt in Windows-1252 as the game and MO2 write it', () => {
+      const inLatin1 = (entries: readonly PluginEntry[]): Buffer => Buffer.from(pluginsTextOf(entries), 'latin1');
 
-      await expect(change([{ kind: 'enable', plugin: 'Patch Mod.esp', enabled: false }])).rejects.toThrow(/plugins\.txt line 6 is not UTF-8/);
+      it('reads as that name', async () => {
+        await writeFile(join(root, DEFAULT_PLUGINS), inLatin1([{ name: 'Café.esp', enabled: true }]));
 
-      assertOnlyChanged(before, await snapshotTree(root), new Set());
+        expect((await adapter.reading()).pluginOrder).toEqual([{ name: 'Café.esp', enabled: true }]);
+      });
+
+      it('is written in Windows-1252 to plugins.txt and in UTF-8 to loadorder.txt', async () => {
+        await writeFile(join(root, DEFAULT_PLUGINS), inLatin1([{ name: 'Café.esp', enabled: false }]));
+
+        await change([{ kind: 'enable', plugin: 'Café.esp', enabled: true }]);
+
+        expect([await readFile(join(root, DEFAULT_PLUGINS)), await readFile(join(root, DEFAULT_LOAD_ORDER))])
+          .toEqual([inLatin1([{ name: 'Café.esp', enabled: true }]), Buffer.from('Café.esp\r\n', 'utf8')]);
+      });
+
+      it('is refused, named, when Windows-1252 cannot hold it, and neither file is written', async () => {
+        const before = await snapshotTree(root);
+
+        await expect(change([{ kind: 'add', plugin: '東京.esp' }])).rejects.toThrow('東京.esp');
+
+        assertOnlyChanged(before, await snapshotTree(root), new Set());
+      });
     });
 
     it('writes no loadorder.txt when plugin order is unchanged', async () => {

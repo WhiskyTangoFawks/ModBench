@@ -66,6 +66,15 @@ describe('a file written whole, as a mod\'s newest version is', () => {
     expect(await readdir(folder())).toEqual(['meta.ini']);
   });
 
+  it('refuses a file holding a byte that is not UTF-8, naming the file and the line, and writes nothing over it', async () => {
+    const notUtf8 = Buffer.concat([Buffer.from('[General]\nname=Caf'), Buffer.from([0xe9]), Buffer.from('\n')]);
+    await writeFile(path(), notUtf8);
+
+    await expect(writeNewest()).rejects.toThrow(`${path()} line 2`);
+
+    expect(await readFile(path())).toEqual(notUtf8);
+  });
+
   it('leaves the previous content intact, and its own refusal nameable, when the rename is interrupted as by a crash, the catch\'s own rm removing the temp since the mock only rejects the rename', async () => {
     await writeFile(path(), 'original');
     crash.beforeTheNextRenameLands = true;
@@ -163,15 +172,6 @@ describe('a file rewritten only where it changes, as plugins.txt is', () => {
 
     expect(await readFile(path(), 'utf8')).toBe('*A.esp\n');
     expect(await readdir(join(root, 'profiles', 'Default'))).toEqual(['modlist.txt', 'plugins.txt']);
-  });
-
-  it('refuses a file holding a byte that is not UTF-8, naming the file and the line, and writes nothing over it', async () => {
-    const cp1252 = Buffer.concat([Buffer.from(`*A.esp${CRLF}*Caf`), Buffer.from([0xe9]), Buffer.from(`.esp${CRLF}`)]);
-    await writeFile(path(), cp1252);
-
-    await expect(disableA()).rejects.toThrow(`${path()} line 2`);
-
-    expect(await readFile(path())).toEqual(cp1252);
   });
 
   it('edits again the text another program wrote while an awaiting edit ran, so that write is not lost', async () => {
