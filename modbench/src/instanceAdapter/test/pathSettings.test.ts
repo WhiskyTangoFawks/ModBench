@@ -1,4 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
+import { execFileSync } from 'node:child_process';
 import { access, appendFile, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -8,7 +9,6 @@ import { cloneCorpusFixture } from '../../test/support/corpusFixture';
 import { qSettingsPath } from '../../test/support/instanceOnDisk';
 import { fileProblemsFake } from '../../test/support/fileProblemsFake';
 import { expectKind } from '../../test/support/expectKind';
-import { isInstance } from '../openInstance';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -105,19 +105,10 @@ describe('the folders MO2\'s path settings name', () => {
     }).toEqual({ mod: join(at('mods'), 'Harder VATS'), profiles: ['Default', 'Secondary'], overwrite: at('overwrite'), downloads: at('downloads') });
   });
 
-  it('takes a folder that holds ModOrganizer.ini and no mods/ as an instance, as MO2 does', async () => {
-    const { root } = await instanceWith(async ({ root: at, elsewhere }) => {
-      await rename(join(at, 'mods'), join(elsewhere, 'mods'));
-      return [`mod_directory=${qSettingsPath(join(elsewhere, 'mods'))}`];
-    });
+  it.each(['mod_directory', 'profiles_directory'])('fails the reading, naming the setting and the folder, where the folder %s names is not there, though the default folder is left', async (key) => {
+    const { root, elsewhere } = await instanceWith(({ elsewhere: out }) => Promise.resolve([`${key}=${qSettingsPath(join(out, 'unmounted'))}`]));
 
-    expect(isInstance(root)).toBe(true);
-  });
-
-  it('fails the reading, naming the setting and the folder, where the mods folder a setting names is not there, though a mods/ is left', async () => {
-    const { root, elsewhere } = await instanceWith(({ elsewhere: out }) => Promise.resolve([`mod_directory=${qSettingsPath(join(out, 'unmounted'))}`]));
-
-    await expect(adapterOver(root).reading()).rejects.toThrow(`mod_directory names '${join(elsewhere, 'unmounted')}', which is not there`);
+    await expect(adapterOver(root).reading()).rejects.toThrow(`${key} names '${join(elsewhere, 'unmounted')}', which is not there`);
   });
 
   it('hears a change in the moved mods folder once a reading has found it', async () => {
@@ -157,7 +148,7 @@ describe('the folders MO2\'s path settings name', () => {
     it('shows each of the mods and profiles folders its settings put outside the instance as a problem on that folder, and none on Overwrite', async () => {
       const problems = fileProblemsFake();
       const { root, elsewhere } = await instanceWith(async (moved) => {
-        await mkdir(join(moved.root, '.git'));
+        execFileSync('git', ['init', '-q', moved.root]);
         return [
           `mod_directory=${qSettingsPath(await movedOutLeavingEmpty(moved, 'mods'))}`,
           `profiles_directory=${qSettingsPath(await movedOutLeavingEmpty(moved, 'profiles'))}`,
@@ -173,7 +164,7 @@ describe('the folders MO2\'s path settings name', () => {
     it('shows none where the settings leave each folder at its own place', async () => {
       const problems = fileProblemsFake();
       const { root } = await instanceWith(async ({ root: at }) => {
-        await mkdir(join(at, '.git'));
+        execFileSync('git', ['init', '-q', at]);
         return ['mod_directory=%BASE_DIR%/mods'];
       });
 

@@ -71,8 +71,8 @@ export async function foldersNamed(resolve: FoldersResolver, instanceRoot: strin
  *  not mounted: a reading of no mods would have a sync drop every line. */
 export async function namedFoldersThere(instanceRoot: string, iniText: string, { mods, profiles }: Mo2Folders): Promise<void> {
   const named = byFolder((folder) => namedIn(instanceRoot, iniText, folder));
-  const placed: (readonly [path: string, named: Named | undefined])[] = [[mods, named.mods], [profiles, named.profiles]];
-  const missing = await Promise.all(placed.map(async ([path, by]) =>
-    (by === undefined || await existsByStamp(path) ? [] : [`${pathSettingKey(by.setting)} names '${path}', which is not there`])));
-  if (missing.flat().length > 0) throw new Error(missing.flat().join('; '));
+  const checked: (readonly [path: string, named: Named | undefined])[] = [[mods, named.mods], [profiles, named.profiles]];
+  const missing = (await Promise.all(checked.map(async ([path, setting]) =>
+    (setting === undefined || await existsByStamp(path) ? [] : [`${pathSettingKey(setting.setting)} names '${path}', which is not there`])))).flat();
+  if (missing.length > 0) throw new Error(missing.join('; '));
 }

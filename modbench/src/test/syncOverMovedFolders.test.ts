@@ -46,16 +46,19 @@ describe('mod sync and plugin sync over the folders MO2\'s path settings name', 
     expect(await profileFiles(root)).toEqual(before);
   });
 
-  it('plugin sync refuses, leaving the profile as it was, where there is no folder for mods', async () => {
+  it('refuse, leaving the profile as it was, where mod_directory names a folder that is not there, though a mods/ is left', async () => {
     const root = cloneCorpusFixture();
-    made.push(root);
+    const elsewhere = await mkdtemp(join(tmpdir(), 'medit-elsewhere-'));
+    made.push(root, elsewhere);
     const game = join(root, 'Game');
     await mkdir(join(game, 'Data'), { recursive: true });
-    await rm(join(root, 'mods'), { recursive: true });
+    await appendFile(join(root, 'ModOrganizer.ini'), `mod_directory=${qSettingsPath(join(elsewhere, 'unmounted'))}\r\n`);
     const before = await profileFiles(root);
+    const adapter = adapterOver(root, { gameFolderSettingValue: game });
 
-    const outcome = await pluginSyncOver(adapterOver(root, { gameFolderSettingValue: game }), NOT_INDEXED, NO_ACTIVE)();
+    const outcomes = [await modSyncOver(adapter)(), await pluginSyncOver(adapter, NOT_INDEXED, NO_ACTIVE)()];
 
-    expect({ outcome, profile: await profileFiles(root) }).toEqual({ outcome: { applied: false, refusal: 'there is no folder for mods' }, profile: before });
+    const refused = { applied: false, refusal: 'there is no folder for mods' };
+    expect({ outcomes, profile: await profileFiles(root) }).toEqual({ outcomes: [refused, refused], profile: before });
   });
 });
