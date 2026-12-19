@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { access, appendFile, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, matchesGlob } from 'node:path';
 import { fakeVscodeModule, watchers } from '../../test/support/fakeVscodeWatcher';
 import { adapterOver } from '../../test/support/adapterOver';
 import { cloneCorpusFixture } from '../../test/support/corpusFixture';
@@ -113,13 +113,13 @@ describe('the folders MO2\'s path settings name', () => {
     await expect(adapterOver(root).reading()).rejects.toThrow(`${key} names '${join(elsewhere, 'unmounted')}', which is not there`);
   });
 
-  it('fails a reading the watch asks for, naming the setting, once the mods folder a setting names has gone', async () => {
-    const { root, elsewhere } = await instanceWith(async (moved) => [`mod_directory=${qSettingsPath(await movedOutLeavingEmpty(moved, 'mods'))}`]);
+  it.each([['mods', 'mod_directory'], ['profiles', 'profiles_directory']])('fails a reading the watch asks for, naming the setting, once the %s folder a setting names has gone', async (name, key) => {
+    const { root, elsewhere } = await instanceWith(async (moved) => [`${key}=${qSettingsPath(await movedOutLeavingEmpty(moved, name))}`]);
     const adapter = adapterOver(root);
     await adapter.reading();
-    await rename(join(elsewhere, 'mods'), join(elsewhere, 'unmounted'));
+    await rename(join(elsewhere, name), join(elsewhere, 'unmounted'));
 
-    await expect(adapter.reading({ named: [join(elsewhere, 'mods')], disk: false })).rejects.toThrow(`mod_directory names '${join(elsewhere, 'mods')}', which is not there`);
+    await expect(adapter.reading({ named: [join(elsewhere, name)], disk: false })).rejects.toThrow(`${key} names '${join(elsewhere, name)}', which is not there`);
   });
 
   it('refuses to make a mod folder, and makes none, where the mods folder a setting names is not there', async () => {
@@ -192,6 +192,65 @@ describe('the folders MO2\'s path settings name', () => {
     watchers.find((watcher) => !watcher.disposed && watcher.base === join(elsewhere, 'mods'))?.fireChange(changed);
 
     expect(heard).toContain(changed);
+  });
+
+  const vsCodeHearsItsOwnFolder = (pattern: string): boolean =>
+    (/^\{(.*)\}$/.exec(pattern)?.[1]?.split(',') ?? [pattern]).some((alternative) => matchesGlob('', alternative));
+  const vanished = (folder: string): void => {
+    watchers.find((watcher) => !watcher.disposed && watcher.base === folder && vsCodeHearsItsOwnFolder(watcher.pattern))?.fireDelete(folder);
+  };
+  const heardFrom = async (root: string): Promise<(string | undefined)[]> => {
+    const heard: (string | undefined)[] = [];
+    const adapter = adapterOver(root);
+    adapter.subscribe((path) => { heard.push(path); });
+    await adapter.reading();
+    heard.length = 0;
+    return heard;
+  };
+
+  it.each(Object.entries(KEYS))('hears the %s folder a setting names outside the instance vanish, by its own path', async (name, key) => {
+    const { root, elsewhere } = await instanceWith(async (moved) => [`${key}=${qSettingsPath(await movedOutLeavingEmpty(moved, name))}`]);
+    const heard = await heardFrom(root);
+
+    vanished(join(elsewhere, name));
+
+    expect(heard).toEqual([join(elsewhere, name)]);
+  });
+
+  type Parented = (moved: Moved) => Promise<{ readonly lines: readonly string[]; readonly parent: string }>;
+
+  it.each<[string, Parented]>([
+    ['%BASE_DIR% in its setting', async ({ root }) => {
+      await mkdir(join(root, 'Mine'));
+      await rename(join(root, 'mods'), join(root, 'Mine', 'mods'));
+      return { lines: ['mod_directory=%BASE_DIR%/Mine/mods'], parent: join(root, 'Mine') };
+    }],
+    ['an absolute path outside the instance', async ({ root, elsewhere }) => {
+      await mkdir(join(elsewhere, 'Mine'));
+      await rename(join(root, 'mods'), join(elsewhere, 'Mine', 'mods'));
+      return { lines: [`mod_directory=${qSettingsPath(join(elsewhere, 'Mine', 'mods'))}`], parent: join(elsewhere, 'Mine') };
+    }],
+    ['download_directory, an absolute path outside the instance', async ({ root, elsewhere }) => {
+      await mkdir(join(elsewhere, 'Mine'));
+      await rename(join(root, 'downloads'), join(elsewhere, 'Mine', 'downloads'));
+      return { lines: [`download_directory=${qSettingsPath(join(elsewhere, 'Mine', 'downloads'))}`], parent: join(elsewhere, 'Mine') };
+    }],
+    ['base_directory, the folder in it by its own name', async ({ root, elsewhere }) => {
+      await placedAt(root, (name) => join(elsewhere, 'Base', name));
+      return { lines: [`base_directory=${qSettingsPath(join(elsewhere, 'Base'))}`], parent: join(elsewhere, 'Base') };
+    }],
+  ])('hears the folder above a folder placed by %s vanish, by its own path', async (_case, parented) => {
+    let parent = '';
+    const { root } = await instanceWith(async (moved) => {
+      const placed = await parented(moved);
+      parent = placed.parent;
+      return placed.lines;
+    });
+    const heard = await heardFrom(root);
+
+    vanished(parent);
+
+    expect(heard).toEqual([parent]);
   });
 
   it('makes a mod folder in, and renames a profile within, the folders the settings name', async () => {

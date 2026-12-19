@@ -1,7 +1,7 @@
 // MO2's watch, armed while anyone listens: VS Code's file watcher on the instance, the folders its settings name and
 // the game folder's files Mod Management reads; the game-folder setting; VS Code's git.
 
-import { relative, sep } from 'node:path';
+import { dirname, relative, sep } from 'node:path';
 import { isOwnTemp } from '../../repositoriesLib/wholeWrites';
 import { heldFolderWatchFor, type HeldFolderWatch } from '../heldFolders';
 import { watchFiles } from '../watchFiles';
@@ -9,11 +9,11 @@ import type { ChangeListener, Subscription, UnwatchedFolder, WatcherExclude } fr
 import { exclusionOf } from '../watcherExclusion';
 import { followedFolders } from './followedFolders';
 import { distinct, EXCLUDED, listedExclusions } from './listedExclusions';
-import { EVERYTHING_BELOW, FIRST_LEVEL, instanceWatches, sourceRootDir } from './layout';
+import { EVERYTHING_BELOW, FIRST_LEVEL, instanceWatches, ITSELF, sourceRootDir } from './layout';
 import type { Mo2Folders } from './pathSettings';
 
 type FollowedFolder =
-  | 'origins' | 'profilesFolder' | 'profileFiles' | 'downloadedFiles' | 'dataFolder' | 'programs' | 'creationClubList' | 'defaultIni' | 'editionMarkers'
+  | 'origins' | 'profilesFolder' | 'namedFoldersParents' | 'profileFiles' | 'downloadedFiles' | 'dataFolder' | 'programs' | 'creationClubList' | 'defaultIni' | 'editionMarkers'
   | 'myGamesInis' | 'gameFolderArchives' | 'excludedFolders' | 'pushCheck';
 
 // A repository's change is its working tree and its refs, never git's own bookkeeping.
@@ -37,7 +37,8 @@ export interface Mo2Watch {
   /** Watches each of `bases` under `glob` for `what`, in place of the folders it followed before. A watch newly armed has
    *  the disk checked once, for a change it missed while arming. */
   follow(what: FollowedFolder, bases: readonly string[], glob: string): void;
-  /** Watches the mods, Overwrite and profiles folders in place of those it followed before. */
+  /** Watches the mods, Overwrite and profiles folders, and the folder above each a setting places, in place of those it
+   *  followed before. */
   followInstanceFolders(folders: Mo2Folders): void;
   /** The folders and files a read of `key` listed, in place of what it listed before; `undefined` once it lists none. */
   listed(key: string, listing: { readonly folders: readonly string[]; readonly files: readonly string[] } | undefined): void;
@@ -121,6 +122,8 @@ export function mo2Watch(
       instanceFolders = folders;
       follow('origins', [folders.mods, folders.overwrite], EVERYTHING_BELOW);
       follow('profilesFolder', [folders.profiles], FIRST_LEVEL);
+      // A watch hears nothing of a folder above its own moving: a folder a setting places is heard moving with the one above it.
+      follow('namedFoldersParents', [...new Set(folders.named.map((folder) => dirname(folder)))], ITSELF);
     },
 
     listed(key, listing) {
