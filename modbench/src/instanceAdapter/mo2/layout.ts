@@ -174,10 +174,11 @@ export interface WatchedFolder {
   readonly pattern: string;
 }
 
+// VS Code matches a watch's own folder as the empty path, so each of these hears its folder vanish and come back.
 export const EVERYTHING_BELOW = '**';
-/** A folder's first level, as VS Code reads `*`. A bare `*` is plugins.txt's mark of an enabled plugin and mod order's
- *  mark of a skipped line, which the format scan keeps to those codecs. */
-export const FIRST_LEVEL = '?*';
+/** A folder's first level, as VS Code reads `*`, and the folder itself. A bare `*` is plugins.txt's mark of an enabled
+ *  plugin and mod order's mark of a skipped line, which the format scan keeps to those codecs. */
+export const FIRST_LEVEL = '{,?*}';
 
 export const instanceWatches = (instanceRoot: string): readonly WatchedFolder[] => [
   // A profile switch rewrites the settings and nothing else; a repository, and each file and folder a publisher keeps out,

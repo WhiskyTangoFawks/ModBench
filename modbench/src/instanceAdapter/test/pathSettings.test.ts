@@ -113,13 +113,13 @@ describe('the folders MO2\'s path settings name', () => {
     await expect(adapterOver(root).reading()).rejects.toThrow(`${key} names '${join(elsewhere, 'unmounted')}', which is not there`);
   });
 
-  it('fails a reading the watch asks for, naming the setting, once the mods folder a setting names has gone', async () => {
-    const { root, elsewhere } = await instanceWith(async (moved) => [`mod_directory=${qSettingsPath(await movedOutLeavingEmpty(moved, 'mods'))}`]);
+  it.each([['mods', 'mod_directory'], ['profiles', 'profiles_directory']])('fails a reading the watch asks for, naming the setting, once the %s folder a setting names has gone', async (name, key) => {
+    const { root, elsewhere } = await instanceWith(async (moved) => [`${key}=${qSettingsPath(await movedOutLeavingEmpty(moved, name))}`]);
     const adapter = adapterOver(root);
     await adapter.reading();
-    await rename(join(elsewhere, 'mods'), join(elsewhere, 'unmounted'));
+    await rename(join(elsewhere, name), join(elsewhere, 'unmounted'));
 
-    await expect(adapter.reading({ named: [join(elsewhere, 'mods')], disk: false })).rejects.toThrow(`mod_directory names '${join(elsewhere, 'mods')}', which is not there`);
+    await expect(adapter.reading({ named: [join(elsewhere, name)], disk: false })).rejects.toThrow(`${key} names '${join(elsewhere, name)}', which is not there`);
   });
 
   it('refuses to make a mod folder, and makes none, where the mods folder a setting names is not there', async () => {
