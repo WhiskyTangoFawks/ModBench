@@ -85,7 +85,7 @@ Planned:
 
 ## Get started
 
-You need VS Code, git and an MO2 instance. Installing a mod from a compressed file needs 7-Zip on `PATH`, as `7z`, `7za` or `7zz`. Scripts need `python3` (`python` on Windows).
+You need VS Code, git and an MO2 instance. On Linux, Modbench needs glibc 2.38 and GCC 13's libstdc++, as in Ubuntu 24.04 or newer. Installing a mod from a compressed file needs 7-Zip on `PATH`, as `7z`, `7za` or `7zz`. Scripts need `python3` (`python` on Windows).
 
 Close MO2 while you work in Modbench. MO2 rewrites the mod and plugin order when it launches a program and when it exits, and undoes changes it did not make.
 
