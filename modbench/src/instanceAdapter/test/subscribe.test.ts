@@ -13,6 +13,7 @@ import { adapterOver } from '../../test/support/adapterOver';
 import { cloneCorpusFixture, DEFAULT_MODLIST } from '../../test/support/corpusFixture';
 import { onPosix } from '../../test/support/platform';
 import { instanceOnDisk, qSettingsPath, settingsNaming } from '../../test/support/instanceOnDisk';
+import { pathSettingKey } from '../mo2/codecs/modOrganizerIni';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -44,7 +45,6 @@ describe('the MO2 Instance adapter', () => {
 
     const live = (): FakeWatcher[] => watchers.filter((w) => !w.disposed);
 
-    // Node's matchesGlob drops a brace's empty alternative, which VS Code matches against a watch's own folder (layout.ts).
     const vsCodeMatches = (below: string, pattern: string): boolean =>
       (/^\{(.*)\}$/.exec(pattern)?.[1]?.split(',') ?? [pattern]).some((alternative) => matchesGlob(below, alternative));
     const firstLevelOnly = (pattern: string): boolean => vsCodeMatches('a', pattern) && !vsCodeMatches('a/b', pattern);
@@ -206,13 +206,13 @@ describe('the MO2 Instance adapter', () => {
       expect(heard).toEqual([join(harderVats, 'x.esp'), join(harderVats, 'x.esp'), harderVats]);
     });
 
-    it.each([['mods', 'mod_directory'], ['profiles', 'profiles_directory'], ['overwrite', 'overwrite_directory'], ['downloads', 'download_directory']])(
-      'hears the %s folder a setting names outside the instance vanish, by its own path', async (name, key) => {
+    it.each(['mods', 'profiles', 'overwrite', 'downloads'] as const)(
+      'hears the %s folder a setting names outside the instance vanish, by its own path', async (name) => {
         const elsewhere = await mkdtemp(join(tmpdir(), 'mo2-instance-watch-named-'));
         try {
           const folder = join(elsewhere, name);
           await rename(join(root, name), folder);
-          await appendFile(join(root, INI), `${key}=${qSettingsPath(folder)}\r\n`);
+          await appendFile(join(root, INI), `${pathSettingKey(name)}=${qSettingsPath(folder)}\r\n`);
           const heard: (string | undefined)[] = [];
           const watched = adapterOver(root);
           watched.subscribe((path) => { heard.push(path); });
@@ -228,11 +228,11 @@ describe('the MO2 Instance adapter', () => {
       },
     );
 
-    it('hears the folder base_directory names vanish, by its own path, where the folders sit in it by their own names', async () => {
+    it('hears the base folder a setting names vanish, by its own path, where the folders sit in it by their own names', async () => {
       const base = await mkdtemp(join(tmpdir(), 'mo2-instance-watch-base-'));
       try {
         for (const name of ['mods', 'profiles', 'overwrite', 'downloads']) await rename(join(root, name), join(base, name));
-        await appendFile(join(root, INI), `base_directory=${qSettingsPath(base)}\r\n`);
+        await appendFile(join(root, INI), `${pathSettingKey('base')}=${qSettingsPath(base)}\r\n`);
         const heard: (string | undefined)[] = [];
         const watched = adapterOver(root);
         watched.subscribe((path) => { heard.push(path); });
