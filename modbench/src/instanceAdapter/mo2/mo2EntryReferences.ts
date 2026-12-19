@@ -10,7 +10,7 @@ import type { InstanceAdapter } from '../instanceAdapter';
 import { installationFileAt } from './codecs/metaIni';
 import { selectedProfileAt } from './codecs/modOrganizerIni';
 import { entryNamesIn } from './codecs/modlistText';
-import { everyModlistFile, ignoreListFile, ignoreListNames, modlistFile, modMetaFileIn, modsDir, settingsFile, submoduleNames, submodulesFile } from './layout';
+import { everyModlistFile, ignoreListFile, ignoreListNames, modlistFile, modMetaFileIn, settingsFile, submoduleNames, submodulesFile } from './layout';
 import { listModFolders, type Mo2Context } from './mo2Context';
 import type { ReadingSource } from '../instanceReading';
 
@@ -45,18 +45,19 @@ export function mo2EntryReferences(context: Mo2Context, source: Pick<ReadingSour
   const { instanceRoot } = context;
   const modMetaFiles = async (): Promise<string[]> =>
     (await listModFolders(context, ignoreSkippedLink) ?? []).flatMap(({ kind, path }) => (kind === 'mod' ? [modMetaFileIn(path)] : []));
-  const isModMetaFile = (file: string): boolean => samePath(file, modMetaFileIn(dirname(file))) && samePath(dirname(dirname(file)), modsDir(instanceRoot));
+  const isModMetaFile = async (file: string): Promise<boolean> =>
+    samePath(file, modMetaFileIn(dirname(file))) && samePath(dirname(dirname(file)), (await context.folders()).mods);
   const namingFiles = async (kind: Kind): Promise<(readonly [string, NamesIn])[]> => {
     if (kind === 'downloadedFile') return (await modMetaFiles()).map((file) => [file, installationFileNames] as const);
     if (kind === 'profile') return [[settingsFile(instanceRoot), selectedProfileNames]];
     return [
-      ...(await everyModlistFile(instanceRoot)).map((file) => [file, modlistNames] as const),
+      ...(await everyModlistFile((await context.folders()).profiles)).map((file) => [file, modlistNames] as const),
       [ignoreListFile(instanceRoot), withoutBom(ignoreListNames)],
       [submodulesFile(instanceRoot), withoutBom(submoduleNames)],
     ];
   };
   const namesInFile = async (file: string): Promise<NamesIn | undefined> => {
-    if (isModMetaFile(file)) return installationFileNames;
+    if (await isModMetaFile(file)) return installationFileNames;
     if (samePath(file, settingsFile(instanceRoot))) return selectedProfileNames;
     return (await namingFiles('mod')).find(([naming]) => samePath(naming, file))?.[1];
   };
@@ -64,7 +65,7 @@ export function mo2EntryReferences(context: Mo2Context, source: Pick<ReadingSour
 
   const entryReferences: EntryNames = {
     async listed(held) {
-      const file = modlistFile(instanceRoot, (await source.settings()).profile);
+      const file = modlistFile((await context.folders()).profiles, (await source.settings()).profile);
       const text = await textOf(file, held);
       return text === undefined ? [] : modlistNames(text).map((found) => ({ entry: found.entry, place: placeOf(file, found) }));
     },

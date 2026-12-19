@@ -119,9 +119,15 @@ async function folderMetaOf(
 }
 
 /** The instance whole, every fact against the one read of the settings, so a profile switch
- *  mid-read cannot mix one profile's mod order with another's plugin order. */
-export async function readInstance(source: ReadingSource, { named, disk }: Reread = CHECK_THE_DISK, landed?: ManagerReading): Promise<ManagerReading> {
-  const { answer, unheard, found, unchanged } = await readTrustingKept(named, disk, () => readWhole(source, landed), landed?.contentsFound);
+ *  mid-read cannot mix one profile's mod order with another's plugin order. `recover` runs first, against the same reads. */
+export async function readInstance(
+  source: ReadingSource, { named, disk }: Reread = CHECK_THE_DISK, landed?: ManagerReading, recover?: () => Promise<void>,
+): Promise<ManagerReading> {
+  const read = async () => {
+    await recover?.();
+    return readWhole(source, landed);
+  };
+  const { answer, unheard, found, unchanged } = await readTrustingKept(named, disk, read, landed?.contentsFound);
   return {
     ...answer, unheardChanges: unheard, unchangedFiles: named.filter((path) => unchanged.has(pathKey(path))), contentsFound: found, trustingKept,
   };
@@ -190,6 +196,8 @@ export async function readPluginsProvided(source: ReadingSource, profile: string
     settings.gameFolder(),
     source.modFolders(ignoreSkippedLink),
   ]);
+  // With no folder for mods, every mod's plugin would read as gone.
+  if (modFolders === undefined) return { kind: 'noModFolders' };
   const [modFiles, dataFolderPlugins, creationClubList] = await Promise.all([
     Promise.all(filesWinningFirst(mods, [], () => []).flatMap(({ origin }) => (origin.kind === 'mod' ? [origin] : []))
       .map(async (origin) => [origin.name, (await source.originRootFiles(origin, modFolders)).files] as const)).then((listed) => new Map(listed)),

@@ -10,7 +10,7 @@ import { errorMessage } from '../../ports/errorMessage';
 import { exists, get, ignoreSkippedLink, isRepository, listDirByStamp, listFolders, putIfChanged, putIfChangedUntold, readOrAbsent, remove, stampKept, textByStamp } from '../files';
 import type { InstanceAdapter, Submodule, SubmoduleLacks, SubmoduleNote, UnclonedSubmodule } from '../instanceAdapter';
 import {
-  ignoreListFile, modsDir, sourceModLinesOf, sourceModPath, sourceRootDir, submodulesFile, leavesOutSourceFolders, withHeldWholeFollowed, withSourceModLines, type SourceFolders,
+  heldModsDir, ignoreListFile, sourceModLinesOf, sourceModPath, sourceRootDir, submodulesFile, leavesOutSourceFolders, withHeldWholeFollowed, withSourceModLines, type SourceFolders,
 } from './layout';
 import type { FileProblems } from '../../ports/fileProblems';
 import type { Mo2Context } from './mo2Context';
@@ -304,7 +304,7 @@ export function mo2Submodules(context: Mo2Context): Mo2Submodules {
     async followFoldersInRepository(moves) {
       if (!(await isRepository(instanceRoot))) return;
       const list = ignoreListFile(instanceRoot);
-      const heldWhole = moves.filter(({ from }) => dirname(from) === modsDir(instanceRoot));
+      const heldWhole = moves.filter(({ from }) => dirname(from) === heldModsDir(instanceRoot));
       if (heldWhole.length > 0 && await exists(list)) {
         await putIfChanged(list, (before) => heldWhole.reduce((text, { from, to }) => {
           const after = withHeldWholeFollowed(text, basename(from), basename(to));

@@ -12,6 +12,7 @@ const NO_VERSION = '0.0.0.0';
 function pluginStates(provided: PluginsProvided, order: readonly PluginEntry[], inBuild: boolean): ConditionFacts['plugins'] {
   if (provided.kind === 'unresolved') return { unknown: 'the game folder was not found' };
   if (provided.kind === 'unreadable') return { unknown: provided.reason };
+  if (provided.kind === 'noModFolders') return { unknown: 'there is no folder for mods' };
   const enabled = new Set([...order.filter((entry) => entry.enabled).map((entry) => entry.name), ...provided.loadedWithNoLine].map(pluginKey));
   const withNoFileYet = inBuild ? order.map((entry) => entry.name).filter((name) => !provided.plugins.has(pluginKey(name))) : [];
   const present = [...provided.plugins.values(), ...withNoFileYet];

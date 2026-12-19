@@ -7,7 +7,7 @@ import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 vi.mock('vscode', () => fakeVscodeModule());
 
 import { pluginSyncOver } from '../plugins';
-import { fakeInstanceAdapter, fileIn, modFoldersIn, readingFixture } from '../../test/support/fakeInstanceAdapter';
+import { fakeInstanceAdapter, fileIn, modFoldersIn, modFoldersOf, readingFixture } from '../../test/support/fakeInstanceAdapter';
 import { manifestedIn } from '../../test/support/modStatusFixture';
 import { renamedPlugin } from '../../test/support/renamedPlugin';
 import type { DataFolderPlugins } from '../../instanceAdapter/instanceAdapter';
@@ -132,7 +132,7 @@ describe('syncPlugins decides the lines plugins.txt converges on, from what the 
   });
 
   it('refuses when a line nothing on disk provides waits on a mod enabled after the manifests were asked', async () => {
-    const fake = fakeInstanceAdapter(readingFixture({ pluginOrder: lines('Late.esp'), dataFolderPlugins: inData(), mods: [] }), { repositoryOnDisk: true });
+    const fake = fakeInstanceAdapter(readingFixture({ pluginOrder: lines('Late.esp'), dataFolderPlugins: inData(), mods: [], modFolders: modFoldersOf() }), { repositoryOnDisk: true });
     const enablingLate = {
       ...fake.adapter,
       modOrder: async () => {
@@ -311,6 +311,15 @@ describe('syncPlugins decides the lines plugins.txt converges on, from what the 
     const { fake, result } = await sync({ order: ['Base.esp', 'Gone.esp'], provided: ['Base.esp', 'New.esp'], inData: { kind: 'unreadable', reason: 'ENOENT: no such file or directory' } });
 
     expect(result).toEqual({ applied: false, refusal: "the game's Data folder cannot be listed: ENOENT: no such file or directory" });
+    expect(fake.calls).toEqual([]);
+  });
+
+  it('refuses where the instance has no folder for mods, handing over no change', async () => {
+    const fake = fakeInstanceAdapter(readingFixture({ pluginOrder: lines('Base.esp'), dataFolderPlugins: inData(), modFolders: undefined }));
+
+    const result = await pluginSyncOver(fake.adapter, NOT_INDEXED, NO_ACTIVE)();
+
+    expect(result).toEqual({ applied: false, refusal: 'there is no folder for mods' });
     expect(fake.calls).toEqual([]);
   });
 

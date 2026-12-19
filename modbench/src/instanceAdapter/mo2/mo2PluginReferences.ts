@@ -41,9 +41,9 @@ export async function namesIn(file: string, namesOf: NamesIn, plugin: string): P
 const isBefore = (a: { line: number; character: number }, b: { line: number; character: number }): boolean =>
   a.line < b.line || (a.line === b.line && a.character <= b.character);
 
-export function mo2PluginReferences({ instanceRoot }: Mo2Context, plan: SymbolOwner['plan']): Pick<InstanceAdapter, 'pluginReferences'> {
+export function mo2PluginReferences({ instanceRoot, folders }: Mo2Context, plan: SymbolOwner['plan']): Pick<InstanceAdapter, 'pluginReferences'> {
   const namingFiles = async (): Promise<(readonly [string, NamesIn])[]> => [
-    ...(await everyPluginOrderFile(instanceRoot)).map((file) => [file, orderFileNames] as const),
+    ...(await everyPluginOrderFile((await folders()).profiles)).map((file) => [file, orderFileNames] as const),
     ...Object.values(sortingRuleFilePaths(instanceRoot)).map((file) => [file, ruleFileNames] as const),
   ];
   return {
