@@ -7,10 +7,13 @@ import { asLanded, readAs } from '../ports/lastBuilt';
 import type { PathSpelling, TokenProgram } from './pathTokens';
 import type { EntryNames, EntryReading, HeldTexts } from '../symbolNames/symbolNames';
 
-export type ManagerReading = Omit<InstanceReading, 'publisherConfiguration'>;
+export type ManagerReading = Omit<InstanceReading, 'publisherConfiguration'> & {
+  /** The key of each path the reading kept, read anew or not; a folder's listing is its key and a separator. */
+  readonly keptPaths: ReadonlySet<string>;
+};
 
 export type ManagerAdapter = Omit<InstanceAdapter, 'reading' | 'publisherTags' | 'changePublisherTag' | 'followModFolders' | 'publisherConfigurationRefusal' | 'scriptEnvironmentFile'> & {
-  reading(reread?: Reread, landed?: ManagerReading): Promise<ManagerReading>;
+  reading(reread?: Reread, landed?: InstanceReading): Promise<ManagerReading>;
   filesKept(): Promise<KeptFiles>;
 };
 
