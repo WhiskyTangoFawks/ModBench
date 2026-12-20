@@ -288,7 +288,7 @@ describe('the agent server, reading a record through mEdit', () => {
         cellStates: { 'A.esp|Big Rocks': 'ConflictLoses', 'B.esp|Big Rocks': 'ConflictWins' },
         children: [{ fieldName: 'Full', values: {}, winnerColumn: '', noWinner: false, conflictAll: 'Override', cellStates: { 'B.esp|Big Rocks': 'Override' } }],
       }, {
-        fieldName: 'Weight', values: { 'A.esp|Big Rocks': 2 }, winnerColumn: '', noWinner: false, conflictAll: 'Override', cellStates: { 'B.esp|Big Rocks': 'Override' },
+        fieldName: 'Weight', values: { 'A.esp|Big Rocks': 2 }, winnerColumn: '', noWinner: false, conflictAll: 'Override', cellStates: { 'A.esp|Big Rocks': 'Master', 'B.esp|Big Rocks': 'Override' },
       }],
     });
     mEdit.setQueryAnswer('getCopyDocument', { kind: 'OwnFile', location: '/s/x.json' });

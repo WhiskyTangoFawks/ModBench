@@ -1083,6 +1083,7 @@ public class ConflictByCompareTests
         var notes = Row(result, "Notes");
         Assert.Equal("SomeNotes", Text(notes.Values["A.esp"]));
         Assert.Equal("A.esp", notes.WinnerColumn);
+        Assert.Equal(ConflictThis.OnlyOne, notes.CellStates["A.esp"]);
     }
 
     [Theory]
@@ -1124,20 +1125,20 @@ public class ConflictByCompareTests
             row.CellStates.TryGetValue(ComparedCopies.PluginAt(place), out var state) ? state.ToString() : "-"));
 
     [Theory]
-    [InlineData(new[] { "Alice", "Alice" }, ConflictAll.NoConflict, "Master,IdenticalToMaster", "-,IdenticalToMaster")]
-    [InlineData(new[] { "Alice", "Bob" }, ConflictAll.Override, "Master,Override", "-,Override")]
-    [InlineData(new[] { "Alice", "Bob", "Charlie" }, ConflictAll.Conflict, "Master,ConflictLoses,ConflictWins", "-,ConflictLoses,ConflictWins")]
-    [InlineData(new[] { "Alice", "Bob", "Alice", "Charlie" }, ConflictAll.Conflict, "Master,ConflictLoses,IdenticalToMaster,ConflictWins", "-,ConflictLoses,IdenticalToMaster,ConflictWins")]
-    [InlineData(new[] { "Alice", "Bob", "Alice" }, ConflictAll.Conflict, "Master,ConflictLoses,IdenticalToMasterWinsConflict", "-,ConflictLoses,IdenticalToMasterWinsConflict")]
-    [InlineData(new[] { "Alice", null, "Alice" }, ConflictAll.Conflict, "Master,ConflictLoses,IdenticalToMasterWinsConflict", "-,ConflictLoses,IdenticalToMasterWinsConflict")]
-    [InlineData(new[] { "Alice", "Bob", null }, ConflictAll.Conflict, "Master,ConflictLoses,ConflictWins", "-,ConflictLoses,ConflictWins")]
-    [InlineData(new[] { "Alice", "Bob", "Bob" }, ConflictAll.Override, "Master,Override,Override", "-,Override,Override")]
-    [InlineData(new[] { "Alice", null, "Charlie" }, ConflictAll.Conflict, "Master,ConflictLoses,ConflictWins", "-,ConflictLoses,ConflictWins")]
+    [InlineData(new[] { "Alice", "Alice" }, ConflictAll.NoConflict, "Master,IdenticalToMaster", "Master,IdenticalToMaster")]
+    [InlineData(new[] { "Alice", "Bob" }, ConflictAll.Override, "Master,Override", "Master,Override")]
+    [InlineData(new[] { "Alice", "Bob", "Charlie" }, ConflictAll.Conflict, "Master,ConflictLoses,ConflictWins", "Master,ConflictLoses,ConflictWins")]
+    [InlineData(new[] { "Alice", "Bob", "Alice", "Charlie" }, ConflictAll.Conflict, "Master,ConflictLoses,IdenticalToMaster,ConflictWins", "Master,ConflictLoses,IdenticalToMaster,ConflictWins")]
+    [InlineData(new[] { "Alice", "Bob", "Alice" }, ConflictAll.Conflict, "Master,ConflictLoses,IdenticalToMasterWinsConflict", "Master,ConflictLoses,IdenticalToMasterWinsConflict")]
+    [InlineData(new[] { "Alice", null, "Alice" }, ConflictAll.Conflict, "Master,ConflictLoses,IdenticalToMasterWinsConflict", "Master,ConflictLoses,IdenticalToMasterWinsConflict")]
+    [InlineData(new[] { "Alice", "Bob", null }, ConflictAll.Conflict, "Master,ConflictLoses,ConflictWins", "Master,ConflictLoses,ConflictWins")]
+    [InlineData(new[] { "Alice", "Bob", "Bob" }, ConflictAll.Override, "Master,Override,Override", "Master,Override,Override")]
+    [InlineData(new[] { "Alice", null, "Charlie" }, ConflictAll.Conflict, "Master,ConflictLoses,ConflictWins", "Master,ConflictLoses,ConflictWins")]
     [InlineData(new string?[] { null, "Bob", "Charlie" }, ConflictAll.Conflict, "Master,ConflictLoses,ConflictWins", "-,ConflictLoses,ConflictWins")]
-    [InlineData(new[] { "Alice", null }, ConflictAll.Override, "Master,Override", "-,Override")]
+    [InlineData(new[] { "Alice", null }, ConflictAll.Override, "Master,Override", "Master,Override")]
     [InlineData(new string?[] { null, null, "Bob" }, ConflictAll.Override, "Master,IdenticalToMaster,Override", "-,IdenticalToMaster,Override")]
-    [InlineData(new[] { "Alice", "Alice", null }, ConflictAll.Override, "Master,IdenticalToMaster,Override", "-,IdenticalToMaster,Override")]
-    [InlineData(new[] { "Alice", "Alice", "Bob" }, ConflictAll.Override, "Master,IdenticalToMaster,Override", "-,IdenticalToMaster,Override")]
+    [InlineData(new[] { "Alice", "Alice", null }, ConflictAll.Override, "Master,IdenticalToMaster,Override", "Master,IdenticalToMaster,Override")]
+    [InlineData(new[] { "Alice", "Alice", "Bob" }, ConflictAll.Override, "Master,IdenticalToMaster,Override", "Master,IdenticalToMaster,Override")]
     public void TheNotesOfEachCopy_ClassifyTheRecordEachColumnAndTheNotesRow(
         string?[] notes, ConflictAll conflictAll, string pluginStates, string notesCellStates)
     {
@@ -1197,8 +1198,8 @@ public class ConflictByCompareTests
         Assert.Equal(weightAll, weight.ConflictAll);
         Assert.Equal(weightAll, thin.ConflictAll);
         Assert.Equal(ConflictAll.NoConflict, muscular.ConflictAll);
-        Assert.Equal("-," + thinCellStates, CellStates(thin, thins.Length));
-        Assert.Equal("-," + muscularCellStates, CellStates(muscular, thins.Length));
+        Assert.Equal("Master," + thinCellStates, CellStates(thin, thins.Length));
+        Assert.Equal("Master," + muscularCellStates, CellStates(muscular, thins.Length));
     }
 
     [Fact]
@@ -1272,7 +1273,7 @@ public class ConflictByCompareTests
     {
         var muscular = RequireChildren(Row(compare(), "Weight")).Single(c => c.FieldName == "Muscular");
 
-        Assert.Equal("-,Override", CellStates(muscular, 2));
+        Assert.Equal("Master,Override", CellStates(muscular, 2));
     }
 
     [Fact]
@@ -1412,7 +1413,7 @@ public class ConflictByCompareTests
         var diff = Row(ComparedCopies.Of<Keyword>(Stamped, WithDifferingStamps), stamp);
 
         Assert.Equal(ConflictAll.NoConflict, diff.ConflictAll);
-        Assert.Empty(diff.CellStates);
+        Assert.Equal(new Dictionary<string, ConflictThis> { ["A.esp"] = ConflictThis.Master }, diff.CellStates);
         Assert.Equal(2, diff.Values.Count(v => v.Value != null));
     }
 
@@ -3310,7 +3311,7 @@ public sealed class TemplatedConflictTests : IDisposable
         var race = Row(_lastTemplatedKey);
 
         Assert.True(race.NoWinner);
-        Assert.Empty(race.CellStates);
+        Assert.Equal(new Dictionary<string, ConflictThis> { ["Base.esm"] = ConflictThis.Master }, race.CellStates);
         Assert.Equal(ConflictAll.NoConflict, race.ConflictAll);
     }
 
@@ -3341,7 +3342,7 @@ public sealed class TemplatedConflictTests : IDisposable
         var scripts = Assert.Single(Row(_lastTemplatedKey, "VirtualMachineAdapter").Children.Require(), d => d.FieldName == "Scripts");
 
         Assert.True(scripts.NoWinner);
-        Assert.Empty(scripts.CellStates);
+        Assert.Equal(new Dictionary<string, ConflictThis> { ["Base.esm"] = ConflictThis.Master }, scripts.CellStates);
     }
 
     [Fact]

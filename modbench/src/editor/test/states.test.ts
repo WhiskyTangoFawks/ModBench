@@ -496,20 +496,6 @@ describe('what a record tab\'s webview posts', () => {
       expect(comparisonsAsked(mEdit)).toEqual([[GUN, undefined]]);
     });
 
-    it('states the first column\'s cell where mEdit stated none, so the page derives no state', async () => {
-      const mEdit = client();
-      mEdit.setQueryAnswer('getComparison', {
-        ...compare, diffs: [{ fieldName: 'Name', values: { 'A.esp|ModA': 'x' }, cellStates: {}, winnerColumn: 'A.esp|ModA', noWinner: false, conflictAll: 'OnlyOne' }],
-      });
-      const { open } = makeEditor(mEdit);
-      const tab = open(GUN);
-
-      tab.receive(loadRequest);
-      await readAnswered(tab);
-
-      expect(loadAnswered(tab)).toMatchObject([{ compare: { diffs: [{ cellStates: { 'A.esp|ModA': 'OnlyOne' } }] } }]);
-    });
-
     it('is answered comparisonComplete false while a change signal is unanswered, though the status holds conflicts computed', async () => {
       const mEdit = client();
       holdsLoadOrder(mEdit);
