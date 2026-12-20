@@ -418,7 +418,7 @@ function start(context: vscode.ExtensionContext): void {
 
   const ownedByViews = ownership();
   const opened = openFolderAsInstance(outputChannel, ownedByViews.own, context.extensionUri, meditClient);
-  const sourceModRepositories = sourceModRepositoriesOver({ client: meditClient, outputChannel, ...opened.facts });
+  const sourceModRepositories = sourceModRepositoriesOver({ hostGit, outputChannel, ...opened.facts });
   const sourceEditing: SourceEditing = {
     applyWorkspaceChanges,
     oneAtATime: oneAtATime(),
