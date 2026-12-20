@@ -159,7 +159,7 @@ internal sealed class ConflictClassifier(ILogger logger)
 
     // How a node's cells take their conflict state: ComputeCellStates. A comparison of several
     // records has none, and its cells take theirs by focus.
-    private delegate IReadOnlyDictionary<string, ConflictThis> CellStatesOf(
+    private delegate Dictionary<string, ConflictThis> CellStatesOf(
         Dictionary<string, object?> values, IReadOnlySet<string> templatedColumns, Func<object?, object?, bool> same);
 
     private static readonly object Unheld = new();
@@ -201,6 +201,9 @@ internal sealed class ConflictClassifier(ILogger logger)
         var cellStates = ctx.StatesOf is { } statesOf && !ignoredInConflicts && !noWinner
             ? statesOf(compared, templatedColumns, same)
             : new Dictionary<string, ConflictThis>();
+        // The master's cell is stated wherever it holds a value, in a row that takes no part too (editor-conflicts.md, Cells).
+        if (!ctx.Compares && values.GetValueOrDefault(ctx.MasterColumn) is not null)
+            cellStates[ctx.MasterColumn] = ctx.ComparedOrder.Count == 1 ? ConflictThis.OnlyOne : ConflictThis.Master;
 
         List<FieldDiff>? children = null;
         if (shape.Fields is { } members) children = StructChildren(members, path, values, ctx);
