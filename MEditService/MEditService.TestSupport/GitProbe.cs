@@ -24,8 +24,6 @@ public static class GitProbe
         var psi = new ProcessStartInfo("git")
         {
             RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
             // Git writes UTF-8; unset, Windows decodes with the console's code page.
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
@@ -41,23 +39,12 @@ public static class GitProbe
             psi.Environment[$"GIT_{role}_EMAIL"] = "test@localhost";
         }
 
-        using var process = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start the git process.");
-        process.StandardInput.Close();
-
-        // Draining one stream to completion before the other is the classic .NET Process deadlock once
-        // a child fills a ~64 KB pipe buffer. A thread, so this call blocks on a process, never a task.
-        var stderr = string.Empty;
-        var drainStderr = new Thread(() => stderr = process.StandardError.ReadToEnd()) { IsBackground = true };
-        drainStderr.Start();
-        var stdout = process.StandardOutput.ReadToEnd();
-        drainStderr.Join();
-
-        process.WaitForExit();
-        if (throwOnFailure && process.ExitCode != 0)
+        var (exitCode, stdout, stderr) = ChildProcess.Run(psi);
+        if (throwOnFailure && exitCode != 0)
         {
             var subcommand = args.Length > 0 ? args[0] : "(no subcommand)";
-            throw new InvalidOperationException($"git {subcommand} failed ({process.ExitCode}): {stderr}");
+            throw new InvalidOperationException($"git {subcommand} failed ({exitCode}): {stderr}");
         }
-        return (process.ExitCode, stdout, stderr);
+        return (exitCode, stdout, stderr);
     }
 }
