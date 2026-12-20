@@ -1,6 +1,12 @@
 // Keeps the RelativePattern it was built with, so a test can assert which glob a
 // watcher was told to watch: an effect at the real vscode boundary.
 
+import { matchesGlob } from 'node:path';
+
+/** Whether VS Code tells a watch under `pattern` of its own folder going, as it matches the folder as the empty path. */
+export const hearsItsOwnFolder = (pattern: string): boolean =>
+  (/^\{(.*)\}$/.exec(pattern)?.[1]?.split(',') ?? [pattern]).some((alternative) => matchesGlob('', alternative));
+
 // Only a test that cares about the path passes one.
 const DEFAULT_FS_PATH = '/instance/test/file';
 

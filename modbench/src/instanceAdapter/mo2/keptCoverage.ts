@@ -8,7 +8,7 @@ import { watchHears, type Exclusion } from '../watcherExclusion';
 import { EXCLUDED } from './listedExclusions';
 import { EVERYTHING_BELOW, FIRST_LEVEL } from './layout';
 
-export interface Watched {
+interface Watched {
   readonly base: string;
   /** The glob as VS Code hears it. */
   readonly glob: string;

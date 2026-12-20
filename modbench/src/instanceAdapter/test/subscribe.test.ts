@@ -1,7 +1,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi, beforeAll, afterAll } from 'vitest';
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { watchers, fakeVscodeModule, type FakeWatcher } from '../../test/support/fakeVscodeWatcher';
+import { chmod, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { watchers, fakeVscodeModule, hearsItsOwnFolder, type FakeWatcher } from '../../test/support/fakeVscodeWatcher';
 import { eventually, writtenAndHeard } from '../../test/support/eventually';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -580,6 +580,45 @@ describe('the MO2 Instance adapter', () => {
       } finally {
         await rm(game, { recursive: true, force: true });
       }
+    });
+
+    describe('the game folder a reading kept, which no follow watches for itself', () => {
+      let base: string;
+      beforeEach(async () => {
+        base = await mkdtemp(join(tmpdir(), 'mo2-instance-watch-game-'));
+        await mkdir(join(base, 'game', 'Data'), { recursive: true });
+        await mkdir(join(base, 'other game', 'Data'), { recursive: true });
+      });
+      afterEach(() => rm(base, { recursive: true, force: true }));
+      const ownFolderWatches = (folder: string): FakeWatcher[] => live().filter((w) => w.base === folder && hearsItsOwnFolder(w.pattern));
+
+      it('hears it renamed away by its own path, and the reading that names it finds it gone', async () => {
+        const game = join(base, 'game');
+        const heard: (string | undefined)[] = [];
+        const watched = adapterOver(root, { gameFolderSettingValue: game });
+        watched.subscribe((path) => { heard.push(path); });
+        await watched.reading();
+        heard.length = 0;
+        await rename(game, join(base, 'renamed away'));
+
+        ownFolderWatches(game)[0]?.fireDelete(game);
+
+        expect(heard).toEqual([game]);
+        expect((await watched.reading({ named: [game], disk: false })).gameFolder.kind).toBe('notFound');
+      });
+
+      it('stops watching it once the latest reading keeps another', async () => {
+        let setting = join(base, 'game');
+        const watched = adapterOver(root, { gameFolderSettingValue: () => setting });
+        watched.subscribe(() => undefined);
+        await watched.reading();
+        const watching = ownFolderWatches(join(base, 'game'));
+        setting = join(base, 'other game');
+
+        await watched.reading();
+
+        expect(watching.map(({ disposed }) => disposed)).toEqual([true]);
+      });
     });
 
     describe('the Creation Club list the game gets, so a changed list does not wait for the next focus', () => {
