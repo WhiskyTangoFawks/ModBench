@@ -5,7 +5,7 @@ const pathOf = (folder: string): string => folder.slice('uri:'.length);
 const noEvent = (): { dispose(): void } => ({ dispose: () => {} });
 
 const apiWith = (api: Partial<HostGitApi<string>>): HostGitApi<string> =>
-  ({ init: () => Promise.resolve({}), getRepository: () => null, onDidOpenRepository: noEvent, onDidCloseRepository: noEvent, ...api });
+  ({ init: () => Promise.resolve({}), openRepository: () => Promise.resolve(null), getRepository: () => null, onDidOpenRepository: noEvent, onDidCloseRepository: noEvent, ...api });
 
 const hostOver = (api: () => HostGitApi<string>): HostGit<string> =>
   ({ extension: () => ({ activate: () => Promise.resolve({ getAPI: api }) }), folderOf, pathOf });
@@ -106,4 +106,48 @@ export function hostGitHolding(root: string, { head, open = true }: { head?: str
     })),
   };
   return held;
+}
+
+export interface OpeningRepositories {
+  readonly host: HostGit<string>;
+  /** Each folder git was asked to open, in order. */
+  readonly opened: string[];
+  /** The status runs of the repository at `root`. */
+  statusRuns(root: string): number;
+  /** The next status run of the repository at `root` rejects. */
+  failNextStatus(root: string): void;
+}
+
+/** VS Code's git, opening a repository at each folder `opens` allows, and holding it from then on. */
+export function hostGitOpening(opens: (root: string) => boolean = () => true): OpeningRepositories {
+  const held = new Map<string, HostGitRepository<string>>();
+  const runs = new Map<string, number>();
+  const failing = new Set<string>();
+  const repositoryAt = (root: string): HostGitRepository<string> => ({
+    rootUri: folderOf(root),
+    state: { HEAD: undefined, onDidChange: noEvent },
+    getConfig: () => Promise.resolve(''),
+    status: () => {
+      runs.set(root, (runs.get(root) ?? 0) + 1);
+      if (!failing.delete(root)) return Promise.resolve();
+      return Promise.reject(new Error('spawn git EAGAIN'));
+    },
+  });
+  const opening: OpeningRepositories = {
+    opened: [],
+    statusRuns: (root) => runs.get(root) ?? 0,
+    failNextStatus: (root) => { failing.add(root); },
+    host: hostOver(() => apiWith({
+      openRepository: (folder) => {
+        const root = pathOf(folder);
+        opening.opened.push(root);
+        if (!opens(root)) return Promise.resolve(null);
+        const repository = held.get(root) ?? repositoryAt(root);
+        held.set(root, repository);
+        return Promise.resolve(repository);
+      },
+      getRepository: (folder) => held.get(pathOf(folder)) ?? null,
+    })),
+  };
+  return opening;
 }
