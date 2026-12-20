@@ -246,7 +246,7 @@ internal sealed class RecordQueries(
         if (plugin is { } judged && WithPluginSource().Plugin(judged) is null)
             return new IndexRefused(IndexRefusal.NameRefused, $"The record index holds no {judged.Name} ({judged.Origin}).");
 
-        var formIds = LoadIndex.FormIdsOf(snapshot, reads.OpenedPlugins);
+        var formIds = LoadIndex.FormIdsOf(snapshot, reads.OpenedPlugins, active);
         var copyStates = new Dictionary<string, IReadOnlyList<CopyState>>(StringComparer.OrdinalIgnoreCase);
         foreach (var (formKey, documents) in reads.GetStacks(formKeys, plugin, active))
         {
@@ -660,7 +660,8 @@ internal sealed class RecordQueries(
         {
             using var reads = _index.RequireWholeSetReads(cancel, inOneSnapshot: true);
             var snapshot = WithPluginSource();
-            var matches = names.Select(query => (Query: query, Matches: NamedBy(query, snapshot, reads, active))).ToList();
+            var records = reads.RecordsRelationOn(active);
+            var matches = names.Select(query => (Query: query, Matches: NamedBy(query, snapshot, reads, records, active))).ToList();
             var unresolved = matches.Where(m => m.Matches.Count != 1).ToList();
             if (unresolved.Count > 0)
                 return new IndexRefused(IndexRefusal.NameRefused, string.Join(" ", unresolved.Select(m => Unresolved(m.Query, m.Matches))));
@@ -668,18 +669,20 @@ internal sealed class RecordQueries(
         });
 
     private static List<NamedObject> NamedBy(
-        NameQuery query, LoadOrderSnapshot snapshot, RelationReads reads, IReadOnlyList<PluginAddress>? active)
+        NameQuery query, LoadOrderSnapshot snapshot, RelationReads reads, string records, IReadOnlyList<PluginAddress>? active)
     {
-        var listed = active?.ToHashSet(PluginAddress.Comparer);
-        var plugins = snapshot.Plugins
+        var named = snapshot.Plugins
             .Where(p => string.Equals(p.Name, query.Name, StringComparison.OrdinalIgnoreCase)
-                && (query.Origin is null || string.Equals(p.Origin, query.Origin, StringComparison.OrdinalIgnoreCase))
-                && (listed is null || listed.Contains(p.Key)))
-            .Select(p => new NamedObject(p.Key, null, null));
-        var records = query.Origin is null
-            ? reads.RecordsNamed(query.Name, active).Select(r => new NamedObject(null, r.FormKey, r.EditorId))
+                && (query.Origin is null || string.Equals(p.Origin, query.Origin, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+        // Plugins that share a filename are told apart by the build's list, where it lists one of them.
+        var listed = active?.ToHashSet(PluginAddress.Comparer);
+        if (listed is not null && named.Any(p => listed.Contains(p.Key))) named = [.. named.Where(p => listed.Contains(p.Key))];
+        var plugins = named.Select(p => new NamedObject(p.Key, null, null));
+        var recordsNamed = query.Origin is null
+            ? reads.RecordsNamed(query.Name, records).Select(r => new NamedObject(null, r.FormKey, r.EditorId))
             : [];
-        return [.. plugins, .. records];
+        return [.. plugins, .. recordsNamed];
     }
 
     private static string Unresolved(NameQuery query, List<NamedObject> matches)

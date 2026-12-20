@@ -204,10 +204,18 @@ internal sealed class RelationReads(
         return context.Scalar<bool>($"SELECT EXISTS (SELECT 1 FROM {TableDdlBuilder.PluginRecordsView} WHERE form_key = $1)", formKey);
     }
 
+    /// <summary>The records relation a name is read from: the plugin records view, or a build's records given its
+    /// <paramref name="active"/> plugins. Built once per snapshot, since its temporary tables cannot be made twice.</summary>
+    public string RecordsRelationOn(IReadOnlyList<PluginAddress>? active)
+    {
+        if (active is null) return TableDdlBuilder.PluginRecordsView;
+        using var context = OpenRead();
+        return $"{TableDdlBuilder.ViewsOn(context, active)}.records";
+    }
+
     /// <summary>The records a name can mean: the one whose FormKey it is, and every one whose winning copy's
-    /// EditorID it is, whatever the case. A record no active plugin holds is read from its first copy. Given a build's
-    /// <paramref name="active"/> plugins, the winner is the build's.</summary>
-    public IReadOnlyList<(string FormKey, string? EditorId)> RecordsNamed(string name, IReadOnlyList<PluginAddress>? active)
+    /// EditorID it is, whatever the case. Read from <paramref name="records"/>, as <see cref="RecordsRelationOn"/> gives it.</summary>
+    public IReadOnlyList<(string FormKey, string? EditorId)> RecordsNamed(string name, string records)
     {
         using var context = OpenRead();
         var formKey = CanonicalFormKey.Of(name);
@@ -217,7 +225,6 @@ internal sealed class RelationReads(
         if (candidates.Count == 0) return [];
         // Keys as parameters narrow the scan beneath the view's joins, where a subquery would not.
         var keys = string.Join(", ", candidates.Select((_, i) => $"${i + 3}"));
-        var records = active is null ? TableDdlBuilder.PluginRecordsView : $"{TableDdlBuilder.ViewsOn(context, active)}.records";
         return context.Rows($"""
             SELECT form_key, editor_id FROM (
                 SELECT form_key, editor_id FROM {records}

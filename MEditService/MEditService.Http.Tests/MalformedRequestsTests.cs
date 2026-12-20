@@ -55,6 +55,7 @@ public sealed class MalformedRequestApiTests(LoadedApiFixture<TestPluginFixture>
         { "POST /records/containers", "a copy missing its origin", """{"copies": [{"formKey": "000800:WithNpc.esp", "plugin": {"name": "WithNpc.esp", "origin": ""}}]}""" },
         { "POST /records/copy-states", "no FormKeys", """{"formKeys": []}""" },
         { "POST /records/select", "active plugins naming one plugin twice", """{"sql": "SELECT 1", "active": [{"name": "A.esp", "origin": "ModA"}, {"name": "a.esp", "origin": "ModB"}]}""" },
+        { "POST /names/resolve", "active plugins naming one plugin twice", """{"names": [{"name": "A.esp"}], "active": [{"name": "A.esp", "origin": "ModA"}, {"name": "a.esp", "origin": "ModB"}]}""" },
         { "POST /records/copy-states", "active plugins naming one plugin twice", """{"formKeys": ["000800:A.esp"], "active": [{"name": "A.esp", "origin": "ModA"}, {"name": "A.esp", "origin": "ModA"}]}""" },
         {
             "POST /records/000800%3AA.esp/references-in-active-or-compiled-plugins", "active plugins naming one plugin twice",
