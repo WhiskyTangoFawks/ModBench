@@ -26,7 +26,7 @@ export function surfaceToldWrites(tell: TellWrite): { dispose: () => void } {
 /** Applies the changes as one workspace edit, a refactoring: VS Code saves as it does for any other. A document keeps its last text; one a later item deletes is not written. `moving` answers its undo. */
 export async function applyWorkspaceChanges(
   items: readonly WorkspaceChanges[],
-  options: { read?: vscode.Uri; moving?: (moves: readonly FileMove[]) => () => void; writing?: (paths: readonly string[]) => void } = {},
+  options: { read?: vscode.Uri; moving?: (moves: readonly FileMove[]) => () => void } = {},
 ): Promise<void> {
   // VS Code answers an empty edit as not applied.
   if (items.every(({ moves, deletions, documents }) => moves.length + deletions.length + documents.length === 0)) return;
@@ -55,7 +55,6 @@ export async function applyWorkspaceChanges(
   const paths = items.flatMap(({ moves, deletions, documents }) => [
     ...moves.flatMap(({ from, to }) => [from, to]), ...deletions, ...documents.map(({ path }) => path),
   ]);
-  options.writing?.(paths);
   const told = await tellWrite?.(paths);
   const notMoving = options.moving?.(moves);
   let applied = false;
