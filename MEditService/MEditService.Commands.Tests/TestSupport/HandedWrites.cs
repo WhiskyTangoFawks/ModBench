@@ -8,8 +8,8 @@ using Mutagen.Bethesda.Plugins;
 
 namespace MEditService.Commands.Tests.TestSupport;
 
-/// <summary>The record index a writer hands its write to: it keeps each hand and answers it as <see cref="Answer"/> does. It
-/// reads only what its properties hold.</summary>
+/// <summary>The record index the handlers read and hand their writes to: it keeps each hand and answers it as
+/// <see cref="Answer"/> does, and answers each read it serves from its properties.</summary>
 public class HandedWrites : DispatchProxy
 {
     private readonly List<IReadOnlyList<HandedPlugin>?> _hands = [];
