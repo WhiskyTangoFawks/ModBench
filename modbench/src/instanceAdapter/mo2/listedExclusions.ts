@@ -11,7 +11,7 @@ interface Listing {
   excludedFilePatterns: readonly string[];
 }
 
-// The first of each folder named for one reason, the folder by its key.
+// A kept path's key is lower case on Windows.
 export const distinct = (named: readonly UnwatchedFolder[]): UnwatchedFolder[] => {
   const seen = new Set<string>();
   return named.filter(({ folder, reason }) => {

@@ -13,7 +13,7 @@ interface FollowedDeps {
   readonly forget: (base: string, glob: string) => void;
 }
 
-/** The folders a read follows, each under its own glob while the watch is armed. */
+/** Folders watched by kind, each under its own glob while the watch is armed. */
 export function followedFolders({ watch, armed, checkDue, forget }: FollowedDeps) {
   const followed = new Map<string, ReadonlyMap<string, Followed>>();
   const rearmed = (folders: ReadonlyMap<string, Followed>, arming: (base: string, glob: string) => Subscription | undefined): Map<string, Followed> =>

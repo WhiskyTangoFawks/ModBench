@@ -13,12 +13,12 @@ const matcherOf = (pattern: string): ((path: string) => boolean) => {
   return matcher;
 };
 
-const heard = new Map<string, RegExp>();
+const watchMatchers = new Map<string, RegExp>();
 
 /** Whether VS Code's watch under `glob` hears the path `relative` to its base, in `/` form, the base itself the empty path. */
 export const watchHears = (glob: string, relative: string): boolean => {
-  const matcher = heard.get(glob) ?? picomatch.makeRe(glob, { dot: true, nocase: process.platform === 'win32' });
-  heard.set(glob, matcher);
+  const matcher = watchMatchers.get(glob) ?? picomatch.makeRe(glob, { dot: true, nocase: process.platform === 'win32' });
+  watchMatchers.set(glob, matcher);
   return matcher.test(relative);
 };
 

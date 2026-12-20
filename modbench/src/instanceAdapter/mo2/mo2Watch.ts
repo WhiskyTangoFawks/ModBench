@@ -77,11 +77,15 @@ export function mo2Watch(
   const dropsEvents = (base: string, glob: string): boolean => glob.includes('**') && excluding.excludesFolder(base);
   // VS Code's watch of everything beneath a base drops a folder the user excluded; its first level it still hears.
   const reached = (base: string, glob: string): string => (dropsEvents(base, glob) ? FIRST_LEVEL : glob);
-  const watch = (base: string, glob: string): Subscription => watchFiles(base, reached(base, glob), onChangeFor(base), heldFor(base, reached(base, glob)));
+  const watch = (base: string, glob: string): Subscription => {
+    const heard = reached(base, glob);
+    return watchFiles(base, heard, onChangeFor(base), heldFor(base, heard));
+  };
   const foldersDeps = { watch, armed: () => listeners.size > 0, checkDue, forget: (base: string, glob: string) => { held.delete(heldKey(base, glob)); } };
   const followed = followedFolders(foldersDeps);
   const follow = (what: FollowedFolder, bases: readonly string[], glob: string): void => { followed.follow(what, new Map(bases.map((base) => [base, glob]))); };
   const covered = followedFolders(foldersDeps);
+  const coverage = keptCoverage();
   let coveredUnwatched: UnwatchedFolder[] = [];
 
   const watchedBases = (): string[] => [
@@ -139,7 +143,7 @@ export function mo2Watch(
 
     cover(kept) {
       const watched = [...instanceWatches(instanceRoot).map(({ base, pattern }) => ({ base, glob: pattern })), ...followed.entries()];
-      const { globs, unwatched } = keptCoverage(kept, watched.map(({ base, glob }) => ({ base, glob: reached(base, glob) })), (folder) => excluding.excludesFolder(folder));
+      const { globs, unwatched } = coverage(kept, watched.map(({ base, glob }) => ({ base, glob: reached(base, glob) })), excluding);
       coveredUnwatched = unwatched;
       covered.follow('kept', globs);
     },

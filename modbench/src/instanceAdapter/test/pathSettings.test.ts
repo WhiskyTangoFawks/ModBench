@@ -276,19 +276,19 @@ describe('the folders MO2\'s path settings name', () => {
   };
 
   it.each<[string, string, (moved: Moved) => Promise<readonly string[]>, (moved: Moved) => string, (adapter: Adapter, moved: Moved, named: readonly string[]) => Promise<unknown>]>([
-    ['the profiles folder a setting names, renamed away (827b2fc94)', 'profilesFolder',
+    ['the profiles folder a setting names, renamed away', 'profilesFolder',
       async (moved) => [`profiles_directory=${qSettingsPath(await movedOutLeavingEmpty(moved, 'profiles'))}`],
       ({ elsewhere }) => join(elsewhere, 'profiles'), notThere('profiles_directory', ({ elsewhere }) => join(elsewhere, 'profiles'))],
-    ['base_directory, renamed away (f4d22d080)', 'namedFoldersParents',
+    ['base_directory, renamed away', 'namedFoldersParents',
       async ({ root, elsewhere }) => {
         await placedAt(root, (name) => join(elsewhere, 'Base', name));
         return [`base_directory=${qSettingsPath(join(elsewhere, 'Base'))}`];
       },
       ({ elsewhere }) => join(elsewhere, 'Base'), notThere('base_directory', ({ elsewhere }) => join(elsewhere, 'Base', 'mods'))],
-    ['the folder above a mods folder an absolute path places, renamed away (06ab2e52c)', 'namedFoldersParents',
+    ['the folder above a mods folder an absolute path places, renamed away', 'namedFoldersParents',
       (moved) => mine(moved, 'mods', 'mod_directory'),
       ({ elsewhere }) => join(elsewhere, 'Mine'), notThere('mod_directory', ({ elsewhere }) => join(elsewhere, 'Mine', 'mods'))],
-    ['the folder above a downloads folder a setting places, renamed away (62d0d981c)', 'namedFoldersParents',
+    ['the folder above a downloads folder a setting places, renamed away', 'namedFoldersParents',
       (moved) => mine(moved, 'downloads', 'download_directory'),
       ({ elsewhere }) => join(elsewhere, 'Mine'),
       async (adapter, _moved, named) => { expect((await adapter.reading({ named, disk: false })).downloadedFiles).toMatchObject({ kind: 'listed', files: undefined }); }],
@@ -306,7 +306,7 @@ describe('the folders MO2\'s path settings name', () => {
     vanished(gone);
 
     expect(heard).toEqual([gone]);
-    await readAgain(adapter, moved, heard.flatMap((path) => (path === undefined ? [] : [path])));
+    await readAgain(adapter, moved, [gone]);
   });
 
   it('stops watching a folder the latest reading no longer keeps, with no profilesFolder followed', async () => {
