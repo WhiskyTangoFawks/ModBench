@@ -118,7 +118,8 @@ export interface OpeningRepositories {
   failNextStatus(root: string): void;
 }
 
-/** VS Code's git, opening a repository at each folder `opens` allows, and holding it from then on. */
+/** VS Code's git, opening a repository at each folder `opens` allows, and holding it from then on. Like VS Code's, it
+ *  answers a folder inside a repository it holds with that repository. */
 export function hostGitOpening(opens: (root: string) => boolean = () => true): OpeningRepositories {
   const held = new Map<string, HostGitRepository<string>>();
   const runs = new Map<string, number>();
@@ -146,7 +147,7 @@ export function hostGitOpening(opens: (root: string) => boolean = () => true): O
         held.set(root, repository);
         return Promise.resolve(repository);
       },
-      getRepository: (folder) => held.get(pathOf(folder)) ?? null,
+      getRepository: (folder) => [...held.values()].find(({ rootUri }) => pathOf(folder).startsWith(pathOf(rootUri))) ?? null,
     })),
   };
   return opening;

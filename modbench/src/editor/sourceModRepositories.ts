@@ -17,15 +17,16 @@ export interface SourceModRepositories {
   /** Opens each source mod's repository in VS Code's git, once per notice: a reconcile settled, or a landed version
    *  in git. */
   registerRepositories: () => Promise<void>;
-  /** `Repository.status()`, as the SCM panel's Refresh button runs it, fired from the edit rather than the native
-   *  watcher. A plugin with no open source mod repository is a silent no-op; a rejected `status()` is logged. */
+  /** `Repository.status()` of the repository VS Code's git holds the plugin's source folder in, as the SCM panel's
+   *  Refresh button runs it. A plugin in no source mod, or in one git holds no repository for, is a silent no-op. */
   refreshSourceControlFor: (plugin: PluginAddress) => void;
 }
 
 export function sourceModRepositoriesOver<Folder>(deps: SourceModRepositoriesDeps<Folder>): SourceModRepositories {
   const { hostGit, outputChannel, modOfOrigin, listedSourceMods, sourceDirs } = deps;
-  // The git a registration reached; none before one, or while git is absent or disabled.
+  // The git the latest registration to reach one reached.
   let git: HostGitApi<Folder> | undefined;
+  const sourceFolderOf = (mod: string): string | undefined => (listedSourceMods().has(mod) ? sourceDirs().get(mod) : undefined);
 
   // One `openRepository` per distinct source mod folder (ADR-0007). A logged no-op when `vscode.git` is unavailable:
   // this only narrows the native UI, never blocks reading or editing.
@@ -37,7 +38,7 @@ export function sourceModRepositoriesOver<Folder>(deps: SourceModRepositoriesDep
         return;
       }
       git = (await extension.activate()).getAPI(1);
-      const folders = new Set([...listedSourceMods()].flatMap((mod) => sourceDirs().get(mod) ?? []));
+      const folders = new Set([...listedSourceMods()].flatMap((mod) => sourceFolderOf(mod) ?? []));
       for (const folder of folders) await git.openRepository(hostGit.folderOf(folder));
     } catch (err) {
       outputChannel.error(`[extension] registering source mod repositories with vscode.git failed: ${errorMessage(err)}`);
@@ -48,7 +49,7 @@ export function sourceModRepositoriesOver<Folder>(deps: SourceModRepositoriesDep
     registerRepositories,
     refreshSourceControlFor: (plugin) => {
       const mod = modOfOrigin(plugin.origin);
-      const folder = mod !== undefined && listedSourceMods().has(mod) ? sourceDirs().get(mod) : undefined;
+      const folder = mod === undefined ? undefined : sourceFolderOf(mod);
       const repository = folder === undefined ? undefined : git?.getRepository(hostGit.folderOf(folder));
       if (!repository) return;
       void Promise.resolve(repository.status()).then(undefined, (err: unknown) => {

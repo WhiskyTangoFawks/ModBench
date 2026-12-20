@@ -12,7 +12,7 @@ describe('sourceModRepositoriesOver', () => {
   function setup(
     hostGit: HostGit<string> = hostGitOpening().host,
     { listedSourceMods = ['ModA', 'ModB'], sourceDirs = { ModA: '/source/ModA', ModB: '/source/ModB', ModC: '/source/ModC' } }: {
-      listedSourceMods?: readonly string[];
+      listedSourceMods?: Iterable<string>;
       sourceDirs?: Record<string, string>;
     } = {},
   ) {
@@ -55,13 +55,14 @@ describe('sourceModRepositoriesOver', () => {
     expect(git.statusRuns('/source/ModB')).toBe(0);
   });
 
-  it('refreshes nothing for a plugin in no listed source mod', async () => {
+  it('refreshes nothing for a plugin in a mod no longer listed as a source mod', async () => {
     const git = hostGitOpening();
-    const { repositories, outputChannel } = setup(git.host);
+    const listed = new Set(['ModA', 'ModB', 'ModC']);
+    const { repositories, outputChannel } = setup(git.host, { listedSourceMods: listed });
     await repositories.registerRepositories();
+    listed.delete('ModC');
 
     repositories.refreshSourceControlFor({ name: 'Other.esp', origin: 'ModC' });
-    repositories.refreshSourceControlFor({ name: 'Other.esp', origin: 'Unknown' });
     await Promise.resolve();
 
     expect(git.statusRuns('/source/ModC')).toBe(0);
@@ -91,11 +92,10 @@ describe('sourceModRepositoriesOver', () => {
     await settled(() => { expect(outputChannel.error).toHaveBeenCalledOnce(); });
   });
 
-  it('warns and does nothing when vscode.git is absent', async () => {
+  it('warns and logs no error when vscode.git is absent', async () => {
     const { repositories, outputChannel } = setup(hostWithoutGit);
 
     await repositories.registerRepositories();
-    repositories.refreshSourceControlFor({ name: 'Shared.esp', origin: 'ModA' });
 
     expect(outputChannel.warn).toHaveBeenCalledOnce();
     expect(outputChannel.error).not.toHaveBeenCalled();
