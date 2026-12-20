@@ -25,7 +25,6 @@ export interface ReadFacts {
   readonly downloadedFiles: DownloadedFiles;
   readonly sourceModFolders: ReadonlyMap<string, string>;
   readonly sortingRuleFiles: SortingRuleFiles;
-  readonly unwatchedFolders: readonly UnwatchedFolder[];
   readonly managerRunning: ManagerRunning;
   readonly modFiles: ReadonlyMap<string, OriginFiles>;
   readonly runtimeOutput: OriginFiles;
@@ -122,8 +121,6 @@ const folderMetaParts = (metas: ReadonlyMap<string, ModMeta>): unknown[] => [...
 
 const modFolderParts = ({ kind, name, path, modName, ...rest }: ModFolder): unknown[] => [kind, name, path, modName, ...noneLeft(rest)];
 
-const unwatchedFolderParts = ({ folder, reason, ...rest }: UnwatchedFolder): unknown[] => [folder, reason, ...noneLeft(rest)];
-
 function managerRunningParts(running: ManagerRunning): unknown[] {
   if (running.kind === 'unknown') {
     const { kind, reason, ...rest } = running;
@@ -184,6 +181,12 @@ function modlistEntryParts(entry: ModlistEntry): unknown[] {
 
 const pluginEntryParts = ({ name, enabled, ...rest }: PluginEntry): unknown[] => [name, enabled, ...noneLeft(rest)];
 
+const unwatchedFolderParts = ({ folder, reason, ...rest }: UnwatchedFolder): unknown[] => [folder, reason, ...noneLeft(rest)];
+
+/** `unwatched`, or `landed` while the two name the same folders for the same reasons. */
+export const unwatchedFoldersAsLanded = (unwatched: readonly UnwatchedFolder[], landed: readonly UnwatchedFolder[] | undefined): readonly UnwatchedFolder[] =>
+  as(unwatched, unwatched.flatMap(unwatchedFolderParts), landed);
+
 /** `read`, each of its facts swapped for `landed`'s object where the two read the same, so a fact nothing changed keeps
  *  its identity (ADR-0029). `landed` is the reading the caller's value last landed from. */
 export function steadied(read: ReadFacts, landed?: ReadFacts): ReadFacts {
@@ -204,7 +207,6 @@ export function steadied(read: ReadFacts, landed?: ReadFacts): ReadFacts {
     downloadedFiles: as(read.downloadedFiles, downloadedFilesParts(read.downloadedFiles), was.downloadedFiles),
     sourceModFolders: as(read.sourceModFolders, [...read.sourceModFolders].flat(), was.sourceModFolders),
     sortingRuleFiles: as(read.sortingRuleFiles, sortingRuleFilesParts(read.sortingRuleFiles), was.sortingRuleFiles),
-    unwatchedFolders: as(read.unwatchedFolders, read.unwatchedFolders.flatMap(unwatchedFolderParts), was.unwatchedFolders),
     managerRunning: as(read.managerRunning, managerRunningParts(read.managerRunning), was.managerRunning),
     modFiles: modFilesAsLanded(read.modFiles, was.modFiles),
     runtimeOutput: filesAsLanded(read.runtimeOutput, was.runtimeOutput),

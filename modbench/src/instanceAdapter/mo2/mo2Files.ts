@@ -178,9 +178,12 @@ interface Walked {
   readonly files: OriginFiles;
 }
 
+// A walk lists a folder before what it holds, so a folder gone is found in the listing above it and is not read again,
+// nor kept by the reading.
 const listingsStill = async ({ listings }: Walked): Promise<boolean> => {
   try {
-    return (await Promise.all(listings.map(async ([dir, listing]) => (await listDirByStamp(dir)) === listing))).every(Boolean);
+    for (const [dir, listing] of listings) if ((await listDirByStamp(dir)) !== listing) return false;
+    return true;
   } catch {
     return false;
   }

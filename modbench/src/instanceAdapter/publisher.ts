@@ -8,7 +8,7 @@ import type { PathSpelling, TokenProgram } from './pathTokens';
 import type { EntryNames, EntryReading, HeldTexts } from '../symbolNames/symbolNames';
 
 export type ManagerReading = Omit<InstanceReading, 'publisherConfiguration'> & {
-  /** The key of each path the reading kept, read anew or not; a folder's listing is its key and a separator. */
+  /** Each path the reading kept, read anew or not, one per path key; a folder's listing is the folder and a separator. */
   readonly keptPaths: ReadonlySet<string>;
 };
 

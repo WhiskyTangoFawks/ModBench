@@ -2,8 +2,8 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import { access, appendFile, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, matchesGlob } from 'node:path';
-import { fakeVscodeModule, watchers } from '../../test/support/fakeVscodeWatcher';
+import { dirname, join } from 'node:path';
+import { fakeVscodeModule, hearsItsOwnFolder, watchers } from '../../test/support/fakeVscodeWatcher';
 import { adapterOver } from '../../test/support/adapterOver';
 import { cloneCorpusFixture } from '../../test/support/corpusFixture';
 import { qSettingsPath } from '../../test/support/instanceOnDisk';
@@ -194,10 +194,8 @@ describe('the folders MO2\'s path settings name', () => {
     expect(heard).toContain(changed);
   });
 
-  const vsCodeHearsItsOwnFolder = (pattern: string): boolean =>
-    (/^\{(.*)\}$/.exec(pattern)?.[1]?.split(',') ?? [pattern]).some((alternative) => matchesGlob('', alternative));
   const vanished = (folder: string): void => {
-    watchers.find((watcher) => !watcher.disposed && watcher.base === folder && vsCodeHearsItsOwnFolder(watcher.pattern))?.fireDelete(folder);
+    watchers.find((watcher) => !watcher.disposed && watcher.base === folder && hearsItsOwnFolder(watcher.pattern))?.fireDelete(folder);
   };
   const heardFrom = async (root: string): Promise<(string | undefined)[]> => {
     const heard: (string | undefined)[] = [];
