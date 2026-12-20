@@ -38,8 +38,7 @@ export interface Mo2Watch {
   followDataFolder(dataFolder: string | undefined): void;
   /** The files a read of `key` listed, in place of what it listed before; `undefined` once it lists none. */
   listed(key: string, files: readonly string[] | undefined): void;
-  /** Watches what each path key the latest reading kept needs and no other watch hears, in place of what it covered before.
-   *  A watch newly armed names its base, for a change it missed while arming. */
+  /** Watches what each path key the latest reading kept needs and no other watch hears, in place of what it covered before. */
   cover(kept: ReadonlySet<string>): void;
   unwatchedFolders(): UnwatchedFolder[];
 }
@@ -78,7 +77,7 @@ export function mo2Watch(
     return watchFiles(base, heard, onChangeFor(base), heldFor(base, heard));
   };
   const foldersDeps = { watch, armed: () => listeners.size > 0, forget: (base: string, glob: string) => { held.delete(heldKey(base, glob)); } };
-  // A file below one that subscribers judge by its path, such as a plugin, is told to them only by a check of the disk.
+  // A subscriber judges a file below a whole follow, such as a plugin, by its own path, which a named base does not reach.
   const followed = followedFolders({ ...foldersDeps, armedAnew: checkDue });
   // A walk keeps each folder below these bases, and one watch of everything below hears them all where the cover would watch each.
   const followWhole = (what: FollowedFolder, bases: readonly string[]): void => { followed.follow(what, new Map(bases.map((base) => [base, EVERYTHING_BELOW]))); };
