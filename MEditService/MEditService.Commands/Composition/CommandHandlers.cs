@@ -46,6 +46,7 @@ public static class CommandHandlers
             sp.GetRequiredService<SchemaReflector>(),
             sp.GetRequiredService<ISourceAdapter>(),
             sp.GetRequiredService<UnsavedDocuments>(),
+            sp.GetRequiredService<IQueries>(),
             sp.GetRequiredService<ILogger<EditRecordChangesHandler>>()));
 
         services.AddSingleton(sp => new EditRecordHandler(
@@ -167,7 +168,7 @@ public static class CommandHandlers
             sp.GetRequiredService<LoadOrderHolder>(), sp.GetRequiredService<LoadOrderResolution>(), sp.GetRequiredService<ISourceAdapter>(),
             sp.GetRequiredService<UnsavedDocuments>()));
 
-        services.AddSingleton(sp => new ScriptRenameSourceChangesHandler(sp.GetRequiredService<ISourceAdapter>()));
+        services.AddSingleton(sp => new ScriptRenameSourceChangesHandler(sp.GetRequiredService<ISourceAdapter>(), sp.GetRequiredService<IQueries>()));
 
         services.AddSingleton(sp => new CompilePluginHandler(
             new PluginCompileService(

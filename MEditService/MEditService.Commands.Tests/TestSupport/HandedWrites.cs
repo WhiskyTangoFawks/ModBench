@@ -1,4 +1,5 @@
 using System.Reflection;
+using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
 using MEditService.RecordIndex.Queries;
 using MEditService.RepositoriesLib;
@@ -7,8 +8,8 @@ using Mutagen.Bethesda.Plugins;
 
 namespace MEditService.Commands.Tests.TestSupport;
 
-/// <summary>The record index a writer hands its write to: it keeps each hand and answers it as <see cref="Answer"/> does. Its
-/// one read is the plugin of each record's winning copy, from Owners.</summary>
+/// <summary>The record index the handlers read and hand their writes to: it keeps each hand and answers it as
+/// <see cref="Answer"/> does, and answers each read it serves from its properties.</summary>
 public class HandedWrites : DispatchProxy
 {
     private readonly List<IReadOnlyList<HandedPlugin>?> _hands = [];
@@ -69,6 +70,15 @@ public class HandedWrites : DispatchProxy
     /// <summary>What the malformed-plugin scan answers.</summary>
     public IReadOnlyList<LoadOrderDiagnosis> Diagnoses { get; set; } = [];
 
+    /// <summary>The copies that name each script, by its name in any case; a script it does not name no copy names.</summary>
+    public Dictionary<string, Answer<MemberReferences, IndexRefused>> ScriptReferences { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Where each copy is a document; a copy it does not name its plugin does not hold.</summary>
+    public Dictionary<RecordAt, Answer<CopyDocument?, IndexRefused>> CopyDocuments { get; } = new(RecordAt.Comparer);
+
+    /// <summary>The copies with no plugin source that name each record; a record it does not name none name.</summary>
+    public Dictionary<RecordAt, Answer<IReadOnlyList<RecordAt>, IndexRefused>> CopiesWithNoPluginSource { get; } = new(RecordAt.Comparer);
+
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
     {
         if (targetMethod?.Name == nameof(IQueries.OwnersForAWrite))
@@ -77,6 +87,15 @@ public class HandedWrites : DispatchProxy
             return new HandedOwners(this);
         }
         if (targetMethod?.Name == nameof(IQueries.GetLoadOrderDiagnoses)) return Answered(Diagnoses);
+        if (targetMethod?.Name == nameof(IQueries.GetScriptReferences))
+            return ScriptReferences.GetValueOrDefault((string)args.Require()[0].Require()) ?? Answered(new MemberReferences([], []));
+        if (targetMethod?.Name == nameof(IQueries.GetCopyDocument) && args.Require()[1] is RecordIdentity identity)
+            return CopyDocuments.GetValueOrDefault(new((PluginAddress)args.Require()[0].Require(), identity.FormKey)) ?? Answered<CopyDocument?>(null);
+        if (targetMethod?.Name == nameof(IQueries.GetCopiesWithNoPluginSourceNaming))
+        {
+            var named = new RecordAt((PluginAddress)args.Require()[0].Require(), (string)args.Require()[1].Require());
+            return CopiesWithNoPluginSource.GetValueOrDefault(named) ?? Answered<IReadOnlyList<RecordAt>>([]);
+        }
         if (targetMethod?.Name == nameof(IQueries.GetPluginSourceListing))
             return new PluginSourceListing([.. Listed], new Dictionary<PluginAddress, MasterStyle>(Styles, PluginAddress.Comparer), [.. Unlisted]);
         if (targetMethod?.Name == nameof(IQueries.Writing))

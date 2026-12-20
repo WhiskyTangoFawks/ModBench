@@ -256,14 +256,14 @@ public sealed class EditAnsweredAsChangesTests : IDisposable
 
     private static (RecordEditResult Outcome, EditRecordChanges? Changes) Changes(
         TestInstance instance, PluginAddress plugin, string formKey, RecordEditEnvelope envelope) =>
-        instance.EditChangesHandler.Changes(plugin, formKey, envelope, copiesWithNoPluginSource: Envelopes.NoCopies).Seen();
+        instance.EditChangesHandler.Changes(plugin, formKey, envelope, CancellationToken.None).Seen();
 
     private static (RecordEditResult Outcome, EditRecordChanges? Changes) ChangesOver(
         TestInstance instance, PluginAddress plugin, string formKey, RecordEditEnvelope envelope, string unsaved)
     {
         var file = Path.Combine(instance.ModFolderOf(plugin), SourceModTree.DocumentFile(instance.ModFolderOf(plugin), plugin, formKey).Require());
         instance.Unsaved.Typed(new DocumentChange(file, unsaved));
-        return instance.EditChangesHandler.Changes(plugin, formKey, envelope, copiesWithNoPluginSource: Envelopes.NoCopies).Seen();
+        return instance.EditChangesHandler.Changes(plugin, formKey, envelope, CancellationToken.None).Seen();
     }
 
     [Fact]
@@ -456,7 +456,7 @@ public sealed class FieldEditWrittenToItsFileTests : IDisposable
 
     private Task<Answer<RecordEdited, RecordEditRefused>> EditingHeightMax(CancellationToken cancel = default) =>
         _mod.ScriptEditHandler.Edit(
-            _mod.Plugin, _mod.Npc.ToString(), SetAt(JsonDocument.Parse("0.75").RootElement, Member("HeightMax")), Envelopes.NoCopies, cancel);
+            _mod.Plugin, _mod.Npc.ToString(), SetAt(JsonDocument.Parse("0.75").RootElement, Member("HeightMax")), cancel);
 
     private async Task<RecordEditResult> EditHeightMax() => (await EditingHeightMax()).AsResult();
 
@@ -752,7 +752,7 @@ public sealed class FormIdEditTests
     {
         using var two = TwoModReferenceFixture.Create();
 
-        var result = (await two.ScriptEditHandler.Edit(two.TargetPlugin, two.TargetRace.ToString(), FormKeySet, copiesWithNoPluginSource: Envelopes.NoCopies, CancellationToken.None)).AsResult();
+        var result = (await two.ScriptEditHandler.Edit(two.TargetPlugin, two.TargetRace.ToString(), FormKeySet, CancellationToken.None)).AsResult();
 
         Assert.True(result.Applied, result.Message);
         Assert.Contains("000F00:Base.esm", two.DocumentCarrying(two.ReferencerPlugin, TwoModReferenceFixture.ReferencerNpcEditorId).Body, StringComparison.Ordinal);
@@ -763,8 +763,9 @@ public sealed class FormIdEditTests
     {
         using var two = TwoModReferenceFixture.Create();
         RecordAt binary = new(new PluginAddress("Binary.esp", "BinaryMod"), "000801:Binary.esp");
+        two.Index.CopiesWithNoPluginSource[new(two.TargetPlugin, two.TargetRace.ToString())] = new[] { binary };
 
-        Assert.True(two.EditChangesHandler.Changes(two.TargetPlugin, two.TargetRace.ToString(), FormKeySet, () => new[] { binary }).Holds(out var changes, out var refused), refused?.Message);
+        Assert.True(two.EditChangesHandler.Changes(two.TargetPlugin, two.TargetRace.ToString(), FormKeySet, CancellationToken.None).Holds(out var changes, out var refused), refused?.Message);
 
         Assert.Equal([binary], changes.CopiesLeftBehind);
         Assert.Null(changes.CopiesUnread);
@@ -775,22 +776,25 @@ public sealed class FormIdEditTests
     public void AFormKeyChange_WhoseCopiesCannotBeRead_Lands_NamingWhy()
     {
         using var two = TwoModReferenceFixture.Create();
+        two.Index.CopiesWithNoPluginSource[new(two.TargetPlugin, two.TargetRace.ToString())] =
+            new IndexRefused(IndexRefusal.IndexNotReady, "The record index is not ready.");
 
-        Assert.True(two.EditChangesHandler.Changes(two.TargetPlugin, two.TargetRace.ToString(), FormKeySet, () => "The record index is not ready.").Holds(out var changes, out var refused), refused?.Message);
+        Assert.True(two.EditChangesHandler.Changes(two.TargetPlugin, two.TargetRace.ToString(), FormKeySet, CancellationToken.None).Holds(out var changes, out var refused), refused?.Message);
 
         Assert.Equal(("000F00:Base.esm", "The record index is not ready."), (changes.NewFormKey, changes.CopiesUnread));
     }
 
     [Fact]
-    public void AnEditOfAnotherField_NeverReadsTheCopies_AndLeavesNothingBehind()
+    public void AnEditOfAnotherField_LeavesNoCopyBehind()
     {
         using var two = TwoModReferenceFixture.Create();
         var envelope = Envelopes.SetAt(JsonSerializer.SerializeToElement("Renamed"), Envelopes.Member("EditorID"));
-        var reads = 0;
+        two.Index.CopiesWithNoPluginSource[new(two.TargetPlugin, two.TargetRace.ToString())] =
+            new[] { new RecordAt(new PluginAddress("Binary.esp", "BinaryMod"), "000801:Binary.esp") };
 
-        Assert.True(two.EditChangesHandler.Changes(two.TargetPlugin, two.TargetRace.ToString(), envelope, () => { reads++; return Array.Empty<RecordAt>(); }).Holds(out var changes, out var refused), refused?.Message);
+        Assert.True(two.EditChangesHandler.Changes(two.TargetPlugin, two.TargetRace.ToString(), envelope, CancellationToken.None).Holds(out var changes, out var refused), refused?.Message);
 
-        Assert.Equal((0, (string?)null), (reads, changes.CopiesUnread));
+        Assert.Null(changes.CopiesUnread);
         Assert.Empty(changes.CopiesLeftBehind);
         Assert.Equal([two.TargetPlugin], changes.Plugins);
     }
@@ -799,7 +803,7 @@ public sealed class FormIdEditTests
 
     private static EditRecordChanges TargetRaceRekeyed(TwoModReferenceFixture two)
     {
-        Assert.True(two.EditChangesHandler.Changes(two.TargetPlugin, two.TargetRace.ToString(), FormKeySet, Envelopes.NoCopies).Holds(out var changes, out var refused), refused?.Message);
+        Assert.True(two.EditChangesHandler.Changes(two.TargetPlugin, two.TargetRace.ToString(), FormKeySet, CancellationToken.None).Holds(out var changes, out var refused), refused?.Message);
         return changes;
     }
 
@@ -2028,7 +2032,7 @@ public sealed class EditFieldRefusalTests : IDisposable
         var unreadableBefore = Unreadable();
 
         var (result, _) = _mod.EditChangesHandler.Changes(
-            _mod.Plugin, _mod.Npc.ToString(), Envelopes.SetAt(Json("0.75"), Envelopes.Member("HeightMax")), copiesWithNoPluginSource: Envelopes.NoCopies);
+            _mod.Plugin, _mod.Npc.ToString(), Envelopes.SetAt(Json("0.75"), Envelopes.Member("HeightMax")), CancellationToken.None);
 
         Assert.False(result.Applied);
         Assert.Equal(RecordEditRefusal.RecordParseFailed, result.Refusal);
@@ -2162,7 +2166,7 @@ public sealed class TranslatedTextEditTests : IDisposable
         _fixture.Localize();
         var formKey = _fixture.Seed(new Weapon(DocumentEditFixture.KeyOf(0x800), Fallout4Release.Fallout4) { EditorID = "Gun", Name = "10mm" }, "weap");
 
-        var outcome = (await _fixture.ScriptEditHandler.Edit(_fixture.Plugin, formKey, Spelled("set", "Name", "\"Pistolet\""), copiesWithNoPluginSource: Envelopes.NoCopies, CancellationToken.None)).AsResult();
+        var outcome = (await _fixture.ScriptEditHandler.Edit(_fixture.Plugin, formKey, Spelled("set", "Name", "\"Pistolet\""), CancellationToken.None)).AsResult();
 
         Assert.True(outcome.Applied, outcome.Message);
         var french = JsonNode.Parse(_fixture.Document(formKey)).Require()["Name"].Require()["Values"].Require().AsArray()
@@ -2182,7 +2186,7 @@ public sealed class EditGatesOverAFakeSourceTests : PluginOverAFakeSource
 
     private static (RecordEditResult Outcome, EditRecordChanges? Changes) SetHeight(IServiceProvider services, string formKey) =>
         services.GetRequiredService<EditRecordChangesHandler>()
-            .Changes(Plugin, formKey, SetAt(JsonDocument.Parse("0.75").RootElement, Member("HeightMax")), copiesWithNoPluginSource: Envelopes.NoCopies).Seen();
+            .Changes(Plugin, formKey, SetAt(JsonDocument.Parse("0.75").RootElement, Member("HeightMax")), CancellationToken.None).Seen();
 
     [Fact]
     public void EditingAFormKeyNoDocumentHolds_OnANonCompiledPlugin_RefusesAsNonCompiledPlugin_OfferingVersionInGitNotAPatch()
