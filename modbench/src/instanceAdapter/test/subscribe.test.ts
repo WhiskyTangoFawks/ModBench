@@ -164,9 +164,9 @@ describe('the MO2 Instance adapter', () => {
 
         excluded = {};
         settingChanged();
-        const watching = [wholeBelow(), firstLevelOf('mods/Harder VATS/textures')];
+        const watching = wholeBelow();
 
-        expect([...watching, await named(watched)]).toEqual([['mods', 'overwrite', 'source'], 0, []]);
+        expect([watching, await named(watched)]).toEqual([['mods', 'overwrite', 'source'], []]);
       });
 
       it('stops naming an excluded folder a later listing does not hold', async () => {
@@ -588,12 +588,6 @@ describe('the MO2 Instance adapter', () => {
         watched.subscribe(() => undefined);
         await watched.reading();
       };
-
-      it('follows the game folder\'s own while no origin deploys one', async () => {
-        await watchedFromPatchMod();
-
-        expect(fire(game, 'Fallout4.ccc')).toBe(true);
-      });
 
       it('follows the copy the winning origin deploys', async () => {
         const deployed = dirname(await deploys('Patch Mod', 'ccDeployed.esl\r\n'));

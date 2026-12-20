@@ -12,8 +12,7 @@ import { profileDir, profileSettingsFile } from './layout';
 import type { ArchiveReads } from '../instanceReading';
 import type { Mo2Context } from './mo2Context';
 
-// Kept, so the INI a folder gains is heard.
-const listAnyEntries = (folder: string): Promise<ResolvedEntry[]> => listEntries(folder, ignoreSkippedLink, listDirByStamp);
+const listKeptEntries = (folder: string): Promise<ResolvedEntry[]> => listEntries(folder, ignoreSkippedLink, listDirByStamp);
 
 /** The file in `folder` spelled as `name` first, then one Windows takes for it. */
 export async function fileNamedIn(
@@ -67,7 +66,7 @@ export function mo2Archives(context: Mo2Context): ArchiveReads {
       const lists = archiveListsOf(gameRelease);
       if (gameFolder.kind !== 'found' || gameRelease === undefined || lists === undefined) return { archives: [], notes: [] };
       const { folder, notes } = await gameInisFolder(context, profile, gameRelease, gameFolder.root, lists);
-      const own = folder === undefined ? [] : lists.userInis.map((name) => fileNamedIn(folder, name, listAnyEntries));
+      const own = folder === undefined ? [] : lists.userInis.map((name) => fileNamedIn(folder, name, listKeptEntries));
       const files = await Promise.all([fileNamedIn(gameFolder.root, lists.defaultIni, (root) => listOwnEntries(root, ignoredLink)), ...own]);
       return { archives: archivesListedIn((await Promise.all(files.map(archiveKeysOf))).flat(), lists), notes };
     },
