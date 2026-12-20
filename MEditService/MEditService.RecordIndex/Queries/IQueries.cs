@@ -25,10 +25,8 @@ public interface IQueries
     Answer<IReadOnlyDictionary<string, IReadOnlyList<PluginAddress>>, IndexRefused> GetRecordOwners(
         IReadOnlyCollection<string> formKeys, CancellationToken cancel);
 
-    /// <summary>The same, for a write that bakes it into a file: refused unless Ready on the write's load order
-    /// <paramref name="version"/>, and still on <paramref name="decision"/>, its first ask's.</summary>
-    Answer<DecidedOwners, IndexRefused> GetRecordOwnersForAWrite(
-        long version, long? decision, IReadOnlyCollection<string> formKeys, CancellationToken cancel);
+    /// <summary>The same, for a write on load order <paramref name="version"/> that bakes them into a file.</summary>
+    IOwnersForAWrite OwnersForAWrite(long version);
 
     /// <summary>Each of <paramref name="formKeys"/>, once for each spelling asked, with every active plugin that holds a copy of it.</summary>
     Answer<IReadOnlyList<RecordHolders>, IndexRefused> GetRecordHolders(
@@ -121,4 +119,12 @@ public interface IQueries
     // One object per name, in order; refused whole when any name means nothing or more than one thing.
     Answer<IReadOnlyList<NamedObject>, IndexRefused> ResolveNames(IReadOnlyList<NameQuery> names, CancellationToken cancel);
     StoreRebuildRefused? RebuildStore(GameRelease gameRelease, string instanceRoot);
+}
+
+/// <summary>A write's asks of who wins: each answers from the winners its first answered from, or is refused once they move or
+/// the record index is not Ready on the write's load order.</summary>
+public interface IOwnersForAWrite
+{
+    /// <summary>As <see cref="IQueries.GetRecordOwners"/>.</summary>
+    Answer<IReadOnlyDictionary<string, IReadOnlyList<PluginAddress>>, IndexRefused> Ask(IReadOnlyCollection<string> formKeys, CancellationToken cancel);
 }

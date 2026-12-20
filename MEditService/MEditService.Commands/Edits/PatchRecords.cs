@@ -17,16 +17,16 @@ internal sealed class PatchRecords(IQueries index, LoadOrderResolution resolutio
         string pluginName, IReadOnlyList<GivenRecord> given, GameRelease release, long version, CancellationToken cancel)
     {
         using var copies = new CopySources(resolution, new WriteSessions(source, []));
-        return new Laying(index, version, copies, schemaReflector.GetSchemas(release), RecordTypes.For(release), pluginName, cancel).All(given);
+        return new Laying(index.OwnersForAWrite(version), copies, schemaReflector.GetSchemas(release), RecordTypes.For(release), pluginName, cancel)
+            .All(given);
     }
 
     private sealed class Laying(
-        IQueries index, long version, CopySources copies, IReadOnlyDictionary<string, RecordTableSchema> schemas, RecordTypes types, string pluginName,
+        IOwnersForAWrite owners, CopySources copies, IReadOnlyDictionary<string, RecordTableSchema> schemas, RecordTypes types, string pluginName,
         CancellationToken cancel)
     {
         private readonly Dictionary<string, MadeRecord> _laid = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, PluginAddress?> _owners = new(StringComparer.OrdinalIgnoreCase);
-        private long? _decision;
         private readonly HashSet<string> _containers = new(StringComparer.OrdinalIgnoreCase);
 
         internal Answer<IReadOnlyList<MadeRecord>, PatchRefused> All(IReadOnlyList<GivenRecord> given)
@@ -160,10 +160,8 @@ internal sealed class PatchRecords(IQueries index, LoadOrderResolution resolutio
         private PatchRefused.OfIndex? AskOwners(IReadOnlyList<string> formKeys)
         {
             if (formKeys.Count == 0) return null;
-            if (!index.GetRecordOwnersForAWrite(version, _decision, formKeys, cancel).Holds(out var decided, out var refused))
-                return new PatchRefused.OfIndex(refused);
-            _decision = decided.Decision;
-            foreach (var (formKey, held) in decided.Owners) _owners[formKey] = held.Count > 0 ? held[0] : null;
+            if (!owners.Ask(formKeys, cancel).Holds(out var asked, out var refused)) return new PatchRefused.OfIndex(refused);
+            foreach (var (formKey, held) in asked) _owners[formKey] = held.Count > 0 ? held[0] : null;
             return null;
         }
 

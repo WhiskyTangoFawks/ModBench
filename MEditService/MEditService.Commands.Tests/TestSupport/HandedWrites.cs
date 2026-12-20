@@ -50,9 +50,8 @@ public class HandedWrites : DispatchProxy
     /// <summary>Why the record index cannot say who holds a record; null while it can.</summary>
     public IndexRefused? OwnersRefused { get; set; }
 
-    /// <summary>The load order version, decision carried and FormKeys of each ask for whose plugin holds them, in order. Each
-    /// answers decision 7.</summary>
-    public List<(long Version, long? Decision, IReadOnlyCollection<string> FormKeys)> OwnersAsked { get; } = [];
+    /// <summary>The load order version of each write that asks who wins, in order.</summary>
+    public List<long> WritesAsking { get; } = [];
 
     public static HandedWrites Create() => (HandedWrites)(object)Create<IQueries, HandedWrites>();
 
@@ -72,15 +71,10 @@ public class HandedWrites : DispatchProxy
 
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
     {
-        if (targetMethod?.Name == nameof(IQueries.GetRecordOwnersForAWrite))
+        if (targetMethod?.Name == nameof(IQueries.OwnersForAWrite))
         {
-            if (OwnersRefused is { } refused) return (Answer<DecidedOwners, IndexRefused>)refused;
-            var (version, decision, formKeys) =
-                ((long)args.Require()[0].Require(), (long?)args.Require()[1], (IReadOnlyCollection<string>)args.Require()[2].Require());
-            OwnersAsked.Add((version, decision, formKeys));
-            return Answered(new DecidedOwners(formKeys.Distinct(StringComparer.OrdinalIgnoreCase).ToDictionary(
-                formKey => formKey, formKey => (IReadOnlyList<PluginAddress>)(Owners.TryGetValue(formKey, out var owner) ? [owner] : []),
-                StringComparer.OrdinalIgnoreCase), Decision: 7));
+            WritesAsking.Add((long)args.Require()[0].Require());
+            return new HandedOwners(this);
         }
         if (targetMethod?.Name == nameof(IQueries.GetLoadOrderDiagnoses)) return Answered(Diagnoses);
         if (targetMethod?.Name == nameof(IQueries.GetPluginSourceListing))
@@ -98,6 +92,17 @@ public class HandedWrites : DispatchProxy
         Step("hand", written?.Select(handed => handed.Plugin));
         return Answer(written).WaitAsync(cancel);
     }
+}
+
+internal sealed class HandedOwners(HandedWrites index) : IOwnersForAWrite
+{
+    public Answer<IReadOnlyDictionary<string, IReadOnlyList<PluginAddress>>, IndexRefused> Ask(
+        IReadOnlyCollection<string> formKeys, CancellationToken cancel) =>
+        index.OwnersRefused is { } refused
+            ? refused
+            : formKeys.Distinct(StringComparer.OrdinalIgnoreCase).ToDictionary(
+                formKey => formKey, formKey => (IReadOnlyList<PluginAddress>)(index.Owners.TryGetValue(formKey, out var owner) ? [owner] : []),
+                StringComparer.OrdinalIgnoreCase);
 }
 
 internal static class HandedWritesOf
