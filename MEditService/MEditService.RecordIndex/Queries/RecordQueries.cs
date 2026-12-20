@@ -116,17 +116,17 @@ internal sealed class RecordQueries(
         IReadOnlyCollection<string> formKeys, CancellationToken cancel) =>
         _answer.Of(() => ReadingWholeSet(reads => reads.GetHolders(formKeys), cancel));
 
-    public IOwnersForAWrite OwnersForAWrite(long version) => new OwnersOfAWrite(this, version);
+    public IOwnersForAWrite OwnersForAWrite(long version) => new OwnersOfAWrite(_answer, _index, version);
 
-    private sealed class OwnersOfAWrite(RecordQueries queries, long version) : IOwnersForAWrite
+    private sealed class OwnersOfAWrite(IndexAnswer answer, Indexer index, long version) : IOwnersForAWrite
     {
         private long? _decision;
 
         public Answer<IReadOnlyDictionary<string, IReadOnlyList<PluginAddress>>, IndexRefused> Ask(
             IReadOnlyCollection<string> formKeys, CancellationToken cancel) =>
-            queries._answer.Of(() =>
+            answer.Of(() =>
             {
-                var (owners, decided) = queries._index.ReadingDecidedWinners(version, _decision, reads => reads.GetOwners(formKeys), cancel);
+                var (owners, decided) = index.ReadingDecidedWinners(version, _decision, reads => reads.GetOwners(formKeys), cancel);
                 _decision = decided;
                 return owners;
             });

@@ -74,7 +74,7 @@ public class HandedWrites : DispatchProxy
         if (targetMethod?.Name == nameof(IQueries.OwnersForAWrite))
         {
             WritesAsking.Add((long)args.Require()[0].Require());
-            return new OwnersOfAWrite(this);
+            return new HandedOwners(this);
         }
         if (targetMethod?.Name == nameof(IQueries.GetLoadOrderDiagnoses)) return Answered(Diagnoses);
         if (targetMethod?.Name == nameof(IQueries.GetPluginSourceListing))
@@ -94,7 +94,7 @@ public class HandedWrites : DispatchProxy
     }
 }
 
-internal sealed class OwnersOfAWrite(HandedWrites index) : IOwnersForAWrite
+internal sealed class HandedOwners(HandedWrites index) : IOwnersForAWrite
 {
     public Answer<IReadOnlyDictionary<string, IReadOnlyList<PluginAddress>>, IndexRefused> Ask(
         IReadOnlyCollection<string> formKeys, CancellationToken cancel) =>

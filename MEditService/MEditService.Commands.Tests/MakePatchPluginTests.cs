@@ -419,7 +419,7 @@ public sealed class MakePatchPluginHandlerTests : IDisposable
     }
 
     [Fact]
-    public async Task EveryAskOfAMake_IsOfOneWrite_OnTheLoadOrderTheMakeHolds()
+    public async Task AMake_AsksWhoWinsOfOneWrite_OnTheLoadOrderItHolds()
     {
         var made = await Handler.Make(Mod, Patch, [], [Given(_interiorRef)]);
 

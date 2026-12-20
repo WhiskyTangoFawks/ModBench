@@ -22,7 +22,7 @@ internal sealed class PatchRecords(IQueries index, LoadOrderResolution resolutio
     }
 
     private sealed class Laying(
-        IOwnersForAWrite write, CopySources copies, IReadOnlyDictionary<string, RecordTableSchema> schemas, RecordTypes types, string pluginName,
+        IOwnersForAWrite owners, CopySources copies, IReadOnlyDictionary<string, RecordTableSchema> schemas, RecordTypes types, string pluginName,
         CancellationToken cancel)
     {
         private readonly Dictionary<string, MadeRecord> _laid = new(StringComparer.OrdinalIgnoreCase);
@@ -160,8 +160,8 @@ internal sealed class PatchRecords(IQueries index, LoadOrderResolution resolutio
         private PatchRefused.OfIndex? AskOwners(IReadOnlyList<string> formKeys)
         {
             if (formKeys.Count == 0) return null;
-            if (!write.Ask(formKeys, cancel).Holds(out var owners, out var refused)) return new PatchRefused.OfIndex(refused);
-            foreach (var (formKey, held) in owners) _owners[formKey] = held.Count > 0 ? held[0] : null;
+            if (!owners.Ask(formKeys, cancel).Holds(out var asked, out var refused)) return new PatchRefused.OfIndex(refused);
+            foreach (var (formKey, held) in asked) _owners[formKey] = held.Count > 0 ? held[0] : null;
             return null;
         }
 
