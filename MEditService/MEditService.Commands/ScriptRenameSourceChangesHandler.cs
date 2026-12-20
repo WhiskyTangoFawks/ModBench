@@ -1,23 +1,11 @@
 using System.Text.Json;
 using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
+using MEditService.RecordIndex.Queries;
+using MEditService.RepositoriesLib;
 using MEditService.SourceAdapter;
 
 namespace MEditService.Commands;
-
-/// <summary>Where a copy of a record that attaches a script sits: in a file of plugin source, or why in none.</summary>
-public enum ScriptCopyPlace
-{
-    File,
-    NoPluginSource,
-    NoCopy,
-    Rendered,
-    Unread,
-}
-
-/// <summary>A copy of a record that attaches a script, and the member paths that name it. <paramref name="At"/> is its file
-/// in plugin source, or why the record index could not say where it sits.</summary>
-public sealed record ScriptCopyFile(string FormKey, PluginAddress Plugin, IReadOnlyList<string> FieldPaths, ScriptCopyPlace Place, string? At = null);
 
 /// <summary>The text each document holds once a script's references follow its rename, each plugin whose source changes,
 /// and each reference left behind, saying why.</summary>
@@ -28,20 +16,56 @@ public sealed record ScriptRenameSourceChanges(
 /// VS Code applies and saves (ADR-0028).</summary>
 public sealed class ScriptRenameSourceChangesHandler
 {
+    private enum Place
+    {
+        File,
+        NoPluginSource,
+        NoCopy,
+        Rendered,
+        Unread,
+    }
+
+    // At is the copy's file in plugin source, or why the record index could not say where it sits.
+    private sealed record ScriptCopyFile(string FormKey, PluginAddress Plugin, IReadOnlyList<string> FieldPaths, Place Place, string? At);
+
     private readonly ISourceAdapter _source;
+    private readonly IQueries _index;
 
     // Internal so only CommandHandlers.AddCommandHandlers builds one, like every other handler.
-    internal ScriptRenameSourceChangesHandler(ISourceAdapter source) => _source = source;
+    internal ScriptRenameSourceChangesHandler(ISourceAdapter source, IQueries index) => (_source, _index) = (source, index);
 
-    /// <summary>The changes renaming <paramref name="name"/> makes to the files of <paramref name="copies"/>, over the
-    /// unsaved documents mEdit holds, written nowhere (ADR-0001). <paramref name="unread"/> says why a copy went unread.</summary>
-    public ScriptRenameSourceChanges Changes(string name, string newName, IReadOnlyList<ScriptCopyFile> copies, IReadOnlyList<string> unread)
+    /// <summary>The changes renaming <paramref name="name"/> makes to the files of the copies that name it, over the
+    /// unsaved documents mEdit holds, written nowhere (ADR-0001).</summary>
+    public Answer<ScriptRenameSourceChanges, IndexRefused> Changes(string name, string newName, CancellationToken cancel) =>
+        _index.GetScriptReferences(name, cancel).Then<ScriptRenameSourceChanges>(references =>
+            Changes(name, newName, [.. references.Copies.Select(copy => FileOf(copy, cancel))], references.Unread));
+
+    private ScriptCopyFile FileOf(CopyNamingAtMembers copy, CancellationToken cancel)
+    {
+        var (place, at) = copy.InPluginSource
+            ? PlaceOf(_index.GetCopyDocument(copy.Plugin, new RecordIdentity(copy.FormKey, copy.RecordType, copy.EditorId), cancel))
+            : (Place.NoPluginSource, null);
+        return new(copy.FormKey, copy.Plugin, copy.FieldPaths, place, at);
+    }
+
+    private static (Place Place, string? At) PlaceOf(Answer<CopyDocument?, IndexRefused> document)
+    {
+        if (!document.Holds(out var held, out var refused)) return (Place.Unread, refused.Message);
+        return held switch
+        {
+            null => (Place.NoCopy, null),
+            { Kind: CopyDocumentKind.Rendered } => (Place.Rendered, null),
+            _ => (Place.File, held.Location),
+        };
+    }
+
+    private ScriptRenameSourceChanges Changes(string name, string newName, IReadOnlyList<ScriptCopyFile> copies, IReadOnlyList<string> unread)
     {
         var texts = new Dictionary<string, string>(StringComparer.Ordinal);
         var spans = new Dictionary<string, List<(int Start, int End)>>(StringComparer.Ordinal);
         var plugins = new List<PluginAddress>();
         var leftBehind = new List<string>();
-        foreach (var copy in copies.Where(copy => copy.Place != ScriptCopyPlace.NoPluginSource))
+        foreach (var copy in copies.Where(copy => copy.Place != Place.NoPluginSource))
         {
             if (WhyLeftBehind(copy, texts) is { } why)
             {
@@ -63,7 +87,7 @@ public sealed class ScriptRenameSourceChangesHandler
         return new(
             [.. spans.Select(file => new DocumentChange(file.Key, Spliced(texts[file.Key], file.Value, spelled)))],
             plugins,
-            [.. copies.Where(copy => copy.Place == ScriptCopyPlace.NoPluginSource).Select(Named), .. unread, .. leftBehind]);
+            [.. copies.Where(copy => copy.Place == Place.NoPluginSource).Select(Named), .. unread, .. leftBehind]);
     }
 
     // Reads the copy's file into texts, once per file.
@@ -71,9 +95,9 @@ public sealed class ScriptRenameSourceChangesHandler
     {
         switch (copy.Place)
         {
-            case ScriptCopyPlace.NoCopy: return $"{copy.Plugin.Name} ({copy.Plugin.Origin}) holds no {copy.FormKey}.";
-            case ScriptCopyPlace.Rendered: return $"{Named(copy)}: its plugin source holds no file of it";
-            case ScriptCopyPlace.Unread: return copy.At ?? $"{Named(copy)}: the record index cannot say where it sits";
+            case Place.NoCopy: return $"{copy.Plugin.Name} ({copy.Plugin.Origin}) holds no {copy.FormKey}.";
+            case Place.Rendered: return $"{Named(copy)}: its plugin source holds no file of it";
+            case Place.Unread: return copy.At ?? $"{Named(copy)}: the record index cannot say where it sits";
         }
         var file = copy.At ?? "";
         if (texts.ContainsKey(file)) return null;
