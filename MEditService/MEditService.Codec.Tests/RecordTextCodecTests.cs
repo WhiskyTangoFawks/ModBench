@@ -416,7 +416,7 @@ public sealed class RecordTextCodecRefusalTests : IAsyncLifetime, IDisposable
     };
 
     private static string HeaderTextHoldingAModHeader() => Encoding.UTF8.GetString(HeaderDocument.Write(
-        new Fallout4Mod(ModKey.FromFileName("Fresh.esp"), Fallout4Release.Fallout4) { ModHeader = { Author = new string('a', 200), Stats = { Version = 0.95f } } }));
+        new Fallout4Mod(ModKey.FromFileName("Fresh.esp"), Fallout4Release.Fallout4) { ModHeader = { Author = new string('a', 400), Stats = { Version = 0.95f } } }));
 
     [Theory]
     [InlineData("weap")]

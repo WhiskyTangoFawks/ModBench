@@ -57,7 +57,7 @@ internal sealed class GameCodec : IGameCodec
         IModGetter plugin, string folder, IWorkDropoff workDropoff, CancellationToken cancel,
         IFileSystem? fileSystem = null, ICreateStream? streamCreator = null) =>
         MutagenJsonConverter.Instance.Serialize(
-            (IGameModGetter)plugin, folder, extraMeta: null, workDropoff: workDropoff,
+            (IGameModGetter)plugin, folder, extraMeta: new SpriggitSource { PackageName = SpriggitPackage, Version = SpriggitVersion }, workDropoff: workDropoff,
             fileSystem: fileSystem, streamCreator: streamCreator, cancel: cancel);
 
     // Argument 0 is the folder, not a mod, so this call site emits no mixin and cannot collide (CS8785).
