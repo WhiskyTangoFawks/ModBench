@@ -17,8 +17,8 @@ export interface SourceModRepositories {
   /** Opens each source mod's repository in VS Code's git, once per notice: a reconcile settled, or a landed version
    *  in git. */
   registerRepositories: () => Promise<void>;
-  /** `Repository.status()` of the repository VS Code's git holds the plugin's source folder in, as the SCM panel's
-   *  Refresh button runs it. A plugin in no source mod, or in one git holds no repository for, is a silent no-op. */
+  /** Runs `Repository.status()`, as the SCM panel's Refresh does, on the repository VS Code's git holds the plugin's
+   *  source folder in; nothing where it holds none. */
   refreshSourceControlFor: (plugin: PluginAddress) => void;
 }
 

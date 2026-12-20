@@ -55,7 +55,7 @@ describe('sourceModRepositoriesOver', () => {
     expect(git.statusRuns('/source/ModB')).toBe(0);
   });
 
-  it('refreshes nothing for a plugin in a mod no longer listed as a source mod', async () => {
+  it('refreshes nothing for a plugin in a mod that was a source mod at registration and is not now', async () => {
     const git = hostGitOpening();
     const listed = new Set(['ModA', 'ModB', 'ModC']);
     const { repositories, outputChannel } = setup(git.host, { listedSourceMods: listed });
