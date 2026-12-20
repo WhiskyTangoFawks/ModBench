@@ -32,7 +32,7 @@ const modifiedLater = async (path: string): Promise<void> => {
   const later = new Date((await stat(path)).mtimeMs + laterEachTimeMs);
   await utimes(path, later, later);
 };
-const NOTES = new Set(['orderNotes', 'archiveListNotes', 'linkNotes', 'unheardChanges', 'unchangedFiles', 'contentsFound']);
+const NOTES = new Set(['orderNotes', 'archiveListNotes', 'linkNotes', 'unheardChanges', 'unchangedFiles', 'contentsFound', 'keptPaths']);
 const factsMoved = <R extends object>(landed: R, again: R): string[] => {
   const now = new Map(Object.entries(again));
   return Object.entries(landed).filter(([fact, held]) => !NOTES.has(fact) && now.get(fact) !== held).map(([fact]) => fact);
