@@ -1,59 +1,11 @@
-import * as vscode from 'vscode';
-import type { MEditClient, PluginMetadata } from '../client';
+import type * as vscode from 'vscode';
 import { errorMessage } from '../ports/errorMessage';
-import { pluginAddressKey, type PluginAddress } from '../wire/pluginAddress';
-import { answerOf } from '../wire/readFailed';
-
-function compiledPluginFoldersOf(
-  plugins: readonly Pick<PluginMetadata, 'name' | 'origin'>[],
-  { listedSourceMods, sourceDirs, modOfOrigin }: Pick<SourceModRepositoriesDeps, 'listedSourceMods' | 'sourceDirs' | 'modOfOrigin'>,
-): Map<string, string> {
-  const folders = new Map<string, string>();
-  for (const plugin of plugins) {
-    const mod = modOfOrigin(plugin.origin);
-    if (mod === undefined || !listedSourceMods().has(mod)) continue;
-    const folder = sourceDirs().get(mod);
-    if (folder !== undefined) folders.set(pluginAddressKey(plugin), folder);
-  }
-  return folders;
-}
-
-async function registerSourceModRepositories<T>(
-  openRepository: (sourceFolder: string) => Promise<T | null>,
-  sourceFolders: readonly string[],
-): Promise<Map<string, T | null>> {
-  const distinct = [...new Set(sourceFolders)];
-  const repositories = new Map<string, T | null>();
-  for (const folder of distinct) {
-    repositories.set(folder, await openRepository(folder));
-  }
-  return repositories;
-}
-
-function pluginRepositoriesOf<T>(
-  folders: ReadonlyMap<string, string>, folderRepositories: ReadonlyMap<string, T | null>,
-): Map<string, T | null> {
-  const byPlugin = new Map<string, T | null>();
-  for (const [plugin, folder] of folders) byPlugin.set(plugin, folderRepositories.get(folder) ?? null);
-  return byPlugin;
-}
-
-interface MinimalRepository {
-  status(): Thenable<unknown>;
-}
-// Deliberately not the full upstream `git.d.ts`, just the members called, so nothing here can
-// drift against an API this extension otherwise never touches. `openRepository` resolves `null`
-// for "declined to open".
-interface MinimalGitApi {
-  openRepository(uri: vscode.Uri): Thenable<MinimalRepository | null>;
-}
-interface GitExtensionExports {
-  getAPI(version: 1): MinimalGitApi;
-}
+import type { HostGit, HostGitApi } from '../ports/repository';
+import type { PluginAddress } from '../wire/pluginAddress';
 
 /** Where the source mod repositories come from and where a failure is told. */
-export interface SourceModRepositoriesDeps {
-  readonly client: Pick<MEditClient, 'getPlugins'>;
+export interface SourceModRepositoriesDeps<Folder> {
+  readonly hostGit: HostGit<Folder>;
   readonly outputChannel: Pick<vscode.LogOutputChannel, 'warn' | 'error'>;
   /** The Instance value's own facts this needs, read fresh at call time. */
   readonly modOfOrigin: (origin: string) => string | undefined;
@@ -62,49 +14,46 @@ export interface SourceModRepositoriesDeps {
 }
 
 export interface SourceModRepositories {
-  /** Registers each source mod's repository with `vscode.git`, once per notice: a reconcile
-   *  settled, or a landed version in git. */
+  /** Opens each source mod's repository in VS Code's git, once per notice: a reconcile settled, or a landed version
+   *  in git. */
   registerRepositories: () => Promise<void>;
-  /** `Repository.status()`, the same effect the SCM panel's Refresh button has, fired from the
-   *  edit rather than waiting on the native watcher. A plugin with no handle is a silent no-op; a
-   *  rejected `status()` is logged, never surfaced. */
+  /** `Repository.status()` of the repository VS Code's git holds the plugin's source folder in, as the SCM panel's
+   *  Refresh button runs it. A plugin in no source mod, or in one git holds no repository for, is a silent no-op. */
   refreshSourceControlFor: (plugin: PluginAddress) => void;
 }
 
-/** The session's source mod repositories by plugin, held here and refilled by each registration. */
-export function sourceModRepositoriesOver(deps: SourceModRepositoriesDeps): SourceModRepositories {
-  let byPlugin = new Map<string, MinimalRepository | null>();
+export function sourceModRepositoriesOver<Folder>(deps: SourceModRepositoriesDeps<Folder>): SourceModRepositories {
+  const { hostGit, outputChannel, modOfOrigin, listedSourceMods, sourceDirs } = deps;
+  // The git the latest registration to reach one reached.
+  let git: HostGitApi<Folder> | undefined;
+  const sourceFolderOf = (mod: string): string | undefined => (listedSourceMods().has(mod) ? sourceDirs().get(mod) : undefined);
 
-  // One `openRepository` per distinct source mod folder (ADR-0007). A logged no-op when `vscode.git` is
-  // unavailable: this only narrows the native UI, never blocks reading or editing.
-  async function registerHeld(): Promise<void> {
-    const { client, outputChannel } = deps;
+  // One `openRepository` per distinct source mod folder (ADR-0007). A logged no-op when `vscode.git` is unavailable:
+  // this only narrows the native UI, never blocks reading or editing.
+  async function registerRepositories(): Promise<void> {
     try {
-      const gitExtension = vscode.extensions.getExtension<GitExtensionExports>('vscode.git');
-      if (!gitExtension) {
+      const extension = hostGit.extension();
+      if (extension === undefined) {
         outputChannel.warn('[extension] vscode.git extension not found — source mods will not appear in Source Control');
         return;
       }
-      const exports = gitExtension.isActive ? gitExtension.exports : await gitExtension.activate();
-      const gitApi = exports.getAPI(1);
-
-      const plugins = answerOf(await client.getPlugins());
-      const folders = compiledPluginFoldersOf(plugins, deps);
-      const folderRepositories = await registerSourceModRepositories(
-        (folder) => Promise.resolve(gitApi.openRepository(vscode.Uri.file(folder))), [...folders.values()]);
-      byPlugin = pluginRepositoriesOf(folders, folderRepositories);
+      git = (await extension.activate()).getAPI(1);
+      const folders = new Set([...listedSourceMods()].flatMap((mod) => sourceFolderOf(mod) ?? []));
+      for (const folder of folders) await git.openRepository(hostGit.folderOf(folder));
     } catch (err) {
       outputChannel.error(`[extension] registering source mod repositories with vscode.git failed: ${errorMessage(err)}`);
     }
   }
 
   return {
-    registerRepositories: registerHeld,
+    registerRepositories,
     refreshSourceControlFor: (plugin) => {
-      const repo = byPlugin.get(pluginAddressKey(plugin));
-      if (!repo) return;
-      void repo.status().then(undefined, (err: unknown) => {
-        deps.outputChannel.error(`[extension] refreshing Source Control status for ${plugin.name} failed: ${errorMessage(err)}`);
+      const mod = modOfOrigin(plugin.origin);
+      const folder = mod === undefined ? undefined : sourceFolderOf(mod);
+      const repository = folder === undefined ? undefined : git?.getRepository(hostGit.folderOf(folder));
+      if (!repository) return;
+      void Promise.resolve(repository.status()).then(undefined, (err: unknown) => {
+        outputChannel.error(`[extension] refreshing Source Control status for ${plugin.name} failed: ${errorMessage(err)}`);
       });
     },
   };
