@@ -179,8 +179,6 @@ export const EVERYTHING_BELOW = '**';
 /** A folder's first level, as VS Code reads `*`. A bare `*` is plugins.txt's mark of an enabled plugin and mod order's
  *  mark of a skipped line, which the format scan keeps to those codecs. */
 export const FIRST_LEVEL = '{,?*}';
-/** The folder alone. */
-export const ITSELF = '{,}';
 
 export const instanceWatches = (instanceRoot: string): readonly WatchedFolder[] => [
   // A profile switch rewrites the settings and nothing else; a repository, and each file and folder a publisher keeps out,
@@ -194,15 +192,6 @@ export const instanceWatches = (instanceRoot: string): readonly WatchedFolder[] 
   { base: join(instanceRoot, GIT_DIR), pattern: '{config,index,HEAD}' },
   { base: join(instanceRoot, GIT_DIR, 'info'), pattern: 'exclude' },
 ];
-
-/** What a profile's folder holds that the instance reads: its mod order, its plugin order, and its settings and game INIs. */
-export const PROFILE_WATCH_PATTERN = `{${MODLIST_FILE_NAME},${PLUGINS_FILE_NAME},*.${anyCase('ini')}}`;
-
-/** A downloaded file and its metadata sit at the first level of the downloads folder. */
-export const DOWNLOADS_WATCH_GLOB = FIRST_LEVEL;
-
-/** Everything under the game folder's Data folder, the Data folder its base. */
-export const DATA_FOLDER_GLOB = EVERYTHING_BELOW;
 
 // A repository does not look inside an ignored folder, so each folder is let in, its content ignored, and the files let back.
 const heldInEachFolderOf = (folder: string, files: readonly string[]): string[] => [
@@ -361,7 +350,3 @@ export const PROFILE_INIS_PATTERN = `/${PROFILES}/*/*.${anyCase('ini')}`;
 
 /** Each mod's metadata file as git's attributes match it. */
 export const MOD_META_FILES_PATTERN = `/${MODS}/*/${anyCase(MOD_META_FILE_NAME)}`;
-
-/** The archives at the root of the Data folder and the files of its strings folder, the Data folder its base. */
-export const dataFolderArchivesGlob = (archiveExtension: string, stringsFolder: string): string =>
-  `{*${anyCase(archiveExtension)},${anyCase(stringsFolder)}/*}`;

@@ -1,12 +1,12 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi, beforeAll, afterAll } from 'vitest';
-import { chmod, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { appendFile, chmod, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { watchers, fakeVscodeModule, hearsItsOwnFolder, type FakeWatcher } from '../../test/support/fakeVscodeWatcher';
 import { eventually, writtenAndHeard } from '../../test/support/eventually';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, matchesGlob, relative as relativeFrom, sep, relative } from 'node:path';
-import { type InstanceAdapter } from '../instanceAdapter';
+import { CHECK_THE_DISK, type InstanceAdapter } from '../instanceAdapter';
 import { watcherExcluding } from '../../test/support/watcherExclusion';
 import { steamIn, steamPrefixIn } from './steamOnDisk';
 import { adapterOver } from '../../test/support/adapterOver';
@@ -56,17 +56,15 @@ describe('the MO2 Instance adapter', () => {
     };
     const recursive = (pattern: string): boolean => pattern.includes('**') || pattern.includes('/');
 
-    it('watches the whole of nothing in the instance but the mods, Overwrite and the source folders, and each profile for its files', async () => {
+    it('watches the whole of nothing in the instance but the mods, Overwrite and the source folders', async () => {
       const watched = adapterOver(root);
       watched.subscribe(() => undefined);
       await watched.reading();
 
       const wholeBelow = live().filter((w) => recursive(w.pattern)).map((w) => relativeFrom(root, w.base).split(sep).join('/'));
-      const patternsUnder = (folder: string): string[] => live().filter((w) => dirname(w.base) === join(root, folder)).map((w) => w.pattern);
 
       expect(wholeBelow.sort()).toEqual(['mods', 'overwrite', 'source']);
-      expect(patternsUnder('mods')).toEqual([]);
-      expect(patternsUnder('profiles')).toEqual(['{modlist.txt,plugins.txt,*.[iI][nN][iI]}', '{modlist.txt,plugins.txt,*.[iI][nN][iI]}']);
+      expect(live().filter((w) => dirname(w.base) === join(root, 'mods'))).toEqual([]);
     });
 
     describe('where the user excludes folders from VS Code\'s watch (files.watcherExclude)', () => {
@@ -94,12 +92,11 @@ describe('the MO2 Instance adapter', () => {
         expect(live().filter((w) => !relativeFrom(join(root, 'mods'), w.base).startsWith('..') && w.base !== join(root, 'mods'))).toEqual([]);
       });
 
-      it('names the topmost excluded folder below a mod and watches it to its first level, the mods held whole', async () => {
+      it('names the topmost excluded folder below a mod, the mods held whole', async () => {
         const watched = await listedWith({ '**/textures/**': true });
 
         expect(await named(watched)).toEqual([{ folder: 'mods/Harder VATS/textures', reason: EXCLUDED }]);
         expect(wholeBelow()).toEqual(['mods', 'overwrite', 'source']);
-        expect(firstLevelOf('mods/Harder VATS/textures')).toBe(1);
       });
 
       it('names a mod the user excluded alone, and Overwrite where Overwrite is excluded, once each, watching Overwrite\'s first level once', async () => {
@@ -139,24 +136,6 @@ describe('the MO2 Instance adapter', () => {
         }
       });
 
-      it.each([
-        ['Strings/Fallout4_en.STRINGS', true],
-        ['Textures/a.dds', false],
-      ])('follows the strings files of a Data folder the user excluded, in any case, once read: %s heard %s', async (name, heard) => {
-        const game = await mkdtemp(join(tmpdir(), 'mo2-instance-watch-excluded-strings-'));
-        try {
-          await mkdir(join(game, 'Data', 'Strings'), { recursive: true });
-          const watched = adapterOver(root, { gameFolderSettingValue: game, watcherExclude: watcherExcluding({ '**/Data/**': true }) });
-          watched.subscribe(() => undefined);
-
-          await watched.reading();
-
-          expect(fire(join(game, 'Data'), name)).toBe(heard);
-        } finally {
-          await rm(game, { recursive: true, force: true });
-        }
-      });
-
       it('names the folder holding files the user excluded, with the pattern, once for each pattern however many mods hold them', async () => {
         await writeFile(join(root, 'mods', 'Patch Mod', 'b.dds'), '');
         const watched = await listedWith({ '**/*.dds': true });
@@ -190,15 +169,13 @@ describe('the MO2 Instance adapter', () => {
         expect([...watching, await named(watched)]).toEqual([['mods', 'overwrite', 'source'], 0, []]);
       });
 
-      it('stops watching an excluded folder a later listing does not hold', async () => {
+      it('stops naming an excluded folder a later listing does not hold', async () => {
         const watched = await listedWith({ '**/textures/**': true });
         await watched.reading();
-        const textures = join(root, 'mods', 'Harder VATS', 'textures');
-        const watching = live().find((w) => w.base === textures);
 
-        await rm(textures, { recursive: true });
+        await rm(join(root, 'mods', 'Harder VATS', 'textures'), { recursive: true });
 
-        expect([await named(watched), watching?.disposed]).toEqual([[], true]);
+        expect(await named(watched)).toEqual([]);
       });
     });
 
@@ -268,13 +245,9 @@ describe('the MO2 Instance adapter', () => {
     });
 
     it.each([
-      ['a profile\'s mod order', 'profiles/Default/modlist.txt', 1],
-      ['another profile\'s plugin order', 'profiles/Secondary/plugins.txt', 1],
       ['the settings', 'ModOrganizer.ini', 1],
-      ['a profile made', 'profiles/Third', 1],
       ['a mod\'s source', 'source/Harder VATS/plugin-source/Harder VATS.esp/a.json', 1],
       ['a file in overwrite', 'overwrite/F4SE/Plugins/x.ini', 1],
-      ['a profile\'s INI, in any case', 'profiles/Default/fallout4.INI', 1],
       ['no other file of a profile', 'profiles/Default/other.txt', 0],
       ['a file deeper in a mod', 'mods/Harder VATS/Textures/a.dds', 1],
       ['the record index folder', 'modbench', 1],
@@ -563,25 +536,6 @@ describe('the MO2 Instance adapter', () => {
       }
     });
 
-    it.each([
-      ['Fallout4.exe', true],
-      ['F4SE_Loader.EXE', true],
-      ['Fallout4Launcher.exe', false],
-    ])('follows the game\'s program and its script extender\'s loader at the game folder\'s root, in any case: %s heard %s', async (name, heard) => {
-      const game = await mkdtemp(join(tmpdir(), 'mo2-instance-watch-programs-'));
-      try {
-        await mkdir(join(game, 'Data'));
-        const watched = adapterOver(root, { gameFolderSettingValue: game });
-        watched.subscribe(() => undefined);
-
-        await watched.gameFolder();
-
-        expect(fire(game, name)).toBe(heard);
-      } finally {
-        await rm(game, { recursive: true, force: true });
-      }
-    });
-
     describe('the game folder a reading kept, which no follow watches for itself', () => {
       let base: string;
       beforeEach(async () => {
@@ -670,25 +624,72 @@ describe('the MO2 Instance adapter', () => {
       }
     });
 
-    it('follows the game\'s INIs in the My Games folder, in any case, while the profile keeps none of its own', async () => {
-      const base = await mkdtemp(join(tmpdir(), 'mo2-instance-watch-my-games-'));
+    it('hears an INI a profile that keeps its own gains, in any case', async () => {
+      const game = await mkdtemp(join(tmpdir(), 'mo2-instance-watch-profile-inis-'));
       try {
-        const documents = join(steamPrefixIn(base), 'drive_c', 'users', 'steamuser', 'Documents');
-        const myGames = join(documents, 'My Games', 'Fallout4');
-        await mkdir(myGames, { recursive: true });
-        await mkdir(join(base, 'game', 'Data'), { recursive: true });
-        const watched = adapterOver(root, {
-          gameFolderSettingValue: join(base, 'game'), machine: { ...await steamIn(base), documentsFolder: () => Promise.resolve(documents) },
-        });
+        await mkdir(join(game, 'Data'));
+        await writeFile(join(root, 'profiles', 'Default', 'settings.ini'), '[General]\nLocalSettings=true\n');
+        const watched = adapterOver(root, { gameFolderSettingValue: game });
         watched.subscribe(() => undefined);
 
         await watched.reading();
 
-        expect(fire(myGames, 'FALLOUT4CUSTOM.ini')).toBe(true);
-        expect(fire(myGames, 'Fallout4Prefs.ini')).toBe(false);
+        expect(fire(join(root, 'profiles', 'Default'), 'fallout4custom.INI')).toBe(true);
       } finally {
-        await rm(base, { recursive: true, force: true });
+        await rm(game, { recursive: true, force: true });
       }
+    });
+
+    describe('an outside change to what a reading kept', () => {
+      let base: string;
+      let game: string;
+      let documents: string;
+      let myGames: string;
+      beforeEach(async () => {
+        base = await mkdtemp(join(tmpdir(), 'mo2-instance-watch-kept-'));
+        game = join(base, 'game');
+        documents = join(steamPrefixIn(base), 'drive_c', 'users', 'steamuser', 'Documents');
+        myGames = join(documents, 'My Games', 'Fallout4');
+        await mkdir(join(game, 'Data'), { recursive: true });
+        await mkdir(myGames, { recursive: true });
+        await Promise.all([join(game, 'Fallout4.ccc'), join(game, 'Fallout4_Default.ini'), join(myGames, 'Fallout4.ini')].map((file) => writeFile(file, '')));
+        // Each stamp is settled, so a reading trusts what it kept until an event names it.
+        vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 3_600_000 });
+      });
+      afterEach(async () => {
+        vi.useRealTimers();
+        await rm(base, { recursive: true, force: true });
+      });
+      const appended = async (path: string): Promise<string> => {
+        await appendFile(path, '\n');
+        return path;
+      };
+
+      it.each<[string, () => Promise<string>]>([
+        ['a mod\'s plugin', () => appended(join(root, 'mods', 'Harder VATS', 'added.esp'))],
+        ['a profile\'s mod order', () => appended(join(root, DEFAULT_MODLIST))],
+        ['a profile\'s plugin order', () => appended(join(root, 'profiles', 'Default', 'plugins.txt'))],
+        ['a profile made', async () => { await mkdir(join(root, 'profiles', 'Added')); return join(root, 'profiles', 'Added'); }],
+        ['a downloaded file', () => appended(join(root, 'downloads', 'added.7z'))],
+        ['the Creation Club list', () => appended(join(game, 'Fallout4.ccc'))],
+        ['the default INI', () => appended(join(game, 'Fallout4_Default.ini'))],
+        ['the game\'s program', () => appended(join(game, 'Fallout4.exe'))],
+        ['the script extender\'s loader', () => appended(join(game, 'f4se_loader.exe'))],
+        ['an archive in Data', () => appended(join(game, 'Data', 'added.ba2'))],
+        ['a My Games INI', () => appended(join(myGames, 'Fallout4.ini'))],
+        ['a My Games INI made', () => appended(join(myGames, 'Fallout4Custom.ini'))],
+      ])('is named by an event, so a check of the disk finds it heard: %s', async (_what, change) => {
+        const heard: (string | undefined)[] = [];
+        const watched = adapterOver(root, { gameFolderSettingValue: game, machine: { ...await steamIn(base), documentsFolder: () => Promise.resolve(documents) } });
+        watched.subscribe((path) => { heard.push(path); });
+        await watched.reading();
+
+        const changed = await change();
+        fire(dirname(changed), basename(changed));
+        await watched.reading({ named: heard.filter((path) => path !== undefined), disk: false });
+
+        expect((await watched.reading(CHECK_THE_DISK)).unheardChanges).toEqual([]);
+      });
     });
 
     it('follows no game folder when none is found', async () => {

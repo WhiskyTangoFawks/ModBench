@@ -7,12 +7,13 @@ import { dataFolderOf } from '../gameFolder/dataFolder';
 import { ignoreSkippedLink, listDirByStamp, listEntries, parsedBy, readOrAbsent, readOrReason, type ResolvedEntry } from '../files';
 import { listOwnEntries, type IgnoredLink } from '../gameFolder/ownEntries';
 import { archiveKeysIn, archivesListedIn } from '../gameFolder/gameIni';
-import { anyCase, fileInFolder, type DataFolderArchives } from '../instanceAdapter';
-import { dataFolderArchivesGlob, profileDir, profileSettingsFile } from './layout';
+import { fileInFolder, type DataFolderArchives } from '../instanceAdapter';
+import { profileDir, profileSettingsFile } from './layout';
 import type { ArchiveReads } from '../instanceReading';
 import type { Mo2Context } from './mo2Context';
 
-const listAnyEntries = (folder: string): Promise<ResolvedEntry[]> => listEntries(folder, ignoreSkippedLink);
+// Kept, so the INI a folder gains is heard.
+const listAnyEntries = (folder: string): Promise<ResolvedEntry[]> => listEntries(folder, ignoreSkippedLink, listDirByStamp);
 
 /** The file in `folder` spelled as `name` first, then one Windows takes for it. */
 export async function fileNamedIn(
@@ -46,24 +47,14 @@ async function listGameFolderArchives(dataFolder: string, gameRelease: string | 
 }
 
 async function gameInisFolder(
-  { folders, resolveMyGames, watch }: Mo2Context, profile: string, release: string, gameRoot: string, lists: ArchiveLists,
+  { folders, resolveMyGames }: Mo2Context, profile: string, release: string, gameRoot: string, lists: ArchiveLists,
 ): Promise<{ folder: string | undefined; notes: string[] }> {
   const { profiles } = await folders();
   const keepsOwn = await readOrAbsent(() => keepsOwnAt(profileSettingsFile(profiles, profile)), false);
-  if (keepsOwn) {
-    watch.follow('editionMarkers', [], '');
-    watch.follow('myGamesInis', [], '');
-    return { folder: profileDir(profiles, profile), notes: [] };
-  }
-  const markers = (lists.editionFolders ?? []).map(({ marker }) => anyCase(marker));
-  watch.follow('editionMarkers', markers.length > 0 ? [gameRoot] : [], `{${markers.join(',')}}`);
+  if (keepsOwn) return { folder: profileDir(profiles, profile), notes: [] };
   const gameFolderFiles = (await readOrAbsent(() => listDirByStamp(gameRoot), [])).map(({ name }) => name);
   const myGames = await resolveMyGames(release, myGamesFolderOf(lists, gameFolderFiles));
-  if (myGames.kind === 'found') {
-    watch.follow('myGamesInis', [myGames.folder], `{${lists.userInis.map(anyCase).join(',')}}`);
-    return { folder: myGames.folder, notes: [] };
-  }
-  watch.follow('myGamesInis', [], '');
+  if (myGames.kind === 'found') return { folder: myGames.folder, notes: [] };
   return {
     folder: undefined,
     notes: [`The profile ${profile} keeps no game INIs of its own, and the game's were not found: the archives listed are its default INI's. Looked at ${myGames.looked.join('; ')}.`],
@@ -71,17 +62,10 @@ async function gameInisFolder(
 }
 
 export function mo2Archives(context: Mo2Context): ArchiveReads {
-  const { watch } = context;
   return {
     async archiveList(profile, gameFolder, gameRelease, ignoredLink) {
       const lists = archiveListsOf(gameRelease);
-      if (gameFolder.kind !== 'found' || gameRelease === undefined || lists === undefined) {
-        watch.follow('defaultIni', [], '');
-        watch.follow('editionMarkers', [], '');
-        watch.follow('myGamesInis', [], '');
-        return { archives: [], notes: [] };
-      }
-      watch.follow('defaultIni', [gameFolder.root], anyCase(lists.defaultIni));
+      if (gameFolder.kind !== 'found' || gameRelease === undefined || lists === undefined) return { archives: [], notes: [] };
       const { folder, notes } = await gameInisFolder(context, profile, gameRelease, gameFolder.root, lists);
       const own = folder === undefined ? [] : lists.userInis.map((name) => fileNamedIn(folder, name, listAnyEntries));
       const files = await Promise.all([fileNamedIn(gameFolder.root, lists.defaultIni, (root) => listOwnEntries(root, ignoredLink)), ...own]);
@@ -89,9 +73,7 @@ export function mo2Archives(context: Mo2Context): ArchiveReads {
     },
 
     gameFolderArchives(gameFolder, gameRelease, ignoredLink) {
-      const rule = pluginCompanionRule(gameRelease);
       const dataFolder = dataFolderOf(gameFolder);
-      watch.follow('gameFolderArchives', rule && dataFolder !== undefined ? [dataFolder] : [], rule ? dataFolderArchivesGlob(rule.archiveExtension, rule.stringsFolder) : '');
       return dataFolder === undefined ? Promise.resolve({ kind: 'unresolved' }) : listGameFolderArchives(dataFolder, gameRelease, ignoredLink);
     },
   };
