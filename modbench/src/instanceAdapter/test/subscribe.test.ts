@@ -503,7 +503,7 @@ describe('the MO2 Instance adapter', () => {
       });
     });
 
-    it('follows the downloads folder the last read of the settings resolved, signalling with no path when it moves and not on the next read, not the one where the instance began, so a downloaded file landing in the folder the settings name now is heard', async () => {
+    it('follows the downloads folder the last read of the settings resolved, naming it when it moves and not on the next read, not the one where the instance began, so a downloaded file landing in the folder the settings name now is heard', async () => {
       let heard: (string | undefined)[] = [];
       const watched = adapterOver(root);
       watched.subscribe((path) => { heard.push(path); });
@@ -515,7 +515,7 @@ describe('the MO2 Instance adapter', () => {
       await watched.reading();
       const signalled = [...heard];
       await watched.reading();
-      expect([new Set(signalled), heard]).toEqual([new Set([undefined]), signalled]);
+      expect([new Set(signalled), heard]).toEqual([new Set([join(root, 'Elsewhere')]), signalled]);
 
       expect(fire(join(root, 'downloads'), 'old.7z')).toBe(false);
       expect(fire(join(root, 'Elsewhere'), 'new.7z')).toBe(true);
@@ -573,6 +573,19 @@ describe('the MO2 Instance adapter', () => {
 
         expect(watching.map(({ disposed }) => disposed)).toEqual([true]);
       });
+    });
+
+    it('names the folder of the profile switched to as its watch is armed, with no check of the disk', async () => {
+      const heard: (string | undefined)[] = [];
+      const watched = adapterOver(root);
+      watched.subscribe((path) => { heard.push(path); });
+      await watched.reading();
+      heard.length = 0;
+      await writeFile(join(root, INI), (await text(root, INI)).replace('selected_profile=@ByteArray(Default)', 'selected_profile=@ByteArray(Secondary)'));
+
+      await watched.reading({ named: [join(root, INI)], disk: false });
+
+      expect([heard.includes(undefined), heard]).toEqual([false, expect.arrayContaining([join(root, 'profiles', 'Secondary')])]);
     });
 
     describe('the Creation Club list the game gets, so a changed list does not wait for the next focus', () => {

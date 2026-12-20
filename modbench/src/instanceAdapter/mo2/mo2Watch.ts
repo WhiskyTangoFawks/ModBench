@@ -7,7 +7,7 @@ import { heldFolderWatchFor, type HeldFolderWatch } from '../heldFolders';
 import { watchFiles } from '../watchFiles';
 import type { ChangeListener, Subscription, UnwatchedFolder, WatcherExclude } from '../instanceAdapter';
 import { exclusionOf } from '../watcherExclusion';
-import { followedFolders } from './followedFolders';
+import { followedFolders, type FollowedFolder } from './followedFolders';
 import { keptCoverage } from './keptCoverage';
 import { distinct, EXCLUDED, listedExclusions } from './listedExclusions';
 import { EVERYTHING_BELOW, FIRST_LEVEL, instanceWatches, sourceRootDir } from './layout';
@@ -38,7 +38,8 @@ export interface Mo2Watch {
   followDataFolder(dataFolder: string | undefined): void;
   /** The files a read of `key` listed, in place of what it listed before; `undefined` once it lists none. */
   listed(key: string, files: readonly string[] | undefined): void;
-  /** Watches what each path key the latest reading kept needs and no other watch hears, in place of what it covered before. */
+  /** Watches what each path key the latest reading kept needs and no other watch hears, in place of what it covered before.
+   *  A watch newly armed names its base, for a change it missed while arming. */
   cover(kept: ReadonlySet<string>): void;
   unwatchedFolders(): UnwatchedFolder[];
 }
@@ -76,17 +77,19 @@ export function mo2Watch(
     const heard = reached(base, glob);
     return watchFiles(base, heard, onChangeFor(base), heldFor(base, heard));
   };
-  const foldersDeps = { watch, armed: () => listeners.size > 0, checkDue, forget: (base: string, glob: string) => { held.delete(heldKey(base, glob)); } };
-  const followed = followedFolders(foldersDeps);
+  const foldersDeps = { watch, armed: () => listeners.size > 0, forget: (base: string, glob: string) => { held.delete(heldKey(base, glob)); } };
+  // A file below one that subscribers judge by its path, such as a plugin, is told to them only by a check of the disk.
+  const followed = followedFolders({ ...foldersDeps, armedAnew: checkDue });
   // A walk keeps each folder below these bases, and one watch of everything below hears them all where the cover would watch each.
-  const followWhole = (what: string, bases: readonly string[]): void => { followed.follow(what, new Map(bases.map((base) => [base, EVERYTHING_BELOW]))); };
-  const covered = followedFolders(foldersDeps);
+  const followWhole = (what: FollowedFolder, bases: readonly string[]): void => { followed.follow(what, new Map(bases.map((base) => [base, EVERYTHING_BELOW]))); };
+  // What derives from a kept path is the reading, which a change naming the path's folder reads again (ADR-0029).
+  const covered = followedFolders({ ...foldersDeps, armedAnew: (bases) => { for (const base of bases) changed(base); } });
   const coverage = keptCoverage();
   let coveredUnwatched: UnwatchedFolder[] = [];
 
   const watchedBases = (): string[] => [
     ...instanceWatches(instanceRoot).map(({ base }) => base),
-    ...instanceFolders === undefined ? [] : [instanceFolders.mods, instanceFolders.profiles, instanceFolders.overwrite],
+    ...instanceFolders === undefined ? [] : [instanceFolders.mods, instanceFolders.overwrite],
   ];
   const listings = listedExclusions(() => excluding, watchedBases);
 

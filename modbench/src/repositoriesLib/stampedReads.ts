@@ -64,9 +64,8 @@ interface Trusting {
 }
 const trusting = new AsyncLocalStorage<Trusting>();
 
-/** A reader of `path`, read again once its stamp changed. Inside a trusted read what it kept, settled or absent, stands until
- *  a change names the path or the disk is checked. `lists`: it answers a folder's listing, kept as the folder's key and a
- *  separator. `comparesText`: it answers content, noted as found. */
+/** A reader of `path`, read again on a changed stamp; inside a trusted read, kept until a change names it or the disk is
+ *  checked. `lists`: a listing, kept as its folder and a separator. `comparesText`: content, noted found. */
 export function keptTrusted<T>(
   stampOf: (path: string) => Promise<FileStamp>, read: (path: string) => Promise<T>, kept = new Map<string, Kept<T>>(), lists = false, comparesText = false,
 ): (path: string) => Promise<T> {
@@ -89,9 +88,8 @@ export function handKept<T>(kept: Map<string, Kept<T>>, path: string, value: T, 
 }
 
 
-/** A reader of what no stamp of `path` covers, read once inside `readTrustingKept` or `trustingKept` until a change names
- *  `path`, or the path `alsoNamedBy` gives for the answer, or the disk is checked, and each time outside them. A `path`
- *  that is not absolute keys an answer no path holds. */
+/** A reader of what no stamp covers. Inside `readTrustingKept` or `trustingKept` it reads once, until a change names `path`
+ *  or the path `alsoNamedBy` gives, or the disk is checked. A relative `path` keys an answer no path holds. */
 export function keptUntilNamed<T, Given = void>(
   read: (path: string, given: Given) => Promise<T>, alsoNamedBy?: (value: T) => string | undefined,
 ): (path: string, given: Given) => Promise<T> {
@@ -153,9 +151,8 @@ async function forgetChanged<T>(
   return changed.flat();
 }
 
-/** Forgets each kept answer that `named` touches, or any when `disk`, that may have changed, then runs `read` trusting the
- *  rest. Answers its answer, each changed path `named` missed, the contents it found, those `before` holds the same, and
- *  each path it kept, read anew or not, as it was first read. */
+/** Forgets what `named` touches, or all when `disk`, that may have changed, then runs `read` trusting the rest. Answers
+ *  `answer`, each changed path `named` missed, the contents found, those `before` holds the same, and each path kept, as read. */
 export async function readTrustingKept<T>(
   named: readonly string[], disk: boolean, read: () => Promise<T>, before?: ReadonlyMap<string, unknown>,
 ): Promise<{ answer: T; unheard: string[]; found: ReadonlyMap<string, unknown>; unchanged: ReadonlySet<string>; keptPaths: ReadonlySet<string> }> {

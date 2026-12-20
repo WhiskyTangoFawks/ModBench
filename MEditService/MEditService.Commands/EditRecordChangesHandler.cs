@@ -48,9 +48,8 @@ public sealed class EditRecordChangesHandler
             copiesUnread);
     }
 
-    /// <summary>The edit, its changes left in <paramref name="sessions"/> for a caller that writes them, before anything
-    /// is written. A FormKey change carries every plugin source naming the record (ADR-0028), and leaves behind the copies
-    /// in active plugins with no plugin source.</summary>
+    /// <summary>The edit, its changes left unwritten in <paramref name="sessions"/>. A FormKey change carries every plugin
+    /// source naming the record (ADR-0028), and leaves behind the copies in active plugins with no plugin source.</summary>
     internal EditedRecord Edited(
         PluginAddress plugin, string formKey, RecordEditEnvelope envelope, WriteSessions sessions, CancellationToken cancel)
     {

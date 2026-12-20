@@ -201,7 +201,8 @@ internal sealed class ConflictClassifier(ILogger logger)
         var cellStates = ctx.StatesOf is { } statesOf && !ignoredInConflicts && !noWinner
             ? statesOf(compared, templatedColumns, same)
             : new Dictionary<string, ConflictThis>();
-        // A row that takes no part states its master's cell too (editor-conflicts.md, Cells).
+        // Here alone, every row of a comparison of one record's copies states its master's cell where
+        // that holds a value (editor-conflicts.md, Cells).
         if (!ctx.Compares && values.GetValueOrDefault(ctx.MasterColumn) is not null)
             cellStates[ctx.MasterColumn] = ctx.ComparedOrder.Count == 1 ? ConflictThis.OnlyOne : ConflictThis.Master;
 

@@ -7,7 +7,7 @@ import { pathKey } from '../repositoriesLib/stampedReads';
 import { ignoreSkippedLink, readTrustingKept, trustingKept, type SkippedLink } from './files';
 import {
   CHECK_THE_DISK, filesWinningFirst, type Reread, type DataFolderArchives, type DataFolderFiles, type DataFolderPlugins, type DownloadedFiles, type EntryRef, type FileOrigin, type GameFolder,
-  type InstanceReading, type ManagerNames, type ManagerRunning, type ModFolders, type ModMeta, type ModlistEntry, type OriginFiles, type PluginEntry, type PluginsProvided,
+  type ManagerNames, type ManagerRunning, type ModFolders, type ModMeta, type ModlistEntry, type OriginFiles, type PluginEntry, type PluginsProvided,
   type SortingRuleFiles, type UnwatchedFolder,
 } from './instanceAdapter';
 import { groupModOrder } from './modGroups';
@@ -121,16 +121,16 @@ async function folderMetaOf(
 
 /** The instance whole, every fact against the one read of the settings, so a profile switch
  *  mid-read cannot mix one profile's mod order with another's plugin order. */
-export async function readInstance(source: ReadingSource, { named, disk }: Reread = CHECK_THE_DISK, landed?: InstanceReading): Promise<ManagerReading> {
+export async function readInstance(source: ReadingSource, { named, disk }: Reread = CHECK_THE_DISK, landed?: ManagerReading): Promise<ManagerReading> {
   const { answer, unheard, found, unchanged, keptPaths } = await readTrustingKept(named, disk, () => readWhole(source, landed), landed?.contentsFound);
   return {
-    ...answer, unwatchedFolders: unwatchedFoldersAsLanded(source.watchKept(keptPaths), landed?.unwatchedFolders), unheardChanges: unheard, unchangedFiles: named.filter((path) => unchanged.has(pathKey(path))), contentsFound: found, trustingKept, keptPaths,
+    ...answer, unwatchedFolders: unwatchedFoldersAsLanded(source.watchKept(keptPaths), landed?.unwatchedFolders), unheardChanges: unheard, unchangedFiles: named.filter((path) => unchanged.has(pathKey(path))), contentsFound: found, trustingKept,
   };
 }
 
 async function readWhole(
-  source: ReadingSource, landed: InstanceReading | undefined,
-): Promise<Omit<ManagerReading, 'unwatchedFolders' | 'unheardChanges' | 'unchangedFiles' | 'contentsFound' | 'trustingKept' | 'keptPaths'>> {
+  source: ReadingSource, landed: ManagerReading | undefined,
+): Promise<Omit<ManagerReading, 'unwatchedFolders' | 'unheardChanges' | 'unchangedFiles' | 'contentsFound' | 'trustingKept'>> {
   const settings = await source.settings();
   const { profile, gameName, gameRelease } = settings;
   const skippedLinks = new Map<string, string>();
