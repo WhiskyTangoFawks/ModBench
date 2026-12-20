@@ -438,7 +438,7 @@ internal static class RecordEndpoints
     {
         if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.NewName))
             return EndpointMapping.BadRequest("The script's name and its new name are required.");
-        return EndpointMapping.Ok(rename.Changes(request.Name, request.NewName, cancel));
+        return EndpointMapping.Answered(rename.Changes(request.Name, request.NewName, cancel), Results.Ok);
     }
 
     private static RecordEditEnvelope EnvelopeOf(RecordEditRequest edit) => new(edit.Op, edit.Path ?? [], edit.EditedValue);
