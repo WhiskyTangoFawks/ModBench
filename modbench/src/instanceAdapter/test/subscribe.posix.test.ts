@@ -81,6 +81,7 @@ describe('(VS Code\'s recursive watcher misses them only on Linux) the watch of 
     adapter = adapterOver(root);
     listen();
     await adapter.reading();
+    heard = [];
   });
 
   afterEach(async () => {

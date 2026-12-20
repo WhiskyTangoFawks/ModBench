@@ -22,14 +22,12 @@ public sealed class EditRecordHandler
         ILogger<EditRecordHandler> logger) =>
         (_changes, _source, _unsaved, _loadOrder, _held, _logger) = (changes, source, unsaved, loadOrder, held, logger);
 
-    /// <summary><paramref name="copiesWithNoPluginSource"/> as <see cref="EditRecordChangesHandler.Changes"/> takes them. Answers
-    /// once the record index holds the edit.</summary>
+    /// <summary>Answers once the record index holds the edit.</summary>
     public async Task<Answer<RecordEdited, RecordEditRefused>> Edit(
-        PluginAddress plugin, string formKey, RecordEditEnvelope envelope, Func<Answer<RecordAt[], string>> copiesWithNoPluginSource,
-        CancellationToken cancel)
+        PluginAddress plugin, string formKey, RecordEditEnvelope envelope, CancellationToken cancel)
     {
         var sessions = new WriteSessions(_source, _unsaved.Current);
-        var edited = _changes.Edited(plugin, formKey, envelope, copiesWithNoPluginSource, sessions);
+        var edited = _changes.Edited(plugin, formKey, envelope, sessions, cancel);
         var written = await sessions.Handed(edited.Outcome, $"Could not write the edit of {formKey}", _loadOrder, _held, _logger, cancel)
             .ConfigureAwait(false);
         return written.Applied

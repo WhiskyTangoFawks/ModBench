@@ -17,7 +17,7 @@ import { loadedWithNoLineOf } from '../tables/gamePaths';
 import { originsWinningFirst } from '../symbolNames/symbolNames';
 import { ignoreLink, type IgnoredLink } from './gameFolder/ownEntries';
 import { programVersions } from './gameFolder/programVersions';
-import { steadied } from './steadyReading';
+import { steadied, unwatchedFoldersAsLanded } from './steadyReading';
 
 export interface ArchiveReads {
   /** The archives the game's INIs list, in load order, a key's last value winning. `notes` says what
@@ -70,7 +70,8 @@ export interface ReadingSource extends ArchiveReads {
   sortingRuleFiles(): Promise<SortingRuleFiles>;
   holdsRepository(): Promise<boolean>;
   repositorySetUp(): Promise<boolean>;
-  unwatchedFolders(): UnwatchedFolder[];
+  /** Watches each path key the reading kept, and answers each folder the watch does not reach. */
+  watchKept(kept: ReadonlySet<string>): UnwatchedFolder[];
   managerRunning(): Promise<ManagerRunning>;
 }
 
@@ -121,15 +122,15 @@ async function folderMetaOf(
 /** The instance whole, every fact against the one read of the settings, so a profile switch
  *  mid-read cannot mix one profile's mod order with another's plugin order. */
 export async function readInstance(source: ReadingSource, { named, disk }: Reread = CHECK_THE_DISK, landed?: ManagerReading): Promise<ManagerReading> {
-  const { answer, unheard, found, unchanged } = await readTrustingKept(named, disk, () => readWhole(source, landed), landed?.contentsFound);
+  const { answer, unheard, found, unchanged, keptPaths } = await readTrustingKept(named, disk, () => readWhole(source, landed), landed?.contentsFound);
   return {
-    ...answer, unheardChanges: unheard, unchangedFiles: named.filter((path) => unchanged.has(pathKey(path))), contentsFound: found, trustingKept,
+    ...answer, unwatchedFolders: unwatchedFoldersAsLanded(source.watchKept(keptPaths), landed?.unwatchedFolders), unheardChanges: unheard, unchangedFiles: named.filter((path) => unchanged.has(pathKey(path))), contentsFound: found, trustingKept,
   };
 }
 
 async function readWhole(
   source: ReadingSource, landed: ManagerReading | undefined,
-): Promise<Omit<ManagerReading, 'unheardChanges' | 'unchangedFiles' | 'contentsFound' | 'trustingKept'>> {
+): Promise<Omit<ManagerReading, 'unwatchedFolders' | 'unheardChanges' | 'unchangedFiles' | 'contentsFound' | 'trustingKept'>> {
   const settings = await source.settings();
   const { profile, gameName, gameRelease } = settings;
   const skippedLinks = new Map<string, string>();
@@ -171,7 +172,7 @@ async function readWhole(
   const pluginOrder = pluginOrderOf(pluginsListed);
   const steady = steadied({
     ...game, archiveList: game.archiveList.archives, mods: mods.kept, pluginOrder: pluginOrder.kept, downloadedFiles, profiles: [...modOrderFiles.keys()], modOrderFiles, modFolders, sourceModFolders,
-    sortingRuleFiles, unwatchedFolders: source.unwatchedFolders(), managerRunning, modFiles, runtimeOutput, folderMeta,
+    sortingRuleFiles, managerRunning, modFiles, runtimeOutput, folderMeta,
   }, landed);
   return {
     profile, gameName, gameRelease, ...steady, modGroups: steady.mods === landed?.mods ? landed.modGroups : groupModOrder(steady.mods),

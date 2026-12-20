@@ -12,6 +12,8 @@ export interface HostGitRepository<Folder> {
 
 export interface HostGitApi<Folder> {
   init(folder: Folder): PromiseLike<unknown>;
+  /** null where git declines to open one at `folder`. */
+  openRepository(folder: Folder): PromiseLike<HostGitRepository<Folder> | null>;
   getRepository(folder: Folder): HostGitRepository<Folder> | null;
   readonly onDidOpenRepository: HostEvent<HostGitRepository<Folder>>;
   readonly onDidCloseRepository: HostEvent<HostGitRepository<Folder>>;

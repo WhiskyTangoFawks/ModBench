@@ -1,5 +1,6 @@
 import { dirname, sep } from 'node:path';
 import picomatch from 'picomatch';
+import { pathKey } from '../repositoriesLib/stampedReads';
 
 const compiled = new Map<string, (path: string) => boolean>();
 
@@ -12,13 +13,20 @@ const matcherOf = (pattern: string): ((path: string) => boolean) => {
   return matcher;
 };
 
+const watchMatchers = new Map<string, RegExp>();
+
+/** Whether VS Code's watch under `glob` hears the path `relative` to its base, in `/` form, the base itself the empty path. */
+export const watchHears = (glob: string, relative: string): boolean => {
+  const matcher = watchMatchers.get(glob) ?? picomatch.makeRe(glob, { dot: true, nocase: process.platform === 'win32' });
+  watchMatchers.set(glob, matcher);
+  return matcher.test(relative);
+};
+
 const asGlobPath = (path: string): string => (sep === '/' ? path : path.split(sep).join('/'));
 
 export interface Exclusion {
   /** Whether `folder`, or a folder above it, is one the user excluded. */
   excludesFolder(folder: string): boolean;
-  /** Each of `folders` that is excluded while the folder holding it is not. */
-  topmostExcluded(folders: readonly string[]): string[];
   /** Each pattern that excludes a file of `files` whose folder is not itself excluded. */
   patternsExcludingFiles(files: readonly string[]): string[];
 }
@@ -27,9 +35,9 @@ export interface Exclusion {
  *  and as a path relative to the instance root. */
 export function exclusionOf(patterns: Readonly<Record<string, boolean>>, instanceRoot: string): Exclusion {
   const matchers = Object.entries(patterns).filter(([, excludes]) => excludes).map(([pattern]) => ({ pattern, matches: matcherOf(pattern) }));
-  const inRoot = `${instanceRoot}${sep}`;
+  const inRoot = pathKey(`${instanceRoot}${sep}`);
   const excludedBy = (matches: (path: string) => boolean, path: string): boolean =>
-    matches(asGlobPath(path)) || (path.startsWith(inRoot) && matches(asGlobPath(path.slice(inRoot.length))));
+    matches(asGlobPath(path)) || (pathKey(path).startsWith(inRoot) && matches(asGlobPath(path.slice(inRoot.length))));
   const folders = new Map<string, boolean>();
   const excludesFolder = (folder: string): boolean => {
     const known = folders.get(folder);
@@ -41,7 +49,6 @@ export function exclusionOf(patterns: Readonly<Record<string, boolean>>, instanc
   };
   return {
     excludesFolder,
-    topmostExcluded: (listed) => listed.filter((folder) => excludesFolder(folder) && !excludesFolder(dirname(folder))),
     patternsExcludingFiles: (files) => matchers
       .filter(({ matches }) => files.some((file) => excludedBy(matches, file) && !excludesFolder(dirname(file))))
       .map(({ pattern }) => pattern),

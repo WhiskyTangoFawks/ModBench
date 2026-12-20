@@ -11,7 +11,6 @@ import { type MetaIni, modMetaOf, parseMetaIni } from './codecs/metaIni';
 import { entryNamed, MODLIST_FILE_NAME, modLineKey, parseModlist } from './codecs/modlistText';
 import { readGamePath, readSelectedProfile, SETTINGS_FILE_NAME } from './codecs/modOrganizerIni';
 import { gameOfSettings } from './mo2Game';
-import { programsOf } from '../../tables/gamePaths';
 import type { ManagerGamePath } from '../gameFolder/gameFolderResolver';
 import { creationClubFileOf, dataFolderOf, listDataFolderFiles, listDataFolderPlugins, readCreationClubList } from '../gameFolder/dataFolder';
 import { listOwnEntries } from '../gameFolder/ownEntries';
@@ -20,8 +19,8 @@ import { pathTokensWritten } from './mo2PathTokens';
 import { pushRefusalWritten } from './mo2Submodules';
 import { get, ignoreSkippedLink, keptUntilNamed, parsedBy, textByStamp, isRepository, listDirByStamp, listEntries, listFolders, readOrAbsent, readOrReason, identityOf, type ResolvedEntry, type SkippedLink, stampByStamp } from '../files';
 import { isOwnTemp } from '../../repositoriesLib/wholeWrites';
-import { anyCase, type DeployedPath, type DownloadedFile, type DownloadedFiles, type GameFolder, type InstanceAdapter, type ManagerNames, type ManagerRunning, type ModFolder, type ModFolders, type ModMeta, type SortingRuleFile } from '../instanceAdapter';
-import { DATA_FOLDER_GLOB, DOWNLOADS_WATCH_GLOB, PROFILE_WATCH_PATTERN, profileDir, downloadedFilePath, downloadedFileMetadataPath, modlistFile, modMetaFileIn, modSourceDir, pluginsFile, separatorFolderName, settingsFile, sortingRuleFilePaths } from './layout';
+import { type DeployedPath, type DownloadedFile, type DownloadedFiles, type GameFolder, type InstanceAdapter, type ManagerNames, type ManagerRunning, type ModFolder, type ModFolders, type ModMeta, type SortingRuleFile } from '../instanceAdapter';
+import { downloadedFilePath, downloadedFileMetadataPath, modlistFile, modMetaFileIn, modSourceDir, pluginsFile, separatorFolderName, settingsFile, sortingRuleFilePaths } from './layout';
 import { fileNamedIn, mo2Archives } from './mo2Archives';
 import type { ReadingSource } from '../instanceReading';
 import type { ConfigurationFile } from '../publisher';
@@ -107,10 +106,9 @@ async function sortingRuleFile(path: string): Promise<SortingRuleFile> {
   }
 }
 
-async function watchedModOrderFiles(context: Mo2Context, skippedLink: SkippedLink): Promise<ReadonlyMap<string, string>> {
+async function modOrderFilesOf(context: Mo2Context, skippedLink: SkippedLink): Promise<ReadonlyMap<string, string>> {
   const folder = (await context.folders()).profiles;
   const profiles = await readOrAbsent(() => listFolders(folder, skippedLink, listDirByStamp), []);
-  context.watch.follow('profileFiles', profiles.map((profile) => profileDir(folder, profile)), PROFILE_WATCH_PATTERN);
   return new Map(profiles.map((profile) => [profile, modlistFile(folder, profile)]));
 }
 
@@ -133,17 +131,13 @@ async function deployedCopyIn(folder: string, name: string, deployedPath: Deploy
 const creationClubListOf = (context: Mo2Context, deployedPath: DeployedPath): ReadingSource['creationClubList'] =>
   async (gameFolder, gameRelease, origins, folders, ignoredLink, skippedLink) => {
     const listAt = creationClubFileOf(gameFolder, gameRelease);
-    if (listAt === undefined) {
-      context.watch.follow('creationClubList', [], '');
-      return [];
-    }
+    if (listAt === undefined) return [];
     const [root, name] = [dirname(listAt), basename(listAt)];
     const copies = await Promise.all(origins.map(async (origin) => {
       const folder = await originFolder(context, origin, folders);
       return folder === undefined ? undefined : deployedCopyIn(folder, name, deployedPath, skippedLink);
     }));
     const list = copies.find((copy) => copy !== undefined) ?? await fileNamedIn(root, name, (folder) => listOwnEntries(folder, ignoredLink));
-    context.watch.follow('creationClubList', [list === undefined ? root : dirname(list)], anyCase(name));
     return list === undefined ? [] : readCreationClubList(list);
   };
 
@@ -176,16 +170,11 @@ export function readingSource(context: Mo2Context, publisherFile: ConfigurationF
         gameFolder: async () => {
           const managed = managedGamePath(iniText, game.gameRelease);
           const gameFolder = await resolvedGameFolder(JSON.stringify(managed), managed);
-          const dataFolder = dataFolderOf(gameFolder);
-          const programs = programsOf(game.gameRelease);
-          watch.follow('dataFolder', dataFolder === undefined ? [] : [dataFolder], DATA_FOLDER_GLOB);
-          watch.follow('programs', gameFolder.kind === 'found' && programs !== undefined ? [gameFolder.root] : [],
-            programs === undefined ? '' : `{${anyCase(programs.game)},${anyCase(programs.extenderLoader)}}`);
+          watch.followDataFolder(dataFolderOf(gameFolder));
           return gameFolder;
         },
         downloadedFiles: async (skippedLink: SkippedLink): Promise<DownloadedFiles> => {
           const resolution = (await context.folders()).downloads;
-          watch.follow('downloadedFiles', resolution.kind === 'resolved' ? [resolution.path] : [], DOWNLOADS_WATCH_GLOB);
           if (resolution.kind === 'unresolved') return resolution;
           const downloadsDir = resolution.path;
           return { kind: 'listed', downloadsDir, files: await listDownloadedFiles(downloadsDir, skippedLink) };
@@ -193,7 +182,7 @@ export function readingSource(context: Mo2Context, publisherFile: ConfigurationF
       };
     },
 
-    modOrderFiles: (skippedLink) => watchedModOrderFiles(context, skippedLink),
+    modOrderFiles: (skippedLink) => modOrderFilesOf(context, skippedLink),
 
     async modOrder(profile) {
       return modlistAt(modlistFile((await context.folders()).profiles, profile));
@@ -230,7 +219,10 @@ export function readingSource(context: Mo2Context, publisherFile: ConfigurationF
 
     holdsRepository: () => isRepository(instanceRoot),
     repositorySetUp: async () => await isRepository(instanceRoot) && await pushRefusalWritten(context) && await pathTokensWritten(context, publisherFile),
-    unwatchedFolders: () => watch.unwatchedFolders(),
+    watchKept: (kept) => {
+      watch.cover(kept);
+      return watch.unwatchedFolders();
+    },
     managerRunning: () => running('manager running'),
   };
 }

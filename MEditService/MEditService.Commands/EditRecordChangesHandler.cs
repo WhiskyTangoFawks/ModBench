@@ -4,6 +4,7 @@ using MEditService.Codec.Serialization;
 using MEditService.Commands.Edits;
 using MEditService.Commands.Resolution;
 using MEditService.LoadOrder;
+using MEditService.RecordIndex.Queries;
 using MEditService.RepositoriesLib;
 using MEditService.SourceAdapter;
 using Microsoft.Extensions.Logging;
@@ -23,23 +24,23 @@ public sealed class EditRecordChangesHandler
     private readonly CellLanding _cellLanding;
     private readonly ISourceAdapter _source;
     private readonly UnsavedDocuments _unsaved;
+    private readonly IQueries _index;
 
     internal EditRecordChangesHandler(
         WriteTargets targets, LoadOrderResolution resolution, SchemaReflector schemaReflector, ISourceAdapter source, UnsavedDocuments unsaved,
-        ILogger<EditRecordChangesHandler> logger)
+        IQueries index, ILogger<EditRecordChangesHandler> logger)
     {
-        (_targets, _resolution, _schemaReflector, _source, _unsaved, _logger) = (targets, resolution, schemaReflector, source, unsaved, logger);
+        (_targets, _resolution, _schemaReflector, _source, _unsaved, _index, _logger) = (targets, resolution, schemaReflector, source, unsaved, index, logger);
         _formKeyChange = new(logger);
         _cellLanding = new(resolution, schemaReflector, logger);
     }
 
-    /// <summary>Over the unsaved documents mEdit holds, which stand in for their files. <paramref name="copiesWithNoPluginSource"/>
-    /// reads the copies a FormKey change leaves behind in active plugins with no plugin source.</summary>
+    /// <summary>Over the unsaved documents mEdit holds, which stand in for their files.</summary>
     public Answer<EditRecordChanges, RecordEditRefused> Changes(
-        PluginAddress plugin, string formKey, RecordEditEnvelope envelope, Func<Answer<RecordAt[], string>> copiesWithNoPluginSource)
+        PluginAddress plugin, string formKey, RecordEditEnvelope envelope, CancellationToken cancel)
     {
         var sessions = new WriteSessions(_source, _unsaved.Current);
-        var (outcome, plugins, leftBehind, copiesLeftBehind, copiesUnread) = Edited(plugin, formKey, envelope, copiesWithNoPluginSource, sessions);
+        var (outcome, plugins, leftBehind, copiesLeftBehind, copiesUnread) = Edited(plugin, formKey, envelope, sessions, cancel);
         if (!outcome.Applied) return outcome.AsRefused();
         var (moves, deletions, documents) = sessions.Made;
         return new EditRecordChanges(
@@ -47,11 +48,10 @@ public sealed class EditRecordChangesHandler
             copiesUnread);
     }
 
-    /// <summary>The edit, its changes left in <paramref name="sessions"/> for a caller that writes them, before anything
-    /// is written. A FormKey change carries every plugin source naming the record (ADR-0028).</summary>
+    /// <summary>The edit, its changes left unwritten in <paramref name="sessions"/>. A FormKey change carries every plugin
+    /// source naming the record (ADR-0028), and leaves behind the copies in active plugins with no plugin source.</summary>
     internal EditedRecord Edited(
-        PluginAddress plugin, string formKey, RecordEditEnvelope envelope, Func<Answer<RecordAt[], string>> copiesWithNoPluginSource,
-        WriteSessions sessions)
+        PluginAddress plugin, string formKey, RecordEditEnvelope envelope, WriteSessions sessions, CancellationToken cancel)
     {
         var outcome = WriteFailure.Refused(
             EditSource(plugin, formKey, envelope, sessions), refused => refused, $"Could not read the source of {formKey}", _logger).Outcome;
@@ -59,9 +59,9 @@ public sealed class EditRecordChangesHandler
         if (outcome.NewFormKey is not { } newFormKey) return new(outcome, [plugin], [], [], null);
         var (followed, leftBehind) = FormKeyChange.Follow(_source, _resolution.Listing, plugin, FormKey.Factory(formKey).ToString(), newFormKey, sessions);
         var changed = (IReadOnlyList<PluginAddress>)[plugin, .. followed.Where(other => !PluginAddress.Comparer.Equals(other, plugin))];
-        return copiesWithNoPluginSource().Holds(out var copies, out var unread)
+        return _index.GetCopiesWithNoPluginSourceNaming(plugin, formKey, cancel).Holds(out var copies, out var unread)
             ? new(outcome, changed, leftBehind, copies, null)
-            : new(outcome, changed, leftBehind, [], unread);
+            : new(outcome, changed, leftBehind, [], unread.Message);
     }
 
     private Answer<RecordEditChanges, SourceFailure> EditSource(

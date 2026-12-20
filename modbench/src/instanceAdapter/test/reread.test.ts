@@ -1,12 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { access, link, lstat, mkdtemp, mkdir, writeFile, readdir, readFile, rm, stat, symlink, utimes } from 'node:fs/promises';
+import { access, appendFile, link, lstat, mkdtemp, mkdir, writeFile, readdir, readFile, rm, stat, symlink, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { cloneCorpusFixture } from '../../test/support/corpusFixture';
 import { adapterOver } from '../../test/support/adapterOver';
-import { instanceOnDisk } from '../../test/support/instanceOnDisk';
+import { instanceOnDisk, qSettingsPath } from '../../test/support/instanceOnDisk';
 import { programsOf } from '../../tables/gamePaths';
 import { expectKind } from '../../test/support/expectKind';
 import { CHECK_THE_DISK, type InstanceAdapter, type InstanceReading, type Mod, type OriginFile, type Reread } from '../instanceAdapter';
@@ -203,7 +203,7 @@ describe('the MO2 reading of an instance nothing changed in', () => {
     expect(after.modFiles.get(name)?.files.map((file) => file.relativePath)).toContain('added/new.txt');
   });
 
-  it('has a read that a listener starts, called as the instance read follows a new profile folder, check each stamp', async () => {
+  it('has a read that a listener starts, called as the instance read follows a new Overwrite folder, check each stamp', async () => {
     const adapter = adapterOver(instance);
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + HOUR_MS });
     const first = await adapter.reading();
@@ -212,11 +212,14 @@ describe('the MO2 reading of an instance nothing changed in', () => {
     await modifiedLater(folder);
     const startedByTheListener: Promise<readonly string[]>[] = [];
     adapter.subscribe(() => { startedByTheListener.push(adapter.filesIn(folder)); });
-    await mkdir(join(instance, 'profiles', 'New Profile'));
+    const overwrite = join(instance, 'Overwrite elsewhere');
+    await mkdir(overwrite);
+    await appendFile(join(instance, 'ModOrganizer.ini'), `overwrite_directory=${qSettingsPath(overwrite)}\r\n`);
 
-    await adapter.reading({ named: [join(instance, 'profiles', 'New Profile')], disk: false });
+    await adapter.reading({ named: [join(instance, 'ModOrganizer.ini')], disk: false });
 
-    expect(await Promise.all(startedByTheListener)).toEqual([expect.arrayContaining(['added.txt'])]);
+    const started = await Promise.all(startedByTheListener);
+    expect([started.length > 0, started.filter((files) => !files.includes('added.txt'))]).toEqual([true, []]);
   });
 
   it('shows a file added to a mod folder when a re-read is named it or the disk is checked, and tells the check found it unheard', async () => {

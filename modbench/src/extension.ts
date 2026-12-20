@@ -418,16 +418,16 @@ function start(context: vscode.ExtensionContext): void {
 
   const ownedByViews = ownership();
   const opened = openFolderAsInstance(outputChannel, ownedByViews.own, context.extensionUri, meditClient);
-  const sourceModRepositories = sourceModRepositoriesOver({ client: meditClient, outputChannel, ...opened.facts });
+  const sourceModRepositories = sourceModRepositoriesOver({ hostGit, outputChannel, ...opened.facts });
   const sourceEditing: SourceEditing = {
-    applyWorkspaceChanges: (items) => applyWorkspaceChanges(items, { writing: (paths) => ambientWrites.name(paths) }),
+    applyWorkspaceChanges,
     oneAtATime: oneAtATime(),
     refreshSourceControlFor: sourceModRepositories.refreshSourceControlFor,
   };
   const reporterFor = (tag: string) => makeReporter(outputChannel, tag);
   // One Output line per failed read, however many views show it (common.md, States, story 2).
   const failedReads = failedReadLog(failedReadLine(reporterFor('read')));
-  context.subscriptions.push(surfaceRefusedWrites({ reporter: reporterFor('write'), titles: commandTitles(context.extension.packageJSON) }), surfaceToldWrites((paths) => meditClient.beginOwnWrite(paths)));
+  context.subscriptions.push(surfaceRefusedWrites({ reporter: reporterFor('write'), titles: commandTitles(context.extension.packageJSON) }), surfaceToldWrites((paths) => { ambientWrites.name(paths); return meditClient.beginOwnWrite(paths); }));
   context.subscriptions.push(surfaceReadModel({ handed: () => meditClient.loadOrdersHanded(), taken: () => meditClient.loadOrderApplied() }));
   context.subscriptions.push(surfaceManagerRunning({ reporter: reporterFor('write'), ...opened.managerRunning }));
   const plugins = createPlugins({

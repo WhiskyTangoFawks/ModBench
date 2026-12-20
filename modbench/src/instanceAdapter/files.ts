@@ -304,8 +304,8 @@ export function listDir(path: string): Promise<Dirent[]> {
 
 const listings = new Map<string, Kept<Dirent[]>>();
 
-/** As `listDir`, listed again only when the folder's stamp changed. Only for a folder a watch follows at its first level:
- *  inside a reading, a change no watch names waits for a check of the disk. */
+/** As `listDir`, listed again only when the folder's stamp changed. Inside a reading, a listing stands until a change names
+ *  the folder, an entry in it or a folder above it, or the disk is checked. */
 export const listDirByStamp = keptTrusted(stampOf, listDir, listings, true);
 
 /** `path`'s stamp, kept as `listDirByStamp` keeps a listing. */

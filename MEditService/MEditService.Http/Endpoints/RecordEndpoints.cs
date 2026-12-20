@@ -2,12 +2,10 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using MEditService.Codec.Schema;
-using MEditService.Codec.Serialization;
 using MEditService.Commands;
 using MEditService.Commands.Edits;
 using MEditService.LoadOrder;
 using MEditService.RecordIndex.Queries;
-using MEditService.RepositoriesLib;
 using MEditService.SourceAdapter;
 
 namespace MEditService.Http.Endpoints;
@@ -294,8 +292,8 @@ internal static class RecordEndpoints
 
         // ADR-0001: the document is the caller's to change and save.
         app.MapPost("/records/{formKey}/edit-changes", (
-            string formKey, RecordEditChangesRequest request, EditRecordChangesHandler edits, IQueries svc, CancellationToken cancel) =>
-            EditRecordChanges(formKey, request, edits, svc, logger, cancel))
+            string formKey, RecordEditChangesRequest request, EditRecordChangesHandler edits, CancellationToken cancel) =>
+            EditRecordChanges(formKey, request, edits, logger, cancel))
         .WithName("EditRecordChanges")
         .WithSummary("The changes an edit of a record makes to plugin source, writing nothing.")
         .WithDescription(
@@ -315,8 +313,8 @@ internal static class RecordEndpoints
         .ProducesProblem(500)
         .ProducesProblem(503);
 
-        app.MapPost("/records/{formKey}/edit", (string formKey, RecordEditRequest request, EditRecordHandler edits, IQueries svc, CancellationToken cancel) =>
-            EditRecord(formKey, request, edits, svc, logger, cancel))
+        app.MapPost("/records/{formKey}/edit", (string formKey, RecordEditRequest request, EditRecordHandler edits, CancellationToken cancel) =>
+            EditRecord(formKey, request, edits, logger, cancel))
         .WithName("EditRecord")
         .WithSummary("Writes an edit of a record to plugin source: a script's edit.")
         .WithDescription(
@@ -411,7 +409,7 @@ internal static class RecordEndpoints
     }
 
     internal static IResult EditRecordChanges(
-        string formKey, RecordEditChangesRequest request, EditRecordChangesHandler edits, IQueries svc, ILogger logger, CancellationToken cancel)
+        string formKey, RecordEditChangesRequest request, EditRecordChangesHandler edits, ILogger logger, CancellationToken cancel)
     {
         var decoded = Uri.UnescapeDataString(formKey);
         // A body missing its edit binds it as null, whatever the type says; validation answers that.
@@ -421,11 +419,11 @@ internal static class RecordEndpoints
         if (EditRequestProblem(edit) is { } problem) return problem;
         var (plugin, envelope) = (new PluginAddress(request.Edit.Plugin, request.Edit.Origin), EnvelopeOf(request.Edit));
         return EndpointMapping.Answered(
-            "EditChanges", logger, edits.Changes(plugin, decoded, envelope, CopiesWithNoPluginSource(svc, plugin, decoded, cancel)), Results.Ok);
+            "EditChanges", logger, edits.Changes(plugin, decoded, envelope, cancel), Results.Ok);
     }
 
     internal static async Task<IResult> EditRecord(
-        string formKey, RecordEditRequest request, EditRecordHandler edits, IQueries svc, ILogger logger, CancellationToken cancel)
+        string formKey, RecordEditRequest request, EditRecordHandler edits, ILogger logger, CancellationToken cancel)
     {
         var decoded = Uri.UnescapeDataString(formKey);
         var spelled = RecordEditEnvelope.Spell(request.Path ?? []);
@@ -433,45 +431,17 @@ internal static class RecordEndpoints
         if (EditRequestProblem(request) is { } problem) return problem;
         var (plugin, envelope) = (new PluginAddress(request.Plugin, request.Origin), EnvelopeOf(request));
         return EndpointMapping.Answered(
-            "EditRecord", logger, await edits.Edit(plugin, decoded, envelope, CopiesWithNoPluginSource(svc, plugin, decoded, cancel), cancel), Results.Ok);
+            "EditRecord", logger, await edits.Edit(plugin, decoded, envelope, cancel), Results.Ok);
     }
 
-    internal static IResult ScriptRenameSourceChanges(
-        ScriptRenameRequest request, IQueries svc, ScriptRenameSourceChangesHandler rename, CancellationToken cancel)
+    internal static IResult ScriptRenameSourceChanges(ScriptRenameRequest request, ScriptRenameSourceChangesHandler rename, CancellationToken cancel)
     {
         if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.NewName))
             return EndpointMapping.BadRequest("The script's name and its new name are required.");
-        var references = svc.GetScriptReferences(request.Name, cancel);
-        var copies = references.Holds(out var held, out _) ? ScriptCopyFiles(svc, held, cancel) : [];
-        return EndpointMapping.Answered(references, answered => Results.Ok(rename.Changes(request.Name, request.NewName, copies, answered.Unread)));
-    }
-
-    private static List<ScriptCopyFile> ScriptCopyFiles(IQueries svc, MemberReferences references, CancellationToken cancel)
-    {
-        var copies = new List<ScriptCopyFile>();
-        foreach (var copy in references.Copies)
-        {
-            var (place, at) = copy.InPluginSource ? PlaceOf(svc.GetCopyDocument(copy.Plugin, new RecordIdentity(copy.FormKey, copy.RecordType, copy.EditorId), cancel)) : (ScriptCopyPlace.NoPluginSource, null);
-            copies.Add(new(copy.FormKey, copy.Plugin, copy.FieldPaths, place, at));
-        }
-        return copies;
-    }
-
-    private static (ScriptCopyPlace Place, string? At) PlaceOf(Answer<CopyDocument?, IndexRefused> document)
-    {
-        if (!document.Holds(out var held, out var refused)) return (ScriptCopyPlace.Unread, refused.Message);
-        return held switch
-        {
-            null => (ScriptCopyPlace.NoCopy, null),
-            { Kind: CopyDocumentKind.Rendered } => (ScriptCopyPlace.Rendered, null),
-            _ => (ScriptCopyPlace.File, held.Location),
-        };
+        return EndpointMapping.Answered(rename.Changes(request.Name, request.NewName, cancel), Results.Ok);
     }
 
     private static RecordEditEnvelope EnvelopeOf(RecordEditRequest edit) => new(edit.Op, edit.Path ?? [], edit.EditedValue);
-
-    private static Func<Answer<RecordAt[], string>> CopiesWithNoPluginSource(IQueries svc, PluginAddress plugin, string formKey, CancellationToken cancel) =>
-        () => svc.GetCopiesWithNoPluginSourceNaming(plugin, formKey, cancel).Holds(out var copies, out var refused) ? copies.ToArray() : refused.Message;
 
     internal static async Task<IResult> CopyRecord(ScriptCopyRequest request, CopyRecordHandler copies, ILogger logger, CancellationToken cancel)
     {
