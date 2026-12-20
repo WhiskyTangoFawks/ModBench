@@ -8,6 +8,7 @@ import { watchFiles } from '../watchFiles';
 import type { ChangeListener, Subscription, UnwatchedFolder, WatcherExclude } from '../instanceAdapter';
 import { exclusionOf } from '../watcherExclusion';
 import { followedFolders } from './followedFolders';
+import { keptCoverage } from './keptCoverage';
 import { distinct, EXCLUDED, listedExclusions } from './listedExclusions';
 import { EVERYTHING_BELOW, FIRST_LEVEL, instanceWatches, ITSELF, sourceRootDir } from './layout';
 import type { Mo2Folders } from './pathSettings';
@@ -42,6 +43,8 @@ export interface Mo2Watch {
   followInstanceFolders(folders: Mo2Folders): void;
   /** The folders and files a read of `key` listed, in place of what it listed before; `undefined` once it lists none. */
   listed(key: string, listing: { readonly folders: readonly string[]; readonly files: readonly string[] } | undefined): void;
+  /** Watches what each path key the latest reading kept needs and no other watch hears, in place of what it covered before. */
+  cover(kept: ReadonlySet<string>): void;
   unwatchedFolders(): UnwatchedFolder[];
 }
 
@@ -72,13 +75,14 @@ export function mo2Watch(
   };
   let excluding = exclusionOf(exclusion.value(), instanceRoot);
   const dropsEvents = (base: string, glob: string): boolean => glob.includes('**') && excluding.excludesFolder(base);
-  const watch = (base: string, glob: string): Subscription => {
-    // VS Code's watch of everything beneath a base drops a folder the user excluded; its first level it still hears.
-    const reached = dropsEvents(base, glob) ? FIRST_LEVEL : glob;
-    return watchFiles(base, reached, onChangeFor(base), heldFor(base, reached));
-  };
-  const followed = followedFolders({ watch, armed: () => listeners.size > 0, checkDue, forget: (base, glob) => { held.delete(heldKey(base, glob)); } });
-  const follow = (what: FollowedFolder, bases: readonly string[], glob: string): void => { followed.follow(what, bases, glob); };
+  // VS Code's watch of everything beneath a base drops a folder the user excluded; its first level it still hears.
+  const reached = (base: string, glob: string): string => (dropsEvents(base, glob) ? FIRST_LEVEL : glob);
+  const watch = (base: string, glob: string): Subscription => watchFiles(base, reached(base, glob), onChangeFor(base), heldFor(base, reached(base, glob)));
+  const foldersDeps = { watch, armed: () => listeners.size > 0, checkDue, forget: (base: string, glob: string) => { held.delete(heldKey(base, glob)); } };
+  const followed = followedFolders(foldersDeps);
+  const follow = (what: FollowedFolder, bases: readonly string[], glob: string): void => { followed.follow(what, new Map(bases.map((base) => [base, glob]))); };
+  const covered = followedFolders(foldersDeps);
+  let coveredUnwatched: UnwatchedFolder[] = [];
 
   const watchedBases = (): string[] => [
     ...instanceWatches(instanceRoot).map(({ base }) => base),
@@ -98,11 +102,13 @@ export function mo2Watch(
       checkDue();
     }));
     followed.arm();
+    covered.arm();
   };
   const disarm = (): void => {
     for (const subscription of fixed) subscription.dispose();
     fixed = [];
     followed.disarm();
+    covered.disarm();
   };
 
   return {
@@ -131,10 +137,18 @@ export function mo2Watch(
       followExcludedFolders();
     },
 
+    cover(kept) {
+      const watched = [...instanceWatches(instanceRoot).map(({ base, pattern }) => ({ base, glob: pattern })), ...followed.entries()];
+      const { globs, unwatched } = keptCoverage(kept, watched.map(({ base, glob }) => ({ base, glob: reached(base, glob) })), (folder) => excluding.excludesFolder(folder));
+      coveredUnwatched = unwatched;
+      covered.follow('kept', globs);
+    },
+
     unwatchedFolders: () => distinct([
       ...instanceWatches(instanceRoot).filter(({ base, pattern }) => dropsEvents(base, pattern)).map(({ base }) => ({ folder: base, reason: EXCLUDED })),
       ...followed.entries().filter(({ base, glob }) => dropsEvents(base, glob)).map(({ base }) => ({ folder: base, reason: EXCLUDED })),
       ...listings.named(),
+      ...coveredUnwatched,
       ...[...held.values()].flatMap((folders) => folders?.failures() ?? []),
     ]),
   };

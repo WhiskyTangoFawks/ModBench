@@ -3,7 +3,7 @@ import type { Subscription } from '../instanceAdapter';
 
 interface Followed {
   readonly glob: string;
-  readonly watches: ReadonlyMap<string, Subscription | undefined>;
+  readonly watching: Subscription | undefined;
 }
 
 interface FollowedDeps {
@@ -13,38 +13,38 @@ interface FollowedDeps {
   readonly forget: (base: string, glob: string) => void;
 }
 
-/** The folders a read follows, each kind watched under its own glob while the watch is armed. */
+/** The folders a read follows, each under its own glob while the watch is armed. */
 export function followedFolders({ watch, armed, checkDue, forget }: FollowedDeps) {
-  const followed = new Map<string, Followed>();
-  const rearmed = ({ glob, watches }: Followed, arming: (base: string) => Subscription | undefined): Followed => {
-    for (const watching of watches.values()) watching?.dispose();
-    return { glob, watches: new Map([...watches.keys()].map((base) => [base, arming(base)])) };
-  };
+  const followed = new Map<string, ReadonlyMap<string, Followed>>();
+  const rearmed = (folders: ReadonlyMap<string, Followed>, arming: (base: string, glob: string) => Subscription | undefined): Map<string, Followed> =>
+    new Map([...folders].map(([base, { glob, watching }]) => {
+      watching?.dispose();
+      return [base, { glob, watching: arming(base, glob) }];
+    }));
 
   return {
-    /** Watches each of `bases` under `glob` for `what`, in place of the folders it followed before; a newly armed watch has the disk checked once. */
-    follow: (what: string, bases: readonly string[], glob: string): void => outsideTrustedRead(() => {
-      const before: Followed = followed.get(what) ?? { glob, watches: new Map<string, Subscription | undefined>() };
-      const kept = new Set(before.glob === glob ? bases : []);
-      const watches = new Map<string, Subscription | undefined>();
-      for (const [base, watching] of before.watches) {
-        if (kept.has(base)) watches.set(base, watching);
+    /** Watches each base of `globs` under its glob for `what`, in place of the folders it followed before; a newly armed
+     *  watch has the disk checked once. */
+    follow: (what: string, globs: ReadonlyMap<string, string>): void => outsideTrustedRead(() => {
+      const folders = new Map<string, Followed>();
+      for (const [base, held] of followed.get(what) ?? []) {
+        if (globs.get(base) === held.glob) folders.set(base, held);
         else {
-          watching?.dispose();
-          forget(base, before.glob);
+          held.watching?.dispose();
+          forget(base, held.glob);
         }
       }
-      const added = bases.filter((base) => !watches.has(base));
-      for (const base of added) watches.set(base, armed() ? watch(base, glob) : undefined);
-      followed.set(what, { glob, watches });
+      const added = [...globs].filter(([base]) => !folders.has(base));
+      for (const [base, glob] of added) folders.set(base, { glob, watching: armed() ? watch(base, glob) : undefined });
+      followed.set(what, folders);
       if (added.length > 0 && armed()) checkDue();
     }),
     arm(): void {
-      for (const [what, folders] of followed) followed.set(what, rearmed(folders, (base) => watch(base, folders.glob)));
+      for (const [what, folders] of followed) followed.set(what, rearmed(folders, watch));
     },
     disarm(): void {
       for (const [what, folders] of followed) followed.set(what, rearmed(folders, () => undefined));
     },
-    entries: (): { base: string; glob: string }[] => [...followed.values()].flatMap(({ glob, watches }) => [...watches.keys()].map((base) => ({ base, glob }))),
+    entries: (): { base: string; glob: string }[] => [...followed.values()].flatMap((folders) => [...folders].map(([base, { glob }]) => ({ base, glob }))),
   };
 }

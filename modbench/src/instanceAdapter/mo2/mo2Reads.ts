@@ -230,7 +230,10 @@ export function readingSource(context: Mo2Context, publisherFile: ConfigurationF
 
     holdsRepository: () => isRepository(instanceRoot),
     repositorySetUp: async () => await isRepository(instanceRoot) && await pushRefusalWritten(context) && await pathTokensWritten(context, publisherFile),
-    unwatchedFolders: () => watch.unwatchedFolders(),
+    watchKept: (kept) => {
+      watch.cover(kept);
+      return watch.unwatchedFolders();
+    },
     managerRunning: () => running('manager running'),
   };
 }

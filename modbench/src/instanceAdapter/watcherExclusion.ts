@@ -1,5 +1,6 @@
 import { dirname, sep } from 'node:path';
 import picomatch from 'picomatch';
+import { pathKey } from '../repositoriesLib/stampedReads';
 
 const compiled = new Map<string, (path: string) => boolean>();
 
@@ -10,6 +11,15 @@ const matcherOf = (pattern: string): ((path: string) => boolean) => {
   const matcher = picomatch(pattern, { dot: true, nocase: process.platform === 'win32' });
   compiled.set(pattern, matcher);
   return matcher;
+};
+
+const heard = new Map<string, RegExp>();
+
+/** Whether VS Code's watch under `glob` hears the path `relative` to its base, in `/` form, the base itself the empty path. */
+export const watchHears = (glob: string, relative: string): boolean => {
+  const matcher = heard.get(glob) ?? picomatch.makeRe(glob, { dot: true, nocase: process.platform === 'win32' });
+  heard.set(glob, matcher);
+  return matcher.test(relative);
 };
 
 const asGlobPath = (path: string): string => (sep === '/' ? path : path.split(sep).join('/'));
@@ -27,9 +37,9 @@ export interface Exclusion {
  *  and as a path relative to the instance root. */
 export function exclusionOf(patterns: Readonly<Record<string, boolean>>, instanceRoot: string): Exclusion {
   const matchers = Object.entries(patterns).filter(([, excludes]) => excludes).map(([pattern]) => ({ pattern, matches: matcherOf(pattern) }));
-  const inRoot = `${instanceRoot}${sep}`;
+  const inRoot = pathKey(`${instanceRoot}${sep}`);
   const excludedBy = (matches: (path: string) => boolean, path: string): boolean =>
-    matches(asGlobPath(path)) || (path.startsWith(inRoot) && matches(asGlobPath(path.slice(inRoot.length))));
+    matches(asGlobPath(path)) || (pathKey(path).startsWith(inRoot) && matches(asGlobPath(path.slice(inRoot.length))));
   const folders = new Map<string, boolean>();
   const excludesFolder = (folder: string): boolean => {
     const known = folders.get(folder);

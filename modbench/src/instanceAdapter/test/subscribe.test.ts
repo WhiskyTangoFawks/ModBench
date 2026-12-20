@@ -86,11 +86,12 @@ describe('the MO2 Instance adapter', () => {
         (await watched.reading()).unwatchedFolders.map(({ folder, reason }) => ({ folder: relativeFrom(root, folder).split(sep).join('/'), reason }));
       const EXCLUDED = 'excluded in files.watcherExclude';
 
-      it('watches the mods to their first level and names them where the mods are excluded', async () => {
-        const watched = await listedWith({ '**/mods/**': true });
+      it.each(['**/mods/**', 'mods/**'])('watches the mods to their first level, nothing in them, and names them where %s excludes them', async (pattern) => {
+        const watched = await listedWith({ [pattern]: true });
 
         expect(await named(watched)).toEqual([{ folder: 'mods', reason: EXCLUDED }]);
         expect(wholeBelow()).toEqual(['overwrite', 'source']);
+        expect(live().filter((w) => !relativeFrom(join(root, 'mods'), w.base).startsWith('..') && w.base !== join(root, 'mods'))).toEqual([]);
       });
 
       it('names the topmost excluded folder below a mod and watches it to its first level, the mods held whole', async () => {
@@ -120,6 +121,19 @@ describe('the MO2 Instance adapter', () => {
           expect((await watched.reading()).unwatchedFolders).toEqual([{ folder: join(game, 'Data'), reason: EXCLUDED }]);
           const patterns = live().filter((w) => w.base === join(game, 'Data')).map((w) => w.pattern);
           expect([patterns.some(firstLevelOnly), patterns.filter((pattern) => pattern.includes('**'))]).toEqual([true, []]);
+        } finally {
+          await rm(game, { recursive: true, force: true });
+        }
+      });
+
+      it('names the game folder where it is excluded, as no watch hears the listing of it a reading kept', async () => {
+        const game = await mkdtemp(join(tmpdir(), 'mo2-instance-watch-excluded-game-'));
+        try {
+          await mkdir(join(game, 'Data'));
+          const watched = adapterOver(root, { gameFolderSettingValue: game, watcherExclude: watcherExcluding({ [`${game}/**`]: true }) });
+          watched.subscribe(() => undefined);
+
+          expect((await watched.reading()).unwatchedFolders).toEqual([{ folder: join(game, 'Data'), reason: EXCLUDED }, { folder: game, reason: EXCLUDED }]);
         } finally {
           await rm(game, { recursive: true, force: true });
         }
@@ -586,26 +600,22 @@ describe('the MO2 Instance adapter', () => {
         await watchedFromPatchMod();
 
         expect(fire(game, 'Fallout4.ccc')).toBe(true);
-        expect(fire(game, 'Fallout4.ini')).toBe(false);
       });
 
-      it('follows the copy the winning origin deploys, and not the game folder\'s own', async () => {
+      it('follows the copy the winning origin deploys', async () => {
         const deployed = dirname(await deploys('Patch Mod', 'ccDeployed.esl\r\n'));
 
         await watchedFromPatchMod();
 
         expect(fire(deployed, 'Fallout4.ccc')).toBe(true);
-        expect(fire(game, 'Fallout4.ccc')).toBe(false);
       });
     });
 
     it.each([
-      ['Fallout 4', 'fallout4_default.INI', true],
-      ['Fallout 4', 'Fallout4Prefs.ini', false],
-      ['Fallout 4', 'Galaxy64.dll', false],
-      ['Skyrim Special Edition', 'galaxy64.DLL', true],
-      ['Skyrim Special Edition', 'EOSSDK-Win64-Shipping.dll', true],
-    ])('follows, once read, the release\'s default INI and the files that mark its edition at the game folder\'s root, in any case: %s, %s heard %s', async (gameName, name, heard) => {
+      ['Fallout 4', 'fallout4_default.INI'],
+      ['Skyrim Special Edition', 'galaxy64.DLL'],
+      ['Skyrim Special Edition', 'EOSSDK-Win64-Shipping.dll'],
+    ])('follows, once read, the release\'s default INI and the files that mark its edition at the game folder\'s root, in any case: %s, %s', async (gameName, name) => {
       const [game, instance] = [await mkdtemp(join(tmpdir(), 'mo2-instance-watch-archives-')), await instanceOnDisk({ [INI]: settingsNaming(gameName) })];
       try {
         await mkdir(join(game, 'Data'));
@@ -614,7 +624,7 @@ describe('the MO2 Instance adapter', () => {
 
         await watched.reading();
 
-        expect(fire(game, name)).toBe(heard);
+        expect(fire(game, name)).toBe(true);
       } finally {
         await rm(game, { recursive: true, force: true });
         await rm(instance, { recursive: true, force: true });

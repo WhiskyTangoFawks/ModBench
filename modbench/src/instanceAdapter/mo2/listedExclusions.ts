@@ -1,3 +1,4 @@
+import { pathKey } from '../../repositoriesLib/stampedReads';
 import type { UnwatchedFolder } from '../instanceAdapter';
 import type { Exclusion } from '../watcherExclusion';
 
@@ -10,8 +11,16 @@ interface Listing {
   excludedFilePatterns: readonly string[];
 }
 
-export const distinct = (named: readonly UnwatchedFolder[]): UnwatchedFolder[] =>
-  [...new Map(named.map((one) => [`${one.folder}\0${one.reason}`, one])).values()];
+// The first of each folder named for one reason, the folder by its key.
+export const distinct = (named: readonly UnwatchedFolder[]): UnwatchedFolder[] => {
+  const seen = new Set<string>();
+  return named.filter(({ folder, reason }) => {
+    const key = `${pathKey(folder)}\0${reason}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+};
 
 /** What each read of an origin's files listed, and which of it the user excluded from VS Code's watch. */
 export function listedExclusions(exclusion: () => Exclusion, watchedBases: () => readonly string[]) {
