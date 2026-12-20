@@ -157,8 +157,8 @@ internal sealed class ConflictClassifier(ILogger logger)
             .Distinct()
             .Select(member => member[(path.Length + 1)..].Split('.'))];
 
-    // How a node's cells take their conflict state: ComputeCellStates. A comparison of several
-    // records has none, and its cells take theirs by focus.
+    // How a node's cells other than the master's take their conflict state: ComputeCellStates. A
+    // comparison of several records has none, and its cells take theirs by focus.
     private delegate Dictionary<string, ConflictThis> CellStatesOf(
         Dictionary<string, object?> values, IReadOnlySet<string> templatedColumns, Func<object?, object?, bool> same);
 
@@ -201,7 +201,7 @@ internal sealed class ConflictClassifier(ILogger logger)
         var cellStates = ctx.StatesOf is { } statesOf && !ignoredInConflicts && !noWinner
             ? statesOf(compared, templatedColumns, same)
             : new Dictionary<string, ConflictThis>();
-        // The master's cell is stated wherever it holds a value, in a row that takes no part too (editor-conflicts.md, Cells).
+        // A row that takes no part states its master's cell too (editor-conflicts.md, Cells).
         if (!ctx.Compares && values.GetValueOrDefault(ctx.MasterColumn) is not null)
             cellStates[ctx.MasterColumn] = ctx.ComparedOrder.Count == 1 ? ConflictThis.OnlyOne : ConflictThis.Master;
 
