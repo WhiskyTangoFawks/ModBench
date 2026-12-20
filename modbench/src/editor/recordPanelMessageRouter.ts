@@ -20,7 +20,6 @@ import type { TitledColumn } from '../drivingLib/recordTitle';
 import { modsByOrigin, type ModFacts } from './modsByOrigin';
 import { fileStanding } from './fileStanding';
 import { columnStatuses } from './columnStatus';
-import { withMasterCellStates } from './masterCellStates';
 import { columnKey, copyColumnKey } from '../wire/columnKey';
 import { pluginReason, quotedPluginName } from '../wire/reasons';
 import { failedToLoad, readsMessage } from '../drivingLib/readStateShown';
@@ -275,7 +274,7 @@ function tellAnswered(
   });
   deps.reply({
     type: EXTENSION_TO_WEBVIEW.RECORD_LOAD_ANSWERED, requestId: m.requestId, ok: true,
-    ...answered, ...(answered.compare && { compare: withMasterCellStates(answered.compare) }), plugins: listed, columnStatuses: statuses,
+    ...answered, plugins: listed, columnStatuses: statuses,
     comparisonComplete, message: readsMessage({ withRows: reads }), documentPlugin: deps.plugin,
     modsByOrigin: modsByOrigin(origins, deps.modFacts), fileOverriddenBy,
   });

@@ -5,7 +5,6 @@ import { copyColumnKey } from '../wire/columnKey';
 import { fileStanding } from '../editor/fileStanding';
 import { copyStatusMessage, NO_STANDING, pluginOf, type Standing } from '../editor/columnStatus';
 import { toolNamed } from './toolNames';
-import { withMasterCellStates } from '../editor/masterCellStates';
 import { pluginStanding } from '../instanceLoader/pluginStanding';
 import type { CompareResult } from '../client';
 import { holdsNoCopy, type RecordCopy } from '../wire/recordCopy';
@@ -87,7 +86,7 @@ const standingIn = async (mEdit: RecordReads, value: InstanceValue, formKey: str
     standing: pluginStanding(value, address),
   });
   const compared = comparison?.overrides.find((o) => samePluginAddress(pluginAddressOf(o), address));
-  if (comparison !== null && compared !== undefined) return standingOf(plugins, withMasterCellStates(comparison), compared, standing);
+  if (comparison !== null && compared !== undefined) return standingOf(plugins, comparison, compared, standing);
   const status = standing.overriddenBy !== null || standing.notActive
     ? statusForAgent({ plugin: address.name, origin: address.origin, isPartialForm: false, isInOverwrite: false }, undefined, standing)
     : null;
@@ -137,7 +136,7 @@ export const READ_RECORD = {
     }
     const compared = await mEdit.getComparison(formKey);
     if (isReadFailed(compared)) throw new Refusal(failureReason(compared));
-    const entries = compared === null ? await inactiveEntries(mEdit, value, formKey) : await activeEntries(mEdit, formKey, withMasterCellStates(compared));
+    const entries = compared === null ? await inactiveEntries(mEdit, value, formKey) : await activeEntries(mEdit, formKey, compared);
     const fitted = fitting(entries, (copies) => ({
       copies: copies.map((entry) => ({ plugin: entry.plugin, isWinner: entry.isWinner, chars: JSON.stringify(entry).length })),
       narrow: 'plugin narrows the read to one copy.',
