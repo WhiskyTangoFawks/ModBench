@@ -634,7 +634,7 @@ describe('the MO2 Instance adapter', () => {
       }
     });
 
-    describe('an outside change to what a reading kept', () => {
+    describe('an outside change to what a reading kept and trusts, its stamp settled', () => {
       let base: string;
       let game: string;
       let documents: string;
@@ -647,7 +647,6 @@ describe('the MO2 Instance adapter', () => {
         await mkdir(join(game, 'Data'), { recursive: true });
         await mkdir(myGames, { recursive: true });
         await Promise.all([join(game, 'Fallout4.ccc'), join(game, 'Fallout4_Default.ini'), join(myGames, 'Fallout4.ini')].map((file) => writeFile(file, '')));
-        // Each stamp is settled, so a reading trusts what it kept until an event names it.
         vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 3_600_000 });
       });
       afterEach(async () => {
