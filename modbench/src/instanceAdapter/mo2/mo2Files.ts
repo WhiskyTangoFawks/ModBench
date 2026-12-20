@@ -219,7 +219,7 @@ export function originFilesReader(
     if (before !== undefined && await listingsStill(before)) return before.files;
     const done = await walk();
     const files = filesOf(done);
-    context.watch.listed(key, { folders: [done.root, ...files.folders.map(({ path }) => path)], files: files.files.map(({ path }) => path) });
+    context.watch.listed(key, files.files.map(({ path }) => path));
     walked.set(key, done.stampsCover ? { listings: done.listings, files } : undefined);
     return files;
   }

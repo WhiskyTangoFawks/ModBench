@@ -27,8 +27,6 @@ const asGlobPath = (path: string): string => (sep === '/' ? path : path.split(se
 export interface Exclusion {
   /** Whether `folder`, or a folder above it, is one the user excluded. */
   excludesFolder(folder: string): boolean;
-  /** Each of `folders` that is excluded while the folder holding it is not. */
-  topmostExcluded(folders: readonly string[]): string[];
   /** Each pattern that excludes a file of `files` whose folder is not itself excluded. */
   patternsExcludingFiles(files: readonly string[]): string[];
 }
@@ -51,7 +49,6 @@ export function exclusionOf(patterns: Readonly<Record<string, boolean>>, instanc
   };
   return {
     excludesFolder,
-    topmostExcluded: (listed) => listed.filter((folder) => excludesFolder(folder) && !excludesFolder(dirname(folder))),
     patternsExcludingFiles: (files) => matchers
       .filter(({ matches }) => files.some((file) => excludedBy(matches, file) && !excludesFolder(dirname(file))))
       .map(({ pattern }) => pattern),
