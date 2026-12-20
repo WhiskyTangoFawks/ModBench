@@ -133,7 +133,7 @@ public sealed class OwnersForAWriteReadinessTests
 
         try
         {
-            Assert.Equal(IndexRefusal.IndexNotReady, index.Queries.GetRecordOwnersForAWrite(Held(holder), [FirstNpc(index)]).Refused().Refusal);
+            Assert.Equal(IndexRefusal.IndexNotReady, index.Queries.OwnersForAWrite(Held(holder)).Ask([FirstNpc(index)]).Refused().Refusal);
         }
         finally
         {
@@ -157,7 +157,7 @@ public sealed class OwnersForAWriteReadinessTests
         IndexRefusal midway;
         try
         {
-            midway = index.Queries.GetRecordOwnersForAWrite(Held(holder), [npc]).Refused().Refusal;
+            midway = index.Queries.OwnersForAWrite(Held(holder)).Ask([npc]).Refused().Refusal;
         }
         finally
         {
@@ -166,7 +166,7 @@ public sealed class OwnersForAWriteReadinessTests
         }
 
         Assert.Equal(IndexRefusal.IndexNotReady, midway);
-        Assert.Equal([FirstPlugin], index.Queries.GetRecordOwnersForAWrite(Held(holder), [npc]).Value().Owners[npc]);
+        Assert.Equal([FirstPlugin], index.Queries.OwnersForAWrite(Held(holder)).Ask([npc]).Value()[npc]);
     }
 
     [Fact]
@@ -178,8 +178,8 @@ public sealed class OwnersForAWriteReadinessTests
         index.Reconcile(holder, fixture.DataFolder, fixture.Plugins, GameRelease.Fallout4);
         var npc = FirstNpc(index);
 
-        Assert.Equal(IndexRefusal.IndexNotReady, index.Queries.GetRecordOwnersForAWrite(Held(holder) + 1, [npc]).Refused().Refusal);
-        Assert.Equal([FirstPlugin], index.Queries.GetRecordOwnersForAWrite(Held(holder), [npc]).Value().Owners[npc]);
+        Assert.Equal(IndexRefusal.IndexNotReady, index.Queries.OwnersForAWrite(Held(holder) + 1).Ask([npc]).Refused().Refusal);
+        Assert.Equal([FirstPlugin], index.Queries.OwnersForAWrite(Held(holder)).Ask([npc]).Value()[npc]);
     }
 
     [Fact]
@@ -196,7 +196,7 @@ public sealed class OwnersForAWriteReadinessTests
         Assert.Null(index.Queries.RebuildStore(GameRelease.Fallout4, fixture.InstanceRoot));
         await gate.WaitUntilParkedAsync();
 
-        var asked = Task.Run(() => index.Queries.GetRecordOwnersForAWrite(Held(holder), [npc]));
+        var asked = Task.Run(() => index.Queries.OwnersForAWrite(Held(holder)).Ask([npc]));
         try
         {
             Waits.Reached(
@@ -226,31 +226,33 @@ public sealed class OwnersForAWriteReadinessTests
         index.SignalChange([later.Key]);
         await gate.WaitUntilParkedAsync();
 
-        var asked = Task.Run(() => index.Queries.GetRecordOwnersForAWrite(Held(holder), [npc]));
+        var asked = Task.Run(() => index.Queries.OwnersForAWrite(Held(holder)).Ask([npc]));
         Thread.Sleep(TimeSpan.FromMilliseconds(200));
         var answeredWhileParked = asked.IsCompleted;
         gate.Release();
 
         Assert.False(answeredWhileParked);
-        Assert.Equal([later.Key], (await asked).Value().Owners[npc]);
+        Assert.Equal([later.Key], (await asked).Value()[npc]);
     }
 
     [Fact]
-    public void AReReadLandingBetweenTwoAsksOfOneWrite_RefusesTheSecond_AsItsWinnersAreAnotherDecision()
+    public void TheAsksOfOneWrite_AnswerFromItsFirstAsksWinners_AndOnceAReReadMovesThem_AreRefused()
     {
         using var fixture = Fixture();
         var holder = new LoadOrderHolder();
         using var index = Indexes.Open(holder);
         index.Reconcile(holder, fixture.DataFolder, fixture.Plugins, GameRelease.Fallout4);
         var npc = FirstNpc(index);
-        var first = index.Queries.GetRecordOwnersForAWrite(Held(holder), [npc]).Value().Decision;
+        var write = index.Queries.OwnersForAWrite(Held(holder));
+        Assert.Equal([FirstPlugin], write.Ask([npc]).Value()[npc]);
+        Assert.Equal([FirstPlugin], write.Ask([npc]).Value()[npc]);
         var later = fixture.Plugins.Single(plugin => plugin.Name == "Later.esp");
         PluginBinaries.Rewrite(later.Path, mod => mod.Npcs.Add(new Npc(FormKey.Factory(npc), Fallout4Release.Fallout4) { EditorID = "Overridden" }));
 
         index.SignalChange([later.Key]);
-        Waits.Reached(() => index.Queries.GetRecordOwnersForAWrite(Held(holder), [npc]).Value().Owners[npc].SequenceEqual([later.Key]), "the re-read");
+        Waits.Reached(() => index.Queries.OwnersForAWrite(Held(holder)).Ask([npc]).Value()[npc].SequenceEqual([later.Key]), "the re-read");
 
-        Assert.Equal(IndexRefusal.IndexNotReady, index.Queries.GetRecordOwnersForAWrite(Held(holder), [npc], first).Refused().Refusal);
+        Assert.Equal(IndexRefusal.IndexNotReady, write.Ask([npc]).Refused().Refusal);
     }
 
     private static long Held(LoadOrderHolder holder) => holder.Held.Require().Version;

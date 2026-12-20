@@ -231,7 +231,7 @@ internal sealed class Indexer : IDisposable
     }
 
     /// <summary><paramref name="read"/> over the winners decided for the load order of <paramref name="version"/>, and the
-    /// decision it read, as IQueries.GetRecordOwnersForAWrite answers.</summary>
+    /// decision it read, as IOwnersForAWrite answers.</summary>
     public (T Answer, long Decision) ReadingDecidedWinners<T>(long version, long? decision, Func<RelationReads, T> read, CancellationToken cancel)
     {
         if (_holder.Held is null) throw new NoLoadOrderException();

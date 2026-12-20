@@ -11,7 +11,7 @@ using Mutagen.Bethesda;
 namespace MEditService.Http.Tests.TestSupport;
 
 /// <summary>A face that fails every question; given a rebuild refusal, answers a rebuild with it, and given an index
-/// refusal, answers who holds a record with it.</summary>
+/// refusal, answers a write's asks of who wins with it.</summary>
 internal sealed class FailingQueries(StoreRebuildRefused? rebuildRefusal = null, IndexRefused? ownersRefused = null) : IQueries
 {
     public Answer<IReadOnlyList<PluginResponse>, IndexRefused> GetPlugins(IReadOnlyCollection<PluginAddress>? plugins, CancellationToken cancel) => throw Failed();
@@ -24,11 +24,15 @@ internal sealed class FailingQueries(StoreRebuildRefused? rebuildRefusal = null,
 
     public Answer<IReadOnlyDictionary<string, IReadOnlyList<PluginAddress>>, IndexRefused> GetRecordOwners(
         IReadOnlyCollection<string> formKeys, CancellationToken cancel) =>
-        ownersRefused ?? throw Failed();
+        throw Failed();
 
-    public Answer<DecidedOwners, IndexRefused> GetRecordOwnersForAWrite(
-        long version, long? decision, IReadOnlyCollection<string> formKeys, CancellationToken cancel) =>
-        ownersRefused ?? throw Failed();
+    public IOwnersForAWrite OwnersForAWrite(long version) => new Refusing(ownersRefused ?? throw Failed());
+
+    private sealed class Refusing(IndexRefused refused) : IOwnersForAWrite
+    {
+        public Answer<IReadOnlyDictionary<string, IReadOnlyList<PluginAddress>>, IndexRefused> Ask(
+            IReadOnlyCollection<string> formKeys, CancellationToken cancel) => refused;
+    }
 
     public Answer<IReadOnlyList<RecordHolders>, IndexRefused> GetRecordHolders(
         IReadOnlyCollection<string> formKeys, CancellationToken cancel) =>

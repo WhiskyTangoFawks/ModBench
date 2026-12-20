@@ -301,7 +301,7 @@ public sealed class GuardedReadRefusalTests
     private static readonly Dictionary<string, Func<IQueries, IndexRefused>> BehindTheWholeSetGuard = new()
     {
         [nameof(IQueries.GetRecordOwners)] = q => q.GetRecordOwners(["000800:First.esp"]).Refused(),
-        [nameof(IQueries.GetRecordOwnersForAWrite)] = q => q.GetRecordOwnersForAWrite(1, ["000800:First.esp"]).Refused(),
+        [nameof(IQueries.OwnersForAWrite)] = q => q.OwnersForAWrite(1).Ask(["000800:First.esp"]).Refused(),
         [nameof(IQueries.GetRecordHolders)] = q => q.GetRecordHolders(["000800:First.esp"]).Refused(),
         [nameof(IQueries.GetCompareRecords)] = q => q.GetCompareRecords([new RecordCopy("000800:First.esp", FirstPlugin)]).Refused(),
         [nameof(IQueries.GetCopyStates)] = q => q.GetCopyStates(["000800:First.esp"], plugin: null).Refused(),
