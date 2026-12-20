@@ -121,9 +121,9 @@ async function folderMetaOf(
 /** The instance whole, every fact against the one read of the settings, so a profile switch
  *  mid-read cannot mix one profile's mod order with another's plugin order. */
 export async function readInstance(source: ReadingSource, { named, disk }: Reread = CHECK_THE_DISK, landed?: InstanceReading): Promise<ManagerReading> {
-  const { answer, unheard, found, unchanged, kept } = await readTrustingKept(named, disk, () => readWhole(source, landed), landed?.contentsFound);
+  const { answer, unheard, found, unchanged, keptPaths } = await readTrustingKept(named, disk, () => readWhole(source, landed), landed?.contentsFound);
   return {
-    ...answer, unheardChanges: unheard, unchangedFiles: named.filter((path) => unchanged.has(pathKey(path))), contentsFound: found, trustingKept, keptPaths: kept,
+    ...answer, unheardChanges: unheard, unchangedFiles: named.filter((path) => unchanged.has(pathKey(path))), contentsFound: found, trustingKept, keptPaths,
   };
 }
 

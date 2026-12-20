@@ -52,7 +52,7 @@ const everyKept: Keeper[] = [];
 // What a trusted read found of each file whose content it compares, and the key of each path it kept.
 interface Trusting {
   readonly found: Map<string, unknown>;
-  readonly kept: Set<string>;
+  readonly paths: Set<string>;
 }
 const trusting = new AsyncLocalStorage<Trusting>();
 
@@ -67,7 +67,7 @@ export function keptTrusted<T>(
   const reader = keptByStamp(stampOf, read, kept);
   return async (path) => {
     const store = trusting.getStore();
-    store?.kept.add(lists ? pathKey(path) + sep : pathKey(path));
+    store?.paths.add(lists ? pathKey(path) + sep : pathKey(path));
     const value = await reader(path);
     if (comparesText) store?.found.set(pathKey(path), value);
     return value;
@@ -88,7 +88,7 @@ const alsoKeyOf = (path: string | undefined): string | undefined => (path === un
 export function keptUntilNamed<T, Given = void>(
   read: (path: string, given: Given) => Promise<T>, alsoNamedBy?: (value: T) => string | undefined,
 ): (path: string, given: Given) => Promise<T> {
-  const kept = new Map<string, { readonly value: T; readonly also: string | undefined; readonly paths: ReadonlySet<string> }>();
+  const kept = new Map<string, { readonly value: T; readonly also: string | undefined; readonly paths: Set<string> }>();
   everyKept.push((checked) => {
     for (const [key, { also }] of [...kept]) if (checked(key) || (also !== undefined && checked(also))) kept.delete(key);
     return Promise.resolve([]);
@@ -97,20 +97,20 @@ export function keptUntilNamed<T, Given = void>(
     const key = pathKey(path);
     const store = trusting.getStore();
     if (store === undefined) return read(path, given);
-    const held = kept.get(key) ?? await keptAnew(store, path, () => read(path, given));
-    for (const named of held.paths) store.kept.add(named);
-    return held.value;
+    const held = kept.get(key);
+    // What the answer stands on: an absolute `path`, what its read kept and the path it is also named by.
+    const paths = held?.paths ?? new Set(isAbsolute(path) ? [key] : []);
+    try {
+      if (held !== undefined) return held.value;
+      const value = await trusting.run({ found: store.found, paths }, () => read(path, given));
+      const also = alsoKeyOf(alsoNamedBy?.(value));
+      if (also !== undefined) paths.add(also);
+      kept.set(key, { value, also, paths });
+      return value;
+    } finally {
+      for (const named of paths) store.paths.add(named);
+    }
   };
-  // What `read` answers of `path`, and the paths it kept and the answer stands on, `path` among them.
-  async function keptAnew(store: Trusting, path: string, read: () => Promise<T>) {
-    const paths = new Set(isAbsolute(path) ? [pathKey(path)] : []);
-    const value = await trusting.run({ found: store.found, kept: paths }, read);
-    const also = alsoKeyOf(alsoNamedBy?.(value));
-    if (also !== undefined) paths.add(also);
-    const held = { value, also, paths };
-    kept.set(pathKey(path), held);
-    return held;
-  }
 }
 
 // A kept key the paths named touch: one of them, the folder of one, or beneath one, found by the folders above the key.
@@ -151,18 +151,18 @@ async function forgetChanged<T>(
  *  the key of each path it kept, read anew or not. */
 export async function readTrustingKept<T>(
   named: readonly string[], disk: boolean, read: () => Promise<T>, before?: ReadonlyMap<string, unknown>,
-): Promise<{ answer: T; unheard: string[]; found: ReadonlyMap<string, unknown>; unchanged: ReadonlySet<string>; kept: ReadonlySet<string> }> {
+): Promise<{ answer: T; unheard: string[]; found: ReadonlyMap<string, unknown>; unchanged: ReadonlySet<string>; keptPaths: ReadonlySet<string> }> {
   const touched = touchedBy(named);
   const changed = (await Promise.all(everyKept.map((forget) => forget(disk ? () => true : touched)))).flat();
   const found = new Map<string, unknown>();
-  const kept = new Set<string>();
-  const answer = await trusting.run({ found, kept }, read);
+  const keptPaths = new Set<string>();
+  const answer = await trusting.run({ found, paths: keptPaths }, read);
   const unchanged = new Set([...found].filter(([key, value]) => before?.has(key) === true && Object.is(before.get(key), value)).map(([key]) => key));
-  return { answer, unheard: [...new Set(changed)].filter((path) => !touched(pathKey(path))), found: new Map(found), unchanged, kept };
+  return { answer, unheard: [...new Set(changed)].filter((path) => !touched(pathKey(path))), found: new Map(found), unchanged, keptPaths };
 }
 
 /** Runs `read` trusting what the latest `readTrustingKept` left kept. */
-export const trustingKept = <T>(read: () => Promise<T>): Promise<T> => trusting.run({ found: new Map(), kept: new Set() }, read);
+export const trustingKept = <T>(read: () => Promise<T>): Promise<T> => trusting.run({ found: new Map(), paths: new Set() }, read);
 
 /** Runs `arm` outside any read that trusts what is kept, so a timer, watch or listener it arms reads as any other caller. */
 export const outsideTrustedRead = <T>(arm: () => T): T => trusting.exit(arm);
