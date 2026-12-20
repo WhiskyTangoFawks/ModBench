@@ -11,11 +11,12 @@ public sealed class SpriggitSourceTests
         var service = AppContext.BaseDirectory;
         while (!File.Exists(Path.Combine(service, "Directory.Build.props"))) service = Path.GetDirectoryName(service).Require();
         var repository = Path.GetDirectoryName(service).Require();
-        return PluginsUnder(
-            (GameRelease.Fallout4, Path.Combine(service, "MEditService.TestSupport", "TestData")),
-            (GameRelease.Fallout4, Path.Combine(repository, "DevListFallout", "mods")),
-            (GameRelease.SkyrimSE, Path.Combine(repository, "DevListSkyrim", "mods")),
-            (GameRelease.Starfield, Path.Combine(repository, "DevListStarfield", "mods")));
+        return new()
+        {
+            { GameRelease.Fallout4, Path.Combine(repository, "DevListFallout", "mods"), Path.Combine("MB-DEV Patch A+B", "MBDevPatchAB.esp") },
+            { GameRelease.SkyrimSE, Path.Combine(repository, "DevListSkyrim", "mods"), Path.Combine("MB-DEV Patch A+B", "MBDevPatchAB.esp") },
+            { GameRelease.Starfield, Path.Combine(repository, "DevListStarfield", "mods"), Path.Combine("MB-DEV SF Patch A+B", "MBDevSfPatchAB.esp") },
+        };
     }
 
     [Theory]
@@ -43,7 +44,8 @@ public sealed class SpriggitSourceTests
     {
         using var mod = await PluginOfItsOwnMod.VersionedAsync(release, Path.Combine(folder, plugin), folder);
 
-        Spriggit.Build(release, mod.Source, mod.DataFolder, mod.PluginPath);
+        File.Delete(mod.PluginPath);
+        await Spriggit.BuildAsync(release, mod.Source, mod.DataFolder, mod.PluginPath);
         await mod.DecompileAsync();
 
         Assert.Empty(mod.SourceChanges());
@@ -52,11 +54,11 @@ public sealed class SpriggitSourceTests
     internal static async Task ModbenchBuildsSpriggitsSource(GameRelease release, string folder, string plugin)
     {
         using var mod = await PluginOfItsOwnMod.VersionedAsync(release, Path.Combine(folder, plugin), folder);
-        mod.ReplaceSource(source => Spriggit.Decompile(release, mod.PluginPath, mod.DataFolder, source));
+        await mod.ReplaceSourceAsync(source => Spriggit.DecompileAsync(release, mod.PluginPath, mod.DataFolder, source));
         mod.CommitSource();
 
         await mod.CompileAsync();
-        mod.ReplaceSource(source => Spriggit.Decompile(release, mod.PluginPath, mod.DataFolder, source));
+        await mod.ReplaceSourceAsync(source => Spriggit.DecompileAsync(release, mod.PluginPath, mod.DataFolder, source));
 
         Assert.Empty(mod.SourceChanges());
     }

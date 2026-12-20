@@ -57,11 +57,11 @@ public sealed class PluginOfItsOwnMod : IDisposable
 
     /// <summary>Replaces the plugin's source, all but its Spriggit meta, with what <paramref name="write"/> writes to
     /// the folder it is handed.</summary>
-    public void ReplaceSource(Action<string> write)
+    public async Task ReplaceSourceAsync(Func<string, Task> write)
     {
         using var scratch = new ScratchDirectory("medit-own-mod-source-");
         var written = Path.Combine(scratch, "source");
-        write(written);
+        await write(written);
         foreach (var file in Directory.EnumerateFiles(Source, "*", SearchOption.AllDirectories).Where(file => Path.GetFileName(file) != SpriggitMeta.FileName))
             File.Delete(file);
         foreach (var file in Directory.EnumerateFiles(written, "*", SearchOption.AllDirectories))

@@ -2,10 +2,13 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Formats.Tar;
 using System.Reflection;
+using System.Runtime.Loader;
 using System.Xml.Linq;
 using MEditService.Codec.Serialization;
 using MEditService.TestSupport;
 using Mutagen.Bethesda;
+using Mutagen.Bethesda.Plugins;
+using Noggog;
 
 namespace MEditService.Commands.Tests.TestSupport;
 
@@ -13,40 +16,86 @@ namespace MEditService.Commands.Tests.TestSupport;
 /// It stands in for Spriggit's CLI, which writes the package's plugin unchanged.</summary>
 public static class Spriggit
 {
-    private static readonly ConcurrentDictionary<string, Lazy<(RunFolder Folder, string Dll)>> Packages = new();
+    private static readonly ConcurrentDictionary<string, Lazy<(object EntryPoint, Type Contract)>> Packages = new();
 
-    public static void Decompile(GameRelease release, string pluginPath, string dataFolder, string sourceFolder)
+    public static Task DecompileAsync(GameRelease release, string pluginPath, string dataFolder, string sourceFolder)
     {
         var game = GameCodecs.For(release);
-        Run(game, "serialize", "-i", pluginPath, "-o", sourceFolder, "-d", dataFolder, "-g", release.ToString(), "-p", game.SpriggitPackage, "-v", game.SpriggitVersion);
+        return Call(game, "Serialize", method =>
+        [
+            (ModPath)pluginPath, (DirectoryPath)sourceFolder, (DirectoryPath?)dataFolder, NoKnownMasters(method), release,
+            null, null, null, Source(method, game), true, CancellationToken.None,
+        ]);
     }
 
-    public static void Build(GameRelease release, string sourceFolder, string dataFolder, string pluginPath) =>
-        Run(GameCodecs.For(release), "deserialize", "-i", sourceFolder, "-o", pluginPath, "-d", dataFolder);
+    public static Task BuildAsync(GameRelease release, string sourceFolder, string dataFolder, string pluginPath) =>
+        Call(GameCodecs.For(release), "Deserialize", method =>
+        [
+            sourceFolder, pluginPath, (DirectoryPath?)dataFolder, NoKnownMasters(method),
+            null, null, null, CancellationToken.None,
+        ]);
 
-    private static void Run(IGameCodec game, params string[] args)
+    private static Task Call(IGameCodec game, string name, Func<MethodInfo, object?[]> arguments)
     {
-        var dll = Packages.GetOrAdd(game.SpriggitPackage, package => new(() => Built(package, game.SpriggitVersion))).Value.Dll;
-        Dotnet(Path.GetDirectoryName(dll).Require(), [dll, .. args]);
+        var (entryPoint, contract) = Packages.GetOrAdd(game.SpriggitPackage, package => new(() => Loaded(package, game.SpriggitVersion))).Value;
+        var method = contract.GetMethod(name).Require();
+        return (Task)method.Invoke(entryPoint, arguments(method)).Require();
     }
 
-    // Built outside Modbench's tree, whose .editorconfig marks Spriggit's sources generated.
-    private static (RunFolder, string) Built(string package, string version)
+    private static Array NoKnownMasters(MethodInfo method) =>
+        Array.CreateInstance(method.GetParameters()[3].ParameterType.GetElementType().Require(), 0);
+
+    private static object Source(MethodInfo serialize, IGameCodec game)
+    {
+        var source = Activator.CreateInstance(serialize.GetParameters()[8].ParameterType).Require();
+        source.GetType().GetProperty("PackageName").Require().SetValue(source, game.SpriggitPackage);
+        source.GetType().GetProperty("Version").Require().SetValue(source, game.SpriggitVersion);
+        return source;
+    }
+
+    private static (object, Type) Loaded(string package, string version)
+    {
+        var dll = Built(package, version);
+        var entryPoint = Activator.CreateInstance(new Package(dll).LoadFromAssemblyPath(dll).GetType($"{package}.EntryPoint").Require()).Require();
+        return (entryPoint, entryPoint.GetType().GetInterface("IEntryPoint").Require());
+    }
+
+    // An assembly this process ships resolves to its copy, so the package runs on Modbench's Mutagen and Mutagen's types cross.
+    private sealed class Package(string dll) : AssemblyLoadContext(Path.GetFileName(dll))
+    {
+        private readonly AssemblyDependencyResolver _resolver = new(dll);
+
+        protected override Assembly? Load(AssemblyName name) =>
+            File.Exists(Path.Combine(AppContext.BaseDirectory, $"{name.Name}.dll")) ? null
+            : _resolver.ResolveAssemblyToPath(name) is { } path ? LoadFromAssemblyPath(path)
+            : null;
+    }
+
+    // Kept across runs under a key of everything the build reads. It is built outside Modbench's tree, whose .editorconfig marks Spriggit's sources generated.
+    private static string Built(string package, string version)
     {
         var service = AppContext.BaseDirectory;
         while (!File.Exists(Path.Combine(service, "Directory.Build.props"))) service = Path.GetDirectoryName(service).Require();
         var submodule = Path.Combine(service, "vendor", "Spriggit");
+        var gitDir = Path.Combine(submodule, ".git");
         var globalJson = Path.Combine(Path.GetDirectoryName(service).Require(), "global.json");
+        var mutagen = VersionOf(typeof(GameRelease).Assembly);
+        var noggog = VersionOf(typeof(FilePath).Assembly);
+        var commit = GitProbe.Run(gitDir, submodule, "rev-parse", "HEAD").Trim();
 
-        var folder = RunFolder.Written($"medit-spriggit-{package}", root =>
+        var kept = RunFolder.PathOf($"medit-spriggit-{package}-{version}-{commit}-{mutagen}-{noggog}");
+        var dll = Path.Combine(kept, $"{package}.dll");
+        if (File.Exists(dll)) return dll;
+
+        using var scratch = RunFolder.Written($"medit-spriggit-{package}", root =>
         {
             var source = Path.Combine(root, "source");
             var archive = Path.Combine(root, "source.tar");
-            GitProbe.Run(Path.Combine(submodule, ".git"), submodule, "archive", "--format=tar", "-o", archive, "HEAD");
+            GitProbe.Run(gitDir, submodule, "archive", "--format=tar", "-o", archive, "HEAD");
             Directory.CreateDirectory(source);
             TarFile.ExtractToDirectory(archive, source, overwriteFiles: false);
             File.Copy(globalJson, Path.Combine(source, "global.json"));
-            PinnedToThisProcess(Path.Combine(source, "Directory.Packages.props"));
+            PinnedTo(Path.Combine(source, "Directory.Packages.props"), mutagen, noggog);
 
             Dotnet(source,
             [
@@ -55,13 +104,12 @@ public static class Spriggit
                 "-p:DisableGitVersionTask=true", $"-p:Version={version}", "-p:GeneratePackageOnBuild=false",
             ]);
         });
-        return (folder, Path.Combine(folder.Path, "artifacts", "bin", package, "release", $"{package}.dll"));
+        Directory.Move(Path.Combine(scratch.Path, "artifacts", "bin", package, "release"), kept);
+        return dll;
     }
 
-    private static void PinnedToThisProcess(string packagesProps)
+    private static void PinnedTo(string packagesProps, string mutagen, string noggog)
     {
-        var mutagen = VersionOf(typeof(GameRelease).Assembly);
-        var noggog = VersionOf(typeof(Noggog.FilePath).Assembly);
         var props = XDocument.Load(packagesProps);
         foreach (var pin in props.Descendants("PackageVersion"))
         {
