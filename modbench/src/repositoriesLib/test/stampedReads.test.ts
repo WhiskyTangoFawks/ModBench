@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mkdtemp, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { keptTrusted, readTrustingKept, stampFrom, trustingKept } from '../stampedReads';
+import { join, sep } from 'node:path';
+import { keptTrusted, keptUntilNamed, readTrustingKept, stampFrom, trustingKept } from '../stampedReads';
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
@@ -138,7 +138,7 @@ describe('a read kept by the stamp of its file', () => {
       await writeFile(absent(), 'made');
       const made = await readTrustingKept([], true, () => kept(absent()));
 
-      expect([stillAbsent.unheard, made]).toEqual([[], { answer: 1, unheard: [absent()], found: new Map(), unchanged: new Set() }]);
+      expect([stillAbsent.unheard, made]).toEqual([[], { answer: 1, unheard: [absent()], found: new Map(), unchanged: new Set(), keptPaths: new Set([absent()]) }]);
     });
   });
 });
@@ -196,5 +196,65 @@ describe('a folder listed by its stamp, as the repositories library keeps it', (
     const { answer } = await readTrustingKept([], false, () => namesOf(root));
 
     expect([outside, answer, listingsOf(root)]).toEqual([['a.esp', 'b.esp'], ['a.esp', 'b.esp'], 0]);
+  });
+});
+
+describe('the paths a trusted reading kept', () => {
+  let root: string;
+  const file = (name: string): string => join(root, name);
+  const textOf = keptByStamp((path) => Promise.resolve(path));
+  const listingOf = keptTrusted(async (path) => stampFrom(await stat(path, { bigint: true })), (path) => readdir(path), new Map(), true);
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'modbench-kept-paths-'));
+    await Promise.all([writeFile(file('hit.txt'), ''), writeFile(file('miss.txt'), '')]);
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + HOUR_MS });
+    await readTrustingKept([], true, () => textOf(file('hit.txt')));
+  });
+  afterEach(async () => {
+    vi.useRealTimers();
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it('answers each file it kept or read and each folder it listed, a listing as its folder and a separator', async () => {
+    const { keptPaths } = await readTrustingKept([], false, () => Promise.all([textOf(file('hit.txt')), textOf(file('miss.txt')), listingOf(root)]));
+
+    expect(keptPaths).toEqual(new Set([file('hit.txt'), file('miss.txt'), root + sep]));
+  });
+
+  it('answers only what the latest reading read', async () => {
+    await readTrustingKept([], false, () => Promise.all([textOf(file('hit.txt')), textOf(file('miss.txt')), listingOf(root)]));
+    const { keptPaths } = await readTrustingKept([], false, () => textOf(file('hit.txt')));
+
+    expect(keptPaths).toEqual(new Set([file('hit.txt')]));
+  });
+
+  it('answers, for an answer kept until a change names it, its path and what its read kept, read again or not', async () => {
+    const linked = keptUntilNamed((folder: string) => listingOf(folder));
+    const readAnew = await readTrustingKept([], false, () => linked(root));
+    const keptAnswer = await readTrustingKept([], false, () => linked(root));
+
+    expect([readAnew.keptPaths, keptAnswer.keptPaths]).toEqual([new Set([root, root + sep]), new Set([root, root + sep])]);
+  });
+
+  it('answers, for an answer kept until a change names it, the path its answer is also named by', async () => {
+    const resolved = keptUntilNamed(() => Promise.resolve(file('found')), (found) => found);
+    const { keptPaths } = await readTrustingKept([], false, () => resolved('the folder found'));
+
+    expect(keptPaths).toEqual(new Set([file('found')]));
+  });
+
+  it('answers, for a read kept until a change names it that rejected, its path and what its read kept', async () => {
+    const linked = keptUntilNamed((folder: string) => listingOf(folder));
+    const { keptPaths } = await readTrustingKept([], false, () => linked(file('absent')).catch(() => undefined));
+
+    expect(keptPaths).toEqual(new Set([file('absent'), file('absent') + sep]));
+  });
+
+  it('answers no path for an answer kept until a change names it that no path holds', async () => {
+    const running = keptUntilNamed(() => Promise.resolve(true));
+    const { keptPaths } = await readTrustingKept([], false, () => running('manager running'));
+
+    expect(keptPaths).toEqual(new Set());
   });
 });
