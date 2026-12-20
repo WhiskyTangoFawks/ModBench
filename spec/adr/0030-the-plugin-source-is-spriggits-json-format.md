@@ -5,7 +5,7 @@ The plugin source is Spriggit's JSON format, and Modbench adds no customization 
 ## Consequences
 
 - The format's normalization is accepted. It touches what the Creation Kit scrambles on a save, which the game cannot depend on, and the plugin header, which the build manages.
-- The contract is that Spriggit builds the same plugin from the text, not that Modbench writes Spriggit's bytes.
+- The contract is semantic, not byte identity, because each tool's build manages the header and the format normalizes. Spriggit builds the text Modbench writes, and Modbench builds the text Spriggit writes. Each build holds the same records as the plugin the text came from.
 - Modbench reads only the Spriggit version it writes. A plugin source of another version moves through Spriggit's upgrade or a fresh decompile.
 - Modbench anticipates Spriggit. It stays on its own Mutagen and stamps the version of the Spriggit release that will be built on it.
 
