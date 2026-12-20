@@ -5,7 +5,8 @@ import { watchers, fakeVscodeModule, hearsItsOwnFolder, type FakeWatcher } from 
 import { eventually, writtenAndHeard } from '../../test/support/eventually';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { dirname, join, matchesGlob, relative as relativeFrom, sep, relative } from 'node:path';
+import { basename, dirname, join, matchesGlob, relative as relativeFrom, sep, relative } from 'node:path';
+import { pathKey } from '../../repositoriesLib/stampedReads';
 import { type InstanceAdapter } from '../instanceAdapter';
 import { watcherExcluding } from '../../test/support/watcherExclusion';
 import { steamIn, steamPrefixIn } from './steamOnDisk';
@@ -126,14 +127,15 @@ describe('the MO2 Instance adapter', () => {
         }
       });
 
-      it('names the game folder where it is excluded, as no watch hears the listing of it a reading kept', async () => {
+      it('names the game folder where it is excluded, by its path key, as no watch hears the listing of it a reading kept', async () => {
         const game = await mkdtemp(join(tmpdir(), 'mo2-instance-watch-excluded-game-'));
         try {
           await mkdir(join(game, 'Data'));
-          const watched = adapterOver(root, { gameFolderSettingValue: game, watcherExclude: watcherExcluding({ [`${game}/**`]: true }) });
+          const watched = adapterOver(root, { gameFolderSettingValue: game, watcherExclude: watcherExcluding({ [`**/${basename(game)}/**`]: true }) });
           watched.subscribe(() => undefined);
 
-          expect((await watched.reading()).unwatchedFolders).toEqual([{ folder: join(game, 'Data'), reason: EXCLUDED }, { folder: game, reason: EXCLUDED }]);
+          expect((await watched.reading()).unwatchedFolders.map(({ folder, reason }) => ({ folder: pathKey(folder), reason })))
+            .toEqual([{ folder: pathKey(join(game, 'Data')), reason: EXCLUDED }, { folder: pathKey(game), reason: EXCLUDED }]);
         } finally {
           await rm(game, { recursive: true, force: true });
         }
@@ -590,7 +592,7 @@ describe('the MO2 Instance adapter', () => {
         await mkdir(join(base, 'other game', 'Data'), { recursive: true });
       });
       afterEach(() => rm(base, { recursive: true, force: true }));
-      const ownFolderWatches = (folder: string): FakeWatcher[] => live().filter((w) => w.base === folder && hearsItsOwnFolder(w.pattern));
+      const ownFolderWatches = (folder: string): FakeWatcher[] => live().filter((w) => pathKey(w.base) === pathKey(folder) && hearsItsOwnFolder(w.pattern));
 
       it('hears it renamed away by its own path, and the reading that names it finds it gone', async () => {
         const game = join(base, 'game');
