@@ -12,11 +12,14 @@ internal static class LoadIndex
     private static MasterStyle StyleOf(PluginAddress key, IReadOnlyDictionary<PluginAddress, PluginContent> opened) =>
         opened.TryGetValue(key, out var content) ? content.Style : MasterStyle.Full;
 
+    private static IEnumerable<(string Name, PluginAddress Key)> LiveOrder(LoadOrderSnapshot snapshot) =>
+        snapshot.Active.Select(active => (active.Name, active.Key));
+
     private static (string Name, MasterStyle Style, uint Place)[] Places(
-        LoadOrderSnapshot snapshot, IReadOnlyDictionary<PluginAddress, PluginContent> opened)
+        IEnumerable<(string Name, PluginAddress Key)> order, IReadOnlyDictionary<PluginAddress, PluginContent> opened)
     {
         var next = new Dictionary<MasterStyle, uint>();
-        return [.. snapshot.Active.Select(active =>
+        return [.. order.Select(active =>
         {
             var style = StyleOf(active.Key, opened);
             var place = next.GetValueOrDefault(style);
@@ -31,7 +34,7 @@ internal static class LoadIndex
     {
         if (!snapshot.Active.Any(active => PluginAddress.Comparer.Equals(active.Key, plugin))) return null;
         var style = StyleOf(plugin, opened);
-        var place = Places(snapshot, opened).Take(loadOrderIndex).Count(active => active.Style == style);
+        var place = Places(LiveOrder(snapshot), opened).Take(loadOrderIndex).Count(active => active.Style == style);
         return style switch
         {
             MasterStyle.Small => $"{FormID.SmallMasterMarker:X2}:{place:X3}",
@@ -43,10 +46,11 @@ internal static class LoadIndex
     /// <summary>xEdit's load-order FormID of a FormKey's text (TwbFormIDDefFormater.ToSortKey). Null for
     /// an unloaded plugin, and for an ID beyond its plugin's space, which Mutagen would mask onto another record.</summary>
     internal static Func<string, uint?> FormIdsOf(
-        LoadOrderSnapshot snapshot, IReadOnlyDictionary<PluginAddress, PluginContent> opened)
+        LoadOrderSnapshot snapshot, IReadOnlyDictionary<PluginAddress, PluginContent> opened, IReadOnlyList<PluginAddress>? active = null)
     {
-        // A FormKey names its plugin by filename alone; the snapshot holds one active plugin per name.
-        var slots = Places(snapshot, opened).ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
+        // A FormKey names its plugin by filename alone; a load order holds one active plugin per name.
+        var order = active is null ? LiveOrder(snapshot) : active.Select(plugin => (plugin.Name, plugin));
+        var slots = Places(order, opened).ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
         uint? FormIdOf(string text)
         {
             if (!FormKey.TryFactory(text, out var key)) return null;
@@ -67,7 +71,7 @@ internal static class LoadIndex
         if (digits.Length != 8 || !uint.TryParse(digits, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var raw))
             return null;
 
-        var places = Places(snapshot, opened);
+        var places = Places(LiveOrder(snapshot), opened);
         var formId = new FormID(raw);
         var marker = raw >> 24;
         MasterStyle? marked = marker switch

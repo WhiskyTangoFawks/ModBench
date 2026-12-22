@@ -2325,6 +2325,7 @@ export interface components {
         };
         ResolveNamesRequest: {
             names: components["schemas"]["NameQuery"][];
+            active?: components["schemas"]["PluginAddress"][] | null;
         };
         ScriptCopyRequest: {
             record: components["schemas"]["RecordAt"];

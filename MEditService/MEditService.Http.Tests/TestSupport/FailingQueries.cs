@@ -109,7 +109,8 @@ internal sealed class FailingQueries(StoreRebuildRefused? rebuildRefusal = null,
 
     public Answer<SelectedRows, IndexRefused> SelectRows(string sql, IReadOnlyList<PluginAddress>? active, CancellationToken cancel) => throw Failed();
 
-    public Answer<IReadOnlyList<NamedObject>, IndexRefused> ResolveNames(IReadOnlyList<NameQuery> names, CancellationToken cancel) =>
+    public Answer<IReadOnlyList<NamedObject>, IndexRefused> ResolveNames(
+        IReadOnlyList<NameQuery> names, IReadOnlyList<PluginAddress>? active, CancellationToken cancel) =>
         throw Failed();
 
     public StoreRebuildRefused? RebuildStore(GameRelease gameRelease, string instanceRoot) =>

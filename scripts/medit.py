@@ -127,7 +127,7 @@ def select(sql: str) -> Rows:
 def resolve(*names: Name) -> list[Plugin | RecordName]:
     """What each name means: a plugin file name, or a record's EditorID or FormKey; (name, origin) picks a plugin."""
     queries = [{'name': name} if isinstance(name, str) else {'name': name[0], 'origin': name[1]} for name in names]
-    return [_named(named) for named in _call('POST', '/names/resolve', {'names': queries})]
+    return [_named(named) for named in _call('POST', '/names/resolve', _in_build({'names': queries}, marks=False))]
 
 
 def read(plugin: Name, form_key: str) -> JsonRecord:
@@ -262,10 +262,10 @@ def _hops(path: str) -> list[JsonRecord]:
         for member, index in _HOP.findall(path)]
 
 
-def _in_build(body: JsonRecord) -> JsonRecord:
+def _in_build(body: JsonRecord, marks: bool = True) -> JsonRecord:
     """body, with the build's active plugins where a build runs the script: it reads them as its active plugins
-    (scripts.md, Reading, story 6). Marks that it read records."""
-    listed = _mark_read_in_build()
+    (scripts.md, Reading, story 6). Marks that it read records unless marks is False."""
+    listed = _mark_read_in_build() if marks else os.environ.get('MEDIT_BUILD_ACTIVE_PLUGINS')
     if listed is None:
         return body
     with open(listed, encoding='utf-8') as active:

@@ -980,6 +980,27 @@ public sealed class SameFilenameCopiesTests : SharedFilenameInTwoOrigins
         Assert.Equal("FromModA", only.EditorId);
         Assert.True(only.IsWinner);
     }
+
+    [Fact]
+    public void TwoOrigins_SameFilename_InABuild_ANameMeansOnlyTheBuildsCopy()
+    {
+        using var fixture = SharedFilenameFixtureWhereDeterministicFormIdAssignmentGivesBothModsTheSameNpcFormKey("names-in-build", out var npcKey);
+        using var index = Indexes.Reconciled(fixture);
+
+        Assert.Equal(ModB, Assert.Single(index.Queries.ResolveNames([new NameQuery("Shared.esp")], [ModB]).Value()).Plugin);
+        Assert.Equal(npcKey.ToString(), Assert.Single(index.Queries.ResolveNames([new NameQuery("FromModB")], [ModB]).Value()).FormKey);
+    }
+
+    [Fact]
+    public void TwoOrigins_SameFilename_InABuild_TwoRecordNamesInOneCallAreBothAnswered()
+    {
+        using var fixture = SharedFilenameFixtureWhereDeterministicFormIdAssignmentGivesBothModsTheSameNpcFormKey("names-two", out var npcKey);
+        using var index = Indexes.Reconciled(fixture);
+
+        var answered = index.Queries.ResolveNames([new NameQuery("FromModB"), new NameQuery(npcKey.ToString())], [ModB]).Value();
+
+        Assert.Equal(new[] { npcKey.ToString(), npcKey.ToString() }, answered.Select(named => named.FormKey));
+    }
 }
 
 public sealed class ConditionCheckTests
