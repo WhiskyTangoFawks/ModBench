@@ -81,7 +81,7 @@ class Select(unittest.TestCase):
 class InABuild(unittest.TestCase):
     def test_each_read_of_the_active_plugins_sends_those_its_file_holds(self) -> None:
         active = [ADDRESS, {'name': 'Other.esp', 'origin': 'Data/'}]
-        reads: list[tuple[str, Callable[[], object], bytes | list[object], Sent]] = [
+        reads: list[tuple[str, Callable[[], object], object, Sent]] = [
             ('select', lambda: list(medit.select('SELECT 1')), lines({'end': True}),
              Sent('POST', '/records/select', {'sql': 'SELECT 1', 'active': active})),
             ('compare', lambda: medit.compare([FORM_KEY]), [],
