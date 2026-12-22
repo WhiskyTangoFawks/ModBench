@@ -771,8 +771,7 @@ public sealed class ArrivalWhileAReadOutlivesTheDrainTests : DrainedPluginOnALea
 
         Assert.Equal(LoadOrderState.Failed, index.Status.State);
         Assert.EndsWith($" {NotReopened}", index.Status.Message);
-        _clock.StopLeaping();
-        await read.WaitAsync(Waits.Patience);
+        await ReadEnds(read);
     }
 }
 
