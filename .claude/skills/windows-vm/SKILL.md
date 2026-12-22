@@ -1,6 +1,6 @@
 ---
 name: windows-vm
-description: The Windows 11 test VM on a Linux host. Use to run a command or the gates on Windows, or to start, stop or rebuild the VM.
+description: The Windows 11 test VM on a Linux host. Use to reproduce a Windows failure from CI, run a command on Windows, or start, stop or rebuild the VM.
 ---
 
 # Windows VM
@@ -16,7 +16,7 @@ A Windows 11 guest runs in Docker through [dockur/windows](https://github.com/do
 
 ## Gates
 
-The gates need the VM up. Start it with `vm.sh up` when it is down, and stop it with `vm.sh down` once the run that started it is done: it holds 6 GB of the host's memory. A VM already up when you came is someone's, and stays up.
+CI runs the same `gates.ps1` on a GitHub runner for every push and pull request. Here it reproduces a failure. The gates need the VM up. Start it with `vm.sh up` when it is down, and stop it with `vm.sh down` once the run that started it is done: it holds 6 GB of the host's memory. A VM already up when you came is someone's, and stays up.
 
 While the VM's container runs, every `slot-run.sh` waits, from any worktree, and says the VM is why. The slot frees when the container stops, however it stops. A Linux run of your own in the meantime: `SLOT_INSIDE=windows-vm bash .claude/skills/validate/slot-run.sh <command>`, or the same variable before `run-gates.sh`. A VM left up after its agent is gone keeps the slot until `vm.sh down`.
 
