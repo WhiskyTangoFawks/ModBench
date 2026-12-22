@@ -754,7 +754,7 @@ describe('what the user excluded from VS Code\'s watch (files.watcherExclude) na
     ['a pattern for a folder name at any depth, each topmost folder of that name', { '**/textures/**': true }, excluded('mods/Harder VATS/textures', 'mods/Patch Mod/textures')],
     ['a pattern for a folder below one mod, that folder alone', { '**/mods/Harder VATS/textures/**': true }, excluded('mods/Harder VATS/textures')],
     ['an alternation of folder names', { '**/{actors,textures}': true }, excluded('mods/Harder VATS/textures', 'mods/Patch Mod/textures')],
-    ['a pattern for a folder name nothing listed has', { '**/a/**': true }, []],
+    ['a pattern for a folder name nothing listed has', { '**/no folder has this name/**': true }, []],
     ['a pattern set false', { '**/mods/**': false }, []],
     ['a default pattern', { '**/.git/objects/**': true }, []],
   ])('names, for %s, the topmost excluded folders', async (_what, patterns, named) => {
