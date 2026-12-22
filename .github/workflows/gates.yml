@@ -33,7 +33,9 @@ jobs:
         with:
           python-version: '3.12'
       - uses: astral-sh/setup-uv@v6
-      - run: xvfb-run -a bash .claude/skills/validate/run-gates.sh --merge-to-main
+      - run: >-
+          xvfb-run -a bash .claude/skills/validate/run-gates.sh --merge-to-main
+          --backend --frontend --api-drift --docs --scripts
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -60,10 +62,15 @@ jobs:
         with:
           python-version: '3.12'
       - shell: powershell
-        run: '& .claude/skills/windows-vm/gates.ps1'
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          & .claude/skills/windows-vm/gates.ps1
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: windows-reports
-          path: ~/AppData/Local/Temp/modbench-gates
+          path: ${{ runner.temp }}/modbench-gates
           if-no-files-found: ignore
