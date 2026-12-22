@@ -10,11 +10,6 @@ public abstract class DrainedPluginOnALeapingClock : IDisposable
 {
     private const string Plugin = "Drained.esp";
 
-    private const string SlowReadsOwnText = "steps(n)";
-
-    private const string SecondsLongReadOnOneCore =
-        $"WITH RECURSIVE {SlowReadsOwnText} AS (SELECT 1 UNION ALL SELECT n + 1 FROM steps WHERE n < 20000) SELECT count(*) AS n FROM steps";
-
     protected const string NotReopened =
         "mEdit's record index was not reopened: a read of it was still open after 120s. It is retried at the next check of the disk.";
 
@@ -25,6 +20,7 @@ public abstract class DrainedPluginOnALeapingClock : IDisposable
     private protected readonly LoadOrderHolder _holder = new();
     private protected readonly LeapingClock _clock = new();
     private protected readonly OpenedIndex _index;
+    private readonly CancellationTokenSource _readLeft = new();
 
     protected DrainedPluginOnALeapingClock()
     {
@@ -35,6 +31,8 @@ public abstract class DrainedPluginOnALeapingClock : IDisposable
     public void Dispose()
     {
         _clock.StopLeaping();
+        _readLeft.Cancel();
+        _readLeft.Dispose();
         _index.Dispose();
         _fixture.Dispose();
     }
@@ -44,27 +42,22 @@ public abstract class DrainedPluginOnALeapingClock : IDisposable
 
     private protected PluginAddress Key => _fixture.Plugins.Single().Key;
 
-    private static bool AnswersEveryRow(OpenedIndex index, string sql)
-    {
-        if (!index.Queries.SelectRows(sql).Holds(out var rows, out _)) return false;
-        using (rows) return rows.Rows().All(row => row.Holds(out _, out _));
-    }
-
-    private protected async Task<Task<bool>> AReadOutlivingEveryDrain(OpenedIndex index, string instanceRoot)
+    private protected async Task<Task> AReadOutlivingEveryDrain(OpenedIndex index, string instanceRoot)
     {
         index.Queries.Selected("SELECT 1 AS n");
         IndexFiles.LogQueries(instanceRoot);
-        var read = Task.Run(() => AnswersEveryRow(index, SecondsLongReadOnOneCore));
-        await Waits.ReachedAsync(() => Task.FromResult(read.IsCompleted || IndexFiles.Started(instanceRoot, SlowReadsOwnText)), "the slow read starting");
-        Assert.False(read.IsCompleted, "The slow read ended before the drain it is meant to outlive.");
+        var read = Task.Run(() => index.Queries.SelectRows(AbandonedSelectTests.ForeverSelect, null, _readLeft.Token));
+        await Waits.ReachedAsync(() => Task.FromResult(IndexFiles.Started(instanceRoot, AbandonedSelectTests.ForeverSelect)), "the read running");
         _clock.StartLeaping();
         return read;
     }
 
-    private protected async Task ReadEnds(Task<bool> read)
+    private protected async Task ReadEnds(Task read)
     {
         _clock.StopLeaping();
-        Assert.True(await read.WaitAsync(Waits.Patience), "The slow read was refused.");
+        Assert.False(read.IsCompleted, "The drain ended the read it waits for.");
+        await _readLeft.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => read.WaitAsync(Waits.Patience));
     }
 
     private protected void AwaitNotReopened() =>
