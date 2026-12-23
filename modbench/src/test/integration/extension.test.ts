@@ -62,7 +62,6 @@ function fixtureGameFolder(): string {
 const FIXTURE_GAME_FOLDER = fixtureGameFolder();
 let mockBackend: http.Server;
 
-// The instance reads the setting after the update resolves: a caller that goes on, or deletes the folder it left, races that read.
 async function setGameFolder(dir: string): Promise<void> {
   const puts = putDataFolders.length;
   await vscode.workspace.getConfiguration('modbench').update(
