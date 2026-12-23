@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ProgramVersions } from '../../instanceAdapter/instanceAdapter';
@@ -8,6 +8,7 @@ import { managerRunningMessage } from '../instance';
 import { writeBuildFile } from '../../test/support/buildFiles';
 import { disposeLoaded, loader } from './loader';
 import { GAME_FOLDER, GAME_FOUND, PATCH, filesOfMod, inDataFolder, mod, separator } from './instanceScene';
+import { removeAll } from '../../test/support/removeAll';
 
 afterEach(disposeLoaded);
 
@@ -137,7 +138,7 @@ describe('Instance — the value', () => {
       expect([instance.value.holdsRepository, [...held]]).toEqual([false, ['WithFomod']]);
       expect(instance.value.fomodSourceMods).toBe(held);
     } finally {
-      await rm(source, { recursive: true });
+      await removeAll(source);
     }
   });
 
@@ -147,7 +148,7 @@ describe('Instance — the value', () => {
     await writeFile(join(mods, 'Harder VATS', 'Harder VATS.manifest.json'), '{');
     const { instance, logs } = loader({ mods: [mod('Harder VATS')], modFolders: modFoldersIn(mods, 'Harder VATS') });
 
-    await instance.refresh().finally(() => rm(mods, { recursive: true }));
+    await instance.refresh().finally(() => removeAll(mods));
 
     expect(logs).toContain(`[instance] ${join(mods, 'Harder VATS')} builds from no repository, as its manifest is not valid JSON at line 1: Expected property name or '}' in JSON at position 1.`);
   });

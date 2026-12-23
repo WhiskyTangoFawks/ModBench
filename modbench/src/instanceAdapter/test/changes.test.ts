@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { writeFile, readFile, readdir, rm, stat, lstat, chmod, symlink, realpath } from 'node:fs/promises';
+import { writeFile, readFile, readdir, stat, lstat, chmod, symlink, realpath } from 'node:fs/promises';
 import { appendFileSync, cpSync, existsSync, mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import type { InstanceAdapter, InstallPackage } from '../instanceAdapter';
@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import { writesToldTo } from '../../repositoriesLib/writesTold';
 import { PROFILE } from './adapterContract';
 import { trashFake } from '../../test/support/trashFake';
+import { removeAll } from '../../test/support/removeAll';
 
 const crash = vi.hoisted(() => ({ beforeTheNextRenameLands: false, anotherToolMakes: undefined as string | undefined }));
 vi.mock('vscode', () => fakeVscodeModule());
@@ -49,7 +50,7 @@ describe('a file written whole, as a mod\'s newest version is', () => {
   afterEach(async () => {
     crash.beforeTheNextRenameLands = false;
     crash.anotherToolMakes = undefined;
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   const folder = (): string => join(root, 'mods', 'A');
@@ -156,7 +157,7 @@ describe('a file rewritten only where it changes, as plugins.txt is', () => {
   afterEach(async () => {
     crash.beforeTheNextRenameLands = false;
     crash.anotherToolMakes = undefined;
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   const CRLF = String.fromCharCode(13, 10);
@@ -202,7 +203,7 @@ describe('a mod folder an install makes new', () => {
   afterEach(async () => {
     crash.beforeTheNextRenameLands = false;
     crash.anotherToolMakes = undefined;
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   const MOD = 'New Mod';
@@ -231,7 +232,7 @@ describe('a write through the adapter', () => {
     told = new Map();
     writesToldTo({ told: (paths) => { for (const path of paths) told.set(path, existsSync(path)); return Promise.resolve({ subscribed: Promise.resolve() }); } });
   });
-  afterEach(() => rm(root, { recursive: true, force: true }));
+  afterEach(() => removeAll(root));
 
   const inProfile = (file: string): string => join(root, 'profiles', PROFILE, file);
 

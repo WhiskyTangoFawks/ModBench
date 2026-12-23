@@ -8,6 +8,7 @@ import { mo2InstanceHolding, type HeldInstance } from '../../test/support/instan
 import { adapterOver } from '../../test/support/adapterOver';
 import { assertOnlyChanged, cloneCorpusFixture, snapshotTree } from '../../test/support/corpusFixture';
 import { implementations, type Subject } from './adapterContract';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -24,7 +25,7 @@ describe('the MO2 Instance adapter', () => {
     adapter = adapterOver(root);
   });
   afterEach(async () => {
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   describe('parsed reads', () => {
@@ -57,7 +58,7 @@ describe('the MO2 Instance adapter', () => {
     });
 
     it('answers no profiles when the instance has none', async () => {
-      await rm(join(root, 'profiles'), { recursive: true });
+      await removeAll(join(root, 'profiles'));
 
       expect(await adapter.profiles()).toEqual([]);
     });

@@ -1,9 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { manifestAt, manifestIn, manifestText, type Manifest } from '../manifestAdapter';
 import { readTrustingKept } from '../../repositoriesLib/stampedReads';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
@@ -38,7 +39,7 @@ describe('a folder\'s manifest read by the stamps of its folder and its file', (
 
   afterEach(async () => {
     vi.useRealTimers();
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   const settle = (): void => {

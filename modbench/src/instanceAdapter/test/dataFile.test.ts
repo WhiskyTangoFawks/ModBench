@@ -8,6 +8,7 @@ import type { InstanceAdapter } from '../instanceAdapter';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { adapterOver } from '../../test/support/adapterOver';
 import { instanceOnDisk, gameOnDisk } from '../../test/support/instanceOnDisk';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -25,8 +26,8 @@ describe('dataFileReads: what LOOT\'s conditions read of a file', () => {
     reads = adapterOver(instance, { gameFolderSettingValue: root });
   });
   afterEach(async () => {
-    await rm(root, { recursive: true, force: true });
-    await rm(instance, { recursive: true, force: true });
+    await removeAll(root);
+    await removeAll(instance);
   });
 
   it('checksums a file in the Data folder as CRC-32 of its bytes, and a path that leaves it', async () => {
@@ -143,8 +144,8 @@ describe('a program\'s version resource, as Windows reads it, for the versions L
     adapter = adapterOver(instance, { gameFolderSettingValue: game });
   });
   afterEach(async () => {
-    await rm(game, { recursive: true, force: true });
-    await rm(instance, { recursive: true, force: true });
+    await removeAll(game);
+    await removeAll(instance);
   });
 
   const versionsOfProgram = async (bytes: Buffer): Promise<unknown[]> => {

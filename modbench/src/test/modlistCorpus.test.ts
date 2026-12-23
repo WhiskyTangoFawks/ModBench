@@ -3,7 +3,7 @@ import { fakeVscodeModule } from './support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
-import { appendFile, mkdir, rm, stat, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { modSyncOver, modCommands } from '../modCommands/modCommands';
 import {
@@ -17,6 +17,7 @@ import { onDisk } from './onDisk';
 
 const renamesOver = (dir: string) => entryRenameCommands({ adapter: adapterOver(dir), client: new InMemoryMEditClient() });
 import type { Mod } from '../instanceLoader/instance';
+import { removeAll } from './support/removeAll';
 
 
 const isMod = (name: string) => (e: { kind: string; name: string }): e is Mod => e.kind === 'mod' && e.name === name;
@@ -30,7 +31,7 @@ describe('modlist.txt corpus — every entry mutation touches the files it names
   beforeEach(() => {
     dir = cloneCorpusFixture();
   });
-  afterEach(() => rm(dir, { recursive: true, force: true }));
+  afterEach(() => removeAll(dir));
 
   it('setModsEnabled on a selection already in that state is a byte-identical no-op over the whole instance', async () => {
     const before = await snapshotTree(dir);
@@ -234,7 +235,7 @@ describe('a mod\'s and Overwrite\'s files corpus — exclude and include rename 
   beforeEach(() => {
     dir = cloneCorpusFixture();
   });
-  afterEach(() => rm(dir, { recursive: true, force: true }));
+  afterEach(() => removeAll(dir));
 
   it('excludes a mod\'s file and an Overwrite file, then includes them back byte-identical', async () => {
     const before = await snapshotTree(dir);
@@ -287,7 +288,7 @@ describe('compiler_settings.json corpus — a publisher tag change touches the p
     dir = cloneCorpusFixture();
     await writeFile(join(dir, SETTINGS), '{\n  "Include": [],\n  "Source": "somewhere"\n}\n');
   });
-  afterEach(() => rm(dir, { recursive: true, force: true }));
+  afterEach(() => removeAll(dir));
 
   it('adds a mod\'s folder under the tag, then removes it', async () => {
     const before = await snapshotTree(dir);

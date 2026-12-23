@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { systemTrash } from '../instanceAdapter';
 import { onPosix, onWindows } from '../../test/support/platform';
+import { removeAll } from '../../test/support/removeAll';
 
 let folder: string;
 let xdgData: string;
@@ -20,7 +21,7 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.unstubAllEnvs();
   for (const held of await readdir(folder)) await chmod(join(folder, held), 0o755);
-  await rm(folder, { recursive: true, force: true });
+  await removeAll(folder);
   await rm(xdgData, { recursive: true, force: true, maxRetries: 5 });
 });
 
@@ -104,7 +105,7 @@ describe('the system trash', () => {
     });
 
     afterEach(async () => {
-      await rm(volume, { recursive: true, force: true });
+      await removeAll(volume);
     });
 
     it('answers a file on a system internal mount with gio\'s why, the mount point and the trash folder gio needs there', async () => {

@@ -1,10 +1,10 @@
 import { cpSync, mkdtempSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { InstanceAdapter } from '../instanceAdapter';
 import { adapterOver } from '../../test/support/adapterOver';
 import { fakeInstanceAdapter } from '../../test/support/fakeInstanceAdapter';
+import { removeAll } from '../../test/support/removeAll';
 
 export const PROFILE = 'Default';
 
@@ -29,7 +29,7 @@ export const implementationsOver = (fixture: string): readonly Implementation[] 
     name: 'MO2',
     subject: () => {
       const { root, adapter } = mo2Instance(fixture);
-      return Promise.resolve({ adapter, dispose: () => rm(root, { recursive: true, force: true }) });
+      return Promise.resolve({ adapter, dispose: () => removeAll(root) });
     },
   },
   {
@@ -39,7 +39,7 @@ export const implementationsOver = (fixture: string): readonly Implementation[] 
       try {
         return { adapter: fakeInstanceAdapter(await adapter.reading()).adapter, dispose: () => Promise.resolve() };
       } finally {
-        await rm(root, { recursive: true, force: true });
+        await removeAll(root);
       }
     },
   },

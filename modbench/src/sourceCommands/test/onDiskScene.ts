@@ -1,11 +1,12 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { afterEach, assert } from 'vitest';
 import { manifestIn, type Manifest } from '../../manifestAdapter/manifestAdapter';
+import { removeAll } from '../../test/support/removeAll';
 
 export const onDisk = { root: '' };
 
-afterEach(() => rm(onDisk.root, { recursive: true, force: true }));
+afterEach(() => removeAll(onDisk.root));
 
 export async function put(path: string, text: string): Promise<void> {
   await mkdir(dirname(join(onDisk.root, path)), { recursive: true });

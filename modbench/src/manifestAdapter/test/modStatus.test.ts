@@ -1,10 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import type { GameFileValue, HashedPath, Read, StatusValues, SteamHold } from '../../repositoriesLib/statusValues';
 import { status as matchingStatus } from '../../test/support/modStatusFixture';
 import { manifestAt, manifestText, packagesAskedAt, statusFrom, type Manifest, type ManifestPackage, type ModStatus } from '../manifestAdapter';
+import { removeAll } from '../../test/support/removeAll';
 
 const HELLO = 'AAAAAAAAAAA=';
 const EDITED = 'BBBBBBBBBBA=';
@@ -33,7 +34,7 @@ beforeEach(async () => {
   flaggedHashes = new Map();
 });
 afterEach(async () => {
-  await rm(root, { recursive: true, force: true });
+  await removeAll(root);
 });
 
 async function filesBelow(at: string): Promise<string[]> {

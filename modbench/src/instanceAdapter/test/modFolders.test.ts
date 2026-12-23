@@ -1,6 +1,6 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { access, mkdir, readdir, readFile, rename as fsRename, rm, symlink, writeFile } from 'node:fs/promises';
+import { access, mkdir, readdir, readFile, rename as fsRename, symlink, writeFile } from 'node:fs/promises';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { present } from '../../ports/present';
 import { dirname, join, normalize } from 'node:path';
@@ -10,6 +10,7 @@ import { assertOnlyChanged, cloneCorpusFixture, modFolderNames, snapshotTree } f
 import { onPosix } from '../../test/support/platform';
 import { implementationsOver, type Subject } from './adapterContract';
 import { trashFake } from '../../test/support/trashFake';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('vscode', () => fakeVscodeModule());
 const { trash: TRASH } = trashFake();
@@ -32,7 +33,7 @@ describe('the MO2 Instance adapter', () => {
     adapter = adapterOver(root);
   });
   afterEach(async () => {
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   describe('parsed reads', () => {
@@ -91,13 +92,13 @@ describe('the MO2 Instance adapter', () => {
     });
 
     it('answers undefined when there is no folder for mods at all', async () => {
-      await rm(join(root, 'mods'), { recursive: true });
+      await removeAll(join(root, 'mods'));
 
       expect((await adapter.reading()).modFolders).toBeUndefined();
     });
 
     it('rejects when mods/ is there but cannot be listed, only its absence meaning there is no folder for mods', async () => {
-      await rm(join(root, 'mods'), { recursive: true });
+      await removeAll(join(root, 'mods'));
       await writeFile(join(root, 'mods'), 'not a directory');
 
       await expect(adapter.reading()).rejects.toThrow(/ENOTDIR/);
@@ -210,7 +211,7 @@ describe('the MO2 Instance adapter', () => {
     });
 
     it('refuses a name another mod\'s folder holds when the mod\'s own folder is gone, never counting it as renamed', async () => {
-      await rm(join(root, 'mods', 'Harder VATS'), { recursive: true });
+      await removeAll(join(root, 'mods', 'Harder VATS'));
 
       await expect(adapter.renameModFolder('Harder VATS', 'Patch Mod')).rejects.toThrow('Mod not found in modlist: Harder VATS');
     });

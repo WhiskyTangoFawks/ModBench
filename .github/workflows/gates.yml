@@ -3,9 +3,14 @@ name: Gates
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      frontend_tests_only:
+        description: Only the frontend unit and integration tests, on Windows
+        type: boolean
 
 concurrency:
-  group: gates-${{ github.event_name }}-${{ github.ref }}
+  group: gates-${{ github.event_name }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -13,6 +18,7 @@ permissions:
 
 jobs:
   linux:
+    if: ${{ !inputs.frontend_tests_only }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -69,13 +75,29 @@ jobs:
         with:
           path: ~/AppData/Local/modbench/vscode-test
           key: vscode-test-${{ runner.os }}-${{ hashFiles('modbench/.vscode-test.mjs') }}
-      - shell: powershell
+      - if: ${{ !inputs.frontend_tests_only }}
+        shell: powershell
         env:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
         run: |
           $ErrorActionPreference = 'Continue'
           & .claude/skills/windows-vm/gates.ps1
+      - if: ${{ inputs.frontend_tests_only }}
+        shell: powershell
+        working-directory: modbench
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: |
+          $ErrorActionPreference = 'Continue'
+          npm ci
+          if ($LASTEXITCODE) { exit 1 }
+          npm run test:unit
+          $unit = $LASTEXITCODE
+          npm run test:integration
+          if ($unit -or $LASTEXITCODE) { exit 1 }
       - if: always()
         uses: actions/upload-artifact@v4
         with:

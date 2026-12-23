@@ -1,9 +1,10 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import ts from 'typescript';
 import { onTestFinished } from 'vitest';
 import { tsFiles } from './tsFiles';
+import { removeAllSync } from './removeAll';
 
 export const SRC = join(__dirname, '..', '..');
 export const MANIFEST = join(SRC, '..', 'package.json');
@@ -47,7 +48,7 @@ export function resolved(from: string, specifier: string): string | undefined {
 
 export function plantedTree(files: Record<string, string>): string {
   const root = mkdtempSync(join(tmpdir(), 'modbench-planted-tree-'));
-  onTestFinished(() => { rmSync(root, { recursive: true, force: true }); });
+  onTestFinished(() => { removeAllSync(root); });
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);

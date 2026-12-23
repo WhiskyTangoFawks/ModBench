@@ -1,6 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { rm } from 'node:fs/promises';
 import { fakeVscodeModule } from './support/fakeVscodeWatcher';
 import { cloneCorpusFixture } from './support/corpusFixture';
 import { adapterOver } from './support/adapterOver';
@@ -9,6 +8,7 @@ import { writesToldTo } from '../repositoriesLib/writesTold';
 import { InMemoryMEditClient } from './support/InMemoryMEditClient';
 import { fakeWorkspace } from './support/fakeWorkspace';
 import { GAME_FOLDER_SETTING_ID } from './support/gameFolderSetting';
+import { removeAll } from './support/removeAll';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -19,7 +19,7 @@ let instance: Instance | undefined;
 afterEach(async () => {
   instance?.dispose();
   writesToldTo({ told: () => Promise.resolve({ subscribed: Promise.resolve() }) });
-  await Promise.all(made.splice(0).map((folder) => rm(folder, { recursive: true, force: true })));
+  await Promise.all(made.splice(0).map((folder) => removeAll(folder)));
 });
 
 async function repositoryWithPathFilters() {

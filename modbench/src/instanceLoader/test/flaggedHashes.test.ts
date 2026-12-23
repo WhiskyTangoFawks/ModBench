@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileIn, modFoldersIn } from '../../test/support/fakeInstanceAdapter';
@@ -8,6 +8,7 @@ import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { writeManifestIn } from '../../manifestAdapter/manifestAdapter';
 import { holdsLoadOrder } from '../../test/support/says';
 import { mod, pastSequence } from './instanceScene';
+import { removeAll } from '../../test/support/removeAll';
 
 afterEach(disposeLoaded);
 
@@ -16,7 +17,7 @@ describe('Instance — what each flagged plugin could have held before its flags
   const COPY = 'AAAAAAAAAAA=';
   const dirs: string[] = [];
   afterEach(async () => {
-    await Promise.all(dirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
+    await Promise.all(dirs.splice(0).map((dir) => removeAll(dir)));
   });
 
   async function flaggedLoader(flagsOf: Record<string, typeof FLAGS> = { 'Mod.esp': FLAGS }, holdsRepository = true) {

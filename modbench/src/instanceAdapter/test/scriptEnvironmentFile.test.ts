@@ -1,10 +1,11 @@
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { InstanceAdapter } from '../instanceAdapter';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { adapterOver } from '../../test/support/adapterOver';
 import { instanceOnDisk } from '../../test/support/instanceOnDisk';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -17,7 +18,7 @@ describe('the file the Python tooling reads its environment from', () => {
     root = await instanceOnDisk();
     await mkdir(join(root, 'config'));
   });
-  afterEach(() => rm(root, { recursive: true, force: true }));
+  afterEach(() => removeAll(root));
 
   it('is .env at the instance root when python.envFile names none, and reads empty before it exists', async () => {
     const file = scriptEnvironmentFile(root, () => undefined);

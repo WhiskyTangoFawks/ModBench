@@ -1,12 +1,13 @@
 import { buildSync } from 'esbuild';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { SILENT_LOG } from '../../ports/log';
 import type { adapterForInstance } from '../../instanceAdapter/openInstance';
+import { removeAllSync } from './removeAll';
 
 const bundles = mkdtempSync(join(tmpdir(), 'modbench-fomod-engine-'));
-process.on('exit', () => rmSync(bundles, { recursive: true, force: true }));
+process.on('exit', () => removeAllSync(bundles));
 
 /** `entry` bundled as the build bundles the engine's process. */
 export function engineProcessFrom(entry: string): string {

@@ -10,6 +10,7 @@ import { heldTexts } from '../../symbolNames/symbolNames';
 import { thisMachine, isInstance } from '../openInstance';
 import { runningProgram } from './runningProgram';
 import { tmpdir } from 'node:os';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('vscode', () => fakeVscodeModule());
 const printed = vi.hoisted(() => ({ documents: '', reg: '' }));
@@ -34,11 +35,11 @@ describe('the Instance adapter the build composes: the mod manager\'s implementa
   afterEach(async () => {
     watchers.length = 0;
     await rm(join(root, SETTINGS_FILE), { force: true });
-    await rm(join(root, '.git'), { recursive: true, force: true });
-    for (const mod of ['X', 'Y']) await rm(join(root, 'mods', mod), { recursive: true, force: true });
+    await removeAll(join(root, '.git'));
+    for (const mod of ['X', 'Y']) await removeAll(join(root, 'mods', mod));
   });
 
-  afterAll(() => rm(root, { recursive: true, force: true }));
+  afterAll(() => removeAll(root));
 
   it('declares the publisher\'s tags, and reads its configuration in the same reading as the mod manager\'s files', async () => {
     await writeFile(join(root, SETTINGS_FILE), JSON.stringify({ Include: ['mods\\Harder VATS'] }));
@@ -230,7 +231,7 @@ describe('a folder is an MO2 instance by what it holds', () => {
   });
 
   afterEach(async () => {
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   const settingsIn = (at: string): Promise<void> => writeFile(join(at, 'ModOrganizer.ini'), '[General]\ngameName=Fallout4\n');

@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { copyFile, mkdtemp, rm } from 'node:fs/promises';
+import { copyFile, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { removeAll } from '../../test/support/removeAll';
 
 interface Running { readonly pid: number; stop: () => Promise<void> }
 
@@ -29,7 +30,7 @@ export async function runningProgram(fileName: string): Promise<Running> {
     pid: running.pid,
     stop: async () => {
       await running.stop();
-      await rm(bin, { recursive: true, force: true });
+      await removeAll(bin);
     },
   };
 }

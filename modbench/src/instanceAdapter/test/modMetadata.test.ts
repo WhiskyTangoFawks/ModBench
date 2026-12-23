@@ -13,6 +13,7 @@ import { fakeInstallationFileReader } from '../../test/support/fakeInstallationF
 import { adapterOver } from '../../test/support/adapterOver';
 import { cloneCorpusFixture, DEFAULT_MODLIST } from '../../test/support/corpusFixture';
 import { trashFake } from '../../test/support/trashFake';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('vscode', () => fakeVscodeModule());
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -33,7 +34,7 @@ describe('the MO2 Instance adapter', () => {
     adapter = adapterOver(root);
   });
   afterEach(async () => {
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   describe('parsed reads', () => {
@@ -457,7 +458,7 @@ let root: string;
 describe('the MO2 adapter\'s installation file', () => {
   afterEach(async () => {
     vi.useRealTimers();
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   it('says why a file this machine holds cannot be read', async () => {
@@ -545,7 +546,7 @@ describe('writing a mod\'s metadata from its packages through the MO2 Instance a
     await writeFile(join(modFolder(), 'meta.ini'), CARRIED);
   });
   afterEach(async () => {
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   it('names the first package, and lists the Nexus mod and file of every package', async () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { watchers, fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
@@ -7,6 +7,7 @@ import { adapterOver } from '../../test/support/adapterOver';
 import { expectKind } from '../../test/support/expectKind';
 import type { InstanceAdapter, PublisherConfiguration } from '../instanceAdapter';
 import { heldTexts, type HeldTexts } from '../../symbolNames/symbolNames';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -25,7 +26,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   watchers.length = 0;
-  await rm(root, { recursive: true, force: true });
+  await removeAll(root);
 });
 
 const SETTINGS_FILE = 'compiler_settings.json';

@@ -1,10 +1,11 @@
 import { afterEach, beforeEach } from 'vitest';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BuildStep } from '../../manifestAdapter/manifestAdapter';
 import { buildFileOf, writeBuildFile } from '../../test/support/buildFiles';
 import { fakeInstanceAdapter } from '../../test/support/fakeInstanceAdapter';
+import { removeAll } from '../../test/support/removeAll';
 
 /** The folders `inSourceFolders` makes for the test that runs: a root, and a source folder for ModA and for ModB. */
 export const folders = { root: '', sources: { ModA: '', ModB: '' } };
@@ -28,5 +29,5 @@ export function inSourceFolders(): void {
       await writeBuildFile(folder, buildFileOf({ steps: [COMPILE] }));
     }
   });
-  afterEach(() => rm(folders.root, { recursive: true, force: true }));
+  afterEach(() => removeAll(folders.root));
 }

@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import type { InstanceAdapter } from '../instanceAdapter';
 import { heldTexts, type EntrySymbol } from '../../symbolNames/symbolNames';
 import { adapterOver } from '../../test/support/adapterOver';
 import { cloneCorpusFixture } from '../../test/support/corpusFixture';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -36,7 +37,7 @@ describe('the MO2 Instance adapter saying where its files name a mod or a separa
     await put('profiles/Default/modlist.txt', MODLIST);
     await put('profiles/Secondary/modlist.txt', '-patch mod\r\n');
   });
-  afterEach(() => rm(root, { recursive: true, force: true }));
+  afterEach(() => removeAll(root));
 
   it('names a mod, whatever its case and state, on the line of every profile\'s mod list that lists it, and no separator of that name', async () => {
     const { references, leftOut } = await adapter.entryReferences.read(mod('Patch Mod'), heldTexts([]));

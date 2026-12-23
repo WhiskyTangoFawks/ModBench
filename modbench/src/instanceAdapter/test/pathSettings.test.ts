@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { access, appendFile, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { access, appendFile, mkdir, mkdtemp, rename, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fakeVscodeModule, hearsItsOwnFolder, watchers } from '../../test/support/fakeVscodeWatcher';
@@ -11,12 +11,13 @@ import { fileProblemsFake } from '../../test/support/fileProblemsFake';
 import { expectKind } from '../../test/support/expectKind';
 import { onPosix } from '../../test/support/platform';
 import { libraryFolders, steamIn, steamPrefixIn, FO4_APP_ID } from './steamOnDisk';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
 const made: string[] = [];
 afterEach(async () => {
-  for (const folder of made.splice(0)) await rm(folder, { recursive: true, force: true });
+  for (const folder of made.splice(0)) await removeAll(folder);
   watchers.length = 0;
 });
 

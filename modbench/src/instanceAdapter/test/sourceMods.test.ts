@@ -1,11 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { matchesGlob, join } from 'node:path';
 import { isPluginSourcePath, PLUGIN_SOURCE_GLOB, type InstanceAdapter } from '../instanceAdapter';
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { BUILD_FILE } from '../../wire/sourceMod';
 import { adapterOver } from '../../test/support/adapterOver';
 import { cloneCorpusFixture } from '../../test/support/corpusFixture';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -31,7 +32,7 @@ describe('the MO2 Instance adapter', () => {
     adapter = adapterOver(root);
   });
   afterEach(async () => {
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   describe('get in mods/', () => {

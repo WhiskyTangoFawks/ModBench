@@ -36,6 +36,7 @@ import type { MoveToTrash } from '../../ports/trash';
 import type { InstanceAdapter, ModlistEntry } from '../../instanceAdapter/instanceAdapter';
 import { pickAOrB } from '../../test/support/fomodConfig';
 import { pagePicking } from '../../test/support/fomodPage';
+import { removeAll } from '../../test/support/removeAll';
 
 
 const fakeAdapter = (answers: InstanceAnswers = {}, gameRelease = 'Fallout4') =>
@@ -679,7 +680,7 @@ describe('sourceCommands build, between mods', () => {
   });
   afterEach(async () => {
     vi.useRealTimers();
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   it.each([
@@ -880,7 +881,7 @@ async function aSourceMod(
     if (why !== undefined) return paths.map((path) => ({ path, why }));
     for (const path of paths) {
       inTrash.push(await textsBelow(path));
-      await rm(path, { recursive: true });
+      await removeAll(path);
     }
     return [];
   };
@@ -1014,7 +1015,7 @@ describe('build over an instance on disk', () => {
       seen.push(await textsBelow(modFolder()));
       const folder = mod?.folder ?? '';
       if (mod?.step?.unpack) await putIn(folder, 'meshes/a.nif', 'unpacked');
-      else await Promise.all([putIn(folder, 'Mod - Main.ba2', 'packed'), rm(join(folder, 'meshes'), { recursive: true })]);
+      else await Promise.all([putIn(folder, 'Mod - Main.ba2', 'packed'), removeAll(join(folder, 'meshes'))]);
       return { landed: [{ mod: 'Mod', compiled: [], refused: [], archivesRefused: [], made: [mod?.step?.unpack ? 'meshes/a.nif' : 'Mod - Main.ba2'] }], refused: [] };
     });
 
@@ -1119,7 +1120,7 @@ describe('build over an instance on disk', () => {
 
   it('makes the mod folder of a source mod that has none yet (source.md, Build, story 7)', async () => {
     const { build } = await aSourceMod();
-    await rm(modFolder(), { recursive: true });
+    await removeAll(modFolder());
 
     const outcome = await build();
 
@@ -1154,9 +1155,9 @@ describe('build over an instance on disk', () => {
   onPosix.it('builds a mod whose folder is a link to another file system, and keeps the link (source.md, Build, story 10)', async () => {
     const { build } = await aSourceMod();
     const elsewhere = await mkdtemp(join('/dev/shm', 'modbench-mod-'));
-    onTestFinished(() => rm(elsewhere, { recursive: true, force: true }));
+    onTestFinished(() => removeAll(elsewhere));
     await cp(modFolder(), elsewhere, { recursive: true });
-    await rm(modFolder(), { recursive: true });
+    await removeAll(modFolder());
     await symlink(elsewhere, modFolder());
 
     const outcome = await build();
@@ -1168,9 +1169,9 @@ describe('build over an instance on disk', () => {
   onPosix.it('builds a mod whose folder is on another file system than the instance folder, as MO2 can keep its mods (source.md, Build, story 10)', async () => {
     const { build } = await aSourceMod();
     const elsewhere = await mkdtemp(join('/dev/shm', 'modbench-mods-'));
-    onTestFinished(() => rm(elsewhere, { recursive: true, force: true }));
+    onTestFinished(() => removeAll(elsewhere));
     await cp(join(onDisk.root, 'mods'), elsewhere, { recursive: true });
-    await rm(join(onDisk.root, 'mods'), { recursive: true });
+    await removeAll(join(onDisk.root, 'mods'));
     await symlink(elsewhere, join(onDisk.root, 'mods'));
 
     const outcome = await build();
@@ -1644,7 +1645,7 @@ describe('a mod installed from an installation file, then decompiled and committ
   it('restores the files its source folder\'s manifest names to the path that manifest gives them, which is where the build copies them from', async () => {
     const { restoreSourceFolder } = await anInstalledModDecompiled();
     await rm(join(onDisk.root, 'source', 'Mod', 'b.nif'));
-    await rm(join(onDisk.root, 'source', 'Mod', 'textures'), { recursive: true });
+    await removeAll(join(onDisk.root, 'source', 'Mod', 'textures'));
 
     expect(await restoreSourceFolder()).toMatchObject({ refused: [] });
 

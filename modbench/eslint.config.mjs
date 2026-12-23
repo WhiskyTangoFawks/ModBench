@@ -8,6 +8,7 @@ import { noLeadingMEdit } from './eslint-rules/noLeadingMEdit.mjs';
 import { noRereadAfterWrite } from './eslint-rules/noRereadAfterWrite.mjs';
 import { BOXES, VSCODE_BOXES } from './eslint-rules/boxes.mjs';
 import { ACTIVATION_DECIDES_MESSAGE, ACTIVATION_DECIDES_SELECTORS } from './eslint-rules/activationDecides.mjs';
+import { FOLDER_REMOVAL_MESSAGE, FOLDER_REMOVAL_SELECTOR } from './eslint-rules/folderRemoval.mjs';
 
 // The message states ADR-0019's rule in full, because a developer who breaks it meets the rule only there.
 const SURFACING_GOES_THROUGH_THE_REPORTER =
@@ -164,6 +165,7 @@ const SYNTAX = {
     receiveLoop: ['CallExpression[callee.property.name=\'addEventListener\'][arguments.0.value=\'message\']', 'AssignmentExpression[left.property.name=\'onmessage\']']
         .map((selector) => ({ selector, message: 'The page keeps one receive loop: the native bridge listens to the host, and a component subscribes through its listen.' })),
     activation: ACTIVATION_DECIDES_SELECTORS.map((selector) => ({ selector, message: ACTIVATION_DECIDES_MESSAGE })),
+    folderRemoval: [{ selector: FOLDER_REMOVAL_SELECTOR, message: FOLDER_REMOVAL_MESSAGE }],
 };
 /** @type {(keyof typeof SYNTAX)[]} */
 const EVERYWHERE_IN_SRC = ['message', 'watcher', 'problems', 'typeImport', 'dynamicImport', 'clientStatus'];
@@ -373,17 +375,17 @@ export default defineConfig(
     {
         files: ['src/*/test/**/*.ts', 'src/test/support/**/*.ts'],
         ignores: ['**/*.test.ts', 'src/client/test/**', ...CLIENT_DOUBLES],
-        rules: { 'no-restricted-syntax': restrictedSyntax(['message', 'clientStatus']) },
+        rules: { 'no-restricted-syntax': restrictedSyntax(['message', 'clientStatus', 'folderRemoval']) },
     },
     {
         files: ['src/client/test/**/*.ts', ...CLIENT_DOUBLES],
         ignores: ['**/*.test.ts'],
-        rules: { 'no-restricted-syntax': restrictedSyntax(['message']) },
+        rules: { 'no-restricted-syntax': restrictedSyntax(['message', 'folderRemoval']) },
     },
     {
         files: ['src/**/*.test.ts'],
         ignores: ['src/client/**', ...CLIENT_DOUBLES],
-        rules: { 'no-restricted-syntax': restrictedSyntax(['clientStatus']) },
+        rules: { 'no-restricted-syntax': restrictedSyntax(['clientStatus', 'folderRemoval']) },
     },
     {
         files: ['src/client/**/*.ts'],

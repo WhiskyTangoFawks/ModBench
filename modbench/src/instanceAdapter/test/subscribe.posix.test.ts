@@ -8,6 +8,7 @@ import { fakeVscodeModule, watchers } from '../../test/support/fakeVscodeWatcher
 import { cloneCorpusFixture } from '../../test/support/corpusFixture';
 import { adapterOver } from '../../test/support/adapterOver';
 import type { InstanceAdapter, Subscription } from '../instanceAdapter';
+import { removeAll } from '../../test/support/removeAll';
 
 const opened = vi.hoisted((): { watchers: FSWatcher[] } => ({ watchers: [] }));
 vi.mock('vscode', () => fakeVscodeModule());
@@ -86,7 +87,7 @@ describe('(VS Code\'s recursive watcher misses them only on Linux) the watch of 
 
   afterEach(async () => {
     listening.dispose();
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   const writesHeard = (file: string, heardAs = file): Promise<boolean> =>
@@ -176,7 +177,7 @@ describe('(VS Code\'s recursive watcher misses them only on Linux) the watch of 
     await writtenAndHeard(outer);
     heard.length = 0;
 
-    await rm(heldFolder, { recursive: true });
+    await removeAll(heldFolder);
     const deletionHeard = await eventually(() => heard.includes(heldFolder));
     await writtenAndHeard(outer);
 
@@ -217,7 +218,7 @@ describe('(VS Code\'s recursive watcher misses them only on Linux) the watch of 
     created(folder);
     await writesHeard(join(heldFolder, 'Gun.json'));
 
-    await rm(folder, { recursive: true });
+    await removeAll(folder);
     removed(folder);
     await mkdir(heldFolder, { recursive: true });
     listening.dispose();
@@ -244,7 +245,7 @@ describe('(VS Code\'s recursive watcher misses them only on Linux) the watch of 
     await chmod(unreadable, 0o755);
     await chmod(alsoUnreadable, 0o755);
     const answered = await failures();
-    await rm(folder, { recursive: true });
+    await removeAll(folder);
     removed(folder);
 
     expect(answered).toEqual([
@@ -324,7 +325,7 @@ describe('(VS Code\'s recursive watcher misses them only on Linux) the watch of 
     await eventually(() => signals() > before);
 
     await chmod(folder, 0o755);
-    await rm(folder, { recursive: true });
+    await removeAll(folder);
     await writeFile(folder, '');
     created(folder);
     await settledBeforeALaterCreatedFolderIsHeard();

@@ -9,6 +9,7 @@ import { busy, recordFile } from './busyFs';
 import { hardlinkDeployment } from '../deployment';
 import { onPosix, onWindows } from '../../test/support/platform';
 import { NOT_WRITTEN, deploy, inDeployment, inode, modFile, noNaming, purge, scene } from './deploymentScene';
+import { removeAll } from '../../test/support/removeAll';
 
 inDeployment();
 
@@ -102,7 +103,7 @@ describe('a deploy after another', () => {
   it('links again a file whose folder was deleted since', async () => {
     const file = await modFile('Mod', 'meshes/a.nif');
     await deploy([file]);
-    await rm(join(scene.folder, 'Data'), { recursive: true });
+    await removeAll(join(scene.folder, 'Data'));
 
     await deploy([file]);
 
@@ -476,7 +477,7 @@ describe('a deploy refused', () => {
         /^The deployment folder is on \/dev\/shm, and the instance on \/\S*: a hardlink cannot cross volumes\.$/);
       expect(await readdir(elsewhere)).toEqual([]);
     } finally {
-      await rm(elsewhere, { recursive: true, force: true });
+      await removeAll(elsewhere);
     }
   });
 });

@@ -1,7 +1,7 @@
 import { fakeWorkspace } from './support/fakeWorkspace';
 import { GAME_FOLDER_SETTING_ID } from './support/gameFolderSetting';
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { watchers, fakeVscodeModule } from './support/fakeVscodeWatcher';
 
@@ -18,6 +18,7 @@ import { fakeInstanceAdapter, modFoldersOf, readingFixture } from './support/fak
 import { cloneCorpusFixture, DEFAULT_MODLIST } from './support/corpusFixture';
 import { adapterOver } from './support/adapterOver';
 import { InMemoryMEditClient } from './support/InMemoryMEditClient';
+import { removeAll } from './support/removeAll';
 
 const MOD = 'Freshly Installed Mod';
 
@@ -26,7 +27,7 @@ const instances: Instance[] = [];
 
 afterEach(async () => {
   for (const instance of instances.splice(0)) instance.dispose();
-  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
+  for (const root of roots.splice(0)) await removeAll(root);
   watchers.length = 0;
 });
 

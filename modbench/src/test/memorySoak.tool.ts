@@ -8,7 +8,7 @@ vi.mock('vscode', async () => {
 });
 
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setFlagsFromString, writeHeapSnapshot } from 'node:v8';
@@ -23,6 +23,7 @@ import type { MoveToTrash } from '../ports/trash';
 import { adapterOver } from './support/adapterOver';
 import { watchers } from './support/fakeVscodeWatcher';
 import { present } from '../ports/present';
+import { removeAll } from './support/removeAll';
 
 const isCollector = (value: unknown): value is () => void => typeof value === 'function';
 setFlagsFromString('--expose-gc');
@@ -34,7 +35,7 @@ const ROUNDS = 400;
 const WARM_UP = 100;
 const PACKAGE_FILES = 100;
 const TRASH: MoveToTrash = async (paths) => {
-  for (const path of paths) await rm(path, { recursive: true, force: true });
+  for (const path of paths) await removeAll(path);
   return [];
 };
 const PLUGIN = { name: 'MyPatch.esp', origin: 'ModA' };
@@ -169,9 +170,9 @@ describe('Modbench over a session', () => {
       expect(listenersAfter - listenersWarm, 'the listeners on mEdit gained').toBe(0);
       expect(valuesGained, 'the values held for good, fewer than one a round').toBeLessThan(ROUNDS - WARM_UP);
     } finally {
-      await rm(mods.root, { recursive: true, force: true });
-      await rm(mods.release, { recursive: true, force: true });
-      await rm(snapshots, { recursive: true, force: true });
+      await removeAll(mods.root);
+      await removeAll(mods.release);
+      await removeAll(snapshots);
     }
   }, 1_800_000);
 });

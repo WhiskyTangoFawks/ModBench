@@ -11,6 +11,7 @@ import { programsOf } from '../../tables/gamePaths';
 import { expectKind } from '../../test/support/expectKind';
 import { CHECK_THE_DISK, type InstanceAdapter, type InstanceReading, type Mod, type OriginFile, type Reread } from '../instanceAdapter';
 import { onWindows } from '../../test/support/platform';
+import { removeAll } from '../../test/support/removeAll';
 
 const programReads = vi.hoisted(() => vi.fn());
 vi.mock('vscode', () => fakeVscodeModule());
@@ -55,7 +56,7 @@ describe('a mod\'s folder listed and its meta parsed by their stamps, as a readi
   afterEach(async () => {
     vi.useRealTimers();
     vi.mocked(stat).mockImplementation((await real()).stat);
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   const settle = (): void => {
@@ -155,7 +156,7 @@ describe('a mod\'s folder listed and its meta parsed by their stamps, as a readi
   it('forgets at a check of the disk, as a change no event named, a folder it kept that is gone', async () => {
     settle();
     await adapter.reading(CHECK_THE_DISK);
-    await rm(join(mod('Mod'), 'textures'), { recursive: true });
+    await removeAll(join(mod('Mod'), 'textures'));
 
     const checked = await adapter.reading(CHECK_THE_DISK);
 
@@ -181,7 +182,7 @@ describe('the MO2 reading of an instance nothing changed in', () => {
 
   afterEach(async () => {
     vi.useRealTimers();
-    await rm(instance, { recursive: true, force: true });
+    await removeAll(instance);
   });
 
   it('lists no mod folder again in a reading named nothing, and lists each again at a check of the disk, which shows a file added to one', async () => {
@@ -303,7 +304,7 @@ describe('the MO2 reading of an instance nothing changed in', () => {
       await rm(plugins);
       await mkdir(plugins);
       await expect(adapter.reading({ named: [modlist, plugins], disk: false })).rejects.toThrow(/EISDIR/);
-      await rm(plugins, { recursive: true });
+      await removeAll(plugins);
       await writeFile(plugins, text);
     }],
     ['a read outside a reading', (adapter) => adapter.modOrder()],
@@ -433,7 +434,7 @@ describe('the MO2 reading of an instance nothing changed in', () => {
       vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + HOUR_MS });
     });
 
-    afterEach(() => rm(game, { recursive: true, force: true }));
+    afterEach(() => removeAll(game));
 
     const pathsThereTakenBesideTheNamedFile = async (named: string): Promise<string[]> => {
       const adapter = adapterOver(instance, { gameFolderSettingValue: game });
@@ -535,7 +536,7 @@ describe('the files an MO2 reading parses', () => {
       expect(readsOf(suffix)).toBe(0);
     } finally {
       vi.useRealTimers();
-      await rm(instance, { recursive: true, force: true });
+      await removeAll(instance);
     }
   });
 
@@ -552,7 +553,7 @@ describe('the files an MO2 reading parses', () => {
       expect(readsOf('masterlist.yaml')).toBe(0);
     } finally {
       vi.useRealTimers();
-      await rm(instance, { recursive: true, force: true });
+      await removeAll(instance);
     }
   });
 });

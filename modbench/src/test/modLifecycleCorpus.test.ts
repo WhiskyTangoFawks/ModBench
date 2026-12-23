@@ -3,7 +3,7 @@ import { fakeVscodeModule } from './support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { modCommands } from '../modCommands/modCommands';
 import { entryRenameCommands } from '../modCommands/renameEntry';
@@ -15,6 +15,7 @@ import {
 import { adapterOver, readDownloadedFile, readModlistEntries } from './support/adapterOver';
 import { fakeInstallationFileReader } from './support/fakeInstallationFileReader';
 import { trashFake } from './support/trashFake';
+import { removeAll } from './support/removeAll';
 
 
 
@@ -26,7 +27,7 @@ describe('mod lifecycle corpus (uninstall)', () => {
   beforeEach(() => {
     dir = cloneCorpusFixture();
   });
-  afterEach(() => rm(dir, { recursive: true, force: true }));
+  afterEach(() => removeAll(dir));
 
   const DOWNLOADED_FILE_NAME = 'Unofficial Fallout 4 Patch-4598-2-1-5-1679096028.7z';
 
@@ -89,7 +90,7 @@ describe('mod lifecycle corpus (install)', () => {
   beforeEach(() => {
     dir = cloneCorpusFixture();
   });
-  afterEach(() => rm(dir, { recursive: true, force: true }));
+  afterEach(() => removeAll(dir));
 
   const MANUAL = 'Manually Dropped Archive.7z';
 

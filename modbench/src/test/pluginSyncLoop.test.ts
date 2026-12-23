@@ -1,7 +1,7 @@
 import { fakeWorkspace } from './support/fakeWorkspace';
 import { GAME_FOLDER_SETTING_ID } from './support/gameFolderSetting';
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { watchers } from './support/fakeVscodeWatcher';
@@ -28,6 +28,7 @@ import { manifestedIn } from './support/modStatusFixture';
 import { NO_DEPLOYMENT_FOLDER } from './support/noDeploymentFolder';
 import { InMemoryMEditClient } from './support/InMemoryMEditClient';
 import { NO_ACTIVE } from './support/pluginCommandsWith';
+import { removeAll } from './support/removeAll';
 
 
 const NOT_INDEXED = { getPlugins: () => Promise.reject(new Error('mEdit is indexing')) };
@@ -43,7 +44,7 @@ afterEach(async () => {
   for (const view of views.splice(0)) view.dispose();
   for (const toolbox of toolboxes.splice(0)) toolbox.dispose();
   for (const instance of instances.splice(0)) instance.dispose();
-  for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
+  for (const root of roots.splice(0)) await removeAll(root);
   watchers.length = 0;
 });
 

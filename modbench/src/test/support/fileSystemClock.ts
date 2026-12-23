@@ -1,6 +1,7 @@
-import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { removeAll } from './removeAll';
 
 const modifiedNs = async (path: string): Promise<bigint> => (await stat(path, { bigint: true })).mtimeNs;
 
@@ -14,6 +15,6 @@ export async function fileSystemClockMovedOn(): Promise<void> {
     const before = await modifiedNs(probe);
     do await writeFile(probe, ''); while (await modifiedNs(probe) === before);
   } finally {
-    await rm(folder, { recursive: true, force: true });
+    await removeAll(folder);
   }
 }

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, onTestFinished } from 'vitest';
 import { modsViewOn } from '../../test/support/modsViewOn';
 import { file, indexedValueOf, mod } from '../../test/support/indexedValue';
 import { ModStatuses } from '../../modStatus/modStatuses';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { manifestedIn, status } from '../../test/support/modStatusFixture';
@@ -14,6 +14,7 @@ import { currentBox, LISTED_MODS, listing, listed } from './viewScene';
 import { viewHolding } from './statusRowScene';
 import { modEntry, filtered, redraws, nameOf } from './treeScene';
 import { failedReadLog } from '../../ports/failedReadLog';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
@@ -61,7 +62,7 @@ describe('the Mods view\'s status of each mod (mods.md, The view; common.md, Rep
 
   it('says on the message line that a status could not be read, while the instance holds a repository', async () => {
     const root = await mkdtemp(join(tmpdir(), 'modsView-'));
-    onTestFinished(() => rm(root, { recursive: true, force: true }));
+    onTestFinished(() => removeAll(root));
     const folder = join(root, 'ModA');
     await manifestedIn(folder);
     const holdingManifested = instanceValueFixture({ holdsRepository: true, mods: [mod('ModA')], modFolders: [{ kind: 'mod', name: 'ModA', path: folder, modName: 'ModA' }] });

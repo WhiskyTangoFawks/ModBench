@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { manifestText, sourceModsOf, type Manifest, type ManifestPackage } from '../manifestAdapter';
+import { removeAll } from '../../test/support/removeAll';
 
 let root: string;
 
 beforeEach(async () => { root = await mkdtemp(join(tmpdir(), 'sourceMods-')); });
-afterEach(() => rm(root, { recursive: true, force: true }));
+afterEach(() => removeAll(root));
 
 const naming = (pkg: ManifestPackage): Manifest => ({ packages: [pkg], exclude: [], choices: [], ignore: [], flags: new Map(), files: new Map() });
 

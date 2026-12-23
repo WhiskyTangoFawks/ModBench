@@ -19,6 +19,7 @@ import { assertOnlyChanged, cloneCorpusFixture, snapshotTree } from '../../test/
 import { onPosix } from '../../test/support/platform';
 import { implementationsOver, type Subject } from './adapterContract';
 import { trashFake, NO_TRASH } from '../../test/support/trashFake';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('vscode', () => fakeVscodeModule());
 const real = vi.hoisted(() => ({
@@ -68,7 +69,7 @@ describe('the MO2 Instance adapter', () => {
     vi.mocked(stat).mockImplementation(actualStat);
     vi.mocked(readdir).mockImplementation(actualReaddir);
     vi.mocked(readFile).mockImplementation(actualReadFile);
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   describe('parsed reads', () => {
@@ -162,7 +163,7 @@ describe('the MO2 Instance adapter', () => {
     });
 
     it('answers no files, rather than none, when the downloads folder is not there', async () => {
-      await rm(join(root, 'downloads'), { recursive: true });
+      await removeAll(join(root, 'downloads'));
 
       expect((await adapter.reading()).downloadedFiles)
         .toEqual({ kind: 'listed', downloadsDir: join(root, 'downloads'), files: undefined });
@@ -867,7 +868,7 @@ describe('the downloads directory resolver', () => {
   beforeEach(() => {
     root = cloneCorpusFixture();
   });
-  afterEach(() => rm(root, { recursive: true, force: true }));
+  afterEach(() => removeAll(root));
 
   const OUTSIDE = join('/mnt', 'storage', 'downloads');
 
@@ -899,7 +900,7 @@ describe('the downloads directory resolver', () => {
 
   onPosix.it("(Wine translates a drive letter only on Linux) normalizes a C:-drive absolute path into the Proton prefix's drive_c, sharing gamePath's own Wine translation", async () => {
     const steam = await mkdtemp(join(tmpdir(), 'steam-'));
-    onTestFinished(() => rm(steam, { recursive: true, force: true }));
+    onTestFinished(() => removeAll(steam));
 
     expect(await downloadedFilesWith('C:\\Games\\MO2\\downloads', { machine: await steamIn(steam) }))
       .toEqual(resolved(join(steamPrefixIn(steam), 'drive_c', 'Games/MO2/downloads')));

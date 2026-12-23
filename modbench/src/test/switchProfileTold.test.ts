@@ -3,7 +3,6 @@ import { fakeVscodeModule } from './support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
-import { rm } from 'node:fs/promises';
 import { Instance } from '../instanceLoader/instance';
 import { writesToldTo } from '../repositoriesLib/writesTold';
 import { instanceCommands } from '../instanceCommands/instanceCommands';
@@ -12,13 +11,14 @@ import { fakeWorkspace } from './support/fakeWorkspace';
 import { GAME_FOLDER_SETTING_ID } from './support/gameFolderSetting';
 import { cloneCorpusFixture } from './support/corpusFixture';
 import { adapterOver } from './support/adapterOver';
+import { removeAll } from './support/removeAll';
 
 let root: string | undefined;
 let instance: Instance | undefined;
 
 afterEach(async () => {
   instance?.dispose();
-  if (root !== undefined) await rm(root, { recursive: true, force: true });
+  if (root !== undefined) await removeAll(root);
 });
 
 describe('switch profile over the real adapter', () => {

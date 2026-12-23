@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { heldTexts, NO_FILE_CHANGES, type RenamePlan } from '../../symbolNames/symbolNames';
 import { pluginCompanionRule } from '../../tables/gamePaths';
 import { BUILD_FILE } from '../../wire/sourceMod';
 import { manifestFileReferences, manifestNameOf, writeManifestIn } from '../manifestAdapter';
+import { removeAll } from '../../test/support/removeAll';
 
 let root: string;
 let folder: string;
@@ -20,7 +21,7 @@ beforeEach(async () => {
   await mkdir(folder, { recursive: true });
   await mkdir(modFolder, { recursive: true });
 });
-afterEach(() => rm(root, { recursive: true, force: true }));
+afterEach(() => removeAll(root));
 
 const TEXT = '{"version":1,"steps":[\n{"decompile":["A.esp","B.esp"]},\n{"copy":["a/A.esp","A.esp"]},\n{"unpack":{"In.7z":["A.esp"]}},\n{"pack":{"A - Main.ba2":["A.esp"]}}\n]}\n';
 const NONE = heldTexts([]);

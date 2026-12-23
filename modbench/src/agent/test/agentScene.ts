@@ -107,7 +107,7 @@ export async function serve(instance: FakeInstance | undefined, port = 0, mEdit 
 export async function clientOf(instance: FakeInstance | undefined, mEdit = new InMemoryMEditClient(), deployment: AgentServerOptions['deployment'] = NO_DEPLOYMENT, standing: AgentServerOptions['standing'] = NO_STANDING) {
   const { bound, ...heard } = await serve(instance, 0, mEdit, deployment, standing);
   const client = new Client({ name: 'test', version: '0' });
-  await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${present(bound, 'a bound port')}/mcp`)));
+  await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${present(bound, `a bound port, not ${JSON.stringify(heard.reporter.reports)}`)}/mcp`)));
   clients.push(client);
   return { client, ...heard };
 }

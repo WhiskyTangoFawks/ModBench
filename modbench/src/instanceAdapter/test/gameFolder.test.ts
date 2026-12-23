@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi, beforeEach, afterAll, beforeAll, onTestFinished } from 'vitest';
-import { mkdtemp, mkdir, rm, writeFile, symlink, rename, chmod, link } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, symlink, rename, chmod, link } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
@@ -15,6 +15,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { versionInfo, windowsProgram } from './windowsProgram';
 import { expectKind } from '../../test/support/expectKind';
 import { cloneCorpusFixture } from '../../test/support/corpusFixture';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -30,7 +31,7 @@ const notingSteamAsked = (asked: string[]): Partial<Machine> => ({
 describe('the game folder', () => {
   const dirs: string[] = [];
   afterEach(async () => {
-    for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true });
+    for (const dir of dirs.splice(0)) await removeAll(dir);
   });
 
   const temp = async (): Promise<string> => {
@@ -183,7 +184,7 @@ describe('the game folder', () => {
 describe('where the game is, beside the Steam install', () => {
   const dirs: string[] = [];
   afterEach(async () => {
-    for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true });
+    for (const dir of dirs.splice(0)) await removeAll(dir);
   });
   const placeOf = async (machine: Partial<Machine>, gameName?: string, depotDownloadsFolder?: string) => {
     const root = await instanceOnDisk({ 'ModOrganizer.ini': settingsNaming(gameName) });
@@ -352,7 +353,7 @@ describe('the game folder Steam names', () => {
   beforeEach(async () => {
     base = await mkdtemp(join(tmpdir(), 'steam-detect-'));
   });
-  afterEach(() => rm(base, { recursive: true, force: true }));
+  afterEach(() => removeAll(base));
 
   const folderWithData = async (...path: string[]): Promise<string> => {
     await mkdir(join(base, ...path, 'Data'), { recursive: true });
@@ -449,8 +450,8 @@ describe('the game folder a folder overlaps', () => {
   });
 
   afterEach(async () => {
-    await rm(root, { recursive: true, force: true });
-    await rm(instance, { recursive: true, force: true });
+    await removeAll(root);
+    await removeAll(instance);
   });
 
   const overlapping = (folder: string, gameFolderSettingValue = join(root, 'Fallout4')): Promise<string | undefined> =>
@@ -508,8 +509,8 @@ describe('the depots Steam records as installed of the game where it is', () => 
     instance = await instanceOnDisk();
   });
   afterEach(async () => {
-    await rm(base, { recursive: true, force: true });
-    await rm(instance, { recursive: true, force: true });
+    await removeAll(base);
+    await removeAll(instance);
   });
 
   const installedDepots = async () => {
@@ -567,7 +568,7 @@ let nonSteamInstance: string;
 beforeAll(async () => {
   nonSteamInstance = await instanceOnDisk();
 });
-afterAll(() => rm(nonSteamInstance, { recursive: true, force: true }));
+afterAll(() => removeAll(nonSteamInstance));
 
 it('is none, and says so, as Modbench looks for no Steam on Windows', async () => {
   expect(await adapterOver(nonSteamInstance, { machine: { platform: 'win32' } }).nonSteamPrefix(nonSteamInstance)).toEqual({ why: 'Modbench looks for no Steam on this platform' });
@@ -591,7 +592,7 @@ onPosix.describe('the prefix of the non-Steam game that runs a program in a fold
     deployment = join(root, 'deployments', 'survival');
     await mkdir(deployment, { recursive: true });
   });
-  afterEach(() => rm(root, { recursive: true, force: true }));
+  afterEach(() => removeAll(root));
 
   it('is the prefix in Steam\'s root, found by a program in the folder, quoted as Steam writes it', async () => {
     await shortcutsOf('1', [{ appid: 7, exe: '"/elsewhere/f4se_loader.exe"' }, { appid: APP_ID, exe: `"${join(deployment, 'f4se_loader.exe')}"` }]);
@@ -758,8 +759,8 @@ describe('the My Games folder whose INIs list the archives of a profile that kee
     game = await gameOnDisk();
   });
   afterEach(async () => {
-    await rm(base, { recursive: true, force: true });
-    await rm(game, { recursive: true, force: true });
+    await removeAll(base);
+    await removeAll(game);
   });
 
   const myGamesIn = async (documents: string, name = 'Fallout4'): Promise<void> => {
@@ -894,8 +895,8 @@ describe('the versions of the game\'s and its script extender\'s programs, as MO
     instance = await instanceOnDisk();
   });
   afterEach(async () => {
-    await rm(root, { recursive: true, force: true });
-    await rm(instance, { recursive: true, force: true });
+    await removeAll(root);
+    await removeAll(instance);
   });
 
   const versionsIn = async (gameFolderSettingValue = root) => (await adapterOver(instance, { gameFolderSettingValue }).reading()).programVersions;
@@ -944,7 +945,7 @@ describe('the MO2 Instance adapter', () => {
     adapter = adapterOver(root);
   });
   afterEach(async () => {
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   const deploys = async (mod: string, names: string, pathInMod = 'Root/Fallout4.ccc'): Promise<string> => {
@@ -967,7 +968,7 @@ describe('the MO2 Instance adapter', () => {
 
           expect(await adapterOver(root, { gameFolderSettingValue: game }).gameFolder()).toEqual({ kind: 'found', root: game, dataFolder: join(game, 'Data') });
         } finally {
-          await rm(game, { recursive: true, force: true });
+          await removeAll(game);
         }
       });
 
@@ -978,7 +979,7 @@ describe('the MO2 Instance adapter', () => {
 
           expect(await adapterOver(root, { gameFolderSettingValue: game }).gamePlace()).toEqual({ root: game, depots: [], depotProblems: [], depotDownloads: NO_DEPOT_DOWNLOAD });
         } finally {
-          await rm(game, { recursive: true, force: true });
+          await removeAll(game);
         }
       });
 
@@ -995,7 +996,7 @@ describe('the MO2 Instance adapter', () => {
         }],
       ])('answers %s, with its depots', async (_case, arrange) => {
         const base = await mkdtemp(join(tmpdir(), 'mo2-instance-steamlib-'));
-        onTestFinished(() => rm(base, { recursive: true, force: true }));
+        onTestFinished(() => removeAll(base));
         const machine = await steamIn(base);
         await writeAppManifestOfDepot(join(base, 'library'));
         const { game, expected } = await arrange(base, steamGameIn(base));
@@ -1023,7 +1024,7 @@ describe('the MO2 Instance adapter', () => {
             kind: 'found', game: { kind: 'read', version: '1.10.163.0' }, extender: { kind: 'notFound', program: 'f4se_loader.exe' },
           });
         } finally {
-          await rm(game, { recursive: true, force: true });
+          await removeAll(game);
         }
       });
 
@@ -1056,7 +1057,7 @@ describe('the MO2 Instance adapter', () => {
         game = await mkdtemp(join(tmpdir(), 'mo2-instance-data-'));
         await mkdir(join(game, 'Data'));
       });
-      afterEach(() => rm(game, { recursive: true, force: true }));
+      afterEach(() => removeAll(game));
 
       const readingOver = (answers: AdapterAnswers = {}): Promise<InstanceReading> => adapterOver(root, { ...answers, gameFolderSettingValue: game }).reading();
 

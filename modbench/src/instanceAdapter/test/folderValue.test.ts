@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { chmod, mkdir, rm, writeFile, mkdtemp } from 'node:fs/promises';
+import { chmod, mkdir, writeFile, mkdtemp } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { InstanceAdapter } from '../instanceAdapter';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
@@ -8,6 +8,7 @@ import { adapterOver } from '../../test/support/adapterOver';
 import { onPosix, onWindows } from '../../test/support/platform';
 import { gameOnDisk, instanceOnDisk } from '../../test/support/instanceOnDisk';
 import { tmpdir } from 'node:os';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -31,7 +32,7 @@ describe('a folder as a value', () => {
     await mkdir(folder());
     adapter = adapterOver(root);
   });
-  afterEach(() => rm(root, { recursive: true, force: true }));
+  afterEach(() => removeAll(root));
 
   it('holds every file it lists with its own path, whether the mark excludes it, and its hash', async () => {
     await holding(folder(), ['a.esp', 'meshes.mohidden/b.nif']);
@@ -81,7 +82,7 @@ describe('a folder\'s files git does not hold as a value', () => {
     await mkdir(folder());
     adapter = adapterOver(root);
   });
-  afterEach(() => rm(root, { recursive: true, force: true }));
+  afterEach(() => removeAll(root));
 
   it('holds only the files git neither holds nor owns, an attributes file git does not hold among them', async () => {
     const source = join(root, 'source', 'Mod');
@@ -106,7 +107,7 @@ describe('a mod as a value', () => {
     await mkdir(folder());
     adapter = adapterOver(root);
   });
-  afterEach(() => rm(root, { recursive: true, force: true }));
+  afterEach(() => removeAll(root));
 
   it('holds each downloaded file asked for', async () => {
     const value = await adapter.modValue(folder(), { installationFiles: ['Mod.zip'] }, []);
@@ -132,7 +133,7 @@ describe('a mod as a value', () => {
   });
 
   it('reads and hashes no file of a folder when no manifest is asked for', async () => {
-    await rm(folder(), { recursive: true });
+    await removeAll(folder());
 
     expect(await adapter.modValue(folder(), undefined, [])).toEqual({ kind: 'notAsked' });
   });
@@ -147,13 +148,13 @@ describe('a mod as a value', () => {
         expect(value).toMatchObject({ kind: 'read', gameFiles: [], gameFilesUnreadable: expect.stringContaining('EACCES') as unknown });
       } finally {
         await chmod(join(game, 'Data'), 0o755);
-        await rm(game, { recursive: true, force: true });
+        await removeAll(game);
       }
     });
   });
 
   it('is unreadable, saying why, when a read rejects', async () => {
-    await rm(folder(), { recursive: true });
+    await removeAll(folder());
     await writeFile(folder(), 'a file where the folder was');
 
     expect(await adapter.modValue(folder(), { installationFiles: [] }, [])).toEqual({ kind: 'unreadable', reason: expect.stringContaining('ENOTDIR') as unknown });
@@ -169,7 +170,7 @@ const runGit = (...args: string[]): string => execFileSync('git', args, { cwd: r
 
 describe('the value of a folder\'s files git does not hold', () => {
   afterEach(async () => {
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   it('lists a mod folder\'s files the instance repository ignores, a file it lets in not among them', async () => {

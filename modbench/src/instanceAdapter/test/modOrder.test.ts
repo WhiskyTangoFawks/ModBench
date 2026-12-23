@@ -1,6 +1,6 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { access, chmod, mkdir, readdir, readFile, rename as fsRename, rm, stat, writeFile } from 'node:fs/promises';
+import { access, chmod, mkdir, readdir, readFile, rename as fsRename, stat, writeFile } from 'node:fs/promises';
 import { appendFileSync, type PathLike, readFileSync } from 'node:fs';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { present } from '../../ports/present';
@@ -11,6 +11,7 @@ import { adapterOver } from '../../test/support/adapterOver';
 import { assertOnlyChanged, cloneCorpusFixture, DEFAULT_MODLIST, snapshotTree } from '../../test/support/corpusFixture';
 import { firstStatAnsweredLast } from './statAnsweredLast';
 import { implementations, modOrderOf, PROFILE, type Subject } from './adapterContract';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('vscode', () => fakeVscodeModule());
 const real = vi.hoisted(() => ({
@@ -70,7 +71,7 @@ describe('the MO2 Instance adapter', () => {
     vi.mocked(stat).mockImplementation(actualStat);
     vi.mocked(readdir).mockImplementation(actualReaddir);
     vi.mocked(readFile).mockImplementation(actualReadFile);
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   describe('parsed reads', () => {
@@ -151,7 +152,7 @@ describe('the MO2 Instance adapter', () => {
     });
 
     it('rejects without deciding or writing when mods/ is there but cannot be listed', async () => {
-      await rm(join(root, 'mods'), { recursive: true });
+      await removeAll(join(root, 'mods'));
       await writeFile(join(root, 'mods'), 'not a directory');
       const before = await snapshotTree(root);
       const decide = vi.fn(() => []);
@@ -779,7 +780,7 @@ describe('a separator\'s group in the mod order', () => {
   const sep = (name: string): Separator => ({ kind: 'separator', name, enabled: false });
 
   let instance: string;
-  afterEach(() => rm(instance, { recursive: true, force: true }));
+  afterEach(() => removeAll(instance));
 
   it.each<{ name: string; modlist: string; grouped: ModGroups }>([
     {

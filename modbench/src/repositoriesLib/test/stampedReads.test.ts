@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { mkdtemp, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, sep } from 'node:path';
 import { keptTrusted, keptUntilNamed, readTrustingKept, stampFrom, trustingKept } from '../stampedReads';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
@@ -39,7 +40,7 @@ describe('a read kept by the stamp of its file', () => {
 
   afterEach(async () => {
     vi.useRealTimers();
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   const settle = (): void => {
@@ -174,7 +175,7 @@ describe('a folder listed by its stamp, as the repositories library keeps it', (
   });
   afterEach(async () => {
     vi.useRealTimers();
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   it('keeps the listing a read outside it made while a re-read was checking that folder\'s stamp', async () => {
@@ -213,7 +214,7 @@ describe('the paths a trusted reading kept', () => {
   });
   afterEach(async () => {
     vi.useRealTimers();
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   it('answers each file it kept or read and each folder it listed, a listing as its folder and a separator', async () => {

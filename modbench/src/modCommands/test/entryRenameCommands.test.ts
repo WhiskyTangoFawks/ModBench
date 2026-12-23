@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { entryRenameCommands } from '../renameEntry';
@@ -7,6 +7,7 @@ import type { InstanceReading, ModlistEntry } from '../../instanceAdapter/instan
 import { heldTexts, type FileChanges } from '../../symbolNames/symbolNames';
 import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { fakeInstanceAdapter, modFoldersIn, modFoldersOf, readingFixture, refusing, repositoriesOf, type AdapterCall, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
+import { removeAll } from '../../test/support/removeAll';
 
 const mod = (name: string, enabled = true): ModlistEntry => ({ kind: 'mod', name, enabled });
 const separator = (name: string): ModlistEntry => ({ kind: 'separator', name, enabled: false });
@@ -82,7 +83,7 @@ describe('rename mod: the folder, its line in each profile, and each reference t
 
       expect(renamer.client.calls.filter(({ method }) => method === 'getSourceFolderMoveChanges')).toEqual([]);
     } finally {
-      await rm(mods, { recursive: true, force: true });
+      await removeAll(mods);
     }
   });
 

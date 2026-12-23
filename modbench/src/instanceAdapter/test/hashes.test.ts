@@ -3,13 +3,14 @@ import { join, dirname } from 'node:path';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { expectKind } from '../../test/support/expectKind';
 import { mo2InstanceHolding, installationFileMeta } from '../../test/support/instanceOnDisk';
-import { appendFile, link, mkdir, readdir, readFile, rm, stat, unlink, utimes, writeFile, mkdtemp } from 'node:fs/promises';
+import { appendFile, link, mkdir, readdir, readFile, stat, unlink, utimes, writeFile, mkdtemp } from 'node:fs/promises';
 import { fakeInstallationFileReader } from '../../test/support/fakeInstallationFileReader';
 import { fileProblemsFake } from '../../test/support/fileProblemsFake';
 import { adapterOver } from '../../test/support/adapterOver';
 import { NO_DEPOT_DOWNLOAD, type GamePlace, type InstallationFileReader, type InstanceAdapter } from '../instanceAdapter';
 import type { FileProblems } from '../../ports/fileProblems';
 import { tmpdir } from 'node:os';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('vscode', () => fakeVscodeModule());
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -333,7 +334,7 @@ describe('the sizes and hashes of the record index', () => {
       const afterFix = new Map(problems.held);
       await fixed.originFileHash(folderAtAFile);
       const whileUnreadable = [...problems.held.keys()];
-      await rm(folderAtAFile, { recursive: true });
+      await removeAll(folderAtAFile);
       await fixed.originFileHash(folderAtAFile);
 
       expect([whileBroken, afterFix, whileUnreadable, problems.held]).toEqual([
@@ -372,7 +373,7 @@ let root: string;
 describe('the MO2 adapter\'s hashes', () => {
   afterEach(async () => {
     vi.useRealTimers();
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   it('keeps its index in a folder of its own at the instance root', async () => {

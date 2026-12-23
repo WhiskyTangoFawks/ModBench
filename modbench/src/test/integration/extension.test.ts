@@ -20,6 +20,7 @@ import { isRecord, requires } from '../support/manifest';
 import { writingTree, writtenIn } from '../support/writingTree';
 import { pickAOrB } from '../support/fomodConfig';
 import { waitFor } from './waitFor';
+import { removeAllSync } from '../support/removeAll';
 
 const MANIFEST: unknown = JSON.parse(readFileSync(path.join(__dirname, '..', '..', '..', 'package.json'), 'utf8'));
 
@@ -661,7 +662,7 @@ describe('the Problems language status selector', () => {
       writeFileSync(file, '{}');
       return vscode.languages.match({ language: 'json', pattern: PLUGIN_SOURCE_GLOB }, await vscode.workspace.openTextDocument(file));
     } finally {
-      rmSync(folder, { recursive: true, force: true });
+      removeAllSync(folder);
     }
   };
 
@@ -710,7 +711,7 @@ describe('a rename VS Code makes of a mod\'s folder', () => {
   });
   after(() => {
     writeFileSync(modlistPath, original);
-    for (const folder of [modDir, renamedDir]) rmSync(folder, { recursive: true, force: true });
+    for (const folder of [modDir, renamedDir]) removeAllSync(folder);
   });
 
   it('carries the mod\'s line to the folder\'s new name, enabled as it was', async () => {
@@ -735,7 +736,7 @@ describe('a rename VS Code makes of a downloaded file', () => {
     writeFileSync(metaIni, '[General]\r\ninstallationFile=Explorer-1.7z\r\n');
   });
   after(() => {
-    rmSync(modDir, { recursive: true, force: true });
+    removeAllSync(modDir);
     for (const name of ['Explorer-1.7z', 'Explorer-2.7z']) rmSync(path.join(downloadsDir, name), { force: true });
   });
 
@@ -768,7 +769,7 @@ describe('a rename VS Code makes of a plugin to a name its rename gesture refuse
   after(() => {
     Object.defineProperty(vscode.window, 'showWarningMessage', { configurable: true, value: realShowWarning });
     writeFileSync(modlistPath, original);
-    rmSync(modDir, { recursive: true, force: true });
+    removeAllSync(modDir);
   });
 
   it('lands, with a warning that says why no reference followed', async () => {
@@ -802,7 +803,7 @@ describe('a rename VS Code makes of a Papyrus script\'s source, in an enabled mo
   after(() => {
     Object.defineProperty(vscode.window, 'showWarningMessage', { configurable: true, value: realShowWarning });
     writeFileSync(modlistPath, original);
-    rmSync(path.join(root, 'mods', 'Explorer Script Mod'), { recursive: true, force: true });
+    removeAllSync(path.join(root, 'mods', 'Explorer Script Mod'));
   });
 
   it('lands, with a warning that names what no record could follow through', async () => {
@@ -835,8 +836,8 @@ describe('Deploy', () => {
   after(async () => {
     await vscode.workspace.getConfiguration('modbench').update('deployment.folder', undefined, vscode.ConfigurationTarget.Workspace);
     writeFileSync(modlistPath, original);
-    rmSync(modDir, { recursive: true, force: true });
-    rmSync(deploymentFolder, { recursive: true, force: true });
+    removeAllSync(modDir);
+    removeAllSync(deploymentFolder);
   });
 
   it('links each file the game gets into the deployment folder\'s Data', async () => {
@@ -888,7 +889,7 @@ describe('a gesture the agent runs', () => {
   after(async () => {
     await agent.close();
     writeFileSync(modlistPath, original);
-    rmSync(modDir, { recursive: true, force: true });
+    removeAllSync(modDir);
   });
 
   it('writes as the user\'s does, and answers once the agent\'s next read sees the change', async () => {
@@ -925,7 +926,7 @@ describe('a gesture the agent runs', () => {
       assert.strictEqual(answer.isError, false, answer.text);
       assert.strictEqual(readFileSync(modlistPath, 'utf8'), '+Agent Mod\r\n+Renamed\r\n-Last Mod\r\n');
     } finally {
-      for (const folder of [renamed, ...listed]) rmSync(present(folder, 'a mod folder'), { recursive: true, force: true });
+      for (const folder of [renamed, ...listed]) removeAllSync(present(folder, 'a mod folder'));
     }
   });
 
@@ -969,8 +970,8 @@ describe('a gesture the agent runs', () => {
       assert.strictEqual(answer.isError, false, answer.text);
       assert.deepStrictEqual(readdirSync(installed).sort(), ['B.esp', 'meta.ini']);
     } finally {
-      rmSync(release, { recursive: true, force: true });
-      rmSync(installed, { recursive: true, force: true });
+      removeAllSync(release);
+      removeAllSync(installed);
     }
   });
 
@@ -999,8 +1000,8 @@ describe('a gesture the agent runs', () => {
       await waitFor(`the agent to read ${mod}`, async () => (await callTool('list_mods')).text.includes(mod));
     });
     after(() => {
-      rmSync(modFolder, { recursive: true, force: true });
-      rmSync(path.join(root, 'source'), { recursive: true, force: true });
+      removeAllSync(modFolder);
+      removeAllSync(path.join(root, 'source'));
     });
 
     it('runs its program from PATH in the mod\'s folder, with mEdit\'s port and ${source} the mod source\'s folder', async () => {
@@ -1730,7 +1731,7 @@ describe('an edit in a compiled plugin copy\'s grid', () => {
     } finally {
       carriedIn.delete(CHILD_FORM_KEY);
       rmSync(cell, { force: true });
-      rmSync(doomed, { recursive: true, force: true });
+      removeAllSync(doomed);
     }
   });
 });
@@ -1743,7 +1744,7 @@ describe('deleting a record in a compiled plugin copy', () => {
   afterEach(async () => {
     await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
     await vscode.commands.executeCommand('workbench.action.closeAllEditors');
-    rmSync(folder, { recursive: true, force: true });
+    removeAllSync(folder);
     const restored = await vscode.workspace.openTextDocument(vscode.Uri.file(COMPILED_PLUGIN_FILE));
     const restoring = new vscode.WorkspaceEdit();
     restoring.replace(restored.uri, new vscode.Range(0, 0, restored.lineCount, 0), savedText);
@@ -1927,7 +1928,7 @@ describe('modbench.downloads tree', () => {
   }
 
   before(() => mkdirSync(downloadsDir, { recursive: true }));
-  after(() => rmSync(downloadsDir, { recursive: true, force: true }));
+  after(() => removeAllSync(downloadsDir));
 
   it('reflects a new downloaded file dropped into downloads/ via the file-watcher, with no manual refresh', async () => {
     await probeUntilListed(downloadsDir, 'dropped');
@@ -1949,7 +1950,7 @@ describe('modbench.downloads tree', () => {
       await probeUntilListed(notYetCreated, 'created');
     } finally {
       await repointDownloads(originalIni, listsMarker);
-      rmSync(container, { recursive: true, force: true });
+      removeAllSync(container);
     }
   });
 });
@@ -1968,7 +1969,7 @@ function takeFromTrash(original: string, before: ReadonlySet<string>): number {
     if (before.has(info) || !info.endsWith(TRASH_INFO)) continue;
     const pathLine = readFileSync(path.join(trashInfoDir, info), 'utf8').split('\n').find((l) => l.startsWith('Path='));
     if (pathLine === undefined || decodeURIComponent(pathLine.slice('Path='.length)) !== original) continue;
-    rmSync(path.join(xdgTrash, 'files', info.slice(0, -TRASH_INFO.length)), { recursive: true, force: true });
+    removeAllSync(path.join(xdgTrash, 'files', info.slice(0, -TRASH_INFO.length)));
     rmSync(path.join(trashInfoDir, info));
     taken++;
   }
@@ -2002,7 +2003,7 @@ describe('Delete separator, as VS Code runs it on the Mods view\'s selection', (
 
   after(() => {
     takeFromTrash(doomedDir, trashedBefore);
-    rmSync(doomedDir, { recursive: true, force: true });
+    removeAllSync(doomedDir);
     writeFileSync(modlistPath, original);
   });
 
@@ -2040,7 +2041,7 @@ describe('Uninstall, as VS Code runs it on the Mods view\'s selection', () => {
 
   after(() => {
     takeFromTrash(doomedDir, trashedBefore);
-    rmSync(doomedDir, { recursive: true, force: true });
+    removeAllSync(doomedDir);
     writeFileSync(modlistPath, original);
   });
 
@@ -2081,7 +2082,7 @@ describe('The Mods view\'s palette entries, as VS Code runs them', () => {
   after(async () => {
     await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
     writeFileSync(modlistPath, original);
-    rmSync(modDir, { recursive: true, force: true });
+    removeAllSync(modDir);
   });
 
   it('copies the selection of the view last selected in when Copy Value is run from the palette', async function () {
@@ -2126,7 +2127,7 @@ describe('modbench.plugin.create', () => {
     Object.assign(vscode.window, { showInputBox, showQuickPick });
     writeFileSync(modlistPath, original);
     writeFileSync(pluginsTxtPath, originalPlugins);
-    rmSync(modDir, { recursive: true, force: true });
+    removeAllSync(modDir);
   });
 
   it('puts the new plugin\'s line, disabled, at the end of plugins.txt', async function () {
@@ -2243,7 +2244,7 @@ describe('Referenced By and Go to on a mod, as VS Code runs them from the Mods v
 
   after(() => {
     writeFileSync(modlistPath, original);
-    rmSync(modDir, { recursive: true, force: true });
+    removeAllSync(modDir);
   });
 
   it('lists the mod list line that names the mod in the References view, anchored at it', async function () {
@@ -2418,8 +2419,8 @@ describe('An instance change sends a fresh load order snapshot (ADR-0013)', () =
 
         after(() => {
           writeFileSync(modlistPath, modlist);
-          rmSync(modDir, { recursive: true, force: true });
-          rmSync(path.join(root, 'source'), { recursive: true, force: true });
+          removeAllSync(modDir);
+          removeAllSync(path.join(root, 'source'));
         });
 
         it('signals a change naming it on a write to it', async () => {
@@ -2516,7 +2517,7 @@ describe('A FormKey in plugin source', () => {
     writeFileSync(file, JSON.stringify({ FormKey: HELD_FORM_KEY, Armor: NOT_HELD_FORM_KEY, Name: 'Rusty Gun', Mode: 'Auto' }, null, 2));
     document = await vscode.workspace.openTextDocument(file);
   });
-  after(() => rmSync(folder, { recursive: true, force: true }));
+  after(() => removeAllSync(folder));
 
   const positionIn = (text: string) => document.positionAt(document.getText().indexOf(text) + 1);
   const hoverTextsIn = async (doc: vscode.TextDocument, text: string): Promise<string[]> => {
@@ -2719,8 +2720,8 @@ describe('The Problems panel on plugin source', () => {
   after(() => {
     pluginProblems = [];
     writeFileSync(modlistPath, original);
-    rmSync(modDir, { recursive: true, force: true });
-    rmSync(path.join(root, 'source'), { recursive: true, force: true });
+    removeAllSync(modDir);
+    removeAllSync(path.join(root, 'source'));
   });
 
   const rangeOfTarget = () => {

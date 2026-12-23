@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdir, rm, stat } from 'node:fs/promises';
+import { mkdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fakeVscodeModule } from './support/fakeVscodeWatcher';
 
@@ -13,12 +13,13 @@ import { cloneCorpusFixture } from './support/corpusFixture';
 import { trashFake } from './support/trashFake';
 import { writeBuildFile } from './support/buildFiles';
 import { writeManifestIn } from '../manifestAdapter/manifestAdapter';
+import { removeAll } from './support/removeAll';
 
 const MOD = 'Built Mod';
 const roots: string[] = [];
 
 afterEach(async () => {
-  await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+  await Promise.all(roots.splice(0).map((root) => removeAll(root)));
 });
 
 const runGit = (cwd: string, ...args: string[]): void => { execFileSync('git', args, { cwd }); };

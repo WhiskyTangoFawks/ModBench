@@ -20,6 +20,7 @@ import { onPosix } from '../../test/support/platform';
 import type { MoveToTrash } from '../../ports/trash';
 import { trashFake } from '../../test/support/trashFake';
 import { SILENT_LOG } from '../../ports/log';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('vscode', () => fakeVscodeModule());
 const real = vi.hoisted(() => ({ rename: undefined as typeof import('node:fs/promises').rename | undefined }));
@@ -57,7 +58,7 @@ describe('installing a mod through the MO2 Instance adapter', () => {
     for (const path of paths) {
       const isFolder = (await stat(path)).isDirectory();
       inTrash[relative(folder(UPGRADED), path).split(sep).join('/')] = isFolder ? [...(await snapshotTree(path)).keys()].sort() : await readFile(path, 'utf8');
-      await rm(path, { recursive: true });
+      await removeAll(path);
     }
     return [];
   };
@@ -69,7 +70,7 @@ describe('installing a mod through the MO2 Instance adapter', () => {
   });
   afterEach(async () => {
     vi.mocked(fsRename).mockImplementation(actualRename);
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   describe('a new mod', () => {
@@ -115,7 +116,7 @@ describe('installing a mod through the MO2 Instance adapter', () => {
         assertOnlyChanged(before, await snapshotTree(root), new Set(['Copied.esp', 'meta.ini', 'textures/a.dds'].map((file) => `mods/${MOD}/${file}`)));
         expect(await filesIn(source)).toEqual(['Copied.esp', 'textures/a.dds']);
       } finally {
-        await rm(source, { recursive: true, force: true });
+        await removeAll(source);
       }
     });
 
@@ -219,7 +220,7 @@ describe('installing a mod through the MO2 Instance adapter', () => {
     beforeEach(async () => {
       source = await mkdtemp(join(tmpdir(), 'medit-fomod-source-'));
     });
-    afterEach(() => rm(source, { recursive: true, force: true }));
+    afterEach(() => removeAll(source));
 
     async function fomod(body: string): Promise<InstallPackage> {
       for (const path of ['a/A.esp', 'b/B.esp']) {
@@ -330,7 +331,7 @@ describe('installing a mod through the MO2 Instance adapter', () => {
         const installing = holding([]).install(await fomod(PICK), { kind: 'upgrade', name: UPGRADED }, trash, page.answer);
         await page.shown;
 
-        await rm(folder(UPGRADED), { recursive: true });
+        await removeAll(folder(UPGRADED));
         page.move({ kind: 'manual' });
 
         expect(await installing).toEqual({ landed: false });
@@ -362,7 +363,7 @@ describe('installing a mod through the MO2 Instance adapter', () => {
 
         expect(await filesIn(folder(MOD))).toEqual(['active.esp', 'inactive.esp', 'meta.ini', 'missing.esp']);
       } finally {
-        await rm(game, { recursive: true, force: true });
+        await removeAll(game);
       }
     });
 
@@ -375,7 +376,7 @@ describe('installing a mod through the MO2 Instance adapter', () => {
         game = await mkdtemp(join(tmpdir(), 'medit-fomod-game-'));
         await mkdir(join(game, 'Data'));
       });
-      afterEach(() => rm(game, { recursive: true, force: true }));
+      afterEach(() => removeAll(game));
 
       const installed = async (...dependencies: [string, string][]): Promise<unknown> =>
         adapterOver(root, { gameFolderSettingValue: game }).install(
@@ -560,8 +561,8 @@ describe('where a release\'s files start, as an install lands them', () => {
     base = await mkdtemp(join(tmpdir(), 'release-root-'));
   });
   afterEach(async () => {
-    await rm(instance, { recursive: true, force: true });
-    await rm(base, { recursive: true, force: true });
+    await removeAll(instance);
+    await removeAll(base);
   });
 
   const landed = async (): Promise<string[]> => {
@@ -737,7 +738,7 @@ describe('downloadedFileReader, spawning the binary itself', () => {
     await copyFile(process.execPath, join(bin, FAKE_7Z));
     await writeFile(join(bin, 'exit-as-asked.cjs'), 'require("fs").writeFileSync(process.env.FAKE_7Z_ARGV_FILE, JSON.stringify([require("path").basename(process.argv[1]), ...process.argv.slice(2)])); process.stdout.write(process.env.FAKE_7Z_STDOUT ?? ""); process.stderr.write(process.env.FAKE_7Z_STDERR ?? ""); if (process.env.FAKE_7Z_BIN_FILE) require("fs").writeFileSync(process.env.FAKE_7Z_BIN_FILE, require("path").basename(process.execPath)); if (process.env.FAKE_7Z_SIGNAL) process.kill(process.pid, process.env.FAKE_7Z_SIGNAL); else process.exit(Number(process.env.FAKE_7Z_EXIT));');
   });
-  afterAll(() => rm(bin, { recursive: true, force: true }));
+  afterAll(() => removeAll(bin));
   beforeEach(async () => {
     await rm(argvFile(), { force: true });
     originalPath = process.env.PATH;

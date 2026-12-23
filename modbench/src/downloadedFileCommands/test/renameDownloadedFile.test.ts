@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { downloadedFileCommands } from '../downloads';
 import { downloadedFilesOf, fakeInstanceAdapter, modFoldersIn, refusing, readingFixture, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { heldTexts, type FileChanges } from '../../symbolNames/symbolNames';
+import { removeAll } from '../../test/support/removeAll';
 
 describe('renaming a downloaded file another program renames (symbols.md, The features, stories 6 and 9)', () => {
   const MANIFEST = '{\n"version":1,\n"packages":[\n{"kind":"installationFile","name":"foo.7z","size":1,"hash":"AAAAAAAAAAA="}\n]\n}\n';
@@ -17,7 +18,7 @@ describe('renaming a downloaded file another program renames (symbols.md, The fe
     const applied: (readonly FileChanges[])[] = [];
     const editing = { held: heldTexts([]), apply: (changes: readonly FileChanges[]) => { applied.push(changes); return Promise.resolve(undefined); } };
     const rename = (to: string) => downloadedFileCommands(fake.adapter).renameDownloadedFile(editing, 'foo.7z', to);
-    return { fake, applied, rename, mods, done: () => rm(mods, { recursive: true, force: true }) };
+    return { fake, applied, rename, mods, done: () => removeAll(mods) };
   }
 
   it('applies each manifest\'s package renamed, then renames the file and the mods\' metadata through the adapter', async () => {

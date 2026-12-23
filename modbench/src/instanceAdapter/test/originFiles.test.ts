@@ -2,7 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { MoveToTrash } from '../../ports/trash';
 import { trashFake } from '../../test/support/trashFake';
-import { access, appendFile, chmod, mkdir, readdir, readFile, realpath, rename as fsRename, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
+import { access, appendFile, chmod, mkdir, readdir, readFile, realpath, rename as fsRename, stat, symlink, utimes, writeFile } from 'node:fs/promises';
 import { type PathLike } from 'node:fs';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { present } from '../../ports/present';
@@ -16,6 +16,7 @@ import { adapterOver } from '../../test/support/adapterOver';
 import { assertOnlyChanged, cloneCorpusFixture, DEFAULT_MODLIST, snapshotTree } from '../../test/support/corpusFixture';
 import { onPosix } from '../../test/support/platform';
 import { implementationsOver, type Subject } from './adapterContract';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('vscode', () => fakeVscodeModule());
 const real = vi.hoisted(() => ({
@@ -63,7 +64,7 @@ describe('the MO2 Instance adapter', () => {
     vi.mocked(stat).mockImplementation(actualStat);
     vi.mocked(readdir).mockImplementation(actualReaddir);
     vi.mocked(readFile).mockImplementation(actualReadFile);
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   describe('get in mods/', () => {
@@ -155,7 +156,7 @@ describe('the MO2 Instance adapter', () => {
             return String(path) === folder() ? Object.assign(facts, { size, mtimeNs }) : facts;
           });
           vi.mocked(readdir).mockImplementation(async (path, options) => {
-            if (String(path) === join(folder(), 'Gone')) await rm(path, { recursive: true, force: true });
+            if (String(path) === join(folder(), 'Gone')) await removeAll(path);
             return actualReaddir(path, options);
           });
 
@@ -409,7 +410,7 @@ describe('the MO2 Instance adapter', () => {
         await mkdir(join(root, folder, 'Gone'));
         await writeFile(join(root, folder, 'Gone', 'Lost.esp'), '');
         vi.mocked(readdir).mockImplementation(async (path, options) => {
-          if (String(path) === join(root, folder, 'Gone')) await rm(path, { recursive: true });
+          if (String(path) === join(root, folder, 'Gone')) await removeAll(path);
           return actualReaddir(path, options);
         });
 
@@ -432,7 +433,7 @@ describe('the MO2 Instance adapter', () => {
       });
 
       it('answers no files when there is no overwrite folder', async () => {
-        await rm(join(root, 'overwrite'), { recursive: true });
+        await removeAll(join(root, 'overwrite'));
 
         expect((await filesOf({ kind: 'runtimeOutput' })).files).toEqual([]);
       });
@@ -661,7 +662,7 @@ describe('the MO2 Instance adapter', () => {
         const trash: MoveToTrash = async (paths) => {
           for (const path of paths) {
             seen.push({ path, held: await readdir(path) });
-            await rm(path, { recursive: true });
+            await removeAll(path);
           }
           return [];
         };
@@ -705,7 +706,7 @@ describe('the MO2 Instance adapter', () => {
         await setAside();
         const trash: MoveToTrash = async (paths) => {
           for (const path of paths) {
-            await rm(path, { recursive: true });
+            await removeAll(path);
             await put(join(path, 'blocker.txt'));
           }
           return [];

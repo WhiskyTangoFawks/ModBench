@@ -1,5 +1,5 @@
 import { beforeEach, afterEach } from 'vitest';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import type { EntryRef, InstanceAdapter, ModFolder } from '../../instanceAdapter/instanceAdapter';
@@ -8,6 +8,7 @@ import { ModStatuses, type StatusSource } from '../modStatuses';
 import { fakeInstanceAdapter, readingFixture, type FakeInstanceAdapter, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
 import { failedReadLog, type FailedReadLog } from '../../ports/failedReadLog';
 import { failedReason } from '../../ports/readState';
+import { removeAll } from '../../test/support/removeAll';
 
 interface StatusState {
   root: string;
@@ -69,7 +70,7 @@ beforeEach(async () => {
   state.fake = fakeInstanceAdapter(readingFixture(), answers);
 });
 afterEach(async () => {
-  await rm(state.root, { recursive: true, force: true });
+  await removeAll(state.root);
 });
 
 

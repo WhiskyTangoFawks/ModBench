@@ -1,8 +1,9 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { tsFiles } from '../support/tsFiles';
+import { removeAllSync } from '../support/removeAll';
 
 let root: string | undefined;
 
@@ -13,7 +14,7 @@ function plant(relativePath: string): void {
 }
 
 afterEach(() => {
-  if (root) rmSync(root, { recursive: true, force: true });
+  if (root) removeAllSync(root);
   root = undefined;
 });
 

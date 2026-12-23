@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
@@ -11,6 +11,7 @@ import { fakeInstanceAdapter, pluginFilesHeld, readingFixture } from '../../test
 import { heldTexts, type FileChanges } from '../../symbolNames/symbolNames';
 import { BUILD_FILE } from '../../wire/sourceMod';
 import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
+import { removeAll } from '../../test/support/removeAll';
 
 const PLUGIN = { name: 'Patch Mod.esp', origin: 'Patch Mod' };
 
@@ -51,7 +52,7 @@ describe('renamePlugin — every box whose files name the plugin carries the ren
     applied = [];
     apply.mockClear();
   });
-  afterEach(() => rm(sourceFolder, { recursive: true, force: true }));
+  afterEach(() => removeAll(sourceFolder));
 
   it('applies mEdit\'s changes and the build file\'s as one edit, then renames the file and its lines', async () => {
     await writeFile(join(sourceFolder, BUILD_FILE), '{"version":1,"steps":[{"compile":["Patch Mod.esp"]}]}');

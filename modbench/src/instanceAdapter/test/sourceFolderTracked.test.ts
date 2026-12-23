@@ -1,11 +1,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, stat, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { CHECK_THE_DISK, type InstanceAdapter, type Reread } from '../instanceAdapter';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { adapterOver } from '../../test/support/adapterOver';
 import { instanceOnDisk } from '../../test/support/instanceOnDisk';
+import { removeAll } from '../../test/support/removeAll';
 
 const listings = vi.hoisted(() => ({ asked: [] as string[], failNext: false }));
 vi.mock('vscode', () => fakeVscodeModule());
@@ -61,7 +62,7 @@ describe('whether the instance repository tracks a source folder, git\'s answer 
   afterEach(async () => {
     vi.useRealTimers();
     listings.failNext = false;
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   it('reads once while neither file has changed', async () => {
@@ -105,7 +106,7 @@ describe('whether the instance repository tracks a source folder, git\'s answer 
       git(linked, 'rm', '-q', '--cached', '--', 'source/Y/build.json');
       listings.asked = [];
     });
-    afterEach(() => rm(linked, { recursive: true, force: true }));
+    afterEach(() => removeAll(linked));
 
     it('follows the index of a linked worktree, which is in the git directory its .git file names', async () => {
       const onLinked = adapterOver(linked);

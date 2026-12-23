@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { NO_DEPOT_DOWNLOAD, type FileRead, type FoundGameFolder, type GameFile, type GamePlace, type InstallationFile, type InstanceAdapter } from '../../instanceAdapter/instanceAdapter';
@@ -18,6 +18,7 @@ import { statusNow } from './statusNow';
 import { onDisk, put } from './onDiskScene';
 import { depotDownloadIn, depotState, steamGameIn, steamIn } from '../../instanceAdapter/test/steamOnDisk';
 import { INSTALLED_DEPOT, writeAppManifestOfDepot } from '../../instanceAdapter/test/steamAppManifestFixture';
+import { removeAll } from '../../test/support/removeAll';
 
 const HA = 'AAAAAAAAAAA=';
 const HB = 'BBBBBBBBBBA=';
@@ -37,7 +38,7 @@ beforeEach(async () => {
   modsDir = join(root, 'mods');
   await mkdir(modsDir);
 });
-afterEach(() => rm(root, { recursive: true, force: true }));
+afterEach(() => removeAll(root));
 
 interface Setup {
   readonly files?: Readonly<Record<string, Readonly<Record<string, string>>>>;

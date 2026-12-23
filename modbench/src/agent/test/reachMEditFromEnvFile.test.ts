@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { createServer, type Server } from 'node:http';
-import { cp, mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { reachMEditFromEnvFile } from '../scriptEnvironmentFile';
 import { holdsLoadOrder, type Holds } from '../../test/support/says';
+import { removeAll } from '../../test/support/removeAll';
 
 const SCRIPTS = '/ext/scripts';
 const heldElsewhere: Holds = { refusal: { kind: 'heldElsewhere', message: 'other' } };
@@ -180,7 +181,7 @@ describe('the file the Python tooling reads to reach mEdit', () => {
         expect(stdout.trim()).toBe('42');
       } finally {
         mEdit.close();
-        await rm(elsewhere, { recursive: true, force: true });
+        await removeAll(elsewhere);
       }
     });
   });

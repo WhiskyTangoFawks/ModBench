@@ -7,7 +7,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   return { ...actual, readFile: vi.fn(actual.readFile) };
 });
 
-import { cp, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readdir, readFile, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Instance } from '../instanceLoader/instance';
@@ -20,6 +20,7 @@ import { fakeWorkspace } from './support/fakeWorkspace';
 import { GAME_FOLDER_SETTING_ID } from './support/gameFolderSetting';
 import { cloneCorpusFixture } from './support/corpusFixture';
 import { adapterOver } from './support/adapterOver';
+import { removeAll } from './support/removeAll';
 
 let root: string | undefined;
 let instance: Instance | undefined;
@@ -27,7 +28,7 @@ let instance: Instance | undefined;
 afterEach(async () => {
   instance?.dispose();
   writesToldTo({ told: () => Promise.resolve({ subscribed: Promise.resolve() }) });
-  if (root !== undefined) await rm(root, { recursive: true, force: true });
+  if (root !== undefined) await removeAll(root);
 });
 
 async function wiredInstance() {
@@ -130,7 +131,7 @@ describe('a write over the real adapter', () => {
     const stamp = await stat(folder);
     await cp(replacement, folder, { recursive: true });
     await utimes(folder, stamp.atime, stamp.mtime);
-    await rm(replacement, { recursive: true, force: true });
+    await removeAll(replacement);
     await loader.refresh([folder]);
 
     expect(heard).toEqual([[folder]]);

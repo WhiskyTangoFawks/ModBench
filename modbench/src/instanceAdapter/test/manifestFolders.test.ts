@@ -17,6 +17,7 @@ import { runningNode } from './runningProgram';
 import { trashFake } from '../../test/support/trashFake';
 import type { MoveToTrash } from '../../ports/trash';
 import { SILENT_LOG } from '../../ports/log';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
@@ -34,7 +35,7 @@ describe('the folders restore refuses', () => {
     await mkdir(at('instance'));
     adapter = adapterOver(at('instance'));
   });
-  afterAll(() => rm(place, { recursive: true, force: true }));
+  afterAll(() => removeAll(place));
 
   it('joins every reason a folder has, since it can be outside the instance and built by another manifest too', async () => {
     const folders = new Map([['A', at('elsewhere/A')], ['B', at('elsewhere/A')]]);
@@ -500,7 +501,7 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     await mkdir(folder);
     await adapter.reading();
     const shown = problems.has(left);
-    await rm(left, { recursive: true });
+    await removeAll(left);
 
     await adapter.reading();
 
@@ -575,7 +576,7 @@ describe('a build\'s folder, which changes the mod folder all at once (source.md
     await writeFile(join(built, 'Mod.esp'), 'new');
     const swapped = await adapter.swapFolder(folder, built, ['logs/run.log'], []);
     assert('aside' in swapped && swapped.aside !== undefined, JSON.stringify(swapped));
-    await rm(swapped.aside, { recursive: true });
+    await removeAll(swapped.aside);
     await leftByAGoneBuild(built);
 
     await adapter.reading();

@@ -12,6 +12,7 @@ import { runningProgram } from './runningProgram';
 import { adapterOver, readInstanceOf } from '../../test/support/adapterOver';
 import { cloneCorpusFixture, DEFAULT_MODLIST, DEFAULT_PLUGINS } from '../../test/support/corpusFixture';
 import { onPosix } from '../../test/support/platform';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('vscode', () => fakeVscodeModule());
 const io = vi.hoisted(() => ({
@@ -54,7 +55,7 @@ describe('the MO2 Instance adapter', () => {
     adapter = adapterOver(root);
   });
   afterEach(async () => {
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   describe('parsed reads', () => {
@@ -86,7 +87,7 @@ describe('the MO2 Instance adapter', () => {
             { name: 'Unofficial Fallout 4 Patch.esp', enabled: true }, { name: 'ccSBJFO4003-Grenade.esl', enabled: true },
           ]);
         } finally {
-          await rm(game, { recursive: true, force: true });
+          await removeAll(game);
         }
       });
 
@@ -209,7 +210,7 @@ describe('the MO2 Instance adapter', () => {
 describe('a line the instance repeats', () => {
   let dir: string;
   beforeEach(() => { dir = cloneCorpusFixture(); });
-  afterEach(() => rm(dir, { recursive: true, force: true }));
+  afterEach(() => removeAll(dir));
 
   it.each([
     { what: 'mod', file: DEFAULT_MODLIST, line: '-Patch Mod', note: 'modlist.txt lists the mod Patch Mod' },
@@ -236,7 +237,7 @@ describe('the instance assembled from a manager\'s reading', () => {
     io.read = [];
     io.listed = [];
   });
-  afterEach(() => rm(dir, { recursive: true, force: true }));
+  afterEach(() => removeAll(dir));
 
   const text = (relative: string): Promise<string> => readFile(join(dir, relative), 'utf8');
   const providedOver = async (over: InstanceAdapter): Promise<PluginsProvided | undefined> => {
@@ -270,7 +271,7 @@ describe('the instance assembled from a manager\'s reading', () => {
     try {
       expect((await adapterOver(dir, { gameFolderSettingValue: game }).reading()).gameFolderLinks).toBe(2);
     } finally {
-      await rm(game, { recursive: true, force: true });
+      await removeAll(game);
     }
   });
 

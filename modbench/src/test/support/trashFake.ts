@@ -1,5 +1,5 @@
-import { rm } from 'node:fs/promises';
 import type { MoveToTrash, Stayed } from '../../ports/trash';
+import { removeAll } from './removeAll';
 
 /** The trash as a test holds it: each set it is handed is kept in `sets` and deleted from disk, but a path `stays` gives a
  *  reason for stays where it is. */
@@ -10,7 +10,7 @@ export function trashFake(stays: (path: string) => string | undefined = () => un
     const stayed: Stayed[] = [];
     for (const path of paths) {
       const why = stays(path);
-      if (why === undefined) await rm(path, { recursive: true, force: true });
+      if (why === undefined) await removeAll(path);
       else stayed.push({ path, why });
     }
     return stayed;

@@ -1,5 +1,4 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { rm } from 'node:fs/promises';
 import { fakeVscodeModule } from './support/fakeVscodeWatcher';
 
 vi.mock('vscode', async () => {
@@ -23,6 +22,7 @@ import { adapterOver } from './support/adapterOver';
 import { recordedSyncs } from './recordedSyncs';
 import { trashFake } from './support/trashFake';
 import type { MoveToTrash } from '../ports/trash';
+import { removeAll } from './support/removeAll';
 
 const MOD = 'zz Timing Probe';
 const RENAMED = 'zz Renamed Probe';
@@ -36,7 +36,7 @@ afterEach(async () => {
   modSyncing?.dispose();
   await modSyncing?.modSync.settled();
   writesToldTo({ told: () => Promise.resolve({ subscribed: Promise.resolve() }) });
-  if (root !== undefined) await rm(root, { recursive: true, force: true });
+  if (root !== undefined) await removeAll(root);
 });
 
 async function wired() {

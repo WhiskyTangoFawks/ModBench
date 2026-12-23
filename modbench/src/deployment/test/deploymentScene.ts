@@ -1,10 +1,11 @@
 import { afterEach, beforeEach } from 'vitest';
-import { lstat, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { hardlinkDeployment, type FileTheGameGets, type PluginOrder } from '../deployment';
 import type { PluginsTxtPlace } from '../pluginsTxtPlace';
 import { resetBusy } from './busyFs';
+import { removeAll } from '../../test/support/removeAll';
 
 export const MARK = '# Written by Modbench deploy.\r\n';
 export const NOT_WRITTEN = { kind: 'notWritten', why: 'no place' } as const;
@@ -32,7 +33,7 @@ export function inDeployment(): void {
   });
 
   afterEach(async () => {
-    await rm(scene.root, { recursive: true, force: true });
+    await removeAll(scene.root);
   });
 }
 

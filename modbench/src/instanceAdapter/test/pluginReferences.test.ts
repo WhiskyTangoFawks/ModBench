@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mkdir, mkdtemp, readdir, readFile, rename as fsRename, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rename as fsRename, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import type { PathLike } from 'node:fs';
 import { join } from 'node:path';
@@ -12,6 +12,7 @@ import { renamePlanOf, renamedPlugin } from '../../test/support/renamedPlugin';
 import { OVERWRITE_ORIGIN } from '../../wire/pluginAddress';
 import { heldTexts } from '../../symbolNames/symbolNames';
 import { implementationsOver, pluginOrderOf, type Subject } from './adapterContract';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('vscode', () => fakeVscodeModule());
 const real = vi.hoisted(() => ({
@@ -83,7 +84,7 @@ describe('the MO2 Instance adapter renaming a plugin', () => {
   afterEach(async () => {
     vi.mocked(fsRename).mockImplementation(actualRename);
     vi.mocked(readdir).mockImplementation(actualReaddir);
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   describe('whether an origin holds a file', () => {
@@ -344,7 +345,7 @@ describe('the MO2 Instance adapter renaming a plugin', () => {
       await refused(() => {
         vi.mocked(readdir).mockImplementation(listingTheTwin);
         return rename().finally(() => vi.mocked(readdir).mockImplementation(actualReaddir));
-      }, /is in the way/).finally(() => rm(beside, { recursive: true }));
+      }, /is in the way/).finally(() => removeAll(beside));
     });
 
     it.each(['a/b.esp', 'a\\b.esp', '..', ''])('refuses the name "%s", which is no file of the origin', (name) =>
@@ -406,7 +407,7 @@ describe('the MO2 Instance adapter saying where its files name a plugin (ADR-002
     await put('profiles/Default/loadorder.txt', 'Base.esm\r\nPatch Mod.esp\r\n');
     await put('profiles/Secondary/plugins.txt', '*Base.esm\r\n');
   });
-  afterEach(() => rm(root, { recursive: true, force: true }));
+  afterEach(() => removeAll(root));
 
   it('names it, by its file name alone, on each line of every profile\'s plugin order that names it', async () => {
     const { references, leftOut } = await read();

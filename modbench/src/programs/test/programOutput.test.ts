@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, relative } from 'node:path';
 import { eventually } from '../../test/support/eventually';
 import { onPosix, onWindows } from '../../test/support/platform';
 import { type How, writingTree, writtenIn } from '../../test/support/writingTree';
 import { programsIn, type ProgramOutput, type Programs } from '../programs';
+import { removeAllSync } from '../../test/support/removeAll';
 
 const folders: string[] = [];
 const aFolder = (): string => {
@@ -15,7 +16,7 @@ const aFolder = (): string => {
 };
 afterEach(() => {
   vi.unstubAllEnvs();
-  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
+  for (const folder of folders.splice(0)) removeAllSync(folder);
 });
 
 const PATH = Object.keys(process.env).find((name) => name.toUpperCase() === 'PATH') ?? 'PATH';
@@ -139,7 +140,7 @@ describe('a program run into an output', () => {
   onWindows.it('(only Windows keeps a folder in use from being deleted) answers that it was stopped only once every program of its run has ended, so its folder can be deleted then', async () => {
     const folder = aFolder();
     const { end } = await stoppedWhileWriting(folder, 'plain');
-    rmSync(folder, { recursive: true });
+    removeAllSync(folder);
 
     expect([end, existsSync(folder)]).toEqual([{ stopped: true }, false]);
   });

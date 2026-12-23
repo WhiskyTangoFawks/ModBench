@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
@@ -13,6 +13,7 @@ import { renamedPlugin } from '../../test/support/renamedPlugin';
 import type { DataFolderPlugins } from '../../instanceAdapter/instanceAdapter';
 import { knowing, lines, linesDisabling, NOT_INDEXED, PROFILE, synced, type Fact } from './pluginsScene';
 import { NO_ACTIVE } from '../../test/support/pluginCommandsWith';
+import { removeAll } from '../../test/support/removeAll';
 
 describe('syncPlugins decides the lines plugins.txt converges on, from what the Instance adapter says is provided', () => {
   const inData = (...names: string[]): DataFolderPlugins => ({ kind: 'listed', names: new Set(names) });
@@ -23,7 +24,7 @@ describe('syncPlugins decides the lines plugins.txt converges on, from what the 
     mods = await mkdtemp(join(tmpdir(), 'modbench-plugin-sync-'));
   });
   afterEach(async () => {
-    await rm(mods, { recursive: true, force: true });
+    await removeAll(mods);
   });
 
   interface Run {

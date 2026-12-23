@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { FomodAnswer, FomodDialog, FomodLanded, FomodStepChoice, InstallOutcome, InstanceAdapter, ReinstallChoices } from '../instanceAdapter';
@@ -15,6 +15,7 @@ import { onPosix } from '../../test/support/platform';
 import { mo2InstanceHolding } from '../../test/support/instanceOnDisk';
 import { adapterOver } from '../../test/support/adapterOver';
 import { trashFake } from '../../test/support/trashFake';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -75,7 +76,7 @@ describe('the FOMOD installer', () => {
     root = join(base, 'release');
     instance = undefined;
   });
-  afterEach(() => rm(base, { recursive: true, force: true }));
+  afterEach(() => removeAll(base));
   const { trash } = trashFake();
 
   async function release(moduleConfig: string | Buffer, files: readonly string[], configPath = 'fomod/ModuleConfig.xml'): Promise<void> {
@@ -493,7 +494,7 @@ describe('the FOMOD installer', () => {
       it('refuses what is read of the plugins where there is no folder for mods, naming why', async () => {
         await release(PLUGIN_IN_OPTION, ['f/g.esp']);
         const held = mo2InstanceHolding(WITH_PLUGINS);
-        await rm(join(held.root, 'mods'), { recursive: true });
+        await removeAll(join(held.root, 'mods'));
 
         await expect(adapterOver(held.root, { gameFolderSettingValue: join(held.root, 'game') }).install({ kind: 'folder', path: root }, { kind: 'new', name: MOD }, trash, { kind: 'choices', steps: [] }))
           .rejects.toThrow(new Error('The FOMOD\'s conditions read the plugins, which could not be read: there is no folder for mods.'));

@@ -26,6 +26,7 @@ import { onDisk, put } from './onDiskScene';
 import { depotDownloadIn, steamGameIn, steamIn } from '../../instanceAdapter/test/steamOnDisk';
 import { trashFake, NO_TRASH } from '../../test/support/trashFake';
 import type { MoveToTrash } from '../../ports/trash';
+import { removeAll } from '../../test/support/removeAll';
 
 const HA = 'AAAAAAAAAAA=';
 const HB = 'BBBBBBBBBBA=';
@@ -54,7 +55,7 @@ beforeEach(async () => {
   modsDir = join(root, 'mods');
   await mkdir(modsDir);
 });
-afterEach(() => rm(root, { recursive: true, force: true }));
+afterEach(() => removeAll(root));
 
 interface Setup {
   readonly files?: Readonly<Record<string, Readonly<Record<string, string>>>>;

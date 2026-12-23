@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { heldTexts, NO_FILE_CHANGES, type RenamePlan } from '../../symbolNames/symbolNames';
 import { manifestDownloadedFileReferences, manifestEntryReferences, manifestEntryNames } from '../manifestAdapter';
+import { removeAll } from '../../test/support/removeAll';
 
 let root: string;
 let modFolder: string;
@@ -16,7 +17,7 @@ beforeEach(async () => {
   await mkdir(modFolder, { recursive: true });
   await mkdir(sourceFolder, { recursive: true });
 });
-afterEach(() => rm(root, { recursive: true, force: true }));
+afterEach(() => removeAll(root));
 
 const MOD = { kind: 'mod', name: 'Old' } as const;
 const NONE = heldTexts([]);

@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, vi, beforeEach } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile, readdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, symlink, writeFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
@@ -14,6 +14,7 @@ import { settingsNaming } from '../../test/support/instanceOnDisk';
 import { cloneCorpusFixture } from '../../test/support/corpusFixture';
 import { hostGitDisabled, hostGitHolding, hostGitHoldingNone, hostWithoutGit, type HeldRepository } from '../../test/support/hostGitDouble';
 import type { HostGit } from '../../ports/repository';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('vscode', () => fakeVscodeModule());
 const spawns = vi.hoisted(() => vi.fn<(file: string, args: string[], options: unknown) => Promise<unknown>>());
@@ -53,7 +54,7 @@ async function pushCheckAnInstanceRepositoryHolds(): Promise<string> {
     await adapterOver(other).refuseUnpublishedPins();
     return await readFile(join(other, '.git', 'hooks', 'pre-push'), 'utf8');
   } finally {
-    await rm(other, { recursive: true, force: true });
+    await removeAll(other);
   }
 }
 
@@ -71,7 +72,7 @@ const SETTINGS_NAMING_DOWNLOADS = '[General]\r\ngameName=Fallout 4\r\nselected_p
 
 describe('the MO2 adapter\'s repository', () => {
   afterEach(async () => {
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   it('reads that the instance holds none until its folder has a .git', async () => {
@@ -284,7 +285,7 @@ describe('the MO2 adapter\'s repository', () => {
       runGit('init', '--quiet');
       await adapter.refuseUnpublishedPins();
       await adapter.writePathTokens();
-      await rm(join(root, '.git', 'modbench'), { recursive: true });
+      await removeAll(join(root, '.git', 'modbench'));
 
       const withoutPrograms = (await adapter.reading()).repositorySetUp;
       await adapter.writePathTokens();
@@ -426,7 +427,7 @@ describe('the MO2 adapter\'s repository', () => {
       runGit('add', '-A', '--', 'source/Mod A');
       const lines = async (): Promise<string[]> => (await readFile(join(root, '.gitignore'), 'utf8')).split('\n');
       const letIn = (await lines()).includes('!/source/Mod A/');
-      await rm(join(root, 'source', 'Mod A'), { recursive: true });
+      await removeAll(join(root, 'source', 'Mod A'));
       await adapter.writeSourceModLines();
 
       expect([letIn, shown(), (await lines()).includes('!/source/Mod A/')]).toEqual([true, [`source/Mod A/${BUILD_FILE}`, 'source/Mod A/.gitignore'].sort(), false]);
@@ -465,7 +466,7 @@ describe('the MO2 adapter\'s repository', () => {
       const added = shown();
       const lineIn = async (): Promise<boolean> => (await readFile(join(root, '.gitignore'), 'utf8')).split('\n').includes('!/source/Mod A/');
       const letIn = await lineIn();
-      await rm(join(root, 'source', 'Mod A'), { recursive: true });
+      await removeAll(join(root, 'source', 'Mod A'));
 
       await adapter.reading();
 
@@ -706,7 +707,7 @@ describe('the MO2 adapter\'s repository', () => {
       await sourceMod('Mod B', 'https://example.test/b.git');
       await adapter.writeSubmodules(['Mod A'], await adapter.sourceModFolders());
       const afterA = submodulesNamed();
-      await rm(join(root, 'source', 'Mod A'), { recursive: true });
+      await removeAll(join(root, 'source', 'Mod A'));
 
       await adapter.writeSubmodules(['Mod B'], await adapter.sourceModFolders());
 
@@ -778,7 +779,7 @@ describe('the MO2 adapter\'s repository', () => {
       const unlinked = await sourceMod('Unlinked', 'https://example.test/u.git');
       await sourceMod('Kept', 'https://example.test/k.git');
       await everySourceModNamedForItsRepository(adapter);
-      await rm(gone, { recursive: true });
+      await removeAll(gone);
       git(unlinked, 'remote', 'remove', 'origin');
 
       await everySourceModNamedForItsRepository(adapter);
@@ -803,7 +804,7 @@ describe('the MO2 adapter\'s repository', () => {
         const runs = gitRuns().length;
         vi.useRealTimers();
         expect([report, submodulesNamed().length]).toEqual([{ notes: [], other: [], written: [] }, count]);
-        await rm(root, { recursive: true, force: true });
+        await removeAll(root);
         return runs;
       };
 
@@ -944,7 +945,7 @@ describe('the MO2 adapter\'s repository', () => {
       const bracketed = await sourceMod('[NoDelete] Foo', 'https://example.test/f.git');
       await sourceMod('Kept', 'https://example.test/k.git');
       await everySourceModNamedForItsRepository(adapter);
-      await rm(bracketed, { recursive: true });
+      await removeAll(bracketed);
 
       const report = await everySourceModNamedForItsRepository(adapter);
 
@@ -1105,7 +1106,7 @@ describe('the MO2 adapter\'s repository', () => {
       const remotes: string[] = [];
 
       afterEach(async () => {
-        await Promise.all(remotes.splice(0).map((folder) => rm(folder, { recursive: true, force: true })));
+        await Promise.all(remotes.splice(0).map((folder) => removeAll(folder)));
       });
 
       const bareRepository = async (): Promise<string> => {
@@ -1273,7 +1274,7 @@ describe('the MO2 adapter\'s repository', () => {
         const { adapter, mod, modRemote } = await pinnedSourceMod();
         await adapter.refuseUnpublishedPins();
         git(mod, 'push', '--quiet', 'origin', 'main');
-        await rm(modRemote, { recursive: true, force: true });
+        await removeAll(modRemote);
         pin();
 
         expect(pushRefusal()).toMatch(/Push refused: source\/Mod A pins \w+, and https:\/\/example\.test\/Mod%20A\.git could not be reached to verify it\./);
@@ -1297,7 +1298,7 @@ describe('the MO2 adapter\'s repository', () => {
         await adapter.refuseUnpublishedPins();
 
         expect(existsSync(join(separate, 'hooks', 'pre-push'))).toBe(true);
-        await rm(separate, { recursive: true, force: true });
+        await removeAll(separate);
       });
 
       it('allows a new branch from a clone that has not restored its source mods, when the remote holds their pins', async () => {
@@ -1366,7 +1367,7 @@ describe('the MO2 adapter\'s repository', () => {
 
 describe('the MO2 adapter\'s submodules', () => {
   afterEach(async () => {
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   const PIN = 'a'.repeat(40);
@@ -1431,7 +1432,7 @@ describe('the MO2 adapter\'s submodules', () => {
       spawns.mockClear();
       expect(await adapter.unclonedSubmodules()).toHaveLength(count);
       const runs = gitRuns().length;
-      await rm(root, { recursive: true, force: true });
+      await removeAll(root);
       return runs;
     };
 
@@ -1463,7 +1464,7 @@ describe('a mod folder committed', () => {
 
   afterEach(async () => {
     diskCheckedBy({ name: () => undefined, leaveUnnamed: () => undefined, settling: () => undefined });
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   const git = (...args: string[]): string => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
@@ -1541,7 +1542,7 @@ describe('the folders git holds whole', () => {
   let root: string;
 
   afterEach(async () => {
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   async function instanceIgnoring(ignoreList: string, files: readonly string[]): Promise<void> {
@@ -1623,7 +1624,7 @@ describe('the files git holds in a folder', () => {
   const made: string[] = [];
 
   afterEach(async () => {
-    await Promise.all([root, ...made.splice(0)].map((folder) => rm(folder, { recursive: true, force: true })));
+    await Promise.all([root, ...made.splice(0)].map((folder) => removeAll(folder)));
   });
 
   async function folder(name: string): Promise<string> {
@@ -1742,7 +1743,7 @@ describe('the git a gesture runs names each file it writes, and nothing it only 
   });
   afterEach(async () => {
     diskCheckedBy({ name: () => undefined, leaveUnnamed: () => undefined, settling: () => undefined });
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   it.each<[string, (adapter: InstanceAdapter) => Promise<unknown>, (root: string) => string[]]>([
@@ -1829,7 +1830,7 @@ describe('the MO2 reading of an instance repository', () => {
 
   afterEach(async () => {
     vi.useRealTimers();
-    await rm(instance, { recursive: true, force: true });
+    await removeAll(instance);
   });
 
   describe('that VS Code\'s git holds', () => {

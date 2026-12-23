@@ -1,6 +1,6 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { chmod, mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, stat, symlink, writeFile } from 'node:fs/promises';
 import { appendFileSync } from 'node:fs';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { present } from '../../ports/present';
@@ -15,6 +15,7 @@ import { onPosix } from '../../test/support/platform';
 import { firstStatAnsweredLast } from './statAnsweredLast';
 import { implementations, pluginOrderOf, PROFILE, type Subject } from './adapterContract';
 import { pluginsTextOf, type PluginEntry } from '../../loadOrderFileCodec/pluginsText';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('vscode', () => fakeVscodeModule());
 const real = vi.hoisted(() => ({ stat: undefined as typeof import('node:fs/promises').stat | undefined }));
@@ -37,7 +38,7 @@ describe('the MO2 Instance adapter', () => {
   });
   afterEach(async () => {
     vi.mocked(stat).mockImplementation(actualStat);
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   const deploys = async (mod: string, names: string, pathInMod = 'Root/Fallout4.ccc'): Promise<string> => {
@@ -56,7 +57,7 @@ describe('the MO2 Instance adapter', () => {
         await mkdir(join(game, 'Data'));
         withGame = adapterOver(root, { gameFolderSettingValue: game });
       });
-      afterEach(() => rm(game, { recursive: true, force: true }));
+      afterEach(() => removeAll(game));
 
       const providedOver = async (over: InstanceAdapter, profile = 'Default'): Promise<PluginsProvided> => {
         let answer: PluginsProvided | undefined;
@@ -241,8 +242,8 @@ describe('the plugins each origin provides', () => {
     await mkdir(join(game, 'Data'));
   });
   afterEach(async () => {
-    await rm(instance, { recursive: true, force: true });
-    await rm(game, { recursive: true, force: true });
+    await removeAll(instance);
+    await removeAll(game);
   });
 
   const holding = async (files: Readonly<Record<string, string>>): Promise<void> => {

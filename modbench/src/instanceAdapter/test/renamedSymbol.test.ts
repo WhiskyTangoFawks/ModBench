@@ -9,6 +9,7 @@ import { cloneCorpusFixture } from '../../test/support/corpusFixture';
 import { downloadsUnresolvable } from '../../test/support/instanceOnDisk';
 import { onPosix } from '../../test/support/platform';
 import { OVERWRITE_ORIGIN } from '../../wire/pluginAddress';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -25,7 +26,7 @@ describe('the MO2 Instance adapter, on a file or folder another program renames'
     root = cloneCorpusFixture();
     adapter = adapterOver(root);
   });
-  afterEach(() => rm(root, { recursive: true, force: true }));
+  afterEach(() => removeAll(root));
 
   it.each([
     ['a plugin at a mod\'s root', 'mods/Patch Mod/Patch Mod.esp', 'mods/Patch Mod/Renamed.esp',

@@ -1,6 +1,6 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi, beforeAll, afterAll } from 'vitest';
-import { appendFile, chmod, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { appendFile, chmod, mkdir, mkdtemp, readFile, rename, writeFile } from 'node:fs/promises';
 import { watchers, fakeVscodeModule, hearsItsOwnFolder, type FakeWatcher } from '../../test/support/fakeVscodeWatcher';
 import { eventually, writtenAndHeard } from '../../test/support/eventually';
 import { execFileSync } from 'node:child_process';
@@ -13,6 +13,7 @@ import { adapterOver } from '../../test/support/adapterOver';
 import { cloneCorpusFixture, DEFAULT_MODLIST } from '../../test/support/corpusFixture';
 import { onPosix } from '../../test/support/platform';
 import { instanceOnDisk, settingsNaming } from '../../test/support/instanceOnDisk';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
@@ -27,7 +28,7 @@ describe('the MO2 Instance adapter', () => {
     root = cloneCorpusFixture();
   });
   afterEach(async () => {
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   });
 
   const deploys = async (mod: string, names: string, pathInMod = 'Root/Fallout4.ccc'): Promise<string> => {
@@ -119,7 +120,7 @@ describe('the MO2 Instance adapter', () => {
           const patterns = live().filter((w) => w.base === join(game, 'Data')).map((w) => w.pattern);
           expect([patterns.some(firstLevelOnly), patterns.filter((pattern) => pattern.includes('**'))]).toEqual([true, []]);
         } finally {
-          await rm(game, { recursive: true, force: true });
+          await removeAll(game);
         }
       });
 
@@ -132,7 +133,7 @@ describe('the MO2 Instance adapter', () => {
 
           expect((await watched.reading()).unwatchedFolders).toEqual([{ folder: join(game, 'Data'), reason: EXCLUDED }, { folder: game, reason: EXCLUDED }]);
         } finally {
-          await rm(game, { recursive: true, force: true });
+          await removeAll(game);
         }
       });
 
@@ -173,7 +174,7 @@ describe('the MO2 Instance adapter', () => {
         const watched = await listedWith({ '**/textures/**': true });
         await watched.reading();
 
-        await rm(join(root, 'mods', 'Harder VATS', 'textures'), { recursive: true });
+        await removeAll(join(root, 'mods', 'Harder VATS', 'textures'));
 
         expect(await named(watched)).toEqual([]);
       });
@@ -408,7 +409,7 @@ describe('the MO2 Instance adapter', () => {
         fireCreated(gone);
         signals = 0;
         const goneHeard = await eventually(() => signals > 0, () => writeFile(join(inGone, 'Gun.json'), `${Date.now()}`));
-        await rm(gone, { recursive: true });
+        await removeAll(gone);
         watcherOf(gone)?.fireDelete(gone);
         first.dispose();
         await mkdir(inGone, { recursive: true });
@@ -532,7 +533,7 @@ describe('the MO2 Instance adapter', () => {
 
         expect(fire(join(game, 'Data'), 'F4SE/Plugins/x.dll')).toBe(true);
       } finally {
-        await rm(game, { recursive: true, force: true });
+        await removeAll(game);
       }
     });
 
@@ -543,7 +544,7 @@ describe('the MO2 Instance adapter', () => {
         await mkdir(join(base, 'game', 'Data'), { recursive: true });
         await mkdir(join(base, 'other game', 'Data'), { recursive: true });
       });
-      afterEach(() => rm(base, { recursive: true, force: true }));
+      afterEach(() => removeAll(base));
       const ownFolderWatches = (folder: string): FakeWatcher[] => live().filter((w) => w.base === folder && hearsItsOwnFolder(w.pattern));
 
       it('hears it renamed away by its own path, and the reading that names it finds it gone', async () => {
@@ -594,7 +595,7 @@ describe('the MO2 Instance adapter', () => {
         game = await mkdtemp(join(tmpdir(), 'mo2-instance-watch-ccc-'));
         await mkdir(join(game, 'Data'));
       });
-      afterEach(() => rm(game, { recursive: true, force: true }));
+      afterEach(() => removeAll(game));
 
       const watchedFromPatchMod = async (): Promise<void> => {
         const watched = adapterOver(root, { gameFolderSettingValue: game });
@@ -626,8 +627,8 @@ describe('the MO2 Instance adapter', () => {
 
         expect(fire(game, name)).toBe(true);
       } finally {
-        await rm(game, { recursive: true, force: true });
-        await rm(instance, { recursive: true, force: true });
+        await removeAll(game);
+        await removeAll(instance);
       }
     });
 
@@ -643,7 +644,7 @@ describe('the MO2 Instance adapter', () => {
 
         expect(fire(join(root, 'profiles', 'Default'), 'fallout4custom.INI')).toBe(true);
       } finally {
-        await rm(game, { recursive: true, force: true });
+        await removeAll(game);
       }
     });
 
@@ -664,7 +665,7 @@ describe('the MO2 Instance adapter', () => {
       });
       afterEach(async () => {
         vi.useRealTimers();
-        await rm(base, { recursive: true, force: true });
+        await removeAll(base);
       });
       const appended = async (path: string): Promise<string> => {
         await appendFile(path, '\n');
@@ -728,8 +729,8 @@ describe('what the user excluded from VS Code\'s watch (files.watcherExclude) na
     }
   });
   afterAll(async () => {
-    await rm(root, { recursive: true, force: true });
-    await rm(game, { recursive: true, force: true });
+    await removeAll(root);
+    await removeAll(game);
   });
 
   const unwatched = async (patterns: Record<string, boolean>): Promise<{ folder: string; reason: string }[]> => {

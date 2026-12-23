@@ -10,6 +10,7 @@ import { fileProblemsFake } from '../../test/support/fileProblemsFake';
 import type { Machine } from '../instanceAdapter';
 import { steamGameIn, steamIn } from './steamOnDisk';
 import { onPosix, onWindows } from '../../test/support/platform';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('vscode', () => fakeVscodeModule());
 const smudge = vi.hoisted(() => ({ beforeRun: vi.fn<() => void>() }));
@@ -38,7 +39,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  await Promise.all(made.splice(0).map((folder) => rm(folder, { recursive: true, force: true })));
+  await Promise.all(made.splice(0).map((folder) => removeAll(folder)));
 });
 
 async function folder(name: string): Promise<string> {

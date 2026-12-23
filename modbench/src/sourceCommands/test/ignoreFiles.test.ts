@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { manifestIn, writeManifestIn, type Manifest } from '../../manifestAdapter/manifestAdapter';
@@ -11,6 +11,7 @@ import { hostWithoutGit } from '../../test/support/hostGitDouble';
 import { answeringFrom, nexusAnswering } from '../../test/support/nexusDouble';
 import { instanceRepositoryCommands } from '../instanceRepositoryCommands';
 import { NO_TRASH } from '../../test/support/trashFake';
+import { removeAll } from '../../test/support/removeAll';
 
 type FileToIgnore = Parameters<ReturnType<typeof instanceRepositoryCommands>['ignoreFiles']>[0][number];
 
@@ -24,7 +25,7 @@ beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'ignoreFiles-'));
   await mkdir(join(root, 'mods', 'ModA'), { recursive: true });
 });
-afterEach(() => rm(root, { recursive: true, force: true }));
+afterEach(() => removeAll(root));
 
 const fileOf = (mod: string, relativePath: string): FileToIgnore => ({ origin: { kind: 'mod', name: mod }, relativePath });
 

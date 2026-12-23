@@ -1,9 +1,10 @@
 import { afterEach, beforeEach } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Manifest } from '../manifestAdapter';
+import { removeAll } from '../../test/support/removeAll';
 
 export const manifest: Manifest = { packages: [], exclude: [], choices: [], ignore: [], flags: new Map(), files: new Map([['a.nif', 'AAAAAAAAAAA=']]) };
 
@@ -16,7 +17,7 @@ export function inModFolder(): void {
     mod.folder = join(mod.root, 'Mod');
     await mkdir(mod.folder);
   });
-  afterEach(() => rm(mod.root, { recursive: true, force: true }));
+  afterEach(() => removeAll(mod.root));
 }
 
 export async function holdingTwoManifestsThatDifferInCase(folder: string): Promise<void> {

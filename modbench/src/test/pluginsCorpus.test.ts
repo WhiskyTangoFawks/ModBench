@@ -3,7 +3,7 @@ import { fakeVscodeModule } from './support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
-import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pluginSyncOver, type PluginSyncRun } from '../pluginCommands/plugins';
 import {
@@ -11,6 +11,7 @@ import {
 } from './support/corpusFixture';
 import { adapterOver, pluginCommandsOver, readPluginLines } from './support/adapterOver';
 import { NO_ACTIVE } from './support/pluginCommandsWith';
+import { removeAll } from './support/removeAll';
 
 const NOT_INDEXED = { getPlugins: () => Promise.reject(new Error('mEdit is indexing')) };
 const moving = (...names: string[]) => names.map((name) => ({ name, origin: 'SomeMod' }));
@@ -33,7 +34,7 @@ describe('plugins.txt corpus', () => {
   beforeEach(() => {
     dir = cloneCorpusFixture();
   });
-  afterEach(() => rm(dir, { recursive: true, force: true }));
+  afterEach(() => removeAll(dir));
 
   it('setPluginsEnabled(false) flips several lines in one write, touching only the active profile\'s plugins.txt', async () => {
     const before = await snapshotTree(dir);

@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { AgentCall } from '../drivingLib/agentGesture';
 import { fakeInstanceAdapter, readingFixture, modFoldersIn } from './support/fakeInstanceAdapter';
 import { progressSteps } from './support/recordedProgress';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync } from 'node:fs';
 import { pluginRow, PLUGINS_VIEW } from './support/sourceGestureHarness';
 import { ORDER_SENT } from './support/orderSent';
 import { FakeTreeView } from './support/nameFilterViewHarness';
@@ -17,6 +17,7 @@ import { gestureName, phrase } from '../ports/phrase';
 import { sourceCommands, type SourceCommands } from '../sourceCommands/sourceCommands';
 import { InMemoryMEditClient } from './support/InMemoryMEditClient';
 import { recordingSteps } from './support/recordingSteps';
+import { removeAllSync } from './support/removeAll';
 
 vi.mock('vscode', async () => (await import('./support/modsVscode')).vscodeModule);
 
@@ -30,7 +31,7 @@ const WHERE = {
 } as const;
 
 describe('modbench.mod.versionInGit', () => {
-  afterAll(() => { rmSync(MODS, { recursive: true, force: true }); });
+  afterAll(() => { removeAllSync(MODS); });
 
   const FIRST = { name: 'First.esp', origin: 'ModA' };
   const SECOND = { name: 'Second.esp', origin: 'ModA' };

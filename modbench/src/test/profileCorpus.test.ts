@@ -3,13 +3,14 @@ import { fakeVscodeModule } from './support/fakeVscodeWatcher';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
-import { rename, rm } from 'node:fs/promises';
+import { rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { heldTexts } from '../symbolNames/symbolNames';
 import { InMemoryMEditClient } from './support/InMemoryMEditClient';
 import { instanceCommands } from '../instanceCommands/instanceCommands';
 import { assertOnlyChanged, cloneCorpusFixture, snapshotTree } from './support/corpusFixture';
 import { adapterOver, readActiveProfile, readModlistEntries } from './support/adapterOver';
+import { removeAll } from './support/removeAll';
 
 const INI = 'ModOrganizer.ini';
 
@@ -19,7 +20,7 @@ describe('profile corpus', () => {
   beforeEach(() => {
     dir = cloneCorpusFixture();
   });
-  afterEach(() => rm(dir, { recursive: true, force: true }));
+  afterEach(() => removeAll(dir));
 
   it('switchProfile repoints ModOrganizer.ini only, leaving every profile file untouched', async () => {
     const before = await snapshotTree(dir);

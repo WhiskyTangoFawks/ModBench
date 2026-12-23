@@ -4,7 +4,7 @@ import { failedReadLog } from '../ports/failedReadLog';
 
 import * as vscode from 'vscode';
 import { vi } from 'vitest';
-import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Instance, type InstanceSubscriber } from '../instanceLoader/instance';
@@ -41,6 +41,7 @@ import { ambientWrites } from '../instanceLoader/ambientWrites';
 import { heardChanges } from '../symbols/heardChanges';
 import { SCRIPTS_READ } from '../symbols/scriptLanguage';
 import { registerDeployCommands } from '../toolbox/deployGesture';
+import { removeAll } from './support/removeAll';
 
 /** The work a gesture causes at each layer. */
 export interface Cost {
@@ -454,6 +455,6 @@ export async function costOf(mods: number, gesture: Gesture): Promise<Cost & {
     writesToldTo({ told: () => Promise.resolve({ subscribed: Promise.resolve() }) });
     symbols();
     for (const disposable of [modSyncing, outcomes, host, ...deployment, ...owned, instance]) disposable.dispose();
-    await rm(root, { recursive: true, force: true });
+    await removeAll(root);
   }
 }

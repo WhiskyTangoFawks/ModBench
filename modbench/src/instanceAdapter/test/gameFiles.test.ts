@@ -1,18 +1,19 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { chmod, link, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, link, mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { adapterOver } from '../../test/support/adapterOver';
 import { NO_DEPOT_DOWNLOAD, type GamePlace } from '../instanceAdapter';
 import { onPosix } from '../../test/support/platform';
+import { removeAll } from '../../test/support/removeAll';
 
 vi.mock('vscode', () => fakeVscodeModule());
 
 let root: string;
 
 afterEach(async () => {
-  await rm(root, { recursive: true, force: true });
+  await removeAll(root);
 });
 
 async function instance() {

@@ -1,10 +1,11 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { appendFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { onTestFinished } from 'vitest';
 import type { InstanceAdapter } from '../../instanceAdapter/instanceAdapter';
 import { adapterOver, type AdapterAnswers } from './adapterOver';
+import { removeAllSync } from './removeAll';
 
 /** MO2's settings naming `gameName`, the Default profile selected, and `general` lines added to [General]. */
 export const settingsNaming = (gameName = 'Fallout 4', ...general: string[]): string =>
@@ -40,7 +41,7 @@ export interface HeldInstance {
 /** An MO2 instance, as `instanceOnDisk` writes it, for the length of one test, and the adapter over it. */
 export function mo2InstanceHolding(files: Readonly<Record<string, string>> = {}, answers: AdapterAnswers = {}): HeldInstance {
   const root = mkdtempSync(join(tmpdir(), 'modbench-instance-'));
-  onTestFinished(() => { rmSync(root, { recursive: true, force: true }); });
+  onTestFinished(() => { removeAllSync(root); });
   instanceWritten(root, files);
   return { root, adapter: adapterOver(root, answers), text: (path) => readFile(join(root, path), 'utf8') };
 }
