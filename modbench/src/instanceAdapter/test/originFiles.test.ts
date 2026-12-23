@@ -156,7 +156,7 @@ describe('the MO2 Instance adapter', () => {
             return String(path) === folder() ? Object.assign(facts, { size, mtimeNs }) : facts;
           });
           vi.mocked(readdir).mockImplementation(async (path, options) => {
-            if (String(path) === join(folder(), 'Gone')) await removeAll(path);
+            if (String(path) === join(folder(), 'Gone')) await removeAll(String(path));
             return actualReaddir(path, options);
           });
 
@@ -410,7 +410,7 @@ describe('the MO2 Instance adapter', () => {
         await mkdir(join(root, folder, 'Gone'));
         await writeFile(join(root, folder, 'Gone', 'Lost.esp'), '');
         vi.mocked(readdir).mockImplementation(async (path, options) => {
-          if (String(path) === join(root, folder, 'Gone')) await removeAll(path);
+          if (String(path) === join(root, folder, 'Gone')) await removeAll(String(path));
           return actualReaddir(path, options);
         });
 
@@ -662,7 +662,7 @@ describe('the MO2 Instance adapter', () => {
         const trash: MoveToTrash = async (paths) => {
           for (const path of paths) {
             seen.push({ path, held: await readdir(path) });
-            await removeAll(path);
+            await removeAll(String(path));
           }
           return [];
         };
@@ -706,7 +706,7 @@ describe('the MO2 Instance adapter', () => {
         await setAside();
         const trash: MoveToTrash = async (paths) => {
           for (const path of paths) {
-            await removeAll(path);
+            await removeAll(String(path));
             await put(join(path, 'blocker.txt'));
           }
           return [];
