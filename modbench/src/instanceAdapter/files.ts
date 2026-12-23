@@ -18,7 +18,6 @@ import { isOwnTemp, ownTempPrefix, renameOver, tempOwner } from '../repositories
 import { digestOf } from './fileContents/contentDigest';
 import { trashAll, type MoveToTrash, type Stayed } from '../ports/trash';
 import { toldAfter, toldOnceSettled } from '../repositoriesLib/writesTold';
-import { removeAll } from '../test/support/removeAll';
 
 /** ADR-0007, answered without the backend. */
 export function isRepository(sourceFolder: string): Promise<boolean> {
@@ -204,7 +203,7 @@ export async function removeStaleTempsFor(target: string): Promise<void> {
   }
   await Promise.all(
     names.filter((name) => isOwnTemp(name) && !isRunning(tempOwner(name) ?? process.pid))
-      .map((name) => removeAll(join(dir, name))),
+      .map((name) => rm(join(dir, name), { recursive: true, force: true })),
   );
 }
 
@@ -401,7 +400,7 @@ export async function sameBytes(one: string, other: string): Promise<boolean> {
 
 /** Deletes `path`, file or directory, and everything under it; already-gone is not an error. */
 export function remove(path: string): Promise<void> {
-  return toldAfter([path], () => removeAll(path));
+  return toldAfter([path], () => rm(path, { recursive: true, force: true }));
 }
 
 /** Hands `edit` the text of `path`, serialized per path, and skips the write when `edit` changed nothing.
@@ -444,7 +443,7 @@ const sameStampOrAbsent = (a: FileStamp | undefined, b: FileStamp | undefined): 
 export const writeUntold = (path: string, text: string): Promise<void> => writeAtomic(path, text);
 
 /** As `remove`, for a file the loader does not read, or a write that tells the loader itself. */
-export const removeUntold = (path: string): Promise<void> => removeAll(path);
+export const removeUntold = (path: string): Promise<void> => rm(path, { recursive: true, force: true });
 
 /** As `ensureDir`, for a folder the loader does not read. */
 export const ensureDirUntold = (path: string): Promise<void> => mkdir(path, { recursive: true }).then(() => undefined);
