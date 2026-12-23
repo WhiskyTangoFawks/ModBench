@@ -662,7 +662,7 @@ describe('the MO2 Instance adapter', () => {
         const trash: MoveToTrash = async (paths) => {
           for (const path of paths) {
             seen.push({ path, held: await readdir(path) });
-            await removeAll(String(path));
+            await removeAll(path);
           }
           return [];
         };
@@ -706,7 +706,7 @@ describe('the MO2 Instance adapter', () => {
         await setAside();
         const trash: MoveToTrash = async (paths) => {
           for (const path of paths) {
-            await removeAll(String(path));
+            await removeAll(path);
             await put(join(path, 'blocker.txt'));
           }
           return [];
