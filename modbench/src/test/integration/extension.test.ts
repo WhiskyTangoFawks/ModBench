@@ -62,9 +62,12 @@ function fixtureGameFolder(): string {
 const FIXTURE_GAME_FOLDER = fixtureGameFolder();
 let mockBackend: http.Server;
 
+// The instance reads the setting after the update resolves: a caller that goes on, or deletes the folder it left, races that read.
 async function setGameFolder(dir: string): Promise<void> {
+  const puts = putDataFolders.length;
   await vscode.workspace.getConfiguration('modbench').update(
     'mods.gameFolder', dir, vscode.ConfigurationTarget.Workspace);
+  await waitFor(`a load order put from the game folder ${dir}`, () => putDataFolders.slice(puts).some((folder) => path.dirname(folder) === dir));
 }
 
 function gameFolderHolding(prefix: string, plugins: readonly string[]): string {
@@ -108,6 +111,7 @@ let loadOrderHeld = false;
 const requestLog: string[] = [];
 const putLoadOrders: string[][] = [];
 const putPlaces: string[][] = [];
+const putDataFolders: string[] = [];
 const handedUnsaved: unknown[][] = [];
 const heldUnsaved = new Map<string, unknown>();
 const signalledPaths: string[][] = [];
@@ -144,6 +148,12 @@ function pluginNamesOf(body: string): string[] {
   const plugins = typeof parsed === 'object' && parsed !== null && 'plugins' in parsed ? parsed.plugins : undefined;
   if (!Array.isArray(plugins)) throw new Error(`expected a PUT /load-order body with a plugins array, got: ${body}`);
   return plugins.map((p: unknown) => (typeof p === 'object' && p !== null && 'name' in p ? String(p.name) : '?'));
+}
+function dataFolderOf(body: string): string {
+  const parsed: unknown = JSON.parse(body);
+  const folder = isRecord(parsed) ? parsed.dataFolder : undefined;
+  if (typeof folder !== 'string') throw new Error(`expected a PUT /load-order body with a dataFolder, got: ${body}`);
+  return folder;
 }
 function pathsSignalled(body: string): string[] {
   const parsed: unknown = JSON.parse(body);
@@ -270,6 +280,7 @@ function createMockBackend(): http.Server {
       req.on('end', () => {
         putLoadOrders.push(pluginNamesOf(body));
         putPlaces.push(namesIn(body, 'places'));
+        putDataFolders.push(dataFolderOf(body));
         loadOrderVersion += 1;
         const version = loadOrderVersion;
         loadOrderStatus = { ...loadOrderStatus, version };
