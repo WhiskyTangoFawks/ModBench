@@ -42,13 +42,14 @@ internal sealed class TableDdlBuilder(SchemaReflector reflector)
     // active plugins answer, or of a plugin's own facts, which every registered plugin answers.
     // `registrations` and `mirror.files` have no view.
     private readonly record struct PublicView(
-        string Table, string PluginColumn, string OriginColumn, bool HoldsRecords, bool DerivesLoadOrder, bool DerivesWinner, string Columns = "t.*");
+        string Table, string PluginColumn, string OriginColumn, bool HoldsRecords, bool DerivesLoadOrder, bool DerivesWinner, string Columns = "t.*",
+        bool LaysInMasters = false);
 
     // ADR-0012: the views derive `load_order_idx` and `is_winner` by joining
     // `registrations` and `winners`.
     private static readonly PublicView[] PublicViews =
     [
-        new("records", "plugin", "origin", HoldsRecords: true, DerivesLoadOrder: true, DerivesWinner: true, Columns: "t.* EXCLUDE (masters, copy_id)"),
+        new("records", "plugin", "origin", HoldsRecords: true, DerivesLoadOrder: true, DerivesWinner: true, Columns: "t.* EXCLUDE (masters, copy_id)", LaysInMasters: true),
         new("form_references", "source_plugin", "source_origin", HoldsRecords: true, DerivesLoadOrder: false, DerivesWinner: false),
         new("holdings", "plugin", "origin", HoldsRecords: true, DerivesLoadOrder: false, DerivesWinner: false),
         new("cell_location", "plugin", "origin", HoldsRecords: true, DerivesLoadOrder: false, DerivesWinner: false),
@@ -105,12 +106,6 @@ internal sealed class TableDdlBuilder(SchemaReflector reflector)
     {
         if (active is null) return Registrations;
         CreateBuildActive(read, active);
-        read.Execute($"""
-            CREATE TEMP VIEW {BuildRegistrations} AS
-            SELECT r.* REPLACE (b.load_order_idx AS load_order_idx)
-            FROM "{DatabaseOf(read)}".{Registrations} r
-            LEFT JOIN {BuildActive} b ON b.plugin = r.plugin AND b.origin = r.origin
-            """);
         return BuildRegistrations;
     }
 
@@ -136,8 +131,8 @@ internal sealed class TableDdlBuilder(SchemaReflector reflector)
             reader => (View: reader.GetString(0), Column: reader.GetString(1)), IndexedSchema, ViewColumnsView);
         foreach (var view in columns.GroupBy(c => c.View, c => c.Column))
         {
-            var named = PublicViews.Where(relation => relation.Table == view.Key).Select(relation => (relation.PluginColumn, relation.OriginColumn));
-            var (plugin, origin) = named.DefaultIfEmpty(("plugin", "origin")).Single();
+            var relation = PublicViews.SingleOrDefault(relation => relation.Table == view.Key);
+            var (plugin, origin) = (relation.PluginColumn ?? "plugin", relation.OriginColumn ?? "origin");
             List<string> replaced = ["(b.load_order_idx IS NOT NULL) AS is_active"];
             if (view.Contains("load_order_idx")) replaced.Add("b.load_order_idx AS load_order_idx");
             if (view.Contains("is_winner"))
@@ -146,10 +141,14 @@ internal sealed class TableDdlBuilder(SchemaReflector reflector)
                     THEN (v.form_key, v.{plugin}, v.{origin}) IN (SELECT (form_key, plugin, origin) FROM {BuildWinners})
                     ELSE v.is_winner END AS is_winner
                     """);
+            // A header's masters are in load order, so the build's records lay them in by the build's own.
+            var rows = relation.LaysInMasters
+                ? $"({PublicViewSql(IndexedSchema, relation, RegisteredJoin("t", plugin, origin, BuildRegistrations), BuildRegistrations, $"{database}.")})"
+                : $"{database}.{IndexedSchema}.\"{view.Key}\"";
             read.Execute($"""
                 CREATE TEMP VIEW {BuildSchema}."{view.Key}" AS
                 SELECT v.* REPLACE ({string.Join(", ", replaced)})
-                FROM {database}.{IndexedSchema}."{view.Key}" v
+                FROM {rows} v
                 LEFT JOIN {BuildActive} b ON b.plugin = v.{plugin} AND b.origin = v.{origin}
                 """);
         }
@@ -188,6 +187,12 @@ internal sealed class TableDdlBuilder(SchemaReflector reflector)
             INSERT INTO {BuildActive} (plugin, origin, load_order_idx)
             SELECT unnest($1::VARCHAR[]), unnest($2::VARCHAR[]), unnest($3::INTEGER[])
             """, active.Select(p => p.Name).ToList(), active.Select(p => p.Origin).ToList(), Enumerable.Range(0, active.Count).ToList());
+        read.Execute($"""
+            CREATE TEMP VIEW {BuildRegistrations} AS
+            SELECT r.* REPLACE (b.load_order_idx AS load_order_idx)
+            FROM "{DatabaseOf(read)}".{Registrations} r
+            LEFT JOIN {BuildActive} b ON b.plugin = r.plugin AND b.origin = r.origin
+            """);
     }
 
     // A temporary view binds in the temporary catalog, so it names the database's relations by its name.
@@ -287,11 +292,11 @@ internal sealed class TableDdlBuilder(SchemaReflector reflector)
         }
 
         var records = PublicViews.Single(relation => relation.Table == "records");
-        CreatePublicView(connection, ActiveSchema, PluginRecordsView, records, RegisteredJoin("t", records.PluginColumn, records.OriginColumn));
+        CreatePublicView(connection, ActiveSchema, PluginRecordsView, records with { LaysInMasters = false }, RegisteredJoin("t", records.PluginColumn, records.OriginColumn));
 
         // form_key -> (record type, EditorID): the lookup exposes records' identity columns, not its
         // document.
-        var lookup = records with { Columns = "t.form_key, t.plugin, t.origin, t.record_type, t.editor_id" };
+        var lookup = records with { Columns = "t.form_key, t.plugin, t.origin, t.record_type, t.editor_id", LaysInMasters = false };
         CreatePublicView(connection, ActiveSchema, "form_lookup", lookup, ActiveJoin("t", records.PluginColumn, records.OriginColumn));
         CreatePublicView(connection, IndexedSchema, "form_lookup", lookup, RegisteredJoin("t", records.PluginColumn, records.OriginColumn));
 
@@ -306,7 +311,10 @@ internal sealed class TableDdlBuilder(SchemaReflector reflector)
         """;
 
     private static void CreatePublicView(
-        DuckDBConnection connection, string schema, string view, PublicView relation, string scope)
+        DuckDBConnection connection, string schema, string view, PublicView relation, string scope) =>
+        DuckDbSql.Execute(connection, $"CREATE OR REPLACE VIEW {schema}.\"{view}\" AS {PublicViewSql(schema, relation, scope, Registrations)}");
+
+    private static string PublicViewSql(string schema, PublicView relation, string scope, string registrations, string database = "")
     {
         var loadOrderColumn = relation.DerivesLoadOrder ? ", p.load_order_idx" : "";
         var winnerColumn = "";
@@ -315,7 +323,7 @@ internal sealed class TableDdlBuilder(SchemaReflector reflector)
         {
             // A SELECT's filter can leave the records costed smaller than winners, and a join hashes that side, bodies
             // too. A mark always hashes winners' keys, copied from records, so the row compares them exactly.
-            winnerColumn = $", (t.form_key, t.{relation.PluginColumn}, t.{relation.OriginColumn}) IN (SELECT (form_key, plugin, origin) FROM {ActiveSchema}.{WinnersRelation}) AS is_winner";
+            winnerColumn = $", (t.form_key, t.{relation.PluginColumn}, t.{relation.OriginColumn}) IN (SELECT (form_key, plugin, origin) FROM {database}{ActiveSchema}.{WinnersRelation}) AS is_winner";
         }
         else if (relation.DerivesWinner)
         {
@@ -325,13 +333,15 @@ internal sealed class TableDdlBuilder(SchemaReflector reflector)
             winnerJoin = WinnerJoin("t", relation.PluginColumn, relation.OriginColumn);
         }
         var activeColumn = schema == IndexedSchema ? ", (p.load_order_idx IS NOT NULL) AS is_active" : "";
-        DuckDbSql.Execute(connection, $"""
-            CREATE OR REPLACE VIEW {schema}."{view}" AS
+        var rows = relation.LaysInMasters
+            ? $"({RequiredMasters.LaidInHeaders($"{database}{MirrorSchema}", registrations)})"
+            : $"{database}{MirrorSchema}.\"{relation.Table}\"";
+        return $"""
             SELECT {relation.Columns}{loadOrderColumn}{winnerColumn}{activeColumn}
-            FROM {MirrorSchema}."{relation.Table}" t
+            FROM {rows} t
             {winnerJoin}
             {scope}
-            """);
+            """;
     }
 
     // `body` is VARCHAR, never DuckDB's JSON type, which normalizes what it stores: "the same bytes
