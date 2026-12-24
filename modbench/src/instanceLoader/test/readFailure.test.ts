@@ -129,6 +129,18 @@ describe('Instance — a value that survives a bad read', () => {
     expect(reads).toEqual([['/instance/profiles/Default/modlist.txt']]);
   });
 
+  it('answers a check of the disk told to it once its value holds the disk, before its subscribers have settled', async () => {
+    const { instance, fake } = loader({ mods: [mod('A')] });
+    await instance.refresh();
+    const reads: boolean[] = [];
+    instance.subscribe((_value, _sequence, { disk }) => { reads.push(disk); return new Promise<void>(() => undefined); });
+    fake.read({ mods: [mod('B')] });
+
+    await instance.told();
+
+    expect([instance.value.mods, reads]).toEqual([[mod('B')], [true]]);
+  });
+
   it('names to its subscribers every path a read was asked for but the ones the reading says it found as it held them', async () => {
     const { instance } = loader({ unchangedFiles: ['/instance/profiles/Default/modlist.txt'] });
     await instance.refresh();

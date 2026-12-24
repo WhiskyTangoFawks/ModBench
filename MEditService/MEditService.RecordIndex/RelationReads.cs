@@ -1048,8 +1048,7 @@ internal sealed class RelationReads(
             context, copy.FormKey, copy.Plugin.Name, copy.Plugin.Origin, copy.LoadOrderIndex ?? int.MaxValue, copy.IsWinner, copy.EditorId,
             copy.Body, store.Schemas[copy.RecordType], resolveFormKey, copy.ParseDiagnosis);
 
-    // The construction half of ReadDocumentFromBody. The fields are the document's own nodes (ADR-0005), except a
-    // header's masters, which no document holds (ADR-0008).
+    // The construction half of ReadDocumentFromBody. The fields are the document's own nodes (ADR-0005).
     private RecordDocument DocumentFromBody(
         ReadContext context, string formKey, string plugin, string origin, int loadOrderIndex, bool isWinner,
         string? editorId, string body, RecordTableSchema schema,

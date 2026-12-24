@@ -266,6 +266,16 @@ describe('deploy checks the disk first (deployment-hardlink.md, Deploy, stories 
     expect(await gamePlugins()).toBe(SYNCED);
   });
 
+  it('deploys, and returns, with the line of a plugin sync its check caused, though a subscriber such as mEdit\'s indexing never settles', async () => {
+    const { instance, byHand, deploy, deployed, gamePlugins } = await wiredDeploy();
+    instance.subscribe(() => new Promise<void>(() => undefined));
+    await byHand(`mods/Provider/${NEW}`);
+
+    expect(await deploy()).toMatchObject({ applied: true });
+
+    expect([await deployed(), await gamePlugins()]).toEqual([['Base.esp', NEW], SYNCED]);
+  });
+
   it('refuses with the reason and writes nothing when the check fails', async () => {
     const { byHand, deploy, deployed, failReads } = await wiredDeploy();
     await byHand('overwrite/a.txt');
@@ -285,14 +295,13 @@ describe('deploy checks the disk first (deployment-hardlink.md, Deploy, stories 
     }
 
     it('waits for the plugin sync its check caused', async () => {
-      const { instance, byHand, deploy, gamePlugins, endOther } = await overlapped();
+      const { instance, byHand, deploy, gamePlugins, modlist, endOther } = await overlapped();
       await byHand(`mods/Provider/${NEW}`);
       const checked = pastSequence(instance, instance.sequence);
 
       const deploying = deploy();
       await checked;
-      // A deploy that did not wait would end here.
-      await Promise.race([deploying, new Promise((resolve) => setTimeout(resolve, 50))]);
+      await instance.refresh([modlist]);
       await endOther();
       await deploying;
 

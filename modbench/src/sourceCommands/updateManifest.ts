@@ -152,8 +152,8 @@ function depotVersionUnheld(held: Manifest | undefined, game: GameHeld): string 
     : `its manifest names depot ${depot} at ${version}, which neither the Steam install nor a depot download on this machine is at, so no package this machine holds tells which of its files the game yields.`;
 }
 
-// instance-repository.md, The manifest, story 13: git ignores each file of a source folder it does not hold. A file it cannot
-// tell of stays, for the update to refuse. `sources` are the packages the manifest names and those that yield a file, by key.
+// instance-repository.md, The manifest, story 13. A file it cannot tell of stays, for the update to refuse. `sources` are the
+// packages the manifest names and those that yield a file, by key.
 function yieldedAndSources(
   value: FolderValue, game: GameHeld | undefined, downloadedFiles: readonly DownloadedFile[], held: Manifest | undefined, keeps: (pkg: ManifestPackage) => boolean,
 ): { readonly value: FolderValue; readonly sources: ReadonlySet<string> } {

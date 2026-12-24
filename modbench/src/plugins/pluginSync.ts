@@ -23,7 +23,7 @@ export interface PluginSyncOn {
 }
 
 interface PluginSyncDeps {
-  instance: Pick<Instance, 'refresh'> & {
+  instance: Pick<Instance, 'told'> & {
     subscribe(subscriber: () => Promise<void>, concerns: Concerns<keyof typeof SYNC_READS>, readsFile: (path: string, value: Pick<InstanceValue, 'paths'>) => boolean): { dispose(): void };
   };
   syncPlugins: PluginSyncRun;
