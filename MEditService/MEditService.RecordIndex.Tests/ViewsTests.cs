@@ -639,9 +639,12 @@ public sealed class HeaderRowMastersTests : IDisposable
     private const string ZetaThenAlpha = """[{"Master":"Zeta.esm","FileSize":0},{"Master":"Alpha.esm","FileSize":0}]""";
     private const string AlphaThenZeta = """[{"Master":"Alpha.esm","FileSize":0},{"Master":"Zeta.esm","FileSize":0}]""";
 
+    private static readonly PluginAddress Zeta = new("Zeta.esm", "ZetaMod");
+    private static readonly PluginAddress Alpha = new("Alpha.esm", "AlphaMod");
+
     private readonly ScatteredFixtureData _fixture = new PluginFixtureBuilder("header-row-masters")
-        .WithPlugin("Zeta.esm", mod => mod.Npcs.AddNew("ZetaNpc"), origin: "ZetaMod")
-        .WithPlugin("Alpha.esm", mod => mod.Npcs.AddNew("AlphaNpc"), origin: "AlphaMod")
+        .WithPlugin(Zeta.Name, mod => mod.Npcs.AddNew("ZetaNpc"), origin: Zeta.Origin)
+        .WithPlugin(Alpha.Name, mod => mod.Npcs.AddNew("AlphaNpc"), origin: Alpha.Origin)
         .WithPlugin(Source, (mod, masters) =>
         {
             foreach (var master in masters) mod.Npcs.GetOrAddAsOverride(master.Npcs.Single());
@@ -698,15 +701,20 @@ public sealed class HeaderRowMastersTests : IDisposable
         Assert.DoesNotContain("MasterReferences", HeaderRow(index), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void ASelectInABuild_HoldsAHeadersMasters_InTheOrderOfTheBuildsActivePlugins()
+    public static TheoryData<PluginAddress[], string> OrdersInABuild => new()
+    {
+        { [Alpha, Zeta], AlphaThenZeta },
+        { [Alpha], AlphaThenZeta },
+        { [Zeta], ZetaThenAlpha },
+    };
+
+    [Theory]
+    [MemberData(nameof(OrdersInABuild))]
+    public void ASelectInABuild_HoldsAHeadersMasters_InTheOrderOfTheBuildsActivePlugins(PluginAddress[] active, string masters)
     {
         using var index = WithHeader("");
-        PluginAddress zeta = new("Zeta.esm", "ZetaMod"), alpha = new("Alpha.esm", "AlphaMod");
 
-        Assert.Contains(AlphaThenZeta, HeaderRow(index, [alpha, zeta]), StringComparison.Ordinal);
-        Assert.Contains(AlphaThenZeta, HeaderRow(index, [alpha]), StringComparison.Ordinal);
-        Assert.Contains(ZetaThenAlpha, HeaderRow(index, [zeta]), StringComparison.Ordinal);
+        Assert.Contains(masters, HeaderRow(index, active), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -734,10 +742,10 @@ public sealed class PluginFileHeaderRowTests
             .Build();
         using var index = Indexes.Reconciled(fixture);
 
-        var body = index.Queries.Selected("SELECT body FROM records WHERE record_type = 'header' AND plugin = 'Built.esp'").Single().GetProperty("body").GetString();
+        var body = index.Queries.Selected("SELECT body FROM records WHERE record_type = 'header' AND plugin = 'Built.esp'").Single().GetProperty("body").GetString().Require();
 
         Assert.Equal(index.BodyOf("000000:Built.esp", new PluginAddress("Built.esp", PluginOrigin.DataDirectory)), body);
-        Assert.Contains("\"Master\": \"Unrequired.esm\"", body, StringComparison.Ordinal);
+        Assert.Equal("""[{"Master":"Unrequired.esm","FileSize":0}]""", JsonSerializer.Serialize(JsonDocument.Parse(body).RootElement.GetProperty("ModHeader").GetProperty("MasterReferences")));
     }
 }
 

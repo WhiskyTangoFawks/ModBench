@@ -59,6 +59,10 @@ internal sealed class TableDdlBuilder(SchemaReflector reflector)
         new(PluginDiagnosisTable, "plugin", "origin", HoldsRecords: false, DerivesLoadOrder: false, DerivesWinner: false),
     ];
 
+    // The records with each document as stored, for a reader that shows no masters: laying them in costs every view
+    // over the records its planning, and a build's SELECT plans a view per record type.
+    private static readonly PublicView StoredRecords = PublicViews.Single(relation => relation.LaysInMasters) with { LaysInMasters = false };
+
     /// <summary>Every mirror table that names a plugin, with the columns that do.</summary>
     internal static IEnumerable<(string Relation, string PluginColumn, string OriginColumn)> MirroredPluginNames =>
         PublicViews
@@ -131,8 +135,8 @@ internal sealed class TableDdlBuilder(SchemaReflector reflector)
             reader => (View: reader.GetString(0), Column: reader.GetString(1)), IndexedSchema, ViewColumnsView);
         foreach (var view in columns.GroupBy(c => c.View, c => c.Column))
         {
-            var relation = PublicViews.SingleOrDefault(relation => relation.Table == view.Key);
-            var (plugin, origin) = (relation.PluginColumn ?? "plugin", relation.OriginColumn ?? "origin");
+            var named = PublicViews.Where(relation => relation.Table == view.Key).Cast<PublicView?>().SingleOrDefault();
+            var (plugin, origin) = (named?.PluginColumn ?? "plugin", named?.OriginColumn ?? "origin");
             List<string> replaced = ["(b.load_order_idx IS NOT NULL) AS is_active"];
             if (view.Contains("load_order_idx")) replaced.Add("b.load_order_idx AS load_order_idx");
             if (view.Contains("is_winner"))
@@ -142,7 +146,7 @@ internal sealed class TableDdlBuilder(SchemaReflector reflector)
                     ELSE v.is_winner END AS is_winner
                     """);
             // A header's masters are in load order, so the build's records lay them in by the build's own.
-            var rows = relation.LaysInMasters
+            var rows = named is { LaysInMasters: true } relation
                 ? $"({PublicViewSql(IndexedSchema, relation, RegisteredJoin("t", plugin, origin, BuildRegistrations), BuildRegistrations, $"{database}.")})"
                 : $"{database}.{IndexedSchema}.\"{view.Key}\"";
             read.Execute($"""
@@ -263,8 +267,8 @@ internal sealed class TableDdlBuilder(SchemaReflector reflector)
         // is in the column's own PropertyName, so Projection needs nothing special.
         foreach (var (tableName, schema) in _reflector.GetSchemas(release))
         {
-            yield return RecordViewBuilder.BuildViewSql(tableName, schema, ActiveSchema);
-            yield return RecordViewBuilder.BuildViewSql(tableName, schema, IndexedSchema);
+            foreach (var viewSchema in new[] { ActiveSchema, IndexedSchema })
+                yield return RecordViewBuilder.BuildViewSql(tableName, schema, viewSchema, PublicViewSql(viewSchema, StoredRecords, ScopeIn(viewSchema, StoredRecords), Registrations));
         }
     }
 
@@ -284,21 +288,17 @@ internal sealed class TableDdlBuilder(SchemaReflector reflector)
     {
         foreach (var relation in PublicViews)
         {
-            CreatePublicView(connection, ActiveSchema, relation.Table, relation, relation.HoldsRecords
-                ? ActiveJoin("t", relation.PluginColumn, relation.OriginColumn)
-                : RegisteredJoin("t", relation.PluginColumn, relation.OriginColumn));
-            CreatePublicView(connection, IndexedSchema, relation.Table, relation,
-                RegisteredJoin("t", relation.PluginColumn, relation.OriginColumn));
+            CreatePublicView(connection, ActiveSchema, relation.Table, relation, ScopeIn(ActiveSchema, relation));
+            CreatePublicView(connection, IndexedSchema, relation.Table, relation, ScopeIn(IndexedSchema, relation));
         }
 
-        var records = PublicViews.Single(relation => relation.Table == "records");
-        CreatePublicView(connection, ActiveSchema, PluginRecordsView, records with { LaysInMasters = false }, RegisteredJoin("t", records.PluginColumn, records.OriginColumn));
+        CreatePublicView(connection, ActiveSchema, PluginRecordsView, StoredRecords, ScopeIn(IndexedSchema, StoredRecords));
 
         // form_key -> (record type, EditorID): the lookup exposes records' identity columns, not its
         // document.
-        var lookup = records with { Columns = "t.form_key, t.plugin, t.origin, t.record_type, t.editor_id", LaysInMasters = false };
-        CreatePublicView(connection, ActiveSchema, "form_lookup", lookup, ActiveJoin("t", records.PluginColumn, records.OriginColumn));
-        CreatePublicView(connection, IndexedSchema, "form_lookup", lookup, RegisteredJoin("t", records.PluginColumn, records.OriginColumn));
+        var lookup = StoredRecords with { Columns = "t.form_key, t.plugin, t.origin, t.record_type, t.editor_id" };
+        CreatePublicView(connection, ActiveSchema, "form_lookup", lookup, ScopeIn(ActiveSchema, lookup));
+        CreatePublicView(connection, IndexedSchema, "form_lookup", lookup, ScopeIn(IndexedSchema, lookup));
 
         DuckDbSql.Execute(connection, $"CREATE OR REPLACE VIEW {IndexedSchema}.{ViewColumnsView} AS {ViewColumnsSql("current_database()")}");
     }
@@ -309,6 +309,10 @@ internal sealed class TableDdlBuilder(SchemaReflector reflector)
         WHERE table_catalog = {database} AND table_schema = '{IndexedSchema}' AND table_name <> '{ViewColumnsView}'
         ORDER BY table_name, ordinal_position
         """;
+
+    private static string ScopeIn(string schema, PublicView relation) => relation.HoldsRecords && schema == ActiveSchema
+        ? ActiveJoin("t", relation.PluginColumn, relation.OriginColumn)
+        : RegisteredJoin("t", relation.PluginColumn, relation.OriginColumn);
 
     private static void CreatePublicView(
         DuckDBConnection connection, string schema, string view, PublicView relation, string scope) =>
