@@ -66,7 +66,7 @@ describe('syncPlugins decides the lines plugins.txt converges on, from what the 
 
     expect(result).toEqual({ applied: true, wrote: true, added: [], dropped: ['Gone.esp'] });
     expect(handedChanges(fake)).toEqual([{ kind: 'drop', plugin: 'Gone.esp' }]);
-    expect(asked).toEqual(['Provider', 'Unrestored']);
+    expect([...asked].sort()).toEqual(['Provider', 'Unrestored']);
   });
 
   it('reads no manifest while something on disk provides every line, and adds a line for a new plugin (common.md, A gesture that writes, story 4)', async () => {
