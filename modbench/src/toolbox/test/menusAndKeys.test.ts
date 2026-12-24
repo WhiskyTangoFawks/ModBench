@@ -41,7 +41,7 @@ async function deployAsATask(answered: DeployResult | { applied: false; refusal:
   registerDeployCommands({
     commands: { deploy: unanswered, purge: unanswered, moveToOverwrite: unanswered, unmanaged: unanswered },
     instance: { subscribe: () => ({ dispose: () => undefined }), value, readFailure: undefined, refresh: () => Promise.resolve(undefined), told: () => Promise.resolve({ subscribed: Promise.resolve() }) },
-    reporterFor: () => reporter,
+    pluginSyncFailure: () => undefined, reporterFor: () => reporter,
   });
   return { ...await runRegisteredTask(DEFINITION, { resolves: answered }), reporter };
 }
@@ -326,6 +326,14 @@ describe('Deploy', () => {
     await run();
 
     expect([deploy.mock.calls, reporter.reports]).toEqual([[], [{ severity: 'error', message: 'Could not deploy.', detail: 'The instance could not be read: modlist.txt: EACCES' }]]);
+  });
+
+  it('deploys nothing while plugin sync\'s failure stands, and reports it', async () => {
+    const { reporter, deploy, run } = deployAnswering(NOTHING_DEPLOYED, { pluginSyncFailure: 'plugins.txt is not synced: EACCES.' });
+
+    await run();
+
+    expect([deploy.mock.calls, reporter.reports]).toEqual([[], [{ severity: 'error', message: 'Could not deploy.', detail: 'plugins.txt is not synced: EACCES.' }]]);
   });
 
   it('reports a refused deploy at error, saying why', async () => {

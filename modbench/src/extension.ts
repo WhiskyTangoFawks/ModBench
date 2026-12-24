@@ -325,7 +325,7 @@ function buildInstanceSide(own: Own, { instanceRoot, adapter, instance }: Opened
       deployment: hardlinkDeployment(deps.storage.fsPath, placeOfPluginsTxt, nameWrites),
       deploymentFolder: deploymentFolderSetting,
     }),
-    instance, reporterFor,
+    instance, pluginSyncFailure: plugins.pluginSyncFailure, reporterFor,
   }));
   return {
     instance, toolbox, statuses: modStatuses, pluginsShown: plugins.pluginsShown, copyReads: adapter, archivedCopies,

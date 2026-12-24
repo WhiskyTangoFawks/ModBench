@@ -24,7 +24,7 @@ describe('the problems on the files the deployment folder holds that deploy does
     const instance = instanceOver(fakeInstanceAdapter(readingFixture()).adapter);
     const unmanaged = vi.fn<DeployCommands['unmanaged']>(() => Promise.resolve({ applied: true, folder: '/deployed', unmanaged: [] }));
     const { reporterFor } = tagRecordingReporterFor();
-    registerDeployCommands({ commands: { deploy: vi.fn(), purge: vi.fn(), moveToOverwrite: vi.fn(), unmanaged }, instance, reporterFor });
+    registerDeployCommands({ commands: { deploy: vi.fn(), purge: vi.fn(), moveToOverwrite: vi.fn(), unmanaged }, instance, pluginSyncFailure: () => undefined, reporterFor });
 
     await instance.refresh();
     await instance.refresh(['/instance/profiles/Default/modlist.txt']);
@@ -44,7 +44,7 @@ describe('the problems on the files the deployment folder holds that deploy does
         deploy: () => { steps.push('deploy'); return Promise.resolve(NOTHING_DEPLOYED); }, purge: vi.fn(), moveToOverwrite: vi.fn(),
         unmanaged: () => { steps.push('read'); return Promise.resolve({ applied: true, folder: '/deployed', unmanaged: [] }); },
       },
-      instance, reporterFor,
+      instance, pluginSyncFailure: () => undefined, reporterFor,
     });
     await instance.refresh();
     steps.length = 0;

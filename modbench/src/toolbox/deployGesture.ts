@@ -4,6 +4,7 @@ import type { Instance } from '../instanceLoader/instance';
 import type { DeployCommands, DeployResult, PurgeResult } from '../instanceCommands/deploy';
 import { AgentCall, registerWritingCommand, answeredToAgent, deployedPathsOf, isAgentCall, reportPartial, type GestureResult, type NoItemsResult, type PartialFailure } from '../drivingLib/agentGesture';
 import { holdingTheWrite, runOnceDiskChecked, runWritingGesture, whenNoChangeIsRunning } from '../drivingLib/writingGesture';
+import type { SyncMessage } from '../drivingLib/syncFailureReport';
 import type { Reporter } from '../ports/reporter';
 import { deployFailures, deployWarnings } from './deployProblems';
 import { MOVE_TO_OVERWRITE, unmanagedProblems } from './unmanagedProblems';
@@ -14,10 +15,11 @@ import { isInside } from '../ports/pathInside';
 interface DeployGestureDeps {
   commands: Pick<DeployCommands, 'deploy' | 'purge' | 'moveToOverwrite' | 'unmanaged'>;
   instance: Pick<Instance, 'value' | 'readFailure' | 'refresh' | 'told' | 'subscribe'>;
+  pluginSyncFailure: SyncMessage['message'];
   reporterFor: (tag: string) => Reporter;
 }
 
-export function registerDeployCommands({ commands, instance, reporterFor }: DeployGestureDeps): vscode.Disposable[] {
+export function registerDeployCommands({ commands, instance, pluginSyncFailure, reporterFor }: DeployGestureDeps): vscode.Disposable[] {
   const reporter = reporterFor('deploy');
   const collection = createProblemsCollection('modbench-deployment-unmanaged');
   const problems = unmanagedProblems(collection);
@@ -39,9 +41,8 @@ export function registerDeployCommands({ commands, instance, reporterFor }: Depl
   // for, so the value then holds what the check was to find.
   const deployed = (): Promise<DeployResult> => {
     const { readFailure, value: { files, plugins, gameName } } = instance;
-    return readFailure === undefined
-      ? commands.deploy({ files, plugins, gameName })
-      : Promise.resolve({ applied: false, refusal: `The instance could not be read: ${readFailure}` });
+    const refusal = readFailure === undefined ? pluginSyncFailure() : `The instance could not be read: ${readFailure}`;
+    return refusal === undefined ? commands.deploy({ files, plugins, gameName }) : Promise.resolve({ applied: false, refusal });
   };
   const deploy = async (reportsItself: boolean): Promise<DeployResult> => {
     const result = await deployed();
@@ -116,7 +117,7 @@ function pathsOf(called: unknown): readonly string[] | undefined {
   return Array.isArray(called) && called.every((path) => typeof path === 'string') ? called : undefined;
 }
 
-function registerMoveToOverwriteCommand({ commands, instance, reporter }: Omit<DeployGestureDeps, 'reporterFor'> & { reporter: Reporter }, publishProblems: () => Promise<void>): vscode.Disposable {
+function registerMoveToOverwriteCommand({ commands, instance, reporter }: Pick<DeployGestureDeps, 'commands' | 'instance'> & { reporter: Reporter }, publishProblems: () => Promise<void>): vscode.Disposable {
   const move = async (called: unknown): Promise<GestureResult<string> | undefined> => {
     const result = await commands.moveToOverwrite(pathsOf(called));
     await publishProblems();
