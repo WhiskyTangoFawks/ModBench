@@ -222,7 +222,7 @@ async function yieldedAmong(
   pass: FolderPass, manifest: Manifest, value: FolderValue, paths: readonly string[], installed: readonly InstallationFile[],
 ): Promise<readonly string[] | { readonly refusal: string }> {
   const named = installed.map(({ entries }) => ({ files: entries, kept: true }));
-  const byPackages = filesAPackageYields(value, manifest.ignore, named);
+  const byPackages = filesAPackageYields(value, manifest, named).paths;
   const rest = paths.filter((path) => !byPackages.has(path));
   if (rest.length === 0) return paths;
   let game: readonly HashedPath[] = [];
@@ -232,7 +232,7 @@ async function yieldedAmong(
     if (unreadable !== undefined) return { refusal: skipped(lackReasons(rest, unreadable).join('; ')) };
     game = files;
   }
-  const yielded = filesAPackageYields(value, manifest.ignore, [...named, { files: game, kept: true }]);
+  const yielded = filesAPackageYields(value, manifest, [...named, { files: game, kept: true }]).paths;
   const cannotRead = rest.filter((path) => !yielded.has(path)).map((path) => value.files.get(path)?.read).find((read) => read?.kind === 'unreadable');
   if (cannotRead?.kind === 'unreadable') return { refusal: skipped(`a file could not be read: ${cannotRead.reason}`) };
   return paths.filter((path) => yielded.has(path));
