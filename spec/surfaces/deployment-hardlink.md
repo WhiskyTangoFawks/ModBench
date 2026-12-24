@@ -36,6 +36,7 @@ As a user, I want:
 3. On Linux, deploy to write `plugins.txt` into the prefix of the non-Steam game in Steam that runs a program in the deployment folder. A `plugins.txt` there that deploy did not write to be renamed, as on Windows. Cites: Windows and Linux alike; ADR-0003; Never silently wrong
 4. On Linux, with no such non-Steam game or no prefix yet, deploy to write the files, and the report to say that `plugins.txt` was not written, why, and the page that sets it up. Cites: user-docs.md, The wiki, story 2; Never silently wrong
 5. On Windows, the instances of one game to share the one `plugins.txt` the game reads, so the game reads the plugin order of the last deploy. On Linux, each deployment folder's non-Steam game has a prefix of its own, so each instance's `plugins.txt` is its own. Cites: Windows and Linux alike
+6. Deploy to be refused while plugin sync's failure stands, naming its reason. Cites: commands.md, Refuse, do not repair; Never silently wrong
 
 ## Files deploy does not manage
 
