@@ -1,0 +1,62 @@
+# Uploads each .vsix of a release to Nexus, zipped, as the next version of its platform's file.
+name: Publish to Nexus
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # nexus_file is any version of the platform's file, as the Nexus page shows it.
+        include:
+          - target: win32-x64
+            name: Modbench - Windows
+            nexus_file: "865200"
+          - target: linux-x64
+            name: Modbench - Linux
+            nexus_file: "865201"
+    steps:
+      - name: Zip the release's .vsix
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          version=${TAG#v}
+          name=modbench-$TARGET-$version
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "$name.vsix" -p SHA256SUMS
+          sha256sum --check --strict --ignore-missing SHA256SUMS
+          zip "$name.zip" "$name.vsix"
+          printf 'version=%s\nzip=%s\n' "$version" "$name.zip" >> "$GITHUB_ENV"
+
+      # The upload takes Nexus's own ID for the file, not the one its page shows.
+      - name: Read the file's ID
+        env:
+          KEY: ${{ secrets.NEXUS_API_KEY }}
+          NEXUS_FILE: ${{ matrix.nexus_file }}
+        run: |
+          file_id=$(curl -fsS -H "apikey: $KEY" "https://api.nexusmods.com/v3/games/skyrimspecialedition/mod-file-versions/$NEXUS_FILE" | jq -er .data.file.id)
+          echo "file_id=$file_id" >> "$GITHUB_ENV"
+
+      - uses: Nexus-Mods/upload-action@98532f7670c27cbecc78fae03fa3e278147827e2 # v1.0.0-beta.11
+        with:
+          api_key: ${{ secrets.NEXUS_API_KEY }}
+          mod_id: "7318624477231" # skyrimspecialedition/mods/204847
+          file_id: ${{ env.file_id }}
+          filename: ${{ env.zip }}
+          display_name: ${{ matrix.name }}
+          description: Unzip, then install the .vsix in VS Code.
+          version: ${{ env.version }}
+          # One changelog entry a release, from one of the two jobs.
+          changelog: ${{ matrix.target == 'win32-x64' && github.event.release.html_url || '' }}
+          allow_mod_manager_download: false
+          archive_existing_version: true
+          update_mod_version: true
