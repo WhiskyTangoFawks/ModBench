@@ -7,7 +7,7 @@ vi.mock('vscode', async () => {
 });
 
 import { progressSteps as steps } from '../../test/support/recordedProgress';
-import { asViewCall, handingOneChange, holdingTheWrite, whenNoChangeIsRunning, RefusedWrite, runUnderProgress, runWritingGesture, surfaceManagerRunning, type ManagerState, surfaceReadModel, surfaceRefusedWrites } from '../writingGesture';
+import { asViewCall, handingOneChange, holdingTheWrite, repairWhenNoChangeIsRunning, whenNoChangeIsRunning, RefusedWrite, runUnderProgress, runWritingGesture, surfaceManagerRunning, type ManagerState, surfaceReadModel, surfaceRefusedWrites } from '../writingGesture';
 import { recordingReporter } from '../../test/support/surfacingDoubles';
 import { Refusal } from '../refusal';
 import { ambientWrites } from '../../instanceLoader/ambientWrites';
@@ -372,6 +372,15 @@ describe('handingOneChange', () => {
     expect(refresh.mock.calls).toEqual([[[noFile]]]);
   });
 
+  it('reads back what each of two overlapping changes named', async () => {
+    const refresh = vi.fn((_named?: readonly string[]) => Promise.resolve());
+    const naming = (file: string) => async () => { await Promise.resolve(); ambientWrites.name([file]); };
+
+    await Promise.all([handingOneChange({ refresh }, naming(noFile)), handingOneChange({ refresh }, naming(told))]);
+
+    expect(refresh.mock.calls).toEqual([[[noFile]], [[told]]]);
+  });
+
   it('reads back what a failed change named, and lets the failure through', async () => {
     const refresh = vi.fn((_named?: readonly string[]) => Promise.resolve());
 
@@ -384,9 +393,9 @@ describe('handingOneChange', () => {
   });
 });
 
-describe('whenNoChangeIsRunning', () => {
-  const idle = { refresh: () => Promise.resolve() };
+const idle = { refresh: () => Promise.resolve() };
 
+describe('whenNoChangeIsRunning', () => {
   it('runs its task at once when no change is running', async () => {
     const task = vi.fn(() => Promise.resolve());
 
@@ -460,5 +469,104 @@ describe('whenNoChangeIsRunning', () => {
 
     await settled(() => { expect(other).toHaveBeenCalledTimes(1); });
     expect(reporter.reports).toEqual([{ severity: 'error', message: 'disk full', detail: undefined }]);
+  });
+});
+
+describe('repairWhenNoChangeIsRunning', () => {
+  const turn = () => new Promise<void>((resolve) => { setTimeout(resolve, 0); });
+
+  it('holds the change that asked for it until it has run, and until each repair its own writes ask for has', async () => {
+    const ran: string[] = [];
+    const second = repairWhenNoChangeIsRunning(async () => { await turn(); ran.push('second repair'); });
+    const first = repairWhenNoChangeIsRunning(async () => {
+      await turn();
+      ran.push('first repair');
+      await second.run();
+      ran.push('first repair ends');
+    });
+
+    await handingOneChange(idle, async () => { await first.run(); ran.push('change'); });
+
+    expect(ran).toEqual(['change', 'first repair', 'first repair ends', 'second repair']);
+  });
+
+  it('runs before the reads that wait for the change, which the change does not wait for', async () => {
+    const ran: string[] = [];
+    const repair = repairWhenNoChangeIsRunning(async () => { await turn(); ran.push('repair'); });
+    const read = whenNoChangeIsRunning(() => { ran.push('read'); return new Promise(() => undefined); });
+
+    await handingOneChange(idle, async () => { await read.run(); await repair.run(); });
+
+    expect(ran).toEqual(['repair', 'read']);
+  });
+
+  describe('when changes overlap, as a record edit does an install whose page waits on the user', () => {
+    function longChange() {
+      let end!: () => void;
+      const ending = new Promise<void>((resolve) => { end = resolve; });
+      return { end, work: () => ending };
+    }
+
+    it('lets a change that ends while another runs go, and holds the last to end until the repairs of both have run (ADR-0029, Consequences, bullet 6)', async () => {
+      const ran: string[] = [];
+      const long = longChange();
+      const chained = repairWhenNoChangeIsRunning(() => { ran.push('chained repair'); return Promise.resolve(); });
+      const repair = repairWhenNoChangeIsRunning(async () => { await turn(); ran.push('repair'); await chained.run(); });
+
+      const last = handingOneChange(idle, long.work).then(() => { ran.push('long change ends'); });
+      const first = handingOneChange(idle, () => repair.run()).then(() => { ran.push('short change ends'); });
+      await turn();
+      long.end();
+      await Promise.all([first, last]);
+
+      expect(ran).toEqual(['short change ends', 'repair', 'chained repair', 'long change ends']);
+    });
+
+    it('lets a change go once a long one starts among its repairs, and leaves that one the repairs still to run', async () => {
+      const ran: string[] = [];
+      const long = longChange();
+      let last: Promise<void> | undefined;
+      const chained = repairWhenNoChangeIsRunning(async () => { await turn(); ran.push('chained repair'); });
+      const repair = repairWhenNoChangeIsRunning(async () => {
+        ran.push('repair');
+        await chained.run();
+        last = handingOneChange(idle, long.work).then(() => { ran.push('long change ends'); });
+      });
+
+      const first = handingOneChange(idle, () => repair.run()).then(() => { ran.push('short change ends'); });
+      await turn();
+      long.end();
+      await first;
+      await last;
+
+      expect(ran).toEqual(['repair', 'short change ends', 'chained repair', 'long change ends']);
+    });
+
+    it('holds a change that starts and ends among the repairs of another until its own have run', async () => {
+      const ran: string[] = [];
+      const slow = longChange();
+      const ofFirst = repairWhenNoChangeIsRunning(async () => { await slow.work(); ran.push('repair of the first'); });
+      const ofSecond = repairWhenNoChangeIsRunning(() => { ran.push('repair of the second'); return Promise.resolve(); });
+
+      const first = handingOneChange(idle, () => ofFirst.run());
+      await turn();
+      const second = handingOneChange(idle, () => ofSecond.run()).then(() => { ran.push('second change ends'); });
+      await turn();
+      slow.end();
+      await Promise.all([first, second]);
+
+      expect(ran).toEqual(['repair of the first', 'repair of the second', 'second change ends']);
+    });
+  });
+
+  it('reports a repair that fails, and the change still lands', async () => {
+    const reporter = recordingReporter();
+    const surface = surfaceRefusedWrites({ reporter, titles: new Map() });
+    onTestFinished(() => { surface.dispose(); });
+    const fails = repairWhenNoChangeIsRunning(() => Promise.reject(new Error('disk full')));
+
+    const answer = await handingOneChange(idle, async () => { await fails.run(); return 'landed'; });
+
+    expect([answer, reporter.reports]).toEqual(['landed', [{ severity: 'error', message: 'disk full', detail: undefined }]]);
   });
 });

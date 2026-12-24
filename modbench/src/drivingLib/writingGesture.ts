@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { errorMessage } from '../ports/errorMessage';
 import type { Instance } from '../instanceLoader/instance';
 import { WrittenFiles } from '../instanceLoader/writtenFiles';
@@ -10,31 +11,49 @@ export type RecordWrite = (command: () => Promise<void>) => Promise<void>;
 
 let changesRunning = 0;
 
+type Task = () => Promise<void>;
+
 interface Waiting {
-  readonly task: () => Promise<void>;
+  readonly task: Task;
 }
 
-const waitingForChanges = new Set<Waiting>();
+const repairsWaiting = new Set<Waiting>();
+const readsWaiting = new Set<Waiting>();
 
-/** `run` runs `task` once no change is running, judging the whole change: a repair of the disk, or a read the Problems
- *  panel waits on. The caller does not wait, since the change's own read waits on its subscribers. */
-export function whenNoChangeIsRunning(task: () => Promise<void>): { run: () => Promise<void>; dispose: () => void } {
+// The repairs under way, those their writes ask for with them.
+let repairing: Promise<void> | undefined;
+
+// The change whose work this runs in.
+const changeAround = new AsyncLocalStorage<{ ended: boolean }>();
+
+/** Whether a change still writes, rather than waits for the repairs it caused. */
+export const aChangeIsHalfway = (): boolean => changesRunning > 0;
+
+export const aChangeIsRunning = (): boolean => changesRunning > 0 || repairing !== undefined;
+
+const waitingIn = (waiters: Set<Waiting>) => (task: Task): { run: Task; dispose: () => void } => {
   const waiting: Waiting = { task };
   return {
     run: () => {
-      if (changesRunning === 0) return task();
-      waitingForChanges.add(waiting);
+      if (!aChangeIsRunning()) return task();
+      waiters.add(waiting);
       return Promise.resolve();
     },
-    dispose: () => { waitingForChanges.delete(waiting); },
+    dispose: () => { waiters.delete(waiting); },
   };
-}
+};
 
-export const aChangeIsRunning = (): boolean => changesRunning > 0;
+/** `run` runs `task`, a read such as the Problems panel's, once no change is running, judging the whole change. Neither the
+ *  caller nor the change waits for it. */
+export const whenNoChangeIsRunning = waitingIn(readsWaiting);
 
-async function releaseWaiting(): Promise<void> {
-  const released = [...waitingForChanges];
-  waitingForChanges.clear();
+/** `run` runs `task`, a repair of the disk, once no change is running, judging the whole change, and the last change
+ *  to end waits for it. The caller does not wait, since the change's own read waits on its subscribers. */
+export const repairWhenNoChangeIsRunning = waitingIn(repairsWaiting);
+
+async function release(waiters: Set<Waiting>): Promise<void> {
+  const released = [...waiters];
+  waiters.clear();
   await Promise.all(released.map(async ({ task }) => {
     try {
       await task();
@@ -44,25 +63,36 @@ async function releaseWaiting(): Promise<void> {
   }));
 }
 
+// A repair's write can ask for the next one. A change that starts meanwhile repairs what is left as it ends.
+async function repair(): Promise<void> {
+  while (changesRunning === 0 && repairsWaiting.size > 0) await release(repairsWaiting);
+  repairing = undefined;
+  if (changesRunning === 0) void release(readsWaiting);
+}
+
 /** Runs `work`, whose writes each hand the loader what they wrote as they write it (ADR-0029, Consequences, bullet 1). Once
- *  the outermost change ends, it reads back what they named but could not hand, and waits for their subscribers. */
+ *  it ends, a change inside no other reads back what they named but could not hand, and waits for their subscribers. One that
+ *  ends while no other runs then waits for the repairs asked for: a long change holds no other open (bullet 6). */
 export async function handingOneChange<T>(instance: Pick<Instance, 'refresh'>, work: (written: WrittenFiles) => Promise<T>): Promise<T> {
   const written = new WrittenFiles();
+  const inside = changeAround.getStore()?.ended === false;
+  const change = { ended: false };
   changesRunning++;
-  const outermost = changesRunning === 1;
   try {
     let answer: T;
     try {
-      answer = await collectingWrites(written, () => work(written));
+      answer = await changeAround.run(change, () => collectingWrites(written, () => work(written)));
     } catch (err) {
-      if (outermost) await readBack(instance, written).catch(() => undefined);
+      if (!inside) await readBack(instance, written).catch(() => undefined);
       throw err;
     }
-    if (outermost) await readBack(instance, written);
+    if (!inside) await readBack(instance, written);
     return answer;
   } finally {
+    change.ended = true;
     changesRunning--;
-    if (changesRunning === 0) void releaseWaiting();
+    // Deferred, so `repairing` is set before `repair` clears it.
+    if (changesRunning === 0) await (repairing ??= Promise.resolve().then(repair));
   }
 }
 

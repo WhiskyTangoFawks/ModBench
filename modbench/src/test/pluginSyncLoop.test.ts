@@ -22,12 +22,15 @@ import { pluginSyncOver, type PluginSyncRun } from '../pluginCommands/plugins';
 import { present } from '../ports/present';
 import { GAME_FOLDER_NOT_FOUND } from './support/gameFolderNotFound';
 import { ToolboxProvider } from '../toolbox/ToolboxProvider';
-import { modSyncOver } from '../modCommands/modCommands';
+import { modCommands, modSyncOver } from '../modCommands/modCommands';
 import { modSyncOn } from '../mods/modSync';
 import { manifestedIn } from './support/modStatusFixture';
 import { NO_DEPLOYMENT_FOLDER } from './support/noDeploymentFolder';
 import { InMemoryMEditClient } from './support/InMemoryMEditClient';
-import { NO_ACTIVE } from './support/pluginCommandsWith';
+import { NO_ACTIVE, pluginCommandsWith } from './support/pluginCommandsWith';
+import { ambientWrites } from '../instanceLoader/ambientWrites';
+import { handingOneChange } from '../drivingLib/writingGesture';
+import { diskCheckedBy, toldAfter, writesToldTo } from '../repositoriesLib/writesTold';
 
 
 const NOT_INDEXED = { getPlugins: () => Promise.reject(new Error('mEdit is indexing')) };
@@ -41,6 +44,7 @@ const views: { dispose(): void }[] = [];
 
 afterEach(async () => {
   for (const view of views.splice(0)) view.dispose();
+  writesToldTo({ told: () => Promise.resolve({ subscribed: Promise.resolve() }) });
   for (const toolbox of toolboxes.splice(0)) toolbox.dispose();
   for (const instance of instances.splice(0)) instance.dispose();
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
@@ -58,6 +62,7 @@ function pastSequenceWithin(instance: Instance, sequence: number, ms: number): P
 
 async function wiredInstance(): Promise<{
   root: string;
+  adapter: ReturnType<typeof adapterOver>;
   instance: Instance;
   syncs: ReturnType<PluginSyncRun>[];
   plugins: () => Promise<string>;
@@ -88,7 +93,7 @@ async function wiredInstance(): Promise<{
   await instance.refresh();
   await syncs[syncs.length - 1];
 
-  return { root, instance, syncs, plugins: () => readFile(join(root, 'profiles', PROFILE, 'plugins.txt'), 'utf8') };
+  return { root, adapter, instance, syncs, plugins: () => readFile(join(root, 'profiles', PROFILE, 'plugins.txt'), 'utf8') };
 }
 
 async function driveToQuiescence(
@@ -124,6 +129,76 @@ describe('plugin sync and the Instance close a loop that settles', () => {
     expect(writes).toBe(1);
     expect(quiescent).toBe(true);
     expect(await plugins()).toBe('*Base.esp\r\nNew.esp\r\n');
+  });
+});
+
+describe('a gesture ends after the syncs it caused (commands.md, A gesture that writes ends when the read model shows it)', () => {
+  const NEW = 'New.esp';
+
+  async function wiredGestures() {
+    const { root, adapter, instance, plugins } = await wiredInstance();
+    writesToldTo(instance);
+    diskCheckedBy(ambientWrites);
+    views.push(modSyncOn({ instance, channel: { error: () => undefined, info: () => undefined }, syncMods: modSyncOver(adapter) }));
+    return {
+      root,
+      mods: modCommands(adapter),
+      commands: pluginCommandsWith(adapter),
+      gesture: <T>(work: () => Promise<T>) => handingOneChange(instance, work),
+      putPlugin: (mod: string) => toldAfter([join(root, 'mods', mod)], async () => {
+        await mkdir(join(root, 'mods', mod), { recursive: true });
+        await writeFile(join(root, 'mods', mod, NEW), 'plugin');
+      }),
+      shown: async () => ({
+        file: await plugins(),
+        value: instance.value.plugins.flatMap(({ name, line, enabled }) => (line === null ? [] : [[name, enabled]])),
+        mods: instance.value.mods.map(({ name }) => name),
+      }),
+    };
+  }
+
+  it('drops the line of a plugin whose mod it disabled', async () => {
+    const { mods, gesture, shown } = await wiredGestures();
+
+    await gesture(() => mods.setModsEnabled(['Provider'], false));
+
+    expect(await shown()).toEqual({ file: '', value: [], mods: ['Provider'] });
+  });
+
+  it.each<[string, (over: Awaited<ReturnType<typeof wiredGestures>>) => Promise<unknown>, string]>([
+    ['whose mod it enabled', async ({ mods, gesture }) => {
+      await gesture(() => mods.setModsEnabled(['Provider'], false));
+      return gesture(() => mods.setModsEnabled(['Provider'], true));
+    }, 'Base.esp'],
+    ['it created', ({ gesture, putPlugin }) => gesture(() => putPlugin('Provider')), NEW],
+  ])('gives a line to a plugin %s, so enabling the plugin at once lands', async (_case, run, plugin) => {
+    const over = await wiredGestures();
+    await run(over);
+
+    const enabled = await over.gesture(() => over.commands.setPluginsEnabled([plugin], true));
+
+    expect(enabled).toEqual({ applied: true, outcome: { landed: [plugin], refused: [] } });
+  });
+
+  it('lists a mod folder it left with no line, as mod sync does', async () => {
+    const { gesture, putPlugin, shown } = await wiredGestures();
+
+    await gesture(() => putPlugin('Unlisted'));
+
+    expect((await shown()).mods.toSorted()).toEqual(['Provider', 'Unlisted']);
+  });
+
+  it('ends though mod sync fails at each value, as when a file stands where a separator\'s folder goes', async () => {
+    const { root, mods, gesture, shown } = await wiredGestures();
+    const modlist = join(root, 'profiles', PROFILE, 'modlist.txt');
+    await toldAfter([modlist], async () => {
+      await writeFile(join(root, 'mods', 'Sep_separator'), 'a file');
+      await writeFile(modlist, '+Provider\r\n-Sep_separator\r\n');
+    });
+
+    await gesture(() => mods.setModsEnabled(['Provider'], false));
+
+    expect((await shown()).file).toBe('');
   });
 });
 
