@@ -102,23 +102,36 @@ describe('mod sync on the instance', () => {
     expect(runs).toBe(2);
   });
 
-  it('tries a sync that failed again once a value, not at the value its own failed write lands', async () => {
+  it('retries a sync that is failing at a value another program lands meanwhile, once the gesture that waited for the sync has ended (ADR-0003)', async () => {
     const instance = instanceOver();
-    let runs = 0;
+    const ran: string[] = [];
+    let lands = false;
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => { release = resolve; });
     const { modSync } = modSyncOn({
       instance, channel: { error: () => undefined, info: () => undefined },
       syncMods: async () => {
-        runs += 1;
-        if (runs > 5) return { applied: true, added: [], dropped: [], made: [], kept: [] };
-        await instance.told([MODLIST]);
-        return { applied: false, refusal: 'EEXIST' };
+        if (lands) {
+          await released;
+          ran.push('lands');
+          return { applied: true, added: [], dropped: [], made: [], kept: [] };
+        }
+        ran.push('fails');
+        if (ran.length === 2) {
+          await instance.told([MODLIST]);
+          lands = true;
+        }
+        return { applied: false, refusal: 'EBUSY' };
       },
     });
     await instance.refresh([MODLIST]);
     await modSync.settled();
 
     await handingOneChange(instance, () => instance.refresh([MODLIST]));
+    ran.push('gesture ends');
+    release();
+    await modSync.settled();
 
-    expect(runs).toBe(2);
+    expect([ran, modSync.message()]).toEqual([['fails', 'fails', 'gesture ends', 'lands'], undefined]);
   });
 });

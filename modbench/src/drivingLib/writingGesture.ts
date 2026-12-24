@@ -9,6 +9,8 @@ import type { Reporter } from '../ports/reporter';
 
 export type RecordWrite = (command: () => Promise<void>) => Promise<void>;
 
+let changesRunning = 0;
+
 type Task = () => Promise<void>;
 
 interface Waiting {
@@ -18,26 +20,13 @@ interface Waiting {
 const repairsWaiting = new Set<Waiting>();
 const readsWaiting = new Set<Waiting>();
 
-// Changes that overlap, judged as one: the disk is repaired once none of them is halfway, and `ended` settles once it has been.
-interface Overlap {
-  changes: number;
-  repairing: boolean;
-  readonly ended: Promise<void>;
-  readonly end: () => void;
-}
-
-let running: Overlap | undefined;
+// The repairs under way, those their writes ask for with them.
+let repairing: Promise<void> | undefined;
 
 // The change whose work this runs in.
 const changeAround = new AsyncLocalStorage<{ ended: boolean }>();
 
-function newOverlap(): Overlap {
-  let end!: () => void;
-  const ended = new Promise<void>((resolve) => { end = resolve; });
-  return { changes: 0, repairing: false, ended, end };
-}
-
-export const aChangeIsRunning = (): boolean => running !== undefined;
+export const aChangeIsRunning = (): boolean => changesRunning > 0 || repairing !== undefined;
 
 const waitingIn = (waiters: Set<Waiting>) => (task: Task): { run: Task; dispose: () => void } => {
   const waiting: Waiting = { task };
@@ -55,8 +44,8 @@ const waitingIn = (waiters: Set<Waiting>) => (task: Task): { run: Task; dispose:
  *  caller nor the change waits for it. */
 export const whenNoChangeIsRunning = waitingIn(readsWaiting);
 
-/** `run` runs `task`, a repair of the disk, once no change is running, judging the whole change. The change ends once it has
- *  run. The caller does not wait, since the change's own read waits on its subscribers. */
+/** `run` runs `task`, a repair of the disk, once no change is running, judging the whole change, and the last change
+ *  to end waits for it. The caller does not wait, since the change's own read waits on its subscribers. */
 export const repairWhenNoChangeIsRunning = waitingIn(repairsWaiting);
 
 async function release(waiters: Set<Waiting>): Promise<void> {
@@ -72,27 +61,20 @@ async function release(waiters: Set<Waiting>): Promise<void> {
 }
 
 // A repair's write can ask for the next one. A change that starts meanwhile repairs what is left as it ends.
-async function repair(overlap: Overlap): Promise<void> {
-  if (overlap.repairing) return;
-  overlap.repairing = true;
-  while (overlap.changes === 0 && repairsWaiting.size > 0) await release(repairsWaiting);
-  overlap.repairing = false;
-  if (overlap.changes > 0) return;
-  running = undefined;
-  overlap.end();
-  void release(readsWaiting);
+async function repair(): Promise<void> {
+  while (changesRunning === 0 && repairsWaiting.size > 0) await release(repairsWaiting);
+  repairing = undefined;
+  if (changesRunning === 0) void release(readsWaiting);
 }
 
 /** Runs `work`, whose writes each hand the loader what they wrote as they write it (ADR-0029, Consequences, bullet 1). Once
- *  it ends, a change inside no other reads back what they named but could not hand, waits for their subscribers, and then
- *  for the repairs those asked for. */
+ *  it ends, a change inside no other reads back what they named but could not hand, and waits for their subscribers. One that
+ *  ends while no other runs then waits for the repairs asked for: a long change holds no other open (bullet 6). */
 export async function handingOneChange<T>(instance: Pick<Instance, 'refresh'>, work: (written: WrittenFiles) => Promise<T>): Promise<T> {
   const written = new WrittenFiles();
-  // A change inside another cannot wait for the overlap, which the outer one holds open.
   const inside = changeAround.getStore()?.ended === false;
   const change = { ended: false };
-  const overlap = running ??= newOverlap();
-  overlap.changes++;
+  changesRunning++;
   try {
     let answer: T;
     try {
@@ -105,9 +87,9 @@ export async function handingOneChange<T>(instance: Pick<Instance, 'refresh'>, w
     return answer;
   } finally {
     change.ended = true;
-    overlap.changes--;
-    if (overlap.changes === 0) void repair(overlap);
-    if (!inside) await overlap.ended;
+    changesRunning--;
+    // Deferred, so `repairing` is set before `repair` clears it.
+    if (changesRunning === 0) await (repairing ??= Promise.resolve().then(repair));
   }
 }
 

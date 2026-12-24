@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import type { Instance } from '../instanceLoader/instance';
 import type { ModSyncRun } from '../modCommands/modCommands';
-import { repairWhenNoChangeIsRunning } from '../drivingLib/writingGesture';
+import { repairWhenNoChangeIsRunning, whenNoChangeIsRunning } from '../drivingLib/writingGesture';
 import { createModSync, type Sync, type SyncChannel } from '../drivingLib/syncFailureReport';
 
 export interface ModSyncOn {
@@ -28,13 +28,20 @@ export function modSyncOn({ instance, syncMods, channel }: ModSyncDeps): ModSync
     }
   }, channel, instance.value.managerNames.modOrderFile);
   const onChange = repairWhenNoChangeIsRunning(async () => { await modSync.run(); });
-  // Recovery is not gated (ADR-0003), but a failed write tells the loader its path too: retried at that value, it never ends.
-  const onFailure = repairWhenNoChangeIsRunning(async () => { if (modSync.message() !== undefined) await modSync.run(); });
+  const retry = async (): Promise<void> => { if (modSync.message() !== undefined) await modSync.run(); };
+  // Recovery is not gated (ADR-0003).
+  const onFailure = repairWhenNoChangeIsRunning(retry);
+  // A failed write tells the loader its path too, so a value that lands during a run may be the run's own. A gesture that
+  // waited for the retry at that value would wait for the next one's as well, without end.
+  const onFailureMeanwhile = whenNoChangeIsRunning(retry);
   const subscriptions = [
     instance.subscribe(onChange.run, { mods: true, modFolders: true }),
-    instance.subscribe(() => (syncing > 0 ? undefined : onFailure.run())),
+    instance.subscribe(() => {
+      if (syncing === 0) return onFailure.run();
+      return modSync.message() === undefined ? undefined : onFailureMeanwhile.run();
+    }),
   ];
-  return { modSync, dispose: () => { for (const subscription of subscriptions) subscription.dispose(); onChange.dispose(); onFailure.dispose(); } };
+  return { modSync, dispose: () => { for (const subscription of subscriptions) subscription.dispose(); onChange.dispose(); onFailure.dispose(); onFailureMeanwhile.dispose(); } };
 }
 
 export function registerModSyncCommand(modSync: Pick<Sync, 'run'>): vscode.Disposable {

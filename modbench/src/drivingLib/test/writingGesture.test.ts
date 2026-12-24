@@ -500,42 +500,63 @@ describe('repairWhenNoChangeIsRunning', () => {
     expect(ran).toEqual(['repair', 'read']);
   });
 
-  it('holds every change that overlaps another until all have ended and the repairs of each have run', async () => {
-    const ran: string[] = [];
-    let endLater!: () => void;
-    const later = new Promise<void>((resolve) => { endLater = resolve; });
-    const chained = repairWhenNoChangeIsRunning(() => { ran.push('chained repair'); return Promise.resolve(); });
-    const repair = repairWhenNoChangeIsRunning(async () => { ran.push('repair'); await chained.run(); });
+  describe('when changes overlap, as a record edit does an install whose page waits on the user', () => {
+    function longChange() {
+      let end!: () => void;
+      const ending = new Promise<void>((resolve) => { end = resolve; });
+      return { end, work: () => ending };
+    }
 
-    const first = handingOneChange(idle, () => repair.run()).then(() => { ran.push('first change ends'); });
-    const second = handingOneChange(idle, () => later).then(() => { ran.push('second change ends'); });
-    await turn();
-    const ranWhileOverlapping = [...ran];
-    endLater();
-    await Promise.all([first, second]);
+    it('lets a change that ends while another runs go, and holds the last to end until the repairs of both have run (ADR-0029, Consequences, bullet 6)', async () => {
+      const ran: string[] = [];
+      const long = longChange();
+      const chained = repairWhenNoChangeIsRunning(() => { ran.push('chained repair'); return Promise.resolve(); });
+      const repair = repairWhenNoChangeIsRunning(async () => { await turn(); ran.push('repair'); await chained.run(); });
 
-    expect([ranWhileOverlapping, ran]).toEqual([[], ['repair', 'chained repair', 'first change ends', 'second change ends']]);
-  });
+      const last = handingOneChange(idle, long.work).then(() => { ran.push('long change ends'); });
+      const first = handingOneChange(idle, () => repair.run()).then(() => { ran.push('short change ends'); });
+      await turn();
+      long.end();
+      await Promise.all([first, last]);
 
-  it('holds a change until the repairs its own caused have run, though another starts between them', async () => {
-    const ran: string[] = [];
-    let endLater!: () => void;
-    const later = new Promise<void>((resolve) => { endLater = resolve; });
-    let second: Promise<void> | undefined;
-    const chained = repairWhenNoChangeIsRunning(() => { ran.push('chained repair'); return Promise.resolve(); });
-    const repair = repairWhenNoChangeIsRunning(async () => {
-      ran.push('repair');
-      await chained.run();
-      second = handingOneChange(idle, () => later);
+      expect(ran).toEqual(['short change ends', 'repair', 'chained repair', 'long change ends']);
     });
 
-    const first = handingOneChange(idle, () => repair.run()).then(() => { ran.push('change ends'); });
-    await turn();
-    endLater();
-    await first;
-    await second;
+    it('lets a change go once a long one starts among its repairs, and leaves that one the repairs still to run', async () => {
+      const ran: string[] = [];
+      const long = longChange();
+      let last: Promise<void> | undefined;
+      const chained = repairWhenNoChangeIsRunning(async () => { await turn(); ran.push('chained repair'); });
+      const repair = repairWhenNoChangeIsRunning(async () => {
+        ran.push('repair');
+        await chained.run();
+        last = handingOneChange(idle, long.work).then(() => { ran.push('long change ends'); });
+      });
 
-    expect(ran).toEqual(['repair', 'chained repair', 'change ends']);
+      const first = handingOneChange(idle, () => repair.run()).then(() => { ran.push('short change ends'); });
+      await turn();
+      long.end();
+      await first;
+      await last;
+
+      expect(ran).toEqual(['repair', 'short change ends', 'chained repair', 'long change ends']);
+    });
+
+    it('holds a change that starts and ends among the repairs of another until its own have run', async () => {
+      const ran: string[] = [];
+      const slow = longChange();
+      const ofFirst = repairWhenNoChangeIsRunning(async () => { await slow.work(); ran.push('repair of the first'); });
+      const ofSecond = repairWhenNoChangeIsRunning(() => { ran.push('repair of the second'); return Promise.resolve(); });
+
+      const first = handingOneChange(idle, () => ofFirst.run());
+      await turn();
+      const second = handingOneChange(idle, () => ofSecond.run()).then(() => { ran.push('second change ends'); });
+      await turn();
+      slow.end();
+      await Promise.all([first, second]);
+
+      expect(ran).toEqual(['repair of the first', 'repair of the second', 'second change ends']);
+    });
   });
 
   it('reports a repair that fails, and the change still lands', async () => {
