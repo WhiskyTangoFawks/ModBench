@@ -63,8 +63,8 @@ const waitingIn = (waiters: Set<Waiting>, start: (task: Task) => Promise<void> =
  *  caller nor the change waits for it. */
 export const whenNoChangeIsRunning = waitingIn(readsWaiting);
 
-/** `run` runs `task`, a repair of the disk, once no change is running, judging the whole change, and the last change
- *  to end waits for it. The caller does not wait, since the change's own read waits on its subscribers. */
+/** `run` runs `task`, a repair of the disk, once no change is running, and the last change to end waits for it. The caller
+ *  does not wait, since the change's own read waits on its subscribers. */
 export const repairWhenNoChangeIsRunning = waitingIn(repairsWaiting, startRepair);
 
 function release(waiters: Set<Waiting>, start: (task: Task) => Promise<void>): void {
@@ -98,7 +98,7 @@ async function endAfterRepairs(change: Change): Promise<void> {
 }
 
 /** Runs `work`, then, inside no other change, reads back what its writes named but could not hand (ADR-0029, Consequences,
- *  bullet 1). While no other writes, it then waits for the repairs: a long change holds no other open (bullet 6). */
+ *  bullet 1). While no other writes, it then waits for the repairs (bullet 6). */
 export async function handingOneChange<T>(instance: Pick<Instance, 'refresh'>, work: (written: WrittenFiles) => Promise<T>): Promise<T> {
   const written = new WrittenFiles();
   const inside = changeAround.getStore()?.writing === true;

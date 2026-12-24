@@ -22,7 +22,7 @@ internal static class RequiredMasters
 
     /// <summary>The records of <paramref name="mirror"/>, each header read from plugin source holding its masters as one read
     /// from a plugin file does.</summary>
-    // The headers are a branch of their own, so a SELECT that reads none derives no masters.
+    // Headers are a branch of their own, so a SELECT without them derives no masters.
     internal static string LaidInHeaders(string mirror, string registrations) => $$"""
         SELECT * FROM {{mirror}}.records WHERE record_type <> '{{PluginHeader.RecordType}}'
         UNION ALL
