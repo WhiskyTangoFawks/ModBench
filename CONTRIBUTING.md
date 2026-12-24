@@ -65,7 +65,7 @@ cp -rl "<game folder>/Data" "DevListFallout/Stock Game Folder/"   # cp -r across
 
 ## Windows gates from Linux
 
-On a Linux host, the gates also run on Windows, in a VM under Docker. The [windows-vm skill](.claude/skills/windows-vm/SKILL.md) runs it. Turn on virtualization in the host's firmware, then:
+CI runs the gates on Linux and Windows for every push and pull request. To reproduce a Windows failure on a Linux host, the gates also run on Windows in a VM under Docker. The [windows-vm skill](.claude/skills/windows-vm/SKILL.md) runs it. Turn on virtualization in the host's firmware, then:
 
 ```bash
 sudo apt-get install -y docker.io docker-compose-v2
