@@ -35,7 +35,7 @@ describe('the problems on the files the deployment folder holds that deploy does
     expect(unmanaged).toHaveBeenCalledTimes(3);
   });
 
-  it('are read again once a deploy has ended, though its check of the disk asked first, so the deploy waits for no read of them', async () => {
+  it('are read again once for a deploy, after it, though its check of the disk asked first', async () => {
     const instance = instanceOver(fakeInstanceAdapter(readingFixture()).adapter);
     const steps: string[] = [];
     const { reporterFor } = tagRecordingReporterFor();
@@ -50,7 +50,6 @@ describe('the problems on the files the deployment folder holds that deploy does
     steps.length = 0;
 
     await present(handlers.get('modbench.instance.deploy'), 'the deploy handler')();
-    await settled(() => { expect(steps).toContain('read'); });
 
     instance.dispose();
     expect(steps).toEqual(['deploy', 'read']);

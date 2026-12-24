@@ -155,8 +155,8 @@ const landingOnly = (instance: Pick<Instance, 'told'>): Pick<Instance, 'refresh'
   refresh: async (wrote) => { await instance.told(wrote).catch(() => undefined); },
 });
 
-/** `command` starts once no change is running and no repair is under way, however long a change that overlaps the check holds
- *  them. Neither waits for another subscriber, such as mEdit's indexing (ADR-0029, Consequences, bullet 6). */
+/** `command` starts once no other change writes and no repair is under way, however long that takes. Of the subscribers of the
+ *  check and of its own read back it waits for the repairs alone (ADR-0029, Consequences, bullet 6). */
 export const runOnceDiskChecked = <T>(viewId: string, instance: Pick<Instance, 'told'>, command: () => Promise<T>): Promise<T> =>
   underProgress(viewId, async () => {
     const landing = landingOnly(instance);
