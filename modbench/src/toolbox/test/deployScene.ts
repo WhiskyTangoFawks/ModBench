@@ -23,7 +23,7 @@ export const NOT_PURGED: Extract<PurgeResult, { applied: true }> = { applied: tr
 
 export function deployAnswering(
   result: DeployResult,
-  { readFailure, moved = NOT_MOVED, purged = NOT_PURGED, unmanagedNow = [] }: { readFailure?: string; moved?: MoveToOverwriteResult; purged?: PurgeResult; unmanagedNow?: readonly string[] } = {},
+  { readFailure, pluginSyncFailure, moved = NOT_MOVED, purged = NOT_PURGED, unmanagedNow = [] }: { readFailure?: string; pluginSyncFailure?: string; moved?: MoveToOverwriteResult; purged?: PurgeResult; unmanagedNow?: readonly string[] } = {},
 ) {
   const { reporter, reporterFor, tags } = tagRecordingReporterFor();
   const deploy = vi.fn<DeployCommands['deploy']>(() => { progressSteps.push('deploy'); ambientWrites.leaveUnnamed(); return Promise.resolve(result); });
@@ -33,7 +33,7 @@ export function deployAnswering(
   registerDeployCommands({
     commands: { deploy, purge, moveToOverwrite, unmanaged },
     instance: { subscribe: (subscriber) => { subscribers.push(subscriber); return { dispose: () => undefined }; }, value, readFailure, refresh: () => { progressSteps.push('read again'); return Promise.resolve(undefined); }, told: () => { progressSteps.push('read again'); return Promise.resolve({ subscribed: Promise.resolve() }); } },
-    reporterFor,
+    pluginSyncFailure: () => pluginSyncFailure, reporterFor,
   });
   return { reporter, tags, deploy, purge, moveToOverwrite, unmanaged, commands: { deploy }, runPurge: present(handlers.get('modbench.instance.purge'), 'the purge handler'), run: present(handlers.get('modbench.instance.deploy'), 'the deploy handler'), runMove: present(handlers.get('modbench.instance.moveToOverwrite'), 'the move handler') };
 }

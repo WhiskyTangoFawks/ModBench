@@ -1,7 +1,7 @@
 import { fakeWorkspace } from './support/fakeWorkspace';
 import { GAME_FOLDER_SETTING_ID } from './support/gameFolderSetting';
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { watchers } from './support/fakeVscodeWatcher';
@@ -72,6 +72,7 @@ async function wiredInstance(): Promise<{
   instance: Instance;
   syncs: ReturnType<PluginSyncRun>[];
   plugins: () => Promise<string>;
+  shown: ReturnType<typeof pluginsOver>['shown'];
 }> {
   const root = await mkdtemp(join(tmpdir(), 'plugins-loop-'));
   roots.push(root);
@@ -88,29 +89,30 @@ async function wiredInstance(): Promise<{
   instances.push(instance);
 
   const syncs: ReturnType<PluginSyncRun>[] = [];
-  views.push(pluginsOver({
+  const view = pluginsOver({
     instance, adapter,
     syncPlugins: () => {
       const run = pluginSyncOver(adapter, NOT_INDEXED, NO_ACTIVE)();
       syncs.push(run);
       return run;
     },
-  }));
+  });
+  views.push(view);
   await instance.refresh();
   await syncs[syncs.length - 1];
 
-  return { root, adapter, instance, syncs, plugins: () => readFile(join(root, 'profiles', PROFILE, 'plugins.txt'), 'utf8') };
+  return { root, adapter, instance, syncs, shown: view.shown, plugins: () => readFile(join(root, 'profiles', PROFILE, 'plugins.txt'), 'utf8') };
 }
 
 const NEW = 'New.esp';
 
 async function wiredGestures() {
-  const { root, adapter, instance, plugins } = await wiredInstance();
+  const { root, adapter, instance, plugins, shown: pluginsView } = await wiredInstance();
   writesToldTo(instance);
   diskCheckedBy(ambientWrites);
   views.push(modSyncOn({ instance, channel: { error: () => undefined, info: () => undefined }, syncMods: modSyncOver(adapter) }));
   return {
-    root, instance, adapter,
+    root, instance, adapter, pluginsView,
     mods: modCommands(adapter),
     commands: pluginCommandsWith(adapter),
     gesture: <T>(work: () => Promise<T>) => handingOneChange(instance, work),
@@ -213,7 +215,7 @@ describe('deploy checks the disk first (deployment-hardlink.md, Deploy, stories 
 
   async function wiredDeploy() {
     const over = await wiredGestures();
-    const { root, instance, adapter } = over;
+    const { root, instance, adapter, pluginsView } = over;
     const [folder, local] = [join(root, 'Deployed'), join(root, 'Local')];
     await mkdir(folder);
     await mkdir(join(root, 'overwrite'));
@@ -222,13 +224,14 @@ describe('deploy checks the disk first (deployment-hardlink.md, Deploy, stories 
         adapter, deployment: hardlinkDeployment(join(root, 'storage'), () => Promise.resolve({ folder: local }), nameWrites),
         deploymentFolder: { id: 'modbench.deployment.folder', inspect: () => ({ workspaceValue: folder }) },
       }),
-      instance, reporterFor: () => recordingReporter(),
+      instance, pluginSyncFailure: pluginsView.pluginSyncFailure, reporterFor: () => recordingReporter(),
     }));
     const deploy = () => host.run('modbench.instance.deploy', new AgentCall([], {}));
     await deploy();
     const modlist = join(root, 'profiles', PROFILE, 'modlist.txt');
     return {
       ...over, deploy, modlist,
+      pluginsTxtWritable: (writable: boolean) => chmod(join(root, 'profiles', PROFILE, 'plugins.txt'), writable ? 0o644 : 0o444),
       failReads: async () => { await rm(modlist); await mkdir(modlist); },
       mendReads: async () => { await rm(modlist, { recursive: true }); await writeFile(modlist, '+Provider\r\n'); },
       byHand: (path: string) => writeFile(join(root, path), 'by hand'),
@@ -284,6 +287,44 @@ describe('deploy checks the disk first (deployment-hardlink.md, Deploy, stories 
     await expect(deploy()).resolves.toHaveProperty('refusal', expect.stringContaining('The instance could not be read: EISDIR'));
 
     expect(await deployed()).toEqual(['Base.esp']);
+  });
+
+  describe('when plugin sync cannot write plugins.txt', () => {
+    const NOT_SYNCED = expect.stringMatching(/^plugins\.txt is not synced: E(ACCES|PERM)/) as unknown;
+
+    it('refuses with plugin sync\'s reason and writes nothing', async () => {
+      const { byHand, deploy, deployed, gamePlugins, pluginsTxtWritable } = await wiredDeploy();
+      const before = await gamePlugins();
+      await pluginsTxtWritable(false);
+      await byHand(`mods/Provider/${NEW}`);
+
+      expect(await deploy()).toEqual({ applied: false, refusal: NOT_SYNCED });
+      expect([await deployed(), await gamePlugins()]).toEqual([['Base.esp'], before]);
+    });
+
+    it('refuses while a failure from before the deploy stands, and deploys once a sync lands', async () => {
+      const { instance, byHand, deploy, deployed, gamePlugins, pluginsTxtWritable, pluginsView } = await wiredDeploy();
+      await pluginsTxtWritable(false);
+      await byHand(`mods/Provider/${NEW}`);
+      await instance.refresh();
+      expect(pluginsView.pluginSyncFailure()).toEqual(NOT_SYNCED);
+
+      expect(await deploy()).toEqual({ applied: false, refusal: NOT_SYNCED });
+      await pluginsTxtWritable(true);
+
+      expect(await deploy()).toMatchObject({ applied: true });
+      expect([await deployed(), await gamePlugins()]).toEqual([['Base.esp', NEW], SYNCED]);
+    });
+  });
+
+  it('deploys the order on disk when plugin sync wrote nothing because the game folder is not found', async () => {
+    const { root, byHand, deploy, deployed } = await wiredDeploy();
+    await rm(join(root, 'Game'), { recursive: true });
+    await byHand('mods/Provider/a.txt');
+
+    expect(await deploy()).toMatchObject({ applied: true });
+
+    expect(await deployed()).toEqual(['Base.esp', 'a.txt']);
   });
 
   describe('while another change runs', () => {

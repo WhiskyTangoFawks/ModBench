@@ -12,6 +12,7 @@ import { createPluginsView, type PluginsView, type PluginsViewDeps } from './plu
 import type { ReconcileNarrator } from './reconcileNarrator';
 import type { PluginSyncRun } from '../pluginCommands/plugins';
 import { pluginSyncOn, registerPluginSyncCommand } from './pluginSync';
+import type { SyncMessage } from '../drivingLib/syncFailureReport';
 import type { Standing } from '../drivingLib/readStateShown';
 import type { FailedReadLog } from '../ports/failedReadLog';
 export { PLUGINS_KEY_ARGS };
@@ -47,6 +48,7 @@ interface PluginsOnInstance extends vscode.Disposable {
   say: PluginsView['progress']['say'];
   editingInPluginsView: Pick<EditingDeps, 'around' | 'onPut' | 'viewOrder'>;
   nextRefill: ReconcileNarrator['nextRefill'];
+  pluginSyncFailure: SyncMessage['message'];
   pluginsShown: PluginsView['pluginsShown'];
 }
 
@@ -86,6 +88,7 @@ export function createPlugins(deps: PluginsDeps): Plugins {
       return {
         followed: view.followed, nameFilter: view.nameFilter, copyValue: view.copyValue, relatesRows: view.relatesRows, drawsHighlight: view.drawsHighlight, symbolRows: view.symbolRows, say: view.progress.say, editingInPluginsView, pluginsShown: view.pluginsShown,
         nextRefill: () => view.narrator.nextRefill(),
+        pluginSyncFailure: () => syncing.pluginSync.message(),
         dispose: () => {
           syncCommand.dispose();
           syncing.dispose();

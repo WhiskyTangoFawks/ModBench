@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { access, appendFile, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { access, appendFile, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fakeVscodeModule, hearsItsOwnFolder, watchers } from '../../test/support/fakeVscodeWatcher';
@@ -10,9 +10,14 @@ import { qSettingsPath } from '../../test/support/instanceOnDisk';
 import { fileProblemsFake } from '../../test/support/fileProblemsFake';
 import { expectKind } from '../../test/support/expectKind';
 import { onPosix } from '../../test/support/platform';
+import { splitLines } from '../../loadOrderFileCodec/lineScan';
 import { libraryFolders, steamIn, steamPrefixIn, FO4_APP_ID } from './steamOnDisk';
 
 vi.mock('vscode', () => fakeVscodeModule());
+vi.mock('../../loadOrderFileCodec/lineScan', async (importOriginal) => {
+  const lineScan = await importOriginal<typeof import('../../loadOrderFileCodec/lineScan')>();
+  return { ...lineScan, splitLines: vi.fn(lineScan.splitLines) };
+});
 
 const made: string[] = [];
 afterEach(async () => {
@@ -52,6 +57,18 @@ describe('the folders MO2\'s path settings name', () => {
     const { modFolders } = await adapterOver(root).reading();
 
     expect(modFolders?.holding({ kind: 'mod', name: 'Harder VATS' })?.path).toBe(join(elsewhere, 'mods', 'Harder VATS'));
+  });
+
+  it('parses the settings once to answer where each of many mods is (ADR-0029, Consequences, bullet 5)', async () => {
+    const { root, elsewhere } = await instanceWith(async (moved) => [`mod_directory=${qSettingsPath(await movedOutLeavingEmpty(moved, 'mods'))}`]);
+    const settings = await readFile(join(root, 'ModOrganizer.ini'), 'utf8');
+    const adapter = adapterOver(root);
+    vi.mocked(splitLines).mockClear();
+
+    const folders = [await adapter.modFolderPath('Harder VATS'), await adapter.modFolderPath('Unofficial Fallout 4 Patch'), await adapter.modFolderPath('Harder VATS')];
+
+    expect(folders).toEqual(['Harder VATS', 'Unofficial Fallout 4 Patch', 'Harder VATS'].map((mod) => join(elsewhere, 'mods', mod)));
+    expect(vi.mocked(splitLines).mock.calls.filter(([text]) => text === settings)).toHaveLength(1);
   });
 
   it('reads the mod order of the profile in the folder profiles_directory names, and names its file there', async () => {
