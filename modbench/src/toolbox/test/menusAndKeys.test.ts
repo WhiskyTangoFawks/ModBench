@@ -40,7 +40,7 @@ async function deployAsATask(answered: DeployResult | { applied: false; refusal:
   const unanswered = () => Promise.reject(new Error('the task runs deploy through its command'));
   registerDeployCommands({
     commands: { deploy: unanswered, purge: unanswered, moveToOverwrite: unanswered, unmanaged: unanswered },
-    instance: { subscribe: () => ({ dispose: () => undefined }), landed: () => Promise.resolve(instanceValueFixture()), sequence: 1, refresh: () => Promise.resolve(undefined) },
+    instance: { subscribe: () => ({ dispose: () => undefined }), value, readFailure: undefined, refresh: () => Promise.resolve(undefined) },
     reporterFor: () => reporter,
   });
   return { ...await runRegisteredTask(DEFINITION, { resolves: answered }), reporter };
@@ -296,7 +296,7 @@ describe('Deploy', () => {
     await run();
 
     expect([deploy.mock.calls, progressSteps, reporter.reports, reporter.landings]).toEqual([
-      [[{ files: value.files, plugins: value.plugins, gameName: value.gameName }]], ['progress opens on modbench.toolbox', 'deploy', 'read again', 'progress closes'], [], [],
+      [[{ files: value.files, plugins: value.plugins, gameName: value.gameName }]], ['progress opens on modbench.toolbox', 'read again', 'deploy', 'read again', 'progress closes'], [], [],
     ]);
   });
 
@@ -320,12 +320,12 @@ describe('Deploy', () => {
     expect([await run(new AgentCall([], {})), reporter.reports]).toEqual([{ applied: false, refusal: NO_FOLDER }, []]);
   });
 
-  it('deploys no load order while the instance has not been read', async () => {
-    const { deploy, run } = deployAnswering({ applied: false, refusal: 'The instance has not been read.' }, { sequence: 0 });
+  it('deploys nothing when the instance could not be read, and reports why', async () => {
+    const { reporter, deploy, run } = deployAnswering(NOTHING_DEPLOYED, { readFailure: 'modlist.txt: EACCES' });
 
     await run();
 
-    expect(deploy.mock.calls).toEqual([[undefined]]);
+    expect([deploy.mock.calls, reporter.reports]).toEqual([[], [{ severity: 'error', message: 'Could not deploy.', detail: 'The instance could not be read: modlist.txt: EACCES' }]]);
   });
 
   it('reports a refused deploy at error, saying why', async () => {

@@ -104,16 +104,13 @@ async function readBack(instance: Pick<Instance, 'refresh'>, written: WrittenFil
   await written.subscribed();
 }
 
-/** Runs `command` under the view's progress, which a command that waits on a person closes through the `Progress` it is given. */
-export async function runUnderProgress<T>(
-  viewId: string, instance: Pick<Instance, 'refresh'>, command: (progress: Progress, written: WrittenFiles) => Promise<T>,
-): Promise<T> {
+async function underProgress<T>(viewId: string, work: (progress: Progress) => Promise<T>): Promise<T> {
   const progress = pausableProgress(viewId);
   const handedBefore = readModel?.handed();
   progress.working();
   try {
     try {
-      return await handingOneChange(instance, (written) => command(progress, written));
+      return await work(progress);
     } finally {
       progress.working();
       if (readModel !== undefined && readModel.handed() !== handedBefore) await readModel.taken();
@@ -122,6 +119,22 @@ export async function runUnderProgress<T>(
     await progress.done();
   }
 }
+
+/** Runs `command` under the view's progress, which a command that waits on a person closes through the `Progress` it is given. */
+export const runUnderProgress = <T>(
+  viewId: string, instance: Pick<Instance, 'refresh'>, command: (progress: Progress, written: WrittenFiles) => Promise<T>,
+): Promise<T> => underProgress(viewId, (progress) => handingOneChange(instance, (written) => command(progress, written)));
+
+/** Checks the disk and then runs `command`, both under the view's progress. `command` starts once no change is running, so
+ *  after the syncs the check caused, however long a change that overlaps it holds them. */
+export const runOnceDiskChecked = <T>(viewId: string, instance: Pick<Instance, 'refresh'>, command: () => Promise<T>): Promise<T> =>
+  underProgress(viewId, async () => {
+    await handingOneChange(instance, (written) => { written.leaveUnnamed(); return Promise.resolve(); });
+    return new Promise<T>((resolve) => {
+      // Started by the release itself, so no other change starts first.
+      void whenNoChangeIsRunning(() => { resolve(handingOneChange(instance, command)); return Promise.resolve(); }).run();
+    });
+  });
 
 /** A write that told the Instance loader of each file shows nothing more. */
 export async function refreshWritten(instance: Pick<Instance, 'refresh'>, written: WrittenFiles): Promise<void> {

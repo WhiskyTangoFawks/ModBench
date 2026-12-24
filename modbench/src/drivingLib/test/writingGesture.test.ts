@@ -7,7 +7,7 @@ vi.mock('vscode', async () => {
 });
 
 import { progressSteps as steps } from '../../test/support/recordedProgress';
-import { asViewCall, handingOneChange, holdingTheWrite, repairWhenNoChangeIsRunning, whenNoChangeIsRunning, RefusedWrite, runUnderProgress, runWritingGesture, surfaceManagerRunning, type ManagerState, surfaceReadModel, surfaceRefusedWrites } from '../writingGesture';
+import { asViewCall, handingOneChange, holdingTheWrite, repairWhenNoChangeIsRunning, whenNoChangeIsRunning, RefusedWrite, runOnceDiskChecked, runUnderProgress, runWritingGesture, surfaceManagerRunning, type ManagerState, surfaceReadModel, surfaceRefusedWrites } from '../writingGesture';
 import { recordingReporter } from '../../test/support/surfacingDoubles';
 import { Refusal } from '../refusal';
 import { ambientWrites } from '../../instanceLoader/ambientWrites';
@@ -394,6 +394,34 @@ describe('handingOneChange', () => {
 });
 
 const idle = { refresh: () => Promise.resolve() };
+
+describe('runOnceDiskChecked', () => {
+  it('starts its command after the repair its check caused, which another change holds, and shows its progress until it ends', async () => {
+    steps.length = 0;
+    const repair = repairWhenNoChangeIsRunning(() => { steps.push('repair'); return Promise.resolve(); });
+    const checked = { refresh: () => { steps.push('check'); return repair.run(); } };
+    let end!: () => void;
+    const other = handingOneChange(idle, () => new Promise<void>((resolve) => { end = resolve; }));
+
+    const running = runOnceDiskChecked('modbench.thing', checked, () => { steps.push('command'); return Promise.resolve('landed'); });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const whileHeld = [...steps];
+    end();
+    await other;
+
+    expect([await running, whileHeld, steps]).toEqual([
+      'landed', ['progress opens on modbench.thing', 'check'], ['progress opens on modbench.thing', 'check', 'repair', 'command', 'progress closes'],
+    ]);
+  });
+
+  it('lets its command\'s failure through, and closes its progress', async () => {
+    steps.length = 0;
+
+    await expect(runOnceDiskChecked('modbench.thing', idle, () => Promise.reject(new Error('half written')))).rejects.toThrow('half written');
+
+    expect(steps).toEqual(['progress opens on modbench.thing', 'progress closes']);
+  });
+});
 
 describe('whenNoChangeIsRunning', () => {
   it('runs its task at once when no change is running', async () => {
