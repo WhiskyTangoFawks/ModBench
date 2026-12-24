@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import type { Instance } from '../instanceLoader/instance';
 import type { ModSyncRun } from '../modCommands/modCommands';
-import { repairWhenNoChangeIsRunning, whenNoChangeIsRunning } from '../drivingLib/writingGesture';
+import { aChangeIsHalfway, repairWhenNoChangeIsRunning, whenNoChangeIsRunning } from '../drivingLib/writingGesture';
 import { createModSync, type Sync, type SyncChannel } from '../drivingLib/syncFailureReport';
 
 export interface ModSyncOn {
@@ -38,7 +38,8 @@ export function modSyncOn({ instance, syncMods, channel }: ModSyncDeps): ModSync
     instance.subscribe(onChange.run, { mods: true, modFolders: true }),
     instance.subscribe(() => {
       if (syncing === 0) return onFailure.run();
-      return modSync.message() === undefined ? undefined : onFailureMeanwhile.run();
+      // A first failure is retried at the next value, not at one its own write may have landed.
+      return modSync.message() === undefined && !aChangeIsHalfway() ? undefined : onFailureMeanwhile.run();
     }),
   ];
   return { modSync, dispose: () => { for (const subscription of subscriptions) subscription.dispose(); onChange.dispose(); onFailure.dispose(); onFailureMeanwhile.dispose(); } };

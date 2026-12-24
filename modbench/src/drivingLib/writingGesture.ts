@@ -26,6 +26,9 @@ let repairing: Promise<void> | undefined;
 // The change whose work this runs in.
 const changeAround = new AsyncLocalStorage<{ ended: boolean }>();
 
+/** Whether a change still writes, rather than waits for the repairs it caused. */
+export const aChangeIsHalfway = (): boolean => changesRunning > 0;
+
 export const aChangeIsRunning = (): boolean => changesRunning > 0 || repairing !== undefined;
 
 const waitingIn = (waiters: Set<Waiting>) => (task: Task): { run: Task; dispose: () => void } => {
