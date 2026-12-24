@@ -82,7 +82,7 @@ describe('the problems on the files the deployment folder holds that deploy does
       { ...NOTHING_DEPLOYED, leftOut: [{ path: 'a.ini', winner: '/m/A/a.ini' }] }, { unmanagedNow: ['a.ini'] },
     );
     await run();
-    commands.deploy.mockResolvedValueOnce({ applied: false, refusal: 'The instance has not been read.' });
+    commands.deploy.mockResolvedValueOnce({ applied: false, refusal: 'The deployment folder /deployed does not exist.' });
 
     await run();
 

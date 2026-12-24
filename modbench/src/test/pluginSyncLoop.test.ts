@@ -1,7 +1,7 @@
 import { fakeWorkspace } from './support/fakeWorkspace';
 import { GAME_FOLDER_SETTING_ID } from './support/gameFolderSetting';
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { watchers } from './support/fakeVscodeWatcher';
@@ -11,7 +11,7 @@ import { fakeInstanceAdapter, fileIn, modFoldersOf, readingFixture } from './sup
 vi.mock('vscode', async () => {
   const host = await import('./support/vscodeHost');
   const watching = (await import('./support/fakeVscodeWatcher')).fakeVscodeModule();
-  return { ...host, RelativePattern: watching.RelativePattern, workspace: { ...host.workspace, createFileSystemWatcher: watching.workspace.createFileSystemWatcher } };
+  return { ...host, tasks: { registerTaskProvider: () => ({ dispose: () => undefined }) }, RelativePattern: watching.RelativePattern, workspace: { ...host.workspace, createFileSystemWatcher: watching.workspace.createFileSystemWatcher } };
 });
 
 import { Instance, type InstanceValue } from '../instanceLoader/instance';
@@ -30,7 +30,13 @@ import { InMemoryMEditClient } from './support/InMemoryMEditClient';
 import { NO_ACTIVE, pluginCommandsWith } from './support/pluginCommandsWith';
 import { ambientWrites } from '../instanceLoader/ambientWrites';
 import { handingOneChange } from '../drivingLib/writingGesture';
-import { diskCheckedBy, toldAfter, writesToldTo } from '../repositoriesLib/writesTold';
+import { AgentCall } from '../drivingLib/agentGesture';
+import { deployCommands } from '../instanceCommands/deploy';
+import { hardlinkDeployment } from '../deployment/deployment';
+import { registerDeployCommands } from '../toolbox/deployGesture';
+import { recordingReporter } from './support/surfacingDoubles';
+import { host } from './support/vscodeHost';
+import { diskCheckedBy, nameWrites, toldAfter, writesToldTo } from '../repositoriesLib/writesTold';
 
 
 const NOT_INDEXED = { getPlugins: () => Promise.reject(new Error('mEdit is indexing')) };
@@ -96,6 +102,30 @@ async function wiredInstance(): Promise<{
   return { root, adapter, instance, syncs, plugins: () => readFile(join(root, 'profiles', PROFILE, 'plugins.txt'), 'utf8') };
 }
 
+const NEW = 'New.esp';
+
+async function wiredGestures() {
+  const { root, adapter, instance, plugins } = await wiredInstance();
+  writesToldTo(instance);
+  diskCheckedBy(ambientWrites);
+  views.push(modSyncOn({ instance, channel: { error: () => undefined, info: () => undefined }, syncMods: modSyncOver(adapter) }));
+  return {
+    root, instance, adapter,
+    mods: modCommands(adapter),
+    commands: pluginCommandsWith(adapter),
+    gesture: <T>(work: () => Promise<T>) => handingOneChange(instance, work),
+    putPlugin: (mod: string) => toldAfter([join(root, 'mods', mod)], async () => {
+      await mkdir(join(root, 'mods', mod), { recursive: true });
+      await writeFile(join(root, 'mods', mod, NEW), 'plugin');
+    }),
+    shown: async () => ({
+      file: await plugins(),
+      value: instance.value.plugins.flatMap(({ name, line, enabled }) => (line === null ? [] : [[name, enabled]])),
+      mods: instance.value.mods.map(({ name }) => name),
+    }),
+  };
+}
+
 async function driveToQuiescence(
   root: string, instance: Instance, syncs: ReturnType<PluginSyncRun>[], maxRounds: number,
 ): Promise<{ writes: number; quiescent: boolean }> {
@@ -133,30 +163,6 @@ describe('plugin sync and the Instance close a loop that settles', () => {
 });
 
 describe('a gesture ends after the syncs it caused (commands.md, A gesture that writes ends when the read model shows it)', () => {
-  const NEW = 'New.esp';
-
-  async function wiredGestures() {
-    const { root, adapter, instance, plugins } = await wiredInstance();
-    writesToldTo(instance);
-    diskCheckedBy(ambientWrites);
-    views.push(modSyncOn({ instance, channel: { error: () => undefined, info: () => undefined }, syncMods: modSyncOver(adapter) }));
-    return {
-      root,
-      mods: modCommands(adapter),
-      commands: pluginCommandsWith(adapter),
-      gesture: <T>(work: () => Promise<T>) => handingOneChange(instance, work),
-      putPlugin: (mod: string) => toldAfter([join(root, 'mods', mod)], async () => {
-        await mkdir(join(root, 'mods', mod), { recursive: true });
-        await writeFile(join(root, 'mods', mod, NEW), 'plugin');
-      }),
-      shown: async () => ({
-        file: await plugins(),
-        value: instance.value.plugins.flatMap(({ name, line, enabled }) => (line === null ? [] : [[name, enabled]])),
-        mods: instance.value.mods.map(({ name }) => name),
-      }),
-    };
-  }
-
   it('drops the line of a plugin whose mod it disabled', async () => {
     const { mods, gesture, shown } = await wiredGestures();
 
@@ -199,6 +205,128 @@ describe('a gesture ends after the syncs it caused (commands.md, A gesture that 
     await gesture(() => mods.setModsEnabled(['Provider'], false));
 
     expect((await shown()).file).toBe('');
+  });
+});
+
+describe('deploy checks the disk first (deployment-hardlink.md, Deploy, stories 1 and 3; ADR-0003)', () => {
+  const SYNCED = '# Written by Modbench deploy.\r\n*Base.esp\r\nNew.esp\r\n';
+
+  async function wiredDeploy() {
+    const over = await wiredGestures();
+    const { root, instance, adapter } = over;
+    const [folder, local] = [join(root, 'Deployed'), join(root, 'Local')];
+    await mkdir(folder);
+    await mkdir(join(root, 'overwrite'));
+    views.push(...registerDeployCommands({
+      commands: deployCommands({
+        adapter, deployment: hardlinkDeployment(join(root, 'storage'), () => Promise.resolve({ folder: local }), nameWrites),
+        deploymentFolder: { id: 'modbench.deployment.folder', inspect: () => ({ workspaceValue: folder }) },
+      }),
+      instance, reporterFor: () => recordingReporter(),
+    }));
+    const deploy = () => host.run('modbench.instance.deploy', new AgentCall([], {}));
+    await deploy();
+    const modlist = join(root, 'profiles', PROFILE, 'modlist.txt');
+    return {
+      ...over, deploy, modlist,
+      failReads: async () => { await rm(modlist); await mkdir(modlist); },
+      mendReads: async () => { await rm(modlist, { recursive: true }); await writeFile(modlist, '+Provider\r\n'); },
+      byHand: (path: string) => writeFile(join(root, path), 'by hand'),
+      deployed: async () => (await readdir(join(folder, 'Data'))).toSorted(),
+      gamePlugins: () => readFile(join(local, 'plugins.txt'), 'utf8'),
+    };
+  }
+
+  it.each(['overwrite', 'mods/Provider'])('deploys a file added to %s by hand, which no watch has named', async (added) => {
+    const { byHand, deploy, deployed } = await wiredDeploy();
+    await byHand(`${added}/a.txt`);
+
+    expect(await deploy()).toMatchObject({ applied: true });
+
+    expect(await deployed()).toEqual(['Base.esp', 'a.txt']);
+  });
+
+  it('removes a deployed file whose copy was removed by hand, which no watch has named', async () => {
+    const { root, byHand, deploy, deployed } = await wiredDeploy();
+    await byHand('overwrite/a.txt');
+    await deploy();
+    await rm(join(root, 'overwrite', 'a.txt'));
+
+    expect(await deploy()).toMatchObject({ applied: true });
+
+    expect(await deployed()).toEqual(['Base.esp']);
+  });
+
+  it('gives the game the line plugin sync gives a plugin added by hand, which no watch has named', async () => {
+    const { byHand, deploy, gamePlugins } = await wiredDeploy();
+    await byHand(`mods/Provider/${NEW}`);
+
+    await deploy();
+
+    expect(await gamePlugins()).toBe(SYNCED);
+  });
+
+  it('refuses with the reason and writes nothing when the check fails', async () => {
+    const { byHand, deploy, deployed, failReads } = await wiredDeploy();
+    await byHand('overwrite/a.txt');
+    await failReads();
+
+    await expect(deploy()).resolves.toHaveProperty('refusal', expect.stringContaining('The instance could not be read: EISDIR'));
+
+    expect(await deployed()).toEqual(['Base.esp']);
+  });
+
+  describe('while another change runs', () => {
+    async function overlapped() {
+      const over = await wiredDeploy();
+      let end!: () => void;
+      const other = over.gesture(() => new Promise<void>((resolve) => { end = resolve; }));
+      return { ...over, endOther: async () => { end(); await other; } };
+    }
+
+    it('waits for the plugin sync its check caused', async () => {
+      const { instance, byHand, deploy, gamePlugins, endOther } = await overlapped();
+      await byHand(`mods/Provider/${NEW}`);
+      const checked = pastSequence(instance, instance.sequence);
+
+      const deploying = deploy();
+      await checked;
+      // A deploy that did not wait would end here.
+      await Promise.race([deploying, new Promise((resolve) => setTimeout(resolve, 50))]);
+      await endOther();
+      await deploying;
+
+      expect(await gamePlugins()).toBe(SYNCED);
+    });
+
+    it('deploys what the disk holds when its check failed and a later read of one file landed', async () => {
+      const { instance, byHand, deploy, deployed, failReads, mendReads, modlist, endOther } = await overlapped();
+      await byHand('overwrite/a.txt');
+      await failReads();
+      const failed = new Promise<void>((resolve) => { instance.onReadFailure(() => { resolve(); }); });
+
+      const deploying = deploy();
+      await failed;
+      await mendReads();
+      await instance.refresh([modlist]);
+      await endOther();
+
+      expect([await deploying, await deployed()]).toMatchObject([{ applied: true }, ['Base.esp', 'a.txt']]);
+    });
+
+    it('refuses when its check landed and a later read failed', async () => {
+      const { instance, byHand, deploy, deployed, failReads, modlist, endOther } = await overlapped();
+      await byHand('overwrite/a.txt');
+      const checked = pastSequence(instance, instance.sequence);
+
+      const deploying = deploy();
+      await checked;
+      await failReads();
+      await instance.refresh([modlist]);
+      await endOther();
+
+      expect([await deploying, await deployed()]).toMatchObject([{ applied: false }, ['Base.esp']]);
+    });
   });
 });
 

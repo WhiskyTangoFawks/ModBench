@@ -35,14 +35,6 @@ describe('deploy', () => {
     expect([result, deployedTo]).toEqual([{ applied: false, refusal: NO_FOLDER }, []]);
   });
 
-  it('is refused while the instance has not been read, so an empty load order removes nothing deploy wrote', async () => {
-    const { deployment, deployedTo } = deploymentAnswering(landed);
-
-    const result = await deployCommands({ adapter: NO_MOVES, deployment, deploymentFolder: settingHolding({ workspaceValue: '/deployed' }) }).deploy(undefined);
-
-    expect([result, deployedTo]).toEqual([{ applied: false, refusal: 'The instance has not been read.' }, []]);
-  });
-
   it('is refused with the reason the deployment cannot deploy', async () => {
     const { deployment } = deploymentAnswering(() => Promise.reject(new Error('The deployment folder /deployed does not exist.')));
 
