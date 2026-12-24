@@ -44,11 +44,10 @@ export type DeployResult = CommandResult<Deployed>;
 
 async function deploy(
   { deployment, adapter }: { deployment: Deployment; adapter: Adapter },
-  setting: DeploymentFolderSetting, load: LoadOrderToDeploy | undefined,
+  setting: DeploymentFolderSetting, load: LoadOrderToDeploy,
 ): Promise<DeployResult> {
   const folder = deploymentFolderOf(setting);
   if (folder === undefined) return noFolderRefusal(setting);
-  if (load === undefined) return { applied: false, refusal: 'The instance has not been read.' };
   try {
     const reportable = await reportableIn(adapter, folder);
     return { applied: true, ...reportable(await deployment.deploy(folder, load.files, pluginOrderOf(load))) };
@@ -121,13 +120,12 @@ async function moveToOverwrite(
   }
 }
 
-/** The deployment's commands, bound to its deployment, its folder's setting and the instance's Overwrite. `load` is the load
- *  order to deploy, undefined while the instance has not been read. */
+/** The deployment's commands, bound to its deployment, its folder's setting and the instance's Overwrite. */
 export function deployCommands(
   { deployment, deploymentFolder, adapter }: { deployment: Deployment; deploymentFolder: DeploymentFolderSetting; adapter: Adapter },
 ) {
   return {
-    deploy: (load: LoadOrderToDeploy | undefined) => deploy({ deployment, adapter }, deploymentFolder, load),
+    deploy: (load: LoadOrderToDeploy) => deploy({ deployment, adapter }, deploymentFolder, load),
     purge: () => purge({ deployment, adapter }, deploymentFolder),
     unmanaged: () => unmanaged({ deployment, adapter }, deploymentFolder),
     moveToOverwrite: (paths?: readonly string[]) => moveToOverwrite({ adapter, deployment }, deploymentFolder, paths),
