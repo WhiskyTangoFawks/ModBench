@@ -2,7 +2,7 @@
 
 Modding IDE for Bethesda plugins: VS Code extension (`modbench/`) + local C# service (`MEditService/`). Architecture: [spec/architecture/](spec/architecture/). Per-module invariants: [modbench/CLAUDE.md](modbench/CLAUDE.md), [MEditService/CLAUDE.md](MEditService/CLAUDE.md).
 
-## Status: pre-alpha, unreleased, zero users
+## Status: beta, no full release yet
 
 No backwards compatibility: no migrations, no shims, no "existing users" reasoning, no deprecation periods. Rename and delete freely. When an old form has no live consumer, remove it and its tests.
 
@@ -21,7 +21,7 @@ npm run test:unit         # Vitest, no backend
 npm run test:integration  # real VS Code process (~10s), no backend
 npm run tools             # release tools: the memory soak
 npm run generate-api      # regen api.ts from a backend you run on :5172; agents use /regenerate-api
-npm run package           # build alpha .vsix — pinned local @vscode/vsce, no npx
+npm run package           # build the .vsix files — pinned local @vscode/vsce, no npx
 
 # On Windows the same commands run in PowerShell; from Linux, /windows-vm runs them in a Windows VM.
 ```
