@@ -285,11 +285,14 @@ describe('deploy checks the disk first (deployment-hardlink.md, Deploy, stories 
     }
 
     it('waits for the plugin sync its check caused', async () => {
-      const { byHand, deploy, gamePlugins, endOther } = await overlapped();
+      const { instance, byHand, deploy, gamePlugins, endOther } = await overlapped();
       await byHand(`mods/Provider/${NEW}`);
+      const checked = pastSequence(instance, instance.sequence);
 
       const deploying = deploy();
-      await Promise.race([deploying, new Promise((resolve) => setTimeout(resolve, 100))]);
+      await checked;
+      // A deploy that did not wait would end here.
+      await Promise.race([deploying, new Promise((resolve) => setTimeout(resolve, 50))]);
       await endOther();
       await deploying;
 

@@ -31,11 +31,24 @@ export const aChangeIsHalfway = (): boolean => changesRunning > 0;
 
 export const aChangeIsRunning = (): boolean => changesRunning > 0 || repairing !== undefined;
 
-const waitingIn = (waiters: Set<Waiting>) => (task: Task): { run: Task; dispose: () => void } => {
+// The repairs run while no change was running, which no change waits for.
+const repairsAlone = new Set<Promise<void>>();
+
+function repairAlone(task: Task): Promise<void> {
+  const run = task();
+  const ended = run.catch(() => undefined).then(() => { repairsAlone.delete(ended); });
+  repairsAlone.add(ended);
+  return run;
+}
+
+// The change that starts once no other is running and their repairs have run. One write runs at a time, so one waits.
+let changeWaiting: (() => void) | undefined;
+
+const waitingIn = (waiters: Set<Waiting>, alone: (task: Task) => Promise<void> = (task) => task()) => (task: Task): { run: Task; dispose: () => void } => {
   const waiting: Waiting = { task };
   return {
     run: () => {
-      if (!aChangeIsRunning()) return task();
+      if (!aChangeIsRunning()) return alone(task);
       waiters.add(waiting);
       return Promise.resolve();
     },
@@ -49,7 +62,7 @@ export const whenNoChangeIsRunning = waitingIn(readsWaiting);
 
 /** `run` runs `task`, a repair of the disk, once no change is running, judging the whole change, and the last change
  *  to end waits for it. The caller does not wait, since the change's own read waits on its subscribers. */
-export const repairWhenNoChangeIsRunning = waitingIn(repairsWaiting);
+export const repairWhenNoChangeIsRunning = waitingIn(repairsWaiting, repairAlone);
 
 async function release(waiters: Set<Waiting>): Promise<void> {
   const released = [...waiters];
@@ -67,6 +80,11 @@ async function release(waiters: Set<Waiting>): Promise<void> {
 async function repair(): Promise<void> {
   while (changesRunning === 0 && repairsWaiting.size > 0) await release(repairsWaiting);
   repairing = undefined;
+  if (changesRunning === 0) {
+    const start = changeWaiting;
+    changeWaiting = undefined;
+    start?.();
+  }
   if (changesRunning === 0) void release(readsWaiting);
 }
 
@@ -125,15 +143,15 @@ export const runUnderProgress = <T>(
   viewId: string, instance: Pick<Instance, 'refresh'>, command: (progress: Progress, written: WrittenFiles) => Promise<T>,
 ): Promise<T> => underProgress(viewId, (progress) => handingOneChange(instance, (written) => command(progress, written)));
 
-/** Checks the disk and then runs `command`, both under the view's progress. `command` starts once no change is running, so
- *  after the syncs the check caused, however long a change that overlaps it holds them. */
+/** `command` starts once no change is running and the repairs have run, those the check caused with them, however long a
+ *  change that overlaps the check holds them. The reads wait for `command` to end, as for one change. */
 export const runOnceDiskChecked = <T>(viewId: string, instance: Pick<Instance, 'refresh'>, command: () => Promise<T>): Promise<T> =>
   underProgress(viewId, async () => {
+    // The check would not wait for the write of a repair that is already running.
+    while (repairsAlone.size > 0) await Promise.all(repairsAlone);
+    const answer = new Promise<T>((resolve) => { changeWaiting = () => { resolve(handingOneChange(instance, command)); }; });
     await handingOneChange(instance, (written) => { written.leaveUnnamed(); return Promise.resolve(); });
-    return new Promise<T>((resolve) => {
-      // Started by the release itself, so no other change starts first.
-      void whenNoChangeIsRunning(() => { resolve(handingOneChange(instance, command)); return Promise.resolve(); }).run();
-    });
+    return answer;
   });
 
 /** A write that told the Instance loader of each file shows nothing more. */

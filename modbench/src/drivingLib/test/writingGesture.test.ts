@@ -414,6 +414,31 @@ describe('runOnceDiskChecked', () => {
     ]);
   });
 
+  it('checks the disk only once a repair that was already running has ended, so its write is in the value', async () => {
+    steps.length = 0;
+    let repaired!: () => void;
+    const running = repairWhenNoChangeIsRunning(() => new Promise<void>((resolve) => { repaired = () => { steps.push('repaired'); resolve(); }; })).run();
+
+    const deploying = runOnceDiskChecked('modbench.thing', instanceThatReads(), () => { steps.push('command'); return Promise.resolve(); });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    repaired();
+    await Promise.all([running, deploying]);
+
+    expect(steps).toEqual(['progress opens on modbench.thing', 'repaired', 'refresh', 'command', 'progress closes']);
+  });
+
+  it('holds a read its check asked for until its command has ended, so the Problems panel changes once (common.md, A gesture that writes, story 5)', async () => {
+    steps.length = 0;
+    const read = whenNoChangeIsRunning(() => { steps.push('read'); return Promise.resolve(); });
+
+    await runOnceDiskChecked('modbench.thing', { refresh: () => read.run() }, async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      steps.push('command ends');
+    });
+
+    await settled(() => { expect(steps.filter((step) => !step.startsWith('progress'))).toEqual(['command ends', 'read']); });
+  });
+
   it('lets its command\'s failure through, and closes its progress', async () => {
     steps.length = 0;
 
