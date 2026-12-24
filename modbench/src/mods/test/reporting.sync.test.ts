@@ -101,4 +101,24 @@ describe('mod sync on the instance', () => {
 
     expect(runs).toBe(2);
   });
+
+  it('tries a sync that failed again once a value, not at the value its own failed write lands', async () => {
+    const instance = instanceOver();
+    let runs = 0;
+    const { modSync } = modSyncOn({
+      instance, channel: { error: () => undefined, info: () => undefined },
+      syncMods: async () => {
+        runs += 1;
+        if (runs > 5) return { applied: true, added: [], dropped: [], made: [], kept: [] };
+        await instance.told([MODLIST]);
+        return { applied: false, refusal: 'EEXIST' };
+      },
+    });
+    await instance.refresh([MODLIST]);
+    await modSync.settled();
+
+    await handingOneChange(instance, () => instance.refresh([MODLIST]));
+
+    expect(runs).toBe(2);
+  });
 });

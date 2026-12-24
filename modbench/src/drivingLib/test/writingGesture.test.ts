@@ -372,6 +372,15 @@ describe('handingOneChange', () => {
     expect(refresh.mock.calls).toEqual([[[noFile]]]);
   });
 
+  it('reads back what each of two overlapping changes named', async () => {
+    const refresh = vi.fn((_named?: readonly string[]) => Promise.resolve());
+    const naming = (file: string) => async () => { await Promise.resolve(); ambientWrites.name([file]); };
+
+    await Promise.all([handingOneChange({ refresh }, naming(noFile)), handingOneChange({ refresh }, naming(told))]);
+
+    expect(refresh.mock.calls).toEqual([[[noFile]], [[told]]]);
+  });
+
   it('reads back what a failed change named, and lets the failure through', async () => {
     const refresh = vi.fn((_named?: readonly string[]) => Promise.resolve());
 
@@ -384,9 +393,9 @@ describe('handingOneChange', () => {
   });
 });
 
-describe('whenNoChangeIsRunning', () => {
-  const idle = { refresh: () => Promise.resolve() };
+const idle = { refresh: () => Promise.resolve() };
 
+describe('whenNoChangeIsRunning', () => {
   it('runs its task at once when no change is running', async () => {
     const task = vi.fn(() => Promise.resolve());
 
@@ -464,52 +473,69 @@ describe('whenNoChangeIsRunning', () => {
 });
 
 describe('repairWhenNoChangeIsRunning', () => {
-  const idle = { refresh: () => Promise.resolve() };
   const turn = () => new Promise<void>((resolve) => { setTimeout(resolve, 0); });
 
   it('holds the change that asked for it until it has run, and until each repair its own writes ask for has', async () => {
-    const steps: string[] = [];
-    const second = repairWhenNoChangeIsRunning(async () => { await turn(); steps.push('second repair'); });
+    const ran: string[] = [];
+    const second = repairWhenNoChangeIsRunning(async () => { await turn(); ran.push('second repair'); });
     const first = repairWhenNoChangeIsRunning(async () => {
       await turn();
-      steps.push('first repair');
+      ran.push('first repair');
       await second.run();
-      steps.push('first repair ends');
+      ran.push('first repair ends');
     });
 
-    await handingOneChange(idle, async () => { await first.run(); steps.push('change'); });
+    await handingOneChange(idle, async () => { await first.run(); ran.push('change'); });
 
-    expect(steps).toEqual(['change', 'first repair', 'first repair ends', 'second repair']);
+    expect(ran).toEqual(['change', 'first repair', 'first repair ends', 'second repair']);
   });
 
   it('runs before the reads that wait for the change, which the change does not wait for', async () => {
-    const steps: string[] = [];
-    const repair = repairWhenNoChangeIsRunning(async () => { await turn(); steps.push('repair'); });
-    const read = whenNoChangeIsRunning(() => { steps.push('read'); return new Promise(() => undefined); });
+    const ran: string[] = [];
+    const repair = repairWhenNoChangeIsRunning(async () => { await turn(); ran.push('repair'); });
+    const read = whenNoChangeIsRunning(() => { ran.push('read'); return new Promise(() => undefined); });
 
     await handingOneChange(idle, async () => { await read.run(); await repair.run(); });
 
-    expect(steps).toEqual(['repair', 'read']);
+    expect(ran).toEqual(['repair', 'read']);
   });
 
-  it('holds a change that starts and ends while the repairs of another run until its own have run', async () => {
-    const steps: string[] = [];
-    let release!: () => void;
-    const held = new Promise<void>((resolve) => { release = resolve; });
-    const slow = repairWhenNoChangeIsRunning(async () => { await held; steps.push('repair of the first'); });
-    const own = repairWhenNoChangeIsRunning(() => { steps.push('repair of the second'); return Promise.resolve(); });
-    const refresh = vi.fn(() => Promise.resolve());
+  it('holds every change that overlaps another until all have ended and the repairs of each have run', async () => {
+    const ran: string[] = [];
+    let endLater!: () => void;
+    const later = new Promise<void>((resolve) => { endLater = resolve; });
+    const chained = repairWhenNoChangeIsRunning(() => { ran.push('chained repair'); return Promise.resolve(); });
+    const repair = repairWhenNoChangeIsRunning(async () => { ran.push('repair'); await chained.run(); });
 
-    const first = handingOneChange(idle, () => slow.run());
+    const first = handingOneChange(idle, () => repair.run()).then(() => { ran.push('first change ends'); });
+    const second = handingOneChange(idle, () => later).then(() => { ran.push('second change ends'); });
     await turn();
-    const second = handingOneChange({ refresh }, async () => { await unnamed(); await own.run(); });
+    const ranWhileOverlapping = [...ran];
+    endLater();
+    await Promise.all([first, second]);
+
+    expect([ranWhileOverlapping, ran]).toEqual([[], ['repair', 'chained repair', 'first change ends', 'second change ends']]);
+  });
+
+  it('holds a change until the repairs its own caused have run, though another starts between them', async () => {
+    const ran: string[] = [];
+    let endLater!: () => void;
+    const later = new Promise<void>((resolve) => { endLater = resolve; });
+    let second: Promise<void> | undefined;
+    const chained = repairWhenNoChangeIsRunning(() => { ran.push('chained repair'); return Promise.resolve(); });
+    const repair = repairWhenNoChangeIsRunning(async () => {
+      ran.push('repair');
+      await chained.run();
+      second = handingOneChange(idle, () => later);
+    });
+
+    const first = handingOneChange(idle, () => repair.run()).then(() => { ran.push('change ends'); });
     await turn();
-    const readBack = refresh.mock.calls.length;
-    release();
+    endLater();
+    await first;
     await second;
 
-    expect([readBack, steps]).toEqual([1, ['repair of the first', 'repair of the second']]);
-    await first;
+    expect(ran).toEqual(['repair', 'chained repair', 'change ends']);
   });
 
   it('reports a repair that fails, and the change still lands', async () => {

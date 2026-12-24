@@ -28,8 +28,9 @@ import { manifestedIn } from './support/modStatusFixture';
 import { NO_DEPLOYMENT_FOLDER } from './support/noDeploymentFolder';
 import { InMemoryMEditClient } from './support/InMemoryMEditClient';
 import { NO_ACTIVE, pluginCommandsWith } from './support/pluginCommandsWith';
+import { ambientWrites } from '../instanceLoader/ambientWrites';
 import { handingOneChange } from '../drivingLib/writingGesture';
-import { toldAfter, writesToldTo } from '../repositoriesLib/writesTold';
+import { diskCheckedBy, toldAfter, writesToldTo } from '../repositoriesLib/writesTold';
 
 
 const NOT_INDEXED = { getPlugins: () => Promise.reject(new Error('mEdit is indexing')) };
@@ -137,13 +138,14 @@ describe('a gesture ends after the syncs it caused (commands.md, A gesture that 
   async function wiredGestures() {
     const { root, adapter, instance, plugins } = await wiredInstance();
     writesToldTo(instance);
+    diskCheckedBy(ambientWrites);
     views.push(modSyncOn({ instance, channel: { error: () => undefined, info: () => undefined }, syncMods: modSyncOver(adapter) }));
-    const wrote = (path: string, write: () => Promise<unknown>) => toldAfter([path], async () => { await write(); });
     return {
+      root,
       mods: modCommands(adapter),
       commands: pluginCommandsWith(adapter),
       gesture: <T>(work: () => Promise<T>) => handingOneChange(instance, work),
-      putPlugin: (mod: string) => wrote(join(root, 'mods', mod), async () => {
+      putPlugin: (mod: string) => toldAfter([join(root, 'mods', mod)], async () => {
         await mkdir(join(root, 'mods', mod), { recursive: true });
         await writeFile(join(root, 'mods', mod, NEW), 'plugin');
       }),
@@ -184,6 +186,19 @@ describe('a gesture ends after the syncs it caused (commands.md, A gesture that 
     await gesture(() => putPlugin('Unlisted'));
 
     expect((await shown()).mods.toSorted()).toEqual(['Provider', 'Unlisted']);
+  });
+
+  it('ends though mod sync fails at each value, as when a file stands where a separator\'s folder goes', async () => {
+    const { root, mods, gesture, shown } = await wiredGestures();
+    const modlist = join(root, 'profiles', PROFILE, 'modlist.txt');
+    await toldAfter([modlist], async () => {
+      await writeFile(join(root, 'mods', 'Sep_separator'), 'a file');
+      await writeFile(modlist, '+Provider\r\n-Sep_separator\r\n');
+    });
+
+    await gesture(() => mods.setModsEnabled(['Provider'], false));
+
+    expect((await shown()).file).toBe('');
   });
 });
 
