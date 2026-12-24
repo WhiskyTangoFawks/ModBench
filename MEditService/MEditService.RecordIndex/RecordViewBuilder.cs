@@ -9,7 +9,7 @@ namespace MEditService.RecordIndex;
 /// The Store reads the SQL type and default from the wire type.</summary>
 internal static class RecordViewBuilder
 {
-    internal static string BuildViewSql(string tableName, RecordTableSchema schema, string viewSchema)
+    internal static string BuildViewSql(string tableName, RecordTableSchema schema, string viewSchema, string recordsSql)
     {
         var sb = new StringBuilder();
         sb.Append(CultureInfo.InvariantCulture, $"CREATE OR REPLACE VIEW {viewSchema}.\"{tableName}\" AS SELECT ");
@@ -20,7 +20,7 @@ internal static class RecordViewBuilder
         foreach (var col in schema.RecordColumns.Where(c => IsViewable(c) && !c.Field.IsEditorId))
             sb.Append(CultureInfo.InvariantCulture, $", {Projection(col)} AS \"{col.Name}\"");
 
-        sb.Append(CultureInfo.InvariantCulture, $" FROM {viewSchema}.records WHERE record_type = '{tableName}'");
+        sb.Append(CultureInfo.InvariantCulture, $" FROM ({recordsSql}) WHERE record_type = '{tableName}'");
         return sb.ToString();
     }
 

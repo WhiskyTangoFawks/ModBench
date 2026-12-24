@@ -1522,7 +1522,7 @@ public sealed class SourceIngestParityTests(SourceParityFixture fixture) : IClas
         IndexFiles.Rows(instanceRoot, "SELECT form_key FROM records").Select(row => row[0]);
 
     private static DocumentsByFormKey DocumentsIn(string instanceRoot) =>
-        IndexFiles.Rows(instanceRoot, "SELECT form_key, record_type, body FROM records")
+        IndexFiles.Rows(instanceRoot, "SELECT form_key, record_type, body FROM mirror.records")
             .ToDictionary(row => row[0], row => (row[1], row[2]), StringComparer.Ordinal);
 
     private static List<string> MismatchedFormKeys(
