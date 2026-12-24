@@ -32,7 +32,7 @@ export function deployAnswering(
   const unmanaged = vi.fn<DeployCommands['unmanaged']>(() => Promise.resolve({ applied: true, folder: '/deployed', unmanaged: unmanagedNow.map(inDeployed) }));
   registerDeployCommands({
     commands: { deploy, purge, moveToOverwrite, unmanaged },
-    instance: { subscribe: (subscriber) => { subscribers.push(subscriber); return { dispose: () => undefined }; }, value, readFailure, refresh: () => { progressSteps.push('read again'); return Promise.resolve(undefined); } },
+    instance: { subscribe: (subscriber) => { subscribers.push(subscriber); return { dispose: () => undefined }; }, value, readFailure, refresh: () => { progressSteps.push('read again'); return Promise.resolve(undefined); }, told: () => { progressSteps.push('read again'); return Promise.resolve({ subscribed: Promise.resolve() }); } },
     reporterFor,
   });
   return { reporter, tags, deploy, purge, moveToOverwrite, unmanaged, commands: { deploy }, runPurge: present(handlers.get('modbench.instance.purge'), 'the purge handler'), run: present(handlers.get('modbench.instance.deploy'), 'the deploy handler'), runMove: present(handlers.get('modbench.instance.moveToOverwrite'), 'the move handler') };

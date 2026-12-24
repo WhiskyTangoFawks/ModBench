@@ -40,7 +40,7 @@ async function deployAsATask(answered: DeployResult | { applied: false; refusal:
   const unanswered = () => Promise.reject(new Error('the task runs deploy through its command'));
   registerDeployCommands({
     commands: { deploy: unanswered, purge: unanswered, moveToOverwrite: unanswered, unmanaged: unanswered },
-    instance: { subscribe: () => ({ dispose: () => undefined }), value, readFailure: undefined, refresh: () => Promise.resolve(undefined) },
+    instance: { subscribe: () => ({ dispose: () => undefined }), value, readFailure: undefined, refresh: () => Promise.resolve(undefined), told: () => Promise.resolve({ subscribed: Promise.resolve() }) },
     reporterFor: () => reporter,
   });
   return { ...await runRegisteredTask(DEFINITION, { resolves: answered }), reporter };

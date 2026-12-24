@@ -31,8 +31,8 @@ export function modSyncOn({ instance, syncMods, channel }: ModSyncDeps): ModSync
   const retry = async (): Promise<void> => { if (modSync.message() !== undefined) await modSync.run(); };
   // Recovery is not gated (ADR-0003).
   const onFailure = repairWhenNoChangeIsRunning(retry);
-  // A failed write tells the loader its path too, so a value that lands during a run may be the run's own. A gesture that
-  // waited for the retry at that value would wait for the next one's as well, without end.
+  // A value that lands during a run may be the run's own failed write's. A gesture that waited for the retry at it would wait
+  // for the next one's too, without end.
   const onFailureMeanwhile = whenNoChangeIsRunning(retry);
   const subscriptions = [
     instance.subscribe(onChange.run, { mods: true, modFolders: true }),

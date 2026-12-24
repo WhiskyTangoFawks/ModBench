@@ -40,6 +40,10 @@ export class FakeInstance {
     this.publish(this.value, wrote === undefined ? CHECK_THE_DISK : { named: wrote, disk: false });
     return Promise.resolve();
   }
+  async told(wrote?: readonly string[]): Promise<{ readonly subscribed: Promise<void> }> {
+    await this.refresh(wrote);
+    return { subscribed: Promise.resolve() };
+  }
   onReadFailure(listener: () => void) {
     this.failureListeners.push(listener);
     return { dispose: () => { this.failureListeners = this.failureListeners.filter((l) => l !== listener); } };

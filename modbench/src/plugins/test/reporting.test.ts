@@ -27,9 +27,9 @@ function syncing(syncPlugins: () => Promise<PluginSyncResult>) {
   const instance = new FakeInstance(instanceValueFixture());
   const runs: unknown[] = [];
   const subscribe = FakeInstance.prototype.subscribe.bind(instance);
-  const refresh = vi.fn((_wrote?: readonly string[]) => Promise.resolve());
+  const told = vi.fn((_wrote?: readonly string[]) => Promise.resolve({ subscribed: new Promise<void>(() => undefined) }));
   Object.assign(instance, {
-    refresh,
+    told,
     subscribe: (...[subscriber, concerns]: Parameters<FakeInstance['subscribe']>) =>
       subscribe((...told) => { const run = subscriber(...told); runs.push(run); return run; }, concerns),
   });
@@ -40,7 +40,7 @@ function syncing(syncPlugins: () => Promise<PluginSyncResult>) {
     instance.publish(instance.value);
     return Promise.all(runs.slice(from));
   };
-  return { ...made, refresh, hears, synced };
+  return { ...made, told, hears, synced };
 }
 
 const writing = (named: () => void) => () => { named(); return Promise.resolve(WROTE); };
@@ -212,14 +212,14 @@ describe('the plugin sync command', () => {
 });
 
 describe('plugin sync on the instance', () => {
-  it('holds the value that landed until the line it wrote is read back', async () => {
-    const { refresh, hears } = syncing(writing(() => { ambientWrites.name([PLUGINS_TXT]); }));
+  it('holds the value that landed until the line it wrote is in the value, whatever another subscriber such as mEdit\'s indexing still does', async () => {
+    const { told, hears } = syncing(writing(() => { ambientWrites.name([PLUGINS_TXT]); }));
     let readBack!: () => void;
-    refresh.mockImplementation(() => new Promise<void>((resolve) => { readBack = resolve; }));
+    told.mockImplementation(() => new Promise((resolve) => { readBack = () => { resolve({ subscribed: new Promise<void>(() => undefined) }); }; }));
 
     let landed = false;
     const heard = hears().then(() => { landed = true; });
-    await until(() => { expect(refresh.mock.calls).toEqual([[[PLUGINS_TXT]]]); });
+    await until(() => { expect(told.mock.calls).toEqual([[[PLUGINS_TXT]]]); });
     await settleOnTimer();
     expect(landed).toBe(false);
 
@@ -244,26 +244,26 @@ describe('plugin sync on the instance', () => {
     ['the sync wrote nothing', () => Promise.resolve(UNCHANGED)],
     ['what it wrote told the Instance loader', () => Promise.resolve(WROTE)],
   ])('reads nothing back when %s', async (_case, syncPlugins) => {
-    const { refresh, hears } = syncing(syncPlugins);
+    const { told, hears } = syncing(syncPlugins);
 
     await hears();
 
-    expect(refresh).not.toHaveBeenCalled();
+    expect(told).not.toHaveBeenCalled();
   });
 
   it('reads the whole disk back when its write left the files unnamed', async () => {
-    const { refresh, hears } = syncing(writing(() => { ambientWrites.leaveUnnamed(); }));
+    const { told, hears } = syncing(writing(() => { ambientWrites.leaveUnnamed(); }));
 
     await hears();
 
-    expect(refresh.mock.calls).toEqual([[undefined]]);
+    expect(told.mock.calls).toEqual([[undefined]]);
   });
 
   it('reads back what its own run wrote when a later run, overlapping it, wrote nothing', async () => {
     let finishFirst!: () => void;
     const gate = new Promise<void>((resolve) => { finishFirst = resolve; });
     let called = 0;
-    const { refresh, hears } = syncing(async () => {
+    const { told, hears } = syncing(async () => {
       if (called++ > 0) return UNCHANGED;
       await gate;
       ambientWrites.name([PLUGINS_TXT]);
@@ -275,7 +275,7 @@ describe('plugin sync on the instance', () => {
     finishFirst();
     await first;
 
-    expect(refresh.mock.calls).toEqual([[[PLUGINS_TXT]]]);
+    expect(told.mock.calls).toEqual([[[PLUGINS_TXT]]]);
   });
 
   it('leaves a collector around the call without the files it wrote', async () => {

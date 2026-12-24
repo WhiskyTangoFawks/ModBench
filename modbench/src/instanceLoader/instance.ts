@@ -448,10 +448,10 @@ export class Instance implements Subscription {
     return this.enqueue({ named: wrote, disk: wrote === undefined, tellsUnheard: false }).settled;
   }
 
-  /** Answers once the value holds the files a write just wrote, without waiting for the subscribers: a subscriber may be
-   *  the writer's own caller, holding a lock the write took. */
-  told(wrote: readonly string[]): Promise<{ readonly subscribed: Promise<void> }> {
-    const run = this.enqueue({ named: wrote, disk: false, tellsUnheard: false });
+  /** Reads as `refresh` does, and answers once the value holds what it read. A subscriber may be the writer's own caller,
+   *  holding a lock the write took, or wait for mEdit's indexing. */
+  told(wrote?: readonly string[]): Promise<{ readonly subscribed: Promise<void> }> {
+    const run = this.enqueue({ named: wrote, disk: wrote === undefined, tellsUnheard: false });
     return run.valueLanded.then(() => ({ subscribed: run.settled }));
   }
 

@@ -396,10 +396,20 @@ describe('handingOneChange', () => {
 const idle = { refresh: () => Promise.resolve() };
 
 describe('runOnceDiskChecked', () => {
+  const landing = (read: () => void) => ({ told: () => { read(); return Promise.resolve({ subscribed: new Promise<void>(() => undefined) }); } });
+
+  it('ends though the other read model has not taken a send its check handed, and though its read back leaves subscribers unsettled (ADR-0029, Consequences, bullet 6)', async () => {
+    let handed = 0;
+    const surface = surfaceReadModel({ handed: () => handed, taken: () => new Promise<void>(() => undefined) });
+    onTestFinished(() => { surface.dispose(); });
+
+    expect(await runOnceDiskChecked('modbench.thing', landing(() => { handed++; }), async () => { await unnamed(); return 'landed'; })).toBe('landed');
+  });
+
   it('starts its command after the repair its check caused, which another change holds, and shows its progress until it ends', async () => {
     steps.length = 0;
     const repair = repairWhenNoChangeIsRunning(() => { steps.push('repair'); return Promise.resolve(); });
-    const checked = { refresh: () => { steps.push('check'); return repair.run(); } };
+    const checked = landing(() => { steps.push('check'); void repair.run(); });
     let end!: () => void;
     const other = handingOneChange(idle, () => new Promise<void>((resolve) => { end = resolve; }));
 
@@ -414,24 +424,24 @@ describe('runOnceDiskChecked', () => {
     ]);
   });
 
-  it('checks the disk only once a repair that was already running has ended, so its write is in the value', async () => {
+  it('starts its command only once a repair that was already running has ended, so its write is in the value', async () => {
     steps.length = 0;
     let repaired!: () => void;
     const running = repairWhenNoChangeIsRunning(() => new Promise<void>((resolve) => { repaired = () => { steps.push('repaired'); resolve(); }; })).run();
 
-    const deploying = runOnceDiskChecked('modbench.thing', instanceThatReads(), () => { steps.push('command'); return Promise.resolve(); });
+    const deploying = runOnceDiskChecked('modbench.thing', landing(() => { steps.push('check'); }), () => { steps.push('command'); return Promise.resolve(); });
     await new Promise((resolve) => setTimeout(resolve, 0));
     repaired();
     await Promise.all([running, deploying]);
 
-    expect(steps).toEqual(['progress opens on modbench.thing', 'repaired', 'refresh', 'command', 'progress closes']);
+    expect(steps).toEqual(['progress opens on modbench.thing', 'check', 'repaired', 'command', 'progress closes']);
   });
 
   it('holds a read its check asked for until its command has ended, so the Problems panel changes once (common.md, A gesture that writes, story 5)', async () => {
     steps.length = 0;
     const read = whenNoChangeIsRunning(() => { steps.push('read'); return Promise.resolve(); });
 
-    await runOnceDiskChecked('modbench.thing', { refresh: () => read.run() }, async () => {
+    await runOnceDiskChecked('modbench.thing', landing(() => { void read.run(); }), async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
       steps.push('command ends');
     });
@@ -442,7 +452,7 @@ describe('runOnceDiskChecked', () => {
   it('lets its command\'s failure through, and closes its progress', async () => {
     steps.length = 0;
 
-    await expect(runOnceDiskChecked('modbench.thing', idle, () => Promise.reject(new Error('half written')))).rejects.toThrow('half written');
+    await expect(runOnceDiskChecked('modbench.thing', landing(() => undefined), () => Promise.reject(new Error('half written')))).rejects.toThrow('half written');
 
     expect(steps).toEqual(['progress opens on modbench.thing', 'progress closes']);
   });

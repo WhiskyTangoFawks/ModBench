@@ -3,7 +3,7 @@ import { createProblemsCollection } from '../drivingLib/problemsCollection';
 import type { Instance } from '../instanceLoader/instance';
 import type { DeployCommands, DeployResult, PurgeResult } from '../instanceCommands/deploy';
 import { AgentCall, registerWritingCommand, answeredToAgent, deployedPathsOf, isAgentCall, reportPartial, type GestureResult, type NoItemsResult, type PartialFailure } from '../drivingLib/agentGesture';
-import { holdingTheWrite, runOnceDiskChecked, runWritingGesture } from '../drivingLib/writingGesture';
+import { holdingTheWrite, runOnceDiskChecked, runWritingGesture, whenNoChangeIsRunning } from '../drivingLib/writingGesture';
 import type { Reporter } from '../ports/reporter';
 import { deployFailures, deployWarnings } from './deployProblems';
 import { MOVE_TO_OVERWRITE, unmanagedProblems } from './unmanagedProblems';
@@ -13,7 +13,7 @@ import { isInside } from '../ports/pathInside';
 
 interface DeployGestureDeps {
   commands: Pick<DeployCommands, 'deploy' | 'purge' | 'moveToOverwrite' | 'unmanaged'>;
-  instance: Pick<Instance, 'value' | 'readFailure' | 'refresh' | 'subscribe'>;
+  instance: Pick<Instance, 'value' | 'readFailure' | 'refresh' | 'told' | 'subscribe'>;
   reporterFor: (tag: string) => Reporter;
 }
 
@@ -29,12 +29,14 @@ export function registerDeployCommands({ commands, instance, reporterFor }: Depl
     if (held.applied) problems.publish(held.unmanaged, leftOut);
     else collection.clear();
   };
+  // Held while a gesture writes, since a deploy waits for a read of the deployment folder asked before it.
+  const asked = whenNoChangeIsRunning(publishProblems);
   // No watch follows the deployment folder, so a check of the disk reads again what the user changed there by hand. Where it
   // is the game folder, a change the watch names there is read again too (ADR-0029).
   const inDeploymentFolder = (path: string): boolean => deploymentFolder !== undefined && isInside(path, deploymentFolder, process.platform);
-  const subscription = instance.subscribe(() => { void publishProblems(); }, {}, inDeploymentFolder);
-  // Any failed read refuses, since the value may be older than the disk. The read that lands after one reads again what it was
-  // for, so with no failure standing the value holds what deploy's own check was to find.
+  const subscription = instance.subscribe(() => { void asked.run(); }, {}, inDeploymentFolder);
+  // A failed read refuses, since the value may be older than the disk. The read that lands after one reads again what it was
+  // for, so the value then holds what the check was to find.
   const deployed = (): Promise<DeployResult> => {
     const { readFailure, value: { files, plugins, gameName } } = instance;
     return readFailure === undefined
@@ -44,6 +46,8 @@ export function registerDeployCommands({ commands, instance, reporterFor }: Depl
   const deploy = async (reportsItself: boolean): Promise<DeployResult> => {
     const result = await deployed();
     leftOut = result.applied ? result.leftOut : [];
+    // This read answers the one its check of the disk asked for.
+    asked.dispose();
     await publishProblems();
     if (reportsItself) return result;
     if (!result.applied) {
@@ -78,6 +82,7 @@ export function registerDeployCommands({ commands, instance, reporterFor }: Depl
     registerMoveToOverwriteCommand({ commands, instance, reporter }, publishProblems),
     collection,
     subscription,
+    asked,
   ];
 }
 

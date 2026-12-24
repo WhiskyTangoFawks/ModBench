@@ -32,7 +32,7 @@ export interface PluginsDeps {
 }
 
 type PluginsInstanceDeps = Pick<PluginsViewDeps, 'commands' | 'modStatuses' | 'fileReads'> & {
-  instance: PluginsViewDeps['instance'] & Pick<Instance, 'subscribe'>;
+  instance: PluginsViewDeps['instance'] & Pick<Instance, 'subscribe' | 'told'>;
   syncPlugins: PluginSyncRun;
 };
 
