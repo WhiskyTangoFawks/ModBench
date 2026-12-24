@@ -154,7 +154,7 @@ function depotVersionUnheld(held: Manifest | undefined, game: GameHeld): string 
 
 // instance-repository.md, The manifest, story 13: git ignores each file of a source folder it does not hold. A file it cannot
 // tell of stays, for the update to refuse. `sources` are the packages the manifest names and those that yield a file, by key.
-function mayBeYielded(
+function yieldedAndSources(
   value: FolderValue, game: GameHeld | undefined, downloadedFiles: readonly DownloadedFile[], held: Manifest | undefined, keeps: (pkg: ManifestPackage) => boolean,
 ): { readonly value: FolderValue; readonly sources: ReadonlySet<string> } {
   const mayYield = (pkg: ManifestPackage, files: readonly HashedModFile[]) => ({ key: packageKey(pkg), files, kept: keeps(pkg) });
@@ -232,7 +232,7 @@ async function updateMod(
     let value = await adapter.unheldFolderValue(mod.folder);
     if (mod.isSourceFolder === true) {
       keeps = await keepsNamed(adapter, mod.folder, held, downloadedFiles, mod.game);
-      ({ value, sources } = mayBeYielded(value, mod.game, downloadedFiles, held, keeps));
+      ({ value, sources } = yieldedAndSources(value, mod.game, downloadedFiles, held, keeps));
     }
     hashed = hashedFilesOf(value, held?.ignore ?? []);
   } catch (err) {

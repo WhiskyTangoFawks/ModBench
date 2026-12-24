@@ -139,10 +139,9 @@ export interface YieldingPackage {
 
 const hashAndName = ({ path, hash }: { readonly path: string; readonly hash?: string }): string => `${hash}/${folded(path.slice(path.lastIndexOf('/') + 1))}`;
 
-/** The files of a mod source's `folder` a package yields, less those `manifest` ignores, by their paths in the folder, and the
- *  packages that may yield them (The manifest, story 13). A package yields a file it holds the bytes of under its name, and
- *  one at its path when it is kept or yields another by its name. A file the manifest lists needs only its bytes in a package,
- *  since an installer may rename it (The manifest, story 5). */
+/** The files of a mod source's `folder` a package yields (The manifest, story 13), less those `manifest` ignores, by their paths
+ *  in the folder, and the packages that may yield them. An installer may rename a file, so one the manifest lists needs only its
+ *  bytes in a package, or a clone would lose it (The manifest, story 5). */
 export function filesAPackageYields<P extends YieldingPackage>(
   folder: Pick<FolderValue, 'files' | 'ignoresCase'>, manifest: Pick<Manifest, 'files' | 'ignore'>, packages: readonly P[],
 ): { readonly paths: ReadonlySet<string>; readonly packages: ReadonlySet<P> } {

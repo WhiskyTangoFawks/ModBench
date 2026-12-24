@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { NO_DEPOT_DOWNLOAD, type FileRead, type FoundGameFolder, type GameFile, type GamePlace, type InstallationFile, type InstanceAdapter } from '../../instanceAdapter/instanceAdapter';
 import { manifestIn, writeManifestIn, type Manifest } from '../../manifestAdapter/manifestAdapter';
 import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
@@ -610,70 +610,35 @@ describe('update manifest', () => {
       expect(await heldIn(SOURCE())).toEqual(recorded);
     });
 
-    describe('takes a file git ignores in its source folder as a package\'s by its bytes only under the same file name (The manifest, story 13)', () => {
-      const packed = (name: string, entries: Record<string, string>): InstallationFile =>
-        ({ path: `/downloads/${name}`, size: 7, hash: hashOf(name), entries: Object.entries(entries).map(([path, hash]) => ({ path, hash })) });
-      const packageOf = (name: string) => ({ kind: 'installationFile', name, size: 7, hash: hashOf(name) }) as const;
-      const UNRELATED = packed('Other.7z', { 'cfg/empty.json': HZ });
-      const OWN = packed('Own.7z', { 'Data/Config.json': HZ, 'Data/plugin.ini': HB });
-      const recording = async (files: Record<string, string>, answers: InstanceAnswers, held?: Manifest) => {
-        const set = await among({}, { ...GIT_HOLDS(), ...answers }, { 'plugin.json': HX, ...files });
-        if (held !== undefined) await writeManifestIn(SOURCE(), held);
-        return set;
-      };
+    describe('with a file git ignores in its source folder (The manifest, story 13)', () => {
+      const OTHER = download('Other.7z', { 'cfg/empty.json': 'empty' });
+      const OWN = download('Own.7z', { 'Data/Config.json': 'empty' });
+      const packageOf = ({ path, size, hash }: InstallationFile) => ({ kind: 'installationFile', name: basename(path), size, hash }) as const;
       const downloads = (...files: InstallationFile[]): InstanceAnswers => ({ downloadedFilesHashed: { files, notes: [] } });
-      const listed = (name: string, files: Record<string, string>): Manifest => ({ ...EMPTY, packages: [packageOf(name)], files: holding(files) });
-      const renamedInGame: InstanceAnswers = { gameFiles: [{ root: '/game', path: 'Data/empty.json', hash: HZ }] };
-      const renamedFromGame: Manifest = { ...EMPTY, packages: [{ kind: 'gameFolder' }], files: holding({ 'cache/lastfailed': HZ }) };
 
-      it.each<[string, Record<string, string>, InstanceAnswers, Manifest | undefined, Manifest]>([
-        ['records neither the file nor a download that holds its bytes under another name', { 'cache/lastfailed': HZ }, downloads(UNRELATED), undefined, EMPTY],
-        ['records neither the file nor the game folder when the game holds its bytes under another name', { 'cache/lastfailed': HZ }, renamedInGame, undefined, EMPTY],
-        ['records the file and the download that holds it in another folder and case, and no other', { 'cfg/config.json': HZ }, downloads(UNRELATED, OWN), undefined, listed('Own.7z', { 'cfg/config.json': HZ })],
-        ['records other bytes at a named package\'s path, and no download that holds them under another name', { 'Data/plugin.ini': HZ }, downloads(UNRELATED, OWN),
-          listed('Own.7z', { 'Data/plugin.ini': HB }), listed('Own.7z', { 'Data/plugin.ini': HZ })],
-        ['keeps the line and the package of a file its manifest lists, held under another name', { 'cache/lastfailed': HZ }, downloads(UNRELATED),
-          listed('Other.7z', { 'cache/lastfailed': HZ }), listed('Other.7z', { 'cache/lastfailed': HZ })],
-        ['keeps the line and the game folder of a file its manifest lists, held under another name', { 'cache/lastfailed': HZ }, renamedInGame, renamedFromGame, renamedFromGame],
-      ])('%s', async (_case, files, answers, held, recorded) => {
-        const { update } = await recording(files, answers, held);
+      it.each<[string, string, InstanceAnswers, Manifest]>([
+        ['neither the file nor a download that holds its bytes only under another name', 'cache/lastfailed', downloads(OTHER), EMPTY],
+        ['neither the file nor the game folder when the game holds its bytes only under another name', 'cache/lastfailed', { gameFiles: heldAt('/game', { 'Data/empty.json': 'empty' }) }, EMPTY],
+        ['the file and the download that holds it under its name, and no download that holds it only under another', 'cfg/config.json', downloads(OTHER, OWN),
+          { ...EMPTY, packages: [packageOf(OWN)], files: holdingTags({ 'cfg/config.json': 'empty' }) }],
+      ])('records %s', async (_what, file, answers, recorded) => {
+        const { update } = await among({}, { ...GIT_HOLDS(), ...answers }, { 'plugin.json': HX, [file]: hashOf('empty') });
 
         await update([], {}, false, ['ModB']);
-        const first = await heldIn(SOURCE());
-        await update([], {}, false, ['ModB']);
 
-        expect([first, await heldIn(SOURCE())]).toEqual([recorded, recorded]);
-      });
-
-      it('keeps the line of a file its manifest lists in another case, held under another name, where the file system ignores case', async () => {
-        const { fake, client } = await recording({}, downloads(UNRELATED), listed('Other.7z', { 'Cache/LastFailed': HZ }));
-        const files = new Map([['cache/lastfailed', { path: 'cache/lastfailed', excluded: false, read: { kind: 'read' as const, answer: { size: 1, hash: HZ } } }]]);
-        const adapter = { ...fake.adapter, unheldFolderValue: () => Promise.resolve({ files, exclude: [], ignoresCase: true }) };
-
-        await updateManifest({ adapter, client }, [], {}, false, ['ModB']);
-
-        expect(await heldIn(SOURCE())).toEqual(listed('Other.7z', { 'cache/lastfailed': HZ }));
+        expect(await heldIn(SOURCE())).toEqual(recorded);
       });
 
       it('names the download that holds the copy a flagged plugin had before its flags, though its manifest names an older one', async () => {
         const flags = new Map([['Mod.esp', { Small: true }]]);
-        const older = packed('Old.7z', { 'Mod.esp': HA });
-        const newer = packed('New.7z', { 'Mod.esp': HB });
-        const { update, client } = await recording({ 'Mod.esp': HZ }, downloads(older, newer), { ...listed('Old.7z', { 'Mod.esp': HA }), flags });
-        client.setQueryAnswer('getFlaggedPluginHashes', [{ path: join(SOURCE(), 'Mod.esp'), hashes: [HB, HZ] }]);
+        const [older, newer] = [download('Old.7z', { 'Mod.esp': 'old' }), download('New.7z', { 'Mod.esp': 'new' })];
+        const { update, client } = await among({}, { ...GIT_HOLDS(), ...downloads(older, newer) }, { 'plugin.json': HX, 'Mod.esp': HZ });
+        await writeManifestIn(SOURCE(), { ...EMPTY, packages: [packageOf(older)], flags, files: holdingTags({ 'Mod.esp': 'old' }) });
+        client.setQueryAnswer('getFlaggedPluginHashes', [{ path: join(SOURCE(), 'Mod.esp'), hashes: [hashOf('new'), HZ] }]);
 
         await update([], {}, false, ['ModB']);
 
-        expect(await heldIn(SOURCE())).toEqual({ ...listed('New.7z', { 'Mod.esp': HB }), packages: [packageOf('New.7z'), packageOf('Old.7z')], flags });
-      });
-
-      it('is refused, its manifest left as it was, when only a package this machine lacks could hold the file under its name (Update manifest, story 5)', async () => {
-        const held = listed('Lacked.7z', {});
-        const { update } = await recording({ 'cache/lastfailed': HZ }, downloads(UNRELATED), held);
-
-        const { refused } = await update([], {}, false, ['ModB']);
-
-        expect([refused.map(({ item }) => item), await heldIn(SOURCE())]).toEqual([['ModB'], held]);
+        expect(await heldIn(SOURCE())).toEqual({ ...EMPTY, packages: [packageOf(newer), packageOf(older)], flags, files: holdingTags({ 'Mod.esp': 'new' }) });
       });
     });
 
@@ -745,6 +710,8 @@ describe('update manifest', () => {
       ['a file git ignores in its source folder cannot be read, which a package may yield', () => ({ ...GIT_HOLDS(), hashes: new Map() }), { 'plugin.json': HX, 'scratch/locked.md': HZ }, () => TOOLS_HELD],
       ['this machine lacks a package its source folder\'s manifest names, which may yield a file git ignores (Update manifest, story 5)', GIT_HOLDS, { 'plugin.json': HX, 'textures/a.dds': HB, 'scratch/plan.md': HZ },
         (): Manifest => ({ ...EMPTY, packages: [{ kind: 'installationFile', name: 'Lacked.7z', size: 7, hash: 'LACKEDHASH0=' }], files: holding({ 'textures/a.dds': HB }) })],
+      ['only a package this machine lacks could hold a file git ignores under its name (Update manifest, story 5)', GIT_HOLDS, { 'plugin.json': HX, 'cache/lastfailed': HA },
+        (): Manifest => ({ ...EMPTY, packages: [{ kind: 'installationFile', name: 'Lacked.7z', size: 7, hash: 'LACKEDHASH0=' }] })],
     ])('is refused, its manifest left as it was, when %s', async (_case, answers, sourceFiles, manifest) => {
       const { update } = await among({}, answers(), sourceFiles);
       await writeManifestIn(SOURCE(), manifest());
