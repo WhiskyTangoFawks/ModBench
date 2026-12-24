@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import type { Instance } from '../instanceLoader/instance';
 import type { ModSyncRun } from '../modCommands/modCommands';
-import { whenNoChangeIsRunning } from '../drivingLib/writingGesture';
+import { repairWhenNoChangeIsRunning } from '../drivingLib/writingGesture';
 import { createModSync, type Sync, type SyncChannel } from '../drivingLib/syncFailureReport';
 
 export interface ModSyncOn {
@@ -19,9 +19,9 @@ interface ModSyncDeps {
 // disk, so the sync writes nothing and the loop stops; a sync that wrote unconditionally never would.
 export function modSyncOn({ instance, syncMods, channel }: ModSyncDeps): ModSyncOn {
   const modSync = createModSync(syncMods, channel, instance.value.managerNames.modOrderFile);
-  const onChange = whenNoChangeIsRunning(async () => { await modSync.run(); });
+  const onChange = repairWhenNoChangeIsRunning(async () => { await modSync.run(); });
   // Recovery is not gated (ADR-0003).
-  const onFailure = whenNoChangeIsRunning(async () => { if (modSync.message() !== undefined) await modSync.run(); });
+  const onFailure = repairWhenNoChangeIsRunning(async () => { if (modSync.message() !== undefined) await modSync.run(); });
   const subscriptions = [
     instance.subscribe(onChange.run, { mods: true, modFolders: true }),
     instance.subscribe(onFailure.run),
