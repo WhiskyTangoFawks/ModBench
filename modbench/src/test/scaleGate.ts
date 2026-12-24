@@ -406,7 +406,7 @@ export async function costOf(mods: number, gesture: Gesture): Promise<Cost & {
       deploy: notAsked, purge: notAsked, moveToOverwrite: notAsked,
       unmanaged: () => { told.deployProblems++; return Promise.resolve({ applied: true, folder: join(root, 'Game', 'Data'), unmanaged: [] }); },
     },
-    instance, reporterFor: () => recordingReporter(),
+    instance, pluginSyncFailure: () => undefined, reporterFor: () => recordingReporter(),
   });
   writesToldTo(instance);
   diskCheckedBy(ambientWrites);

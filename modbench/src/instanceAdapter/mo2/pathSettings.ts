@@ -2,23 +2,28 @@
 // it (settings.cpp:1667-1736), `%BASE_DIR%` included, even outside the instance.
 
 import { isAbsolute, join } from 'node:path';
-import { pathSettingKey, readPathSetting, type PathSetting } from './codecs/modOrganizerIni';
+import { pathSettingKey, readPathSettings, type PathSetting } from './codecs/modOrganizerIni';
 import { byFolder, defaultFolderName, defaultFolders, type Mo2Folder } from './layout';
 import { normalizeGamePath, winePrefixDetectorFor } from '../gameFolder/gameFolderResolver';
 import { existsByStamp } from '../files';
 import type { Machine } from '../instanceAdapter';
 import { gameOfSettings } from './mo2Game';
 import { errorMessage } from '../../ports/errorMessage';
+import { lastBuilt } from '../../ports/lastBuilt';
 
 const BASE_DIR_VARIABLE = '%BASE_DIR%';
+
+// Where a mod's folder is asks this, so a read of every mod would otherwise parse the text once per mod (ADR-0029).
+const pathSettingsIn = lastBuilt(readPathSettings);
 
 interface Named { readonly path: string; readonly setting: PathSetting; readonly raw: string | undefined }
 
 // MO2's `PathSettings`: the folder's setting, else `%BASE_DIR%/` its default name, with `base_directory`, else the
 // instance root, for `%BASE_DIR%`. Undefined where neither is set.
 function namedIn(instanceRoot: string, iniText: string, folder: Mo2Folder): Named | undefined {
-  const own = readPathSetting(iniText, folder);
-  const base = readPathSetting(iniText, 'base');
+  const settings = pathSettingsIn(iniText);
+  const own = settings(folder);
+  const base = settings('base');
   if (own === undefined && base === undefined) return undefined;
   const path = (own ?? `${BASE_DIR_VARIABLE}/${defaultFolderName(folder)}`).replaceAll(BASE_DIR_VARIABLE, base ?? instanceRoot);
   return own === undefined ? { path, setting: 'base', raw: base } : { path, setting: folder, raw: own };

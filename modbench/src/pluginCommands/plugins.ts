@@ -206,15 +206,19 @@ async function askedManifests(adapter: InstanceAdapter): Promise<ManifestsRead> 
   };
 }
 
-type SyncDecision = PluginLinesDelta | { gameFolderNotFound: true };
+type SyncOutcome = PluginLinesDelta | { gameFolderNotFound: true };
+type SyncDecision = SyncOutcome | { waitsOnManifests: true };
 
-function decideSync(order: readonly PluginEntry[], provided: PluginsProvided, manifests: ManifestsRead, factsOf: PluginFactsOf, masterExtensions: readonly string[]): Decision<SyncDecision> {
+// `manifests` is undefined until they are read. They only ever keep a line that nothing on disk provides, so the read of every
+// mod's waits for such a line.
+function decideSync(order: readonly PluginEntry[], provided: PluginsProvided, manifests: ManifestsRead | undefined, factsOf: PluginFactsOf, masterExtensions: readonly string[]): Decision<SyncDecision> {
   // Without the Data folder's listing, a line for a Data plugin would be dropped. A game folder
   // not found is told once, as the instance's state (common.md, States, story 5).
   if (provided.kind === 'unresolved') return { changes: [], decided: { gameFolderNotFound: true } };
   if (provided.kind === 'unreadable') throw new Error(`the game's Data folder cannot be listed: ${provided.reason}`);
   if (provided.kind === 'noModFolders') throw new Error('there is no folder for mods');
-  const delta = pluginLinesDelta(order.map((e) => e.name), provided, manifests);
+  const delta = pluginLinesDelta(order.map((e) => e.name), provided, manifests ?? NOTHING_NAMED);
+  if (manifests === undefined && delta.dropped.length > 0) return { changes: [], decided: { waitsOnManifests: true } };
   const dropped = new Set(delta.dropped.map(pluginKey));
   const noLine = new Set(provided.loadedWithNoLine.map(pluginKey));
   const enabled = new Set(order.filter((e) => e.enabled).map((e) => pluginKey(e.name)));
@@ -235,16 +239,20 @@ function decideSync(order: readonly PluginEntry[], provided: PluginsProvided, ma
   };
 }
 
-const synced = (wrote: boolean, decided: SyncDecision): PluginSyncResult =>
+const synced = (wrote: boolean, decided: SyncOutcome): PluginSyncResult =>
   ('gameFolderNotFound' in decided ? { applied: false, toldAsInstanceState: true } : { applied: true, wrote, ...decided });
 
 // A sync reads the manifests it decides on through the adapters, never the Mod status box.
 async function syncPlugins(adapter: InstanceAdapter, masters: PluginMasters, activePlugins: ActivePlugins): Promise<PluginSyncResult> {
   const factsOf = await orderFactsFrom(masters, activePlugins);
   const masterExtensions = masterExtensionsOf(await adapter.gameRelease());
-  const manifests = await adapter.repositoryOnDisk() ? await askedManifests(adapter) : NOTHING_NAMED;
-  const decided = await changeDeciding(overProvided(adapter), (order, provided) => decideSync(order, provided, manifests, factsOf, masterExtensions));
-  return decided.applied ? synced(decided.wrote, decided.decided) : decided;
+  const syncOn = async (manifests: ManifestsRead | undefined): Promise<PluginSyncResult> => {
+    const change = await changeDeciding(overProvided(adapter), (order, provided) => decideSync(order, provided, manifests, factsOf, masterExtensions));
+    if (!change.applied) return change;
+    if ('waitsOnManifests' in change.decided) return syncOn(await askedManifests(adapter));
+    return synced(change.wrote, change.decided);
+  };
+  return syncOn(await adapter.repositoryOnDisk() ? undefined : NOTHING_NAMED);
 }
 
 /** Plugin sync over the active profile. */

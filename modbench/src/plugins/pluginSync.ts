@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { createPluginSync, type Sync, type SyncChannel } from '../drivingLib/syncFailureReport';
-import { refreshWritten, whenNoChangeIsRunning } from '../drivingLib/writingGesture';
+import { refreshWritten, repairWhenNoChangeIsRunning } from '../drivingLib/writingGesture';
 import type { Concerns, Instance, InstanceValue } from '../instanceLoader/instance';
 import { WrittenFiles } from '../instanceLoader/writtenFiles';
 import { isolatingWrites } from '../instanceLoader/ambientWrites';
@@ -23,7 +23,7 @@ export interface PluginSyncOn {
 }
 
 interface PluginSyncDeps {
-  instance: Pick<Instance, 'refresh'> & {
+  instance: Pick<Instance, 'told'> & {
     subscribe(subscriber: () => Promise<void>, concerns: Concerns<keyof typeof SYNC_READS>, readsFile: (path: string, value: Pick<InstanceValue, 'paths'>) => boolean): { dispose(): void };
   };
   syncPlugins: PluginSyncRun;
@@ -34,7 +34,7 @@ interface PluginSyncDeps {
 // disk, so the sync writes nothing and the loop stops; a sync that wrote unconditionally never would.
 export function pluginSyncOn({ instance, syncPlugins, channel }: PluginSyncDeps): PluginSyncOn {
   const pluginSync = createPluginSync(syncPlugins, channel);
-  const gated = whenNoChangeIsRunning(async () => {
+  const gated = repairWhenNoChangeIsRunning(async () => {
     const written = new WrittenFiles();
     const synced = await isolatingWrites(written, () => pluginSync.run());
     if (synced?.wrote) await refreshWritten(instance, written);

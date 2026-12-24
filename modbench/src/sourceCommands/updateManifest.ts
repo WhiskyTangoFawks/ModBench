@@ -152,16 +152,18 @@ function depotVersionUnheld(held: Manifest | undefined, game: GameHeld): string 
     : `its manifest names depot ${depot} at ${version}, which neither the Steam install nor a depot download on this machine is at, so no package this machine holds tells which of its files the game yields.`;
 }
 
-// instance-repository.md, The manifest, story 13: git ignores each file of a source folder it does not hold. A file it cannot
-// tell of stays, for the update to refuse.
-function mayBeYielded(
+// instance-repository.md, The manifest, story 13. A file that may or may not be a package's stays, for the update to refuse.
+// `sources` are the packages the manifest names and those that yield a file, by key.
+function yieldedAndSources(
   value: FolderValue, game: GameHeld | undefined, downloadedFiles: readonly DownloadedFile[], held: Manifest | undefined, keeps: (pkg: ManifestPackage) => boolean,
-): FolderValue {
-  if (namedInstallationFiles(held).some((name) => !downloadedFiles.some(({ package: pkg }) => pkg.name === name))) return value;
-  const yielded = filesAPackageYields(value, held?.ignore ?? [], [
-    { files: game?.files ?? [], kept: keeps({ kind: 'gameFolder' }) }, ...downloadedFiles.map(({ package: pkg, file }) => ({ files: file.entries, kept: keeps(pkg) })),
+): { readonly value: FolderValue; readonly sources: ReadonlySet<string> } {
+  const mayYield = (pkg: ManifestPackage, files: readonly HashedModFile[]) => ({ key: packageKey(pkg), files, kept: keeps(pkg) });
+  const yielded = filesAPackageYields(value, held ?? { files: new Map(), ignore: [] }, [
+    mayYield({ kind: 'gameFolder' }, game?.files ?? []), ...downloadedFiles.map(({ package: pkg, file }) => mayYield(pkg, file.entries)),
   ]);
-  return { ...value, files: new Map([...value.files].filter(([pathInFolder, { read }]) => read.kind === 'unreadable' || yielded.has(pathInFolder))) };
+  const sources = new Set([...held?.packages.map(packageKey) ?? [], ...[...yielded.packages].map(({ key }) => key)]);
+  if (namedInstallationFiles(held).some((name) => !downloadedFiles.some(({ package: pkg }) => pkg.name === name))) return { value, sources };
+  return { value: { ...value, files: new Map([...value.files].filter(([pathInFolder, { read }]) => read.kind === 'unreadable' || yielded.paths.has(pathInFolder))) }, sources };
 }
 
 // On a case-blind folder a manifest line names its file in whatever case the disk gives it.
@@ -225,10 +227,14 @@ async function updateMod(
 
   let hashed: Hashed;
   let keeps: (pkg: ManifestPackage) => boolean = () => false;
+  let sources: ReadonlySet<string> | undefined;
   try {
-    const value = await adapter.unheldFolderValue(mod.folder);
-    if (mod.isSourceFolder === true) keeps = await keepsNamed(adapter, mod.folder, held, downloadedFiles, mod.game);
-    hashed = hashedFilesOf(mod.isSourceFolder === true ? mayBeYielded(value, mod.game, downloadedFiles, held, keeps) : value, held?.ignore ?? []);
+    let value = await adapter.unheldFolderValue(mod.folder);
+    if (mod.isSourceFolder === true) {
+      keeps = await keepsNamed(adapter, mod.folder, held, downloadedFiles, mod.game);
+      ({ value, sources } = yieldedAndSources(value, mod.game, downloadedFiles, held, keeps));
+    }
+    hashed = hashedFilesOf(value, held?.ignore ?? []);
   } catch (err) {
     hashed = { unreadable: `a file could not be read: ${errorMessage(err)}` };
   }
@@ -246,8 +252,14 @@ async function updateMod(
   if ('cannotTell' in possible) return refusal(`${possible.cannotTell}.`);
   const copies = packageCopiesOf(held, files, possible, packageHolds);
   if ('unknown' in copies) return refusal(unaccounted(copies.unknown));
+  const flaggedCopies = new Set(copies.files.flatMap(({ path, hash }) => (held?.flags.has(path) ? [hash] : [])));
+  const isSource = (pkg: ManifestPackage, holds: readonly HashedModFile[]): boolean =>
+    sources === undefined || sources.has(packageKey(pkg)) || holds.some(({ hash }) => flaggedCopies.has(hash));
   const built = buildManifest(
-    { downloadedFiles, ...mod.game === undefined ? {} : { game: mod.game }, ...installationFile === undefined ? {} : { installationFile } },
+    {
+      downloadedFiles: downloadedFiles.filter(({ package: pkg, file }) => isSource(pkg, file.entries)),
+      ...mod.game === undefined || !isSource({ kind: 'gameFolder' }, mod.game.files) ? {} : { game: mod.game }, ...installationFile === undefined ? {} : { installationFile },
+    },
     copies.files, exclusionsOfFiles(hashed.exclude, files.map(({ path }) => path)), held);
   if (built.hiddenFiles.length > 0) {
     const named = (names: readonly string[]): string => names.map((name) => `'${name}'`).join(', ');

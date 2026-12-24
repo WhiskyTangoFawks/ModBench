@@ -46,29 +46,43 @@ describe('syncPlugins decides the lines plugins.txt converges on, from what the 
       modFiles: new Map([['Provider', { origin: 'Provider', folder: '/mods/Provider', files: provided.map((name) => fileIn('/mods/Provider', name)), folders: [], notes: [] }]]),
     }), { repositoryOnDisk: repository !== undefined });
     const asked: string[] = [];
-    const reading = { ...fake.adapter, modValue: (...args: Parameters<typeof fake.adapter.modValue>) => { asked.push(basename(args[0])); return fake.adapter.modValue(...args); } };
+    const located: string[] = [];
+    const reading = {
+      ...fake.adapter,
+      modFolderPath: (...args: Parameters<typeof fake.adapter.modFolderPath>) => { located.push(args[0]); return fake.adapter.modFolderPath(...args); },
+      modValue: (...args: Parameters<typeof fake.adapter.modValue>) => { asked.push(basename(args[0])); return fake.adapter.modValue(...args); },
+    };
     const result = await pluginSyncOver(reading, facts === undefined ? NOT_INDEXED : knowing(...facts), NO_ACTIVE)();
-    return { fake, result, asked };
+    return { fake, result, asked, located };
   };
   const handedChanges = (fake: ReturnType<typeof fakeInstanceAdapter>) =>
     fake.calls.flatMap((call) => (call.verb === 'changePluginOrderOverProvided' ? call.changes : []));
 
   it('keeps the line of a plugin an enabled mod\'s manifest names and its folder lacks', async () => {
-    const { fake, result } = await sync({
+    const { fake, result, asked } = await sync({
       order: ['Base.esp', 'Unrestored.esp', 'Gone.esp'], provided: ['Base.esp'],
       repository: { manifests: { Provider: [], Unrestored: naming('Unrestored.esp') } },
     });
 
     expect(result).toEqual({ applied: true, wrote: true, added: [], dropped: ['Gone.esp'] });
     expect(handedChanges(fake)).toEqual([{ kind: 'drop', plugin: 'Gone.esp' }]);
+    expect([...asked].sort()).toEqual(['Provider', 'Unrestored']);
+  });
+
+  it('reads no manifest while something on disk provides every line, and adds a line for a new plugin (common.md, A gesture that writes, story 4)', async () => {
+    const { result, located } = await sync({
+      order: ['Base.esp'], provided: ['Base.esp', 'New.esp'], repository: { manifests: { Provider: naming('Base.esp'), Unrestored: naming('Unrestored.esp') } },
+    });
+
+    expect([result, located]).toEqual([{ applied: true, wrote: true, added: ['New.esp'], dropped: [] }, []]);
   });
 
   it('adds no line for a plugin a manifest names with none, nor for a file named below the folder\'s root', async () => {
     const { result } = await sync({
-      order: ['Base.esp'], provided: ['Base.esp'], repository: { manifests: { Unrestored: naming('Unrestored.esp', 'optional/Nested.esp') } },
+      order: ['Base.esp', 'Gone.esp'], provided: ['Base.esp'], repository: { manifests: { Unrestored: naming('Unrestored.esp', 'optional/Nested.esp') } },
     });
 
-    expect(result).toEqual({ applied: true, wrote: false, added: [], dropped: [] });
+    expect(result).toEqual({ applied: true, wrote: true, added: [], dropped: ['Gone.esp'] });
   });
 
   it('lands a rename and its rename back with one line per plugin, the manifest naming the original throughout', async () => {

@@ -1,4 +1,4 @@
-import { GENERAL_SECTION, iniNameAt, readIniValue, setIniByteArray } from './qSettingsIni';
+import { GENERAL_SECTION, iniNameAt, readIniSection, readIniValue, setIniByteArray } from './qSettingsIni';
 
 /** MO2's settings file, at the instance root. */
 export const SETTINGS_FILE_NAME = 'ModOrganizer.ini';
@@ -33,10 +33,11 @@ export type PathSetting = keyof typeof PATH_SETTING_KEYS;
 
 export const pathSettingKey = (setting: PathSetting): string => PATH_SETTING_KEYS[setting];
 
-/** `[Settings]`'s value of `setting`, undefined when unset or empty — MO2's own default then
+/** `[Settings]`'s value of each path setting, undefined when unset or empty — MO2's own default then
  *  applies either way: its own UI removes the key rather than write an empty value. */
-export function readPathSetting(text: string, setting: PathSetting): string | undefined {
-  return readIniValue(text, 'Settings', PATH_SETTING_KEYS[setting]) || undefined;
+export function readPathSettings(text: string): (setting: PathSetting) => string | undefined {
+  const values = readIniSection(text, 'Settings');
+  return (setting) => values.get(PATH_SETTING_KEYS[setting]) || undefined;
 }
 
 export function setSelectedProfileInText(text: string, profile: string): string {

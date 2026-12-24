@@ -11,7 +11,7 @@ import { instanceOver } from '../../test/support/instanceOver';
 import type { DeployCommands } from '../../instanceCommands/deploy';
 import { settled } from '../../test/support/eventually';
 import { DiagnosticSeverity, uriParse } from '../../test/support/vscodeMock';
-import { collections } from './toolboxCommandsVscode';
+import { collections, handlers } from './toolboxCommandsVscode';
 import { value, NOTHING_DEPLOYED, subscribers, inDeployed, deployAnswering, inDeployTests } from './deployScene';
 
 inDeployTests();
@@ -24,7 +24,7 @@ describe('the problems on the files the deployment folder holds that deploy does
     const instance = instanceOver(fakeInstanceAdapter(readingFixture()).adapter);
     const unmanaged = vi.fn<DeployCommands['unmanaged']>(() => Promise.resolve({ applied: true, folder: '/deployed', unmanaged: [] }));
     const { reporterFor } = tagRecordingReporterFor();
-    registerDeployCommands({ commands: { deploy: vi.fn(), purge: vi.fn(), moveToOverwrite: vi.fn(), unmanaged }, instance, reporterFor });
+    registerDeployCommands({ commands: { deploy: vi.fn(), purge: vi.fn(), moveToOverwrite: vi.fn(), unmanaged }, instance, pluginSyncFailure: () => undefined, reporterFor });
 
     await instance.refresh();
     await instance.refresh(['/instance/profiles/Default/modlist.txt']);
@@ -33,6 +33,26 @@ describe('the problems on the files the deployment folder holds that deploy does
 
     instance.dispose();
     expect(unmanaged).toHaveBeenCalledTimes(3);
+  });
+
+  it('are read again once for a deploy, after it, though its check of the disk asked first', async () => {
+    const instance = instanceOver(fakeInstanceAdapter(readingFixture()).adapter);
+    const steps: string[] = [];
+    const { reporterFor } = tagRecordingReporterFor();
+    registerDeployCommands({
+      commands: {
+        deploy: () => { steps.push('deploy'); return Promise.resolve(NOTHING_DEPLOYED); }, purge: vi.fn(), moveToOverwrite: vi.fn(),
+        unmanaged: () => { steps.push('read'); return Promise.resolve({ applied: true, folder: '/deployed', unmanaged: [] }); },
+      },
+      instance, pluginSyncFailure: () => undefined, reporterFor,
+    });
+    await instance.refresh();
+    steps.length = 0;
+
+    await present(handlers.get('modbench.instance.deploy'), 'the deploy handler')();
+
+    instance.dispose();
+    expect(steps).toEqual(['deploy', 'read']);
   });
 
   it('are one on each file after a deploy, naming the file it left out at a path', async () => {
@@ -82,7 +102,7 @@ describe('the problems on the files the deployment folder holds that deploy does
       { ...NOTHING_DEPLOYED, leftOut: [{ path: 'a.ini', winner: '/m/A/a.ini' }] }, { unmanagedNow: ['a.ini'] },
     );
     await run();
-    commands.deploy.mockResolvedValueOnce({ applied: false, refusal: 'The instance has not been read.' });
+    commands.deploy.mockResolvedValueOnce({ applied: false, refusal: 'The deployment folder /deployed does not exist.' });
 
     await run();
 

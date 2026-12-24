@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { errorMessage } from '../ports/errorMessage';
 import type { Instance } from '../instanceLoader/instance';
 import { WrittenFiles } from '../instanceLoader/writtenFiles';
@@ -8,61 +9,113 @@ import type { Reporter } from '../ports/reporter';
 
 export type RecordWrite = (command: () => Promise<void>) => Promise<void>;
 
-let changesRunning = 0;
+type Task = () => Promise<void>;
 
 interface Waiting {
-  readonly task: () => Promise<void>;
+  readonly task: Task;
 }
 
-const waitingForChanges = new Set<Waiting>();
+const repairsWaiting = new Set<Waiting>();
+const readsWaiting = new Set<Waiting>();
 
-/** `run` runs `task` once no change is running, judging the whole change: a repair of the disk, or a read the Problems
- *  panel waits on. The caller does not wait, since the change's own read waits on its subscribers. */
-export function whenNoChangeIsRunning(task: () => Promise<void>): { run: () => Promise<void>; dispose: () => void } {
+interface Change {
+  /** False once its work and its read back have ended, and it only waits for the repairs. */
+  writing: boolean;
+}
+
+// Each change that has not returned.
+const changes = new Set<Change>();
+
+// The change whose work this runs in.
+const changeAround = new AsyncLocalStorage<Change>();
+
+// Every repair under way, whether a change or a value another program landed asked for it.
+const repairs = new Set<Promise<void>>();
+
+/** Whether a change still writes, rather than waits for the repairs. */
+export const aChangeIsHalfway = (): boolean => [...changes].some(({ writing }) => writing);
+
+export const aChangeIsRunning = (): boolean => changes.size > 0;
+
+function startRepair(task: Task): Promise<void> {
+  const run = task();
+  const ended = run.catch(() => undefined).then(() => { repairs.delete(ended); });
+  repairs.add(ended);
+  return run;
+}
+
+// The change that starts once no other writes and no repair is under way. One write runs at a time, so one waits.
+let changeWaiting: (() => void) | undefined;
+
+const waitingIn = (waiters: Set<Waiting>, start: (task: Task) => Promise<void> = (task) => task()) => (task: Task): { run: Task; dispose: () => void } => {
   const waiting: Waiting = { task };
   return {
     run: () => {
-      if (changesRunning === 0) return task();
-      waitingForChanges.add(waiting);
+      if (!aChangeIsRunning()) return start(task);
+      waiters.add(waiting);
       return Promise.resolve();
     },
-    dispose: () => { waitingForChanges.delete(waiting); },
+    dispose: () => { waiters.delete(waiting); },
   };
+};
+
+/** `run` runs `task`, a read such as the Problems panel's, once no change is running, judging the whole change. Neither the
+ *  caller nor the change waits for it. */
+export const whenNoChangeIsRunning = waitingIn(readsWaiting);
+
+/** `run` runs `task`, a repair of the disk, once no change is running, and the last change to end waits for it. The caller
+ *  does not wait, since the change's own read waits on its subscribers. */
+export const repairWhenNoChangeIsRunning = waitingIn(repairsWaiting, startRepair);
+
+function release(waiters: Set<Waiting>, start: (task: Task) => Promise<void>): void {
+  const released = [...waiters];
+  waiters.clear();
+  for (const { task } of released) {
+    void start(async () => {
+      try {
+        await task();
+      } catch (err) {
+        surface?.reporter.report('error', errorMessage(err));
+      }
+    });
+  }
 }
 
-export const aChangeIsRunning = (): boolean => changesRunning > 0;
-
-async function releaseWaiting(): Promise<void> {
-  const released = [...waitingForChanges];
-  waitingForChanges.clear();
-  await Promise.all(released.map(async ({ task }) => {
-    try {
-      await task();
-    } catch (err) {
-      surface?.reporter.report('error', errorMessage(err));
-    }
-  }));
+// A repair's write can ask for the next one. While another change writes, the repairs left are that one's to wait for.
+async function endAfterRepairs(change: Change): Promise<void> {
+  change.writing = false;
+  while (!aChangeIsHalfway() && repairs.size + repairsWaiting.size > 0) {
+    if (repairs.size === 0) release(repairsWaiting, startRepair);
+    await Promise.all(repairs);
+  }
+  if (!aChangeIsHalfway()) {
+    const start = changeWaiting;
+    changeWaiting = undefined;
+    start?.();
+  }
+  changes.delete(change);
+  if (!aChangeIsRunning()) release(readsWaiting, (task) => task());
 }
 
-/** Runs `work`, whose writes each hand the loader what they wrote as they write it (ADR-0029, Consequences, bullet 1). Once
- *  the outermost change ends, it reads back what they named but could not hand, and waits for their subscribers. */
+/** Runs `work`, then, inside no other change, reads back what its writes named but could not hand (ADR-0029, Consequences,
+ *  bullet 1). While no other writes, it then waits for the repairs (bullet 6). */
 export async function handingOneChange<T>(instance: Pick<Instance, 'refresh'>, work: (written: WrittenFiles) => Promise<T>): Promise<T> {
   const written = new WrittenFiles();
-  changesRunning++;
-  const outermost = changesRunning === 1;
+  const inside = changeAround.getStore()?.writing === true;
+  const change: Change = { writing: true };
+  changes.add(change);
   try {
     let answer: T;
     try {
-      answer = await collectingWrites(written, () => work(written));
+      answer = await changeAround.run(change, () => collectingWrites(written, () => work(written)));
     } catch (err) {
-      if (outermost) await readBack(instance, written).catch(() => undefined);
+      if (!inside) await readBack(instance, written).catch(() => undefined);
       throw err;
     }
-    if (outermost) await readBack(instance, written);
+    if (!inside) await readBack(instance, written);
     return answer;
   } finally {
-    changesRunning--;
-    if (changesRunning === 0) void releaseWaiting();
+    await endAfterRepairs(change);
   }
 }
 
@@ -74,28 +127,47 @@ async function readBack(instance: Pick<Instance, 'refresh'>, written: WrittenFil
   await written.subscribed();
 }
 
-/** Runs `command` under the view's progress, which a command that waits on a person closes through the `Progress` it is given. */
-export async function runUnderProgress<T>(
-  viewId: string, instance: Pick<Instance, 'refresh'>, command: (progress: Progress, written: WrittenFiles) => Promise<T>,
-): Promise<T> {
+async function underProgress<T>(viewId: string, work: (progress: Progress) => Promise<T>): Promise<T> {
   const progress = pausableProgress(viewId);
-  const handedBefore = readModel?.handed();
   progress.working();
   try {
-    try {
-      return await handingOneChange(instance, (written) => command(progress, written));
-    } finally {
-      progress.working();
-      if (readModel !== undefined && readModel.handed() !== handedBefore) await readModel.taken();
-    }
+    return await work(progress);
   } finally {
     await progress.done();
   }
 }
 
-/** A write that told the Instance loader of each file shows nothing more. */
-export async function refreshWritten(instance: Pick<Instance, 'refresh'>, written: WrittenFiles): Promise<void> {
-  if (written.named?.length !== 0) await instance.refresh(written.named);
+/** Runs `command` under the view's progress, which a command that waits on a person closes through the `Progress` it is given. */
+export const runUnderProgress = <T>(
+  viewId: string, instance: Pick<Instance, 'refresh'>, command: (progress: Progress, written: WrittenFiles) => Promise<T>,
+): Promise<T> => underProgress(viewId, async (progress) => {
+  const handedBefore = readModel?.handed();
+  try {
+    return await handingOneChange(instance, (written) => command(progress, written));
+  } finally {
+    progress.working();
+    if (readModel !== undefined && readModel.handed() !== handedBefore) await readModel.taken();
+  }
+});
+
+// Reads that end once the value holds them, whatever its subscribers still do. A failed one is the loader's to tell.
+const landingOnly = (instance: Pick<Instance, 'told'>): Pick<Instance, 'refresh'> => ({
+  refresh: async (wrote) => { await instance.told(wrote).catch(() => undefined); },
+});
+
+/** `command` starts once no other change writes and no repair is under way, however long that takes. Of the subscribers of the
+ *  check and of its own read back it waits for the repairs alone (ADR-0029, Consequences, bullet 6). */
+export const runOnceDiskChecked = <T>(viewId: string, instance: Pick<Instance, 'told'>, command: () => Promise<T>): Promise<T> =>
+  underProgress(viewId, async () => {
+    const landing = landingOnly(instance);
+    const answer = new Promise<T>((resolve) => { changeWaiting = () => { resolve(handingOneChange(landing, command)); }; });
+    await handingOneChange(landing, (written) => { written.leaveUnnamed(); return Promise.resolve(); });
+    return answer;
+  });
+
+/** Settles once the value holds what a repair wrote. A write that told the Instance loader of each file shows nothing more. */
+export async function refreshWritten(instance: Pick<Instance, 'told'>, written: WrittenFiles): Promise<void> {
+  if (written.named?.length !== 0) await landingOnly(instance).refresh(written.named);
 }
 
 interface ManagerSurface {

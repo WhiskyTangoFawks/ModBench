@@ -3,7 +3,8 @@ import { createProblemsCollection } from '../drivingLib/problemsCollection';
 import type { Instance } from '../instanceLoader/instance';
 import type { DeployCommands, DeployResult, PurgeResult } from '../instanceCommands/deploy';
 import { AgentCall, registerWritingCommand, answeredToAgent, deployedPathsOf, isAgentCall, reportPartial, type GestureResult, type NoItemsResult, type PartialFailure } from '../drivingLib/agentGesture';
-import { runWritingGesture } from '../drivingLib/writingGesture';
+import { holdingTheWrite, runOnceDiskChecked, runWritingGesture, whenNoChangeIsRunning } from '../drivingLib/writingGesture';
+import type { SyncMessage } from '../drivingLib/syncFailureReport';
 import type { Reporter } from '../ports/reporter';
 import { deployFailures, deployWarnings } from './deployProblems';
 import { MOVE_TO_OVERWRITE, unmanagedProblems } from './unmanagedProblems';
@@ -13,11 +14,12 @@ import { isInside } from '../ports/pathInside';
 
 interface DeployGestureDeps {
   commands: Pick<DeployCommands, 'deploy' | 'purge' | 'moveToOverwrite' | 'unmanaged'>;
-  instance: Pick<Instance, 'landed' | 'sequence' | 'refresh' | 'subscribe'>;
+  instance: Pick<Instance, 'value' | 'readFailure' | 'refresh' | 'told' | 'subscribe'>;
+  pluginSyncFailure: SyncMessage['message'];
   reporterFor: (tag: string) => Reporter;
 }
 
-export function registerDeployCommands({ commands, instance, reporterFor }: DeployGestureDeps): vscode.Disposable[] {
+export function registerDeployCommands({ commands, instance, pluginSyncFailure, reporterFor }: DeployGestureDeps): vscode.Disposable[] {
   const reporter = reporterFor('deploy');
   const collection = createProblemsCollection('modbench-deployment-unmanaged');
   const problems = unmanagedProblems(collection);
@@ -29,14 +31,24 @@ export function registerDeployCommands({ commands, instance, reporterFor }: Depl
     if (held.applied) problems.publish(held.unmanaged, leftOut);
     else collection.clear();
   };
+  // Held while a gesture writes, since a deploy waits for a read of the deployment folder asked before it.
+  const asked = whenNoChangeIsRunning(publishProblems);
   // No watch follows the deployment folder, so a check of the disk reads again what the user changed there by hand. Where it
   // is the game folder, a change the watch names there is read again too (ADR-0029).
   const inDeploymentFolder = (path: string): boolean => deploymentFolder !== undefined && isInside(path, deploymentFolder, process.platform);
-  const subscription = instance.subscribe(() => { void publishProblems(); }, {}, inDeploymentFolder);
+  const subscription = instance.subscribe(() => { void asked.run(); }, {}, inDeploymentFolder);
+  // A failed read refuses, since the value may be older than the disk. The read that lands after one reads again what it was
+  // for, so the value then holds what the check was to find.
+  const deployed = (): Promise<DeployResult> => {
+    const { readFailure, value: { files, plugins, gameName } } = instance;
+    const refusal = readFailure === undefined ? pluginSyncFailure() : `The instance could not be read: ${readFailure}`;
+    return refusal === undefined ? commands.deploy({ files, plugins, gameName }) : Promise.resolve({ applied: false, refusal });
+  };
   const deploy = async (reportsItself: boolean): Promise<DeployResult> => {
-    const { files, plugins, gameName } = await instance.landed();
-    const result = await commands.deploy(instance.sequence === 0 ? undefined : { files, plugins, gameName });
+    const result = await deployed();
     leftOut = result.applied ? result.leftOut : [];
+    // This read answers the one its check of the disk asked for.
+    asked.dispose();
     await publishProblems();
     if (reportsItself) return result;
     if (!result.applied) {
@@ -66,11 +78,12 @@ export function registerDeployCommands({ commands, instance, reporterFor }: Depl
   // the instance value reads its Data folder.
   return [
     registerDeployTask(reporter),
-    registerWritingCommand('modbench.instance.deploy', (called?: unknown) => runWritingGesture('modbench.instance.deploy', TOOLBOX_VIEW, instance, () => deploy(called instanceof AgentCall))),
+    registerWritingCommand('modbench.instance.deploy', (called?: unknown) => holdingTheWrite('modbench.instance.deploy', () => runOnceDiskChecked(TOOLBOX_VIEW, instance, () => deploy(called instanceof AgentCall)))),
     registerWritingCommand('modbench.instance.purge', (called?: unknown) => runWritingGesture('modbench.instance.purge', TOOLBOX_VIEW, instance, () => purge(called))),
     registerMoveToOverwriteCommand({ commands, instance, reporter }, publishProblems),
     collection,
     subscription,
+    asked,
   ];
 }
 
@@ -104,7 +117,7 @@ function pathsOf(called: unknown): readonly string[] | undefined {
   return Array.isArray(called) && called.every((path) => typeof path === 'string') ? called : undefined;
 }
 
-function registerMoveToOverwriteCommand({ commands, instance, reporter }: Omit<DeployGestureDeps, 'reporterFor'> & { reporter: Reporter }, publishProblems: () => Promise<void>): vscode.Disposable {
+function registerMoveToOverwriteCommand({ commands, instance, reporter }: Pick<DeployGestureDeps, 'commands' | 'instance'> & { reporter: Reporter }, publishProblems: () => Promise<void>): vscode.Disposable {
   const move = async (called: unknown): Promise<GestureResult<string> | undefined> => {
     const result = await commands.moveToOverwrite(pathsOf(called));
     await publishProblems();
