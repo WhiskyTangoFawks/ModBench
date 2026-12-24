@@ -578,6 +578,17 @@ describe('restore from manifest', () => {
           .toEqual(trashed());
       });
 
+      it.each<[string, Manifest, InstanceAnswers]>([
+        ['an installation file', fromTheZip({}), {}],
+        ['the game', { ...EMPTY, packages: [{ kind: 'gameFolder' }] }, gameHolds('Data/a.nif', HA)],
+      ])('leaves alone a file no line names in its source folder whose bytes %s holds only under another name (The manifest, story 13)', async (_package, manifest, answers) => {
+        const { restore, fake } = await sourceMod(answers, [], { manifest, files: { 'cache/lastfailed': HA }, heldByGit: [] });
+
+        const { refused } = await restore(['ModA']);
+
+        expect([refused, writes(fake.calls).filter((call) => 'folder' in call && call.folder === source())]).toEqual([[], []]);
+      });
+
       type Arranged = Awaited<ReturnType<typeof sourceMod>>;
 
       it.each([

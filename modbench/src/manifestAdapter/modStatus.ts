@@ -137,13 +137,33 @@ export interface YieldingPackage {
   readonly kept: boolean;
 }
 
-/** The paths of a mod source's `folder` a package yields by its bytes or at its path (The manifest, story 13): one its
- *  manifest keeps, the game included, or one holding the bytes of a file `ignore` leaves in. */
-export function filesAPackageYields(folder: Pick<FolderValue, 'files'>, ignore: readonly string[], packages: readonly YieldingPackage[]): ReadonlySet<string> {
-  const held = new Set([...folder.files.values()].flatMap(({ path, read }) => (read.kind === 'read' && !isUnderAny(ignore, path) ? [read.answer.hash] : [])));
-  const { hashes, paths } = byBytesAndPath(packages.filter(({ files, kept }) => kept || files.some(({ hash }) => held.has(hash))).flatMap(({ files }) => files));
-  return new Set([...folder.files].flatMap(([pathInFolder, { path, read }]) =>
-    (paths.has(folded(path)) || (read.kind === 'read' && hashes.has(read.answer.hash)) ? [pathInFolder] : [])));
+const hashAndName = ({ path, hash }: { readonly path: string; readonly hash?: string }): string => `${hash}/${folded(path.slice(path.lastIndexOf('/') + 1))}`;
+
+/** The files of a mod source's `folder` a package yields (The manifest, story 13), less those `manifest` ignores, by their paths
+ *  in the folder, and the packages that may yield them. An installer may rename a file, so one the manifest lists needs only its
+ *  bytes in a package, or a clone would lose it (The manifest, story 5). */
+export function filesAPackageYields<P extends YieldingPackage>(
+  folder: Pick<FolderValue, 'files' | 'ignoresCase'>, manifest: Pick<Manifest, 'files' | 'ignore'>, packages: readonly P[],
+): { readonly paths: ReadonlySet<string>; readonly packages: ReadonlySet<P> } {
+  const files = [...folder.files].flatMap(([pathInFolder, { path, read }]) =>
+    (isUnderAny(manifest.ignore, path) ? [] : [{ pathInFolder, path, hash: read.kind === 'read' ? read.answer.hash : undefined }]));
+  const names = new Set(files.map(hashAndName));
+  const yielding = packages.filter((pkg) => pkg.kept || pkg.files.some((file) => names.has(hashAndName(file))));
+  const held = yielding.flatMap((pkg) => pkg.files);
+  const heldPaths = new Set(held.map(({ path }) => folded(path)));
+  const heldNames = new Set(held.map(hashAndName));
+  const isYielded = (file: typeof files[number]): boolean => heldPaths.has(folded(file.path)) || heldNames.has(hashAndName(file));
+
+  const inCase = (path: string): string => (folder.ignoresCase ? folded(path) : path);
+  const lines = new Set([...manifest.files.keys()].map(inCase));
+  const listed = files.filter((file) => !isYielded(file) && lines.has(inCase(file.path)));
+  const listedHashes = new Set(listed.map(({ hash }) => hash));
+  const holdingListed = packages.filter((pkg) => pkg.files.some(({ hash }) => listedHashes.has(hash)));
+  const heldHashes = new Set<string | undefined>(holdingListed.flatMap((pkg) => pkg.files.map(({ hash }) => hash)));
+  return {
+    paths: new Set([...files.filter(isYielded), ...listed.filter(({ hash }) => heldHashes.has(hash))].map(({ pathInFolder }) => pathInFolder)),
+    packages: new Set([...yielding, ...holdingListed]),
+  };
 }
 
 const byBytesAndPath = (packageFiles: readonly HashedPath[]): { readonly hashes: ReadonlySet<string>; readonly paths: ReadonlySet<string> } =>
