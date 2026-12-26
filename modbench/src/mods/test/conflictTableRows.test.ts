@@ -101,3 +101,37 @@ describe('the conflict table over archived copies', () => {
     expect(table.kind === 'table' && shape(table.rows)).toEqual([{ file: 'a.dds', cells: [true, true] }]);
   });
 });
+
+describe('the conflict table\'s folders over case variants', () => {
+  it('has one folder row for a folder that mods spell with different case, holding the files of every spelling', async () => {
+    const value = await indexedValueOf([mod('Other'), mod('Opened')], {
+      Other: { files: [file('Other', 'Interface/a.swf'), file('Other', 'interface/b.swf')] },
+      Opened: { files: [file('Opened', 'interface/a.swf'), file('Opened', 'interface/b.swf')] },
+    });
+
+    const table = await tableOf(value, 'Opened');
+
+    expect(table.kind === 'table' && shape(table.rows)).toEqual([
+      { folder: 'interface', rows: [{ file: 'Interface/a.swf', cells: [true, true] }, { file: 'interface/b.swf', cells: [true, true] }] },
+    ]);
+  });
+
+  it('keeps a folder row\'s path when the spelling of its first file changes', async () => {
+    const before = await indexedValueOf([mod('Other'), mod('Opened')], {
+      Other: { files: [file('Other', 'Interface/a.swf'), file('Other', 'Interface/b.swf')] },
+      Opened: { files: [file('Opened', 'interface/a.swf'), file('Opened', 'interface/b.swf')] },
+    });
+    const after = await indexedValueOf([mod('Other'), mod('Opened')], {
+      Other: { files: [file('Other', 'interface/a.swf'), file('Other', 'Interface/b.swf')] },
+      Opened: { files: [file('Opened', 'interface/a.swf'), file('Opened', 'interface/b.swf')] },
+    });
+
+    const pathsOf = async (value: typeof before) => {
+      const table = await tableOf(value, 'Opened');
+      return table.kind === 'table' ? table.rows.map((row) => row.path) : [];
+    };
+
+    expect(await pathsOf(before)).toEqual(['interface']);
+    expect(await pathsOf(after)).toEqual(['interface']);
+  });
+});
