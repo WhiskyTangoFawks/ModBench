@@ -21,14 +21,14 @@ Go to Definition is an entry point to the symbol's `go to`, and on a record to `
 
 A hover says what the symbol's row's tooltip says, and with no row or no tooltip, its name. A record's hover shows `EditorID [FormKey]`, the record type, and the plugin whose copy wins ([xedit.md](../out-of-scope/xedit.md), divergence 10).
 
-Every answer for a record reads the active plugins and every plugin with plugin source (ADR-0012). Go to Symbol in Workspace and completion find a record by its EditorID as well as its FormKey. A field holds a reference only where it is in use: a condition parameter its function does not use holds none ([xedit.md](../out-of-scope/xedit.md), divergence 13). A child record's references are its own. Rename Symbol on a record's FormKey or EditorID is `edit field` on it.
+Every answer for a record or a plugin reads the active plugins and every plugin with plugin source (ADR-0012). Go to Symbol in Workspace and completion find a record by its EditorID as well as its FormKey. A field holds a reference only where it is in use: a condition parameter its function does not use holds none ([xedit.md](../out-of-scope/xedit.md), divergence 13). A child record's references are its own. Rename Symbol on a record's FormKey or EditorID is `edit field` on it.
 
 ## The features
 
 As a user, I want:
 
 1. Go to Definition on a symbol's name, wherever a file names it, as The symbols says.
-2. Find All References on a symbol to list each place a file names it.
+2. Find All References on a symbol to list each place a file names it. A FormKey is a reference to its record, not to its plugin. Cites: Usable first
 3. A hover on a symbol's name, as The symbols says.
 4. Go to Symbol in Workspace to find any symbol by its name.
 5. Completion, where a file names a symbol, to offer the symbols of that kind.
@@ -36,9 +36,12 @@ As a user, I want:
 7. A rename that a reference cannot follow, such as in a plugin with no plugin source, to land, with a warning that names each reference left behind. Cites: ADR-0028; common.md, Reporting
 8. A reference that names nothing to be a problem. Cites: Never silently wrong; common.md, Reporting
 9. A rename from the Explorer to land even where its rename gesture would refuse the name, with a warning that says why, since VS Code has already renamed the file. Cites: VS Code; Never silently wrong
-10. A reference in a plugin with no plugin source to sit at the record that holds it, and a master at the Plugin Header record of the plugin that lists it.
+10. A reference in a plugin with no plugin source to sit at the record that holds it, and a master at the Plugin Header record of each plugin that lists it, with plugin source or without.
 11. `go to` and `referenced by` from the palette, with no symbol in focus, to ask for one as Go to Symbol in Workspace finds it. Cites: commands.md, The entry point supplies what it knows
 12. Referenced By on a file that is no symbol to refuse, saying why. Cites: commands.md, Refuse, do not repair
+13. A rename of a plugin to carry each FormKey that names it, though a FormKey is no reference to it. Cites: ADR-0028
+14. Referenced By on a plugin to show first one row for each plugin that lists it as a master, in plugin order, with its mod and nothing beneath. Each other file in the list follows as one collapsed row, with its places beneath. Cites: Usable first; ADR-0012; editor-referenced-by.md, The tree
+15. A click on a plugin's row in that list to open its Plugin Header record.
 
 ## Menus and keys
 
