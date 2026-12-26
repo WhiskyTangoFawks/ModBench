@@ -40,8 +40,9 @@ As a user, I want:
 11. `go to` and `referenced by` from the palette, with no symbol in focus, to ask for one as Go to Symbol in Workspace finds it. Cites: commands.md, The entry point supplies what it knows
 12. Referenced By on a file that is no symbol to refuse, saying why. Cites: commands.md, Refuse, do not repair
 13. A rename of a plugin to carry each FormKey that names it, though a FormKey is no reference to it. Cites: ADR-0028
-14. Referenced By on a plugin to show first one row for each plugin that lists it as a master, in plugin order, with its mod and nothing beneath. Each other file in the list follows as one collapsed row, with its places beneath. Cites: Usable first; ADR-0012; editor-referenced-by.md, The tree
+14. Referenced By on a plugin to show, above its files, one row for each plugin that lists it as a master, in plugin order, with its mod and nothing beneath. Cites: Usable first; ADR-0012
 15. A click on a plugin's row in that list to open its Plugin Header record.
+16. Referenced By on any symbol but a record to show one collapsed row for each file in the list, with its places beneath. Cites: Usable first; editor-referenced-by.md, The tree
 
 ## Menus and keys
 
