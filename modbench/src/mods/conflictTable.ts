@@ -67,10 +67,23 @@ function winningRank(value: Pick<InstanceValue, 'mods'>, origin: FileOrigin): nu
 
 type FileRow = Extract<ConflictRow, { kind: 'file' }>;
 
+// The game reads folders that differ only by case as one, so they are one row, under the spelling
+// the first of their files shows.
+function foldedFolders(below: ReadonlyMap<string, StackedFile[]>): [string, StackedFile[]][] {
+  const merged = new Map<string, [string, StackedFile[]]>();
+  for (const [name, under] of below) {
+    const folded = name.toLowerCase();
+    const seen = merged.get(folded);
+    if (seen === undefined) merged.set(folded, [name, [...under]]);
+    else seen[1].push(...under);
+  }
+  return [...merged.values()];
+}
+
 function rowsIn(files: readonly StackedFile[], prefix: string, fileRow: (file: StackedFile, name: string) => FileRow): ConflictRow[] {
   const { here, below } = byLevel(files, prefix);
   return [
-    ...[...below].sort(byName).map(([name, under]): ConflictRow => {
+    ...foldedFolders(below).sort(([a], [b]) => byName([a, undefined], [b, undefined])).map(([name, under]): ConflictRow => {
       const rows = rowsIn(under, `${prefix}${name}/`, fileRow);
       return { kind: 'folder', name, path: `${prefix}${name}`, rows, state: worstRow(rows.map(({ state }) => state)) };
     }),

@@ -101,3 +101,18 @@ describe('the conflict table over archived copies', () => {
     expect(table.kind === 'table' && shape(table.rows)).toEqual([{ file: 'a.dds', cells: [true, true] }]);
   });
 });
+
+describe('the conflict table\'s folders over case variants', () => {
+  it('has one folder row for a folder that mods spell with different case, holding the files of every spelling', async () => {
+    const value = await indexedValueOf([mod('Other'), mod('Opened')], {
+      Other: { files: [file('Other', 'Interface/a.swf'), file('Other', 'interface/b.swf')] },
+      Opened: { files: [file('Opened', 'Interface/a.swf'), file('Opened', 'interface/b.swf')] },
+    });
+
+    const table = await tableOf(value, 'Opened');
+
+    expect(table.kind === 'table' && shape(table.rows)).toEqual([
+      { folder: 'Interface', rows: [{ file: 'Interface/a.swf', cells: [true, true] }, { file: 'interface/b.swf', cells: [true, true] }] },
+    ]);
+  });
+});
