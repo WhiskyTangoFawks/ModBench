@@ -5,14 +5,19 @@ using DuckDB.NET.Native;
 namespace MEditService.RecordIndex.Store;
 
 /// <summary>One snapshot of the record index: every query a read asks sees one state, whatever a write commits
-/// meanwhile. The reader disposes it. DuckDB's interrupt ends only the running query, so each later one checks the token.</summary>
+/// meanwhile. The reader disposes it.</summary>
 internal sealed class ReadContext : IDisposable
 {
+    private static readonly TimeSpan InterruptEvery = TimeSpan.FromMilliseconds(50);
+
     private readonly DuckDBConnection _connection;
     private readonly CancellationToken _cancel;
-    private readonly CancellationTokenRegistration _interrupting;
+    private readonly Lock _interruptGate = new();
+    private readonly Timer? _interrupts;
+    private readonly CancellationTokenRegistration _abandoning;
     private readonly Func<SpoolFile> _spoolOf;
     private readonly bool _owned;
+    private bool _ended;
 
     /// <summary>Takes <paramref name="connection"/>, which holds a transaction open, to dispose. A SELECT's rows are
     /// spooled to the file <paramref name="spoolOf"/> opens.</summary>
@@ -26,7 +31,9 @@ internal sealed class ReadContext : IDisposable
         _cancel = cancel;
         _spoolOf = spoolOf;
         _owned = owned;
-        if (owned) _interrupting = cancel.Register(Interrupt);
+        if (!owned) return;
+        _interrupts = new Timer(_ => Interrupt());
+        _abandoning = cancel.Register(Abandon);
     }
 
     /// <summary>The same snapshot, which disposing the borrowed context leaves open.</summary>
@@ -34,7 +41,22 @@ internal sealed class ReadContext : IDisposable
 
     internal CancellationToken Cancel => _cancel;
 
-    internal void Interrupt() => NativeMethods.Startup.DuckDBInterrupt(_connection.NativeConnection);
+    /// <summary>Interrupts this read's queries until it is disposed: DuckDB drops an interrupt that lands before a query starts.</summary>
+    internal void Abandon()
+    {
+        lock (_interruptGate)
+        {
+            if (!_ended) _interrupts?.Change(TimeSpan.Zero, InterruptEvery);
+        }
+    }
+
+    private void Interrupt()
+    {
+        lock (_interruptGate)
+        {
+            if (!_ended) NativeMethods.Startup.DuckDBInterrupt(_connection.NativeConnection);
+        }
+    }
 
     /// <summary>Runs <paramref name="read"/> unless cancellation was requested. A fault of a read interrupted by it is the
     /// cancellation.</summary>
@@ -106,7 +128,9 @@ internal sealed class ReadContext : IDisposable
     public void Dispose()
     {
         if (!_owned) return;
-        _interrupting.Dispose();
+        lock (_interruptGate) _ended = true;
+        _abandoning.Dispose();
+        _interrupts?.Dispose();
         _connection.Dispose();
     }
 }
