@@ -1207,7 +1207,7 @@ describe('the MO2 adapter\'s repository', () => {
         expect(asks).toBe(1);
       });
 
-      it('asks once, fetches once, and refuses each later pin the remote lacks, though it holds the first', async () => {
+      it('asks once, fetches once, and judges a push of several pins by the last alone', async () => {
         const { adapter, mod } = await pinnedSourceMod();
         await adapter.refuseUnpublishedPins();
         git(mod, 'push', '--quiet', 'origin', 'main');
@@ -1221,7 +1221,7 @@ describe('the MO2 adapter\'s repository', () => {
         const { stderr } = spawnSync('git', ['push', '--quiet', 'origin', 'main'], { cwd: root, encoding: 'utf8', env: { ...process.env, GIT_TRACE: trace } });
 
         const lines = (await readFile(trace, 'utf8')).split('\n');
-        expect(stderr.match(/Push refused: source\/Mod A pins \w+, which https:\/\/example\.test\/Mod%20A\.git lacks\./g)).toHaveLength(2);
+        expect(stderr.match(/Push refused: source\/Mod A pins \w+, which https:\/\/example\.test\/Mod%20A\.git lacks\./g)).toHaveLength(1);
         expect(lines.filter((line) => / ls-remote /.test(line))).toHaveLength(1);
         expect(lines.filter((line) => / fetch --quiet /.test(line))).toHaveLength(1);
       });
@@ -1263,6 +1263,17 @@ describe('the MO2 adapter\'s repository', () => {
 
         expect(stderr).toBe('');
         expect(status).toBe(0);
+      });
+
+      it('is allowed for a pin that a later commit in the same push removes, when the source mod\'s remote is gone', async () => {
+        const { adapter, modRemote } = await pinnedSourceMod();
+        await adapter.refuseUnpublishedPins();
+        pin();
+        runGit('rm', '--quiet', '-f', 'source/Mod A');
+        runGit('commit', '--quiet', '-m', 'remove');
+        await rm(modRemote, { recursive: true, force: true });
+
+        expect(pushRefusal()).toBeUndefined();
       });
 
       it('is refused, saying so, while the pushed .gitmodules names no remote for the pin, whatever the working tree\'s names', async () => {
@@ -1338,7 +1349,7 @@ describe('the MO2 adapter\'s repository', () => {
         expect(() => git(cloned, 'push', '--quiet', 'origin', 'HEAD:refs/heads/other')).not.toThrow();
       });
 
-      it('refuses a pin with no checkout when its remote cannot be reached to verify it, saying so', async () => {
+      it('refuses a pin it has no checkout to verify, saying so', async () => {
         const { mod } = await pinnedSourceMod();
         git(mod, 'push', '--quiet', 'origin', 'main');
         pin();
@@ -1352,11 +1363,10 @@ describe('the MO2 adapter\'s repository', () => {
         await writeFile(join(cloned, '.git', 'hooks', 'pre-push'), await pushCheckAnInstanceRepositoryHolds(), { mode: 0o755 });
         git(cloned, 'config', 'user.name', 't');
         git(cloned, 'config', 'user.email', 't@t');
-        git(cloned, 'config', `url.${join(clone, 'no-such-remote.git')}.insteadOf`, 'https://example.test/Mod%20A.git');
         git(cloned, 'update-index', '--add', '--cacheinfo', `160000,${'a'.repeat(40)},source/Mod A`);
         git(cloned, 'commit', '--quiet', '-m', 'repin');
 
-        expect(() => execFileSync('git', ['push', '--quiet', 'origin', 'HEAD:refs/heads/other'], { cwd: cloned, stdio: 'pipe' })).toThrow(/pins a{7}, and https:\/\/example\.test\/Mod%20A\.git could not be reached to verify it/);
+        expect(() => execFileSync('git', ['push', '--quiet', 'origin', 'HEAD:refs/heads/other'], { cwd: cloned, stdio: 'pipe' })).toThrow(/no checkout/);
       });
 
       it('takes a pre-push hook already in a clone as written when it is Modbench\'s own', async () => {
