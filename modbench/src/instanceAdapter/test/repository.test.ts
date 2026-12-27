@@ -1247,6 +1247,24 @@ describe('the MO2 adapter\'s repository', () => {
         expect(pushRefusal()).toBeUndefined();
       });
 
+      it('is allowed for a pin that a later commit in the same push removes, when the source mod\'s remote holds the pin', async () => {
+        const { adapter, mod, modRemote } = await pinnedSourceMod();
+        await adapter.refuseUnpublishedPins();
+        git(mod, 'push', '--quiet', 'origin', 'main');
+        pin();
+        runGit('rm', '--quiet', '-f', 'source/Mod A');
+        runGit('commit', '--quiet', '-m', 'remove');
+
+        const { status, stderr } = spawnSync('git', ['push', '--quiet', 'origin', 'main'], {
+          cwd: root,
+          encoding: 'utf8',
+          env: { ...process.env, GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: `url.${modRemote}.insteadOf`, GIT_CONFIG_VALUE_0: 'https://example.test/Mod%20A.git' },
+        });
+
+        expect(stderr).toBe('');
+        expect(status).toBe(0);
+      });
+
       it('is refused, saying so, while the pushed .gitmodules names no remote for the pin, whatever the working tree\'s names', async () => {
         const { adapter, mod } = await pinnedSourceMod();
         await adapter.refuseUnpublishedPins();
@@ -1320,7 +1338,7 @@ describe('the MO2 adapter\'s repository', () => {
         expect(() => git(cloned, 'push', '--quiet', 'origin', 'HEAD:refs/heads/other')).not.toThrow();
       });
 
-      it('refuses a pin it has no checkout to verify, saying so', async () => {
+      it('refuses a pin with no checkout when its remote cannot be reached to verify it, saying so', async () => {
         const { mod } = await pinnedSourceMod();
         git(mod, 'push', '--quiet', 'origin', 'main');
         pin();
@@ -1334,10 +1352,11 @@ describe('the MO2 adapter\'s repository', () => {
         await writeFile(join(cloned, '.git', 'hooks', 'pre-push'), await pushCheckAnInstanceRepositoryHolds(), { mode: 0o755 });
         git(cloned, 'config', 'user.name', 't');
         git(cloned, 'config', 'user.email', 't@t');
+        git(cloned, 'config', `url.${join(clone, 'no-such-remote.git')}.insteadOf`, 'https://example.test/Mod%20A.git');
         git(cloned, 'update-index', '--add', '--cacheinfo', `160000,${'a'.repeat(40)},source/Mod A`);
         git(cloned, 'commit', '--quiet', '-m', 'repin');
 
-        expect(() => execFileSync('git', ['push', '--quiet', 'origin', 'HEAD:refs/heads/other'], { cwd: cloned, stdio: 'pipe' })).toThrow(/no checkout/);
+        expect(() => execFileSync('git', ['push', '--quiet', 'origin', 'HEAD:refs/heads/other'], { cwd: cloned, stdio: 'pipe' })).toThrow(/pins a{7}, and https:\/\/example\.test\/Mod%20A\.git could not be reached to verify it/);
       });
 
       it('takes a pre-push hook already in a clone as written when it is Modbench\'s own', async () => {

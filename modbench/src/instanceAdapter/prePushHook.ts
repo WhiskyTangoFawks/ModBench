@@ -15,20 +15,19 @@ url_of() {
     key ~ /\.url$/ { urls[key] = $0 }
     END { if (wanted in urls) print urls[wanted] }'
 }
+scratch=
+trap '[ -z "$scratch" ] || rm -rf "$scratch"' EXIT
 checks=
 while read -r local_ref local_sha remote_ref remote_sha; do
   case "$local_sha" in *[!0]*) ;; *) continue ;; esac
   known=
   case "$remote_sha" in *[!0]*) git cat-file -e "$remote_sha" 2>/dev/null && known=$remote_sha ;; esac
-  pins=$(git -c core.quotePath=false log --format= --raw -m -r --no-renames "$local_sha" --not $known --remotes="$1" | while IFS="$tab" read -r meta path; do
-    case "$meta" in :*" 160000 "*) set -- $meta; printf '%s\t%s\n' "$4" "$path" ;; esac
+  pins=$(git -c core.quotePath=false log --format='commit %H' --raw -m -r --no-renames "$local_sha" --not $known --remotes="$1" | while IFS="$tab" read -r meta path; do
+    case "$meta" in commit\ *) set -- $meta; pinning=$2 ;; :*" 160000 "*) set -- $meta; printf '%s\t%s\t%s\n' "$4" "$path" "$pinning" ;; esac
   done)
   [ -z "$pins" ] && continue
-  while IFS="$tab" read -r sha path; do
-    prefix=$(git -C "$path" rev-parse --show-prefix 2>/dev/null) || prefix=missing
-    if [ -n "$prefix" ]; then
-      refuse "$path pins $sha, and has no checkout to verify it against."
-    elif url=$(url_of "$local_sha" "$path"); [ -z "$url" ]; then
+  while IFS="$tab" read -r sha path pinning; do
+    if url=$(url_of "$pinning" "$path"); [ -z "$url" ]; then
       refuse "$path pins $sha, and .gitmodules names no remote for it."
     else
       checks="$checks$path$tab$url$tab$sha
@@ -42,10 +41,18 @@ checks=$(printf '%s\n' "$checks" | awk '!seen[$0]++')
 groups=$(printf '%s\n' "$checks" | cut -f1,2 | awk '!seen[$0]++')
 while IFS="$tab" read -r path url; do
     [ -z "$path" ] && continue
+    repo=$path
+    prefix=$(git -C "$path" rev-parse --show-prefix 2>/dev/null) || prefix=missing
+    if [ -n "$prefix" ]; then
+      if [ -z "$scratch" ]; then
+        scratch=$(mktemp -d) && git init -q --bare "$scratch" || { scratch=; refuse "$path pins a commit, and no temporary repository could be made to verify it."; continue; }
+      fi
+      repo=$scratch
+    fi
     verdict=holds
-    heads=$(git -C "$path" ls-remote --heads "$url") || verdict=unreachable
+    heads=$(git -C "$repo" ls-remote --heads "$url") || verdict=unreachable
     if [ $verdict = holds ] && [ -z "$heads" ]; then verdict=lacks; fi
-    if [ $verdict = holds ] && ! git -C "$path" fetch --quiet --no-tags --no-write-fetch-head "$url" $(echo "$heads" | cut -f2); then
+    if [ $verdict = holds ] && ! git -C "$repo" fetch --quiet --no-tags --no-write-fetch-head "$url" $(echo "$heads" | cut -f2); then
       verdict=unreachable
     fi
     for sha in $(printf '%s\n' "$checks" | G_PATH="$path" G_URL="$url" awk -F "$tab" '$1 == ENVIRON["G_PATH"] && $2 == ENVIRON["G_URL"] { print $3 }'); do
@@ -55,7 +62,7 @@ while IFS="$tab" read -r path url; do
         *)
           held=1
           for tip in $(echo "$heads" | cut -f1); do
-            git -C "$path" merge-base --is-ancestor "$sha" "$tip" 2>/dev/null && held=0 && break
+            git -C "$repo" merge-base --is-ancestor "$sha" "$tip" 2>/dev/null && held=0 && break
           done
           [ $held = 0 ] || refuse "$path pins $sha, which $url lacks." ;;
       esac
