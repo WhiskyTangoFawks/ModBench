@@ -367,13 +367,13 @@ export class Instance implements Subscription {
     this.current = emptyValue(options.adapter, options.gameFolderSettingId, entryKey);
     this.changes = options.adapter.subscribe((path) => { this.hear(path); });
     this.workspaceWatch = options.workspace.onDidChange(() => {
-      if (this.workspaceMovedFrom(this.current)) void this.enqueue({ disk: false, tellsUnheard: false });
+      if (this.workspaceMovedFrom(this.current)) void this.enqueue({ disk: false });
     });
     this.archives = new ArchiveContentsHeld(options.medit);
     this.flagged = new FlaggedHashesHeld(options.medit);
     this.facts = new FactsOfReading(options.adapter, entryKey, this.archives, this.flagged);
     this.mEditChanges = options.medit.onDidChange((change) => {
-      if (change === undefined && (this.archives.anyUnanswered || this.flagged.anyUnanswered)) void this.enqueue({ disk: false, tellsUnheard: false });
+      if (change === undefined && (this.archives.anyUnanswered || this.flagged.anyUnanswered)) void this.enqueue({ disk: false });
     });
   }
 
@@ -445,13 +445,13 @@ export class Instance implements Subscription {
 
   /** A read of the files `wrote` names, or a check of the disk when none is named. Settles when its read has run. */
   refresh(wrote?: readonly string[]): Promise<void> {
-    return this.enqueue({ named: wrote, disk: wrote === undefined, tellsUnheard: false }).settled;
+    return this.enqueue({ named: wrote, disk: wrote === undefined }).settled;
   }
 
   /** Reads as `refresh` does, and answers once the value holds what it read. A subscriber may be the writer's own caller,
    *  holding a lock the write took, or wait for mEdit's indexing. */
   told(wrote?: readonly string[]): Promise<{ readonly subscribed: Promise<void> }> {
-    const run = this.enqueue({ named: wrote, disk: wrote === undefined, tellsUnheard: false });
+    const run = this.enqueue({ named: wrote, disk: wrote === undefined });
     return run.valueLanded.then(() => ({ subscribed: run.settled }));
   }
 
@@ -514,10 +514,8 @@ export class Instance implements Subscription {
     clearTimeout(this.settleTimer);
     this.settleTimer = setTimeout(() => {
       const named = [...this.heard];
-      const disk = this.heardNoPath;
       this.heard.clear();
-      this.heardNoPath = false;
-      void this.enqueue({ named, disk, tellsUnheard: disk, fromEvents: true });
+      void this.enqueue({ named, disk: false, fromEvents: true });
     }, SETTLE_MS);
   }
 
@@ -531,23 +529,24 @@ export class Instance implements Subscription {
     return this.heard.size > 0 || this.heardNoPath || this.next?.fromEvents === true;
   }
 
-  private enqueue({ named = [], disk, tellsUnheard, fromEvents = false }: {
-    named?: readonly string[]; disk: boolean; tellsUnheard: boolean; fromEvents?: boolean;
-  }): Run {
+  private enqueue({ named = [], disk, fromEvents = false }: { named?: readonly string[]; disk: boolean; fromEvents?: boolean }): Run {
     const next = this.next ?? nextRun();
     this.next = next;
     for (const path of named) next.named.add(path);
-    next.fromEvents ||= fromEvents || (disk && (this.heard.size > 0 || this.heardNoPath));
-    if (disk) {
-      for (const path of this.heard) next.named.add(path);
-      this.heard.clear();
-      this.heardNoPath = false;
-      clearTimeout(this.settleTimer);
-    }
+    next.fromEvents ||= fromEvents;
     next.disk ||= disk;
-    next.tellsUnheard ||= tellsUnheard;
     void this.drain();
     return next;
+  }
+
+  private takeOwedCheck(run: Run): void {
+    if (!run.disk && !this.heardNoPath) return;
+    run.tellsUnheard = !run.disk;
+    run.disk = true;
+    for (const path of this.heard) run.named.add(path);
+    this.heard.clear();
+    this.heardNoPath = false;
+    clearTimeout(this.settleTimer);
   }
 
   // A run settles with its value's subscribers; the next run does not wait for them.
@@ -556,6 +555,7 @@ export class Instance implements Subscription {
     this.reading = true;
     for (let run = this.next; run !== undefined; run = this.next) {
       this.next = undefined;
+      this.takeOwedCheck(run);
       for (const path of this.unread.named) run.named.add(path);
       run.disk ||= this.unread.disk;
       this.unread = { named: new Set(), disk: false };
@@ -595,7 +595,7 @@ export class Instance implements Subscription {
     this.failure = undefined;
     this.setLate(this.heardSinceRun());
     this.seq++;
-    if (this.workspaceMovedFrom(next)) void this.enqueue({ disk: false, tellsUnheard: false });
+    if (this.workspaceMovedFrom(next)) void this.enqueue({ disk: false });
     const told = this.subscribers.filter(({ concerns, readsFile }) =>
       tellsEvery || concerns === undefined || concerns.some(changed) || (readsFile !== undefined && reread.named.some((path) => readsFile(path, next))));
     // A subscriber left untold holds every fact it reads as `before` holds it, so what changed since it was told last is

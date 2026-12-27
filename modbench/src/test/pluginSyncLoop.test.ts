@@ -17,7 +17,7 @@ vi.mock('vscode', async () => {
 import { Instance, type InstanceValue } from '../instanceLoader/instance';
 import type { InstanceReading, Mod } from '../instanceAdapter/instanceAdapter';
 import { pluginsOver } from './support/pluginsOver';
-import { pastSequence, watcherOver } from './instanceLoop';
+import { atRest, pastSequence, watcherOver } from './instanceLoop';
 import { pluginSyncOver, type PluginSyncRun } from '../pluginCommands/plugins';
 import { present } from '../ports/present';
 import { GAME_FOLDER_NOT_FOUND } from './support/gameFolderNotFound';
@@ -49,6 +49,7 @@ const toolboxes: ToolboxProvider[] = [];
 const views: { dispose(): void }[] = [];
 
 afterEach(async () => {
+  await Promise.all(instances.map(atRest));
   for (const view of views.splice(0)) view.dispose();
   writesToldTo({ told: () => Promise.resolve({ subscribed: Promise.resolve() }) });
   for (const toolbox of toolboxes.splice(0)) toolbox.dispose();

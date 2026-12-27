@@ -19,3 +19,8 @@ export function pastSequence(instance: Instance, sequence: number): Promise<Inst
     });
   });
 }
+
+/** Reads until `instance` has taken in all its watches heard, a watch newly armed asking for a check of the disk among it. */
+export async function atRest(instance: Instance): Promise<void> {
+  while (instance.mayBeLate) await instance.refresh();
+}
