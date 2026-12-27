@@ -17,11 +17,10 @@ internal sealed class SpooledRows : IDisposable
     private const int FlushRows = 256;
     private const int LengthBytes = sizeof(int);
     private static readonly TimeSpan FlushAfter = TimeSpan.FromMilliseconds(5);
-    private static readonly TimeSpan InterruptEvery = TimeSpan.FromMilliseconds(50);
 
     private readonly object _gate = new();
     private readonly CancellationToken _cancel;
-    private readonly Action _interrupt;
+    private readonly Action _abandon;
     private readonly SpoolFile _spool;
     private readonly Thread _producer;
     private readonly string[] _names;
@@ -30,7 +29,6 @@ internal sealed class SpooledRows : IDisposable
     private long _published;
     private long _taken;
     private bool _finished;
-    private bool _readEnded;
     private volatile bool _abandoned;
     private ExceptionDispatchInfo? _fault;
 
@@ -39,7 +37,7 @@ internal sealed class SpooledRows : IDisposable
     internal SpooledRows(ReadContext read, DuckDBCommand command, IReadOnlyList<StreamedColumn> columns, SpoolFile spool)
     {
         _cancel = read.Cancel;
-        _interrupt = read.Interrupt;
+        _abandon = read.Abandon;
         _spool = spool;
         _columns = columns;
         _names = [.. columns.Select(column => Encoded(column.Name))];
@@ -97,7 +95,6 @@ internal sealed class SpooledRows : IDisposable
             Ending(Publish);
             Ending(() => reader?.Dispose());
             Ending(command.Dispose);
-            lock (_gate) _readEnded = true;
             Ending(read.Dispose);
             Ending(_spool.Writer.Dispose);
             lock (_gate)
@@ -171,13 +168,8 @@ internal sealed class SpooledRows : IDisposable
     public void Dispose()
     {
         _abandoned = true;
-        while (!_producer.Join(InterruptEvery))
-        {
-            lock (_gate)
-            {
-                if (!_readEnded) _interrupt();
-            }
-        }
+        _abandon();
+        _producer.Join();
         _spool.Dispose();
     }
 }
