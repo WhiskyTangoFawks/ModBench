@@ -1326,9 +1326,12 @@ describe('a child record of a compiled plugin', () => {
     const shows = (tab: vscode.Tab | undefined) =>
       tab?.input instanceof vscode.TabInputCustom ? [tab.input.uri.path, new URLSearchParams(tab.input.uri.query).get('formKey')] : [];
     await vscode.commands.executeCommand('workbench.action.focusSecondEditorGroup');
-    const focused = vscode.window.tabGroups.activeTabGroup;
-    assert.deepStrictEqual([focused.viewColumn, shows(focused.activeTab)[0]], [vscode.ViewColumn.Two, vscode.Uri.file(COMPILED_PLUGIN_FILE).path],
-      'the container\'s tab in focus beside them');
+    const layout = () => JSON.stringify(vscode.window.tabGroups.all.map(({ viewColumn, isActive, tabs, activeTab }) =>
+      ({ viewColumn, isActive, tabs: tabs.map((tab) => [tab.label, ...shows(tab)]), activeTab: activeTab?.label })));
+    await waitFor(() => `the container's tab in focus beside them, in ${layout()}`, () => {
+      const { viewColumn, activeTab } = vscode.window.tabGroups.activeTabGroup;
+      return viewColumn === vscode.ViewColumn.Two && shows(activeTab)[0] === vscode.Uri.file(COMPILED_PLUGIN_FILE).path;
+    });
     carriedIn.set(CHILD_FORM_KEY, OTHER_CELL);
     carriedIn.set(SECOND_CHILD_FORM_KEY, OTHER_CELL);
 
