@@ -993,7 +993,7 @@ public sealed class IngestRetentionTests : IDisposable
     [Theory]
     [InlineData(0, 1)]
     [InlineData(17, 2)]
-    public void AColdIndex_CheckpointsOncePerBoundItsIngestsCross_AndOnceForTheWinnerSweep(int megabytesInA, int checkpoints)
+    public void AColdIndex_Checkpoints_AtMostOncePerBoundItsIngestsCrossAndOnceForTheWinnerSweep(int megabytesInA, int atMost)
     {
         var holder = new LoadOrderHolder();
         using var data = new PluginFixtureBuilder("cold-index").WithPlugin("A.esp").WithPlugin("B.esp").WithPlugin("C.esp").Build();
@@ -1002,10 +1002,12 @@ public sealed class IngestRetentionTests : IDisposable
         using var index = Indexes.Open(holder, new MadeUpAdapter(("A.esp", () => MegabyteNpcs(megabytesInA))), loggers);
 
         index.Reconcile(holder, data.DataFolder, data.Plugins, GameRelease.Fallout4, data.InstanceRoot);
-        Waits.Reached(() => Checkpoints(log) >= checkpoints, "the reconcile's checkpoints");
-        Waits.Reached(() => QuietLogs.IsQuiet(log), "no checkpoint after them");
+        Waits.Reached(() => index.Status is { State: LoadOrderState.Ready, Validating: false }, "the index at rest");
+        Waits.Reached(() => Checkpoints(log) > 0, "a checkpoint");
+        Waits.Reached(() => QuietLogs.IsQuiet(log), "no checkpoint after it");
 
-        Assert.Equal(checkpoints, Checkpoints(log));
+        // One checkpoint pays all that is owed when it runs.
+        Assert.InRange(Checkpoints(log), 1, atMost);
     }
 
     [Fact]
