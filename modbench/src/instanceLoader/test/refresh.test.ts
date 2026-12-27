@@ -88,6 +88,35 @@ describe('Instance — built by watching', () => {
     expect(fake.rereads).toEqual([CHECK, CHECK]);
   });
 
+  it('checks the disk in the next read whatever asked for it, and not again once the events settle', async () => {
+    const { instance, fake } = loader();
+    await instance.refresh();
+
+    fakeClockLeavingSetImmediateReal();
+    try {
+      fake.changed();
+      await instance.refresh(['/instance/mods/A/a.esp']);
+      expect(fake.rereads).toEqual([CHECK, { named: ['/instance/mods/A/a.esp'], disk: true }]);
+      await vi.advanceTimersByTimeAsync(LONG_QUIET_MS);
+      await instance.refresh(['/instance/mods/A/b.esp']);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(fake.rereads.slice(2)).toEqual([reread('/instance/mods/A/b.esp')]);
+  });
+
+  it('checks the disk in a read already waiting its turn when the adapter hears a change it cannot name', async () => {
+    const { instance, fake } = loader();
+    const first = instance.refresh();
+    const waiting = instance.refresh(['/instance/mods/A/a.esp']);
+    fake.changed();
+
+    await Promise.all([first, waiting]);
+
+    expect(fake.rereads).toEqual([CHECK, { named: ['/instance/mods/A/a.esp'], disk: true }]);
+  });
+
   it('finishes a re-read in progress, and folds the events heard during it into one more', async () => {
     let release!: () => void;
     let readHeld: Promise<void> = Promise.resolve();
