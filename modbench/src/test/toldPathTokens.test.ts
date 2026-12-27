@@ -4,6 +4,7 @@ import { rm } from 'node:fs/promises';
 import { fakeVscodeModule } from './support/fakeVscodeWatcher';
 import { cloneCorpusFixture } from './support/corpusFixture';
 import { adapterOver } from './support/adapterOver';
+import { atRest } from './instanceLoop';
 import { Instance } from '../instanceLoader/instance';
 import { writesToldTo } from '../repositoriesLib/writesTold';
 import { InMemoryMEditClient } from './support/InMemoryMEditClient';
@@ -17,6 +18,7 @@ const made: string[] = [];
 let instance: Instance | undefined;
 
 afterEach(async () => {
+  if (instance !== undefined) await atRest(instance);
   instance?.dispose();
   writesToldTo({ told: () => Promise.resolve({ subscribed: Promise.resolve() }) });
   await Promise.all(made.splice(0).map((folder) => rm(folder, { recursive: true, force: true })));

@@ -22,6 +22,7 @@ import { fileReadsOver, pluginSyncOver } from '../pluginCommands/plugins';
 import { pluginCommandsWith, NO_ACTIVE } from './support/pluginCommandsWith';
 import { NO_MOD_STATUSES } from './support/noModStatuses';
 import { adapterOver } from './support/adapterOver';
+import { atRest } from './instanceLoop';
 import { fakeWorkspace } from './support/fakeWorkspace';
 import { GAME_FOLDER_SETTING_ID } from './support/gameFolderSetting';
 import { ModStatuses, STATUS_READS } from '../modStatus/modStatuses';
@@ -417,6 +418,7 @@ export async function costOf(mods: number, gesture: Gesture): Promise<Cost & {
   };
   try {
     await instance.refresh();
+    await atRest(instance);
     const { plugins } = instance.value;
     client.setQueryAnswer('getPlugins', plugins.map(({ name, origin }) => pluginMetadataFixture({ name, origin })));
     client.setQueryAnswer('getRecordTypes', ['armo', 'weap'].map((type) => recordTypeCountFixture({ type })));
