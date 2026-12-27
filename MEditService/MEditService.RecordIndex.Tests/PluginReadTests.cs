@@ -1006,8 +1006,7 @@ public sealed class IngestRetentionTests : IDisposable
         Waits.Reached(() => Checkpoints(log) > 0, "a checkpoint");
         Waits.Reached(() => QuietLogs.IsQuiet(log), "no checkpoint after it");
 
-        // One checkpoint pays all that is owed when it runs.
-        Assert.InRange(Checkpoints(log), 1, atMost);
+        Assert.True(Checkpoints(log) <= atMost, $"{Checkpoints(log)} checkpoints, where one may pay for several owed");
     }
 
     [Fact]

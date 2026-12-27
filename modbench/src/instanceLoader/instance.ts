@@ -539,8 +539,7 @@ export class Instance implements Subscription {
     return next;
   }
 
-  // Taken as the run starts, so no read lands while a check of the disk is owed and left out of it.
-  private takeHeard(run: Run): void {
+  private takeOwedCheck(run: Run): void {
     if (!run.disk && !this.heardNoPath) return;
     run.tellsUnheard = !run.disk;
     run.disk = true;
@@ -556,7 +555,7 @@ export class Instance implements Subscription {
     this.reading = true;
     for (let run = this.next; run !== undefined; run = this.next) {
       this.next = undefined;
-      this.takeHeard(run);
+      this.takeOwedCheck(run);
       for (const path of this.unread.named) run.named.add(path);
       run.disk ||= this.unread.disk;
       this.unread = { named: new Set(), disk: false };

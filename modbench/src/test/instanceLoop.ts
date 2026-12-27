@@ -1,4 +1,4 @@
-import { expect, vi } from 'vitest';
+import { expect } from 'vitest';
 import type { Instance, InstanceValue } from '../instanceLoader/instance';
 import { present } from '../ports/present';
 import { watchers, type FakeWatcher } from './support/fakeVscodeWatcher';
@@ -20,7 +20,7 @@ export function pastSequence(instance: Instance, sequence: number): Promise<Inst
   });
 }
 
-/** Settles once `instance` has read all its watches heard. A watch's late event starts a read no test asked for, and git
- *  reading a root keeps Windows from removing it. */
-export const nothingHeardUnread = (instance: Instance): Promise<void> =>
-  vi.waitFor(() => { expect(instance.mayBeLate).toBe(false); }, { timeout: 8_000 });
+/** Reads until `instance` has taken in all its watches heard, a watch newly armed asking for a check of the disk among it. */
+export async function atRest(instance: Instance): Promise<void> {
+  while (instance.mayBeLate) await instance.refresh();
+}
