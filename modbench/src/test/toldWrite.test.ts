@@ -20,6 +20,7 @@ import { fakeWorkspace } from './support/fakeWorkspace';
 import { GAME_FOLDER_SETTING_ID } from './support/gameFolderSetting';
 import { cloneCorpusFixture } from './support/corpusFixture';
 import { adapterOver } from './support/adapterOver';
+import { atRest } from './instanceLoop';
 
 let root: string | undefined;
 let instance: Instance | undefined;
@@ -42,6 +43,7 @@ async function wiredInstance() {
   writesToldTo(instance);
   diskCheckedBy(ambientWrites);
   await instance.refresh();
+  await atRest(instance);
   const modlist = join(root, 'profiles', 'Default', 'modlist.txt');
   return { adapter, instance, modlist };
 }
