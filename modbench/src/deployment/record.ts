@@ -14,7 +14,6 @@ export interface Written {
 
 export interface WrittenPluginsTxt {
   readonly path: string;
-  readonly fileId: string;
   /** Each file deploy found there and renamed, in order. */
   readonly renamed: readonly string[];
 }
@@ -30,7 +29,7 @@ const isWritten = (entry: unknown): entry is Written =>
   typeof entry === 'object' && entry !== null && 'path' in entry && typeof entry.path === 'string' && 'fileId' in entry && typeof entry.fileId === 'string';
 
 const isWrittenPluginsTxt = (entry: unknown): entry is WrittenPluginsTxt =>
-  isWritten(entry) && 'renamed' in entry && Array.isArray(entry.renamed) && entry.renamed.every((name) => typeof name === 'string');
+  typeof entry === 'object' && entry !== null && 'path' in entry && typeof entry.path === 'string' && 'renamed' in entry && Array.isArray(entry.renamed) && entry.renamed.every((name) => typeof name === 'string');
 
 const isRecorded = (entry: unknown): entry is Recorded =>
   typeof entry === 'object' && entry !== null && 'files' in entry && Array.isArray(entry.files) && entry.files.every(isWritten) &&
