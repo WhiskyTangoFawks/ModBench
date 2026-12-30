@@ -10,8 +10,8 @@ namespace MEditService.RecordIndex;
 /// schema.</summary>
 internal static class IndexVersion
 {
-    // Bump on any change to TableDdlBuilder's fixed tables, the codec's conventions or DuckDB's storage format:
-    // CREATE TABLE IF NOT EXISTS leaves an existing file's old column list in place, and DuckDB its old storage
+    // Bump on any change to TableDdlBuilder's fixed tables, the codec's conventions or the database's storage format:
+    // CREATE TABLE IF NOT EXISTS leaves an existing file's old column list in place, and an open its old storage
     // format, so nothing else catches those.
     private const int FormatVersion = 33;
 
