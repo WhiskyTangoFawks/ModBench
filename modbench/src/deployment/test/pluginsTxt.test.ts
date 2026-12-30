@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { link, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { link, mkdir, readdir, readFile, rename, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 vi.mock('node:fs/promises', async (importOriginal) => (await import('./busyFs')).busyFsOver(await importOriginal<typeof import('node:fs/promises')>()));
@@ -69,6 +69,16 @@ describe('plugins.txt', () => {
 
     expect([deployed.pluginsTxt, await siblings(), await readFile(`${plugins}.modbench_renamed`, 'utf8')])
       .toEqual([{ kind: 'written', renamed: [`${plugins}.modbench_renamed`] }, ['plugins.txt', 'plugins.txt.modbench_renamed'], 'mine']);
+  });
+
+  it('is renamed, not replaced, when another program wrote over the file deploy wrote', async () => {
+    await deploy([]);
+    await writeFile(plugins, 'mine');
+
+    const deployed = await deploy([]);
+
+    expect([deployed.pluginsTxt, await readFile(plugins, 'utf8'), await readFile(`${plugins}.modbench_renamed`, 'utf8')])
+      .toEqual([{ kind: 'written', renamed: [`${plugins}.modbench_renamed`] }, MARK + '*A.esp\r\nB.esp\r\n', 'mine']);
   });
 
   it('is renamed to a name that is free when an earlier rename holds the first', async () => {
@@ -172,44 +182,6 @@ describe('plugins.txt', () => {
     expect([deployed.pluginsTxt, await siblings()]).toEqual([{ kind: 'written', renamed: [] }, ['plugins.txt']]);
   });
 
-  it('is its own when a killed deploy placed it and never recorded it, so it is replaced and nothing is renamed', async () => {
-    await deploy([]);
-    await link(plugins, `${plugins}.modbench_aside_1_1`);
-    await rename(plugins, join(scene.root, 'held'));
-    await writeFile(plugins, MARK + '*Placed.esp\r\n');
-    scene.order = { release: 'Fallout4', entries: [{ name: 'C.esp', enabled: true }] };
-
-    const deployed = await deploy([]);
-
-    expect([deployed.pluginsTxt, await siblings(), await readFile(plugins, 'utf8')]).toEqual([{ kind: 'written', renamed: [] }, ['plugins.txt'], MARK + '*C.esp\r\n']);
-  });
-
-  it('is renamed, not replaced, when it has no mark, though a file deploy set aside holds the recorded file ID', async () => {
-    await deploy([]);
-    await link(plugins, `${plugins}.modbench_aside_1_1`);
-    await rename(plugins, join(scene.root, 'held'));
-    await writeFile(plugins, 'mine');
-    scene.order = { release: 'Fallout4', entries: [{ name: 'C.esp', enabled: true }] };
-
-    const deployed = await deploy([]);
-
-    expect([deployed.pluginsTxt, await siblings(), await readFile(`${plugins}.modbench_renamed`, 'utf8')])
-      .toEqual([{ kind: 'written', renamed: [`${plugins}.modbench_renamed`] }, ['plugins.txt', 'plugins.txt.modbench_renamed'], 'mine']);
-  });
-
-  it('is recorded as its own when a killed deploy placed it and it already holds the text', async () => {
-    await deploy([]);
-    await link(plugins, `${plugins}.modbench_aside_1_1`);
-    await rename(plugins, join(scene.root, 'held'));
-    await writeFile(plugins, MARK + '*A.esp\r\nB.esp\r\n');
-    await deploy([]);
-    scene.order = { release: 'Fallout4', entries: [{ name: 'C.esp', enabled: true }] };
-
-    const deployed = await deploy([]);
-
-    expect([deployed.pluginsTxt, await siblings()]).toEqual([{ kind: 'written', renamed: [] }, ['plugins.txt']]);
-  });
-
   describe('with a renamed file the record does not name', () => {
     const orphan = (): string => `${plugins}.modbench_renamed`;
 
@@ -237,19 +209,6 @@ describe('plugins.txt', () => {
 
       expect([deployed.pluginsTxt, again.pluginsTxt, await readFile(orphan(), 'utf8'), await readFile(`${orphan()}_2`, 'utf8')]).toEqual([
         { kind: 'written', renamed: [orphan(), `${orphan()}_2`] }, { kind: 'unchanged', renamed: [] }, 'an earlier folder\'s', 'edited since']);
-    });
-
-    it('is replaced, nothing else renamed, when a file deploy set aside holds the recorded file ID', async () => {
-      await deploy([]);
-      await link(plugins, `${plugins}.modbench_aside_1_1`);
-      await rename(plugins, join(scene.root, 'held'));
-      await writeFile(plugins, MARK + '*Placed.esp\r\n');
-      await writeFile(orphan(), 'mine');
-      scene.order = { release: 'Fallout4', entries: [{ name: 'C.esp', enabled: true }] };
-
-      const deployed = await deploy([]);
-
-      expect([deployed.pluginsTxt, await siblings()]).toEqual([{ kind: 'written', renamed: [orphan()] }, ['plugins.txt', 'plugins.txt.modbench_renamed']]);
     });
   });
 
@@ -332,16 +291,6 @@ describe('plugins.txt', () => {
       expect([deployed.pluginsTxt, await named(), await readFile(plugins, 'utf8')]).toEqual([{ kind: 'written', renamed: [] }, ['plugins.txt'], MARK + '*C.esp\r\n']);
     });
 
-    it('is replaced under any spelling when it lost the mark and is still the recorded file', async () => {
-      await deploy([]);
-      await rename(plugins, join(game, 'Plugins.txt'));
-      await writeFile(join(game, 'Plugins.txt'), '*Edited.esp\r\n');
-
-      const deployed = await deploy([]);
-
-      expect([deployed.pluginsTxt, await named()]).toEqual([{ kind: 'written', renamed: [] }, ['plugins.txt']]);
-    });
-
     it('is the one file so named when another deploy wrote the other spelling', async () => {
       await deploy([]);
       await gameReplacesItWith(MARK + '*Other.esp\r\n');
@@ -382,6 +331,44 @@ describe('plugins.txt', () => {
       const purged = await purge();
 
       expect([purged.restored, await named(), await readFile(plugins, 'utf8')]).toEqual([renamed(), ['plugins.txt'], 'mine']);
+    });
+  });
+
+  // Where the file system matches without case, a symlink cannot sit beside the file it names.
+  describe.runIf(process.platform === 'linux')('when one spelling is a symlink to the other', () => {
+    const upper = (): string => join(game, 'Plugins.txt');
+
+    it.each([['the user\'s', ''], ['deploy\'s', MARK]])('is a file with the order, the symlink renamed, when the target is %s and holds the order', async (_case, mark) => {
+      await mkdir(game, { recursive: true });
+      await writeFile(upper(), `${mark}*A.esp\r\nB.esp\r\n`);
+      await symlink('Plugins.txt', plugins);
+
+      const deployed = await deploy([]);
+
+      expect([deployed.pluginsTxt, (await siblings()).filter((name) => name.toLowerCase() === 'plugins.txt'), await readFile(plugins, 'utf8')]).toEqual([
+        { kind: 'written', renamed: [`${plugins}.modbench_renamed`, ...(mark === '' ? [`${plugins}.modbench_renamed_2`] : [])] }, ['plugins.txt'], MARK + '*A.esp\r\nB.esp\r\n']);
+    });
+
+    it('is the user\'s file again after a purge, not the symlink to itself', async () => {
+      await mkdir(game, { recursive: true });
+      await writeFile(plugins, 'mine');
+      await symlink('plugins.txt', upper());
+      await deploy([]);
+
+      const purged = await purge();
+
+      expect([purged.restored, purged.leftRenamed, await readFile(plugins, 'utf8')])
+        .toEqual([`${plugins}.modbench_renamed`, [`${plugins}.modbench_renamed_2`], 'mine']);
+    });
+
+    it('is written, and the symlink renamed, when the symlink names no file', async () => {
+      await mkdir(game, { recursive: true });
+      await symlink('nowhere.txt', upper());
+
+      const deployed = await deploy([]);
+
+      expect([deployed.pluginsTxt, await siblings()])
+        .toEqual([{ kind: 'written', renamed: [`${plugins}.modbench_renamed`] }, ['plugins.txt', 'plugins.txt.modbench_renamed']]);
     });
   });
 

@@ -1,14 +1,14 @@
-import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { errorMessage } from '../ports/errorMessage';
 import { isPluginsTxt, PLUGINS_FILE_NAME, pluginsBytesOf, pluginsTextFrom } from '../loadOrderFileCodec/pluginsText';
-import { ASIDE, fileIdAt, linkedFree, moved, namesIn, removeFolders, removedAll, setAside, unlinkedIfThere, type Step } from './changes';
+import { ASIDE, asideAt, fileIdAt, linkedFree, moved, namesIn, removeFolders, removedAll, setAside, unlinkedIfThere, type Step } from './changes';
 import type { WrittenPluginsTxt } from './record';
 
 const RENAMED = '.modbench_renamed';
 const NEW = '.modbench_new_';
-// The game reads a `#` line as a comment. The mark is the one evidence of a deploy's file that holds across instances and
-// deployment folders, as the plugins.txt the game reads is shared and no record is.
+// The game reads a `#` line as a comment. The mark alone makes a file deploy's: it holds across instances and deployment
+// folders, as the plugins.txt the game reads is shared and no record is, and a program that writes the file anew drops it.
 const MARK = '# Written by Modbench deploy.\r\n';
 
 export interface PluginsTxtChange {
@@ -31,11 +31,9 @@ interface Backup {
 }
 
 const renamedAt = (path: string) => (n: number): string => (n === 0 ? path + RENAMED : `${path}${RENAMED}_${n + 1}`);
-const asideAt = (path: string) => (n: number): string => `${path}${ASIDE}${process.pid}_${n}`;
 
 interface Writing {
   readonly step: Step;
-  readonly fileId: () => string;
   readonly renamedNow: () => string | undefined;
   readonly settle: () => Promise<string[]>;
 }
@@ -43,7 +41,6 @@ interface Writing {
 function writing(folder: string, found: string, bytes: Uint8Array, backup: Backup, stale: readonly string[]): Writing {
   const path = join(folder, PLUGINS_FILE_NAME);
   let kept: string | undefined;
-  let fileId = '';
   const step: Step = async () => {
     const created = await mkdir(folder, { recursive: true });
     const temp = `${path}${NEW}${process.pid}`;
@@ -61,7 +58,6 @@ function writing(folder: string, found: string, bytes: Uint8Array, backup: Backu
       if (await fileIdAt(path) !== undefined) kept = await linkedFree(path, backup.nameAt);
       await rename(temp, path);
       placed = true;
-      fileId = (await fileIdAt(path)) ?? '';
     } catch (err) {
       try {
         await restore();
@@ -74,13 +70,18 @@ function writing(folder: string, found: string, bytes: Uint8Array, backup: Backu
   };
   return {
     step,
-    fileId: () => fileId,
     renamedNow: () => (backup.isTheUsers ? kept : undefined),
     settle: () => removedAll(backup.isTheUsers || kept === undefined ? stale : [...stale, kept]),
   };
 }
 
-const isMarked = async (path: string): Promise<boolean> => pluginsTextFrom(basename(path), await readFile(path)).startsWith(MARK);
+const isSymlink = async (path: string): Promise<boolean> => (await lstat(path)).isSymbolicLink();
+
+// A symlink holds no text of its own: it is never deploy's, and the file it names can be the other spelling, which deploy moves.
+const textAt = async (path: string): Promise<string | undefined> =>
+  (await isSymlink(path) ? undefined : pluginsTextFrom(basename(path), await readFile(path)));
+
+const isDeploysAt = async (path: string): Promise<boolean> => (await textAt(path))?.startsWith(MARK) === true;
 
 interface Spellings {
   /** The path of plugins.txt as the folder spells it, which an undo gives back. */
@@ -91,16 +92,16 @@ interface Spellings {
 
 // The game matches a name without case, on Linux too through Wine, so it can read any spelling of plugins.txt. Where the file
 // system matches without case, the one spelling there is plugins.txt itself.
-async function spellingsIn(folder: string, present: string | undefined, recorded: WrittenPluginsTxt | undefined): Promise<Spellings> {
+async function spellingsIn(folder: string, isPresent: boolean): Promise<Spellings> {
   const names = (await namesIn(folder)).filter(isPluginsTxt);
   const deploys: string[] = [];
   const theUsers: string[] = [];
   const path = join(folder, PLUGINS_FILE_NAME);
-  if (present !== undefined && !names.includes(PLUGINS_FILE_NAME)) return { at: join(folder, names[0] ?? PLUGINS_FILE_NAME), deploys, theUsers };
+  if (isPresent && !names.includes(PLUGINS_FILE_NAME)) return { at: join(folder, names[0] ?? PLUGINS_FILE_NAME), deploys, theUsers };
   for (const name of names) {
     if (name === PLUGINS_FILE_NAME) continue;
     const at = join(folder, name);
-    (await isMarked(at) || await fileIdAt(at) === recorded?.fileId ? deploys : theUsers).push(at);
+    (await isDeploysAt(at) ? deploys : theUsers).push(at);
   }
   return { at: path, deploys, theUsers };
 }
@@ -135,25 +136,24 @@ async function leftoversOf(folder: string, previous: WrittenPluginsTxt | undefin
 export async function pluginsTxtChange(folder: string, order: string, previous: WrittenPluginsTxt | undefined): Promise<PluginsTxtChange> {
   const path = join(folder, PLUGINS_FILE_NAME);
   const bytes = pluginsBytesOf(MARK + order);
-  const present = await fileIdAt(path);
-  const held = present === undefined ? undefined : pluginsTextFrom(basename(path), await readFile(path));
-  const marked = held?.startsWith(MARK) === true;
+  const isPresent = await fileIdAt(path) !== undefined;
+  const held = isPresent ? await textAt(path) : undefined;
+  const isDeploys = held?.startsWith(MARK) === true;
   const ours = previous?.path === path ? previous : undefined;
   const { stale, recovered } = await leftoversOf(folder, ours);
-  const isDeploys = present !== undefined && (marked || ours?.fileId === present);
-  const spellings = await spellingsIn(folder, present, ours);
+  const spellings = await spellingsIn(folder, isPresent);
   const othersRenamed: string[] = [];
   const asides: string[] = [];
   const otherSteps = [
     ...spellings.deploys.map((at) => renaming(at, asideAt(path), asides)),
     ...spellings.theUsers.map((at) => renaming(at, renamedAt(path), othersRenamed)),
   ];
-  const recordedAs = (fileId: string, renamedNow: string[]): WrittenPluginsTxt => ({
-    path, fileId, renamed: [...new Set([...(ours?.renamed ?? []), ...recovered, ...renamedNow])],
+  const recordedAs = (renamedNow: string[]): WrittenPluginsTxt => ({
+    path, renamed: [...new Set([...(ours?.renamed ?? []), ...recovered, ...renamedNow])],
   });
-  if (held !== undefined && (marked ? held.slice(MARK.length) : held) === order) {
-    const recordChanged = (isDeploys && ours?.fileId !== present) || recovered.length + spellings.theUsers.length > 0;
-    const written = (): WrittenPluginsTxt | undefined => (recordChanged ? recordedAs(isDeploys ? present : (ours?.fileId ?? ''), othersRenamed) : ours);
+  if (held !== undefined && (isDeploys ? held.slice(MARK.length) : held) === order) {
+    const recordChanged = (isDeploys && ours === undefined) || recovered.length + spellings.theUsers.length > 0;
+    const written = (): WrittenPluginsTxt | undefined => (recordChanged ? recordedAs(othersRenamed) : ours);
     return { steps: otherSteps, writes: false, recordChanged, written, renamed: () => [...recovered, ...othersRenamed], settle: () => removedAll([...stale, ...asides]) };
   }
   const write = writing(folder, spellings.at, bytes, isDeploys ? { nameAt: asideAt(path), isTheUsers: false } : { nameAt: renamedAt(path), isTheUsers: true }, stale);
@@ -165,7 +165,7 @@ export async function pluginsTxtChange(folder: string, order: string, previous: 
     steps: [write.step, ...otherSteps],
     writes: true,
     recordChanged: true,
-    written: () => recordedAs(write.fileId(), renamedNow()),
+    written: () => recordedAs(renamedNow()),
     renamed: () => [...recovered, ...renamedNow()],
     settle: async () => [...await write.settle(), ...await removedAll(asides)],
   };
@@ -185,15 +185,20 @@ export interface PluginsTxtPurge {
 // A plugins.txt that is not deploy's stays, with each file deploy renamed (ADR-0003).
 export async function pluginsTxtPurge(previous: WrittenPluginsTxt): Promise<PluginsTxtPurge> {
   const path = previous.path;
-  const present = await fileIdAt(path);
-  const marked = present !== undefined && await isMarked(path);
+  const isPresent = await fileIdAt(path) !== undefined;
+  const isDeploys = isPresent && await isDeploysAt(path);
   const { stale, recovered } = await leftoversOf(dirname(path), previous);
-  const isDeploys = present !== undefined && (marked || previous.fileId === present);
   const there: string[] = [];
-  for (const name of new Set([...previous.renamed, ...recovered])) if (await fileIdAt(name) !== undefined) there.push(name);
-  const spellings = await spellingsIn(dirname(path), present, previous);
+  const files: string[] = [];
+  for (const name of new Set([...previous.renamed, ...recovered])) {
+    if (await fileIdAt(name) === undefined) continue;
+    there.push(name);
+    if (!await isSymlink(name)) files.push(name);
+  }
+  const spellings = await spellingsIn(dirname(path), isPresent);
   const removed = isDeploys ? [path, ...spellings.deploys] : spellings.deploys;
-  const back = (present === undefined || isDeploys) && spellings.theUsers.length === 0 ? there.at(-1) : undefined;
+  // A symlink can name plugins.txt itself, so a file goes back before one.
+  const back = (!isPresent || isDeploys) && spellings.theUsers.length === 0 ? files.at(-1) ?? there.at(-1) : undefined;
   const asides: string[] = [];
   const steps = removed.map((at) => renaming(at, asideAt(path), asides));
   if (back !== undefined) {

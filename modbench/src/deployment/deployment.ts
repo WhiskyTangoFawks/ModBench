@@ -221,7 +221,7 @@ async function pluginsPartOf(place: PluginsTxtPlace, folder: string, { release, 
     steps: change.steps,
     written: [path],
     recordChanged: change.recordChanged,
-    recordBefore: () => (previous?.path === path ? previous : { path, fileId: '', renamed: [] }),
+    recordBefore: () => (previous?.path === path ? previous : { path, renamed: [] }),
     recordAfter: () => change.written(),
     settle: () => change.settle(),
     deployed: () => ({ kind: change.writes ? 'written' : 'unchanged', renamed: change.renamed() }),
@@ -240,11 +240,11 @@ async function foldersToMake(folder: string, paths: readonly string[]): Promise<
   return [...missing];
 }
 
-async function restoredRecord(record: DeploymentRecord, folder: string, recorded: Recorded, err: unknown, gesture: 'Deploy' | 'Purge'): Promise<Error> {
+async function restoredRecord(record: DeploymentRecord, folder: string, recorded: Recorded, err: unknown): Promise<Error> {
   try {
     await record.write(folder, recorded);
   } catch (restoreErr) {
-    return new Error(`${errorMessage(err)}. ${gesture} could not restore its record: ${errorMessage(restoreErr)}`);
+    return new Error(`${errorMessage(err)}. Deploy could not restore its record: ${errorMessage(restoreErr)}`);
   }
   return err instanceof Error ? err : new Error(errorMessage(err));
 }
@@ -283,7 +283,7 @@ async function deployTo(
   try {
     leftAside = await changeAll(folder, { removals, relinks, links }, part.steps, () => recordWith(intended), 'Deploy');
   } catch (err) {
-    throw await restoredRecord(record, folder, recorded, err, 'Deploy');
+    throw await restoredRecord(record, folder, recorded, err);
   }
   let staleRecord: string | undefined;
   if (leftAside.length === 0) {
@@ -331,14 +331,7 @@ async function purgeFrom(record: DeploymentRecord, folder: string, name: WriteSi
   const unfinished: string[] = [];
   const wrote = removals.length + steps.length > 0;
   if (wrote) {
-    // Blanking the file ID leaves a purge killed after it put the user's file back no claim on that file: it is known by its mark alone.
-    const pluginsTxt = recorded.pluginsTxt === undefined ? {} : { pluginsTxt: { ...recorded.pluginsTxt, fileId: '' } };
-    await record.write(folder, { files: recorded.files, folders: recorded.folders, ...pluginsTxt });
-    try {
-      unfinished.push(...await changeAll(folder, { removals, relinks: [], links: [] }, steps, () => Promise.resolve(), 'Purge'));
-    } catch (err) {
-      throw await restoredRecord(record, folder, recorded, err, 'Purge');
-    }
+    unfinished.push(...await changeAll(folder, { removals, relinks: [], links: [] }, steps, () => Promise.resolve(), 'Purge'));
   }
   unfinished.push(...await plugins?.settle() ?? []);
   const folders = await removedFolders(folder, recorded.folders, unfinished);

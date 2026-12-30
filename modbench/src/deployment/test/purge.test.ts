@@ -294,7 +294,6 @@ describe('purge', () => {
     it('leaves a plugins.txt that deploy did not write, and each file it renamed', async () => {
       await writeFile(plugins, 'mine');
       await deploy([]);
-      busy.inodes.set(plugins, await inode(plugins));
       await rm(plugins);
       await writeFile(plugins, 'other program');
 
