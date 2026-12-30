@@ -151,7 +151,7 @@ describe('the Toolbox view, given an instance value', () => {
       return { ...over, nexusRow, shown, drawn };
     };
 
-    it('says nothing of the log in until Nexus answers, then that the user is logged out, and a click logs in', async () => {
+    it('says nothing of the log in until it is read, then that the user is logged out, and a click logs in', async () => {
       const { nexusRow, shown, drawn } = shownOver();
 
       expect([shown(), nexusRow().iconPath]).toEqual([UNKNOWN, new ThemeIcon('cloud')]);

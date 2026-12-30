@@ -99,7 +99,7 @@ function deploymentRow(setting: DeploymentRowSetting): vscode.TreeItem {
   return row;
 }
 
-// `loggedIn` is undefined until Nexus answers, and when it cannot.
+// `loggedIn` is undefined until it is read, and when that read fails.
 function nexusRow(loggedIn: boolean | undefined): vscode.TreeItem {
   const row = new vscode.TreeItem('Nexus');
   row.iconPath = new vscode.ThemeIcon('cloud');
