@@ -1,3 +1,4 @@
+import { shownFormKey } from '../wire/headerFormKey';
 import * as vscode from 'vscode';
 import type { CompareResult, MEditClient } from '../client';
 import type { Reporter } from '../ports/reporter';
@@ -111,9 +112,9 @@ class FieldFileSystem implements vscode.FileSystemProvider {
     const field = this.fieldAt(uri);
     const { formKey, plugin } = field.address;
     const result = answerOf(await this.deps.client.getComparison(formKey));
-    if (!result) throw vscode.FileSystemError.FileNotFound(`The record ${formKey} is gone.`);
+    if (!result) throw vscode.FileSystemError.FileNotFound(`The record ${shownFormKey(formKey)} is gone.`);
     const text = textAt(result, field.address);
-    if (text === undefined) throw vscode.FileSystemError.FileNotFound(`The record ${formKey} has no such field in ${plugin.name}.`);
+    if (text === undefined) throw vscode.FileSystemError.FileNotFound(`The record ${shownFormKey(formKey)} has no such field in ${plugin.name}.`);
     return { text, field };
   }
 }

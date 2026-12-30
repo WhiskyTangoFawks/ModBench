@@ -29,13 +29,8 @@ internal static class PluginTrees
             // file with no exception.
             if (LocalizedStrings.FindMissingStringsFile(mod, modPath, strings, loadOrder, gameRelease, language) is { } missing)
                 return new PluginFailure.MissingStrings(missing);
-            if (mod.EnumerateMajorRecords().FirstOrDefault(record => record.FormKey.IsNull || record.FormKey == new FormKey(mod.ModKey, 0)) is { } objectIdZero)
-            {
-                var signature = RecordTypes.For(gameRelease).RecordTypeOf(objectIdZero).ToUpperInvariant();
-                return objectIdZero.FormKey.IsNull
-                    ? new PluginFailure.NullFormIdHeld(signature)
-                    : new PluginFailure.HeaderFormKeyHeld(signature, objectIdZero.FormKey);
-            }
+            if (mod.EnumerateMajorRecords().FirstOrDefault(record => record.FormKey.IsNull) is { } ofNullFormId)
+                return new PluginFailure.NullFormIdHeld(RecordTypes.For(gameRelease).RecordTypeOf(ofNullFormId).ToUpperInvariant());
             var game = GameCodecs.For(gameRelease);
             foreach (var record in mod.EnumerateMajorRecords().ToList()) game.EmptyIfDeleted(record);
             return PluginAnswer.Of(new PluginSource(

@@ -67,7 +67,7 @@ public sealed class PluginDocumentReadTests
         using var documents = OpenDocuments(PluginName, path);
 
         Assert.Equal(PluginHeader.RecordType, documents.Header.RecordType);
-        Assert.Equal($"000000:{PluginName}", documents.Header.FormKey);
+        Assert.Equal($"header:{PluginName}", documents.Header.FormKey);
         Assert.Contains($"\"ModKey\": \"{PluginName}\"", documents.Header.Text, StringComparison.Ordinal);
         Assert.DoesNotContain(documents.Records, d => d.RecordType == PluginHeader.RecordType);
     }

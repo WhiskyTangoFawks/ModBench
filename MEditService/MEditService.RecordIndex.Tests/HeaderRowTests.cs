@@ -120,7 +120,7 @@ public sealed class PluginFileHeaderRowTests
 
         var body = index.Queries.Selected("SELECT body FROM records WHERE record_type = 'header' AND plugin = 'Built.esp'").Single().GetProperty("body").GetString().Require();
 
-        Assert.Equal(index.BodyOf("000000:Built.esp", new PluginAddress("Built.esp", PluginOrigin.DataDirectory)), body);
+        Assert.Equal(index.BodyOf("header:Built.esp", new PluginAddress("Built.esp", PluginOrigin.DataDirectory)), body);
         Assert.Equal("""[{"Master":"Unrequired.esm","FileSize":0}]""", JsonSerializer.Serialize(JsonDocument.Parse(body).RootElement.GetProperty("ModHeader").GetProperty("MasterReferences")));
     }
 }

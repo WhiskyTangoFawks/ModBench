@@ -801,8 +801,8 @@ describe('modbench.record.open on a copy, a record and the plugin it is in', () 
   it.each([
     ['a non-compiled plugin copy, which has no file, as the document mEdit renders it as', rendered('Gun.json'), GUN,
       'modbench-rendered:/ModA/A.esp/Gun.json?formKey=000801%3AA.esp&name=A.esp&origin=ModA'],
-    ['a non-compiled plugin\'s header as the document mEdit renders it as', rendered('A.esp.json'), '000000:A.esp',
-      'modbench-rendered:/ModA/A.esp/A.esp.json?formKey=000000%3AA.esp&name=A.esp&origin=ModA'],
+    ['a non-compiled plugin\'s header as the document mEdit renders it as', rendered('A.esp.json'), 'header:A.esp',
+      'modbench-rendered:/ModA/A.esp/A.esp.json?formKey=header%3AA.esp&name=A.esp&origin=ModA'],
     ['a non-compiled plugin placed reference as its own rendered document, named by its own EditorID', rendered('SharedRef - 000803_A.esp.json'), '000803:A.esp',
       'modbench-rendered:/ModA/A.esp/SharedRef - 000803_A.esp.json?formKey=000803%3AA.esp&name=A.esp&origin=ModA'],
     ['a copy carried in another record\'s file, as a placed reference is in its cell\'s, in a tab of its own on that file', inFile(FILE, true), GUN,

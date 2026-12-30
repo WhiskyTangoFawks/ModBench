@@ -175,7 +175,7 @@ internal sealed class WorkingTreeOverlay
                          unnest($9::VARCHAR[]) AS full_name, unnest($10::VARCHAR[]) AS base)
             """, key.Name, key.Origin, Column(materialized, d => d.Document.FormKey), Column(materialized, d => d.Document.RecordType),
             Column(materialized, d => d.StoredBody), Column(materialized, d => d.Stamp), Column(materialized, d => d.Prepared?.Masters),
-            Column(materialized, d => RecordMasters.PluginNamedBy(d.Document.FormKey)),
+            Column(materialized, d => d.Document.RecordType == PluginHeader.RecordType ? key.Name : RecordMasters.PluginNamedBy(d.Document.FormKey)),
             Column(materialized, d => d.Prepared?.Derived.FullName), Column(materialized, d => d.Prepared?.Derived.Base));
     }
 

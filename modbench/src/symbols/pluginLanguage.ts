@@ -6,7 +6,7 @@ import { heldTexts, pluginNamed, samePlugin, type PluginName, type PluginSymbol,
 import { heldText, unsavedTexts } from '../textDocuments/heldText';
 import { openPluginSourceDocument } from '../textDocuments/pluginSource';
 import type { RecordDocumentClient } from '../textDocuments/recordDocument';
-import { headerFormKeyOf } from '../wire/headerFormKey';
+import { headerFormKeyOf, shownFormKey } from '../wire/headerFormKey';
 import { pluginRowName } from '../wire/pluginAddress';
 import { atFile, nameHolds, showReferencedBy, spelledAround, type AskedIn, type ListedLocations } from './symbolPlaces';
 import { pluginReferencesOf } from './pluginReferences';
@@ -74,7 +74,7 @@ export function pluginLanguage({ plugins, reporter, client, owners, names, renam
     const header = await locateRecord({ client, open: openPluginSourceDocument }, { formKey: headerFormKeyOf(plugin), plugin }, names.formKeyIn)
       .catch((error: unknown) => ({ refused: errorMessage(error) }));
     if (header && !('refused' in header)) return locationOf(header);
-    return first.locations[0] ?? { refused: header?.refused ?? `No active plugin holds ${headerFormKeyOf(plugin)}.` };
+    return first.locations[0] ?? { refused: header?.refused ?? `No active plugin holds ${shownFormKey(headerFormKeyOf(plugin))}.` };
   };
 
   const kind: SymbolKind<PluginNamed, Presented> = {

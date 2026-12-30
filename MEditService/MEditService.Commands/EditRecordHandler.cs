@@ -1,3 +1,4 @@
+using MEditService.Codec.Schema;
 using MEditService.Commands.Edits;
 using MEditService.LoadOrder;
 using MEditService.RepositoriesLib;
@@ -28,7 +29,7 @@ public sealed class EditRecordHandler
     {
         var sessions = new WriteSessions(_source, _unsaved.Current);
         var edited = _changes.Edited(plugin, formKey, envelope, sessions, cancel);
-        var written = await sessions.Handed(edited.Outcome, $"Could not write the edit of {formKey}", _loadOrder, _held, _logger, cancel)
+        var written = await sessions.Handed(edited.Outcome, $"Could not write the edit of {PluginHeader.Shown(formKey)}", _loadOrder, _held, _logger, cancel)
             .ConfigureAwait(false);
         return written.Applied
             ? new RecordEdited(written.NewFormKey, edited.LeftBehind, edited.CopiesLeftBehind, edited.CopiesUnread)
