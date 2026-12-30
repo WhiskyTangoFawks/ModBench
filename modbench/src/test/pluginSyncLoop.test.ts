@@ -35,6 +35,7 @@ import { AgentCall } from '../drivingLib/agentGesture';
 import { deployCommands } from '../instanceCommands/deploy';
 import { hardlinkDeployment } from '../deployment/deployment';
 import { registerDeployCommands } from '../toolbox/deployGesture';
+import { settled } from './support/eventually';
 import { recordingReporter } from './support/surfacingDoubles';
 import { host, Uri, workspace } from './support/vscodeHost';
 import { unsavedAskedOf } from '../instanceAdapter/openInstance';
@@ -114,11 +115,12 @@ const NEW = 'New.esp';
 async function wiredGestures() {
   const { root, adapter, instance, plugins, shown: pluginsView } = await wiredInstance();
   writesToldTo(instance);
-  unsavedAskedOf(heldUnsaved);
+  const documentLetGo = unsavedAskedOf(heldUnsaved);
   diskCheckedBy(ambientWrites);
-  views.push(modSyncOn({ instance, channel: { error: () => undefined, info: () => undefined }, syncMods: modSyncOver(adapter) }));
+  const { modSync, ...modSyncing } = modSyncOn({ instance, channel: { error: () => undefined, info: () => undefined }, syncMods: modSyncOver(adapter) });
+  views.push(modSyncing);
   return {
-    root, instance, adapter, pluginsView,
+    root, instance, adapter, pluginsView, modSync, documentLetGo,
     mods: modCommands(adapter),
     commands: pluginCommandsWith(adapter),
     gesture: <T>(work: () => Promise<T>) => handingOneChange(instance, work),
@@ -213,6 +215,27 @@ describe('a gesture ends after the syncs it caused (commands.md, A gesture that 
     await gesture(() => mods.setModsEnabled(['Provider'], false));
 
     expect((await shown()).file).toBe('');
+  });
+});
+
+describe('a sync refused over a file VS Code holds unsaved (ADR-0029)', () => {
+  it('runs again once the file is reverted, which changes nothing on disk, and its failure clears', async () => {
+    const { root, instance, pluginsView, modSync, documentLetGo, putPlugin, shown } = await wiredGestures();
+    const held = ['plugins.txt', 'modlist.txt'].map((name) => ({ uri: Uri.file(join(root, 'profiles', PROFILE, name)), isDirty: true }));
+    workspace.textDocuments.push(...held);
+    await putPlugin('Provider');
+    await putPlugin('Unlisted');
+    await instance.refresh();
+    const failures = () => [pluginsView.pluginSyncFailure(), modSync.message()];
+    await settled(() => { expect(failures()).toEqual([expect.stringContaining('plugins.txt is not synced'), expect.stringContaining('modlist.txt is not synced')]); });
+
+    for (const document of held) document.isDirty = false;
+    await documentLetGo();
+
+    await settled(async () => {
+      const { file, mods } = await shown();
+      expect([file, mods.toSorted(), failures()]).toEqual(['*Base.esp\r\nNew.esp\r\n', ['Provider', 'Unlisted'], [undefined, undefined]]);
+    });
   });
 });
 

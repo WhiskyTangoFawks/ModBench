@@ -1,7 +1,8 @@
 import { symlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
-import { describe, expect, it, vi } from 'vitest';
+import { setImmediate } from 'node:timers/promises';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { unsavedAmong, type InstanceAdapter } from '../instanceAdapter';
 import type { NexusFileInfo } from '../../ports/nexusFileInfo';
@@ -13,6 +14,7 @@ import { mo2InstanceHolding, type HeldInstance } from '../../test/support/instan
 import { fileProblemsFake } from '../../test/support/fileProblemsFake';
 import { leveledLog } from '../../test/support/leveledLog';
 import { renamedPlugin, renamePlanOf } from '../../test/support/renamedPlugin';
+import { settled } from '../../test/support/eventually';
 import { trashFake } from '../../test/support/trashFake';
 import { holdingEveryFileOnceChanged, holdingUnsaved } from '../../test/support/unsavedFake';
 
@@ -195,6 +197,35 @@ describe('a write to a file VS Code holds unsaved (ADR-0029)', () => {
 
       expect([(await read()).kind, fileProblems.held.get(file)]).toEqual(['unreadable', undefined]);
     });
+  });
+});
+
+describe('a file a write was refused over, once VS Code lets it go', () => {
+  const listening = (file: string) => {
+    const { root, adapter } = instance();
+    const heard: (string | undefined)[] = [];
+    const subscription = adapter.subscribe((path) => { heard.push(path); });
+    onTestFinished(() => { subscription.dispose(); });
+    return { root, adapter, heard, ...holdingUnsaved(join(root, file)) };
+  };
+
+  it('has the instance read again, as a revert changes nothing on disk for the watch to hear', async () => {
+    const { root, adapter, heard, release } = listening(PLUGINS);
+    await expect(changePluginOrder(adapter, root)).rejects.toThrow('VS Code holds unsaved changes');
+    heard.length = 0;
+
+    release();
+
+    await settled(() => { expect(heard).toEqual([undefined]); });
+  });
+
+  it('has nothing read again when no write was refused over it', async () => {
+    const { heard, release } = listening(PLUGINS);
+
+    release();
+    await setImmediate();
+
+    expect(heard).toEqual([]);
   });
 });
 
