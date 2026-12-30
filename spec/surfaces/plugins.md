@@ -48,7 +48,7 @@ A plugin's statuses follow. The first that holds, in this order, sets the icon:
 | Sorting errors | it is active, and Sorting rules shows an Error for it; once the snapshot is indexed | `$(error)` red | 1 error, N errors |
 | Unreadable records | a record could not be read into its document | `$(error)` red | unreadable records |
 | Plugin source unreadable | its plugin source cannot be read | `$(error)` red | plugin source unreadable |
-| Malformed | its bytes depart from what the Creation Kit writes | `$(warning)` yellow | malformed |
+| Malformed | it is malformed (GLOSSARY.md, Malformed plugin) | `$(warning)` yellow | malformed |
 | Sorting warnings | it is active, and Sorting rules shows a Warning for it; once the snapshot is indexed | `$(warning)` yellow | 1 warning, N warnings |
 
 - A broken sorting rule never disables the plugin, cascades to its dependants or moves a plugin. The check box and the order stay as I set them. Cites: xedit.md, divergence 28; ADR-0026
