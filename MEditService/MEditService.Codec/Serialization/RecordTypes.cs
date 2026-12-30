@@ -259,6 +259,11 @@ public sealed class RecordTypes
 
     public static string GroupTypeMember => "GroupType";
 
+    /// <summary>The label each exterior level carries, positionally matching
+    /// <see cref="ExteriorCellBlockLevels"/>. Spelled because the enum names no level by its type name.</summary>
+    public static IReadOnlyList<string> ExteriorCellBlockGroupTypes { get; } =
+        ["ExteriorCellBlock", "ExteriorCellSubBlock"];
+
     /// <summary>The label each interior level carries, positionally matching
     /// <see cref="InteriorCellBlockLevels"/>. Spelled because the enum names an exterior level ending
     /// in the same type name.</summary>
