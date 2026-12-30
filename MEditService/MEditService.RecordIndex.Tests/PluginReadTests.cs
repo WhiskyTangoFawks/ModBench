@@ -482,6 +482,16 @@ public class HeaderIndexingTests
         Assert.Null(header.EditorId);
         var row = Assert.Single(HeaderRows(index, new PluginAddress(header.Plugin, header.Origin), header.FormKey));
         Assert.Equal(WorkingTreeState.None, row.WorkingTreeState);
+        Assert.Equal(header.FormKey, Assert.Single(index.Queries.ResolveNames([new NameQuery(header.FormKey)]).Value()).FormKey);
+    }
+
+    [Fact]
+    public void AHeadersKey_SpellsItsPluginAsTheLoadOrderDoes_ExtensionIncluded()
+    {
+        using var fixture = OnePlugin("header-extension", "Upper.ESP");
+        using var index = Indexes.Reconciled(fixture);
+
+        Assert.Equal("header:Upper.ESP", Assert.Single(HeaderRows(index)).FormKey);
     }
 
     [Fact]

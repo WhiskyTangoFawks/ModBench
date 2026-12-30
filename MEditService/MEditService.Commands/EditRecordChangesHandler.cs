@@ -54,7 +54,7 @@ public sealed class EditRecordChangesHandler
         PluginAddress plugin, string formKey, RecordEditEnvelope envelope, WriteSessions sessions, CancellationToken cancel)
     {
         var outcome = WriteFailure.Refused(
-            EditSource(plugin, formKey, envelope, sessions), refused => refused, $"Could not read the source of {formKey}", _logger).Outcome;
+            EditSource(plugin, formKey, envelope, sessions), refused => refused, $"Could not read the source of {PluginHeader.Shown(formKey)}", _logger).Outcome;
         if (!outcome.Applied) return new(outcome, [], [], [], null);
         if (outcome.NewFormKey is not { } newFormKey) return new(outcome, [plugin], [], [], null);
         var (followed, leftBehind) = FormKeyChange.Follow(_source, _resolution.Listing, plugin, FormKey.Factory(formKey).ToString(), newFormKey, sessions);

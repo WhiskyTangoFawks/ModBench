@@ -7,7 +7,6 @@ using MEditService.RecordIndex.Store;
 using MEditService.RepositoriesLib;
 using MEditService.SourceAdapter;
 using Mutagen.Bethesda;
-using Mutagen.Bethesda.Plugins;
 
 namespace MEditService.RecordIndex;
 
@@ -606,8 +605,8 @@ internal sealed class RelationReads(
 
     private static (CopyNaming Copy, RecordIdentity Identity) HeaderNaming(PluginAddress plugin, bool inPluginSource)
     {
-        var formKey = PluginHeader.FormKeyFor(ModKey.FromFileName(plugin.Name));
-        return (new CopyNaming(formKey, plugin, inPluginSource), new RecordIdentity(formKey, PluginHeader.RecordType, null));
+        var header = PluginHeader.IdentityOf(plugin.Name);
+        return (new CopyNaming(header.FormKey, plugin, inPluginSource), header);
     }
 
     /// <summary>Each copy of the record <paramref name="formKey"/> names in an active plugin with no plugin source, and

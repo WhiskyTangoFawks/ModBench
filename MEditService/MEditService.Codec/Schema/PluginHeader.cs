@@ -28,5 +28,8 @@ public static class PluginHeader
     public static string? PluginOf(string key) =>
         key.StartsWith(KeyPrefix, StringComparison.OrdinalIgnoreCase) ? key[KeyPrefix.Length..] : null;
 
-    public static RecordIdentity IdentityOf(string pluginName) => new(FormKeyFor(ModKey.FromFileName(pluginName)), RecordType, null);
+    /// <summary>The FormKey the user reads for <paramref name="key"/>: a header's is object ID 0 of its plugin.</summary>
+    public static string Shown(string key) => PluginOf(key) is { } plugin ? $"000000:{plugin}" : key;
+
+    public static RecordIdentity IdentityOf(string pluginName) => new($"{KeyPrefix}{pluginName}", RecordType, null);
 }

@@ -55,6 +55,13 @@ internal sealed class FormKeyAllocator
         formKey = "";
         if (RefuseWithoutHeader() is { } headerless) return headerless;
         if (RefuseIfNotNativeTarget(requestedFormKey) is { } notNative) return notNative;
+        if (LocalId(requestedFormKey) == 0)
+        {
+            return RecordEditResult.Refused(
+                RecordEditRefusal.CodecRejected,
+                $"{requestedFormKey} is the null FormID wherever {_plugin.Name} comes first: in the plugin itself when it has no " +
+                "masters, and in a plugin whose first master it is.");
+        }
         if (_used.Contains(requestedFormKey))
         {
             return RecordEditResult.Refused(

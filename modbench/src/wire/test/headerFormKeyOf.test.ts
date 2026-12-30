@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { headerFormKeyOf, headerPluginNameOf } from '../headerFormKey';
+import { headerFormKeyOf, headerPluginNameOf, shownFormKey } from '../headerFormKey';
 
 describe('a Plugin Header record\'s FormKey, as mEdit indexes it', () => {
   it('is the plugin\'s file behind a word no FormKey starts with', () => {
@@ -12,5 +12,9 @@ describe('a Plugin Header record\'s FormKey, as mEdit indexes it', () => {
 
   it('is no other record\'s FormKey', () => {
     expect(headerPluginNameOf('000000:MyPatch.esp')).toBeUndefined();
+  });
+
+  it('reads to the user as object ID 0 of its plugin, and a record\'s as it is', () => {
+    expect(['header:MyPatch.esp', '000800:MyPatch.esp'].map(shownFormKey)).toEqual(['000000:MyPatch.esp', '000800:MyPatch.esp']);
   });
 });

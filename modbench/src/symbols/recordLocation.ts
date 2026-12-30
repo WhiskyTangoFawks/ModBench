@@ -1,3 +1,4 @@
+import { shownFormKey } from '../wire/headerFormKey';
 import * as vscode from 'vscode';
 import { recordDocument, type RecordDocumentClient } from '../textDocuments/recordDocument';
 import type { RecordCopy } from '../wire/recordCopy';
@@ -24,5 +25,5 @@ export async function locateRecord<Document extends { getText(): string }>(
   if (!opened || 'refused' in opened) return opened;
   const document = await open(opened.uri);
   const span = await spanIn(heldText(document), record.formKey);
-  return span ? { uri: opened.uri, document, ...span } : { refused: `${opened.uri.path} states no ${record.formKey} member.` };
+  return span ? { uri: opened.uri, document, ...span } : { refused: `${opened.uri.path} states no ${shownFormKey(record.formKey)} member.` };
 }

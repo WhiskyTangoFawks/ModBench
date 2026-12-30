@@ -676,6 +676,19 @@ describe('what a record tab\'s webview posts', () => {
       expect(reporter.shownOnSurface).toHaveBeenCalledWith('error', `Failed to load ${GUN} in "A.esp" (ModA).`, 'mEdit could not be reached.');
       expect(tab.title).toBe(GUN);
     });
+
+    it('is failed, naming a plugin header by the FormKey the user reads', async () => {
+      const mEdit = client();
+      mEdit.setQueryFailure('getComparison', { failed: 'unreachable' });
+      const tab = await makeEditor(mEdit).openDocument({
+        scheme: 'modbench-child-record', path: '/source/ModA/plugin-source/A.esp/RecordData.json', query: 'formKey=header%3AA.esp&name=A.esp&origin=ModA',
+      });
+
+      tab.receive({ ...loadRequest, formKey: 'header:A.esp' });
+      await readAnswered(tab);
+
+      expect(reporter.shownOnSurface).toHaveBeenCalledWith('error', 'Failed to load 000000:A.esp in "A.esp" (ModA).', 'mEdit could not be reached.');
+    });
   });
 });
 
