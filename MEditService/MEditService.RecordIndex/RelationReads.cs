@@ -212,19 +212,19 @@ internal sealed class RelationReads(
         return $"{TableDdlBuilder.ViewsOn(context, active)}.records";
     }
 
-    /// <summary>The records a name can mean: the one whose FormKey, or header's key, it is, and every one whose winning copy's
-    /// EditorID it is, whatever the case. Read from <paramref name="records"/>, as <see cref="RecordsRelationOn"/> gives it.</summary>
+    /// <summary>The records a name can mean, read from <paramref name="records"/>: the one its FormKey names, a record before a
+    /// Plugin Header, and every one whose winning copy's EditorID it is, whatever the case.</summary>
     public IReadOnlyList<(string FormKey, string? EditorId)> RecordsNamed(string name, string records)
     {
         using var context = OpenRead();
-        var formKey = CanonicalFormKey.Of(name) ?? name;
-        const string named = "(lower(editor_id) = lower($1) OR form_key = $2)";
+        var formKeys = PluginHeader.KeysShownAs(name);
+        var named = $"(lower(editor_id) = lower($1){string.Concat(formKeys.Select((_, i) => $" OR form_key = ${i + 2}"))})";
         var candidates = context.Rows(
-            $"SELECT DISTINCT form_key FROM {TableDdlBuilder.MirrorSchema}.records WHERE {named}", reader => reader.GetString(0), name, formKey);
+            $"SELECT DISTINCT form_key FROM {TableDdlBuilder.MirrorSchema}.records WHERE {named}", reader => reader.GetString(0), [name, .. formKeys]);
         if (candidates.Count == 0) return [];
         // Keys as parameters narrow the scan beneath the view's joins, where a subquery would not.
-        var keys = string.Join(", ", candidates.Select((_, i) => $"${i + 3}"));
-        return context.Rows($"""
+        var keys = string.Join(", ", candidates.Select((_, i) => $"${i + 2 + formKeys.Count}"));
+        var found = context.Rows($"""
             SELECT form_key, editor_id FROM (
                 SELECT form_key, editor_id FROM {records}
                 WHERE form_key IN ({keys})
@@ -232,8 +232,11 @@ internal sealed class RelationReads(
             WHERE {named}
             ORDER BY form_key
             """,
-            reader => (reader.GetString(0), reader.GetStringOrNull(1)),
-            [name, formKey, .. candidates]);
+            reader => (FormKey: reader.GetString(0), EditorId: reader.GetStringOrNull(1)),
+            [name, .. formKeys, .. candidates]);
+        var ofKey = formKeys.Select(key => found.FindAll(record => key.Equals(record.FormKey, StringComparison.OrdinalIgnoreCase))).ToList();
+        var lessMeant = ofKey.SkipWhile(records => records.Count == 0).Skip(1).SelectMany(records => records);
+        return [.. found.Except(lessMeant)];
     }
 
     /// <summary>Every plugin's copy of <paramref name="formKey"/>, in load order, of the record type the first holds.
@@ -1001,12 +1004,12 @@ internal sealed class RelationReads(
         {
             // A FormKey-shaped query resolves against form_key rather than an EditorID substring match.
             var matches = new List<string>();
-            if ((PluginHeader.PluginOf(search) is null ? CanonicalFormKey.Of(search) : search) is { } formKey)
+            foreach (var formKey in PluginHeader.KeysShownAs(search))
             {
                 matches.Add($"form_key = ${values.Count + 1}");
                 values.Add(formKey);
             }
-            else
+            if (matches.Count == 0)
             {
                 matches.Add($"contains(lower(editor_id), lower(${values.Count + 1}))");
                 values.Add(search);

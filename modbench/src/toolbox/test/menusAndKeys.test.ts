@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, onTestFinished, vi, beforeEach } from 'vitest';
 vi.mock('vscode', async () => (await import('./toolboxCommandsVscode')).toolboxCommandsVscode());
 
 import { AgentCall } from '../../drivingLib/agentGesture';
@@ -10,7 +10,12 @@ import { settled as until } from '../../test/support/eventually';
 import { recordingReporter, tagRecordingReporterFor } from '../../test/support/surfacingDoubles';
 import { present } from '../../ports/present';
 import { ambientWrites } from '../../instanceLoader/ambientWrites';
-import type { InstanceSubscriber } from '../../instanceLoader/instance';
+import { fakeInstanceAdapter } from '../../test/support/fakeInstanceAdapter';
+import { fakeWorkspace } from '../../test/support/fakeWorkspace';
+import { GAME_FOLDER_SETTING_ID } from '../../test/support/gameFolderSetting';
+import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
+import { leveledLog } from '../../test/support/leveledLog';
+import { Instance, type InstanceSubscriber } from '../../instanceLoader/instance';
 import type { DeployResult } from '../../instanceCommands/deploy';
 import type { RebuildResult } from '../../instanceCommands/loadOrder';
 import type { MasterlistCommands } from '../../instanceCommands/masterlist';
@@ -773,6 +778,22 @@ describe('put load order', () => {
     stringsLanguage.listener?.({ affectsConfiguration: (section) => section === 'modbench.stringsLanguage' });
 
     expect(puts).toEqual(['German']);
+  });
+
+  it('puts the load order again at the watch\'s own check of the disk that finds nothing new, so one mEdit failed to take is sent again (ADR-0003)', async () => {
+    const fake = fakeInstanceAdapter();
+    const instance = new Instance({
+      adapter: fake.adapter, gameFolderSettingId: GAME_FOLDER_SETTING_ID, log: leveledLog(), medit: new InMemoryMEditClient(), workspace: fakeWorkspace(),
+    });
+    onTestFinished(() => { instance.dispose(); });
+    const puts: unknown[] = [];
+    registerPutLoadOrder({ onRecompute: (source) => { puts.push(source); }, signalChange: () => Promise.resolve() }, instance);
+    await instance.refresh();
+
+    fake.changed();
+    await instance.refresh([]);
+
+    expect(puts).toEqual([instance.value.loadOrderSnapshot, instance.value.loadOrderSnapshot]);
   });
 
   it('is the command modbench.instance.putLoadOrder', () => {

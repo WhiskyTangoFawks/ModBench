@@ -31,5 +31,13 @@ public static class PluginHeader
     /// <summary>The FormKey the user reads for <paramref name="key"/>: a header's is object ID 0 of its plugin.</summary>
     public static string Shown(string key) => PluginOf(key) is { } plugin ? $"000000:{plugin}" : key;
 
+    /// <summary>Each key the user can read as <paramref name="text"/>, a record's before a header's; none when it is no FormKey.</summary>
+    public static IReadOnlyList<string> KeysShownAs(string text)
+    {
+        if (PluginOf(text) is not null) return [text];
+        if (!FormKey.TryFactory(text, out var formKey)) return [];
+        return formKey.ID == 0 ? [formKey.ToString(), FormKeyFor(formKey.ModKey)] : [formKey.ToString()];
+    }
+
     public static RecordIdentity IdentityOf(string pluginName) => new($"{KeyPrefix}{pluginName}", RecordType, null);
 }

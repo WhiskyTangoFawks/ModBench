@@ -4,6 +4,7 @@
 import { relative, sep } from 'node:path';
 import { isOwnTemp } from '../../repositoriesLib/wholeWrites';
 import { heldFolderWatchFor, type HeldFolderWatch } from '../heldFolders';
+import { whenLetGo } from '../files';
 import { watchFiles } from '../watchFiles';
 import type { ChangeListener, Subscription, UnwatchedFolder, WatcherExclude } from '../instanceAdapter';
 import { exclusionOf } from '../watcherExclusion';
@@ -105,7 +106,7 @@ export function mo2Watch(
 
   const arm = (): void => {
     fixed = instanceWatches(instanceRoot).map(({ base, pattern }) => watch(base, pattern));
-    fixed.push(gameFolderChanged(checkDue), repositoryChanged(changed), exclusion.changed(() => {
+    fixed.push(gameFolderChanged(checkDue), whenLetGo(checkDue), repositoryChanged(changed), exclusion.changed(() => {
       disarm();
       excluding = exclusionOf(exclusion.value(), instanceRoot);
       listings.judgedAgain();

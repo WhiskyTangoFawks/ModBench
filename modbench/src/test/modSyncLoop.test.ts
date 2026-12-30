@@ -20,8 +20,8 @@ import { adapterOver } from './support/adapterOver';
 import { InMemoryMEditClient } from './support/InMemoryMEditClient';
 
 const MOD = 'Freshly Installed Mod';
-// The wait for VS Code's watch to go live, then the loader's settle.
-const UNTIL_CHECKED_MS = 5_200;
+const [WATCH_GOES_LIVE_MS, LOADER_SETTLES_MS] = [5_000, 200];
+const EACH_STAMP_IS_TRUSTED_AFTER_MS = 3_600_000;
 
 const roots: string[] = [];
 const instances: Instance[] = [];
@@ -82,8 +82,7 @@ describe('mod sync and the Instance, over a real mods/ folder', () => {
   });
 
   it('takes in a file that landed deep in a mod before VS Code\'s watch was live, which nothing heard', async () => {
-    // An hour on, each stamp is old enough to trust, so only a check of the disk looks at it again.
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: Date.now() + 3_600_000 });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: Date.now() + EACH_STAMP_IS_TRUSTED_AFTER_MS });
     try {
       const { root, instance } = await settledWiredInstance();
       await atRest(instance);
@@ -95,7 +94,7 @@ describe('mod sync and the Instance, over a real mods/ folder', () => {
       const before = held();
       const landed = pastSequence(instance, instance.sequence);
 
-      await vi.advanceTimersByTimeAsync(UNTIL_CHECKED_MS);
+      await vi.advanceTimersByTimeAsync(WATCH_GOES_LIVE_MS + LOADER_SETTLES_MS);
       await landed;
 
       expect([before, held()]).toEqual([false, true]);

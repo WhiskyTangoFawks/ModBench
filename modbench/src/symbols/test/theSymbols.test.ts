@@ -203,6 +203,19 @@ describe('what references a record, and its hover (symbols.md, The symbols, Reco
     expect(await symbols.referencesTo(RECORD)).toEqual({ refused: `mEdit cannot list what references ${RECORD_GUN}: The record index is still reading.` });
   });
 
+  it('shows a Plugin Header by its FormKey, never by its key, when it cannot be read', async () => {
+    const { symbols } = kind({ arrange: (client) => {
+      host.unopenable.add(RECORD_GUN_FILE);
+      client.setQueryFailure('getPlacedReferences', { failed: 'refused', refusal: 'The record index is still reading.' });
+    } });
+    const header = { ...RECORD, formKey: 'header:A.esp' };
+
+    expect([await symbols.definitionOf(header), await symbols.referencesTo(header)]).toEqual([
+      { refused: 'Where 000000:A.esp is defined could not be read: The file is gone.' },
+      { refused: 'mEdit cannot list what references 000000:A.esp: The record index is still reading.' },
+    ]);
+  });
+
   it('has no tooltip for a FormKey no active plugin holds, so its hover is its name', async () => {
     kind();
 

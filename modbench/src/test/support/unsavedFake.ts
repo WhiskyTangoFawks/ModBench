@@ -1,10 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { onTestFinished } from 'vitest';
 import type { HeldUnsaved } from '../../ports/unsaved';
+import { unsavedAmong } from '../../instanceAdapter/instanceAdapter';
 import { unsavedAskedOf } from '../../instanceAdapter/openInstance';
 
 function answering(held: HeldUnsaved): { readonly release: () => void } {
-  const release = (): void => { unsavedAskedOf(() => Promise.resolve([])); };
+  const release = (): void => { void unsavedAskedOf(() => Promise.resolve([]))(); };
   unsavedAskedOf(held);
   onTestFinished(release);
   return { release };
@@ -12,7 +13,7 @@ function answering(held: HeldUnsaved): { readonly release: () => void } {
 
 /** VS Code holding the files at `paths` unsaved until the test ends or releases them. */
 export const holdingUnsaved = (...paths: readonly string[]): { readonly release: () => void } =>
-  answering((asked) => Promise.resolve(asked.filter((path) => paths.includes(path))));
+  answering((asked) => unsavedAmong(paths.map((fsPath) => ({ uri: { scheme: 'file', fsPath }, isDirty: true })), asked));
 
 /** VS Code holding every file unsaved from the moment the one at `file` changes, so a gesture's next write is refused and
  *  its undo meets the file held. */

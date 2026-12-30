@@ -13,7 +13,7 @@ import { VALUE } from './toolboxScene';
 import { handlers, contextKeys, boxes, trees } from './nexusCommandsVscode';
 
 export function registered(secretsFail?: 'get' | 'delete', account?: Response) {
-  const over = nexusAnswering(account === undefined ? acceptingGoodKey : () => account);
+  const over = nexusAnswering(account === undefined ? acceptingGoodKey : () => account.clone());
   if (secretsFail === 'get') over.secrets.get = () => Promise.reject(new Error('keyring locked'));
   if (secretsFail === 'delete') over.secrets.delete = () => Promise.reject(new Error('keyring locked'));
   const { reporter, reporterFor, tags } = tagRecordingReporterFor();

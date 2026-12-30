@@ -609,14 +609,14 @@ describe('completion at a reference field (symbols.md, The features, story 5)', 
       names: mEditNames(() => [{ kind: 'Reference', start: at, end: at + typed.length, value: typed, validFormKeyTypes: ['ARMO', 'WEAP'] }]),
       arrange: (client) => {
         client.setQueryAnswer('getPlugins', [pluginMetadataFixture({ ...recordModA, path: '/mods/ModA/A.esp' }), pluginMetadataFixture({ name: 'B.esp', origin: 'ModB', path: '/mods/ModB/B.esp' })]);
-        client.setQueryAnswer('searchRecords', { items: [copy(RECORD_GUN, 'Gun'), copy(RECORD_GUN, 'Gun', { name: 'B.esp', origin: 'ModB' }), copy('000901:A.esp', null)], total: 30 });
+        client.setQueryAnswer('searchRecords', { items: [copy(RECORD_GUN, 'Gun'), copy(RECORD_GUN, 'Gun', { name: 'B.esp', origin: 'ModB' }), copy('000901:A.esp', null), copy('header:A.esp', null)], total: 30 });
       },
     });
     const asked = () => made.client.calls.filter(({ method }) => method === 'searchRecords' || method === 'getPlugins');
     return { asked, offered: host.complete(RECORD_GUN_FILE, `${field.slice(0, at + typed.length)}|${field.slice(at + typed.length)}`) };
   };
 
-  it('offers each record Go to Symbol in Workspace finds once, by EditorID or FormKey, of the types the field allows, for the text typed so far', async () => {
+  it('offers each record Go to Symbol in Workspace finds once, but no Plugin Header, which no field names, by EditorID or FormKey, of the types the field allows, for the text typed so far', async () => {
     const { asked, offered } = completing('Gu');
 
     expect(await offered).toEqual({
@@ -923,7 +923,7 @@ describe('Go to Symbol in Workspace (symbols.md, The features, story 4)', () => 
     const { reporter, listedFor } = symbols(
       [workspacePlugin(workspaceModA), workspacePlugin(broken, { inLoadOrder: false })], [], {},
       (_query, _types, scope) => (scope === undefined
-        ? Promise.resolve({ items: [summary(WORKSPACE_GUN, workspaceModA, 'RustyGun'), summary(STAND, modB)], total: 2 })
+        ? Promise.resolve({ items: [summary(WORKSPACE_GUN, workspaceModA, 'RustyGun'), summary('header:B.esp', modB)], total: 2 })
         : Promise.reject(new Error('mEdit is down.'))),
     );
 
@@ -931,7 +931,7 @@ describe('Go to Symbol in Workspace (symbols.md, The features, story 4)', () => 
     const message = 'Go to Symbol in Workspace left out what it could not search or open.';
     expect(reporter.shownFailures).toEqual([
       { severity: 'warning', message, detail: 'E.esp (ModE): mEdit is down.' },
-      { severity: 'warning', message, detail: `mEdit lists no plugin B.esp (ModB), which holds ${STAND}.` },
+      { severity: 'warning', message, detail: `mEdit lists no plugin B.esp (ModB), which holds 000000:B.esp.` },
     ]);
   });
 

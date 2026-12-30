@@ -12,7 +12,7 @@ import { pipeline } from 'node:stream/promises';
 import { errnoCode } from '../ports/errno';
 import { errorMessage } from '../ports/errorMessage';
 import { isPluginsTxt, pluginsBytesOf, pluginsTextFrom } from '../loadOrderFileCodec/pluginsText';
-import type { FileRead } from './instanceAdapter';
+import type { FileRead, Subscription } from './instanceAdapter';
 import { handKept, keptTrusted, pathKey, sameStamp, stampFrom, type FileStamp, type Kept } from '../repositoriesLib/stampedReads';
 import { isOwnTemp, ownTempPrefix, renameOver, tempOwner } from '../repositoriesLib/wholeWrites';
 import { digestOf } from './fileContents/contentDigest';
@@ -93,8 +93,31 @@ async function readOr(path: string, ifMissing: string | undefined): Promise<stri
 
 let heldUnsaved: HeldUnsaved = () => Promise.resolve([]);
 
-/** Hands every write what VS Code holds unsaved; the composition root calls it once. */
-export const unsavedAskedOf = (held: HeldUnsaved): void => { heldUnsaved = held; };
+// Each file a write was refused over that VS Code still holds unsaved, as far as was looked.
+const refusedOver = new Set<string>();
+const onLetGo = new Set<() => void>();
+
+async function lookedAtAgain(): Promise<void> {
+  if (refusedOver.size === 0) return;
+  const asked = [...refusedOver];
+  const held = await heldUnsaved(asked);
+  const letGo = asked.filter((path) => !held.includes(path) && refusedOver.delete(path));
+  if (letGo.length > 0) for (const listener of [...onLetGo]) listener();
+}
+
+/** Hands every write what VS Code holds unsaved; the composition root calls it once, and what it answers whenever that may
+ *  have changed. */
+export const unsavedAskedOf = (held: HeldUnsaved): (() => Promise<void>) => {
+  heldUnsaved = held;
+  return lookedAtAgain;
+};
+
+/** Calls `listener` once VS Code lets go of a file a write was refused over. A revert changes nothing on disk, so no
+ *  watch tells of it. */
+export function whenLetGo(listener: () => void): Subscription {
+  onLetGo.add(listener);
+  return { dispose: () => { onLetGo.delete(listener); } };
+}
 
 export class UnsavedRefusal extends Error {
   constructor(readonly held: string) {
@@ -102,13 +125,14 @@ export class UnsavedRefusal extends Error {
   }
 }
 
-/** Why a rename that landed left a file behind: the rename did write, so an unsaved file says only that it is held. */
+/** Why a gesture that landed left a file behind: it did write, so an unsaved file says only that it is held. */
 export const whyLeftBehind = (err: unknown): string => (err instanceof UnsavedRefusal ? err.held : errorMessage(err));
 
 /** Rejects, naming each of `paths` VS Code holds unsaved (ADR-0029). A change to several files asks for all of them before
  *  its first write. */
 export async function refuseUnsaved(paths: readonly string[]): Promise<void> {
   const unsaved = await heldUnsaved(paths);
+  for (const path of unsaved) refusedOver.add(path);
   if (unsaved.length > 0) throw new UnsavedRefusal(`VS Code holds unsaved changes to ${unsaved.join(', ')}`);
 }
 

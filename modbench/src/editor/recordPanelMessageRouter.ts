@@ -21,7 +21,7 @@ import { modsByOrigin, type ModFacts } from './modsByOrigin';
 import { fileStanding } from './fileStanding';
 import { columnStatuses } from './columnStatus';
 import { columnKey, copyColumnKey } from '../wire/columnKey';
-import { shownFormKey } from '../wire/headerFormKey';
+import { headerPluginNameOf, shownFormKey } from '../wire/headerFormKey';
 import { pluginReason, quotedPluginName } from '../wire/reasons';
 import { failedToLoad, readsMessage } from '../drivingLib/readStateShown';
 import type { ReadState } from '../ports/readState';
@@ -180,7 +180,7 @@ async function replyFormKeyPicked(
   deps: FormKeyPickerDeps,
   m: Extract<WebviewToExtension, { type: typeof WEBVIEW_TO_EXTENSION.OPEN_FORM_KEY_PICKER }>,
 ): Promise<void> {
-  const formKey = await pickRecord(deps, m.seed, m.validTypes);
+  const formKey = await pickRecord(deps, m.seed, m.validTypes, (each) => headerPluginNameOf(each) === undefined);
   deps.reply({ type: EXTENSION_TO_WEBVIEW.FORM_KEY_PICKED, requestId: m.requestId, formKey });
 }
 

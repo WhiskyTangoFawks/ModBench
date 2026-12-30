@@ -123,7 +123,7 @@ export class ToolboxProvider implements vscode.TreeDataProvider<vscode.TreeItem>
 
   private gesture: string | undefined;
 
-  /** The last good read of the log in, and why the newest one failed. */
+  // The last good read of the log in, and why the newest one failed.
   private login: { readonly loggedIn?: boolean; readonly failure?: string } = {};
 
   private newestLoginRead: Promise<void> | undefined;

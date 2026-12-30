@@ -60,6 +60,18 @@ describe('the record picker a tab opens for a reference field', () => {
     await dispatchPromise;
   });
 
+  it('offers no Plugin Header, which no field names', async () => {
+    const { deps } = fakeDeps(vi.fn().mockResolvedValue({ items: [makeRecord(0, 'AtZero'), { ...makeRecord(0, null), formKey: 'header:Fallout4.esm' }], total: 2 }));
+    const { qp } = makeFakeQuickPick();
+    createQuickPick.mockReturnValue(qp);
+
+    const dispatchPromise = pickRecord(deps, '000000:Fallout4.esm', []);
+
+    await settled(() => expect(qp.items.map(({ formKey }) => formKey)).toEqual(['000000:Fallout4.esm']));
+    qp.hide();
+    await dispatchPromise;
+  });
+
   it.each([
     ['searches on the bracketed FormKey when a whole composite label is pasted', 'DogmeatRace [000019:Fallout4.esm]', '000019:Fallout4.esm'],
     ['lets the FormKey win when the label and the bracketed FormKey disagree', 'WrongName [000019:Fallout4.esm]', '000019:Fallout4.esm'],

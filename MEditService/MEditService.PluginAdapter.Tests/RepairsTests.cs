@@ -336,6 +336,11 @@ public sealed class MalformedRecordDiagnosisTests
             "a counter below the entries after it, each of which Mutagen reads",
             Record("REFR", 0x00000005, Subrecord("XWPG", U32(1)), Subrecord("XWPN", new byte[12]), Subrecord("XWPN", new byte[12]))
         },
+        {
+            GameRelease.Fallout4,
+            "a counter and the entries it counts agreeing",
+            Record("REFR", 0x00000004, Subrecord("XWPG", U32(2)), Subrecord("XWPN", new byte[12]), Subrecord("XWPN", new byte[12]))
+        },
         { GameRelease.Fallout4, "an Add Activate Choice entry point with no EPF3", Record("PERK", 0x0000000B, ActivateChoiceWithoutEpf3) },
         { GameRelease.SkyrimSE, "an Add Activate Choice entry point with no EPF3", Record("PERK", 0x0000000B, ActivateChoiceWithoutEpf3) },
         {

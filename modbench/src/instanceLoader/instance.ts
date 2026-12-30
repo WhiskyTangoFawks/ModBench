@@ -400,9 +400,8 @@ export class Instance implements Subscription {
     return this.failure;
   }
 
-  /** Called with each landed value and its sequence. With `concerns`, only with the first, the first after a failed read, a check
-   *  of the disk a caller asked for, a value with a concern changed, and a change naming a file `readsFile` holds. The watch's
-   *  own check may have found any file changed, so it tells each subscriber with a `readsFile`. */
+  /** Called with each landed value. With `concerns`, only the first, one after a failed read, a check a caller asked for, and
+   *  a changed concern; with `readsFile`, also a change to its file and the watch's own check. */
   subscribe<K extends keyof InstanceValue>(
     subscriber: InstanceSubscriber<K>, concerns?: Concerns<K>, readsFile?: ReadsFile<K>,
   ): Subscription {

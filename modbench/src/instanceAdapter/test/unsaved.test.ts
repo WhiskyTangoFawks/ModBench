@@ -1,7 +1,8 @@
 import { symlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
-import { describe, expect, it, vi } from 'vitest';
+import { setImmediate } from 'node:timers/promises';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { unsavedAmong, type InstanceAdapter } from '../instanceAdapter';
 import type { NexusFileInfo } from '../../ports/nexusFileInfo';
@@ -13,6 +14,7 @@ import { mo2InstanceHolding, type HeldInstance } from '../../test/support/instan
 import { fileProblemsFake } from '../../test/support/fileProblemsFake';
 import { leveledLog } from '../../test/support/leveledLog';
 import { renamedPlugin, renamePlanOf } from '../../test/support/renamedPlugin';
+import { settled } from '../../test/support/eventually';
 import { trashFake } from '../../test/support/trashFake';
 import { holdingEveryFileOnceChanged, holdingUnsaved } from '../../test/support/unsavedFake';
 
@@ -198,6 +200,66 @@ describe('a write to a file VS Code holds unsaved (ADR-0029)', () => {
   });
 });
 
+describe('a file a write was refused over, once VS Code lets it go', () => {
+  const listening = (file: string) => {
+    const { root, adapter } = instance();
+    const heard: (string | undefined)[] = [];
+    const subscription = adapter.subscribe((path) => { heard.push(path); });
+    onTestFinished(() => { subscription.dispose(); });
+    return { root, adapter, heard, ...holdingUnsaved(join(root, file)) };
+  };
+
+  it('has the instance read again, as a revert changes nothing on disk for the watch to hear', async () => {
+    const { root, adapter, heard, release } = listening(PLUGINS);
+    await expect(changePluginOrder(adapter, root)).rejects.toThrow('VS Code holds unsaved changes');
+    heard.length = 0;
+
+    release();
+
+    await settled(() => { expect(heard).toEqual([undefined]); });
+  });
+
+  it('has nothing read again when no write was refused over it', async () => {
+    const { heard, release } = listening(PLUGINS);
+
+    release();
+    await setImmediate();
+
+    expect(heard).toEqual([]);
+  });
+});
+
+describe('a build\'s swap while VS Code holds a file of the mod folder unsaved (ADR-0029; source.md, Build, story 5)', () => {
+  const swapping = async () => {
+    const { root, adapter } = mo2InstanceHolding({ ...FILES, 'mods/A/gone.ini': 'removed by the build', 'mods/A/run.log': 'kept' });
+    const folder = join(root, 'mods', 'A');
+    const built = await adapter.buildFolderFor(folder);
+    await Promise.all([['a.ini', 'built'], ['P.esp', 'plugin'], ['new.ini', 'made by the build']].map(([name = '', text = '']) => writeFile(join(built, name), text)));
+    return { folder, swap: () => adapter.swapFolder(folder, built, ['run.log'], ['P.esp']) };
+  };
+
+  it.each([
+    ['one the build replaces', 'a.ini'],
+    ['one the build removes', 'gone.ini'],
+    ['one the build makes, deleted under its document', 'new.ini'],
+  ])('is refused, naming the file, and the mod folder is as it was: %s', async (_name, unsaved) => {
+    const { folder, swap } = await swapping();
+    const before = await snapshotTree(folder);
+    holdingUnsaved(join(folder, unsaved));
+
+    expect(await swap()).toEqual({ refused: refusalNaming(join(folder, unsaved)) });
+
+    expect(await snapshotTree(folder)).toEqual(before);
+  });
+
+  it('is not refused over a file it carries across as it is: the mod manager\'s, one it keeps, one the build left unchanged', async () => {
+    const { folder, swap } = await swapping();
+    holdingUnsaved(...['meta.ini', 'run.log', 'P.esp'].map((name) => join(folder, name)));
+
+    expect(await swap()).not.toHaveProperty('refused');
+  });
+});
+
 describe('a gesture that fails after a write VS Code then holds unsaved', () => {
   it.each<[string, string, Gesture]>([
     ['the plugin order', PLUGINS, changePluginOrder],
@@ -241,6 +303,20 @@ describe('the files VS Code\'s documents hold unsaved', () => {
     const path = join(root, asked, 'Default', 'plugins.txt');
 
     expect(await unsavedAmong([document(join(root, opened, 'Default', 'plugins.txt'))], [path])).toEqual([path]);
+  });
+
+  it('are the file a link names when it is not there yet', async () => {
+    const { root } = instance();
+    await symlink(join(root, 'profiles'), join(root, 'linked'), 'junction');
+    const path = join(root, 'linked', 'New', 'plugins.txt');
+
+    expect(await unsavedAmong([document(join(root, 'profiles', 'New', 'plugins.txt'))], [path])).toEqual([path]);
+  });
+
+  it('are named as the platform spells them, however the path asked for is spelled', async () => {
+    const gone = at('gone.txt');
+
+    expect(await unsavedAmong([document(gone)], [`${dirname(gone)}/./gone.txt`])).toEqual([gone]);
   });
 
   const inCapitals = async (): Promise<number> => {

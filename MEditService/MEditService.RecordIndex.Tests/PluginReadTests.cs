@@ -232,7 +232,23 @@ public sealed class RecordAtObjectIdZeroTests
         var header = index.DocumentOf(PluginHeader.FormKeyFor(ModKey.FromFileName(plugin.Name)), plugin);
         var record = index.DocumentOf("000000:Zero.esp", plugin);
         Assert.Equal((PluginHeader.RecordType, "armo", "AtZero"), (header.RecordType, record.RecordType, record.EditorId));
+        Assert.Equal(["000000:Zero.esp", "header:Zero.esp"], Found(index, "000000:Zero.esp"));
+        Assert.All(["000000:Zero.esp", "000000:zero.ESP"],
+            name => Assert.Equal("000000:Zero.esp", Assert.Single(index.Queries.ResolveNames([new NameQuery(name)]).Value()).FormKey));
     }
+
+    [Fact]
+    public void ASearchAndANameOfTheFormKeyAPluginHeaderShows_FindTheHeader()
+    {
+        using var fixture = new PluginFixtureBuilder("header-by-its-form-key").WithPlugin("Plain.esp", mod => mod.Armors.AddNew("Any")).Build();
+        using var index = Indexes.Reconciled(fixture);
+
+        Assert.Equal(["header:Plain.esp"], Found(index, "000000:Plain.esp"));
+        Assert.Equal("header:Plain.esp", Assert.Single(index.Queries.ResolveNames([new NameQuery("000000:Plain.esp")]).Value()).FormKey);
+    }
+
+    private static IEnumerable<string> Found(OpenedIndex index, string search) =>
+        index.Queries.GetRecords(types: null, plugin: null, search: search, limit: 10, offset: 0).Value().Items.Select(row => row.FormKey).Order(StringComparer.Ordinal);
 }
 
 public sealed class EveryCheckValidatesTests : IDisposable
