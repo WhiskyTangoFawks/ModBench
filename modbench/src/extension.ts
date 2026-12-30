@@ -12,6 +12,7 @@ import { commandTitles } from './drivingLib/commandTitles';
 import { surfaceManagerRunning, surfaceReadModel, surfaceRefusedWrites, type ManagerState } from './drivingLib/writingGesture';
 import { askQuestion } from './dialog';
 import { moveToTrash } from './trash';
+import { heldUnsaved } from './unsaved';
 import { ambientWrites } from './instanceLoader/ambientWrites';
 import { activePlugins } from './instanceLoader/pluginOrder';
 import { diskCheckedBy, nameWrites, writesToldTo } from './repositoriesLib/writesTold';
@@ -38,7 +39,7 @@ import { failedReadLine, type Standing } from './drivingLib/readStateShown';
 import { sourceFiles, NO_SOURCE_FILES, type SourceFilesOf } from './instanceLoader/loadOrderSnapshot';
 import { downloadedFileReader, isPluginSourcePath, type InstanceAdapter, type EntryRef } from './instanceAdapter/instanceAdapter';
 import type { CopyReads } from './mods/sameCopies';
-import { adapterForInstance, isInstance, thisMachine } from './instanceAdapter/openInstance';
+import { adapterForInstance, isInstance, thisMachine, unsavedAskedOf } from './instanceAdapter/openInstance';
 import { serveAgent } from './agent/agentServer';
 import type { DeploymentRead } from './agent/instanceReads';
 import type { PluginsShown } from './drivingLib/pluginsShown';
@@ -220,6 +221,7 @@ function openFolderAsInstance(outputChannel: vscode.LogOutputChannel, own: Own, 
         adapter, gameFolderSettingId: gameFolderSetting.id, log: outputChannel, medit, workspace: workspaceFolders,
       }));
       writesToldTo(instance);
+      unsavedAskedOf(heldUnsaved);
       const owners = [adapter.pluginReferences, manifestFileReferences({
         sourceFolders: () => instance.value.paths.sourceDirs,
         modFolderOf: (mod) => adapter.modFolderPath(mod),

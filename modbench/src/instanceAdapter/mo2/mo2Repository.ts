@@ -67,7 +67,7 @@ export function mo2Repository(context: Mo2Context, publisherFile: ConfigurationF
         await putIfChanged(file, (text) => {
           const at = text.lastIndexOf(appended);
           return at === -1 ? text : text.slice(0, at) + text.slice(at + appended.length);
-        });
+        }, { takesBack: true });
         if (!existed && await get(file, '') === '') await remove(file);
       };
     },

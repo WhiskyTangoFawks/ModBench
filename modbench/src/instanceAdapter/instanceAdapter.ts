@@ -32,6 +32,7 @@ export { INSTALLATION_FILE_EXTENSIONS, isInstallationFileName } from './fileCont
 export { dotGitOf } from './repositoriesLeftOut';
 export { downloadedFileReader } from './fileContents/downloadedFileReader';
 export { systemTrash } from './trash';
+export { unsavedAmong } from './unsaved';
 
 /** The setting that names the game folder outright: its id
  *  is what fixes a folder not found, its value is read fresh on each resolve, and a change is heard

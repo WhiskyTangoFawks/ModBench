@@ -7,7 +7,7 @@ import { errnoCode } from '../../ports/errno';
 import { git, gitScriptRead } from '../git';
 import { keptByIndex } from '../keptByIndex';
 import { errorMessage } from '../../ports/errorMessage';
-import { exists, get, ignoreSkippedLink, isRepository, listDirByStamp, listFolders, putIfChanged, putIfChangedUntold, readOrAbsent, remove, stampKept, textByStamp } from '../files';
+import { exists, get, ignoreSkippedLink, isRepository, listDirByStamp, listFolders, putIfChanged, putIfChangedUntold, readOrAbsent, refuseUnsaved, remove, stampKept, textByStamp } from '../files';
 import type { InstanceAdapter, Submodule, SubmoduleLacks, SubmoduleNote, UnclonedSubmodule } from '../instanceAdapter';
 import {
   defaultFolders, ignoreListFile, sourceModLinesOf, sourceModPath, sourceRootDir, submodulesFile, leavesOutSourceFolders, withHeldWholeFollowed, withSourceModLines, type SourceFolders,
@@ -90,8 +90,9 @@ async function actedRepositories(acted: readonly string[] | 'every', sourceMods:
 const isWritten = (listed: Listed | undefined, { name, url, branch }: SubmoduleEntry): boolean =>
   listed?.path === sourceModPath(name) && listed.url === url && listed.branch === branch;
 
-// An unset key is exit code 5.
+// A source mod's entry and its lines in the ignore list change together. An unset key is exit code 5.
 async function entryRemoved(instanceRoot: string, file: string, name: string): Promise<void> {
+  await refuseUnsaved([file, ignoreListFile(instanceRoot)]);
   for (const key of ['path', 'url', 'branch']) {
     await git(instanceRoot, 'config', '-f', file, '--unset-all', `submodule.${name}.${key}`).catch((err: unknown) => {
       if (typeof err !== 'object' || err === null || !('code' in err) || err.code !== 5) throw err;
@@ -100,6 +101,7 @@ async function entryRemoved(instanceRoot: string, file: string, name: string): P
 }
 
 async function entryWritten(instanceRoot: string, file: string, { name, url, branch }: SubmoduleEntry): Promise<void> {
+  await refuseUnsaved([file, ignoreListFile(instanceRoot)]);
   await git(instanceRoot, 'config', '-f', file, `submodule.${name}.path`, sourceModPath(name));
   await git(instanceRoot, 'config', '-f', file, `submodule.${name}.url`, url);
   await git(instanceRoot, 'config', '-f', file, `submodule.${name}.branch`, branch);
@@ -251,6 +253,7 @@ export function mo2Submodules(context: Mo2Context): Mo2Submodules {
           try {
             await entryWritten(instanceRoot, file, found);
           } catch (err) {
+            if (!existing.includes(name)) kept.delete(name);
             notes.push({ mod, note: `its entry could not be written: ${errorMessage(err)}` });
           }
         }
@@ -268,6 +271,7 @@ export function mo2Submodules(context: Mo2Context): Mo2Submodules {
         try {
           await entryRemoved(instanceRoot, file, name);
         } catch (err) {
+          kept.add(name);
           other.push(`the entry of source/${name} could not be removed from ${file}: ${errorMessage(err)}`);
         }
       }
@@ -300,6 +304,13 @@ export function mo2Submodules(context: Mo2Context): Mo2Submodules {
     async followFoldersInRepository(moves) {
       if (!(await isRepository(instanceRoot))) return;
       const list = ignoreListFile(instanceRoot);
+      const file = submodulesFile(instanceRoot);
+      const listed = await submodulesListed(file);
+      const entries = moves.flatMap(({ from, to }) => {
+        const [name] = [...listed].find(([, { path }]) => path === gitPath(instanceRoot, from)) ?? [];
+        return name === undefined ? [] : [{ name, to }];
+      });
+      if (entries.length > 0) await refuseUnsaved([file]);
       const heldWhole = moves.filter(({ from }) => dirname(from) === defaultFolders(instanceRoot).mods);
       if (heldWhole.length > 0 && await exists(list)) {
         await putIfChanged(list, (before) => heldWhole.reduce((text, { from, to }) => {
@@ -308,11 +319,7 @@ export function mo2Submodules(context: Mo2Context): Mo2Submodules {
           return after;
         }, before));
       }
-      const file = submodulesFile(instanceRoot);
-      const listed = await submodulesListed(file);
-      for (const { from, to } of moves) {
-        const [name] = [...listed].find(([, { path }]) => path === gitPath(instanceRoot, from)) ?? [];
-        if (name === undefined) continue;
+      for (const { name, to } of entries) {
         if (name !== basename(to)) await git(instanceRoot, 'config', '-f', file, '--rename-section', `submodule.${name}`, `submodule.${basename(to)}`);
         await git(instanceRoot, 'config', '-f', file, `submodule.${basename(to)}.path`, gitPath(instanceRoot, to));
       }

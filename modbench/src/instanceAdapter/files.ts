@@ -17,6 +17,7 @@ import { handKept, keptTrusted, pathKey, sameStamp, stampFrom, type FileStamp, t
 import { isOwnTemp, ownTempPrefix, renameOver, tempOwner } from '../repositoriesLib/wholeWrites';
 import { digestOf } from './fileContents/contentDigest';
 import { trashAll, type MoveToTrash, type Stayed } from '../ports/trash';
+import type { HeldUnsaved } from '../ports/unsaved';
 import { toldAfter, toldOnceSettled } from '../repositoriesLib/writesTold';
 
 /** ADR-0007, answered without the backend. */
@@ -90,10 +91,24 @@ async function readOr(path: string, ifMissing: string | undefined): Promise<stri
   }
 }
 
+let heldUnsaved: HeldUnsaved = () => Promise.resolve([]);
+
+/** Hands every write what VS Code holds unsaved; the composition root calls it once. */
+export const unsavedAskedOf = (held: HeldUnsaved): void => { heldUnsaved = held; };
+
+/** Rejects, naming each of `paths` VS Code holds unsaved (ADR-0029). A change to several files asks for all of them before
+ *  its first write. */
+export async function refuseUnsaved(paths: readonly string[]): Promise<void> {
+  const unsaved = await heldUnsaved(paths);
+  if (unsaved.length > 0) throw new Error(`Nothing was written: VS Code holds unsaved changes to ${unsaved.join(', ')}. Save or revert them first.`);
+}
+
 interface PutOptions {
   /** A missing file reads as this text rather than rejecting. Omit to have a missing file
    *  refuse the write. */
   ifMissing?: string;
+  /** Takes back what a failed gesture wrote, so it writes a file VS Code holds unsaved too. */
+  takesBack?: boolean;
 }
 
 /** Whether `path`, file or directory, is there. Only a missing path answers false; any other
@@ -252,12 +267,19 @@ export function putStreamedIf(path: string, bytes: AsyncIterable<Uint8Array>, ke
 }
 
 /** Writes `text` to `path` outright — no read-back, no splice, no lock: install's own meta.ini. */
-export function write(path: string, text: string): Promise<void> {
+export async function write(path: string, text: string): Promise<void> {
+  await refuseUnsaved([path]);
+  await putBack(path, text);
+}
+
+/** As `write`, for the undo of a failed gesture: it writes a file VS Code holds unsaved too. */
+export function putBack(path: string, text: string): Promise<void> {
   return toldAfter([path], () => writeAtomic(path, text));
 }
 
 /** Writes `text` to `path` as `write` does, trashing the file it replaces only once the text waits beside it. */
-export function writeTrashing(path: string, text: string, trash: MoveToTrash): Promise<void> {
+export async function writeTrashing(path: string, text: string, trash: MoveToTrash): Promise<void> {
+  await refuseUnsaved([path]);
   return toldAfter([path], async () => {
     await removeStaleTempsFor(path);
     const tmp = tempWritePath(path);
@@ -421,6 +443,7 @@ export function putIfChangedUntold(
       const stamp = await stampIfThere(path);
       const before = await readOr(path, opts.ifMissing);
       const after = await edit(before);
+      if (after !== before && opts.takesBack !== true) await refuseUnsaved([path]);
       if (!sameStampOrAbsent(await stampIfThere(path), stamp)) continue;
       if (after === before) return { wrote: false };
       wrote();
@@ -439,7 +462,7 @@ const stampIfThere = (path: string): Promise<FileStamp | undefined> =>
 const sameStampOrAbsent = (a: FileStamp | undefined, b: FileStamp | undefined): boolean =>
   a === undefined || b === undefined ? a === b : sameStamp(a, b);
 
-/** As `write`, for a file the loader does not read, or a write that tells the loader itself. */
+/** Writes a file of Modbench's own that the loader does not read. */
 export const writeUntold = (path: string, text: string): Promise<void> => writeAtomic(path, text);
 
 /** As `remove`, for a file the loader does not read, or a write that tells the loader itself. */

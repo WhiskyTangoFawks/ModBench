@@ -7,6 +7,7 @@ import { withPublisher } from './publisher';
 import { wabbajackPublisher } from './wabbajack/wabbajackPublisher';
 
 export { thisMachine } from './machine';
+export { unsavedAskedOf } from './files';
 
 export const isInstance = isMo2Instance;
 export function adapterForInstance(options: Mo2InstanceOptions & { scriptEnvironmentFileSetting: () => string | undefined }): InstanceAdapter {

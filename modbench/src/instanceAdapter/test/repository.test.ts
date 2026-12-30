@@ -14,6 +14,7 @@ import { settingsNaming } from '../../test/support/instanceOnDisk';
 import { cloneCorpusFixture } from '../../test/support/corpusFixture';
 import { hostGitDisabled, hostGitHolding, hostGitHoldingNone, hostWithoutGit, type HeldRepository } from '../../test/support/hostGitDouble';
 import type { HostGit } from '../../ports/repository';
+import { holdingUnsaved } from '../../test/support/unsavedFake';
 
 vi.mock('vscode', () => fakeVscodeModule());
 const spawns = vi.hoisted(() => vi.fn<(file: string, args: string[], options: unknown) => Promise<unknown>>());
@@ -679,6 +680,58 @@ describe('the MO2 adapter\'s repository', () => {
       expect(runGit('config', '-f', '.gitmodules', 'submodule.Mod A.path').trim()).toBe('source/Mod A');
       expect(runGit('ls-files', '-s', 'source').trim().split('\n').map((line) => line.slice(0, 6) + line.slice(line.indexOf('\t')))).toEqual(['160000\tsource/Mod A']);
       expect(runGit('ls-files', '.gitmodules')).toBe('.gitmodules\n');
+    });
+
+    describe('while VS Code holds .gitmodules or the ignore list unsaved (ADR-0029)', () => {
+      const texts = (): Promise<string[]> => Promise.all(['.gitmodules', '.gitignore'].map((file) => readFile(join(root, file), 'utf8')));
+
+      it.each(['.gitmodules', '.gitignore'])('writes neither the entry of a new source mod nor its line, and says why, naming %s', async (unsaved) => {
+        const adapter = await instance();
+        runGit('init', '--quiet');
+        await put('.gitmodules', '');
+        await adapter.writeIgnoreList();
+        const before = await texts();
+        await sourceMod('Mod A', 'https://example.test/a.git');
+        holdingUnsaved(join(root, unsaved));
+
+        const { notes } = await everySourceModNamedForItsRepository(adapter);
+
+        expect(notes).toEqual([{ mod: 'Mod A', note: expect.stringContaining(`VS Code holds unsaved changes to ${join(root, unsaved)}`) as unknown }]);
+        expect(await texts()).toEqual(before);
+      });
+
+      it('removes no entry of a source mod that is gone, nor its line, and says why', async () => {
+        const adapter = await instance();
+        runGit('init', '--quiet');
+        await adapter.writeIgnoreList();
+        await sourceMod('Mod A', 'https://example.test/a.git');
+        await everySourceModNamedForItsRepository(adapter);
+        const before = await texts();
+        await rm(join(root, 'source', 'Mod A'), { recursive: true });
+        holdingUnsaved(join(root, '.gitmodules'));
+
+        const { other } = await adapter.writeSubmodules('every', new Map());
+
+        expect([other, await texts()]).toEqual([[expect.stringContaining('VS Code holds unsaved changes to')], before]);
+      });
+
+      it('names no folder that moved by its new name, in it or in the ignore list', async () => {
+        const adapter = await instance();
+        runGit('init', '--quiet');
+        await adapter.writeIgnoreList();
+        await sourceMod('Mod A', 'https://example.test/a.git');
+        await everySourceModNamedForItsRepository(adapter);
+        const held = join(root, 'mods', 'Held');
+        await adapter.writeHeldWholeLines([held], true);
+        const before = await texts();
+        holdingUnsaved(join(root, '.gitmodules'));
+
+        await expect(adapter.followFoldersInRepository([
+          { from: held, to: join(root, 'mods', 'Renamed') }, { from: join(root, 'source', 'Mod A'), to: join(root, 'source', 'Renamed') },
+        ])).rejects.toThrow('VS Code holds unsaved changes to');
+
+        expect(await texts()).toEqual(before);
+      });
     });
 
     it('names a moved source folder\'s entry for its new folder, with all it held', async () => {
