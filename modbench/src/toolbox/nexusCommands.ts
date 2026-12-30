@@ -20,9 +20,9 @@ interface NexusCommandDeps {
   readLogin: () => Promise<void>;
 }
 
-async function andRead<T extends { applied: boolean }>(command: Promise<T>, readLogin: () => Promise<void>): Promise<T> {
+async function endingInTheRead<T>(command: Promise<T>, readLogin: () => Promise<void>): Promise<T> {
   const outcome = await command;
-  if (outcome.applied) await readLogin();
+  await readLogin();
   return outcome;
 }
 
@@ -36,7 +36,7 @@ function askForKey({ commands, instance, readLogin }: NexusCommandDeps, reporter
     if (box.busy) return;
     box.busy = true;
     const outcome = await asViewCall(() =>
-      runWritingGesture('modbench.instance.logIn', TOOLBOX_VIEW, instance, () => andRead(commands.logIn(box.value, closed.signal), readLogin)));
+      runWritingGesture('modbench.instance.logIn', TOOLBOX_VIEW, instance, () => endingInTheRead(commands.logIn(box.value, closed.signal), readLogin)));
     box.busy = false;
     if (outcome === undefined || closed.signal.aborted) return;
     if (outcome.applied) {
@@ -68,7 +68,7 @@ export function registerNexusCommands(deps: NexusCommandDeps): vscode.Disposable
     nexus.onDidChangeLogin(() => { void markLoggedIn(); }),
     vscode.commands.registerCommand('modbench.instance.logIn', () => askForKey(deps, reporter)),
     registerWritingCommand('modbench.instance.logOut', async (called?: unknown) => {
-      const outcome = await runWritingGesture('modbench.instance.logOut', TOOLBOX_VIEW, instance, () => andRead(commands.logOut(), readLogin));
+      const outcome = await runWritingGesture('modbench.instance.logOut', TOOLBOX_VIEW, instance, () => endingInTheRead(commands.logOut(), readLogin));
       if (called instanceof AgentCall) return answeredToAgent(outcome);
       if (!outcome.applied) reporter.report('error', 'Failed to log out of Nexus.', outcome.refusal);
       return undefined;

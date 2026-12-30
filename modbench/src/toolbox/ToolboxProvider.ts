@@ -6,6 +6,7 @@ import { ErrorNode } from '../drivingLib/errorNode';
 import { logOncePerFailure } from '../drivingLib/logOncePerFailure';
 import { instanceMessage, rowsOf } from '../drivingLib/readStateShown';
 import { readStateOf } from '../ports/readState';
+import { errorMessage } from '../ports/errorMessage';
 import { MESSAGE_READS, type InstanceOf, type InstanceValue, type ProgramVersion } from '../instanceLoader/instance';
 import type { PluginsTxtWhere } from '../deployment/pluginsTxtPlace';
 import type { Nexus } from '../nexus/nexus';
@@ -99,7 +100,7 @@ function deploymentRow(setting: DeploymentRowSetting): vscode.TreeItem {
   return row;
 }
 
-// `loggedIn` is undefined until it is read, and when that read fails.
+// `loggedIn` is undefined until a read of it lands.
 function nexusRow(loggedIn: boolean | undefined): vscode.TreeItem {
   const row = new vscode.TreeItem('Nexus');
   row.iconPath = new vscode.ThemeIcon('cloud');
@@ -122,7 +123,8 @@ export class ToolboxProvider implements vscode.TreeDataProvider<vscode.TreeItem>
 
   private gesture: string | undefined;
 
-  private loggedIn: boolean | undefined;
+  /** The last good read of the log in, and why the newest one failed. */
+  private login: { readonly loggedIn?: boolean; readonly failure?: string } = {};
 
   private newestLoginRead: Promise<void> | undefined;
 
@@ -140,13 +142,16 @@ export class ToolboxProvider implements vscode.TreeDataProvider<vscode.TreeItem>
     void this.readLogin();
   }
 
-  /** Reads the log in for the Nexus row, and settles once the row holds the newest read. */
+  /** Settles once the Nexus row holds the newest read. */
   readLogin(): Promise<void> {
     if (!this.deps.instance) return Promise.resolve();
-    // registerNexusCommands reads the log in too, and reports the read that fails.
-    const read: Promise<void> = this.deps.nexus.loggedIn().catch(() => undefined).then((loggedIn) => {
+    const read: Promise<void> = this.deps.nexus.loggedIn().then(
+      (loggedIn) => ({ loggedIn, failure: undefined }),
+      // registerNexusCommands reads the log in too, and logs the read that fails.
+      (err: unknown) => ({ loggedIn: this.login.loggedIn, failure: errorMessage(err) }),
+    ).then((login) => {
       if (read !== this.newestLoginRead) return this.newestLoginRead;
-      this.loggedIn = loggedIn;
+      this.login = login;
       this._onDidChangeTreeData.fire(undefined);
       return undefined;
     });
@@ -166,7 +171,9 @@ export class ToolboxProvider implements vscode.TreeDataProvider<vscode.TreeItem>
   }
 
   viewMessage(): string | undefined {
-    return this.gesture ?? (this.deps.instance && instanceMessage(this.deps.instance));
+    const { loggedIn, failure } = this.login;
+    const loginRead = readStateOf({ sequence: loggedIn === undefined ? 0 : 1, readFailure: failure, mayBeLate: false });
+    return this.gesture ?? (this.deps.instance && instanceMessage(this.deps.instance, { withRows: [loginRead] }));
   }
 
   getTreeItem(element: vscode.TreeItem): vscode.TreeItem {
@@ -185,6 +192,6 @@ export class ToolboxProvider implements vscode.TreeDataProvider<vscode.TreeItem>
   getChildren(element?: vscode.TreeItem): vscode.TreeItem[] {
     if (element || !this.deps.instance) return [];
     const { instance, deploymentFolder } = this.deps;
-    return rowsOf(readStateOf(instance), () => [gameRow(instance.value), profileRow(instance.value), modlistRow(instance.value), deploymentRow(deploymentFolder), nexusRow(this.loggedIn)], (reason) => new ErrorNode(reason));
+    return rowsOf(readStateOf(instance), () => [gameRow(instance.value), profileRow(instance.value), modlistRow(instance.value), deploymentRow(deploymentFolder), nexusRow(this.login.loggedIn)], (reason) => new ErrorNode(reason));
   }
 }

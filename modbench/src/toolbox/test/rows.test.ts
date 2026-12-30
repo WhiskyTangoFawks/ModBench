@@ -148,7 +148,7 @@ describe('the Toolbox view, given an instance value', () => {
       const shown = () => { const r = nexusRow(); return [r.description, r.tooltip, r.command?.command, r.contextValue]; };
       const drawn: unknown[][] = [];
       provider.onDidChangeTreeData(() => drawn.push(shown()));
-      return { ...over, nexusRow, shown, drawn };
+      return { ...over, provider, nexusRow, shown, drawn };
     };
 
     it('says nothing of the log in until it is read, then that the user is logged out, and a click logs in', async () => {
@@ -169,16 +169,28 @@ describe('the Toolbox view, given an instance value', () => {
       await settled(() => expect(drawn).toEqual([LOGGED_OUT, LOGGED_IN, LOGGED_OUT]));
     });
 
-    it('says nothing of the log in once a read of it fails', async () => {
+    it('says nothing of the log in when its first read fails', async () => {
+      const over = nexusAnswering(acceptingGoodKey);
+      over.secrets.get = () => Promise.reject(new Error('keyring locked'));
+      const { drawn } = shownOver(over);
+
+      await settled(() => expect(drawn).toEqual([UNKNOWN]));
+    });
+
+    it('stays as it was when a later read fails, which the message line says until the next good read (common.md, States, story 6)', async () => {
       const over = nexusAnswering(acceptingGoodKey);
       await over.nexus.keep(GOOD_KEY);
-      const { drawn } = shownOver(over);
+      const { provider, drawn } = shownOver(over);
       await settled(() => expect(drawn).toEqual([LOGGED_IN]));
+      const { get } = over.secrets;
 
       over.secrets.get = () => Promise.reject(new Error('keyring locked'));
-      await over.nexus.forget();
+      await provider.readLogin();
+      const failed = provider.viewMessage();
+      over.secrets.get = get;
+      await provider.readLogin();
 
-      await settled(() => expect(drawn).toEqual([LOGGED_IN, UNKNOWN]));
+      expect([failed, provider.viewMessage(), drawn]).toEqual(['Showing the last good read: keyring locked', undefined, [LOGGED_IN, LOGGED_IN, LOGGED_IN]]);
     });
 
     it('shows the newest log in when an older read answers last', async () => {
