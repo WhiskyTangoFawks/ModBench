@@ -79,7 +79,7 @@ describe('a change shows in the views at the rows it touches, on a small and a l
     expect([small.told, large.told]).toEqual([{ symbols: told, deployProblems: told }, { symbols: told, deployProblems: told }]);
   });
 
-  it('a check of the disk that finds nothing new draws no row again', async () => {
+  it('a check of the disk that finds nothing new draws no row of the Mods and Plugins views again', async () => {
     const [small, large] = await smallThenLarge(A_CHECK_OF_THE_DISK);
 
     expect([small, large].map(({ viewsIn }) => [viewsIn.Mods, viewsIn.Plugins])).toEqual([[0, 0], [0, 0]]);

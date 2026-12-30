@@ -575,7 +575,7 @@ describe('the MO2 Instance adapter', () => {
       });
     });
 
-    it('names the folder of the profile switched to as its watch is armed, with no check of the disk', async () => {
+    it('names the folder of the profile switched to as its watch is armed, with no check of the disk at once', async () => {
       const heard: (string | undefined)[] = [];
       const watched = adapterOver(root);
       watched.subscribe((path) => { heard.push(path); });

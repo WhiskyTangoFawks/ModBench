@@ -29,13 +29,14 @@ const outsideBuilds = (mods: () => string | undefined, listener: ChangeListener)
   if (path === undefined || folder === undefined || !isOwnTemp(relative(folder, path).split(sep)[0] ?? '')) listener(path);
 };
 
-// VS Code arms its watcher in another process and never says when, so a change before it is live is heard by nobody.
+// VS Code arms its watcher in another process and never says when, so a change before it is live is heard by nobody. One
+// that takes longer than this still misses a change.
 const LIVE_AFTER_MS = 5_000;
 
 export interface Mo2Watch {
   subscribe(listener: ChangeListener): Subscription;
   /** Watches everything below the mods and Overwrite folders, in place of those it followed before. A watch newly armed has
-   *  the disk checked at once, and once more when it has had time to go live, for a change it missed while arming. */
+   *  the disk checked once, for a change it missed while arming. */
   followInstanceFolders(folders: Mo2Folders): void;
   /** Watches everything below the game's Data folder, in place of the one it followed before; none for `undefined`. */
   followDataFolder(dataFolder: string | undefined): void;
@@ -62,7 +63,6 @@ export function mo2Watch(
   });
   const checkDue = (): void => { changed(undefined); };
   let liveTimer: ReturnType<typeof setTimeout> | undefined;
-  // Each watch armed puts the check off, so watches armed together ask for one.
   const checkOnceLive = (): void => {
     clearTimeout(liveTimer);
     liveTimer = setTimeout(checkDue, LIVE_AFTER_MS);
@@ -81,6 +81,7 @@ export function mo2Watch(
   const dropsEvents = (base: string, glob: string): boolean => glob.includes('**') && excluding.excludesFolder(base);
   // VS Code's watch of everything beneath a base drops a folder the user excluded; its first level it still hears.
   const reached = (base: string, glob: string): string => (dropsEvents(base, glob) ? FIRST_LEVEL : glob);
+  // The disk is checked once more when the watches armed have had time to go live.
   const watch = (base: string, glob: string): Subscription => {
     const heard = reached(base, glob);
     checkOnceLive();

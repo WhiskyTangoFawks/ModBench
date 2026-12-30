@@ -119,6 +119,20 @@ describe('Instance — what a read tells', () => {
 
     expect(told).toEqual([1, 3]);
   });
+
+  it('tells of the watch\'s own check that finds nothing new only a subscriber that reads more than the facts it names (ADR-0029)', async () => {
+    const { instance, fake } = loader({ mods: [mod('A')] });
+    await instance.refresh([MODLIST]);
+    const told: string[] = [];
+    instance.subscribe(() => { told.push('facts alone'); }, { mods: true });
+    instance.subscribe(() => { told.push('files too'); }, { mods: true }, () => false);
+    instance.subscribe(() => { told.push('everything'); });
+
+    fake.changed();
+    await instance.refresh([]);
+
+    expect(told).toEqual(['files too', 'everything']);
+  });
 });
 
 describe('Instance — what a change names (ADR-0029, Consequences, bullet 4)', () => {

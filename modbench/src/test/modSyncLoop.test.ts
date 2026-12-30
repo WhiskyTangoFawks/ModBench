@@ -93,9 +93,10 @@ describe('mod sync and the Instance, over a real mods/ folder', () => {
       const held = (): boolean => instance.value.files.get('textures/deep/a.dds') !== undefined;
       await instance.refresh([join(root, DEFAULT_MODLIST)]);
       const before = held();
+      const landed = pastSequence(instance, instance.sequence);
 
       await vi.advanceTimersByTimeAsync(UNTIL_CHECKED_MS);
-      await instance.refresh([]);
+      await landed;
 
       expect([before, held()]).toEqual([false, true]);
     } finally {
