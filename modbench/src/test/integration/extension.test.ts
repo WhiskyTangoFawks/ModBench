@@ -880,8 +880,7 @@ describe('a gesture the agent runs', () => {
   const holdModlistUnsaved = async (): Promise<void> => {
     const document = await vscode.workspace.openTextDocument(modlistPath);
     await vscode.window.showTextDocument(document);
-    // VS Code ignores an edit of a document it is reading again from disk.
-    await waitFor('VS Code to hold the mod order unsaved', async () => {
+    await waitFor('VS Code to take an edit of the mod order, as it does once it is not reading the file again', async () => {
       const edit = new vscode.WorkspaceEdit();
       if (!document.isDirty) edit.insert(document.uri, new vscode.Position(0, 0), '# mine\r\n');
       return await vscode.workspace.applyEdit(edit) && document.isDirty;
