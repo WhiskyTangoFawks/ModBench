@@ -260,29 +260,42 @@ describe('a build\'s swap while VS Code holds a file of the mod folder unsaved (
   });
 });
 
-describe('a gesture that fails after a write VS Code then holds unsaved', () => {
-  it.each<[string, string, Gesture]>([
-    ['the plugin order', PLUGINS, changePluginOrder],
-    ['the masterlist with its prelude', 'masterlist.yaml', changeMasterlist],
-    ['a plugin renamed in every profile', PLUGINS, renamePlugin],
-  ])('restores what it wrote: %s', async (_name, first, gesture) => {
+describe('a gesture that fails after a write VS Code then holds unsaved (ADR-0029)', () => {
+  it.each<[string, readonly [string, ...string[]], string, Gesture]>([
+    ['the plugin order', [PLUGINS], LOAD_ORDER, changePluginOrder],
+    ['a plugin renamed in every profile', [PLUGINS, LOAD_ORDER], OTHER_PLUGINS, renamePlugin],
+  ])('leaves each such file as written, names it, and puts back the rest: %s', async (_name, written, refused, gesture) => {
     const { root, adapter } = instance();
     const before = await snapshotTree(root);
-    holdingEveryFileOnceChanged(join(root, first));
+    holdingEveryFileOnceChanged(join(root, written[0]));
 
-    await expect(gesture(adapter, root)).rejects.toThrow(/^Nothing was written: VS Code holds unsaved changes to [^;]*$/);
+    const heldAt = (file: string): string => `VS Code holds unsaved changes to ${join(root, file)}`;
+    await expect(gesture(adapter, root)).rejects.toThrow(new Error(`${heldAt(refused)}; not put back: ${written.map(heldAt).join('; ')}`));
+
+    const after = await snapshotTree(root);
+    const changed = [...new Set([...before.keys(), ...after.keys()])].filter((file) => before.get(file)?.toString() !== after.get(file)?.toString());
+    expect(changed.sort()).toEqual([...written].sort());
+  });
+
+  it('puts back a file it had trashed, which leaves nothing on disk to write over', async () => {
+    const { root, adapter } = instance();
+    const before = await snapshotTree(root);
+    holdingEveryFileOnceChanged(join(root, 'masterlist.yaml'));
+
+    await expect(changeMasterlist(adapter, root)).rejects.toThrow(/^Nothing was written: VS Code holds unsaved changes to [^;]*$/);
 
     expect(await snapshotTree(root)).toEqual(before);
   });
 
-  it('takes back the ignore list it wrote', async () => {
+  it('leaves the ignore list it wrote, and says why', async () => {
     const { root, adapter, text } = instance();
     const undo = await adapter.writeIgnoreList();
+    const written = await text('.gitignore');
     holdingUnsaved(join(root, '.gitignore'));
 
-    await undo();
+    await expect(undo()).rejects.toThrow(/VS Code holds unsaved changes to .*\.gitignore/);
 
-    expect(await text('.gitignore')).toBe('mine\n');
+    expect(await text('.gitignore')).toBe(written);
   });
 });
 

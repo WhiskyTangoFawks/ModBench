@@ -140,8 +140,6 @@ interface PutOptions {
   /** A missing file reads as this text rather than rejecting. Omit to have a missing file
    *  refuse the write. */
   ifMissing?: string;
-  /** Takes back what a failed gesture wrote, so it writes a file VS Code holds unsaved too. */
-  takesBack?: boolean;
 }
 
 /** Whether `path`, file or directory, is there. Only a missing path answers false; any other
@@ -302,12 +300,14 @@ export function putStreamedIf(path: string, bytes: AsyncIterable<Uint8Array>, ke
 /** Writes `text` to `path` outright — no read-back, no splice, no lock: install's own meta.ini. */
 export async function write(path: string, text: string): Promise<void> {
   await refuseUnsaved([path]);
-  await putBack(path, text);
+  await toldAfter([path], () => writeAtomic(path, text));
 }
 
-/** As `write`, for the undo of a failed gesture: it writes a file VS Code holds unsaved too. */
-export function putBack(path: string, text: string): Promise<void> {
-  return toldAfter([path], () => writeAtomic(path, text));
+/** As `write`, for the undo of a failed gesture: a file the gesture trashed goes back though VS Code holds it unsaved,
+ *  since nothing on disk is written over. */
+export async function putBack(path: string, text: string): Promise<void> {
+  if (await exists(path)) await refuseUnsaved([path]);
+  await toldAfter([path], () => writeAtomic(path, text));
 }
 
 /** Writes `text` to `path` as `write` does, trashing the file it replaces only once the text waits beside it. */
@@ -476,7 +476,7 @@ export function putIfChangedUntold(
       const stamp = await stampIfThere(path);
       const before = await readOr(path, opts.ifMissing);
       const after = await edit(before);
-      if (after !== before && opts.takesBack !== true) await refuseUnsaved([path]);
+      if (after !== before) await refuseUnsaved([path]);
       if (!sameStampOrAbsent(await stampIfThere(path), stamp)) continue;
       if (after === before) return { wrote: false };
       wrote();
@@ -517,11 +517,11 @@ export async function undoAll(undos: readonly Undo[], err: unknown): Promise<unk
     try {
       await undo();
     } catch (undoErr) {
-      failures.push(errorMessage(undoErr));
+      failures.push(whyLeftBehind(undoErr));
     }
   }
   if (failures.length === 0) return err;
-  return new Error(`${errorMessage(err)}; not put back: ${failures.join('; ')}`);
+  return new Error(`${whyLeftBehind(err)}; not put back: ${failures.join('; ')}`);
 }
 
 // Moves `file` to `at`, what `at` holds standing aside at `kept`; a failure puts each back and rejects with the first error.
