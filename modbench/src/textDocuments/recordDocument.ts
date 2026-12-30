@@ -1,3 +1,4 @@
+import { shownFormKey } from '../wire/headerFormKey';
 import * as vscode from 'vscode';
 import { failureReason, isReadFailed, type ReadFailed } from '../wire/readFailed';
 import type { PluginAddress } from '../wire/pluginAddress';
@@ -59,7 +60,7 @@ export async function ownerOf(
   const [only, ...others] = owners;
   if (others.length === 0) return only;
   const named = owners.map(({ name, origin }) => `${name} (${origin})`).join(', ');
-  return { refused: `No active plugin holds ${formKey}, and several compiled plugins do: ${named}. Give the plugin whose copy to open.`, owners };
+  return { refused: `No active plugin holds ${shownFormKey(formKey)}, and several compiled plugins do: ${named}. Give the plugin whose copy to open.`, owners };
 }
 
 /** The document a record opens as (editor.md, Opening, stories 8 to 10); undefined when given without a plugin that no

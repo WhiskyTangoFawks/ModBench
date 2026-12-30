@@ -20,7 +20,7 @@ internal sealed class LinkingAdapter(string plugin, Func<IEnumerable<(string For
 
     private sealed class LinkingRecords(string plugin, Func<IEnumerable<(string FormKey, IEnumerable<string> Links)>> records) : IPluginDocuments
     {
-        public PluginDocument Header => new("header", $"000000:{plugin}", "{}");
+        public PluginDocument Header => new("header", $"header:{plugin}", "{}");
 
         public IReadOnlyList<RecordTypeFailure> Failures => [];
 

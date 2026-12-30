@@ -21,6 +21,7 @@ import { modsByOrigin, type ModFacts } from './modsByOrigin';
 import { fileStanding } from './fileStanding';
 import { columnStatuses } from './columnStatus';
 import { columnKey, copyColumnKey } from '../wire/columnKey';
+import { shownFormKey } from '../wire/headerFormKey';
 import { pluginReason, quotedPluginName } from '../wire/reasons';
 import { failedToLoad, readsMessage } from '../drivingLib/readStateShown';
 import type { ReadState } from '../ports/readState';
@@ -219,7 +220,7 @@ async function answerRecordLoad(
 
 const LANDED: ReadState = { kind: 'landed', late: false };
 
-const recordWhat = (plugin: PluginAddress, formKey: string): string => `${formKey} in ${quotedPluginName(plugin)}`;
+const recordWhat = (plugin: PluginAddress, formKey: string): string => `${shownFormKey(formKey)} in ${quotedPluginName(plugin)}`;
 
 // The key of a record read: the record in that plugin, and a plugin is its address (ADR-0012).
 const recordReadKey = (plugin: PluginAddress, formKey: string): string => `${columnKey(plugin)} ${formKey}`;

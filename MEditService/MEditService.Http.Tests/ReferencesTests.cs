@@ -81,7 +81,7 @@ public sealed class ReferencesToANameApiTests(LoadedApiFixture<QueriedPluginsFix
     }
 
     private static bool NamesTheChildsHeader(JsonElement copy) =>
-        copy.GetProperty("formKey").GetString() == $"000000:{ChildPlugin}" && copy.GetProperty("plugin").GetProperty("origin").GetString() == ChildMod;
+        copy.GetProperty("formKey").GetString() == $"header:{ChildPlugin}" && copy.GetProperty("plugin").GetProperty("origin").GetString() == ChildMod;
 
     [Fact]
     public async Task TheReferencesToAScript_AreEachCopyThatAttachesIt_AtItsFieldPath()

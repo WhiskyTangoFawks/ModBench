@@ -4,7 +4,6 @@ using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
 using MEditService.RepositoriesLib;
 using Mutagen.Bethesda;
-using Mutagen.Bethesda.Plugins;
 
 namespace MEditService.SourceAdapter;
 
@@ -74,21 +73,14 @@ internal sealed class SourceRepositoryLocator(string sourceFolder, GameRelease r
     internal RecordIdentity? IdentityOf(
         PluginAddress plugin, string formKey)
     {
+        if (PluginHeader.PluginOf(formKey) is { } headed) return HeaderIn(plugin, formKey, headed);
+
         // A malformed FormKey is a caller's raw input, not a broken tree: it names nothing and throws
         // nothing.
         if (CanonicalFormKey.Of(formKey) is not { } spelled) return null;
 
         var sourceRoot = Path.Combine(_sourceFolder, SourceRepositoryLayout.RootFor(plugin.Name));
         if (!_files.DirectoryExists(sourceRoot)) return null;
-
-        // The header's document declares a ModKey rather
-        // than the FormKey the record index files it under, so no name or text in the tree carries that key.
-        if (spelled.Equals(PluginHeader.FormKeyFor(ModKey.FromFileName(plugin.Name)), StringComparison.OrdinalIgnoreCase))
-        {
-            return _files.FileExists(SourceRepositoryLayout.HeaderDocumentIn(_sourceFolder, plugin.Name))
-                ? new RecordIdentity(spelled, PluginHeader.RecordType, null)
-                : null;
-        }
 
         if (OwnDocumentIdentity(sourceRoot, plugin, spelled) is { } own) return own;
 
@@ -101,6 +93,13 @@ internal sealed class SourceRepositoryLocator(string sourceFolder, GameRelease r
             : null;
     }
 
+    // No name or text in the tree carries a header's key: its document declares a ModKey.
+    private RecordIdentity? HeaderIn(PluginAddress plugin, string formKey, string headed) =>
+        headed.Equals(plugin.Name, StringComparison.OrdinalIgnoreCase)
+        && _files.FileExists(SourceRepositoryLayout.HeaderDocumentIn(_sourceFolder, plugin.Name))
+            ? new RecordIdentity(formKey, PluginHeader.RecordType, null)
+            : null;
+
     private RecordIdentity ChildIdentity(ContainerDocuments.ChildDocument child, string ownerFile) =>
         new(child.FormKey, SourceTreeDocuments.RequireReadable(_sourceFolder, child, ownerFile), child.EditorId);
 
@@ -109,16 +108,12 @@ internal sealed class SourceRepositoryLocator(string sourceFolder, GameRelease r
     internal (RecordIdentity Record, SourceDocument Carrying)? CarryingFromText(
         PluginAddress plugin, string formKey, string text)
     {
+        if (PluginHeader.PluginOf(formKey) is { } headed)
+            return HeaderIn(plugin, formKey, headed) is { } header ? (header, new SourceDocument(header.FormKey, header.RecordType, header.EditorId, text)) : null;
+
         if (CanonicalFormKey.Of(formKey) is not { } spelled) return null;
         var sourceRoot = Path.Combine(_sourceFolder, SourceRepositoryLayout.RootFor(plugin.Name));
         if (!_files.DirectoryExists(sourceRoot)) return null;
-
-        if (spelled.Equals(PluginHeader.FormKeyFor(ModKey.FromFileName(plugin.Name)), StringComparison.OrdinalIgnoreCase))
-        {
-            if (!_files.FileExists(SourceRepositoryLayout.HeaderDocumentIn(_sourceFolder, plugin.Name))) return null;
-            var header = new SourceDocument(spelled, PluginHeader.RecordType, null, text);
-            return (header.Identity, header);
-        }
 
         var holding = DocumentsNaming(sourceRoot, spelled).Where(_files.FileExists).ToList();
         if (holding.Count == 0)

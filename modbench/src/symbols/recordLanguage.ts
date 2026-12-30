@@ -12,6 +12,7 @@ import type { SourceNames } from './sourceNames';
 import { type Definition, type RecordNamed, type References, type SymbolKind } from './symbolKind';
 import { recordReferencedBy, type RecordReferencedByDeps } from './recordReferencedBy';
 import { workspaceSymbolsOf } from './workspaceSymbols';
+import { shownFormKey } from '../wire/headerFormKey';
 import { recordLabel } from '../wire/recordLabel';
 import type { PluginAddress } from '../wire/pluginAddress';
 
@@ -26,7 +27,7 @@ interface RecordLanguageDeps {
   failedReads: FailedReadLog;
 }
 
-const noActivePluginHolds = (formKey: string): string => `No active plugin holds ${formKey}.`;
+const noActivePluginHolds = (formKey: string): string => `No active plugin holds ${shownFormKey(formKey)}.`;
 
 /** A record as a symbol: its FormKey in plugin source, and every answer from the active and the compiled plugins mEdit
  *  reads (symbols.md, The symbols, Record). */

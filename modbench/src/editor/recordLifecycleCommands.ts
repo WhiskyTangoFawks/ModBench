@@ -1,3 +1,4 @@
+import { recordLabel as wireRecordLabel } from '../wire/recordLabel';
 import * as vscode from 'vscode';
 import {
   isRefused, type CopyItem, type CopyMode, type MEditClient, type PluginAddress, type RecordAt,
@@ -17,7 +18,7 @@ import { recordArgumentOf } from '../drivingLib/recordArgument';
 import { answerOf } from '../wire/readFailed';
 
 function recordName(formKey: string, label: string | undefined): string {
-  return label && label !== formKey ? `${label} [${formKey}]` : formKey;
+  return wireRecordLabel(label === formKey ? undefined : label, formKey);
 }
 
 // Names the origin too, so it says which plugin of the filename it means (ADR-0012).

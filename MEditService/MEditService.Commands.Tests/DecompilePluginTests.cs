@@ -335,3 +335,24 @@ public sealed class DeletedReferenceDecompileTests : IDisposable
         Assert.Equal(before, _versioned.SourceText());
     }
 }
+
+public sealed class RecordAtObjectIdZeroDecompileTests : IDisposable
+{
+    private readonly RecordAtObjectIdZeroFixture _instance = new();
+
+    public void Dispose() => _instance.Dispose();
+
+    [Fact]
+    public async Task ItsPluginDecompilesAndCompiles_AndTheRoundTripKeepsIt()
+    {
+        var source = SourceModTree.Records(_instance.ModFolderOf(_instance.Zero), _instance.Zero);
+        Assert.Equal("AtZero", _instance.Document(_instance.Zero, RecordAtObjectIdZeroFixture.AtZero)?.EditorId);
+
+        using (var compiled = await _instance.CompiledAsync(_instance.Zero))
+            Assert.Equal("AtZero", compiled.Keywords.Single(keyword => keyword.FormKey.ToString() == RecordAtObjectIdZeroFixture.AtZero).EditorID);
+
+        var decompiled = (await TestEditService.DecompileHandler(_instance.Holder).DecompileAsync([_instance.Zero], force: true)).Value();
+        Assert.Empty(decompiled.Refused);
+        Assert.Equal(source, SourceModTree.Records(_instance.ModFolderOf(_instance.Zero), _instance.Zero));
+    }
+}

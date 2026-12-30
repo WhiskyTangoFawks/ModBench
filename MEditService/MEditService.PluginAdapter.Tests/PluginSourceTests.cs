@@ -52,24 +52,14 @@ public sealed class PluginSourceReadTests
         Assert.Contains("\"ModKey\": \"Fixture.esp\"", Encoding.UTF8.GetString(meta.Content), StringComparison.Ordinal);
     }
 
-    public static TheoryData<string, uint, Type, string> RecordsOfAFormIdNoSourceCanHold => new()
-    {
-        {
-            "the plugin's own object ID 000000, the FormKey the header's source holds", 0x01000000, typeof(PluginFailure.HeaderFormKeyHeld),
-            "NPC_ 000000:Fixture.esp holds object ID 000000, the FormKey its plugin header's source holds"
-        },
-        { "FormID 00000000, the null FormID", 0, typeof(PluginFailure.NullFormIdHeld), "NPC_ 00000000 holds the null FormID, so the plugin is malformed" },
-    };
-
-    [Theory]
-    [MemberData(nameof(RecordsOfAFormIdNoSourceCanHold))]
-    public async Task ARecordOfAFormIdNoSourceCanHold_FailsNamingIt(string _, uint formId, Type failureType, string reason)
+    [Fact]
+    public async Task ARecordOfAFormIdNoSourceCanHold_FailsNamingIt()
     {
         using var folder = new ScratchDirectory("medit-source-formid-");
 
-        Assert.False((await ReadSourceAsync(PluginWithAnNpcOfFormId(folder, formId), GameRelease.Fallout4)).Holds(out var _, out var failure));
-        Assert.IsType(failureType, failure);
-        Assert.Equal(reason, failure.Reason);
+        Assert.False((await ReadSourceAsync(PluginWithAnNpcOfFormId(folder, 0), GameRelease.Fallout4)).Holds(out var _, out var failure));
+        Assert.IsType<PluginFailure.NullFormIdHeld>(failure);
+        Assert.Equal("NPC_ 00000000 holds the null FormID, so the plugin is malformed", failure.Reason);
     }
 
     [Theory]

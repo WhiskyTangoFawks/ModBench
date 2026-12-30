@@ -194,8 +194,8 @@ internal sealed class RecordQueries(
 
     private static CopyMissing CopyMissingFor(RelationReads reads, RecordCopy copy) =>
         reads.IsHeldByAnyPlugin(copy.FormKey)
-            ? new CopyMissing(copy.FormKey, copy.Plugin, CopyMissingReason.NotInPlugin, $"{copy.FormKey} is not in {copy.Plugin.Name} ({copy.Plugin.Origin}).")
-            : new CopyMissing(copy.FormKey, copy.Plugin, CopyMissingReason.RecordGone, $"{copy.FormKey} is held by no plugin.");
+            ? new CopyMissing(copy.FormKey, copy.Plugin, CopyMissingReason.NotInPlugin, $"{PluginHeader.Shown(copy.FormKey)} is not in {copy.Plugin.Name} ({copy.Plugin.Origin}).")
+            : new CopyMissing(copy.FormKey, copy.Plugin, CopyMissingReason.RecordGone, $"{PluginHeader.Shown(copy.FormKey)} is held by no plugin.");
 
     public Answer<CompareRecordsAnswer, IndexRefused> GetCompareRecords(IReadOnlyList<RecordCopy> copies, CancellationToken cancel) =>
         _answer.Of(() => CompareCopies(copies, cancel));
@@ -271,7 +271,7 @@ internal sealed class RecordQueries(
         }
         return record is not null
             ? new(record.Body, null)
-            : new(CallerText.NoBody, $"No document in {plugin.Name}'s source tree carries {formKey}.");
+            : new(CallerText.NoBody, $"No document in {plugin.Name}'s source tree carries {PluginHeader.Shown(formKey)}.");
     }
 
     private static RecordDocument? CopyFromText(
