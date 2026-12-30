@@ -1,5 +1,5 @@
 import { symlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { Readable } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
@@ -241,6 +241,20 @@ describe('the files VS Code\'s documents hold unsaved', () => {
     const path = join(root, asked, 'Default', 'plugins.txt');
 
     expect(await unsavedAmong([document(join(root, opened, 'Default', 'plugins.txt'))], [path])).toEqual([path]);
+  });
+
+  it('are the file a link names when it is not there yet', async () => {
+    const { root } = instance();
+    await symlink(join(root, 'profiles'), join(root, 'linked'), 'junction');
+    const path = join(root, 'linked', 'New', 'plugins.txt');
+
+    expect(await unsavedAmong([document(join(root, 'profiles', 'New', 'plugins.txt'))], [path])).toEqual([path]);
+  });
+
+  it('are named as the platform spells them, however the path asked for is spelled', async () => {
+    const gone = at('gone.txt');
+
+    expect(await unsavedAmong([document(gone)], [`${dirname(gone)}/./gone.txt`])).toEqual([gone]);
   });
 
   const inCapitals = async (): Promise<number> => {
