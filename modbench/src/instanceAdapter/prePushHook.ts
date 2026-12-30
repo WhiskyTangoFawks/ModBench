@@ -25,6 +25,9 @@ while read -r local_ref local_sha remote_ref remote_sha; do
   done)
   [ -z "$pins" ] && continue
   while IFS="$tab" read -r sha path; do
+    # The pushed tip judges a pin only while it still holds that commit at this path; the raw log's shas are abbreviated.
+    held=$(git ls-tree "$local_sha" -- "$path" | awk -v sha="$sha" 'substr($3, 1, length(sha)) == sha { print "held" }')
+    [ -n "$held" ] || continue
     prefix=$(git -C "$path" rev-parse --show-prefix 2>/dev/null) || prefix=missing
     if [ -n "$prefix" ]; then
       refuse "$path pins $sha, and has no checkout to verify it against."
