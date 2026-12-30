@@ -6,8 +6,9 @@ import { LOGGED_IN_KEY, PREMIUM_KEY } from '../../test/support/manifest';
 import { GOOD_KEY, json } from '../../test/support/nexusDouble';
 import { aWriteInFlight } from '../../test/support/writeInFlight';
 import { settled } from '../../test/support/eventually';
+import { progressSteps } from '../../test/support/recordedProgress';
 import { contextKeys, boxes } from './nexusCommandsVscode';
-import { registered, run, openPrompt, inNexusCommandTests } from './nexusCommandsScene';
+import { registered, recordingTheRow, run, openPrompt, inNexusCommandTests } from './nexusCommandsScene';
 
 inNexusCommandTests();
 
@@ -85,6 +86,45 @@ describe('Log in', () => {
     await settled(() => expect(contextKeys.get(LOGGED_IN_KEY)).toBe(true));
     await settled(() => expect(contextKeys.has(PREMIUM_KEY)).toBe(true));
     expect(sent).toHaveLength(2);
+  });
+});
+
+describe('The Toolbox while the log in changes (common.md, A gesture that writes, story 1)', () => {
+  const slowly = (secrets: ReturnType<typeof registered>['secrets']) => {
+    const get = secrets.get;
+    secrets.get = async (name) => { await new Promise((r) => setTimeout(r, 20)); return get(name); };
+  };
+
+  it('shows its progress from the key\'s submission, not from the prompt, until the row has read the log in', async () => {
+    const { secrets } = registered();
+    await recordingTheRow('logged out');
+    slowly(secrets);
+    const { box, done } = openPrompt();
+    box.value = GOOD_KEY;
+    const whilePrompting = [...progressSteps];
+
+    await box.accept();
+    await done;
+
+    expect([whilePrompting, progressSteps]).toEqual([[], ['progress opens on modbench.toolbox', 'the row says logged in', 'progress closes']]);
+  });
+
+  it.each([
+    ['before log out reads it', (_secrets: ReturnType<typeof registered>['secrets']) => undefined],
+    ['while log out reads it', (secrets: ReturnType<typeof registered>['secrets']) => {
+      const forget = secrets.delete;
+      secrets.delete = (name) => { secrets.held.delete(name); setTimeout(() => void forget(name), 5); return Promise.resolve(); };
+    }],
+  ])('shows its progress from log out until the row has read the log in, told of the change %s', async (_case, telling) => {
+    const { nexus, secrets } = registered();
+    await nexus.keep(GOOD_KEY);
+    await recordingTheRow('logged in');
+    slowly(secrets);
+    telling(secrets);
+
+    await run('modbench.instance.logOut');
+
+    expect(progressSteps).toEqual(['progress opens on modbench.toolbox', 'the row says logged out', 'progress closes']);
   });
 });
 

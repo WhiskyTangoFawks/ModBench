@@ -296,7 +296,7 @@ function buildInstanceSide(own: Own, { instanceRoot, adapter, instance }: Opened
   void client.start();
   own(registerPutLoadOrder(editing, instance));
   ownAll(own, registerToolboxCommands({ commands, instance, extensionId, reporterFor }));
-  ownAll(own, registerNexusCommands({ commands: nexusLogin(deps.nexus), nexus: deps.nexus, reporterFor }));
+  ownAll(own, registerNexusCommands({ commands: nexusLogin(deps.nexus), nexus: deps.nexus, reporterFor, instance, readLogin: toolbox.readLogin }));
   own(registerMasterlistCommand({
     commands: masterlistCommands({ adapter, lootMetadata: deps.lootMetadata, trash }), instance, pluginsView: PLUGINS_KEY_ARGS.view, say: plugins.say, reporter: reporterFor('updateMasterlist'),
   }));

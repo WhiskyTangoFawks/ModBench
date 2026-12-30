@@ -124,7 +124,7 @@ export class ToolboxProvider implements vscode.TreeDataProvider<vscode.TreeItem>
 
   private loggedIn: boolean | undefined;
 
-  private newestLoginRead: Promise<boolean> | undefined;
+  private newestLoginRead: Promise<void> | undefined;
 
   constructor(private readonly deps: ToolboxDeps) {
     const changed = () => this._onDidChangeTreeData.fire(undefined);
@@ -133,21 +133,25 @@ export class ToolboxProvider implements vscode.TreeDataProvider<vscode.TreeItem>
         deps.instance.subscribe(changed, TOOLBOX_READS),
         deps.instance.onReadFailure(changed),
         deps.deploymentFolder.changed(changed),
-        deps.nexus.onDidChangeLogin(() => { void this.readLogin(deps.nexus); }),
+        deps.nexus.onDidChangeLogin(() => { void this.readLogin(); }),
         logOncePerFailure(deps.instance, { gameFolder: true }, gameFolderNotFoundLine, (line) => deps.channel.warn(line)),
       ]
       : [];
-    if (deps.instance) void this.readLogin(deps.nexus);
+    void this.readLogin();
   }
 
-  private async readLogin(nexus: Pick<Nexus, 'loggedIn'>): Promise<void> {
-    const read = nexus.loggedIn();
-    this.newestLoginRead = read;
+  /** Reads the log in for the Nexus row, and settles once the row holds the newest read. */
+  readLogin(): Promise<void> {
+    if (!this.deps.instance) return Promise.resolve();
     // registerNexusCommands reads the log in too, and reports the read that fails.
-    const loggedIn = await read.catch(() => undefined);
-    if (read !== this.newestLoginRead) return;
-    this.loggedIn = loggedIn;
-    this._onDidChangeTreeData.fire(undefined);
+    const read: Promise<void> = this.deps.nexus.loggedIn().catch(() => undefined).then((loggedIn) => {
+      if (read !== this.newestLoginRead) return this.newestLoginRead;
+      this.loggedIn = loggedIn;
+      this._onDidChangeTreeData.fire(undefined);
+      return undefined;
+    });
+    this.newestLoginRead = read;
+    return read;
   }
 
   dispose(): void {
