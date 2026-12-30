@@ -1,9 +1,10 @@
 // The Instance adapter as a mod manager's implementation and a publisher's make it together
 // (ADR-0024): the mod manager answers everything but the publisher's configuration.
 
-import { UnsavedRefusal } from './files';
+import { UnsavedRefusal, whyLeftBehind } from './files';
 import type { ChangeListener, InstanceAdapter, InstanceReading, PublisherConfiguration, PublisherTag, Reread, Subscription } from './instanceAdapter';
 import { errorMessage } from '../ports/errorMessage';
+import type { Log } from '../ports/log';
 import { asLanded, readAs } from '../ports/lastBuilt';
 import type { PathSpelling, TokenProgram } from './pathTokens';
 import type { EntryNames, EntryReading, HeldTexts } from '../symbolNames/symbolNames';
@@ -64,15 +65,15 @@ export interface Publisher {
 
 const withEnvironmentFile = ({ present, dropsWhenGone }: KeptFiles, environmentFile: string): KeptFiles => ({ present: [...present, environmentFile], dropsWhenGone });
 
-/** `showProblem` shows why a reading could not keep Modbench's files out of the publisher's configuration as the problem on
- *  it, and clears it. */
-export function withPublisher(manager: ManagerAdapter, publisher: Publisher, scriptEnvironmentFilePath: () => string, showProblem: (message: string | undefined) => void): Omit<InstanceAdapter, 'scriptEnvironmentFile'> {
+export function withPublisher(manager: ManagerAdapter, publisher: Publisher, scriptEnvironmentFilePath: () => string, log: Pick<Log, 'warn'>): Omit<InstanceAdapter, 'scriptEnvironmentFile'> {
   const keptFiles = async (): Promise<KeptFiles> => withEnvironmentFile(await manager.filesKept(), scriptEnvironmentFilePath());
   const afterKeepingOut = async <T>(write: Promise<T>): Promise<T> => {
     const written = await write;
     await publisher.keepOut(keptFiles);
     return written;
   };
+  // Told once, and again only when the reason changes (common.md, Reporting).
+  let toldRefusal: string | undefined;
   return {
     ...manager,
     entryReferences: {
@@ -97,7 +98,7 @@ export function withPublisher(manager: ManagerAdapter, publisher: Publisher, scr
         await publisher.followProfile(from, to);
         return cannotFollow;
       } catch (err) {
-        return [...cannotFollow, `${publisher.configurationFile.name}: ${errorMessage(err)}`];
+        return [...cannotFollow, `${publisher.configurationFile.name}: ${whyLeftBehind(err)}`];
       }
     },
     publisherTags: publisher.tags,
@@ -118,11 +119,15 @@ export function withPublisher(manager: ManagerAdapter, publisher: Publisher, scr
   async function keptOutConfiguration(): Promise<PublisherConfiguration> {
     try {
       await publisher.keepOutWithinReading(keptFiles);
-      showProblem(undefined);
+      toldRefusal = undefined;
     } catch (err) {
       const reason = errorMessage(err);
-      if (!(err instanceof UnsavedRefusal)) return readAs({ kind: 'unreadable', reason }, [reason]);
-      showProblem(reason);
+      if (!(err instanceof UnsavedRefusal)) {
+        toldRefusal = undefined;
+        return readAs({ kind: 'unreadable', reason }, [reason]);
+      }
+      if (reason !== toldRefusal) log.warn(`Modbench's files are not kept out of the publisher's configuration: ${reason}`);
+      toldRefusal = reason;
     }
     return publisher.configuration();
   }

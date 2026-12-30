@@ -513,6 +513,17 @@ describe('the MO2 adapter\'s path tokens', () => {
       expect([staged, await shown()]).toEqual([unfiltered('The index holds', 'Stage the whole file to filter it.'), undefined]);
     });
 
+    it('shows it on a file VS Code holds unsaved, which the reading was to change', async () => {
+      const { root, shown } = await problemsOver(PUBLISHER_FILE, (instance) => JSON.stringify({ Source: instance }));
+      stagedAsTextWithNoFilter(root, PUBLISHER_FILE);
+      const { release } = holdingUnsaved(join(root, PUBLISHER_FILE));
+
+      const held = [await shown(), await shown()];
+      release();
+
+      expect([...held, await shown()]).toEqual(Array(3).fill(unfiltered('The index holds', 'Stage the whole file to filter it.')));
+    });
+
     it('shows HEAD holding it on the file, until a commit of it filtered', async () => {
       const { root, shown } = await problemsOver('ModOrganizer.ini', (instance) => SETTINGS([`path=${onWineDrive(instance, '/')}/tools`]));
       stagedAsTextWithNoFilter(root, 'ModOrganizer.ini');

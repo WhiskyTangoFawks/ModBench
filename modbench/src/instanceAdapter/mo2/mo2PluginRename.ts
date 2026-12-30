@@ -10,7 +10,7 @@ import { ruleFilePluginNames } from '../../sortingRules/lootMetadata';
 import { namesPlugin, NO_FILE_CHANGES, placeIn, spliced, type SymbolOwner } from '../../symbolNames/symbolNames';
 import { namesIn, ruleFileNames } from './mo2PluginReferences';
 import { pluginCompanionRule, type PluginCompanionRule } from '../../tables/gamePaths';
-import { get, listEntries, putBack, readOrAbsent, refuseUnsaved, rename, undoAll, type Undo, withLocks, write } from '../files';
+import { get, listEntries, putBack, readOrAbsent, refuseUnsaved, rename, undoAll, type Undo, whyLeftBehind, withLocks, write } from '../files';
 import { fileInFolder, fileOriginOfPlugin, isBareName, type FileOrigin, InstanceAdapter } from '../instanceAdapter';
 import { everyPluginOrderFile, sortingRuleFilePaths } from './layout';
 import type { ReadingSource } from '../instanceReading';
@@ -103,7 +103,7 @@ async function userlistRenamed(file: string, from: string, to: string): Promise<
     if (renamed.after !== undefined) await refuseUnsaved([file]);
     return renamed;
   } catch (err) {
-    return { cannotFollow: [`${file}: ${errorMessage(err)}`] };
+    return { cannotFollow: [`${file}: ${whyLeftBehind(err)}`] };
   }
 }
 

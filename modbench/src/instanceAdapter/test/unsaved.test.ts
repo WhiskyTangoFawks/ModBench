@@ -1,5 +1,6 @@
-import { symlink } from 'node:fs/promises';
+import { symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
 import { describe, expect, it, vi } from 'vitest';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { unsavedAmong, type InstanceAdapter } from '../instanceAdapter';
@@ -7,9 +8,10 @@ import type { NexusFileInfo } from '../../ports/nexusFileInfo';
 import { onPosix, onWindows } from '../../test/support/platform';
 import { snapshotTree } from '../../test/support/corpusFixture';
 import { expectKind } from '../../test/support/expectKind';
-import { fileProblemsFake } from '../../test/support/fileProblemsFake';
 import { fakeInstallationFileReader } from '../../test/support/fakeInstallationFileReader';
 import { mo2InstanceHolding, type HeldInstance } from '../../test/support/instanceOnDisk';
+import { fileProblemsFake } from '../../test/support/fileProblemsFake';
+import { leveledLog } from '../../test/support/leveledLog';
 import { renamedPlugin, renamePlanOf } from '../../test/support/renamedPlugin';
 import { trashFake } from '../../test/support/trashFake';
 import { holdingEveryFileOnceChanged, holdingUnsaved } from '../../test/support/unsavedFake';
@@ -64,6 +66,7 @@ describe('a write to a file VS Code holds unsaved (ADR-0029)', () => {
     ['a downloaded file\'s mark', 'downloads/A.7z.meta', (adapter) => adapter.markDownloadedFile('A.7z', 'Uninstalled')],
     ['a downloaded file\'s Nexus file info', 'downloads/A.7z.meta', (adapter) => adapter.writeNexusFileInfo('A.7z', info)],
     ['a copy into the downloads folder with metadata deleted under its document', 'downloads/B.7z.meta', (adapter, root) => adapter.copyDownloadedFile(join(root, 'elsewhere', 'B.7z'), 'B.7z')],
+    ['a downloaded file put with metadata deleted under its document', 'downloads/D.7z.meta', (adapter) => adapter.putDownloadedFile('D.7z', Readable.from([Buffer.from('bytes')]), { info })],
     ['the userlist', 'userlist.yaml', (adapter) => adapter.changeUserlist([{ plugin: 'P.esp', after: ['O.esp'] }])],
     ['the masterlist with its prelude', 'prelude.yaml', changeMasterlist],
     ['a plugin renamed in every profile', OTHER_PLUGINS, renamePlugin],
@@ -122,7 +125,7 @@ describe('a write to a file VS Code holds unsaved (ADR-0029)', () => {
 
     const plan = await renamePlanOf(adapter, { name: 'P.esp', origin: 'A' }, 'Q.esp');
 
-    expect(plan.cannotFollow).toEqual([`${userlist}: ${refusalNaming(userlist)}`]);
+    expect(plan.cannotFollow).toEqual([`${userlist}: VS Code holds unsaved changes to ${userlist}`]);
     expect(await plan.commit()).toEqual({ cannotFollow: [] });
     expect([await text('userlist.yaml'), await text(PLUGINS)]).toEqual([FILES['userlist.yaml'], '*Q.esp\r\n']);
   });
@@ -133,22 +136,65 @@ describe('a write to a file VS Code holds unsaved (ADR-0029)', () => {
     const plan = await renamePlanOf(adapter, { name: 'P.esp', origin: 'A' }, 'Q.esp');
     holdingUnsaved(userlist);
 
-    expect(await plan.commit()).toEqual({ cannotFollow: [`${userlist}: ${refusalNaming(userlist)}`] });
+    expect(await plan.commit()).toEqual({ cannotFollow: [`${userlist}: VS Code holds unsaved changes to ${userlist}`] });
   });
 
-  it('is told as a problem on the publisher\'s configuration when a reading was to make it, and the configuration is read as it is on disk', async () => {
-    const fileProblems = fileProblemsFake();
-    const { root, adapter, text } = mo2InstanceHolding({ ...FILES, [PUBLISHER_FILE]: '{"Include":["mods\\\\A"]}' }, { fileProblems });
-    const file = join(root, PUBLISHER_FILE);
-    const { release } = holdingUnsaved(file);
+  it.each<[string, string, (adapter: InstanceAdapter) => Promise<readonly string[]>]>([
+    ['a downloaded file\'s, the metadata of the mod installed from it', META, (adapter) => adapter.renameDownloadedFile('A.7z', 'D.7z')],
+    ['a profile\'s, the settings', SETTINGS, (adapter) => adapter.renameProfile('Default', 'Main')],
+    ['a profile\'s, the publisher\'s configuration', PUBLISHER_FILE, (adapter) => adapter.renameProfile('Default', 'Main')],
+  ])('leaves a held file behind when a rename lands, and does not say nothing was written: %s', async (_name, unsaved, rename) => {
+    const { root, adapter } = mo2InstanceHolding({
+      ...FILES, [META]: '[General]\r\ninstallationFile=A.7z\r\n', [PUBLISHER_FILE]: '{"Profile":"Default"}',
+    });
+    const file = join(root, unsaved);
+    holdingUnsaved(file);
 
-    const { publisherConfiguration } = await adapter.reading();
+    expect(await rename(adapter)).toEqual([expect.stringMatching(/: VS Code holds unsaved changes to [^ ]*$/)]);
+  });
 
-    expect(expectKind(publisherConfiguration, 'read').listed(join(root, 'mods', 'A')).map(({ name }) => name)).toEqual(['Include']);
-    expect([fileProblems.held.get(file), await text(PUBLISHER_FILE)]).toEqual([[{ line: 1, message: refusalNaming(file) }], '{"Include":["mods\\\\A"]}']);
-    release();
-    await adapter.reading();
-    expect(fileProblems.held.has(file)).toBe(false);
+  describe('that a reading was to make to the publisher\'s configuration', () => {
+    const keptOutRefused = (file: string): string => `Modbench's files are not kept out of the publisher's configuration: ${refusalNaming(file)}`;
+    const held = () => {
+      const log = leveledLog();
+      const fileProblems = fileProblemsFake();
+      const { root, adapter, text } = mo2InstanceHolding({ ...FILES, [PUBLISHER_FILE]: '{"Include":["mods\\\\A"]}' }, { log, fileProblems });
+      const file = join(root, PUBLISHER_FILE);
+      const read = async () => (await adapter.reading()).publisherConfiguration;
+      const refusals = () => log.lines.warn.filter((line) => line === keptOutRefused(file)).length;
+      return { root, file, text, read, refusals, fileProblems, ...holdingUnsaved(file) };
+    };
+
+    it('reads the configuration as it is on disk', async () => {
+      const { root, text, read } = held();
+
+      expect(expectKind(await read(), 'read').listed(join(root, 'mods', 'A')).map(({ name }) => name)).toEqual(['Include']);
+      expect(await text(PUBLISHER_FILE)).toBe('{"Include":["mods\\\\A"]}');
+    });
+
+    it('is told in the Output once, and again only after it landed', async () => {
+      const { root, file, read, refusals, release } = held();
+
+      await read();
+      await read();
+      const whileHeld = refusals();
+      release();
+      await read();
+      await writeFile(file, '{}');
+      holdingUnsaved(join(root, PUBLISHER_FILE));
+      await read();
+
+      expect([whileHeld, refusals()]).toEqual([1, 2]);
+    });
+
+    it('leaves a configuration then saved as text that does not read as unreadable, with no word left of the refusal', async () => {
+      const { file, read, release, fileProblems } = held();
+      await read();
+      await writeFile(file, '{');
+      release();
+
+      expect([(await read()).kind, fileProblems.held.get(file)]).toEqual(['unreadable', undefined]);
+    });
   });
 });
 

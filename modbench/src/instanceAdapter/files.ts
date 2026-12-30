@@ -96,13 +96,20 @@ let heldUnsaved: HeldUnsaved = () => Promise.resolve([]);
 /** Hands every write what VS Code holds unsaved; the composition root calls it once. */
 export const unsavedAskedOf = (held: HeldUnsaved): void => { heldUnsaved = held; };
 
-export class UnsavedRefusal extends Error {}
+export class UnsavedRefusal extends Error {
+  constructor(readonly held: string) {
+    super(`Nothing was written: ${held}. Save or revert them first.`);
+  }
+}
+
+/** Why a rename that landed left a file behind: the rename did write, so an unsaved file says only that it is held. */
+export const whyLeftBehind = (err: unknown): string => (err instanceof UnsavedRefusal ? err.held : errorMessage(err));
 
 /** Rejects, naming each of `paths` VS Code holds unsaved (ADR-0029). A change to several files asks for all of them before
  *  its first write. */
 export async function refuseUnsaved(paths: readonly string[]): Promise<void> {
   const unsaved = await heldUnsaved(paths);
-  if (unsaved.length > 0) throw new UnsavedRefusal(`Nothing was written: VS Code holds unsaved changes to ${unsaved.join(', ')}. Save or revert them first.`);
+  if (unsaved.length > 0) throw new UnsavedRefusal(`VS Code holds unsaved changes to ${unsaved.join(', ')}`);
 }
 
 interface PutOptions {
