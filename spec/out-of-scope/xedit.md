@@ -70,6 +70,7 @@ Gestures Modbench does differently.
 | 46 | The record panel's columns | In plugin order | In the order the game loads | ADR-0026. |
 | 47 | A new record's FormKey | The one after the highest of the plugin's own records | The plugin header's Next Object ID, which a delete never lowers | Limitation: no user needs a deleted record's FormKey kept from reuse, and Spriggit's format holds no Next Object ID ([ADR-0030](../adr/0030-the-plugin-source-is-spriggits-json-format.md)). |
 | 48 | A static collection's model path | A SCOL with parts whose `Model.File` names no file the game gets is not a problem | The Assets manager lists it as missing | Ruling: the game draws a static collection from its parts when its pre-merged `CM*.NIF` is missing. |
+| 49 | Change FormID to object ID 0 | Refused in every plugin, saying why | Refuses only the FormID `00000000` | Ruling: a FormID is relative to a plugin's masters, so object ID 0 is the null FormID wherever its plugin comes first. |
 
 ## Omissions by object
 
