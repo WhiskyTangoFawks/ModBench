@@ -44,7 +44,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: linux-reports
-          path: /tmp/medit-reports.*
+          path: |
+            /tmp/medit-reports.*
+            /tmp/modbench-it-*-logs
           if-no-files-found: ignore
 
   windows:
@@ -80,5 +82,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: windows-reports
-          path: ${{ runner.temp }}/modbench-gates
+          path: |
+            ${{ runner.temp }}/modbench-gates
+            ${{ runner.temp }}/modbench-it-*-logs
           if-no-files-found: ignore
