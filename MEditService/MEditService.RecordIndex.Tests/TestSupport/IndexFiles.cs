@@ -73,13 +73,12 @@ internal static class IndexFiles
     /// Index's DuckDB since <see cref="LogQueries"/>.</summary>
     internal static long StartedMatching(string instanceRoot, string pattern) => Started(instanceRoot, "regexp_matches(message, $1)", pattern);
 
-    // DuckDB logs a query twice: as it is prepared, and as it runs.
     private static long Started(string instanceRoot, string holding, string value)
     {
         using var connection = new DuckDBConnection($"DataSource={In(instanceRoot)}");
         connection.Open();
         using var cmd = connection.CreateCommand();
-        cmd.CommandText = $"SELECT count(*) // 2 FROM duckdb_logs WHERE type = 'QueryLog' AND {holding}";
+        cmd.CommandText = $"SELECT count(*) FROM duckdb_logs WHERE type = 'QueryLog' AND {holding}";
         cmd.Parameters.Add(new DuckDBParameter(value));
         return Convert.ToInt64(cmd.ExecuteScalar(), CultureInfo.InvariantCulture);
     }

@@ -10,9 +10,9 @@ namespace MEditService.RecordIndex;
 /// schema.</summary>
 internal static class IndexVersion
 {
-    // Bump on any change to TableDdlBuilder's fixed tables, the codec's conventions or the database's storage format:
-    // CREATE TABLE IF NOT EXISTS keeps an existing file's column list, and an open its storage format.
-    private const int FormatVersion = 34;
+    // Bump on any change to TableDdlBuilder's fixed tables or the codec's conventions: CREATE TABLE
+    // IF NOT EXISTS leaves an existing file's old column list in place, so nothing else catches those.
+    private const int FormatVersion = 35;
 
     public static string For(SchemaReflector reflector, GameRelease release)
     {

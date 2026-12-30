@@ -1052,7 +1052,7 @@ internal sealed class Store : IDisposable
         {
             _logger.LogDebug(ex, "The record index's checkpoint stays owed while a transaction is open");
         }
-        catch (DuckDBException ex) when (StoreFaults.IsFatal(ex))
+        catch (DuckDBException ex) when (ex.ErrorType == DuckDBErrorType.Fatal)
         {
             _logger.LogError(ex, "The record index's checkpoint invalidated the database");
             _onInvalidated();
