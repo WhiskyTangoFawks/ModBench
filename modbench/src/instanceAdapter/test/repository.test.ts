@@ -1207,7 +1207,7 @@ describe('the MO2 adapter\'s repository', () => {
         expect(asks).toBe(1);
       });
 
-      it('asks once, fetches once, and refuses each later pin the remote lacks, though it holds the first', async () => {
+      it('asks once, fetches once, and judges a push of several pins by the last alone', async () => {
         const { adapter, mod } = await pinnedSourceMod();
         await adapter.refuseUnpublishedPins();
         git(mod, 'push', '--quiet', 'origin', 'main');
@@ -1221,7 +1221,7 @@ describe('the MO2 adapter\'s repository', () => {
         const { stderr } = spawnSync('git', ['push', '--quiet', 'origin', 'main'], { cwd: root, encoding: 'utf8', env: { ...process.env, GIT_TRACE: trace } });
 
         const lines = (await readFile(trace, 'utf8')).split('\n');
-        expect(stderr.match(/Push refused: source\/Mod A pins \w+, which https:\/\/example\.test\/Mod%20A\.git lacks\./g)).toHaveLength(2);
+        expect(stderr.match(/Push refused: source\/Mod A pins \w+, which https:\/\/example\.test\/Mod%20A\.git lacks\./g)).toHaveLength(1);
         expect(lines.filter((line) => / ls-remote /.test(line))).toHaveLength(1);
         expect(lines.filter((line) => / fetch --quiet /.test(line))).toHaveLength(1);
       });
@@ -1243,6 +1243,53 @@ describe('the MO2 adapter\'s repository', () => {
         git(mod, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '--allow-empty', '-m', 'second');
         git(mod, 'push', '--quiet', modRemote, 'main');
         pin();
+
+        expect(pushRefusal()).toBeUndefined();
+      });
+
+      it('is allowed for a pin that a later commit in the same push removes, when the source mod\'s remote is gone', async () => {
+        const { adapter, modRemote } = await pinnedSourceMod();
+        await adapter.refuseUnpublishedPins();
+        pin();
+        runGit('rm', '--quiet', '-f', 'source/Mod A');
+        runGit('commit', '--quiet', '-m', 'remove');
+        await rm(modRemote, { recursive: true, force: true });
+
+        expect(pushRefusal()).toBeUndefined();
+      });
+
+      it('is allowed for a pin that a later commit in the same push renames, when the source mod\'s remote holds the pin', async () => {
+        const { adapter, mod } = await pinnedSourceMod();
+        await adapter.refuseUnpublishedPins();
+        git(mod, 'push', '--quiet', 'origin', 'main');
+        pin();
+        runGit('mv', 'source/Mod A', 'source/Mod B');
+        runGit('commit', '--quiet', '-m', 'rename');
+
+        expect(pushRefusal()).toBeUndefined();
+      });
+
+      it('is refused, naming the new path alone, for a pin that a later commit in the same push renames, when the source mod\'s remote lacks the pin', async () => {
+        const { adapter } = await pinnedSourceMod();
+        await adapter.refuseUnpublishedPins();
+        pin();
+        runGit('mv', 'source/Mod A', 'source/Mod B');
+        runGit('commit', '--quiet', '-m', 'rename');
+
+        expect(pushRefusal()?.match(/Push refused: .* pins/g)).toEqual(['Push refused: source/Mod B pins']);
+      });
+
+      it('judges each ref by its own tip: a ref whose tip drops the pin pushes, while another ref in the same push that holds it is refused', async () => {
+        const { adapter } = await pinnedSourceMod();
+        await adapter.refuseUnpublishedPins();
+        pin();
+        runGit('branch', 'side');
+        runGit('rm', '--quiet', '--cached', 'source/Mod A');
+        runGit('commit', '--quiet', '-m', 'remove');
+
+        const both = spawnSync('git', ['push', '--quiet', 'origin', 'main', 'side'], { cwd: root, encoding: 'utf8' });
+        expect(both.status).not.toBe(0);
+        expect(both.stderr).toMatch(REMOTE_LACKS);
 
         expect(pushRefusal()).toBeUndefined();
       });
