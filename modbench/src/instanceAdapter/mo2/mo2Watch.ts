@@ -29,10 +29,13 @@ const outsideBuilds = (mods: () => string | undefined, listener: ChangeListener)
   if (path === undefined || folder === undefined || !isOwnTemp(relative(folder, path).split(sep)[0] ?? '')) listener(path);
 };
 
+// VS Code arms its watcher in another process and never says when, so a change before it is live is heard by nobody.
+const LIVE_AFTER_MS = 5_000;
+
 export interface Mo2Watch {
   subscribe(listener: ChangeListener): Subscription;
   /** Watches everything below the mods and Overwrite folders, in place of those it followed before. A watch newly armed has
-   *  the disk checked once, for a change it missed while arming. */
+   *  the disk checked at once, and once more when it has had time to go live, for a change it missed while arming. */
   followInstanceFolders(folders: Mo2Folders): void;
   /** Watches everything below the game's Data folder, in place of the one it followed before; none for `undefined`. */
   followDataFolder(dataFolder: string | undefined): void;
@@ -58,6 +61,12 @@ export function mo2Watch(
     for (const listener of [...listeners]) listener(path);
   });
   const checkDue = (): void => { changed(undefined); };
+  let liveTimer: ReturnType<typeof setTimeout> | undefined;
+  // Each watch armed puts the check off, so watches armed together ask for one.
+  const checkOnceLive = (): void => {
+    clearTimeout(liveTimer);
+    liveTimer = setTimeout(checkDue, LIVE_AFTER_MS);
+  };
   const onSourceChange = (path: string): void => {
     if (isRepositoryChange(path)) changed(path);
   };
@@ -74,6 +83,7 @@ export function mo2Watch(
   const reached = (base: string, glob: string): string => (dropsEvents(base, glob) ? FIRST_LEVEL : glob);
   const watch = (base: string, glob: string): Subscription => {
     const heard = reached(base, glob);
+    checkOnceLive();
     return watchFiles(base, heard, onChangeFor(base), heldFor(base, heard));
   };
   const foldersDeps = { watch, armed: () => listeners.size > 0, forget: (base: string, glob: string) => { held.delete(heldKey(base, glob)); } };
@@ -105,6 +115,7 @@ export function mo2Watch(
     covered.arm();
   };
   const disarm = (): void => {
+    clearTimeout(liveTimer);
     for (const subscription of fixed) subscription.dispose();
     fixed = [];
     followed.disarm();

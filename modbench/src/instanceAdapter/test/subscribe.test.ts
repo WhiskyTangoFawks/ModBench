@@ -588,6 +588,62 @@ describe('the MO2 Instance adapter', () => {
       expect([heard.includes(undefined), heard]).toEqual([false, expect.arrayContaining([join(root, 'profiles', 'Secondary')])]);
     });
 
+    describe('a watch VS Code still arms, which hears nothing and never says when it does', () => {
+      const LIVE_MS = 5_000;
+      const LONG_QUIET_MS = 60_000;
+      const SWITCHED = 'selected_profile=@ByteArray(Secondary)';
+
+      beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
+      afterEach(() => { vi.useRealTimers(); });
+
+      const listening = async () => {
+        const watched = adapterOver(root);
+        const heard: (string | undefined)[] = [];
+        const subscription = watched.subscribe((path) => { heard.push(path); });
+        vi.advanceTimersByTime(LIVE_MS / 2);
+        await watched.reading();
+        heard.length = 0;
+        return { watched, heard, subscription };
+      };
+      const checks = (heard: readonly (string | undefined)[]): number => heard.filter((path) => path === undefined).length;
+
+      it('has the disk checked once for all the watches an opened instance arms, when the last has had time to go live', async () => {
+        const { heard } = await listening();
+
+        vi.advanceTimersByTime(LIVE_MS - 1);
+        const early = checks(heard);
+        vi.advanceTimersByTime(1);
+        const due = checks(heard);
+        vi.advanceTimersByTime(LONG_QUIET_MS);
+
+        expect([early, due, checks(heard)]).toEqual([0, 1, 1]);
+      });
+
+      it.each([
+        ['none after a check that arms no watch', (ini: string) => ini, 0],
+        ['one after a change that arms one', (ini: string) => ini.replace('selected_profile=@ByteArray(Default)', SWITCHED), 1],
+      ])('has the disk checked again only for a watch newly armed: %s', async (_case, rewritten, expected) => {
+        const { watched, heard } = await listening();
+        vi.advanceTimersByTime(LIVE_MS);
+        heard.length = 0;
+        await writeFile(join(root, INI), rewritten(await text(root, INI)));
+
+        await watched.reading(CHECK_THE_DISK);
+        vi.advanceTimersByTime(LONG_QUIET_MS);
+
+        expect(checks(heard)).toBe(expected);
+      });
+
+      it('has no check pending once the last listener leaves', async () => {
+        const { subscription } = await listening();
+        const pending = vi.getTimerCount();
+
+        subscription.dispose();
+
+        expect([pending, vi.getTimerCount()]).toEqual([1, 0]);
+      });
+    });
+
     describe('the Creation Club list the game gets, so a changed list does not wait for the next focus', () => {
       let game: string;
       beforeEach(async () => {

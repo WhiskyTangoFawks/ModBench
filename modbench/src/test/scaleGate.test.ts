@@ -79,6 +79,12 @@ describe('a change shows in the views at the rows it touches, on a small and a l
     expect([small.told, large.told]).toEqual([{ symbols: told, deployProblems: told }, { symbols: told, deployProblems: told }]);
   });
 
+  it('a check of the disk that finds nothing new draws no row again', async () => {
+    const [small, large] = await smallThenLarge(A_CHECK_OF_THE_DISK);
+
+    expect([small, large].map(({ viewsIn }) => [viewsIn.Mods, viewsIn.Plugins])).toEqual([[0, 0], [0, 0]]);
+  });
+
   it('a new loose file in one mod asks the Mods and Plugins views the same, and the conflict table of another mod nothing', async () => {
     const [small, large] = await smallThenLarge(A_NEW_LOOSE_FILE);
 
