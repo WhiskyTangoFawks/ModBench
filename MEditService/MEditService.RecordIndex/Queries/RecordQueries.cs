@@ -91,7 +91,7 @@ internal sealed class RecordQueries(
         var schemas = RequireSchemas();
 
         IReadOnlyList<string> recordTypes = types is null
-            ? [.. schemas.Keys.Where(t => IsGroup(t, schemas))]
+            ? [.. schemas.Keys.Where(t => search is not null || IsGroup(t, schemas))]
             : [.. types.Where(schemas.ContainsKey)];
         if (recordTypes.Count == 0)
             return new PagedResult<RecordSummary>([], 0);
