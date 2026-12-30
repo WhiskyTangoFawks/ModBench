@@ -1,8 +1,8 @@
 import { basename } from 'node:path';
 import { errorMessage } from '../ports/errorMessage';
 import { refuse } from '../coreLib/refuse';
-import type {
-  FomodAnswer, FomodLanded, InstallOutcome, InstallPackage, InstallTarget, InstalledPackage, InstanceAdapter, DownloadedFile,
+import {
+  whyLeftBehind, type FomodAnswer, type FomodLanded, type InstallOutcome, type InstallPackage, type InstallTarget, type InstalledPackage, type InstanceAdapter, type DownloadedFile,
 } from '../instanceAdapter/instanceAdapter';
 import { goneFromDisk } from '../coreLib/commandRefusals';
 import { modNameTakenRefusal, newNameRefusal } from './nameRefusals';
@@ -36,6 +36,9 @@ async function resolve(adapter: InstanceAdapter, installed: ModPackage): Promise
   return { extracted: { kind: 'archive', path: file.path }, file };
 }
 
+/** A new mod's line, or why it was not written though the mod's folder was. */
+export interface ModListed { readonly wrote: boolean; readonly lineRefusal?: string }
+
 const packagesOf = (installed: ModPackage, file: DownloadedFile | undefined): InstalledPackage[] => {
   if (file !== undefined) return [{ name: file.name, ...file.meta?.version ? { version: file.meta.version } : {} }];
   return installed.kind === 'archive' ? [{ name: basename(installed.path) }] : [];
@@ -55,7 +58,7 @@ async function markInstalled(adapter: InstanceAdapter, name: string): Promise<st
     const marked = await adapter.markDownloadedFile(name, 'Installed');
     return marked.gone ? goneFromDisk(name) : undefined;
   } catch (err) {
-    return errorMessage(err);
+    return whyLeftBehind(err);
   }
 }
 
@@ -75,7 +78,7 @@ async function metadataWritten(adapter: InstanceAdapter, folder: string, package
 /** `modbench.mod.install`, then a new mod's line, then its downloaded file marked installed. A refusal after the landing
  *  says why that step failed, and the install is not reported as failed (downloads.md, Reporting, story 1). */
 export async function installMod(
-  deps: { adapter: InstanceAdapter; listMod: (name: string) => Promise<CommandResult> },
+  deps: { adapter: InstanceAdapter; listMod: (name: string) => Promise<ModListed> },
   installed: ModPackage, target: InstallTarget, trash: MoveToTrash, fomod?: FomodAnswer,
 ): Promise<CommandResult<{ cancelled?: true; fomod?: FomodLanded; lineRefusal?: string; downloadedFile?: string; downloadedFileRefusal?: string }>> {
   const nameRefusal = target.kind === 'new' ? newNameRefusal(target.name) : undefined;
@@ -104,8 +107,8 @@ export async function installMod(
     return refuse(err);
   }
   if (!outcome.landed) return outcome.cancelled === true ? { applied: true, cancelled: true } : { applied: false, refusal: claimRefusal(target) };
-  const line = target.kind === 'new' ? await deps.listMod(target.name) : { applied: true as const };
-  const listed = { applied: true as const, fomod: outcome.fomod, ...(line.applied ? {} : { lineRefusal: line.refusal }) };
+  const lineRefusal = target.kind === 'new' ? (await deps.listMod(target.name)).lineRefusal : undefined;
+  const listed = { applied: true as const, fomod: outcome.fomod, ...(lineRefusal === undefined ? {} : { lineRefusal }) };
   if (file === undefined) return listed;
   const landed = { ...listed, downloadedFile: file.name };
   const downloadedFileRefusal = await markInstalled(deps.adapter, file.name);

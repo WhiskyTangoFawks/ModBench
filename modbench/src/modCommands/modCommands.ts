@@ -3,31 +3,25 @@ import { errorMessage } from '../ports/errorMessage';
 import type { ItemRefusal, SelectionOutcome } from '../ports/selectionOutcome';
 import type { MoveToTrash } from '../ports/trash';
 import {
-  entryNotFound, fileInFolder, sameEntry, type DecideModOrder, type EntryRef, type FileOrigin, type FileRead, type ModMetadata, type InstanceAdapter,
+  entryNotFound, fileInFolder, sameEntry, whyLeftBehind, type DecideModOrder, type EntryRef, type FileOrigin, type FileRead, type ModMetadata, type InstanceAdapter,
   type ModOrderChange, type MovePlace, type OrderEnd, type OriginFileMark, type PublisherTag, type PublisherTagChange, type SeparatorsPlace,
 } from '../instanceAdapter/instanceAdapter';
 import { goneFromDisk } from '../coreLib/commandRefusals';
 import { entryNameRefusal, newModNameRefusal, newNameRefusal, type EntryKey } from './nameRefusals';
 import type { TailOf } from '../coreLib/boundCommand';
 import { selectionOutcomeOf, type CommandResult, type SelectionResult } from '../coreLib/commandResult';
-import { installMod } from './install';
+import { installMod, type ModListed } from './install';
 export type { SelectionResult };
 export type { FomodAnswer, FomodDialog, FomodLanded, FomodStepChoice, InstallTarget } from '../instanceAdapter/instanceAdapter';
 export type { ModPackage } from './install';
 
 type Landing = CommandResult<Awaited<ReturnType<InstanceAdapter['changeModOrder']>>>;
 
-async function landIn(adapter: InstanceAdapter, profile: string, decide: DecideModOrder): Promise<Landing> {
-  try {
-    return { applied: true, ...await adapter.changeModOrder(profile, decide) };
-  } catch (err) {
-    return refuse(err);
-  }
-}
+const changeActiveOrder = async (adapter: InstanceAdapter, decide: DecideModOrder) => adapter.changeModOrder(await adapter.activeProfile(), decide);
 
 async function changeModOrderLanding(adapter: InstanceAdapter, decide: DecideModOrder): Promise<Landing> {
   try {
-    return await landIn(adapter, await adapter.activeProfile(), decide);
+    return { applied: true, ...await changeActiveOrder(adapter, decide) };
   } catch (err) {
     return refuse(err);
   }
@@ -238,22 +232,26 @@ async function trashThenUnlist(
   for (const { entry, why } of folders.stayed) refused.push({ item: { name: entry.name }, reason: why });
   const stayed = new Set(folders.stayed.map(({ entry }) => entry.name));
   const toUnlist = listed.flatMap(({ name }) => (stayed.has(name) ? [] : [name]));
-  const lines = await changeModOrder(adapter, () => toUnlist.map((name) => dropOf({ kind, name })));
   const landedEntry = (name: string, lineRefusal?: string): TrashedEntry => ({
     name, ...(lineRefusal !== undefined && { lineRefusal }),
   });
-  if (lines.applied) return { applied: true, outcome: { landed: toUnlist.map((name) => landedEntry(name)), refused } };
-  const landsListed = (name: string): boolean => kind === 'mod' && trashed.has(name);
-  return {
-    applied: true,
-    outcome: {
-      landed: toUnlist.filter(landsListed).map((name) => landedEntry(name, lines.refusal)),
-      refused: [
-        ...refused,
-        ...toUnlist.filter((name) => !landsListed(name)).map((name) => ({ item: { name }, reason: lines.refusal })),
-      ],
-    },
-  };
+  try {
+    await changeActiveOrder(adapter, () => toUnlist.map((name) => dropOf({ kind, name })));
+    return { applied: true, outcome: { landed: toUnlist.map((name) => landedEntry(name)), refused } };
+  } catch (err) {
+    const landsListed = (name: string): boolean => kind === 'mod' && trashed.has(name);
+    const why = (name: string): string => (trashed.has(name) ? whyLeftBehind(err) : errorMessage(err));
+    return {
+      applied: true,
+      outcome: {
+        landed: toUnlist.filter(landsListed).map((name) => landedEntry(name, why(name))),
+        refused: [
+          ...refused,
+          ...toUnlist.filter((name) => !landsListed(name)).map((name) => ({ item: { name }, reason: why(name) })),
+        ],
+      },
+    };
+  }
 }
 
 export async function profilesActiveFirst(adapter: InstanceAdapter): Promise<string[]> {
@@ -280,7 +278,7 @@ async function deleteSeparators(
     try {
       await adapter.changeModOrder(profile, () => drops);
     } catch (err) {
-      kept.push(`profile "${profile}"'s ${adapter.names.modOrderFile}: ${errorMessage(err)}`);
+      kept.push(`profile "${profile}"'s ${adapter.names.modOrderFile}: ${whyLeftBehind(err)}`);
     }
   }
   if (kept.length === 0) return deleted;
@@ -336,7 +334,7 @@ async function markUninstalled(adapter: InstanceAdapter, entry: UninstalledMod, 
     await adapter.markDownloadedFile(downloadedFile, 'Uninstalled');
     return entry;
   } catch (err) {
-    return { ...entry, markRefusal: errorMessage(err) };
+    return { ...entry, markRefusal: whyLeftBehind(err) };
   }
 }
 
@@ -346,7 +344,7 @@ async function removePublisherTags(adapter: InstanceAdapter, folders: readonly s
     await adapter.followModFolders(folders.map((from) => ({ from })));
     return undefined;
   } catch (err) {
-    return errorMessage(err);
+    return whyLeftBehind(err);
   }
 }
 
@@ -356,8 +354,14 @@ export type CreateEmptyModResult =
   | { applied: true; wrote: boolean; lineRefusal?: string }
   | { applied: false; refusal: string };
 
-const listMod = (adapter: InstanceAdapter, name: string): Promise<CommandResult> =>
-  changeModOrder(adapter, () => [{ kind: 'addAtWinningEnd', entry: { kind: 'mod', name } }]);
+async function listMod(adapter: InstanceAdapter, name: string): Promise<ModListed> {
+  try {
+    const { wrote } = await changeActiveOrder(adapter, () => [{ kind: 'addAtWinningEnd', entry: { kind: 'mod', name } }]);
+    return { wrote };
+  } catch (err) {
+    return { wrote: false, lineRefusal: whyLeftBehind(err) };
+  }
+}
 
 // A mod's folder plus a disabled line at the winning end of mod order — nothing else. A name a
 // folder already holds is refused.
@@ -369,9 +373,7 @@ async function createEmptyMod(adapter: InstanceAdapter, name: string): Promise<C
   } catch (err) {
     return refuse(err);
   }
-  const line = await listMod(adapter, name);
-  if (!line.applied) return { applied: true, wrote: false, lineRefusal: line.refusal };
-  return line;
+  return { applied: true, ...await listMod(adapter, name) };
 }
 
 // `made` names each separator whose folder mod sync made; `kept`, each whose line it kept with no
