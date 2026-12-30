@@ -582,7 +582,7 @@ internal sealed class RelationReads(
         var copies = context.Rows($"""
             SELECT r.form_key, r.plugin, r.origin, {InPluginSource}, r.record_type, r.editor_id
             FROM {Copies}
-            WHERE (r.form_key_plugin = $1 OR list_contains(list_transform(r.masters, m -> lower(m)), lower($1)))
+            WHERE (r.form_key_plugin = $1 OR list_contains(list_transform(r.masters, lambda master: lower(master)), lower($1)))
               AND {ActiveOrCompiled}
             UNION ALL
             SELECT DISTINCT fr.source_form_key, fr.source_plugin, fr.source_origin, {InPluginSource}, fr.record_type, fr.editor_id

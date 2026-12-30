@@ -442,7 +442,7 @@ public sealed class UnreopenableIndexFileTests : IDisposable
     private readonly string _indexFolder;
     private readonly OpenedIndex _index;
     private ForeignIndexHolder? _otherWindow;
-    private bool _indexFolderLocked;
+    private bool _indexLocked;
     private readonly ConcurrentQueue<(string Prefix, Action Then)> _whenLogged = [];
 
     public UnreopenableIndexFileTests()
@@ -459,7 +459,7 @@ public sealed class UnreopenableIndexFileTests : IDisposable
     public void Dispose()
     {
         _otherWindow?.Dispose();
-        if (_indexFolderLocked) FileModes.Set(_indexFolder, "700");
+        if (_indexLocked) UnlockIndex();
         _index.Dispose();
         _fixture.Dispose();
         _loggers.Dispose();
@@ -468,7 +468,7 @@ public sealed class UnreopenableIndexFileTests : IDisposable
     [Fact, Kind(Kinds.Posix)]
     public void AFatalError_WhoseReopenFails_PublishesAFailedStatusThatSaysSo_NamingTheFatalErrorAndTheIndexFile()
     {
-        LockIndexFolder();
+        LockIndex();
         var before = _notifications.Notifications.Count;
 
         RewriteAborted();
@@ -480,7 +480,7 @@ public sealed class UnreopenableIndexFileTests : IDisposable
     public void AStoreInvalidatedBeforeTheCheck_WhoseReopenFails_PublishesAFailedStatusThatSaysSo_NamingTheFatalErrorAndTheIndexFile()
     {
         IndexFiles.Invalidate(_fixture.InstanceRoot);
-        LockIndexFolder();
+        LockIndex();
         var before = _notifications.Notifications.Count;
 
         NextCheckSaysTheReopenFailed(before);
@@ -521,7 +521,7 @@ public sealed class UnreopenableIndexFileTests : IDisposable
     public async Task ARebuildThatStopsTheRetryOfAFailedReopen_ShowsItsOwnFailure()
     {
         ReopenFailsOnANamedChange();
-        FileModes.Set(_indexFolder, "700");
+        UnlockIndex();
         var gone = Path.Combine(_fixture.InstanceRoot, "no-such-instance");
         var stopping = new TaskCompletionSource();
         Task<StoreRebuildRefused?>? rebuild = null;
@@ -544,7 +544,7 @@ public sealed class UnreopenableIndexFileTests : IDisposable
     public async Task AReopenThatFailedOnANamedChange_IsTriedAgainByTheNextNamedChange_WhichClearsTheFailure()
     {
         ReopenFailsOnANamedChange();
-        FileModes.Set(_indexFolder, "700");
+        UnlockIndex();
 
         await NextNamedChange();
 
@@ -555,9 +555,9 @@ public sealed class UnreopenableIndexFileTests : IDisposable
     public async Task AReopenThatFailedDuringACheck_IsTriedAgainByTheNextNamedChange_WhichClearsTheFailure()
     {
         IndexFiles.Invalidate(_fixture.InstanceRoot);
-        LockIndexFolder();
+        LockIndex();
         NextCheckSaysTheReopenFailed(_notifications.Notifications.Count);
-        FileModes.Set(_indexFolder, "700");
+        UnlockIndex();
 
         await NextNamedChange();
 
@@ -599,10 +599,19 @@ public sealed class UnreopenableIndexFileTests : IDisposable
     private void AnotherWindowTakesTheFileAsTheStoreOpens() =>
         WhenFirstLogged(Initializing, () => _otherWindow = ForeignIndexHolder.Hold(IndexFiles.In(_fixture.InstanceRoot)));
 
-    private void LockIndexFolder()
+    // The locked file keeps the reopen from it, and the locked folder keeps the reopen from replacing it.
+    private void LockIndex()
     {
+        FileModes.Set(IndexFiles.In(_fixture.InstanceRoot), "000");
         FileModes.Set(_indexFolder, "500");
-        _indexFolderLocked = true;
+        _indexLocked = true;
+    }
+
+    private void UnlockIndex()
+    {
+        FileModes.Set(_indexFolder, "700");
+        FileModes.Set(IndexFiles.In(_fixture.InstanceRoot), "600");
+        _indexLocked = false;
     }
 
     private void RewriteAborted()
@@ -620,7 +629,7 @@ public sealed class UnreopenableIndexFileTests : IDisposable
     private void ReopenFailsOnANamedChange()
     {
         IndexFiles.Invalidate(_fixture.InstanceRoot);
-        LockIndexFolder();
+        LockIndex();
         var before = _notifications.Notifications.Count;
         _index.SignalChange([_fixture.Plugins.Single().Key]);
         Waits.Reached(() => Told(before).Any(SaysTheReopenFailed), "a Failed status saying the reopen failed");
