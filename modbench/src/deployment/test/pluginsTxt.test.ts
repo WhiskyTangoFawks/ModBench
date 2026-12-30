@@ -7,6 +7,7 @@ vi.mock('node:fs/promises', async (importOriginal) => (await import('./busyFs'))
 import { busy } from './busyFs';
 import { MARK, deploy, inDeployment, inode, modFile, purge, scene } from './deploymentScene';
 import { pluginsTxtPlace, type PrefixOf } from '../pluginsTxtPlace';
+import { onPosix } from '../../test/support/platform';
 
 describe('plugins.txt', () => {
   inDeployment();
@@ -334,8 +335,7 @@ describe('plugins.txt', () => {
     });
   });
 
-  // Where the file system matches without case, a symlink cannot sit beside the file it names.
-  describe.runIf(process.platform === 'linux')('when one spelling is a symlink to the other', () => {
+  onPosix.describe('(Windows holds one spelling, so no symlink beside the file it names) when one spelling is a symlink to the other', () => {
     const upper = (): string => join(game, 'Plugins.txt');
 
     it.each([['the user\'s', ''], ['deploy\'s', MARK]])('is a file with the order, the symlink renamed, when the target is %s and holds the order', async (_case, mark) => {
