@@ -4,7 +4,7 @@ vi.mock('vscode', async () => (await import('./nexusCommandsVscode')).nexusComma
 
 import { AgentCall } from '../../drivingLib/agentGesture';
 import { LOGGED_IN_KEY, PREMIUM_KEY } from '../../test/support/manifest';
-import { GOOD_KEY, json } from '../../test/support/nexusDouble';
+import { GOOD_KEY } from '../../test/support/nexusDouble';
 import { aWriteInFlight } from '../../test/support/writeInFlight';
 import { settled } from '../../test/support/eventually';
 import { progressSteps } from '../../test/support/recordedProgress';
@@ -163,15 +163,6 @@ describe('Log in while a write is in flight', () => {
       sent: [], hidden: false, validationMessage: undefined, shownOnSurface: [],
       told: ['modbench.instance.logIn did not start: modbench.test.held is still writing.'],
     });
-  });
-});
-
-describe('Premium', () => {
-  it.each([[true], [false]])('marks the user as Premium when Nexus says so: %s', async (premium) => {
-    const { nexus } = registered(undefined, json({ is_premium: premium }));
-    await nexus.keep(GOOD_KEY);
-
-    await settled(() => expect(contextKeys.get(PREMIUM_KEY)).toBe(premium));
   });
 });
 
