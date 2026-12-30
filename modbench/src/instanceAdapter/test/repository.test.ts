@@ -869,10 +869,9 @@ describe('the MO2 adapter\'s repository', () => {
       const modB = join(root, 'source', 'Mod B');
       await cp(modA, modB, { recursive: true });
 
-      // Two first: what a reading keeps of a source mod by its stamp would hide its git run from the next.
       const runsForTwo = await runsReading('Mod A', 'Mod B');
       await rm(modB, { recursive: true });
-      expect(runsForTwo).toBe(await runsReading('Mod A'));
+      expect(runsForTwo, 'two are read first, as what a reading keeps of a source mod would hide its git run from the next').toBe(await runsReading('Mod A'));
     });
 
     onPosix.it('(a folder name holds a backslash only on POSIX) reads the remote of a source mod whose folder name holds a backslash and a quote', async () => {

@@ -468,7 +468,7 @@ public sealed class UnreopenableIndexFileTests : IDisposable
     [Fact, Kind(Kinds.Posix)]
     public void AFatalError_WhoseReopenFails_PublishesAFailedStatusThatSaysSo_NamingTheFatalErrorAndTheIndexFile()
     {
-        LockIndex();
+        KeepTheReopenFromOpeningOrReplacingTheFile();
         var before = _notifications.Notifications.Count;
 
         RewriteAborted();
@@ -480,7 +480,7 @@ public sealed class UnreopenableIndexFileTests : IDisposable
     public void AStoreInvalidatedBeforeTheCheck_WhoseReopenFails_PublishesAFailedStatusThatSaysSo_NamingTheFatalErrorAndTheIndexFile()
     {
         IndexFiles.Invalidate(_fixture.InstanceRoot);
-        LockIndex();
+        KeepTheReopenFromOpeningOrReplacingTheFile();
         var before = _notifications.Notifications.Count;
 
         NextCheckSaysTheReopenFailed(before);
@@ -555,7 +555,7 @@ public sealed class UnreopenableIndexFileTests : IDisposable
     public async Task AReopenThatFailedDuringACheck_IsTriedAgainByTheNextNamedChange_WhichClearsTheFailure()
     {
         IndexFiles.Invalidate(_fixture.InstanceRoot);
-        LockIndex();
+        KeepTheReopenFromOpeningOrReplacingTheFile();
         NextCheckSaysTheReopenFailed(_notifications.Notifications.Count);
         UnlockIndex();
 
@@ -599,8 +599,7 @@ public sealed class UnreopenableIndexFileTests : IDisposable
     private void AnotherWindowTakesTheFileAsTheStoreOpens() =>
         WhenFirstLogged(Initializing, () => _otherWindow = ForeignIndexHolder.Hold(IndexFiles.In(_fixture.InstanceRoot)));
 
-    // The locked file keeps the reopen from it, and the locked folder keeps the reopen from replacing it.
-    private void LockIndex()
+    private void KeepTheReopenFromOpeningOrReplacingTheFile()
     {
         FileModes.Set(IndexFiles.In(_fixture.InstanceRoot), "000");
         FileModes.Set(_indexFolder, "500");
@@ -629,7 +628,7 @@ public sealed class UnreopenableIndexFileTests : IDisposable
     private void ReopenFailsOnANamedChange()
     {
         IndexFiles.Invalidate(_fixture.InstanceRoot);
-        LockIndex();
+        KeepTheReopenFromOpeningOrReplacingTheFile();
         var before = _notifications.Notifications.Count;
         _index.SignalChange([_fixture.Plugins.Single().Key]);
         Waits.Reached(() => Told(before).Any(SaysTheReopenFailed), "a Failed status saying the reopen failed");

@@ -1,3 +1,4 @@
+import { setImmediate } from 'node:timers/promises';
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('vscode', async () => (await import('./nexusCommandsVscode')).nexusCommandsVscode());
 
@@ -92,8 +93,7 @@ describe('Log in', () => {
 describe('The Toolbox while the log in changes (common.md, A gesture that writes, story 1)', () => {
   const slowly = (secrets: ReturnType<typeof registered>['secrets']) => {
     const get = secrets.get;
-    const answered = new Promise((r) => { setTimeout(r, 20); });
-    secrets.get = async (name) => { await answered; return get(name); };
+    secrets.get = async (name) => { await setImmediate(); return get(name); };
   };
   const slowlyAndToldLate = (secrets: ReturnType<typeof registered>['secrets']) => {
     const { get, delete: forgetAndTell } = secrets;
