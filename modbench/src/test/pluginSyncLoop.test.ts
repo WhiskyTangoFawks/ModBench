@@ -232,10 +232,9 @@ describe('a sync refused over a file VS Code holds unsaved (ADR-0029)', () => {
     for (const document of held) document.isDirty = false;
     await documentLetGo();
 
-    await settled(async () => {
-      const { file, mods } = await shown();
-      expect([file, mods.toSorted(), failures()]).toEqual(['*Base.esp\r\nNew.esp\r\n', ['Provider', 'Unlisted'], [undefined, undefined]]);
-    });
+    await settled(() => { expect([instance.value.mods.length, failures()]).toEqual([2, [undefined, undefined]]); });
+    const { file, mods } = await shown();
+    expect([file, mods.toSorted()]).toEqual(['*Base.esp\r\nNew.esp\r\n', ['Provider', 'Unlisted']]);
   });
 });
 
