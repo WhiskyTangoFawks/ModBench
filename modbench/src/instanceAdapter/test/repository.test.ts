@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, vi, beforeEach } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile, readdir } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
@@ -660,10 +660,6 @@ describe('the MO2 adapter\'s repository', () => {
       return path;
     }
 
-    async function sourceModsNumbered(count: number): Promise<void> {
-      for (let i = 0; i < count; i++) await sourceMod(`Mod ${i}`, `https://example.test/${i}.git`);
-    }
-
     const submodulesNamed = (): string[] => (existsSync(join(root, '.gitmodules'))
       ? runGit('config', '-f', '.gitmodules', '--get-regexp', String.raw`^submodule\..*\.url$`).split('\n').filter(Boolean).sort() : []);
 
@@ -789,25 +785,27 @@ describe('the MO2 adapter\'s repository', () => {
       expect(ignoreList.split('\n')).toEqual(expect.arrayContaining(['!/source/Kept']) as unknown);
     });
 
-    it('reads three source mods\' repositories in as many git runs as one, when each is as the last call left it', async () => {
-      const runsReading = async (count: number): Promise<number> => {
-        const adapter = await instance();
-        runGit('init', '--quiet');
-        await adapter.writeIgnoreList();
-        await sourceModsNumbered(count);
+    it('reads two source mods\' repositories in as many git runs as one, when each is as the last call left it', async () => {
+      const adapter = await instance();
+      runGit('init', '--quiet');
+      const runsReading = async (...mods: string[]): Promise<number> => {
+        await put('.gitmodules', mods.map((mod) => `[submodule "${mod}"]\n\tpath = source/${mod}\n\turl = https://example.test/a.git\n\tbranch = main\n`).join(''));
+        await put('.gitignore', `${WHITELIST}# Source folders in this repository\n${mods.map((mod) => `!/source/${mod}\n`).join('')}# End of source folders in this repository\n`);
         const sourceMods = await adapter.sourceModFolders();
-        await adapter.writeSubmodules('every', sourceMods);
         vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + HOUR_MS });
         spawns.mockClear();
-        const report = await adapter.writeSubmodules('every', sourceMods);
-        const runs = gitRuns().length;
-        vi.useRealTimers();
-        expect([report, submodulesNamed().length]).toEqual([{ notes: [], other: [], written: [] }, count]);
-        await rm(root, { recursive: true, force: true });
-        return runs;
+        const report = await adapter.writeSubmodules('every', sourceMods).finally(() => vi.useRealTimers());
+        expect([[...sourceMods.keys()], report]).toEqual([mods, { notes: [], other: [], written: [] }]);
+        return gitRuns().length;
       };
+      const modA = await sourceMod('Mod A', 'https://example.test/a.git');
+      const modB = join(root, 'source', 'Mod B');
+      await cp(modA, modB, { recursive: true });
 
-      expect(await runsReading(3)).toBe(await runsReading(1));
+      // Two first: what a reading keeps of a source mod by its stamp would hide its git run from the next.
+      const runsForTwo = await runsReading('Mod A', 'Mod B');
+      await rm(modB, { recursive: true });
+      expect(runsForTwo).toBe(await runsReading('Mod A'));
     });
 
     onPosix.it('(a folder name holds a backslash only on POSIX) reads the remote of a source mod whose folder name holds a backslash and a quote', async () => {
