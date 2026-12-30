@@ -801,3 +801,22 @@ public sealed class DeletedRecordVersionInGitTests
         Assert.Single(compiled.Applied);
     }
 }
+
+public sealed class LosslessShapeVersionInGitTests
+{
+    public static TheoryData<GameRelease, string, byte[], string> Shapes => LosslessShapes.All;
+
+    [Theory]
+    [MemberData(nameof(Shapes))]
+    public async Task VersionInGit_OfAShapeMutagenReadsWithoutLoss_LandsASourceThatHoldsWhatTheRecordHeld(GameRelease release, string _, byte[] plugin, string held)
+    {
+        using var folder = new ScratchDirectory("medit-lossless-shape-");
+        var path = Path.Combine(folder, LosslessShapes.Plugin.FileName);
+        await File.WriteAllBytesAsync(path, plugin);
+
+        using var versioned = await PluginOfItsOwnMod.VersionedAsync(release, path, folder);
+
+        var source = string.Concat(Directory.EnumerateFiles(versioned.Source, "*", SearchOption.AllDirectories).Select(File.ReadAllText));
+        Assert.Contains(held, string.Concat(source.Where(c => !char.IsWhiteSpace(c))), StringComparison.Ordinal);
+    }
+}

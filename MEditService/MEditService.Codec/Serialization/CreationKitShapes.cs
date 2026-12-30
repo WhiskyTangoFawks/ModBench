@@ -23,5 +23,4 @@ public sealed record FurnitureFlagShapes(IReadOnlyList<string> FollowingFnam, IR
 /// exercises is in none of these, so it is never diagnosed.</summary>
 public sealed record PerkEntryPointShapes(
     IReadOnlyDictionary<byte, byte> EpftByFunction,
-    IReadOnlySet<byte> FunctionsWithoutParameters,
-    IReadOnlySet<byte> FunctionsCarryingEpf3);
+    IReadOnlySet<byte> FunctionsWithoutParameters);

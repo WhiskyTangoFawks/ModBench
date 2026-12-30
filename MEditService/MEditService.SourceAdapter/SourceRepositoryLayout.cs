@@ -503,24 +503,25 @@ internal sealed class SourceRepositoryLayout(string sourceFolder, GameRelease re
         PluginAddress plugin, RecordIdentity identity, CellPlacement placement)
     {
         var levels = RecordTypes.For(_release).ExteriorCellBlockLevels;
-        if (levels.Count != ExteriorBlockLevels)
+        var labels = RecordTypes.ExteriorCellBlockGroupTypes;
+        if (levels.Count != labels.Count)
         {
             throw new NotSupportedException(
                 $"{_release} nests an exterior cell under {levels.Count} block levels, and the source " +
-                $"tree's layout has exactly {ExteriorBlockLevels}.");
+                $"tree's layout has exactly {labels.Count}.");
         }
 
         var (block, subBlock, cell) = ExteriorCellLevels(plugin, identity, placement);
-        (string Directory, string Level, int? X, int? Y)[] needed =
+        (string Directory, string Level, string Label, int? X, int? Y)[] needed =
         [
-            (block, levels[0], placement.BlockX, placement.BlockY),
-            (subBlock, levels[1], placement.SubX, placement.SubY),
+            (block, levels[0], labels[0], placement.BlockX, placement.BlockY),
+            (subBlock, levels[1], labels[1], placement.SubX, placement.SubY),
         ];
         return (
             [.. needed
-                .Select(level => (Path: Path.Combine(level.Directory, GroupRecordDataFileName), level.Level, level.X, level.Y))
+                .Select(level => (Path: Path.Combine(level.Directory, GroupRecordDataFileName), level.Level, level.Label, level.X, level.Y))
                 .Where(level => !files.FileExists(level.Path))
-                .Select(level => LevelDocument(level.Path, BlockLevelDocument(level.Level, level.X, level.Y)))],
+                .Select(level => LevelDocument(level.Path, BlockLevelDocument(level.Level, level.Label, level.X, level.Y)))],
             ContainerDocumentIn(cell));
     }
 
@@ -532,8 +533,6 @@ internal sealed class SourceRepositoryLayout(string sourceFolder, GameRelease re
         var subBlock = Path.Combine(block, BlockLevelName(placement.SubX, placement.SubY));
         return (block, subBlock, Path.Combine(subBlock, LeafNameFor(FormKey.Factory(identity.FormKey), identity.EditorId, isDirectory: true)));
     }
-
-    private const int ExteriorBlockLevels = 2;
 
     // Found by the worldspace's FormKey, not composed from it, so an override the destination named itself
     // is written into, never doubled by a bare-named sibling. Only the codec mints a worldspace, so the
@@ -554,10 +553,11 @@ internal sealed class SourceRepositoryLayout(string sourceFolder, GameRelease re
 
     // Only a level the tree lacks gets one: Init writes a level's document with whatever metadata the
     // source mod carried, and a cell landing in the level is no reason to respell it.
-    private string BlockLevelDocument(string level, int? x, int? y) =>
+    private string BlockLevelDocument(string level, string label, int? x, int? y) =>
         RecordTextCodec.BlankDocument(
             level, _release,
             Document.Empty
+                .With(label, RecordTypes.GroupTypeMember)
                 .With(x ?? 0, RecordTypes.BlockNumberXMember)
                 .With(y ?? 0, RecordTypes.BlockNumberYMember));
 

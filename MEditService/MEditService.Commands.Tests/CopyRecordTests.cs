@@ -273,6 +273,25 @@ public sealed class CopyAsOverrideContainerTests
     }
 
     [Fact]
+    public async Task APlacedReferenceCopiedIntoAPluginLackingItsWorldspace_CompilesUnderAnExteriorBlockAndSubBlock()
+    {
+        using var fixture = ContainerCopyFixture.Create();
+        fixture.CopyHandler.CopySync(
+            [new RecordAt(fixture.SourcePlugin, fixture.ExteriorPersistentRef.ToString())], CopyMode.Override, [fixture.DestinationPlugin], replace: false)
+            .OnlyLanded();
+
+        var compiled = (await fixture.CompileHandler.CompileAsync([fixture.DestinationPlugin])).Value();
+
+        Assert.Empty(compiled.Refused);
+        using var written = Fallout4Mod.CreateFromBinaryOverlay(
+            Path.Combine(fixture.DestinationModFolder, ContainerCopyFixture.DestinationPluginName), Fallout4Release.Fallout4);
+        var block = Assert.Single(Assert.Single(written.Worldspaces).SubCells);
+        Assert.Equal(
+            (GroupTypeEnum.ExteriorCellBlock, GroupTypeEnum.ExteriorCellSubBlock),
+            (block.GroupType, Assert.Single(block.Items).GroupType));
+    }
+
+    [Fact]
     public void CopyRecordAsOverride_OnAGenuineExteriorCellItself_CopiesTheWorldspaceInWithItsFields_CellLandsOwnFieldsOnly()
     {
         using var fixture = ContainerCopyFixture.Create();

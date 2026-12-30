@@ -640,18 +640,23 @@ public sealed class SourceRepositoryPlacementTests : IDisposable
             TreeAfterPuttingExteriorCell(Somewhere));
     }
 
-    [Fact]
-    public void AMintedBlockLevel_CarriesTheNumbersTheGridPlacesItAt()
+    [Theory]
+    [InlineData(GameRelease.Fallout4)]
+    [InlineData(GameRelease.SkyrimSE)]
+    [InlineData(GameRelease.Starfield)]
+    public void AMintedExteriorBlockLevel_CarriesItsGroupType_AndTheNumbersTheGridPlacesItAt(GameRelease release)
     {
-        TreeAfterPutting("wrld", "SomeWorld");
-        TreeAfterPuttingExteriorCell(Somewhere);
+        var repository = TestAdapters.Source().OverFolder(TestMod.In(_modFolder), release);
+        repository.Put(Key, new SourceDocument(WorldspaceFormKey, "wrld", "SomeWorld", Body(WorldspaceFormKey, "SomeWorld"))).Wrote();
+        repository.PutInWorldspace(
+            Key, new SourceDocument(CellFormKey, "cell", "SomeCell", GridBody(CellFormKey, "SomeCell", Somewhere)), WorldspaceFormKey);
         var worldspace = SpelledOutPathUnder("Worldspaces", "SomeWorld - 000800_Vendor.esp");
 
         Assert.Equal(
-            "{\n  \"BlockNumberY\": -1\n}",
+            "{\n  \"BlockNumberY\": -1,\n  \"GroupType\": \"ExteriorCellBlock\"\n}",
             Text(Path.Combine(worldspace, "0, -1", "GroupRecordData.json")));
         Assert.Equal(
-            "{\n  \"BlockNumberY\": -2,\n  \"BlockNumberX\": 1\n}",
+            "{\n  \"BlockNumberY\": -2,\n  \"BlockNumberX\": 1,\n  \"GroupType\": \"ExteriorCellSubBlock\"\n}",
             Text(Path.Combine(worldspace, "0, -1", "1, -2", "GroupRecordData.json")));
     }
 

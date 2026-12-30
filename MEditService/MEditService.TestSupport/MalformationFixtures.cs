@@ -77,7 +77,7 @@ public static class MalformationFixtures
         }
     }
 
-    /// <summary>A CELL holding two REFRs whose XWPG each counts one of their two XWPN entries.</summary>
+    /// <summary>A CELL holding two REFRs whose XWPG each counts three XWPN entries where two follow.</summary>
     public static GeneratedPlugin TwoMiscountedReferencesInOneCell
     {
         get
@@ -96,7 +96,7 @@ public static class MalformationFixtures
             mod.WriteToBinary(stream);
             var bytes = stream.ToArray();
             foreach (var reference in references)
-                bytes = RawPlugin.EditRecord(bytes, reference.FormKey.ID, subrecords => subrecords.Select(s => s.Signature == "XWPG" ? (s.Signature, RawPlugin.U32(1)) : s));
+                bytes = RawPlugin.EditRecord(bytes, reference.FormKey.ID, subrecords => subrecords.Select(s => s.Signature == "XWPG" ? (s.Signature, RawPlugin.U32(3)) : s));
             return new GeneratedPlugin(FileName, bytes);
         }
     }
@@ -134,7 +134,7 @@ public static class MalformationFixtures
         }
     }
 
-    private static MalformationFixture CounterDisagreeingWithEntries
+    private static MalformationFixture CounterAboveEntries
     {
         get
         {
@@ -144,10 +144,10 @@ public static class MalformationFixtures
             var cell = new Cell(mod.GetNextFormKey(), Fallout4Release.Fallout4) { EditorID = "HarborCell" };
             cell.Persistent.Add(reference);
             mod.AddInteriorCells(cell);
-            return Malformed(nameof(CounterDisagreeingWithEntries), mod, "REFR", reference,
-                subrecords => subrecords.Select(s => s.Signature == "XWPG" ? (s.Signature, RawPlugin.U32(1)) : s),
-                "counter-entries-mismatch, repairable (lossless): XWPG counts 1; 2 XWPN entries follow",
-                "sets XWPG from 1 to 2");
+            return Malformed(nameof(CounterAboveEntries), mod, "REFR", reference,
+                subrecords => subrecords.Select(s => s.Signature == "XWPG" ? (s.Signature, RawPlugin.U32(3)) : s),
+                "counter-entries-mismatch, repairable (lossless): XWPG counts 3; 2 XWPN entries follow",
+                "sets XWPG from 3 to 2");
         }
     }
 
@@ -183,20 +183,6 @@ public static class MalformationFixtures
                     : [s]),
                 "entry-point-parameter-shape, repairable (drops 25 bytes): entry point 0 (function 6, Absolute Value) has EPFT 1; vanilla writes no parameters",
                 "drops EPFT, EPFB, EPFD (25 bytes)");
-        }
-    }
-
-    private static MalformationFixture EntryPointMissingEpf3
-    {
-        get
-        {
-            var mod = NewMod();
-            var perk = mod.Perks.AddNew("FTS_CallMarkerPerk");
-            perk.Effects.Add(new PerkEntryPointAddActivateChoice { ButtonLabel = "Call", Flags = 0 });
-            return Malformed(nameof(EntryPointMissingEpf3), mod, "PERK", perk,
-                subrecords => subrecords.Where(s => s.Signature != "EPF3"),
-                "entry-point-parameter-shape, repairable (lossless): entry point 0 (function 9, Add Activate Choice) is missing EPF3; vanilla always writes it",
-                "inserts 1 zeroed EPF3 of 2 bytes before PRKF");
         }
     }
 
