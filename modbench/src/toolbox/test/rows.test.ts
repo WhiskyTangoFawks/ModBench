@@ -169,12 +169,13 @@ describe('the Toolbox view, given an instance value', () => {
       await settled(() => expect(drawn).toEqual([LOGGED_OUT, LOGGED_IN, LOGGED_OUT]));
     });
 
-    it('says nothing of the log in when its first read fails', async () => {
+    it('says nothing of the log in when its first read fails, and the message line says why', async () => {
       const over = nexusAnswering(acceptingGoodKey);
       over.secrets.get = () => Promise.reject(new Error('keyring locked'));
-      const { drawn } = shownOver(over);
+      const { provider, drawn } = shownOver(over);
 
       await settled(() => expect(drawn).toEqual([UNKNOWN]));
+      expect(provider.viewMessage()).toBe('Failed to load: keyring locked');
     });
 
     it('stays as it was when a later read fails, which the message line says until the next good read (common.md, States, story 6)', async () => {

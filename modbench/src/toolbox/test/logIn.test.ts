@@ -187,12 +187,13 @@ describe('The logged-in context key', () => {
     await settled(() => expect(contextKeys.get(LOGGED_IN_KEY)).toBe(false));
   });
 
-  it('is reported, not thrown, when the secret store cannot be read', async () => {
+  it('is one line in the Output and no notification when the secret store cannot be read, since the Toolbox says it', async () => {
     const { reporter } = registered('get');
 
-    await settled(() => expect(reporter.reports).toEqual([
+    await settled(() => expect(reporter.shownFailures).toEqual([
       { severity: 'error', message: 'Could not read whether you are logged in to Nexus.', detail: 'keyring locked' },
     ]));
+    expect(reporter.reports).toEqual([]);
   });
 });
 

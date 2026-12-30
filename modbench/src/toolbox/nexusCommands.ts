@@ -60,7 +60,7 @@ export function registerNexusCommands(deps: NexusCommandDeps): vscode.Disposable
       await vscode.commands.executeCommand('setContext', LOGGED_IN_KEY, await nexus.loggedIn());
       await vscode.commands.executeCommand('setContext', PREMIUM_KEY, await nexus.premium());
     } catch (err) {
-      reporter.report('error', 'Could not read whether you are logged in to Nexus.', errorMessage(err));
+      reporter.shownOnSurface('error', 'Could not read whether you are logged in to Nexus.', errorMessage(err));
     }
   };
   void markLoggedIn();

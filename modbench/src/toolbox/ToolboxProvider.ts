@@ -173,7 +173,7 @@ export class ToolboxProvider implements vscode.TreeDataProvider<vscode.TreeItem>
   viewMessage(): string | undefined {
     const { loggedIn, failure } = this.login;
     const loginRead = readStateOf({ sequence: loggedIn === undefined ? 0 : 1, readFailure: failure, mayBeLate: false });
-    return this.gesture ?? (this.deps.instance && instanceMessage(this.deps.instance, { withRows: [loginRead] }));
+    return this.gesture ?? (this.deps.instance && instanceMessage(this.deps.instance, { withoutRows: [loginRead] }));
   }
 
   getTreeItem(element: vscode.TreeItem): vscode.TreeItem {
