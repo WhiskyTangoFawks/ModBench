@@ -700,6 +700,20 @@ describe('the MO2 adapter\'s repository', () => {
         expect(await texts()).toEqual(before);
       });
 
+      it('writes the new remote of a source mod whose line in a held ignore list stays as it is', async () => {
+        const adapter = await instance();
+        runGit('init', '--quiet');
+        await adapter.writeIgnoreList();
+        const source = await sourceMod('Mod A', 'https://example.test/a.git');
+        await everySourceModNamedForItsRepository(adapter);
+        runGit('-C', source, 'remote', 'set-url', 'origin', 'https://example.test/moved.git');
+        holdingUnsaved(join(root, '.gitignore'));
+
+        const { notes } = await everySourceModNamedForItsRepository(adapter);
+
+        expect([notes, runGit('config', '-f', '.gitmodules', 'submodule.Mod A.url').trim()]).toEqual([[], 'https://example.test/moved.git']);
+      });
+
       it('removes no entry of a source mod that is gone, nor its line, and says why', async () => {
         const adapter = await instance();
         runGit('init', '--quiet');

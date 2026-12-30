@@ -274,6 +274,9 @@ export function sourceModLinesOf(ignoreList: string, name: string): string[] {
   return ignoreList.split(/\r?\n/).filter((each) => each === line || each === `${line}/`);
 }
 
+/** Whether `ignoreList` lets in the source folder `name` as a submodule. */
+export const letsInSubmodule = (ignoreList: string, name: string): boolean => sourceModLinesOf(ignoreList, name).some((line) => !line.endsWith('/'));
+
 const IGNORE_FOLDER_LINE = new RegExp(String.raw`^!/(${MODS}|${SOURCE_MODS_FOLDER})/((?:\\.|[^/\\])+)(?:/\*?)?$`);
 
 /** Each mod and separator the ignore list names: its folder, held whole or let in as a source folder. */
