@@ -26,6 +26,7 @@ import { present } from '../../ports/present';
 import { FakeInstance } from '../../test/support/fakeInstance';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
 import { GAME_FOLDER_NOT_FOUND } from '../../test/support/gameFolderNotFound';
+import { acceptingGoodKey, nexusAnswering } from '../../test/support/nexusDouble';
 import { NO_DEPLOYMENT_FOLDER } from '../../test/support/noDeploymentFolder';
 import { afterTrust, openedFolder } from '../instanceCheck';
 import { openRoots, workspaceFolders } from '../workspaceFolders';
@@ -41,7 +42,7 @@ describe('the Toolbox view, given a later read that fails', () => {
 
     instance.fail('EACCES modlist.txt');
 
-    expect(provider.getChildren().map((r) => r.label)).toEqual(['Game', 'Profile', 'Modlist', 'Deployment']);
+    expect(provider.getChildren().map((r) => r.label)).toEqual(['Game', 'Profile', 'Modlist', 'Deployment', 'Nexus']);
     expect(provider.viewMessage()).toBe('Showing the last good read: EACCES modlist.txt');
     expect(fired).toHaveLength(1);
     instance.publish(VALUE);
@@ -137,7 +138,7 @@ describe('the Toolbox view\'s states', () => {
 
     instance.publish(VALUE);
 
-    expect(provider.getChildren().map((r) => r.label)).toEqual(['Game', 'Profile', 'Modlist', 'Deployment']);
+    expect(provider.getChildren().map((r) => r.label)).toEqual(['Game', 'Profile', 'Modlist', 'Deployment', 'Nexus']);
   });
 
   it('stops following the instance once disposed', () => {
@@ -164,7 +165,7 @@ const LINE =
 
 function logged(instance: FakeInstance): string[] {
   const lines: string[] = [];
-  new ToolboxProvider({ instance, channel: { warn: (line) => lines.push(line) }, deploymentFolder: NO_DEPLOYMENT_FOLDER, pluginsTxtPlace: () => Promise.resolve({ why: 'none' }) });
+  new ToolboxProvider({ instance, channel: { warn: (line) => lines.push(line) }, deploymentFolder: NO_DEPLOYMENT_FOLDER, pluginsTxtPlace: () => Promise.resolve({ why: 'none' }), nexus: nexusAnswering(acceptingGoodKey).nexus });
   return lines;
 }
 

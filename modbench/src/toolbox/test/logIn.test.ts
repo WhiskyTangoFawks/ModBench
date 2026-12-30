@@ -6,8 +6,9 @@ import { LOGGED_IN_KEY, PREMIUM_KEY } from '../../test/support/manifest';
 import { GOOD_KEY, json } from '../../test/support/nexusDouble';
 import { aWriteInFlight } from '../../test/support/writeInFlight';
 import { settled } from '../../test/support/eventually';
+import { progressSteps } from '../../test/support/recordedProgress';
 import { contextKeys, boxes } from './nexusCommandsVscode';
-import { registered, run, openPrompt, inNexusCommandTests } from './nexusCommandsScene';
+import { registered, recordingTheRow, run, openPrompt, inNexusCommandTests } from './nexusCommandsScene';
 
 inNexusCommandTests();
 
@@ -88,6 +89,64 @@ describe('Log in', () => {
   });
 });
 
+describe('The Toolbox while the log in changes (common.md, A gesture that writes, story 1)', () => {
+  const slowly = (secrets: ReturnType<typeof registered>['secrets']) => {
+    const get = secrets.get;
+    const answered = new Promise((r) => { setTimeout(r, 20); });
+    secrets.get = async (name) => { await answered; return get(name); };
+  };
+  const slowlyAndToldLate = (secrets: ReturnType<typeof registered>['secrets']) => {
+    const { get, delete: forgetAndTell } = secrets;
+    secrets.delete = (name) => { secrets.held.delete(name); return Promise.resolve(); };
+    secrets.get = async (name) => {
+      secrets.get = get;
+      slowly(secrets);
+      await Promise.resolve();
+      void forgetAndTell(name);
+      return get(name);
+    };
+  };
+
+  it('shows its progress from the key\'s submission, not from the prompt, until the row has read the log in', async () => {
+    const { secrets } = registered();
+    await recordingTheRow('logged out');
+    slowly(secrets);
+    const { box, done } = openPrompt();
+    box.value = GOOD_KEY;
+    const whilePrompting = [...progressSteps];
+
+    await box.accept();
+    await done;
+
+    expect([whilePrompting, progressSteps]).toEqual([[], ['progress opens on modbench.toolbox', 'the row says logged in', 'progress closes']]);
+  });
+
+  it.each([
+    ['before log out reads it', slowly],
+    ['while log out reads it', slowlyAndToldLate],
+  ])('shows its progress from log out until the row has read the log in, told of the change %s', async (_case, reading) => {
+    const { nexus, secrets } = registered();
+    await nexus.keep(GOOD_KEY);
+    await recordingTheRow('logged in');
+    reading(secrets);
+
+    await run('modbench.instance.logOut');
+
+    expect(progressSteps).toEqual(['progress opens on modbench.toolbox', 'the row says logged out', 'progress closes']);
+  });
+
+  it('ends log out with a read that fails, and the row stays as it was', async () => {
+    const { nexus, secrets } = registered();
+    await nexus.keep(GOOD_KEY);
+    await recordingTheRow('logged in');
+    secrets.get = () => Promise.reject(new Error('keyring locked'));
+
+    await run('modbench.instance.logOut');
+
+    expect(progressSteps).toEqual(['progress opens on modbench.toolbox', 'the row says logged in', 'progress closes']);
+  });
+});
+
 describe('Log in while a write is in flight', () => {
   it('tells the user once that the write was refused, keeps the prompt open, and never says Nexus refused the key', async () => {
     const { told } = aWriteInFlight();
@@ -128,12 +187,13 @@ describe('The logged-in context key', () => {
     await settled(() => expect(contextKeys.get(LOGGED_IN_KEY)).toBe(false));
   });
 
-  it('is reported, not thrown, when the secret store cannot be read', async () => {
+  it('is one line in the Output and no notification when the secret store cannot be read, since the Toolbox says it', async () => {
     const { reporter } = registered('get');
 
-    await settled(() => expect(reporter.reports).toEqual([
+    await settled(() => expect(reporter.shownFailures).toEqual([
       { severity: 'error', message: 'Could not read whether you are logged in to Nexus.', detail: 'keyring locked' },
     ]));
+    expect(reporter.reports).toEqual([]);
   });
 });
 

@@ -25,6 +25,7 @@ import { ToolboxProvider } from '../toolbox/ToolboxProvider';
 import { modCommands, modSyncOver } from '../modCommands/modCommands';
 import { modSyncOn } from '../mods/modSync';
 import { manifestedIn } from './support/modStatusFixture';
+import { acceptingGoodKey, nexusAnswering } from './support/nexusDouble';
 import { NO_DEPLOYMENT_FOLDER } from './support/noDeploymentFolder';
 import { InMemoryMEditClient } from './support/InMemoryMEditClient';
 import { NO_ACTIVE, pluginCommandsWith } from './support/pluginCommandsWith';
@@ -432,7 +433,7 @@ describe('the game folder not found, across the whole instance', () => {
     const channel = { error: write, warn: write, info: write };
     const instance = new Instance({ gameFolderSettingId: GAME_FOLDER_SETTING_ID, adapter: fake.adapter, log: channel, medit: new InMemoryMEditClient(), workspace: fakeWorkspace() });
     instances.push(instance);
-    toolboxes.push(new ToolboxProvider({ instance, channel, deploymentFolder: NO_DEPLOYMENT_FOLDER, pluginsTxtPlace: () => Promise.resolve({ why: 'none' }) }));
+    toolboxes.push(new ToolboxProvider({ instance, channel, deploymentFolder: NO_DEPLOYMENT_FOLDER, pluginsTxtPlace: () => Promise.resolve({ why: 'none' }), nexus: nexusAnswering(acceptingGoodKey).nexus }));
     const { modSync } = modSyncOn({ instance, channel, syncMods: modSyncOver(fake.adapter) });
     const plugins = pluginsOver({ instance, adapter: fake.adapter, syncPlugins: pluginSyncOver(fake.adapter, NOT_INDEXED, NO_ACTIVE) });
     views.push(plugins);
