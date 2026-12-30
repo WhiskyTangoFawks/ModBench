@@ -29,6 +29,10 @@ const outsideBuilds = (mods: () => string | undefined, listener: ChangeListener)
   if (path === undefined || folder === undefined || !isOwnTemp(relative(folder, path).split(sep)[0] ?? '')) listener(path);
 };
 
+// VS Code arms its watcher in another process and never says when, so a change before it is live is heard by nobody. One
+// that takes longer than this still misses a change.
+const LIVE_AFTER_MS = 5_000;
+
 export interface Mo2Watch {
   subscribe(listener: ChangeListener): Subscription;
   /** Watches everything below the mods and Overwrite folders, in place of those it followed before. A watch newly armed has
@@ -58,6 +62,11 @@ export function mo2Watch(
     for (const listener of [...listeners]) listener(path);
   });
   const checkDue = (): void => { changed(undefined); };
+  let liveTimer: ReturnType<typeof setTimeout> | undefined;
+  const checkOnceLive = (): void => {
+    clearTimeout(liveTimer);
+    liveTimer = setTimeout(checkDue, LIVE_AFTER_MS);
+  };
   const onSourceChange = (path: string): void => {
     if (isRepositoryChange(path)) changed(path);
   };
@@ -72,8 +81,10 @@ export function mo2Watch(
   const dropsEvents = (base: string, glob: string): boolean => glob.includes('**') && excluding.excludesFolder(base);
   // VS Code's watch of everything beneath a base drops a folder the user excluded; its first level it still hears.
   const reached = (base: string, glob: string): string => (dropsEvents(base, glob) ? FIRST_LEVEL : glob);
+  // The disk is checked once more when the watches armed have had time to go live.
   const watch = (base: string, glob: string): Subscription => {
     const heard = reached(base, glob);
+    checkOnceLive();
     return watchFiles(base, heard, onChangeFor(base), heldFor(base, heard));
   };
   const foldersDeps = { watch, armed: () => listeners.size > 0, forget: (base: string, glob: string) => { held.delete(heldKey(base, glob)); } };
@@ -105,6 +116,7 @@ export function mo2Watch(
     covered.arm();
   };
   const disarm = (): void => {
+    clearTimeout(liveTimer);
     for (const subscription of fixed) subscription.dispose();
     fixed = [];
     followed.disarm();

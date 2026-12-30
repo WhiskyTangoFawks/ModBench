@@ -542,12 +542,12 @@
       },
       {
         "command": "modbench.instance.logIn",
-        "title": "Enter API Key Manually",
+        "title": "Log In to Nexus",
         "category": "Modbench"
       },
       {
         "command": "modbench.instance.logOut",
-        "title": "Disconnect from Nexus",
+        "title": "Log Out of Nexus",
         "category": "Modbench"
       },
       {
@@ -1472,16 +1472,6 @@
           "group": "settings@1"
         },
         {
-          "command": "modbench.instance.logIn",
-          "when": "view == modbench.toolbox && modbench.folder == instance && !modbench.nexus.loggedIn",
-          "group": "settings@2"
-        },
-        {
-          "command": "modbench.instance.logOut",
-          "when": "view == modbench.toolbox && modbench.folder == instance && modbench.nexus.loggedIn",
-          "group": "settings@2"
-        },
-        {
           "command": "modbench.pluginListTree.filterHere",
           "when": "view == modbench.pluginListTree && !modbench.plugin.filterActive && modbench.folder == instance",
           "group": "navigation@1"
@@ -1622,6 +1612,16 @@
           "command": "modbench.instance.purge",
           "when": "view == modbench.toolbox && viewItem == deployment",
           "group": "modbench@2"
+        },
+        {
+          "command": "modbench.instance.logIn",
+          "when": "view == modbench.toolbox && viewItem == nexus",
+          "group": "modbench@1"
+        },
+        {
+          "command": "modbench.instance.logOut",
+          "when": "view == modbench.toolbox && viewItem == nexusLoggedIn",
+          "group": "modbench@1"
         },
         {
           "command": "modbench.record.openPinned",

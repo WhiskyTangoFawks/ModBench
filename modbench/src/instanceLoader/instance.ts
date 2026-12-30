@@ -401,7 +401,8 @@ export class Instance implements Subscription {
   }
 
   /** Called with each landed value and its sequence. With `concerns`, only with the first, the first after a failed read, a check
-   *  of the disk, a value with a concern changed, and a change naming a file `readsFile` holds. */
+   *  of the disk a caller asked for, a value with a concern changed, and a change naming a file `readsFile` holds. The watch's
+   *  own check may have found any file changed, so it tells each subscriber with a `readsFile`. */
   subscribe<K extends keyof InstanceValue>(
     subscriber: InstanceSubscriber<K>, concerns?: Concerns<K>, readsFile?: ReadsFile<K>,
   ): Subscription {
@@ -580,12 +581,12 @@ export class Instance implements Subscription {
       return { settled: this.notify(this.failureListeners, 'read-failure', (listener) => listener()), failed: new Error(failure) };
     }
     const before = this.current;
-    const tellsEvery = this.seq === 0 || this.failure !== undefined || run.disk;
+    const tellsEvery = this.seq === 0 || this.failure !== undefined || (run.disk && !run.tellsUnheard);
     const unchanged = new Set(run.reading?.unchangedFiles);
     const reread: Reread = { named: [...run.named].filter((path) => !unchanged.has(path)), disk: run.disk };
     const changed = (fact: keyof InstanceValue): boolean => next[fact] !== before[fact];
     // ADR-0029
-    const nothingNew = !tellsEvery && reread.named.length === 0 && !Object.keys(next).filter(isFactOf(next)).some(changed);
+    const nothingNew = !tellsEvery && !run.disk && reread.named.length === 0 && !Object.keys(next).filter(isFactOf(next)).some(changed);
     if (nothingNew) {
       this.setLate(this.heardSinceRun());
       return { settled: Promise.resolve() };
@@ -597,7 +598,7 @@ export class Instance implements Subscription {
     this.seq++;
     if (this.workspaceMovedFrom(next)) void this.enqueue({ disk: false });
     const told = this.subscribers.filter(({ concerns, readsFile }) =>
-      tellsEvery || concerns === undefined || concerns.some(changed) || (readsFile !== undefined && reread.named.some((path) => readsFile(path, next))));
+      tellsEvery || concerns === undefined || concerns.some(changed) || (readsFile !== undefined && (run.disk || reread.named.some((path) => readsFile(path, next)))));
     // A subscriber left untold holds every fact it reads as `before` holds it, so what changed since it was told last is
     // what changed since `before`.
     const concernsOf = new Map(told.map(({ subscriber, concerns }) => [subscriber, concerns]));
