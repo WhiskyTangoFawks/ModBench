@@ -1,4 +1,5 @@
 using System.Buffers;
+using MEditService.Codec.Schema;
 using MEditService.Codec.Serialization;
 
 namespace MEditService.RecordIndex.Store;
@@ -21,10 +22,15 @@ internal sealed class PluginSpellings
         _spelled = spelled.GetAlternateLookup<ReadOnlySpan<char>>();
     }
 
-    public string FormKey(string formKey) =>
-        IsIdAndColon(formKey, 0) && Respelling(formKey.AsSpan(IdAndColon)) is { } name
+    /// <summary>A Plugin Header's key names its plugin too.</summary>
+    public string FormKey(string formKey)
+    {
+        if (PluginHeader.PluginOf(formKey) is { } headed)
+            return Respelling(headed) is { } spelled ? PluginHeader.IdentityOf(spelled).FormKey : formKey;
+        return IsIdAndColon(formKey, 0) && Respelling(formKey.AsSpan(IdAndColon)) is { } name
             ? string.Concat(formKey.AsSpan(0, IdAndColon), name)
             : formKey;
+    }
 
     public List<string> Names(IEnumerable<string> names) => [.. names.Select(name => Respelling(name) ?? name)];
 

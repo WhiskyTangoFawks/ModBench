@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Mutagen.Bethesda.Plugins;
 
 namespace MEditService.Commands.Tests.TestSupport;
 
@@ -12,7 +11,7 @@ public abstract class CompiledPluginHeader : IDisposable
 
     protected TestEditor Service() => _fixture.EditHandler;
 
-    protected static string HeaderFormKey => FormKey.Factory($"000000:{SourceEditFixture.PluginName}").ToString();
+    protected static string HeaderFormKey => $"header:{SourceEditFixture.PluginName}";
 
     protected static JsonElement Json(bool value) => JsonDocument.Parse(value ? "true" : "false").RootElement;
 }

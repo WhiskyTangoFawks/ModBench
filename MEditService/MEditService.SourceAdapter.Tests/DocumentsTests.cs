@@ -938,7 +938,7 @@ public sealed class FlatRecordDocumentsTests : SourceModOfAFlatRecord
                 System.Text.Encoding.UTF8.GetBytes("{\"MasterReferences\": []}")));
         var repository = RequireOpened();
 
-        var header = new RecordIdentity($"000000:{PluginName}", "header", null);
+        var header = new RecordIdentity($"header:{PluginName}", "header", null);
 
         Assert.Equal("{\"MasterReferences\": []}", repository.RecordOf(Plugin, header).Value()?.Body);
     }

@@ -72,7 +72,7 @@ public abstract class DiagnosedContainers : IDisposable
 
         private const string RefusedCell = """{"FormKey": "000800:Diagnosed.esp"}""";
 
-        public PluginDocument Header => new("header", $"000000:{Plugin}", "{}");
+        public PluginDocument Header => new("header", $"header:{Plugin}", "{}");
 
         public IReadOnlyList<RecordTypeFailure> Failures => [];
 

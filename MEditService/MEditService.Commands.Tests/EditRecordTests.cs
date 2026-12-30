@@ -525,6 +525,73 @@ public sealed class FieldEditWrittenToItsFileTests : IDisposable
     }
 }
 
+public sealed class RecordAtObjectIdZeroTests : IDisposable
+{
+    private const string AtZero = "000000:Zero.esp";
+    private const string Free = "000F00:Zero.esp";
+
+    private readonly Instance _instance = new();
+
+    public void Dispose() => _instance.Dispose();
+
+    [Fact]
+    public async Task ItsPluginDecompilesAndCompiles_AndTheRoundTripKeepsIt()
+    {
+        var source = SourceModTree.Records(_instance.ModFolderOf(_instance.Zero), _instance.Zero);
+        Assert.Equal("AtZero", _instance.Document(_instance.Zero, AtZero)?.EditorId);
+
+        using (var compiled = await _instance.CompiledAsync(_instance.Zero))
+            Assert.Equal("AtZero", compiled.Keywords.Single(keyword => keyword.FormKey.ToString() == AtZero).EditorID);
+
+        var decompiled = (await TestEditService.DecompileHandler(_instance.Holder).DecompileAsync([_instance.Zero], force: true)).Value();
+        Assert.Empty(decompiled.Refused);
+        Assert.Equal(source, SourceModTree.Records(_instance.ModFolderOf(_instance.Zero), _instance.Zero));
+    }
+
+    [Fact]
+    public async Task EditingItsFormId_ToAFreeOne_Lands_ReferencesInPluginSourceFollow_AndThePluginCompiles()
+    {
+        var result = _instance.EditHandler.SetFormId(_instance.Zero, AtZero, Free);
+
+        Assert.Equal((true, Free), (result.Applied, result.NewFormKey));
+        using var zero = await _instance.CompiledAsync(_instance.Zero);
+        using var other = await _instance.CompiledAsync(_instance.Other);
+        Assert.Equal((Free, "AtZero"), (zero.Keywords.Single().FormKey.ToString(), zero.Keywords.Single().EditorID));
+        Assert.Equal(Free, Assert.Single(zero.Npcs.Single().Keywords.Require()).FormKey.ToString());
+        Assert.Equal(Free, Assert.Single(other.Npcs.Single().Keywords.Require()).FormKey.ToString());
+    }
+
+    // Master.esm is each plugin's first master, so a FormID of the record starts 01 and is not the null one.
+    private sealed class Instance : TestInstance, ICompiledPlugins
+    {
+        internal PluginAddress Zero { get; }
+        internal PluginAddress Other { get; }
+
+        internal Instance()
+        {
+            var master = new Fallout4Mod(ModKey.FromFileName("Master.esm"), Fallout4Release.Fallout4);
+            var race = master.Races.AddNew("MasterRace");
+            Add(master, PluginOrigin.DataDirectory, compiledPlugin: false);
+
+            var zero = new Fallout4Mod(ModKey.FromFileName("Zero.esp"), Fallout4Release.Fallout4) { IsSmallMaster = true };
+            zero.ModHeader.MasterReferences.Add(new MasterReference { Master = master.ModKey });
+            var atZero = new Keyword(new FormKey(zero.ModKey, 0), Fallout4Release.Fallout4) { EditorID = "AtZero" };
+            zero.Keywords.Add(atZero);
+            var npc = zero.Npcs.AddNew("ZeroNpc");
+            npc.Race.SetTo(race);
+            npc.Keywords = [atZero.ToLink<IKeywordGetter>()];
+            Zero = Add(zero, "ZeroMod");
+
+            var other = new Fallout4Mod(ModKey.FromFileName("Other.esp"), Fallout4Release.Fallout4);
+            other.ModHeader.MasterReferences.AddRange([new MasterReference { Master = master.ModKey }, new MasterReference { Master = zero.ModKey }]);
+            var otherNpc = other.Npcs.AddNew("OtherNpc");
+            otherNpc.Race.SetTo(race);
+            otherNpc.Keywords = [atZero.ToLink<IKeywordGetter>()];
+            Other = Add(other, "OtherMod");
+        }
+    }
+}
+
 public sealed class EmbeddedChildEditTests : IDisposable
 {
     private readonly ContainerModFixture _fixture = new();
@@ -681,7 +748,7 @@ public sealed class FormIdEditTests
     public void EditingTheFormId_AfterTheLightFlagIsSetInTheSession_RefusesAValueAboveTheLightRangeImmediately()
     {
         using var mod = SourceEditFixture.CompiledPlugin();
-        var header = $"000000:{SourceEditFixture.PluginName}";
+        var header = $"header:{SourceEditFixture.PluginName}";
         Assert.True(mod.EditHandler.Set(mod.Plugin, header, "IsSmallMaster", JsonDocument.Parse("true").RootElement).Applied);
 
         var result = mod.EditHandler.SetFormId(mod.Plugin, mod.Npc.ToString(), "001000:Fixture.esp");

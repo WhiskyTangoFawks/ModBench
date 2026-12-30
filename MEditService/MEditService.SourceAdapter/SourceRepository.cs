@@ -4,7 +4,6 @@ using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
 using MEditService.RepositoriesLib;
 using Mutagen.Bethesda;
-using Mutagen.Bethesda.Plugins;
 
 namespace MEditService.SourceAdapter;
 
@@ -144,7 +143,7 @@ internal sealed class SourceRepository : ISourceRepository
 
     private SourceDocument OwnTextIn(string text, RecordIdentity record, SourceDocument carrying)
     {
-        if (FormKey.TryFactory(carrying.FormKey, out var declared) && declared == FormKey.Factory(record.FormKey))
+        if (FormKeyComparer.Instance.Equals(carrying.FormKey, record.FormKey))
             return new SourceDocument(record.FormKey, record.RecordType, record.EditorId, text);
 
         var body = ContainerDocumentEdits.ChildTextOf(Encoding.UTF8.GetBytes(text), carrying.RecordType, record.FormKey, _release)

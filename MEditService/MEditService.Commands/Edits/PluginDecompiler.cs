@@ -35,7 +35,7 @@ internal sealed class PluginDecompiler(ILogger logger, IPluginAdapter adapter)
                     $"{plugin.Name} is a localized plugin but its strings file '{missing.File}' was not found loose or in an archive" +
                     (loadOrder.ReadsTheGamesStrings(plugin.Path) ? $", among the files the game loads or in {modFolder}" : $" in {modFolder}") +
                     ". Restore the file, then try again."),
-                PluginFailure.HeaderFormKeyHeld or PluginFailure.NullFormIdHeld => Decompiled.Refused(DecompileRefusal.RoundTripFailed,
+                PluginFailure.NullFormIdHeld => Decompiled.Refused(DecompileRefusal.RoundTripFailed,
                     $"{plugin.Name} cannot become source: {failure.Reason}."),
                 PluginFailure.Inaccessible => Decompiled.Refused(DecompileRefusal.RoundTripFailed,
                     $"{plugin.Name} cannot be read from its own binary ({failure.Reason}). Close whatever holds the file, then try again."),

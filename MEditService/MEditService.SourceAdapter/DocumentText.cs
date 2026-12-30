@@ -34,8 +34,7 @@ internal static class DocumentText
     /// owner's, since the file is the owner's document), or null when it declares none.</summary>
     internal static string? FormKeyDeclaredIn(string text, string filePath, string pluginFileName)
     {
-        // The header's document carries a ModKey rather than a FormKey; PluginHeader computes the
-        // FormKey the record index files it under.
+        // The header's document carries a ModKey rather than a FormKey.
         if (SourceRepositoryLayout.IsHeaderDocumentPath(filePath, pluginFileName))
             return SourceRepositoryLayout.HeaderFormKeyOf(pluginFileName);
 

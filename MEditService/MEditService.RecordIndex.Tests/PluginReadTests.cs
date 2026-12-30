@@ -210,6 +210,31 @@ public sealed class DuplicateFormKeyTests : IDisposable
     }
 }
 
+public sealed class RecordAtObjectIdZeroTests
+{
+    [Fact]
+    public void APluginWithARecordAtItsOwnObjectId000_Reads_AndShowsThatRecordAndItsPluginHeader_EachItsOwn()
+    {
+        var plugin = new PluginAddress("Zero.esp", PluginOrigin.DataDirectory);
+        using var fixture = new PluginFixtureBuilder("object-id-zero")
+            .WithPlugin("Master.esm")
+            .WithPlugin(plugin.Name, mod =>
+            {
+                mod.IsSmallMaster = true;
+                mod.ModHeader.MasterReferences.Add(new MasterReference { Master = ModKey.FromFileName("Master.esm") });
+                mod.Armors.Add(new Armor(new FormKey(mod.ModKey, 0), Fallout4Release.Fallout4) { EditorID = "AtZero" });
+                mod.Armors.AddNew("Other");
+            }, writeParams: new BinaryWriteParameters { MastersListContent = MastersListContentOption.NoCheck })
+            .Build();
+        using var index = Indexes.Reconciled(fixture);
+
+        Assert.Empty(index.Status.Failures);
+        var header = index.DocumentOf(PluginHeader.FormKeyFor(ModKey.FromFileName(plugin.Name)), plugin);
+        var record = index.DocumentOf("000000:Zero.esp", plugin);
+        Assert.Equal((PluginHeader.RecordType, "armo", "AtZero"), (header.RecordType, record.RecordType, record.EditorId));
+    }
+}
+
 public sealed class EveryCheckValidatesTests : IDisposable
 {
     private const string NonCompiledPlugin = "NonCompiledPlugin.esp";
@@ -452,7 +477,7 @@ public class HeaderIndexingTests
 
         var header = Header(index, "HeaderTest.esp");
 
-        Assert.Equal("000000:HeaderTest.esp", header.FormKey);
+        Assert.Equal("header:HeaderTest.esp", header.FormKey);
         Assert.Equal("header", header.RecordType);
         Assert.Null(header.EditorId);
         var row = Assert.Single(HeaderRows(index, new PluginAddress(header.Plugin, header.Origin), header.FormKey));
@@ -465,7 +490,7 @@ public class HeaderIndexingTests
         using var fixture = OnePlugin("header-body", "BodyTest.esp", mod => mod.ModHeader.Author = "Vault Dweller");
         using var index = Indexes.Reconciled(fixture);
 
-        var body = index.BodyOf("000000:BodyTest.esp", new PluginAddress("BodyTest.esp", PluginOrigin.DataDirectory));
+        var body = index.BodyOf("header:BodyTest.esp", new PluginAddress("BodyTest.esp", PluginOrigin.DataDirectory));
 
         Assert.Contains("\"ModKey\": \"BodyTest.esp\"", body, StringComparison.Ordinal);
         Assert.Contains("\"GameRelease\": \"Fallout4\"", body, StringComparison.Ordinal);
@@ -1058,7 +1083,7 @@ public sealed class IngestRetentionTests : IDisposable
     {
         public bool? FirstHeldAtTheLast { get; private set; }
 
-        public PluginDocument Header => new("header", $"000000:{Plugin}", "{}");
+        public PluginDocument Header => new("header", $"header:{Plugin}", "{}");
 
         public IReadOnlyList<RecordTypeFailure> Failures => [];
 
@@ -1142,7 +1167,7 @@ public sealed class LandingFaultTests : IDisposable
 
     private sealed class KeptNpcRenamedThenThrown(string instanceRoot) : IPluginDocuments
     {
-        public PluginDocument Header => new("header", $"000000:{Thrown}", "{}");
+        public PluginDocument Header => new("header", $"header:{Thrown}", "{}");
 
         public IReadOnlyList<RecordTypeFailure> Failures => [];
 

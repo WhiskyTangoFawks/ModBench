@@ -6,8 +6,7 @@ using MEditService.RecordIndex.Queries;
 
 namespace MEditService.RecordIndex.Store;
 
-/// <summary>Indexes the ModHeader as an ordinary <c>records</c> row at FormKey
-/// <c>000000:&lt;plugin&gt;</c> — the null form, which no major record can occupy — with the root
+/// <summary>Indexes the ModHeader as an ordinary <c>records</c> row, with the root
 /// <c>RecordData.json</c> as its body.</summary>
 internal static class HeaderIndexer
 {
@@ -27,7 +26,7 @@ internal static class HeaderIndexer
         row.AppendValue(contentStamp(header.Text));
         row.AppendNullValue();    // parse_diagnosis: the header is written from what already parsed
         row.AppendValue(new List<string>());
-        row.AppendValue(RecordMasters.PluginNamedBy(header.FormKey));
+        row.AppendValue(plugin);
         row.AppendNullValue();
         row.AppendNullValue();
         row.EndRow();

@@ -308,7 +308,7 @@ public sealed class FlatRecordChangesTests : SourceModOfAFlatRecord
     [Theory]
     [InlineData("weap", "000900:Fixture.esp")]
     [InlineData("refr", "000901:Fixture.esp")]
-    [InlineData(PluginHeader.RecordType, "000000:Fixture.esp")]
+    [InlineData(PluginHeader.RecordType, "header:Fixture.esp")]
     public void RemovingARecordNoDocumentHolds_IsNotCarried(string recordType, string formKey)
     {
         var repository = Opened();

@@ -1627,6 +1627,18 @@ public sealed class SourceIngestTests : IDisposable
         Assert.Contains("RenamedByHand", reloaded.BodyOf(headerFormKey, Plugin), StringComparison.Ordinal);
     }
 
+    [Fact, Kind(Kinds.Posix)]
+    public void AHeaderFromASourceTreeSpelledInAnotherCase_IsKeyedAsTheLoadOrderSpellsItsPlugin_AndShowsItsWorkingTreeState()
+    {
+        var root = PluginSourceRoot.In(ModFolder, PluginName);
+        Directory.Move(root, Path.Combine(Path.GetDirectoryName(root).Require(), PluginName.ToUpperInvariant()));
+        using var index = LaunchedFreshOverTheSameSourceModTreeAndToldNothing();
+
+        var header = index.Queries.Selected("SELECT form_key, working_tree_state FROM records WHERE record_type = 'header'").Single();
+        Assert.Equal($"header:{PluginName}", header.GetProperty("form_key").GetString());
+        Assert.Equal("added", header.GetProperty("working_tree_state").GetString());
+    }
+
     [Fact]
     public async Task ABinaryChangeOnACompiledPlugin_ReDerivesFromItsSourceTree_UnderALiveLoadOrder()
     {

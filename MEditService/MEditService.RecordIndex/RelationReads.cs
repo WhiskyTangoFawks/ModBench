@@ -213,12 +213,12 @@ internal sealed class RelationReads(
         return $"{TableDdlBuilder.ViewsOn(context, active)}.records";
     }
 
-    /// <summary>The records a name can mean: the one whose FormKey it is, and every one whose winning copy's
+    /// <summary>The records a name can mean: the one whose FormKey, or header's key, it is, and every one whose winning copy's
     /// EditorID it is, whatever the case. Read from <paramref name="records"/>, as <see cref="RecordsRelationOn"/> gives it.</summary>
     public IReadOnlyList<(string FormKey, string? EditorId)> RecordsNamed(string name, string records)
     {
         using var context = OpenRead();
-        var formKey = CanonicalFormKey.Of(name);
+        var formKey = CanonicalFormKey.Of(name) ?? name;
         const string named = "(lower(editor_id) = lower($1) OR form_key = $2)";
         var candidates = context.Rows(
             $"SELECT DISTINCT form_key FROM {TableDdlBuilder.MirrorSchema}.records WHERE {named}", reader => reader.GetString(0), name, formKey);
@@ -1002,7 +1002,7 @@ internal sealed class RelationReads(
         {
             // A FormKey-shaped query resolves against form_key rather than an EditorID substring match.
             var matches = new List<string>();
-            if (CanonicalFormKey.Of(search) is { } formKey)
+            if ((PluginHeader.PluginOf(search) is null ? CanonicalFormKey.Of(search) : search) is { } formKey)
             {
                 matches.Add($"form_key = ${values.Count + 1}");
                 values.Add(formKey);

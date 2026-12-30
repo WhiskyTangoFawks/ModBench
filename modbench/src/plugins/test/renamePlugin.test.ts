@@ -150,7 +150,7 @@ describe('modbench.plugin.rename', () => {
   it('lands, warning with each reference that could not follow', async () => {
     const { client, fake, reporter, run, row } = await renaming();
     host.types(() => 'Renamed.esp');
-    client.setQueryAnswer('getPluginNameReferences', [{ formKey: '000000:Other.esp', plugin: { name: 'Other.esp', origin: 'ModB' }, inPluginSource: false }]);
+    client.setQueryAnswer('getPluginNameReferences', [{ formKey: 'header:Other.esp', plugin: { name: 'Other.esp', origin: 'ModB' }, inPluginSource: false }]);
 
     await run(row('Patch.esp'));
 
