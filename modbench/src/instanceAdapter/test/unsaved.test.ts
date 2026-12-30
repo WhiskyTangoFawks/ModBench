@@ -198,6 +198,37 @@ describe('a write to a file VS Code holds unsaved (ADR-0029)', () => {
   });
 });
 
+describe('a build\'s swap while VS Code holds a file of the mod folder unsaved (ADR-0029; source.md, Build, story 5)', () => {
+  const swapping = async () => {
+    const { root, adapter } = mo2InstanceHolding({ ...FILES, 'mods/A/gone.ini': 'removed by the build', 'mods/A/run.log': 'kept' });
+    const folder = join(root, 'mods', 'A');
+    const built = await adapter.buildFolderFor(folder);
+    await Promise.all([['a.ini', 'built'], ['P.esp', 'plugin'], ['new.ini', 'made by the build']].map(([name = '', text = '']) => writeFile(join(built, name), text)));
+    return { folder, swap: () => adapter.swapFolder(folder, built, ['run.log'], ['P.esp']) };
+  };
+
+  it.each([
+    ['one the build replaces', 'a.ini'],
+    ['one the build removes', 'gone.ini'],
+    ['one the build makes, deleted under its document', 'new.ini'],
+  ])('is refused, naming the file, and the mod folder is as it was: %s', async (_name, unsaved) => {
+    const { folder, swap } = await swapping();
+    const before = await snapshotTree(folder);
+    holdingUnsaved(join(folder, unsaved));
+
+    expect(await swap()).toEqual({ refused: refusalNaming(join(folder, unsaved)) });
+
+    expect(await snapshotTree(folder)).toEqual(before);
+  });
+
+  it('is not refused over a file it carries across as it is: the mod manager\'s, one it keeps, one the build left unchanged', async () => {
+    const { folder, swap } = await swapping();
+    holdingUnsaved(...['meta.ini', 'run.log', 'P.esp'].map((name) => join(folder, name)));
+
+    expect(await swap()).not.toHaveProperty('refused');
+  });
+});
+
 describe('a gesture that fails after a write VS Code then holds unsaved', () => {
   it.each<[string, string, Gesture]>([
     ['the plugin order', PLUGINS, changePluginOrder],

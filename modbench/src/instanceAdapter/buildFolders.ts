@@ -9,9 +9,10 @@ import { errorMessage } from '../ports/errorMessage';
 import type { FileProblems } from '../ports/fileProblems';
 import type { Log } from '../ports/log';
 import { isOwnTemp, ownTempPrefix, renameOver } from '../repositoriesLib/wholeWrites';
+import { pathKey } from '../repositoriesLib/stampedReads';
 import { told, toldAfter } from '../repositoriesLib/writesTold';
 import { filesBelow, movedIfThere, placeOf, RECORD, reverted, stampsBelow, swapIn, SWAPPED, UNRECORDED, type Moved, type SwapRecord } from './buildSwap';
-import { exists } from './files';
+import { exists, refuseUnsaved } from './files';
 import type { InstanceAdapter, Machine } from './instanceAdapter';
 import { swapRecovery } from './swapRecovery';
 
@@ -40,6 +41,13 @@ async function movedBack(aside: string, place: string, path: string, moves: Move
 }
 
 const holdsAFile = (folder: string): Promise<boolean> => filesBelow(folder).then((files) => files.length > 0, () => true);
+
+// Each file of `modFolder` a swap makes, replaces or removes; those at `asItIs` it leaves.
+async function changedBy(modFolder: string, built: string, asItIs: readonly string[]): Promise<string[]> {
+  const stays = new Set(asItIs.map(pathKey));
+  const files = [...await filesBelow(built), ...await exists(modFolder) ? await filesBelow(modFolder) : []];
+  return [...new Set(files.filter((path) => !stays.has(pathKey(path))))].map((path) => join(modFolder, path));
+}
 
 /** A build's folders and its swap, which a later start or build undoes when it was cut off. */
 export function buildFoldersOn(machine: Pick<Machine, 'processIdentity'>, problems: FileProblems, log: Log, managerFiles: readonly string[]) {
@@ -72,8 +80,9 @@ export function buildFoldersOn(machine: Pick<Machine, 'processIdentity'>, proble
     const moves: Moved[] = [];
     try {
       const place = await placeOf(modFolder);
-      const old = await mkdtemp(ownTempPrefix(dirname(built), 'old-'));
       const carried = [...managerFiles, ...kept];
+      await refuseUnsaved(await changedBy(modFolder, built, [...carried, ...unchanged]));
+      const old = await mkdtemp(ownTempPrefix(dirname(built), 'old-'));
       const owner = await ownIdentity().catch(() => undefined);
       const moved = [...carried, ...unchanged];
       const there = await Promise.all(moved.map((path) => exists(join(place, path))));
