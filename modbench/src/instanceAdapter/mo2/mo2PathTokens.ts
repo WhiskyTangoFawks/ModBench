@@ -107,7 +107,7 @@ async function attributesWritten(instanceRoot: string, covered: readonly Covered
     return added.length === 0 ? before : `${before}${before === '' || before.endsWith('\n') ? '' : '\n'}${added.join('\n')}\n`;
   }, { ifMissing: '' });
   return async () => {
-    await putIfChangedUntold(file, (text) => text.split('\n').filter((line) => !added.includes(line.replace(/\r$/, ''))).join('\n'), { takesBack: true });
+    await putIfChangedUntold(file, (text) => text.split('\n').filter((line) => !added.includes(line.replace(/\r$/, ''))).join('\n'));
   };
 }
 

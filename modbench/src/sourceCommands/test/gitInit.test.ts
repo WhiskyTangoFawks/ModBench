@@ -1,5 +1,6 @@
 import { ORDER_SENT } from '../../test/support/orderSent';
-import { describe, it, expect } from 'vitest';
+import { join } from 'node:path';
+import { describe, it, expect, vi } from 'vitest';
 import { recordingSteps } from '../../test/support/recordingSteps';
 import { InMemoryMEditClient } from '../../test/support/InMemoryMEditClient';
 import { fakeInstanceAdapter, readingFixture, refusing, type InstanceAnswers } from '../../test/support/fakeInstanceAdapter';
@@ -8,6 +9,11 @@ import type { HostGit } from '../../ports/repository';
 import { hostGitFailingToActivate, hostGitRecordingInits, hostWithoutGit } from '../../test/support/hostGitDouble';
 import { answeringFrom, nexusAnswering } from '../../test/support/nexusDouble';
 import { NO_TRASH } from '../../test/support/trashFake';
+import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
+import { mo2InstanceHolding } from '../../test/support/instanceOnDisk';
+import { holdingEveryFileOnceChanged } from '../../test/support/unsavedFake';
+
+vi.mock('vscode', () => fakeVscodeModule());
 
 function commandsOver(answers: InstanceAnswers = {}, hostGit?: HostGit<string>) {
   const adapter = fakeInstanceAdapter(readingFixture(), answers);
@@ -137,6 +143,20 @@ describe('instanceRepositoryCommands git init', () => {
 
     expect(await commands.gitInit()).toEqual({
       applied: false, refusal: 'git is not available; the ignore list it wrote remains: read-only folder',
+    });
+  });
+
+  it('does not say nothing was written when the ignore list it wrote remains, held unsaved (ADR-0029)', async () => {
+    const { root, adapter } = mo2InstanceHolding({ '.gitignore': 'mine\n' });
+    const ignoreList = join(root, '.gitignore');
+    holdingEveryFileOnceChanged(ignoreList);
+    const commands = instanceRepositoryCommands({
+      client: new InMemoryMEditClient(), adapter, nexus: nexusAnswering(answeringFrom({})).nexus, instanceRoot: root,
+      hostGit: hostGitFailingToActivate('git is not available'), trash: NO_TRASH, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(),
+    });
+
+    expect(await commands.gitInit()).toEqual({
+      applied: false, refusal: `git is not available; the ignore list it wrote remains: VS Code holds unsaved changes to ${ignoreList}`,
     });
   });
 });
