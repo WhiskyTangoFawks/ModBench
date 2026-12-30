@@ -145,11 +145,11 @@ describe('a mod\'s conflict table, open in a tab', () => {
     it('reads its copies again, and posts nothing where they read the same (ADR-0029, Consequences)', async () => {
       const instance = new FakeInstance(await shared());
       const { panel, adapter } = await readyOn(instance);
-      const [posted, stamped] = [panel.posted.length, adapter.stamped.length];
+      const [postedBefore, stampedBefore] = [panel.posted.length, adapter.stamped.length];
 
       await checked(instance);
 
-      expect([adapter.stamped.slice(stamped), panel.posted.slice(posted)]).toEqual([['/instance/High/a.dds', '/instance/Low/a.dds'], []]);
+      expect([adapter.stamped.slice(stampedBefore), panel.posted.slice(postedBefore)]).toEqual([['/instance/High/a.dds', '/instance/Low/a.dds'], []]);
     });
 
     it('shows a copy rewritten in place', async () => {
@@ -171,6 +171,22 @@ describe('a mod\'s conflict table, open in a tab', () => {
 
     const [first, again, ...more] = shownOn(panel);
     expect([again, more]).toEqual([first, []]);
+  });
+
+  it('draws the progress bar on a page that loads again while the instance may be late, before its copies are read', async () => {
+    const instance = new FakeInstance(await shared());
+    const { panel, copies } = await readyOn(instance);
+    instance.setMayBeLate(true);
+    await everyChainedPromiseSettled();
+    const postedBefore = panel.posted.length;
+    const held = shut();
+    copies.stampsHeldUntil = held.gate;
+
+    panel.receive(READY);
+    await everyChainedPromiseSettled();
+
+    expect(panel.posted.slice(postedBefore)).toMatchObject([{ type: CONFLICT_TABLE_SHOWN, late: true }]);
+    held.open();
   });
 
   it('says the last good read, failing later, on the rows it keeps', async () => {

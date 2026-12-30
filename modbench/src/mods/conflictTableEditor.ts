@@ -79,8 +79,8 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
     const post = (table: ConflictTable, notice?: string) => {
       const late = this.instance.mayBeLate;
       const next = { table, notice };
-      // A read that finds nothing new is no change (ADR-0029, Consequences).
-      if (late === sentLate && JSON.stringify(next) === JSON.stringify(shown)) return;
+      // ADR-0029, Consequences. A flip of lateness alone is sent by itself, below.
+      if (JSON.stringify(next) === JSON.stringify(shown)) return;
       shown = next;
       sentLate = late;
       const message: ConflictTableShown = notice === undefined
@@ -142,8 +142,9 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
     panel.webview.onDidReceiveMessage((message: unknown) => {
       if (!isConflictTableReady(message)) return;
       page.listens();
-      // A page that loads, or loads again, holds no table.
+      // A page that loads, or loads again, holds no table and starts not late.
       shown = undefined;
+      sentLate = false;
       void show(this.instance);
     });
     showWebviewPage(panel.webview, this.extensionUri, { script: WEBVIEW_SCRIPTS.CONFLICT_TABLE });
