@@ -133,6 +133,8 @@ export const whyLeftBehind = (err: unknown): string => (err instanceof UnsavedRe
 export async function refuseUnsaved(paths: readonly string[]): Promise<void> {
   const unsaved = await heldUnsaved(paths);
   for (const path of unsaved) refusedOver.add(path);
+  // VS Code may have let go of one since it was asked.
+  await lookedAtAgain();
   if (unsaved.length > 0) throw new UnsavedRefusal(`VS Code holds unsaved changes to ${unsaved.join(', ')}`);
 }
 

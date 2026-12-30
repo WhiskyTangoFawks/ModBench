@@ -877,6 +877,17 @@ describe('a gesture the agent runs', () => {
     return isRecord(mod) ? mod.enabled : undefined;
   };
 
+  const holdModlistUnsaved = async (): Promise<void> => {
+    const document = await vscode.workspace.openTextDocument(modlistPath);
+    await vscode.window.showTextDocument(document);
+    // VS Code ignores an edit of a document it is reading again from disk.
+    await waitFor('VS Code to hold the mod order unsaved', async () => {
+      const edit = new vscode.WorkspaceEdit();
+      if (!document.isDirty) edit.insert(document.uri, new vscode.Position(0, 0), '# mine\r\n');
+      return await vscode.workspace.applyEdit(edit) && document.isDirty;
+    });
+  };
+
   before(async () => {
     original = readFileSync(modlistPath, 'utf8');
     await agent.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${AGENT_PORT}/mcp`)));
@@ -902,11 +913,7 @@ describe('a gesture the agent runs', () => {
   it('is refused, naming the file, while VS Code holds the mod order unsaved, and lands once it is reverted (ADR-0029)', async () => {
     writeFileSync(modlistPath, '+Agent Mod\r\n');
     await waitFor('the agent to read the mod enabled', async () => (await agentModEnabled()) === true);
-    const document = await vscode.workspace.openTextDocument(modlistPath);
-    await vscode.window.showTextDocument(document);
-    const edit = new vscode.WorkspaceEdit();
-    edit.insert(document.uri, new vscode.Position(0, 0), '# mine\r\n');
-    await vscode.workspace.applyEdit(edit);
+    await holdModlistUnsaved();
 
     const refused = await callTool('mod_disable', { argument: [{ name: 'Agent Mod' }] });
     const held = readFileSync(modlistPath, 'utf8');
@@ -921,11 +928,7 @@ describe('a gesture the agent runs', () => {
   it('gives a new mod folder its line once the mod order VS Code holds unsaved is reverted, though the file on disk stays as it was (ADR-0029)', async () => {
     const newDir = path.join(root, 'mods', 'Made While Held');
     writeFileSync(modlistPath, '+Agent Mod\r\n');
-    const document = await vscode.workspace.openTextDocument(modlistPath);
-    await vscode.window.showTextDocument(document);
-    const edit = new vscode.WorkspaceEdit();
-    edit.insert(document.uri, new vscode.Position(0, 0), '# mine\r\n');
-    await vscode.workspace.applyEdit(edit);
+    await holdModlistUnsaved();
     try {
       mkdirSync(newDir);
       await waitFor('mod sync to be refused', async () => (await standingOf('list_mods')).join().includes('Nothing was written: VS Code holds unsaved changes'));

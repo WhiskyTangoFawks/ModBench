@@ -5,6 +5,7 @@ import { setImmediate } from 'node:timers/promises';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
 import { unsavedAmong, type InstanceAdapter } from '../instanceAdapter';
+import { unsavedAskedOf } from '../openInstance';
 import type { NexusFileInfo } from '../../ports/nexusFileInfo';
 import { onPosix, onWindows } from '../../test/support/platform';
 import { snapshotTree } from '../../test/support/corpusFixture';
@@ -257,6 +258,32 @@ describe('a build\'s swap while VS Code holds a file of the mod folder unsaved (
     holdingUnsaved(...['meta.ini', 'run.log', 'P.esp'].map((name) => join(folder, name)));
 
     expect(await swap()).not.toHaveProperty('refused');
+  });
+});
+
+describe('a file VS Code lets go of', () => {
+  it('is told of though it was let go while a write asked of it', async () => {
+    await unsavedAskedOf(() => Promise.resolve([]))();
+    const { root, adapter } = instance();
+    const plugins = join(root, PLUGINS);
+    const heard = vi.fn();
+    const subscription = adapter.subscribe(heard);
+    onTestFinished(() => { subscription.dispose(); });
+    let dirty = true;
+    const letGo = unsavedAskedOf(async (asked) => {
+      const held = dirty ? asked.filter((path) => path === plugins) : [];
+      if (dirty) {
+        dirty = false;
+        await letGo();
+        heard.mockClear();
+      }
+      return held;
+    });
+    onTestFinished(() => { unsavedAskedOf(() => Promise.resolve([])); });
+
+    await expect(changePluginOrder(adapter, root)).rejects.toThrow('VS Code holds unsaved changes');
+
+    expect(heard).toHaveBeenCalledWith(undefined);
   });
 });
 
