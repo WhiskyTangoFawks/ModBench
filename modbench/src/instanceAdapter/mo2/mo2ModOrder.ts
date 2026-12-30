@@ -6,7 +6,7 @@ import {
   deleteSeparatorInText, insertModAtWinningEnd, insertSeparatorBesideInText, modLineKey, moveModsInText, moveSeparatorsInText,
   parseModlist, removeModFromText, renameModLineInText, renameSeparatorInText, separatorModName, setEnabledInText,
 } from './codecs/modlistText';
-import { ensureDir, get, remove, rename, stampOf, undoAll, type Undo, withLock, write } from '../files';
+import { ensureDir, get, refuseUnsaved, remove, rename, stampOf, undoAll, type Undo, withLock, write } from '../files';
 import { sameStamp } from '../../repositoriesLib/stampedReads';
 import {
   entryNotFound, type EntryRef, type InstanceAdapter, type ModlistEntry, type ModOrderChange, type MovePlace,
@@ -179,6 +179,7 @@ export function mo2ModOrder(context: Mo2Context): Mo2ModOrder {
             resolved.push(landing);
             after = spliceModOrderChange(after, landing);
           }
+          if (after !== before) await refuseUnsaved([file]);
           if (!sameStamp(await stampOf(file), stamp)) continue;
           const undos: Undo[] = [];
           try {

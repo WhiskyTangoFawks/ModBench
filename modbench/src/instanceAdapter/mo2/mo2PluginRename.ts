@@ -7,10 +7,10 @@ import { parsePlugins, pluginKey, pluginsBytesOf, renamePluginInText } from '../
 import { errorMessage } from '../../ports/errorMessage';
 import { present } from '../../ports/present';
 import { ruleFilePluginNames } from '../../sortingRules/lootMetadata';
-import { COMMITTED, namesPlugin, NO_FILE_CHANGES, placeIn, spliced, type SymbolOwner } from '../../symbolNames/symbolNames';
+import { namesPlugin, NO_FILE_CHANGES, placeIn, spliced, type SymbolOwner } from '../../symbolNames/symbolNames';
 import { namesIn, ruleFileNames } from './mo2PluginReferences';
 import { pluginCompanionRule, type PluginCompanionRule } from '../../tables/gamePaths';
-import { get, listEntries, readOrAbsent, rename, undoAll, type Undo, withLocks, write } from '../files';
+import { get, listEntries, putBack, readOrAbsent, refuseUnsaved, rename, undoAll, type Undo, whyLeftBehind, withLocks, write } from '../files';
 import { fileInFolder, fileOriginOfPlugin, isBareName, type FileOrigin, InstanceAdapter } from '../instanceAdapter';
 import { everyPluginOrderFile, sortingRuleFilePaths } from './layout';
 import type { ReadingSource } from '../instanceReading';
@@ -98,9 +98,12 @@ function userlistRenamedIn(file: string, text: string, from: string, to: string)
 async function userlistRenamed(file: string, from: string, to: string): Promise<RuleFileRename> {
   try {
     const text = await readOrAbsent(() => get(file), undefined);
-    return text === undefined ? { cannotFollow: [] } : userlistRenamedIn(file, text, from, to);
+    if (text === undefined) return { cannotFollow: [] };
+    const renamed = userlistRenamedIn(file, text, from, to);
+    if (renamed.after !== undefined) await refuseUnsaved([file]);
+    return renamed;
   } catch (err) {
-    return { cannotFollow: [`${file}: ${errorMessage(err)}`] };
+    return { cannotFollow: [`${file}: ${whyLeftBehind(err)}`] };
   }
 }
 
@@ -124,7 +127,7 @@ async function writtenWhole(moves: readonly Move[], texts: readonly Line[]): Pro
     for (const { file, after } of texts) {
       const before = await get(file);
       await write(file, after);
-      undos.unshift(() => write(file, before));
+      undos.unshift(() => putBack(file, before));
     }
   } catch (err) {
     throw await undoAll(undos, err);
@@ -164,24 +167,30 @@ export function mo2PluginRename(context: Mo2Context, source: ReadingSource): Pic
   }
 
   // Everything the rename refuses, read before any write.
-  async function plan(orders: readonly string[], origin: FileOrigin, from: string, to: string) {
+  async function plan(orders: readonly string[], origin: FileOrigin, from: string, to: string, namedByFileName: boolean) {
     const { gameRelease } = await source.settings();
     const rule = present(pluginCompanionRule(gameRelease), `the files named for a plugin of ${gameRelease}`);
     if (!isBareName(to)) throw new Error(`Not a valid plugin file name: "${to}"`);
     pluginsBytesOf(to); // refuses a name plugins.txt cannot hold
     const folder = await originFolder(context, origin, 'list');
     if (folder === undefined) throw notAFileOf(origin, from);
-    return { lines: await renamedLines(orders, from, to), files: await moves(origin, folder, from, to, rule) };
+    const lines = await renamedLines(orders, from, to);
+    const files = await moves(origin, folder, from, to, rule);
+    if (!namedByFileName) return { files, texts: [], cannotFollow: [] };
+    const { after, cannotFollow } = await userlistRenamed(ruleFiles.userlist, from, to);
+    const texts = [...lines, ...(after === undefined ? [] : [{ file: ruleFiles.userlist, after }])];
+    await refuseUnsaved(lines.map(({ file }) => file));
+    return { files, texts, cannotFollow };
   }
 
-  // A line and the rule files name a plugin by its file name alone, so they follow only the copy it resolves to.
-  async function renamePlugin(origin: FileOrigin, from: string, to: string, namedByFileName: boolean): Promise<void> {
+  // A line and the rule files name a plugin by its file name alone, so they follow only the copy it resolves to. Answers
+  // what could not follow.
+  async function renamePlugin(origin: FileOrigin, from: string, to: string, namedByFileName: boolean): Promise<readonly string[]> {
     const orders = await everyPluginOrderFile((await context.folders()).profiles);
-    await withLocks([...orders, ruleFiles.userlist], async () => {
-      const { lines, files } = await plan(orders, origin, from, to);
-      const { after } = namedByFileName ? await userlistRenamed(ruleFiles.userlist, from, to) : {};
-      const texts = namedByFileName ? [...lines, ...(after === undefined ? [] : [{ file: ruleFiles.userlist, after }])] : [];
+    return withLocks([...orders, ruleFiles.userlist], async () => {
+      const { files, texts, cannotFollow } = await plan(orders, origin, from, to, namedByFileName);
       await writtenWhole(files, texts);
+      return cannotFollow;
     });
   }
 
@@ -195,18 +204,17 @@ export function mo2PluginRename(context: Mo2Context, source: ReadingSource): Pic
       const { name, origin } = symbol;
       const fileOrigin = fileOriginOfPlugin(origin);
       const namedByFileName = namesPlugin({ name }, symbol, plugins);
+      const cannotFollow: string[] = [];
       try {
-        await plan(await everyPluginOrderFile((await context.folders()).profiles), fileOrigin, name, newName);
+        cannotFollow.push(...(await plan(await everyPluginOrderFile((await context.folders()).profiles), fileOrigin, name, newName, namedByFileName)).cannotFollow);
       } catch (err) {
         return { refused: errorMessage(err) };
       }
-      const cannotFollow = namedByFileName
-        ? [...(await userlistRenamed(ruleFiles.userlist, name, newName)).cannotFollow, ...await leftInLootsFiles([ruleFiles.masterlist, ruleFiles.prelude], name)]
-        : [];
+      if (namedByFileName) cannotFollow.push(...await leftInLootsFiles([ruleFiles.masterlist, ruleFiles.prelude], name));
       return {
         changes: NO_FILE_CHANGES,
         cannotFollow,
-        commit: () => renamePlugin(fileOrigin, name, newName, namedByFileName).then(() => COMMITTED, (err: unknown) => ({ failed: errorMessage(err) })),
+        commit: () => renamePlugin(fileOrigin, name, newName, namedByFileName).then((left) => ({ cannotFollow: left.filter((each) => !cannotFollow.includes(each)) }), (err: unknown) => ({ failed: errorMessage(err) })),
       };
     },
   };

@@ -10,6 +10,7 @@ import { fileProblemsFake } from '../../test/support/fileProblemsFake';
 import type { Machine } from '../instanceAdapter';
 import { steamGameIn, steamIn } from './steamOnDisk';
 import { onPosix, onWindows } from '../../test/support/platform';
+import { holdingUnsaved } from '../../test/support/unsavedFake';
 
 vi.mock('vscode', () => fakeVscodeModule());
 const smudge = vi.hoisted(() => ({ beforeRun: vi.fn<() => void>() }));
@@ -118,6 +119,32 @@ describe('the MO2 adapter\'s path tokens', () => {
       'doubled=@ByteArray({instance folder:\\\\\\\\}\\\\Stock Game)',
       'paths={instance folder:/}/a,{instance folder:/}/b',
     ]));
+  });
+
+  it('puts this machine\'s path in no file, and takes back its filter and attributes, when VS Code holds a file with a token unsaved (ADR-0029)', async () => {
+    const { root, adapter } = await instanceRepository(['tool={instance folder:/}/xEdit.exe']);
+    await put(root, 'mods/ModA/meta.ini', '[General]\r\ninstallationFile={instance folder:/}/downloads/x.7z\r\n');
+    await put(root, '.git/info/attributes', '*.esp binary\n');
+    const state = async () => [
+      await Promise.all(['ModOrganizer.ini', 'mods/ModA/meta.ini', '.git/info/attributes'].map((path) => readFile(join(root, path), 'utf8'))),
+      git(root, 'config', '--local', '--list'), await exists(join(root, '.git', 'modbench')),
+    ];
+    const before = await state();
+    holdingUnsaved(join(root, 'mods', 'ModA', 'meta.ini'));
+
+    await expect(adapter.writePathTokens()).rejects.toThrow(`VS Code holds unsaved changes to ${join(root, 'mods', 'ModA', 'meta.ini')}`);
+
+    expect(await state()).toEqual(before);
+  });
+
+  it('is not stopped by a file held unsaved that holds no token', async () => {
+    const { root, adapter } = await instanceRepository(['tool={instance folder:/}/xEdit.exe']);
+    await put(root, 'mods/ModA/meta.ini', '[General]\r\n');
+    holdingUnsaved(join(root, 'mods', 'ModA', 'meta.ini'));
+
+    await adapter.writePathTokens();
+
+    expect(await readFile(join(root, 'ModOrganizer.ini'), 'utf8')).not.toContain('{instance folder');
   });
 
   it('holds a mod\'s meta.ini by its tokens, for a mod whose whole folder the repository holds', async () => {
@@ -484,6 +511,17 @@ describe('the MO2 adapter\'s path tokens', () => {
       git(root, 'add', '--', PUBLISHER_FILE);
 
       expect([staged, await shown()]).toEqual([unfiltered('The index holds', 'Stage the whole file to filter it.'), undefined]);
+    });
+
+    it('shows it on a file VS Code holds unsaved, which the reading was to change', async () => {
+      const { root, shown } = await problemsOver(PUBLISHER_FILE, (instance) => JSON.stringify({ Source: instance }));
+      stagedAsTextWithNoFilter(root, PUBLISHER_FILE);
+      const { release } = holdingUnsaved(join(root, PUBLISHER_FILE));
+
+      const held = [await shown(), await shown()];
+      release();
+
+      expect([...held, await shown()]).toEqual(Array(3).fill(unfiltered('The index holds', 'Stage the whole file to filter it.')));
     });
 
     it('shows HEAD holding it on the file, until a commit of it filtered', async () => {

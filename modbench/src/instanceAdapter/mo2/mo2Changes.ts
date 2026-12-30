@@ -14,7 +14,7 @@ import { loadOrderTextOf } from './codecs/loadOrderText';
 import { parseDownloadedFileMeta, setHiddenInText, setInstalledInText, setNexusFileInfoInText, setUninstalledInText } from './codecs/downloads';
 import { readSelectedProfile, setSelectedProfileInText } from './codecs/modOrganizerIni';
 import { spliceDownloadedFileMeta, trashDownloadedFiles } from './downloadedFileMeta';
-import { ensureDir, exists, get, putIfChanged, putStreamedIf, readOrAbsent, remove, rename, undoAll, type Undo, withLock, write } from '../files';
+import { ensureDir, exists, get, putBack, putIfChanged, putStreamedIf, readOrAbsent, refuseUnsaved, remove, rename, undoAll, type Undo, withLock, write } from '../files';
 import { trashAll } from '../../ports/trash';
 import { digestOf } from '../fileContents/contentDigest';
 import { entryNotFound, type DownloadedFileMark, InstanceAdapter, PluginOrderChange } from '../instanceAdapter';
@@ -103,13 +103,15 @@ async function copyDownloadedFile(context: Mo2Context, from: string, name: strin
   const file = downloadedFilePath(downloadsDir, name);
   await withLock(file, async () => {
     if (await exists(file)) throw new Error(`'${name}' is already in the downloads folder`);
-    await ensureDir(downloadsDir);
+    const metadata = downloadedFileMetadataPath(dirname(from), basename(from));
     const copiedMetadata = downloadedFileMetadataPath(downloadsDir, name);
+    const hasMetadata = await exists(metadata);
+    if (hasMetadata) await refuseUnsaved([copiedMetadata]);
+    await ensureDir(downloadsDir);
     await toldAfter([file, copiedMetadata], async () => {
       await copyFile(from, file, constants.COPYFILE_EXCL);
-      const metadata = downloadedFileMetadataPath(dirname(from), basename(from));
       try {
-        if (await exists(metadata)) await copyFile(metadata, copiedMetadata, constants.COPYFILE_EXCL);
+        if (hasMetadata) await copyFile(metadata, copiedMetadata, constants.COPYFILE_EXCL);
       } catch (err) {
         await remove(file);
         throw err;
@@ -131,12 +133,18 @@ export function mo2Changes(context: Mo2Context, source: ReadingSource): Mo2Chang
   async function putPluginOrder(profile: string, edit: (before: string) => string | Promise<string>): Promise<{ wrote: boolean }> {
     const [loadOrder, plugins] = pluginOrderFiles((await context.folders()).profiles, profile);
     return withLock(loadOrder, async () => {
-      let after = '';
-      const put = await putIfChanged(plugins, async (before) => {
-        after = await edit(before);
+      let [before, after] = ['', ''];
+      const put = await putIfChanged(plugins, async (text) => {
+        [before, after] = [text, await edit(text)];
+        if (after !== before) await refuseUnsaved([plugins, loadOrder]);
         return after;
       });
-      if (put.wrote) await write(loadOrder, loadOrderTextOf(after));
+      if (!put.wrote) return put;
+      try {
+        await write(loadOrder, loadOrderTextOf(after));
+      } catch (err) {
+        throw await undoAll([() => putBack(plugins, before)], err);
+      }
       return put;
     });
   }
@@ -219,7 +227,8 @@ export function mo2Changes(context: Mo2Context, source: ReadingSource): Mo2Chang
             const before = (await exists(path)) ? await get(path) : undefined;
             if (before !== text) changed.push({ path, text, ...before !== undefined && { before } });
           }
-          for (const { path, before } of changed) undos.unshift(() => (before === undefined ? remove(path) : write(path, before)));
+          await refuseUnsaved(changed.map(({ path }) => path));
+          for (const { path, before } of changed) undos.unshift(() => (before === undefined ? remove(path) : putBack(path, before)));
           await trashAll(trash, changed.flatMap(({ path, before }) => (before === undefined ? [] : [path])));
           for (const { path, text } of changed) {
             await write(path, text);
