@@ -10,7 +10,7 @@ import { fakeInstanceAdapter, pluginFilesHeld, readingFixture, type InstanceAnsw
 import { instanceOver } from '../../test/support/instanceOver';
 import { present } from '../../ports/present';
 import { settled } from '../../test/support/eventually';
-import { READY, Held, stamped, copiesOf, copiesAnswering, openedOn, tableOf, shownOn, tablesOf, shared } from './conflictTableScene';
+import { READY, Held, stamped, copiesOf, copiesAnswering, openedOn, tableOf, firstRowCells, shownOn, tablesOf, shared } from './conflictTableScene';
 
 vi.mock('vscode', async () => (await import('../../test/support/modsVscode')).vscodeModule);
 
@@ -134,6 +134,43 @@ describe('a mod\'s conflict table, open in a tab', () => {
     await everyChainedPromiseSettled();
 
     expect(lateOn(panel).at(-1)).toBe(true);
+  });
+
+  describe('a check of the disk', () => {
+    const checked = async (instance: FakeInstance) => {
+      await instance.refresh();
+      await everyChainedPromiseSettled();
+    };
+
+    it('reads its copies again, and posts nothing where they read the same (ADR-0029, Consequences)', async () => {
+      const instance = new FakeInstance(await shared());
+      const { panel, adapter } = await readyOn(instance);
+      const [posted, stamped] = [panel.posted.length, adapter.stamped.length];
+
+      await checked(instance);
+
+      expect([adapter.stamped.slice(stamped), panel.posted.slice(posted)]).toEqual([['/instance/High/a.dds', '/instance/Low/a.dds'], []]);
+    });
+
+    it('shows a copy rewritten in place', async () => {
+      const instance = new FakeInstance(await shared());
+      const { panel, copies } = await readyOn(instance, stampedHighOverLow);
+      Object.assign(copies, copiesAnswering(instance.value, { ...stampedHighOverLow, '/instance/High/a.dds': stamped(4_096n) }));
+
+      await checked(instance);
+
+      expect(tablesOf(panel).map((table) => firstRowCells(table).map((cell) => cell?.size))).toEqual([[512, 2_048], [512, 4_096]]);
+    });
+  });
+
+  it('posts its table again to a page that loads again, though nothing in it changed', async () => {
+    const { panel } = await readyOn(new FakeInstance(await shared()));
+
+    panel.receive(READY);
+    await everyChainedPromiseSettled();
+
+    const [first, again, ...more] = shownOn(panel);
+    expect([again, more]).toEqual([first, []]);
   });
 
   it('says the last good read, failing later, on the rows it keeps', async () => {

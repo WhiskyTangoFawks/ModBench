@@ -77,8 +77,11 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
     // The flag waits for the page's ready message (common.md, States, story 11).
     const page = pageListening();
     const post = (table: ConflictTable, notice?: string) => {
-      shown = { table, notice };
       const late = this.instance.mayBeLate;
+      const next = { table, notice };
+      // A read that finds nothing new is no change (ADR-0029, Consequences).
+      if (late === sentLate && JSON.stringify(next) === JSON.stringify(shown)) return;
+      shown = next;
       sentLate = late;
       const message: ConflictTableShown = notice === undefined
         ? { type: CONFLICT_TABLE_SHOWN, table, late } : { type: CONFLICT_TABLE_SHOWN, table, notice, late };
@@ -137,7 +140,11 @@ class ConflictTableEditorProvider implements vscode.CustomReadonlyEditorProvider
       latenessSubscription.dispose();
     });
     panel.webview.onDidReceiveMessage((message: unknown) => {
-      if (isConflictTableReady(message)) { page.listens(); void show(this.instance); }
+      if (!isConflictTableReady(message)) return;
+      page.listens();
+      // A page that loads, or loads again, holds no table.
+      shown = undefined;
+      void show(this.instance);
     });
     showWebviewPage(panel.webview, this.extensionUri, { script: WEBVIEW_SCRIPTS.CONFLICT_TABLE });
   }
