@@ -103,14 +103,15 @@ async function copyDownloadedFile(context: Mo2Context, from: string, name: strin
   const file = downloadedFilePath(downloadsDir, name);
   await withLock(file, async () => {
     if (await exists(file)) throw new Error(`'${name}' is already in the downloads folder`);
-    await ensureDir(downloadsDir);
+    const metadata = downloadedFileMetadataPath(dirname(from), basename(from));
     const copiedMetadata = downloadedFileMetadataPath(downloadsDir, name);
-    await refuseUnsaved([copiedMetadata]);
+    const hasMetadata = await exists(metadata);
+    if (hasMetadata) await refuseUnsaved([copiedMetadata]);
+    await ensureDir(downloadsDir);
     await toldAfter([file, copiedMetadata], async () => {
       await copyFile(from, file, constants.COPYFILE_EXCL);
-      const metadata = downloadedFileMetadataPath(dirname(from), basename(from));
       try {
-        if (await exists(metadata)) await copyFile(metadata, copiedMetadata, constants.COPYFILE_EXCL);
+        if (hasMetadata) await copyFile(metadata, copiedMetadata, constants.COPYFILE_EXCL);
       } catch (err) {
         await remove(file);
         throw err;

@@ -1,6 +1,7 @@
 // The Instance adapter as a mod manager's implementation and a publisher's make it together
 // (ADR-0024): the mod manager answers everything but the publisher's configuration.
 
+import { UnsavedRefusal } from './files';
 import type { ChangeListener, InstanceAdapter, InstanceReading, PublisherConfiguration, PublisherTag, Reread, Subscription } from './instanceAdapter';
 import { errorMessage } from '../ports/errorMessage';
 import { asLanded, readAs } from '../ports/lastBuilt';
@@ -63,7 +64,9 @@ export interface Publisher {
 
 const withEnvironmentFile = ({ present, dropsWhenGone }: KeptFiles, environmentFile: string): KeptFiles => ({ present: [...present, environmentFile], dropsWhenGone });
 
-export function withPublisher(manager: ManagerAdapter, publisher: Publisher, scriptEnvironmentFilePath: () => string): Omit<InstanceAdapter, 'scriptEnvironmentFile'> {
+/** `showProblem` shows why a reading could not keep Modbench's files out of the publisher's configuration as the problem on
+ *  it, and clears it. */
+export function withPublisher(manager: ManagerAdapter, publisher: Publisher, scriptEnvironmentFilePath: () => string, showProblem: (message: string | undefined) => void): Omit<InstanceAdapter, 'scriptEnvironmentFile'> {
   const keptFiles = async (): Promise<KeptFiles> => withEnvironmentFile(await manager.filesKept(), scriptEnvironmentFilePath());
   const afterKeepingOut = async <T>(write: Promise<T>): Promise<T> => {
     const written = await write;
@@ -111,12 +114,15 @@ export function withPublisher(manager: ManagerAdapter, publisher: Publisher, scr
     },
   };
 
+  // The configuration on disk stands while VS Code holds it unsaved (ADR-0029), so only its write is refused.
   async function keptOutConfiguration(): Promise<PublisherConfiguration> {
     try {
       await publisher.keepOutWithinReading(keptFiles);
+      showProblem(undefined);
     } catch (err) {
       const reason = errorMessage(err);
-      return readAs({ kind: 'unreadable', reason }, [reason]);
+      if (!(err instanceof UnsavedRefusal)) return readAs({ kind: 'unreadable', reason }, [reason]);
+      showProblem(reason);
     }
     return publisher.configuration();
   }
