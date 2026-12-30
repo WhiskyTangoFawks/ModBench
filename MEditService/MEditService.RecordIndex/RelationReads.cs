@@ -234,8 +234,9 @@ internal sealed class RelationReads(
             """,
             reader => (FormKey: reader.GetString(0), EditorId: reader.GetStringOrNull(1)),
             [name, .. formKeys, .. candidates]);
-        var meant = formKeys.FirstOrDefault(key => found.Exists(record => record.FormKey == key));
-        return found.FindAll(record => record.FormKey == meant || !formKeys.Contains(record.FormKey));
+        var ofKey = formKeys.Select(key => found.FindAll(record => key.Equals(record.FormKey, StringComparison.OrdinalIgnoreCase))).ToList();
+        var lessMeant = ofKey.SkipWhile(records => records.Count == 0).Skip(1).SelectMany(records => records);
+        return [.. found.Except(lessMeant)];
     }
 
     /// <summary>Every plugin's copy of <paramref name="formKey"/>, in load order, of the record type the first holds.

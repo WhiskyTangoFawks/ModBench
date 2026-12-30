@@ -2,7 +2,6 @@ import type { CompareResult, MEditClient } from '../client';
 import type { ReadCancellation } from '../client/MEditClient';
 import { errorMessage } from '../ports/errorMessage';
 import type { Reporter } from '../ports/reporter';
-import { shownFormKey } from '../wire/headerFormKey';
 import { recordLabel } from '../wire/recordLabel';
 import { answerOf } from '../wire/readFailed';
 
@@ -26,7 +25,7 @@ export async function hoverOf(
     const comparison = answerOf(await client.getComparison(formKey, undefined, token));
     return comparison ? linesOf(formKey, comparison) : undefined;
   } catch (error) {
-    reporter.shownOnSurface('error', `Hover cannot describe ${shownFormKey(formKey)}.`, errorMessage(error));
+    reporter.shownOnSurface('error', `Hover cannot describe ${formKey}.`, errorMessage(error));
     return undefined;
   }
 }

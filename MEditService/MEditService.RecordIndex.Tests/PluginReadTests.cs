@@ -233,7 +233,8 @@ public sealed class RecordAtObjectIdZeroTests
         var record = index.DocumentOf("000000:Zero.esp", plugin);
         Assert.Equal((PluginHeader.RecordType, "armo", "AtZero"), (header.RecordType, record.RecordType, record.EditorId));
         Assert.Equal(["000000:Zero.esp", "header:Zero.esp"], Found(index, "000000:Zero.esp"));
-        Assert.Equal("000000:Zero.esp", Assert.Single(index.Queries.ResolveNames([new NameQuery("000000:Zero.esp")]).Value()).FormKey);
+        Assert.All(["000000:Zero.esp", "000000:zero.ESP"],
+            name => Assert.Equal("000000:Zero.esp", Assert.Single(index.Queries.ResolveNames([new NameQuery(name)]).Value()).FormKey));
     }
 
     [Fact]

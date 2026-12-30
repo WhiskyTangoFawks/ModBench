@@ -12,7 +12,7 @@ import type { SourceNames } from './sourceNames';
 import { type Definition, type RecordNamed, type References, type SymbolKind } from './symbolKind';
 import { recordReferencedBy, type RecordReferencedByDeps } from './recordReferencedBy';
 import { workspaceSymbolsOf } from './workspaceSymbols';
-import { shownFormKey } from '../wire/headerFormKey';
+import { headerPluginNameOf, shownFormKey } from '../wire/headerFormKey';
 import { recordLabel } from '../wire/recordLabel';
 import type { PluginAddress } from '../wire/pluginAddress';
 
@@ -80,7 +80,7 @@ export function recordLanguage({ client, names, reporter, open, failedReads }: R
       const { found: records, isIncomplete } = await workspace.recordsFor(found.typed, search, { types: found.types, eachRecordOnce: true });
       return {
         start: found.start, end: found.end, icon: vscode.CompletionItemKind.Reference, isIncomplete,
-        items: records.map(({ editorId, formKey }) => ({ label: editorId || formKey, detail: formKey, insertText: formKey })),
+        items: records.filter(({ formKey }) => headerPluginNameOf(formKey) === undefined).map(({ editorId, formKey }) => ({ label: editorId || formKey, detail: formKey, insertText: formKey })),
       };
     },
     /** Each copy, in an active or a compiled plugin, of a record whose EditorID or FormKey holds `query`, at its plugin's
