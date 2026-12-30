@@ -2,6 +2,7 @@ import { ToolboxProvider, type PluginsTxtPlaceOf } from '../ToolboxProvider';
 import { present } from '../../ports/present';
 import { FakeInstance } from '../../test/support/fakeInstance';
 import { instanceValueFixture } from '../../test/support/instanceValueFixture';
+import { acceptingGoodKey, nexusAnswering } from '../../test/support/nexusDouble';
 
 export const GAME_FOLDER = '/games/Fallout 4';
 export const VALUE = instanceValueFixture({
@@ -33,7 +34,8 @@ export class FakeDeploymentFolder {
 
 export const providerOf = (
   instance: FakeInstance, deploymentFolder = new FakeDeploymentFolder(), pluginsTxtPlace: PluginsTxtPlaceOf = () => Promise.resolve({ why: 'no place' }),
-) => new ToolboxProvider({ instance, channel: SILENT, deploymentFolder, pluginsTxtPlace });
+  nexus = nexusAnswering(acceptingGoodKey).nexus,
+) => new ToolboxProvider({ instance, channel: SILENT, deploymentFolder, pluginsTxtPlace, nexus });
 
 export function rowsOf(instance: FakeInstance) {
   return providerOf(instance).getChildren();

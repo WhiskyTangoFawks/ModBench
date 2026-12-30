@@ -204,20 +204,21 @@ describe('package.json Toolbox view', () => {
     expect(sidebarViews().map((view) => view.id).slice(0, 4)).toEqual(['modbench.toolbox', 'modbench.modList', 'modbench.pluginListTree', 'modbench.downloads']);
   });
 
-  const toolboxTitle = (loggedIn: boolean) =>
-    placed(present(pkg.contributes.menus['view/title'], "contributes.menus['view/title']")
+  it.each([false, true])('has refresh as its one title icon, then open settings alone in its overflow, logged in %s', (loggedIn) => {
+    const title = placed(present(pkg.contributes.menus['view/title'], "contributes.menus['view/title']")
       .filter((e) => holds(e.when, { view: 'modbench.toolbox', [FOLDER_KEY]: 'instance', [LOGGED_IN_KEY]: loggedIn })));
 
-  it('has refresh as its one title icon, then open settings and log in in its overflow while logged out', () => {
-    expect(toolboxTitle(false)).toEqual([
-      ['modbench.instance.refresh', 'navigation'], ['modbench.settings.open', 'settings'], ['modbench.instance.logIn', 'settings'],
-    ]);
+    expect(title).toEqual([['modbench.instance.refresh', 'navigation'], ['modbench.settings.open', 'settings']]);
   });
 
-  it('has log out in the overflow in place of log in while logged in', () => {
-    expect(toolboxTitle(true)).toEqual([
-      ['modbench.instance.refresh', 'navigation'], ['modbench.settings.open', 'settings'], ['modbench.instance.logOut', 'settings'],
-    ]);
+  it.each([
+    ['log in', 'nexus', 'modbench.instance.logIn'],
+    ['log out, while logged in', 'nexusLoggedIn', 'modbench.instance.logOut'],
+  ])('offers %s, and nothing else, on the Nexus row\'s menu', (_gesture, viewItem, command) => {
+    const nexusMenu = present(pkg.contributes.menus['view/item/context'], "contributes.menus['view/item/context']")
+      .filter((e) => holds(e.when, { view: 'modbench.toolbox', viewItem }));
+
+    expect(nexusMenu.map((e) => [e.command, e.group])).toEqual([[command, 'modbench@1']]);
   });
 
   it('declares the deployment folder as a setting a workspace holds, which no commit holds (deployment-hardlink.md, The deployment folder, story 1)', () => {
@@ -456,9 +457,14 @@ describe('package.json command titles and categories', () => {
     ['modbench.mod.viewOnNexus', 'Visit on Nexus'],
     ['modbench.downloadedFile.open', 'Open File'],
     ['modbench.downloadedFile.openMeta', 'Open Meta File'],
-    ['modbench.instance.logIn', 'Enter API Key Manually'],
-    ['modbench.instance.logOut', 'Disconnect from Nexus'],
   ])('%s is titled with MO2\'s word, %s', (command, title) => {
+    expect(commands.find((c) => c.command === command)?.title).toBe(title);
+  });
+
+  it.each([
+    ['modbench.instance.logIn', 'Log In to Nexus'],
+    ['modbench.instance.logOut', 'Log Out of Nexus'],
+  ])('%s is titled %s, which names Nexus where MO2\'s word does not (mo2.md, divergence 32)', (command, title) => {
     expect(commands.find((c) => c.command === command)?.title).toBe(title);
   });
 

@@ -5,7 +5,7 @@ export const SETUP_GUIDE = `Setting up an instance works like setting up a proje
 
 A clone of a modlist:
 1. Call list_profiles. It says whether Modbench found the game folder, and where it looked. When it did not, the game folder goes in the setting modbench.mods.gameFolder. Restore before that leaves the repository's path tokens in place of this machine's paths.
-2. Ask the user to log in to Nexus with a Premium account, through the Toolbox's log in. No Modbench tool logs in, or tells you whether the user has. Without Premium, restore skips each mod whose installation file is missing, and names the file.
+2. Ask the user to log in to Nexus with a Premium account, through the Toolbox's Nexus row. No Modbench tool logs in, or tells you whether the user has. Without Premium, restore skips each mod whose installation file is missing, and names the file.
 3. Call mod_restore_from_manifest with no argument. It puts this machine's paths in place of the path tokens, clones each source mod's repository at its pinned commit, takes each installation file from the downloads folder or Nexus, writes each mod's files and metadata, and builds each source mod. git submodule update is not needed.
 4. Read each refused mod in its reply, and fix its cause, such as a file the user downloads by hand. Then call it again: a second restore costs only what is left.
 5. Call list_mod_statuses and list_problems. A set-up instance has no mod that differs and no problem.
