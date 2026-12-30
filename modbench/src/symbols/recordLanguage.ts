@@ -37,7 +37,7 @@ export function recordLanguage({ client, names, reporter, open, failedReads }: R
   /** Its FormKey member in the document it opens as. */
   const definitionOf = async ({ formKey }: RecordNamed): Promise<Definition> => {
     const located = await locateRecord({ client, open }, { formKey }, names.declarationIn)
-      .catch((error: unknown) => ({ refused: `Where ${formKey} is defined could not be read: ${errorMessage(error)}` }));
+      .catch((error: unknown) => ({ refused: `Where ${shownFormKey(formKey)} is defined could not be read: ${errorMessage(error)}` }));
     if (located === undefined) return { refused: noActivePluginHolds(formKey) };
     return 'refused' in located ? located : { at: locationOf(located) };
   };
@@ -66,7 +66,7 @@ export function recordLanguage({ client, names, reporter, open, failedReads }: R
         const { locations, leftOut } = await references(formKey, token);
         return { locations, unread: leftOut };
       } catch (error) {
-        return { refused: `mEdit cannot list what references ${formKey}: ${errorMessage(error)}` };
+        return { refused: `mEdit cannot list what references ${shownFormKey(formKey)}: ${errorMessage(error)}` };
       }
     },
     referencedBy,
