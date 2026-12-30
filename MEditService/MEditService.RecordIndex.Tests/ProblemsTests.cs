@@ -1,5 +1,6 @@
 using System.Globalization;
 using MEditService.LoadOrder;
+using MEditService.Ports;
 using MEditService.RecordIndex.Queries;
 using MEditService.RecordIndex.Tests.TestSupport;
 using MEditService.SourceAdapter;
@@ -1031,8 +1032,10 @@ public sealed class ProblemsOutOfMemoryTests : OneNpcPlugin
     public void AReadDuckDbRunsOutOfMemoryFor_IsRefusedSayingSo()
     {
         using var index = Indexes.Reconciled(_fixture, _fixture.InstanceRoot);
+        Waits.Reached(() => index.Status is { State: LoadOrderState.Ready, Validating: false }, "the index at rest");
+        index.Settled();
         IndexFiles.Checkpointed(_fixture.InstanceRoot);
-        IndexFiles.Execute(_fixture.InstanceRoot, "SET GLOBAL memory_limit = '1MB'");
+        using var fullPool = new FilledMemory(IndexFiles.In(_fixture.InstanceRoot));
 
         var refused = index.Queries.GetProblems().Refused();
 

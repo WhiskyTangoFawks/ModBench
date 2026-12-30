@@ -326,7 +326,7 @@ internal sealed class TableDdlBuilder(SchemaReflector reflector)
         if (relation.DerivesWinner && schema == IndexedSchema)
         {
             // A SELECT's filter can leave the records costed smaller than winners, and a join hashes that side, bodies
-            // too. A mark always hashes winners' keys, copied from records, so the row compares them exactly.
+            // too. A mark always hashes winners' keys.
             winnerColumn = $", (t.form_key, t.{relation.PluginColumn}, t.{relation.OriginColumn}) IN (SELECT (form_key, plugin, origin) FROM {database}{ActiveSchema}.{WinnersRelation}) AS is_winner";
         }
         else if (relation.DerivesWinner)
