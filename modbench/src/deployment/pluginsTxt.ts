@@ -7,8 +7,8 @@ import type { WrittenPluginsTxt } from './record';
 
 const RENAMED = '.modbench_renamed';
 const NEW = '.modbench_new_';
-// The game reads a `#` line as a comment. The mark alone makes a file deploy's: it holds across instances and deployment
-// folders, as the plugins.txt the game reads is shared and no record is, and a program that writes the file anew drops it.
+// The game reads a `#` line as a comment. The mark alone makes a file deploy's: every instance shares the plugins.txt the game
+// reads and none shares a record, and a program that rewrites the file drops it.
 const MARK = '# Written by Modbench deploy.\r\n';
 
 export interface PluginsTxtChange {

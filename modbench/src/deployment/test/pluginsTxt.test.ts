@@ -115,6 +115,16 @@ describe('plugins.txt', () => {
     expect([deployed.pluginsTxt, await siblings(), await readFile(plugins, 'utf8')]).toEqual([{ kind: 'written', renamed: [] }, ['plugins.txt'], MARK + '*B.esp\r\n']);
   });
 
+  it('is left as another instance\'s deploy wrote it when the order is the same, and a purge removes it', async () => {
+    await mkdir(join(scene.root, 'other-deployed'), { recursive: true });
+    await deploy([], join(scene.root, 'other-deployed'));
+
+    const deployed = await deploy([]);
+    await purge();
+
+    expect([deployed.pluginsTxt, await siblings()]).toEqual([{ kind: 'unchanged', renamed: [] }, []]);
+  });
+
   it('is left alone when deploy wrote it and the order is the same', async () => {
     await deploy([]);
     const before = await inode(plugins);
