@@ -81,10 +81,10 @@ export function buildFoldersOn(machine: Pick<Machine, 'processIdentity'>, proble
     try {
       const place = await placeOf(modFolder);
       const carried = [...managerFiles, ...kept];
-      await refuseUnsaved(await changedBy(modFolder, built, [...carried, ...unchanged]));
+      const moved = [...carried, ...unchanged];
+      await refuseUnsaved(await changedBy(modFolder, built, moved));
       const old = await mkdtemp(ownTempPrefix(dirname(built), 'old-'));
       const owner = await ownIdentity().catch(() => undefined);
-      const moved = [...carried, ...unchanged];
       const there = await Promise.all(moved.map((path) => exists(join(place, path))));
       const record: SwapRecord = { ...owner === undefined ? {} : { owner }, built: basename(built), moved: moved.filter((_, at) => there[at]), made: await stampsBelow(built) };
       await writeFile(join(old, RECORD), JSON.stringify(record));

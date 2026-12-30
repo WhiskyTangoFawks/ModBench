@@ -351,7 +351,7 @@ async function removePublisherTags(adapter: InstanceAdapter, folders: readonly s
 /** `lineRefusal` is set only when the folder landed and the line did not: the folder stays, and
  *  `mod sync` adopts it next (common.md, Reporting: "A gesture landed, but part of it failed"). */
 export type CreateEmptyModResult =
-  | { applied: true; wrote: boolean; lineRefusal?: string }
+  | { applied: true } & ModListed
   | { applied: false; refusal: string };
 
 async function listMod(adapter: InstanceAdapter, name: string): Promise<ModListed> {

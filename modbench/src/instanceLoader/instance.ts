@@ -401,7 +401,7 @@ export class Instance implements Subscription {
   }
 
   /** Called with each landed value. With `concerns`, only with the first, the first after a failed read, a check a caller asked
-   *  for, a changed concern, and a file `readsFile` holds, which any may be at the watch's own check. */
+   *  for, and a changed concern; with `readsFile`, also with a change to a file it holds and at the watch's own check. */
   subscribe<K extends keyof InstanceValue>(
     subscriber: InstanceSubscriber<K>, concerns?: Concerns<K>, readsFile?: ReadsFile<K>,
   ): Subscription {

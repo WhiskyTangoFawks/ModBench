@@ -12,7 +12,7 @@ import { commandTitles } from './drivingLib/commandTitles';
 import { surfaceManagerRunning, surfaceReadModel, surfaceRefusedWrites, type ManagerState } from './drivingLib/writingGesture';
 import { askQuestion } from './dialog';
 import { moveToTrash } from './trash';
-import { heldUnsaved, onDocumentLetGo } from './unsaved';
+import { heldUnsaved, onUnsavedMayChange } from './unsaved';
 import { ambientWrites } from './instanceLoader/ambientWrites';
 import { activePlugins } from './instanceLoader/pluginOrder';
 import { diskCheckedBy, nameWrites, writesToldTo } from './repositoriesLib/writesTold';
@@ -221,7 +221,7 @@ function openFolderAsInstance(outputChannel: vscode.LogOutputChannel, own: Own, 
         adapter, gameFolderSettingId: gameFolderSetting.id, log: outputChannel, medit, workspace: workspaceFolders,
       }));
       writesToldTo(instance);
-      own(onDocumentLetGo(unsavedAskedOf(heldUnsaved)));
+      own(onUnsavedMayChange(unsavedAskedOf(heldUnsaved)));
       const owners = [adapter.pluginReferences, manifestFileReferences({
         sourceFolders: () => instance.value.paths.sourceDirs,
         modFolderOf: (mod) => adapter.modFolderPath(mod),
