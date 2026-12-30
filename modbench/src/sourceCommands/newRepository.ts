@@ -4,7 +4,7 @@
 import { basename, join } from 'node:path';
 import { gestureName, phrase, type Message } from '../ports/phrase';
 import { isRefused, type SourceFolderRequest, type SourceModIn, type WriteRefused } from '../client';
-import type { InstallationFile, InstanceAdapter } from '../instanceAdapter/instanceAdapter';
+import { whyLeftBehind, type InstallationFile, type InstanceAdapter } from '../instanceAdapter/instanceAdapter';
 import {
   buildFileText, exclusionsOfFiles, isUnderAny, manifestFileFor, manifestNameOf, manifestText, ownFilesOf, sourceModsOf, type BuildStep, type Manifest,
 } from '../manifestAdapter/manifestAdapter';
@@ -200,9 +200,9 @@ export interface PlacedMods<R> {
 const leftOutOrWhy = (adapter: Pick<Adapter, 'writeSourceModLines'>): Promise<string | undefined> =>
   ignoreListWrittenOrWhy(adapter, [], 'could not leave its repository out');
 
-function ignoreListWrittenOrWhy(adapter: Pick<Adapter, 'writeSourceModLines'>, letIn: readonly string[], couldNot: string): Promise<string | undefined> {
+function ignoreListWrittenOrWhy(adapter: Pick<Adapter, 'writeSourceModLines'>, letIn: readonly string[], couldNot: string, why = whyLeftBehind): Promise<string | undefined> {
   return adapter.writeSourceModLines(letIn).then(
-    () => undefined, (err: unknown) => `the instance repository's ignore list ${couldNot}: ${errorMessage(err)}`);
+    () => undefined, (err: unknown) => `the instance repository's ignore list ${couldNot}: ${why(err)}`);
 }
 
 interface PlaceRequest {
@@ -238,7 +238,7 @@ export async function modsPlaced<R>(
   }
   const letIn = where === 'InstanceRepository' ? [...made.values()].map(({ sourceFolder }) => basename(sourceFolder.path)) : [];
   if (letIn.length > 0) {
-    const notLetIn = await ignoreListWrittenOrWhy(adapter, letIn, 'could not let the source folders in');
+    const notLetIn = await ignoreListWrittenOrWhy(adapter, letIn, 'could not let the source folders in', errorMessage);
     if (notLetIn !== undefined) return { refused: true, message: notLetIn };
   }
   let outcome: R | WriteRefused<Message>;

@@ -14,6 +14,8 @@ import { settingsNaming } from '../../test/support/instanceOnDisk';
 import { cloneCorpusFixture } from '../../test/support/corpusFixture';
 import { hostGitDisabled, hostGitHolding, hostGitHoldingNone, hostWithoutGit, type HeldRepository } from '../../test/support/hostGitDouble';
 import type { HostGit } from '../../ports/repository';
+import { fileProblemsFake } from '../../test/support/fileProblemsFake';
+import { mo2InstanceHolding } from '../../test/support/instanceOnDisk';
 import { holdingUnsaved } from '../../test/support/unsavedFake';
 
 vi.mock('vscode', () => fakeVscodeModule());
@@ -696,7 +698,7 @@ describe('the MO2 adapter\'s repository', () => {
 
         const { notes } = await everySourceModNamedForItsRepository(adapter);
 
-        expect(notes).toEqual([{ mod: 'Mod A', note: expect.stringContaining(`VS Code holds unsaved changes to ${join(root, unsaved)}`) as unknown }]);
+        expect(notes).toEqual([{ mod: 'Mod A', note: `its entry could not be written: VS Code holds unsaved changes to ${join(root, unsaved)}` }]);
         expect(await texts()).toEqual(before);
       });
 
@@ -726,7 +728,29 @@ describe('the MO2 adapter\'s repository', () => {
 
         const { other } = await adapter.writeSubmodules('every', new Map());
 
-        expect([other, await texts()]).toEqual([[expect.stringContaining('VS Code holds unsaved changes to')], before]);
+        expect([other, await texts()]).toEqual([[`the entry of source/Mod A could not be removed from ${join(root, '.gitmodules')}: VS Code holds unsaved changes to ${join(root, '.gitmodules')}`], before]);
+      });
+
+      it.each<[string, (release: () => void) => unknown]>([
+        ['VS Code lets it go', (release) => { release(); }],
+        ['the source folder whose line it lacks is gone', () => rm(join(root, 'source', 'New'), { recursive: true })],
+      ])('shows a line it could not write as a problem on the ignore list, until a reading once %s', async (_when, change) => {
+        const fileProblems = fileProblemsFake();
+        const { root: held, adapter } = mo2InstanceHolding({}, { fileProblems });
+        root = held;
+        runGit('init', '--quiet');
+        await adapter.writeIgnoreList();
+        await adapter.reading();
+        await put('source/New/build.json');
+        const list = join(root, '.gitignore');
+        const { release } = holdingUnsaved(list);
+        await adapter.reading();
+        const whileHeld = fileProblems.held.get(list)?.length;
+
+        await change(release);
+        await adapter.reading();
+
+        expect([whileHeld, fileProblems.held.get(list)]).toEqual([1, undefined]);
       });
 
       it('names no folder that moved by its new name, in it or in the ignore list', async () => {

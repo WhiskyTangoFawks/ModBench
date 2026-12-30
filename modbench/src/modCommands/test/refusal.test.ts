@@ -37,6 +37,7 @@ describe('a gesture that lands while VS Code holds one of its files unsaved', ()
     ['a renamed mod\'s publisher tags', PUBLISHER_FILE, renameMod, (held) => ({ cannotFollow: [`its publisher tags: ${held}`] })],
     ['an uninstalled mod\'s line', ORDER, uninstall, (lineRefusal) => ({ outcome: { landed: [{ name: 'A', lineRefusal }] } })],
     ['an uninstalled mod\'s downloaded file', META, uninstall, (markRefusal) => ({ outcome: { landed: [{ name: 'A', markRefusal }] } })],
+    ['an uninstalled mod\'s publisher tags', PUBLISHER_FILE, uninstall, (tagRefusal) => ({ outcome: { landed: [{ name: 'A', tagRefusal }] } })],
     ['a deleted separator\'s line', ORDER, deleteSeparator, (reason) => ({ outcome: { refused: [{ item: { name: 'S' }, reason }] } })],
     ['a deleted separator\'s line in another profile', OTHER_ORDER, deleteSeparator, (held) => ({ outcome: { landed: [{ name: 'S', lineRefusal: `profile "Other"'s modlist.txt: ${held}` }] } })],
     ['a created mod\'s line', ORDER, ({ mods }) => mods.createEmptyMod('New'), (lineRefusal) => ({ lineRefusal })],

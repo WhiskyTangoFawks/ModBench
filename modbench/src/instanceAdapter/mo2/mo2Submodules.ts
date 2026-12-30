@@ -7,7 +7,7 @@ import { errnoCode } from '../../ports/errno';
 import { git, gitScriptRead } from '../git';
 import { keptByIndex } from '../keptByIndex';
 import { errorMessage } from '../../ports/errorMessage';
-import { exists, get, ignoreSkippedLink, isRepository, listDirByStamp, listFolders, putIfChanged, putIfChangedUntold, readOrAbsent, refuseUnsaved, remove, stampKept, textByStamp } from '../files';
+import { exists, get, ignoreSkippedLink, isRepository, listDirByStamp, listFolders, putIfChanged, putIfChangedUntold, readOrAbsent, refuseUnsaved, remove, stampKept, textByStamp, whyLeftBehind } from '../files';
 import type { InstanceAdapter, Submodule, SubmoduleLacks, SubmoduleNote, UnclonedSubmodule } from '../instanceAdapter';
 import {
   defaultFolders, ignoreListFile, letsInSubmodule, sourceModLinesOf, sourceModPath, sourceRootDir, submodulesFile, leavesOutSourceFolders, withHeldWholeFollowed, withSourceModLines, type SourceFolders,
@@ -147,7 +147,7 @@ export function sourceModLinesFollowed(instanceRoot: string, problems: FileProbl
     if (!(await isRepository(instanceRoot)) || !leavesOutSourceFolders(await readOrAbsent(() => textByStamp(file), ''))) return;
     const folders = await sourceFoldersOf(instanceRoot);
     const now = JSON.stringify(folders);
-    if (now === followed) return;
+    if (now === followed && !shown) return;
     try {
       await sourceModLinesWritten(instanceRoot, new Set(folders.submodules));
       followed = now;
@@ -263,7 +263,7 @@ export function mo2Submodules(context: Mo2Context): Mo2Submodules {
             await entryWritten(instanceRoot, file, found);
           } catch (err) {
             if (!existing.includes(name)) kept.delete(name);
-            notes.push({ mod, note: `its entry could not be written: ${errorMessage(err)}` });
+            notes.push({ mod, note: `its entry could not be written: ${whyLeftBehind(err)}` });
           }
         }
       }
@@ -281,13 +281,13 @@ export function mo2Submodules(context: Mo2Context): Mo2Submodules {
           await entryRemoved(instanceRoot, file, name);
         } catch (err) {
           kept.add(name);
-          other.push(`the entry of source/${name} could not be removed from ${file}: ${errorMessage(err)}`);
+          other.push(`the entry of source/${name} could not be removed from ${file}: ${whyLeftBehind(err)}`);
         }
       }
       try {
         await sourceModLinesWritten(instanceRoot, kept);
       } catch (err) {
-        other.push(errorMessage(err));
+        other.push(whyLeftBehind(err));
       }
       const written: string[] = [];
       if (before !== undefined) {
