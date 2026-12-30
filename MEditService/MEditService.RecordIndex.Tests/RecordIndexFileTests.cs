@@ -611,6 +611,7 @@ public sealed class UnreopenableIndexFileTests : IDisposable
     {
         FileModes.Set(_indexFolder, "700");
         FileModes.Set(IndexFiles.In(_fixture.InstanceRoot), "600");
+        _indexLocked = false;
     }
 
     private void RewriteAborted()

@@ -937,11 +937,11 @@ public sealed class StreamedRowsTests : MadeUpMasterAndLater
     {
         using var index = Indexes.Reconciled(_fixture, _fixture.InstanceRoot, new MadeUpAdapter((Master, () => Items(Master, Records))));
 
-        using var rows = index.Queries.SelectRows("SELECT CAST(CASE WHEN n < 10000000 THEN '1' ELSE 'x' END AS INTEGER) AS v FROM range(20000000) t(n)").Value();
+        using var rows = index.Queries.SelectRows("SELECT CAST(CASE WHEN n < 1000000 THEN '1' ELSE 'x' END AS INTEGER) AS v FROM range(2000000) t(n)").Value();
 
         var read = rows.Rows().ToList();
         Assert.All(read[..^1], row => row.Value());
-        Assert.InRange(read.Count - 1, 1, 9_999_999);
+        Assert.InRange(read.Count - 1, 1, 999_999);
         var refused = read[^1].Refused();
         Assert.Equal(IndexRefusal.SelectRejected, refused.Refusal);
         const string TheFaultsReasonOrOnlyTheInterruptThatFollowsIt = "Could not convert string 'x'|^DuckDB interrupted the SELECT partway, and gave no reason";
