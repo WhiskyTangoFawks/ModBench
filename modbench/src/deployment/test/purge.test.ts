@@ -250,7 +250,7 @@ describe('purge', () => {
       await deploy([]);
       busy.links.push(plugins);
 
-      await expect(purge()).rejects.toThrow(/EBUSY.*could not put back.*left as .*modbench_aside/s);
+      await expect(purge()).rejects.toThrow(/EBUSY.*could not undo: .*plugins\.txt, renamed to .*modbench_aside/s);
     });
 
     it('is replaced by the file deploy renamed', async () => {

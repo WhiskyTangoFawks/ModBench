@@ -69,8 +69,8 @@ export async function linkedFree(from: string, nameAt: (n: number) => string): P
   }
 }
 
-export async function setAside(at: string): Promise<string> {
-  const aside = await linkedFree(at, (n) => `${at}${ASIDE}${process.pid}_${n}`);
+export async function setAside(at: string, nameAt = (n: number): string => `${at}${ASIDE}${process.pid}_${n}`): Promise<string> {
+  const aside = await linkedFree(at, nameAt);
   try {
     await unlink(at);
   } catch (err) {

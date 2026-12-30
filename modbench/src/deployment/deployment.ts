@@ -199,7 +199,7 @@ async function planFor(folder: string, wanted: ReadonlyMap<string, Link>, owned:
 const asWritten = ({ path, fileId }: Written): Written => ({ path, fileId });
 
 interface PluginsPart {
-  readonly steps: Step[];
+  readonly steps: readonly Step[];
   /** The plugins.txt deploy writes, and whose folder it tidies. */
   readonly written: readonly string[];
   readonly recordChanged: boolean;
@@ -218,13 +218,13 @@ async function pluginsPartOf(place: PluginsTxtPlace, folder: string, { release, 
   const path = join(where.folder, PLUGINS_FILE_NAME);
   const change = await pluginsTxtChange(where.folder, pluginsTextOf(entries), previous);
   return {
-    steps: change.step === undefined ? [] : [change.step],
+    steps: change.steps,
     written: [path],
     recordChanged: change.recordChanged,
     recordBefore: () => (previous?.path === path ? previous : { path, fileId: '', renamed: [] }),
     recordAfter: () => change.written(),
     settle: () => change.settle(),
-    deployed: () => ({ kind: change.step === undefined ? 'unchanged' : 'written', renamed: change.renamed() }),
+    deployed: () => ({ kind: change.writes ? 'written' : 'unchanged', renamed: change.renamed() }),
   };
 }
 
@@ -327,7 +327,7 @@ async function purgeFrom(record: DeploymentRecord, folder: string, name: WriteSi
   const removals = [...(await stillWritten(folder, recorded.files)).values()];
   name(purgeWrites(folder, removals, recorded));
   const plugins = recorded.pluginsTxt === undefined ? undefined : await pluginsTxtPurge(recorded.pluginsTxt);
-  const steps = plugins?.step === undefined ? [] : [plugins.step];
+  const steps = plugins?.steps ?? [];
   const unfinished: string[] = [];
   const wrote = removals.length + steps.length > 0;
   if (wrote) {
