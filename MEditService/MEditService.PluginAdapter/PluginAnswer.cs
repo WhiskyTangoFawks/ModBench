@@ -93,18 +93,6 @@ public abstract record PluginFailure
         public override string Reason => _reason;
     }
 
-    /// <summary>A record of the plugin's own object ID 0, whose FormKey is the one the plugin header's
-    /// source document holds.</summary>
-    public sealed record HeaderFormKeyHeld : PluginFailure
-    {
-        private readonly string _reason;
-
-        internal HeaderFormKeyHeld(string signature, FormKey formKey) : base(error: null) =>
-            _reason = $"{signature} {formKey} holds object ID 000000, the FormKey its plugin header's source holds";
-
-        public override string Reason => _reason;
-    }
-
     /// <summary>A record of FormID 00000000, which a full import reads as the null FormKey.</summary>
     public sealed record NullFormIdHeld : PluginFailure
     {

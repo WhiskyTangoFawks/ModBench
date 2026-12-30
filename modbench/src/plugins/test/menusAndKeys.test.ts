@@ -521,7 +521,7 @@ describe('a plugin row\'s click opens the plugin header', () => {
     const [item] = await scene(value).items();
 
     expect(item?.command).toEqual({
-      command: 'modbench.record.open', title: 'Open Record', arguments: [{ argument: { kind: 'record', formKey: '000000:A.esp', plugin: { name: 'A.esp', origin: 'ModA' } } }],
+      command: 'modbench.record.open', title: 'Open Record', arguments: [{ argument: { kind: 'record', formKey: 'header:A.esp', plugin: { name: 'A.esp', origin: 'ModA' } } }],
     });
   });
 

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using MEditService.Codec.Schema;
 using MEditService.Commands.Edits;
 using MEditService.Commands.Resolution;
 using MEditService.LoadOrder;
@@ -69,7 +70,7 @@ public sealed class CopyRecordChangesHandler
                 _ => throw new InvalidEnumArgumentException(nameof(mode), (int)mode, typeof(CopyMode)),
             },
             changes => changes,
-            item => $"Could not read the source to copy {item.Record.FormKey} into {item.Destination.Name} ({item.Destination.Origin})",
+            item => $"Could not read the source to copy {PluginHeader.Shown(item.Record.FormKey)} into {item.Destination.Name} ({item.Destination.Origin})",
             _logger);
     }
 }

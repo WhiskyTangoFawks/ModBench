@@ -93,7 +93,7 @@ internal sealed class SourceRepositoryWrites(
         locator.Locate(plugin, identity) is { } unit && (unit.IsEmbedded || files.FileExists(unit.FullPath))
             ? unit
             : throw SourceStopException.NotCarried(
-                $"No document in {plugin.Name}'s tree holds {identity.FormKey}, so {consequence}. " +
+                $"No document in {plugin.Name}'s tree holds {PluginHeader.Shown(identity.FormKey)}, so {consequence}. " +
                 SourceFailure.NotCarried.MovedOrRemovedOutside);
 
     private SourceChanges ChangesToPlace(PluginAddress plugin, SourceDocument document, CellPlacement? placement)

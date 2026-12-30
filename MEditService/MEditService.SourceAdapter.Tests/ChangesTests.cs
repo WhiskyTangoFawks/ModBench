@@ -306,17 +306,17 @@ public sealed class FlatRecordChangesTests : SourceModOfAFlatRecord
     }
 
     [Theory]
-    [InlineData("weap", "000900:Fixture.esp")]
-    [InlineData("refr", "000901:Fixture.esp")]
-    [InlineData(PluginHeader.RecordType, "000000:Fixture.esp")]
-    public void RemovingARecordNoDocumentHolds_IsNotCarried(string recordType, string formKey)
+    [InlineData("weap", "000900:Fixture.esp", "000900:Fixture.esp")]
+    [InlineData("refr", "000901:Fixture.esp", "000901:Fixture.esp")]
+    [InlineData(PluginHeader.RecordType, "header:Fixture.esp", "000000:Fixture.esp")]
+    public void RemovingARecordNoDocumentHolds_IsNotCarried(string recordType, string formKey, string shown)
     {
         var repository = Opened();
 
         var refused = Assert.IsType<SourceFailure.NotCarried>(
             repository.Remove(Plugin, new RecordIdentity(formKey, recordType, "Absent")).Failed());
 
-        Assert.StartsWith($"No document in Fixture.esp's tree holds {formKey}, so there is none to remove.", refused.Reason, StringComparison.Ordinal);
+        Assert.StartsWith($"No document in Fixture.esp's tree holds {shown}, so there is none to remove.", refused.Reason, StringComparison.Ordinal);
     }
 
     private static string WithEditorId(string editorId) => NpcBody.Replace(NpcEditorId, editorId, StringComparison.Ordinal);

@@ -546,6 +546,16 @@ public sealed class TreeDocumentsTests : SourceModOfOneNpcAndAHeader
     }
 
     [Fact]
+    public void APluginHeaderReadFromText_IsTheTextGiven_AndNoneUnderAnotherPluginsKey()
+    {
+        const string text = "{\"ModKey\":\"Fixture.esp\",\"Typed\":true}";
+        var repository = SourceModWithHeader();
+
+        Assert.Equal((HeaderFormKey, PluginHeader.RecordType, null, text), Tuple(repository.RecordFromText(Plugin, HeaderFormKey, text).Value().Require()));
+        Assert.Null(repository.RecordFromText(Plugin, "header:Other.esp", text).Value());
+    }
+
+    [Fact]
     public void TheTreesDocuments_AreEveryDocumentPut()
     {
         var repository = SourceMod();
@@ -938,7 +948,7 @@ public sealed class FlatRecordDocumentsTests : SourceModOfAFlatRecord
                 System.Text.Encoding.UTF8.GetBytes("{\"MasterReferences\": []}")));
         var repository = RequireOpened();
 
-        var header = new RecordIdentity($"000000:{PluginName}", "header", null);
+        var header = new RecordIdentity($"header:{PluginName}", "header", null);
 
         Assert.Equal("{\"MasterReferences\": []}", repository.RecordOf(Plugin, header).Value()?.Body);
     }

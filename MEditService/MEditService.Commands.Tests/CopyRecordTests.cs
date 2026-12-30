@@ -67,6 +67,26 @@ public sealed class CopyAsNewContainerTests : IDisposable
     }
 }
 
+public sealed class PluginHeaderCopyTests
+{
+    [Theory]
+    [InlineData(CopyMode.Override, true)]
+    [InlineData(CopyMode.Override, false)]
+    [InlineData(CopyMode.New, true)]
+    [InlineData(CopyMode.New, false)]
+    public void APluginHeader_IsNeverCopied_WhicheverPluginLoadsFirst(CopyMode mode, bool intoTheEarlier)
+    {
+        using var two = TwoModReferenceFixture.Create();
+        var (from, into) = intoTheEarlier ? (two.ReferencerPlugin, two.TargetPlugin) : (two.TargetPlugin, two.ReferencerPlugin);
+        var before = SourceModTree.Records(two.ModFolderOf(into), into);
+
+        var refused = two.CopyHandler.CopySync([new RecordAt(from, PluginHeader.IdentityOf(from.Name).FormKey)], mode, [into], replace: mode == CopyMode.Override).OnlyRefused();
+
+        Assert.StartsWith($"000000:{from.Name} cannot be read", refused.Message, StringComparison.Ordinal);
+        Assert.Equal(before, SourceModTree.Records(two.ModFolderOf(into), into));
+    }
+}
+
 public sealed class CopyAsNewTests
 {
     [Fact]

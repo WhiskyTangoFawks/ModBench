@@ -4,7 +4,6 @@ using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
 using MEditService.RepositoriesLib;
 using Mutagen.Bethesda;
-using Mutagen.Bethesda.Plugins;
 
 namespace MEditService.SourceAdapter;
 
@@ -112,7 +111,7 @@ internal sealed class SourceRepository : ISourceRepository
     {
         if (Locator.IdentityOf(spelled, formKey) is { } identity) return OwnTextOf(spelled, identity);
         return Locator.UnreadableDocumentFor(spelled, formKey) is { } why
-            ? throw SourceStopException.Unreadable($"{spelled.Name}'s document for {formKey} is no record document: {why}")
+            ? throw SourceStopException.Unreadable($"{spelled.Name}'s document for {PluginHeader.Shown(formKey)} is no record document: {why}")
             : null;
     }
 
@@ -125,7 +124,7 @@ internal sealed class SourceRepository : ISourceRepository
             if (DocumentTokens.WhyNotADocument(body) is not null)
             {
                 throw SourceStopException.Unreadable(
-                    $"The source of {identity.FormKey} in {plugin.Name} ({plugin.Origin}) is not a readable document.");
+                    $"The source of {PluginHeader.Shown(identity.FormKey)} in {plugin.Name} ({plugin.Origin}) is not a readable document.");
             }
             if (Locator.Locate(spelled, identity) is not { } unit) return;
             using var documents = new SourceTreeDocuments(_sourceFolder, spelled.Name, _release, Files);
@@ -144,7 +143,7 @@ internal sealed class SourceRepository : ISourceRepository
 
     private SourceDocument OwnTextIn(string text, RecordIdentity record, SourceDocument carrying)
     {
-        if (FormKey.TryFactory(carrying.FormKey, out var declared) && declared == FormKey.Factory(record.FormKey))
+        if (FormKeyComparer.Instance.Equals(carrying.FormKey, record.FormKey))
             return new SourceDocument(record.FormKey, record.RecordType, record.EditorId, text);
 
         var body = ContainerDocumentEdits.ChildTextOf(Encoding.UTF8.GetBytes(text), carrying.RecordType, record.FormKey, _release)
