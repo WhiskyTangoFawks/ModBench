@@ -306,45 +306,64 @@ public sealed class MalformedRecordDiagnosisTests
         Assert.Null(d.Tail);
     }
 
-    public static TheoryData<string, byte[]> CleanShapes => new()
+    public static TheoryData<GameRelease, string, byte[]> CleanShapes => new()
     {
         {
+            GameRelease.Fallout4,
             "a vanilla-shaped entry point function 14",
             Record("PERK", 0x00000009,
                 Subrecord("EDID", "CleanPerk\0"u8.ToArray()), Subrecord("PRKE", [2, 0, 0]), Subrecord("DATA", [0, 14, 0]),
                 Subrecord("EPFT", [8]), Subrecord("EPFD", new byte[8]), Subrecord("PRKF", []))
         },
         {
+            GameRelease.Fallout4,
             "an entry point function the shipped game never exercises, so no canonical shape is provable and the table makes no claim",
             Record("PERK", 0x0000000A,
                 Subrecord("PRKE", [2, 0, 0]), Subrecord("DATA", [0, 4, 0]), Subrecord("EPFT", [1]), Subrecord("EPFD", new byte[4]), Subrecord("PRKF", []))
         },
         {
+            GameRelease.Fallout4,
             "a fixed-size subrecord of its exact length",
             Record("REGN", 0x00000001, Subrecord("EDID", "CleanRegion\0"u8.ToArray()), Subrecord("RDAT", new byte[8]))
         },
         {
+            GameRelease.Fallout4,
             "a race with all thirty-two names",
             Record("RACE", 0x00000003, [Subrecord("EDID", "CleanRace\0"u8.ToArray()), .. Enumerable.Repeat(Subrecord("NAME", "Slot\0"u8.ToArray()), 32)])
         },
         {
-            "a counter and the entries it counts agreeing",
-            Record("REFR", 0x00000005, Subrecord("XWPG", U32(2)), Subrecord("XWPN", new byte[12]), Subrecord("XWPN", new byte[12]))
+            GameRelease.Fallout4,
+            "a counter below the entries after it, each of which Mutagen reads",
+            Record("REFR", 0x00000005, Subrecord("XWPG", U32(1)), Subrecord("XWPN", new byte[12]), Subrecord("XWPN", new byte[12]))
+        },
+        { GameRelease.Fallout4, "an Add Activate Choice entry point with no EPF3", Record("PERK", 0x0000000B, ActivateChoiceWithoutEpf3) },
+        { GameRelease.SkyrimSE, "an Add Activate Choice entry point with no EPF3", Record("PERK", 0x0000000B, ActivateChoiceWithoutEpf3) },
+        {
+            GameRelease.Starfield,
+            "an Add Activate Choice entry point with no EPF3",
+            Record("PERK", 0x0000000B, [Subrecord("PRRK", []), .. ActivateChoiceWithoutEpf3, Subrecord("PRRF", [])])
         },
         {
+            GameRelease.Fallout4,
             "a leading bare OBTS before closed combinations, the vanilla Gauss rifle's shape, proven canonical by the vanilla scan",
             Record("WEAP", 0x00000007,
                 Subrecord("OBTE", U32(2)), Subrecord("OBTS", new byte[8]),
                 Subrecord("OBTF", []), Subrecord("FULL", "A\0"u8.ToArray()), Subrecord("OBTS", new byte[8]), Subrecord("STOP", []))
         },
-        { "a record of a type no table names", Record("MISC", 0x00000008, Subrecord("EDID", "Junk\0"u8.ToArray()), Subrecord("DATA", new byte[8])) },
+        { GameRelease.Fallout4, "a record of a type no table names", Record("MISC", 0x00000008, Subrecord("EDID", "Junk\0"u8.ToArray()), Subrecord("DATA", new byte[8])) },
     };
+
+    private static byte[][] ActivateChoiceWithoutEpf3 =>
+    [
+        Subrecord("PRKE", [2, 0, 0]), Subrecord("DATA", [0, 9, 0]), Subrecord("EPFT", [4]), Subrecord("EPF2", "Call\0"u8.ToArray()),
+        Subrecord("EPFD", new byte[4]), Subrecord("PRKF", []),
+    ];
 
     [Theory]
     [MemberData(nameof(CleanShapes))]
-    public void ACleanShape_ReportsNothing(string _, byte[] record)
+    public void ACleanShape_ReportsNothing(GameRelease release, string _, byte[] record)
     {
-        Assert.Empty(Scan(record));
+        Assert.Empty(Scan(record, release));
     }
 }
 

@@ -94,6 +94,23 @@ public sealed class PluginDocumentReadTests
         Assert.All(perks.Where(d => d.FormKey != MisshapedPerkPlugin.FormKey), d => Assert.Null(d.ParseDiagnosis));
     }
 
+    public static TheoryData<GameRelease, string, byte[], string> Shapes => LosslessShapes.All;
+
+    [Theory]
+    [MemberData(nameof(Shapes))]
+    public void OpenDocuments_OfAShapeMutagenReadsWithoutLoss_YieldsWhatTheRecordHeld(GameRelease release, string _, byte[] plugin, string held)
+    {
+        using var scratch = new ScratchDirectory("documents-lossless-shape");
+        var path = Path.Combine(scratch.Path, LosslessShapes.Plugin.FileName);
+        File.WriteAllBytes(path, plugin);
+
+        using var documents = Adapter.OpenDocuments(
+            new ModPath(LosslessShapes.Plugin, path), EmptyLoadOrder.Of(release), SharedSchemaReflector.Instance.GetSchemas(release), PluginStrings.None, PluginSourceStyles.None).Answered();
+        var text = string.Concat(documents.Records.Select(document => document.Text));
+
+        Assert.Contains(held, string.Concat(text.Where(c => !char.IsWhiteSpace(c))), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void OpenDocuments_GivesARecordTypeWhoseGroupMutagenCannotEnumerate_ItsDiagnosis()
     {
