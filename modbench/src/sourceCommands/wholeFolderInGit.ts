@@ -3,7 +3,7 @@
 
 import type { Message } from '../ports/phrase';
 import type { VersionInGitOutcome, VersionInGitProgress, WriteRefused } from '../client';
-import type { InstanceAdapter } from '../instanceAdapter/instanceAdapter';
+import { whyLeftBehind, type InstanceAdapter } from '../instanceAdapter/instanceAdapter';
 import { manifestsIn, sourceModsOf, type SourceMods } from '../manifestAdapter/manifestAdapter';
 import { errorMessage } from '../ports/errorMessage';
 import type { ItemRefusal } from '../ports/selectionOutcome';
@@ -60,7 +60,7 @@ async function manifestsTrashed(adapter: Pick<Adapter, 'trashFilesIn'>, trash: M
 
 async function folderTakenBack(adapter: Pick<Adapter, 'writeHeldWholeLines'>, folder: string): Promise<string> {
   return adapter.writeHeldWholeLines([folder], false).then(
-    () => '', (err: unknown) => ` The ignore list still lets in ${folder}: ${errorMessage(err)}`);
+    () => '', (err: unknown) => ` The ignore list still lets in ${folder}: ${whyLeftBehind(err)}`);
 }
 
 interface HeldFolder { readonly mod: string; readonly folder: string; readonly held: boolean }

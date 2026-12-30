@@ -287,7 +287,7 @@ export function mo2Submodules(context: Mo2Context): Mo2Submodules {
       try {
         await sourceModLinesWritten(instanceRoot, kept);
       } catch (err) {
-        other.push(whyLeftBehind(err));
+        other.push(`the lines of its source folders could not be written: ${whyLeftBehind(err)}`);
       }
       const written: string[] = [];
       if (before !== undefined) {

@@ -291,6 +291,30 @@ describe('sourceCommands versionInGit', () => {
       });
     });
 
+    it('does not say nothing was written when VS Code holds the ignore list unsaved once the folder was let in', async () => {
+      await modWithManifest('ModC');
+      const { root, adapter: onDiskAdapter } = mo2InstanceHolding({ 'mods/ModC/a.txt': 'x' });
+      execFileSync('git', ['init', '--quiet'], { cwd: root });
+      await onDiskAdapter.writeIgnoreList();
+      const list = join(root, '.gitignore');
+      const fake = over({ refusals: (call) => {
+        if (call.verb !== 'trashFilesIn') return undefined;
+        holdingUnsaved(list);
+        return 'the trash is full';
+      } });
+      const heldInFake = fake.adapter.writeHeldWholeLines.bind(fake.adapter);
+      fake.adapter.writeHeldWholeLines = async (modFolders, held) => {
+        await heldInFake(modFolders, held);
+        await onDiskAdapter.writeHeldWholeLines([join(root, 'mods', 'ModC')], held);
+      };
+
+      const outcome = await versioned(committing().client, fake, ['ModC']);
+
+      expect(outcome).toEqual({ landed: [], refused: [{
+        item: 'ModC', reason: `its manifest could not go to the trash: the trash is full The ignore list still lets in ${FOLDER_C()}: VS Code holds unsaved changes to ${list}`,
+      }] });
+    });
+
     it('refuses a mod whose folder git still leaves out, such as by .git/info/exclude, taking its line back, and commits nothing', async () => {
       const fake = over({ leftOutByGit: new Set([FOLDER_C()]) });
 

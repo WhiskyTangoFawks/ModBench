@@ -716,6 +716,22 @@ describe('the MO2 adapter\'s repository', () => {
         expect([notes, runGit('config', '-f', '.gitmodules', 'submodule.Mod A.url').trim()]).toEqual([[], 'https://example.test/moved.git']);
       });
 
+      it('names the source folder lines as what it could not write beside an entry it wrote', async () => {
+        const adapter = await instance();
+        runGit('init', '--quiet');
+        await adapter.writeIgnoreList();
+        const source = await sourceMod('Mod A', 'https://example.test/a.git');
+        await everySourceModNamedForItsRepository(adapter);
+        runGit('-C', source, 'remote', 'set-url', 'origin', 'https://example.test/moved.git');
+        await put('source/Plain/build.json');
+        const list = join(root, '.gitignore');
+        holdingUnsaved(list);
+
+        expect(await everySourceModNamedForItsRepository(adapter)).toEqual({
+          notes: [], written: ['Mod A'], other: [`the lines of its source folders could not be written: VS Code holds unsaved changes to ${list}`],
+        });
+      });
+
       it('removes no entry of a source mod that is gone, nor its line, and says why', async () => {
         const adapter = await instance();
         runGit('init', '--quiet');
