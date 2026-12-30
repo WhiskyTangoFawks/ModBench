@@ -49,8 +49,7 @@ internal static class GameSpecifics
                 [16] = 9,
                 [17] = 5,
             },
-            FunctionsWithoutParameters: new HashSet<byte>(),
-            FunctionsCarryingEpf3: new HashSet<byte> { 9 }),
+            FunctionsWithoutParameters: new HashSet<byte>()),
         FurnitureFlags: null);
 
     public static IReadOnlyList<string> TransientTypes(IGameModGetter plugin) =>

@@ -24,7 +24,7 @@ internal static class PerkEntryPoints
 
     /// <summary>One entry point, numbered among the perk's entry points, with the indexes of its
     /// parameter block's EPFT, EPFB and EPFD.</summary>
-    internal sealed record EntryPoint(int Number, byte Function, byte? Epft, bool HasEpf3, IReadOnlyList<int> Parameters, int Epf3At)
+    internal sealed record EntryPoint(int Number, byte Function, byte? Epft, IReadOnlyList<int> Parameters)
     {
         internal string Name => $"entry point {Number} (function {Function}, {FunctionNames.GetValueOrDefault(Function, "Unknown")})";
     }
@@ -46,9 +46,7 @@ internal static class PerkEntryPoints
 
             byte? function = null;
             byte? epft = null;
-            var hasEpf3 = false;
             var parameters = new List<int>();
-            var epf3At = -1;
             var j = i + 1;
             for (; j < subrecords.Count && subrecords[j].Signature is not ("PRKF" or "PRKE"); j++)
             {
@@ -56,12 +54,9 @@ internal static class PerkEntryPoints
                 if (s.Signature == "DATA" && function == null && s.Payload.Length >= 2) function = s.Payload.Span[1];
                 if (s.Signature == "EPFT" && s.Payload.Length >= 1) epft = s.Payload.Span[0];
                 if (s.Signature is "EPFT" or "EPFB" or "EPFD") parameters.Add(j);
-                // The Creation Kit writes EPF3 after EPFT, EPFB and EPF2.
-                if (s.Signature is "EPFT" or "EPFB" or "EPF2") epf3At = j + 1;
-                if (s.Signature == "EPF3") hasEpf3 = true;
             }
             i = j;
-            if (function is { } fn) yield return new EntryPoint(number, fn, epft, hasEpf3, parameters, epf3At);
+            if (function is { } fn) yield return new EntryPoint(number, fn, epft, parameters);
         }
     }
 }
