@@ -37,8 +37,7 @@ internal static class GameSpecifics
         TemplateCombinations: new HashSet<string> { "WEAP" },
         EntryPoints: new(
             EpftByFunction: new Dictionary<byte, byte> { [1] = 1, [2] = 1, [3] = 1, [5] = 8, [9] = 4, [10] = 5, [12] = 8, [13] = 8, [14] = 8 },
-            FunctionsWithoutParameters: new HashSet<byte> { 6 },
-            FunctionsCarryingEpf3: new HashSet<byte> { 9 }),
+            FunctionsWithoutParameters: new HashSet<byte> { 6 }),
         FurnitureFlags: new(FollowingFnam: ["CITC", "COCT", "WBDT"], FollowingMnam: ["WBDT"]));
 
     public static IReadOnlyList<string> TransientTypes(IGameModGetter plugin) =>

@@ -76,7 +76,7 @@ internal sealed class PluginIngest
         if (schemas.ContainsKey(PluginHeader.RecordType))
         {
             using var headerAppender = _connection.CreateAppender(TableDdlBuilder.MirrorSchema, "records");
-            HeaderIndexer.Index(documents.Header, plugin, origin, nextCopyId, headerAppender, _contentStamp);
+            HeaderIndexer.Index(_spellings().KeysOf(documents.Header), plugin, origin, nextCopyId, headerAppender, _contentStamp);
         }
         WriteTypeFailures(plugin, origin, documents.Failures);
         return new Ingested(records, bodyChars, timer.ElapsedMilliseconds, counters.PrepareMs, counters.AppendMs);

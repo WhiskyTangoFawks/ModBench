@@ -25,6 +25,7 @@ import { ToolboxProvider } from '../toolbox/ToolboxProvider';
 import { modCommands, modSyncOver } from '../modCommands/modCommands';
 import { modSyncOn } from '../mods/modSync';
 import { manifestedIn } from './support/modStatusFixture';
+import { acceptingGoodKey, nexusAnswering } from './support/nexusDouble';
 import { NO_DEPLOYMENT_FOLDER } from './support/noDeploymentFolder';
 import { InMemoryMEditClient } from './support/InMemoryMEditClient';
 import { NO_ACTIVE, pluginCommandsWith } from './support/pluginCommandsWith';
@@ -34,8 +35,11 @@ import { AgentCall } from '../drivingLib/agentGesture';
 import { deployCommands } from '../instanceCommands/deploy';
 import { hardlinkDeployment } from '../deployment/deployment';
 import { registerDeployCommands } from '../toolbox/deployGesture';
+import { settled } from './support/eventually';
 import { recordingReporter } from './support/surfacingDoubles';
-import { host } from './support/vscodeHost';
+import { host, Uri, workspace } from './support/vscodeHost';
+import { unsavedAskedOf } from '../instanceAdapter/openInstance';
+import { heldUnsaved } from '../unsaved';
 import { diskCheckedBy, nameWrites, toldAfter, writesToldTo } from '../repositoriesLib/writesTold';
 
 
@@ -56,6 +60,7 @@ afterEach(async () => {
   for (const instance of instances.splice(0)) instance.dispose();
   for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
   watchers.length = 0;
+  workspace.textDocuments.length = 0;
 });
 
 const TIMED_OUT = Symbol('timed out waiting for a recompute');
@@ -110,10 +115,12 @@ const NEW = 'New.esp';
 async function wiredGestures() {
   const { root, adapter, instance, plugins, shown: pluginsView } = await wiredInstance();
   writesToldTo(instance);
+  const documentLetGo = unsavedAskedOf(heldUnsaved);
   diskCheckedBy(ambientWrites);
-  views.push(modSyncOn({ instance, channel: { error: () => undefined, info: () => undefined }, syncMods: modSyncOver(adapter) }));
+  const { modSync, ...modSyncing } = modSyncOn({ instance, channel: { error: () => undefined, info: () => undefined }, syncMods: modSyncOver(adapter) });
+  views.push(modSyncing);
   return {
-    root, instance, adapter, pluginsView,
+    root, instance, adapter, pluginsView, modSync, documentLetGo,
     mods: modCommands(adapter),
     commands: pluginCommandsWith(adapter),
     gesture: <T>(work: () => Promise<T>) => handingOneChange(instance, work),
@@ -208,6 +215,26 @@ describe('a gesture ends after the syncs it caused (commands.md, A gesture that 
     await gesture(() => mods.setModsEnabled(['Provider'], false));
 
     expect((await shown()).file).toBe('');
+  });
+});
+
+describe('a sync refused over a file VS Code holds unsaved (ADR-0029)', () => {
+  it('runs again once the file is reverted, which changes nothing on disk, and its failure clears', async () => {
+    const { root, instance, pluginsView, modSync, documentLetGo, putPlugin, shown } = await wiredGestures();
+    const held = ['plugins.txt', 'modlist.txt'].map((name) => ({ uri: Uri.file(join(root, 'profiles', PROFILE, name)), isDirty: true }));
+    workspace.textDocuments.push(...held);
+    await putPlugin('Provider');
+    await putPlugin('Unlisted');
+    await instance.refresh();
+    const failures = () => [pluginsView.pluginSyncFailure(), modSync.message()];
+    await settled(() => { expect(failures()).toEqual([expect.stringContaining('plugins.txt is not synced'), expect.stringContaining('modlist.txt is not synced')]); });
+
+    for (const document of held) document.isDirty = false;
+    await documentLetGo();
+
+    await settled(() => { expect([instance.value.mods.length, failures()]).toEqual([2, [undefined, undefined]]); });
+    const { file, mods } = await shown();
+    expect([file, mods.toSorted()]).toEqual(['*Base.esp\r\nNew.esp\r\n', ['Provider', 'Unlisted']]);
   });
 });
 
@@ -312,6 +339,24 @@ describe('deploy checks the disk first (deployment-hardlink.md, Deploy, stories 
 
       expect(await deploy()).toEqual({ applied: false, refusal: NOT_SYNCED });
       await pluginsTxtWritable(true);
+
+      expect(await deploy()).toMatchObject({ applied: true });
+      expect([await deployed(), await gamePlugins()]).toEqual([['Base.esp', NEW], SYNCED]);
+    });
+  });
+
+  describe('while VS Code holds the profile\'s plugins.txt unsaved (ADR-0029)', () => {
+    it('refuses with plugin sync\'s reason and writes nothing, and deploys once the file is saved or reverted', async () => {
+      const { root, byHand, deploy, deployed, gamePlugins, shown } = await wiredDeploy();
+      const before = await gamePlugins();
+      const file = join(root, 'profiles', PROFILE, 'plugins.txt');
+      const document = { uri: Uri.file(file), isDirty: true };
+      workspace.textDocuments.push(document);
+      await byHand(`mods/Provider/${NEW}`);
+
+      expect(await deploy()).toEqual({ applied: false, refusal: `plugins.txt is not synced: Nothing was written: VS Code holds unsaved changes to ${file}. Save or revert them first.` });
+      expect([(await shown()).file, await deployed(), await gamePlugins()]).toEqual(['*Base.esp\r\n', ['Base.esp'], before]);
+      document.isDirty = false;
 
       expect(await deploy()).toMatchObject({ applied: true });
       expect([await deployed(), await gamePlugins()]).toEqual([['Base.esp', NEW], SYNCED]);
@@ -432,7 +477,7 @@ describe('the game folder not found, across the whole instance', () => {
     const channel = { error: write, warn: write, info: write };
     const instance = new Instance({ gameFolderSettingId: GAME_FOLDER_SETTING_ID, adapter: fake.adapter, log: channel, medit: new InMemoryMEditClient(), workspace: fakeWorkspace() });
     instances.push(instance);
-    toolboxes.push(new ToolboxProvider({ instance, channel, deploymentFolder: NO_DEPLOYMENT_FOLDER, pluginsTxtPlace: () => Promise.resolve({ why: 'none' }) }));
+    toolboxes.push(new ToolboxProvider({ instance, channel, deploymentFolder: NO_DEPLOYMENT_FOLDER, pluginsTxtPlace: () => Promise.resolve({ why: 'none' }), nexus: nexusAnswering(acceptingGoodKey).nexus }));
     const { modSync } = modSyncOn({ instance, channel, syncMods: modSyncOver(fake.adapter) });
     const plugins = pluginsOver({ instance, adapter: fake.adapter, syncPlugins: pluginSyncOver(fake.adapter, NOT_INDEXED, NO_ACTIVE) });
     views.push(plugins);

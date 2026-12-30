@@ -1,6 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 import { toldAfter } from '../repositoriesLib/writesTold';
+import { refuseUnsaved } from './files';
 
 const WORKSPACE_FOLDER = '${workspaceFolder}';
 
@@ -26,8 +27,9 @@ export function scriptEnvironmentFile(instanceRoot: string, setting: () => strin
         throw err;
       }
     },
-    write: (text) => {
+    write: async (text) => {
       const file = path();
+      await refuseUnsaved([file]);
       return toldAfter([file], () => writeFile(file, text));
     },
   };

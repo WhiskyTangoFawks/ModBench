@@ -1,3 +1,4 @@
+import { shownFormKey } from '../wire/headerFormKey';
 import type { FailedReadLog } from '../ports/failedReadLog';
 import * as vscode from 'vscode';
 import type { MEditClient } from '../client';
@@ -40,7 +41,7 @@ export function recordReferencedBy({ client, reporter, anchorOf, failedReads }: 
     const view = await referencesView();
     if (!view) return;
     const { formKey } = record;
-    const failMessage = `Could not list what references ${formKey}.`;
+    const failMessage = `Could not list what references ${shownFormKey(formKey)}.`;
     await reportFailure(reporter, failMessage, async () => {
       const [title, anchor] = await Promise.all([titleOf(client, formKey), anchorOf(record)]);
       if ('refused' in anchor) {

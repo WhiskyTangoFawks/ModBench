@@ -12,6 +12,7 @@ import { commandTitles } from './drivingLib/commandTitles';
 import { surfaceManagerRunning, surfaceReadModel, surfaceRefusedWrites, type ManagerState } from './drivingLib/writingGesture';
 import { askQuestion } from './dialog';
 import { moveToTrash } from './trash';
+import { heldUnsaved, onUnsavedMayChange } from './unsaved';
 import { ambientWrites } from './instanceLoader/ambientWrites';
 import { activePlugins } from './instanceLoader/pluginOrder';
 import { diskCheckedBy, nameWrites, writesToldTo } from './repositoriesLib/writesTold';
@@ -38,7 +39,7 @@ import { failedReadLine, type Standing } from './drivingLib/readStateShown';
 import { sourceFiles, NO_SOURCE_FILES, type SourceFilesOf } from './instanceLoader/loadOrderSnapshot';
 import { downloadedFileReader, isPluginSourcePath, type InstanceAdapter, type EntryRef } from './instanceAdapter/instanceAdapter';
 import type { CopyReads } from './mods/sameCopies';
-import { adapterForInstance, isInstance, thisMachine } from './instanceAdapter/openInstance';
+import { adapterForInstance, isInstance, thisMachine, unsavedAskedOf } from './instanceAdapter/openInstance';
 import { serveAgent } from './agent/agentServer';
 import type { DeploymentRead } from './agent/instanceReads';
 import type { PluginsShown } from './drivingLib/pluginsShown';
@@ -220,6 +221,7 @@ function openFolderAsInstance(outputChannel: vscode.LogOutputChannel, own: Own, 
         adapter, gameFolderSettingId: gameFolderSetting.id, log: outputChannel, medit, workspace: workspaceFolders,
       }));
       writesToldTo(instance);
+      own(onUnsavedMayChange(unsavedAskedOf(heldUnsaved)));
       const owners = [adapter.pluginReferences, manifestFileReferences({
         sourceFolders: () => instance.value.paths.sourceDirs,
         modFolderOf: (mod) => adapter.modFolderPath(mod),
@@ -274,7 +276,7 @@ function buildInstanceSide(own: Own, { instanceRoot, adapter, instance }: Opened
   }));
   const placeOfPluginsTxt = pluginsTxtPlace(process.platform, process.env, (folder) => adapter.nonSteamPrefix(folder));
   const placeForGame: PluginsTxtPlaceOf = (gameName, folder) => placeOfPluginsTxt(gameReleaseForGame(gameName), folder);
-  const toolbox = own(createToolboxView({ instance, channel: outputChannel, deploymentFolder: deploymentFolderSetting, pluginsTxtPlace: placeForGame }));
+  const toolbox = own(createToolboxView({ instance, channel: outputChannel, deploymentFolder: deploymentFolderSetting, pluginsTxtPlace: placeForGame, nexus: deps.nexus }));
   const mods = own(createModsView({
     instance, commands: modCommands(adapter), renames: entryRenames, source: deps.sourceEditing, copyReads: adapter, channel: outputChannel, modSync, reporterFor, failedReads: deps.failedReads, ask, trash,
     extensionUri: deps.extensionUri,
@@ -296,7 +298,7 @@ function buildInstanceSide(own: Own, { instanceRoot, adapter, instance }: Opened
   void client.start();
   own(registerPutLoadOrder(editing, instance));
   ownAll(own, registerToolboxCommands({ commands, instance, extensionId, reporterFor }));
-  ownAll(own, registerNexusCommands({ commands: nexusLogin(deps.nexus), nexus: deps.nexus, reporterFor }));
+  ownAll(own, registerNexusCommands({ commands: nexusLogin(deps.nexus), nexus: deps.nexus, reporterFor, instance, readLogin: toolbox.readLogin }));
   own(registerMasterlistCommand({
     commands: masterlistCommands({ adapter, lootMetadata: deps.lootMetadata, trash }), instance, pluginsView: PLUGINS_KEY_ARGS.view, say: plugins.say, reporter: reporterFor('updateMasterlist'),
   }));

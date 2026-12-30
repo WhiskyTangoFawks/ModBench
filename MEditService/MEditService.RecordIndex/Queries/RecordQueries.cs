@@ -75,8 +75,7 @@ internal sealed class RecordQueries(
         return [.. rows.Select(c => ToResponse(c, matchingPlugins.Contains(c.Key)))];
     }
 
-    // The header is not a browsable record type: it stays a schemas.Keys entry so GetCompare
-    // resolves it by FormKey, but both browse paths below exclude it.
+    // The header is a record a search finds and GetCompare reads, but no record type to browse.
     private static bool IsGroup(string recordType, IReadOnlyDictionary<string, RecordTableSchema> schemas) =>
         recordType != PluginHeader.RecordType && schemas.ContainsKey(recordType);
 
@@ -91,7 +90,7 @@ internal sealed class RecordQueries(
         var schemas = RequireSchemas();
 
         IReadOnlyList<string> recordTypes = types is null
-            ? [.. schemas.Keys.Where(t => IsGroup(t, schemas))]
+            ? [.. schemas.Keys.Where(t => search is not null || IsGroup(t, schemas))]
             : [.. types.Where(schemas.ContainsKey)];
         if (recordTypes.Count == 0)
             return new PagedResult<RecordSummary>([], 0);
@@ -194,8 +193,8 @@ internal sealed class RecordQueries(
 
     private static CopyMissing CopyMissingFor(RelationReads reads, RecordCopy copy) =>
         reads.IsHeldByAnyPlugin(copy.FormKey)
-            ? new CopyMissing(copy.FormKey, copy.Plugin, CopyMissingReason.NotInPlugin, $"{copy.FormKey} is not in {copy.Plugin.Name} ({copy.Plugin.Origin}).")
-            : new CopyMissing(copy.FormKey, copy.Plugin, CopyMissingReason.RecordGone, $"{copy.FormKey} is held by no plugin.");
+            ? new CopyMissing(copy.FormKey, copy.Plugin, CopyMissingReason.NotInPlugin, $"{PluginHeader.Shown(copy.FormKey)} is not in {copy.Plugin.Name} ({copy.Plugin.Origin}).")
+            : new CopyMissing(copy.FormKey, copy.Plugin, CopyMissingReason.RecordGone, $"{PluginHeader.Shown(copy.FormKey)} is held by no plugin.");
 
     public Answer<CompareRecordsAnswer, IndexRefused> GetCompareRecords(IReadOnlyList<RecordCopy> copies, CancellationToken cancel) =>
         _answer.Of(() => CompareCopies(copies, cancel));
@@ -271,7 +270,7 @@ internal sealed class RecordQueries(
         }
         return record is not null
             ? new(record.Body, null)
-            : new(CallerText.NoBody, $"No document in {plugin.Name}'s source tree carries {formKey}.");
+            : new(CallerText.NoBody, $"No document in {plugin.Name}'s source tree carries {PluginHeader.Shown(formKey)}.");
     }
 
     private static RecordDocument? CopyFromText(

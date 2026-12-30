@@ -525,6 +525,39 @@ public sealed class FieldEditWrittenToItsFileTests : IDisposable
     }
 }
 
+public sealed class RecordAtObjectIdZeroTests : IDisposable
+{
+    private const string Free = "000F00:Zero.esp";
+
+    private readonly RecordAtObjectIdZeroFixture _instance = new();
+
+    public void Dispose() => _instance.Dispose();
+
+    [Fact]
+    public async Task EditingItsFormId_ToAFreeOne_Lands_ReferencesInPluginSourceFollow_AndThePluginCompiles()
+    {
+        var result = _instance.EditHandler.SetFormId(_instance.Zero, RecordAtObjectIdZeroFixture.AtZero, Free);
+
+        Assert.Equal((true, Free), (result.Applied, result.NewFormKey));
+        using var zero = await _instance.CompiledAsync(_instance.Zero);
+        using var other = await _instance.CompiledAsync(_instance.Other);
+        Assert.Equal((Free, "AtZero"), (zero.Keywords.Single().FormKey.ToString(), zero.Keywords.Single().EditorID));
+        Assert.Equal(Free, Assert.Single(zero.Npcs.Single().Keywords.Require()).FormKey.ToString());
+        Assert.Equal(Free, Assert.Single(other.Npcs.Single().Keywords.Require()).FormKey.ToString());
+    }
+
+    [Fact]
+    public void EditingAFormId_ToObjectId000_IsRefused()
+    {
+        using var mod = SourceEditFixture.CompiledPlugin();
+
+        var result = mod.EditHandler.SetFormId(mod.Plugin, mod.Npc.ToString(), "000000:Fixture.esp");
+
+        Assert.Equal((false, RecordEditRefusal.CodecRejected, "FormKey"), (result.Applied, result.Refusal, result.Path));
+        Assert.StartsWith("000000:Fixture.esp is the null FormID wherever Fixture.esp comes first", result.Message, StringComparison.Ordinal);
+    }
+}
+
 public sealed class EmbeddedChildEditTests : IDisposable
 {
     private readonly ContainerModFixture _fixture = new();
@@ -681,7 +714,7 @@ public sealed class FormIdEditTests
     public void EditingTheFormId_AfterTheLightFlagIsSetInTheSession_RefusesAValueAboveTheLightRangeImmediately()
     {
         using var mod = SourceEditFixture.CompiledPlugin();
-        var header = $"000000:{SourceEditFixture.PluginName}";
+        var header = $"header:{SourceEditFixture.PluginName}";
         Assert.True(mod.EditHandler.Set(mod.Plugin, header, "IsSmallMaster", JsonDocument.Parse("true").RootElement).Applied);
 
         var result = mod.EditHandler.SetFormId(mod.Plugin, mod.Npc.ToString(), "001000:Fixture.esp");

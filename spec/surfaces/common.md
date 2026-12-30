@@ -60,7 +60,7 @@ As a user, I want:
 By commands.md, A gesture that writes ends when the read model shows it. As a user, I want:
 
 1. The view's progress bar from my click until the read that follows the gesture's write lands, and nothing in the view to change until then but what VS Code's own control changes as I click it, such as a check box. Cites: Mutagen's data, the reference's behaviour, VS Code's interaction
-2. Every value I see to be the read model's, whoever wrote it. Cites: ADR-0029; ADR-0003
+2. Every value I see to be read from where it is kept, never the gesture's own copy, whoever wrote it. Cites: ADR-0029; ADR-0003
 3. A gesture whose read fails to end with it: the rows I had stay and the message line says so (States, story 6). Cites: ADR-0019
 4. A gesture to take as long as what it changes, whatever the size of my modlist. Cites: Usable first
 5. The Problems panel to stay as it was when a gesture that writes began, whatever changes meanwhile, and to change once, when it ends, however long it waits on me and however it ends, so a change still under way never reads as wrong, and judging never slows the gesture. The gesture's own progress is the only sign that it waits. Cites: Never silently wrong; Usable first

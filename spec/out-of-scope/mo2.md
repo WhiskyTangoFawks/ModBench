@@ -24,7 +24,7 @@ Gestures Modbench does differently.
 
 | # | Where | Modbench | MO2 | Why |
 |---|---|---|---|---|
-| 1 | The top bar | The Toolbox, the container's first view: a small readout of the instance value, with the workspace actions in its title bar ([toolbox.md](../surfaces/toolbox.md)) | MO2's top bar | Limitation: VS Code has no container-title contribution point. |
+| 1 | The top bar | The Toolbox, the container's first view: a small readout of the instance, with the workspace actions in its title bar ([toolbox.md](../surfaces/toolbox.md)) | MO2's top bar | Limitation: VS Code has no container-title contribution point. |
 | 2 | Downloads | Starts collapsed. | A tab, always visible | Ruling: Downloads is occasional, unlike Mods and Plugins. |
 | 3 | Archives | No Archives view. | An Archives tab | Ruling. |
 | 5 | Downloads rows | Excluded rows, when shown, are dimmed | Hidden rows look like the rest | Ruling: show excluded mixes them into the list, and the dim is the only way to tell them apart. |
@@ -53,6 +53,7 @@ Gestures Modbench does differently.
 | 29 | A separator's line with no folder | Mod sync makes the folder ([commands.md](../surfaces/commands.md), mod sync) | Refresh drops the line | Limitation: git holds no empty folder, so a clone of the instance repository holds no separator folder. |
 | 30 | Reinstall | On a built mod alone: opens its FOMOD installer on its recorded choices, with no Manual, then builds ([mods.md](../surfaces/mods.md), A built mod, story 5) | Reruns the installer from the installation file, with Manual, on any mod installed from one | Principle: Minimal by default. Install over the mod as an upgrade already does it for an installed mod. A plain copy records no choices for the build to keep. |
 | 31 | FOMOD conditions in a build | Read the whole plugin order, so a plugin whose mod the restore has not reached yet reads as its line holds it ([source.md](../surfaces/source.md), Build, story 23) | Has no build. Its installer reads a plugin with no file as missing | Principle: Minimal by default. One restore lands the whole modlist. |
+| 32 | The log in and log out labels | "Log In to Nexus" and "Log Out of Nexus" | "Enter API Key Manually" and "Disconnect from Nexus", in the settings' Nexus tab | Ruling: MO2's words lean on the Nexus tab around them. In the palette, "Enter API Key Manually" does not say that it logs in to Nexus. |
 
 ## Omissions by object
 

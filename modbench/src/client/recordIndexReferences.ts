@@ -1,4 +1,5 @@
 import { COMMITTED, namesPlugin, samePlugin, type HeldTexts, type PluginSymbol, type SymbolOwner } from '../symbolNames/symbolNames';
+import { shownFormKey } from '../wire/headerFormKey';
 import { failureReason, isReadFailed } from '../wire/readFailed';
 import { leftBehindLine } from '../wire/reasons';
 import { isRefused, type MEditClient, type RenameSourceAsked } from './MEditClient';
@@ -36,7 +37,7 @@ export function recordIndexReferences(
       const inNoSource = isReadFailed(copies)
         ? [`${MEDIT_READS}: ${failureReason(copies)}`]
         : copies.filter(({ plugin, inPluginSource }) => !inPluginSource && !samePlugin(plugin, symbol))
-          .map(({ formKey, plugin }) => `${formKey} in ${plugin.name} (${plugin.origin})`);
+          .map(({ formKey, plugin }) => `${shownFormKey(formKey)} in ${plugin.name} (${plugin.origin})`);
       const { moves, deletions, documents, leftBehind } = changes;
       return {
         changes: { moves, deletions, documents },

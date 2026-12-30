@@ -2,13 +2,12 @@
 // of a downloaded file and a profile that follow one.
 
 import { basename, dirname } from 'node:path';
-import { errorMessage } from '../../ports/errorMessage';
 import { sameName, samePath } from '../../symbolNames/symbolNames';
 import { papyrusScriptAt } from '../../tables/gamePaths';
 import { isPluginFile } from '../../tables/pluginFile';
 import { OVERWRITE_ORIGIN } from '../../wire/pluginAddress';
 import { isInstallationFileName } from '../fileContents/installationFileNames';
-import { exists, ignoreSkippedLink, listFolders, putIfChanged, readOrAbsent, rename, textByStamp, withLock } from '../files';
+import { exists, ignoreSkippedLink, listFolders, putIfChanged, readOrAbsent, rename, textByStamp, whyLeftBehind, withLock } from '../files';
 import { fileOriginOfPlugin, type InstanceAdapter, type RenamedSymbol } from '../instanceAdapter';
 import { pathBelow } from '../gameFolder/pathWithin';
 import { changeOwnedKeysInText, installationFileAt, parseMetaIni } from './codecs/metaIni';
@@ -35,7 +34,7 @@ async function followed(file: string, edit: (text: string) => string): Promise<s
     await putIfChanged(file, edit, { ifMissing: '' });
     return [];
   } catch (err) {
-    return [`${file}: ${errorMessage(err)}`];
+    return [`${file}: ${whyLeftBehind(err)}`];
   }
 }
 

@@ -18,7 +18,7 @@ public abstract class SourceModOfFiledRecords : IDisposable
     protected static readonly RecordIdentity Npc = new("000800:Filed.esp", "npc_", "FiledNpc");
     protected static readonly RecordIdentity Room = new("000801:Filed.esp", "cell", "FiledRoom");
     protected static readonly RecordIdentity Placed = new("000802:Filed.esp", "refr", "FiledRef");
-    protected static readonly RecordIdentity Header = new("000000:Filed.esp", PluginHeader.RecordType, EditorId: null);
+    protected static readonly RecordIdentity Header = new("header:Filed.esp", PluginHeader.RecordType, EditorId: null);
 
     protected static readonly string NpcDocument = Path.Combine(PluginSourceRoot.For(PluginName), "Npcs", "FiledNpc - 000800_Filed.esp.json");
     private static readonly string RoomDocument = PluginSourceRoot.ContainerDocument(

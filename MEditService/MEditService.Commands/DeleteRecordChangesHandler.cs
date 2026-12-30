@@ -47,7 +47,7 @@ public sealed class DeleteRecordChangesHandler
             records, SameRecord.Instance,
             record => Delete(record.Plugin, record.FormKey, sessions),
             changes => changes.Changes,
-            record => $"Could not delete the source file for {record.FormKey} in {record.Plugin.Name} ({record.Plugin.Origin})",
+            record => $"Could not delete the source file for {PluginHeader.Shown(record.FormKey)} in {record.Plugin.Name} ({record.Plugin.Origin})",
             _logger);
     }
 

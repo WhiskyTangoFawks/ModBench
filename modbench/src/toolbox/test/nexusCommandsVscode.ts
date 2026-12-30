@@ -1,4 +1,10 @@
 import { vi } from 'vitest';
+import type { TreeItem } from 'vscode';
+import { recordedWithProgress } from '../../test/support/recordedProgress';
+import { Disposable } from '../../test/support/vscodeMock';
+import { toolboxVscode } from './toolboxVscode';
+
+interface Tree { onDidChangeTreeData: (listener: () => void) => unknown; getChildren: () => TreeItem[] }
 
 export interface FakeInputBox {
   title?: string;
@@ -15,14 +21,16 @@ export interface FakeInputBox {
   dispose: () => void;
 }
 
-export const { handlers, contextKeys, boxes, registerCommand, executeCommand, createInputBox } = (() => {
+export const { handlers, contextKeys, boxes, trees, registerCommand, executeCommand, createInputBox } = (() => {
   const handlers = new Map<string, () => Promise<void>>();
   const contextKeys = new Map<string, unknown>();
   const boxes: FakeInputBox[] = [];
+  const trees: Tree[] = [];
   return {
     handlers,
     contextKeys,
     boxes,
+    trees,
     registerCommand: vi.fn((command: string, handler: () => Promise<void>) => {
       handlers.set(command, handler);
       return { dispose: vi.fn() };
@@ -50,6 +58,11 @@ export const { handlers, contextKeys, boxes, registerCommand, executeCommand, cr
 })();
 
 export const nexusCommandsVscode = () => ({
+  ...toolboxVscode(), Disposable,
   commands: { registerCommand, executeCommand },
-  window: { createInputBox },
+  window: {
+    createInputBox,
+    withProgress: recordedWithProgress,
+    createTreeView: (_id: string, { treeDataProvider }: { treeDataProvider: Tree }) => { trees.push(treeDataProvider); return { dispose: () => undefined }; },
+  },
 });

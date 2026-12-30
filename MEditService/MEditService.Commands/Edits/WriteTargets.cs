@@ -37,7 +37,7 @@ internal sealed class WriteTargets(
     private static RecordEditResult RecordNotFound(PluginAddress plugin, string formKey) =>
         RecordEditResult.Refused(
             RecordEditRefusal.RecordNotFound,
-            $"No document in {plugin.Name}'s source tree holds {formKey}, and no record's document carries it.");
+            $"No document in {plugin.Name}'s source tree holds {PluginHeader.Shown(formKey)}, and no record's document carries it.");
 
     internal static RecordEditResult? ResolveInTheTree(
         PluginAddress plugin, string formKey, IWriteSession session, GameRelease release, out EditTarget target,
@@ -75,7 +75,7 @@ internal sealed class WriteTargets(
         if (held is not { } identity)
         {
             return RecordEditResult.Refused(
-                RecordEditRefusal.RecordNotFound, $"{source.Plugin.Name} does not hold record {formKey}.");
+                RecordEditRefusal.RecordNotFound, $"{source.Plugin.Name} does not hold record {PluginHeader.Shown(formKey)}.");
         }
         if (!source.Body(identity).Holds(out var body, out why)) return RefuseUnreadableCopySource(formKey, why);
 
@@ -103,14 +103,14 @@ internal sealed class WriteTargets(
         unread.Kind == RecordEditRefusal.RecordParseFailed
             ? RecordEditResult.Refused(
                 RecordEditRefusal.RecordParseFailed,
-                $"{formKey} cannot be read, so copying it would land a stub holding only its FormKey and " +
+                $"{PluginHeader.Shown(formKey)} cannot be read, so copying it would land a stub holding only its FormKey and " +
                 $"EditorID rather than the record: {unread.Why}")
             : RefuseUnreadableSource(formKey, unread);
 
     /// <summary>A copy that reads its source beyond its own record, as an exterior cell's worldspace,
     /// refuses naming what it could not read.</summary>
     internal static RecordEditResult RefuseUnreadableSource(string formKey, CopyUnread unread) =>
-        RecordEditResult.Refused(unread.Kind, $"{formKey} cannot be copied: {unread.Why} Nothing was written.");
+        RecordEditResult.Refused(unread.Kind, $"{PluginHeader.Shown(formKey)} cannot be copied: {unread.Why} Nothing was written.");
 
     // The six record gestures enter here first.
     internal RecordEditResult? RefuseUnlessEditable(PluginAddress plugin)
@@ -150,5 +150,5 @@ internal sealed class WriteTargets(
 
     internal static RecordEditResult RefuseUnreadable(string formKey, string why, string? spelled = null) =>
         new(false, RecordEditRefusal.RecordParseFailed,
-            $"{formKey}'s document cannot be read, so nothing can be written to it: {why}", Path: spelled);
+            $"{PluginHeader.Shown(formKey)}'s document cannot be read, so nothing can be written to it: {why}", Path: spelled);
 }

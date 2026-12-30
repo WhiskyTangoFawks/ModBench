@@ -25,7 +25,7 @@ internal sealed class MadeUpAdapter(params (string Plugin, Func<IEnumerable<Plug
 
     private sealed class MadeUpRecords(string plugin, Func<IEnumerable<PluginDocument>> records) : IPluginDocuments
     {
-        public PluginDocument Header => new("header", $"000000:{plugin}", "{}");
+        public PluginDocument Header => new("header", $"header:{plugin}", "{}");
 
         public IReadOnlyList<RecordTypeFailure> Failures => [];
 

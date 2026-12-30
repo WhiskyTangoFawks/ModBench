@@ -44,7 +44,7 @@ describe('RecordPanel — the Record Header', () => {
   const pluginHeader = (): CompareResult => compareResultFixture({
     overrides: [
       compareOverride({
-        formKey: '000000:MyMod.esp', plugin: 'MyMod.esp', isWinner: true, editorId: null,
+        formKey: 'header:MyMod.esp', plugin: 'MyMod.esp', isWinner: true, editorId: null,
         fields: [{ metadata: pluginHeaderFormId, value: null }, { metadata: nameMeta, value: 'A Name' }],
       }),
     ],
@@ -116,7 +116,7 @@ describe('RecordPanel — the Record Header', () => {
   });
 
   it('reads a plugin header\'s FormID as its FormKey, opening no editor and giving the reason', async () => {
-    vi.stubGlobal('mEditFormKey', '000000:MyMod.esp');
+    vi.stubGlobal('mEditFormKey', 'header:MyMod.esp');
     const { container } = renderPanel(pluginHeader(), { plugins: compiledPlugin });
     await waitFor(() => screen.getByText('A Name'));
 

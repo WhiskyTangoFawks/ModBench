@@ -13,6 +13,8 @@ import { fakeInstanceAdapter, modFoldersIn, readingFixture, repositoriesOf, type
 import { sourceCommands } from '../sourceCommands';
 import { updateManifest } from '../updateManifest';
 import { recordingSteps } from '../../test/support/recordingSteps';
+import { mo2InstanceHolding } from '../../test/support/instanceOnDisk';
+import { holdingUnsaved } from '../../test/support/unsavedFake';
 import { NO_TRASH } from '../../test/support/trashFake';
 import { manifestIn, manifestText, writeManifestIn, type Manifest } from '../../manifestAdapter/manifestAdapter';
 import type { Message } from '../../ports/phrase';
@@ -131,6 +133,24 @@ describe('sourceCommands versionInGit', () => {
       await sourceCommands({ client, adapter: fake.adapter, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn() }).versionInGit(['ModA'], inNewRepository);
 
       expect(ignoreListWrites(fake.calls)).toEqual([]);
+    });
+
+    it('does not say nothing was written when VS Code holds the ignore list unsaved, as the mod\'s repository was made', async () => {
+      const { root, adapter: onDiskAdapter } = mo2InstanceHolding();
+      execFileSync('git', ['init', '--quiet'], { cwd: root });
+      await onDiskAdapter.writeIgnoreList();
+      await mkdir(join(root, 'source', 'ModA'), { recursive: true });
+      const list = join(root, '.gitignore');
+      holdingUnsaved(list);
+      const fake = fakeInstanceAdapter(readingFixture({ sourceModFolders: repositoriesOf(folders.sources) }), hashed({ 'ModA.esp': 'P' }));
+      const client = new InMemoryMEditClient();
+      landingA(client);
+
+      const outcome = await sourceCommands({
+        client, adapter: { ...fake.adapter, writeSourceModLines: (letIn) => onDiskAdapter.writeSourceModLines(letIn) }, saveUnsaved: savedAll, loadOrderSnapshot: ORDER_SENT, steps: recordingSteps(), trash: vi.fn(),
+      }).versionInGit(['ModA'], inNewRepository);
+
+      expect(outcome.refused).toEqual([{ item: 'ModA', reason: expect.stringContaining(`could not leave its repository out: VS Code holds unsaved changes to ${list}`) as unknown }]);
     });
 
     it('names a mod whose repository the instance\'s ignore list could not leave out, as the commit that happened', async () => {
@@ -269,6 +289,30 @@ describe('sourceCommands versionInGit', () => {
         landed: [],
         refused: [{ item: 'ModC', reason: `its manifest could not go to the trash: the trash is full The ignore list still lets in ${FOLDER_C()}: a marker with no match` }],
       });
+    });
+
+    it('does not say nothing was written when VS Code holds the ignore list unsaved once the folder was let in', async () => {
+      await modWithManifest('ModC');
+      const { root, adapter: onDiskAdapter } = mo2InstanceHolding({ 'mods/ModC/a.txt': 'x' });
+      execFileSync('git', ['init', '--quiet'], { cwd: root });
+      await onDiskAdapter.writeIgnoreList();
+      const list = join(root, '.gitignore');
+      const fake = over({ refusals: (call) => {
+        if (call.verb !== 'trashFilesIn') return undefined;
+        holdingUnsaved(list);
+        return 'the trash is full';
+      } });
+      const heldInFake = fake.adapter.writeHeldWholeLines.bind(fake.adapter);
+      fake.adapter.writeHeldWholeLines = async (modFolders, held) => {
+        await heldInFake(modFolders, held);
+        await onDiskAdapter.writeHeldWholeLines([join(root, 'mods', 'ModC')], held);
+      };
+
+      const outcome = await versioned(committing().client, fake, ['ModC']);
+
+      expect(outcome).toEqual({ landed: [], refused: [{
+        item: 'ModC', reason: `its manifest could not go to the trash: the trash is full The ignore list still lets in ${FOLDER_C()}: VS Code holds unsaved changes to ${list}`,
+      }] });
     });
 
     it('refuses a mod whose folder git still leaves out, such as by .git/info/exclude, taking its line back, and commits nothing', async () => {

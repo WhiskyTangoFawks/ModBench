@@ -10,7 +10,7 @@ vi.mock('vscode', () => fakeVscodeModule());
 import { Instance } from '../instanceLoader/instance';
 import { instanceValueFixture } from './support/instanceValueFixture';
 import { FakeInstance } from './support/fakeInstance';
-import { pastSequence, watcherOver } from './instanceLoop';
+import { atRest, pastSequence, watcherOver } from './instanceLoop';
 import { modSyncOn } from '../mods/modSync';
 import { modSyncOver, type ModSyncRun } from '../modCommands/modCommands';
 import type { InstanceReading, Mod } from '../instanceAdapter/instanceAdapter';
@@ -20,6 +20,8 @@ import { adapterOver } from './support/adapterOver';
 import { InMemoryMEditClient } from './support/InMemoryMEditClient';
 
 const MOD = 'Freshly Installed Mod';
+const [WATCH_GOES_LIVE_MS, LOADER_SETTLES_MS] = [5_000, 200];
+const EACH_STAMP_IS_TRUSTED_AFTER_MS = 3_600_000;
 
 const roots: string[] = [];
 const instances: Instance[] = [];
@@ -77,6 +79,28 @@ describe('mod sync and the Instance, over a real mods/ folder', () => {
     await syncs[syncs.length - 1];
 
     expect(await modlistText(root)).toContain(MOD);
+  });
+
+  it('takes in a file that landed deep in a mod before VS Code\'s watch was live, which nothing heard', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: Date.now() + EACH_STAMP_IS_TRUSTED_AFTER_MS });
+    try {
+      const { root, instance } = await settledWiredInstance();
+      await atRest(instance);
+      const deep = join(root, 'mods', 'Patch Mod', 'textures', 'deep');
+      await mkdir(deep, { recursive: true });
+      await writeFile(join(deep, 'a.dds'), '');
+      const held = (): boolean => instance.value.files.get('textures/deep/a.dds') !== undefined;
+      await instance.refresh([join(root, DEFAULT_MODLIST)]);
+      const before = held();
+      const landed = pastSequence(instance, instance.sequence);
+
+      await vi.advanceTimersByTimeAsync(WATCH_GOES_LIVE_MS + LOADER_SETTLES_MS);
+      await landed;
+
+      expect([before, held()]).toEqual([false, true]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

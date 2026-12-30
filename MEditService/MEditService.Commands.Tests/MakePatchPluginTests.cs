@@ -130,6 +130,10 @@ public sealed class MakePatchPluginHandlerTests : IDisposable
             ("PatchedNpc", _interior.FormKey, _interiorRef.FormKey, _world.FormKey, _exterior.FormKey, _exteriorRef.FormKey, Base),
             (written.Npcs.Single().EditorID, interior.FormKey, interior.Persistent.Single().FormKey, world.FormKey, exterior.FormKey,
                 exterior.Persistent.Single().FormKey, string.Join(", ", written.ModHeader.MasterReferences.Select(master => master.Master.FileName))));
+        var block = Assert.Single(world.SubCells);
+        Assert.Equal(
+            (GroupTypeEnum.ExteriorCellBlock, GroupTypeEnum.ExteriorCellSubBlock),
+            (block.GroupType, Assert.Single(block.Items).GroupType));
         Assert.Equal([HandedPlugin.ReadBack(patch.Plugin)], Assert.Single(_index.Hands).Require());
         var plugin = $"{Patch} ({Mod})";
         Assert.Equal(((bool?)false, $"writing {plugin} | hand {plugin} | written {plugin}"), (writtenWhenBegun, string.Join(" | ", _index.Steps)));

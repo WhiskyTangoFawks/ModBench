@@ -12,11 +12,12 @@ import { pipeline } from 'node:stream/promises';
 import { errnoCode } from '../ports/errno';
 import { errorMessage } from '../ports/errorMessage';
 import { isPluginsTxt, pluginsBytesOf, pluginsTextFrom } from '../loadOrderFileCodec/pluginsText';
-import type { FileRead } from './instanceAdapter';
+import type { FileRead, Subscription } from './instanceAdapter';
 import { handKept, keptTrusted, pathKey, sameStamp, stampFrom, type FileStamp, type Kept } from '../repositoriesLib/stampedReads';
 import { isOwnTemp, ownTempPrefix, renameOver, tempOwner } from '../repositoriesLib/wholeWrites';
 import { digestOf } from './fileContents/contentDigest';
 import { trashAll, type MoveToTrash, type Stayed } from '../ports/trash';
+import type { HeldUnsaved } from '../ports/unsaved';
 import { toldAfter, toldOnceSettled } from '../repositoriesLib/writesTold';
 
 /** ADR-0007, answered without the backend. */
@@ -88,6 +89,53 @@ async function readOr(path: string, ifMissing: string | undefined): Promise<stri
     if (errnoCode(err) !== 'ENOENT') throw err;
     return ifMissing;
   }
+}
+
+let heldUnsaved: HeldUnsaved = () => Promise.resolve([]);
+
+// Each file a write was refused over that VS Code still holds unsaved, as far as was looked.
+const refusedOver = new Set<string>();
+const onLetGo = new Set<() => void>();
+
+async function lookedAtAgain(): Promise<void> {
+  if (refusedOver.size === 0) return;
+  const asked = [...refusedOver];
+  const held = await heldUnsaved(asked);
+  const letGo = asked.filter((path) => !held.includes(path) && refusedOver.delete(path));
+  if (letGo.length > 0) for (const listener of [...onLetGo]) listener();
+}
+
+/** Hands every write what VS Code holds unsaved; the composition root calls it once, and what it answers whenever that may
+ *  have changed. */
+export const unsavedAskedOf = (held: HeldUnsaved): (() => Promise<void>) => {
+  heldUnsaved = held;
+  return lookedAtAgain;
+};
+
+/** Calls `listener` once VS Code lets go of a file a write was refused over. A revert changes nothing on disk, so no
+ *  watch tells of it. */
+export function whenLetGo(listener: () => void): Subscription {
+  onLetGo.add(listener);
+  return { dispose: () => { onLetGo.delete(listener); } };
+}
+
+export class UnsavedRefusal extends Error {
+  constructor(readonly held: string) {
+    super(`Nothing was written: ${held}. Save or revert them first.`);
+  }
+}
+
+/** Why a gesture that landed left a file behind: it did write, so an unsaved file says only that it is held. */
+export const whyLeftBehind = (err: unknown): string => (err instanceof UnsavedRefusal ? err.held : errorMessage(err));
+
+/** Rejects, naming each of `paths` VS Code holds unsaved (ADR-0029). A change to several files asks for all of them before
+ *  its first write. */
+export async function refuseUnsaved(paths: readonly string[]): Promise<void> {
+  const unsaved = await heldUnsaved(paths);
+  for (const path of unsaved) refusedOver.add(path);
+  // VS Code may have let go of one since it was asked.
+  await lookedAtAgain();
+  if (unsaved.length > 0) throw new UnsavedRefusal(`VS Code holds unsaved changes to ${unsaved.join(', ')}`);
 }
 
 interface PutOptions {
@@ -252,12 +300,21 @@ export function putStreamedIf(path: string, bytes: AsyncIterable<Uint8Array>, ke
 }
 
 /** Writes `text` to `path` outright — no read-back, no splice, no lock: install's own meta.ini. */
-export function write(path: string, text: string): Promise<void> {
-  return toldAfter([path], () => writeAtomic(path, text));
+export async function write(path: string, text: string): Promise<void> {
+  await refuseUnsaved([path]);
+  await toldAfter([path], () => writeAtomic(path, text));
+}
+
+/** As `write`, for the undo of a failed gesture: a file the gesture trashed goes back though VS Code holds it unsaved,
+ *  since nothing on disk is written over. */
+export async function putBack(path: string, text: string): Promise<void> {
+  if (await exists(path)) await refuseUnsaved([path]);
+  await toldAfter([path], () => writeAtomic(path, text));
 }
 
 /** Writes `text` to `path` as `write` does, trashing the file it replaces only once the text waits beside it. */
-export function writeTrashing(path: string, text: string, trash: MoveToTrash): Promise<void> {
+export async function writeTrashing(path: string, text: string, trash: MoveToTrash): Promise<void> {
+  await refuseUnsaved([path]);
   return toldAfter([path], async () => {
     await removeStaleTempsFor(path);
     const tmp = tempWritePath(path);
@@ -421,6 +478,7 @@ export function putIfChangedUntold(
       const stamp = await stampIfThere(path);
       const before = await readOr(path, opts.ifMissing);
       const after = await edit(before);
+      if (after !== before) await refuseUnsaved([path]);
       if (!sameStampOrAbsent(await stampIfThere(path), stamp)) continue;
       if (after === before) return { wrote: false };
       wrote();
@@ -439,7 +497,7 @@ const stampIfThere = (path: string): Promise<FileStamp | undefined> =>
 const sameStampOrAbsent = (a: FileStamp | undefined, b: FileStamp | undefined): boolean =>
   a === undefined || b === undefined ? a === b : sameStamp(a, b);
 
-/** As `write`, for a file the loader does not read, or a write that tells the loader itself. */
+/** Writes a file of Modbench's own that the loader does not read. */
 export const writeUntold = (path: string, text: string): Promise<void> => writeAtomic(path, text);
 
 /** As `remove`, for a file the loader does not read, or a write that tells the loader itself. */
@@ -461,11 +519,11 @@ export async function undoAll(undos: readonly Undo[], err: unknown): Promise<unk
     try {
       await undo();
     } catch (undoErr) {
-      failures.push(errorMessage(undoErr));
+      failures.push(whyLeftBehind(undoErr));
     }
   }
   if (failures.length === 0) return err;
-  return new Error(`${errorMessage(err)}; not put back: ${failures.join('; ')}`);
+  return new Error(`${whyLeftBehind(err)}; not put back: ${failures.join('; ')}`);
 }
 
 // Moves `file` to `at`, what `at` holds standing aside at `kept`; a failure puts each back and rejects with the first error.

@@ -6,7 +6,7 @@ import { mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { errnoCode } from '../../ports/errno';
-import { exists, get, isRepository, makeTempDir, putIfChangedUntold, readOrAbsent, removeUntold, textByStamp, undoAll, withLock, writeUntold, type Undo } from '../files';
+import { exists, get, isRepository, makeTempDir, putIfChangedUntold, readOrAbsent, refuseUnsaved, removeUntold, textByStamp, undoAll, withLock, writeUntold, type Undo } from '../files';
 import { git, gitFed, gitWritingInto } from '../git';
 import type { FileProblems } from '../../ports/fileProblems';
 import { unfilteredFiles } from '../unfilteredFiles';
@@ -133,6 +133,13 @@ const absentAs = <T>(absent: T) => (err: unknown): T => {
 };
 
 const holdsToken = (text: string): boolean => holdsPathToken(text) || text.includes(ACCOUNT_TOKEN);
+
+// The passes below write one file after another.
+async function refuseUnsavedTokens(instanceRoot: string, files: readonly string[]): Promise<void> {
+  const holding: string[] = [];
+  for (const file of files) if (holdsToken(await get(join(instanceRoot, file)).catch(absentAs('')))) holding.push(join(instanceRoot, file));
+  await refuseUnsaved(holding);
+}
 
 type ScratchGit = ReturnType<typeof gitWritingInto>;
 
@@ -343,6 +350,7 @@ export function mo2PathTokens(context: Mo2Context, gameFolder: () => Promise<Gam
     takeBack.push(await attributesWritten(instanceRoot, covered));
     const files = (await filesGitHolds(instanceRoot, covered)).flatMap(({ file, covered: isCovered }) => (isCovered ? [file] : []));
     covering.push(...files.map((file) => join(instanceRoot, file)));
+    await refuseUnsavedTokens(instanceRoot, files);
     const texts = await machineTextsOf(instanceRoot, covered);
     const accounts = accountTokens(await get(settingsFile(instanceRoot), ''));
     const directory = await programDirectory(context);

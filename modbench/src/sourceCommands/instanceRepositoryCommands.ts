@@ -1,5 +1,5 @@
 import type { CommandResult } from '../coreLib/commandResult';
-import type { InstanceAdapter } from '../instanceAdapter/instanceAdapter';
+import { whyLeftBehind, type InstanceAdapter } from '../instanceAdapter/instanceAdapter';
 import { errorMessage } from '../ports/errorMessage';
 import { refuse } from '../coreLib/refuse';
 import type { HostGit } from '../ports/repository';
@@ -25,15 +25,15 @@ interface InstanceRepositoryCommandsDeps extends Omit<RestoreDeps, 'adapter'> {
 interface TakenBack { readonly what: string; readonly undo: () => Promise<void> }
 
 async function refusalTakenBack(failure: unknown, undone: readonly TakenBack[]): Promise<string> {
-  let refusal = errorMessage(failure);
+  const remains: string[] = [];
   for (const { what, undo } of undone) {
     try {
       await undo();
     } catch (err) {
-      refusal += `; ${what} remains: ${errorMessage(err)}`;
+      remains.push(`${what} remains: ${whyLeftBehind(err)}`);
     }
   }
-  return refusal;
+  return remains.length === 0 ? errorMessage(failure) : [whyLeftBehind(failure), ...remains].join('; ');
 }
 
 /** pathTokensNotWritten: why a path token stays in the working tree. pushRefusalNotWritten: why an adopted repository's

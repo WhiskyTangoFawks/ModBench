@@ -6,7 +6,7 @@ import { newestVersion } from './codecs/versionInfo';
 import { effectiveModId } from './codecs/nexusFileName';
 import { changeOwnedKeysInText, type MetaIni, metaIniOf, MOD_META_FILE_NAME, type OwnedMetaKeys, parseMetaIni, writeMetaIni } from './codecs/metaIni';
 import type { InstallationFileReader } from '../fileContents/installationFileReader';
-import { copyTree, ensureDir, get, ignoreSkippedLink, listDir, makeDir, makeTempDir, remove, rename, sameBytes, withLock, write, writeTrashing } from '../files';
+import { copyTree, ensureDir, get, ignoreSkippedLink, listDir, makeDir, makeTempDir, refuseUnsaved, remove, rename, sameBytes, withLock, write, writeTrashing } from '../files';
 import { trashAll, type MoveToTrash } from '../../ports/trash';
 import { fileInFolder, type InstallPackage, type InstallTarget, InstanceAdapter, type ModFolder } from '../instanceAdapter';
 import { isManifestPath } from '../../repositoriesLib/manifestPath';
@@ -99,17 +99,20 @@ async function everyOther(folder: string, at: string, left: ReadonlySet<string>)
   return others;
 }
 
-// A file the release holds with the same bytes is left as it was, so it costs no copy in the trash.
-const landUpgrade = (mod: string, folder: string, trash: MoveToTrash): Land => async (root) => {
+// A file the release holds with the same bytes is left as it was, so it costs no copy in the trash. `writtenAfter`: what
+// the install writes in the folder once the release landed.
+const landUpgrade = (mod: string, folder: string, writtenAfter: readonly string[], trash: MoveToTrash): Land => async (root) => {
+  const release = (await filesUnder(root)).filter((path) => !isTheMods(path));
+  const held = new Set(await filesUnder(folder));
+  const left = new Set<string>();
+  for (const path of release) {
+    if (held.has(path) && await sameBytes(fileInFolder(folder, path), fileInFolder(root, path))) left.add(path);
+  }
+  const landing = release.filter((path) => !left.has(path));
+  await refuseUnsaved([...landing.map((path) => fileInFolder(folder, path)), ...writtenAfter]);
   try {
-    const release = (await filesUnder(root)).filter((path) => !isTheMods(path));
-    const held = new Set(await filesUnder(folder));
-    const left = new Set<string>();
-    for (const path of release) {
-      if (held.has(path) && await sameBytes(fileInFolder(folder, path), fileInFolder(root, path))) left.add(path);
-    }
     await trashAll(trash, await everyOther(folder, '', left));
-    for (const path of release.filter((one) => !left.has(one))) {
+    for (const path of landing) {
       await ensureDir(dirname(fileInFolder(folder, path)));
       await moveEntry(fileInFolder(root, path), fileInFolder(folder, path));
     }
@@ -200,7 +203,7 @@ export function mo2Landing(
             if (!(await claimHolds(target, claimed.holding))) return { landed: false as const };
             const land = claimed.holding === undefined
               ? landNewMod(context, target.name)
-              : landUpgrade(target.name, claimed.holding.path, trash);
+              : landUpgrade(target.name, claimed.holding.path, installed.kind === 'archive' ? [modMetaFileIn(claimed.holding.path)] : [], trash);
             await land(landing.root, shortName);
             return landing.fomod === undefined ? { landed: true as const } : { landed: true as const, fomod: landing.fomod };
           });

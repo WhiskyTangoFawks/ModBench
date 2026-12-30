@@ -7,6 +7,7 @@ import { withPublisher } from './publisher';
 import { wabbajackPublisher } from './wabbajack/wabbajackPublisher';
 
 export { thisMachine } from './machine';
+export { unsavedAskedOf } from './files';
 
 export const isInstance = isMo2Instance;
 export function adapterForInstance(options: Mo2InstanceOptions & { scriptEnvironmentFileSetting: () => string | undefined }): InstanceAdapter {
@@ -15,6 +16,6 @@ export function adapterForInstance(options: Mo2InstanceOptions & { scriptEnviron
     neverShipped: [defaultFolders(options.instanceRoot).overwrite], enabledMods: enabledModsIn(options.instanceRoot),
   });
   const envFile = scriptEnvironmentFile(options.instanceRoot, options.scriptEnvironmentFileSetting);
-  const adapter = withPublisher(mo2InstanceAdapter(options, publisher.configurationFile), publisher, envFile.path);
+  const adapter = withPublisher(mo2InstanceAdapter(options, publisher.configurationFile), publisher, envFile.path, options.log);
   return { ...adapter, scriptEnvironmentFile: envFile };
 }

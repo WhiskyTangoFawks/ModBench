@@ -20,7 +20,8 @@ export function registerPutLoadOrder(editing: Editing, instance: Pick<Instance, 
     return named.length > 0 ? editing.signalChange(named) : Promise.resolve();
   };
   return vscode.Disposable.from(
-    instance.subscribe(put, { loadOrderSnapshot: true }),
+    // A check of the disk puts it again, so mEdit is handed one it failed to take; an unchanged one is not sent.
+    instance.subscribe(put, { loadOrderSnapshot: true }, () => false),
     instance.subscribe((_value, _sequence, reread) => signalChange(reread)),
     onSettingChange(vscode.workspace.onDidChangeConfiguration, `modbench.${STRINGS_LANGUAGE_SETTING}`, () => { put(instance.value); }),
     vscode.commands.registerCommand('modbench.instance.putLoadOrder', put),

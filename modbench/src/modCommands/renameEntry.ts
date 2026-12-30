@@ -7,7 +7,7 @@ import { change, type RenameEditing, type SymbolOwners } from '../coreLib/change
 import type { ChangeResult } from '../ports/changeResult';
 export type { RenameEditing } from '../coreLib/change';
 import { refuse } from '../coreLib/refuse';
-import { entryNotFound, sameEntry, type EntryRef, type InstanceAdapter, type ModOrderChange } from '../instanceAdapter/instanceAdapter';
+import { entryNotFound, sameEntry, whyLeftBehind, type EntryRef, type InstanceAdapter, type ModOrderChange } from '../instanceAdapter/instanceAdapter';
 import { manifestEntryReferences, sourceModsOf } from '../manifestAdapter/manifestAdapter';
 import { errorMessage } from '../ports/errorMessage';
 import { COMMITTED, NO_FILE_CHANGES, sameName, type EntryOwner } from '../symbolNames/symbolNames';
@@ -36,7 +36,7 @@ async function followed(what: string, write: () => Promise<unknown>): Promise<st
     await write();
     return [];
   } catch (err) {
-    return [`${what}: ${errorMessage(err)}`];
+    return [`${what}: ${whyLeftBehind(err)}`];
   }
 }
 
@@ -58,7 +58,7 @@ async function linesRenamed(
       folderMoved ||= listed;
     } catch (err) {
       if (!folderMoved) return { failed: errorMessage(err) };
-      cannotFollow.push(`profile "${profile}"'s ${adapter.names.modOrderFile}: ${errorMessage(err)}`);
+      cannotFollow.push(`profile "${profile}"'s ${adapter.names.modOrderFile}: ${whyLeftBehind(err)}`);
     }
   }
   return { cannotFollow, listed };

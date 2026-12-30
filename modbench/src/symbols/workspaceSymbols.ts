@@ -4,6 +4,7 @@ import type { Reporter } from '../ports/reporter';
 import { pluginAddressOf, samePluginAddress } from '../wire/pluginAddress';
 import type { RecordCopy } from '../wire/recordCopy';
 import { locateRecord, type RecordLocation, type RecordLocationDeps } from './recordLocation';
+import { shownFormKey } from '../wire/headerFormKey';
 import { recordLabel } from '../wire/recordLabel';
 import { answerOf } from '../wire/readFailed';
 import type { SourceNames } from './sourceNames';
@@ -56,7 +57,7 @@ export function workspaceSymbolsOf<Document extends { getText(): string }>({ cli
     for (const row of searches.flatMap((page) => typeof page === 'string' ? [] : page.items).filter(kept)) {
       const plugin = pluginAddressOf(row);
       const file = plugins.find((each) => samePluginAddress(each, plugin))?.path;
-      if (file === undefined) leftOut.push(`mEdit lists no plugin ${plugin.name} (${plugin.origin}), which holds ${row.formKey}.`);
+      if (file === undefined) leftOut.push(`mEdit lists no plugin ${plugin.name} (${plugin.origin}), which holds ${shownFormKey(row.formKey)}.`);
       else found.push({ formKey: row.formKey, plugin, editorId: row.editorId, pluginFile: file });
     }
     for (const why of leftOut) reporter.shownOnSurface('warning', `${gesture} left out what it could not search or open.`, why);

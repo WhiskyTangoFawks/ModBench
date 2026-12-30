@@ -516,11 +516,11 @@ describe('Find All References on a plugin (symbols.md, The features, story 2)', 
   });
 
   it('lists a copy at each range mEdit placed it, in its own file or its rendered document, and a master at its plugin\'s header (story 10)', async () => {
-    const header: PlacedCopy = { formKey: '000000:Child.esp', plugin: CHILD, document: { kind: 'Rendered', location: 'Header.json' }, ranges: [range(0, 0)] };
+    const header: PlacedCopy = { formKey: 'header:Child.esp', plugin: CHILD, document: { kind: 'Rendered', location: 'Header.json' }, ranges: [range(0, 0)] };
     const npc: PlacedCopy = { formKey: '000800:Child.esp', plugin: CHILD, document: { kind: 'OwnFile', location: '/source/Child Mod/Npc.json' }, ranges: [range(1, 4), range(2, 4)] };
 
     expect(await referencesTo([owning({ references: [{ copy: header, names: { name: 'Base.esm' } }, { copy: npc, names: { name: 'Base.esm' } }], leftOut: [] })]).found).toEqual([
-      new Location(Uri.from({ scheme: 'modbench-rendered', path: '/Child%20Mod/Child.esp/Header.json', query: 'formKey=000000%3AChild.esp&name=Child.esp&origin=Child+Mod' }), new Range(0, 0, 0, 9)),
+      new Location(Uri.from({ scheme: 'modbench-rendered', path: '/Child%20Mod/Child.esp/Header.json', query: 'formKey=header%3AChild.esp&name=Child.esp&origin=Child+Mod' }), new Range(0, 0, 0, 9)),
       new Location(Uri.file('/source/Child Mod/Npc.json'), new Range(1, 4, 1, 13)),
       new Location(Uri.file('/source/Child Mod/Npc.json'), new Range(2, 4, 2, 13)),
     ]);
@@ -609,14 +609,14 @@ describe('completion at a reference field (symbols.md, The features, story 5)', 
       names: mEditNames(() => [{ kind: 'Reference', start: at, end: at + typed.length, value: typed, validFormKeyTypes: ['ARMO', 'WEAP'] }]),
       arrange: (client) => {
         client.setQueryAnswer('getPlugins', [pluginMetadataFixture({ ...recordModA, path: '/mods/ModA/A.esp' }), pluginMetadataFixture({ name: 'B.esp', origin: 'ModB', path: '/mods/ModB/B.esp' })]);
-        client.setQueryAnswer('searchRecords', { items: [copy(RECORD_GUN, 'Gun'), copy(RECORD_GUN, 'Gun', { name: 'B.esp', origin: 'ModB' }), copy('000901:A.esp', null)], total: 30 });
+        client.setQueryAnswer('searchRecords', { items: [copy(RECORD_GUN, 'Gun'), copy(RECORD_GUN, 'Gun', { name: 'B.esp', origin: 'ModB' }), copy('000901:A.esp', null), copy('header:A.esp', null)], total: 30 });
       },
     });
     const asked = () => made.client.calls.filter(({ method }) => method === 'searchRecords' || method === 'getPlugins');
     return { asked, offered: host.complete(RECORD_GUN_FILE, `${field.slice(0, at + typed.length)}|${field.slice(at + typed.length)}`) };
   };
 
-  it('offers each record Go to Symbol in Workspace finds once, by EditorID or FormKey, of the types the field allows, for the text typed so far', async () => {
+  it('offers each record Go to Symbol in Workspace finds once, but no Plugin Header, which no field names, by EditorID or FormKey, of the types the field allows, for the text typed so far', async () => {
     const { asked, offered } = completing('Gu');
 
     expect(await offered).toEqual({
@@ -923,7 +923,7 @@ describe('Go to Symbol in Workspace (symbols.md, The features, story 4)', () => 
     const { reporter, listedFor } = symbols(
       [workspacePlugin(workspaceModA), workspacePlugin(broken, { inLoadOrder: false })], [], {},
       (_query, _types, scope) => (scope === undefined
-        ? Promise.resolve({ items: [summary(WORKSPACE_GUN, workspaceModA, 'RustyGun'), summary(STAND, modB)], total: 2 })
+        ? Promise.resolve({ items: [summary(WORKSPACE_GUN, workspaceModA, 'RustyGun'), summary('header:B.esp', modB)], total: 2 })
         : Promise.reject(new Error('mEdit is down.'))),
     );
 
@@ -931,7 +931,7 @@ describe('Go to Symbol in Workspace (symbols.md, The features, story 4)', () => 
     const message = 'Go to Symbol in Workspace left out what it could not search or open.';
     expect(reporter.shownFailures).toEqual([
       { severity: 'warning', message, detail: 'E.esp (ModE): mEdit is down.' },
-      { severity: 'warning', message, detail: `mEdit lists no plugin B.esp (ModB), which holds ${STAND}.` },
+      { severity: 'warning', message, detail: `mEdit lists no plugin B.esp (ModB), which holds 000000:B.esp.` },
     ]);
   });
 

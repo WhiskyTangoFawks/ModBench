@@ -12,6 +12,7 @@ import type { SourceNames } from './sourceNames';
 import { type Definition, type RecordNamed, type References, type SymbolKind } from './symbolKind';
 import { recordReferencedBy, type RecordReferencedByDeps } from './recordReferencedBy';
 import { workspaceSymbolsOf } from './workspaceSymbols';
+import { headerPluginNameOf, shownFormKey } from '../wire/headerFormKey';
 import { recordLabel } from '../wire/recordLabel';
 import type { PluginAddress } from '../wire/pluginAddress';
 
@@ -26,7 +27,7 @@ interface RecordLanguageDeps {
   failedReads: FailedReadLog;
 }
 
-const noActivePluginHolds = (formKey: string): string => `No active plugin holds ${formKey}.`;
+const noActivePluginHolds = (formKey: string): string => `No active plugin holds ${shownFormKey(formKey)}.`;
 
 /** A record as a symbol: its FormKey in plugin source, and every answer from the active and the compiled plugins mEdit
  *  reads (symbols.md, The symbols, Record). */
@@ -36,7 +37,7 @@ export function recordLanguage({ client, names, reporter, open, failedReads }: R
   /** Its FormKey member in the document it opens as. */
   const definitionOf = async ({ formKey }: RecordNamed): Promise<Definition> => {
     const located = await locateRecord({ client, open }, { formKey }, names.declarationIn)
-      .catch((error: unknown) => ({ refused: `Where ${formKey} is defined could not be read: ${errorMessage(error)}` }));
+      .catch((error: unknown) => ({ refused: `Where ${shownFormKey(formKey)} is defined could not be read: ${errorMessage(error)}` }));
     if (located === undefined) return { refused: noActivePluginHolds(formKey) };
     return 'refused' in located ? located : { at: locationOf(located) };
   };
@@ -65,7 +66,7 @@ export function recordLanguage({ client, names, reporter, open, failedReads }: R
         const { locations, leftOut } = await references(formKey, token);
         return { locations, unread: leftOut };
       } catch (error) {
-        return { refused: `mEdit cannot list what references ${formKey}: ${errorMessage(error)}` };
+        return { refused: `mEdit cannot list what references ${shownFormKey(formKey)}: ${errorMessage(error)}` };
       }
     },
     referencedBy,
@@ -79,7 +80,7 @@ export function recordLanguage({ client, names, reporter, open, failedReads }: R
       const { found: records, isIncomplete } = await workspace.recordsFor(found.typed, search, { types: found.types, eachRecordOnce: true });
       return {
         start: found.start, end: found.end, icon: vscode.CompletionItemKind.Reference, isIncomplete,
-        items: records.map(({ editorId, formKey }) => ({ label: editorId || formKey, detail: formKey, insertText: formKey })),
+        items: records.filter(({ formKey }) => headerPluginNameOf(formKey) === undefined).map(({ editorId, formKey }) => ({ label: editorId || formKey, detail: formKey, insertText: formKey })),
       };
     },
     /** Each copy, in an active or a compiled plugin, of a record whose EditorID or FormKey holds `query`, at its plugin's

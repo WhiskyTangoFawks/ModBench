@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, vi, beforeEach } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile, readdir } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { fakeVscodeModule } from '../../test/support/fakeVscodeWatcher';
@@ -14,6 +14,9 @@ import { settingsNaming } from '../../test/support/instanceOnDisk';
 import { cloneCorpusFixture } from '../../test/support/corpusFixture';
 import { hostGitDisabled, hostGitHolding, hostGitHoldingNone, hostWithoutGit, type HeldRepository } from '../../test/support/hostGitDouble';
 import type { HostGit } from '../../ports/repository';
+import { fileProblemsFake } from '../../test/support/fileProblemsFake';
+import { mo2InstanceHolding } from '../../test/support/instanceOnDisk';
+import { holdingUnsaved } from '../../test/support/unsavedFake';
 
 vi.mock('vscode', () => fakeVscodeModule());
 const spawns = vi.hoisted(() => vi.fn<(file: string, args: string[], options: unknown) => Promise<unknown>>());
@@ -660,10 +663,6 @@ describe('the MO2 adapter\'s repository', () => {
       return path;
     }
 
-    async function sourceModsNumbered(count: number): Promise<void> {
-      for (let i = 0; i < count; i++) await sourceMod(`Mod ${i}`, `https://example.test/${i}.git`);
-    }
-
     const submodulesNamed = (): string[] => (existsSync(join(root, '.gitmodules'))
       ? runGit('config', '-f', '.gitmodules', '--get-regexp', String.raw`^submodule\..*\.url$`).split('\n').filter(Boolean).sort() : []);
 
@@ -683,6 +682,110 @@ describe('the MO2 adapter\'s repository', () => {
       expect(runGit('config', '-f', '.gitmodules', 'submodule.Mod A.path').trim()).toBe('source/Mod A');
       expect(runGit('ls-files', '-s', 'source').trim().split('\n').map((line) => line.slice(0, 6) + line.slice(line.indexOf('\t')))).toEqual(['160000\tsource/Mod A']);
       expect(runGit('ls-files', '.gitmodules')).toBe('.gitmodules\n');
+    });
+
+    describe('while VS Code holds .gitmodules or the ignore list unsaved (ADR-0029)', () => {
+      const texts = (): Promise<string[]> => Promise.all(['.gitmodules', '.gitignore'].map((file) => readFile(join(root, file), 'utf8')));
+
+      it.each(['.gitmodules', '.gitignore'])('writes neither the entry of a new source mod nor its line, and says why, naming %s', async (unsaved) => {
+        const adapter = await instance();
+        runGit('init', '--quiet');
+        await put('.gitmodules', '');
+        await adapter.writeIgnoreList();
+        const before = await texts();
+        await sourceMod('Mod A', 'https://example.test/a.git');
+        holdingUnsaved(join(root, unsaved));
+
+        const { notes } = await everySourceModNamedForItsRepository(adapter);
+
+        expect(notes).toEqual([{ mod: 'Mod A', note: `its entry could not be written: VS Code holds unsaved changes to ${join(root, unsaved)}` }]);
+        expect(await texts()).toEqual(before);
+      });
+
+      it('writes the new remote of a source mod whose line in a held ignore list stays as it is', async () => {
+        const adapter = await instance();
+        runGit('init', '--quiet');
+        await adapter.writeIgnoreList();
+        const source = await sourceMod('Mod A', 'https://example.test/a.git');
+        await everySourceModNamedForItsRepository(adapter);
+        runGit('-C', source, 'remote', 'set-url', 'origin', 'https://example.test/moved.git');
+        holdingUnsaved(join(root, '.gitignore'));
+
+        const { notes } = await everySourceModNamedForItsRepository(adapter);
+
+        expect([notes, runGit('config', '-f', '.gitmodules', 'submodule.Mod A.url').trim()]).toEqual([[], 'https://example.test/moved.git']);
+      });
+
+      it('names the source folder lines as what it could not write beside an entry it wrote', async () => {
+        const adapter = await instance();
+        runGit('init', '--quiet');
+        await adapter.writeIgnoreList();
+        const source = await sourceMod('Mod A', 'https://example.test/a.git');
+        await everySourceModNamedForItsRepository(adapter);
+        runGit('-C', source, 'remote', 'set-url', 'origin', 'https://example.test/moved.git');
+        await put('source/Plain/build.json');
+        const list = join(root, '.gitignore');
+        holdingUnsaved(list);
+
+        expect(await everySourceModNamedForItsRepository(adapter)).toEqual({
+          notes: [], written: ['Mod A'], other: [`the lines of its source folders could not be written: VS Code holds unsaved changes to ${list}`],
+        });
+      });
+
+      it('removes no entry of a source mod that is gone, nor its line, and says why', async () => {
+        const adapter = await instance();
+        runGit('init', '--quiet');
+        await adapter.writeIgnoreList();
+        await sourceMod('Mod A', 'https://example.test/a.git');
+        await everySourceModNamedForItsRepository(adapter);
+        const before = await texts();
+        await rm(join(root, 'source', 'Mod A'), { recursive: true });
+        holdingUnsaved(join(root, '.gitmodules'));
+
+        const { other } = await adapter.writeSubmodules('every', new Map());
+
+        expect([other, await texts()]).toEqual([[`the entry of source/Mod A could not be removed from ${join(root, '.gitmodules')}: VS Code holds unsaved changes to ${join(root, '.gitmodules')}`], before]);
+      });
+
+      it.each<[string, (release: () => void) => unknown]>([
+        ['VS Code lets it go', (release) => { release(); }],
+        ['the source folder whose line it lacks is gone', () => rm(join(root, 'source', 'New'), { recursive: true })],
+      ])('shows a line it could not write as a problem on the ignore list, until a reading once %s', async (_when, change) => {
+        const fileProblems = fileProblemsFake();
+        const { root: held, adapter } = mo2InstanceHolding({}, { fileProblems });
+        root = held;
+        runGit('init', '--quiet');
+        await adapter.writeIgnoreList();
+        await adapter.reading();
+        await put('source/New/build.json');
+        const list = join(root, '.gitignore');
+        const { release } = holdingUnsaved(list);
+        await adapter.reading();
+        const whileHeld = fileProblems.held.get(list)?.length;
+
+        await change(release);
+        await adapter.reading();
+
+        expect([whileHeld, fileProblems.held.get(list)]).toEqual([1, undefined]);
+      });
+
+      it('names no folder that moved by its new name, in it or in the ignore list', async () => {
+        const adapter = await instance();
+        runGit('init', '--quiet');
+        await adapter.writeIgnoreList();
+        await sourceMod('Mod A', 'https://example.test/a.git');
+        await everySourceModNamedForItsRepository(adapter);
+        const held = join(root, 'mods', 'Held');
+        await adapter.writeHeldWholeLines([held], true);
+        const before = await texts();
+        holdingUnsaved(join(root, '.gitmodules'));
+
+        await expect(adapter.followFoldersInRepository([
+          { from: held, to: join(root, 'mods', 'Renamed') }, { from: join(root, 'source', 'Mod A'), to: join(root, 'source', 'Renamed') },
+        ])).rejects.toThrow('VS Code holds unsaved changes to');
+
+        expect(await texts()).toEqual(before);
+      });
     });
 
     it('names a moved source folder\'s entry for its new folder, with all it held', async () => {
@@ -789,25 +892,26 @@ describe('the MO2 adapter\'s repository', () => {
       expect(ignoreList.split('\n')).toEqual(expect.arrayContaining(['!/source/Kept']) as unknown);
     });
 
-    it('reads three source mods\' repositories in as many git runs as one, when each is as the last call left it', async () => {
-      const runsReading = async (count: number): Promise<number> => {
-        const adapter = await instance();
-        runGit('init', '--quiet');
-        await adapter.writeIgnoreList();
-        await sourceModsNumbered(count);
+    it('reads two source mods\' repositories in as many git runs as one, when each is as the last call left it', async () => {
+      const adapter = await instance();
+      runGit('init', '--quiet');
+      const runsReading = async (...mods: string[]): Promise<number> => {
+        await put('.gitmodules', mods.map((mod) => `[submodule "${mod}"]\n\tpath = source/${mod}\n\turl = https://example.test/a.git\n\tbranch = main\n`).join(''));
+        await put('.gitignore', `${WHITELIST}# Source folders in this repository\n${mods.map((mod) => `!/source/${mod}\n`).join('')}# End of source folders in this repository\n`);
         const sourceMods = await adapter.sourceModFolders();
-        await adapter.writeSubmodules('every', sourceMods);
         vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + HOUR_MS });
         spawns.mockClear();
-        const report = await adapter.writeSubmodules('every', sourceMods);
-        const runs = gitRuns().length;
-        vi.useRealTimers();
-        expect([report, submodulesNamed().length]).toEqual([{ notes: [], other: [], written: [] }, count]);
-        await rm(root, { recursive: true, force: true });
-        return runs;
+        const report = await adapter.writeSubmodules('every', sourceMods).finally(() => vi.useRealTimers());
+        expect([[...sourceMods.keys()], report]).toEqual([mods, { notes: [], other: [], written: [] }]);
+        return gitRuns().length;
       };
+      const modA = await sourceMod('Mod A', 'https://example.test/a.git');
+      const modB = join(root, 'source', 'Mod B');
+      await cp(modA, modB, { recursive: true });
 
-      expect(await runsReading(3)).toBe(await runsReading(1));
+      const runsForTwo = await runsReading('Mod A', 'Mod B');
+      await rm(modB, { recursive: true });
+      expect(runsForTwo, 'two are read first, as what a reading keeps of a source mod would hide its git run from the next').toBe(await runsReading('Mod A'));
     });
 
     onPosix.it('(a folder name holds a backslash only on POSIX) reads the remote of a source mod whose folder name holds a backslash and a quote', async () => {

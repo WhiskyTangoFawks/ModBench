@@ -785,7 +785,7 @@ public sealed class PluginNameReferencesTests
 
         Assert.Contains(copies, c => c.FormKey == fx.SharedNpcFk && PluginAddress.Comparer.Equals(c.Plugin, AlphaKey));
         Assert.Contains(copies, c => c.FormKey == fx.SharedNpcFk && PluginAddress.Comparer.Equals(c.Plugin, BetaKey));
-        Assert.Contains(copies, c => c.FormKey == "000000:Beta.esp" && PluginAddress.Comparer.Equals(c.Plugin, BetaKey));
+        Assert.Contains(copies, c => c.FormKey == "header:Beta.esp" && PluginAddress.Comparer.Equals(c.Plugin, BetaKey));
     }
 
     [Fact]
@@ -841,7 +841,7 @@ public sealed class PluginNameReferencesTests
 
         var placed = fx.Index.Queries.GetPlacedPluginNameReferences("Alpha.esp").Value();
 
-        var header = Assert.Single(placed.Copies, c => c.FormKey == "000000:Beta.esp");
+        var header = Assert.Single(placed.Copies, c => c.FormKey == "header:Beta.esp");
         Assert.Equal(new SourceRange(new(0, 0), new(0, 0)), Assert.Single(header.Ranges));
         Assert.Empty(placed.LeftOut);
     }

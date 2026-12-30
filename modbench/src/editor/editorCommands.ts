@@ -1,3 +1,4 @@
+import { shownFormKey } from '../wire/headerFormKey';
 import * as vscode from 'vscode';
 import type { MEditClient } from '../client';
 import type { FailedReadLog } from '../ports/failedReadLog';
@@ -189,14 +190,14 @@ async function openRecords(
   }
 }
 
-const noActivePluginHolds = (formKey: string) => ({ refused: `No active plugin holds ${formKey}.` });
+const noActivePluginHolds = (formKey: string) => ({ refused: `No active plugin holds ${shownFormKey(formKey)}.` });
 
 // The owner picked of several, or undefined when the pick is dismissed.
 type ChooseOwner = (formKey: string, several: OwnerRefused) => Promise<PluginAddress | { refused: string } | undefined>;
 
 const pickOwner: ChooseOwner = async (formKey, { owners }) => (await vscode.window.showQuickPick(
   owners.map((owner) => ({ label: owner.name, description: owner.origin, owner })),
-  { placeHolder: `Open ${formKey} from…` }))?.owner;
+  { placeHolder: `Open ${shownFormKey(formKey)} from…` }))?.owner;
 
 const refuseSeveralOwners: ChooseOwner = (_, several) => Promise.resolve(several);
 

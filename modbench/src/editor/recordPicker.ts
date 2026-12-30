@@ -34,7 +34,7 @@ function normalizeFormKeyQuery(query: string): string {
 // `.value` does not fire onDidChangeValue, so the seed is searched explicitly. A stale in-flight
 // search is dropped by a sequence guard.
 export async function pickRecord(
-  deps: RecordPickerDeps, seed: string, validTypes: string[],
+  deps: RecordPickerDeps, seed: string, validTypes: string[], offered: (formKey: string) => boolean = () => true,
 ): Promise<string | null> {
   const quickPick = vscode.window.createQuickPick<PickItem>();
   quickPick.placeholder = 'Search EditorID, FormID or FormKey…';
@@ -51,7 +51,7 @@ export async function pickRecord(
     try {
       const { items, total } = answerOf(await deps.meditClient.searchRecords(normalizeFormKeyQuery(query), validTypes));
       if (mySeq !== seq) return;
-      const qpItems = items.map(toPickItem);
+      const qpItems = items.filter(({ formKey }) => offered(formKey)).map(toPickItem);
       show(qpItems);
       if (items.length < total) {
         deps.reporter.shownOnSurface('warning', `The record picker lists ${items.length} of the ${total} copies of records that match "${query}".`,

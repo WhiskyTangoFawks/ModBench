@@ -877,6 +877,16 @@ describe('a gesture the agent runs', () => {
     return isRecord(mod) ? mod.enabled : undefined;
   };
 
+  const holdModlistUnsaved = async (): Promise<void> => {
+    const document = await vscode.workspace.openTextDocument(modlistPath);
+    await vscode.window.showTextDocument(document);
+    await waitFor('VS Code to take an edit of the mod order, as it does once it is not reading the file again', async () => {
+      const edit = new vscode.WorkspaceEdit();
+      if (!document.isDirty) edit.insert(document.uri, new vscode.Position(0, 0), '# mine\r\n');
+      return await vscode.workspace.applyEdit(edit) && document.isDirty;
+    });
+  };
+
   before(async () => {
     original = readFileSync(modlistPath, 'utf8');
     await agent.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${AGENT_PORT}/mcp`)));
@@ -897,6 +907,37 @@ describe('a gesture the agent runs', () => {
     assert.strictEqual(answer.isError, false, answer.text);
     assert.strictEqual(await agentModEnabled(), true);
     assert.ok(readFileSync(modlistPath, 'utf8').includes('+Agent Mod'));
+  });
+
+  it('is refused, naming the file, while VS Code holds the mod order unsaved, and lands once it is reverted (ADR-0029)', async () => {
+    writeFileSync(modlistPath, '+Agent Mod\r\n');
+    await waitFor('the agent to read the mod enabled', async () => (await agentModEnabled()) === true);
+    await holdModlistUnsaved();
+
+    const refused = await callTool('mod_disable', { argument: [{ name: 'Agent Mod' }] });
+    const held = readFileSync(modlistPath, 'utf8');
+    await vscode.commands.executeCommand('workbench.action.files.revert');
+    const landed = await callTool('mod_disable', { argument: [{ name: 'Agent Mod' }] });
+
+    assert.match(refused.text, /Nothing was written: VS Code holds unsaved changes to .*modlist\.txt\. Save or revert them first\./);
+    assert.deepStrictEqual([refused.isError, held], [true, '+Agent Mod\r\n']);
+    assert.deepStrictEqual([landed.isError, readFileSync(modlistPath, 'utf8')], [false, '-Agent Mod\r\n']);
+  });
+
+  it('gives a new mod folder its line once the mod order VS Code holds unsaved is reverted, though the file on disk stays as it was (ADR-0029)', async () => {
+    const newDir = path.join(root, 'mods', 'Made While Held');
+    writeFileSync(modlistPath, '+Agent Mod\r\n');
+    await holdModlistUnsaved();
+    try {
+      mkdirSync(newDir);
+      await waitFor('mod sync to be refused', async () => (await standingOf('list_mods')).join().includes('Nothing was written: VS Code holds unsaved changes'));
+
+      await vscode.commands.executeCommand('workbench.action.files.revert');
+
+      await waitFor('mod sync to list the new mod', () => readFileSync(modlistPath, 'utf8').includes('Made While Held'));
+    } finally {
+      rmSync(newDir, { recursive: true, force: true });
+    }
   });
 
   it('renames a plugin with no plugin source, mEdit answering no source changes', async () => {

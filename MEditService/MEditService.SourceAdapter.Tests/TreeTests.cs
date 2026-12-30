@@ -72,9 +72,9 @@ public sealed class PluginTreeFilesMadeTests
         var exterior = new Cell(mod) { EditorID = "MadeExterior", Grid = new CellGrid { Point = new P2Int(9, -1) } };
         var exteriorRef = new PlacedObject(mod) { EditorID = "MadeExteriorRef" };
         exterior.Temporary.Add(exteriorRef);
-        var subBlock = new WorldspaceSubBlock { BlockNumberX = 1, BlockNumberY = -1 };
+        var subBlock = new WorldspaceSubBlock { BlockNumberX = 1, BlockNumberY = -1, GroupType = GroupTypeEnum.ExteriorCellSubBlock };
         subBlock.Items.Add(exterior);
-        var block = new WorldspaceBlock { BlockNumberX = 0, BlockNumberY = -1 };
+        var block = new WorldspaceBlock { BlockNumberX = 0, BlockNumberY = -1, GroupType = GroupTypeEnum.ExteriorCellBlock };
         block.Items.Add(subBlock);
         world.SubCells.Add(block);
         var topCell = new Cell(mod) { EditorID = "MadeTopCell" };

@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import { copyFile, rename } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
-import { ensureDir, exists, makeTempDir, realPathIfThere, remove, removeUntold, withLock } from '../files';
+import { ensureDir, exists, makeTempDir, realPathIfThere, refuseUnsaved, remove, removeUntold, withLock } from '../files';
 import { ownTempPrefix } from '../../repositoriesLib/wholeWrites';
 import type { InstanceAdapter, PackageFile } from '../instanceAdapter';
 import { EXTRACTION_PREFIX } from './hashIndex';
@@ -74,6 +74,7 @@ export function packageFilesWriter(scratch: string, reader: InstallationFileRead
             }
           });
         }
+        await refuseUnsaved(copies.map(({ to }) => to));
         const replaced: string[] = [];
         for (const { to } of copies) if (await exists(to)) replaced.push(to);
         const stayed = await trash(replaced);
