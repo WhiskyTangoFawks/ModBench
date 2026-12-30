@@ -101,10 +101,8 @@ async function lookedAtAgain(): Promise<void> {
   if (refusedOver.size === 0) return;
   const asked = [...refusedOver];
   const held = await heldUnsaved(asked);
-  const letGo = asked.filter((path) => !held.includes(path));
-  if (letGo.length === 0) return;
-  for (const path of letGo) refusedOver.delete(path);
-  for (const listener of [...onLetGo]) listener();
+  const letGo = asked.filter((path) => !held.includes(path) && refusedOver.delete(path));
+  if (letGo.length > 0) for (const listener of [...onLetGo]) listener();
 }
 
 /** Hands every write what VS Code holds unsaved; the composition root calls it once, and what it answers whenever that may
