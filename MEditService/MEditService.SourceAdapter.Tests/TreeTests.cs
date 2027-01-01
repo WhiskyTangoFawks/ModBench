@@ -39,8 +39,10 @@ public sealed class PluginTreeFilesMadeTests
             ContainerDocumentEdits.WithoutChildren(RecordTextCodec.SerializeToText(record, GameRelease.Fallout4), GameRelease.Fallout4, Types.RecordTypeOf(record)),
             container, worldspace);
 
-    private static DocumentContainment In(IMajorRecordGetter container, string slot) =>
-        new(container.FormKey.ToString(), Types.RecordTypeOf(container), slot);
+    private static DocumentContainment In(IMajorRecordGetter container, string slot, string pluginAsWritten = PluginName) =>
+        new(KeyIn(container, pluginAsWritten), Types.RecordTypeOf(container), slot);
+
+    private static string KeyIn(IMajorRecordGetter record, string pluginAsWritten) => $"{record.FormKey.ID:X6}:{pluginAsWritten}";
 
     private static async Task<IReadOnlyList<TreeFile>> DoorTreeOf(Fallout4Mod mod)
     {
@@ -63,8 +65,10 @@ public sealed class PluginTreeFilesMadeTests
         mod.Cells.Records.Add(block);
     }
 
-    [Fact]
-    public async Task RecordsGivenWithTheirContainers_LandWhereTheWholeModDoorWritesTheModHoldingThem()
+    [Theory]
+    [InlineData(PluginName)]
+    [InlineData("mADE.ESP")]
+    public async Task RecordsGivenWithTheirContainers_InAnyLetterCase_LandWhereTheWholeModDoorWritesTheModHoldingThem(string pluginAsWritten)
     {
         var mod = new Fallout4Mod(MadeKey, Fallout4Release.Fallout4);
         var npc = mod.Npcs.AddNew("MadeNpc");
@@ -95,15 +99,15 @@ public sealed class PluginTreeFilesMadeTests
             PluginName, HeaderOf(mod),
             [
                 OwnFieldsOf(npc),
-                OwnFieldsOf(interiorRef, In(interior, nameof(Cell.Persistent))),
+                OwnFieldsOf(interiorRef, In(interior, nameof(Cell.Persistent), pluginAsWritten)),
                 OwnFieldsOf(interior),
-                OwnFieldsOf(exteriorRef, In(exterior, nameof(Cell.Temporary))),
-                OwnFieldsOf(exterior, worldspace: world.FormKey.ToString()),
-                OwnFieldsOf(persistentRef, In(topCell, nameof(Cell.Persistent))),
-                OwnFieldsOf(topCell, In(world, PlacedCell.WorldspacePersistentCellMember)),
+                OwnFieldsOf(exteriorRef, In(exterior, nameof(Cell.Temporary), pluginAsWritten)),
+                OwnFieldsOf(exterior, worldspace: KeyIn(world, pluginAsWritten)),
+                OwnFieldsOf(persistentRef, In(topCell, nameof(Cell.Persistent), pluginAsWritten)),
+                OwnFieldsOf(topCell, In(world, PlacedCell.WorldspacePersistentCellMember, pluginAsWritten)),
                 OwnFieldsOf(world),
-                OwnFieldsOf(response, In(topic, nameof(DialogTopic.Responses))),
-                OwnFieldsOf(topic, In(quest, nameof(Quest.DialogTopics))),
+                OwnFieldsOf(response, In(topic, nameof(DialogTopic.Responses), pluginAsWritten)),
+                OwnFieldsOf(topic, In(quest, nameof(Quest.DialogTopics), pluginAsWritten)),
                 OwnFieldsOf(quest),
             ],
             GameRelease.Fallout4).Value();
