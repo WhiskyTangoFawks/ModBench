@@ -10,9 +10,10 @@ The developer releases. A release is a version commit on main, an annotated tag 
 4. Make README.md's Status true for this release: what works today, and what is planned. Grep `docs/` for a command or a format a breaking change renamed.
 5. Commit the two files and the docs as `Modbench X.Y.Z: the version, and a README that says what X.Y.Z does`.
 6. Package on Linux, from `modbench/`: `slot-run.sh npm run package`. It builds both targets. A zip written on Windows has no execute bit, so the Linux `.vsix` never comes from Windows.
-7. In `modbench/`, `sha256sum *.vsix > SHA256SUMS`. The `.vsix` files are gitignored.
+7. In `modbench/`, `sha256sum *-X.Y.Z.vsix > SHA256SUMS`. The `.vsix` files are gitignored, so an earlier release's may sit beside them.
 8. Tag the version commit: `git tag -a vX.Y.Z -m "Modbench X.Y.Z (beta)"`. Push main and the tag.
-9. Publish: `gh release create vX.Y.Z --prerelease --title "Modbench X.Y.Z (beta)" --notes-file <notes> modbench/*.vsix modbench/SHA256SUMS`.
+9. Publish: `gh release create vX.Y.Z --prerelease --title "Modbench X.Y.Z (beta)" --notes-file <notes> modbench/*-X.Y.Z.vsix modbench/SHA256SUMS`.
+10. Publishing runs `.github/workflows/publish-to-nexus.yml`, which uploads each `.vsix` to Nexus. Watch it: `gh run list --workflow publish-to-nexus.yml`.
 
 Tagging, pushing and publishing are outward-facing: an agent does them only when the developer says so.
 
