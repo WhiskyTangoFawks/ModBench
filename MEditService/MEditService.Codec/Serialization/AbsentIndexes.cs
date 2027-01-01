@@ -4,8 +4,8 @@ using Mutagen.Bethesda.Plugins.Records;
 
 namespace MEditService.Codec.Serialization;
 
-/// <summary>Mutagen's serializer writes an alias or package-data index of 0 as nothing and reads nothing
-/// as no index, which the serializer then cannot write. A read fills that index back in as 0.</summary>
+/// <summary>Modbench 0.5.0 left out an alias or package-data index of 0, under the Spriggit version this one
+/// reads. The serializer reads that as no index, which it cannot write, so a read fills it in.</summary>
 public static class AbsentIndexes
 {
     private static readonly RecordGraph FormLinksOrIndexes = new(type => FormLinkOrIndexInterface(type) is not null);

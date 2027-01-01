@@ -1,8 +1,10 @@
+using System.Text.Json.Nodes;
 using MEditService.Codec.Serialization;
 using MEditService.TestSupport;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
+using Mutagen.Bethesda.Serialization.Utility;
 using Noggog.WorkEngine;
 using SkyrimRecords = Mutagen.Bethesda.Skyrim;
 
@@ -35,6 +37,37 @@ public sealed class AliasIndexRoundTripTests
 
         var data = (SkyrimRecords.IGetDistanceConditionDataGetter)read.ConstructibleObjects.Single().Conditions.Single().Data;
         Assert.Equal(index, data.Target.Index);
+    }
+
+    [Fact]
+    public void AnAliasIndexOfZero_IsInTheText_AsSpriggitWritesIt_AndTextThatLeavesItOut_AsModbench050Did_ReadsAsIt()
+    {
+        var text = RecordTextCodec.SerializeToText(RecipeWithAnAliasCondition(0), GameRelease.SkyrimSE);
+        var without = JsonNode.Parse(text).Require();
+        var data = without["Conditions"].Require()[0].Require()["Data"].Require().AsObject();
+
+        Assert.Equal("0", data["Target"].Require().ToJsonString());
+        data.Remove("Target");
+        Assert.Equal(text, RecordTextCodec.RoundTrip(without.ToJsonString(), GameRelease.SkyrimSE, "cobj"));
+    }
+}
+
+public sealed class DocumentFileNamesTests
+{
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Short")]
+    [InlineData("aaaaaaaaaaaaaaa", 15)]
+    [InlineData("é", 300)]
+    [InlineData("🙂", 100)]
+    public void ARecordsFileAndDirectory_AreNamedAsTheWholeModSerializerNamesThem(string? part, int times = 1)
+    {
+        var editorId = part is null ? null : string.Concat(Enumerable.Repeat(part, times));
+        var npc = new Npc(new FormKey(ModKey.FromFileName("Names.esp"), 0x800), Fallout4Release.Fallout4) { EditorID = editorId };
+
+        Assert.Equal(
+            (SerializationHelper.RecordFileNameProvider(npc, ".json", number: null), SerializationHelper.RecordNameProvider(npc, number: null)),
+            (DocumentFileNames.Of(npc.FormKey, editorId, isDirectory: false), DocumentFileNames.Of(npc.FormKey, editorId, isDirectory: true)));
     }
 }
 

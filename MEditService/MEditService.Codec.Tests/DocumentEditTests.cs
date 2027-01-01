@@ -841,11 +841,11 @@ public sealed class FunctionLeafConditionDocumentTests
     [Theory]
     [InlineData("UseAliases")]
     [InlineData("UsePackageData")]
-    public void SettingWhatAFormParameterNames_EmptiesItsLink(string flag)
+    public void SettingWhatAFormParameterNames_MakesItsLinkTheIndexZero(string flag)
     {
         var data = PatchedData(1, flag, "true");
 
-        Assert.False(data.ContainsKey("Target"));
+        Assert.Equal("0", data["Target"].Require().ToJsonString());
         Assert.True(data[flag].Require().GetValue<bool>());
     }
 
