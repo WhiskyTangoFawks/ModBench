@@ -116,6 +116,8 @@ Report a problem as a [GitHub issue](https://github.com/WhiskyTangoFawks/ModBenc
 
 ## Built on
 
+[![Powered by Mutagen](https://raw.githubusercontent.com/Mutagen-Modding/Mutagen/dev/branding/powered-by-mutagen-200.png)](https://github.com/Mutagen-Modding/Mutagen)
+
 Modbench stands on [Mutagen](https://github.com/Mutagen-Modding/Mutagen) (plugin parsing and writing), [DuckDB](https://duckdb.org/) (the record index), and 20+ years of [xEdit](https://github.com/TES5Edit/TES5Edit) UX refinement, and it manages [Mod Organizer 2](https://github.com/ModOrganizer2/modorganizer) instances in their own format.
 
 Licensed under the GPL — see [LICENSE](LICENSE).
