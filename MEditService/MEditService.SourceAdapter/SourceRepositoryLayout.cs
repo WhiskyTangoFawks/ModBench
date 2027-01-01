@@ -327,12 +327,7 @@ internal sealed class SourceRepositoryLayout(string sourceFolder, GameRelease re
         string.Create(CultureInfo.InvariantCulture, $"{x ?? 0}, {y ?? 0}");
 
     // "[<EditorID> - ]<hex6>_<originModKey>", ".json" on a flat file only.
-    internal static string LeafNameFor(FormKey formKey, string? editorId, bool isDirectory)
-    {
-        var extension = isDirectory ? string.Empty : JsonSuffix;
-        var filesafe = FilesafeFormKey(formKey);
-        return string.IsNullOrEmpty(editorId) ? $"{filesafe}{extension}" : $"{editorId} - {filesafe}{extension}";
-    }
+    internal static string LeafNameFor(FormKey formKey, string? editorId, bool isDirectory) => DocumentFileNames.Of(formKey, editorId, isDirectory);
 
     internal static string FileNameFor(FormKey formKey, string? editorId) => LeafNameFor(formKey, editorId, isDirectory: false);
 

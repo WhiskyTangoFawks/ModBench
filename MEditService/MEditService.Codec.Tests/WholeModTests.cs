@@ -4,6 +4,7 @@ using MEditService.TestSupport;
 using Mutagen.Bethesda;
 using Mutagen.Bethesda.Fallout4;
 using Mutagen.Bethesda.Plugins;
+using Mutagen.Bethesda.Serialization.Utility;
 using Noggog.WorkEngine;
 using SkyrimRecords = Mutagen.Bethesda.Skyrim;
 
@@ -48,6 +49,25 @@ public sealed class AliasIndexRoundTripTests
         Assert.Equal("0", data["Target"].Require().ToJsonString());
         data.Remove("Target");
         Assert.Equal(text, RecordTextCodec.RoundTrip(without.ToJsonString(), GameRelease.SkyrimSE, "cobj"));
+    }
+}
+
+public sealed class DocumentFileNamesTests
+{
+    [Theory]
+    [InlineData(null)]
+    [InlineData("Short")]
+    [InlineData("aaaaaaaaaaaaaaa", 15)]
+    [InlineData("é", 300)]
+    [InlineData("🙂", 100)]
+    public void ARecordsFileAndDirectory_AreNamedAsTheWholeModSerializerNamesThem(string? part, int times = 1)
+    {
+        var editorId = part is null ? null : string.Concat(Enumerable.Repeat(part, times));
+        var npc = new Npc(new FormKey(ModKey.FromFileName("Names.esp"), 0x800), Fallout4Release.Fallout4) { EditorID = editorId };
+
+        Assert.Equal(
+            (SerializationHelper.RecordFileNameProvider(npc, ".json", number: null), SerializationHelper.RecordNameProvider(npc, number: null)),
+            (DocumentFileNames.Of(npc.FormKey, editorId, isDirectory: false), DocumentFileNames.Of(npc.FormKey, editorId, isDirectory: true)));
     }
 }
 

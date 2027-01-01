@@ -341,18 +341,15 @@ public sealed class FlatRecordChangesTests : SourceModOfAFlatRecord
     }
 
     [Fact]
-    public void AnEditorIdTooLongForAFileName_IsRefusedBeforeAnyWrite_NamingTheRecordAndWhy()
+    public void AnEditorIdTooLongForAFileName_NamesItsFileCutShort_AsSpriggitNamesIt_AndReadsBackWhole()
     {
         var repository = Opened();
-        string[] before = [.. NpcFileNames()];
         var longId = new string('A', 300);
 
-        var refused = repository.Put(Plugin, new SourceDocument(NpcFormKey, "npc_", longId, WithEditorId(longId))).Failed();
+        repository.Put(Plugin, new SourceDocument(NpcFormKey, "npc_", longId, WithEditorId(longId))).Wrote();
 
-        Assert.Equal(
-            $"{NpcFormKey} cannot be written: its EditorID {longId} makes a file name of 326 bytes, and a file name holds at most 255.",
-            refused.Reason);
-        Assert.Equal(before, NpcFileNames());
+        Assert.Equal([$"{new string('A', 227)} - 000800_{PluginName}.json"], NpcFileNames());
+        Assert.Equal(WithEditorId(longId), repository.RecordOf(Plugin, new RecordIdentity(NpcFormKey, "npc_", longId)).Value()?.Body);
     }
 
     private const string CellKey = "000A00:Fixture.esp";
