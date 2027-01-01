@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using MEditService.Codec.Serialization;
 using MEditService.TestSupport;
 using Mutagen.Bethesda;
@@ -35,6 +36,18 @@ public sealed class AliasIndexRoundTripTests
 
         var data = (SkyrimRecords.IGetDistanceConditionDataGetter)read.ConstructibleObjects.Single().Conditions.Single().Data;
         Assert.Equal(index, data.Target.Index);
+    }
+
+    [Fact]
+    public void AnAliasIndexOfZero_IsInTheText_AsSpriggitWritesIt_AndTextThatLeavesItOut_AsModbench050Did_ReadsAsIt()
+    {
+        var text = RecordTextCodec.SerializeToText(RecipeWithAnAliasCondition(0), GameRelease.SkyrimSE);
+        var without = JsonNode.Parse(text).Require();
+        var data = without["Conditions"].Require()[0].Require()["Data"].Require().AsObject();
+
+        Assert.Equal("0", data["Target"].Require().ToJsonString());
+        data.Remove("Target");
+        Assert.Equal(text, RecordTextCodec.RoundTrip(without.ToJsonString(), GameRelease.SkyrimSE, "cobj"));
     }
 }
 

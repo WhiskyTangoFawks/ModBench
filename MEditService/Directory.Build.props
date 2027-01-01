@@ -18,7 +18,7 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <PredefinedCulturesOnly>false</PredefinedCulturesOnly>
     <MutagenVersion>0.55.0</MutagenVersion>
-    <SerializationVersion>1.38.6</SerializationVersion>
+    <SerializationVersion>1.39.0</SerializationVersion>
   </PropertyGroup>
 
   <!-- A bare dotnet test runs the tests of a branch (spec/architecture/tests.md), and Windows leaves out the POSIX-only
@@ -76,12 +76,11 @@
     </ItemGroup>
   </Target>
 
-  <!-- The version is the Spriggit release Modbench anticipates: the next after the submodule's pinned commit, built on
-       Modbench's Mutagen (ADR-0030). Spriggit fails loudly on it until that release is published. The commit and the
-       Mutagen it assumes are recorded so that a test fails when the submodule or the Mutagen moves, and the version is
-       chosen again. -->
+  <!-- The version is the Spriggit release of the submodule's pinned commit, or the next after it that Modbench
+       anticipates, built on Modbench's Mutagen (ADR-0030). The commit and the Mutagen it assumes are recorded so that
+       a test fails when the submodule or the Mutagen moves, and the version is chosen again. -->
   <PropertyGroup>
-    <SpriggitPinnedCommit>3a5adb8d56ce27b9c582b88efa4e240f62e07902</SpriggitPinnedCommit>
+    <SpriggitPinnedCommit>45954dfc4246efd8d2625474d64dde2f7a771606</SpriggitPinnedCommit>
     <SpriggitMutagenVersion>0.55.0</SpriggitMutagenVersion>
     <SpriggitVersion>0.42.0</SpriggitVersion>
   </PropertyGroup>
