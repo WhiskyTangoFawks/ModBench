@@ -1,5 +1,6 @@
 using System.IO.Enumeration;
 using System.Text;
+using MEditService.Codec.Schema;
 using MEditService.Codec.Serialization;
 using MEditService.LoadOrder;
 using Mutagen.Bethesda;
@@ -30,7 +31,7 @@ internal sealed class MadeTree : ISourceFiles
         var plugin = new PluginAddress(pluginFileName, string.Empty);
         var types = RecordTypes.For(release);
 
-        var byKey = records.ToDictionary(record => record.Identity.FormKey, StringComparer.Ordinal);
+        var byKey = records.ToDictionary(record => record.Identity.FormKey, FormKeyComparer.Instance);
         int DepthOf(MadeRecord record)
         {
             var depth = 0;
@@ -38,7 +39,7 @@ internal sealed class MadeTree : ISourceFiles
             return depth;
         }
 
-        var texts = byKey.ToDictionary(held => held.Key, held => held.Value.Text, StringComparer.Ordinal);
+        var texts = byKey.ToDictionary(held => held.Key, held => held.Value.Text, FormKeyComparer.Instance);
         bool Embedded(MadeRecord record) => record.Container is { } held && types.IsEmbeddedSlot(held.ParentRecordType, held.SlotName);
         foreach (var child in records.Where(Embedded).OrderByDescending(DepthOf))
         {
@@ -46,7 +47,7 @@ internal sealed class MadeTree : ISourceFiles
             texts[held.ParentFormKey] = Appended(texts[held.ParentFormKey], held, child, texts[child.Identity.FormKey], release);
         }
 
-        var placed = new Dictionary<string, string>(StringComparer.Ordinal);
+        var placed = new Dictionary<string, string>(FormKeyComparer.Instance);
         var placing = 0;
         foreach (var record in records.Where(record => !Embedded(record)).OrderBy(DepthOf))
         {
