@@ -9,8 +9,6 @@ public static class DocumentFileNames
     /// <summary>A container's document, and the header's document at the plugin tree's root.</summary>
     public const string Root = "RecordData.json";
 
-    private const string Extension = ".json";
-
     // The serializer cuts an EditorID so that its file's name fits a file system, and so does the hash file it can
     // write beside it, whose extension is longer.
     private const int MostBytes = 255;
@@ -19,7 +17,7 @@ public static class DocumentFileNames
     /// <summary>The name the serializer gives a record's file, or its directory.</summary>
     public static string Of(FormKey formKey, string? editorId, bool isDirectory)
     {
-        var extension = isDirectory ? string.Empty : Extension;
+        var extension = isDirectory ? string.Empty : Path.GetExtension(Root);
         var filesafe = $"{formKey.ID:X6}_{formKey.ModKey.FileName}";
         if (string.IsNullOrEmpty(editorId)) return $"{filesafe}{extension}";
         var tail = $" - {filesafe}";
