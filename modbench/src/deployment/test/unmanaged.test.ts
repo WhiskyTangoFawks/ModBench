@@ -5,14 +5,14 @@ import { dirname, join } from 'node:path';
 vi.mock('node:fs/promises', async (importOriginal) => (await import('./busyFs')).busyFsOver(await importOriginal<typeof import('node:fs/promises')>()));
 
 import { busy } from './busyFs';
-import { hardlinkDeployment, type FileTheGameGets, type UnmanagedFile } from '../deployment';
+import { hardlinkDeployment, leftOutBy, type UnmanagedFile } from '../deployment';
 import { onPosix } from '../../test/support/platform';
 import { deploy, inDeployment, modFile, noNaming, scene } from './deploymentScene';
 
 inDeployment();
 
-const unmanagedNow = async (files: readonly FileTheGameGets[] = []) =>
-  [...await hardlinkDeployment(scene.storage, scene.place, noNaming).unmanaged(scene.folder, files)].sort((a, b) => (a.path < b.path ? -1 : 1));
+const unmanagedNow = async () =>
+  [...await hardlinkDeployment(scene.storage, scene.place, noNaming).unmanaged(scene.folder)].sort((a, b) => (a.path < b.path ? -1 : 1));
 
 async function holding(belowData: readonly string[]): Promise<void> {
   for (const path of belowData) {
@@ -81,7 +81,9 @@ describe('the files in the deployment folder deploy does not manage', () => {
     await deploy([written]);
     await writeFile(join(scene.folder, 'Data', 'Foo.esp'), 'mine');
 
-    expect([(await deploy([written])).unmanaged, await unmanagedNow([written])]).toEqual([['Data/Foo.esp'], [{ path: 'Data/Foo.esp' }]]);
+    const deployed = await deploy([written]);
+
+    expect([deployed.unmanaged, leftOutBy(await unmanagedNow(), [written])]).toEqual([['Data/Foo.esp'], new Map()]);
   });
 
   it('does not name a file of deploy\'s that another program renamed by case alone', async () => {
@@ -96,7 +98,7 @@ describe('the files in the deployment folder deploy does not manage', () => {
     const file = await modFile('Mod', 'a.esp');
     const finished: string[] = [];
     let read: Promise<readonly UnmanagedFile[]> | undefined;
-    busy.onLink = () => { read ??= deployment.unmanaged(scene.folder, []).then((names) => { finished.push('read'); return names; }); };
+    busy.onLink = () => { read ??= deployment.unmanaged(scene.folder).then((names) => { finished.push('read'); return names; }); };
 
     await deployment.deploy(scene.folder, [file], scene.order).then(() => finished.push('deploy'));
     await read;
@@ -104,15 +106,14 @@ describe('the files in the deployment folder deploy does not manage', () => {
     expect([finished, await read]).toEqual([['deploy', 'read'], []]);
   });
 
-  it('names, with each, the file the game gets that deploy leaves out because of it', async () => {
+  it('tells the file the game gets that deploy leaves out because of each', async () => {
     const written = await modFile('Mod', 'a.esp');
     const blocked = await modFile('Mod', 'Root/game.ini');
     await deploy([written]);
     await writeFile(join(scene.folder, 'GAME.ini'), 'mine');
     await writeFile(join(scene.folder, 'Data', 'mine.ini'), 'mine');
 
-    expect(await unmanagedNow([written, blocked, await modFile('Loser', 'Root/game.ini')]))
-      .toEqual([{ path: 'Data/mine.ini' }, { path: 'GAME.ini', leavesOut: blocked.winner }]);
+    expect(leftOutBy(await unmanagedNow(), [written, blocked, await modFile('Loser', 'Root/game.ini')])).toEqual(new Map([['GAME.ini', blocked.winner]]));
   });
 
   it.each([

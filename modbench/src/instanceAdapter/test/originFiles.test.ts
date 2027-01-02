@@ -567,34 +567,33 @@ describe('the MO2 Instance adapter', () => {
           .toEqual(['mine', 'other', false, false]);
       });
 
-      it('refuses, and moves nothing, when Overwrite already holds a file at one path', async () => {
+      it('refuses a file where Overwrite already holds one, and moves the rest', async () => {
         await put(elsewhere('a.txt'), 'mine');
         await put(elsewhere('b.txt'), 'mine');
         await put(join(root, 'overwrite', 'b.txt'), 'theirs');
 
-        const refusal = await adapter.moveIntoOverwrite([{ from: elsewhere('a.txt'), relativePath: 'a.txt' }, { from: elsewhere('b.txt'), relativePath: 'b.txt' }]);
+        const refused = await adapter.moveIntoOverwrite([{ from: elsewhere('a.txt'), relativePath: 'a.txt' }, { from: elsewhere('b.txt'), relativePath: 'b.txt' }]);
 
-        expect(refusal).toBe('"b.txt" is already in Overwrite.');
-
-        expect([await isThere(elsewhere('a.txt')), await isThere(join(root, 'overwrite', 'a.txt')), await text(root, join('overwrite', 'b.txt'))]).toEqual([true, false, 'theirs']);
+        expect([refused, await isThere(elsewhere('a.txt')), await text(root, join('overwrite', 'a.txt')), await text(root, join('deployed', 'b.txt')), await text(root, join('overwrite', 'b.txt'))])
+          .toEqual([[{ from: elsewhere('b.txt'), why: '"b.txt" is already in Overwrite.' }], false, 'mine', 'mine', 'theirs']);
       });
 
       it('refuses a path that leaves Overwrite', async () => {
         await put(elsewhere('a.txt'), 'mine');
 
-        expect(await adapter.moveIntoOverwrite([{ from: elsewhere('a.txt'), relativePath: '../mods/a.txt' }])).toBe('Not a file of Overwrite: "../mods/a.txt"');
+        expect(await adapter.moveIntoOverwrite([{ from: elsewhere('a.txt'), relativePath: '../mods/a.txt' }])).toEqual([{ from: elsewhere('a.txt'), why: 'Not a file of Overwrite: "../mods/a.txt"' }]);
 
         expect(await isThere(elsewhere('a.txt'))).toBe(true);
       });
 
-      it('refuses, and moves nothing, when two files move to paths that differ only in case', async () => {
+      it('moves the first of two files whose paths differ only in case, and refuses the second', async () => {
         await put(elsewhere('1'), 'first');
         await put(elsewhere('2'), 'second');
 
-        const refusal = await adapter.moveIntoOverwrite([{ from: elsewhere('1'), relativePath: 'a/X.ini' }, { from: elsewhere('2'), relativePath: 'a/x.INI' }]);
+        const refused = await adapter.moveIntoOverwrite([{ from: elsewhere('1'), relativePath: 'a/X.ini' }, { from: elsewhere('2'), relativePath: 'a/x.INI' }]);
 
-        expect([refusal, await text(root, join('deployed', '1')), await text(root, join('deployed', '2')), await isThere(join(root, 'overwrite', 'a/X.ini'))])
-          .toEqual(['More than one file is moving to "a/x.INI" in Overwrite.', 'first', 'second', false]);
+        expect([refused, await text(root, join('overwrite', 'a', 'X.ini')), await text(root, join('deployed', '2'))])
+          .toEqual([[{ from: elsewhere('2'), why: 'More than one file is moving to "a/x.INI" in Overwrite.' }], 'first', 'second']);
       });
 
       it('puts back the files before the one that failed to move, and leaves Overwrite as it was, the folders it made included', async () => {

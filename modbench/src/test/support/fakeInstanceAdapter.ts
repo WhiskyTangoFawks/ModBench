@@ -608,7 +608,7 @@ export function fakeInstanceAdapter(reading: InstanceReading = readingFixture(),
         });
         return { gone: false, wrote: true, relativePath: renamedPath(relativePath) };
       }),
-    moveIntoOverwrite: (moves) => write<string | undefined>({ verb: 'moveIntoOverwrite', moves }, () => undefined),
+    moveIntoOverwrite: (moves) => write<Awaited<ReturnType<InstanceAdapter['moveIntoOverwrite']>>>({ verb: 'moveIntoOverwrite', moves }, () => []),
     entryKey,
     // As the manager does, the fake gives a folder to no name it would simplify.
     separatorGetsFolder,

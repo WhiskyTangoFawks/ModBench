@@ -110,14 +110,17 @@ export function mo2OriginFiles(context: Mo2Context): Mo2OriginFiles {
     async moveIntoOverwrite(moves) {
       const folder = (await context.folders()).overwrite;
       const targets: { from: string; to: string }[] = [];
+      const refused: { from: string; why: string }[] = [];
       const taken = new Set<string>();
       for (const { from, relativePath } of moves) {
         const to = fileUnder(folder, relativePath);
-        if (to === undefined) return `Not a file of Overwrite: "${relativePath}"`;
-        if (taken.has(relativePath.toLowerCase())) return `More than one file is moving to "${relativePath}" in Overwrite.`;
-        if (await exists(to)) return `"${relativePath}" is already in Overwrite.`;
-        taken.add(relativePath.toLowerCase());
-        targets.push({ from, to });
+        if (to === undefined) refused.push({ from, why: `Not a file of Overwrite: "${relativePath}"` });
+        else if (taken.has(relativePath.toLowerCase())) refused.push({ from, why: `More than one file is moving to "${relativePath}" in Overwrite.` });
+        else if (await exists(to)) refused.push({ from, why: `"${relativePath}" is already in Overwrite.` });
+        else {
+          taken.add(relativePath.toLowerCase());
+          targets.push({ from, to });
+        }
       }
       const undos: Undo[] = [];
       try {
@@ -131,7 +134,7 @@ export function mo2OriginFiles(context: Mo2Context): Mo2OriginFiles {
       } catch (err) {
         throw await undoAll(undos, err);
       }
-      return undefined;
+      return refused;
     },
 
     exclusionMark: EXCLUDED_SUFFIX,

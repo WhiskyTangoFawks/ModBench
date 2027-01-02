@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { createProblemsCollection } from '../drivingLib/problemsCollection';
 import type { Instance } from '../instanceLoader/instance';
-import type { DeployCommands, DeployResult, PurgeResult } from '../instanceCommands/deploy';
+import type { DeployCommands, DeployResult, PurgeResult, UnmanagedResult } from '../instanceCommands/deploy';
 import { AgentCall, registerWritingCommand, answeredToAgent, deployedPathsOf, isAgentCall, reportPartial, type GestureResult, type NoItemsResult, type PartialFailure } from '../drivingLib/agentGesture';
 import { holdingTheWrite, runOnceDiskChecked, runWritingGesture, whenNoChangeIsRunning } from '../drivingLib/writingGesture';
 import type { SyncMessage } from '../drivingLib/syncFailureReport';
@@ -23,19 +23,26 @@ export function registerDeployCommands({ commands, instance, pluginSyncFailure, 
   const reporter = reporterFor('deploy');
   const collection = createProblemsCollection('modbench-deployment-unmanaged');
   const problems = unmanagedProblems(collection);
-  let deploymentFolder: string | undefined;
+  let held: Extract<UnmanagedResult, { applied: true }> | undefined;
+  const publishHeld = (): void => {
+    if (held === undefined) collection.clear();
+    else problems.publish(held.unmanaged, instance.value.files);
+  };
   const publishProblems = async (): Promise<void> => {
-    const held = await commands.unmanaged(instance.value.files);
-    deploymentFolder = held.applied ? held.folder : undefined;
-    if (held.applied) problems.publish(held.unmanaged);
-    else collection.clear();
+    const read = await commands.unmanaged();
+    held = read.applied ? read : undefined;
+    publishHeld();
   };
   // Held while a gesture writes, since a deploy waits for a read of the deployment folder asked before it.
   const asked = whenNoChangeIsRunning(publishProblems);
   // No watch follows the deployment folder, so a check of the disk reads again what the user changed there by hand. Where it
   // is the game folder, a change the watch names there is read again too (ADR-0029).
-  const inDeploymentFolder = (path: string): boolean => deploymentFolder !== undefined && isInside(path, deploymentFolder, process.platform);
-  const subscription = instance.subscribe(() => { void asked.run(); }, {}, inDeploymentFolder);
+  const inDeploymentFolder = (path: string): boolean => held !== undefined && isInside(path, held.folder, process.platform);
+  // A change to the files the game gets reads nothing again: reading a deployment folder takes seconds on a large one.
+  const subscription = instance.subscribe((_value, _sequence, { disk, named }) => {
+    if (held === undefined || disk || named.some(inDeploymentFolder)) void asked.run();
+    else publishHeld();
+  }, { files: true }, inDeploymentFolder);
   // A failed read refuses, since the value may be older than the disk. The read that lands after one reads again what it was
   // for, so the value then holds what the check was to find.
   const deployed = (): Promise<DeployResult> => {

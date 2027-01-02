@@ -441,7 +441,7 @@ describe('a deploy killed part way through its changes', () => {
     busy.links = [];
     await link(failed.winner, join(scene.folder, 'Data', 'b.esp'));
 
-    expect(await hardlinkDeployment(scene.storage, scene.place, noNaming).unmanaged(scene.folder, [])).toEqual([{ path: 'Data/b.esp' }]);
+    expect(await hardlinkDeployment(scene.storage, scene.place, noNaming).unmanaged(scene.folder)).toEqual([{ path: 'Data/b.esp' }]);
   });
 });
 
@@ -457,7 +457,7 @@ describe('a deploy that landed', () => {
     busy.recordWritesLeft = Infinity;
     await link(removed.winner, join(scene.folder, 'Data', 'b.esp'));
 
-    expect([deployed.wrote, deployed.leftAside, deployed.staleRecord?.includes('EBUSY'), left, await hardlinkDeployment(scene.storage, scene.place, noNaming).unmanaged(scene.folder, [])])
+    expect([deployed.wrote, deployed.leftAside, deployed.staleRecord?.includes('EBUSY'), left, await hardlinkDeployment(scene.storage, scene.place, noNaming).unmanaged(scene.folder)])
       .toEqual([true, [], true, ['a.esp'], []]);
   });
 });

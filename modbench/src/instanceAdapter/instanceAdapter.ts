@@ -941,9 +941,9 @@ export interface InstanceAdapter extends DataFileReads {
    *  include on an unmarked name a folder excludes, and a mark replacing a file. Rejects a path
    *  outside the origin. */
   markOriginFile(origin: FileOrigin, relativePath: string, mark: OriginFileMark): Promise<OriginFileMarked>;
-  /** Moves each file `from` into Overwrite at its `relativePath`. Answers why it refused, moving nothing: a path outside
-   *  Overwrite, a file already there, or two files to one path. A move that fails puts back those before it and rejects. */
-  moveIntoOverwrite(moves: readonly { readonly from: string; readonly relativePath: string }[]): Promise<string | undefined>;
+  /** Moves each file `from` into Overwrite at its `relativePath`. Answers each it did not move and why: a path outside
+   *  Overwrite, a file already there, or an earlier move to that path. A move that fails puts back those before it and rejects. */
+  moveIntoOverwrite(moves: readonly { readonly from: string; readonly relativePath: string }[]): Promise<readonly { readonly from: string; readonly why: string }[]>;
   /** How the manager matches an entry's name; two entries with one key are one name to it. */
   entryKey(entry: EntryRef): string;
   /** Whether the manager gives a separator of this name a folder. */

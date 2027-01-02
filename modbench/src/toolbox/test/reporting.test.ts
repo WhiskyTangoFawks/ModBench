@@ -5,10 +5,10 @@ import { AgentCall } from '../../drivingLib/agentGesture';
 import { registerDeployCommands } from '../deployGesture';
 import { tagRecordingReporterFor } from '../../test/support/surfacingDoubles';
 import { present } from '../../ports/present';
-import { fakeInstanceAdapter, readingFixture } from '../../test/support/fakeInstanceAdapter';
+import { fakeInstanceAdapter, fileIn, readingFixture } from '../../test/support/fakeInstanceAdapter';
 import { toldOver } from '../../test/support/fakeInstance';
 import { instanceOver } from '../../test/support/instanceOver';
-import type { DeployCommands } from '../../instanceCommands/deploy';
+import type { DeployCommands, PlacedUnmanaged } from '../../instanceCommands/deploy';
 import { settled } from '../../test/support/eventually';
 import { DiagnosticSeverity, uriParse } from '../../test/support/vscodeMock';
 import { collections, handlers } from './toolboxCommandsVscode';
@@ -18,6 +18,10 @@ inDeployTests();
 
 describe('the problems on the files the deployment folder holds that deploy does not manage', () => {
   const held = () => [...present(collections[0], 'the collection')].map(([uri, [problem]]) => [uri.fsPath, problem?.message]);
+  const overwriteHolding = (paths: readonly string[]) => ({
+    origin: 'overwrite', folder: '/overwrite', folders: [], notes: [],
+    files: paths.map((path) => fileIn('/overwrite', path)),
+  });
   const codes = () => [...present(collections[0], 'the collection')].flatMap(([, problems]) => problems.map(({ code }) => code));
 
   it('are read again at a check of the disk and at a change a watch names in the deployment folder, and at no other (ADR-0029)', async () => {
@@ -55,36 +59,52 @@ describe('the problems on the files the deployment folder holds that deploy does
     expect(steps).toEqual(['deploy', 'read']);
   });
 
-  it('are one on each file, naming the file deploy leaves out at its path, in a window that ran no deploy', async () => {
-    const { unmanaged } = deployAnswering(NOTHING_DEPLOYED);
-    unmanaged.mockImplementationOnce((files) => Promise.resolve({
-      applied: true, folder: '/deployed', unmanaged: [{ ...inDeployed('Data/a.esp'), ...(files === value.files ? { leavesOut: '/m/A/a.esp' } : {}) }, inDeployed('game.exe')],
-    }));
+  /** The problems of a window that ran no deploy, over an instance whose Overwrite holds `held`. */
+  async function problemsOver(unmanaged: readonly PlacedUnmanaged[], held: readonly string[]) {
+    const fake = fakeInstanceAdapter(readingFixture({ runtimeOutput: overwriteHolding(held) }));
+    const instance = instanceOver(fake.adapter);
+    const read = vi.fn<DeployCommands['unmanaged']>(() => Promise.resolve({ applied: true, folder: '/deployed', unmanaged }));
+    registerDeployCommands({ commands: { deploy: vi.fn(), purge: vi.fn(), moveToOverwrite: vi.fn(), unmanaged: read }, instance, pluginSyncFailure: () => undefined, reporterFor: tagRecordingReporterFor().reporterFor });
+    await instance.refresh();
+    return { fake, instance, read };
+  }
 
-    void present(subscribers[0], 'the instance subscriber')(value, 2, toldOver(value, value, { named: [], disk: true }));
+  it('are one on each file, naming the file deploy leaves out at its path, in a window that ran no deploy', async () => {
+    const { instance } = await problemsOver([inDeployed('Data/a.esp'), inDeployed('game.exe')], ['a.esp']);
 
     await settled(() => {
       expect(held()).toEqual([
-        ['/deployed/Data/a.esp', 'Deploy does not manage this file, and leaves out /m/A/a.esp, which the game would get at its path.'],
+        ['/deployed/Data/a.esp', 'Deploy does not manage this file, and leaves out /overwrite/a.esp, which the game would get at its path.'],
         ['/deployed/game.exe', 'Deploy does not manage this file.'],
       ]);
     });
+    instance.dispose();
+  });
+
+  it('name no file left out once the game no longer gets it, with the deployment folder read no second time', async () => {
+    const { fake, instance, read } = await problemsOver([inDeployed('Data/a.esp')], ['a.esp']);
+
+    fake.read({ runtimeOutput: overwriteHolding([]) });
+    await instance.refresh(['/overwrite/a.esp']);
+
+    await settled(() => { expect(held()).toEqual([['/deployed/Data/a.esp', 'Deploy does not manage this file.']]); });
+    expect(read).toHaveBeenCalledTimes(1);
+    instance.dispose();
   });
 
   it('are one on a folder that holds several and no other file, with their number, and one more on each file that makes deploy leave one out', async () => {
-    const { unmanaged, run } = deployAnswering(NOTHING_DEPLOYED);
     const cached = (path: string) => ({ ...inDeployed(path), inFolder: inDeployed('Data/Cache') });
-    unmanaged.mockResolvedValueOnce({ applied: true, folder: '/deployed', unmanaged: [
-      cached('Data/Cache/1.bin'), { ...cached('Data/Cache/2.bin'), leavesOut: '/m/A/Cache/2.bin' }, cached('Data/Cache/x/3.bin'), inDeployed('game.exe'),
-    ] });
 
-    await run();
+    const { instance } = await problemsOver([cached('Data/Cache/1.bin'), cached('Data/Cache/2.bin'), cached('Data/Cache/x/3.bin'), inDeployed('game.exe')], ['Cache/2.bin']);
 
-    expect(held()).toEqual([
-      ['/deployed/Data/Cache/2.bin', 'Deploy does not manage this file, and leaves out /m/A/Cache/2.bin, which the game would get at its path.'],
-      ['/deployed/game.exe', 'Deploy does not manage this file.'],
-      ['/deployed/Data/Cache', 'Deploy manages none of the 3 files in this folder.'],
-    ]);
+    await settled(() => {
+      expect(held()).toEqual([
+        ['/deployed/Data/Cache/2.bin', 'Deploy does not manage this file, and leaves out /overwrite/Cache/2.bin, which the game would get at its path.'],
+        ['/deployed/game.exe', 'Deploy does not manage this file.'],
+        ['/deployed/Data/Cache', 'Deploy manages none of the 3 files in this folder.'],
+      ]);
+    });
+    instance.dispose();
   });
 
   it('are kept for an agent\'s deploy as for the user\'s', async () => {

@@ -64,11 +64,15 @@ describe('move to Overwrite', () => {
     expect([result, adapter.calls]).toEqual([{ applied: true, wrote: true, landed: ['Data/b.esp'], refused: [{ item: 'Data/a.esp', reason: 'The deployment folder holds nothing there that deploy did not write.' }], left: [] }, [{ verb: 'moveIntoOverwrite', moves: [{ from: join('/deployed/Data/b.esp'), relativePath: 'b.esp' }] }]]);
   });
 
-  it('is refused with the reason Overwrite gives', async () => {
-    const adapter = { ...NOT_IN_GAME, moveIntoOverwrite: () => Promise.resolve('"a.esp" is already in Overwrite.') };
-    const commands = deployCommands({ adapter, deployment: deploymentAnswering(landed).deployment, deploymentFolder: settingHolding({ workspaceValue: '/deployed' }) });
+  it.each([
+    ['lands a folder when another of its files moves', ['Data/Cache/1.bin', 'Data/Cache/2.bin'], { wrote: true, landed: ['Data/Cache'] }],
+    ['lands no folder when none of its files moves', ['Data/Cache/1.bin'], { wrote: false, landed: [] }],
+  ])('refuses each file Overwrite does not take, with its reason, and %s', async (_case, held, expected) => {
+    const why = '"Cache/1.bin" is already in Overwrite.';
+    const adapter = { ...NOT_IN_GAME, moveIntoOverwrite: () => Promise.resolve([{ from: join('/deployed', 'Data/Cache/1.bin'), why }]) };
+    const commands = deployCommands({ adapter, deployment: deploymentAnswering(landed, held).deployment, deploymentFolder: settingHolding({ workspaceValue: '/deployed' }) });
 
-    expect(await commands.moveToOverwrite(['Data/a.esp'])).toEqual({ applied: false, refusal: '"a.esp" is already in Overwrite.' });
+    expect(await commands.moveToOverwrite(['Data/Cache'])).toEqual({ applied: true, ...expected, refused: [{ item: 'Data/Cache/1.bin', reason: why }], left: [] });
   });
 
   it.each([
