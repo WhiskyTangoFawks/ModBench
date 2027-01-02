@@ -61,6 +61,8 @@ export interface UnmanagedFile {
   readonly path: string;
   /** The winner a deploy leaves out because this file is at its path. */
   readonly leavesOut?: string;
+  /** The topmost folder below the deployment folder and its `Data` that holds this file and others, all unmanaged. */
+  readonly inFolder?: string;
 }
 
 export interface Deployment {
@@ -181,6 +183,17 @@ async function sortedIn(folder: string, managed: readonly Written[]): Promise<{ 
 
 const unmanagedIn = async (folder: string, managed: readonly Written[]): Promise<string[]> => (await sortedIn(folder, managed)).unmanaged;
 
+const foldersAbove = (path: string): string[] =>
+  path.split('/').slice(0, -1).map((_name, depth, names) => names.slice(0, depth + 1).join('/'));
+
+function foldersOfOnly(unmanaged: readonly string[], ours: readonly string[]): (path: string) => string | undefined {
+  const holdsOurs = new Set(ours.flatMap(foldersAbove));
+  const topmostOf = (path: string): string | undefined => foldersAbove(path).find((dir) => fold(dir) !== 'data' && !holdsOurs.has(dir));
+  const held = new Map<string | undefined, number>();
+  for (const path of unmanaged) held.set(topmostOf(path), (held.get(topmostOf(path)) ?? 0) + 1);
+  return (path) => ((held.get(topmostOf(path)) ?? 0) > 1 ? topmostOf(path) : undefined);
+}
+
 async function unmanagedFilesIn(folder: string, managed: readonly Written[], files: Iterable<FileTheGameGets>): Promise<UnmanagedFile[]> {
   const { ours, unmanaged } = await sortedIn(folder, managed);
   const winners = new Map<string, string>();
@@ -190,9 +203,11 @@ async function unmanagedFilesIn(folder: string, managed: readonly Written[], fil
   }
   // A file deploy wrote already holds its path, whatever else the folder holds there under another case.
   for (const path of ours) winners.delete(fold(path));
+  const folderOf = foldersOfOnly(unmanaged, ours);
   return unmanaged.map((path) => {
     const leavesOut = winners.get(fold(path));
-    return leavesOut === undefined ? { path } : { path, leavesOut };
+    const inFolder = folderOf(path);
+    return { path, ...(leavesOut === undefined ? {} : { leavesOut }), ...(inFolder === undefined ? {} : { inFolder }) };
   });
 }
 

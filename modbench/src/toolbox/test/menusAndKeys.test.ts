@@ -533,7 +533,7 @@ describe('Move to Overwrite', () => {
   });
 
   it('answers an agent each path it moved and each it refused with its reason', async () => {
-    const refused = { item: 'Data/gone.esp', reason: 'The deployment folder holds no such file that deploy did not write.' };
+    const refused = { item: 'Data/gone.esp', reason: 'The deployment folder holds nothing there that deploy did not write.' };
     const { reporter, runMove } = deployAnswering(NOTHING_DEPLOYED, { moved: { applied: true, wrote: true, landed: ['Data/a.esp'], refused: [refused], left: [] } });
 
     const answer = await runMove(new AgentCall([{ kind: 'deployedFile', path: 'Data/a.esp' }, { kind: 'deployedFile', path: 'Data/gone.esp' }], {}));
@@ -542,7 +542,7 @@ describe('Move to Overwrite', () => {
   });
 
   it('warns of each path it refused, saying why', async () => {
-    const refused = { item: 'Data/gone.esp', reason: 'The deployment folder holds no such file that deploy did not write.' };
+    const refused = { item: 'Data/gone.esp', reason: 'The deployment folder holds nothing there that deploy did not write.' };
     const { reporter, runMove } = deployAnswering(NOTHING_DEPLOYED, { moved: { applied: true, wrote: true, landed: [], refused: [refused], left: [] } });
 
     await runMove(['Data/gone.esp']);

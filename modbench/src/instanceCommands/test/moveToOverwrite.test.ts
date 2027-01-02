@@ -38,12 +38,30 @@ describe('move to Overwrite', () => {
     expect([result, adapter.calls]).toEqual([{ applied: true, wrote: true, landed: ['Data/a.esp'], refused: [], left: ['Data/.hidden', 'Data/Root/x.ini'] }, [{ verb: 'moveIntoOverwrite', moves: [{ from: join('/deployed/Data/a.esp'), relativePath: 'a.esp' }] }]]);
   });
 
-  it('refuses, with its reason, each named path the deployment folder does not hold as a file deploy did not write, and moves the rest', async () => {
+  it('moves each file a named folder holds now, once when the file is named too, and lands the folder', async () => {
+    const { adapter, commands } = moving('/deployed', '/games/Fallout4', ['Data/Cache/1.bin', 'Data/Cache/x/2.bin', 'Data/Cached.ini']);
+
+    const result = await commands.moveToOverwrite(['Data/Cache', 'Data/Cache/1.bin']);
+
+    expect([result, adapter.calls]).toEqual([{ applied: true, wrote: true, landed: ['Data/Cache', 'Data/Cache/1.bin'], refused: [], left: [] }, [{ verb: 'moveIntoOverwrite', moves: [
+      { from: join('/deployed/Data/Cache/1.bin'), relativePath: 'Cache/1.bin' }, { from: join('/deployed/Data/Cache/x/2.bin'), relativePath: 'Cache/x/2.bin' },
+    ] }]]);
+  });
+
+  it('lands no folder that holds only files no mod file can land at the path of, and names each', async () => {
+    const { adapter, commands } = moving('/deployed', '/games/Fallout4', ['Data/.cache/1.bin', 'Data/.cache/2.bin']);
+
+    const result = await commands.moveToOverwrite(['Data/.cache']);
+
+    expect([result, adapter.calls]).toEqual([{ applied: true, wrote: false, landed: [], refused: [], left: ['Data/.cache/1.bin', 'Data/.cache/2.bin'] }, [{ verb: 'moveIntoOverwrite', moves: [] }]]);
+  });
+
+  it('refuses, with its reason, each named path at which the deployment folder holds no file deploy did not write, and moves the rest', async () => {
     const { adapter, commands } = moving('/deployed', '/games/Fallout4', ['Data/b.esp']);
 
     const result = await commands.moveToOverwrite(['Data/a.esp', 'Data/b.esp']);
 
-    expect([result, adapter.calls]).toEqual([{ applied: true, wrote: true, landed: ['Data/b.esp'], refused: [{ item: 'Data/a.esp', reason: 'The deployment folder holds no such file that deploy did not write.' }], left: [] }, [{ verb: 'moveIntoOverwrite', moves: [{ from: join('/deployed/Data/b.esp'), relativePath: 'b.esp' }] }]]);
+    expect([result, adapter.calls]).toEqual([{ applied: true, wrote: true, landed: ['Data/b.esp'], refused: [{ item: 'Data/a.esp', reason: 'The deployment folder holds nothing there that deploy did not write.' }], left: [] }, [{ verb: 'moveIntoOverwrite', moves: [{ from: join('/deployed/Data/b.esp'), relativePath: 'b.esp' }] }]]);
   });
 
   it('is refused with the reason Overwrite gives', async () => {

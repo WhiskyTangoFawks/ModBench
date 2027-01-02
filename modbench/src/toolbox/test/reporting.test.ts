@@ -71,6 +71,22 @@ describe('the problems on the files the deployment folder holds that deploy does
     });
   });
 
+  it('are one on a folder that holds several and no other file, with their number, and one more on each file that makes deploy leave one out', async () => {
+    const { unmanaged, run } = deployAnswering(NOTHING_DEPLOYED);
+    const cached = (path: string) => ({ ...inDeployed(path), inFolder: inDeployed('Data/Cache') });
+    unmanaged.mockResolvedValueOnce({ applied: true, folder: '/deployed', unmanaged: [
+      cached('Data/Cache/1.bin'), { ...cached('Data/Cache/2.bin'), leavesOut: '/m/A/Cache/2.bin' }, cached('Data/Cache/x/3.bin'), inDeployed('game.exe'),
+    ] });
+
+    await run();
+
+    expect(held()).toEqual([
+      ['/deployed/Data/Cache/2.bin', 'Deploy does not manage this file, and leaves out /m/A/Cache/2.bin, which the game would get at its path.'],
+      ['/deployed/game.exe', 'Deploy does not manage this file.'],
+      ['/deployed/Data/Cache', 'Deploy manages none of the 3 files in this folder.'],
+    ]);
+  });
+
   it('are kept for an agent\'s deploy as for the user\'s', async () => {
     const { run } = deployAnswering({ ...NOTHING_DEPLOYED, unmanaged: ['game.exe'] }, { unmanagedNow: ['game.exe'] });
 
@@ -127,6 +143,21 @@ describe('the problems on the files the deployment folder holds that deploy does
     await run();
 
     expect(codes()).toEqual([undefined]);
+  });
+
+  it.each([
+    ['carries move to Overwrite on the folder\'s path', 'Data/Cache', [{
+      value: 'move to Overwrite',
+      target: uriParse(`command:modbench.instance.moveToOverwrite?${encodeURIComponent(JSON.stringify([['Data/Cache']]))}`),
+    }]],
+    ['carries no link where no mod file can land below it', 'Data/.cache', [undefined]],
+  ])('on a folder %s', async (_case, folder, expected) => {
+    const { run, unmanaged } = deployAnswering(NOTHING_DEPLOYED);
+    unmanaged.mockResolvedValueOnce({ applied: true, folder: '/deployed', unmanaged: [`${folder}/1.bin`, `${folder}/2.bin`].map((path) => ({ ...inDeployed(path), inFolder: inDeployed(folder) })) });
+
+    await run();
+
+    expect(codes()).toEqual(expected);
   });
 
   it('are read again after a purge', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { link, mkdir, rename, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 vi.mock('node:fs/promises', async (importOriginal) => (await import('./busyFs')).busyFsOver(await importOriginal<typeof import('node:fs/promises')>()));
 
@@ -13,6 +13,16 @@ inDeployment();
 
 const unmanagedNow = async (files: readonly FileTheGameGets[] = []) =>
   [...await hardlinkDeployment(scene.storage, scene.place, noNaming).unmanaged(scene.folder, files)].sort((a, b) => (a.path < b.path ? -1 : 1));
+
+async function holding(belowData: readonly string[]): Promise<void> {
+  for (const path of belowData) {
+    const file = join(scene.folder, 'Data', path);
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, 'mine');
+  }
+}
+
+const foldersOf = (unmanaged: readonly UnmanagedFile[]) => Object.fromEntries(unmanaged.map(({ path, inFolder }) => [path, inFolder]));
 
 describe('the files in the deployment folder deploy does not manage', () => {
   it('names none, and the record holds the files exactly, after a deploy that relinked a changed file and removed a disabled one', async () => {
@@ -103,6 +113,26 @@ describe('the files in the deployment folder deploy does not manage', () => {
 
     expect(await unmanagedNow([written, blocked, await modFile('Loser', 'Root/game.ini')]))
       .toEqual([{ path: 'Data/mine.ini' }, { path: 'GAME.ini', leavesOut: blocked.winner }]);
+  });
+
+  it.each([
+    ['the topmost that holds no other file, at any depth', ['Cache/1.bin', 'Cache/x/2.bin', 'Cache/x/y/3.bin'], { 'Data/Cache/1.bin': 'Data/Cache', 'Data/Cache/x/2.bin': 'Data/Cache', 'Data/Cache/x/y/3.bin': 'Data/Cache' }],
+    ['one whose files are each in a folder of their own', ['Cache/x/1.bin', 'Cache/y/2.bin'], { 'Data/Cache/x/1.bin': 'Data/Cache', 'Data/Cache/y/2.bin': 'Data/Cache' }],
+    ['one below a folder that holds a file deploy wrote', ['Meshes/Cache/1.bin', 'Meshes/Cache/2.bin', 'Meshes/3.nif'], { 'Data/Meshes/Cache/1.bin': 'Data/Meshes/Cache', 'Data/Meshes/Cache/2.bin': 'Data/Meshes/Cache', 'Data/Meshes/3.nif': undefined }],
+    ['one beside Data', ['../Tools/1.exe', '../Tools/2.exe'], { 'Tools/1.exe': 'Tools', 'Tools/2.exe': 'Tools' }],
+    ['none for a file alone in its folder', ['Cache/x/1.bin'], { 'Data/Cache/x/1.bin': undefined }],
+    ['none for a folder that holds a file deploy set aside', ['Cache/1.bin', 'Cache/2.bin', 'Cache/old.nif.modbench_aside_1_0'], { 'Data/Cache/1.bin': undefined, 'Data/Cache/2.bin': undefined }],
+  ])('names the folder that holds several and no other file: %s', async (_case, held, folders) => {
+    await deploy([await modFile('Mod', 'Meshes/written.nif')]);
+    await holding(held);
+
+    expect(foldersOf(await unmanagedNow())).toEqual(folders);
+  });
+
+  it('names neither the deployment folder nor its Data as such a folder, though each holds no other file', async () => {
+    await holding(['1.ini', '2.ini', '../3.exe']);
+
+    expect(foldersOf(await unmanagedNow())).toEqual({ 'Data/1.ini': undefined, 'Data/2.ini': undefined, '3.exe': undefined });
   });
 
   it('names none in an empty folder', async () => {

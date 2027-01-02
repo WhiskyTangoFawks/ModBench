@@ -14,6 +14,16 @@ describe('the files the deployment folder holds that deploy does not manage', ()
     ] });
   });
 
+  it('name where the folder is that holds them and no other file', async () => {
+    const { deployment } = deploymentAnswering(landed, ['Data/Cache/1.bin'], 'Data/Cache');
+
+    const result = await deployCommands({ adapter: NO_MOVES, deployment, deploymentFolder: settingHolding({ workspaceValue: '/deployed' }) }).unmanaged(FILES);
+
+    expect(result).toEqual({ applied: true, folder: '/deployed', unmanaged: [
+      { path: 'Data/Cache/1.bin', file: join('/deployed', 'Data/Cache/1.bin'), inFolder: { path: 'Data/Cache', file: join('/deployed', 'Data/Cache') } },
+    ] });
+  });
+
   it('are none when the deployment folder overlaps the game folder, whose files are the game\'s own', async () => {
     const { deployment } = deploymentAnswering(landed);
 

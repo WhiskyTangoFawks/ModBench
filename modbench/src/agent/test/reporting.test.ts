@@ -264,7 +264,7 @@ describe('the agent server, running a gesture', () => {
   });
 
   it('answers move to Overwrite with each path it moved, and refuses with each path it did not and why', async () => {
-    const refused = { item: 'Data/gone.esp', reason: 'The deployment folder holds no such file that deploy did not write.' };
+    const refused = { item: 'Data/gone.esp', reason: 'The deployment folder holds nothing there that deploy did not write.' };
     fired.outcome = { applied: true, outcome: { landed: ['Data/a.esp'], refused: [refused] } };
     const { client } = await served();
 

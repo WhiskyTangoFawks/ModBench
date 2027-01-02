@@ -14,7 +14,7 @@ export function settingHolding(held: { workspaceValue?: string; globalValue?: st
 
 export const PURGED: Purged = { wrote: true, restored: '/local/plugins.txt', leftRenamed: ['/local/plugins.txt.modbench_renamed'], unmanaged: [], unfinished: [] };
 
-export function deploymentAnswering(answer: () => Promise<Deployed>, unmanaged: readonly string[] = ['Data/current.ini']) {
+export function deploymentAnswering(answer: () => Promise<Deployed>, unmanaged: readonly string[] = ['Data/current.ini'], inFolder?: string) {
   const purgedFrom: string[] = [];
   const deployedTo: [string, FileTheGameGets[], PluginOrder][] = [];
   const deployment: Deployment = {
@@ -28,7 +28,7 @@ export function deploymentAnswering(answer: () => Promise<Deployed>, unmanaged: 
     },
     unmanaged: (_folder, files) => Promise.resolve(unmanaged.map((path): UnmanagedFile => {
       const blocked = [...files].find(({ relativePath }) => `Data/${relativePath}` === path);
-      return blocked === undefined ? { path } : { path, leavesOut: blocked.winner };
+      return { path, ...(blocked === undefined ? {} : { leavesOut: blocked.winner }), ...(inFolder === undefined ? {} : { inFolder }) };
     })),
   };
   return { deployment, deployedTo, purgedFrom };

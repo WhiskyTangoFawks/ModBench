@@ -69,8 +69,16 @@ async function purge({ deployment, adapter }: { deployment: Deployment; adapter:
   }
 }
 
-/** Each file by its path below the deployment folder and by where it is. */
-export type UnmanagedResult = CommandResult<{ folder: string; unmanaged: readonly (UnmanagedFile & { file: string })[] }>;
+interface Placed {
+  /** Its path below the deployment folder. */
+  readonly path: string;
+  /** Where it is. */
+  readonly file: string;
+}
+
+export type UnmanagedResult = CommandResult<{
+  folder: string; unmanaged: readonly (Placed & Pick<UnmanagedFile, 'leavesOut'> & { readonly inFolder?: Placed })[];
+}>;
 
 async function unmanaged(
   { deployment, adapter }: { deployment: Deployment; adapter: Adapter }, setting: DeploymentFolderSetting, files: Iterable<FileTheGameGets>,
@@ -80,17 +88,37 @@ async function unmanaged(
   try {
     const reportable = await reportableIn(adapter, folder);
     const { unmanaged: held } = reportable({ unmanaged: await deployment.unmanaged(folder, files) });
-    return { applied: true, folder, unmanaged: held.map((each) => ({ ...each, file: join(folder, each.path) })) };
+    const placed = (path: string): Placed => ({ path, file: join(folder, path) });
+    return { applied: true, folder, unmanaged: held.map(({ path, inFolder, ...rest }) => ({
+      ...rest, ...placed(path), ...(inFolder === undefined ? {} : { inFolder: placed(inFolder) }),
+    })) };
   } catch (err) {
     return refuse(err);
   }
 }
 
-/** `landed` names each path moved and `refused` each named path that is not a file deploy did not write. `left` names each file
- *  no mod file can land at the path of, which stays in the deployment folder. */
+/** `landed` names each path moved, a folder as it was named, and `refused` each named path that holds no file deploy did not
+ *  write. `left` names each file no mod file can land at the path of, which stays in the deployment folder. */
 export type MoveToOverwriteResult = CommandResult<{
   wrote: boolean; landed: readonly string[]; refused: readonly { item: string; reason: string }[]; left: readonly string[];
 }>;
+
+// Each path answers itself, and each folder above it every path it holds.
+function pathsByItem(paths: readonly string[]): ReadonlyMap<string, readonly string[]> {
+  const held = new Map<string, string[]>();
+  for (const path of paths) {
+    const names = path.split('/');
+    for (let depth = 1; depth <= names.length; depth++) {
+      const item = names.slice(0, depth).join('/');
+      const below = held.get(item);
+      if (below === undefined) held.set(item, [path]);
+      else below.push(path);
+    }
+  }
+  return held;
+}
+
+const canLand = (path: string): boolean => overwritePathOf(path) !== undefined;
 
 async function moveToOverwrite(
   { adapter, deployment }: { adapter: Adapter; deployment: Deployment }, setting: DeploymentFolderSetting, named: readonly string[] | undefined,
@@ -103,9 +131,11 @@ async function moveToOverwrite(
       return { applied: false, refusal: `The deployment folder ${folder} is, holds or sits inside the game folder ${game}: moving the game's own files out of it would break the game.` };
     }
     const current = (await deployment.unmanaged(folder, [])).map(({ path }) => path);
-    const paths = named === undefined ? current : named.filter((path) => current.includes(path));
-    const refused = (named ?? []).filter((path) => !current.includes(path))
-      .map((item) => ({ item, reason: 'The deployment folder holds no such file that deploy did not write.' }));
+    const held = pathsByItem(current);
+    const items = named ?? current;
+    const paths = [...new Set(items.flatMap((item) => held.get(item) ?? []))];
+    const refused = items.filter((item) => !held.has(item))
+      .map((item) => ({ item, reason: 'The deployment folder holds nothing there that deploy did not write.' }));
     const moves = paths.flatMap((path) => {
       const relativePath = overwritePathOf(path);
       return relativePath === undefined ? [] : [{ from: join(folder, path), relativePath }];
@@ -114,8 +144,8 @@ async function moveToOverwrite(
     if (refusal !== undefined) return { applied: false, refusal };
     return {
       applied: true, wrote: moves.length > 0, refused,
-      landed: paths.filter((path) => overwritePathOf(path) !== undefined),
-      left: paths.filter((path) => overwritePathOf(path) === undefined),
+      landed: items.filter((item) => held.get(item)?.some(canLand)),
+      left: paths.filter((path) => !canLand(path)),
     };
   } catch (err) {
     return refuse(err);
