@@ -95,8 +95,8 @@ async function unmanaged({ deployment, adapter }: { deployment: Deployment; adap
   }
 }
 
-/** `landed` names each path moved, a folder as it was named. `refused` names each named path that holds no file deploy did
- *  not write, and each file Overwrite does not take. `left` names each file no mod file can land at the path of. */
+/** `landed` names each path moved, a folder as it was named, and `refused` each that could not be. `left` names each file no
+ *  mod file can land at the path of, which stays in the deployment folder. */
 export type MoveToOverwriteResult = CommandResult<{
   wrote: boolean; landed: readonly string[]; refused: readonly { item: string; reason: string }[]; left: readonly string[];
 }>;

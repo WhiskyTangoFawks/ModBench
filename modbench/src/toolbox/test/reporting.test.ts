@@ -59,9 +59,8 @@ describe('the problems on the files the deployment folder holds that deploy does
     expect(steps).toEqual(['deploy', 'read']);
   });
 
-  /** The problems of a window that ran no deploy, over an instance whose Overwrite holds `held`. */
-  async function problemsOver(unmanaged: readonly PlacedUnmanaged[], held: readonly string[]) {
-    const fake = fakeInstanceAdapter(readingFixture({ runtimeOutput: overwriteHolding(held) }));
+  async function windowWithNoDeploy(unmanaged: readonly PlacedUnmanaged[], inOverwrite: readonly string[]) {
+    const fake = fakeInstanceAdapter(readingFixture({ runtimeOutput: overwriteHolding(inOverwrite) }));
     const instance = instanceOver(fake.adapter);
     const read = vi.fn<DeployCommands['unmanaged']>(() => Promise.resolve({ applied: true, folder: '/deployed', unmanaged }));
     registerDeployCommands({ commands: { deploy: vi.fn(), purge: vi.fn(), moveToOverwrite: vi.fn(), unmanaged: read }, instance, pluginSyncFailure: () => undefined, reporterFor: tagRecordingReporterFor().reporterFor });
@@ -70,7 +69,7 @@ describe('the problems on the files the deployment folder holds that deploy does
   }
 
   it('are one on each file, naming the file deploy leaves out at its path, in a window that ran no deploy', async () => {
-    const { instance } = await problemsOver([inDeployed('Data/a.esp'), inDeployed('game.exe')], ['a.esp']);
+    const { instance } = await windowWithNoDeploy([inDeployed('Data/a.esp'), inDeployed('game.exe')], ['a.esp']);
 
     await settled(() => {
       expect(held()).toEqual([
@@ -81,8 +80,8 @@ describe('the problems on the files the deployment folder holds that deploy does
     instance.dispose();
   });
 
-  it('name no file left out once the game no longer gets it, with the deployment folder read no second time', async () => {
-    const { fake, instance, read } = await problemsOver([inDeployed('Data/a.esp')], ['a.esp']);
+  it('name no file left out once the game gets none at its path, with the deployment folder read no second time', async () => {
+    const { fake, instance, read } = await windowWithNoDeploy([inDeployed('Data/a.esp')], ['a.esp']);
 
     fake.read({ runtimeOutput: overwriteHolding([]) });
     await instance.refresh(['/overwrite/a.esp']);
@@ -95,7 +94,7 @@ describe('the problems on the files the deployment folder holds that deploy does
   it('are one on a folder that holds several and no other file, with their number, and one more on each file that makes deploy leave one out', async () => {
     const cached = (path: string) => ({ ...inDeployed(path), inFolder: inDeployed('Data/Cache') });
 
-    const { instance } = await problemsOver([cached('Data/Cache/1.bin'), cached('Data/Cache/2.bin'), cached('Data/Cache/x/3.bin'), inDeployed('game.exe')], ['Cache/2.bin']);
+    const { instance } = await windowWithNoDeploy([cached('Data/Cache/1.bin'), cached('Data/Cache/2.bin'), cached('Data/Cache/x/3.bin'), inDeployed('game.exe')], ['Cache/2.bin']);
 
     await settled(() => {
       expect(held()).toEqual([
