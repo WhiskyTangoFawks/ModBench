@@ -23,12 +23,11 @@ export function registerDeployCommands({ commands, instance, pluginSyncFailure, 
   const reporter = reporterFor('deploy');
   const collection = createProblemsCollection('modbench-deployment-unmanaged');
   const problems = unmanagedProblems(collection);
-  let leftOut: readonly { path: string; winner: string }[] = [];
   let deploymentFolder: string | undefined;
   const publishProblems = async (): Promise<void> => {
-    const held = await commands.unmanaged();
+    const held = await commands.unmanaged(instance.value.files);
     deploymentFolder = held.applied ? held.folder : undefined;
-    if (held.applied) problems.publish(held.unmanaged, leftOut);
+    if (held.applied) problems.publish(held.unmanaged);
     else collection.clear();
   };
   // Held while a gesture writes, since a deploy waits for a read of the deployment folder asked before it.
@@ -46,7 +45,6 @@ export function registerDeployCommands({ commands, instance, pluginSyncFailure, 
   };
   const deploy = async (reportsItself: boolean): Promise<DeployResult> => {
     const result = await deployed();
-    leftOut = result.applied ? result.leftOut : [];
     // This read answers the one its check of the disk asked for.
     asked.dispose();
     await publishProblems();
@@ -60,7 +58,6 @@ export function registerDeployCommands({ commands, instance, pluginSyncFailure, 
   };
   const purge = async (called: unknown): Promise<NoItemsResult | undefined> => {
     const result = await commands.purge();
-    leftOut = [];
     await publishProblems();
     if (called instanceof AgentCall) return answeredToAgent(result, result.applied ? purgePartials(result) : []);
     if (!result.applied) {

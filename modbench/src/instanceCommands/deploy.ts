@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import type { InstanceAdapter } from '../instanceAdapter/instanceAdapter';
-import { overwritePathOf, type Deployed, type Deployment, type Purged, type FileTheGameGets, type PluginOrder } from '../deployment/deployment';
+import { overwritePathOf, type Deployed, type Deployment, type Purged, type FileTheGameGets, type PluginOrder, type UnmanagedFile } from '../deployment/deployment';
 import { gameReleaseForGame } from '../tables/gamePaths';
 import { refuse } from '../coreLib/refuse';
 import type { CommandResult } from '../coreLib/commandResult';
@@ -37,7 +37,7 @@ type Adapter = Pick<InstanceAdapter, 'moveIntoOverwrite' | 'gameFolderOverlappin
 // A folder that overlaps the game folder holds the game's own files, so no report names the files deploy does not manage there.
 async function reportableIn(adapter: Adapter, folder: string) {
   const inGame = await adapter.gameFolderOverlapping(folder) !== undefined;
-  return <T extends { unmanaged: readonly string[] }>(result: T): T => inGame ? { ...result, unmanaged: [] } : result;
+  return <T extends { unmanaged: readonly unknown[] }>(result: T): T => inGame ? { ...result, unmanaged: [] } : result;
 }
 
 export type DeployResult = CommandResult<Deployed>;
@@ -70,15 +70,17 @@ async function purge({ deployment, adapter }: { deployment: Deployment; adapter:
 }
 
 /** Each file by its path below the deployment folder and by where it is. */
-export type UnmanagedResult = CommandResult<{ folder: string; unmanaged: readonly { path: string; file: string }[] }>;
+export type UnmanagedResult = CommandResult<{ folder: string; unmanaged: readonly (UnmanagedFile & { file: string })[] }>;
 
-async function unmanaged({ deployment, adapter }: { deployment: Deployment; adapter: Adapter }, setting: DeploymentFolderSetting): Promise<UnmanagedResult> {
+async function unmanaged(
+  { deployment, adapter }: { deployment: Deployment; adapter: Adapter }, setting: DeploymentFolderSetting, files: Iterable<FileTheGameGets>,
+): Promise<UnmanagedResult> {
   const folder = deploymentFolderOf(setting);
   if (folder === undefined) return noFolderRefusal(setting);
   try {
     const reportable = await reportableIn(adapter, folder);
-    const { unmanaged: paths } = reportable({ unmanaged: await deployment.unmanaged(folder) });
-    return { applied: true, folder, unmanaged: paths.map((path) => ({ path, file: join(folder, path) })) };
+    const { unmanaged: held } = reportable({ unmanaged: await deployment.unmanaged(folder, files) });
+    return { applied: true, folder, unmanaged: held.map((each) => ({ ...each, file: join(folder, each.path) })) };
   } catch (err) {
     return refuse(err);
   }
@@ -100,7 +102,7 @@ async function moveToOverwrite(
     if (game !== undefined) {
       return { applied: false, refusal: `The deployment folder ${folder} is, holds or sits inside the game folder ${game}: moving the game's own files out of it would break the game.` };
     }
-    const current = await deployment.unmanaged(folder);
+    const current = (await deployment.unmanaged(folder, [])).map(({ path }) => path);
     const paths = named === undefined ? current : named.filter((path) => current.includes(path));
     const refused = (named ?? []).filter((path) => !current.includes(path))
       .map((item) => ({ item, reason: 'The deployment folder holds no such file that deploy did not write.' }));
@@ -127,7 +129,7 @@ export function deployCommands(
   return {
     deploy: (load: LoadOrderToDeploy) => deploy({ deployment, adapter }, deploymentFolder, load),
     purge: () => purge({ deployment, adapter }, deploymentFolder),
-    unmanaged: () => unmanaged({ deployment, adapter }, deploymentFolder),
+    unmanaged: (files: Iterable<FileTheGameGets>) => unmanaged({ deployment, adapter }, deploymentFolder, files),
     moveToOverwrite: (paths?: readonly string[]) => moveToOverwrite({ adapter, deployment }, deploymentFolder, paths),
   };
 }

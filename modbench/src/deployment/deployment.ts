@@ -57,6 +57,12 @@ export interface Purged {
   readonly unfinished: readonly string[];
 }
 
+export interface UnmanagedFile {
+  readonly path: string;
+  /** The winner a deploy leaves out because this file is at its path. */
+  readonly leavesOut?: string;
+}
+
 export interface Deployment {
   /** `files` in the order their winners win: of two that land at one path, the earlier wins it.
    *  When it cannot deploy, it throws why, and has written nothing or names what it left changed. */
@@ -64,8 +70,8 @@ export interface Deployment {
   /** Removes each file deploy wrote to `folder` that is still as deploy wrote it, and puts back the plugins.txt deploy renamed.
    *  When it cannot, it throws why, and has written nothing or names what it left changed. */
   purge(folder: string): Promise<Purged>;
-  /** Every file in `folder` that is not still as deploy last wrote it. */
-  unmanaged(folder: string): Promise<string[]>;
+  /** Every file in `folder` that is not still as deploy last wrote it, given the `files` a deploy would write. */
+  unmanaged(folder: string, files: Iterable<FileTheGameGets>): Promise<UnmanagedFile[]>;
 }
 
 // A mod's Root folder holds what the game reads from beside its program; the rest is Data's.
@@ -160,16 +166,34 @@ async function filesBelow(folder: string, within = ''): Promise<string[]> {
 }
 
 // A file is deploy's when it is at a recorded path, by case alone, and is the file recorded there.
-async function unmanagedIn(folder: string, managed: readonly Written[]): Promise<string[]> {
+async function sortedIn(folder: string, managed: readonly Written[]): Promise<{ ours: string[]; unmanaged: string[] }> {
   const recordedAt = new Map<string, string[]>();
   for (const { path, fileId } of managed) recordedAt.set(fold(path), [...recordedAt.get(fold(path)) ?? [], fileId]);
+  const ours: string[] = [];
   const unmanaged: string[] = [];
   for (const path of await filesBelow(folder)) {
     const recorded = recordedAt.get(fold(path));
     const isOurs = recorded !== undefined && recorded.includes(await fileIdAt(join(folder, path)) ?? '');
-    if (!isOurs && !path.includes(ASIDE)) unmanaged.push(path);
+    (isOurs || path.includes(ASIDE) ? ours : unmanaged).push(path);
   }
-  return unmanaged;
+  return { ours, unmanaged };
+}
+
+const unmanagedIn = async (folder: string, managed: readonly Written[]): Promise<string[]> => (await sortedIn(folder, managed)).unmanaged;
+
+async function unmanagedFilesIn(folder: string, managed: readonly Written[], files: Iterable<FileTheGameGets>): Promise<UnmanagedFile[]> {
+  const { ours, unmanaged } = await sortedIn(folder, managed);
+  const winners = new Map<string, string>();
+  for (const { relativePath, winner } of files) {
+    const path = deployedPath(relativePath);
+    if (path !== undefined && !winners.has(fold(path))) winners.set(fold(path), winner);
+  }
+  // A file deploy wrote already holds its path, whatever else the folder holds there under another case.
+  for (const path of ours) winners.delete(fold(path));
+  return unmanaged.map((path) => {
+    const leavesOut = winners.get(fold(path));
+    return leavesOut === undefined ? { path } : { path, leavesOut };
+  });
 }
 
 async function planFor(folder: string, wanted: ReadonlyMap<string, Link>, owned: ReadonlyMap<string, Written>): Promise<Plan> {
@@ -356,8 +380,8 @@ export function hardlinkDeployment(storage: string, place: PluginsTxtPlace, name
   const record = recordIn(join(storage, 'deployment'));
   let last: Promise<unknown> = Promise.resolve();
   return {
-    unmanaged(folder) {
-      const run = last.then(async () => unmanagedIn(folder, (await record.of(folder)).files));
+    unmanaged(folder, files) {
+      const run = last.then(async () => unmanagedFilesIn(folder, (await record.of(folder)).files, files));
       last = run.catch(() => undefined);
       return run;
     },

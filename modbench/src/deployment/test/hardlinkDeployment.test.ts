@@ -42,7 +42,7 @@ describe('a deploy and a purge, which name the files they write', () => {
   });
 
   it('as nothing when it only reads', async () => {
-    expect(await naming(() => deployment.unmanaged(scene.folder))).toEqual([]);
+    expect(await naming(() => deployment.unmanaged(scene.folder, []))).toEqual([]);
   });
 });
 

@@ -1,4 +1,4 @@
-import type { Deployed, Deployment, Purged, FileTheGameGets, PluginOrder } from '../../deployment/deployment';
+import type { Deployed, Deployment, Purged, FileTheGameGets, PluginOrder, UnmanagedFile } from '../../deployment/deployment';
 import type { DeploymentFolderSetting, LoadOrderToDeploy } from '../deploy';
 
 export const NOT_IN_GAME = { gameFolderOverlapping: (folder: string) => Promise.resolve(folder.startsWith('/games/Fallout4') || folder === '/games' ? '/games/Fallout4' : undefined) };
@@ -26,7 +26,10 @@ export function deploymentAnswering(answer: () => Promise<Deployed>, unmanaged: 
       purgedFrom.push(folder);
       return Promise.resolve(PURGED);
     },
-    unmanaged: () => Promise.resolve([...unmanaged]),
+    unmanaged: (_folder, files) => Promise.resolve(unmanaged.map((path): UnmanagedFile => {
+      const blocked = [...files].find(({ relativePath }) => `Data/${relativePath}` === path);
+      return blocked === undefined ? { path } : { path, leavesOut: blocked.winner };
+    })),
   };
   return { deployment, deployedTo, purgedFrom };
 }

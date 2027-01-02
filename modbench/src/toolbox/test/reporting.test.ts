@@ -55,18 +55,20 @@ describe('the problems on the files the deployment folder holds that deploy does
     expect(steps).toEqual(['deploy', 'read']);
   });
 
-  it('are one on each file after a deploy, naming the file it left out at a path', async () => {
-    const { run } = deployAnswering(
-      { ...NOTHING_DEPLOYED, leftOut: [{ path: 'Data/a.esp', winner: '/m/A/a.esp' }], unmanaged: ['Data/a.esp', 'game.exe'] },
-      { unmanagedNow: ['Data/a.esp', 'game.exe'] },
-    );
+  it('are one on each file, naming the file deploy leaves out at its path, in a window that ran no deploy', async () => {
+    const { unmanaged } = deployAnswering(NOTHING_DEPLOYED);
+    unmanaged.mockImplementationOnce((files) => Promise.resolve({
+      applied: true, folder: '/deployed', unmanaged: [{ ...inDeployed('Data/a.esp'), ...(files === value.files ? { leavesOut: '/m/A/a.esp' } : {}) }, inDeployed('game.exe')],
+    }));
 
-    await run();
+    void present(subscribers[0], 'the instance subscriber')(value, 2, toldOver(value, value, { named: [], disk: true }));
 
-    expect(held()).toEqual([
-      ['/deployed/Data/a.esp', 'Deploy does not manage this file, and left out /m/A/a.esp, which the game would get at its path.'],
-      ['/deployed/game.exe', 'Deploy does not manage this file.'],
-    ]);
+    await settled(() => {
+      expect(held()).toEqual([
+        ['/deployed/Data/a.esp', 'Deploy does not manage this file, and leaves out /m/A/a.esp, which the game would get at its path.'],
+        ['/deployed/game.exe', 'Deploy does not manage this file.'],
+      ]);
+    });
   });
 
   it('are kept for an agent\'s deploy as for the user\'s', async () => {
@@ -95,18 +97,6 @@ describe('the problems on the files the deployment folder holds that deploy does
     void present(subscribers[0], 'the instance subscriber')(value, 2, toldOver(value, value, { named: [], disk: true }));
 
     await settled(() => { expect(held()).toEqual([['/deployed/b.ini', 'Deploy does not manage this file.']]); });
-  });
-
-  it('name no file left out by an earlier deploy once a deploy fails', async () => {
-    const { run, commands } = deployAnswering(
-      { ...NOTHING_DEPLOYED, leftOut: [{ path: 'a.ini', winner: '/m/A/a.ini' }] }, { unmanagedNow: ['a.ini'] },
-    );
-    await run();
-    commands.deploy.mockResolvedValueOnce({ applied: false, refusal: 'The deployment folder /deployed does not exist.' });
-
-    await run();
-
-    expect(held()).toEqual([['/deployed/a.ini', 'Deploy does not manage this file.']]);
   });
 
   it('are a warning on each file, at where it is', async () => {
