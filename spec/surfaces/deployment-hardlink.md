@@ -43,9 +43,9 @@ As a user, I want:
 As a user, I want:
 
 1. A file in the deployment folder that deploy did not write to be mine: deploy and purge never delete, overwrite or revert it. A file is deploy's only while it is as deploy wrote it. Cites: ADR-0025; ADR-0003
-2. Each file in the deployment folder that deploy does not manage to be a problem in the Problems panel, on that file, while it is there. A deployment folder that is, holds or sits inside the game folder raises none: the game's own files are there, and I picked it. Cites: common.md, Reporting; Respect the user
-3. A file the game gets whose path holds a file deploy did not write to be left out, and its problem to name both. Cites: Never silently wrong
-4. Each problem to offer move to Overwrite as its quick fix, so the next deploy links it back. Cites: catalog `move to Overwrite`; MO2: Overwrite holds what a program writes
+2. Each file in the deployment folder that deploy does not manage to show in the Problems panel while it is there. A folder that holds several such files, at any depth, and no other file is one problem, with their number, so a program's cache never buries another problem. The problem is on the topmost such folder other than the deployment folder and its `Data`. Any other such file is a problem of its own. A deployment folder that is, holds or sits inside the game folder raises none: the game's own files are there, and I picked it. Cites: common.md, Reporting; Respect the user
+3. A file the game gets whose path holds a file deploy did not write to be left out, and the file there to keep a problem of its own, which names both. Cites: Never silently wrong
+4. Each problem to offer move to Overwrite. Cites: catalog `move to Overwrite`; MO2: Overwrite holds what a program writes
 
 ## Purge
 
